@@ -2,9 +2,11 @@
 # Fork (BAD-1943): the guards of fork-windows-attach.yml, before anything is built.
 #   TAG=vM.m.p TEMPLATE_RUN_ID=RUN windows-attach-check.sh
 # Fails unless TAG is a published, non-draft release of this repository with no Windows installer
-# attached, HEAD contains the tag's commit, and TEMPLATE_RUN_ID is a fork-sync run of this
-# repository with an unexpired orcad-template-fork artifact. Prints version=M.m.p (to
-# $GITHUB_OUTPUT when set) and lists the commits after the tag (to $GITHUB_STEP_SUMMARY when set).
+# attached, HEAD is the tag's commit itself and the run was dispatched on the tag (GITHUB_REF, when
+# set, is refs/tags/TAG), and TEMPLATE_RUN_ID is a fork-sync run of this repository with an
+# unexpired orcad-template-fork artifact. BAD-1970: the installers match the reviewed tag and the
+# release's macOS assets; a Windows fix made after the tag ships in a new release. Prints
+# version=M.m.p (to $GITHUB_OUTPUT when set) and names the commit (to $GITHUB_STEP_SUMMARY when set).
 # Needs GH_TOKEN, GITHUB_REPOSITORY, and a checkout with the tags (fetch-depth 0).
 set -euo pipefail
 
@@ -31,8 +33,12 @@ if jq -e '.assets[] | select(.name | startswith("blackfish-windows-setup"))' <<<
 fi
 
 tag_commit="$(git rev-parse "refs/tags/$TAG^{commit}")" || fail "No tag $TAG in the checkout"
-git merge-base --is-ancestor "$tag_commit" HEAD ||
-  fail "$(git rev-parse HEAD) does not contain $TAG ($tag_commit)"
+head_commit="$(git rev-parse HEAD)"
+[ "$head_commit" = "$tag_commit" ] ||
+  fail "$head_commit is not $TAG ($tag_commit): dispatch the workflow on the tag (--ref $TAG); a later fix ships in a new release"
+if [ -n "${GITHUB_REF:-}" ] && [ "$GITHUB_REF" != "refs/tags/$TAG" ]; then
+  fail "Dispatched on $GITHUB_REF, not refs/tags/$TAG: dispatch the workflow on the tag (--ref $TAG)"
+fi
 
 run="$(gh api "repos/$REPO/actions/runs/$RUN")" || fail "No run $RUN"
 [ "$(jq -r .path <<<"$run")" = .github/workflows/fork-sync.yml ] || fail "Run $RUN is not a fork-sync run"
@@ -40,15 +46,7 @@ artifact="$(gh api "repos/$REPO/actions/runs/$RUN/artifacts?name=orcad-template-
   --jq '[.artifacts[] | select(.expired == false)] | length')"
 [ "$artifact" -ge 1 ] || fail "Run $RUN has no unexpired orcad-template-fork artifact"
 
-{
-  echo "Attaching Windows installers to $TAG ($tag_commit), built at $(git rev-parse HEAD)."
-  echo
-  echo "Commits after the tag:"
-  echo
-  echo '```'
-  git log --oneline "$tag_commit..HEAD"
-  echo '```'
-} >>"$SUMMARY"
+echo "Attaching Windows installers to $TAG, built at its own commit $tag_commit." >>"$SUMMARY"
 
 echo "version=$version"
 if [ -n "${GITHUB_OUTPUT:-}" ]; then

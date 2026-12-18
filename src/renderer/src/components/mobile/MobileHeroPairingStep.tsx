@@ -246,6 +246,7 @@ export function MobileHeroPairingStep({
               src={pairQrDataUrl}
               alt={t('auto.components.mobile.MobileHero.27735e5f4e', 'Pairing QR')}
               className={cn(pairLoading && 'mp-qr-refreshing')}
+              data-fork-screen-share-hide=""
             />
           ) : null}
           {pairLoading ? (

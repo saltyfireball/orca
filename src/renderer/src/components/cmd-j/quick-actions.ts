@@ -31,6 +31,7 @@ import { getForkDecisionInboxQuickActions } from '@/fork/decision-inbox/fork-dec
 import { getForkNeedsYouQuickActions } from '@/fork/needs-you/fork-needs-you-quick-actions'
 import { getForkUsageReportQuickActions } from '@/fork/usage-report/fork-usage-report-quick-actions'
 import { getForkBestOfQuickActions } from '@/fork/best-of/fork-best-of-quick-actions'
+import { getForkScreenShareQuickActions } from '@/fork/screen-share/fork-screen-share-quick-actions'
 import { getEditorReloadQuickAction } from './editor-reload-quick-action'
 
 export type CmdJQuickActionRunResult =
@@ -221,6 +222,8 @@ export const getCmdJQuickActions = createLocalizedCatalog((): CmdJQuickAction[] 
   ...getForkUsageReportQuickActions(),
   // SLRM-2393: open the best-of compare view (FORK.md).
   ...getForkBestOfQuickActions(),
+  // BAD-1969: screen share mode (FORK.md).
+  ...getForkScreenShareQuickActions(),
   {
     id: CREATE_WORKSPACE_QUICK_ACTION_ID,
     kind: 'action',

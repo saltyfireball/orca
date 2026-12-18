@@ -17,6 +17,8 @@ import { stripImagePromptMarker } from '../../../../../shared/native-chat/transc
 import { NativeChatImageAttachmentPreview } from '../../native-chat/attachments/chips/NativeChatImageAttachmentPreview'
 import { NativeChatMarkdownImageOwnerContext } from '../../native-chat/media/images/native-chat-markdown-image-owner'
 import { BotItemCommentFiles } from './BotItemCommentFiles'
+// BAD-1965: hidden and direction characters drawn as [U+XXXX] marks; display only.
+import { forkShownText } from '../../../../../shared/fork/question-visible-text'
 
 /** A line's answer as its folded line shows it: a held one's words, with what rides along beside them;
  *  an answer given or on its way, as its words. */
@@ -61,10 +63,10 @@ export function BotItemFoldedLine({
   onOpen?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const label = shortLabel(question)
+  const label = forkShownText(shortLabel(question))
   const shown = botItemShownAnswer(answer)
   const { images, files } = shown
-  const words = skipped ? t('bots.items.ask.skipped', 'Skipped') : shown.words
+  const words = skipped ? t('bots.items.ask.skipped', 'Skipped') : forkShownText(shown.words)
   return (
     <div className="group/answer">
       <div className="flex min-h-7 w-full min-w-0 items-start gap-2.5 py-1 text-[13px] leading-[19px]">
@@ -77,7 +79,7 @@ export function BotItemFoldedLine({
           )}
         </span>
         <span
-          title={`${botItemQuestionLine(question)}: ${words}`}
+          title={`${forkShownText(botItemQuestionLine(question))}: ${words}`}
           className={cn(
             'line-clamp-2 min-w-0 flex-1 [overflow-wrap:anywhere]',
             skipped ? 'text-muted-foreground' : 'text-foreground'

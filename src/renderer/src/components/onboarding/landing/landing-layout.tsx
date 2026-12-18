@@ -1,7 +1,6 @@
 import { ShortcutKeyCombo } from '../../ui/ShortcutKeyCombo'
 import type { ShortcutKeyComboDetails } from '@/lib/keyboard/useShortcutLabel'
-import logo from '../../../../../../resources/logo.svg'
-import { useTranslate } from '@/i18n/use-translate'
+import { ForkLandingBrand } from '@/fork/brand/ForkBrandMark'
 
 export type LandingShortcutItem = {
   id: string
@@ -12,25 +11,9 @@ export type LandingShortcutItem = {
 export const LANDING_ACTION_BUTTON_CLASS =
   'inline-flex items-center gap-1.5 bg-secondary/70 border border-border/80 text-foreground font-medium text-sm px-4 py-2 rounded-md cursor-pointer hover:bg-accent transition-colors'
 
+// BAD-1950: Blackfish's mark and name (FORK.md "Blackfish art").
 export function LandingBrand(): React.JSX.Element {
-  const t = useTranslate()
-  return (
-    <>
-      <div
-        className="flex items-center justify-center size-20 rounded-2xl border border-border/80 shadow-lg shadow-black/40"
-        style={{ backgroundColor: '#12181e' }}
-      >
-        <img
-          src={logo}
-          alt={t('auto.components.Landing.520304a067', 'Orca logo')}
-          className="size-12"
-        />
-      </div>
-      <h1 className="text-4xl font-bold text-foreground tracking-tight">
-        {t('auto.components.Landing.6ca6ff404e', 'ORCA')}
-      </h1>
-    </>
-  )
+  return <ForkLandingBrand />
 }
 
 export function LandingShortcutList({

@@ -1157,8 +1157,9 @@ ones `SLRM-123 `).
     message starts no turn and logs no text; no prompt code is posted and `1 CODE` answers
     nothing; the dedicated owner still starts a turn; under Pause all the real seam opens no chat;
     a spend-capped chat stays paused through a self-chat message and a dedicated owner's turn lifts
-    it). Upstream's `imessage-bridge.test.ts`, `imessage-session.test.ts` and
-    `local-dm-own-chats.test.ts` (BAD-1897) pass the fork rule.
+    it). Upstream's `imessage-bridge.test.ts`, `imessage-session.test.ts`,
+    `local-dm-own-chats.test.ts` (BAD-1897) and `imessage-outbound-files.test.ts` (BAD-1976) pass
+    the fork rule.
   - **Agent CLI updates (BAD-1788).** Upstream's `agentCliUpdate.run` (any listed agent CLI) and
     `agentCliUpdate.autoRun` (v1.4.309, Orca's pinned Claude) install a new build of an agent CLI
     that every later session of that agent on the host runs (`host-admin`). No orca command calls
@@ -4712,7 +4713,9 @@ ones `SLRM-123 `).
     Blackfish when packaged and the app's own name in a dev run; hooks in `window-title-status.ts`
     (both base titles), `createMainWindow.ts` (the initial title) and
     `secondary-full-window-opener.ts`. `window-title-name.test.ts` runs upstream's title sync over
-    the real window registry. The remote-host pane, the download step's QR line and the rail's
+    the real window registry. An Electron stand-in whose `app` has no `getName` (upstream's
+    `secondary-window-quit-close.test.ts` mock) gets the product name too (BAD-1950), so upstream's
+    quit tests over the secondary opener keep passing. The remote-host pane, the download step's QR line and the rail's
     Mobile label followed in BAD-1935 (next item).
     `menu.windowTitleFormat` stays in upstream's catalogs with no call site left, so it is in
     `UPSTREAM_KEYS_REPLACED_BY_FORK` and `generate-runtime-required-english-catalog.mjs` (one fork
@@ -4888,6 +4891,33 @@ ones `SLRM-123 `).
     person signed in on Orca by a build with no record switches to Blackfish, makes a link there,
     switches back and over again with every link kept; strangers on either provider are refused,
     before and after a sign-out.
+- **A sign-in's tokens go only to the login that issued them (BAD-1972).** The relay and the
+  connector keep the auth config they were built with until the next launch, so after
+  `forkCloudProvider` changed in a running app they still pointed at the old provider's login. A
+  sign-in on the new provider was then sent there: the connector's token mint and the relay's token
+  request got 401 for an access token that service never issued, forced a refresh there, and the
+  old login's `401 invalid_refresh_token` signed the person out, with the signed-out card back
+  minutes after every sign-in. Each sign-in also sent its tokens to the other provider.
+  - **The stamp.** A session records `loginOrigin`, the origin of the sign-in service that issued
+    it (browser, code and server sign-in through `commitExchangedCloudSession`, a new cloud
+    profile), kept across rotations; a refresh stamps a session saved before the stamp existed.
+  - **The guard.** `readFreshOrcaCloudSession` and `forceRefreshOrcaCloudSession` (every caller of
+    the session goes through one of them) answer `reconnect-required` to a config for another
+    sign-in service, without a request and without clearing the session, and log one line naming
+    no token. The account status reads a session stamped for another service than the provider's
+    now as not signed in there (no signed-out card); switching back finds it signed in.
+  - **Code.** `src/main/fork/cloud-provider-switch/session-login-origin.ts`. Upstream hooks:
+    `profile-cloud-session-store.ts` (the `loginOrigin` field), `profile-cloud-session-codec.ts`
+    (a stamp that is not a string reads as none), `profile-cloud-session-owner.ts`
+    (`sessionFromExchange`, `signInCloudSession` and `commitCloudSessionRotation` carry it),
+    `profile-cloud-session-commit.ts` and `profile-cloud-service.ts` (stamp on sign-in),
+    `profile-cloud-session-refresh.ts` (the guard, stamp on rotation),
+    `profile-cloud-auth-status.ts` (the status).
+  - **Test.** `session-login-origin.test.ts`: two local sign-in services, the real sign-in commit,
+    the connector's token mint and the relay's auth reader built with the previous provider's
+    config. Without the guard the old service gets the access token, answers the refresh 401
+    `invalid_refresh_token`, and the session is cleared with a signed-out card; with it nothing is
+    sent and the person stays signed in.
 - **Blackfish Cloud push and relay (BAD-1891).** Two more Blackfish Workers, so a phone paired
   through Blackfish Cloud gets notifications and can reach its desktop from anywhere; the details are
   in [docs/blackfish-cloud.md](docs/blackfish-cloud.md) ("push" and "relay").
@@ -12995,6 +13025,25 @@ ones `SLRM-123 `).
     (`pendingChatPrompt` for a button question and an Orca-only one, plain words kept, the item
     unchanged) and the phone's `question-hidden.fork.test.tsx` (its terminal ask rendered); each
     rendering test fails with its hook undone.
+  - **The desktop Needs you ask and Slack's item ask (BAD-1965).** The bot item's Needs you ask on
+    the desktop drew its words as written: the answer line under a question (`BotItemAnswerLine`),
+    an answered line folded on the waiting ask and its tooltip (`BotItemFoldedLine`), the open
+    question, a line a comment answered, and the reply rows' labels and details. Each now draws the
+    same `[U+XXXX]` marks (`forkShownText`). Display only: a pick sends the reply's own label and a
+    held answer goes as typed. The Slack item-ask payload (`sanitizeSlackItemAskPayload`: title,
+    questions, reply labels and details, a prose ask) carries the marks as text, the head line
+    length is taken from the marked question and `rawLabelLength` from the label as written; a
+    question or label the marks push past its limit is refused as `invalid_shape`, and a title or
+    detail is cut at its limit as before. At this commit nothing calls
+    `sanitizeSlackItemAskPayload` (upstream's Slack origin card, `BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED`,
+    is off), so the Slack half takes effect when upstream turns it on. Upstream hooks:
+    `BotItemQuestionStep.tsx`, `BotItemFoldedAnswer.tsx`, `BotItemQuickReplyRows.tsx` (each drawn
+    text through `forkShownText`), `connector-slack-text.ts` (`shown` in `cleanField`, the prompt,
+    the labels and the prose). Tests: `needs-you-hidden.test.tsx` (an answer line plain and as
+    Markdown, a saved answer through `BotItemQuestionLines`, a folded line and its title, the reply
+    rows with a pick sending the raw label; a right-to-left override and a zero-width space) and
+    `slack-item-ask-shown.test.ts` (a structured ask with its head length, a prose ask, Hebrew
+    unchanged); each fails with its hook undone.
 
 - **File replies to chat apps stay in the workspace (BAD-1959).** Since upstream v1.4.313 `orca
   bot reply --file` on a Telegram, Feishu or Lark or iMessage chat sends the files during
@@ -13022,6 +13071,37 @@ ones `SLRM-123 `).
   - **Code.** `src/main/fork/connector-file-out/connector-file-out.ts` (`forkConnectorFilesOut`).
     Upstream hook: `connector.ts` (the `connector.reply` handler passes its files through
     `forkConnectorFilesOut` before `sendLocalFiles`).
+
+- **Screen share mode (BAD-1969).** Orca showed pairing codes, share links and any key in a chat
+  or a terminal as written, so a demo or a pair session could put them on someone else's screen.
+  - **The switch.** The command palette's `Screen share mode: turn on or off`. It is kept in the
+    window's local storage, so only a person at the app turns it on or off (no setting an agent can
+    write), and it lasts across restarts. While on, a small notice at the bottom of the window says
+    so and has Turn off. It is not turned on by itself when the screen is shared.
+  - **What it hides.** Keys of a known shape (BAD-1966's: Anthropic, OpenAI, GitHub, GitLab, AWS key
+    ids, Slack, Google, Stripe, Linear, npm, Hugging Face, private key blocks), the code of an
+    `orca://pair?code=` link, and the value of a link's `code`, `token`, `access_token`, `auth`,
+    `key`, `secret`, `sig`, `signature`, `invite`, `pair`, `pairing`, `grant` or `otp` parameter
+    (`findScreenShareSecrets`, `src/shared/fork/screen-share-secrets.ts`).
+    - In the window's text (chats, settings, dialogs): painted over through the CSS Custom Highlight
+      API, so nothing in the page changes and a copy still copies the text; text that arrives later
+      is painted within 150 ms.
+    - In terminals: the visible rows are covered with decorations whose text and background share
+      one color, a key the terminal wrapped over two rows included; they follow output, scrolling
+      and resizing. The buffer, a copy and the PTY are untouched.
+    - Pairing QR codes (Settings > Mobile, the mobile pairing page, a connector's pairing QR) are
+      blurred (`data-fork-screen-share-hide`).
+  - **Limits.** Shapes only: a key of no listed shape, or one split across two elements (syntax
+    colored code) or two text nodes, shows. A text field's value (an input) is not painted. A
+    terminal's alternate screen (a full-screen program) has no decorations. Client names are not
+    hidden.
+  - **Test.** `screen-share-secrets.test.ts` (each kind, overlapping runs merged, ordinary links
+    left); `screen-share.test.tsx` (happy-dom: the switch marks the root and paints a chat key and
+    a pairing code through the highlight registry, then stops; text that arrives later is painted;
+    a connector's QR carries the blur attribute; a real xterm terminal's wrapped key is found on
+    both rows and covered in one color only while on; the hooks in the stock files are present).
+  - **Code.** `src/renderer/src/fork/screen-share/`, `src/shared/fork/screen-share-secrets.ts`.
+    Upstream hooks: see the patch list.
 
 - **The owner is told when the orchestration database was set aside (BAD-1866).** Since upstream
   v1.4.311 an unreadable `orchestration.db` is copied aside as `orchestration.db.corrupt-<ms>` (with
@@ -13236,6 +13316,34 @@ ones `SLRM-123 `).
     (BAD-1958): `forkNoteAgentShellAdb` in `command-guards-live.ts` (`forkCommandGuardAnswer`) and
     `command-guards-native-chat.ts`.
 
+- **A GitHub account per repository owner, handed to agents as GH_TOKEN (BAD-1963).** Upstream
+  binds a GitHub account to a project (`ghAccount`, project settings), but only Orca's own `gh` calls
+  use it: an agent's terminal or chat ran `gh` and `git` as gh's one active login, so work and
+  personal accounts side by side meant `gh auth switch` by hand.
+  - **The setting.** `forkGitHubOwnerAccounts` maps a repository owner to a gh login, keyed by
+    `owner` (github.com) or `host/owner` (a GitHub server), for example
+    `orca settings set forkGitHubOwnerAccounts '{"acme-corp":"jdoe-work"}'`. The login must be one
+    `gh auth login` already holds on the host. It needs a person (`NEEDS_PERSON`): an agent's write
+    waits for a person's yes in the app and is refused on a host with no window, since it picks
+    whose token agents hold.
+  - **What runs as it.** Every terminal Orca spawns (the window's and `orca terminal create`'s
+    preflights) and every chat it launches in a workspace of a local project gets the project's own
+    account if it has one, else the account set for its remote's owner (`gitRemoteIdentity`): the
+    token from `gh auth token --user` (upstream's cached resolver) as `GH_TOKEN`, or
+    `GH_ENTERPRISE_TOKEN` for a GitHub server, with any `GH_TOKEN`, `GITHUB_TOKEN` or enterprise token
+    the app's env carried dropped. Other workspaces keep gh's active login unchanged.
+  - **Limits.** A token that cannot be read in 5 s (the login is not on this host, gh is too old to
+    have `--user`) leaves the env as it was, with a log line. Projects on an SSH target, a paired
+    server (which applies its own setting to its own terminals) or in WSL are left alone. A shell
+    startup file that sets `GH_TOKEN` itself wins. A terminal already running keeps the token it
+    started with; the token is the login's own, not narrowed to the owner.
+  - **Tests.** `github-owner-account-env.test.ts`: the real resolver against a stand-in `gh` on
+    PATH: a configured owner's workspace gets that token (and a chat launch too), the ambient token
+    dropped; another owner, a remote project and an unknown workspace keep their env; a project's
+    own account wins; a login with no token leaves the env; a `host/owner` key matches only that
+    host. It also checks the five hooks below are in place. Each fails with the change undone.
+  - **Code.** `src/main/fork/github-owner-accounts/`, `src/shared/fork/github-owner-accounts.ts`.
+
 - **A Windows build of Blackfish with every release (BAD-1943).** So people on Windows can run
   Blackfish, each release made by Fork sync also carries a Windows installer, built, installed and
   started on GitHub's hosted Windows runners (see How sync works, Windows build). It is upstream's
@@ -13273,8 +13381,9 @@ ones `SLRM-123 `).
     installer names), `config/scripts/fork/windows-fork-version.cjs` (the file version mapping and
     the installer's pin), the overlay `electron-builder.fork.config.cjs` (applies them to a `--win`
     build only, so a Mac build never reads the Windows signing env; its `beforePack` pins the
-    installer version on a Windows pack, then runs upstream's; its `afterPack` runs upstream's,
-    then in a signed build signs the single-file executables, BAD-1973),
+    installer version on a Windows pack and records what the packager signs, then runs upstream's;
+    its `afterPack` in a signed build signs the single-file executables, BAD-1973, and reseals the
+    orcad template's signed files, BAD-1974, then runs upstream's),
     `config/scripts/fork/windows-authenticode-check.ps1` (the signed build's signature check),
     `config/scripts/fork/windows-update-feed.mjs`, `.github/workflows/fork-windows-build.yml`,
     `.github/workflows/fork-windows-attach.yml` with `config/scripts/fork/windows-attach-check.sh`,
@@ -13294,7 +13403,9 @@ ones `SLRM-123 `).
     a throwaway repository. BAD-1973: the Authenticode decision (the subject's CN, quoted or not;
     each kind of miss; the table never printing the publisher; the `authenticode` command), the
     single-file executables read from upstream's `extraResources` and signed in Azure mode only,
-    and the check's place in the workflow.
+    and the check's place in the workflow. BAD-1974: the signed template paths (only files inside
+    the template), the recorder in Azure mode only, the reseal of exactly the signed files (an
+    unsigned changed file keeps the build's checksum, a signed file outside the manifest fails).
 
 - **Blackfish everywhere the product is named (BAD-1950).** Upstream names the product
   "Orca" in about 2,000 catalog strings (every locale keeps the name untranslated) and in literals
@@ -13327,12 +13438,12 @@ ones `SLRM-123 `).
     they read Blackfish). Keys kept whole (`KEEP_KEYS`): `fork.credits.*`, the notices description,
     the provider label and host-cloud name for upstream's cloud, and the `fork.upstream.*` labels of
     upstream's docs, Discord and X links (BAD-1953). The GitHub star prompts star Blackfish's own
-    repository since BAD-1953, so they are branded. Upstream's own logo images are unchanged (no Blackfish artwork yet).
+    repository since BAD-1953, so they are branded. The art is Blackfish's since the follow-up ("Blackfish art" below).
     The rewrite reaches the phone page's pre-route scripts, held to iOS 15.1, so `PRODUCT_NAME`
     uses no regex lookbehind (iOS 16.4): it matches an optional "stock "/"upstream " prefix and
     keeps such a match as written (`verify-mobile-web-app-bundle.mjs` fails on a lookbehind).
     The phone's iOS permission strings (`mobile/locales/*.json`, build-time Info.plist) and the web
-    client's default saved-server name "Orca Server" still say Orca. A provider change re-brands
+    client's default saved-server name said Orca until the follow-up ("Blackfish art" below). A provider change re-brands
     text as screens re-render.
   - **Credit to Orca.** Replaced by BAD-1953 ("Blackfish first in About and Help" below), which
     puts Blackfish and its maker first and keeps one quiet line for Orca. As BAD-1950 left it: the
@@ -13502,6 +13613,64 @@ ones `SLRM-123 `).
     `locale-ko-key-overrides.json`, and `en-runtime-required.json` is regenerated, since the
     extraction check fails on a catalog key no source names. A merge that brings one back with an
     upstream edit drops it again.
+
+- **Blackfish art (BAD-1950 follow-up).** BAD-1950 named the product Blackfish in text but left
+  upstream's Orca art (the whale mark and its app tiles) and every literal that skips the catalog,
+  so a Dev build still showed Orca on the landing page, titlebar, onboarding, dock and menu bar.
+  - **The art.** One mark drawn from the phone's option B icon (BAD-1936: a pilot-whale fin and
+    melon over a waterline), made by `config/scripts/fork/brand-art/generate-blackfish-art.py` (run
+    from the repo root with `uv run --with resvg-py --with pillow python ...`): `resources/fork/brand/`
+    holds the white mark (`blackfish-mark.svg`, a drop-in for upstream's white `logo.svg`), the
+    pink to violet mark (`blackfish-mark-color.svg`), the Windows/Linux tile (`blackfish-icon.png`),
+    the macOS tile in Apple's 824/1024 grid (`blackfish-icon-mac.png`), the builder's `build/icon.icns`
+    and `build/icon.ico`, and the menu bar template (`tray/blackfish-menu-barTemplate.png` and
+    `@2x`, black on clear, without the faint low wave). The same points become
+    `src/shared/fork/brand/fork-brand-mark.ts`, the inline mark (`ForkBrandMark`). The web client's
+    favicon is `src/renderer/src/assets/fork/blackfish-icon-256.png`. Where the brand shows on its own
+    (the landing badge) it sits on the maker's brand kit's ink and hairline (`FORK_BRAND_INK`,
+    `FORK_BRAND_LINE`); the name is set in Geist, both the kit's sans and the app font. The app theme
+    is unchanged. Upstream's Orca files stay in `resources/` so merges stay clean; nothing shows them.
+  - **One module per process.** Main takes every image from `src/main/fork/brand/fork-brand-icons.ts`
+    (app, window and dock icon, menu bar template, the Windows update window's icon); the renderer
+    from `src/renderer/src/fork/brand/fork-brand-art.ts` and `ForkBrandMark.tsx`. Every built-in app
+    icon choice is Blackfish (a saved Watercolor or Blue reads as Blackfish) and Settings >
+    Appearance offers Blackfish and a custom icon only. The builder overlay packages the icns on macOS
+    and Linux and the ico on Windows, and leaves the icns out of app.asar.
+  - **Text outside the catalog.** Native dialogs (`showMessageBox`, `showOpenDialog`,
+    `showSaveDialog`, `showErrorBox`) and notification titles are branded when shown
+    (`fork-native-brand-text.ts`, installed first in `installForkMainApp`, before app ready); a
+    notification body often quotes an agent and stays as written. Renderer toasts (`toast.error`,
+    `success`, `info`, `warning`, `message`, `loading`, title and description) are branded the same
+    way (`fork-brand-toasts.ts`, installed by `ForkBrandCloudProviderWatcher`). `forkBrandText` keeps a
+    path segment named Orca (`/srv/Orca/notes`) as written. By hand: the command guard tooltip's note
+    (`ForkCommandGuardMark.tsx`), the web client's default server name ("Blackfish Server") and its
+    identity, the chat MCP list's source label, and the Windows update window's title ("Blackfish
+    Setup", as the installer's).
+  - **Left as Orca on purpose.** What agents read (bot preambles, skill guides, CLI specs, worker
+    mail): it names the `orca` command they run. Client names other services register or show
+    (`client_name: 'Orca'` in a bot tool's OAuth sign-in, Codex and MCP `clientInfo`, the Claude Code
+    theme name). Upstream's docs, Discord and X links (BAD-1953). The phone app's own logo
+    (`mobile/src/components/icons/OrcaLogo.tsx`) and iOS permission strings, outside the desktop
+    app. A bare `toast(text)`, a `title` given as a React node, and error text shown inside a dialog
+    built by a component (not a toast) still read Orca when upstream wrote the literal there.
+    The Windows `executableName` (`Orca.exe`), the Linux binary (`orca-ide`) and the `Orca Menu Bar.app`
+    helper's file name are identifiers: renaming them breaks upgrades.
+  - **Tests.** `src/main/fork/brand/fork-brand-art.test.ts` fails when app code names one of
+    upstream's Orca images or inlines its whale path, when a brand module takes a file outside
+    `resources/fork/brand/` or one with upstream's bytes, when the mark files stop being the generated
+    mark, when the builder overlay's icons stop being Blackfish's, or the menu bar template's size
+    changes; it also brands a dialog built in code (keeping a folder named Orca).
+    `src/renderer/src/fork/brand/fork-brand-surfaces.test.tsx` renders the landing brand and the share
+    card's mark (no Orca, no whale, no `logo.svg`) and brands a toast.
+  - **Upstream hooks.** `app-icon.ts` and `async-window-icon.ts` (the icon paths), `finishing-window.ts`
+    (icons and title), `mac-menu-bar-image.ts`, `main-index-hooks.ts` (fork file), `TitlebarLeftControls.tsx`,
+    `HelpMenuItems.tsx`, `orca-logo-settings-icon.tsx`, `OnboardingFlow.tsx` (the logo import line),
+    `landing-layout.tsx` (`LandingBrand`), `app-icon-urls.ts`, `AppIconSelector.tsx` (the built-in list),
+    `share-card-utils.tsx` and `HomeSlide.tsx` (`OrcaLogo`), `web-index.html` (favicon),
+    `WebConnect.tsx`, `web-runtime-environment.ts`, `web/main.tsx`, `web-app-api.ts`,
+    `native-chat-mcp-server-text.ts`. On a merge, a new upstream reference to `resources/logo.svg`,
+    `resources/icon*.png`, `resources/app-icons/`, `resources/tray/` or `resources/build/icon.*`
+    takes the fork module's file instead; `fork-brand-art.test.ts` names it.
 
 ## Patch list
 
@@ -14160,6 +14329,16 @@ Apply these in this order. Each one is a single commit.
 650. `BAD-1971 orca bot post --to owner (connector.postOwner) posts only as the calling agent's own bot (the chat the dispatcher verified), waits for a person from a paired computer (bot-post-owner), and is refused under Pause all to all but the window and a phone`
 651. `BAD-1961 Blackfish login gives a connector token for a machine id only to a request signed with the install's connector host key (connector.hostKey, upstream's Ed25519 proof the desktop already signs), binds the first proven key to the machine, refuses another account or another key, and the sign-in and refresh answers no longer claim the machine`
 652. `BAD-1966 A key of a known shape in a chat's draft, typed, pasted or in a long paste saved as a file, shows a warning line naming its env variable with Remove key; storing it as a reference is not built`
+653. `BAD-1965 The desktop Needs you ask (answer lines, folded answers, the open question and its reply rows) and the Slack item-ask payload draw hidden and direction characters as [U+XXXX] marks; display only, a pick sends the reply's own label`
+654. `BAD-1963 A GitHub account per repository owner (forkGitHubOwnerAccounts, person-only) or a project's own account: terminals and chats Orca starts in a workspace of a local project get that login's token as GH_TOKEN (GH_ENTERPRISE_TOKEN on a server); other workspaces keep gh's active login`
+655. `BAD-1950 Blackfish art: the landing page, titlebar, onboarding, Help menu, Settings, share card, phone preview, dock and app icon (macOS, Windows, Linux), menu bar and web client favicon show the Blackfish mark from one brand module per process instead of upstream's Orca art; native dialogs, notification titles and toasts name Blackfish when shown, and the command guard tooltip, the web client's server name and the MCP source label are branded`
+656. `BAD-1970 fork-windows-attach.yml builds and attaches only the tag's own commit: windows-attach-check.sh requires HEAD to be the tag's commit and the run to be dispatched on the tag (--ref vM.m.p); a later Windows fix ships in a new release`
+657. `BAD-1969 Screen share mode (command palette, kept in the window): key shapes, pairing link codes and link secret parameters are painted over in the window's text and covered in terminals, and pairing QR codes are blurred; display only`
+658. `BAD-1974 A signed Windows build reseals the orcad template's checksums for exactly the files electron-builder signed while copying them (the template's win32 binaries), and signs the single-file executables before upstream's afterPack hashes them, so the template check passes and still fails any other change`
+659. `BAD-1972 A sign-in's tokens go only to the sign-in service that issued them: a session is stamped with its login origin, and a relay or connector still holding the previous provider's config after a provider switch gets reconnect-required instead of sending the tokens there, so that login's invalid_refresh_token no longer signs the person out minutes after each sign-in`
+660. `BAD-1950 Commit the Blackfish builder icons (resources/fork/brand/build/icon.icns and icon.ico): a build/ ignore rule kept them out of the art commit, so every CI build failed to resolve icon.ico; a test fails when either is untracked`
+661. `BAD-1976 Tests: upstream's imessage-outbound-files.test.ts passes the BAD-1789 self-chat rule (failing since the v1.4.313 merge: a self-chat message started no turn, so a file send found no linked chat) and runs in the Fork tests step`
+662. `BAD-1950 forkWindowAppName gives the product name when Electron's app has no getName, so upstream's secondary-window-quit-close tests (whose electron mock has none) pass again over the BAD-1931 secondary window title hook`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -16641,12 +16820,27 @@ Upstream files only get short hooks, which keeps merges small:
   `emulator-scrcpy-touch.ts` and `emulator-scrcpy-keyboard.ts` (`forkNotePersonDeviceInput`),
   `android-device-input.ts` and `android-emulator-backend.ts` (`forkNoteOtherDeviceInput`). A merge
   that drops one of the first four fails `android-clipboard-person.test.ts`.
+- GitHub account per owner (BAD-1963): `ipc/pty/ipc/spawn-preflight.ts` and
+  `ipc/pty/runtime/spawn-preflight.ts` (`forkWithGitHubAccountEnv`, after the Claude account pin),
+  `structured-agent-launch-composition.ts` (`forkStructuredLaunchEnvs` replaces the port block's
+  `withForkWorktreePortEnvs` call and applies both). A merge that drops one fails
+  `github-owner-account-env.test.ts`.
 - Host-written settings (BAD-1964): `settings-set-handler.ts` calls `forkDropHostWrittenSettings`
   after its own drops. A merge that drops the call, or adds a drop the list lacks, fails
   `settings-cli-headless.test.ts`.
+- Needs you marks (BAD-1965): `BotItemQuestionStep.tsx`, `BotItemFoldedAnswer.tsx` and
+  `BotItemQuickReplyRows.tsx` draw their question, answer and reply text through `forkShownText`;
+  `connector-slack-text.ts` runs it in `sanitizeSlackItemAskPayload`. A merge that drops one fails
+  `needs-you-hidden.test.tsx` or `slack-item-ask-shown.test.ts`.
 - Post to the owner (BAD-1971), one call in a stock file: the `connector.postOwner` handler in
   `connector.ts` calls `forkPostOwnerCaller` after `namedOrCallerBot`. A merge that drops it fails
   `post-owner-caller.test.ts` and the Pause all starter table test.
+- Screen share mode (BAD-1969), one line each in stock files: `terminal-pane-created-handler.ts`
+  stores `forkWithScreenShareMask(pane.terminal, osc52Disposable)` for the pane's OSC 52 disposable,
+  `quick-actions.ts` spreads `getForkScreenShareQuickActions()`, `ForkRootHosts.tsx` (fork file)
+  mounts `ForkScreenShareHost`, and the pairing QR codes in `MobilePairingQrSection.tsx`,
+  `MobileHeroPairingStep.tsx` and `ConnectorQrStep.tsx` carry `data-fork-screen-share-hide`. A merge
+  that drops one fails `screen-share.test.tsx`.
 - Chat reply files (BAD-1959), one call in a stock file: the `connector.reply` handler in
   `connector.ts` passes its files through `forkConnectorFilesOut` before `sendLocalFiles`. A merge
   that drops it fails `connector-file-out.test.ts`.
@@ -17199,25 +17393,36 @@ feed with electron-updater as an installed app does (`windows-update-feed.mjs re
 `releases/download/v<version>/`), and appends `windows-release-notes.md` to the release notes once.
 The upload, the feed read and the notes are `config/scripts/fork/windows-publish.sh`.
 Nothing waits on these jobs, so a Windows failure leaves only the Windows assets missing; a
-rerun of the failed jobs attaches them when the failure was passing. When the fix is in a later
-commit, **Attach to a published release** (below) builds that commit at the release's version. Until they are attached, a Windows install's check of
+rerun of the failed jobs attaches them when the failure was passing; **Attach to a published
+release** (below) builds the tag's own commit again when the release run's template is still
+there. When the fix is in a later commit, it ships in a new release (fork-sync can cut one at any
+time), never under the old tag (BAD-1970). Until they are attached, a Windows install's check of
 `releases/latest/download/stable.yml` finds nothing and it stays on its version.
 
 **Test build.** `gh workflow run fork-windows-build.yml -R saltyfireball/orca --ref BRANCH [-f
 version=X]` builds and smoke-tests any branch (no template, nothing published); the installers are
-the run's artifacts. Without `version` it stamps the first fork release of `package.json`'s
+the run's artifacts. `-f template_run_id=RUN` packages that Fork sync run's
+`orcad-template-fork` artifact (kept 7 days), as a release does, still publishing nothing
+(BAD-1973): a test build then signs, reseals and checks the template too. Without `version` it stamps the first fork release of `package.json`'s
 version (`M.m.(p*1000+1)`, so 1.4.313 builds as 1.4.313001): a real release's shape, whose patch no
 16-bit field holds, so a test build meets the same file version mapping a release does. The smoke
 test checks the installer's and the CLI launcher's numeric file version is the mapped one.
 
 **Attach to a published release.** `gh workflow run fork-windows-attach.yml -R
-saltyfireball/orca --ref main -f tag=vM.m.p -f template_run_id=RUN` builds the Windows installers
-of the dispatched commit at the release's version, with the `orcad-template-fork` artifact of the
+saltyfireball/orca --ref vM.m.p -f tag=vM.m.p -f template_run_id=RUN` builds the Windows installers
+of the tag's own commit at the release's version, with the `orcad-template-fork` artifact of the
 fork-sync run that made the release, and attaches them as publish-windows does. It never builds
 or touches the macOS assets and never tags. `windows-attach-check.sh` checks first: the tag is a
-published, non-draft release with no Windows installer yet; the commit contains the tag's commit
-(the run summary lists the commits after it, which should be only fixes to the Windows build);
-the run is a fork-sync run whose template artifact has not expired (kept 7 days). The workflow guard (Upstream workflows stay off) keeps this workflow enabled
+published, non-draft release with no Windows installer yet; the run was dispatched on the tag
+(`GITHUB_REF` is `refs/tags/vM.m.p`) and HEAD is the tag's commit, so the installers carry the
+tag's code and nothing after it, like the release's macOS assets (BAD-1970; until then any ref
+that contained the tag passed, and its later commits went into the installers); the run is a
+fork-sync run whose template artifact has not expired (kept 7 days). A Windows fix made after
+the tag is not attached to that release: it ships in the next release, which fork-sync can cut
+at any time. A dispatch on a tag runs that tag's own copy of the workflow and the check, so a tag
+cut before BAD-1970 checks with the older script, which also passes only its own commit when
+dispatched on it. The check guards against a wrong ref, not a person with write access, who can
+change the workflow on any ref they dispatch. The workflow guard (Upstream workflows stay off) keeps this workflow enabled
 beside fork-sync.
 
 **Windows signing.** Off until all seven secrets exist; a part of them fails the build before
@@ -17242,7 +17447,25 @@ Signing, the route upstream is moving to) and names the publisher in `app-update
   `orca-administrator-restart.exe`, `orca-agent-hook.exe` and `agent-browser-win32-x64.exe` came
   out unsigned (run 50318390331 signed 17 files per arch, none of them). The overlay's `afterPack`
   signs every `.exe` single-file entry of the Windows `extraResources` through the packager's own
-  `signIf` in Azure mode (`signForkWindowsSingleFileExes`).
+  `signIf` in Azure mode (`signForkWindowsSingleFileExes`), before upstream's `afterPack`, so the
+  orcad template's reference to `agent-browser-win32-x64.exe` hashes the signed bytes (BAD-1974).
+- **The orcad template's Windows binaries (BAD-1974).** The template ships every target's files,
+  the `win32-x64` and `win32-arm64` ones for Windows SSH hosts included, with a manifest of their
+  checksums taken by the template build. electron-builder signs each `.exe` of that folder as it
+  copies it, and a signature carries a timestamp, so the bytes (and checksum) differ every build:
+  the first signed release, 1.4.313003 (run 50324679590), failed both Windows jobs in upstream's
+  `afterPack` with "win32-arm64 node_modules/node-pty/build/Release/journal-file-lock.exe checksum
+  mismatch". A test build never saw it: it ships no template. The fork keeps those files signed (a
+  Windows host runs them, and upstream's SignPath release signs them too) and reseals the manifest
+  as upstream's `packaged-orcad-template.cjs --reseal-signed` does: the overlay's `beforePack`
+  wraps the packager's `signIf` to record every file it signs (`recordForkWindowsSigning`, Azure
+  mode only), and its `afterPack`, before upstream's, takes new checksums for exactly the recorded
+  files under `resources\orcad-template` (`resealForkWindowsSignedTemplate`, upstream's
+  `resealOrcadTemplateManifest`). The check keeps its meaning: every file the signer did not touch
+  must still match the template build's checksum, a signed file the manifest does not list fails
+  the build, and the Authenticode check proves each resealed file carries our signature. Cost: a
+  template's win32 `rg.exe` and the app's own are signed apart, so the template no longer drops its
+  copy for the app's (`compactPackagedOrcadRipgrep` shares only byte-identical files).
 
 - What to buy: an Azure subscription with a Trusted Signing account and a certificate profile
   (Basic SKU, about 10 USD a month, 5,000 signatures a month; each release signs every executable of both installers, so

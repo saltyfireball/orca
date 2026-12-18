@@ -112,10 +112,16 @@ export function forkBrandText(text: string): string {
   const keepServices = keepsUpstreamServiceNames()
   return text.replace(PRODUCT_NAME, (match, upstreamPrefix: string | undefined, offset: number) =>
     upstreamPrefix ||
+    isPathSegment(text, offset, match.length) ||
     (keepServices && UPSTREAM_SERVICE_AFTER.test(text.slice(offset + match.length)))
       ? match
       : FORK_BRAND_NAME
   )
+}
+
+// A folder named Orca in a path ("~/Orca/notes", "C:\\Orca") is a name on disk, not the product.
+function isPathSegment(text: string, offset: number, length: number): boolean {
+  return /[/\\]/.test(text.charAt(offset - 1)) || /[/\\]/.test(text.charAt(offset + length))
 }
 
 /**

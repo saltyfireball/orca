@@ -8,6 +8,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { STATE_INDICATOR_TOOLTIP_DELAY_MS } from '@/components/agent/status/StateIndicatorTooltip'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
+import { forkBrandText } from '../../../../shared/fork/brand/fork-brand'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
@@ -83,9 +84,11 @@ export function ForkCommandGuardMark({
   if (!line) {
     return null
   }
+  // The host writes its note in English, outside the catalog, so it takes the brand here (BAD-1950).
+  const note = forkBrandText(line.note)
   const label = line.guarded
-    ? t('fork.commandGuardMark.guarded', 'Command guards: guarded ({{note}})', { note: line.note })
-    : t('fork.commandGuardMark.unguarded', 'Command guards: {{note}}', { note: line.note })
+    ? t('fork.commandGuardMark.guarded', 'Command guards: guarded ({{note}})', { note })
+    : t('fork.commandGuardMark.unguarded', 'Command guards: {{note}}', { note })
   const Icon = line.guarded ? ShieldCheck : ShieldOff
   return (
     <Tooltip

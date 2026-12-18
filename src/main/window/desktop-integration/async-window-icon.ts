@@ -1,11 +1,7 @@
 import { access } from 'node:fs/promises'
-import { app, type BrowserWindow } from 'electron'
-import classicIcon from '../../../../resources/icon.png?asset'
-import classicDevIcon from '../../../../resources/icon-dev.png?asset'
-import classicDevMacIcon from '../../../../resources/icon-dev-mac.png?asset'
-import watercolorIcon from '../../../../resources/app-icons/orca-watercolor.png?asset'
-import watercolorMacIcon from '../../../../resources/app-icons/orca-watercolor-mac.png?asset'
-import blueIcon from '../../../../resources/app-icons/orca-blue.png?asset'
+import type { BrowserWindow } from 'electron'
+// BAD-1950: Blackfish's art for every built-in icon (FORK.md "Blackfish art").
+import { FORK_APP_ICON_PATHS } from '../../fork/brand/fork-brand-icons'
 import {
   CUSTOM_APP_ICON_ID,
   normalizeAppIconId,
@@ -16,12 +12,7 @@ import { getCustomAppIconPath } from './custom-app-icon'
 const isMac = process.platform === 'darwin'
 
 function builtinIconPath(iconId: BuiltInAppIconId): string {
-  const paths: Record<BuiltInAppIconId, string> = {
-    classic: app?.isPackaged ? classicIcon : isMac ? classicDevMacIcon : classicDevIcon,
-    watercolor: isMac ? watercolorMacIcon : watercolorIcon,
-    blue: blueIcon
-  }
-  return paths[iconId]
+  return FORK_APP_ICON_PATHS[iconId]
 }
 
 /** Resolve the window icon path without synchronous fs calls. */

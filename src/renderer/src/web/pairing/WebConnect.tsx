@@ -17,6 +17,7 @@ import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-gr
 import { useTranslate } from '@/i18n/use-translate'
 import { readWebDeviceKeySupport } from '../runtime/security/web-device-key-support'
 import { webSessionPairingGuidance } from './web-pairing-security-guidance'
+import { FORK_BRAND_NAME } from '../../../../shared/fork/brand/fork-brand'
 
 type WebConnectProps = {
   initialPairingInput: string | null
@@ -33,7 +34,7 @@ export default function WebConnect({
   const t = useTranslate()
   const existingEnvironment = readStoredWebRuntimeEnvironment()
   const [name, setName] = useState(
-    (!confirmReplacingSavedServer && existingEnvironment?.name) || 'Orca Server'
+    (!confirmReplacingSavedServer && existingEnvironment?.name) || `${FORK_BRAND_NAME} Server`
   )
   const [pairingCode, setPairingCode] = useState(initialPairingInput ?? '')
   const [error, setError] = useState<string | null>(null)

@@ -16,6 +16,7 @@ import {
 } from '../../shared/connector-slack-card'
 import type { ConnectorReview } from '../../shared/connector-review-contract'
 import { isRefOf, slackChannelIdOf } from '../../shared/connector-place-names'
+import { forkShownText } from '../../shared/fork/question-visible-text'
 import { redactLocalPaths } from '../../shared/connectors/slack-local-paths'
 import { stripSentImagePromptMarkers } from '../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 
@@ -216,7 +217,9 @@ export type SlackItemAskSanitizeResult =
 
 const L = CONNECTOR_ITEM_ASK_LIMITS
 const distinct = (items: readonly string[]) => new Set(items).size === items.length
-const cleanField = (s: string, max: number) => redactLocalPaths(s).trim().slice(0, max).trim()
+// BAD-1965: hidden and direction characters go to Slack as [U+XXXX] marks; answers go by index.
+const shown = (s: string) => forkShownText(redactLocalPaths(s))
+const cleanField = (s: string, max: number) => shown(s).trim().slice(0, max).trim()
 
 /** Redacts local paths in every item-ask transport field (title, prompts, labels, details, prose),
  *  omits structured supplemental context/images/hidden fields, and fails closed on collisions. */
@@ -235,13 +238,13 @@ export function sanitizeSlackItemAskPayload(input: {
     }
     const questions: ConnectorItemAskQuestion[] = []
     for (const d of shape.decisions) {
-      const prompt = redactLocalPaths(d.question).trim()
+      const prompt = shown(d.question).trim()
       if (!prompt || prompt.length > L.maxPromptChars || d.replies.length > L.maxOptions) {
         return { ok: false, reason: 'invalid_shape' }
       }
       const options: ConnectorItemAskOption[] = []
       for (const r of d.replies) {
-        const label = redactLocalPaths(r.label).trim()
+        const label = shown(r.label).trim()
         if (!label || label.length > L.maxOptionLabelChars) {
           return { ok: false, reason: 'invalid_shape' }
         }
@@ -254,7 +257,10 @@ export function sanitizeSlackItemAskPayload(input: {
         return { ok: false, reason: 'indistinguishable_options' }
       }
       const rec = d.replies.findIndex((r) => r.recommended)
-      const headLength = Math.min(L.maxPromptChars, botItemQuestionLine(d.question).length)
+      const headLength = Math.min(
+        L.maxPromptChars,
+        botItemQuestionLine(forkShownText(d.question)).length
+      )
       questions.push({
         prompt,
         headLength,
@@ -268,7 +274,7 @@ export function sanitizeSlackItemAskPayload(input: {
       : { ok: false, reason: 'indistinguishable_prompts' }
   }
   const raw = typeof input.questionData.text === 'string' ? input.questionData.text : ''
-  const text = redactLocalPaths(
+  const text = shown(
     stripSentImagePromptMarkers(raw, botItemCommentImages(input.questionData).length)
   ).trim()
   return !text

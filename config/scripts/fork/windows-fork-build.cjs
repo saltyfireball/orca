@@ -15,6 +15,15 @@
 //   transformer, so those executables (the CLI launcher, the agent hook) ship unsigned; afterPack
 //   signs them. The workflow then checks every executable's Authenticode signature.
 //
+// - BAD-1974: electron-builder signs each extraResources .exe as it copies it, the orcad template's
+//   win32 binaries too, after the template build recorded their checksums (a signature carries a
+//   timestamp, so the bytes differ every build). The template ships to Windows SSH hosts signed, as
+//   upstream's SignPath release does, and its manifest is resealed the way upstream's
+//   --reseal-signed does: beforePack records every file the packager signs, and afterPack takes new
+//   checksums for exactly those template files before the template is verified. Every other
+//   template file still has to match the template build's checksum, a resealed one must be a
+//   manifest entry, and the Authenticode check proves each resealed file carries our signature.
+//
 //   node config/scripts/fork/windows-fork-build.cjs mode
 //       prints mode=azure|unsigned (to $GITHUB_OUTPUT when set); fails on a partial set
 //   node config/scripts/fork/windows-fork-build.cjs authenticode ROWS.json
@@ -23,7 +32,7 @@
 'use strict'
 
 const { appendFileSync, existsSync, readFileSync } = require('node:fs')
-const { join, resolve } = require('node:path')
+const { isAbsolute, join, relative, resolve, sep } = require('node:path')
 
 const FORK_WINDOWS_PACKAGE_NAME = 'blackfish'
 
@@ -117,6 +126,55 @@ async function signForkWindowsSingleFileExes(context, extraResources) {
   return signed
 }
 
+// Kept in sync with packaged-orcad-template.cjs's ORCAD_TEMPLATE_RESOURCE_DIR (a test checks it);
+// that module loads TypeScript, which the mode and authenticode commands do not need.
+const ORCAD_TEMPLATE_RESOURCE_DIR = 'orcad-template'
+const signedByPackager = new WeakMap()
+
+/** beforePack (Azure mode only): remember every file the packager signs, its copy transformer's too. */
+function recordForkWindowsSigning(packager) {
+  if (!packager.platformSpecificBuildOptions?.azureSignOptions || signedByPackager.has(packager)) {
+    return false
+  }
+  const signed = new Set()
+  signedByPackager.set(packager, signed)
+  const signIf = packager.signIf.bind(packager)
+  packager.signIf = async (file) => {
+    const result = await signIf(file)
+    signed.add(resolve(file))
+    return result
+  }
+  return true
+}
+
+/** Template-relative (posix) paths of the signed files inside resources/orcad-template, sorted. */
+function forkWindowsSignedTemplatePaths(appOutDir, signedFiles) {
+  const templateDir = resolve(appOutDir, 'resources', ORCAD_TEMPLATE_RESOURCE_DIR)
+  return [...signedFiles]
+    .map((file) => relative(templateDir, resolve(file)))
+    .filter((path) => path !== '' && !path.startsWith('..') && !isAbsolute(path))
+    .map((path) => path.split(sep).join('/'))
+    .sort()
+}
+
+/** afterPack, before the template is verified: reseal the template files the packager signed. */
+function resealForkWindowsSignedTemplate(context) {
+  const signed = signedByPackager.get(context.packager)
+  const templateDir = join(context.appOutDir, 'resources', ORCAD_TEMPLATE_RESOURCE_DIR)
+  if (!signed || !existsSync(templateDir)) {
+    return []
+  }
+  const paths = forkWindowsSignedTemplatePaths(context.appOutDir, signed)
+  if (paths.length > 0) {
+    const {
+      resealOrcadTemplateManifest
+    } = require('../orcad-distribution/template/packaged-orcad-template.cjs')
+    resealOrcadTemplateManifest(templateDir, paths)
+    console.log(`[windows-fork-build] resealed ${paths.length} signed orcad template file(s)`)
+  }
+  return paths
+}
+
 // RFC 4514 subject, as .NET prints it: `CN="Name, Inc.", O=...` quotes a value holding a comma.
 function signerCommonName(subject) {
   if (typeof subject !== 'string') {
@@ -170,13 +228,17 @@ function checkAuthenticode(rows, publisher) {
 
 module.exports = {
   FORK_WINDOWS_PACKAGE_NAME,
+  ORCAD_TEMPLATE_RESOURCE_DIR,
   WINDOWS_AZURE_SIGNING_ENV,
   checkAuthenticode,
   forkWindowsAzureSignOptions,
   forkWindowsInstallerArtifactName,
   forkWindowsOptions,
+  forkWindowsSignedTemplatePaths,
   forkWindowsSingleFileExeResources,
   planForkWindowsSigning,
+  recordForkWindowsSigning,
+  resealForkWindowsSignedTemplate,
   signForkWindowsSingleFileExes,
   signerCommonName
 }

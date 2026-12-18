@@ -7,8 +7,9 @@ import { app } from 'electron'
 import { FORK_PRODUCT_NAME } from './app-name'
 
 export function forkWindowAppName(): string {
-  // Optional: tests that stand in Electron without `app` get the product name.
-  if (!app || app.isPackaged) {
+  // Optional: tests that stand in Electron without `app`, or with an `app` that has no getName
+  // (upstream's secondary-window-quit-close mock), get the product name.
+  if (!app || app.isPackaged || typeof app.getName !== 'function') {
     return FORK_PRODUCT_NAME
   }
   return app.getName() || FORK_PRODUCT_NAME

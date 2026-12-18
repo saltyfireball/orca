@@ -20,6 +20,7 @@ import {
 import { installForkVisualFallbackSettings } from './visual-image/visual-image-settings'
 import { installForkUsageLedgerOnServer } from './usage-ledger/usage-ledger-server'
 import { installForkWorktreePorts } from './worktree-ports/worktree-ports-service'
+import { installForkGitHubOwnerAccounts } from './github-owner-accounts/github-owner-account-env'
 import { installForkWorktreeSnapshots } from './worktree-snapshots/worktree-snapshot-service'
 import { installForkTurnCheckpoints } from './turn-checkpoints/turn-checkpoint-live'
 import { installForkPrBabysit } from './pr-babysit/pr-babysit-hooks'
@@ -95,6 +96,7 @@ export async function installForkHeadlessHost(
       .catch((error: unknown) => console.warn('[fork-usage-ledger] could not start', error))
   }
   installForkWorktreePorts(store)
+  installForkGitHubOwnerAccounts(store) // BAD-1963
   installForkWorktreeSnapshots(store)
   installForkTurnCheckpoints(store)
   const stopPrBabysit = installForkPrBabysit(store)

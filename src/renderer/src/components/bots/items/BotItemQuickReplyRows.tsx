@@ -18,6 +18,8 @@ import { NativeChatDictationButton } from '../../native-chat/composer/controls/N
 import { BOT_ITEM_CHOICES_ATTRIBUTE } from './bot-item-comment-typing'
 import { useQuickReplyPaneKeys } from './bot-item-quick-reply-nav'
 import { useBotItemOtherDictation } from './use-bot-item-other-dictation'
+// BAD-1965: hidden and direction characters drawn as [U+XXXX] marks; display only.
+import { forkShownText } from '../../../../../shared/fork/question-visible-text'
 
 const EMPTY_CHECKS: ReadonlySet<string> = new Set()
 
@@ -245,10 +247,12 @@ export function BotItemQuickReplyRows({
               </span>
             ) : null}
             <span className="min-w-0 flex-1">
-              <span className="block break-words text-foreground">{reply.label}</span>
+              <span className="block break-words text-foreground">
+                {forkShownText(reply.label)}
+              </span>
               {reply.detail ? (
                 <span className="block break-words text-xs text-muted-foreground">
-                  {reply.detail}
+                  {forkShownText(reply.detail)}
                 </span>
               ) : null}
             </span>
