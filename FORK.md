@@ -12606,6 +12606,17 @@ ones `SLRM-123 `).
     open) is kept as the answer instead of upstream's "no longer waiting" refusal
     (`ForkGoAheadItems.ownerComment`): it is stored with `forkReplacesDefault` naming the default
     answer, and the bot's mail says it replaces that one. That is the Undo.
+  - **Upstream's arguments on the replacement (BAD-1962).** The replacement rewrote upstream's
+    `ownerComment` call with a fixed list of nine arguments, so the parameters upstream added after
+    them (the skipped lines, the Slack card answer guard of upstream #69223, BAD-1583's `keepWaiting`) were
+    dropped: a Slack card answer to an ask answered by default skipped the guard's cycle, origin and
+    status checks and was stored as the replacement. Now only the question and the plain flag are
+    rewritten and every later argument goes to upstream as given, so that Slack answer is refused as
+    stale (upstream's guard; the owner replaces the default in the app). A test pins the parameter
+    count of `BotItemsOwner['ownerComment']` at 12, so a parent that gains one fails the typecheck
+    until it is read. Test: `item-go-ahead.test.ts` (the Slack answer refused and nothing stored;
+    the parent spied, every argument after the rewritten two passed through); both fail with the
+    change undone.
   - **The list.** `orca fleet defaults [--days n] [--json]` (`fork.botItems.goAheadTaken`) lists
     this computer's asks answered by default in the last 30 days: item, answer, when and after how
     long, and the owner's answer that replaced it, with the Undo line; it says when the setting is
@@ -14015,6 +14026,7 @@ Apply these in this order. Each one is a single commit.
 642. `BAD-1968 In Plan entered from Full access a read-only MCP tool goes unasked only on a server in forkPlanModeLocalMcpServers (person-only); any other server's read-only tool shows the person's card, and a yes covers that server for the rest of the chat`
 643. `BAD-1958 adb an agent runs from its own shell closes the Android person copy window: the command guard's PreToolUse read closes it for the device adb -s names, or for every device when the call names none or cannot be read`
 644. `BAD-1967 The Pause all starter row for automatic account switching names only the terminal agent stopped by its own usage limit; v1.4.313 dropped the move of the spent account's other idle terminals`
+645. `BAD-1962 The owner's answer that replaces a default go-ahead passes upstream's later ownerComment arguments through (skipped lines, the Slack card answer guard, keepWaiting), so a Slack answer to an ask answered by default is refused as stale; a test pins the parent's parameter count`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
