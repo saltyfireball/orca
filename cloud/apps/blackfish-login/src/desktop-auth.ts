@@ -10,7 +10,7 @@ import { fail, HttpError, json, readJsonBody, redirect } from './http'
 import { errorPage } from './pages'
 import { limitAccount } from './rate-limit'
 import {
-  claimHost,
+  machineOwner,
   createProfile,
   createSession,
   defaultProfile,
@@ -148,10 +148,12 @@ function cloudSummary(account: Account, profile: Profile) {
  * What every signed-in account may use (BAD-1930). The desktop reads Orca Relay as included only
  * when `relay.use` is true (relay-auth-context.ts); Blackfish Relay is our own service, so every
  * account that signs in gets it. `bots.teamSharing` (BAD-1957) offers Share with teammates: the
- * connector Worker serves shares, and only admitted accounts (owners and the invited) sign in. No
- * teams yet, so no team flags (`team_settings` and the rest) and no organizations.
+ * connector Worker serves shares, and only admitted accounts (owners and the invited) sign in.
+ * `connector.hostKey` (BAD-1961) has the desktop sign its connector-token requests with the install's
+ * key from the first try. No teams yet, so no team flags (`team_settings` and the rest) and no
+ * organizations.
  */
-export const ACCOUNT_FLAGS = Object.freeze({ 'relay.use': true, 'bots.teamSharing': true })
+export const ACCOUNT_FLAGS = Object.freeze({ 'relay.use': true, 'bots.teamSharing': true, 'connector.hostKey': true })
 
 function capabilities(now: number) {
   // refreshedAt marks the answer as the server's.
@@ -162,12 +164,16 @@ function subjectOf(account: Account, profile: Profile): Subject {
   return { accountId: account.id, profileId: profile.id, githubId: account.github_id }
 }
 
-/** The wake token the session and refresh answers carry when the install's id is one we take. */
+/**
+ * The wake token the session and refresh answers carry for an install no other account holds. It
+ * claims nothing (BAD-1961): only a connector-token request signed with the install's key does.
+ */
 async function wakeTokenFor(ctx: Ctx, account: Account, profile: Profile, machineId: unknown) {
   if (typeof machineId !== 'string' || !MACHINE_ID.test(machineId)) {
     return undefined
   }
-  if (!(await claimHost(ctx.env.DB, 'machine', machineId, account.id, null, ctx.now))) {
+  const owner = await machineOwner(ctx.env.DB, machineId)
+  if (owner !== null && owner !== account.id) {
     return undefined
   }
   const wake = await mintWakeToken(ctx.env, ctx.issuer, subjectOf(account, profile), machineId, ctx.now)

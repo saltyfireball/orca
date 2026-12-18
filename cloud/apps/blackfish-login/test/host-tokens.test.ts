@@ -1,7 +1,7 @@
 // BAD-1888: relay and connector tokens carry the claims upstream's relay and connector-wake verify
 // (cloud/apps/relay/src/authentication/relay-token-verifier.ts, connector-wake/src/jwt.ts), and a host
 // belongs to one account.
-import { createHash, createHmac, createPublicKey, diffieHellman, generateKeyPairSync, type KeyObject } from 'node:crypto'
+import { createHash, createHmac, createPublicKey, diffieHellman, generateKeyPairSync, randomBytes, sign, type KeyObject } from 'node:crypto'
 import { createRemoteJWKSet, jwtVerify } from 'jose'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { startLoginWorker, type LoginWorker } from './harness'
@@ -174,11 +174,40 @@ describe('relay tokens', () => {
   })
 })
 
+const CONNECTOR_TOKEN = '/v1/desktop/auth/connector-token'
+
+type InstallKey = { privateKey: KeyObject; publicKey: string }
+
+/** An install's connector host key, as the desktop makes it (connector-host-key.ts). */
+function installKey(): InstallKey {
+  const { privateKey } = generateKeyPairSync('ed25519')
+  const jwk = createPublicKey(privateKey).export({ format: 'jwk' })
+  return { privateKey, publicKey: jwk.x as string }
+}
+
+/** The proof the desktop signs (signConnectorHostProof): context, account, machine, key, time, nonce, kind. */
+function proofFor(key: InstallKey, userId: string, machineId: string, options: { signedAt?: number; reset?: boolean; signWith?: KeyObject } = {}) {
+  const signedAt = options.signedAt ?? Date.now()
+  const nonce = randomBytes(16).toString('base64url')
+  const message = ['orca-connector-host-proof/v1', userId, machineId, key.publicKey, String(signedAt), nonce, options.reset ? 'reset' : 'mint'].join('\n')
+  const signature = sign(null, Buffer.from(message), options.signWith ?? key.privateKey).toString('base64url')
+  return { publicKey: key.publicKey, signedAt, nonce, signature, ...(options.reset ? { reset: true } : {}) }
+}
+
+/** A connector-token request signed with the install's key, as a desktop that holds it makes it. */
+function mintWith(session: SessionAnswer, machineId: string, key: InstallKey, options: Parameters<typeof proofFor>[3] = {}): Promise<Response> {
+  return postJson(worker, CONNECTOR_TOKEN, { machineId, hostKey: proofFor(key, session.cloud.userId, machineId, options) }, session.accessToken)
+}
+
+async function refusal(response: Response): Promise<{ status: number; error: string }> {
+  return { status: response.status, error: ((await response.json()) as { error: string }).error }
+}
+
 describe('connector tokens', () => {
   it('names the install for audience orca-connector, with a wake token beside it', async () => {
     const session = await signInAs(worker, OWNER)
     const machineId = 'install-0123456789abcdef'
-    const response = await postJson(worker, '/v1/desktop/auth/connector-token', { machineId }, session.accessToken)
+    const response = await mintWith(session, machineId, installKey())
     expect(response.status).toBe(200)
     const body = (await response.json()) as { connectorToken: string; expiresAt: number; wakeToken: { token: string } }
     const connector = await jwtVerify(body.connectorToken, keys(), { issuer: worker.url, audience: 'orca-connector' })
@@ -190,25 +219,141 @@ describe('connector tokens', () => {
   // BAD-1896: the connector resolves a bot share sent to an email to the account that verified it.
   it('carries the email GitHub verified, and none for an account without one', async () => {
     const session = await signInAs(worker, OWNER)
-    const mint = async (accessToken: string, machineId: string) => {
-      const response = await postJson(worker, '/v1/desktop/auth/connector-token', { machineId }, accessToken)
+    const mint = async (who: SessionAnswer, machineId: string) => {
+      const response = await mintWith(who, machineId, installKey())
       expect(response.status).toBe(200)
       const body = (await response.json()) as { connectorToken: string }
       return (await jwtVerify(body.connectorToken, keys(), { issuer: worker.url, audience: 'orca-connector' })).payload
     }
-    expect(await mint(session.accessToken, 'install-email-claim-0001')).toMatchObject({ email: 'host@example.com', email_verified: true })
+    expect(await mint(session, 'install-email-claim-0001')).toMatchObject({ email: 'host@example.com', email_verified: true })
     const quiet = await signInAs(worker, { id: OTHER.id, login: OTHER.login })
-    const payload = await mint(quiet.accessToken, 'install-email-claim-0002')
+    const payload = await mint(quiet, 'install-email-claim-0002')
     expect(payload.email).toBeUndefined()
     expect(payload.email_verified).toBeUndefined()
   })
 
   it('refuses a malformed install id and another account’s install', async () => {
     const owner = await signInAs(worker, OWNER)
-    expect((await postJson(worker, '/v1/desktop/auth/connector-token', { machineId: 'short' }, owner.accessToken)).status).toBe(400)
+    expect((await mintWith(owner, 'short', installKey())).status).toBe(400)
     const machineId = 'install-owned-by-first-account'
-    expect((await postJson(worker, '/v1/desktop/auth/connector-token', { machineId }, owner.accessToken)).status).toBe(200)
+    expect((await mintWith(owner, machineId, installKey())).status).toBe(200)
     const other = await signInAs(worker, OTHER)
-    expect((await postJson(worker, '/v1/desktop/auth/connector-token', { machineId }, other.accessToken)).status).toBe(403)
+    expect(await refusal(await mintWith(other, machineId, installKey()))).toEqual({ status: 403, error: 'host_owned_elsewhere' })
+  })
+
+  // BAD-1961: an install is claimed only by a caller that signs with its connector host key.
+  describe('proof of the install key', () => {
+    let owner: SessionAnswer
+    let other: SessionAnswer
+    beforeAll(async () => {
+      owner = await signInAs(worker, OWNER)
+      other = await signInAs(worker, OTHER)
+    })
+    const ownerOf = async (machineId: string) =>
+      (await worker.db.prepare("SELECT account_id, public_key FROM hosts WHERE kind = 'machine' AND host_id = ?").bind(machineId).first()) as {
+        account_id: string
+        public_key: string | null
+      } | null
+
+    it('refuses a machine id without proof, and claims nothing', async () => {
+      const machineId = 'install-no-proof-000001'
+      const bare = await postJson(worker, CONNECTOR_TOKEN, { machineId }, other.accessToken)
+      expect(await refusal(bare)).toEqual({ status: 403, error: 'host_proof_required' })
+      expect(await ownerOf(machineId)).toBeNull()
+      // The machine's own owner then gets its token.
+      const key = installKey()
+      expect((await mintWith(owner, machineId, key)).status).toBe(200)
+      expect(await ownerOf(machineId)).toEqual({ account_id: owner.cloud.userId, public_key: key.publicKey })
+    })
+
+    it('a second account cannot claim the owner’s machine id, with or without a key of its own', async () => {
+      const machineId = 'install-squat-target-01'
+      const key = installKey()
+      expect((await mintWith(owner, machineId, key)).status).toBe(200)
+      // Its own key, its own valid signature: still another account's install.
+      expect(await refusal(await mintWith(other, machineId, installKey()))).toEqual({ status: 403, error: 'host_owned_elsewhere' })
+      // The owner's public key, signed with another key: not a proof.
+      const forged = await mintWith(other, machineId, key, { signWith: installKey().privateKey })
+      expect(await refusal(forged)).toEqual({ status: 403, error: 'host_proof_invalid' })
+      // The owner's own proof, sent by the other account: signed for the owner's account, so invalid.
+      const stolen = proofFor(key, owner.cloud.userId, machineId)
+      expect(await refusal(await postJson(worker, CONNECTOR_TOKEN, { machineId, hostKey: stolen }, other.accessToken))).toEqual({
+        status: 403,
+        error: 'host_proof_invalid'
+      })
+      expect(await ownerOf(machineId)).toEqual({ account_id: owner.cloud.userId, public_key: key.publicKey })
+      // And the owner keeps getting tokens with no extra step.
+      expect((await mintWith(owner, machineId, key)).status).toBe(200)
+    })
+
+    it('another account never takes an idle install that holds a different key', async () => {
+      const machineId = 'install-idle-keyed-0001'
+      const key = installKey()
+      expect((await mintWith(owner, machineId, key)).status).toBe(200)
+      await worker.db.prepare("UPDATE hosts SET last_seen_at = 0 WHERE kind = 'machine' AND host_id = ?").bind(machineId).run()
+      expect(await refusal(await mintWith(other, machineId, installKey()))).toEqual({ status: 403, error: 'host_owned_elsewhere' })
+      // The same install's key, signed in to another account after the idle time, may move it.
+      expect((await mintWith(other, machineId, key)).status).toBe(200)
+    })
+
+    it('adopts the first proven key on an install claimed before proofs, and holds a claim from another account', async () => {
+      const machineId = 'install-claimed-before-01'
+      const now = Date.now()
+      await worker.db
+        .prepare("INSERT INTO hosts (kind, host_id, account_id, public_key, first_seen_at, last_seen_at) VALUES ('machine', ?, ?, NULL, ?, ?)")
+        .bind(machineId, owner.cloud.userId, now, now)
+        .run()
+      expect(await refusal(await mintWith(other, machineId, installKey()))).toEqual({ status: 403, error: 'host_owned_elsewhere' })
+      const key = installKey()
+      expect((await mintWith(owner, machineId, key)).status).toBe(200)
+      expect(await ownerOf(machineId)).toEqual({ account_id: owner.cloud.userId, public_key: key.publicKey })
+    })
+
+    it('spends each proof once, refuses an old one with the server time, and a bad signature', async () => {
+      const machineId = 'install-replay-stale-01'
+      const key = installKey()
+      const body = { machineId, hostKey: proofFor(key, owner.cloud.userId, machineId) }
+      expect((await postJson(worker, CONNECTOR_TOKEN, body, owner.accessToken)).status).toBe(200)
+      expect(await refusal(await postJson(worker, CONNECTOR_TOKEN, body, owner.accessToken))).toEqual({ status: 403, error: 'host_proof_replayed' })
+      const stale = await mintWith(owner, machineId, key, { signedAt: Date.now() - 10 * 60_000 })
+      expect(stale.status).toBe(403)
+      const staleBody = (await stale.json()) as { error: string; serverTime: number }
+      expect(staleBody.error).toBe('host_proof_stale')
+      expect(Math.abs(staleBody.serverTime - Date.now())).toBeLessThan(60_000)
+      const malformed = { machineId, hostKey: { ...proofFor(key, owner.cloud.userId, machineId), signature: 'short' } }
+      expect((await postJson(worker, CONNECTOR_TOKEN, malformed, owner.accessToken)).status).toBe(400)
+    })
+
+    it('replaces its own key only on a reset right after a fresh sign-in', async () => {
+      const machineId = 'install-key-reset-00001'
+      const first = installKey()
+      const fresh = await signInAs(worker, OWNER)
+      expect((await mintWith(fresh, machineId, first)).status).toBe(200)
+      const second = installKey()
+      expect(await refusal(await mintWith(fresh, machineId, second))).toEqual({ status: 403, error: 'host_key_mismatch' })
+      // A sign-in from long ago may not reset.
+      const old = await signInAs(worker, OWNER)
+      await worker.db.prepare('UPDATE sessions SET created_at = 0 WHERE account_id = ? AND created_at = (SELECT MAX(created_at) FROM sessions WHERE account_id = ?)').bind(old.cloud.userId, old.cloud.userId).run()
+      expect(await refusal(await mintWith(old, machineId, second, { reset: true }))).toEqual({ status: 403, error: 'recent_sign_in_required' })
+      expect((await mintWith(fresh, machineId, second, { reset: true })).status).toBe(200)
+      expect(await refusal(await mintWith(fresh, machineId, first))).toEqual({ status: 403, error: 'host_key_mismatch' })
+      expect((await mintWith(fresh, machineId, second)).status).toBe(200)
+    })
+
+    it('a sign-in naming a machine claims nothing, and gets no wake token for another account’s install', async () => {
+      const machineId = 'install-session-wake-001'
+      expect((await mintWith(owner, machineId, installKey())).status).toBe(200)
+      const refreshed = await postJson(worker, '/v1/desktop/auth/refresh', { refreshToken: other.refreshToken, machineId })
+      expect(refreshed.status).toBe(200)
+      const answer = (await refreshed.json()) as { refreshToken: string; wakeToken?: unknown }
+      other = { ...other, refreshToken: answer.refreshToken }
+      expect(answer.wakeToken).toBeUndefined()
+      // A fresh install's id named in a refresh is not claimed by it.
+      const unclaimed = 'install-session-wake-002'
+      const again = await postJson(worker, '/v1/desktop/auth/refresh', { refreshToken: other.refreshToken, machineId: unclaimed })
+      expect(again.status).toBe(200)
+      other = { ...other, refreshToken: ((await again.json()) as { refreshToken: string }).refreshToken }
+      expect(await ownerOf(unclaimed)).toBeNull()
+    })
   })
 })

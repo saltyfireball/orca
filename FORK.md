@@ -4515,6 +4515,33 @@ ones `SLRM-123 `).
       refused), `src/main/fork/blackfish-cloud/relay-host-proof.test.ts` (the proof checks against
       the challenge key; any other 428 is read as before) and `blackfish-login-sign-in.test.ts` (the
       desktop's real exchange against the local Worker). Each fails with its part undone.
+  - **A connector token needs the install's key (BAD-1961).** `POST /v1/desktop/auth/connector-token`
+    used to claim a machine id for the first account that named it, so an account that learned
+    another person's install id first held it and the owner's machine got `host_owned_elsewhere`.
+    Now the request must carry `hostKey`, the Ed25519 proof the desktop already signs with its
+    install key (`connector-host-key.ts` `signConnectorHostProof`: context, account, machine id,
+    public key, time, nonce, mint or reset), else `403 host_proof_required`. The Worker checks the
+    signature, a time within 5 minutes (`403 host_proof_stale` with `serverTime`, which the desktop
+    corrects its clock from) and a nonce spent once (D1 `connector_proof_nonces`,
+    `403 host_proof_replayed`), then claims the install with that key on its `hosts` row
+    (`claimMachine`): the same account keeps it with the same key or adopts the first key on a row
+    claimed before proofs; a different key is `403 host_key_mismatch` unless the desktop resets it
+    right after a fresh sign-in (15 minutes, else `403 recent_sign_in_required`); another account
+    takes it only after 30 days idle and never while it holds a different key. The sign-in and
+    refresh answers claim nothing now: they carry a wake token only for an install no other account
+    holds (`machineOwner`). The capabilities add `connector.hostKey`, so the desktop signs from its
+    first request; a desktop that has not seen the flag signs on the `host_proof_required` refusal
+    (upstream's `connector-token-mint.ts`, unchanged). Limit: an id no account has claimed yet can
+    still be taken first by an account with a key of its own; install ids are random and the
+    desktop claims its own at sign-in. (`cloud/apps/blackfish-login/src/connector-host-proof.ts`,
+    `migrations/0004_connector_host_proofs.sql`.)
+    - Tests: `cloud/apps/blackfish-login/test/host-tokens.test.ts` (workerd: no proof claims nothing;
+      a second account with a key of its own, a forged signature or the owner's own proof is
+      refused and the owner still mints; an idle install with another key stays; an older unkeyed
+      claim adopts the owner's key; replayed, stale and malformed proofs; a key reset only on a
+      fresh sign-in; a refresh naming an install claims nothing) and
+      `src/main/fork/blackfish-cloud/blackfish-login-sign-in.test.ts` (the desktop's real mint gets
+      its token in one signed request). Each fails with the Worker change undone.
   - **Phone server sign-in and rate limits (BAD-1895).** The phone's "Sign in to publish" opens the
     approval link a paired computer sends only on a sign-in site the phone itself trusts:
     upstream's `login.onorca.dev` and, when the phone's build names a domain
@@ -14107,6 +14134,7 @@ Apply these in this order. Each one is a single commit.
 648. `BAD-1964 One list of the settings only the host writes (server picker, folder and UNC grants, account-switch cooldowns, fallback cooldowns, handled cuts, floors and history) serves the desktop settings:set handler and orca settings on a server, so an agent on orca serve can no longer erase a person's account pick`
 649. `BAD-1959 A chat reply's files go to Telegram, Feishu or Lark and iMessage at once only from inside the chat's workspace or Orca's attachments folder, symlinks resolved; any other path waits for a person (connector-file-out) and the send uses the resolved paths`
 650. `BAD-1971 orca bot post --to owner (connector.postOwner) posts only as the calling agent's own bot (the chat the dispatcher verified), waits for a person from a paired computer (bot-post-owner), and is refused under Pause all to all but the window and a phone`
+651. `BAD-1961 Blackfish login gives a connector token for a machine id only to a request signed with the install's connector host key (connector.hostKey, upstream's Ed25519 proof the desktop already signs), binds the first proven key to the machine, refuses another account or another key, and the sign-in and refresh answers no longer claim the machine`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

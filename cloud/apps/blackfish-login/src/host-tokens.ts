@@ -1,14 +1,17 @@
 // The relay and connector tokens the desktop asks for with its access token (relay-http-client.ts
 // exchangeRelayAuthorization, connector-token-mint.ts). A host belongs to the first account that
-// uses it (store.ts claimHost), so one account never gets tokens for another's host. A relay host is
-// claimed only by a caller that proves it holds the host's private key (BAD-1925, relay-host-proof.ts).
+// uses it (store.ts claimHost, claimMachine), so one account never gets tokens for another's host. A
+// relay host is claimed only by a caller that proves it holds the host's private key (BAD-1925,
+// relay-host-proof.ts), and an install only by one that signs with its connector host key (BAD-1961,
+// connector-host-proof.ts).
 import { z } from 'zod'
 import { authenticate, type Ctx } from './context'
 import { relayHostIdFor } from './crypto'
 import { MACHINE_ID } from './desktop-auth'
 import { fail, json, readJsonBody } from './http'
+import { ConnectorHostProofSchema, connectorProofHolds, RECENT_SIGN_IN_MS } from './connector-host-proof'
 import { hostProofHolds, issueHostChallenge } from './relay-host-proof'
-import { claimHost } from './store'
+import { claimHost, claimMachine } from './store'
 import { mintConnectorToken, mintRelayToken, mintWakeToken } from './tokens'
 
 const RelayBody = z.object({
@@ -62,8 +65,9 @@ export async function relayToken(ctx: Ctx): Promise<Response> {
 
 const ConnectorBody = z.object({
   machineId: z.string().regex(MACHINE_ID),
-  // Only sent to a server that advertises connector.hostKey, which this one does not yet.
-  hostKey: z.unknown().optional()
+  // BAD-1961: the install's signed proof (connector-host-proof.ts); sent because the capabilities
+  // advertise connector.hostKey, or on the 403 host_proof_required a request without it gets.
+  hostKey: ConnectorHostProofSchema.optional()
 })
 
 export async function connectorToken(ctx: Ctx): Promise<Response> {
@@ -72,11 +76,29 @@ export async function connectorToken(ctx: Ctx): Promise<Response> {
     return caller
   }
   const parsed = ConnectorBody.safeParse(await readJsonBody(ctx.request))
-  if (!parsed.success || parsed.data.hostKey !== undefined) {
+  if (!parsed.success) {
     return fail(400, 'invalid_request')
   }
-  const { machineId } = parsed.data
-  if (!(await claimHost(ctx.env.DB, 'machine', machineId, caller.account.id, null, ctx.now))) {
+  const { machineId, hostKey } = parsed.data
+  // Knowing the machine id is not enough: the caller signs with the install's own key.
+  if (!hostKey) {
+    return fail(403, 'host_proof_required')
+  }
+  const verdict = await connectorProofHolds(ctx.env.DB, { accountId: caller.account.id, machineId, proof: hostKey }, ctx.now)
+  if (verdict !== 'ok') {
+    // The desktop corrects its clock from serverTime and signs again.
+    return fail(403, verdict, verdict === 'host_proof_stale' ? { serverTime: ctx.now } : {})
+  }
+  const signedInAt = caller.session.created_at ?? 0
+  if (hostKey.reset && ctx.now - signedInAt > RECENT_SIGN_IN_MS) {
+    return fail(403, 'recent_sign_in_required')
+  }
+  const claim = await claimMachine(ctx.env.DB, machineId, caller.account.id, hostKey.publicKey, hostKey.reset === true, ctx.now)
+  if (claim === 'key_mismatch') {
+    // Signed in again, the desktop asks to replace its key (reset) and is let through above.
+    return fail(403, 'host_key_mismatch')
+  }
+  if (claim === 'owned_elsewhere') {
     return fail(403, 'host_owned_elsewhere')
   }
   const subject = { accountId: caller.account.id, profileId: caller.profile.id, githubId: caller.account.github_id }

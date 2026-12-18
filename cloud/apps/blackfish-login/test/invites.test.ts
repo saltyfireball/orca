@@ -77,7 +77,7 @@ describe('who gets in', () => {
     const session = await signInAs(worker, FRIEND)
     expect(session.cloud.email).toBe(FRIEND.email)
     // An invited account may share bots too, on the session and on every refresh.
-    const flags = { 'relay.use': true, 'bots.teamSharing': true }
+    const flags = { 'relay.use': true, 'bots.teamSharing': true, 'connector.hostKey': true }
     expect((session as unknown as { capabilities: { flags: unknown } }).capabilities.flags).toEqual(flags)
     const refreshed = await postJson(worker, '/v1/desktop/auth/refresh', { refreshToken: session.refreshToken })
     expect(((await refreshed.json()) as { capabilities: { flags: unknown } }).capabilities.flags).toEqual(flags)

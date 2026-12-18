@@ -220,11 +220,43 @@ describe.skipIf(!CLOUD_INSTALLED)('the desktop signs in to the Blackfish login W
       github_id: '8080'
     })
 
-    const connector = await desktopConnectorTokenMint(authConfig, userDataPath, account!)()
+    // BAD-1961: the Worker gives a connector token only to a request signed with the install's
+    // connector host key. The session advertises connector.hostKey, so the app signs from the first
+    // request: one call, no refusal on the way.
+    expect(session.capabilities.flags['connector.hostKey']).toBe(true)
+    const asked: {
+      body: { machineId?: string; hostKey?: { publicKey?: string } }
+      status: number
+    }[] = []
+    const counted: typeof globalThis.fetch = async (input, init) => {
+      const response = await realFetch(routed(String(input)), init)
+      if (String(input).endsWith('/v1/desktop/auth/connector-token')) {
+        asked.push({ body: JSON.parse(String(init?.body)), status: response.status })
+      }
+      return response
+    }
+    const connector = await desktopConnectorTokenMint(authConfig, userDataPath, account!, counted)()
     expect(connector.ok).toBe(true)
     if (!connector.ok) {
       return
     }
+    expect(asked.map((entry) => entry.status)).toEqual([200])
+    expect(asked[0]?.body.hostKey?.publicKey).toMatch(/^[A-Za-z0-9_-]{43}$/)
+    expect(existsSync(join(userDataPath, 'connector-host-key.json'))).toBe(true)
+    // A request naming this install's id with no proof gets nothing and claims nothing.
+    const machineId = asked[0]!.body.machineId!
+    const bare = await realFetch(`${worker.url}/v1/desktop/auth/connector-token`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${session.accessToken}`
+      },
+      body: JSON.stringify({ machineId })
+    })
+    expect(await bare.json()).toEqual({ error: 'host_proof_required' })
+    // The next mint signs again with the same key and still goes through.
+    const again = await desktopConnectorTokenMint(authConfig, userDataPath, account!, counted)()
+    expect(again.ok).toBe(true)
     const connectorClaims = await harness.verifyToken(
       worker.url,
       connector.value.connectorToken,

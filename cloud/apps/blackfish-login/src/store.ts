@@ -91,6 +91,8 @@ export type Session = {
   profile_id: string
   client_id: string
   revoked_at: number | null
+  // When the person signed in (kept across refreshes); read from the row.
+  created_at?: number
 }
 
 /** A new sign-in and its first refresh token. */
@@ -216,6 +218,49 @@ export async function claimHost(
     .bind(kind, hostId, accountId, publicKey, now, now)
     .run()
   return true
+}
+
+export type MachineClaim = 'claimed' | 'owned_elsewhere' | 'key_mismatch'
+
+/**
+ * BAD-1961: claims an install for the account whose caller proved `publicKey` (connector-host-proof.ts).
+ * Its own account keeps it with the same key, or adopts the key where the row has none yet (a claim
+ * made before proofs); a different key needs `replaceKey` (a reset right after a fresh sign-in).
+ * Another account takes it only once it has been idle HOST_IDLE_RELEASE_MS, and never while it holds
+ * a different key. One statement, so two callers racing for a new row cannot both win.
+ */
+export async function claimMachine(
+  db: D1Database,
+  machineId: string,
+  accountId: string,
+  publicKey: string,
+  replaceKey: boolean,
+  now = Date.now()
+): Promise<MachineClaim> {
+  const written = await db
+    .prepare(
+      `INSERT INTO hosts (kind, host_id, account_id, public_key, first_seen_at, last_seen_at) VALUES ('machine', ?1, ?2, ?3, ?4, ?4)
+       ON CONFLICT (kind, host_id) DO UPDATE SET account_id = excluded.account_id, public_key = excluded.public_key,
+         first_seen_at = CASE WHEN hosts.account_id = excluded.account_id THEN hosts.first_seen_at ELSE excluded.first_seen_at END,
+         last_seen_at = excluded.last_seen_at
+       WHERE (hosts.account_id = excluded.account_id AND (hosts.public_key IS NULL OR hosts.public_key = excluded.public_key OR ?5 = 1))
+          OR (hosts.account_id <> excluded.account_id AND (hosts.public_key IS NULL OR hosts.public_key = excluded.public_key) AND hosts.last_seen_at <= ?6)`
+    )
+    .bind(machineId, accountId, publicKey, now, replaceKey ? 1 : 0, now - HOST_IDLE_RELEASE_MS)
+    .run()
+  if (written.meta.changes > 0) {
+    return 'claimed'
+  }
+  return (await machineOwner(db, machineId)) === accountId ? 'key_mismatch' : 'owned_elsewhere'
+}
+
+/** The account an install is claimed by, or null; claims nothing. */
+export async function machineOwner(db: D1Database, machineId: string): Promise<string | null> {
+  const row = await db
+    .prepare("SELECT account_id FROM hosts WHERE kind = 'machine' AND host_id = ?")
+    .bind(machineId)
+    .first<{ account_id: string }>()
+  return row?.account_id ?? null
 }
 
 /** Deletes the account and everything that belongs to it (profiles, sessions, tokens, hosts, invites it made). */
