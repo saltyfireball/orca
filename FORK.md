@@ -8476,6 +8476,16 @@ ones `SLRM-123 `).
     `src/main/fork/settings-cli/settings-cli-headless.ts`). Any other setting is stored; a
     setting of a feature that runs only in the desktop app is stored and does nothing on the
     server.
+  - **On a desktop app started with --serve (BAD-1977).** That app opens no window, and the
+    `settings:set` handler registered only with a window's core handlers, so every
+    `orca settings set` that changed a value failed with "The desktop app has not finished
+    starting", for as long as the app ran. The serve launch (`launchServeMode`) now keeps the same
+    handler before its RPC server starts (`forkCaptureServeSettingsSet`,
+    `src/main/fork/settings-cli/settings-cli-serve.ts`), so a write there runs every guard and
+    normalization of the desktop's, the host-written keys of BAD-1964 among them (an agent's
+    `accountFallbackCooldowns` write is dropped and the reply says the app kept the old value). A
+    window opened later replaces it with its own. `settings-cli-serve.test.ts` drives the real serve
+    launch and the real `fork.settings.update` method.
   - Read-only from the CLI, each with its reason: the keys `settings:set` drops
     (`activeRuntimeEnvironmentId`, `floatingTerminalTrustedCwds`, `antigravityChatAuth`,
     `pluginConsents`, `disabledPlugins`, `pluginExternalHostGrants`);
@@ -14339,6 +14349,7 @@ Apply these in this order. Each one is a single commit.
 660. `BAD-1950 Commit the Blackfish builder icons (resources/fork/brand/build/icon.icns and icon.ico): a build/ ignore rule kept them out of the art commit, so every CI build failed to resolve icon.ico; a test fails when either is untracked`
 661. `BAD-1976 Tests: upstream's imessage-outbound-files.test.ts passes the BAD-1789 self-chat rule (failing since the v1.4.313 merge: a self-chat message started no turn, so a file send found no linked chat) and runs in the Fork tests step`
 662. `BAD-1950 forkWindowAppName gives the product name when Electron's app has no getName, so upstream's secondary-window-quit-close tests (whose electron mock has none) pass again over the BAD-1931 secondary window title hook`
+663. `BAD-1977 orca settings set applies on a desktop app started with --serve: the serve launch keeps the settings:set handler a window would register (createSettingsSetHandler), so a change no longer fails with "not finished starting" and the host-written keys stay dropped`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -15204,7 +15215,8 @@ Upstream files only get short hooks, which keeps merges small:
   `src/cli/fork/settings-*.ts`:
   - `src/main/ipc/settings/settings.ts` passes its `settings:set` handler through
     `forkCaptureSettingsSet` before registering it, unchanged, so the fork RPC can call the
-    same function. Nothing in the handler is edited.
+    same function. Nothing in the handler is edited (BAD-1977 moved it, unchanged, into the
+    exported `createSettingsSetHandler`).
   - `rpc-method-registry.ts` registers `FORK_SETTINGS_METHODS`
     (`src/main/runtime/rpc/methods/fork/fork-settings.ts`): `fork.settings.get` and
     `fork.settings.update`; `rpc-params-catalog.generated.ts` is regenerated with it. On a
@@ -16844,6 +16856,10 @@ Upstream files only get short hooks, which keeps merges small:
 - Chat reply files (BAD-1959), one call in a stock file: the `connector.reply` handler in
   `connector.ts` passes its files through `forkConnectorFilesOut` before `sendLocalFiles`. A merge
   that drops it fails `connector-file-out.test.ts`.
+- Settings on a --serve app (BAD-1977): `settings.ts` builds its `settings:set` handler with the
+  exported `createSettingsSetHandler` (the body moved unchanged), and `launch-serve-mode.ts` calls
+  `forkCaptureServeSettingsSet` before `runtimeRpc.start()`. A merge that drops the call fails
+  `settings-cli-serve.test.ts`.
 
 `config/electron-builder.config.cjs` is upstream's. Commit 1 edited it and commit 7 restores
 it, so the series leaves it as upstream has it, except one line (BAD-971): `ORCA_MAC_TEAM_ID` reads
