@@ -81,6 +81,10 @@ import {
   ForkBestOfSettleParams,
   ForkBestOfShowParams
 } from '../fork/best-of/best-of-wire'
+import {
+  ForkCloudInviteAddParams,
+  ForkCloudInviteRevokeParams
+} from '../fork/blackfish-login-invites'
 import { ForkBotChatCleanupParams } from '../fork/bot-chat-cleanup'
 import { ForkBotChatCloseParams } from '../fork/bot-chat-hide'
 import { ForkBotChatOlderParams } from '../fork/bot-chat-list-filter'
@@ -2147,6 +2151,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'fork.claudeAccount.which': ForkClaudeAccountWhichParams,
   'fork.claudeTokenAccount.add': ForkClaudeTokenAddParams,
   'fork.claudeTokenAccount.check': null,
+  'fork.cloudInvites.add': ForkCloudInviteAddParams,
+  'fork.cloudInvites.list': null,
+  'fork.cloudInvites.revoke': ForkCloudInviteRevokeParams,
   'fork.commandGuards.allow': ForkCommandGuardsAllowParams,
   'fork.commandGuards.list': ForkCommandGuardsListParams,
   'fork.commandGuards.status': ForkCommandGuardsStatusParams,

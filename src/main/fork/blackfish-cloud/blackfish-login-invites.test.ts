@@ -1,0 +1,230 @@
+// BAD-1957: sharing a bot invites the person to Blackfish Cloud sign-in, through the desktop's real
+// wiring against the real login Worker (workerd, cloud/apps/blackfish-login). The owner signs in with
+// the app's own connectCurrentOrcaProfile; the runtime's cloud call is the one connector-host-install
+// sets (connectorAccountCloudCall); the share list changes through the real bots.teamShares handlers.
+// The invited person then gets through GitHub; removing them (or deleting the bot) revokes it and
+// signs them out. Only `electron` is stood in, as in blackfish-login-sign-in.test.ts.
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const realFetch = globalThis.fetch
+const DOMAIN = 'blackfish.example'
+const route = vi.hoisted(() => ({ worker: '' }))
+const routed = (input: string): string =>
+  route.worker && input.startsWith('https://login.blackfish.example')
+    ? route.worker + input.slice('https://login.blackfish.example'.length)
+    : input
+vi.mock('electron', () => ({
+  app: { isPackaged: false, getVersion: () => '1.0.0' },
+  net: {
+    fetch: (input: string, init?: RequestInit) => realFetch(routed(String(input)), init)
+  }
+}))
+
+import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
+import { getOrcaCloudAuthConfig } from '../../orca-profiles/cloud-auth/profile-cloud-auth-config'
+import { connectCurrentOrcaProfile } from '../../orca-profiles/cloud-auth/profile-cloud-service'
+import { connectorAccountCloudCall } from '../../connector-cloud/connector-token-mint'
+import { installForkStablyCloudSource } from '../stably-cloud/stably-cloud-source'
+import { BOT_TEAM_SHARES_METHODS } from '../../runtime/rpc/methods/bots-team-shares'
+import { FORK_CLOUD_INVITES_METHODS } from '../../runtime/rpc/methods/fork/fork-cloud-invites'
+import { withTeamSharingOn } from '../../bots/team-share/team-sharing-switch.test-fixture'
+import type { Bot } from '../../../shared/bot-types'
+import type { BotInviteCloudCall } from '../../bots/team-share/bot-invite-email'
+import { forkRevokeDeletedBotLoginInvites } from './login-invites'
+
+const APP_DIR = resolve(import.meta.dirname, '../../../../cloud/apps/blackfish-login')
+const CLOUD_INSTALLED = existsSync(join(APP_DIR, 'node_modules/miniflare'))
+if (!CLOUD_INSTALLED && process.env.CI) {
+  throw new Error('cloud/ is not installed: run `pnpm --dir cloud install --frozen-lockfile` first')
+}
+
+type FakeUser = { id: number; login: string; email?: string; name?: string }
+type Worker = {
+  url: string
+  github: { user: FakeUser | null }
+  db: {
+    prepare(sql: string): {
+      bind(...values: unknown[]): { all<T>(): Promise<{ results: T[] }> }
+    }
+  }
+  close(): Promise<void>
+}
+type Harness = { startLoginWorker(options?: { allowedUsers?: string }): Promise<Worker> }
+type SignIn = {
+  signInAs(worker: Worker, user: FakeUser): Promise<{ refreshToken: string }>
+  postJson(worker: Worker, path: string, body: unknown): Promise<Response>
+}
+const load = <T>(file: string): Promise<T> =>
+  import(/* @vite-ignore */ pathToFileURL(join(APP_DIR, file)).href) as Promise<T>
+
+const OWNER: FakeUser = { id: 9090, login: 'octo-owner', email: 'owner@example.com' }
+const FRIEND: FakeUser = { id: 9191, login: 'share-friend', email: 'friend@example.com' }
+
+let harness: Harness
+let signIns: SignIn
+let worker: Worker
+let userDataPath = ''
+
+withTeamSharingOn()
+
+type InviteRow = { invitee: string; source: string; source_ref: string; revoked_at: number | null }
+
+async function invitesFor(email: string): Promise<InviteRow[]> {
+  return (
+    await worker.db
+      .prepare(
+        'SELECT invitee, source, source_ref, revoked_at FROM login_invites WHERE invitee = ?'
+      )
+      .bind(email)
+      .all<InviteRow>()
+  ).results
+}
+
+/** A runtime with one bot, wired the way the RPC handlers read it. */
+function runtimeWith(botCloudAuth: BotInviteCloudCall | null) {
+  let bot = { id: 'bot-share-1', name: 'Ada', shares: [] } as unknown as Bot
+  const runtime = {
+    botCloudAuth,
+    botShareDevices: null,
+    bots: {
+      list: () => [bot],
+      update: async (_id: string, edit: (saved: Bot) => Partial<Bot>) => {
+        bot = { ...bot, ...edit(bot) }
+        return bot
+      }
+    },
+    endUnsharedTeammateWorkspaces: async () => {},
+    listAutomationsForScope: () => ({ automations: [] }),
+    updateAutomations: async () => []
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handlers read only these runtime fields.
+  const context = { runtime, callerScope: { kind: 'desktop' } } as unknown as Parameters<
+    (typeof BOT_TEAM_SHARES_METHODS)[number]['handler']
+  >[1]
+  return { context, bot: () => bot }
+}
+
+function handler(name: string) {
+  const method = [...BOT_TEAM_SHARES_METHODS, ...FORK_CLOUD_INVITES_METHODS].find(
+    (entry) => entry.name === name
+  )!
+  return method.handler as (params: unknown, context: unknown) => Promise<unknown>
+}
+
+describe.skipIf(!CLOUD_INSTALLED)('sharing a bot invites the person to Blackfish Cloud', () => {
+  beforeAll(async () => {
+    harness = await load<Harness>('test/harness.ts')
+    signIns = await load<SignIn>('test/sign-in.ts')
+    worker = await harness.startLoginWorker({ allowedUsers: OWNER.login })
+    route.worker = worker.url
+  }, 60_000)
+
+  afterAll(async () => {
+    await worker?.close()
+  })
+
+  beforeEach(() => {
+    vi.stubGlobal('fetch', (input: string | URL, init?: RequestInit) =>
+      realFetch(typeof input === 'string' ? routed(input) : routed(input.toString()), init)
+    )
+    worker.github.user = OWNER
+    installFakeAppEnvironment({ isPackaged: () => false })
+    installForkStablyCloudSource(() => ({
+      forkCloudProvider: 'blackfish',
+      forkCloudDomain: DOMAIN,
+      forkStablyCloudEnabled: false
+    }))
+    for (const name of ['ORCA_CLOUD_API_URL', 'ORCA_CLOUD_AUTH_URL', 'ORCA_CLOUD_CLIENT_ID']) {
+      vi.stubEnv(name, '')
+    }
+    userDataPath = mkdtempSync(join(tmpdir(), 'blackfish-invites-'))
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
+    installForkStablyCloudSource(() => ({}))
+    installFakeAppEnvironment()
+    rmSync(userDataPath, { recursive: true, force: true })
+  })
+
+  async function ownerCloudCall(): Promise<BotInviteCloudCall> {
+    const state = getOrcaCloudAuthConfig()
+    if (!state.configured) {
+      throw new Error(state.setupMessage)
+    }
+    const browse = async (url: string) => {
+      const browser = await load<{
+        follow(start: string, stop: (url: URL) => boolean): Promise<unknown>
+      }>('test/browser.ts')
+      const landing = (await browser.follow(
+        routed(url),
+        (target) => target.hostname === '127.0.0.1' && target.pathname === '/auth/callback'
+      )) as { url: string }
+      await realFetch(landing.url).then((response) => response.text())
+    }
+    const result = await connectCurrentOrcaProfile(userDataPath, browse)
+    expect(result.status).toBe('connected')
+    // As connector-host-install sets runtime.botCloudAuth.
+    return connectorAccountCloudCall(state.config, userDataPath)
+  }
+
+  it('adding someone invites them, they sign in, and removing them revokes it and signs them out', async () => {
+    const { context, bot } = runtimeWith(await ownerCloudCall())
+    await handler('bots.teamShares.add')({ botId: 'bot-share-1', emails: [FRIEND.email] }, context)
+    expect(await invitesFor(FRIEND.email!)).toEqual([
+      { invitee: FRIEND.email, source: 'bot-share', source_ref: 'bot-share-1', revoked_at: null }
+    ])
+
+    const friend = await signIns.signInAs(worker, FRIEND)
+
+    // The Settings list and `orca cloud invite list` read the same invite.
+    const listed = (await handler('fork.cloudInvites.list')(undefined, context)) as {
+      invites: { invitee: string; status: string; acceptedLogin: string | null }[]
+    }
+    expect(listed.invites).toContainEqual(
+      expect.objectContaining({
+        invitee: FRIEND.email,
+        status: 'accepted',
+        acceptedLogin: FRIEND.login
+      })
+    )
+
+    const shareId = bot().shares![0]!.shareId
+    await handler('bots.teamShares.remove')({ botId: 'bot-share-1', shareId }, context)
+    const [row] = await invitesFor(FRIEND.email!)
+    expect(row?.revoked_at).not.toBeNull()
+    const refresh = await signIns.postJson(worker, '/v1/desktop/auth/refresh', {
+      refreshToken: friend.refreshToken
+    })
+    expect(refresh.status).toBe(401)
+  })
+
+  it('a deleted bot revokes the invites it made; a manual invite of the same person stays', async () => {
+    const cloudCall = await ownerCloudCall()
+    const { context } = runtimeWith(cloudCall)
+    const email = 'kept@example.com'
+    await handler('bots.teamShares.add')({ botId: 'bot-share-1', emails: [email] }, context)
+    await handler('fork.cloudInvites.add')({ invitee: email }, context)
+    await forkRevokeDeletedBotLoginInvites(cloudCall, 'bot-share-1')
+    const rows = await invitesFor(email)
+    expect(rows.find((entry) => entry.source === 'bot-share')?.revoked_at).not.toBeNull()
+    expect(rows.find((entry) => entry.source === 'manual')?.revoked_at).toBeNull()
+  })
+
+  it('with the provider none, a share calls nothing and the Settings list says why', async () => {
+    const cloudCall = await ownerCloudCall()
+    installForkStablyCloudSource(() => ({ forkCloudProvider: 'none' }))
+    const { context } = runtimeWith(cloudCall)
+    const email = 'not-called@example.com'
+    await handler('bots.teamShares.add')({ botId: 'bot-share-1', emails: [email] }, context)
+    expect(await invitesFor(email)).toEqual([])
+    await expect(handler('fork.cloudInvites.list')(undefined, context)).rejects.toThrow(
+      'Invites are for Blackfish Cloud'
+    )
+  })
+})

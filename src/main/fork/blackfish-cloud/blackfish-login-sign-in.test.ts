@@ -51,6 +51,9 @@ import { loadOrCreateE2EEKeypair } from '../../runtime/rpc/server/pairing/e2ee-k
 import { installForkStablyCloudSource } from '../stably-cloud/stably-cloud-source'
 import { OrcaAccountService } from '../../orca-profiles/orca-account-service'
 import { OrcaServerSignIn } from '../../orca-profiles/orca-server-sign-in'
+import { teamSharingForcedForRigs, teamSharingOn } from '../../bots/team-share/team-sharing-switch'
+import { initializeTeamCapabilities } from '../../orca-profiles/cloud-auth/initialize-team-capabilities'
+import { ensureActiveOrcaProfile } from '../../orca-profiles/profile-index-store'
 import {
   isOrcaAccountApprovalPrompt,
   isOrcaCloudSignInPage,
@@ -235,11 +238,18 @@ describe.skipIf(!CLOUD_INSTALLED)('the desktop signs in to the Blackfish login W
 
   it('refreshes with rotation, and signing out ends the sign-in at the Worker', async () => {
     const authConfig = config()
+    // As the app's startup does, so the session's flags reach the main-process switches.
+    await initializeTeamCapabilities(userDataPath, ensureActiveOrcaProfile(userDataPath).profile)
+    expect(teamSharingOn()).toBe(false)
     const { session } = await signIn()
     const refreshed = await refreshOrcaCloudSession(authConfig, session)
     expect(refreshed.refreshToken).not.toBe(session.refreshToken)
     expect(refreshed.cloud.userId).toBe(connectorAccount(userDataPath))
     expect(refreshed.capabilities.flags['relay.use']).toBe(true)
+    // BAD-1957: Share with teammates shows for a Blackfish account, from the session's own flag.
+    expect(refreshed.capabilities.flags['bots.teamSharing']).toBe(true)
+    expect(teamSharingForcedForRigs()).toBe(false)
+    expect(teamSharingOn()).toBe(true)
 
     const current = readCloudSession(
       (await signOutCurrentOrcaProfile(userDataPath)).activeProfileId,

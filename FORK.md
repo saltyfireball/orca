@@ -4711,6 +4711,45 @@ ones `SLRM-123 `).
     shows as a code on its own row and Cancel ends the wait), `blackfish-login-sign-in.test.ts`
     (the real Worker and the server's own sign-in: the page shows the code the computer shows and
     names the app) and `cloud/apps/blackfish-login/test/server-sign-in.test.ts`.
+- **Blackfish Cloud sign-in by invite (BAD-1957).** Blackfish Cloud stays closed to strangers, but
+  anyone an owner invites, or shares a bot with, signs in with no allow-list edit. The whole design is
+  in `docs/blackfish-cloud.md` "Invites".
+  - **The login Worker.** `ALLOWED_GITHUB_USERS` names the owners. An owner makes, lists and revokes
+    invites (`POST /v1/invites`, `GET /v1/invites`, `POST /v1/invites/revoke`; D1
+    `login_invites`, migration `0003_login_invites.sql`) naming a GitHub login, `id:<number>` or an
+    email. At GitHub's return a person not on the list gets in when an unexpired, unrevoked invite
+    names their login, id or any email GitHub verified; that accepts it, and they stay admitted until
+    it is revoked, which revokes their sessions. Anyone else's invite call is `403 not_an_owner`;
+    strangers still see "Not open yet", now telling them to ask the person who uses Blackfish for an
+    invite. Code: `cloud/apps/blackfish-login/src/invites.ts`, `github.ts` (every verified email,
+    `isOwner`), `github-callback.ts` (admission).
+  - **Share with teammates on.** The session, refresh and capabilities answers carry
+    `bots.teamSharing: true` beside `relay.use` for every account, so the desktop's
+    `team-sharing-switch.ts` offers Share with teammates on a Blackfish account. No team flags, no
+    organizations. A desktop already signed in picks it up at its next session refresh or launch.
+  - **Bot sharing makes the invite.** With the provider Blackfish, the host keeps each bot's
+    `bot-share` invites (source ref the bot id) equal to its share list, as its signed-in account
+    (`runtime.botCloudAuth`): adding someone invites their email, removing them or deleting the bot
+    revokes it (`src/main/fork/blackfish-cloud/login-invites.ts`). It never throws; the share stands
+    whatever the cloud says.
+  - **Invite without a bot.** Settings > Blackfish > Remote servers > Cloud services shows "Invite
+    someone" and the open invites with Revoke when the provider is Blackfish
+    (`src/renderer/src/fork/stably-cloud/ForkCloudInvites.tsx`); `orca cloud invite add|list|revoke`
+    does the same from a shell (`src/cli/fork/cloud-invite-*.ts`), through the host methods
+    `fork.cloudInvites.*` (`src/main/runtime/rpc/methods/fork/fork-cloud-invites.ts`), refused to a
+    bot's teammate (`teammate-method-classes.json`).
+  - **Upstream hooks.** `bots-team-shares.ts` (one `forkSyncBotShareLoginInvites` line after add and
+    after remove), `orca-runtime-bot-team-share.ts` (`forgetSharedBot` revokes a deleted bot's
+    invites), `src/cli/specs/index.ts` (`FORK_CLOUD_INVITE_COMMAND_SPECS`). The CLI keys ride in the
+    `fork-account-move` group (`account-cloud-handlers.ts`) for `fork-handler-groups.ts`'s line
+    budget. A conflict keeps upstream's change and the one fork line in each.
+  - **Tests.** `cloud/apps/blackfish-login/test/invites.test.ts` (workerd: by login, id and verified
+    email; unverified email, expired and revoked refused; accepted kept until revoked, which signs the
+    person out; non-owner refused; rate limit; the invited account's flags),
+    `src/main/fork/blackfish-cloud/blackfish-login-invites.test.ts` (the desktop's real sign-in and
+    share handlers against the Worker: share creates, removal and bot delete revoke, provider `none`
+    calls nothing) and `blackfish-login-sign-in.test.ts` (the session's `bots.teamSharing` turns the
+    main-process sharing switch on).
 - **Cloud provider switch keeps bot connectors (BAD-1908).** Signing in on the other provider after
   changing `forkCloudProvider` is the same person moving host, so the bots' Slack, Linear and GitHub
   links stay (nothing is removed, moved or rewritten) and the sign-in is no longer refused with
@@ -13930,6 +13969,7 @@ Apply these in this order. Each one is a single commit.
 638. `BAD-1950 The brand rewrite's product-name regex uses no lookbehind, so the phone page's pre-route scripts run on iOS 15.1 and verify-mobile-web-app-bundle passes again; stock and upstream Orca still stay as written`
 639. `BAD-1956 Builds with a Blackfish Cloud domain default to Blackfish Cloud (workflows, Dev build and both define readers); an install or server already signed in to Orca's cloud is pinned to Orca on its first start; Settings > Account and cloud holds the provider choice, and sign-in prompts name the cloud with a Use Orca Cloud instead switch`
 640. `BAD-1953 Blackfish first in About and Help: About names Blackfish, its version, maker, maker website and copyright with one small "Based on Orca by Stably AI" line; Help leads with the Blackfish website, GitHub and Report an Issue and ends with Acknowledgements and Licenses (the bundled notices, Orca's MIT notice first); Settings' About Blackfish card follows the same order; BLACKFISH_COMPANY_URL is a build define like the name; upstream GitHub, changelog, release-notes, issue and star links point to Blackfish's, and upstream's docs, Discord and X say they are Orca's`
+641. `BAD-1957 Blackfish Cloud sign-in by invite: an owner on the login Worker's allow-list invites a person by GitHub login, id or email (D1 login_invites), a matching unexpired invite (any verified email) admits them and keeps them until revoked, which signs them out; sharing a bot invites the person and removing them or deleting the bot revokes it; Settings > Cloud services and orca cloud invite add|list|revoke manage invites; every account gets bots.teamSharing so Share with teammates shows`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

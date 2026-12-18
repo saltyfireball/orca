@@ -15,6 +15,7 @@ import type { Env } from './env'
 import { githubCallback } from './github-callback'
 import { connectorToken, relayToken } from './host-tokens'
 import { fail, HttpError, json } from './http'
+import { createInvite, listInvites, revokeInvites } from './invites'
 import { page } from './pages'
 import { ipLimitAnswer, type IpGroup } from './rate-limit'
 import { closeRequest, codePage, decide, donePage, pollRequest, startBrowser, startRequest, verificationPage } from './server-sign-in'
@@ -42,6 +43,10 @@ const ROUTES: Record<string, Route> = {
   'POST /v1/desktop/auth/connector-token': api(connectorToken),
   'GET /v1/desktop/account/deletion': api(deletionPreview),
   'POST /v1/desktop/account/deletion': api(deletionStart),
+  // BAD-1957: an owner's invites (signed in, an account the allow-list names).
+  'POST /v1/invites': api(createInvite),
+  'GET /v1/invites': api(listInvites),
+  'POST /v1/invites/revoke': api(revokeInvites),
   'POST /v1/server-sign-in/requests': api(startRequest),
   'POST /v1/server-sign-in/requests/poll': api(pollRequest),
   'POST /v1/server-sign-in/requests/close': api(closeRequest),

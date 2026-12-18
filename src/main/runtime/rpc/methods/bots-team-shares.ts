@@ -15,6 +15,7 @@ import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
 import { ownerOnly, requireTeamSharing } from './bots-caller-gates'
 import { removeBotShare } from '../../../bots/team-share/bot-share-access'
 import { sendBotInviteEmail } from '../../../bots/team-share/bot-invite-email'
+import { forkSyncBotShareLoginInvites } from '../../../fork/blackfish-cloud/login-invites'
 
 const OWNER_ONLY = 'Only your owner shares you with people, in Orca.'
 
@@ -71,6 +72,7 @@ export const BOT_TEAM_SHARES_METHODS = [
       }))
       const made = (saved.shares ?? []).filter((share) => minted.has(share.shareId))
       const { bot, emailed } = await emailInvites(context, saved, made)
+      await forkSyncBotShareLoginInvites(context.runtime, botId) // BAD-1957: their sign-in invite
       console.info('[bots] people added to the share list', {
         botId,
         count: made.length,
@@ -140,6 +142,7 @@ export const BOT_TEAM_SHARES_METHODS = [
         shareId
       )
       await context.runtime.endUnsharedTeammateWorkspaces()
+      await forkSyncBotShareLoginInvites(context.runtime, botId) // BAD-1957: revokes their invite
       console.info('[bots] person removed from the share list', {
         botId,
         shareId,

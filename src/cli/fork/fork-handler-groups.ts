@@ -1,6 +1,7 @@
 import type { HandlerGroup } from '../dispatch/handler-group-manifest'
 import { FORK_DEVICE_APPROVAL_KEYS } from './device-approval-keys'
 import { FORK_AGENT_CHAT_KEYS } from './agent-chat-keys'
+import { FORK_CLOUD_INVITE_KEYS } from './cloud-invite-keys'
 
 /**
  * The fork's CLI command groups, spread into `HANDLER_GROUPS` by one hook so the upstream
@@ -29,11 +30,11 @@ export const FORK_HANDLER_GROUPS: readonly HandlerGroup[] = [
     load: async () =>
       (await import('./worktree-reclaim-handlers.js')).FORK_WORKTREE_RECLAIM_HANDLERS
   },
-  // SLRM-1503: move Claude chats between accounts (FORK.md).
+  // SLRM-1503: move Claude chats between accounts (FORK.md); BAD-1957: `orca cloud invite`.
   {
     name: 'fork-account-move',
-    keys: ['account which', 'account move'],
-    load: async () => (await import('./account-move-handlers.js')).FORK_ACCOUNT_MOVE_HANDLERS
+    keys: ['account which', 'account move', ...FORK_CLOUD_INVITE_KEYS],
+    load: async () => (await import('./account-cloud-handlers.js')).FORK_ACCOUNT_CLOUD_HANDLERS
   },
   // BAD-1189: the model catalog of an agent's selected account on a host (FORK.md).
   {

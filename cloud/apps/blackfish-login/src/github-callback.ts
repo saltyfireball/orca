@@ -3,7 +3,8 @@
 import type { Ctx } from './context'
 import { randomToken, sha256 } from './crypto'
 import { AUTH_REQUEST_TTL_MS, issueAuthCode } from './desktop-auth'
-import { githubIdentity, isAllowed } from './github'
+import { githubIdentity } from './github'
+import { acceptInvites, admission } from './invites'
 import { redirect } from './http'
 import { errorPage, escapeHtml, page } from './pages'
 import { upsertAccount } from './store'
@@ -56,16 +57,20 @@ export async function githubCallback(ctx: Ctx): Promise<Response> {
       ? redirect(backToApp(row.redirect_uri!, { error: 'server_error', state: row.state ?? '' }))
       : errorPage('GitHub did not confirm who you are. Try again.', 502)
   }
-  if (!isAllowed(ctx.env, user)) {
+  // BAD-1957: the allow-list, or an invite from an owner.
+  const admitted = await admission(ctx.env, user, ctx.now)
+  if (!admitted.admitted) {
     const link = desktop ? backToApp(row.redirect_uri!, { error: 'access_denied', state: row.state ?? '' }) : null
     return page(
       'Not open yet',
       `<p>The GitHub account <strong>${escapeHtml(user.login)}</strong> can't sign in to Blackfish Cloud yet.</p>` +
+        '<p>Blackfish Cloud is open by invite. Ask the person who uses Blackfish to invite your GitHub name or email, then sign in again.</p>' +
         (link ? `<p><a class="button" href="${escapeHtml(link)}">Return to Blackfish</a></p>` : ''),
       403
     )
   }
   const account = await upsertAccount(ctx.env.DB, user, ctx.now)
+  await acceptInvites(ctx.env.DB, admitted.acceptInvites, account, ctx.now)
   if (!(await accountWithinLimit(ctx.env, account.id))) {
     return errorPage('Too many sign-ins for this account. Wait a minute.', 429)
   }
