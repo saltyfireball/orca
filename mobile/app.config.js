@@ -27,5 +27,8 @@ const orcaConfig = ({ config }) => ({
 })
 
 // Fork (BAD-1892): a Blackfish provider build is the Blackfish app (own bundle id, name and team).
+// Fork (BAD-1936): the Blackfish app icon (plugins/fork/blackfish-app-icon.js picks the design).
 const { withBlackfishIosIdentity } = require('./plugins/fork/blackfish-ios-identity')
-module.exports = ({ config }) => orcaConfig({ config: withBlackfishIosIdentity(config) })
+const { withBlackfishAppIcon } = require('./plugins/fork/blackfish-app-icon')
+module.exports = ({ config }) =>
+  withBlackfishAppIcon(orcaConfig({ config: withBlackfishIosIdentity(config) }))

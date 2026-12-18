@@ -4805,6 +4805,35 @@ ones `SLRM-123 `).
     the provider it is upstream's; the identity rules; the App Store Connect token and calls against
     a stand-in API. `mobile/src/fork/app-update/upstream-ios-app.test.ts`. Each fails with its part
     undone.
+- **The Blackfish app icon (BAD-1936).** The phone app shows Blackfish's own icon, not upstream's
+  Orca mark, in every build (with or without the Blackfish provider): on iOS with the iOS 18 light,
+  dark and tinted appearances, on Android as the adaptive icon and the notification icon, and on the
+  splash screen.
+  - **Choosing the design.** `mobile/plugins/fork/blackfish-app-icon.js`, the line
+    `const BLACKFISH_ICON_OPTION = 'b'`: `'b'` is a pilot-whale fin and melon over a waterline, `'c'`
+    a pilot whale inside a ring. To switch to C, change that one line to
+    `const BLACKFISH_ICON_OPTION = 'c'`; every icon path derives from it, nothing else changes.
+  - **The files.** `mobile/assets/icons/blackfish-<option>.png` (iOS light and the default icon,
+    1024x1024, no alpha: App Store Connect refuses a main icon with one), `-dark.png` and
+    `-tinted.png` (1024x1024, the mark on transparent), `-adaptive.png` (the dark mark scaled into
+    Android's safe zone) and `-notification.png` (96x96, white on transparent, from the tinted
+    alpha). The background colour is `#131517`, the light icon's own. `mobile/assets/icon.png`,
+    `adaptive-icon.png`, `splash-icon.png` and `notification-icon.png` hold option B's files so no
+    file app.json names carries the Orca mark, but the config no longer reads them: a merge that
+    changes one keeps the fork's.
+  - **How the build takes it.** `withBlackfishAppIcon` (wrapped around the config in
+    `mobile/app.config.js`) sets `icon`, `ios.icon` `{ light, dark, tinted }`, the Android adaptive
+    icon, the splash and the expo-notifications icon. Expo's prebuild re-encodes the iOS icons and
+    flattens the tinted one onto white (the system then tints the whole square), so an iOS
+    dangerous mod copies the three files into `Images.xcassets/AppIcon.appiconset` byte for byte
+    after Expo writes it, and fails the prebuild if the set lacks an appearance.
+    `mobile/scripts/fork/blackfish-ios-testflight.sh` runs `expo prebuild --clean`, so the next
+    TestFlight build has it. The widget extension (BlackfishWidgets) has no asset catalog; iOS shows
+    the app's icon for it.
+  - **Tests.** `mobile/src/fork/ios-app/blackfish-app-icon.test.ts`: the real Expo config names the
+    chosen option's files on iOS; every option's files exist, the iOS ones are 1024x1024 and the
+    main icon has no alpha (colour type or tRNS); the AppIcon set gets the files byte for byte and
+    a set without a tinted entry fails.
 - **Linear on a host without Orca Cloud (BAD-1387).** A host with no Linear API key saved in
   Settings > Integrations and no Connect Linear login can still use Linear without an Orca Cloud
   sign-in: the setting `forkLinearTokenCommand` holds a shell command whose output is a Linear
@@ -13769,6 +13798,7 @@ Apply these in this order. Each one is a single commit.
 634. `BAD-1943 Windows file versions take M.m.p.N of a fork version (1.4.313001 is 1.4.313.1) in the Rust executables and the NSIS installer, a Windows test build stamps a fork-shaped version, and fork-windows-attach.yml attaches Windows installers to a published release`
 635. `BAD-1949 A server sign-in's approval page names where its code shows (the Blackfish app where Sign in was clicked, or the terminal), and the app sets the code off in its wait; the Share dialog shows a server's wait with its code on a row of its own`
 636. `BAD-1950 Blackfish everywhere the product is named: an i18n post-processor brands every translated string in every locale (menus, dialogs, notifications, settings, help), plus English copy, the tray, push titles, HTML titles, the sign-in page and CLI help, keeping the orca command, identifiers and upstream's cloud names on its provider; About, Help and Settings > General credit Orca, open source by Stably AI, with its link and license, and name the maker the build carries (BLACKFISH_COMPANY_NAME)`
+637. `BAD-1936 The Blackfish app icon (option B, a pilot-whale fin and melon over a waterline) on iOS with light, dark and tinted appearances placed byte for byte, on Android and the splash; option C ships beside it and one line in mobile/plugins/fork/blackfish-app-icon.js picks between them`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -13894,7 +13924,8 @@ Upstream files only get short hooks, which keeps merges small:
   opens on the host captured at confirm.
 - One provider wrap in `MobileSessionRouteScreen.tsx`.
 - The Blackfish iPhone app (BAD-1892): `mobile/app.config.js` names its config function
-  `orcaConfig` and exports it wrapped in `withBlackfishIosIdentity`; `app-update-runtime.ts` returns
+  `orcaConfig` and exports it wrapped in `withBlackfishIosIdentity` (and, BAD-1936, the result in
+  `withBlackfishAppIcon`); `app-update-runtime.ts` returns
   the App Store source on iOS only when `isUpstreamIosApp` (one import, one condition).
 - Agents on the Lock Screen (SLRM-2387): an import and one hook call in `MobileHomeScreen.tsx`
   (`useForkAgentLiveActivity`), an import and one element in `mobile/app/notifications.tsx`
