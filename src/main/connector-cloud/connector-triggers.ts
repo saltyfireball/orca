@@ -16,6 +16,7 @@ import { isChainTrigger } from '../../shared/automation-chain-triggers'
 import { isAgentTrigger } from '../../shared/automation-agent-triggers'
 import { isGoogleTrigger } from '../../shared/automation-google-triggers'
 import { hookIdOfRule, webhookActorId } from '../../shared/connector-webhook-contract'
+import { forkCiFailedFromOutside } from '../fork/blackfish-connector/ci-failed-asker'
 
 type CloudRule = AutomationConnectorEventTrigger | AutomationWebhookTrigger
 
@@ -92,7 +93,7 @@ function fromPeople(
  */
 export function triggerRunEvent(
   automations: readonly Pick<Automation, 'id' | 'bot' | 'on'>[],
-  bots: readonly Pick<Bot, 'id'>[],
+  bots: readonly (Pick<Bot, 'id'> & Partial<Pick<Bot, 'members'>>)[],
   delivery: Pick<TriggerDelivery, 'automationId' | 'triggerId' | 'botId' | 'event'> &
     Partial<Pick<TriggerDelivery, 'conversation' | 'inThread' | 'owner'>>
 ): AutomationRunEvent | null {
@@ -121,7 +122,9 @@ export function triggerRunEvent(
       ? hookId !== null && webhook !== undefined && !fromOwner && actorId === webhookActorId(hookId)
       : webhook === undefined &&
         fromPeople(trigger, actorId, fromOwner === true) &&
-        (!trigger.onOwnerMessage || onOwnerMessage === true)
+        (!trigger.onOwnerMessage || onOwnerMessage === true) &&
+        // Fork (BAD-1960): a failed CI run only the owner, a member or the rule's from= started.
+        !forkCiFailedFromOutside(trigger, actorId, fromOwner === true, bot.members)
   if (!allowed) {
     return null
   }
@@ -161,7 +164,7 @@ export function triggerRunEvent(
 export async function runTriggerDelivery(
   deps: {
     automations: readonly Pick<Automation, 'id' | 'bot' | 'on'>[]
-    bots: readonly Pick<Bot, 'id'>[]
+    bots: readonly (Pick<Bot, 'id'> & Partial<Pick<Bot, 'members'>>)[]
     webhook: (delivery: TriggerDelivery, event: AutomationRunEvent) => boolean | Promise<boolean>
     run: (automationId: string, event: AutomationRunEvent) => Promise<unknown>
   },

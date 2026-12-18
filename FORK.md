@@ -4275,6 +4275,20 @@ ones `SLRM-123 `).
       run of the same commit or a passing one, and once for a cancelled pull request run) and
       `test/routes.test.ts` (find of another installation's ref names this account's). Each fails
       with the Worker change undone.
+      _Only the owner's and members' failures (BAD-1960)._ The rule's agent reads the failing branch,
+      so an outsider's pull request must not start it. `ci_failed` now counts only `failure` and
+      `timed_out` (a cancelled run, or `action_required` while an outside contributor's run waits
+      for approval, is not one), and only for a run whose `head_repository` is the repository itself:
+      a run of a fork's head queues nothing. On the desktop `triggerRunEvent` (any cloud's delivery)
+      takes a `github.ci_failed` delivery only when the run's sender is the owner (`fromOwner`),
+      someone on the bot's GitHub Who can ask, or a person the rule's `from=` names
+      (`forkCiFailedFromOutside`, `src/main/fork/blackfish-connector/ci-failed-asker.ts`); anyone
+      else's failed run starts nothing. Tests: `test/connector.test.ts` (action_required, cancelled
+      and an outsider's fork run queue nothing, the owner's pull request run fires on the pull
+      request and the repository) and
+      `src/main/fork/blackfish-connector/blackfish-connector-ci-failed.test.ts` (the app's connector
+      client against the Worker: a collaborator off Who can ask is delivered and starts nothing, the
+      owner's and a member's failed runs each start the rule). Each fails with its half undone.
     - _Item asks._ A Slack card per item cycle, revised in place and retired by the host; a
       one-question card's buttons answer as an `item_answer` (Slack interactivity at
       `/webhooks/slack/interactions`).
@@ -14033,6 +14047,7 @@ Apply these in this order. Each one is a single commit.
 644. `BAD-1967 The Pause all starter row for automatic account switching names only the terminal agent stopped by its own usage limit; v1.4.313 dropped the move of the spent account's other idle terminals`
 645. `BAD-1962 The owner's answer that replaces a default go-ahead passes upstream's later ownerComment arguments through (skipped lines, the Slack card answer guard, keepWaiting), so a Slack answer to an ask answered by default is refused as stale; a test pins the parent's parameter count`
 646. `BAD-1973 A signed Windows build checks every executable's Authenticode signature (Valid, our publisher's CN, timestamped) after packaging and after install, and signs the single-file executables electron-builder copied unsigned (the CLI launcher, the restart launcher, the agent hook, agent-browser)`
+647. `BAD-1960 github.ci_failed fires only for a failure or timeout of the repository's own code (not cancelled, action_required or an outside fork's run), and the desktop starts the rule only for a run the owner, a Who can ask member or the rule's from= started`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -15898,6 +15913,10 @@ Upstream files only get short hooks, which keeps merges small:
   `pause-all-start-sites.ts` lists `agent-event-source.ts`; the `automation.runNow` RPC handler
   (`automations.ts`) resets the streak for a person caller (`noteAgentEventPersonRun`); BAD-1112
   took the owner's-event reset back out of `AutomationService.runForEvent`.
+
+- CI failures from outsiders (BAD-1960), small edits in stock files: `connector-triggers.ts`
+  (`triggerRunEvent` also requires `!forkCiFailedFromOutside(...)`, one import; its and
+  `runTriggerDelivery`'s bots and `connector-turn-automations.ts`'s carry their optional `members`).
 
 - Agent event feed (BAD-1126), one small edit in a stock file: `src/cli/specs/index.ts` spreads
   `FORK_AGENT_EVENTS_COMMAND_SPECS`. `fork.agent.events` is spread into `FORK_RPC_METHODS`, the

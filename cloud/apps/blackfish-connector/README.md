@@ -315,9 +315,12 @@ the Worker's own name (`SECRETS` in `scripts/deploy-config.mjs`):
 - **GitHub**: a GitHub App with the webhook URL `https://connector.<domain>/webhooks/github`, its
   webhook secret as `BLACKFISH_GITHUB_WEBHOOK_SECRET`, and events Issues, Issue comment, Pull request, Pull
   request review, Pull request review comment and Workflow run. `@<app slug>` in an issue, PR or
-  comment is a `mentioned` event. A completed workflow run that did not pass (any conclusion but `success`,
-  `skipped` or `neutral`) is a `ci_failed` on the repository and on each pull request it ran for,
-  with the text `<run name>: <conclusion>`, once per commit (BAD-1941). A rule's repository ref
+  comment is a `mentioned` event. A completed workflow run that ended `failure` or `timed_out` is a
+  `ci_failed` on the repository and on each pull request it ran for, with the text
+  `<run name>: <conclusion>`, once per commit (BAD-1941). Cancelled, `action_required` and other
+  results are not, and neither is a run whose head is in another repository (an outside
+  contributor's fork); the desktop also starts the rule only for a run its owner, someone on the
+  bot's GitHub Who can ask, or the rule's `from=` started (BAD-1960). A rule's repository ref
   matches by the repository id, so one saved under another provider's app installation still matches.
 - **Linear**: a webhook to `https://connector.<domain>/webhooks/linear` for Issues and Comments;
   link the organization with its signing secret:

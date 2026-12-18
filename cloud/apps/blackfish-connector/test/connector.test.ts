@@ -210,6 +210,7 @@ describe('GitHub CI (BAD-1941)', () => {
         name: 'Nightly sync',
         conclusion,
         head_sha: sha,
+        head_repository: { id: 5570100 },
         html_url: `https://github.com/ci-owner/repo/actions/runs/${runId}`,
         pull_requests: pulls.map((number) => ({ number }))
       }
@@ -223,15 +224,56 @@ describe('GitHub CI (BAD-1941)', () => {
     // Another failing run on the same commit, and a passing one, start nothing.
     expect(await posted('gh-ci-2', run(802, shaA, 'timed_out'))).toEqual({ ok: true, queued: 0, hosts: 1 })
     expect(await posted('gh-ci-3', run(803, shaB, 'success'))).toEqual({ ok: true, queued: 0, hosts: 1 })
-    // A cancelled run on a pull request's commit counts, and a rule with no subject hears it once.
-    expect(await posted('gh-ci-4', run(804, shaB, 'cancelled', [31, 32]))).toEqual({ ok: true, queued: 2, hosts: 1 })
+    // A timed-out run on a pull request's commit counts, and a rule with no subject hears it once.
+    expect(await posted('gh-ci-4', run(804, shaB, 'timed_out', [31, 32]))).toEqual({ ok: true, queued: 2, hosts: 1 })
 
     const deliveries = (await host.poll(rev)).body!.deliveries
     expect(deliveries.map((delivery) => [delivery.kind === 'trigger' && delivery.triggerId, delivery.kind === 'trigger' && delivery.event.text])).toEqual([
       ['sync-failed', 'Nightly sync: failure'],
       ['any-failed', 'Nightly sync: failure'],
-      ['sync-failed', 'Nightly sync: cancelled'],
-      ['any-failed', 'Nightly sync: cancelled']
+      ['sync-failed', 'Nightly sync: timed_out'],
+      ['any-failed', 'Nightly sync: timed_out']
+    ])
+  })
+
+  it('fires ci_failed only for a failed or timed-out run of the repository own code, never an outside fork run (BAD-1960)', async () => {
+    const host = hostApi(worker.origin, await token({ sub: 'acct_ci_fork', mid: 'mid-ffffffffffffffff', github_id: '5580001' }))
+    await postGitHub(worker.origin, GITHUB_SECRET, 'installation', {
+      action: 'created',
+      installation: { id: 5580099, account: { login: 'fork-owner' } },
+      sender: { id: 5580001, login: 'fork-owner', type: 'User' }
+    })
+    const rev = await host.hello([rule('pr-failed', 'github', 'ci_failed', { subject: 'github:5580099:5580100:7' }), rule('repo-failed', 'github', 'ci_failed')])
+    const run = (runId: number, sha: string, conclusion: string, opts: { headRepo?: number; pulls?: number[]; sender?: number } = {}) => ({
+      action: 'completed',
+      installation: { id: 5580099 },
+      repository: { id: 5580100, full_name: 'fork-owner/repo', private: false },
+      sender: { id: opts.sender ?? 5580001, login: opts.sender ? 'someone-else' : 'fork-owner', type: 'User' },
+      workflow_run: {
+        id: runId,
+        name: 'Tests',
+        conclusion,
+        head_sha: sha,
+        head_repository: { id: opts.headRepo ?? 5580100 },
+        html_url: `https://github.com/fork-owner/repo/actions/runs/${runId}`,
+        pull_requests: (opts.pulls ?? []).map((number) => ({ number }))
+      }
+    })
+    const posted = async (delivery: string, body: unknown) => await (await postGitHub(worker.origin, GITHUB_SECRET, 'workflow_run', body, delivery)).json()
+
+    // A run waiting for approval and a cancelled one are not failures.
+    expect(await posted('gh-fork-1', run(901, 'c'.repeat(40), 'action_required', { pulls: [7] }))).toEqual({ ok: true, queued: 0, hosts: 1 })
+    expect(await posted('gh-fork-2', run(902, 'd'.repeat(40), 'cancelled', { pulls: [7] }))).toEqual({ ok: true, queued: 0, hosts: 1 })
+    // An outsider's pull request from their fork: its run's head is another repository, so it fires nothing.
+    expect(await posted('gh-fork-3', run(903, 'e'.repeat(40), 'failure', { headRepo: 7770001, sender: 7770002 }))).toEqual({ ok: true, queued: 0, hosts: 1 })
+    expect(await posted('gh-fork-4', run(904, 'e'.repeat(40), 'failure', { headRepo: 7770001, pulls: [7], sender: 7770002 }))).toEqual({ ok: true, queued: 0, hosts: 1 })
+    // The owner's own pull request still fires, on the pull request and the repository.
+    expect(await posted('gh-fork-5', run(905, 'f'.repeat(40), 'failure', { pulls: [7] }))).toEqual({ ok: true, queued: 2, hosts: 1 })
+
+    const deliveries = (await host.poll(rev)).body!.deliveries
+    expect(deliveries.map((delivery) => delivery.kind === 'trigger' && [delivery.triggerId, delivery.event.text, delivery.event.fromOwner])).toEqual([
+      ['pr-failed', 'Tests: failure', true],
+      ['repo-failed', 'Tests: failure', true]
     ])
   })
 })

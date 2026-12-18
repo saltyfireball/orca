@@ -28,8 +28,9 @@ type Base = {
 
 // Events whose text a person wrote, which a bot conversation may take (BAD-1893).
 const MESSAGE_EVENTS = new Set(['comment', 'review', 'review_comment', 'issue_opened', 'pr_opened', 'mentioned'])
-// A run that ended like this passed; any other conclusion (failure, cancelled, timed_out, action_required, ...) did not.
-const PASSING = new Set(['success', 'skipped', 'neutral'])
+// BAD-1960. A run that ended like this failed. Cancelled, action_required (a run waiting for its
+// approval, such as an outside contributor's), stale and startup_failure are not a CI failure.
+const FAILED = new Set(['failure', 'timed_out'])
 
 /** Reads one webhook; `mentionNames` are the handles an @mention of the app is written with. */
 export function readGitHub(eventName: string, deliveryId: string, payload: unknown, mentionNames: readonly string[]): GitHubRead {
@@ -127,10 +128,13 @@ export function readGitHub(eventName: string, deliveryId: string, payload: unkno
       const conclusion = typeof run.conclusion === 'string' ? run.conclusion : ''
       const pulls = Array.isArray(run.pull_requests) ? run.pull_requests.map(record) : []
       add('workflow_finished', base(null), { url, run: runId, text: name })
-      // BAD-1941. ci_failed as the contract words it: any run that ends without passing, on a pull
-      // request's commit or any other (a push's, a dispatched run's), naming the run and how it ended,
-      // once per commit (oncePer).
-      const failed = conclusion !== '' && !PASSING.has(conclusion)
+      // BAD-1941, narrowed by BAD-1960. ci_failed: a run that failed or timed out, on a pull request's
+      // commit or any other (a push's, a dispatched run's), naming the run and how it ended, once per
+      // commit (oncePer). Only a run of the repository's own code: a run whose head is in another
+      // repository (an outside contributor's fork) is not one, so its pull request cannot start the
+      // owner's agents on its branch. The desktop also takes it only from the owner or a member.
+      const ownHead = id(record(run.head_repository).id) === repoId
+      const failed = FAILED.has(conclusion) && ownHead
       const headSha = typeof run.head_sha === 'string' && /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(run.head_sha) ? run.head_sha : undefined
       const failure = { url, text: label(`${name ?? 'A workflow run'}: ${conclusion}`), ...(headSha ? { oncePer: `ci_failed:${repoId}:${headSha}` } : {}) }
       for (const linked of pulls) {
