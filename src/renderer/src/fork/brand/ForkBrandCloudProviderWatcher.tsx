@@ -7,8 +7,10 @@ import { forkCloudProvider } from '../../../../shared/fork/stably-cloud'
 import { advanceTranslationResourceVersion } from '@/i18n/translation-resource-version'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { installForkBrandToasts } from './fork-brand-toasts'
 
 setForkBrandCloudProviderReader(() => forkCloudProvider(useAppStore.getState().settings))
+installForkBrandToasts()
 
 export function ForkBrandCloudProviderWatcher(): null {
   const provider = useAppStoreKey('settings', (settings) => forkCloudProvider(settings))

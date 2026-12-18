@@ -29,13 +29,23 @@ const NOTICES_RESOURCE = { from: 'THIRD_PARTY_NOTICES.txt', to: 'THIRD_PARTY_NOT
 // (windows-fork-build.cjs). Only a --win build reads the signing env, so a Mac build never fails on it.
 const isWindowsBuild = isWindowsElectronBuilderTarget()
 const windowsExtraResources = [...upstream.win.extraResources, NOTICES_RESOURCE]
+// BAD-1950: Blackfish's app icon on every platform (FORK.md "Blackfish art"); upstream's
+// resources/build icons stay for merges. The icns is for the builder only, so app.asar skips it.
+const FORK_ICONS = {
+  mac: 'resources/fork/brand/build/icon.icns',
+  win: 'resources/fork/brand/build/icon.ico'
+}
 
 /** @type {import('electron-builder').Configuration} */
 module.exports = {
   ...upstream,
-  win: isWindowsBuild
-    ? forkWindowsOptions(upstream.win, windowsExtraResources)
-    : { ...upstream.win, extraResources: windowsExtraResources },
+  files: [...upstream.files, '!resources/fork/brand/build/icon.icns'],
+  win: {
+    ...(isWindowsBuild
+      ? forkWindowsOptions(upstream.win, windowsExtraResources)
+      : { ...upstream.win, extraResources: windowsExtraResources }),
+    icon: FORK_ICONS.win
+  },
   // BAD-1943: the installer's numeric version is M.m.p.N of the fork version (windows-fork-version.cjs).
   beforePack: (context) => {
     if (context.electronPlatformName === 'win32') {
@@ -53,6 +63,7 @@ module.exports = {
   nsis: { ...upstream.nsis, artifactName: forkWindowsInstallerArtifactName(isWindowsArm64Build()) },
   linux: {
     ...upstream.linux,
+    icon: FORK_ICONS.mac,
     extraResources: [...upstream.linux.extraResources, NOTICES_RESOURCE]
   },
   appId: 'com.saltyfireball.orca',
@@ -66,6 +77,7 @@ module.exports = {
   asarUnpack: [...upstream.asarUnpack, 'out/main/chat-survive-broker-entry.js'],
   mac: {
     ...upstream.mac,
+    icon: FORK_ICONS.mac,
     // Upstream's release signer: one codesign call per group of files instead of one per file,
     // which took most of the fork's build time. Upstream sets it only for its own release builds.
     sign: resolve(__dirname, '../desktop-distribution/macos/sign-mac-app.mjs'),

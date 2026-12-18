@@ -11,7 +11,8 @@ import {
   School,
   ScrollText
 } from 'lucide-react'
-import logo from '../../../../../../resources/logo.svg'
+// BAD-1950: Blackfish's mark (FORK.md "Blackfish art").
+import { FORK_BRAND_MARK_URL as logo } from '@/fork/brand/fork-brand-art'
 import { DiscordIcon } from '../../icons/DiscordIcon'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
