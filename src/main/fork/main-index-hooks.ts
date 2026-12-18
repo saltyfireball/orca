@@ -20,6 +20,7 @@ import { setIdleRecoveryDesktopNotifier } from './idle-recovery/idle-recovery-no
 import { setForkPairingPersonSettings } from './pairing-person/pairing-person-gate'
 import { startForkIdleRecovery } from './idle-recovery/idle-recovery-service'
 import { installMainProcessQuitHandlers as installUpstreamQuitHandlers } from '../startup/quit/main-process-quit'
+import { installForkNativeBrandText } from './brand/fork-native-brand-text'
 
 /** Upstream's quit handlers, then the fork's app hooks, for index.ts's one call. */
 export function installMainProcessQuitHandlers(): void {
@@ -28,6 +29,8 @@ export function installMainProcessQuitHandlers(): void {
 }
 
 export function installForkMainApp(): void {
+  // BAD-1950: native dialogs and notification titles say Blackfish.
+  installForkNativeBrandText()
   installForkRestartGuard()
   installForkChatSleepBridge()
   // SLRM-2099: memory warning, notification and the opt-in launch pause.
