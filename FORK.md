@@ -7397,6 +7397,11 @@ ones `SLRM-123 `).
     a row names a path the full build does not leave (a `src/main` entry not at `main/NAME.js` for
     its bundle, a `src/shared` entry not at tsc's path) or when a `src/main` `*-entry.ts` that
     `tsconfig.cli.json` emits by path has no row, so the fork test set catches it before a release.
+  - **Test helpers (BAD-1980).** Upstream names some test helpers `*.test-support.ts`, and one in
+    `src/shared/testing` imports vitest. `tsconfig.cli.json` emits all of `src/shared`, so tsc
+    writes them under `out/shared`, where requiring one threw "Vitest cannot be imported in a
+    CommonJS module" and failed the release's mac and Windows builds. Only tests import them;
+    `LOAD_EXEMPT` leaves out both namings (`-test-support.js` and `.test-support.js`).
 - **Fork strings outside the fork folders (BAD-1639).** Fork copy in a fork file beside upstream's
   (the bot item steps, mobile `src/fork`) or in a fork hook in an upstream file uses a key under
   `fork.`, which no catalog has, so its inline English renders. Upstream's localization verifiers
@@ -14353,6 +14358,7 @@ Apply these in this order. Each one is a single commit.
 662. `BAD-1950 forkWindowAppName gives the product name when Electron's app has no getName, so upstream's secondary-window-quit-close tests (whose electron mock has none) pass again over the BAD-1931 secondary window title hook`
 663. `BAD-1977 orca settings set applies on a desktop app started with --serve: the serve launch keeps the settings:set handler a window would register (createSettingsSetHandler), so a change no longer fails with "not finished starting" and the host-written keys stay dropped`
 664. `BAD-1978 fork-sync's Linux x64 jobs (sync, orcad-template-fork, the publish, status, retry and conflict jobs) run on the owner's self-hosted blackfish-linux runners when dispatched or scheduled on main and a runner was seen online in the last ten minutes (repository variable written by the runners' heartbeat), else on ubuntu-latest; the runners refuse any other job and clean up before and after each one (config/scripts/fork/linux-runner)`
+665. `BAD-1659 The built module check exempts test support modules, which import vitest`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
