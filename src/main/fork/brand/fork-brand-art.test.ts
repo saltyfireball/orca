@@ -2,7 +2,7 @@
 // app code (or an upstream merge) points at upstream's Orca images again, when the brand modules or
 // the builder overlay stop taking Blackfish's files, or when those files stop being Blackfish's.
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
@@ -37,26 +37,23 @@ const UPSTREAM_ART = [
 // The whale outline's first point, which upstream inlines in its SVG components.
 const UPSTREAM_MARK_PATH = '177.81311'
 
+// Read in Node, not through rg: the CI runners that run the Fork tests step have no rg.
+const ART_REF = /\.(png|svg|ico|icns|webp)\b/
+
 function appSourceFiles(): string[] {
-  const out = execFileSync(
-    'rg',
-    [
-      '-l',
-      '-e',
-      String.raw`\.(png|svg|ico|icns|webp)\b`,
-      '-e',
-      UPSTREAM_MARK_PATH,
-      'src',
-      '-g',
-      '*.{ts,tsx,html}',
-      '-g',
-      '!*.test.*',
-      '-g',
-      '!*.fixture.*'
-    ],
-    { cwd: ROOT, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 }
-  )
-  return out.trim().split('\n')
+  const files = readdirSync(path.join(ROOT, 'src'), { recursive: true, encoding: 'utf8' })
+  return files
+    .map((file) => path.join('src', file))
+    .filter(
+      (file) =>
+        /\.(ts|tsx|html)$/.test(file) &&
+        !/\.(test|fixture)\./.test(path.basename(file)) &&
+        !file.split(path.sep).includes('node_modules')
+    )
+    .filter((file) => {
+      const text = readFileSync(path.join(ROOT, file), 'utf8')
+      return ART_REF.test(text) || text.includes(UPSTREAM_MARK_PATH)
+    })
 }
 
 /** Every image a file names in quotes, resolved from the repo root (`@/` is the renderer's src). */
