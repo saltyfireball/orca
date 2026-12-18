@@ -69,3 +69,9 @@ it('shows a waiting tool command verbatim, since the user is about to approve it
 it('shows an item gist verbatim, since it is already plain text', () => {
   expect(renderRow(itemEntry('*flag*')).textContent).toContain('*flag*')
 })
+
+it("marks hidden and direction characters in an item's question (BAD-1965)", () => {
+  const row = renderRow(itemEntry('Rename ⁦‮txt.exe⁩ and​ ship?'))
+  expect(row.textContent).toContain('Rename [U+2066][U+202E]txt.exe[U+2069] and[U+200B] ship?')
+  expect(row.textContent).not.toMatch(/[​‮⁦⁩]/)
+})

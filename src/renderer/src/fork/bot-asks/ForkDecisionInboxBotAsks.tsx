@@ -13,6 +13,8 @@ import { sleeperAge } from '../sleepers/ForkSleepersRow'
 import { closeForkDecisionInbox } from '../decision-inbox/decision-inbox-store'
 import { useForkBotAsks, useForkBotAsksEnabled } from './bot-asks-store'
 import { forkBotAskLine, type ForkBotAsk } from './bot-asks-view'
+// BAD-1965: hidden and direction characters drawn as [U+XXXX] marks; display only.
+import { forkShownText } from '../../../../shared/fork/question-visible-text'
 
 /** Keeps the bots and their asks read while bot asks are on; renders nothing. */
 export function ForkBotAsksWatcher(): null {
@@ -40,7 +42,7 @@ function BotAskRow({ ask, now }: { ask: ForkBotAsk; now: number }): React.JSX.El
     >
       <div className="flex items-center gap-2">
         <span className="min-w-0 flex-1 truncate" title={ask.item.title}>
-          {forkBotAskLine(ask)}
+          {forkShownText(forkBotAskLine(ask))}
         </span>
         <span className="max-w-48 shrink-0 truncate text-xs text-muted-foreground">
           {host ? `${name} @ ${host}` : name}

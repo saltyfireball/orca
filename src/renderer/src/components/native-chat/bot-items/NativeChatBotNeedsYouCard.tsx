@@ -18,6 +18,8 @@ import {
   FORK_SELECTABLE_CARD_CLASS,
   forkKeepCardSelection
 } from '../../../fork/selectable-card-text/selectable-card-text'
+// BAD-1965: hidden and direction characters drawn as [U+XXXX] marks; display only.
+import { forkShownText } from '../../../../../shared/fork/question-visible-text'
 
 /** One asked item: plain row with orange dot + Needs you + always-visible ↗ while waiting; once
  *  resolved (answered, superseded, closed), muted check + Answered + hover-revealed ↗. Full row opens. */
@@ -35,7 +37,7 @@ function NeedsYouRow({
   const t = useTranslate()
   const live = useBotItemLiveRead(itemBot, item.uid)
   const waiting = isBotAskedItemWaiting(item, live)
-  const questionLine = botItemQuestionLine(item.question) || item.question
+  const questionLine = forkShownText(botItemQuestionLine(item.question) || item.question)
   const statusLabel = waiting
     ? t('components.native-chat.needsYou.tag', 'Needs you')
     : t('components.native-chat.needsYou.answered', 'Answered')
@@ -60,7 +62,7 @@ function NeedsYouRow({
         {statusLabel}
       </span>
       <span
-        title={item.question}
+        title={forkShownText(item.question)}
         className={cn(
           'min-w-0 grow basis-0 truncate text-sm',
           waiting ? 'font-medium text-chat-foreground-strong' : 'text-chat-foreground-faint'

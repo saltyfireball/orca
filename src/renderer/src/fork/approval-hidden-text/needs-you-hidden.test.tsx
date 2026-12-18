@@ -12,6 +12,10 @@ import { BotItemQuestionLines } from '../../components/bots/items/BotItemQuestio
 import { BotItemQuickReplyRows } from '../../components/bots/items/BotItemQuickReplyRows'
 import { BotItemAnswerLine } from '../../components/bots/items/BotItemQuestionStep'
 import { BotItemActivityList } from '../../components/bots/items/BotItemActivityList'
+import {
+  BotItemReplyingTo,
+  type BotItemReplyMark
+} from '../../components/bots/items/BotItemReplyingTo'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { makeTestBotItem } from '../../../../shared/bots/bot-item.test-fixture'
 import { fixtureCos } from '../../component-fixtures/fixture-bot-panel'
@@ -147,4 +151,52 @@ it('marks the open question line while the item waits on it', () => {
   const open = container.querySelector('[data-bot-item-question="waiting"]')!
   expect(open.textContent).toContain('[U+2066][U+202E]esac[U+2069] build?')
   expect(container.textContent).not.toMatch(hidden)
+})
+
+/** No title, aria-label or aria-description under `root` carries a raw hidden character. */
+function expectNoRawAttributes(root: Element): void {
+  for (const node of root.querySelectorAll('[title], [aria-label], [aria-description]')) {
+    for (const name of ['title', 'aria-label', 'aria-description']) {
+      expect(node.getAttribute(name) ?? '').not.toMatch(hidden)
+    }
+  }
+}
+
+it("names the open question's reply rows by the marked question", () => {
+  const { container } = render(
+    <BotItemQuickReplyRows
+      question={ASKED}
+      quickReplies={[{ label: ANSWER, recommended: false }]}
+      onPick={() => {}}
+      onOther={() => {}}
+      onAnswerInBox={() => {}}
+    />
+  )
+  const group = container.querySelector('[role="group"]')!
+  expect(group.getAttribute('aria-label')).toBe('Deploy the [U+2066][U+202E]esac[U+2069] build?')
+  expectNoRawAttributes(container)
+})
+
+it('marks the Replying to line above the comment box, its label included', () => {
+  const mark: BotItemReplyMark = {
+    quote: { id: 'q1:0', eventId: 'q1', line: ASKED, replies: false, asker: 'Helper' },
+    hide: () => {},
+    show: () => {},
+    reveal: () => {},
+    glowing: false,
+    placeholder: '',
+    crowded: false
+  }
+  const { container } = render(
+    <TooltipProvider>
+      <BotItemReplyingTo mark={mark} />
+    </TooltipProvider>
+  )
+  expect(container.textContent).toContain(
+    'Replying to: Deploy the [U+2066][U+202E]esac[U+2069] build?'
+  )
+  expect(container.textContent).not.toMatch(hidden)
+  const button = container.querySelector<HTMLElement>('button[aria-label^="Replying to:"]')!
+  expect(button.getAttribute('aria-label')).toContain('[U+2066][U+202E]esac[U+2069]')
+  expectNoRawAttributes(container)
 })

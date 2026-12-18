@@ -28,6 +28,8 @@ import { botItemLeftNeedsYou } from './activity-inbox-bot-item-reads'
 import { useNow } from '@/lib/window-activity/use-now'
 import { readBotHostState, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { findBotByWorkspace } from '@/components/bots/bot-workspace'
+// BAD-1965: hidden and direction characters drawn as [U+XXXX] marks; display only.
+import { forkShownText } from '../../../../../shared/fork/question-visible-text'
 import type { Bot } from '../../../../../shared/bot-types'
 import { markdownPlainText } from '../../../../../shared/markdown/markdown-plain-text'
 import { formatBotItemNumber, type BotItem } from '../../../../../shared/bots/bot-items'
@@ -304,7 +306,7 @@ function ItemEntryRow({
 }): React.JSX.Element {
   const { bot, item } = entry
   const t = useTranslate()
-  const ask = item.question?.gist ?? item.waitingAsk
+  const ask = forkShownText(item.question?.gist ?? item.waitingAsk)
   // Kept only because it was opened, it left Needs you (answered, snoozed or moved on): not proof of an answer.
   // Said only once a fresh read of the bot's Needs you items, from a host live now, shows it; until then (a host
   // reconnecting or offline) the row keeps its question. Only a kept row reads them.

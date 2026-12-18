@@ -343,3 +343,35 @@ describe('quick answers', () => {
     expect(screen.queryByRole('button', { name: 'Skip it' })).toBeNull()
   })
 })
+
+describe('hidden characters (BAD-1965)', () => {
+  it("mark the ask's line, its title and its options; a press still sends the option's own words", async () => {
+    // A right-to-left override, isolates and a zero-width space inside a word.
+    const asked = 'Clear the ⁦‮kcab⁩ cache?'
+    const replies = [
+      { label: 'Clear​ now', detail: 'Drops‮ all', recommended: true },
+      { label: 'Wait', recommended: false }
+    ]
+    publish({
+      botAsks: [
+        botAsk(bot('h'), 12, WALL - MINUTE, {
+          title: 'Cache cleanup',
+          question: { eventId: 'e8', text: asked, decisions: [{ question: asked, replies }] }
+        })
+      ]
+    })
+    render(<App />)
+    act(() => store.openNeedsYou())
+    const dialog = screen.getByRole('dialog')
+    expect(dialog.textContent).toContain('Clear the [U+2066][U+202E]kcab[U+2069] cache?')
+    expect(dialog.textContent).toContain('Clear[U+200B] now')
+    expect(dialog.textContent).not.toMatch(/[​‮⁦⁩]/)
+    for (const node of dialog.querySelectorAll('[title]')) {
+      expect(node.getAttribute('title')).not.toMatch(/[​‮⁦⁩]/)
+    }
+    expect(dialog.querySelector('[title="Drops[U+202E] all"]')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Clear[U+200B] now' }))
+    await waitFor(() => expect(sendNeedsYouAnswer).toHaveBeenCalledOnce())
+    expect(sendNeedsYouAnswer.mock.calls[0]?.[2]).toBe('Clear​ now')
+  })
+})

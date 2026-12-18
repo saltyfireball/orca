@@ -19,6 +19,8 @@ import {
   openForkDecisionInbox
 } from '../decision-inbox/decision-inbox-store'
 import { jumpToNeedsYou } from './needs-you-jump'
+// BAD-1965: hidden and direction characters drawn as [U+XXXX] marks; display only.
+import { forkShownText } from '../../../../shared/fork/question-visible-text'
 import { needsYouAnswerPlan, sendNeedsYouAnswer, type NeedsYouAnswerPlan } from './needs-you-answer'
 import {
   closeNeedsYou,
@@ -102,10 +104,10 @@ function Answer({
               size="xs"
               variant={option.recommended ? 'default' : 'outline'}
               disabled={busy}
-              title={option.detail}
+              title={forkShownText(option.detail)}
               onClick={() => send(option.label)}
             >
-              {option.label}
+              {forkShownText(option.label)}
             </Button>
           ))}
         </div>
@@ -202,8 +204,8 @@ function Row({
             ) : null}
             <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{age}</span>
           </div>
-          <div className="truncate text-xs text-muted-foreground" title={entry.line}>
-            {entry.line}
+          <div className="truncate text-xs text-muted-foreground" title={forkShownText(entry.line)}>
+            {forkShownText(entry.line)}
           </div>
         </div>
       </div>

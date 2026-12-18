@@ -11,6 +11,8 @@ import {
   glowNativeChatComposer,
   useNativeChatComposerGlow
 } from '../../native-chat/native-chat-composer-glow'
+// BAD-1965: hidden and direction characters drawn as [U+XXXX] marks; display only.
+import { forkShownText } from '../../../../../shared/fork/question-visible-text'
 
 export type BotItemWaitingQuestion = BotItemWaitingLine & {
   /** Who asked, for the box's placeholder when the answer is the owner's own words. */
@@ -81,7 +83,7 @@ export function BotItemReplyingTo({ mark }: { mark: BotItemReplyMark }): React.J
   if (!mark.quote) {
     return null
   }
-  const question = mark.quote.line
+  const question = forkShownText(mark.quote.line)
   return (
     // Two sibling buttons: the mark shows the question, its × hides the mark. The dot and × sit on the
     // + and send buttons' centers, and the mark's edges on theirs.

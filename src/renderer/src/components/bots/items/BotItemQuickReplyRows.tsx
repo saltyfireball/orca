@@ -194,7 +194,7 @@ export function BotItemQuickReplyRows({
       ref={rows}
       {...{ [BOT_ITEM_CHOICES_ATTRIBUTE]: otherKey }}
       role="group"
-      aria-label={question}
+      aria-label={forkShownText(question)}
       className={cn(BOT_ITEM_OPEN_QUESTION_BLOCK, 'flex flex-col')}
     >
       {replies.map((reply, index) => {

@@ -13086,6 +13086,21 @@ ones `SLRM-123 `).
       ask, a comment and the owner's answer (the folded line, its title, the answer's words and its
       Replying to line and label marked, no hidden character left in the page) and with the item
       waiting on the ask (the open question line); both fail with the hooks undone.
+    - **The comment box, the bot's chat and the lists (second live check).** On the next release
+      the comment box's `Replying to:` line (`BotItemReplyingTo.tsx`, its text and its label), the
+      Needs you card in the bot's own chat (`NativeChatBotNeedsYouCard.tsx`: the question, its
+      tooltip and the row's label, waiting and answered) and the reply rows' group label (the
+      question as the screen reader names the group, `BotItemQuickReplyRows.tsx`) still drew the
+      question as written. They go through `forkShownText` now, and so do the other places an item
+      ask is drawn: the Needs you list's line, its tooltip and its option labels and details
+      (`ForkNeedsYouList.tsx`; a press still sends the option's own label), the Decision inbox's
+      bot ask line (`ForkDecisionInboxBotAsks.tsx`) and the Activity inbox item row's question
+      (`activity-inbox-entries.tsx`). Display only. Upstream hooks: `BotItemReplyingTo.tsx`,
+      `NativeChatBotNeedsYouCard.tsx`, `activity-inbox-entries.tsx`. Tests:
+      `needs-you-hidden.test.tsx` (the Replying to line and its label, the reply rows' group label),
+      `NativeChatBotNeedsYouCard.test.tsx` (text, title and label, waiting then answered),
+      `ForkNeedsYou.test.tsx`, `ForkDecisionInboxBotAsks.test.tsx` and
+      `activity-inbox-entries.test.tsx`; each new case fails with its hook undone.
 
 - **File replies to chat apps stay in the workspace (BAD-1959).** Since upstream v1.4.313 `orca
   bot reply --file` on a Telegram, Feishu or Lark or iMessage chat sends the files during
@@ -14441,7 +14456,7 @@ Apply these in this order. Each one is a single commit.
 650. `BAD-1971 orca bot post --to owner (connector.postOwner) posts only as the calling agent's own bot (the chat the dispatcher verified; the method is on the CLI's and the host's session lists so that chat is sent and verified), waits for a person from a paired computer (bot-post-owner), and is refused under Pause all to all but the window and a phone`
 651. `BAD-1961 Blackfish login gives a connector token for a machine id only to a request signed with the install's connector host key (connector.hostKey, upstream's Ed25519 proof the desktop already signs), binds the first proven key to the machine, refuses another account or another key, and the sign-in and refresh answers no longer claim the machine`
 652. `BAD-1966 A key of a known shape in a chat's draft, typed, pasted or in a long paste saved as a file, shows a warning line naming its env variable with Remove key; storing it as a reference is not built`
-653. `BAD-1965 The desktop Needs you ask (answer lines, folded answers, the open question and its reply rows, the Activity's Answered line, comment words and Replying to line, the row's question card) and the Slack item-ask payload draw hidden and direction characters as [U+XXXX] marks; display only, a pick sends the reply's own label`
+653. `BAD-1965 The desktop Needs you ask (answer lines, folded answers, the open question and its reply rows, the Activity's Answered line, comment words and Replying to line, the row's question card, the comment box's Replying to line, the bot chat's Needs you card, the Needs you list, the Decision inbox bot asks and the Activity inbox item row) and the Slack item-ask payload draw hidden and direction characters as [U+XXXX] marks; display only, a pick sends the reply's own label`
 654. `BAD-1963 A GitHub account per repository owner (forkGitHubOwnerAccounts, person-only) or a project's own account: terminals and chats Orca starts in a workspace of a local project get that login's token as GH_TOKEN (GH_ENTERPRISE_TOKEN on a server); other workspaces keep gh's active login`
 655. `BAD-1950 Blackfish art: the landing page, titlebar, onboarding, Help menu, Settings, share card, phone preview, dock and app icon (macOS, Windows, Linux), menu bar and web client favicon show the Blackfish mark from one brand module per process instead of upstream's Orca art; native dialogs, notification titles and toasts name Blackfish when shown, and the command guard tooltip, the web client's server name and the MCP source label are branded`
 656. `BAD-1970 fork-windows-attach.yml builds and attaches only the tag's own commit: windows-attach-check.sh requires HEAD to be the tag's commit and the run to be dispatched on the tag (--ref vM.m.p); a later Windows fix ships in a new release`
@@ -16948,9 +16963,12 @@ Upstream files only get short hooks, which keeps merges small:
   `settings-cli-headless.test.ts`.
 - Needs you marks (BAD-1965): `BotItemQuestionStep.tsx`, `BotItemFoldedAnswer.tsx`,
   `BotItemQuickReplyRows.tsx`, `BotItemCommentCard.tsx`, `BotItemQuestionLines.tsx` and
-  `BotItemRow.tsx` draw their question, answer, comment and reply text through `forkShownText`;
+  `BotItemRow.tsx`, `BotItemReplyingTo.tsx`, `NativeChatBotNeedsYouCard.tsx` and
+  `activity-inbox-entries.tsx` draw their question, answer, comment and reply text through
+  `forkShownText`;
   `connector-slack-text.ts` runs it in `sanitizeSlackItemAskPayload`. A merge that drops one fails
-  `needs-you-hidden.test.tsx` or `slack-item-ask-shown.test.ts`.
+  `needs-you-hidden.test.tsx`, `NativeChatBotNeedsYouCard.test.tsx`,
+  `activity-inbox-entries.test.tsx` or `slack-item-ask-shown.test.ts`.
 - Post to the owner (BAD-1971), one call in a stock file: the `connector.postOwner` handler in
   `connector.ts` calls `forkPostOwnerCaller` after `namedOrCallerBot`, and `connector.postOwner` is
   on the CLI's `SESSION_EVIDENCE_METHODS` and the host's `SESSION_CALLER_METHODS`. A merge that

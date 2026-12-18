@@ -656,3 +656,31 @@ it('reads only shown legacy items on an unscoped notice, marks unshown ones stal
   expect(host.reads).toEqual([{ uid: scopedUid, page: { after: 'e10' } }])
   expect(resolvedIds?.has('legacy-burst-4') ?? false).toBe(false)
 })
+
+// BAD-1965: the card draws hidden and direction characters in the question as [U+XXXX] marks, in
+// its text, its tooltip and its screen-reader label, before and after the answer. Display only.
+it('marks hidden and direction characters in the question, waiting and answered', async () => {
+  const uid = newItemUid()
+  const question = 'Merge the ⁦‮hsif⁩ branch​ now?'
+  const marked = 'Merge the [U+2066][U+202E]hsif[U+2069] branch[U+200B] now?'
+  const raw = /[​‮⁦⁩]/
+  const { container } = render(
+    <NativeChatBotNeedsYouCards items={[{ uid, questionId: 'e4', question }]} ownerBotId="bot-1" />,
+    { wrapper: TooltipProvider }
+  )
+  await settle()
+  const check = (state: string, label: string): void => {
+    const row = container.querySelector<HTMLElement>('[data-bot-needs-you]')!
+    expect(row.getAttribute('data-bot-needs-you-state')).toBe(state)
+    expect(row.textContent).toContain(marked)
+    expect(row.textContent).not.toMatch(raw)
+    expect(row.getAttribute('aria-label')).toBe(`${label}: ${marked}`)
+    expect(row.querySelector('[title]')?.getAttribute('title')).toBe(marked)
+  }
+  check('waiting', 'Needs you')
+  host.status = 'working'
+  host.waitingAsk = undefined
+  itemsNotice([uid])
+  await settle()
+  check('resolved', 'Answered')
+})
