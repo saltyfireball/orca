@@ -11,6 +11,7 @@ import type {
 } from './native-chat-composer-notice'
 import type { NativeChatComposerErrorDetail } from './native-chat-composer-error-detail'
 import { useNativeChatNotesNotice } from '../../media/notes/native-chat-notes-notice'
+import { useNativeChatDraftSecretNotice } from './native-chat-draft-secrets'
 import type { NativeChatStructuredComposerTransport } from '../submit/native-chat-structured-composer-transport'
 import type { StructuredConversationCommandCauses } from '../../session/structured/writes/structured-conversation-command-send'
 
@@ -62,7 +63,8 @@ export function useNativeChatComposerNotice(
   holdNotice?: NativeChatComposerNotice | null,
   /** The draft scope, whose notes and hidden-character lines show here too. */
   scopeKey?: string,
-  draft = ''
+  /** Fork (BAD-1966): with its setter, a key in the draft shows a line whose Remove takes it out. */
+  draftAccess: string | { text: string; set: (next: (previous: string) => string) => void } = ''
 ): {
   notices: readonly NativeChatComposerNotice[]
   setNotice: (text: string | null, errorText?: string) => void
@@ -80,8 +82,11 @@ export function useNativeChatComposerNotice(
       }),
     [scopeKey]
   )
+  const [draft, setDraft] =
+    typeof draftAccess === 'string' ? [draftAccess, undefined] : [draftAccess.text, draftAccess.set]
   const notesNotice = useNativeChatNotesNotice(scopeKey)
   const hiddenCharactersNotice = useNativeChatHiddenCharactersNotice(scopeKey, draft)
+  const secretNotice = useNativeChatDraftSecretNotice(scopeKey, draft, setDraft)
   // A paste refused for the reason a live row already gives leaves with that row.
   const echoed =
     notice !== null &&
@@ -97,6 +102,7 @@ export function useNativeChatComposerNotice(
       ...(holdNotice ? [holdNotice] : []),
       ...(notesNotice ? [notesNotice] : []),
       ...(hiddenCharactersNotice ? [hiddenCharactersNotice] : []),
+      ...(secretNotice ? [secretNotice] : []),
       ...(notice && !echoed
         ? [
             {
@@ -108,7 +114,16 @@ export function useNativeChatComposerNotice(
           ]
         : [])
     ],
-    [chatNotices, holdNotice, notesNotice, hiddenCharactersNotice, notice, echoed, setNotice]
+    [
+      chatNotices,
+      holdNotice,
+      notesNotice,
+      hiddenCharactersNotice,
+      secretNotice,
+      notice,
+      echoed,
+      setNotice
+    ]
   )
   return { notices, setNotice }
 }

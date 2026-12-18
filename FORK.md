@@ -60,6 +60,27 @@ ones `SLRM-123 `).
 
 ## What the fork changes
 
+- **A key in a chat's draft is flagged before it is sent (BAD-1966).** A key pasted into the
+  composer went to the agent, its provider, the saved transcript and any share. Now the composer
+  reads its draft for keys of a known shape (Anthropic, OpenAI, GitHub, GitLab, an AWS access key
+  id, Slack, Google API, Stripe, Linear, npm, Hugging Face, and PEM private keys; a run glued to
+  other token characters does not count) and shows a warning line naming the env variable each key
+  is usually read from, with Remove key, which takes every key run out of the draft. A long paste the
+  composer saves as a file is read when pasted, and Remove drops that paste whole. Dismiss keeps the
+  line away until the keys in the draft change. Nothing is refused: a person who sends anyway sends
+  the key. Not built: storing the key and sending a reference the agent resolves through an env
+  variable (a follow-up card: only the one named secret, into only that chat, approved by the
+  owner). Code: `src/shared/fork/pasted-secrets.ts` (`findPastedSecrets`),
+  `src/renderer/src/components/native-chat/composer/controls/native-chat-draft-secrets.ts`
+  (`nativeChatDraftSecrets`, `removeNativeChatDraftSecrets`, the notice); upstream hooks:
+  `use-native-chat-composer-notice.ts` (the line, from the draft and its setter),
+  `NativeChatComposerPane.tsx` (passes the setter), `native-chat-composer-notice.ts` and
+  `NativeChatComposerNotices.tsx` (the `secret` kind, a key icon, warning tone),
+  `use-native-chat-pasted-text-file.ts` (flags a long paste). Tests: `pasted-secrets.test.ts` (each
+  shape in a sentence, several in order, look-alikes and glued runs left) and
+  `native-chat-draft-secrets.test.ts` (a draft's keys named, Remove keeps the rest of the message, a
+  flagged paste dropped only while in the draft, a dismissal held for the same keys); both fail with
+  detection undone. Not checked in the running app.
 - **An agent's `orca agent send` is not the person's (BAD-1390).** Upstream v1.4.287 added `orca
   agent send` (`agent.send`, `sendToAgentConversation`), which writes a message straight into the
   chat an Orca session ID names. Upstream sends it as the person's own (`personsMessage`, no
@@ -14083,6 +14104,7 @@ Apply these in this order. Each one is a single commit.
 647. `BAD-1960 github.ci_failed fires only for a failure or timeout of the repository's own code (not cancelled, action_required or an outside fork's run), and the desktop starts the rule only for a run the owner, a Who can ask member or the rule's from= started`
 648. `BAD-1964 One list of the settings only the host writes (server picker, folder and UNC grants, account-switch cooldowns, fallback cooldowns, handled cuts, floors and history) serves the desktop settings:set handler and orca settings on a server, so an agent on orca serve can no longer erase a person's account pick`
 649. `BAD-1959 A chat reply's files go to Telegram, Feishu or Lark and iMessage at once only from inside the chat's workspace or Orca's attachments folder, symlinks resolved; any other path waits for a person (connector-file-out) and the send uses the resolved paths`
+650. `BAD-1966 A key of a known shape in a chat's draft, typed, pasted or in a long paste saved as a file, shows a warning line naming its env variable with Remove key; storing it as a reference is not built`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

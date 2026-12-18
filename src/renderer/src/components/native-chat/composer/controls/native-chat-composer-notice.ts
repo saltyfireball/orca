@@ -32,6 +32,8 @@ export type NativeChatComposerNotice = NativeChatComposerNoticeContent & {
   signInDetails?: string
 } & (
     | { kind: 'error' | 'attachment' | 'device' | 'hidden-characters' }
+    /** Fork (BAD-1966): the draft holds what looks like a secret key. */
+    | { kind: 'secret' }
     | { kind: 'host'; tone: 'warning' | 'muted' }
   )
 
