@@ -2,7 +2,7 @@
 // place in the release workflow.
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -13,10 +13,14 @@ import { checkManifest, windowsFeedNames } from './windows-update-feed.mjs'
 const require = createRequire(import.meta.url)
 const {
   WINDOWS_AZURE_SIGNING_ENV,
+  checkAuthenticode,
   forkWindowsAzureSignOptions,
   forkWindowsInstallerArtifactName,
   forkWindowsOptions,
-  planForkWindowsSigning
+  forkWindowsSingleFileExeResources,
+  planForkWindowsSigning,
+  signForkWindowsSingleFileExes,
+  signerCommonName
 } = require('./windows-fork-build.cjs')
 
 const repoRoot = resolve(import.meta.dirname, '../../..')
@@ -84,6 +88,124 @@ describe('Windows signing', () => {
     })
     expect(part.status).toBe(1)
     expect(part.stderr).toContain('FORK_WIN_AZURE_CLIENT_ID')
+  })
+})
+
+// BAD-1973
+describe('Authenticode check', () => {
+  const PUBLISHER = 'Example Signer, LLC'
+  const SUBJECT = 'CN="Example Signer, LLC", O="Example Signer, LLC", L=Springfield, S=Ohio, C=US'
+  const good = (file) => ({ file, status: 'Valid', subject: SUBJECT, timestamped: true })
+
+  it('reads the CN of a .NET subject, quoted or not', () => {
+    expect(signerCommonName(SUBJECT)).toBe(PUBLISHER)
+    expect(signerCommonName('O=Other, CN=Plain Name, C=US')).toBe('Plain Name')
+    expect(signerCommonName('CN="Say ""hi"" Ltd", C=US')).toBe('Say "hi" Ltd')
+    expect(signerCommonName('O=No Common Name')).toBeNull()
+    expect(signerCommonName(null)).toBeNull()
+  })
+
+  it('passes valid, timestamped files signed by the publisher, never printing its name', () => {
+    const { lines, problems } = checkAuthenticode([good('Orca.exe'), good('setup.exe')], PUBLISHER)
+    expect(problems).toEqual([])
+    expect(lines[0]).toMatch(/^file\s+status\s+signer CN\s+timestamp$/)
+    expect(lines[1]).toMatch(/^Orca\.exe\s+Valid\s+\(publisher\)\s+yes$/)
+    expect(lines.join('\n')).not.toContain('Example Signer')
+  })
+
+  it('fails each kind of miss', () => {
+    const rows = [
+      { file: 'a.exe', status: 'NotSigned', subject: null, timestamped: false },
+      { ...good('b.exe'), subject: 'CN=Someone Else, C=US' },
+      { ...good('c.exe'), timestamped: false },
+      { ...good('d.exe'), status: 'HashMismatch' },
+      { file: 'e.exe', status: 'Missing', subject: null, timestamped: false },
+      { ...good('f.exe'), subject: 'CN=Example Signer, C=US' }
+    ]
+    expect(checkAuthenticode(rows, PUBLISHER).problems).toEqual([
+      'a.exe: status NotSigned',
+      'a.exe: signer none, not the publisher',
+      'a.exe: no timestamp',
+      'b.exe: signer CN Someone Else, not the publisher',
+      'c.exe: no timestamp',
+      'd.exe: status HashMismatch',
+      'e.exe: status Missing',
+      'f.exe: signer CN Example Signer, not the publisher'
+    ])
+  })
+
+  it('fails with no publisher or no files', () => {
+    expect(checkAuthenticode([good('a.exe')], ' ').problems).toContain(
+      'FORK_WIN_PUBLISHER_NAME is not set'
+    )
+    expect(checkAuthenticode([], PUBLISHER).problems).toEqual(['no file to check'])
+  })
+
+  it('the authenticode command prints the table and fails on a problem', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'fork-win-authenticode-'))
+    dirs.push(dir)
+    const script = resolve(import.meta.dirname, 'windows-fork-build.cjs')
+    const run = (rows) => {
+      const file = join(dir, 'rows.json')
+      writeFileSync(file, `\uFEFF${JSON.stringify(rows)}`)
+      return spawnSync(process.execPath, [script, 'authenticode', file], {
+        env: { PATH: process.env.PATH, FORK_WIN_PUBLISHER_NAME: PUBLISHER },
+        encoding: 'utf8'
+      })
+    }
+    const ok = run(good('Orca.exe'))
+    expect(ok.status, ok.stderr).toBe(0)
+    expect(ok.stdout).toContain('1 file(s) checked, 0 problem(s)')
+    const bad = run([good('Orca.exe'), { ...good('x.exe'), timestamped: false }])
+    expect(bad.status).toBe(1)
+    expect(bad.stderr).toContain('::error::Authenticode: x.exe: no timestamp')
+  })
+})
+
+describe('single-file executables', () => {
+  it('lists the upstream single-file .exe resources electron-builder copies unsigned', () => {
+    const upstream = require('../../electron-builder.config.cjs')
+    const listed = forkWindowsSingleFileExeResources(upstream.win.extraResources)
+    expect(listed).toEqual(
+      expect.arrayContaining([
+        'bin/orca.exe',
+        'bin/orca-agent-hook.exe',
+        'agent-browser-win32-x64.exe'
+      ])
+    )
+    expect(
+      forkWindowsSingleFileExeResources([
+        { from: 'dir', to: 'bin', filter: ['x.exe'] },
+        { from: 'a/tool.EXE', to: 'bin/tool.exe' },
+        'b/plain.exe',
+        { from: 'c/readme.txt', to: 'readme.txt' }
+      ])
+    ).toEqual(['bin/tool.exe', 'b/plain.exe'])
+  })
+
+  it('afterPack signs them through the packager in Azure mode only', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'fork-win-single-'))
+    dirs.push(dir)
+    mkdirSync(join(dir, 'resources', 'bin'), { recursive: true })
+    writeFileSync(join(dir, 'resources', 'bin', 'tool.exe'), 'pe')
+    const resources = [
+      { from: 'x/tool.exe', to: 'bin/tool.exe' },
+      { from: 'x/absent.exe', to: 'bin/absent.exe' }
+    ]
+    const calls = []
+    const packager = (azureSignOptions) => ({
+      platformSpecificBuildOptions: { azureSignOptions },
+      signIf: async (file) => calls.push(file)
+    })
+    expect(
+      await signForkWindowsSingleFileExes({ appOutDir: dir, packager: packager() }, resources)
+    ).toEqual([])
+    const signed = await signForkWindowsSingleFileExes(
+      { appOutDir: dir, packager: packager({ publisherName: 'x' }) },
+      resources
+    )
+    expect(signed).toEqual([join(dir, 'resources', 'bin', 'tool.exe')])
+    expect(calls).toEqual(signed)
   })
 })
 
@@ -218,6 +340,21 @@ describe('workflows', () => {
     ])
     const runsOn = read('.github/workflows/fork-windows-build.yml').match(/^\s*(runs-on|os):.*$/gm)
     expect(runsOn.join('\n')).not.toMatch(/self-hosted|blackfish-release/)
+  })
+
+  it('checks signatures after packaging and after install, in signed mode only', () => {
+    const steps = windows.jobs['build-windows'].steps
+    const names = steps.map((step) => step.name)
+    const check = steps.find((step) => step.name === 'Check the Authenticode signatures')
+    expect(check.if).toBe("steps.signing.outputs.mode == 'azure'")
+    expect(check.run).toContain('windows-authenticode-check.ps1')
+    expect(names.indexOf('Check the Authenticode signatures')).toBe(
+      names.indexOf('Package the installer') + 1
+    )
+    const install = steps.find((step) => step.name === 'Install, start and uninstall the app')
+    expect(install.run).toMatch(
+      /SIGNING_MODE -eq 'azure'\) \{\s+\S*windows-authenticode-check\.ps1/
+    )
   })
 
   it('the workflow guard keeps it enabled', () => {

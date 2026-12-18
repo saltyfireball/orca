@@ -7,8 +7,9 @@ name: Fork Windows build
 # template and publishes nothing, at a fork-shaped version (patch over 65535) unless one is given;
 # fork-windows-attach.yml calls it for an existing release with that release run's template.
 # Upstream's Windows release steps (release-cut.yml), without its SignPath signing and its
-# publishing. Unsigned until the Azure Trusted Signing secrets exist
-# (FORK.md, Windows build). It never runs on the self-hosted release runners.
+# publishing. Unsigned until the Azure Trusted Signing secrets exist (FORK.md, Windows build);
+# signed, it checks every executable's Authenticode signature (BAD-1973). It never runs on the
+# self-hosted release runners.
 
 on:
   workflow_call:
@@ -225,6 +226,18 @@ jobs:
           FORK_WIN_AZURE_PROFILE: ${{ secrets.FORK_WIN_AZURE_PROFILE }}
           FORK_WIN_PUBLISHER_NAME: ${{ secrets.FORK_WIN_PUBLISHER_NAME }}
 
+      # BAD-1973: every executable a signed build ships carries our Azure signature and a timestamp.
+      - name: Check the Authenticode signatures
+        if: steps.signing.outputs.mode == 'azure'
+        shell: pwsh
+        env:
+          FORK_WIN_PUBLISHER_NAME: ${{ secrets.FORK_WIN_PUBLISHER_NAME }}
+        run: |
+          $suffix = if ($env:ARCH -eq 'arm64') { '-arm64' } else { '' }
+          ./config/scripts/fork/windows-authenticode-check.ps1 -Label "packaged-$env:ARCH" `
+            -File "dist/blackfish-windows-setup$suffix.exe", "dist/blackfish-windows-setup$suffix.__uninstaller.exe", "$env:WIN_UNPACKED_DIR/Orca.exe" `
+            -Tree $env:WIN_UNPACKED_DIR
+
       - name: Verify the packaged app
         shell: bash
         env:
@@ -262,6 +275,8 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
           WINDOWS_VERSION: ${{ steps.version.outputs.windows_version }}
+          SIGNING_MODE: ${{ steps.signing.outputs.mode }}
+          FORK_WIN_PUBLISHER_NAME: ${{ secrets.FORK_WIN_PUBLISHER_NAME }}
         run: |
           $ErrorActionPreference = 'Stop'
           # The job's ORCA_BACKGROUND_LAUNCH (for the build) starts the app hidden: launch it as a user would.
@@ -295,6 +310,9 @@ jobs:
           $uninstallArgs = @($Matches[2] -split '\s+' | Where-Object { $_ }) + '/S'
           if (-not (Test-Path $uninstaller)) { throw "No $uninstaller after install" }
           if ($entry.DisplayVersion -ne $env:VERSION) { throw "Installed $($entry.DisplayVersion), expected $env:VERSION" }
+          if ($env:SIGNING_MODE -eq 'azure') {
+            ./config/scripts/fork/windows-authenticode-check.ps1 -Label "installed-$env:ARCH" -File $exe, $uninstaller -Tree $installDir
+          }
 
           $cli = Join-Path $installDir 'resources\bin\orca.exe'
           $cliFileVersion = Get-NumericVersion $cli

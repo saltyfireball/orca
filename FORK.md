@@ -13063,7 +13063,9 @@ ones `SLRM-123 `).
     installer names), `config/scripts/fork/windows-fork-version.cjs` (the file version mapping and
     the installer's pin), the overlay `electron-builder.fork.config.cjs` (applies them to a `--win`
     build only, so a Mac build never reads the Windows signing env; its `beforePack` pins the
-    installer version on a Windows pack, then runs upstream's),
+    installer version on a Windows pack, then runs upstream's; its `afterPack` runs upstream's,
+    then in a signed build signs the single-file executables, BAD-1973),
+    `config/scripts/fork/windows-authenticode-check.ps1` (the signed build's signature check),
     `config/scripts/fork/windows-update-feed.mjs`, `.github/workflows/fork-windows-build.yml`,
     `.github/workflows/fork-windows-attach.yml` with `config/scripts/fork/windows-attach-check.sh`,
     the `build-windows` and `publish-windows` jobs of fork-sync.yml, `config/scripts/fork/windows-publish.sh`
@@ -13079,7 +13081,10 @@ ones `SLRM-123 `).
     `AppInfo` stamping the mapped installer version once pinned, the overlay pinning it for a
     Windows pack only and running upstream's `beforePack` for both, a test build's fork-shaped
     default version, the smoke test's version reads, the attach wiring and its guard script against
-    a throwaway repository.
+    a throwaway repository. BAD-1973: the Authenticode decision (the subject's CN, quoted or not;
+    each kind of miss; the table never printing the publisher; the `authenticode` command), the
+    single-file executables read from upstream's `extraResources` and signed in Azure mode only,
+    and the check's place in the workflow.
 
 - **Blackfish everywhere the product is named (BAD-1950).** Upstream names the product
   "Orca" in about 2,000 catalog strings (every locale keeps the name untranslated) and in literals
@@ -13930,6 +13935,7 @@ Apply these in this order. Each one is a single commit.
 638. `BAD-1950 The brand rewrite's product-name regex uses no lookbehind, so the phone page's pre-route scripts run on iOS 15.1 and verify-mobile-web-app-bundle passes again; stock and upstream Orca still stay as written`
 639. `BAD-1956 Builds with a Blackfish Cloud domain default to Blackfish Cloud (workflows, Dev build and both define readers); an install or server already signed in to Orca's cloud is pinned to Orca on its first start; Settings > Account and cloud holds the provider choice, and sign-in prompts name the cloud with a Use Orca Cloud instead switch`
 640. `BAD-1953 Blackfish first in About and Help: About names Blackfish, its version, maker, maker website and copyright with one small "Based on Orca by Stably AI" line; Help leads with the Blackfish website, GitHub and Report an Issue and ends with Acknowledgements and Licenses (the bundled notices, Orca's MIT notice first); Settings' About Blackfish card follows the same order; BLACKFISH_COMPANY_URL is a build define like the name; upstream GitHub, changelog, release-notes, issue and star links point to Blackfish's, and upstream's docs, Discord and X say they are Orca's`
+641. `BAD-1973 A signed Windows build checks every executable's Authenticode signature (Valid, our publisher's CN, timestamped) after packaging and after install, and signs the single-file executables electron-builder copied unsigned (the CLI launcher, the restart launcher, the agent hook, agent-browser)`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -16936,7 +16942,11 @@ runners: the repository is public, so the minutes are free. One job per arch:
    --version` answers with it, the app starts and keeps a window for 10 s with its data in
    `%APPDATA%\Orca Fork` (and nothing in stock's `%APPDATA%\orca`), then the step stops that
    process tree by its pid and the uninstaller removes the app.
-7. Uploads `blackfish-windows-<arch>` (the installer, its blockmap, `latest*.yml`, `stable*.yml`).
+7. Signed (Azure) builds only: a check of every executable's Authenticode signature, after
+   packaging (the installer, the uninstaller, `Orca.exe` and every `.exe` under
+   `dist/win-*-unpacked`) and again after the install in step 6 (`Orca.exe`, the uninstaller and
+   every `.exe` under the install folder). See Windows signing.
+8. Uploads `blackfish-windows-<arch>` (the installer, its blockmap, `latest*.yml`, `stable*.yml`).
 
 **publish-windows** (ubuntu-latest) runs after build-mac published the release: it attaches each
 arch that built (x64 is required, a failed arm64 is left out with a warning), reads the published
@@ -16969,6 +16979,24 @@ beside fork-sync.
 anything is built (`windows-fork-build.cjs mode`). With all of them electron-builder signs every
 file (app, helpers, uninstaller, installer) through Azure Trusted Signing (now Azure Artifact
 Signing, the route upstream is moving to) and names the publisher in `app-update.yml`.
+
+- **Signature check (BAD-1973).** In a signed build the workflow checks, with
+  `config/scripts/fork/windows-authenticode-check.ps1`, the installer, the NSIS uninstaller,
+  `Orca.exe` and every `.exe` in `dist/win-*-unpacked` right after packaging, and `Orca.exe`, the
+  uninstaller and every `.exe` in the install folder after the smoke test installs it. Each must be
+  `Get-AuthenticodeSignature` status `Valid`, its signer certificate's subject CN must equal
+  `FORK_WIN_PUBLISHER_NAME`, and it must carry a timestamp (`TimeStamperCertificate`); a required
+  file that is missing fails too. The script prints a table (file, status, signer CN, timestamp)
+  and `windows-fork-build.cjs authenticode` decides; the table shows `(publisher)` for our
+  signer, so the publisher name never lands in a run log. Any miss fails the job before the
+  installer is uploaded. DLLs are not checked: electron-builder signs executables only (no
+  `win.signExts`). Unsigned builds skip the check and keep the no-publisher check.
+- **Single-file executables.** electron-builder signs an `extraResources` folder entry as it
+  copies it, but copies a single-file entry without signing it, so `resources\bin\orca.exe`,
+  `orca-administrator-restart.exe`, `orca-agent-hook.exe` and `agent-browser-win32-x64.exe` came
+  out unsigned (run 50318390331 signed 17 files per arch, none of them). The overlay's `afterPack`
+  signs every `.exe` single-file entry of the Windows `extraResources` through the packager's own
+  `signIf` in Azure mode (`signForkWindowsSingleFileExes`).
 
 - What to buy: an Azure subscription with a Trusted Signing account and a certificate profile
   (Basic SKU, about 10 USD a month, 5,000 signatures a month; each release signs every executable of both installers, so
