@@ -43,7 +43,8 @@ leftovers() {
   done
   for p in $(pgrep -u "$(id -u)" 2>/dev/null); do
     [ -n "${keep[$p]:-}" ] && continue
-    cmd="$(tr '\0' ' ' <"/proc/$p/cmdline" 2>/dev/null)"
+    # A process can exit between pgrep and here; its /proc entry is then gone, and that is fine.
+    cmd="$(tr '\0' ' ' 2>/dev/null <"/proc/$p/cmdline")"
     cwd="$(readlink "/proc/$p/cwd" 2>/dev/null)"
     case "$cmd $cwd/" in
       *"$root/_work/"* | *"$tmp/"* | *"$home/"*) is_mine "$p" || echo "$p" ;;

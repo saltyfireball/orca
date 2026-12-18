@@ -3,7 +3,8 @@
 # runners (FORK.md, Linux runners, BAD-1978). GITHUB_TOKEN cannot list a repository's runners, so
 # fork-sync's `runner` job cannot ask GitHub whether one is online. This tells it instead: the
 # repository variable BLACKFISH_LINUX_RUNNER_SEEN holds the time (epoch seconds) a blackfish-linux
-# runner was last seen online while this machine had room for a job, and 0 when it had none.
+# runner was last seen online while this machine had room for a job and the jobs' git was new enough
+# for the fork tests, and 0 otherwise.
 # fork-sync sends its Linux jobs to the label only while that time is recent; a machine that is off
 # or out of room stops writing, and the jobs go to GitHub's hosted runners.
 #
@@ -15,6 +16,11 @@ variable='BLACKFISH_LINUX_RUNNER_SEEN'
 folder="${1:?usage: heartbeat.sh RUNNER_FOLDER}"
 min_free_gb="${BLACKFISH_RUNNER_MIN_FREE_GB:-30}"
 min_mem_gb="${BLACKFISH_RUNNER_MIN_MEM_GB:-8}"
+
+min_git='2.48'
+# The git a job finds first on the PATH of the runner's .env.
+job_path="$(sed -n 's/^PATH=//p' "$folder/.env" 2>/dev/null)"
+job_git="$(PATH="${job_path:-$PATH}" git --version 2>/dev/null | awk '{print $3}')"
 
 why=''
 free_gb="$(df -Pk "$folder" | awk 'NR==2 {print int($4 / 1048576)}')"
@@ -31,6 +37,8 @@ elif [ "${free_gb:-0}" -lt "$min_free_gb" ]; then
   why="${free_gb}G free on the runner disk (under ${min_free_gb}G)"
 elif [ "${mem_gb:-0}" -lt "$min_mem_gb" ]; then
   why="${mem_gb}G memory available (under ${min_mem_gb}G)"
+elif [ "$(printf '%s\n' "$min_git" "$job_git" | sort -V | head -1)" != "$min_git" ]; then
+  why="the jobs' git is ${job_git:-missing} (fork tests need ${min_git} or newer)"
 fi
 
 value="$(date +%s)"

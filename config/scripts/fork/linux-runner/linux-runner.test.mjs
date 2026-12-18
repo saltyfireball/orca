@@ -265,3 +265,59 @@ describe('fork-sync Linux runner pick', () => {
     )
   })
 })
+
+// /proc/meminfo: Linux only, like the runners.
+describe.skipIf(process.platform !== 'linux')('heartbeat', () => {
+  // A runner folder whose .env PATH finds a git of the given version, and a gh that logs its calls.
+  function beat(gitVersion, online = 1) {
+    const dir = tempDir('linux-runner-heartbeat-')
+    const jobBin = join(dir, 'job-bin')
+    const ghBin = join(dir, 'gh-bin')
+    mkdirSync(jobBin)
+    mkdirSync(ghBin)
+    if (gitVersion) {
+      writeFileSync(join(jobBin, 'git'), `#!/bin/sh\necho "git version ${gitVersion}"\n`, {
+        mode: 0o755
+      })
+    }
+    writeFileSync(join(dir, '.env'), `HOME=${dir}/_home\nPATH=${jobBin}\n`)
+    const log = join(dir, 'gh.log')
+    writeFileSync(
+      join(ghBin, 'gh'),
+      `#!/bin/sh\nif [ "$1" = api ]; then echo ${online}; else echo "$*" >>"${log}"; fi\n`,
+      { mode: 0o755 }
+    )
+    const result = spawnSync('bash', [join(here, 'heartbeat.sh'), dir], {
+      encoding: 'utf8',
+      env: {
+        PATH: `${ghBin}:/usr/bin:/bin`,
+        BLACKFISH_RUNNER_MIN_FREE_GB: '0',
+        BLACKFISH_RUNNER_MIN_MEM_GB: '0'
+      }
+    })
+    expect(result.status).toBe(0)
+    const call = readFileSync(log, 'utf8').trim()
+    expect(call).toMatch(
+      /^variable set BLACKFISH_LINUX_RUNNER_SEEN -R saltyfireball\/orca --body \d+$/
+    )
+    return { value: Number(call.split(' ').pop()), stdout: result.stdout }
+  }
+
+  it('writes the time while a runner is online and the jobs have a new enough git', () => {
+    expect(beat('2.56.1').value).toBeGreaterThan(1_700_000_000)
+    expect(beat('2.48.0').value).toBeGreaterThan(1_700_000_000)
+  })
+
+  it('writes 0 when the jobs would find an older git, or none', () => {
+    const old = beat('2.43.0')
+    expect(old.value).toBe(0)
+    expect(old.stdout).toContain("the jobs' git is 2.43.0")
+    expect(beat('').value).toBe(0)
+  })
+
+  it('writes 0 when no runner is online', () => {
+    const none = beat('2.56.1', 0)
+    expect(none.value).toBe(0)
+    expect(none.stdout).toContain('no blackfish-linux runner online')
+  })
+})

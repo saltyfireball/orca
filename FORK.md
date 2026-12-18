@@ -17398,8 +17398,8 @@ Linux machine when it is up: self-hosted runners with the labels `self-hosted`, 
   otherwise `"ubuntu-latest"`. `GITHUB_TOKEN` cannot list a repository's runners, so the machine
   says it instead: `config/scripts/fork/linux-runner/heartbeat.sh`, every two minutes from a user
   timer, writes the current time when GitHub lists a `blackfish-linux` runner online and the
-  machine has room (30 GB free on the runner disk, 8 GB of memory available), and 0 when it has
-  not. A machine that is off stops writing, and within ten minutes runs go back to hosted
+  machine has room (30 GB free on the runner disk, 8 GB of memory available) and the jobs' git is
+  2.48 or newer, and 0 when it has not. A machine that is off stops writing, and within ten minutes runs go back to hosted
   runners. A run that picked the label just before the machine went away waits for it to come
   back (or is cancelled by hand and dispatched again).
 - **No pull request reaches it.** fork-sync has no pull request trigger, the pick is never the label
@@ -17429,7 +17429,10 @@ Linux machine when it is up: self-hosted runners with the labels `self-hosted`, 
   copied to the folder, `job-started.sh` and `job-cleanup.sh` in its `hooks/`, and in its `.env`:
   `HOME=<folder>/_home`, `TMPDIR=<folder>/_tmp`, `PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin`,
   `CUDA_VISIBLE_DEVICES=`, `NVIDIA_VISIBLE_DEVICES=void`, `ACTIONS_RUNNER_HOOK_JOB_STARTED` and
-  `ACTIONS_RUNNER_HOOK_JOB_COMPLETED`. The units `blackfish-runner@.service`,
+  `ACTIONS_RUNNER_HOOK_JOB_COMPLETED`. git must be 2.48 or newer (`fork-tests.mjs needs` refuses an
+  older one for the worktree removal tests); where the system's is older, a newer one goes first on
+  that `PATH` from a folder holding only `git` (a conda-forge git, say: no root needed), checked
+  with `git --version` as the runner user. The units `blackfish-runner@.service`,
   `blackfish-runner-heartbeat.service` and `.timer` go in `~/.config/systemd/user/`, then
   `systemctl --user enable --now blackfish-runner@1 blackfish-runner@2
   blackfish-runner-heartbeat.timer`; the user needs lingering on. `heartbeat.sh` lives in the
