@@ -50,6 +50,22 @@ describe('fork release build Blackfish domain', () => {
   })
 })
 
+// BAD-1956: release builds that carry the domain start new installs on Blackfish Cloud. The
+// expression is empty without the secret, so such a build keeps the switch's default (orca).
+describe('fork release build cloud provider default', () => {
+  const LINE =
+    /^ {2}ORCA_FORK_CLOUD_PROVIDER_DEFAULT: \$\{\{ secrets\.BLACKFISH_CLOUD_DOMAIN != '' && 'blackfish' \|\| '' \}\}\s*$/m
+  it.each(['.github/workflows/fork-sync.yml', '.github/workflows/fork-windows-build.yml'])(
+    '%s names blackfish in the workflow-level env when the domain secret is set',
+    (file) => {
+      const workflow = read(file)
+      const top = workflow.slice(workflow.indexOf('\nenv:\n'), workflow.indexOf('\njobs:\n'))
+      expect(top).toMatch(LINE)
+      expect(workflow.match(/ORCA_FORK_CLOUD_PROVIDER_DEFAULT:/g)).toHaveLength(1)
+    }
+  )
+})
+
 // BAD-1003: a GitHub release is built only on request, after a dev build was confirmed to work.
 describe('fork-sync release gate', () => {
   const workflow = read('.github/workflows/fork-sync.yml')

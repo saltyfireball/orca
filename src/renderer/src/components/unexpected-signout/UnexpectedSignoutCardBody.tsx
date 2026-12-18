@@ -7,7 +7,10 @@ import { Card } from '../ui/card'
 import { NoticeCloseButton } from '../ui/notice-close-button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../ui/collapsible'
 import { OrcaSignInButton, OrcaSignInWaitNotice } from '../orca-profiles/OrcaSignInProgress'
-import { useForkSignInCardCopy } from '@/fork/cloud-sign-in-copy/fork-cloud-sign-in-copy'
+import {
+  useForkCloudSignInLabel,
+  useForkSignInCardCopy
+} from '@/fork/cloud-sign-in-copy/fork-cloud-sign-in-copy'
 
 function FeatureRow({
   icon: Icon,
@@ -42,6 +45,8 @@ export function UnexpectedSignoutCardBody({
   const [expanded, setExpanded] = useState(false)
   // Fork (BAD-1907): with the provider blackfish, a plain Blackfish sign-in prompt, no saved email.
   const forkCopy = useForkSignInCardCopy()
+  // Fork (BAD-1956): the button names the cloud it signs in to.
+  const forkSignInLabel = useForkCloudSignInLabel()
 
   return (
     <div>
@@ -134,6 +139,7 @@ export function UnexpectedSignoutCardBody({
           <div className="mt-0.5 flex gap-2">
             <OrcaSignInButton variant="default" size="sm" className="flex-1" disabled={!canConnect}>
               {forkCopy?.button ??
+                forkSignInLabel ??
                 t('auto.components.UnexpectedSignoutCard.c5b3e8a17d', 'Sign in to Orca')}
             </OrcaSignInButton>
           </div>

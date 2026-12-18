@@ -13159,6 +13159,57 @@ ones `SLRM-123 `).
     (`translateUncached`) and `mobile-onboarding.tsx`. On a merge: a conflict in one of these lines
     keeps upstream's change plus the fork call; a new upstream literal that names the product (not a
     translated string) takes `forkBrandText`.
+- **Blackfish Cloud is the default provider (BAD-1956).** Release and Dev builds set
+  `ORCA_FORK_STABLY_CLOUD_DEFAULT=on` and carry `BLACKFISH_CLOUD_DOMAIN`, but never named
+  `ORCA_FORK_CLOUD_PROVIDER_DEFAULT`, so an unset `forkCloudProvider` meant `orca`: a fresh install
+  signed in to Orca's cloud, and the provider choice sat in Settings > Blackfish > Remote servers,
+  where it was hard to find.
+  - **The build default.** A build that carries the domain defaults to `blackfish`; a build without
+    it keeps the switch's default (`orca` under `on`), and a named `ORCA_FORK_CLOUD_PROVIDER_DEFAULT`
+    still wins. `fork-sync.yml` and `fork-windows-build.yml` set
+    `ORCA_FORK_CLOUD_PROVIDER_DEFAULT: ${{ secrets.BLACKFISH_CLOUD_DOMAIN != '' && 'blackfish' || '' }}`
+    in the workflow env (the Mac app, the Linux server's orcad template and the Windows app), the
+    Dev build (`dev-build.mjs` `devCloudDefaults`) sets it when it has the domain, and both define
+    readers (`fork-build-defines.ts` for electron-vite, `stably-cloud-define.mjs` for orcad) fall
+    back to `blackfish` when the domain is set and no provider is named. Orca stays selectable:
+    same protocol.
+  - **Existing installs keep Orca.** On the first start of such a build, an app or server whose
+    `forkCloudProvider` and `forkStablyCloudEnabled` are both unset has the choice written down
+    (`pinForkCloudProviderOnStart`, `src/main/fork/stably-cloud/cloud-provider-pin.ts`): `orca`
+    when any profile under userData holds an account session (`profiles/<id>/account-session.json.enc`),
+    else `blackfish`. Writing `blackfish` too means a later Blackfish sign-in is never read as an old
+    Orca session on the next start. A saved choice (either key) is never touched. The desktop runs
+    it in `installForkReady` and orcad in `installForkSettingsSources`, each before the cloud source
+    installs. A server with no setting and no session starts on Blackfish; one with an Orca session
+    keeps Orca (BAD-1944's notice still offers to move it to this computer's cloud).
+  - **Settings > Account and cloud.** Upstream's account section (the pinned Usage & accounts page)
+    is titled "Account and cloud" and starts with a Cloud provider row (Blackfish, Orca, None;
+    `ForkCloudProviderRow`, sharing `ForkCloudProviderControl` with the Cloud services card) above
+    the sign-in state and Sign in / Sign out. Its search entry (`cloud-account-search-entry.ts`)
+    matches Blackfish, Orca, cloud, sign in, account and provider.
+  - **Sign-in prompts name the cloud.** `useForkCloudSignInLabel` now says "Sign in to Blackfish
+    Cloud" or "Sign in to Orca Cloud" (the cloud name interpolated, so the brand rewrite keeps
+    "Orca Cloud"), for a first sign-in and a reconnect; the signed-out card's button uses it with
+    `orca`, and the Connectors sign-in dialog's button and reason ("Slack connects through Blackfish
+    Cloud. Sign in to Blackfish Cloud to continue.", `forkConnectorSignInReason`) name it too.
+    `ForkCloudSwitchLink` ("Use Orca Cloud instead", or "Use Blackfish Cloud instead" while on Orca
+    with a domain) shows where `OrcaSignInWaitNotice` stands before a sign-in starts (Settings
+    account, Artifacts and Share skills panes, the Artifacts page, a share, the signed-out card, the
+    Connectors dialog) and in the phone pairing's Relay sign-in panel; the managed sign-in gate (an
+    organization's required sign-in) opts out. The switch sets `forkCloudProvider` and reads the
+    account again. Onboarding has no cloud sign-in step.
+  - **Upstream hooks.** `settings-navigation-capability-sections.ts` and
+    `settings-setup-workflow-section-renderers.tsx` (title, search entry, provider row),
+    `OrcaSignInProgress.tsx` (`offerCloudSwitch`), `ManagedSignInGate.tsx`,
+    `UnexpectedSignoutCardBody.tsx`, `MobileRelaySignInPanel.tsx`, `orca-cloud-sign-in.tsx`. On a
+    merge, a conflict keeps upstream's change plus the fork line.
+  - **Tests.** `cloud-domain-built.test.mjs` builds the real reader through the Mac app's define
+    path and the Linux server's and reads `blackfish` with the domain, `orca` without it and with a
+    named `orca`, plus the Dev build env; `fork-sync-cloud-default.test.mjs` checks both workflows'
+    line; `cloud-provider-pin.test.ts` pins against real session files (signed in, not signed in,
+    saved choice, other build default); `cloud-account-settings.test.tsx` builds the Settings
+    navigation and search and renders the provider row; the sign-in copy tests render the named
+    buttons and click the switch through the store.
 
 ## Patch list
 
@@ -13803,6 +13854,7 @@ Apply these in this order. Each one is a single commit.
 636. `BAD-1950 Blackfish everywhere the product is named: an i18n post-processor brands every translated string in every locale (menus, dialogs, notifications, settings, help), plus English copy, the tray, push titles, HTML titles, the sign-in page and CLI help, keeping the orca command, identifiers and upstream's cloud names on its provider; About, Help and Settings > General credit Orca, open source by Stably AI, with its link and license, and name the maker the build carries (BLACKFISH_COMPANY_NAME)`
 637. `BAD-1936 The Blackfish app icon (option B, a pilot-whale fin and melon over a waterline) on iOS with light, dark and tinted appearances placed byte for byte, on Android and the splash; option C ships beside it and one line in mobile/plugins/fork/blackfish-app-icon.js picks between them`
 638. `BAD-1950 The brand rewrite's product-name regex uses no lookbehind, so the phone page's pre-route scripts run on iOS 15.1 and verify-mobile-web-app-bundle passes again; stock and upstream Orca still stay as written`
+639. `BAD-1956 Builds with a Blackfish Cloud domain default to Blackfish Cloud (workflows, Dev build and both define readers); an install or server already signed in to Orca's cloud is pinned to Orca on its first start; Settings > Account and cloud holds the provider choice, and sign-in prompts name the cloud with a Use Orca Cloud instead switch`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

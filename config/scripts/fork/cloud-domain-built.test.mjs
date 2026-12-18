@@ -39,12 +39,12 @@ function tempDir() {
 }
 
 /** The Mac app's main-process path: vite with the defines electron.vite.config.ts uses. */
-async function macMainBundle(domain) {
+async function macMainBundle(domain, env = {}) {
   const outDir = tempDir()
   await viteBuild({
     configFile: false,
     logLevel: 'error',
-    define: withForkBuildDefines({}, { BLACKFISH_CLOUD_DOMAIN: domain ?? '' }),
+    define: withForkBuildDefines({}, { ...env, BLACKFISH_CLOUD_DOMAIN: domain ?? '' }),
     build: {
       outDir,
       emptyOutDir: true,
@@ -57,8 +57,10 @@ async function macMainBundle(domain) {
 }
 
 /** The Linux server's path: esbuild with the orcad bundle's define options under this env. */
-async function serverBundle(domain) {
+async function serverBundle(domain, env = {}) {
   vi.stubEnv('BLACKFISH_CLOUD_DOMAIN', domain ?? '')
+  vi.stubEnv('ORCA_FORK_STABLY_CLOUD_DEFAULT', env.ORCA_FORK_STABLY_CLOUD_DEFAULT ?? '')
+  vi.stubEnv('ORCA_FORK_CLOUD_PROVIDER_DEFAULT', env.ORCA_FORK_CLOUD_PROVIDER_DEFAULT ?? '')
   vi.resetModules()
   const { ORCAD_COMMONJS_MODULE_OPTIONS } =
     await import('../orcad-distribution/server-bundle/orcad-entry-build.mjs')
@@ -79,14 +81,14 @@ async function serverBundle(domain) {
 }
 
 /** What the built reader returns, in a child process so this run's own define cannot stand in. */
-function builtDomain(file) {
+function builtDomain(file, read = 'blackfishCloudBuildDomain') {
   const runner = path.join(path.dirname(file), 'run.cjs')
-  writeFileSync(
-    runner,
-    `console.log(String(require(${JSON.stringify(file)}).blackfishCloudBuildDomain()))`
-  )
+  writeFileSync(runner, `console.log(String(require(${JSON.stringify(file)}).${read}()))`)
   return execFileSync(process.execPath, [runner], { encoding: 'utf8' }).trim()
 }
+
+const builtProvider = (file) => builtDomain(file, 'forkCloudProviderBuildDefault')
+const RELEASE_ENV = { ORCA_FORK_STABLY_CLOUD_DEFAULT: 'on' }
 
 function runCheck(dir, domain) {
   const env = { ...process.env, BLACKFISH_CLOUD_DOMAIN: domain ?? '' }
@@ -114,6 +116,14 @@ describe.each([
     expect(checked.status).toBe(1)
     expect(checked.stdout).toContain('Blackfish domain missing from 1 of 1 bundles')
     expect(checked.stdout + checked.stderr).not.toContain(DOMAIN)
+  }, 60_000)
+
+  // BAD-1956: a build with the domain starts new installs on Blackfish Cloud; without it, as before.
+  it('defaults the provider to blackfish only when the build carries the domain', async () => {
+    expect(builtProvider((await bundle(DOMAIN, RELEASE_ENV)).file)).toBe('blackfish')
+    expect(builtProvider((await bundle(undefined, RELEASE_ENV)).file)).toBe('orca')
+    const named = { ...RELEASE_ENV, ORCA_FORK_CLOUD_PROVIDER_DEFAULT: 'orca' }
+    expect(builtProvider((await bundle(DOMAIN, named)).file)).toBe('orca')
   }, 60_000)
 
   it('has nothing to check for a build made without the variable', async () => {
@@ -153,6 +163,10 @@ describe('dev build Blackfish domain', () => {
     for (const env of [devMacBuildEnv('1.0.0-dev.1', {}, cloudEnv), devServerBuildEnv(cloudEnv)]) {
       expect(env.BLACKFISH_CLOUD_DOMAIN).toBe(DOMAIN)
       expect(env.ORCA_FORK_STABLY_CLOUD_DEFAULT).toBe('on')
+      expect(env.ORCA_FORK_CLOUD_PROVIDER_DEFAULT).toBe('blackfish')
+    }
+    for (const env of [devMacBuildEnv('1.0.0-dev.1', {}, {}), devServerBuildEnv({})]) {
+      expect(env.ORCA_FORK_CLOUD_PROVIDER_DEFAULT).toBeUndefined()
     }
   })
 

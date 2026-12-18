@@ -4,6 +4,10 @@
 // for this module.
 import { installForkLinearTokenCommandSource } from './linear-token-command/linear-token-command-source'
 import { installForkStablyCloudSource } from './stably-cloud/stably-cloud-source'
+import {
+  pinForkCloudProviderOnStart,
+  type ForkCloudProviderPinStore
+} from './stably-cloud/cloud-provider-pin'
 
 export {
   startOrcadAgentSessionRecordStoreOpen,
@@ -19,7 +23,8 @@ export { installForkStartState } from './fork-start-state'
 export { startForkRuntimeSettleServices } from './runtime-settle-hooks'
 
 /** BAD-896, BAD-1387: before any cloud install, and before the first Linear call reads its connection. */
-export function installForkSettingsSources(store: { getSettings: () => unknown }): void {
+export function installForkSettingsSources(store: ForkCloudProviderPinStore): void {
+  pinForkCloudProviderOnStart(store) // BAD-1956: a server signed in to Orca's cloud keeps it
   installForkStablyCloudSource(() => store.getSettings())
   installForkLinearTokenCommandSource(() => store.getSettings())
 }

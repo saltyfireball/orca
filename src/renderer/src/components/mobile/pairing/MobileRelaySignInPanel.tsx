@@ -5,6 +5,7 @@ import {
   useForkCloudSignInLabel,
   useForkRelaySignInDetail
 } from '@/fork/cloud-sign-in-copy/fork-cloud-sign-in-copy'
+import { ForkCloudSwitchLink } from '@/fork/cloud-sign-in-copy/ForkCloudSwitchLink'
 
 export function MobileRelaySignInPanel({
   reconnectRequired
@@ -53,6 +54,8 @@ export function MobileRelaySignInPanel({
                 'Sign in for Relay'
               ))}
       </OrcaSignInButton>
+      {/* Fork (BAD-1956): pairing over the other cloud is one click away. */}
+      {browserWaiting ? null : <ForkCloudSwitchLink className="basis-full text-left" />}
     </div>
   )
 }

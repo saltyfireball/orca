@@ -60,18 +60,35 @@ export function ForkStablyCloudSetting({ settings, updateSettings }: Props): Rea
           'On a server: `orca settings set forkCloudProvider blackfish --environment <name>`.'
         )}`}
         control={
-          <SettingsSegmentedControl<ForkCloudProvider>
-            value={provider}
+          <ForkCloudProviderControl
+            provider={provider}
             onChange={(next) => updateSettings({ forkCloudProvider: next })}
-            ariaLabel={t('fork.stablyCloud.title', 'Cloud services')}
-            options={[
-              { value: 'orca', label: t('fork.stablyCloud.orca', 'Orca') },
-              { value: 'blackfish', label: t('fork.stablyCloud.blackfish', 'Blackfish') },
-              { value: 'none', label: t('fork.stablyCloud.none', 'None') }
-            ]}
           />
         }
       />
     </section>
+  )
+}
+
+/** The Blackfish / Orca / None choice, shared with Settings > Account and cloud (BAD-1956). */
+export function ForkCloudProviderControl({
+  provider,
+  onChange
+}: {
+  provider: ForkCloudProvider
+  onChange: (next: ForkCloudProvider) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <SettingsSegmentedControl<ForkCloudProvider>
+      value={provider}
+      onChange={onChange}
+      ariaLabel={t('fork.stablyCloud.title', 'Cloud services')}
+      options={[
+        { value: 'blackfish', label: t('fork.stablyCloud.blackfish', 'Blackfish') },
+        { value: 'orca', label: t('fork.stablyCloud.orca', 'Orca') },
+        { value: 'none', label: t('fork.stablyCloud.none', 'None') }
+      ]}
+    />
   )
 }

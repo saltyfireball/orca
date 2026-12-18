@@ -12,6 +12,8 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { useOrcaCloudSignedOut } from './orca-cloud-signed-out'
 import { appStoreActions } from '@/store/actions'
+import { useForkCloudSignInLabel } from '@/fork/cloud-sign-in-copy/fork-cloud-sign-in-copy'
+import { forkConnectorSignInReason } from '@/fork/cloud-sign-in-copy/fork-cloud-error-copy'
 
 /** Runs `work` with `busy` set true until it settles, however it ends. */
 async function whileBusy(setBusy: (busy: boolean) => void, work: () => Promise<unknown>) {
@@ -80,8 +82,15 @@ export function OrcaCloudSignInButton({
   return <SignInButton {...props} busy={busy} onClick={start} />
 }
 
+const CONNECTOR_NAMES = { slack: 'Slack', github: 'GitHub', linear: 'Linear', discord: 'Discord' }
+
 /** "<what> connects through Orca Cloud. Sign in to Orca to continue." */
 export function orcaCloudSignInReason(what: 'slack' | 'github' | 'linear' | 'discord'): string {
+  // Fork (BAD-1956): named for the cloud it signs in to (Blackfish Cloud or Orca Cloud).
+  const forkReason = forkConnectorSignInReason(CONNECTOR_NAMES[what])
+  if (forkReason) {
+    return forkReason
+  }
   switch (what) {
     case 'slack':
       return translate(
@@ -126,6 +135,8 @@ export function OrcaCloudSignInDialogBody({
 }): React.JSX.Element {
   const t = useTranslate()
   const { start, busy } = useSignInThen(onSignedIn, onSignInStart)
+  // Fork (BAD-1956): the Connectors ask names the cloud it signs in to.
+  const forkSignInLabel = useForkCloudSignInLabel()
   return (
     <>
       <DialogHeader>
@@ -144,7 +155,9 @@ export function OrcaCloudSignInDialogBody({
         <Button type="button" variant="outline" onClick={onCancel}>
           {t('bots.cloudSignIn.cancel', 'Cancel')}
         </Button>
-        <SignInButton autoFocus busy={busy} onClick={start} />
+        <SignInButton autoFocus busy={busy} onClick={start}>
+          {forkSignInLabel ?? undefined}
+        </SignInButton>
       </DialogFooter>
     </>
   )

@@ -266,7 +266,8 @@ export function ManagedSignInGate({
                     </>
                   )}
                 </div>
-                <OrcaSignInWaitNotice />
+                {/* Fork (BAD-1956): an organization's required sign-in offers no other cloud. */}
+                <OrcaSignInWaitNotice offerCloudSwitch={false} />
               </div>
             ) : null}
           </div>

@@ -15,6 +15,7 @@ import {
   type ForkCommandGuardsHostStore
 } from './command-guards/command-guards-install'
 import { installForkStablyCloudSource } from './stably-cloud/stably-cloud-source'
+import { pinForkCloudProviderOnStart } from './stably-cloud/cloud-provider-pin'
 import { installForkLinearTokenCommandSource } from './linear-token-command/linear-token-command-source'
 import { installForkDevUpdateSource } from './dev-update/dev-update-feed'
 import { installForkQuickTask } from './quick-task/quick-task-app'
@@ -27,12 +28,14 @@ export { forkPostReadyAppName } from './app-name'
  * so the sessions restored after this never spawn ahead of it.
  */
 export async function installForkReady(
-  store: Pick<ProfilePreferences, 'getSettings' | 'onSettingsChanged'> & ForkCommandGuardsHostStore
+  store: Pick<ProfilePreferences, 'getSettings' | 'onSettingsChanged' | 'updateSettings'> &
+    ForkCommandGuardsHostStore
 ): Promise<void> {
   // BAD-1643, BAD-1645: gates read the Pause all switch, and stores their fork tables, from memory,
   // loaded before anything gated starts.
   await installForkStartState()
-  // BAD-896: before the relay, connector and push services start.
+  // BAD-896: before the relay, connector and push services start; BAD-1956 pins an Orca sign-in first.
+  pinForkCloudProviderOnStart(store)
   installForkStablyCloudSource(() => store.getSettings())
   // BAD-1387: before the first Linear call reads this host's connection.
   installForkLinearTokenCommandSource(() => store.getSettings())

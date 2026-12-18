@@ -131,8 +131,9 @@ describe("Settings > Mobile's Relay sign-in panel", () => {
       expect(panel.textContent).toContain(
         'Signs this desktop in to Blackfish with GitHub and routes the phone through Blackfish Relay.'
       )
-      expect(screen.getByRole('button').textContent).toBe('Sign in to Blackfish')
-      expect(panel.textContent).not.toContain('Orca')
+      // BAD-1956: the button names the cloud, and Orca Cloud is one click away.
+      expect(screen.getByRole('button', { name: 'Sign in to Blackfish Cloud' })).toBeTruthy()
+      expect(screen.getByRole('button', { name: 'Use Orca Cloud instead' })).toBeTruthy()
       cleanup()
     }
   })
@@ -143,9 +144,10 @@ describe("Settings > Mobile's Relay sign-in panel", () => {
     expect(screen.getByTestId('anywhere-sign-in-panel').textContent).toContain(
       'Signs this desktop in to Orca and routes the phone through Orca’s servers.'
     )
-    expect(screen.getByRole('button').textContent).toBe('Sign in for Relay')
+    // BAD-1956: the button names Orca Cloud; with no Blackfish domain there is no other cloud to offer.
+    expect(screen.getByRole('button').textContent).toBe('Sign in to Orca Cloud')
     cleanup()
     render(<MobileRelaySignInPanel reconnectRequired />)
-    expect(screen.getByRole('button').textContent).toBe('Sign in again')
+    expect(screen.getByRole('button').textContent).toBe('Sign in to Orca Cloud')
   })
 })

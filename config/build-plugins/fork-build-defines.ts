@@ -3,7 +3,8 @@
 // Fork (BAD-896): ORCA_FORK_STABLY_CLOUD_DEFAULT=on builds with upstream's cloud services on until
 // the setting says otherwise; anything else is off.
 // Fork (BAD-1887): ORCA_FORK_CLOUD_PROVIDER_DEFAULT=orca|blackfish|none names the provider a new
-// install starts with and wins over the switch above; anything else leaves the switch to decide.
+// install starts with and wins over the switch above. Unset (BAD-1956): blackfish when the build
+// carries BLACKFISH_CLOUD_DOMAIN, else the switch above decides.
 // BLACKFISH_CLOUD_DOMAIN is Blackfish Cloud's domain (services at <service>.<domain>); fork-sync
 // reads it from a repository secret, so the repo never names it. Unset: Blackfish is not configured
 // until the forkCloudDomain setting names one.
@@ -21,7 +22,10 @@ export function blackfishCompanyNameDefineLiteral(env: NodeJS.ProcessEnv = proce
 
 export function forkCloudProviderDefineLiteral(env: NodeJS.ProcessEnv = process.env): string {
   const named = env.ORCA_FORK_CLOUD_PROVIDER_DEFAULT?.trim() ?? ''
-  return JSON.stringify(CLOUD_PROVIDERS.includes(named) ? named : '')
+  if (CLOUD_PROVIDERS.includes(named)) {
+    return JSON.stringify(named)
+  }
+  return JSON.stringify(env.BLACKFISH_CLOUD_DOMAIN?.trim() ? 'blackfish' : '')
 }
 
 export function withForkBuildDefines<T extends Record<string, string>>(

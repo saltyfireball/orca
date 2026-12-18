@@ -54,6 +54,8 @@ env:
   # BAD-1887: Blackfish Cloud's domain, built into released builds (services at <service>.<domain>).
   # A repository secret, so the public repo never names it; unset builds leave Blackfish unconfigured.
   BLACKFISH_CLOUD_DOMAIN: ${{ secrets.BLACKFISH_CLOUD_DOMAIN }}
+  # BAD-1956: with the domain, a new install starts on Blackfish Cloud (Orca stays selectable).
+  ORCA_FORK_CLOUD_PROVIDER_DEFAULT: ${{ secrets.BLACKFISH_CLOUD_DOMAIN != '' && 'blackfish' || '' }}
   # BAD-1950: who makes Blackfish ("Blackfish by <name>" in About), a repository secret the same way.
   BLACKFISH_COMPANY_NAME: ${{ secrets.BLACKFISH_COMPANY_NAME }}
 

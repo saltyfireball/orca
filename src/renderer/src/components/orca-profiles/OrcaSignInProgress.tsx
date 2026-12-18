@@ -7,6 +7,7 @@ import { useMountedRef } from '@/hooks/useMountedRef'
 import { cn } from '@/lib/class-names'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
+import { ForkCloudSwitchLink } from '@/fork/cloud-sign-in-copy/ForkCloudSwitchLink'
 
 async function copySignInLink(link: string): Promise<void> {
   try {
@@ -61,10 +62,13 @@ export function OrcaSignInButton({
 
 export function OrcaSignInWaitNotice({
   className,
-  cancelLabel
+  cancelLabel,
+  offerCloudSwitch = true
 }: {
   className?: string
   cancelLabel?: string
+  /** Fork (BAD-1956): before a sign-in starts, "Use Orca Cloud instead" (or Blackfish's) here. */
+  offerCloudSwitch?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   const link = useAppStoreKey(
@@ -72,7 +76,7 @@ export function OrcaSignInWaitNotice({
     (orcaProfileSignInProgress) => orcaProfileSignInProgress?.link
   )
   if (!link) {
-    return null
+    return offerCloudSwitch ? <ForkCloudSwitchLink className={className} /> : null
   }
   return (
     <div

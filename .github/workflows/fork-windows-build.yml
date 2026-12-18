@@ -47,6 +47,8 @@ env:
   # Cloud's domain (a repository secret; the caller passes its secrets).
   ORCA_FORK_STABLY_CLOUD_DEFAULT: 'on'
   BLACKFISH_CLOUD_DOMAIN: ${{ secrets.BLACKFISH_CLOUD_DOMAIN }}
+  # BAD-1956: with the domain, a new install starts on Blackfish Cloud (Orca stays selectable).
+  ORCA_FORK_CLOUD_PROVIDER_DEFAULT: ${{ secrets.BLACKFISH_CLOUD_DOMAIN != '' && 'blackfish' || '' }}
   BLACKFISH_COMPANY_NAME: ${{ secrets.BLACKFISH_COMPANY_NAME }}
 
 jobs:

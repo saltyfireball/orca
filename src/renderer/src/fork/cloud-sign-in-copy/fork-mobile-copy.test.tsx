@@ -126,7 +126,8 @@ describe('Relay pairing with the provider', () => {
     expect(text).toContain("Blackfish Relay isn't included with this Blackfish account.")
     expect(text).toContain('Open Blackfish Mobile, tap Pair Desktop, and scan the code.')
     expect(text).toContain('Copy it into Blackfish Mobile instead.')
-    expect(text).not.toContain('Orca')
+    // The one Orca is the BAD-1956 switch to Orca Cloud beside the Relay sign-in.
+    expect(text.replace('Use Orca Cloud instead', '')).not.toContain('Orca')
   })
 
   it("keeps upstream's words with orca", () => {

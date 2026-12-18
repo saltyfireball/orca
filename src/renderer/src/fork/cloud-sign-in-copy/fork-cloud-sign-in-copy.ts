@@ -6,6 +6,7 @@
 import { forkCloudProvider, type ForkCloudProvider } from '../../../../shared/fork/stably-cloud'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { forkCloudName } from '../host-cloud/fork-host-cloud-link'
 
 /** The cloud provider the saved settings choose now (the build default before they load). */
 export function useForkCloudProviderNow(): ForkCloudProvider {
@@ -13,13 +14,16 @@ export function useForkCloudProviderNow(): ForkCloudProvider {
 }
 
 /**
- * The label of an account sign-in button for the provider now: "Sign in to Blackfish" with the
- * provider blackfish (for a first sign-in and a reconnect alike), or null to keep the stock label.
+ * The label of an account sign-in button for the provider now, naming the cloud it signs in to
+ * (BAD-1956): "Sign in to Blackfish Cloud" or "Sign in to Orca Cloud" (for a first sign-in and a
+ * reconnect alike), or null with none to keep the stock label.
  */
 export function useForkCloudSignInLabel(): string | null {
   const t = useTranslate()
   const provider = useForkCloudProviderNow()
-  return provider === 'blackfish' ? t('fork.cloudSignIn.label', 'Sign in to Blackfish') : null
+  return provider === 'none'
+    ? null
+    : t('fork.cloudSignIn.labelNamed', 'Sign in to {{cloud}}', { cloud: forkCloudName(provider) })
 }
 
 /** The signed-out card's words where they name the provider; stock words for the rest. */
@@ -44,7 +48,9 @@ export function useForkSignInCardCopy(): ForkSignInCardCopy | null {
     return null
   }
   return {
-    heading: t('fork.cloudSignIn.card.heading', 'Sign in to Blackfish'),
+    heading: t('fork.cloudSignIn.card.headingNamed', 'Sign in to {{cloud}}', {
+      cloud: forkCloudName('blackfish')
+    }),
     body: t(
       'fork.cloudSignIn.card.body',
       'Sign in to Blackfish with your GitHub account to use Artifact sharing, Blackfish Relay, and skill sharing.'

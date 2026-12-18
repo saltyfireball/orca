@@ -6,6 +6,7 @@
 import { translate } from '@/i18n/i18n'
 import { forkCloudProvider } from '../../../../shared/fork/stably-cloud'
 import { useAppStore } from '@/store/index'
+import { forkCloudName } from '../host-cloud/fork-host-cloud-link'
 
 function blackfishNow(): boolean {
   return forkCloudProvider(useAppStore.getState().settings) === 'blackfish'
@@ -23,6 +24,22 @@ export function forkConnectorSignedOutError(service: string): string | null {
         { service }
       )
     : null
+}
+
+/**
+ * A Connectors sign-in ask for `service` naming the cloud it signs in to (BAD-1956): "Slack connects
+ * through Blackfish Cloud. Sign in to Blackfish Cloud to continue." (or Orca Cloud's); null with none.
+ */
+export function forkConnectorSignInReason(service: string): string | null {
+  const provider = forkCloudProvider(useAppStore.getState().settings)
+  if (provider === 'none') {
+    return null
+  }
+  return translate(
+    'fork.cloudSignIn.connectorReason',
+    '{{service}} connects through {{cloud}}. Sign in to {{cloud}} to continue.',
+    { service, cloud: forkCloudName(provider) }
+  )
 }
 
 /** The share errors that name the cloud. */

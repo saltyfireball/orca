@@ -8,6 +8,8 @@ import { GeneralPane } from '../general/GeneralPane'
 import { IntegrationsHostBadge, IntegrationsPane } from '../integrations/IntegrationsPane'
 import { MobileSettingsPane } from '../mobile/MobileSettingsPane'
 import { OrcaAccountSettingsPane } from '../accounts/orca/OrcaAccountSettingsPane'
+import { ForkCloudProviderRow } from '@/fork/cloud-account/ForkCloudProviderRow'
+import { forkCloudAccountSectionTitle } from '@/fork/cloud-account/cloud-account-search-entry'
 import { ServerOrcaAccountPane } from '../accounts/orca/ServerOrcaAccountPane'
 import { SettingsHostScopeUnavailableNotice } from '../host-scope/SettingsHostScopePicker'
 import { SettingsSetupGuidePane } from '../setup-guide/SettingsSetupGuidePane'
@@ -29,7 +31,7 @@ export function renderOrcaAccountSettingsSection(
   return model.showDesktopOnlySettings ? (
     <SettingsSection
       id="orca-account"
-      title={t('auto.components.settings.orcaAccount.title', 'Orca Account')}
+      title={forkCloudAccountSectionTitle(t)}
       description={
         serverName === null
           ? t(
@@ -51,7 +53,11 @@ export function renderOrcaAccountSettingsSection(
           {model.settingsHostScope.target.kind === 'environment' ? (
             <ServerOrcaAccountPane environmentId={model.settingsHostScope.target.environmentId} />
           ) : (
-            <OrcaAccountSettingsPane />
+            // Fork (BAD-1956): which cloud this computer signs in to, above its account.
+            <div className="space-y-6">
+              <ForkCloudProviderRow />
+              <OrcaAccountSettingsPane />
+            </div>
           )}
         </SettingsGroup>
       )}

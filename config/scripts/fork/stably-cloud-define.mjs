@@ -18,7 +18,11 @@ export function forkStablyCloudDefineLiteral(env = process.env) {
 
 export function forkCloudProviderDefineLiteral(env = process.env) {
   const named = env.ORCA_FORK_CLOUD_PROVIDER_DEFAULT?.trim() ?? ''
-  return JSON.stringify(CLOUD_PROVIDERS.includes(named) ? named : '')
+  if (CLOUD_PROVIDERS.includes(named)) {
+    return JSON.stringify(named)
+  }
+  // BAD-1956: a build carrying Blackfish Cloud's domain defaults to it.
+  return JSON.stringify(env.BLACKFISH_CLOUD_DOMAIN?.trim() ? 'blackfish' : '')
 }
 
 export function blackfishCloudDomainDefineLiteral(env = process.env) {

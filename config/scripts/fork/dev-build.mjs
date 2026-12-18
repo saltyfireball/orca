@@ -367,8 +367,12 @@ export function devServerBuildEnv(cloudEnv) {
 }
 
 function devCloudDefaults(cloudEnv) {
-  // Same default as a released build (BAD-896), and the domain fork-sync builds in (BAD-1887).
-  return { ORCA_FORK_STABLY_CLOUD_DEFAULT: 'on', ...cloudEnv }
+  // Same default as a released build (BAD-896), and the domain fork-sync builds in (BAD-1887); with
+  // the domain, Blackfish Cloud is the provider a new install starts with (BAD-1956).
+  const provider = cloudEnv.BLACKFISH_CLOUD_DOMAIN
+    ? { ORCA_FORK_CLOUD_PROVIDER_DEFAULT: 'blackfish' }
+    : {}
+  return { ORCA_FORK_STABLY_CLOUD_DEFAULT: 'on', ...provider, ...cloudEnv }
 }
 
 function buildMac(dir, version, cloudEnv) {
