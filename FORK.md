@@ -13669,7 +13669,9 @@ ones `SLRM-123 `).
     upstream's Orca images or inlines its whale path, when a brand module takes a file outside
     `resources/fork/brand/` or one with upstream's bytes, when the mark files stop being the generated
     mark, when the builder overlay's icons stop being Blackfish's, or the menu bar template's size
-    changes; it also brands a dialog built in code (keeping a folder named Orca).
+    changes; it also brands a dialog built in code (keeping a folder named Orca). It walks `src` in
+    Node (skipping `node_modules` and dot folders) rather than running ripgrep, which GitHub's
+    runners lack.
     `src/renderer/src/fork/brand/fork-brand-surfaces.test.tsx` renders the landing brand and the share
     card's mark (no Orca, no whale, no `logo.svg`) and brands a toast.
   - **Upstream hooks.** `app-icon.ts` and `async-window-icon.ts` (the icon paths), `finishing-window.ts`
