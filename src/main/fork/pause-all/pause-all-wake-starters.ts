@@ -3,7 +3,7 @@
 // the main table under the file length limit; and an agent's `orca agent send` (BAD-1390), `orca chat
 // continue` and `orca limits resume-now` (BAD-1439), upstream's idle compaction (BAD-1546) and
 // upstream's automatic account-switch restart (BAD-1670), and upstream's worker auto-continue and the
-// reviewer gate's rerun at start (BAD-1687). Part of `PAUSE_ALL_STARTERS`.
+// reviewer gate's rerun at start (BAD-1687), and `orca bot post --to owner` (BAD-1971). Part of `PAUSE_ALL_STARTERS`.
 import type { PauseAllStarter } from './pause-all-starters'
 
 export const PAUSE_ALL_WAKE_STARTERS: readonly PauseAllStarter[] = [
@@ -18,6 +18,19 @@ export const PAUSE_ALL_WAKE_STARTERS: readonly PauseAllStarter[] = [
     orcad: {
       from: 'src/main/runtime/rpc/methods/agent-conversations/agent-conversation-methods.ts',
       call: 'sendToAgentConversation'
+    }
+  },
+  {
+    id: 'bot-post-owner',
+    starter:
+      "`orca bot post --to owner` (connector.postOwner) from an agent or a paired computer: a post into the owner's Telegram, Feishu or Lark or iMessage DM (BAD-1971)",
+    answer: 'refused',
+    reason:
+      "Nothing is posted and the caller is told Pause all is on; the person's window and phone go. An automation's --results-to owner is not this method: Pause all skips the automation's run.",
+    gates: [{ file: 'src/main/fork/post-owner-caller/post-owner-caller.ts', calls: 1 }],
+    orcad: {
+      from: 'src/main/runtime/rpc/methods/connectors/connector.ts',
+      call: 'forkPostOwnerCaller'
     }
   },
   {
