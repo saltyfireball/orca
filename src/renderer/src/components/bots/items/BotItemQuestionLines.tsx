@@ -25,6 +25,7 @@ import {
   type BotItemAskEnd
 } from '../../../../../shared/bots/bot-item-question-answers'
 import type { BotItemEvent } from '../../../../../shared/bots/bot-items'
+import { forkShownText } from '../../../../../shared/fork/question-visible-text'
 import { BotItemMarkdown } from './BotItemMarkdown'
 import { BotItemAnswerLine, BotItemQuestionStep } from './BotItemQuestionStep'
 import { BOT_ITEM_OPEN_QUESTION_TEXT, BotItemQuickReplyRows } from './BotItemQuickReplyRows'
@@ -229,7 +230,7 @@ export function BotItemQuestionLines({
                     : 'font-medium text-muted-foreground [&_*]:text-muted-foreground [&_p]:font-medium'
                 )}
               >
-                <BotItemMarkdown text={decision.question} />
+                <BotItemMarkdown text={forkShownText(decision.question)} />
               </div>
               {open && actions ? (
                 <BotItemQuickReplyRows

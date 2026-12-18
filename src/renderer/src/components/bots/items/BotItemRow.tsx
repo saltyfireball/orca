@@ -26,6 +26,7 @@ import { BotItemSnoozeMenuItems, type BotItemSnoozing } from './BotItemSnooze'
 import { formatBotItemSnoozeTime } from './bot-item-snooze-time'
 import { ForkItemWorkLine } from '@/fork/work-place/ForkItemWorkLine'
 import { forkItemWorkPlaces, forkItemWorkPlacesEqual } from '../../../../../shared/fork/work-place'
+import { forkShownText } from '../../../../../shared/fork/question-visible-text'
 import { botItemWaitingAutomation, botItemWaitingCard } from './bot-item-waiting-card'
 
 type BotItemRowProps = {
@@ -284,7 +285,7 @@ function BotItemRowView({
       {hasHoverCard ? (
         <span id={questionId} hidden>
           {question
-            ? question.text
+            ? forkShownText(question.text)
             : waitingCard
               ? waitingCard.note
                 ? `${waitingCard.heading}. ${waitingCard.note}`
@@ -376,14 +377,14 @@ function BotItemQuestionCard({
 }): React.JSX.Element {
   const t = useTranslate()
   // A host before question lines sends only the words.
-  const gist = question.gist ?? botItemQuestionLine(question.text)
+  const gist = forkShownText(question.gist ?? botItemQuestionLine(question.text))
   return (
     <>
       <p className="font-medium text-foreground">{title}</p>
       {gist ? <p className="mt-1 truncate text-muted-foreground">{gist}</p> : null}
       {question.decisions?.map((decision) => (
         <div key={decision.question} className="mt-2">
-          <p className="text-foreground">{botItemQuestionLine(decision.question)}</p>
+          <p className="text-foreground">{forkShownText(botItemQuestionLine(decision.question))}</p>
           {decision.replies.length > 0 ? (
             <div className="mt-1.5 flex flex-wrap gap-1">
               {decision.replies.map((reply) => (
@@ -391,7 +392,7 @@ function BotItemQuestionCard({
                   key={reply.label}
                   className="rounded-[10px] border border-question-option-border px-2 py-0.5 text-[11.5px] leading-4 text-foreground"
                 >
-                  {reply.label}
+                  {forkShownText(reply.label)}
                   {reply.recommended ? (
                     <span className="ml-[5px] whitespace-nowrap text-[10.5px] text-muted-foreground">
                       {t('bots.items.ask.recommended', 'Recommended')}

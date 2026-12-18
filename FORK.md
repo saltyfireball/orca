@@ -13054,6 +13054,19 @@ ones `SLRM-123 `).
     rows with a pick sending the raw label; a right-to-left override and a zero-width space) and
     `slack-item-ask-shown.test.ts` (a structured ask with its head length, a prose ask, Hebrew
     unchanged); each fails with its hook undone.
+    - **The Activity and the row (live check follow-up).** The live check found three places still
+      drawn as written: once answered, the Activity's folded `Answered <question>` line and its
+      tooltip, the owner's answer card (its words and its `Replying to:` line with that line's
+      label), and the open question line under an ask without reply rows. Each now goes through
+      `forkShownText` too, and so do every comment's words in the Activity
+      (`BotItemCommentCard.tsx`) and the item row's question hover card (its gist, question lines,
+      reply labels and the hidden text the row is described by, `BotItemRow.tsx`). Display only:
+      the comment, the answer and the question are stored and sent as written. Upstream hooks:
+      `BotItemCommentCard.tsx`, `BotItemQuestionLines.tsx` (the open line's Markdown) and
+      `BotItemRow.tsx`. Tests: `needs-you-hidden.test.tsx` renders `BotItemActivityList` with an
+      ask, a comment and the owner's answer (the folded line, its title, the answer's words and its
+      Replying to line and label marked, no hidden character left in the page) and with the item
+      waiting on the ask (the open question line); both fail with the hooks undone.
 
 - **File replies to chat apps stay in the workspace (BAD-1959).** Since upstream v1.4.313 `orca
   bot reply --file` on a Telegram, Feishu or Lark or iMessage chat sends the files during
@@ -14348,7 +14361,7 @@ Apply these in this order. Each one is a single commit.
 650. `BAD-1971 orca bot post --to owner (connector.postOwner) posts only as the calling agent's own bot (the chat the dispatcher verified), waits for a person from a paired computer (bot-post-owner), and is refused under Pause all to all but the window and a phone`
 651. `BAD-1961 Blackfish login gives a connector token for a machine id only to a request signed with the install's connector host key (connector.hostKey, upstream's Ed25519 proof the desktop already signs), binds the first proven key to the machine, refuses another account or another key, and the sign-in and refresh answers no longer claim the machine`
 652. `BAD-1966 A key of a known shape in a chat's draft, typed, pasted or in a long paste saved as a file, shows a warning line naming its env variable with Remove key; storing it as a reference is not built`
-653. `BAD-1965 The desktop Needs you ask (answer lines, folded answers, the open question and its reply rows) and the Slack item-ask payload draw hidden and direction characters as [U+XXXX] marks; display only, a pick sends the reply's own label`
+653. `BAD-1965 The desktop Needs you ask (answer lines, folded answers, the open question and its reply rows, the Activity's Answered line, comment words and Replying to line, the row's question card) and the Slack item-ask payload draw hidden and direction characters as [U+XXXX] marks; display only, a pick sends the reply's own label`
 654. `BAD-1963 A GitHub account per repository owner (forkGitHubOwnerAccounts, person-only) or a project's own account: terminals and chats Orca starts in a workspace of a local project get that login's token as GH_TOKEN (GH_ENTERPRISE_TOKEN on a server); other workspaces keep gh's active login`
 655. `BAD-1950 Blackfish art: the landing page, titlebar, onboarding, Help menu, Settings, share card, phone preview, dock and app icon (macOS, Windows, Linux), menu bar and web client favicon show the Blackfish mark from one brand module per process instead of upstream's Orca art; native dialogs, notification titles and toasts name Blackfish when shown, and the command guard tooltip, the web client's server name and the MCP source label are branded`
 656. `BAD-1970 fork-windows-attach.yml builds and attaches only the tag's own commit: windows-attach-check.sh requires HEAD to be the tag's commit and the run to be dispatched on the tag (--ref vM.m.p); a later Windows fix ships in a new release`
@@ -16850,8 +16863,9 @@ Upstream files only get short hooks, which keeps merges small:
 - Host-written settings (BAD-1964): `settings-set-handler.ts` calls `forkDropHostWrittenSettings`
   after its own drops. A merge that drops the call, or adds a drop the list lacks, fails
   `settings-cli-headless.test.ts`.
-- Needs you marks (BAD-1965): `BotItemQuestionStep.tsx`, `BotItemFoldedAnswer.tsx` and
-  `BotItemQuickReplyRows.tsx` draw their question, answer and reply text through `forkShownText`;
+- Needs you marks (BAD-1965): `BotItemQuestionStep.tsx`, `BotItemFoldedAnswer.tsx`,
+  `BotItemQuickReplyRows.tsx`, `BotItemCommentCard.tsx`, `BotItemQuestionLines.tsx` and
+  `BotItemRow.tsx` draw their question, answer, comment and reply text through `forkShownText`;
   `connector-slack-text.ts` runs it in `sanitizeSlackItemAskPayload`. A merge that drops one fails
   `needs-you-hidden.test.tsx` or `slack-item-ask-shown.test.ts`.
 - Post to the owner (BAD-1971), one call in a stock file: the `connector.postOwner` handler in
