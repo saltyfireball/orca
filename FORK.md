@@ -14352,6 +14352,7 @@ Apply these in this order. Each one is a single commit.
 661. `BAD-1976 Tests: upstream's imessage-outbound-files.test.ts passes the BAD-1789 self-chat rule (failing since the v1.4.313 merge: a self-chat message started no turn, so a file send found no linked chat) and runs in the Fork tests step`
 662. `BAD-1950 forkWindowAppName gives the product name when Electron's app has no getName, so upstream's secondary-window-quit-close tests (whose electron mock has none) pass again over the BAD-1931 secondary window title hook`
 663. `BAD-1977 orca settings set applies on a desktop app started with --serve: the serve launch keeps the settings:set handler a window would register (createSettingsSetHandler), so a change no longer fails with "not finished starting" and the host-written keys stay dropped`
+664. `BAD-1978 fork-sync's Linux x64 jobs (sync, orcad-template-fork, the publish, status, retry and conflict jobs) run on the owner's self-hosted blackfish-linux runners when dispatched or scheduled on main and a runner was seen online in the last ten minutes (repository variable written by the runners' heartbeat), else on ubuntu-latest; the runners refuse any other job and clean up before and after each one (config/scripts/fork/linux-runner)`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -17369,6 +17370,69 @@ of a release now run on the owner's own Mac, a self-hosted runner with the label
   template, which waits for the `persistence (macos-15)` lane, which needs the label too. With
   one runner the lane would queue behind build-mac until the template wait timed out, so the
   Mac runs two runner instances (two folders, two services) with the same label.
+
+### Linux runners (BAD-1978)
+
+Release and sync runs spent most of their time in Linux x64 jobs on GitHub's hosted runners
+(the `sync` job alone, about 15 minutes, holds every other job). They now run on the owner's own
+Linux machine when it is up: self-hosted runners with the labels `self-hosted`, `Linux`, `X64` and
+`blackfish-linux`. The repository is public, so hosted minutes cost nothing; this is for speed
+(more cores and memory, warm pnpm store and tool caches).
+
+- **What runs there.** fork-sync's `sync` (typecheck, fork tests, cloud and mobile tests, the main
+  build), `orcad-template-fork`, `publish-orca-server-linux`, `publish-windows`, `status`,
+  `retry-unacquired` and `conflict`. Their `runs-on` is the `linux` output of the `runner` job.
+  The jobs of upstream's reusable workflows stay hosted: the template lanes and the server
+  tarballs (`orca-server-linux`) run Docker containers, which the runners do not have, and arm64
+  Linux, Windows and macOS-intel need their own hardware. Those lanes are short (two to four
+  minutes) and do not hold the `sync` job.
+- **The pick, with a fallback.** `runner` (on `ubuntu-latest`, a few seconds) answers
+  `["self-hosted","blackfish-linux"]` only when the run is fork-sync dispatched or scheduled on
+  `main` and the repository variable `BLACKFISH_LINUX_RUNNER_SEEN` is at most ten minutes old;
+  otherwise `"ubuntu-latest"`. `GITHUB_TOKEN` cannot list a repository's runners, so the machine
+  says it instead: `config/scripts/fork/linux-runner/heartbeat.sh`, every two minutes from a user
+  timer, writes the current time when GitHub lists a `blackfish-linux` runner online and the
+  machine has room (30 GB free on the runner disk, 8 GB of memory available), and 0 when it has
+  not. A machine that is off stops writing, and within ten minutes runs go back to hosted
+  runners. A run that picked the label just before the machine went away waits for it to come
+  back (or is cancelled by hand and dispatched again).
+- **No pull request reaches it.** fork-sync has no pull request trigger, the pick is never the label
+  outside `main`, and the repository requires approval of workflow runs for outside contributors.
+  The runners' job-started hook (`linux-runner/job-started.sh`) also refuses, before the first
+  step, any job whose `GITHUB_REPOSITORY` is not this one, whose `GITHUB_REF` is not
+  `refs/heads/main`, whose event is not `workflow_dispatch`, `schedule` or `push`, or whose
+  `GITHUB_WORKFLOW_REF` is not one of the allowed workflows (`fork-sync.yml`) on main. A reusable
+  workflow called by fork-sync carries fork-sync's workflow ref.
+- **Nothing carries over between jobs.** Each runner runs as a systemd user service
+  (`blackfish-runner@N`) with its own `HOME` and `TMPDIR` inside its folder, a plain `PATH`, no GPU
+  (`CUDA_VISIBLE_DEVICES` empty), and without the owner's session bus, runtime folder or SSH
+  agent. `linux-runner/job-cleanup.sh` runs before and after every job: it stops whatever else is
+  in the service's cgroup and any process with its command line or working folder in the runner's
+  folders (left-over orcad daemons and test servers), deletes credentials a job wrote into the
+  runner home, empties `TMPDIR` and every workspace (each job checks out afresh, as on a hosted
+  runner, so no remote, git config, tag or build output is reused). Caches stay: the pnpm store
+  and Node, Electron and action downloads, all keyed by content or version; the sync job skips
+  setup-node's GitHub cache restore on these runners. When the runner disk is under 30 GB free,
+  the cleanup drops the caches too.
+- **The machine's own work comes first.** The service runs at nice 10 with a low CPU weight and
+  disk priority, and a memory ceiling of 16 GB per runner (a hosted runner's size).
+- **Setting one up.** The runner from github.com/actions/runner in `~/actions-runner-blackfish-N`
+  on a Linux filesystem (not one mounted without exec), registered with a token from
+  `gh api -X POST repos/saltyfireball/orca/actions/runners/registration-token` and `config.sh
+  --unattended --name blackfish-linux-N --labels blackfish-linux --work _work`, `bin/runsvc.sh`
+  copied to the folder, `job-started.sh` and `job-cleanup.sh` in its `hooks/`, and in its `.env`:
+  `HOME=<folder>/_home`, `TMPDIR=<folder>/_tmp`, `PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin`,
+  `CUDA_VISIBLE_DEVICES=`, `NVIDIA_VISIBLE_DEVICES=void`, `ACTIONS_RUNNER_HOOK_JOB_STARTED` and
+  `ACTIONS_RUNNER_HOOK_JOB_COMPLETED`. The units `blackfish-runner@.service`,
+  `blackfish-runner-heartbeat.service` and `.timer` go in `~/.config/systemd/user/`, then
+  `systemctl --user enable --now blackfish-runner@1 blackfish-runner@2
+  blackfish-runner-heartbeat.timer`; the user needs lingering on. `heartbeat.sh` lives in the
+  first runner's `hooks/` and needs `gh` logged in as a repository admin. Two runners: `sync` and
+  `orcad-template-fork` (which waits for the template lanes) can hold one each while the publish
+  and status jobs need another moment; a third only if the machine has the room.
+- **Turning it off.** `systemctl --user disable --now blackfish-runner-heartbeat.timer`, then set
+  the variable to 0 (`gh variable set BLACKFISH_LINUX_RUNNER_SEEN -R saltyfireball/orca --body
+  0`): every run goes to hosted runners at once. Then stop the runner services.
 
 ### Windows build (BAD-1943)
 

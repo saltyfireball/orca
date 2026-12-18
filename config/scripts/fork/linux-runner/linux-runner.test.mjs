@@ -1,0 +1,267 @@
+// BAD-1978: fork-sync's Linux x64 jobs run on the owner's own Linux runners (label blackfish-linux)
+// when the workflow runs from main and a runner was seen online lately, and on ubuntu-latest
+// otherwise. The runner's job-started hook refuses anything but the fork's own workflows run from
+// main, and its cleanup hook leaves no process, credential, temp file or checkout for the next job.
+import { spawn, spawnSync } from 'node:child_process'
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { parse } from 'yaml'
+
+const here = import.meta.dirname
+const repoRoot = resolve(here, '../../../..')
+const workflow = parse(readFileSync(join(repoRoot, '.github/workflows/fork-sync.yml'), 'utf8'))
+const LINUX = '${{ fromJSON(needs.runner.outputs.linux || \'"ubuntu-latest"\') }}'
+
+const dirs = []
+afterEach(() => {
+  for (const dir of dirs.splice(0)) {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+function tempDir(prefix) {
+  const dir = mkdtempSync(join(tmpdir(), prefix))
+  dirs.push(dir)
+  return dir
+}
+
+// A runner folder with the hooks installed as on the machine: ROOT/hooks/*.sh.
+function runnerFolder({ stubCleanup = false } = {}) {
+  const root = tempDir('linux-runner-')
+  mkdirSync(join(root, 'hooks'))
+  copyFileSync(join(here, 'job-started.sh'), join(root, 'hooks', 'job-started.sh'))
+  if (stubCleanup) {
+    writeFileSync(join(root, 'hooks', 'job-cleanup.sh'), '#!/bin/bash\necho cleaned\n', {
+      mode: 0o755
+    })
+  } else {
+    copyFileSync(join(here, 'job-cleanup.sh'), join(root, 'hooks', 'job-cleanup.sh'))
+  }
+  return root
+}
+
+const main = {
+  GITHUB_REPOSITORY: 'saltyfireball/orca',
+  GITHUB_EVENT_NAME: 'workflow_dispatch',
+  GITHUB_REF: 'refs/heads/main',
+  GITHUB_WORKFLOW_REF: 'saltyfireball/orca/.github/workflows/fork-sync.yml@refs/heads/main'
+}
+
+function jobStarted(env) {
+  const root = runnerFolder({ stubCleanup: true })
+  return spawnSync('bash', [join(root, 'hooks', 'job-started.sh')], {
+    encoding: 'utf8',
+    env: { PATH: process.env.PATH, ...env }
+  })
+}
+
+describe('job-started hook', () => {
+  it.each(['workflow_dispatch', 'schedule', 'push'])(
+    'runs fork-sync from main on %s, then cleans up',
+    (event) => {
+      const result = jobStarted({ ...main, GITHUB_EVENT_NAME: event })
+      expect(result.status).toBe(0)
+      expect(result.stdout).toBe('cleaned\n')
+    }
+  )
+
+  it.each([
+    ['a pull request', { GITHUB_EVENT_NAME: 'pull_request', GITHUB_REF: 'refs/pull/7/merge' }],
+    ['a pull_request_target', { GITHUB_EVENT_NAME: 'pull_request_target' }],
+    ['another branch', { GITHUB_REF: 'refs/heads/feature' }],
+    [
+      "a branch's copy of the workflow",
+      {
+        GITHUB_WORKFLOW_REF: 'saltyfireball/orca/.github/workflows/fork-sync.yml@refs/heads/feature'
+      }
+    ],
+    [
+      'another workflow',
+      { GITHUB_WORKFLOW_REF: 'saltyfireball/orca/.github/workflows/ci.yml@refs/heads/main' }
+    ],
+    [
+      'another repository',
+      {
+        GITHUB_REPOSITORY: 'someone/orca',
+        GITHUB_WORKFLOW_REF: 'someone/orca/.github/workflows/fork-sync.yml@refs/heads/main'
+      }
+    ],
+    ['no GitHub values at all', { GITHUB_REPOSITORY: '', GITHUB_EVENT_NAME: '', GITHUB_REF: '' }]
+  ])('refuses %s before cleaning anything', (_name, change) => {
+    const result = jobStarted({ ...main, ...change })
+    expect(result.status).toBe(1)
+    expect(result.stdout).toContain('::error::This runner only runs')
+    expect(result.stdout).not.toContain('cleaned')
+  })
+})
+
+// The cleanup hook is bash 4 and /proc: Linux only, like the runners.
+describe.skipIf(process.platform !== 'linux')('job-cleanup hook', () => {
+  function layout() {
+    const root = runnerFolder()
+    const workspace = join(root, '_work', 'orca', 'orca')
+    for (const dir of [
+      join(workspace, '.git'),
+      join(root, '_work', '_actions', 'actions', 'checkout'),
+      join(root, '_work', '_tool', 'node'),
+      join(root, '_tmp', 'orca-server-smoke-x'),
+      join(root, '_home', '.ssh'),
+      join(root, '_home', '.config', 'gh'),
+      join(root, '_home', '.cache', 'electron'),
+      join(root, '_home', '.local', 'share', 'pnpm')
+    ]) {
+      mkdirSync(dir, { recursive: true })
+    }
+    writeFileSync(join(workspace, 'left-behind.txt'), 'x')
+    writeFileSync(join(root, '_home', '.git-credentials'), 'secret')
+    return { root, workspace }
+  }
+
+  function cleanup(root, env = {}) {
+    return spawnSync('bash', [join(root, 'hooks', 'job-cleanup.sh')], {
+      encoding: 'utf8',
+      env: { PATH: process.env.PATH, ...env }
+    })
+  }
+
+  it('empties the workspace, temp dir and credentials, and keeps the caches', () => {
+    const { root, workspace } = layout()
+    const result = cleanup(root, { BLACKFISH_RUNNER_MIN_FREE_GB: '0' })
+    expect(result.status).toBe(0)
+    expect(existsSync(workspace)).toBe(true)
+    expect(readdirSync(workspace)).toEqual([])
+    expect(readdirSync(join(root, '_tmp'))).toEqual([])
+    expect(existsSync(join(root, '_home', '.ssh'))).toBe(false)
+    expect(existsSync(join(root, '_home', '.config', 'gh'))).toBe(false)
+    expect(existsSync(join(root, '_home', '.git-credentials'))).toBe(false)
+    expect(existsSync(join(root, '_home', '.cache', 'electron'))).toBe(true)
+    expect(existsSync(join(root, '_home', '.local', 'share', 'pnpm'))).toBe(true)
+    expect(existsSync(join(root, '_work', '_actions', 'actions', 'checkout'))).toBe(true)
+    expect(existsSync(join(root, '_work', '_tool', 'node'))).toBe(true)
+  })
+
+  it('drops the caches when the disk is short of room', () => {
+    const { root } = layout()
+    const result = cleanup(root, { BLACKFISH_RUNNER_MIN_FREE_GB: '999999999' })
+    expect(result.status).toBe(0)
+    expect(result.stdout).toContain("removing the runner's caches")
+    expect(existsSync(join(root, '_home', '.cache'))).toBe(false)
+    expect(existsSync(join(root, '_home', '.local', 'share', 'pnpm'))).toBe(false)
+    expect(existsSync(join(root, '_work', '_tool'))).toBe(false)
+  })
+
+  it('stops a process a job left running in the runner folders, and nothing else', async () => {
+    const { root } = layout()
+    // A daemon whose command line names the workspace, and one with only its working folder there.
+    const byName = spawn('bash', ['-c', `exec -a "${root}/_work/orca/orca/daemon" sleep 300`], {
+      stdio: 'ignore'
+    })
+    const byCwd = spawn('sleep', ['301'], { cwd: join(root, '_tmp'), stdio: 'ignore' })
+    const bystander = spawn('sleep', ['302'], { stdio: 'ignore' })
+    const exited = (child) => new Promise((done) => child.once('exit', () => done(true)))
+    const gone = Promise.all([exited(byName), exited(byCwd)])
+    try {
+      await new Promise((done) => setTimeout(done, 200))
+      const result = cleanup(root, { BLACKFISH_RUNNER_MIN_FREE_GB: '0' })
+      expect(result.status).toBe(0)
+      await expect(gone).resolves.toEqual([true, true])
+      expect(bystander.exitCode).toBeNull()
+      expect(bystander.signalCode).toBeNull()
+    } finally {
+      for (const child of [byName, byCwd, bystander]) {
+        child.kill('SIGKILL')
+      }
+    }
+  })
+})
+
+describe('fork-sync Linux runner pick', () => {
+  const pick = workflow.jobs.runner.steps.find((step) => step.id === 'pick')
+
+  function choose(env) {
+    const out = join(tempDir('linux-runner-pick-'), 'output')
+    writeFileSync(out, '')
+    const result = spawnSync('bash', ['-c', pick.run], {
+      encoding: 'utf8',
+      env: { PATH: process.env.PATH, GITHUB_OUTPUT: out, ...env }
+    })
+    expect(result.status).toBe(0)
+    return readFileSync(out, 'utf8').trim()
+  }
+
+  const now = () => String(Math.floor(Date.now() / 1000))
+
+  it('picks the blackfish-linux runner from main while one was seen lately', () => {
+    expect(choose({ FROM_MAIN: 'true', SEEN: now() })).toBe(
+      'linux=["self-hosted","blackfish-linux"]'
+    )
+  })
+
+  it.each([
+    ['a run not from main', { FROM_MAIN: 'false', SEEN: now() }],
+    ['a stale heartbeat', { FROM_MAIN: 'true', SEEN: String(Number(now()) - 700) }],
+    ['a machine with no room', { FROM_MAIN: 'true', SEEN: '0' }],
+    ['no heartbeat at all', { FROM_MAIN: 'true', SEEN: '' }],
+    ['a value that is not a time', { FROM_MAIN: 'true', SEEN: '$(touch /tmp/x)' }]
+  ])('falls back to ubuntu-latest on %s', (_name, env) => {
+    expect(choose(env)).toBe('linux="ubuntu-latest"')
+  })
+
+  it('counts only a dispatch or a schedule of fork-sync on main as from main', () => {
+    const fromMain = pick.env.FROM_MAIN.replace(/\s+/g, ' ')
+    expect(fromMain).toContain(
+      "(github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')"
+    )
+    expect(fromMain).toContain("github.ref == 'refs/heads/main'")
+    expect(fromMain).toContain(
+      "github.workflow_ref == format('{0}/.github/workflows/fork-sync.yml@refs/heads/main', github.repository)"
+    )
+    expect(pick.env.SEEN).toBe('${{ vars.BLACKFISH_LINUX_RUNNER_SEEN }}')
+    expect(workflow.jobs.runner['runs-on']).toBe('ubuntu-latest')
+  })
+
+  it('moves the Linux x64 jobs, each waiting for the pick', () => {
+    const moved = Object.entries(workflow.jobs)
+      .filter(([, job]) => job['runs-on'] === LINUX)
+      .map(([name]) => name)
+    expect(moved.sort()).toEqual(
+      [
+        'conflict',
+        'orcad-template-fork',
+        'publish-orca-server-linux',
+        'publish-windows',
+        'retry-unacquired',
+        'status',
+        'sync'
+      ].sort()
+    )
+    for (const name of moved) {
+      const needs = [workflow.jobs[name].needs].flat()
+      expect(needs, name).toContain('runner')
+    }
+  })
+
+  it('leaves every other job on its own runner', () => {
+    for (const [name, job] of Object.entries(workflow.jobs)) {
+      const runsOn = JSON.stringify(job['runs-on'] ?? '')
+      if (job['runs-on'] !== LINUX) {
+        expect(runsOn, name).not.toContain('blackfish-linux')
+      }
+    }
+    expect(workflow.jobs['fork-host-tests']['runs-on']).toBe('macos-15')
+    expect(workflow.jobs['orca-server-linux'].uses).toBe(
+      './.github/workflows/orca-server-artifact.yml'
+    )
+  })
+})

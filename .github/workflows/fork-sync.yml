@@ -66,9 +66,47 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  sync:
+  # BAD-1978: the Linux x64 jobs of this workflow run on the owner's own Linux runners (label
+  # blackfish-linux) when it runs from main, dispatched or scheduled, and one of them was seen online
+  # in the last ten minutes: the runners' machine writes the time it last saw one to the repository
+  # variable BLACKFISH_LINUX_RUNNER_SEEN every two minutes (0 when it has no room for a job), because
+  # GITHUB_TOKEN cannot list runners. Otherwise, and on any other event or ref, they run on
+  # ubuntu-latest. The runners themselves refuse any job that is not one of the fork's workflows run
+  # from main (FORK.md, Linux runners). arm64 Linux, Windows and the Docker lanes stay hosted.
+  runner:
     if: github.repository != 'stablyai/orca'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      linux: ${{ steps.pick.outputs.linux }}
+    steps:
+      - name: Pick the Linux runner
+        id: pick
+        shell: bash
+        env:
+          SEEN: ${{ vars.BLACKFISH_LINUX_RUNNER_SEEN }}
+          FROM_MAIN: >-
+            ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') &&
+            github.ref == 'refs/heads/main' &&
+            github.workflow_ref == format('{0}/.github/workflows/fork-sync.yml@refs/heads/main', github.repository) }}
+        run: |
+          now="$(date +%s)"
+          case "$SEEN" in '' | *[!0-9]*) SEEN=0 ;; esac
+          age=$((now - SEEN))
+          if [ "$FROM_MAIN" = true ] && [ "$SEEN" -gt 0 ] && [ "$age" -le 600 ]; then
+            linux='["self-hosted","blackfish-linux"]'
+            echo "A blackfish-linux runner was seen ${age}s ago: the Linux jobs run there."
+          else
+            linux='"ubuntu-latest"'
+            echo "No blackfish-linux runner for this run (from main: $FROM_MAIN, last seen ${age}s ago): the Linux jobs run on ubuntu-latest."
+          fi
+          echo "linux=$linux" >>"$GITHUB_OUTPUT"
+
+  sync:
+    needs: runner
+    if: github.repository != 'stablyai/orca'
+    runs-on: ${{ fromJSON(needs.runner.outputs.linux || '"ubuntu-latest"') }}
     timeout-minutes: 60
     permissions:
       actions: write
@@ -215,7 +253,8 @@ jobs:
         with:
           node-version-file: package.json
           check-latest: true
-          cache: pnpm
+          # A blackfish-linux runner keeps its pnpm store between jobs; only a hosted one restores it.
+          cache: ${{ runner.environment == 'github-hosted' && 'pnpm' || '' }}
           cache-dependency-path: |
             pnpm-lock.yaml
             mobile/pnpm-lock.yaml
@@ -416,13 +455,13 @@ jobs:
   # It starts beside the lanes and sets itself up while they run, then waits for them in a step:
   # `needs: orcad-template` would start it only after upstream's own assembly had finished too.
   orcad-template-fork:
-    needs: sync
+    needs: [runner, sync]
     if: >-
       github.repository != 'stablyai/orca' &&
       inputs.release &&
       (needs.sync.outputs.changed == 'true' || needs.sync.outputs.released != 'true' ||
       (inputs.force_build && needs.sync.outputs.conflict != 'true'))
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(needs.runner.outputs.linux || '"ubuntu-latest"') }}
     timeout-minutes: 75
     permissions:
       contents: read
@@ -935,12 +974,12 @@ jobs:
   # As upstream's publish-orca-server-artifact does: attaches both tarballs and the checksum
   # manifest to the release build-mac published, under upstream's asset names.
   publish-orca-server-linux:
-    needs: [sync, build-mac, orca-server-linux]
+    needs: [runner, sync, build-mac, orca-server-linux]
     if: >-
       !cancelled() && github.repository != 'stablyai/orca' &&
       needs.build-mac.result == 'success' && needs.orca-server-linux.result == 'success' &&
       needs.orca-server-linux.outputs.packed == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(needs.runner.outputs.linux || '"ubuntu-latest"') }}
     timeout-minutes: 15
     permissions:
       contents: write
@@ -993,11 +1032,11 @@ jobs:
   # the published feed with electron-updater as an installed app does, and adds the Windows lines
   # to the release notes. An arch whose build failed is left out; x64 is required.
   publish-windows:
-    needs: [sync, build-mac, build-windows]
+    needs: [runner, sync, build-mac, build-windows]
     if: >-
       !cancelled() && github.repository != 'stablyai/orca' &&
       needs.build-mac.result == 'success' && needs.build-windows.result != 'skipped'
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(needs.runner.outputs.linux || '"ubuntu-latest"') }}
     timeout-minutes: 20
     permissions:
       contents: write
@@ -1031,9 +1070,9 @@ jobs:
   # whose release went out. A run that skips the upstream merge (skip_upstream) publishes nothing:
   # it never looked at upstream, so the last published status still stands.
   status:
-    needs: [sync, orcad-template, orcad-template-fork, build-mac]
+    needs: [runner, sync, orcad-template, orcad-template-fork, build-mac]
     if: always() && github.repository != 'stablyai/orca'
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(needs.runner.outputs.linux || '"ubuntu-latest"') }}
     timeout-minutes: 10
     permissions:
       contents: write
@@ -1106,6 +1145,7 @@ jobs:
   retry-unacquired:
     needs:
       [
+        runner,
         sync,
         orcad-template,
         orcad-template-fork,
@@ -1117,7 +1157,7 @@ jobs:
     if: >-
       ${{ !cancelled() && github.repository != 'stablyai/orca' && inputs.release &&
       (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(needs.runner.outputs.linux || '"ubuntu-latest"') }}
     timeout-minutes: 5
     permissions:
       actions: write
@@ -1139,9 +1179,9 @@ jobs:
   # The run of a conflict ends red, whatever was released from main meanwhile: the merge is still
   # to do by hand, and the red run is what an automation and the owner see.
   conflict:
-    needs: [sync, status]
+    needs: [runner, sync, status]
     if: always() && github.repository != 'stablyai/orca' && needs.sync.outputs.conflict == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(needs.runner.outputs.linux || '"ubuntu-latest"') }}
     timeout-minutes: 5
     steps:
       - name: Fail the run
