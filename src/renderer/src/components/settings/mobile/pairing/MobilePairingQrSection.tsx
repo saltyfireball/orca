@@ -102,6 +102,7 @@ export function MobilePairingQrSection({
             type="button"
             onClick={() => onQrEnlargedChange(true)}
             className="group relative cursor-pointer rounded-lg border border-border/60 bg-white p-3"
+            data-fork-screen-share-hide=""
           >
             <img
               src={qrDataUrl}
@@ -186,7 +187,7 @@ export function MobilePairingQrSection({
               </DialogTitle>
             </DialogHeader>
             <div className="flex flex-col items-center gap-3">
-              <div className="rounded-lg bg-white p-4">
+              <div className="rounded-lg bg-white p-4" data-fork-screen-share-hide="">
                 <img
                   src={qrDataUrl}
                   alt={t(

@@ -1,0 +1,12 @@
+/* BAD-1969 (FORK.md "Screen share mode"): a key or link secret in the window's text, painted over. */
+::highlight(fork-screen-share-secret) {
+  background-color: var(--muted-foreground);
+  color: transparent;
+}
+
+/* A pairing QR code, while the mode is on. */
+html[data-fork-screen-share] [data-fork-screen-share-hide] {
+  filter: blur(24px);
+  pointer-events: none;
+  user-select: none;
+}

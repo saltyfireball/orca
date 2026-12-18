@@ -13039,6 +13039,37 @@ ones `SLRM-123 `).
     Upstream hook: `connector.ts` (the `connector.reply` handler passes its files through
     `forkConnectorFilesOut` before `sendLocalFiles`).
 
+- **Screen share mode (BAD-1969).** Orca showed pairing codes, share links and any key in a chat
+  or a terminal as written, so a demo or a pair session could put them on someone else's screen.
+  - **The switch.** The command palette's `Screen share mode: turn on or off`. It is kept in the
+    window's local storage, so only a person at the app turns it on or off (no setting an agent can
+    write), and it lasts across restarts. While on, a small notice at the bottom of the window says
+    so and has Turn off. It is not turned on by itself when the screen is shared.
+  - **What it hides.** Keys of a known shape (BAD-1966's: Anthropic, OpenAI, GitHub, GitLab, AWS key
+    ids, Slack, Google, Stripe, Linear, npm, Hugging Face, private key blocks), the code of an
+    `orca://pair?code=` link, and the value of a link's `code`, `token`, `access_token`, `auth`,
+    `key`, `secret`, `sig`, `signature`, `invite`, `pair`, `pairing`, `grant` or `otp` parameter
+    (`findScreenShareSecrets`, `src/shared/fork/screen-share-secrets.ts`).
+    - In the window's text (chats, settings, dialogs): painted over through the CSS Custom Highlight
+      API, so nothing in the page changes and a copy still copies the text; text that arrives later
+      is painted within 150 ms.
+    - In terminals: the visible rows are covered with decorations whose text and background share
+      one color, a key the terminal wrapped over two rows included; they follow output, scrolling
+      and resizing. The buffer, a copy and the PTY are untouched.
+    - Pairing QR codes (Settings > Mobile, the mobile pairing page, a connector's pairing QR) are
+      blurred (`data-fork-screen-share-hide`).
+  - **Limits.** Shapes only: a key of no listed shape, or one split across two elements (syntax
+    colored code) or two text nodes, shows. A text field's value (an input) is not painted. A
+    terminal's alternate screen (a full-screen program) has no decorations. Client names are not
+    hidden.
+  - **Test.** `screen-share-secrets.test.ts` (each kind, overlapping runs merged, ordinary links
+    left); `screen-share.test.tsx` (happy-dom: the switch marks the root and paints a chat key and
+    a pairing code through the highlight registry, then stops; text that arrives later is painted;
+    a connector's QR carries the blur attribute; a real xterm terminal's wrapped key is found on
+    both rows and covered in one color only while on; the hooks in the stock files are present).
+  - **Code.** `src/renderer/src/fork/screen-share/`, `src/shared/fork/screen-share-secrets.ts`.
+    Upstream hooks: see the patch list.
+
 - **The owner is told when the orchestration database was set aside (BAD-1866).** Since upstream
   v1.4.311 an unreadable `orchestration.db` is copied aside as `orchestration.db.corrupt-<ms>` (with
   its `-wal` and `-shm`) and a new one started, and a console line was the only trace. Tasks, review
@@ -14266,6 +14297,7 @@ Apply these in this order. Each one is a single commit.
 654. `BAD-1963 A GitHub account per repository owner (forkGitHubOwnerAccounts, person-only) or a project's own account: terminals and chats Orca starts in a workspace of a local project get that login's token as GH_TOKEN (GH_ENTERPRISE_TOKEN on a server); other workspaces keep gh's active login`
 655. `BAD-1950 Blackfish art: the landing page, titlebar, onboarding, Help menu, Settings, share card, phone preview, dock and app icon (macOS, Windows, Linux), menu bar and web client favicon show the Blackfish mark from one brand module per process instead of upstream's Orca art; native dialogs, notification titles and toasts name Blackfish when shown, and the command guard tooltip, the web client's server name and the MCP source label are branded`
 656. `BAD-1970 fork-windows-attach.yml builds and attaches only the tag's own commit: windows-attach-check.sh requires HEAD to be the tag's commit and the run to be dispatched on the tag (--ref vM.m.p); a later Windows fix ships in a new release`
+657. `BAD-1969 Screen share mode (command palette, kept in the window): key shapes, pairing link codes and link secret parameters are painted over in the window's text and covered in terminals, and pairing QR codes are blurred; display only`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -16754,6 +16786,12 @@ Upstream files only get short hooks, which keeps merges small:
 - Post to the owner (BAD-1971), one call in a stock file: the `connector.postOwner` handler in
   `connector.ts` calls `forkPostOwnerCaller` after `namedOrCallerBot`. A merge that drops it fails
   `post-owner-caller.test.ts` and the Pause all starter table test.
+- Screen share mode (BAD-1969), one line each in stock files: `terminal-pane-created-handler.ts`
+  stores `forkWithScreenShareMask(pane.terminal, osc52Disposable)` for the pane's OSC 52 disposable,
+  `quick-actions.ts` spreads `getForkScreenShareQuickActions()`, `ForkRootHosts.tsx` (fork file)
+  mounts `ForkScreenShareHost`, and the pairing QR codes in `MobilePairingQrSection.tsx`,
+  `MobileHeroPairingStep.tsx` and `ConnectorQrStep.tsx` carry `data-fork-screen-share-hide`. A merge
+  that drops one fails `screen-share.test.tsx`.
 - Chat reply files (BAD-1959), one call in a stock file: the `connector.reply` handler in
   `connector.ts` passes its files through `forkConnectorFilesOut` before `sendLocalFiles`. A merge
   that drops it fails `connector-file-out.test.ts`.

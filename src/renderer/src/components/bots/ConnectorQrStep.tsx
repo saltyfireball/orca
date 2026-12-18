@@ -60,6 +60,7 @@ export function ConnectorQrFrame({
   return (
     <div
       data-qr-state={inactive ? 'inactive' : matrix ? 'ready' : 'loading'}
+      data-fork-screen-share-hide=""
       className={cn(
         'flex size-[156px] shrink-0 items-center justify-center rounded-[10px] border border-border bg-white p-2.5 text-black transition-opacity',
         inactive && 'opacity-30'
