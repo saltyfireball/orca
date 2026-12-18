@@ -29,6 +29,7 @@ import type { TerminalPaneManagerOptionsContext } from './terminal-pane-mount-co
 import { installTerminalPaneInputHandling } from '../input/terminal-pane-pane-input'
 import { installTerminalPaneLinkHandling } from '../links/terminal-pane-pane-links'
 import { scheduleRuntimeGraphSync } from '@/runtime/sync-runtime-graph/graph-sync-scheduler'
+import { forkWithScreenShareMask } from '@/fork/screen-share/screen-share-terminal'
 
 export function createTerminalPaneCreatedHandler(
   context: TerminalPaneManagerOptionsContext
@@ -87,7 +88,10 @@ export function createTerminalPaneCreatedHandler(
         })
       )
     )
-    refs.osc52DisposablesRef.current.set(pane.id, osc52Disposable)
+    refs.osc52DisposablesRef.current.set(
+      pane.id,
+      forkWithScreenShareMask(pane.terminal, osc52Disposable)
+    )
 
     const existingPaneCwd = paneCwdRef.current.get(pane.id)
     if (!existingPaneCwd) {
