@@ -42,6 +42,9 @@ vi.mock('@orca/process-host', () => ({
   runProcess: (opts: RunProcessInput) => runProcessMock(opts)
 }))
 vi.mock('./imessage-switch', () => ({ requireIMessageHost: () => {} }))
+// Fork (BAD-1976): this upstream test drives the connector from its self-chat fixture, which the
+// fork's BAD-1789 rule refuses; the rule's own test is imessage-self-chat-person.test.ts.
+vi.mock('../fork/imessage/imessage-self-chat-person')
 
 function parsePayload(input?: string): { text?: string; filePath?: string } {
   const parsed: unknown = JSON.parse(input ?? '{}')

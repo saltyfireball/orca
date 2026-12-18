@@ -112,6 +112,8 @@ src/renderer/src/components/native-chat/session/options/controls/NativeChatModel
 # BAD-1789: upstream's iMessage bridge and session tests with the fork's self-chat rule passed (the fork's own test tests it).
 src/main/imessage/imessage-bridge.test.ts
 src/main/imessage/imessage-session.test.ts
+# BAD-1976: upstream's iMessage outbound files test with the fork's self-chat rule passed (failing since the v1.4.313 merge).
+src/main/imessage/imessage-outbound-files.test.ts
 # BAD-1781: a paired client that declares nothing is an agent; upstream tests with window fixtures that send the person claim, and the fork's own caller tests.
 src/main/runtime/rpc/callers/rpc-caller-identity.test.ts
 src/main/runtime/rpc/methods/browser/browser-cookie-import-paired-callers.test.ts

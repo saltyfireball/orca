@@ -1157,8 +1157,9 @@ ones `SLRM-123 `).
     message starts no turn and logs no text; no prompt code is posted and `1 CODE` answers
     nothing; the dedicated owner still starts a turn; under Pause all the real seam opens no chat;
     a spend-capped chat stays paused through a self-chat message and a dedicated owner's turn lifts
-    it). Upstream's `imessage-bridge.test.ts`, `imessage-session.test.ts` and
-    `local-dm-own-chats.test.ts` (BAD-1897) pass the fork rule.
+    it). Upstream's `imessage-bridge.test.ts`, `imessage-session.test.ts`,
+    `local-dm-own-chats.test.ts` (BAD-1897) and `imessage-outbound-files.test.ts` (BAD-1976) pass
+    the fork rule.
   - **Agent CLI updates (BAD-1788).** Upstream's `agentCliUpdate.run` (any listed agent CLI) and
     `agentCliUpdate.autoRun` (v1.4.309, Orca's pinned Claude) install a new build of an agent CLI
     that every later session of that agent on the host runs (`host-admin`). No orca command calls
@@ -14331,6 +14332,7 @@ Apply these in this order. Each one is a single commit.
 658. `BAD-1974 A signed Windows build reseals the orcad template's checksums for exactly the files electron-builder signed while copying them (the template's win32 binaries), and signs the single-file executables before upstream's afterPack hashes them, so the template check passes and still fails any other change`
 659. `BAD-1972 A sign-in's tokens go only to the sign-in service that issued them: a session is stamped with its login origin, and a relay or connector still holding the previous provider's config after a provider switch gets reconnect-required instead of sending the tokens there, so that login's invalid_refresh_token no longer signs the person out minutes after each sign-in`
 660. `BAD-1950 Commit the Blackfish builder icons (resources/fork/brand/build/icon.icns and icon.ico): a build/ ignore rule kept them out of the art commit, so every CI build failed to resolve icon.ico; a test fails when either is untracked`
+661. `BAD-1976 Tests: upstream's imessage-outbound-files.test.ts passes the BAD-1789 self-chat rule (failing since the v1.4.313 merge: a self-chat message started no turn, so a file send found no linked chat) and runs in the Fork tests step`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
