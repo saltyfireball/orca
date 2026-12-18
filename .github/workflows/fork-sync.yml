@@ -279,13 +279,16 @@ jobs:
       # while a test naming a fork card (or in a fork folder, or *.fork.test.*) is in neither.
       - name: Fork tests
         if: steps.merge.outputs.changed == 'true' || (inputs.release && steps.plan.outputs.released == 'false') || steps.due.outputs.due == 'true'
+        env:
+          # BAD-1978: a hosted runner has 4 CPUs; a blackfish-linux runner has more to give.
+          FORK_TEST_WORKERS: ${{ runner.environment == 'github-hosted' && '2' || '4' }}
         run: |
           node config/scripts/fork/fork-tests.mjs check
           # BAD-1682: a runner whose git is older than a recorded file the step runs needs fails here, by name.
           node config/scripts/fork/fork-tests.mjs needs
           filters=$(node config/scripts/fork/fork-tests.mjs list)
           # shellcheck disable=SC2086 # one vitest filter per word; no path holds a space
-          pnpm test $filters --maxWorkers=2
+          pnpm test $filters --maxWorkers="$FORK_TEST_WORKERS"
 
       # BAD-1889, BAD-1887: each Blackfish Cloud package's own tests (cloud/apps/blackfish-*,
       # cloud/packages/blackfish-*, all named @blackfish-cloud/*), against the real Worker in local

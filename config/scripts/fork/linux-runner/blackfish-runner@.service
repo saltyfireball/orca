@@ -14,14 +14,14 @@ KillSignal=SIGTERM
 TimeoutStopSec=5min
 Restart=always
 RestartSec=30
-# The machine's own work comes first: a job yields CPU and disk and has a memory ceiling about a
-# hosted runner's (16 GB). No GPU: the runner's .env hides it.
+# The machine's own work comes first: a job yields CPU and disk and has a memory ceiling above a
+# hosted runner's (16 GB) with room for four test workers. No GPU: the runner's .env hides it.
 Nice=10
 CPUWeight=20
 IOSchedulingClass=best-effort
 IOSchedulingPriority=7
-MemoryHigh=14G
-MemoryMax=16G
+MemoryHigh=20G
+MemoryMax=24G
 TasksMax=8192
 # The owner's session bus, runtime folder and SSH agent are not the job's.
 UnsetEnvironment=DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR SSH_AUTH_SOCK GSM_SKIP_SSH_AGENT_WORKAROUND DISPLAY WAYLAND_DISPLAY

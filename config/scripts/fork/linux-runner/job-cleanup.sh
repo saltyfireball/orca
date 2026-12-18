@@ -8,7 +8,13 @@ set -u
 shopt -s nullglob
 root="$(cd "$(dirname "$0")/.." && pwd)"
 home="$root/_home"
-tmp="$root/_tmp"
+# The runner's TMPDIR, from its .env: a short path under /tmp (vitest falls back to the shared /tmp
+# when TMPDIR plus its run folder is over 50 characters, and other runs on the machine sweep there).
+tmp="$(sed -n 's/^TMPDIR=//p' "$root/.env" 2>/dev/null | tail -1)"
+case "$tmp" in
+  "$root"/?* | /tmp/blackfish-runner-?*) ;;
+  *) tmp="$root/_tmp" ;;
+esac
 min_free_gb="${BLACKFISH_RUNNER_MIN_FREE_GB:-30}"
 
 # This hook and the runner that started it (runsvc, listener, worker) are never stopped.
@@ -29,14 +35,18 @@ is_mine() {
   return 1
 }
 
-# Processes a job left: everything else in the runner service's own cgroup (only when this runs
-# inside a blackfish-runner@ unit), and any process of this user whose command line or working
+# Processes a job left: everything else in the runner service's own cgroup (only when this is that
+# runner's own hook: unit blackfish-runner@N for folder actions-runner-blackfish-N, so a copy a test
+# runs inside a job sweeps nothing of the job's), and any process of this user whose command line or working
 # folder is inside the runner's work, temp or home folders (orcad daemons, test servers, watchers).
 leftovers() {
   local cg procs="" p cmd cwd
   cg="$(sed -n 's/^0:://p' /proc/self/cgroup 2>/dev/null)"
   case "${cg##*/}" in
-    blackfish-runner@*.service) procs="$(cat "/sys/fs/cgroup$cg/cgroup.procs" 2>/dev/null)" ;;
+    "blackfish-runner@${root##*/actions-runner-blackfish-}.service")
+      [ "${root##*/}" = "actions-runner-blackfish-${root##*/actions-runner-blackfish-}" ] &&
+        procs="$(cat "/sys/fs/cgroup$cg/cgroup.procs" 2>/dev/null)"
+      ;;
   esac
   for p in $procs; do
     [ -n "${keep[$p]:-}" ] || is_mine "$p" || echo "$p"

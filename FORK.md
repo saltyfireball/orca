@@ -17432,9 +17432,11 @@ Linux machine when it is up: self-hosted runners with the labels `self-hosted`, 
   otherwise `"ubuntu-latest"`. `GITHUB_TOKEN` cannot list a repository's runners, so the machine
   says it instead: `config/scripts/fork/linux-runner/heartbeat.sh`, every two minutes from a user
   timer, writes the current time when GitHub lists a `blackfish-linux` runner online and the
-  machine has room (30 GB free on the runner disk, 8 GB of memory available) and the jobs' git is
-  2.48 or newer, and 0 when it has not. A machine that is off stops writing, and within ten minutes runs go back to hosted
-  runners. A run that picked the label just before the machine went away waits for it to come
+  machine has room (30 GB free on the runner disk, 8 GB of memory available, a five-minute load
+  of its own work, not counting the runners' jobs, under half its CPUs: a render or a model makes
+  a job there slower than a hosted one) and the jobs' git is 2.48 or newer, and 0 when it has not.
+  A machine that is off stops writing, and within ten minutes runs go back to hosted runners. A
+  re-run of failed jobs keeps the first attempt's pick; dispatch again to pick anew. A run that picked the label just before the machine went away waits for it to come
   back (or is cancelled by hand and dispatched again).
 - **No pull request reaches it.** fork-sync has no pull request trigger, the pick is never the label
   outside `main`, and the repository requires approval of workflow runs for outside contributors.
@@ -17444,10 +17446,14 @@ Linux machine when it is up: self-hosted runners with the labels `self-hosted`, 
   `GITHUB_WORKFLOW_REF` is not one of the allowed workflows (`fork-sync.yml`) on main. A reusable
   workflow called by fork-sync carries fork-sync's workflow ref.
 - **Nothing carries over between jobs.** Each runner runs as a systemd user service
-  (`blackfish-runner@N`) with its own `HOME` and `TMPDIR` inside its folder, a plain `PATH`, no GPU
+  (`blackfish-runner@N`) with its own `HOME` inside its folder and its own short `TMPDIR`
+  (`/tmp/blackfish-runner-N`: vitest puts its run folder in the shared `/tmp`, where other runs
+  on the machine sweep, when `TMPDIR` plus that folder is over 50 characters), a plain `PATH`, no GPU
   (`CUDA_VISIBLE_DEVICES` empty), and without the owner's session bus, runtime folder or SSH
   agent. `linux-runner/job-cleanup.sh` runs before and after every job: it stops whatever else is
-  in the service's cgroup and any process with its command line or working folder in the runner's
+  in the service's cgroup (only as that runner's own hook, unit `blackfish-runner@N` for folder
+  `actions-runner-blackfish-N`: a copy a test runs inside a job once killed the job's own vitest
+  workers) and any process with its command line or working folder in the runner's
   folders (left-over orcad daemons and test servers), deletes credentials a job wrote into the
   runner home, empties `TMPDIR` and every workspace (each job checks out afresh, as on a hosted
   runner, so no remote, git config, tag or build output is reused). Caches stay: the pnpm store
@@ -17455,13 +17461,14 @@ Linux machine when it is up: self-hosted runners with the labels `self-hosted`, 
   setup-node's GitHub cache restore on these runners. When the runner disk is under 30 GB free,
   the cleanup drops the caches too.
 - **The machine's own work comes first.** The service runs at nice 10 with a low CPU weight and
-  disk priority, and a memory ceiling of 16 GB per runner (a hosted runner's size).
+  disk priority, and a memory ceiling of 24 GB per runner. Fork tests run four vitest workers
+  there, two on a hosted runner (4 CPUs, 16 GB).
 - **Setting one up.** The runner from github.com/actions/runner in `~/actions-runner-blackfish-N`
   on a Linux filesystem (not one mounted without exec), registered with a token from
   `gh api -X POST repos/saltyfireball/orca/actions/runners/registration-token` and `config.sh
   --unattended --name blackfish-linux-N --labels blackfish-linux --work _work`, `bin/runsvc.sh`
   copied to the folder, `job-started.sh` and `job-cleanup.sh` in its `hooks/`, and in its `.env`:
-  `HOME=<folder>/_home`, `TMPDIR=<folder>/_tmp`, `PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin`,
+  `HOME=<folder>/_home`, `TMPDIR=/tmp/blackfish-runner-N`, `PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin`,
   `CUDA_VISIBLE_DEVICES=`, `NVIDIA_VISIBLE_DEVICES=void`, `ACTIONS_RUNNER_HOOK_JOB_STARTED` and
   `ACTIONS_RUNNER_HOOK_JOB_COMPLETED`. git must be 2.48 or newer (`fork-tests.mjs needs` refuses an
   older one for the worktree removal tests); where the system's is older, a newer one goes first on

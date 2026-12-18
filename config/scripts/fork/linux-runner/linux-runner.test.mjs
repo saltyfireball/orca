@@ -151,6 +151,23 @@ describe.skipIf(process.platform !== 'linux')('job-cleanup hook', () => {
     expect(existsSync(join(root, '_work', '_tool', 'node'))).toBe(true)
   })
 
+  it("empties the TMPDIR the runner's .env names, and never one outside its own places", () => {
+    const { root } = layout()
+    const short = mkdtempSync('/tmp/blackfish-runner-test-')
+    dirs.push(short)
+    writeFileSync(join(short, 'left-behind'), 'x')
+    writeFileSync(join(root, '.env'), `HOME=${root}/_home\nTMPDIR=${short}\n`)
+    expect(cleanup(root, { BLACKFISH_RUNNER_MIN_FREE_GB: '0' }).status).toBe(0)
+    expect(readdirSync(short)).toEqual([])
+
+    const outside = tempDir('linux-runner-outside-')
+    writeFileSync(join(outside, 'keep-me'), 'x')
+    writeFileSync(join(root, '.env'), `TMPDIR=${outside}\n`)
+    expect(cleanup(root, { BLACKFISH_RUNNER_MIN_FREE_GB: '0' }).status).toBe(0)
+    expect(readdirSync(outside)).toEqual(['keep-me'])
+    expect(readdirSync(join(root, '_tmp'))).toEqual([])
+  })
+
   it('drops the caches when the disk is short of room', () => {
     const { root } = layout()
     const result = cleanup(root, { BLACKFISH_RUNNER_MIN_FREE_GB: '999999999' })
@@ -228,6 +245,11 @@ describe('fork-sync Linux runner pick', () => {
       "github.workflow_ref == format('{0}/.github/workflows/fork-sync.yml@refs/heads/main', github.repository)"
     )
     expect(pick.env.SEEN).toBe('${{ vars.BLACKFISH_LINUX_RUNNER_SEEN }}')
+    const forkTests = workflow.jobs.sync.steps.find((step) => step.name === 'Fork tests')
+    expect(forkTests.env.FORK_TEST_WORKERS).toBe(
+      "${{ runner.environment == 'github-hosted' && '2' || '4' }}"
+    )
+    expect(forkTests.run).toContain('--maxWorkers="$FORK_TEST_WORKERS"')
     expect(workflow.jobs.runner['runs-on']).toBe('ubuntu-latest')
   })
 
@@ -269,7 +291,7 @@ describe('fork-sync Linux runner pick', () => {
 // /proc/meminfo: Linux only, like the runners.
 describe.skipIf(process.platform !== 'linux')('heartbeat', () => {
   // A runner folder whose .env PATH finds a git of the given version, and a gh that logs its calls.
-  function beat(gitVersion, online = 1) {
+  function beat(gitVersion, online = 1, maxLoad = 1_000_000) {
     const dir = tempDir('linux-runner-heartbeat-')
     const jobBin = join(dir, 'job-bin')
     const ghBin = join(dir, 'gh-bin')
@@ -292,7 +314,8 @@ describe.skipIf(process.platform !== 'linux')('heartbeat', () => {
       env: {
         PATH: `${ghBin}:/usr/bin:/bin`,
         BLACKFISH_RUNNER_MIN_FREE_GB: '0',
-        BLACKFISH_RUNNER_MIN_MEM_GB: '0'
+        BLACKFISH_RUNNER_MIN_MEM_GB: '0',
+        BLACKFISH_RUNNER_MAX_LOAD: String(maxLoad)
       }
     })
     expect(result.status).toBe(0)
@@ -313,6 +336,12 @@ describe.skipIf(process.platform !== 'linux')('heartbeat', () => {
     expect(old.value).toBe(0)
     expect(old.stdout).toContain("the jobs' git is 2.43.0")
     expect(beat('').value).toBe(0)
+  })
+
+  it('writes 0 while the machine is busy with its own work', () => {
+    const busy = beat('2.56.1', 1, -1)
+    expect(busy.value).toBe(0)
+    expect(busy.stdout).toContain("from the machine's own work")
   })
 
   it('writes 0 when no runner is online', () => {
