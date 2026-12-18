@@ -16,9 +16,13 @@ const {
   checkAuthenticode,
   forkWindowsAzureSignOptions,
   forkWindowsInstallerArtifactName,
+  ORCAD_TEMPLATE_RESOURCE_DIR,
   forkWindowsOptions,
+  forkWindowsSignedTemplatePaths,
   forkWindowsSingleFileExeResources,
   planForkWindowsSigning,
+  recordForkWindowsSigning,
+  resealForkWindowsSignedTemplate,
   signForkWindowsSingleFileExes,
   signerCommonName
 } = require('./windows-fork-build.cjs')
@@ -206,6 +210,127 @@ describe('single-file executables', () => {
     )
     expect(signed).toEqual([join(dir, 'resources', 'bin', 'tool.exe')])
     expect(calls).toEqual(signed)
+  })
+})
+
+const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex')
+
+// A packager whose signer rewrites the file, as a signature with its timestamp does.
+function signingPackager(azureSignOptions) {
+  const calls = []
+  return {
+    calls,
+    platformSpecificBuildOptions: { azureSignOptions },
+    signIf: async (file) => {
+      calls.push(file)
+      writeFileSync(file, Buffer.concat([readFileSync(file), Buffer.from(`sig ${calls.length}`)]))
+      return true
+    }
+  }
+}
+
+function fakeTemplateApp(files) {
+  const appOutDir = mkdtempSync(join(tmpdir(), 'fork-win-template-'))
+  dirs.push(appOutDir)
+  const templateDir = join(appOutDir, 'resources', ORCAD_TEMPLATE_RESOURCE_DIR)
+  const target = join(templateDir, 'targets', 'win32-arm64')
+  const entries = {}
+  for (const [name, content] of Object.entries(files)) {
+    mkdirSync(join(target, name, '..'), { recursive: true })
+    writeFileSync(join(target, name), content)
+    entries[name] = sha256(content)
+  }
+  const manifestPath = join(templateDir, 'orcad-template.json')
+  writeFileSync(manifestPath, JSON.stringify({ targets: { 'win32-arm64': { files: entries } } }))
+  const manifest = () => JSON.parse(readFileSync(manifestPath, 'utf8')).targets['win32-arm64'].files
+  return { appOutDir, target, entries, manifest }
+}
+
+describe('signed orcad template (BAD-1974)', () => {
+  const LOCK = 'node_modules/node-pty/build/Release/journal-file-lock.exe'
+
+  it('uses the template folder the packaged template module names', () => {
+    const template = require('../orcad-distribution/template/packaged-orcad-template.cjs')
+    expect(ORCAD_TEMPLATE_RESOURCE_DIR).toBe(template.ORCAD_TEMPLATE_RESOURCE_DIR)
+  })
+
+  it('keeps only signed files inside the template, as template-relative paths', () => {
+    const app = resolve('/tmp/app')
+    expect(
+      forkWindowsSignedTemplatePaths(app, [
+        join(app, 'resources', 'orcad-template', 'targets', 'win32-x64', 'bin', 'orca.exe'),
+        join(app, 'resources', 'orcad-template', 'node_modules', 'a', 'b.exe'),
+        join(app, 'resources', 'bin', 'orca.exe'),
+        join(app, 'resources', 'orcad-template-other', 'x.exe'),
+        join(app, 'resources', 'orcad-template')
+      ])
+    ).toEqual(['node_modules/a/b.exe', 'targets/win32-x64/bin/orca.exe'])
+  })
+
+  it('records what the packager signs in Azure mode only', () => {
+    const unsigned = signingPackager(undefined)
+    const original = unsigned.signIf
+    expect(recordForkWindowsSigning(unsigned)).toBe(false)
+    expect(unsigned.signIf).toBe(original)
+    const signed = signingPackager({ publisherName: 'x' })
+    expect(recordForkWindowsSigning(signed)).toBe(true)
+    expect(recordForkWindowsSigning(signed)).toBe(false)
+  })
+
+  it('reseals exactly the template files the packager signed; any other change still fails', async () => {
+    const { appOutDir, target, entries, manifest } = fakeTemplateApp({
+      [LOCK]: 'lock pe',
+      'bin/orca.exe': 'launcher pe',
+      'node_modules/node-pty/build/Release/pty.node': 'addon'
+    })
+    const packager = signingPackager({ publisherName: 'x' })
+    recordForkWindowsSigning(packager)
+    // electron-builder's copy transformer signs the template's .exe files.
+    await packager.signIf(join(target, ...LOCK.split('/')))
+    await packager.signIf(join(target, 'bin', 'orca.exe'))
+    // Outside the template: never touches its manifest.
+    mkdirSync(join(appOutDir, 'resources', 'bin'), { recursive: true })
+    writeFileSync(join(appOutDir, 'resources', 'bin', 'tool.exe'), 'pe')
+    await packager.signIf(join(appOutDir, 'resources', 'bin', 'tool.exe'))
+    // Changed without the signer: must keep the build's checksum so verification fails.
+    writeFileSync(join(target, 'node_modules/node-pty/build/Release/pty.node'), 'tampered')
+
+    expect(resealForkWindowsSignedTemplate({ appOutDir, packager })).toEqual([
+      'targets/win32-arm64/bin/orca.exe',
+      `targets/win32-arm64/${LOCK}`
+    ])
+    const after = manifest()
+    expect(after[LOCK]).toBe(sha256(readFileSync(join(target, ...LOCK.split('/')))))
+    expect(after[LOCK]).not.toBe(entries[LOCK])
+    expect(after['bin/orca.exe']).toBe(sha256(readFileSync(join(target, 'bin', 'orca.exe'))))
+    expect(after['node_modules/node-pty/build/Release/pty.node']).toBe(
+      entries['node_modules/node-pty/build/Release/pty.node']
+    )
+  })
+
+  it('refuses to reseal a signed template file the manifest does not list', async () => {
+    const { appOutDir, target } = fakeTemplateApp({ [LOCK]: 'lock pe' })
+    writeFileSync(join(target, 'extra.exe'), 'pe')
+    const packager = signingPackager({ publisherName: 'x' })
+    recordForkWindowsSigning(packager)
+    await packager.signIf(join(target, 'extra.exe'))
+    expect(() => resealForkWindowsSignedTemplate({ appOutDir, packager })).toThrow(
+      'is not a template manifest entry'
+    )
+  })
+
+  it('does nothing unsigned or with no template', async () => {
+    const { appOutDir, target, entries, manifest } = fakeTemplateApp({ [LOCK]: 'lock pe' })
+    const unsigned = signingPackager(undefined)
+    recordForkWindowsSigning(unsigned)
+    await unsigned.signIf(join(target, ...LOCK.split('/')))
+    expect(resealForkWindowsSignedTemplate({ appOutDir, packager: unsigned })).toEqual([])
+    expect(manifest()).toEqual(entries)
+    const empty = mkdtempSync(join(tmpdir(), 'fork-win-notemplate-'))
+    dirs.push(empty)
+    const packager = signingPackager({ publisherName: 'x' })
+    recordForkWindowsSigning(packager)
+    expect(resealForkWindowsSignedTemplate({ appOutDir: empty, packager })).toEqual([])
   })
 })
 
