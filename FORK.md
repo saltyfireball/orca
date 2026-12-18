@@ -13112,6 +13112,9 @@ ones `SLRM-123 `).
     they read Blackfish). Keys kept whole (`KEEP_KEYS`): `fork.credits.*`, the notices description,
     the provider label and host-cloud name for upstream's cloud, and upstream's GitHub star prompts,
     which star stablyai/orca. Upstream's own logo images are unchanged (no Blackfish artwork yet).
+    The rewrite reaches the phone page's pre-route scripts, held to iOS 15.1, so `PRODUCT_NAME`
+    uses no regex lookbehind (iOS 16.4): it matches an optional "stock "/"upstream " prefix and
+    keeps such a match as written (`verify-mobile-web-app-bundle.mjs` fails on a lookbehind).
     The phone's iOS permission strings (`mobile/locales/*.json`, build-time Info.plist) and the web
     client's default saved-server name "Orca Server" still say Orca. A provider change re-brands
     text as screens re-render.
@@ -13799,6 +13802,7 @@ Apply these in this order. Each one is a single commit.
 635. `BAD-1949 A server sign-in's approval page names where its code shows (the Blackfish app where Sign in was clicked, or the terminal), and the app sets the code off in its wait; the Share dialog shows a server's wait with its code on a row of its own`
 636. `BAD-1950 Blackfish everywhere the product is named: an i18n post-processor brands every translated string in every locale (menus, dialogs, notifications, settings, help), plus English copy, the tray, push titles, HTML titles, the sign-in page and CLI help, keeping the orca command, identifiers and upstream's cloud names on its provider; About, Help and Settings > General credit Orca, open source by Stably AI, with its link and license, and name the maker the build carries (BLACKFISH_COMPANY_NAME)`
 637. `BAD-1936 The Blackfish app icon (option B, a pilot-whale fin and melon over a waterline) on iOS with light, dark and tinted appearances placed byte for byte, on Android and the splash; option C ships beside it and one line in mobile/plugins/fork/blackfish-app-icon.js picks between them`
+638. `BAD-1950 The brand rewrite's product-name regex uses no lookbehind, so the phone page's pre-route scripts run on iOS 15.1 and verify-mobile-web-app-bundle passes again; stock and upstream Orca still stay as written`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

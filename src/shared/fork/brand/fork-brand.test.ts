@@ -36,6 +36,9 @@ describe('the Blackfish brand rewrite (BAD-1950)', () => {
     for (const text of kept) {
       expect(forkBrandText(text)).toBe(text)
     }
+    expect(forkBrandText('From stock Orca to Orca, then upstream Orca Cloud and Orca')).toBe(
+      'From stock Orca to Blackfish, then upstream Orca Cloud and Blackfish'
+    )
   })
 
   it('keeps upstream service names only while the provider is upstream’s', () => {

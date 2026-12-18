@@ -40,8 +40,9 @@ export const FORK_UPSTREAM_CREDIT = {
   licenseUrl: 'https://github.com/stablyai/orca/blob/main/LICENSE'
 } as const
 
-// "Orca", not inside "stock Orca"/"upstream Orca" and not the "Orca Fork" data folder name.
-const PRODUCT_NAME = /(?<![Ss]tock |[Uu]pstream )\bOrca\b(?! Fork\b)/g
+// "Orca", not the "Orca Fork" data folder name. A "stock "/"upstream " prefix is matched and kept
+// as written instead of a lookbehind, which the phone page's pre-route scripts cannot use (iOS 15.1).
+const PRODUCT_NAME = /([Ss]tock |[Uu]pstream )?\bOrca\b(?! Fork\b)/g
 const UPSTREAM_SERVICE_AFTER = /^ (?:Cloud|[Aa]ccount|Relay|Mobile)\b/
 
 let enabled = true
@@ -75,8 +76,9 @@ export function forkBrandText(text: string): string {
     return text
   }
   const keepServices = keepsUpstreamServiceNames()
-  return text.replace(PRODUCT_NAME, (match, offset: number) =>
-    keepServices && UPSTREAM_SERVICE_AFTER.test(text.slice(offset + match.length))
+  return text.replace(PRODUCT_NAME, (match, upstreamPrefix: string | undefined, offset: number) =>
+    upstreamPrefix ||
+    (keepServices && UPSTREAM_SERVICE_AFTER.test(text.slice(offset + match.length)))
       ? match
       : FORK_BRAND_NAME
   )
