@@ -51,6 +51,8 @@ export const LOAD_EXEMPT = [
   { pattern: /(?:^|\/)__fixtures__\//, reason: 'test fixture' },
   // Both namings: b-test-fixture.js and b.test-fixture.js.
   { pattern: /[-.]test-fixture\.js$/, reason: 'test fixture' },
+  // Test support modules (upstream's operation-count.test-support.js, v1.4.314) import vitest too.
+  { pattern: /[-.]test-support\.js$/, reason: 'test support, imports vitest' },
   {
     pattern: /(?:^|\/)testing\/[^/]*fixture[^/]*\.js$/,
     reason: 'test fixture'
