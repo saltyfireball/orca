@@ -147,9 +147,11 @@ function cloudSummary(account: Account, profile: Profile) {
 /**
  * What every signed-in account may use (BAD-1930). The desktop reads Orca Relay as included only
  * when `relay.use` is true (relay-auth-context.ts); Blackfish Relay is our own service, so every
- * account that signs in gets it. No teams yet, so no team flags.
+ * account that signs in gets it. `bots.teamSharing` (BAD-1957) offers Share with teammates: the
+ * connector Worker serves shares, and only admitted accounts (owners and the invited) sign in. No
+ * teams yet, so no team flags (`team_settings` and the rest) and no organizations.
  */
-export const ACCOUNT_FLAGS = Object.freeze({ 'relay.use': true })
+export const ACCOUNT_FLAGS = Object.freeze({ 'relay.use': true, 'bots.teamSharing': true })
 
 function capabilities(now: number) {
   // refreshedAt marks the answer as the server's.

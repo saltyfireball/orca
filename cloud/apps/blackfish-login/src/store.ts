@@ -18,7 +18,14 @@ export type Account = {
 
 export type Profile = { id: string; account_id: string; name: string | null; created_at: number }
 
-export type GitHubIdentity = { id: number; login: string; email: string; name: string | null }
+export type GitHubIdentity = {
+  id: number
+  login: string
+  email: string
+  name: string | null
+  /** Every address GitHub verified, lowercased (BAD-1957: invites by email). */
+  verifiedEmails?: string[]
+}
 
 /** The account for a GitHub user, created on first sign-in; its id never changes afterwards. */
 export async function upsertAccount(db: D1Database, user: GitHubIdentity, now = Date.now()): Promise<Account> {
@@ -211,7 +218,7 @@ export async function claimHost(
   return true
 }
 
-/** Deletes the account and everything that belongs to it (profiles, sessions, tokens, hosts). */
+/** Deletes the account and everything that belongs to it (profiles, sessions, tokens, hosts, invites it made). */
 export async function deleteAccount(db: D1Database, accountId: string): Promise<void> {
   await db.batch([
     db.prepare('DELETE FROM refresh_tokens WHERE session_id IN (SELECT id FROM sessions WHERE account_id = ?)').bind(accountId),
@@ -220,6 +227,8 @@ export async function deleteAccount(db: D1Database, accountId: string): Promise<
     db.prepare('DELETE FROM hosts WHERE account_id = ?').bind(accountId),
     db.prepare('DELETE FROM relay_host_challenges WHERE account_id = ?').bind(accountId),
     db.prepare('DELETE FROM profiles WHERE account_id = ?').bind(accountId),
+    db.prepare('DELETE FROM login_invites WHERE inviter_account_id = ?').bind(accountId),
+    db.prepare('UPDATE login_invites SET accepted_account_id = NULL WHERE accepted_account_id = ?').bind(accountId),
     db.prepare('UPDATE server_sign_in_requests SET account_id = NULL WHERE account_id = ?').bind(accountId),
     db.prepare('DELETE FROM accounts WHERE id = ?').bind(accountId)
   ])

@@ -14,6 +14,7 @@ import {
   SettingsSubsectionHeader
 } from '../../components/settings/form-controls/SettingsFormControls'
 import { useTranslate } from '@/i18n/use-translate'
+import { ForkCloudInvites } from './ForkCloudInvites'
 
 type Props = {
   settings: GlobalSettings
@@ -72,6 +73,7 @@ export function ForkStablyCloudSetting({ settings, updateSettings }: Props): Rea
           />
         }
       />
+      {provider === 'blackfish' && !unconfigured ? <ForkCloudInvites /> : null}
     </section>
   )
 }

@@ -4,6 +4,7 @@ import {
 } from '../bots/team-share/bot-share-access'
 import type { BotInviteCloudCall } from '../bots/team-share/bot-invite-email'
 import { OrcaRuntimeWithLinearCommands } from './integrations/linear/linear-commands'
+import { forkRevokeDeletedBotLoginInvites } from '../fork/blackfish-cloud/login-invites'
 
 /** What sharing an agent with teammates needs of the runtime: their devices, the host key their held
  *  messages are sealed to, and this host's Orca Cloud calls for invites. */
@@ -33,6 +34,7 @@ export abstract class OrcaRuntimeWithBotTeamShare extends OrcaRuntimeWithLinearC
   protected async forgetSharedBot(botId: string): Promise<void> {
     await this.endUnsharedTeammateWorkspaces()
     await revokeDeletedBotShareDevices(this.botShareDevices, botId)
+    void forkRevokeDeletedBotLoginInvites(this.botCloudAuth, botId) // BAD-1957
   }
 
   /** This host's signed-in Orca Cloud calls, set where its connector installs (desktop, serve, orcad). */

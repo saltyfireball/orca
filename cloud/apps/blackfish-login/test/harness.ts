@@ -12,7 +12,15 @@ import { RATE_LIMITS } from '../scripts/rate-limits.mjs'
 
 const APP_DIR = join(import.meta.dirname, '..')
 
-export type FakeGitHubUser = { id: number; login: string; name?: string; email?: string }
+export type FakeGitHubUser = {
+  id: number
+  login: string
+  name?: string
+  /** The primary, verified address. */
+  email?: string
+  /** More addresses on /user/emails, verified or not. */
+  otherEmails?: Array<{ email: string; verified: boolean }>
+}
 
 export type FakeGitHub = {
   url: string
@@ -80,7 +88,10 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
     } else if (url.pathname === '/user') {
       send(200, { id: user.id, login: user.login, name: user.name ?? null })
     } else if (url.pathname === '/user/emails') {
-      send(200, user.email ? [{ email: user.email, primary: true, verified: true }] : [])
+      send(200, [
+        ...(user.email ? [{ email: user.email, primary: true, verified: true }] : []),
+        ...(user.otherEmails ?? []).map((entry) => ({ ...entry, primary: false }))
+      ])
     } else {
       send(404, { message: 'Not Found' })
     }

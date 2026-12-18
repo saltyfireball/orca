@@ -57,9 +57,12 @@ export async function githubIdentity(env: Env, issuer: string, code: string): Pr
   }
   const emailsResponse = await fetch(`${apiUrl(env)}/user/emails`, { headers })
   const emails = emailsResponse.ok ? ((await emailsResponse.json().catch(() => [])) as unknown) : []
-  const primary = Array.isArray(emails)
-    ? (emails as Array<Record<string, unknown>>).find((entry) => entry.primary === true && entry.verified === true)
-    : undefined
+  const entries = Array.isArray(emails) ? (emails as Array<Record<string, unknown>>) : []
+  const primary = entries.find((entry) => entry.primary === true && entry.verified === true)
+  // BAD-1957: an invite by email matches any address GitHub verified, not only the primary one.
+  const verifiedEmails = entries.flatMap((entry) =>
+    entry.verified === true && typeof entry.email === 'string' ? [entry.email.trim().toLowerCase()] : []
+  )
   const email =
     typeof primary?.email === 'string'
       ? primary.email
@@ -68,8 +71,16 @@ export async function githubIdentity(env: Env, issuer: string, code: string): Pr
     id: user.id,
     login: user.login,
     email,
-    name: typeof user.name === 'string' && user.name.trim() ? user.name.trim() : null
+    name: typeof user.name === 'string' && user.name.trim() ? user.name.trim() : null,
+    verifiedEmails
   }
+}
+
+/** Whether the allow-list names this GitHub user itself (not `*`): an owner, who may invite (BAD-1957). */
+export function isOwner(env: Env, user: { id: number; login: string }): boolean {
+  return list(env.ALLOWED_GITHUB_USERS).some(
+    (entry) => entry === `id:${user.id}` || entry.toLowerCase() === user.login.toLowerCase()
+  )
 }
 
 /** Whether the allow-list lets this GitHub user in: `*`, their login (any case), or `id:<id>`. */

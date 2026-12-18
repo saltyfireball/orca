@@ -96,6 +96,7 @@ import { FORK_PAUSE_ALL_COMMAND_SPECS } from '../fork/pause-all-specs'
 import { FORK_BOT_SET_COMMAND_SPECS } from '../fork/bot-set-specs'
 import { FORK_CUSTOM_ACP_AGENT_COMMAND_SPECS } from '../fork/custom-acp-agent-specs'
 import { FORK_DEPUTY_COMMAND_SPECS } from '../fork/deputy-specs'
+import { FORK_CLOUD_INVITE_COMMAND_SPECS } from '../fork/cloud-invite-specs'
 import { FORK_BOT_CONNECT_COMMAND_SPECS } from '../fork/bot-connect-specs'
 import {
   FORK_AUTO_PLACEMENT_COMMAND_SPECS,
@@ -207,7 +208,8 @@ export const COMMAND_SPECS: CommandSpec[] = withForkDoneContractFlags(
           ...FORK_WORKER_RETRY_COMMAND_SPECS,
           ...FORK_PAUSE_ALL_COMMAND_SPECS,
           ...FORK_CUSTOM_ACP_AGENT_COMMAND_SPECS,
-          ...FORK_DEPUTY_COMMAND_SPECS
+          ...FORK_DEPUTY_COMMAND_SPECS,
+          ...FORK_CLOUD_INVITE_COMMAND_SPECS
         ])
       )
     )

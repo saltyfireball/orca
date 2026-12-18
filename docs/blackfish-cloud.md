@@ -128,6 +128,7 @@ Every endpoint `profile-cloud-auth-config.ts` names, in the shapes `profile-clou
 | `GET /v1/desktop/auth/clients/<id>`                                      | The server sign-in probe.                                                                                                                                                                                                |
 | `POST /v1/server-sign-in/requests[/poll\|/close]`, `GET /server-sign-in` | Server sign-in (approve in a browser): the host asks, a person opens the printed link, signs in with GitHub and approves; the host's poll gets a code only its PKCE verifier redeems.                                    |
 | `GET /.well-known/jwks.json`, `GET /.well-known/openid-configuration`    | Public keys and discovery.                                                                                                                                                                                               |
+| `POST /v1/invites`, `GET /v1/invites`, `POST /v1/invites/revoke`         | An owner's sign-in invites (BAD-1957, "Invites" below): make one, list them, revoke one by id or every one naming a person.                                                                                              |
 
 Client ids: `orca-desktop` (the desktop) and `orca-server` (a server signing in through a browser
 elsewhere), upstream's own, so the app needs no new ones (`DESKTOP_CLIENT_IDS`).
@@ -159,20 +160,24 @@ token leaked, and the whole session is revoked.
 
 ### Capabilities (BAD-1930)
 
-The session, refresh and capabilities answers carry `flags: {"relay.use": true}` for every account.
+The session, refresh and capabilities answers carry `flags: {"relay.use": true, "bots.teamSharing": true}` for every account.
 The desktop counts Orca Relay as included only when `relay.use` is true
 (`relay-auth-context.ts`); with no flags a signed-in Blackfish account was refused as "isn't
 included with this account" and Relay pairing showed no code. Blackfish Relay is our own service, so
-everyone who signs in gets it. No team flags (`team_settings` and the rest) are sent: there are no
-teams.
+everyone who signs in gets it. `bots.teamSharing` (BAD-1957) is what the desktop reads to offer
+Share with teammates on a bot (`team-sharing-switch.ts`); the connector Worker serves shares, and
+only admitted accounts (owners and the invited) sign in, so every account gets it. A desktop signed
+in before the flag picks it up at its next session refresh (access tokens live 15 minutes) or launch,
+with no new sign-in. No team flags (`team_settings` and the rest) and no organizations are sent:
+there are no teams.
 
 ### Accounts, hosts, allow-list
 
 D1 (`migrations/`): `accounts` (one per GitHub user), `profiles`, `sessions` (a refresh-token family),
-`refresh_tokens`, `auth_requests`, `auth_codes`, `hosts`, `server_sign_in_requests`. A host (a relay
+`refresh_tokens`, `auth_requests`, `auth_codes`, `hosts`, `server_sign_in_requests`, `login_invites`. A host (a relay
 host id, or an install id for the connector) belongs to the first account that asks for a token for
 it; another account is refused (`403 host_owned_elsewhere`) until the host has been idle 30 days.
-Deleting an account deletes its profiles, sessions, tokens and hosts.
+Deleting an account deletes its profiles, sessions, tokens, hosts and the invites it made.
 
 A relay host is claimed only by a caller that holds its private key (BAD-1925): knowing a host's
 public key is not enough to take it first. A relay token request without `hostProof` is answered
@@ -187,8 +192,51 @@ base64url(HMAC-SHA256(X25519(host secret key, serverPublicKey), "blackfish-relay
   `src/main/fork/blackfish-cloud/relay-host-proof.ts`; a desktop older than that change cannot get a
   relay token from a Worker that has it.
 
-`ALLOWED_GITHUB_USERS` decides who may sign in: GitHub logins or `id:<number>`, comma-separated, `*`
-for anyone, empty for nobody. The deploy sets it to the owner's account until sign-ups open.
+`ALLOWED_GITHUB_USERS` names the owners: GitHub logins or `id:<number>`, comma-separated, `*` for
+anyone, empty for nobody. The deploy sets it from `BLACKFISH_LOGIN_ALLOWED_USERS`. Anyone else gets in
+only by an owner's invite (below).
+
+### Invites (BAD-1957)
+
+Blackfish Cloud stays closed to strangers, but anyone an owner invites, or shares a bot with, signs in
+with no allow-list edit.
+
+- **Owners.** An account the allow-list names itself (its login or `id:<number>`; `*` makes nobody an
+  owner) may create, list and revoke invites. Anyone else's calls are `403 not_an_owner`.
+- **An invite** (D1 `login_invites`, `migrations/0003_login_invites.sql`) names the person as a
+  GitHub login (stored lowercased; a leading `@` is dropped), `id:<number>`, or an email. It records
+  who made it, why (`manual`, or `bot-share` with the bot id as `source_ref`), when, when it expires
+  (30 days by default, 1 to 365), and when it was accepted (with the GitHub id and account) or revoked.
+  The same person asked again by the same owner for the same reason gets the live invite back. At most
+  500 live invites per owner (`409 too_many_invites`).
+- **At GitHub's return** a person not on the allow-list is admitted when an unexpired, unrevoked
+  invite names their login, their numeric id, or any email the GitHub emails API says is verified
+  (the app already asks `user:email`; an unverified address never matches). Admission marks every
+  matching invite accepted and records the account. An accepted invite keeps them admitted after its
+  expiry, until it is revoked.
+- **Revoking** an invite by id, or every live one of the owner's naming a person
+  (`{"invitee": ...}`), revokes every session of an account that used it, unless the allow-list names
+  that account or another of its invites is still live: they are signed out at their next refresh (access
+  tokens from other Workers last up to 15 minutes) and cannot sign in again.
+- **Strangers** still get "Not open yet", which now says to ask the person who uses Blackfish to
+  invite their GitHub name or email, then sign in again.
+- **Rate limits.** The invite routes are API routes: `TOKEN_IP_LIMIT` per address and `ACCOUNT_LIMIT`
+  per account, like the other signed-in routes.
+
+In the app (provider Blackfish, signed in as an owner):
+
+- **Bot sharing.** Adding a person to a bot's share list (`bots.teamShares.add`, the Share dialog's
+  "Add people" by email) creates a `bot-share` invite for that email with the bot id; removing them
+  (`bots.teamShares.remove`) or deleting the bot revokes it. The host keeps each bot's invites equal
+  to its share list (`src/main/fork/blackfish-cloud/login-invites.ts`), as the host's own signed-in
+  account, the call a share's invite email already uses (`runtime.botCloudAuth`). The person's other
+  invites (another bot's, a manual one) are untouched. A host that is not on Blackfish, signed out,
+  or not an owner calls nothing or logs the refusal; the share stands either way.
+- **Settings.** Settings > Blackfish > Remote servers > Cloud services, with the provider Blackfish,
+  shows "Invite someone" (a GitHub name or email) and the open invites with Revoke.
+- **CLI.** `orca cloud invite add <github-login|id:<n>|email>`, `orca cloud invite list`,
+  `orca cloud invite revoke <inv_id|person>` (`--json`, `--environment`), through the host methods
+  `fork.cloudInvites.add|list|revoke`, which a bot's teammate is refused.
 
 ### Rate limits (BAD-1895)
 
@@ -232,7 +280,7 @@ a sign-in on their own machine and sends the link gets a code the person sees no
 environment, finds or creates the D1 database, applies the migrations and deploys:
 
 - `BLACKFISH_CLOUD_DOMAIN`: the base domain; the route is the custom domain `login.<domain>`.
-- `BLACKFISH_LOGIN_ALLOWED_USERS`: the allow-list.
+- `BLACKFISH_LOGIN_ALLOWED_USERS`: the allow-list (the owners).
 - `BLACKFISH_LOGIN_GITHUB_CLIENT_ID`: the GitHub OAuth App's client id (its callback is
   `https://login.<domain>/v1/github/callback`).
 - `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`: Workers Scripts and D1 edit on the account,
@@ -254,6 +302,15 @@ Live check: `curl https://login.<domain>/health` answers `{"ok":true}` and
   account deletion, relay and connector token claims and host ownership, server sign-in, and the
   deploy config.
 - `test/rate-limit.test.ts`: the limits in workerd (429 per IP and per account, tokens kept).
+- `test/invites.test.ts` (BAD-1957): invites in workerd: by login, id and any verified email, an
+  unverified email, expired and revoked invites refused, an accepted invite kept past its expiry
+  until revoked (which signs the person out), a non-owner refused, the account rate limit, and an
+  invited account's `bots.teamSharing`.
+- `src/main/fork/blackfish-cloud/blackfish-login-invites.test.ts` (BAD-1957): the desktop's real
+  wiring: the owner signs in with `connectCurrentOrcaProfile`, the real `bots.teamShares.add` makes the
+  invite, the person signs in through GitHub, `fork.cloudInvites.list` shows it accepted, and
+  `bots.teamShares.remove` revokes it and signs them out; a deleted bot revokes its invites and keeps
+  a manual one; the provider `none` calls nothing.
 - `src/main/fork/blackfish-cloud/blackfish-login-sign-in.test.ts`: the desktop's own code against
   that Worker, with the provider set to Blackfish: `connectCurrentOrcaProfile` through GitHub, `exchangeRelayAuthorization`,
   `desktopConnectorTokenMint`, `refreshOrcaCloudSession`, `signOutCurrentOrcaProfile`, and server
@@ -501,5 +558,6 @@ scripts and may move onto it.
 | BAD-1895 | Phone server sign-in, share links, login rate limits    | landed |
 | BAD-1891 | Push and relay Workers                                  | landed |
 | BAD-1892 | Blackfish iPhone app, TestFlight                        | landed |
+| BAD-1957 | Sign-in by invite, bot sharing invites, teamSharing     | landed |
 
 Each service card updates its row, its section and the secret names it needs.
