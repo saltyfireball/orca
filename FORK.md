@@ -14330,6 +14330,7 @@ Apply these in this order. Each one is a single commit.
 657. `BAD-1969 Screen share mode (command palette, kept in the window): key shapes, pairing link codes and link secret parameters are painted over in the window's text and covered in terminals, and pairing QR codes are blurred; display only`
 658. `BAD-1974 A signed Windows build reseals the orcad template's checksums for exactly the files electron-builder signed while copying them (the template's win32 binaries), and signs the single-file executables before upstream's afterPack hashes them, so the template check passes and still fails any other change`
 659. `BAD-1972 A sign-in's tokens go only to the sign-in service that issued them: a session is stamped with its login origin, and a relay or connector still holding the previous provider's config after a provider switch gets reconnect-required instead of sending the tokens there, so that login's invalid_refresh_token no longer signs the person out minutes after each sign-in`
+660. `BAD-1950 Commit the Blackfish builder icons (resources/fork/brand/build/icon.icns and icon.ico): a build/ ignore rule kept them out of the art commit, so every CI build failed to resolve icon.ico; a test fails when either is untracked`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

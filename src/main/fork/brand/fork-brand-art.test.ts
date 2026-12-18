@@ -138,6 +138,12 @@ describe('Blackfish art', () => {
     expect(ico.readUInt16LE(2)).toBe(1)
     expect(ico.readUInt16LE(4)).toBeGreaterThanOrEqual(5)
     expect(sha(config.win.icon)).not.toBe(sha('resources/build/icon.ico'))
+    // A `build/` ignore rule kept both out of the first commit, so CI could not build the app.
+    const tracked = execFileSync('git', ['ls-files', '--', config.mac.icon, config.win.icon], {
+      cwd: ROOT,
+      encoding: 'utf8'
+    })
+    expect(tracked.split('\n').filter(Boolean).sort()).toEqual([config.mac.icon, config.win.icon])
   })
 
   it('the menu bar template keeps the size macOS expects', () => {
