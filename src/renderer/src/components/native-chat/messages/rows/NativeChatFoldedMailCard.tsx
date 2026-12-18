@@ -29,6 +29,7 @@ import {
 } from '../../../../../../shared/orchestration/workers/worker-activity-badge'
 import { useAgentMessageSenderName } from '../agent-senders/native-chat-agent-message-sender-label'
 import { useBotItemOwnerName } from '@/lib/bot-item-owner-name'
+import { forkShownText } from '../../../../../../shared/fork/question-visible-text' // BAD-1965
 import {
   useAgentMessageSenderOpens,
   useAgentMessageSenderView
@@ -109,7 +110,7 @@ const FoldedMailCardContent = memo(function FoldedMailCardContent({
           'components.native-chat.agentMessage.foldedSinglePreview',
           '{{subject}}, and {{more}} more',
           {
-            subject: folded.firstSubject,
+            subject: isItemMail ? forkShownText(folded.firstSubject) : folded.firstSubject,
             more: folded.moreMessageCount
           }
         )
@@ -228,7 +229,7 @@ const FoldedMailCardContent = memo(function FoldedMailCardContent({
             <FoldedMailMessageRow
               key={item.messageId}
               from={from}
-              item={item}
+              item={isItemMail ? { ...item, subject: forkShownText(item.subject) } : item}
               worktreeId={worktreeId}
               target={target}
               fallback={fallback}

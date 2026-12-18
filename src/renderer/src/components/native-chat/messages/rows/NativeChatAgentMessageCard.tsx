@@ -27,6 +27,8 @@ import {
 } from '../../../../../../shared/agent-session/view/messages/folded-mail-card'
 import { agentMessageTranscriptText } from '../../../../../../shared/agent-session/view/messages/agent-message-display-text'
 import { agentMessagePreviewLine } from '../../../../../../shared/agent-session/view/messages/agent-message-preview-line'
+// BAD-1965: hidden and direction characters drawn as [U+XXXX] marks; display only.
+import { forkShownText } from '../../../../../../shared/fork/question-visible-text'
 import { agentMessageSessionWorker } from '../../../../../../shared/agent-session/view/messages/agent-message-dispatch'
 import {
   senderActivityBadge,
@@ -259,7 +261,8 @@ function SingleAgentMessageCard({
           </>
         )
       }
-      preview={preview.line}
+      // An item update carries an item's ask or comment words.
+      preview={isItemMail ? forkShownText(preview.line) : preview.line}
       more={
         (unfoldedForFind && canCopy) ||
         preview.more ||

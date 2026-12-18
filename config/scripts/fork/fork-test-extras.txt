@@ -6,6 +6,7 @@
 # line here names a file that is gone. One repo-relative path per line; `#` starts a comment.
 
 # Fork-owned test files.
+src/renderer/src/components/native-chat/messages/rows/item-update-hidden.fork.test.tsx
 config/scripts/runtime-verification/skills-cli/verify-skills-cli-runtime.test.mjs
 src/cli/orchestration/identity/service-sender.test.ts
 src/cli/runtime/connection/cli-chat-audience-methods.test.ts
@@ -74,6 +75,7 @@ src/main/runtime/mobile-desktop-relay/relayed-binary-lanes.integration.test.ts
 src/main/orca-profiles/cloud-session/profile-cloud-session-commit.test.ts
 src/renderer/src/components/activity/inbox/activity-inbox-entries.test.tsx
 src/renderer/src/components/native-chat/bot-items/NativeChatBotNeedsYouCard.test.tsx
+src/renderer/src/components/native-chat/messages/rows/NativeChatBotUpdateFold.test.tsx
 
 # BAD-1682: upstream tests of what the fork's turn checkpoints and worktree removal snapshot lean on,
 # recorded in fork-test-records.txt. The Fork tests runner meets their needs (`fork-tests.mjs needs`).

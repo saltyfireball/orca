@@ -336,3 +336,20 @@ it('formats botContext, tidyUp, and agent item status fold previews with matchin
   expect(chevronSlot?.className).toContain('can-hover:opacity-0')
   expect(chevronSlot?.className).not.toContain('translate-x')
 })
+
+// BAD-1965: an answered ask folds into this row; its line and the toggle's spoken label draw hidden
+// and direction characters as [U+XXXX] marks. Display only.
+it('marks hidden and direction characters in the line and its spoken label', () => {
+  const asked = (id: string): NativeChatMessage => ({
+    ...mail(id),
+    blocks: [{ type: 'text', text: 'Ship the ⁦‮hsif⁩ build​ now?' }]
+  })
+  const { container } = renderFold([mail('m1'), asked('m2')])
+  const marked = 'Ship the [U+2066][U+202E]hsif[U+2069] build[U+200B] now?'
+  expect(container.querySelector('[data-native-chat-bot-fold-line]')?.textContent).toBe(
+    `Quill: ${marked}`
+  )
+  const toggle = container.querySelector('[data-native-chat-bot-fold-toggle]')!
+  expect(toggle.textContent).toBe(`2 updates: Quill: ${marked}`)
+  expect(container.textContent).not.toMatch(/[​‮⁦⁩]/)
+})

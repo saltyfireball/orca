@@ -30,6 +30,8 @@ import {
   useNativeChatCalmFoldHead,
   type NativeChatBotFoldMark
 } from './use-native-chat-calm-fold-head'
+// BAD-1965: hidden and direction characters drawn as [U+XXXX] marks; display only.
+import { forkShownText } from '../../../../../../shared/fork/question-visible-text'
 
 type FoldMember = { key: string; message: NativeChatMessage; focusable: true }
 const membersByMessage = new WeakMap<NativeChatMessage, FoldMember>()
@@ -144,10 +146,11 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
   const countText = t('components.native-chat.botFold.count', '{{count}} updates', {
     count: head.count
   })
-  const lineText = sender ? `${sender}: ${line}` : line
+  const lineText = forkShownText(sender ? `${sender}: ${line}` : line)
   const previous = head.previous && nativeChatBotUpdateLine(head.previous, t)
   const previousLine =
-    previous && (previous.sender ? `${previous.sender}: ${previous.line}` : previous.line)
+    previous &&
+    forkShownText(previous.sender ? `${previous.sender}: ${previous.line}` : previous.line)
   const stackItems = useMemo(
     () =>
       head.marks.map((entry) => ({
