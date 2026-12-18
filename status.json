@@ -51,6 +51,7 @@
     "src/main/daemon/executable-host/macos/macos-daemon-launch-job.ts",
     "src/main/git/worktrees/creation/worktree-add.ts",
     "src/main/native-chat/agent-session-wire/startup/structured-agent-session-agent-start.ts",
+    "src/main/orca-profiles/cloud-auth/profile-cloud-service.ts",
     "src/main/runtime/orchestration/federation/remote-owned/remote-owned-start.ts",
     "src/main/runtime/rpc/dispatch/bot-share-call-admission.test.ts",
     "src/main/runtime/rpc/methods/bot-groups.ts",
@@ -77,6 +78,6 @@
     "src/shared/bots/bot-group-record-schema.ts"
   ],
   "since": "2026-12-18T15:57:25.125Z",
-  "runUrl": "https://github.com/saltyfireball/orca/actions/runs/50330595007",
-  "checkedAt": "2026-12-18T16:19:19.635Z"
+  "runUrl": "https://github.com/saltyfireball/orca/actions/runs/50343683366",
+  "checkedAt": "2026-12-18T17:11:58.828Z"
 }
