@@ -11,6 +11,7 @@ import { isPseudoLocalizationLocale, pseudoLocalizeString } from './pseudo-local
 import { DEFAULT_UI_LOCALE } from './ui-locale'
 import type { PluginLanguagePackRegistration } from '../plugins/artifacts/plugin-language-pack-artifact'
 import { replacePluginLanguagePackResources } from '../plugins/plugin-language-pack-i18n-resources'
+import { forkBrandI18nInit } from '../fork/brand/fork-brand-i18n'
 
 export type OrcaI18n = {
   i18n: I18nInstance
@@ -65,6 +66,8 @@ export function createOrcaI18n(options: {
     // An empty catalog value falls back to English instead of rendering blank.
     returnEmptyString: false,
     interpolation: { escapeValue: false },
+    // Fork (BAD-1950): every translation names the product Blackfish.
+    ...forkBrandI18nInit(i18n),
     ...options.initOptions
   })
 

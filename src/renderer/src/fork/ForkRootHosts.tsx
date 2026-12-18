@@ -23,6 +23,7 @@ import { ForkBotAsksWatcher } from './bot-asks/ForkDecisionInboxBotAsks'
 import { ForkNeedsYouHost } from './needs-you/ForkNeedsYouHost'
 import { ForkBotNeedsYouHost } from './bot-needs-you/ForkBotNeedsYouHost'
 import { ForkIdleLoopCadence } from './idle-loops/ForkIdleLoopCadence'
+import { ForkBrandCloudProviderWatcher } from './brand/ForkBrandCloudProviderWatcher'
 
 /**
  * The fork's always-mounted hosts, behind one hook in `AppRootSurfaces.tsx` so that upstream
@@ -57,6 +58,7 @@ export function ForkRootHosts(): React.JSX.Element {
       <ForkNeedsYouHost />
       <ForkBotNeedsYouHost />
       <ForkIdleLoopCadence />
+      <ForkBrandCloudProviderWatcher />
     </>
   )
 }

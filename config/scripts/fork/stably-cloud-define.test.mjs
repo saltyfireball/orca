@@ -18,10 +18,17 @@ afterEach(() => {
   }
 })
 
-async function serverBuildDefault(value, provider, read = 'forkStablyCloudBuildDefault', domain) {
+async function serverBuildDefault(
+  value,
+  provider,
+  read = 'forkStablyCloudBuildDefault',
+  domain,
+  { company, entry = 'src/shared/fork/stably-cloud.ts' } = {}
+) {
   vi.stubEnv(NAME, value ?? '')
   vi.stubEnv('ORCA_FORK_CLOUD_PROVIDER_DEFAULT', provider ?? '')
   vi.stubEnv('BLACKFISH_CLOUD_DOMAIN', domain ?? '')
+  vi.stubEnv('BLACKFISH_COMPANY_NAME', company ?? '')
   vi.resetModules()
   const { ORCAD_COMMONJS_MODULE_OPTIONS } =
     await import('../orcad-distribution/server-bundle/orcad-entry-build.mjs')
@@ -29,7 +36,7 @@ async function serverBuildDefault(value, provider, read = 'forkStablyCloudBuildD
   dirs.push(dir)
   const outfile = path.join(dir, 'reader.cjs')
   await build({
-    entryPoints: [path.join(root, 'src/shared/fork/stably-cloud.ts')],
+    entryPoints: [path.join(root, entry)],
     bundle: true,
     platform: 'node',
     format: 'cjs',
@@ -49,6 +56,13 @@ const serverProviderDefault = (value, provider) =>
 
 const serverDomain = (domain) =>
   serverBuildDefault(undefined, undefined, 'blackfishCloudBuildDomain', domain)
+
+// BAD-1950: who makes Blackfish, from the build env like the domain.
+const serverCompany = (company) =>
+  serverBuildDefault(undefined, undefined, 'forkBrandCompany', undefined, {
+    company,
+    entry: 'src/shared/fork/brand/fork-brand.ts'
+  })
 
 describe('server bundle cloud default', () => {
   it('is on when the build sets the default on', async () => {
@@ -73,5 +87,17 @@ describe('server bundle cloud default', () => {
     expect(await serverDomain('blackfish.example.test')).toBe('blackfish.example.test')
     expect(await serverDomain(undefined)).toBe('null')
     expect(await serverDomain('not a domain')).toBe('null')
+  })
+
+  // BAD-1950: the maker name comes from the build env (a repository secret), never from the repo;
+  // the app's electron-vite defines carry it the same way.
+  it('carries the maker name the build names, and none when it names none', async () => {
+    expect(await serverCompany('Example Works')).toBe('Example Works')
+    expect(await serverCompany(undefined)).toBe('null')
+    const { withForkBuildDefines } = await import('../../build-plugins/fork-build-defines.ts')
+    expect(
+      withForkBuildDefines({}, { BLACKFISH_COMPANY_NAME: ' Example Works ' }).BLACKFISH_COMPANY_NAME
+    ).toBe('"Example Works"')
+    expect(withForkBuildDefines({}, {}).BLACKFISH_COMPANY_NAME).toBe('""')
   })
 })

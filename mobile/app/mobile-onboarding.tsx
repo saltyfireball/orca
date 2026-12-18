@@ -19,6 +19,7 @@ import {
 } from '../src/storage/session-view-preferences'
 import { setRemotePushEnabled } from '../src/notifications/push-registration'
 import { useMobileTranslation } from '../src/i18n/use-mobile-translation'
+import { mobileForkProductName } from '../src/fork/brand/mobile-fork-brand'
 import { useThemedStyles } from '../src/theme/themed-styles'
 
 export default function MobileOnboardingScreen() {
@@ -156,7 +157,7 @@ function MobileOnboardingFlow({
     <SafeAreaView style={styles.container}>
       <View style={styles.brandRow}>
         <OrcaLogo size={22} />
-        <Text style={styles.brandName}>Orca</Text>
+        <Text style={styles.brandName}>{mobileForkProductName('Orca')}</Text>
         {steps.length > 1 ? (
           <View
             accessible

@@ -2,6 +2,7 @@ import type { ConnectCurrentOrcaProfileResult } from '../../../shared/orca-profi
 import { englishTranslate } from '../../../shared/i18n/english-translate'
 import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 import { forkCloudCallbackCopy } from '../../fork/blackfish-cloud/host-cloud'
+import { forkBrandText } from '../../../shared/fork/brand/fork-brand'
 
 const callbackTranslate = () => getRuntimeDesktopSurface().translateNotification ?? englishTranslate
 
@@ -31,7 +32,7 @@ function pageStart(title: string): string {
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light dark">
-    <title>${escapeHtml(title)}</title>
+    <title>${escapeHtml(forkBrandText(title))}</title>
     <style>
       :root {
         --background: #fff;

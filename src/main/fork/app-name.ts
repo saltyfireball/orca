@@ -2,8 +2,10 @@
 // keeps the data folder and Keychain item it had as "Orca Fork", so a rename never loses settings,
 // chats or saved secrets (FORK.md).
 
+import { FORK_BRAND_NAME } from '../../shared/fork/brand/fork-brand'
+
 /** productName in config/scripts/fork/electron-builder.fork.config.cjs; Electron's default userData basename. */
-export const FORK_PRODUCT_NAME = 'Blackfish'
+export const FORK_PRODUCT_NAME = FORK_BRAND_NAME
 /** The fork's own data folder under appData, pinned from before the rename. */
 export const FORK_DATA_DIR_NAME = 'Orca Fork'
 /** Pre-ready name in own mode: it fixes the Keychain service, "Orca Fork Safe Storage". */

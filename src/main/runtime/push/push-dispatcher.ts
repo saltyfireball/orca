@@ -28,6 +28,7 @@ import {
   type PushDispatcherRegistry,
   type PushTarget
 } from './push-target-registry'
+import { forkBrandText } from '../../../shared/fork/brand/fork-brand'
 
 export {
   dropDeadPushRegistrations,
@@ -185,7 +186,7 @@ export class PushDispatcher {
           notificationEpoch: target.notificationEpoch,
           source: 'agent-task-complete',
           agentState: null,
-          title: 'Orca',
+          title: forkBrandText('Orca'),
           body: '',
           sound: false
         }

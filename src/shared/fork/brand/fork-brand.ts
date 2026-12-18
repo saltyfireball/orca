@@ -1,0 +1,103 @@
+// Blackfish branding (BAD-1950, FORK.md "Blackfish everywhere the product is named"):
+// the one brand name and the upstream credit. Upstream names the product "Orca" in ~2,000 catalog
+// strings and many literals; forkBrandText rewrites the product name at display time instead of
+// editing those strings, so an upstream merge keeps every new string branded with no catalog edit.
+// Never rewritten: the `orca` command, ORCA_* variables and identifiers (all case-sensitive misses),
+// "Orca Fork" (the data folder), "stock/upstream Orca" (the upstream app), and while the cloud
+// provider is upstream's, its service names ("Orca Cloud", "Orca account", "Orca Relay", "Orca Mobile").
+import type { ForkCloudProvider } from '../stably-cloud'
+
+/** The product name a person sees (also productName in the builder overlay). */
+export const FORK_BRAND_NAME = 'Blackfish'
+declare const BLACKFISH_COMPANY_NAME: string | undefined
+
+let companyForTests: string | null | undefined
+
+/** Tests stand in a made-up maker; undefined goes back to the build's. */
+export function setForkBrandCompanyForTests(name: string | null | undefined): void {
+  companyForTests = name
+}
+
+/**
+ * Who makes Blackfish ("Blackfish by <name>"): the build's BLACKFISH_COMPANY_NAME, a repository
+ * secret like the cloud domain so the public repo never names it. Null when unset: no maker line.
+ */
+export function forkBrandCompany(): string | null {
+  if (companyForTests !== undefined) {
+    return companyForTests
+  }
+  // oxlint-disable-next-line unicorn/no-typeof-undefined -- undeclared outside electron-vite builds; a bare read throws.
+  const defined = typeof BLACKFISH_COMPANY_NAME !== 'undefined'
+  return (defined && BLACKFISH_COMPANY_NAME?.trim()) || null
+}
+
+/** The project Blackfish is built on, credited in About, Help and the notices. */
+export const FORK_UPSTREAM_CREDIT = {
+  name: 'Orca',
+  author: 'Stably AI',
+  url: 'https://github.com/stablyai/orca',
+  license: 'MIT License',
+  licenseUrl: 'https://github.com/stablyai/orca/blob/main/LICENSE'
+} as const
+
+// "Orca", not inside "stock Orca"/"upstream Orca" and not the "Orca Fork" data folder name.
+const PRODUCT_NAME = /(?<![Ss]tock |[Uu]pstream )\bOrca\b(?! Fork\b)/g
+const UPSTREAM_SERVICE_AFTER = /^ (?:Cloud|[Aa]ccount|Relay|Mobile)\b/
+
+let enabled = true
+
+/**
+ * Off only in the unit-test setup (vitest-fork-brand-off.ts), so upstream's tests keep asserting
+ * upstream's copy; the brand tests turn it back on.
+ */
+export function setForkBrandEnabled(value: boolean): void {
+  enabled = value
+}
+
+let readCloudProvider: () => ForkCloudProvider | undefined = () => undefined
+
+/** Each process says where the cloud provider setting is read; unset reads as not upstream's. */
+export function setForkBrandCloudProviderReader(reader: () => ForkCloudProvider | undefined): void {
+  readCloudProvider = reader
+}
+
+function keepsUpstreamServiceNames(): boolean {
+  try {
+    return readCloudProvider() === 'orca'
+  } catch {
+    return false
+  }
+}
+
+/** The text with the product name as Blackfish. */
+export function forkBrandText(text: string): string {
+  if (!enabled || !text.includes('Orca')) {
+    return text
+  }
+  const keepServices = keepsUpstreamServiceNames()
+  return text.replace(PRODUCT_NAME, (match, offset: number) =>
+    keepServices && UPSTREAM_SERVICE_AFTER.test(text.slice(offset + match.length))
+      ? match
+      : FORK_BRAND_NAME
+  )
+}
+
+/**
+ * The text branded everywhere except inside the given verbatim values (a host, folder or person
+ * named "Orca..." that was interpolated into it), which stay as they are.
+ */
+export function forkBrandTextKeeping(text: string, verbatim: readonly string[]): string {
+  // Only a value naming Orca needs keeping; splitting on any other could cut a name in two.
+  const kept = verbatim.filter((value) => value.includes('Orca') && text.includes(value))
+  if (kept.length === 0) {
+    return forkBrandText(text)
+  }
+  const escaped = kept
+    .toSorted((a, b) => b.length - a.length)
+    .map((value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  // Capturing split: odd indexes are the verbatim values.
+  return text
+    .split(new RegExp(`(${escaped.join('|')})`))
+    .map((part, index) => (index % 2 === 1 ? part : forkBrandText(part)))
+    .join('')
+}

@@ -9,6 +9,7 @@ import { GeneralEditorSettingsSection } from '../editor/GeneralEditorSettingsSec
 import { GeneralAutoSaveSetting } from '../editor/GeneralAutoSaveSetting'
 import { GeneralSupportStarAction } from './GeneralSupportSection'
 import { GeneralUpdateSettingsSection } from '../updates/GeneralUpdateSettingsSection'
+import { ForkAboutCredits } from '../../../fork/brand/ForkAboutCredits'
 import {
   GeneralWorkspaceSettingsSection,
   useNestWorkspacesSetting
@@ -337,6 +338,8 @@ function GeneralRootSettings({
       {aboutMatches ? (
         <GeneralUpdateSettingsSection headerAction={<GeneralSupportStarAction />} />
       ) : null}
+      {/* Fork (BAD-1950): Blackfish and its maker, built on Orca by Stably AI. */}
+      {aboutMatches ? <ForkAboutCredits /> : null}
     </>
   )
 }

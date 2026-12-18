@@ -7,6 +7,7 @@ import { pseudoLocalizeString } from '../../../src/shared/i18n/pseudo-localizati
 import { DEFAULT_UI_LOCALE, type SupportedUiLocale } from '../../../src/shared/i18n/ui-locale'
 import enRuntimeRequired from './en-runtime-required.json'
 import { importLocaleCatalog, onLocaleCatalogArrival } from './locale-catalog-imports'
+import { mobileForkBrandTranslation } from '../fork/brand/mobile-fork-brand'
 
 export type Translate = (key: string, fallback: string, options?: TOptions) => string
 
@@ -43,11 +44,16 @@ function publish(): void {
 }
 
 function translateUncached(key: string, fallback: string, options?: TOptions): string {
-  const value = mobileI18n.t(resolvePluralFamilyKey(key, options), {
-    ...withEnglishPluralDefault(fallback, options),
-    // Catalog text never nests keys; interpolated values must not either.
-    nest: false
-  })
+  // Fork (BAD-1950): a Blackfish build names the product Blackfish.
+  const value = mobileForkBrandTranslation(
+    mobileI18n.t(resolvePluralFamilyKey(key, options), {
+      ...withEnglishPluralDefault(fallback, options),
+      // Catalog text never nests keys; interpolated values must not either.
+      nest: false
+    }),
+    key,
+    options
+  )
   return pseudoLocalization ? pseudoLocalizeString(value, { expand: true }) : value
 }
 

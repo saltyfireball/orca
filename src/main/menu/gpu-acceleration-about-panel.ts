@@ -1,4 +1,5 @@
 import { translateMain } from '../i18n/main-i18n'
+import { forkAboutPanelOptions } from '../fork/brand/fork-about-panel'
 export type GpuAccelerationAboutPanelOptions = {
   appName: string
   appVersion: string
@@ -44,9 +45,13 @@ export function createGpuAccelerationAboutPanelOptions({
   const status = translateMain('native.about.gpu.summary', 'GPU acceleration: {{status}}', {
     status: describeGpuAcceleration(gpuFeatureStatus, gpuFallbackActive)
   })
-  return {
-    applicationName: appName,
-    applicationVersion: appVersion,
-    ...(platform === 'linux' ? { copyright: status } : { credits: status })
-  }
+  // Fork (BAD-1950): its maker, built on Orca by Stably AI.
+  return forkAboutPanelOptions(
+    {
+      applicationName: appName,
+      applicationVersion: appVersion,
+      ...(platform === 'linux' ? { copyright: status } : { credits: status })
+    },
+    platform
+  )
 }

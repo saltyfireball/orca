@@ -140,6 +140,8 @@ const transforms = {
     ORCA_FORK_CLOUD_PROVIDER_DEFAULT: '""',
     // Fork (BAD-1887): no Blackfish domain built in; tests set forkCloudDomain to an example domain.
     BLACKFISH_CLOUD_DOMAIN: '""',
+    // Fork (BAD-1950): no maker name built in; the brand tests set one.
+    BLACKFISH_COMPANY_NAME: '""',
     // A dark switch set to 'main' in the env (`ORCA_SIDEBAR_INPUTS=main pnpm vitest`) is on in tests.
     ...createRequire(import.meta.url)('./dark-build-switches.cjs').turnedOnDarkBuildDefines()
   },
