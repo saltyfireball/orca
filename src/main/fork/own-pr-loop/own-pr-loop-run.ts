@@ -10,6 +10,9 @@ import { notifyForkInboxSourceChanged } from '../idle-recovery/idle-recovery-sou
 import { runOwnPrLoopGuarded, type OwnPrLoopDeps } from './own-pr-loop-guard'
 import type { OwnPrLoopInboxStore } from './own-pr-loop-inbox'
 
+// One import line in connector-cloud-install.ts, which sits at max-lines (v1.4.314 merge).
+export { installOwnPrLoopInbox } from './own-pr-loop-inbox'
+
 type TriggerDelivery = Extract<ConnectorDelivery, { kind: 'trigger' }>
 // A run's newest workers; the one that opened the pull request is among them.
 const RUN_WORKERS_READ = 20

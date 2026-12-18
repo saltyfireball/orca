@@ -213,6 +213,11 @@ function GeneralRootSettings({
   }
   return (
     <>
+      {aboutMatches ? (
+        <GeneralUpdateSettingsSection headerAction={<GeneralSupportStarAction />} />
+      ) : null}
+      {/* Fork (BAD-1950): Blackfish and its maker, built on Orca by Stably AI. */}
+      {aboutMatches ? <ForkAboutCredits /> : null}
       {showNavigation || showRuntime || showDefaultWorktreeHost ? (
         <SettingsGroup title={t('settings.general.workspaces.title', 'Workspaces')}>
           {showNavigation ? (
@@ -335,11 +340,6 @@ function GeneralRootSettings({
           wslCapabilitiesLoading={wslCapabilitiesLoading}
         />
       ) : null}
-      {aboutMatches ? (
-        <GeneralUpdateSettingsSection headerAction={<GeneralSupportStarAction />} />
-      ) : null}
-      {/* Fork (BAD-1950): Blackfish and its maker, built on Orca by Stably AI. */}
-      {aboutMatches ? <ForkAboutCredits /> : null}
     </>
   )
 }

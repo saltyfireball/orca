@@ -27,17 +27,12 @@ import {
 } from '../BotChatTreeWorkerRow'
 import { useWorkerStop, WorkerActivityDetails } from '../WorkerActivityRow'
 import type { BotItemFileContext } from './bot-item-file-open'
+import { useBotItemFileContext } from './bot-item-link-context'
 import { useBotItemLinkOpened } from './bot-item-link-opened'
 import { ForkServerWorkerNote } from '@/fork/bot-server-worker/fork-server-worker-open'
 import { BotItemChipButton as ChipButton } from './BotItemChipButton'
 import { BotItemGitHubChip as GitHubChip } from './BotItemGitHubChip'
-import {
-  BotItemLinkRowList,
-  useBotItemFileContext,
-  useLinearTitle,
-  useOpenBotItemFile,
-  useOpenWeb
-} from './BotItemLinks'
+import { BotItemLinkRowList, useLinearTitle, useOpenBotItemFile, useOpenWeb } from './BotItemLinks'
 import { useBotItemPrWorkspacesVisible } from './use-bot-item-live-pr'
 import { ItemAutomationChip } from './ItemAutomationChip'
 import { useChipsThatFit } from './use-bot-item-chips-that-fit'

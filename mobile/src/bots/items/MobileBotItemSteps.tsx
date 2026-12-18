@@ -14,7 +14,7 @@ import {
 } from '../../../../src/shared/bots/bot-item-steps'
 import type { BotItem } from '../../../../src/shared/bots/bot-items'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { markBotItemStep } from './bot-item-operations'
+import { markBotItemStep } from '../../components/fork/bot-items/bot-item-step-operation'
 import { MobileSourceCopyButton } from '../../components/code-presentation/MobileSourceCopyButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { radii, spacing } from '../../theme/mobile-theme'

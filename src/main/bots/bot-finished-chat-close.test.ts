@@ -23,6 +23,7 @@ import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing
 import { sessionTabPlaceCheck } from '../runtime/orchestration/mailbox/routing/structured-session-mail-address'
 import { BOT_CHATS_METHODS } from '../runtime/rpc/methods/bots-chats'
 import type { RpcContext } from '../runtime/rpc/core'
+import { deliver } from './bot-chat-delivery'
 import { closeFinishedBotChat, QUIET_BOT_CHAT_CLOSE_MS } from './bot-finished-chat-close'
 import {
   closeFinishedBotChatsOnStart,
@@ -33,10 +34,6 @@ import {
 import { StructuredAgentSessionIdleSweep } from '../native-chat/agent-session-wire/termination/structured-agent-session-idle-sweep'
 import { BotItemWriteRevisions } from './bot-item-write-revisions'
 import { BotItemsStore } from './bot-items-store'
-import {
-  resetForkFinishedChatCloseForTests,
-  setForkFinishedChatCloseClockForTests
-} from '../fork/bot-chat-close/upstream-finished-chat-close'
 import type { TabPerson } from './team-share/teammate-rules'
 import {
   addDoneItem,
@@ -74,7 +71,6 @@ describe('closeFinishedBotChat', () => {
   let tmpDir: string | undefined
 
   afterEach(async () => {
-    resetForkFinishedChatCloseForTests()
     setStructuredAgentSessionHost(null)
     await rig?.dispose()
     db?.close()
@@ -85,8 +81,6 @@ describe('closeFinishedBotChat', () => {
 
   async function setup(sessionId: OrcaSessionId = TASK_CHAT, now?: () => number) {
     tmpDir = mkdtempSync(join(tmpdir(), 'orca-finished-chat-'))
-    // Fork (BAD-1591): long past the fork's grace and idle window, which these cases are not about.
-    setForkFinishedChatCloseClockForTests(() => Date.parse('2100-01-01T00:00:00Z'))
     const d = (db = new OrchestrationDb(join(tmpDir, 'orchestration.db')))
     const store = (itemsStore = BotItemsStore.open(join(tmpDir, 'bot-items.sqlite')))
     const r = (rig = await createQueuedMessageTestRig({
@@ -605,20 +599,26 @@ describe('closeFinishedBotChat', () => {
     expectTabPlace(TASK_CHAT, 'background')
   })
 
-  it('closes a finished task chat after the mail turn its owner close starts', async () => {
-    const { rig: r, store, bot, runtime } = await setup(TASK_CHAT)
-    await background(r)
-    await r.settleAccepted(await r.workingSend(), 'asked')
-    await eventually(() => expect(r.host.readStatusSummary(TASK_CHAT)?.status).toBe('idle'))
-
-    addDoneItem(store, bot.id, TASK_CHAT)
-    const mail = r.send('owner marked it done', undefined, { internal: true, from: MAIL })
-    await mail.result
-    await r.settleAccepted(mail.id, 'mail')
-    await eventually(async () => {
-      expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(true)
-    })
-  })
+  it.each(['mail', 'automation'])(
+    'closes a finished task chat after a later %s turn',
+    async (kind) => {
+      const { rig: r, store, bot, runtime } = await setup(TASK_CHAT)
+      await background(r)
+      await r.settleAccepted(await r.workingSend(), 'asked')
+      await eventually(() => expect(r.host.readStatusSummary(TASK_CHAT)?.status).toBe('idle'))
+      addDoneItem(store, bot.id, TASK_CHAT)
+      stampJournalSendsHoursAfterHostClock()
+      const from = kind === 'mail' ? MAIL : undefined
+      const run = from ? undefined : { memorySource: 'Automation Daily' }
+      const sent = deliver(r.host, r.host, bot.id, TASK_CHAT, 'check', from, run)
+      await eventually(() => expect(r.dispatch.mock.calls.length).toBe(2))
+      await r.settleAccepted(r.dispatch.mock.calls[1]![0].clientMessageId, kind)
+      await sent
+      await eventually(async () => {
+        expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(true)
+      })
+    }
+  )
 
   it('closes quiet background chats after 7 quiet days, never quiet-closes tabbed chats, guards owed work, and restarts the clock on reopen', async () => {
     let clock = HOST_TEST_NOW

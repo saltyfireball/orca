@@ -12,7 +12,10 @@ const SITES: readonly [file: string, primitive: PauseAllStartPrimitive, starter:
   [`${M}automations/bot-automation-launch.ts`, 'startConversation', 'automations'],
   [`${M}bots/bot-group-automation-run.ts`, 'deliverTurn', 'automations'],
   [`${M}bots/bot-group-delivery.ts`, 'deliverTurn', PERSON],
+  // v1.4.314: the delivery's second call is its own resume retry of the same operation; the restart
+  // replay of pending turns moved to the runtime's resumePending.
   [`${M}bots/bot-group-delivery.ts`, 'deliverTurn', 'pending-room-turns'],
+  [`${M}bots/bot-group-runtime.ts`, 'deliverTurn', 'pending-room-turns'],
   [`${M}bots/bot-group-mention-handoffs.ts`, 'deliverTurn', 'room-handoffs'],
   [`${M}bots/bot-look-around-runner.ts`, 'startConversation', 'look-around'],
   [`${M}bots/bot-memory-tidy-up-reply.ts`, 'startConversation', 'tidy-up'],

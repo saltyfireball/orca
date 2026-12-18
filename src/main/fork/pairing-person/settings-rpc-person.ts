@@ -84,3 +84,9 @@ export async function forkMutateAgentLaunchSettings(
   await forkSettingsRpcPerson(ctx, forkAgentLaunchMutationKeys(ctx, mutation))
   return ctx.runtime.mutateClientAgentLaunchSettings(mutation)
 }
+
+// Passed on to upstream's client-ui.ts, which sits at max-lines (v1.4.314 merge).
+export {
+  assertTerminalQuickCommandMutationReadableForClient,
+  projectTerminalQuickCommandsForClient
+} from '../../runtime/rpc/methods/terminal/terminal-quick-command-client-capabilities'

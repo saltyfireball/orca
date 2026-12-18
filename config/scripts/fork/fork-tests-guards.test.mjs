@@ -48,7 +48,7 @@ const GUARDS = [
 /** The phone's fork tests that ran in no job before BAD-1482 (BAD-1440's copy, BAD-1444's retry line). */
 const MOBILE_GUARDS = [
   'mobile/src/session/native-chat/transcript/notices/native-chat-notice-copy.fork.test.ts',
-  'mobile/src/session/native-chat/input/tasks/MobileNativeChatWorkerDock.retry.test.tsx',
+  'mobile/src/session/native-chat/input/live-rail/MobileNativeChatRunningSheet.retry.test.tsx',
   'mobile/src/fork/work-place/work-place-phone.fork.test.tsx'
 ]
 

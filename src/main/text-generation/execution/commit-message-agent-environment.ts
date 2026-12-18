@@ -1,5 +1,5 @@
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
-import { applyClaudeEnvPatch } from '../../claude-accounts/runtime-auth/environment'
+import { applyClaudeLaunchPreparation } from '../../claude-accounts/runtime-auth/environment'
 import { stripInheritedClaudeAuth } from '../../fork/claude-launch-auth/claude-inherited-auth'
 import { keepsShellClaudeAuth } from '../../fork/claude-launch-auth/claude-system-shell-auth'
 import { readShellStartupEnvVar } from '../../pty/shell-startup/shell-startup-env'
@@ -174,7 +174,7 @@ export async function prepareLocalCommitMessageAgentEnv(
       ) {
         stripInheritedClaudeAuth(env, undefined)
       }
-      applyClaudeEnvPatch(env, preparation.envPatch)
+      applyClaudeLaunchPreparation(env, preparation)
       return { ok: true, env }
     }
   } catch (error) {

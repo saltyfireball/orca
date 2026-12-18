@@ -103,10 +103,16 @@ async function releaseNow(groups: BotGroupRuntime): Promise<number> {
     )
     const found = heldTurn(groups, hold)
     const done = found
-      ? await handOffGroupMentions(groups, found.message, found.turn, {
-          full: hold.replyFull,
-          saved: hold.replySaved
-        }).then(
+      ? await handOffGroupMentions(
+          groups,
+          found.message,
+          found.turn,
+          {
+            full: hold.replyFull,
+            text: hold.replySaved
+          },
+          groups.ownsDatabase
+        ).then(
           () => true,
           (error: unknown) => {
             console.warn('[fork-pause-all] a held bot room hand-off failed', error)

@@ -49,6 +49,8 @@ export const FORK_SETTINGS_ROWS_GENERAL = {
     '{"t":{"k":"record","of":{"k":"string"}},"d":"The description that made a bot\'s saved picture, by `host|bot|avatar`; shown as its caption.","o":true}',
   giteaApiBaseUrl:
     '{"t":{"k":"string","nullable":true},"d":"Trusted Gitea/Forgejo server URL (e.g. https://git.company.com) used when ORCA_GITEA_API_BASE_URL is unset.","o":true}',
+  keepScreenOn:
+    '{"t":{"k":"boolean"},"d":"While Keep computer awake holds, hold the display too. Off by default; Modern Standby PCs hold it regardless.","o":true}',
   keybindings:
     '{"t":{"k":"record","of":{"k":"array","of":{"k":"string"}}},"d":"Legacy shortcut overrides; new writes go to ~/.orca/keybindings.json.","o":true}',
   languagePackSuggestionShown:

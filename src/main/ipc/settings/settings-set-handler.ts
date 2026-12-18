@@ -31,7 +31,7 @@ import { forkDropHostWrittenSettings } from '../../fork/settings-cli/settings-ho
 
 export async function handleSettingsSet(
   store: Store,
-  agentAwakeService: AgentAwakeService | undefined,
+  _agentAwakeService: AgentAwakeService | undefined,
   event: { sender: Pick<IpcMainInvokeEvent['sender'], 'id'> },
   args: Partial<GlobalSettings>,
   pendingRailSaves?: Set<Promise<GlobalSettings>>
@@ -204,7 +204,6 @@ export async function handleSettingsSet(
   // Enter side effects synchronously after persisting so proxy request barriers activate before yielding.
   await applySettingsUpdateSideEffects({
     store,
-    agentAwakeService,
     sanitizedArgs,
     before,
     result

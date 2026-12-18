@@ -27,7 +27,7 @@ import type { Bot } from '../../../shared/bot-types'
 import { BotLookAroundRunner } from '../../bots/bot-look-around-runner'
 import { BotLookAroundStore } from '../../bots/bot-look-around-store'
 import { failedLooksInARow } from '../../bots/bot-look-around-failures'
-import { upNextState } from '../../bots/bot-look-around-state'
+import { upNextState } from '../../bots/bot-look-around-up-next'
 import { BotTidyUpRunner } from '../../bots/bot-memory-tidy-up-runner'
 import { tidyUpState } from '../../bots/bot-memory-tidy-up'
 import {

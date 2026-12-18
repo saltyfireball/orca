@@ -1,6 +1,7 @@
 // Fork hooks for bots/bot-group-runtime.ts, which sits at max-lines (v1.4.310 merge): its one
-// namespace import (it also brings upstream's paused-bot mail rule), so each fork step rides an
-// upstream line there. Pause all (BAD-818) and bot room hand-off holds (FORK.md).
+// namespace import, so each fork step rides an upstream line there, and the room recovery's
+// release of held mail (bot-group-recovery.ts since v1.4.314). Pause all (BAD-818) and bot room
+// hand-off holds (FORK.md).
 import type { StructuredMailOwner } from '../../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { BotGroupRuntime } from '../../bots/bot-group-runtime'
@@ -10,8 +11,6 @@ import {
   releaseForkPauseAllRoomHolds
 } from '../pause-all/pause-all-room-release'
 import { installForkPauseAllBotMail } from '../pause-all/pause-all-bot-mail'
-
-export { pausedBotChatHoldsMail } from '../../bots/bot-paused-mail'
 
 /** A new group runtime, with the room hand-off holds and Pause all's room holds installed. */
 export function installed(groups: BotGroupRuntime): BotGroupRuntime {
@@ -29,18 +28,12 @@ export function withPauseAllBotMail(
   return owner
 }
 
-/** Upstream's resume of pending group turns (its failure is only warned of, as before), then the
- *  mail and hand-offs held by a Pause all switch released while the app was down go on. */
-export async function resumePending(
+/** After upstream's resume of pending group turns: the mail and hand-offs held by a Pause all
+ *  switch released while the app was down go on. */
+export async function releasePauseAllHeld(
   groups: BotGroupRuntime,
-  runtime: OrcaRuntimeService,
-  warn: (error: unknown) => void
+  runtime: OrcaRuntimeService
 ): Promise<void> {
-  try {
-    groups.resumePending()
-  } catch (error) {
-    warn(error)
-  }
   installForkPauseAllBotMail(runtime, true)
   await releaseForkPauseAllRoomHolds(groups)
 }

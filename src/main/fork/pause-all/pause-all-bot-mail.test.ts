@@ -25,7 +25,7 @@ vi.mock('../../bots/bot-item-chat-notes', () => ({
   botItemNote: () => null
 }))
 
-import { botMailOwner, startBotGroupsSoon } from '../../bots/bot-group-runtime'
+import { botMailOwner, runtimeBotGroups, startBotGroupsSoon } from '../../bots/bot-group-runtime'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -103,7 +103,8 @@ function runtime() {
   const redrive = vi.fn()
   const service = {
     getOrchestrationDb: () => db,
-    bots: { list: () => [{ id: 'bot-a', name: 'Ada' }] },
+    bots: { list: () => [{ id: 'bot-a', name: 'Ada' }], enabled: () => true },
+    getExistingOrchestrationDbForReceipts: () => db,
     requireStore: () => ({ getSettings: () => ({}) }),
     notifyBotGroupsChanged: () => {},
     notifyMessageArrived: () => {},
@@ -111,7 +112,24 @@ function runtime() {
     redriveStructuredSessionMail: redrive
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mail owner's hold reads only these.
-  return { service: service as unknown as OrcaRuntimeService, redrive }
+  const runtimeService = service as unknown as OrcaRuntimeService
+  // v1.4.314: upstream holds a member chat's mail until its room membership is read, so the chat is
+  // a member of a stored room on this database.
+  const groups = runtimeBotGroups(runtimeService)
+  if (!groups.store.memberOf(MEMBER)) {
+    groups.store.put({
+      id: 'room-1',
+      name: 'Harbor',
+      hostId: 'local',
+      revision: 1,
+      folder: '/work/harbor',
+      folderWorkspaceId: 'folder:room',
+      createdAt: 0,
+      members: [{ botId: 'bot-a', sessionId: MEMBER }],
+      replyMode: { kind: 'all' }
+    })
+  }
+  return { service: runtimeService, redrive }
 }
 
 function mail(subject: string) {

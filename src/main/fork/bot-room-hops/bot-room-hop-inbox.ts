@@ -301,10 +301,16 @@ export async function continueBotRoomHops(
     const turn = message?.turns.find((candidate) => candidate.operationId === hold.operationId)
     let done = false
     if (message && turn) {
-      done = await handOffGroupMentions(groups, message, turn, {
-        full: hold.replyFull,
-        saved: hold.replySaved
-      }).then(
+      done = await handOffGroupMentions(
+        groups,
+        message,
+        turn,
+        {
+          full: hold.replyFull,
+          text: hold.replySaved
+        },
+        groups.ownsDatabase
+      ).then(
         () => true,
         (error: unknown) => {
           console.warn('[fork bot room hops] a continued hand-off failed', error)

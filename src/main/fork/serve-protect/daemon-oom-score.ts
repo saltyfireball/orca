@@ -5,6 +5,7 @@
 // needs no privilege; a value at or below the current one is left alone. Linux only, never throws.
 import { readFile, writeFile } from 'node:fs/promises'
 import { serveProtectChildOomFromEnv } from '../../../shared/fork/serve-protect'
+import { setDaemonProcessName } from '../../daemon/daemon-process-name'
 
 const OOM_SCORE_FILE = '/proc/self/oom_score_adj'
 
@@ -41,4 +42,10 @@ export async function forkRaiseDaemonOomScore(
   } catch {
     return null
   }
+}
+
+/** The daemon entry's one call (v1.4.314 merge, max-lines): upstream's process name, then the score. */
+export async function forkNameDaemonAndRaiseOomScore(): Promise<void> {
+  setDaemonProcessName()
+  await forkRaiseDaemonOomScore()
 }

@@ -49,6 +49,8 @@ export const FORK_SETTINGS_ROWS_CHAT = {
     '{"t":{"k":"boolean"},"d":"One-shot guard for the default-on rollout: a saved false from the old default turns on once; a later explicit false sticks.","o":true}',
   nativeChatAutoName:
     '{"t":{"k":"boolean"},"d":"Off keeps chats unnamed without running a naming agent. Absent means on.","o":true}',
+  nativeChatBackgroundCompaction:
+    '{"t":{"k":"boolean"},"d":"Off by default: prepare context summaries while an agent works where supported.","o":true}',
   nativeChatCiResultLines:
     '{"t":{"k":"boolean"},"d":"Lines saying how CI went on a pull request the chat opened or pushed to. Absent means on.","o":true}',
   nativeChatClaudeArtifactTool:
@@ -88,7 +90,7 @@ export const FORK_SETTINGS_ROWS_CHAT = {
   nativeChatScrollToLatestOnSend:
     '{"t":{"k":"boolean"},"d":"Own sends bring the latest into view; off keeps a reader who scrolled up in place. Absent means on.","o":true}',
   nativeChatSessionOptions:
-    '{"t":{"k":"record","of":{"k":"object","fields":{"model":{"k":"string","optional":true},"valuesByModel":{"k":"record","of":{"k":"record","of":{"k":"union","of":[{"k":"string"},{"k":"boolean"}]}},"optional":true}}}},"d":"Last explicit native-chat model + option selections; live panes need an applied/dispatched record before showing a value.","o":true}',
+    '{"t":{"k":"record","of":{"k":"object","fields":{"model":{"k":"string","optional":true},"valuesByModel":{"k":"record","of":{"k":"record","of":{"k":"union","of":[{"k":"string"},{"k":"boolean"}]}},"optional":true},"interactive":{"k":"object","fields":{"model":{"k":"string","optional":true},"valuesByModel":{"k":"record","of":{"k":"unknown"},"optional":true}},"optional":true}}}},"d":"Last explicit native-chat model + option selections; live panes need an applied/dispatched record before showing a value.","o":true}',
   nativeChatShellEnvironmentVariables:
     '{"t":{"k":"array","of":{"k":"string"}},"d":"Login-shell variable names structured chat inherits while the whole environment is off.","o":true}',
   nativeChatTurnDiffSummary:

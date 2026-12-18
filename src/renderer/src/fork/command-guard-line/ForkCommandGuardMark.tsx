@@ -9,6 +9,7 @@ import { STATE_INDICATOR_TOOLTIP_DELAY_MS } from '@/components/agent/status/Stat
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { runtimeRpcTargetForAuthorityKey } from '@/runtime/rpc/targets/runtime-client-target'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -56,8 +57,8 @@ export function ForkCommandGuardMark({
     )
     return target ? commandGuardHostKey(target) : ''
   })
-  const sessionId = useAppStore((s) =>
-    chatSessionIdForRow(s.unifiedTabsByWorktree[agent.tab.worktreeId], agent.tab.id, agent.paneKey)
+  const sessionId = useAppStoreKey('unifiedTabsByWorktree', (tabs) =>
+    chatSessionIdForRow(tabs[agent.tab.worktreeId], agent.tab.id, agent.paneKey)
   )
   const target = hostTarget(targetKey)
   const status = useCommandGuardHostStatus(target)

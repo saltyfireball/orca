@@ -80,7 +80,8 @@ export async function claimStructuredAgentSessionAgent(
   context: StructuredAgentSessionAttachContext,
   sessionId: string,
   startedFor?: string,
-  telemetryCallerKey?: string
+  telemetryCallerKey?: string,
+  retryAccount?: AgentSessionAccountHome
 ): Promise<StructuredAgentSessionStartClaim> {
   try {
     context.deps.store.requireWritableRecord(sessionId)
@@ -103,28 +104,17 @@ export async function claimStructuredAgentSessionAgent(
     return { outcome: Promise.resolve({ ok: true }) }
   }
   // Fork (SLRM-2098): the agent launch queue may hold this start (FORK.md).
+  const head = [context, sessionId, startedFor] as const
   return forkAgentQueueClaimStart(
     context,
     sessionId,
     (refused) =>
-      registerStructuredAgentSessionStart(
-        context,
-        sessionId,
-        startedFor,
-        (lock, attemptId, accountFence) =>
-          refused
-            ? Promise.resolve(refused)
-            : runStart(
-                context,
-                sessionId,
-                startedFor,
-                lock,
-                attemptId,
-                telemetryCallerKey,
-                accountFence
-              )
+      registerStructuredAgentSessionStart(...head, (lock, attemptId, fence) =>
+        refused
+          ? Promise.resolve(refused)
+          : runStart(...head, lock, attemptId, telemetryCallerKey, retryAccount ?? fence)
       ),
-    () => claimStructuredAgentSessionAgent(context, sessionId, startedFor, telemetryCallerKey)
+    () => claimStructuredAgentSessionAgent(...head, telemetryCallerKey, retryAccount)
   )
 }
 

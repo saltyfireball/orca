@@ -13,7 +13,8 @@ const { dirname, join, relative, resolve, sep } = require('node:path')
 const UNPACKED_CHUNK_PREFIX = 'node-'
 // Fork: one more for the chat-survive broker's startup chunk (FORK_UNPACKED_CHUNK_HEADROOM in
 // config/build-plugins/fork-chunk-budgets.ts).
-const MAX_UNPACKED_MAIN_CHUNKS = 32 + 1
+const { maxUnpackedMainChunks } = require('../../../build-plugins/main-chunk-budget.json')
+const MAX_UNPACKED_MAIN_CHUNKS = maxUnpackedMainChunks + 1
 
 const RELATIVE_LOAD_RE = /\b(?:require|import)\(\s*([`'"])(\.[^`'"]+)\1\s*\)/g
 

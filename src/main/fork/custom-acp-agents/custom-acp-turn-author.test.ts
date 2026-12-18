@@ -151,8 +151,9 @@ it("names each turn's author to a custom ACP agent from Orca's record, never its
     actsFor: { actsFor: [...OWNER_ACTS_FOR] },
     message: { text: 'first words', clientMessageId: randomUUID() }
   })
-  // Orca's start of a bot chat stamps no typist: it is not read as the owner's.
-  expect(await authorOf(sessionId, 'first words')).toEqual({ kind: 'unknown' })
+  // Orca's start of a bot chat stamps no typist: it is not read as the owner's. Since v1.4.314 the
+  // start carries origin 'bot-created', which reads as Orca's own send.
+  expect(await authorOf(sessionId, 'first words')).toEqual({ kind: 'host' })
 
   /** A person's send through the client send handler, from `caller`'s transport. */
   const clientSend = async (

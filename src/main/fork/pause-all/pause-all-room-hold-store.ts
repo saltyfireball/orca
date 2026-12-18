@@ -121,7 +121,7 @@ export async function forkPauseAllHoldsRoomHandOff(
   groups: BotGroupRuntime,
   message: BotGroupMessage,
   turn: BotGroupTurn,
-  reply: { full: string; saved: string },
+  reply: { full: string; text: string },
   targets: readonly string[]
 ): Promise<boolean> {
   // A replayed turn whose hold is on disk must find it: decide only once the holds have loaded,
@@ -147,7 +147,7 @@ export async function forkPauseAllHoldsRoomHandOff(
     messageId: message.id,
     groupId: message.groupId,
     replyFull: reply.full,
-    replySaved: reply.saved,
+    replySaved: reply.text,
     heldAt: Date.now()
   }
   const row: Row = { ...hold, state: 'held' }

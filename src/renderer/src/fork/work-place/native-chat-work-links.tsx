@@ -9,7 +9,8 @@ import type { CommentMarkdownExtension } from '@/components/comment-markdown/Com
 import { useNativeChatVisualOwner } from '@/components/native-chat/media/visuals/native-chat-visual-owner'
 import { openOrchestrationWorker } from '@/lib/open-orchestration-worker'
 import { openOrchestrationDispatch } from '@/lib/agent-session/open/open-agent-message-sender'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { createNativeChatItemLinkExtension } from '@/components/native-chat/markdown/native-chat-markdown-item-links'
 import { useTranslate } from '@/i18n/use-translate'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -40,7 +41,7 @@ export function markWorkLinks(node: ForkWorkMarkdownNode): void {
 /** The chat's own host: the transcript's, else the open workspace's. */
 function useChatTarget(): RuntimeClientTarget {
   const owner = useNativeChatVisualOwner()
-  const hostId = useAppStore((state) => state.activeWorkspaceExecutionHostId ?? null)
+  const hostId = useAppStoreKey('activeWorkspaceExecutionHostId', (id) => id ?? null)
   if (owner) {
     return owner.target
   }
@@ -127,5 +128,22 @@ export function createForkWorkLinkExtension(
     remarkPlugins: [() => markWorkLinks],
     sanitizeAttributes: { span: [WORK_PROPERTY] },
     components: { span: WorkLinkSpan }
+  }
+}
+
+/** v1.4.314 merge (max-lines): upstream's item link extension with the work links laid over it, as
+ *  NativeChatMarkdown.tsx's one fork import. */
+export function createForkItemAndWorkLinkExtension(
+  span?: Components['span']
+): Pick<CommentMarkdownExtension, 'remarkPlugins' | 'sanitizeAttributes' | 'components'> {
+  const items = createNativeChatItemLinkExtension(span)
+  const work = createForkWorkLinkExtension(items.components.span)
+  return {
+    remarkPlugins: [...items.remarkPlugins, ...work.remarkPlugins],
+    sanitizeAttributes: {
+      ...items.sanitizeAttributes,
+      span: [...(items.sanitizeAttributes.span ?? []), ...(work.sanitizeAttributes.span ?? [])]
+    },
+    components: { ...items.components, ...work.components }
   }
 }

@@ -12,6 +12,8 @@ export const AGENT_SESSION_HOST_STATUS_COPY = {
   /** The same, when replies above were dropped from the agent's history elsewhere. */
   'continued-outside-rewound':
     "Continued outside this chat. Earlier replies above are no longer in this conversation's history.",
+  /** A Home Chat whose own turn started a new one, so its last reply was cut as asked. */
+  'continued-in-new-home': 'Continued in a new Home Chat.',
   /** An `agy` before 1.5.26 saves the MCP headers and tokens Orca sends; before 1.5.24 it skips protected paths. */
   'antigravity-outdated':
     'Your Antigravity CLI is older than 1.5.26. Until you update, it saves the MCP server headers and tokens Orca sends it into its saved conversations and forks. Releases before 1.5.24 can also read and write protected files such as .env and .git without asking, and skip your Ask rules and force_ask hooks; releases before 1.5.15 can stop a background subagent when this chat goes idle. Run "agy update", then start a new chat.',

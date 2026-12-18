@@ -81,6 +81,9 @@ export function useBotActivityAuthorityRead(bot: Bot | null): {
   return { read, currentRead, refresh, refreshSettled }
 }
 
+export const readBotActivity = (bot: Bot) =>
+  activityRead.snapshot(botRefKey(bot))?.activity ?? NO_ACTIVITY
+
 /** Whether the read landed or failed; reads only while one of the hooks above keeps it open. */
 export function useBotActivityState(bot: Bot | null): BotHostReadState {
   return useBotHostReadState(activityRead, bot).state

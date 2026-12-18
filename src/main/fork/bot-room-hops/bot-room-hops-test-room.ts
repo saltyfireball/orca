@@ -34,11 +34,24 @@ const GROUP: BotGroup = {
 
 /** A room on `db` (a new in-memory one by default); an existing room in `db` is kept as stored. */
 export function room(settings: Record<string, unknown>, db = new SyncDatabase(':memory:')) {
+  // v1.4.314: one orchestration db object, as the host's: a room runtime owns its database only
+  // while the runtime still gives that same object (BotGroupRuntime.ownsDatabase).
+  const orchestrationDb = {
+    db,
+    isClosed: false,
+    // v1.4.314: bots.groups.list reads whether the database holds any room first.
+    botGroupStorageState: () =>
+      db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'bot_groups'").get()
+        ? db.prepare('SELECT 1 FROM bot_groups LIMIT 1').get()
+          ? 'populated'
+          : 'empty'
+        : 'absent'
+  }
   const runtime = {
     getRuntimeId: () => 'test-runtime',
-    getOrchestrationDb: () => ({ db }),
+    getOrchestrationDb: () => orchestrationDb,
     // v1.4.313: bots.groups.list lists rooms only with an orchestration db already open.
-    getExistingOrchestrationDbForReceipts: () => ({ db }),
+    getExistingOrchestrationDbForReceipts: () => orchestrationDb,
     bots: { list: () => BOTS, enabled: () => true, assertEnabled: () => {} },
     requireStore: () => ({ getSettings: () => settings }),
     notifyBotGroupsChanged: () => {},
@@ -99,10 +112,13 @@ export function room(settings: Record<string, unknown>, db = new SyncDatabase(':
         candidate.operationId === turn.operationId ? { ...candidate, reply: text } : candidate
       )
     })
-    await handOffGroupMentions(groups, groups.store.message(lineId)!, turn, {
-      full: text,
-      saved: text
-    })
+    await handOffGroupMentions(
+      groups,
+      groups.store.message(lineId)!,
+      turn,
+      { full: text, text },
+      () => true
+    )
     await settled()
     return wokenBy(turn.operationId)
   }

@@ -97,7 +97,8 @@ describe("a chat's wait (BAD-1861)", () => {
       if (current.host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase === 'starting') {
         current.proveOpen()
       }
-      expect(dispatchedTexts(current).some((text) => text.startsWith(PROMPT))).toBe(true)
+      // v1.4.314: upstream heads an automation run's text with its own source line.
+      expect(dispatchedTexts(current).some((text) => text.includes(PROMPT))).toBe(true)
     })
     const body = current.dispatch.mock.calls.at(-1)![0].body
     expect(body).toMatchObject({

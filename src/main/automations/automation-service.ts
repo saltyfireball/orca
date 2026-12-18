@@ -83,7 +83,7 @@ export class AutomationService {
           observer: opts.terminalObserver,
           readRun: (automationId, runId) =>
             this.store.listAutomationRuns(automationId).find((entry) => entry.id === runId) ?? null,
-          markDispatchResult: (result) => this.markDispatchResult(result),
+          markDispatchResult: (result, onAccepted) => this.markDispatchResult(result, onAccepted),
           isHostQuitting: opts.isHostQuitting
         })
       : null
@@ -206,8 +206,11 @@ export class AutomationService {
     )
   }
 
-  async markDispatchResult(result: AutomationDispatchResult): Promise<AutomationRun> {
-    const { run, committed } = await this.runs.commitRun(result)
+  async markDispatchResult(
+    result: AutomationDispatchResult,
+    onAccepted?: (run: AutomationRun) => void
+  ): Promise<AutomationRun> {
+    const { run, committed } = await this.runs.commitRun(result, onAccepted)
     if (!committed) {
       return run
     }

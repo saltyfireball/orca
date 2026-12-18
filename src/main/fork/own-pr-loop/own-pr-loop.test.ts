@@ -179,6 +179,8 @@ describe('own pull requests through the connector run hook', () => {
       runAutomationForEvent: (...args: Parameters<AutomationService['runForEvent']>) =>
         service.runForEvent(...args),
       onBotsWritten: () => () => {},
+      // v1.4.314: the connector install hands its Slack question card drain to the item runtime.
+      botItems: { slackDrain: null },
       getOrchestrationDb: () => orchestration,
       showManagedTerminalWorkspace: async (selector: string) => {
         const branch = branches.get(selector)

@@ -2,9 +2,10 @@
 // (v1.4.311 merge): its fork imports come through this one module.
 import { noteClaudeLaunchAuth } from '../claude-launch-auth/claude-stray-auth'
 import { restoreShellClaudeAuthOnSystemDefault } from '../claude-launch-auth/claude-system-shell-auth'
+import { forkPauseAllClaudeHooks } from '../pause-all/pause-all-claude-self-wake'
+import { claudeBotSessionOptions } from '../../claude/structured/launch/claude-bot-session-options'
 
 export { forkMcpClaudeExtraArgs as mcpArgs } from '../mcp-profiles/mcp-claude-launch'
-export { forkPauseAllClaudeHooks } from '../pause-all/pause-all-claude-self-wake'
 export { forkClaudeAllowAccountSwitchArgs as allowSwitchArgs } from '../claude-account-move/claude-account-switch-resume'
 
 /** BAD-1202: System default with no login of its own runs on the shell's token, as plain claude.
@@ -20,4 +21,13 @@ export async function launchAuth(
     env,
     await restoreShellClaudeAuthOnSystemDefault(env, sources, account)
   )
+}
+
+/** BAD-818: upstream's bot session options (its import moved here in the v1.4.314 merge, for
+ *  max-lines), with Pause all's Claude self-wake hooks. */
+export async function botOptions(
+  sessionId: string,
+  ...args: Parameters<typeof claudeBotSessionOptions>
+): Promise<Awaited<ReturnType<typeof claudeBotSessionOptions>>> {
+  return forkPauseAllClaudeHooks(sessionId, await claudeBotSessionOptions(...args))
 }

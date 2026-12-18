@@ -10,11 +10,17 @@ import {
   BotGroupRenameThread,
   BotGroupReorder
 } from '../../../../shared/bots/bot-group'
-import { runtimeBotGroups } from '../../../bots/bot-group-runtime'
+import { discoverStoredBotGroups } from '../../../bots/bot-group-runtime-registry'
+import { loadBotSubsystems } from '../../construction/bot-subsystems-slot'
+import type { OrcaRuntimeService } from '../../orca-runtime'
 import { defineMethod, type RpcContext } from '../core'
 import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
 import { forkBotRoomPostTypedBy } from '../../../fork/bot-rooms/bot-room-turn-posters'
 import { withForkBotGroupRowColors } from '../../../fork/bot-row-colors/bot-group-row-colors'
+
+async function botGroups(runtime: OrcaRuntimeService) {
+  return (await loadBotSubsystems()).runtimeBotGroups(runtime)
+}
 
 /** Rooms are run by their human owner, on the desktop or a paired device. Fork (BAD-1092): an
  *  agent's orca CLI over a device's pairing is not the owner. */
@@ -48,14 +54,10 @@ export const BOT_GROUP_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: null,
-    handler: (_params, { runtime }) => {
-      // A profile without orchestration.db has no rooms; creating it here costs boot a checkpoint thread.
-      if (!runtime.bots.enabled() || !runtime.getExistingOrchestrationDbForReceipts()) {
-        return { groups: [] }
-      }
-      const { store } = runtimeBotGroups(runtime)
+    handler: async (_params, { runtime }) => {
+      const groups = runtime.bots.enabled() ? await discoverStoredBotGroups(runtime) : null
       // Fork (BAD-1159): each group's row color, kept beside its record.
-      return { groups: withForkBotGroupRowColors(store.listing()) }
+      return { groups: withForkBotGroupRowColors(groups?.store.listing() ?? []) }
     }
   }),
   defineMethod({
@@ -66,7 +68,8 @@ export const BOT_GROUP_METHODS = [
     handler: async (params, context) => {
       assertBotGroupOwner(context)
       assertRemoteRosterCaller(context, params.remoteBots)
-      return { group: await runtimeBotGroups(context.runtime).create(params) }
+      const groups = await botGroups(context.runtime)
+      return { group: await groups.create(params) }
     }
   }),
   defineMethod({
@@ -77,7 +80,8 @@ export const BOT_GROUP_METHODS = [
     handler: async (params, context) => {
       assertBotGroupOwner(context)
       assertRemoteRosterCaller(context, params.remoteBots)
-      return { group: await runtimeBotGroups(context.runtime).update(params) }
+      const groups = await botGroups(context.runtime)
+      return { group: await groups.update(params) }
     }
   }),
   defineMethod({
@@ -85,10 +89,10 @@ export const BOT_GROUP_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: BotGroupReorder,
-    handler: (params, context) => {
+    handler: async (params, context) => {
       assertBotGroupOwner(context)
       context.runtime.bots.assertEnabled()
-      const groups = runtimeBotGroups(context.runtime)
+      const groups = await botGroups(context.runtime)
       groups.store.get(params.groupId)
       groups.store.setSidebarOrder(params.groupId, params.sidebarOrder)
       groups.changed()
@@ -103,7 +107,8 @@ export const BOT_GROUP_METHODS = [
     handler: async (params, context) => {
       assertBotGroupOwner(context)
       context.runtime.bots.assertEnabled()
-      return runtimeBotGroups(context.runtime).read(params)
+      const groups = await botGroups(context.runtime)
+      return groups.read(params)
     }
   }),
   defineMethod({
@@ -114,8 +119,9 @@ export const BOT_GROUP_METHODS = [
     handler: async (params, context) => {
       assertBotGroupOwner(context)
       context.runtime.bots.assertEnabled()
+      const groups = await botGroups(context.runtime)
       return {
-        items: await runtimeBotGroups(context.runtime).turnRows(params, context.signal)
+        items: await groups.turnRows(params, context.signal)
       }
     }
   }),
@@ -126,8 +132,9 @@ export const BOT_GROUP_METHODS = [
     params: BotGroupSend,
     handler: async (params, context) => {
       assertBotGroupOwner(context)
+      const groups = await botGroups(context.runtime)
       return {
-        message: await runtimeBotGroups(context.runtime).send(params, {
+        message: await groups.send(params, {
           local: context.caller?.kind === 'desktop',
           typedBy: forkBotRoomPostTypedBy(context.caller)
         })
@@ -141,12 +148,9 @@ export const BOT_GROUP_METHODS = [
     params: BotGroupStop,
     handler: async (params, context) => {
       assertBotGroupOwner(context)
+      const groups = await botGroups(context.runtime)
       return {
-        results: await runtimeBotGroups(context.runtime).stop(
-          params.groupId,
-          params.botId,
-          params.threadId
-        )
+        results: await groups.stop(params.groupId, params.botId, params.threadId)
       }
     }
   }),
@@ -158,7 +162,8 @@ export const BOT_GROUP_METHODS = [
     handler: async (params, context) => {
       assertBotGroupOwner(context)
       context.runtime.bots.assertEnabled()
-      return runtimeBotGroups(context.runtime).newThread(params.groupId)
+      const groups = await botGroups(context.runtime)
+      return groups.newThread(params.groupId)
     }
   }),
   defineMethod({
@@ -169,7 +174,8 @@ export const BOT_GROUP_METHODS = [
     handler: async (params, context) => {
       assertBotGroupOwner(context)
       context.runtime.bots.assertEnabled()
-      return { group: await runtimeBotGroups(context.runtime).renameThread(params) }
+      const groups = await botGroups(context.runtime)
+      return { group: await groups.renameThread(params) }
     }
   }),
   defineMethod({
@@ -179,7 +185,8 @@ export const BOT_GROUP_METHODS = [
     params: BotGroupDelete,
     handler: async (params, context) => {
       assertBotGroupOwner(context)
-      await runtimeBotGroups(context.runtime).delete(params.groupId)
+      const groups = await botGroups(context.runtime)
+      await groups.delete(params.groupId)
       return { deleted: true }
     }
   })

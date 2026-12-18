@@ -151,7 +151,10 @@ export const LegacyBotGroupSchema = lazyZodSchema(() =>
     sidebarOrder: true,
     latest: true,
     forkRowColor: true
-  }).extend({ anchorSessionId: z.string().min(1) })
+  }).extend({
+    anchorSessionId: z.string().min(1),
+    reservedHome: BotGroupSchema.pick({ folder: true, folderWorkspaceId: true }).optional()
+  })
 )
 
 export type BotGroupReplyMode = z.infer<typeof BotGroupReplyMode>

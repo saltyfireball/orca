@@ -83,7 +83,7 @@ function dispatchedBodies(current: QueuedMessageTestRig) {
 
 /** The prompt as the agent got it: its own words first (BAD-1859 adds Orca's line after them). */
 const promptSent = (current: QueuedMessageTestRig) =>
-  dispatchedTexts(current).some((text) => text.startsWith(PROMPT))
+  dispatchedTexts(current).some((text) => text.includes(PROMPT))
 
 function launch(
   current: QueuedMessageTestRig,
@@ -172,8 +172,9 @@ describe('an automation into its busy reused chat (BAD-1826)', () => {
 
 // BAD-1859: the prompt names its automation and maker, on the row and to the agent, steered or not.
 describe("a reused chat's automation prompt names its automation (BAD-1859)", () => {
+  // v1.4.314: upstream heads an automation run's text with its own source line.
   const ORCA_LINE = (label: string, how: string) =>
-    `${PROMPT}\n\n[Orca: ${label}. Orca sent it ${how}; it was not typed in this chat just now.]`
+    `[Orca sent this automation run. No person sent a new message.]\n\n${PROMPT}\n\n[Orca: ${label}. Orca sent it ${how}; it was not typed in this chat just now.]`
 
   async function startedIdle(current: QueuedMessageTestRig, fields?: Record<string, unknown>) {
     expect((await launch(current, 'steer', fields))?.forkChatDelivery).toBe('started')

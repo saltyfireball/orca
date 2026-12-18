@@ -95,7 +95,9 @@ export function normalizeForkLearnedAddresses(value: unknown): ForkLearnedAddres
     if (typeof address !== 'string' || !/^\d{1,3}(?:\.\d{1,3}){3}$/.test(address)) {
       continue
     }
-    const kind = classifyRemotePairingHostname(address)
+    // v1.4.314: upstream reports a 100.64/10 address as 'vpn'; the fork learns it as Tailscale.
+    const classified = classifyRemotePairingHostname(address)
+    const kind = classified === 'vpn' ? 'tailscale' : classified
     if ((kind !== 'lan' && kind !== 'tailscale') || seen.has(address)) {
       continue
     }
@@ -178,10 +180,12 @@ export type ForkEndpointCandidate = {
   learned: boolean
 }
 
-/** Lower is tried first: LAN, then Tailscale, then any other address, then loopback. */
+/** Lower is tried first: LAN, then Tailscale (or another 100.64/10 VPN, upstream's `vpn` since
+ *  v1.4.314), then any other address, then loopback. */
 const KIND_RANK: Record<RemotePairingEndpointKind, number> = {
   lan: 0,
   tailscale: 1,
+  vpn: 1,
   public: 2,
   custom: 2,
   loopback: 3
@@ -193,7 +197,9 @@ function endpointKind(endpoint: string): RemotePairingEndpointKind | null {
     if (url.protocol !== 'ws:' && url.protocol !== 'wss:') {
       return null
     }
-    return classifyRemotePairingHostname(url.hostname)
+    const kind = classifyRemotePairingHostname(url.hostname)
+    // v1.4.314: upstream's 'vpn' (100.64/10) is the fork's Tailscale route.
+    return kind === 'vpn' ? 'tailscale' : kind
   } catch {
     return null
   }

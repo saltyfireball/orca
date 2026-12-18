@@ -26,6 +26,7 @@ import {
   type LarkAppCredentialInput
 } from '../../../lark/lark-credential-store'
 import { buildLarkDiagnosticsBundle } from '../../../lark/lark-diagnostics'
+import { reportLarkConnectError } from '../../../lark/lark-probe-error'
 import type { LarkHostService } from '../../../lark/lark-host-service'
 import { listLarkCandidatePeople } from '../../../lark/lark-people-directory'
 import { botLarkApps } from '../../../../shared/bot-types'
@@ -36,8 +37,7 @@ import {
   startLarkQrSession,
   toLarkAppStatus
 } from '../../../lark/lark-setup-service'
-import type { RpcContext } from '../core'
-import { defineMethod } from '../core'
+import { defineMethod, type RpcContext } from '../core'
 // Fork (BAD-1760): the setup hold and two of this file's imports through one line (max-lines).
 import * as fork from '../../../fork/pairing-person/lark-setup-hooks'
 
@@ -163,7 +163,7 @@ export const BOT_LARK_METHODS = fork.forkHoldConnectorSetupMethods('lark', [
                 app: res.app
               })
         } catch (error) {
-          return fail(error instanceof Error ? error.message : 'connect_failed')
+          return reportLarkConnectError(params.region, error, params.appSecret)
         }
       })
   }),

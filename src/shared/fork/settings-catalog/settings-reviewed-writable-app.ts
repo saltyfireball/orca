@@ -33,6 +33,7 @@ export const FORK_REVIEWED_APP: readonly ReviewedGroup[] = [
       'defaultTuiAgent',
       'dismissedSkillFreshnessNudges',
       'keepComputerAwakeWhileAgentsRun',
+      'keepScreenOn',
       'localAccountRuntime',
       'localAccountWslDistro',
       'localAgentRuntime',
@@ -50,6 +51,7 @@ export const FORK_REVIEWED_APP: readonly ReviewedGroup[] = [
     keys: [
       'nativeChatAppearance',
       'nativeChatAutoName',
+      'nativeChatBackgroundCompaction',
       'nativeChatCiResultLines',
       'nativeChatComposerDetails',
       'nativeChatComposerMarkdown',
@@ -133,6 +135,7 @@ export const FORK_REVIEWED_APP: readonly ReviewedGroup[] = [
       'experimentalSharedCodexServers',
       'experimentalSharedCodexServersUserSet',
       'experimentalSidekick',
+      'experimentalSlackQuestionCards',
       'experimentalWorktreeCardV2',
       'experimentalWslHosts'
     ]

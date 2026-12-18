@@ -78,11 +78,26 @@ export async function forkPinnedClaudeLaunchAccount(
 
 /** The stock hook's entry: no router means no accounts, so nothing can be pinned. */
 export async function forkPinnedClaudeLaunch(
-  router: ClaudeProfileRouter | undefined,
+  router: Pick<ClaudeProfileRouter, 'systemDefaultHome'> | undefined,
   env: Record<string, string>,
   sessionId: string | undefined
 ): Promise<ClaudeAccountRecipe | null> {
-  return router && sessionId ? forkPinnedClaudeLaunchAccount(router, env, sessionId) : null
+  // Upstream v1.4.314 types the launch's router as only what its own launch reads; a pin needs the
+  // whole router, which the installed one is.
+  return router && sessionId && isPinnedClaudeRouter(router)
+    ? forkPinnedClaudeLaunchAccount(router, env, sessionId)
+    : null
+}
+
+function isPinnedClaudeRouter(
+  router: Pick<ClaudeProfileRouter, 'systemDefaultHome'>
+): router is PinnedClaudeRouter {
+  return (
+    'savedAccount' in router &&
+    'coveredBySystemDefault' in router &&
+    'accountHome' in router &&
+    'pointerPath' in router
+  )
 }
 
 /** The home a start of this pinned chat would use, read without side effects; null when unpinned. */

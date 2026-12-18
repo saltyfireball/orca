@@ -126,6 +126,10 @@ export async function customAcpRuntime(appRoot: string, work: string) {
     kind: 'folder'
   } as never)
   await openJournalSlot()
+  // v1.4.314: a host loads the bot subsystems before it builds its runtime, as the app does for a
+  // profile with bots; without them the runtime has no bot turn-end hooks.
+  const { loadBotSubsystems } = await import('../../runtime/construction/bot-subsystems-slot')
+  await loadBotSubsystems()
   const { OrcaRuntimeService } = await import('../../runtime/orca-runtime')
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the test store is the persistence store the app uses.
   const runtime = new OrcaRuntimeService(store as never)

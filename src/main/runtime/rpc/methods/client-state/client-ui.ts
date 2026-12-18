@@ -38,10 +38,7 @@ import {
 
 import { TerminalQuickCommandsUpdate } from '../../../../../shared/rpc-contract/terminal/terminal-quick-command-params'
 import { AgentLaunchSettingsMutation } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-settings-params'
-import {
-  assertTerminalQuickCommandMutationReadableForClient,
-  projectTerminalQuickCommandsForClient
-} from '../terminal/terminal-quick-command-client-capabilities'
+// Fork (BAD-1449): the person check, and upstream's quick command reads passed on (max-lines).
 import * as fork from '../../../../fork/pairing-person/settings-rpc-person'
 
 function uiForCaller(
@@ -172,7 +169,7 @@ export const CLIENT_UI_METHODS = [
     params: null,
     // Keep command bodies (up to ~240 KB) out of unrelated settings reads over paired/relay links.
     handler: (_params, ctx) => ({
-      terminalQuickCommands: projectTerminalQuickCommandsForClient(
+      terminalQuickCommands: fork.projectTerminalQuickCommandsForClient(
         ctx.runtime.getClientTerminalQuickCommands(),
         ctx
       )
@@ -184,14 +181,14 @@ export const CLIENT_UI_METHODS = [
     share: 'not-shared',
     params: TerminalQuickCommandsUpdate,
     handler: async (params, ctx) => {
-      assertTerminalQuickCommandMutationReadableForClient(
+      fork.assertTerminalQuickCommandMutationReadableForClient(
         ctx.runtime.getClientTerminalQuickCommands(),
         params.mutation,
         ctx
       )
       await fork.forkSettingsRpcPerson(ctx, ['terminalQuickCommands'])
       return {
-        terminalQuickCommands: projectTerminalQuickCommandsForClient(
+        terminalQuickCommands: fork.projectTerminalQuickCommandsForClient(
           ctx.runtime.updateClientTerminalQuickCommands(params.mutation),
           ctx
         )
@@ -214,10 +211,12 @@ export const CLIENT_UI_METHODS = [
     params: NativeChatSessionOptionsMutation,
     handler: async (params, { runtime }) => {
       const mutation = withoutSendCheckedEffortPicks(params)
-      if (mutation.type === 'apply-picks' && mutation.picks.length === 0) {
-        return { ok: true as const }
+      if (mutation.type === 'apply-picks' && mutation.sessionId && mutation.picks.length) {
+        const bot = await keepSessionPicksOnBot(runtime.bots, mutation)
+        if (!bot && mutation.agent === 'codex') {
+          runtime.updateClientNativeChatSessionOptions(mutation)
+        }
       }
-      await keepSessionPicksOnBot(runtime.bots, mutation)
       return { ok: true as const }
     }
   }),

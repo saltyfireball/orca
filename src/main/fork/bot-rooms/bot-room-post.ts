@@ -10,7 +10,8 @@ import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-s
 import { BotFailureError } from '../../../shared/bots/bot-failure-copy'
 import { botGroupMessageSummary } from '../../bots/bot-group-attachments'
 import { handOffGroupMentions } from '../../bots/bot-group-mention-handoffs'
-import { markBotGroupRoomUnread, type BotGroupRuntime } from '../../bots/bot-group-runtime'
+import { botGroupRoomOfSession, type BotGroupRuntime } from '../../bots/bot-group-runtime'
+import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 
 export const BOT_ROOM_POST_PREFIX = 'post:'
 
@@ -144,16 +145,39 @@ export async function postAsRoomBot(
   }
   noteUnread(groups, made.line)
   const [turn] = made.line.turns
-  await handOffGroupMentions(groups, made.line, turn!, { full: input.text, saved: input.text })
+  await handOffGroupMentions(
+    groups,
+    made.line,
+    turn!,
+    { full: input.text, text: input.text },
+    groups.ownsDatabase
+  )
   const after = groups.store.message(made.line.id) ?? made.line
   const handedOff = after.turns[0]?.handedOff ?? []
   const names = new Map(groups.runtime.bots.list().map((bot) => [bot.id, bot.name]))
   return { message: after, woke: handedOff.map((botId) => names.get(botId) ?? botId) }
 }
 
+/** The room reads unread until seen, as after a member's reply (upstream's markBotGroupRoomUnread,
+ *  which v1.4.314 folded into its reply note): where the host owns unread it notes the news. */
 function noteUnread(groups: BotGroupRuntime, line: BotGroupMessage): void {
   try {
-    markBotGroupRoomUnread(groups.runtime, line.turns[0]!.sessionId)
+    const { runtime } = groups
+    const group = botGroupRoomOfSession(runtime, line.turns[0]!.sessionId)?.group
+    if (!group) {
+      return
+    }
+    const facts = runtime.sidebarFacts
+    if (facts) {
+      facts.sortStamps.noteWorkspaceNews(folderWorkspaceKey(group.folderWorkspaceId))
+      return
+    }
+    void runtime
+      .updateFolderWorkspace(group.folderWorkspaceId, {
+        isUnread: true,
+        lastActivityAt: Date.now()
+      })
+      .catch((error: unknown) => console.warn('[bot-rooms] could not mark the room unread', error))
   } catch (error) {
     console.warn('[bot-rooms] could not mark the room unread', error)
   }

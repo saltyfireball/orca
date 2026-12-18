@@ -175,10 +175,13 @@ describe('bot room hop limit, through member chats', () => {
       ...again,
       turns: again.turns.map(({ handedOff: _handedOff, ...turn }) => turn)
     })
-    await handOffGroupMentions(second.groups, second.groups.store.message(line!)!, held, {
-      full: 'Round 1. @Ada your turn.',
-      saved: 'Round 1. @Ada your turn.'
-    })
+    await handOffGroupMentions(
+      second.groups,
+      second.groups.store.message(line!)!,
+      held,
+      { full: 'Round 1. @Ada your turn.', text: 'Round 1. @Ada your turn.' },
+      () => true
+    )
     await second.settled()
     expect(second.wokenBy(held.operationId)).toHaveLength(1)
     second.db.close()

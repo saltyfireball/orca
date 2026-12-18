@@ -9,6 +9,7 @@ export const UNIT_INCLUDE = [
   'src/**/*.test.tsx',
   'config/scripts/**/*.test.ts',
   'config/scripts/**/*.test.mjs',
+  'config/oxlint-plugins/**/*.test.mjs',
   'tests/tools/**/*.test.mjs',
   'tests/e2e/**/*.unit.test.ts'
 ]
@@ -23,8 +24,11 @@ export const UNIT_SETUP_FILES = [
   'config/scripts/test-runtime/environment/inherited-git-env-setup.ts',
   'config/scripts/test-runtime/environment/vitest-process-worker-setup.ts',
   'config/scripts/test-runtime/environment/vitest-orcad-feature-readiness-reset.ts',
+  'config/scripts/test-runtime/environment/vitest-headless-emulator-preload.ts',
   // Fork (BAD-1950): upstream's tests assert upstream's copy, so the brand rewrite is off.
-  'config/scripts/fork/vitest-fork-brand-off.ts'
+  'config/scripts/fork/vitest-fork-brand-off.ts',
+  // Fork (v1.4.314 merge): fork defaults for upstream tests at their max-lines budget, by file.
+  'config/scripts/fork/vitest-fork-upstream-test-defaults.ts'
 ]
 
 export const UNIT_EXCLUDE = [...defaultExclude, `${CROSS_VERSION_WIRE_DIR}**`]

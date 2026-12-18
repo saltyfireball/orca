@@ -13,6 +13,10 @@ import { forkSocketCallerPid } from '../../../fork/pairing-person/socket-caller-
 // Short calls that stop on disconnect without long-poll keepalives or admission slots.
 const DISCONNECT_FORWARDED_METHODS = new Set([
   'browser.eval',
+  'google.docs.create',
+  'google.drive.mkdir',
+  'google.drive.move',
+  'google.drive.upload',
   'linear.commentEdit',
   'linear.commentDelete'
 ])

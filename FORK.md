@@ -9729,7 +9729,8 @@ ones `SLRM-123 `).
     `--oom-score-adjust`, `--child-oom-score-adjust`, `--system-oom-score-adjust` (each takes
     `off`), `--dry-run`. The drop-in itself holds the choice, per host.
   - Code is in `src/shared/fork/serve-protect.ts`, `src/cli/fork/serve-protect*.ts` and
-    `src/main/fork/serve-protect/daemon-oom-score.ts`.
+    `src/main/fork/serve-protect/daemon-oom-score.ts` (the daemon entry calls
+    `forkNameDaemonAndRaiseOomScore` in place of upstream's `setDaemonProcessName`).
 - **Branch clashes (SLRM-2394).** Warns when parallel worktree branches of one project change
   the same files, and when a branch falls far behind the default branch. On by default; it only
   reads git (no fetch, no checkout, no diff drivers or textconv, no file contents).
@@ -11118,13 +11119,14 @@ ones `SLRM-123 `).
     and `worker-dock-retry.test.tsx` (the row through the snapshot schema and upstream's
     `WorkerDockRow`, so it fails if an upstream merge removes that row again).
   - **The phone's worker sheet (BAD-1444).** The phone reads the same dock rows (its snapshot
-    parse keeps `forkRetry`), and a coordinator chat's worker sheet shows the retry line as the
-    worker row's subtitle, after an open question and before the failure reason and the state, in
+    parse keeps `forkRetry`), and a coordinator chat's running sheet (upstream's live rail
+    since v1.4.314, which replaced the worker dock) shows the retry line as the worker row's
+    detail, after an open question and before the failure reason, note and state, in
     the island's words: both call `forkWorkerRetryText` in `src/shared/fork/worker-retry-line.ts`
     (keys `fork.workerRetry.dock.*`, English inline and out of en.json, as every fork string). A
     worker with no retry reads as before. The phone does not draw Gave up in red: the row's failed
-    mark already is. Test: `MobileNativeChatWorkerDock.retry.test.tsx` (the rows through the
-    snapshot schema, the real dock and worker row, with the sheet opened from the strip).
+    mark already is. Test: `MobileNativeChatRunningSheet.retry.test.tsx` (the rows through the
+    snapshot schema and the real running sheet).
   - **The bot panel (BAD-1478).** A bot's worker rows in its Chats tree, on desktop and on the
     phone, carry the same retry (`forkRetry` on `BotChatTreeWorker`, read for every listed worker in
     one query on the same rules as the island's) and show the same line in the island's words: on
@@ -12012,8 +12014,9 @@ ones `SLRM-123 `).
     `MobileAgentListRows.tsx` (bot, card key), `host-bot-chat-items.ts`, `host-bot-row-facts.ts` and
     `MobileBotChatRows.tsx` (`tell`), `MobileBotChatTree.tsx` (the tells); desktop:
     `BotItemRow.tsx` (the `workBot` prop, the `links` rule and the work line in place of the chat
-    line), `BotItemsList.tsx` (`workBot`, `forkItemRowPlaced`), `NativeChatMarkdown.tsx` (the work
-    link extension over the item links'), `bot-preamble.ts` (`FORK_WORK_LINK_RULE`),
+    line), `BotItemsList.tsx` (`workBot`, `forkItemRowPlaced`), `NativeChatMarkdown.tsx` (imports
+    `createForkItemAndWorkLinkExtension` as the item link extension since v1.4.314: the work
+    links over the item links'), `bot-preamble.ts` (`FORK_WORK_LINK_RULE`),
     `AgentKanbanCard.tsx` (`ForkDashboardCardWork`), `BotSidebarChats.tsx` (the tells),
     `bot-chat-tree.ts`, `bot-chat-tree-schema.ts`, `bot-chat-tree-base.ts` and
     `bot-chat-tree-overlay.ts` (`asked`).
@@ -15398,7 +15401,7 @@ Upstream files only get short hooks, which keeps merges small:
 
 - Bot starting rules (SLRM-2459), from `src/shared/fork/bot-starting-rules.ts` and
   `src/renderer/src/fork/bot-starting-rules/`:
-  - Upstream's `allocateBotHome` (`bot-home-workspace.ts`) passes a seeded bot's `proposalSoul`
+  - Upstream's `allocateBotHome` (`bot-home-allocation.ts` since v1.4.314) passes a seeded bot's `proposalSoul`
     through `forkBotStartingSoul(soul, settings)` (`forkSeedSoul` in
     `src/main/fork/bots/fork-bot-make.ts`, one import and one call; its deps gain `getStore`), so
     `bot-controller.ts`, at max-lines, calls `allocateBotHome` as upstream does (BAD-1640).
@@ -15680,8 +15683,9 @@ Upstream files only get short hooks, which keeps merges small:
   adds the optional `forkRetry` field to `WorkerDockEntry`; `worker-dock-read.ts` spreads
   `forkWorkerDockRetry(db, dispatchId)` into each worker row it builds; `WorkerDockRow.tsx` calls
   `useForkWorkerDockRetry(row)` and shows its text as line 2 (red when Orca gave up), in the
-  row's title and in its accessible name. The phone (BAD-1444): `MobileNativeChatWorkerDock.tsx` puts
-  `forkWorkerRetryText(row.forkRetry, t)` into the worker row's subtitle chain. The bot panel
+  row's title and in its accessible name. The phone (BAD-1444): `liveRailWorkerDetail` in
+  `mobile-native-chat-live-rail-copy.ts` returns `forkWorkerRetryText(worker.forkRetry, t)` after
+  an open question. The bot panel
   (BAD-1478): `bot-chat-tree.ts` adds the optional `forkRetry` field to `BotChatTreeWorker` and
   `bot-chat-tree-schema.ts` parses it; `bot-chat-tree-host.ts` returns its tree through
   `forkBotChatTreeRetry(tree, host.db())` (one line: the file is at its 300-line limit); `BotChatTreeWorkerRow.tsx` shows
@@ -15777,7 +15781,9 @@ Upstream files only get short hooks, which keeps merges small:
   `lastRunStartedAt`, `failureStreak` and `usageLimitAlreadyNoted` (`bot-look-around-failures.ts`)
   pass over, `bot-look-around-store.ts` keeps and `upNextState` reads; `bot-group-mention-handoffs.ts`
   asks `forkPauseAllHoldsRoomHandOff` before the hop limit; `bot-group-runtime.ts` installs the
-  room hold release and the bot mail release (`botMailOwner`, and `startBotGroupsSoon` at start);
+  room hold release and the bot mail release (`botMailOwner`, and at start
+  `releasePauseAllHeld` after `groups.resumePending` in `bot-group-recovery.ts`, where upstream
+  v1.4.314 moved `startBotGroupsSoon`);
   `bot-paused-mail.ts` (`pausedBotChatHoldsMail`) asks `forkPauseAllHoldsBotMail`;
   `bot-request-send.ts` takes the sender's receipt line from `forkPauseAllSentNext`
   (`pause-all-bot-mail.ts`), which falls back to upstream's `heldChatSentNext`;
@@ -15976,7 +15982,8 @@ Upstream files only get short hooks, which keeps merges small:
   `runtime-settle-hooks.ts`. Stock files: `single-worker-stop.ts` answers a local `already_settled`
   stop with `forkCloseSettledWorkerAgent` before its settled receipt (one call and one import);
   `remote-selection-scope.ts` adds `workerCleanupServerFromHere` (one line and one import);
-  `skill-guides/orca-cli/references/bots.md` gains one table row.
+  `skill-guides/orca-cli/references/bots.md` gains one line after its topic table (a table row until
+  upstream v1.4.314 split the guide into topic references).
   BAD-1038: `orchestration-worker-start-params.ts` spreads `ForkStartedByBotShape`;
   `local-worker-start-dispatch.ts` calls `forkRecordStartedByBot` after `forkStoreDoneContract`;
   `remote-owned-start.ts` spreads `forkStartedByBotCarry` into the server start;
@@ -16101,7 +16108,9 @@ Upstream files only get short hooks, which keeps merges small:
   through `event-card-hooks.ts`; `BotItemActivityList.tsx` before
   v1.4.290) and `BotItemMarkdown.tsx` render them; `bot-items.ts` and
   `specs/bot-items.ts` in the CLI add `--steps-file`; `MobileBotItemPage.tsx` and
-  `bot-item-operations.ts` show and mark them on the phone; `bot-preamble.ts` adds the rule;
+  `bot-item-operations.ts` (its `write` exported; the step call is in
+  `mobile/src/components/fork/bot-items/bot-item-step-operation.ts` since v1.4.314) show and mark
+  them on the phone; `bot-preamble.ts` adds the rule;
   `ForkIdleRecoverySetting.tsx` has the three switches. BAD-925 (Run): `run-quick-command-in-new-tab.ts`
   takes `pasteAndRun`; `terminal-command-finished-event.ts` carries an optional `tabId`, passed by
   `pane-agent-identity.ts` and `parked-terminal-command-status.ts`; `deferred-cold-restore-and-snapshot.ts`
@@ -16458,10 +16467,12 @@ Upstream files only get short hooks, which keeps merges small:
   `use-native-chat-resolved-path-attachments.ts` (the no-editor fallback) place the insertion with
   `attachmentInsertionPoint` (the editor through one spread, `forkFileReferencesAt` in
   `src/renderer/src/fork/attachment-insert/file-reference-insert.ts`, since BAD-1640).
-- Idle repositories (BAD-1203): `repo-worktree-admin-fingerprint.ts` imports `STATE_CACHE_MS` from
-  `src/main/fork/worktree-read-cache.ts` and uses it as `createLocalAdminFingerprintVerifier`'s
-  `ceilingMs` (upstream's `WORKTREE_SCAN_ADMIN_RECONCILE_INTERVAL_MS`, 5 minutes). On a conflict,
-  keep upstream's verifier and set its ceiling to the fork constant again.
+- Idle repositories (BAD-1203): `worktree-scan-admin-budget.ts` (where upstream v1.4.314 moved
+  `staggeredReconcileCeilingMs` from `repo-worktree-admin-fingerprint.ts`) imports `STATE_CACHE_MS`
+  from `src/main/fork/worktree-read-cache.ts` and uses it as the ceiling of
+  `createLocalAdminFingerprintVerifier` (upstream's `WORKTREE_SCAN_ADMIN_RECONCILE_INTERVAL_MS`, 5
+  minutes, or 30 with a live admin watch). On a conflict, keep upstream's verifier and set its
+  ceiling to the fork constant again.
 - Automation limit hold (BAD-1332): `automation-dispatch-request.ts` asks
   `forkAutomationAccountRefusal` after Pause all and records it with `forkAutomationAccountRecorded`;
   `automation-trigger-runs.ts` adds `forkAutomationHeldSlot` after `describeRefusal` in
@@ -17540,7 +17551,7 @@ Line limits: more upstream files sit at their `max-lines` budget, so fork hooks 
 - `rpc-method-registry.ts` spreads one `FORK_RPC_METHODS` (`methods/fork/fork-rpc-methods.ts`), which
   lists every `FORK_*_METHODS` array the registry spread before, in the same order. A new fork RPC
   method list goes there, not in the registry.
-- `bot-controller.ts` calls `forkBotInput` and `bot-home-workspace.ts` calls `forkSeedSoul`
+- `bot-controller.ts` calls `forkBotInput` and `bot-home-allocation.ts` calls `forkSeedSoul`
   (`src/main/fork/bots/fork-bot-make.ts`), which hold the launch default and starting rules hooks
   described above.
 - `send-methods.ts` reads its sender through `send-sender-identity.ts` (upstream code moved to make room
@@ -18863,3 +18874,64 @@ ship; they take v1.4.313. The ones that needed more than keeping both sides:
   `ForkGroupFaceAndColor`, `BotSidebarChats.tsx` reads its live line imports through its fork hooks,
   and `ClaudeSwitcherForOwner.tsx` reads `owner-account-rows` as a namespace, which also passes on
   `useForkAccountsHeading`.
+
+## Merge notes: upstream v1.4.314
+
+70 files conflicted (`git merge --no-ff v1.4.314` on `main`). Most kept upstream's change plus the
+fork's. Three right-sidebar bot badge files and `paired-bot-rosters.ts` held only upstream fixes
+the fork had picked early (#72182, the roster read deadline); they take v1.4.314. The ones that
+needed more than keeping both sides:
+
+- Phone worker sheet (BAD-1444): upstream replaced the worker dock with the live rail
+  (`MobileNativeChatWorkerDock.tsx` deleted). The retry line moved into `liveRailWorkerDetail`
+  (`mobile-native-chat-live-rail-copy.ts`), after an open question; its test is
+  `MobileNativeChatRunningSheet.retry.test.tsx`, through the real running sheet.
+- Bot preamble (BAD-715, BAD-694, BAD-741, BAD-1471): upstream compressed the rules into
+  `## Who you act as`, `## Core rules` and topic guides under an 11,000 character budget. The fork's
+  rules ride the new form: merging one's own pull requests in the attribution line, Nothing waits
+  on your owner and the work link rule after the Items rule, the card and profile tool lines before
+  the pull request rule, and the merge and escalation steps in the wait prompt.
+  `bot-preamble-budget.test.ts` adds `FORK_PREAMBLE_HEADROOM` (3,000 characters).
+- Bots guide: upstream split `references/bots.md` into topic guides; the fork's worker-cleanup row
+  is one line after the topic table.
+- Moves: `allocateBotHome` (`bot-home-allocation.ts`, the seeded soul), `upNextState`
+  (`bot-look-around-up-next.ts`, the paused-slot rule), `staggeredReconcileCeilingMs`
+  (`worktree-scan-admin-budget.ts`, the 30 minute ceiling) and `startBotGroupsSoon`
+  (`bot-group-recovery.ts`, the Pause all release, now `releasePauseAllHeld` in the runtime
+  hooks) carry the fork's lines where upstream moved them. Upstream folded
+  `markBotGroupRoomUnread` into its reply note; the fork's room post marks the room unread itself
+  (`bot-room-post.ts`).
+- Room hand-offs: upstream's member reply is `{ full, text }` and `handOffGroupMentions` takes an
+  `isCurrent`; the fork's holds and releases pass `groups.ownsDatabase`. The restart replay of
+  pending room turns moved to the runtime, so `pause-all-start-sites.ts` lists that `deliverTurn`.
+- Bot items: upstream dropped the owner comment's question-origin settle; `ownerItemComment` does
+  too and keeps the fork's `keepWaiting`.
+- Claude launch: upstream narrows the launch's router type; `forkPinnedClaudeLaunch` pins only a
+  whole router. The commit message environment strips inherited auth, then applies upstream's
+  `applyClaudeLaunchPreparation`.
+- Pairing: upstream adds the `vpn` endpoint kind (100.64/10); fork failover reads it as
+  Tailscale (learned addresses and candidates both).
+- Phone: upstream deleted `PrMiniButton`; the review guide keeps a copy
+  (`components/fork/review-guide/ForkPrMiniButton.tsx`). Its new workspace agent picker is read
+  from `picker.options`.
+- Main build: upstream reads its unpacked chunk count from `main-chunk-budget.json` (33); the
+  fork's headroom adds to it, and the total budget's base is 58.
+- Tests set to the fork: the memory notice test (BAD-1152 copy) and the preamble budget test, both
+  in `fork-test-extras.txt`. Upstream's Antigravity context recognizer
+  (`antigravity-orca-context-blocks.ts`) reads the fork's memory and topic notice copy as well.
+  `bot-finished-chat-close.test.ts` stays upstream's; its fork clock (2100-01-01) is set from
+  `config/scripts/fork/vitest-fork-upstream-test-defaults.ts`, a unit setup file keyed on the test
+  path, as the test sits at its max-lines budget.
+- Max-lines (upstream files at their budget): fork lines moved behind one import in
+  `daemon-entry.ts` (`forkNameDaemonAndRaiseOomScore`), `NativeChatMarkdown.tsx`
+  (`createForkItemAndWorkLinkExtension`), `structured-agent-session-agent-start.ts`, `client-ui.ts`
+  (quick command reads through the settings person hooks), `claude-structured-launch-resolution.ts`
+  (`Fork.botOptions`), `connector-cloud-install.ts` (one own-pr-loop import) and
+  `bot-share-call-admission.test.ts`; the phone's item step call moved to
+  `components/fork/bot-items/bot-item-step-operation.ts`.
+- Fork tests on upstream's new shapes: the room rig's orchestration db is one object with
+  `botGroupStorageState`; the Pause all mail test stores a room holding its member chat (upstream
+  holds a member's mail until its room is read); the connector test runtime has `botItems`; the
+  custom ACP fixture loads the bot subsystems before it builds the runtime (upstream installs bot
+  hooks only then); an automation run's text starts with upstream's source line; a bot chat's
+  first message reads as Orca's own send (`bot-created`); three new settings are classified.

@@ -40,7 +40,7 @@ import {
   knownBotPicture,
   readBotHomePicture
 } from './bot-avatar-revision'
-import { allocateBotHome, makeBotsHome, type BotsHomeCreateInput } from './bot-home-workspace'
+import { allocateBotHome, makeBotsHome, type BotsHomeCreateInput } from './bot-home-allocation'
 import { withoutBotHandover } from './bot-side-chat-handover'
 import { suspendBotOwnSkillsSync } from './bot-own-skills-suspend'
 import { forkBotInput, newBotRecord } from '../fork/bots/fork-bot-make' // Fork (FORK.md)

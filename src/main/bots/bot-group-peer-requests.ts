@@ -17,6 +17,7 @@ import type { BotActingTurn } from './bot-request-asker'
 import { mailRoot, mailTurnRan, ownRequestMail, peerAskTurn, rootOf } from './bot-group-mail-root'
 import { forkBotRoomPostInstruction } from '../fork/bot-rooms/bot-room-post-source'
 
+export { recordGroupWorker } from './bot-group-worker-binding'
 export { wokenTurnOperation } from './bot-group-turn-operation'
 
 export type GroupPeerScope = NonNullable<Awaited<ReturnType<typeof groupPeerScope>>>
@@ -119,7 +120,7 @@ export function narrowGroupMailBatch<
 >(groups: BotGroupRuntime, sessionId: string, messages: T[]): { messages: T[]; ended: string[] } {
   const found = groups.store.memberOf(sessionId)
   if (!found) {
-    return { messages, ended: [] }
+    return { messages: isBotGroupMemberSession(sessionId) ? [] : messages, ended: [] }
   }
   const live: { mail: T; root: BotGroupPeerScope }[] = []
   const ended: string[] = []
@@ -274,23 +275,4 @@ export async function liveGroupOperation(
     return null
   }
   return turnGroupOperation(groups, sessionId, await host.journalReads(sessionId), turnItemId)
-}
-
-export async function recordGroupWorker(
-  groups: BotGroupRuntime,
-  operation: Promise<string | null>,
-  dispatchId: string
-): Promise<void> {
-  const operationId = await operation
-  if (operationId) {
-    groups.store.bindWorker(dispatchId, operationId)
-    groups.changed()
-    // A report the worker sent before this record existed was held back; offer it again.
-    const sessionId = groups.store
-      .operationMessage(operationId)
-      ?.turns.find((turn) => turn.operationId === operationId)?.sessionId
-    if (sessionId) {
-      groups.runtime.notifyMessageArrived(`orca_session_id:${sessionId}`, 'message')
-    }
-  }
 }

@@ -80,7 +80,7 @@ const PROPS = stub<NewWorktreeModalProps>({
 })
 const RUNTIME = { runtimeSettings: { mode: 'stock' } }
 const AGENTS = stub<Parameters<typeof Fork.useModalFork>[4]>({
-  pickerAgentOptions: [{ id: 'claude' }],
+  picker: { options: [{ id: 'claude' }], selectedId: 'claude' },
   selectedAgent: { id: 'claude' }
 })
 
@@ -133,7 +133,7 @@ describe('NewWorktreeModal fork hooks (BAD-1650)', () => {
       repoClient,
       selectedRepo: REPO,
       runtimeSettings: RUNTIME.runtimeSettings,
-      agentOptions: AGENTS.pickerAgentOptions,
+      agentOptions: AGENTS.picker.options,
       selectedAgent: AGENTS.selectedAgent,
       onClose: PROPS.onClose
     })

@@ -1,5 +1,8 @@
-import '../memory/host-malloc-tunables-claim'
-import { dropInheritedOrcaIdentityEnv } from '../ipc/pty/host-env/inherited-orca-identity-env'
+import {
+  claimHostMallocTunables,
+  dropInheritedOrcaIdentityEnv,
+  withHostProcessBootstrap
+} from '../ipc/pty/host-env/host-process-bootstrap'
 import { parseArgs } from './launch/daemon-command-arguments'
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -50,16 +53,18 @@ import { startDaemonScopeDeathWatch } from './process-scopes/daemon-scope-death-
 import { isWindowsProcessTableAvailable } from '../windows/windows-process-table'
 import { leaseAppImageGenerationForCurrentProcess } from '../cli/appimage/appimage-generation-lease'
 import { createDaemonShutdownDeadline } from './launch/daemon-shutdown-deadline'
-import { setDaemonProcessName } from './daemon-process-name'
-import { forkRaiseDaemonOomScore } from '../fork/serve-protect/daemon-oom-score'
+// Fork (SLRM-2384): naming the daemon also raises its OOM score (FORK.md).
+import { forkNameDaemonAndRaiseOomScore } from '../fork/serve-protect/daemon-oom-score'
 
 async function main(): Promise<void> {
-  dropInheritedOrcaIdentityEnv()
+  withHostProcessBootstrap('daemon-entry', (host) => {
+    claimHostMallocTunables(host)
+    dropInheritedOrcaIdentityEnv(host)
+  })
   // The parent closes startup stderr after readiness; later EPIPE errors must not kill the daemon.
   process.stderr.on('error', () => {})
-  setDaemonProcessName()
   // Fork (SLRM-2384): agents take the protect drop-in's higher OOM score, not the server's.
-  await forkRaiseDaemonOomScore()
+  await forkNameDaemonAndRaiseOomScore()
 
   const {
     socketPath,

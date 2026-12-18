@@ -217,7 +217,7 @@ export const PAUSE_ALL_STARTERS: readonly PauseAllStarter[] = [
     reason:
       "It stays unread in the orchestration database, in order, and resume-all redrives those chats once, also after a restart. The hold is per chat: an owner's item comment or answer waits too, and its chat says so; pause-status counts held mail.",
     gates: [{ file: 'src/main/bots/bot-paused-mail.ts', calls: 1 }],
-    orcad: { from: 'src/main/bots/bot-group-runtime.ts', call: 'pausedBotChatHoldsMail' }
+    orcad: { from: 'src/main/bots/bot-group-held-mail.ts', call: 'pausedBotChatHoldsMail' }
   },
   {
     id: 'connector-turns',

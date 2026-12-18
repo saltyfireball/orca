@@ -19,6 +19,9 @@ import type { BotChatDependencies, BotChatHost } from './bot-chat-session'
 import { forkCustomAcpRecordRunsBot } from '../fork/custom-acp-agents/custom-acp-bot-session'
 import { botHomeRootOf, nameNewHome } from './bot-home-chat-name'
 import { markChatClosingOnItsOwnTurn } from './bot-run-chat-own-close'
+import { writeInChatThrough } from './bot-chat-status-line'
+import { agentSessionHostStatusBody } from '../../shared/agent-session/view/agent-session-host-status-rows'
+import { CONTINUED_IN_NEW_HOME_ROW_PREFIX } from '../../shared/agent-session/lifecycle/stopping/agent-session-stop-row-identity'
 
 function followedModeOf(mode: string | undefined): BotHomeSave['followedMode'] {
   return mode === 'picked' || isAgentChatPermissionChoice(mode) ? mode : undefined
@@ -68,9 +71,10 @@ export function botHomeLifecycle(
     // Read before the close, which makes another tab its workspace's active one.
     const wasActive =
       hadOld && replaced !== null && of === 'owner' && deps.isTabActive?.(bot, replaced) === true
+    // The Home's own turn asked (`orca bot new-chat`), so the close cuts that turn as it asked.
+    const ownTurn = hadOld && replaced !== null && replaced === requestedBy
     if (hadOld && replaced) {
-      // The Home's own turn asked (`orca bot new-chat`), so the close cuts that turn as it asked.
-      const unmark = replaced === requestedBy ? markChatClosingOnItsOwnTurn(replaced) : () => {}
+      const unmark = ownTurn ? markChatClosingOnItsOwnTurn(replaced) : () => {}
       const closed = await deps.closeChat(replaced).catch((error: unknown) => {
         unmark()
         throw error
@@ -96,6 +100,14 @@ export function botHomeLifecycle(
         await restore(bot, replaced).catch(() => undefined)
       }
       throw error
+    }
+    if (ownTurn) {
+      await writeInChatThrough(
+        host,
+        replaced,
+        agentSessionHostStatusBody('continued-in-new-home'),
+        CONTINUED_IN_NEW_HOME_ROW_PREFIX
+      )
     }
     if (wasActive) {
       await deps

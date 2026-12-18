@@ -8,7 +8,11 @@ import {
   type MarkdownToneName
 } from './mobile-markdown-styles'
 import { chatStylesSheet, type MarkdownRamp } from './mobile-markdown-chat-ramp'
-import { renderBlocks, type MarkdownBlockContext } from './blocks/mobile-markdown-blocks'
+import {
+  renderBlocks,
+  type MarkdownBlockContext,
+  type MarkdownImageRender
+} from './blocks/mobile-markdown-blocks'
 import { MarkdownText } from './mobile-markdown-text'
 import { MobileMarkdownRemoteImage } from './blocks/MobileMarkdownRemoteImage'
 import { MobileMarkdownRemoteImageGate } from './blocks/MobileMarkdownRemoteImageGate'
@@ -45,7 +49,10 @@ type Props = {
   // File targets call this with relative/absolute path and optional :line(:col); omit on screens without viewer to leave paths plain.
   onOpenFile?: (pathText: string) => void
   // Enable ::orca-visual directives only in assistant native-chat prose; keep callback identity stable for memoization.
-  renderImage?: (href: string, alt: string, width?: number) => ReactNode
+  renderImage?: MarkdownImageRender
+  /** A file's own images: HTML images of any source, linked images and rows of them draw as the
+   *  document lays them out. Off for chat, where they stay links. */
+  documentImages?: boolean
   /** Auto-load remote https images without tap-to-load (opt-in for GitHub PR/Issue surfaces only). */
   autoLoadRemoteImages?: boolean
   renderVisual?: (directive: NativeChatVisualDirective, index: number) => ReactNode
@@ -97,6 +104,7 @@ function MobileMarkdownContent({
   renderVisual,
   renderImage,
   autoLoadRemoteImages = false,
+  documentImages = false,
   growing = false,
   streaming = false,
   chatMath = false,
@@ -131,7 +139,8 @@ function MobileMarkdownContent({
       slackMentions,
       slackPeople,
       workLinks: onOpenWork !== null
-    }
+    },
+    documentImages
   )
   if (!text) {
     return fallback ? (
@@ -173,6 +182,7 @@ function MobileMarkdownContent({
     cards,
     renderVisual,
     renderImage: renderImage ?? (autoLoadRemoteImages ? renderRemoteImage : renderGatedRemoteImage),
+    documentImages,
     mermaidOccurrences: new Map()
   }
   // Native-chat range selection is set on each block; nested inline spans inherit it.

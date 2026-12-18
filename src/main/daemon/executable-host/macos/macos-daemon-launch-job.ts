@@ -5,6 +5,7 @@ import {
   type DaemonChildSpawnOptions
 } from '../../launch/daemon-launched-child-spawn'
 import { runningForkBundleId } from '../../../fork/fork-app-identity'
+import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
 import type { MacDaemonBundle } from './macos-daemon-bundle'
 import type { MacRecoveryApproval } from './macos-retired-daemon-recovery'
 
@@ -17,6 +18,7 @@ export type MacDaemonLaunchOptions = Omit<
   macLaunchdLabelSuffix?: string
   stagedMacHandover?: boolean
   entryFileName?: 'daemon-entry.js' | 'daemon-relay-entry.js'
+  onLiveOwnerObserved?: (owner: DaemonEndpointIdentity) => void
 }
 
 export function buildMacDaemonLaunchJob(

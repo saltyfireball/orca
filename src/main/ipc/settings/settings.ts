@@ -10,6 +10,7 @@ import {
 } from '../../../shared/perf-notices/perf-notice-settings'
 import { registerLazySettingsImportAndAppIconHandlers } from './lazy-settings-import-and-app-icon-ipc'
 import type { AgentAwakeService } from '../../power/agent-awake-service'
+import { normalizeComputerAwakeMode } from '../../../shared/app-lifecycle/computer-awake-mode'
 import { applyAutomaticUpdatesSetting } from '../../updater/updater-service-slot'
 import { forkCaptureSettingsSet } from '../../fork/settings-cli/settings-cli-apply'
 import { readSettingsWithRuntimeEnvironmentPreference } from '../runtime-environments/catalog/runtime-environment-preference'
@@ -31,6 +32,7 @@ export function registerSettingsHandlers(
     'agentAwake:getStatus',
     () => agentAwakeService?.getStatus() ?? { mode: 'off', active: false }
   )
+  ipcMain.handle('agentAwake:needsScreenOn', () => agentAwakeService?.needsScreenOn() ?? false)
   agentAwakeService?.subscribe?.((status) => {
     for (const window of BrowserWindow.getAllWindows()) {
       if (!window.isDestroyed()) {
@@ -42,6 +44,21 @@ export function registerSettingsHandlers(
   store.onSettingsChanged((updates, settings, originWebContentsId) => {
     if ('automaticUpdateMode' in updates || 'automaticUpdates' in updates) {
       applyAutomaticUpdatesSetting()
+    }
+    const modeChanged =
+      'computerAwakeMode' in updates || 'keepComputerAwakeWhileAgentsRun' in updates
+    if ('keepScreenOn' in updates || modeChanged) {
+      agentAwakeService?.applySettings({
+        ...('keepScreenOn' in updates ? { keepScreenOn: updates.keepScreenOn === true } : {}),
+        ...(modeChanged
+          ? {
+              mode: normalizeComputerAwakeMode(
+                updates.computerAwakeMode ?? settings.computerAwakeMode,
+                updates.keepComputerAwakeWhileAgentsRun ?? settings.keepComputerAwakeWhileAgentsRun
+              )
+            }
+          : {})
+      })
     }
     const rendererUpdates =
       'experimentalSharedCodexServers' in updates ||

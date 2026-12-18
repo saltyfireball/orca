@@ -196,7 +196,7 @@ export const PAUSE_ALL_WAKE_STARTERS: readonly PauseAllStarter[] = [
       "The launch's UserPromptSubmit hook blocks the notification before any model call and the worker's finish is not reported; resume-all gives it one wake through its Dispatch mailbox if it is still owed one.",
     gates: [{ file: 'src/main/fork/pause-all/pause-all-self-wake-hold.ts', calls: 1 }],
     orcad: {
-      from: 'src/main/claude/structured/launch/claude-structured-launch-resolution.ts',
+      from: 'src/main/fork/claude-launch/claude-launch-resolution-hooks.ts',
       call: 'forkPauseAllClaudeHooks'
     }
   },

@@ -90,7 +90,7 @@ src/main/providers/accounts/automatic-antigravity-account-switch.test.ts
 # step runs these with mobile's own vitest, from mobile/.
 mobile/src/bots/MobileBotWorkerRow.retry.test.tsx
 mobile/src/diagnostics/connection-diagnostics-submission.test.ts
-mobile/src/session/native-chat/input/tasks/MobileNativeChatWorkerDock.retry.test.tsx
+mobile/src/session/native-chat/input/live-rail/MobileNativeChatRunningSheet.retry.test.tsx
 mobile/src/session/native-chat/transcript/notices/MobileNativeChatHostStatusRow.copilot.fork.test.tsx
 mobile/src/session/native-chat/transcript/notices/native-chat-notice-copy.fork.test.ts
 src/main/runtime/rpc/methods/orchestration/worker/start/worker-chat-permission.test.ts
@@ -143,3 +143,8 @@ src/main/runtime/rpc/server/pairing/device-registry-durability.test.ts
 # BAD-1939: upstream args test whose bare-switch check walks every fork command usage line.
 src/cli/arguments/args.test.ts
 src/renderer/src/components/native-chat/composer/controls/native-chat-draft-secrets.test.ts
+
+# v1.4.314 merge: upstream preamble budget test with the fork rules headroom (BAD-715), and the
+# memory notice test with the fork notice copy (BAD-1152).
+src/main/bots/bot-turn-memory-update.test.ts
+src/main/bots/bot-preamble-budget.test.ts

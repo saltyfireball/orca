@@ -31,7 +31,7 @@ export async function forkHoldsBotRoomHandOff(
   groups: BotGroupRuntime,
   message: BotGroupMessage,
   turn: BotGroupTurn,
-  reply: { full: string; saved: string },
+  reply: { full: string; text: string },
   targets: readonly string[]
 ): Promise<boolean> {
   const limits = roomLimits(groups)
@@ -71,7 +71,7 @@ export async function forkHoldsBotRoomHandOff(
     heldBy: pastHops ? 'hops' : 'turns',
     woken,
     replyFull: reply.full,
-    replySaved: reply.saved,
+    replySaved: reply.text,
     targets: [...targets],
     heldAt: Date.now()
   })

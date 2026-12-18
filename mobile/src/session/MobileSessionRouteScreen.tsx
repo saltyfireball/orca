@@ -1,6 +1,6 @@
 import { MobileSessionSurface } from './MobileSessionSurface'
 import { useMobileSessionController } from './use-mobile-session-controller'
-import { View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import { MobileStateView } from '../components/feedback/MobileStateView'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { stylesSheet } from './mobile-session-styles'
@@ -31,7 +31,11 @@ function MobileSessionRouteContent() {
       <View style={styles.container}>
         <MobileStateView
           loading
-          title={t('session.routeScreen.openingWorkspace', 'Opening workspace')}
+          title={
+            controller.itemOnly
+              ? t('session.routeScreen.openingItem', 'Opening item')
+              : t('session.routeScreen.openingWorkspace', 'Opening workspace')
+          }
         />
       </View>
     )
@@ -39,6 +43,12 @@ function MobileSessionRouteContent() {
   return (
     <MobileMarkdownRunProvider launch={controller.launchQuickCommand}>
       <MobileSessionSurface controller={controller} />
+      {/* Opened only for an item, the bot's chat stays under a loading screen until the item covers it. */}
+      {controller.coverBot ? (
+        <View style={[styles.container, StyleSheet.absoluteFill]}>
+          <MobileStateView loading title={t('session.routeScreen.openingItem', 'Opening item')} />
+        </View>
+      ) : null}
     </MobileMarkdownRunProvider>
   )
 }

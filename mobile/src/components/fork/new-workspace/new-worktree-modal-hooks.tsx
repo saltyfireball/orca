@@ -43,7 +43,7 @@ export function useNewWorkspaceRepositories(
 
 type AgentSelection = Pick<
   ReturnType<typeof useNewWorkspaceAgentSelection>,
-  'pickerAgentOptions' | 'selectedAgent'
+  'picker' | 'selectedAgent'
 >
 
 export type ModalFork = {
@@ -68,7 +68,7 @@ export function useModalFork(
     repoClient: client,
     selectedRepo,
     runtimeSettings: runtime.runtimeSettings,
-    agentOptions: agentSelection.pickerAgentOptions,
+    agentOptions: agentSelection.picker.options,
     selectedAgent: agentSelection.selectedAgent,
     onClose: props.onClose
   })

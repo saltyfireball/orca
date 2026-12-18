@@ -4,7 +4,10 @@ import {
   FORK_JOURNAL_READER_CLOSURE_HEADROOM
 } from './fork-chunk-budgets'
 import { assertIntegrationsChunkIsolated } from './main-chunk-integrations-guard'
-import { assertBrowserHubOutOfPreWhenReady } from './main-chunk-browser-startup-guard'
+import {
+  assertBrowserHubInLazyBrowserChunk,
+  assertBrowserHubOutOfPreWhenReady
+} from './main-chunk-browser-startup-guard'
 import { assertIsolatedLazyChunks } from './main-chunk-lazy-root-guard'
 import {
   assertDeferredPluginAndBackendReadyIsolation,
@@ -225,6 +228,7 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
       )
       assertIsolatedLazyChunks(allMainChunks, byFileName)
       assertIntegrationsChunkIsolated(allMainChunks, byFileName)
+      assertBrowserHubInLazyBrowserChunk(byFileName)
 
       const backendEntry = entryByName.get('backend-entry')
       if (backendEntry) {

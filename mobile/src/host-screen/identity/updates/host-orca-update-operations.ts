@@ -95,7 +95,8 @@ const SupportSchema = z
       support.reason === 'updates-disabled-by-policy' ||
       support.reason === 'disabled-by-host-policy'
         ? support.reason
-        : 'updater-unavailable'
+        : 'updater-unavailable',
+    ...(support.manualOnly === true ? { manualOnly: true as const } : {})
   }))
 
 // Fork (BAD-1227): a host that holds the restart for busy agents says what for; a malformed one

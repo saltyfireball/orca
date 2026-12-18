@@ -17,7 +17,7 @@ import {
   restartImpactShown,
   startImpactRead
 } from './host-orca-restart-impact'
-import { claimSnapshotRead, sameSnapshot, startSnapshotRead } from './host-orca-update-snapshot'
+import { claimSnapshotRead, snapshotChange, startSnapshotRead } from './host-orca-update-snapshot'
 import { runHostOrcaUpdateRecheck } from './host-orca-update-recheck'
 import {
   connectedClient,
@@ -66,11 +66,10 @@ function showSnapshot(
     return
   }
   // Reopening Edit computer on an unchanged computer publishes nothing.
-  write(
-    hostId,
-    (update) => (sameSnapshot(update.snapshot, snapshot) ? update : { ...update, snapshot }),
-    owner
-  )
+  const change = snapshotChange(read(hostId).snapshot, snapshot)
+  if (change) {
+    write(hostId, (update) => ({ ...update, snapshot }), owner, change === 'steps')
+  }
 }
 
 function ownerOf(hostId: string): HostOrcaUpdateOwner {
@@ -85,7 +84,8 @@ function ownerOf(hostId: string): HostOrcaUpdateOwner {
 function write(
   hostId: string,
   next: (update: HostOrcaUpdate) => HostOrcaUpdate,
-  owner: HostOrcaUpdateOwner = ownerOf(hostId)
+  owner: HostOrcaUpdateOwner = ownerOf(hostId),
+  keyOnly = false
 ): void {
   if (owners.get(hostId) !== owner) {
     return
@@ -94,7 +94,7 @@ function write(
   const updated = next(current)
   if (updated !== current) {
     hosts.set(hostId, updated)
-    listeners.notify([hostId])
+    listeners.notify([hostId], keyOnly)
   }
 }
 
