@@ -1095,6 +1095,17 @@ ones `SLRM-123 `).
       as another bot, by a claimed chat, or from a chat of no bot is refused; a paired computer is
       refused with no window and goes after Allow; Pause all refuses an agent and lets the window
       post). It fails with the hook undone.
+    - **The verified chat reaches the handler (live check follow-up).** The live check found an
+      agent refused even as its own bot ("This caller is no chat of bot ..."): `connector.postOwner`
+      was on neither the CLI's `SESSION_EVIDENCE_METHODS` (`orchestration-compatibility-envelope.ts`)
+      nor the host's `SESSION_CALLER_METHODS` (`orchestration-session-caller.ts`), so the CLI sent
+      no chat, the dispatcher verified none, and the agent's call read as from no chat. It is on
+      both now (upstream hooks: one line in each list). Test: `post-owner-session.test.ts` (the
+      CLI's own evidence for the method, the real dispatcher and session check, a real
+      agent-session host whose chat is in bot Wren's home, the CLI read as an agent's by its process
+      tree: Wren's chat posts as Wren with and without `--bot`, naming bot Finch is refused and
+      nothing is posted); without the list entries both cases fail with the live check's refusal.
+      `session-evidence-methods.test.ts` holds the two lists together.
   - **Upstream's Discord bot methods (BAD-1742).** Upstream's `bots.discord.*` methods
     (`accounts-admin`) install Orca's Discord app (`install`), join or leave a Discord server
     (`join`, `disconnect`), set the Orca bot that answers there (`setDefaultBot`), unlink a Discord
@@ -14363,7 +14374,7 @@ Apply these in this order. Each one is a single commit.
 647. `BAD-1960 github.ci_failed fires only for a failure or timeout of the repository's own code (not cancelled, action_required or an outside fork's run), and the desktop starts the rule only for a run the owner, a Who can ask member or the rule's from= started`
 648. `BAD-1964 One list of the settings only the host writes (server picker, folder and UNC grants, account-switch cooldowns, fallback cooldowns, handled cuts, floors and history) serves the desktop settings:set handler and orca settings on a server, so an agent on orca serve can no longer erase a person's account pick`
 649. `BAD-1959 A chat reply's files go to Telegram, Feishu or Lark and iMessage at once only from inside the chat's workspace or Orca's attachments folder, symlinks resolved; any other path waits for a person (connector-file-out) and the send uses the resolved paths`
-650. `BAD-1971 orca bot post --to owner (connector.postOwner) posts only as the calling agent's own bot (the chat the dispatcher verified), waits for a person from a paired computer (bot-post-owner), and is refused under Pause all to all but the window and a phone`
+650. `BAD-1971 orca bot post --to owner (connector.postOwner) posts only as the calling agent's own bot (the chat the dispatcher verified; the method is on the CLI's and the host's session lists so that chat is sent and verified), waits for a person from a paired computer (bot-post-owner), and is refused under Pause all to all but the window and a phone`
 651. `BAD-1961 Blackfish login gives a connector token for a machine id only to a request signed with the install's connector host key (connector.hostKey, upstream's Ed25519 proof the desktop already signs), binds the first proven key to the machine, refuses another account or another key, and the sign-in and refresh answers no longer claim the machine`
 652. `BAD-1966 A key of a known shape in a chat's draft, typed, pasted or in a long paste saved as a file, shows a warning line naming its env variable with Remove key; storing it as a reference is not built`
 653. `BAD-1965 The desktop Needs you ask (answer lines, folded answers, the open question and its reply rows, the Activity's Answered line, comment words and Replying to line, the row's question card) and the Slack item-ask payload draw hidden and direction characters as [U+XXXX] marks; display only, a pick sends the reply's own label`
@@ -16875,8 +16886,10 @@ Upstream files only get short hooks, which keeps merges small:
   `connector-slack-text.ts` runs it in `sanitizeSlackItemAskPayload`. A merge that drops one fails
   `needs-you-hidden.test.tsx` or `slack-item-ask-shown.test.ts`.
 - Post to the owner (BAD-1971), one call in a stock file: the `connector.postOwner` handler in
-  `connector.ts` calls `forkPostOwnerCaller` after `namedOrCallerBot`. A merge that drops it fails
-  `post-owner-caller.test.ts` and the Pause all starter table test.
+  `connector.ts` calls `forkPostOwnerCaller` after `namedOrCallerBot`, and `connector.postOwner` is
+  on the CLI's `SESSION_EVIDENCE_METHODS` and the host's `SESSION_CALLER_METHODS`. A merge that
+  drops the call fails `post-owner-caller.test.ts` and the Pause all starter table test; one that
+  drops a list entry fails `post-owner-session.test.ts`.
 - Screen share mode (BAD-1969), one line each in stock files: `terminal-pane-created-handler.ts`
   stores `forkWithScreenShareMask(pane.terminal, osc52Disposable)` for the pane's OSC 52 disposable,
   `quick-actions.ts` spreads `getForkScreenShareQuickActions()`, `ForkRootHosts.tsx` (fork file)
