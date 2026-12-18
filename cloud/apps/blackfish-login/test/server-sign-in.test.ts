@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { follow, formFields, pkce } from './browser'
 import { startLoginWorker, type LoginWorker } from './harness'
 import { postJson } from './sign-in'
+import { WHERE_THE_CODE_IS } from '../src/server-sign-in'
 
 let worker: LoginWorker
 beforeAll(async () => {
@@ -36,9 +37,13 @@ async function decide(started: Started, decision: 'approve' | 'deny'): Promise<R
   const page = await (await fetch(started.verificationUrl)).text()
   expect(page).toContain('build-box')
   expect(page).toContain(started.userCode)
+  // BAD-1949: the page says where the code shows, the app as well as a terminal.
+  expect(page).toContain(WHERE_THE_CODE_IS)
   const landing = await follow(`${worker.url}/server-sign-in/start?code=${started.userCode}`, () => false)
   const approval = await landing.response.text()
   expect(approval).toContain('octo-owner')
+  expect(approval).toContain(started.userCode)
+  expect(approval).toContain(WHERE_THE_CODE_IS)
   const form = new URLSearchParams({ ...formFields(approval), decision })
   return fetch(`${worker.url}/server-sign-in/decide`, { method: 'POST', body: form })
 }

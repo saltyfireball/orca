@@ -216,6 +216,16 @@ trusts: upstream's, and `https://login.<domain>` when the phone is built with
 provider). The computer never decides which site the phone trusts
 (`mobile/src/bots/sharing/host-sign-in-sites.ts`, `orcaCloudSignInSites`).
 
+### Where the server sign-in code shows
+
+The approval page shows the request's code and asks the person to go on only if the same code shows
+where they started the sign-in (BAD-1949). A server is often started from the Blackfish app (Sign in
+on <server> in a bot's Connectors notice or a server bot's Share dialog), and a headless server has
+no screen, so the page names the app first and the terminal second, and says to deny a code seen
+nowhere. In the app the code is set off in the waiting line, and the Share dialog gives that line a
+row of its own. The code is what ties the page to the sign-in the person started: someone who starts
+a sign-in on their own machine and sends the link gets a code the person sees nowhere.
+
 ### Deploy
 
 `node scripts/deploy.mjs` (`--dry-run` to only build) generates the deployed config from the

@@ -429,6 +429,44 @@ describe.skipIf(!CLOUD_INSTALLED)('the desktop signs in to the Blackfish login W
         server.dispose()
       }
     })
+
+    // BAD-1949: Share on a server's bot runs this same flow from the computer. The approval page
+    // shows the code the computer shows beside Sign in, and says to look there, not only at a
+    // terminal the server may not have.
+    it('the approval page shows the code the computer shows, and names the app as where to look', async () => {
+      const account = new OrcaAccountService({
+        openBrowser: async () => {
+          throw new Error('no browser on this server')
+        },
+        userDataPath: () => userDataPath
+      })
+      const server = new OrcaServerSignIn({ account })
+      try {
+        let flow: OrcaAccountSignInStatus = server.startSignIn('desktop-1', 'sign-in', {
+          approveInBrowser: true
+        })
+        while (flow.phase !== 'failed' && !isOrcaAccountApprovalPrompt(flow.prompt)) {
+          flow = await server.waitSignIn('desktop-1', flow.flowId, flow.revision)
+        }
+        const prompt = flow.prompt
+        if (!isOrcaAccountApprovalPrompt(prompt)) {
+          throw new Error(`expected an approval link: ${flow.error ?? flow.phase}`)
+        }
+        const page = await (await realFetch(routed(prompt.verificationUrl))).text()
+        expect(page).toContain(`<code>${prompt.userCode}</code>`)
+        expect(page).toContain('in the Blackfish app on your computer, where you clicked Sign in')
+        expect(page).not.toContain('its terminal shows the same code')
+
+        expect(await approveInBrowser(prompt.verificationUrl)).toContain('Server approved')
+        while (flow.phase !== 'signedIn' && flow.phase !== 'failed') {
+          flow = await server.waitSignIn('desktop-1', flow.flowId, flow.revision)
+        }
+        expect(flow.phase).toBe('signedIn')
+        expect(server.status()).toMatchObject({ state: 'signed-in', cloudProvider: 'blackfish' })
+      } finally {
+        server.dispose()
+      }
+    })
   })
 
   it('with no Blackfish domain, or the provider none, sign-in is not configured and calls nothing', async () => {

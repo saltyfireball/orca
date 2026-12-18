@@ -2,7 +2,7 @@
 // BAD-1944: the Share dialog of a bot on a paired server. Its footer, the host's account store, the
 // sign-in follower and the cloud switch are the real ones; only the server's RPC answers are stood in
 // (callRuntimeRpc), and whether the server is verified with the approve-in-browser capability.
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeBot } from '@/components/automations/automations-page-fixtures'
 import { stampBotHost } from '@/lib/bot-catalog-snapshot'
@@ -187,6 +187,31 @@ describe('Share on a bot of a paired server', () => {
       switchAccount: false
     })
     expect(screen.queryByText('Sign in to publish')).toBeNull()
+  })
+
+  // BAD-1949: the browser page asks to match a code; it shows here, set off, on a row of its own.
+  it('shows the code the server approval page asks to match while it waits', async () => {
+    server.provider = 'blackfish'
+    renderFooter()
+    fireEvent.click(await screen.findByText('Sign in on build-box'))
+    const code = await screen.findByText('ABCD-1234', { selector: 'code' })
+    expect(openUrl).toHaveBeenCalledWith(signInLink('blackfish'))
+    expect(code.closest('[role="status"]')?.textContent).toContain(
+      'Check the page shows ABCD-1234.'
+    )
+    // Its own row across the footer, not the button's place beside Cancel.
+    expect(code.closest('.basis-full')).not.toBeNull()
+    expect(screen.queryByText('Sign in on build-box')).toBeNull()
+    expect(screen.getAllByText('ABCD-1234')).toHaveLength(1)
+
+    const row = code.closest<HTMLElement>('.basis-full')
+    if (!row) {
+      throw new Error('no row')
+    }
+    fireEvent.click(within(row).getByText('Cancel'))
+    await screen.findByText('Sign in on build-box')
+    expect(screen.queryByText('ABCD-1234')).toBeNull()
+    expect(calls('orcaAccount.signIn.cancel')[0]?.[2]).toEqual({ flowId: 'flow-1' })
   })
 
   it('reads the link again once the server is signed in', async () => {

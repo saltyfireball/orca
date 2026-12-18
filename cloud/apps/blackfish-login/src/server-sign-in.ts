@@ -169,8 +169,14 @@ async function pendingByCode(ctx: Ctx, code: string | null): Promise<RequestRow 
 }
 
 function describe(row: RequestRow): string {
-  return `<p>A server is asking to sign in to Blackfish Cloud:</p><ul><li>Machine: <strong>${escapeHtml(row.machine_label)}</strong> (${escapeHtml(row.machine_platform)})</li><li>Code: <code>${escapeHtml(row.user_code)}</code></li></ul><p>Continue only if you started this sign-in on that machine and its terminal shows the same code.</p>`
+  return `<p>A server is asking to sign in to Blackfish Cloud:</p><ul><li>Machine: <strong>${escapeHtml(row.machine_label)}</strong> (${escapeHtml(row.machine_platform)})</li><li>Code: <code>${escapeHtml(row.user_code)}</code></li></ul><p>${WHERE_THE_CODE_IS}</p>`
 }
+
+// BAD-1949: a sign-in started from the Blackfish app (Sign in on <server>) shows its code there, not
+// on the server, which may have no screen. The code ties this page to the sign-in the person started:
+// a link someone else sent shows a code nowhere they can see, so they stop here.
+export const WHERE_THE_CODE_IS =
+  'Continue only if you started this sign-in yourself and the same code shows where you started it: in the Blackfish app on your computer, where you clicked Sign in for this machine, or in the terminal where you ran the sign-in. If you see this code nowhere, deny it.'
 
 /** The link the host prints. */
 export async function verificationPage(ctx: Ctx): Promise<Response> {

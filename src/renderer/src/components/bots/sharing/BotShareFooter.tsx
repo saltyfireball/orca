@@ -12,7 +12,7 @@ import { BotShareOverview, BotShareOverviewSkeleton } from './BotShareOverview'
 import type { BotShareCandidateState } from './use-bot-share-candidate'
 import type { BotShareLink, BotShareStart, LinkRead } from './use-bot-share-link'
 import { useBotHostLabel } from '../use-bot-host-label'
-import { BotShareHostSignIn } from '@/fork/host-cloud/BotShareHostSignIn'
+import { BotShareHostSignIn, BotShareHostSignInWait } from '@/fork/host-cloud/BotShareHostSignIn'
 
 export const BODY = 'scrollbar-sleek flex min-h-0 flex-col gap-4 overflow-y-auto px-6 pt-6'
 export const FOOT = 'mt-5 flex items-center gap-2 border-t border-border px-6 py-4'
@@ -109,12 +109,17 @@ export function Footer({
     <BotShareHostSignIn bot={bot} host={host} onSignedIn={onReload} />
   ) : null
   const foot = cn(FOOT, needsSignIn && 'flex-wrap')
-  const signInNotice = needsSignIn && !host && (
-    <OrcaSignInWaitNotice
-      className="basis-full"
-      cancelLabel={t('bots.share.cancelSignIn', 'Cancel sign-in')}
-    />
-  )
+  // Fork (BAD-1949): a server's wait shows its code on this row.
+  const signInNotice =
+    needsSignIn &&
+    (host ? (
+      <BotShareHostSignInWait bot={bot} host={host} className="basis-full" />
+    ) : (
+      <OrcaSignInWaitNotice
+        className="basis-full"
+        cancelLabel={t('bots.share.cancelSignIn', 'Cancel sign-in')}
+      />
+    ))
   if (phase.kind === 'confirmStop' || phase.kind === 'stopping') {
     return (
       <div className={foot}>

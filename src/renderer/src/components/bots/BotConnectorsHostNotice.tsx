@@ -27,6 +27,7 @@ import { joinSentences } from '../../../../shared/text/sentence-joining'
 import { useBotHostLabel } from './use-bot-host-label'
 import { BotHostSignInBlocked, useBotHostSignInFromHere } from './bot-host-sign-in-from-here'
 import { openBotConnectorsTab } from './bot-settings-open'
+import { ForkSignInCode } from '@/fork/host-cloud/ForkSignInCode'
 
 /** What the notice says for a server bot; null says nothing. */
 export type BotHostNoticeState =
@@ -120,7 +121,7 @@ export function showSignInBesidePage(hostId: ExecutionHostId, bot: Bot | null): 
   }
 }
 
-function SignInWaiting({
+export function SignInWaiting({
   hostId,
   view,
   firstSignIn,
@@ -138,17 +139,23 @@ function SignInWaiting({
       <p role="status" className="flex items-start gap-1.5 text-muted-foreground">
         <Loader2 className="mt-0.5 size-3 shrink-0 animate-spin" />
         <span>
-          {firstSignIn
-            ? t(
-                'bots.host.signIn.waitingFirstSystemBrowser',
-                'Log in with the Orca account {{host}} should use in your browser. Check the page shows {{code}}.',
-                { host, code }
-              )
-            : t(
-                'bots.host.signIn.waitingSystemBrowser',
-                'Approve in your browser. Check the page shows {{code}}.',
-                { code }
-              )}
+          {/* Fork (BAD-1949): the code the approval page asks to match, set off. */}
+          <ForkSignInCode
+            code={code}
+            text={
+              firstSignIn
+                ? t(
+                    'bots.host.signIn.waitingFirstSystemBrowser',
+                    'Log in with the Orca account {{host}} should use in your browser. Check the page shows {{code}}.',
+                    { host, code }
+                  )
+                : t(
+                    'bots.host.signIn.waitingSystemBrowser',
+                    'Approve in your browser. Check the page shows {{code}}.',
+                    { code }
+                  )
+            }
+          />
         </span>
       </p>
       <div className="flex items-center gap-1">

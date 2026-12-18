@@ -4689,6 +4689,28 @@ ones `SLRM-123 `).
     an older server is known by its link; a bot on this computer keeps the stock button) and
     `blackfish-login-sign-in.test.ts` (the real Worker: the desktop's sign-in tab says Blackfish,
     and a server signed in by approval reports `cloudProvider` blackfish).
+- **The server sign-in code where the person is (BAD-1949).** Share on a bot of a headless paired
+  server signed the server in through its approval page, which said to go on only if "its
+  terminal shows the same code". The code showed in the Share dialog, as a muted word inside the
+  button's place beside Cancel, behind the browser the app had just opened; the server has no
+  screen. The person had nothing to match.
+  - **What it does.** The login Worker's approval page names where the code shows: the Blackfish
+    app where Sign in was clicked, or the terminal of a sign-in run there, and to deny a code seen
+    nowhere. In the app every server sign-in wait sets the code off (`ForkSignInCode`), and the
+    Share dialog shows the wait on a row of its own across the footer (`BotShareHostSignInWait`)
+    with Copy link and Cancel. The code keeps its job: it ties the page to the sign-in the person
+    started, so a link sent by someone else (their machine, the person's account) shows a code the
+    person sees nowhere.
+  - **Code.** `cloud/apps/blackfish-login/src/server-sign-in.ts` (`WHERE_THE_CODE_IS`),
+    `src/renderer/src/fork/host-cloud/ForkSignInCode.tsx`, `BotShareHostSignIn.tsx`
+    (`BotShareHostSignInWait`). Upstream hooks: `BotConnectorsHostNotice.tsx` (`SignInWaiting` is
+    exported and draws its sentence through `ForkSignInCode`) and `BotShareFooter.tsx` (a server
+    bot's sign-in notice is `BotShareHostSignInWait`). A conflict keeps upstream's change and the
+    one fork line in each.
+  - **Tests.** `fork-host-cloud.test.tsx` (the Share footer: after Sign in on the server the code
+    shows as a code on its own row and Cancel ends the wait), `blackfish-login-sign-in.test.ts`
+    (the real Worker and the server's own sign-in: the page shows the code the computer shows and
+    names the app) and `cloud/apps/blackfish-login/test/server-sign-in.test.ts`.
 - **Cloud provider switch keeps bot connectors (BAD-1908).** Signing in on the other provider after
   changing `forkCloudProvider` is the same person moving host, so the bots' Slack, Linear and GitHub
   links stay (nothing is removed, moved or rewritten) and the sign-in is no longer refused with
@@ -13669,6 +13691,7 @@ Apply these in this order. Each one is a single commit.
 632. `BAD-1943 Build a Windows installer of Blackfish with every release`
 633. `BAD-1923 A plugin's terminal.sendText marks the pane as the plugin's: its write runs under the plugin as the pane caller, so the runtime's pty writer marks a person's pane it submits a line into, as an agent's terminal send does, and a person's press in the plugin's frame clears it`
 634. `BAD-1943 Windows file versions take M.m.p.N of a fork version (1.4.313001 is 1.4.313.1) in the Rust executables and the NSIS installer, a Windows test build stamps a fork-shaped version, and fork-windows-attach.yml attaches Windows installers to a published release`
+635. `BAD-1949 A server sign-in's approval page names where its code shows (the Blackfish app where Sign in was clicked, or the terminal), and the app sets the code off in its wait; the Share dialog shows a server's wait with its code on a row of its own`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
