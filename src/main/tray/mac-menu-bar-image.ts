@@ -1,6 +1,9 @@
 import { nativeImage, type NativeImage } from 'electron'
-import menuBarIconPath from '../../../resources/tray/orca-menu-barTemplate.png?asset&asarUnpack'
-import menuBarIconRetinaPath from '../../../resources/tray/orca-menu-barTemplate@2x.png?asset&asarUnpack'
+// BAD-1950: Blackfish's menu bar template (FORK.md "Blackfish art").
+import {
+  FORK_MENU_BAR_ICON_PATH as menuBarIconPath,
+  FORK_MENU_BAR_ICON_RETINA_PATH as menuBarIconRetinaPath
+} from '../fork/brand/fork-brand-icons'
 import { stampTrayDevBadge } from './tray-dev-badge'
 
 export function createMacMenuBarImage(): NativeImage | null {

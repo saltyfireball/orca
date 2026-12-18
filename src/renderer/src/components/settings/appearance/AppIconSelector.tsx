@@ -3,7 +3,6 @@ import type React from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { toast } from 'sonner'
 import {
-  APP_ICON_OPTIONS,
   CUSTOM_APP_ICON_ID,
   CUSTOM_APP_ICON_MAX_BYTES,
   CUSTOM_APP_ICON_MAX_SIDE,
@@ -17,9 +16,11 @@ import { Button } from '../../ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { APP_ICON_URLS } from './app-icon-urls'
+import { FORK_BUILT_IN_APP_ICON_IDS } from '@/fork/brand/fork-brand-art'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 
-const BUILT_IN_APP_ICON_IDS: readonly AppIconId[] = APP_ICON_OPTIONS.map((option) => option.id)
+// BAD-1950: Blackfish has one built-in icon (FORK.md "Blackfish art").
+const BUILT_IN_APP_ICON_IDS: readonly AppIconId[] = FORK_BUILT_IN_APP_ICON_IDS
 
 type AppIconSelectorProps = {
   value: AppIconId
