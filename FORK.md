@@ -12922,6 +12922,33 @@ ones `SLRM-123 `).
     unchanged) and the phone's `question-hidden.fork.test.tsx` (its terminal ask rendered); each
     rendering test fails with its hook undone.
 
+- **File replies to chat apps stay in the workspace (BAD-1959).** Since upstream v1.4.313 `orca
+  bot reply --file` on a Telegram, Feishu or Lark or iMessage chat sends the files during
+  `connector.reply`: the app process reads each path the reply names and posts it
+  (`sendLocalFiles`), with no check of where the path points, so a reply an agent shapes could send
+  a key or a token file out to the chat app.
+  - **What goes at once.** Each path is resolved with its symlinks (`realpath`). A file inside the
+    chat's workspace on this host (a folder workspace's folder and its extra roots, or a checkout's
+    path) or inside Orca's attachments folder (where the files a chat received are kept) is sent as
+    before.
+  - **What waits for a person.** Any other file, a symlink out of the workspace included, waits for
+    Allow in the desktop app (`connector-file-out`, the fork's person question: it names each path,
+    and where a symlink points, and the chat). A host with no window refuses, and nothing is sent,
+    the reply's words included. The window's own call goes at once.
+  - **What is sent.** The resolved paths, so a symlink swapped after the check does not change the
+    file. A path that does not resolve is passed on for the send's own "file not found".
+  - **Limits.** A folder inside the workspace replaced with a symlink between the check and the
+    read is not caught. A workspace on an SSH host has no root on this host, so every file asks.
+  - **Test.** `connector-file-out.test.ts`: the real `connector.reply`, the real Telegram bridge and
+    Bot API client against a fake Telegram server, and the real person gate. A file in the bot's
+    home and one in the attachments folder go with no question; a file outside is refused with no
+    window and nothing posts; a symlinked file and a symlinked folder out of the home are refused,
+    and the question names the real path; a person's yes sends it; a missing file keeps its message.
+    It fails with the hook undone.
+  - **Code.** `src/main/fork/connector-file-out/connector-file-out.ts` (`forkConnectorFilesOut`).
+    Upstream hook: `connector.ts` (the `connector.reply` handler passes its files through
+    `forkConnectorFilesOut` before `sendLocalFiles`).
+
 - **The owner is told when the orchestration database was set aside (BAD-1866).** Since upstream
   v1.4.311 an unreadable `orchestration.db` is copied aside as `orchestration.db.corrupt-<ms>` (with
   its `-wal` and `-shm`) and a new one started, and a console line was the only trace. Tasks, review
@@ -14055,6 +14082,7 @@ Apply these in this order. Each one is a single commit.
 646. `BAD-1973 A signed Windows build checks every executable's Authenticode signature (Valid, our publisher's CN, timestamped) after packaging and after install, and signs the single-file executables electron-builder copied unsigned (the CLI launcher, the restart launcher, the agent hook, agent-browser)`
 647. `BAD-1960 github.ci_failed fires only for a failure or timeout of the repository's own code (not cancelled, action_required or an outside fork's run), and the desktop starts the rule only for a run the owner, a Who can ask member or the rule's from= started`
 648. `BAD-1964 One list of the settings only the host writes (server picker, folder and UNC grants, account-switch cooldowns, fallback cooldowns, handled cuts, floors and history) serves the desktop settings:set handler and orca settings on a server, so an agent on orca serve can no longer erase a person's account pick`
+649. `BAD-1959 A chat reply's files go to Telegram, Feishu or Lark and iMessage at once only from inside the chat's workspace or Orca's attachments folder, symlinks resolved; any other path waits for a person (connector-file-out) and the send uses the resolved paths`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -16531,6 +16559,9 @@ Upstream files only get short hooks, which keeps merges small:
 - Host-written settings (BAD-1964): `settings-set-handler.ts` calls `forkDropHostWrittenSettings`
   after its own drops. A merge that drops the call, or adds a drop the list lacks, fails
   `settings-cli-headless.test.ts`.
+- Chat reply files (BAD-1959), one call in a stock file: the `connector.reply` handler in
+  `connector.ts` passes its files through `forkConnectorFilesOut` before `sendLocalFiles`. A merge
+  that drops it fails `connector-file-out.test.ts`.
 
 `config/electron-builder.config.cjs` is upstream's. Commit 1 edited it and commit 7 restores
 it, so the series leaves it as upstream has it, except one line (BAD-971): `ORCA_MAC_TEAM_ID` reads

@@ -120,6 +120,8 @@ describe('Telegram outbound files (RPC -> shared owner -> Telegram Bot API)', ()
         })
       }),
       getConnectorCloud: () => null,
+      // The files are in the bot's home folder, so no person is asked.
+      listFolderWorkspaces: () => [{ id: BOT.folderWorkspaceId, folderPath: dir }],
       telegramHost:
         options && 'telegramHost' in options
           ? options.telegramHost

@@ -44,7 +44,8 @@ export const PAIRING_PERSON_ACTION_VERB: Record<PairingPersonAction, string> = {
   'workspace-cleanup': 'change workspace cleanup or delete old Orca chats',
   'chat-permission': "widen a chat's permission mode",
   'managed-server': 'update, roll back, recover, stop or unlink a server this computer deployed',
-  'managed-runtime': "install or remove Orca's own copy of an agent on this host"
+  'managed-runtime': "install or remove Orca's own copy of an agent on this host",
+  'connector-file-out': "send a file from outside the chat's workspace to a chat app"
 }
 
 /** What a question names: the thing by its name, and its id for the secondary line. */

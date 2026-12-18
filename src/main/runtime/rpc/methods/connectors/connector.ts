@@ -44,6 +44,7 @@ import { postToOwner } from '../../../../local-connectors/post-to-owner'
 import { sendLocalFiles } from '../../../../local-connectors/outbound-files'
 import { namedOrCallerBot } from '../bots-caller-bot'
 import { localTextOnlyRefusal } from '../connector-act-error'
+import { forkConnectorFilesOut } from '../../../../fork/connector-file-out/connector-file-out'
 
 export function requireSeam(
   runtime: Pick<OrcaRuntimeService, 'getExternalConversationSeam'>
@@ -103,7 +104,7 @@ export const CONNECTOR_METHODS = [
             replyId,
             target: { ...target, turnId: target.turnId },
             text,
-            files
+            files: await forkConnectorFilesOut(context, target, files)
           })
         }
         await queueLocalReply(journal, {
