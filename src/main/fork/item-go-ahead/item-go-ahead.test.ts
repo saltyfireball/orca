@@ -9,6 +9,7 @@ import type { BotItemBotActor, BotItemOwnerActor } from '../../bots/bot-items-in
 import { botItemChangeMail } from '../../bots/bot-items-mail-text'
 import { migrateBotItems } from '../../bots/bot-items-schema'
 import { BotItemsStore } from '../../bots/bot-items-store'
+import { BotItemsOwner } from '../../bots/bot-items-owner'
 import { itemGoAheadTick } from './item-go-ahead-tick'
 import { parseArgs } from '../../../cli/arguments/args'
 import { botItemAskFromFlags, botItemAskParams } from '../../../cli/bots/bot-item-ask-flags'
@@ -355,6 +356,75 @@ describe('the owner answering first, and both together', () => {
     expect(() =>
       store.ownerComment(uid, 'Summary', OWNER, [], T0 + 31 * MIN, undefined, first)
     ).toThrow(/new question/)
+  })
+})
+
+// BAD-1962: the answer that replaces a default passes every argument after the ones it rewrites to
+// upstream's ownerComment, so upstream's Slack card answer guard (and any later parameter) still holds.
+// Pinned at 12: a new parent parameter fails the typecheck here, so read it before passing it through.
+const OWNER_COMMENT_PARAMETERS: Required<Parameters<BotItemsOwner['ownerComment']>>['length'] = 12
+
+describe("the owner's answer that replaces a default keeps upstream's arguments (BAD-1962)", () => {
+  it('refuses a Slack card answer the guard would refuse, rather than storing it as the replacement', () => {
+    const { store, uid, ask, reversible, sweep, comments } = setup()
+    const askId = ask([reversible()])
+    sweep(T0 + 30 * MIN)
+    expect(() =>
+      store.ownerComment(
+        uid,
+        'Summary',
+        OWNER,
+        [],
+        T0 + 31 * MIN,
+        'slack-1',
+        askId,
+        false,
+        [],
+        [],
+        {
+          accountId: 'account-1',
+          hostId: 'host-1',
+          botId: AGENT.botId,
+          rootChatId: AGENT.chatId,
+          externalId: 'C0000000001',
+          cycle: 1,
+          askEventId: askId
+        }
+      )
+    ).toThrow(/no longer open/)
+    expect(comments()).toHaveLength(1)
+  })
+
+  it('hands upstream every argument after the question and plain flag it rewrites', () => {
+    const { store, uid, ask, reversible, sweep } = setup()
+    const askId = ask([reversible()])
+    sweep(T0 + 30 * MIN)
+    const parent = vi.spyOn(BotItemsOwner.prototype, 'ownerComment')
+    const args: Parameters<BotItemsOwner['ownerComment']> = [
+      uid,
+      'Summary',
+      OWNER,
+      [],
+      T0 + 31 * MIN,
+      'press-9',
+      askId,
+      false,
+      [],
+      [0],
+      undefined,
+      true
+    ]
+    expect(args).toHaveLength(OWNER_COMMENT_PARAMETERS)
+    try {
+      store.ownerComment(...args)
+      const passed = parent.mock.calls.at(-1)!
+      expect(passed).toHaveLength(OWNER_COMMENT_PARAMETERS)
+      expect(passed.slice(0, 6)).toEqual(args.slice(0, 6))
+      expect(passed.slice(6, 8)).toEqual([undefined, false])
+      expect(passed.slice(8)).toEqual(args.slice(8))
+    } finally {
+      parent.mockRestore()
+    }
   })
 })
 

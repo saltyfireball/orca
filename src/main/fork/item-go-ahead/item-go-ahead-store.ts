@@ -151,9 +151,11 @@ export class ForkGoAheadItems extends BotItemsOwner {
   }
 
   /** The owner's answer to an ask Orca answered by default: kept as the answer that replaces it, where
-   *  upstream would refuse it because the ask is no longer waiting. Every other comment is upstream's. */
+   *  upstream would refuse it because the ask is no longer waiting. Every other comment is upstream's.
+   *  BAD-1962: only the question and plain flag are rewritten; the rest (skills, skipped lines, the
+   *  Slack answer guard, keepWaiting and anything upstream adds) go to upstream as given. */
   override ownerComment(...args: Parameters<BotItemsOwner['ownerComment']>): BotItemWriteOutcome {
-    const [uid, text, actor, images, now, requestId, questionEventId, plain, skills] = args
+    const [uid, text, actor, images, now, requestId, questionEventId, plain, ...rest] = args
     const replaced =
       questionEventId === undefined || plain === true || isGoAheadRequest(requestId)
         ? null
@@ -174,7 +176,7 @@ export class ForkGoAheadItems extends BotItemsOwner {
       requestId,
       undefined,
       false,
-      skills
+      ...rest
     )
     if (outcome.eventId !== null) {
       this.db
