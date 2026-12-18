@@ -1,4 +1,4 @@
-import { BrowserWindow, ipcMain } from 'electron'
+import { BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
@@ -127,26 +127,9 @@ export function registerSettingsHandlers(
   })
 
   // Fork (FORK.md "Settings from the CLI"): `orca settings` writes through this same handler.
-  const settingsSet = forkCaptureSettingsSet(async (event, args: Partial<GlobalSettings>) => {
-    const { handleSettingsSet } = await import('./settings-set-handler')
-    const { sanitizedArgs, before, result } = await handleSettingsSet(
-      store,
-      agentAwakeService,
-      event,
-      args,
-      pendingRailSaves
-    )
-    if ('appIcon' in sanitizedArgs && before.appIcon !== result.appIcon) {
-      const { applyAppIcon } = await import('../../window/desktop-integration/app-icon')
-      applyAppIcon(result.appIcon)
-    }
-    if ('aiVaultSearch' in sanitizedArgs) {
-      const { applySessionSearchSettingsChange } =
-        await import('../../ai-vault-search/session-search-enablement')
-      applySessionSearchSettingsChange(before, result)
-    }
-    return readSettledSettings()
-  })
+  const settingsSet = forkCaptureSettingsSet(
+    createSettingsSetHandler(store, agentAwakeService, pendingRailSaves, readSettledSettings)
+  )
   ipcMain.handle('settings:set', settingsSet)
 
   ipcMain.handle(
@@ -183,4 +166,33 @@ export function registerSettingsHandlers(
   ipcMain.handle('cache:setGitHub', (_event, args: { cache: PersistedState['githubCache'] }) => {
     store.setGitHubCache(keepMainRecordedPREntries(store, args.cache, store.getGitHubCache()))
   })
+}
+
+/** The `settings:set` handler. Fork (BAD-1977): a --serve host with no window captures it too. */
+export function createSettingsSetHandler(
+  store: Store,
+  agentAwakeService: AgentAwakeService | undefined,
+  pendingRailSaves: Set<Promise<GlobalSettings>>,
+  readSettledSettings: () => Promise<GlobalSettings>
+): (event: IpcMainInvokeEvent, args: Partial<GlobalSettings>) => Promise<GlobalSettings> {
+  return async (event, args) => {
+    const { handleSettingsSet } = await import('./settings-set-handler')
+    const { sanitizedArgs, before, result } = await handleSettingsSet(
+      store,
+      agentAwakeService,
+      event,
+      args,
+      pendingRailSaves
+    )
+    if ('appIcon' in sanitizedArgs && before.appIcon !== result.appIcon) {
+      const { applyAppIcon } = await import('../../window/desktop-integration/app-icon')
+      applyAppIcon(result.appIcon)
+    }
+    if ('aiVaultSearch' in sanitizedArgs) {
+      const { applySessionSearchSettingsChange } =
+        await import('../../ai-vault-search/session-search-enablement')
+      applySessionSearchSettingsChange(before, result)
+    }
+    return readSettledSettings()
+  }
 }

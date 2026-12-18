@@ -31,6 +31,11 @@ export function forkCaptureSettingsSet<T extends SettingsSetHandler>(handler: T)
   return handler
 }
 
+/** True once a `settings:set` handler is kept (a window's, or a --serve host's; BAD-1977). */
+export function forkHasSettingsSetHandler(): boolean {
+  return settingsSetHandler !== undefined
+}
+
 /** Hands an update to the app's own `settings:set` handler, as a writer no window owns. */
 export async function forkApplyThroughSettingsSet(update: Record<string, unknown>): Promise<void> {
   if (!settingsSetHandler) {

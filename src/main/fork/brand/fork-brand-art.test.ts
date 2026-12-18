@@ -37,23 +37,33 @@ const UPSTREAM_ART = [
 // The whale outline's first point, which upstream inlines in its SVG components.
 const UPSTREAM_MARK_PATH = '177.81311'
 
-// Read in Node, not through rg: the CI runners that run the Fork tests step have no rg.
-const ART_REF = /\.(png|svg|ico|icns|webp)\b/
-
+// The app's ts/tsx/html under src (tests and fixtures aside) that name an image or inline the whale.
+// Walked and matched in-process with no outside tool: GitHub's runners have no ripgrep.
 function appSourceFiles(): string[] {
-  const files = readdirSync(path.join(ROOT, 'src'), { recursive: true, encoding: 'utf8' })
+  const imageRef = /\.(png|svg|ico|icns|webp)\b/
+  const files: string[] = []
+  const walk = (dir: string): void => {
+    for (const entry of readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
+      const file = path.join(dir, entry.name)
+      if (entry.name.startsWith('.') || entry.name === 'node_modules') {
+        continue
+      }
+      if (entry.isDirectory()) {
+        walk(file)
+      } else if (
+        entry.isFile() &&
+        /\.(ts|tsx|html)$/.test(entry.name) &&
+        !/\.(test|fixture)\./.test(entry.name)
+      ) {
+        const text = read(file).toString()
+        if (imageRef.test(text) || text.includes(UPSTREAM_MARK_PATH)) {
+          files.push(file)
+        }
+      }
+    }
+  }
+  walk('src')
   return files
-    .map((file) => path.join('src', file))
-    .filter(
-      (file) =>
-        /\.(ts|tsx|html)$/.test(file) &&
-        !/\.(test|fixture)\./.test(path.basename(file)) &&
-        !file.split(path.sep).includes('node_modules')
-    )
-    .filter((file) => {
-      const text = readFileSync(path.join(ROOT, file), 'utf8')
-      return ART_REF.test(text) || text.includes(UPSTREAM_MARK_PATH)
-    })
 }
 
 /** Every image a file names in quotes, resolved from the repo root (`@/` is the renderer's src). */

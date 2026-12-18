@@ -30,6 +30,7 @@ import { e2eHeadlessServeWithoutBrowser } from '../serve-launch/e2e-headless-ser
 import { settleDesktopActivation } from './runtime-launch-activation'
 import { setRepoRemoteClientNotifier } from '../../ipc/repos/repos-changed-notification'
 import { startLazyFolderRepoGitUpgradeWatch } from '../../ipc/worktrees/listing/lazy-folder-repo-git-upgrade'
+import { forkCaptureServeSettingsSet } from '../../fork/settings-cli/settings-cli-serve'
 
 type RuntimeService = NonNullable<typeof state.core.runtime>
 
@@ -92,6 +93,8 @@ export async function launchServeMode(
   void startSavedRuntimeEnvironments(state.store!).catch((error) =>
     console.warn('[runtime-environments] saved server status failed to start:', error)
   )
+  // Fork (BAD-1977): no window registers settings:set here, so `orca settings` keeps its own.
+  forkCaptureServeSettingsSet(state.store!, state.agentAwakeService ?? undefined)
   await runtimeRpc.start().catch((error) => {
     console.error('[runtime] Failed to start headless RPC transport:', error)
     throw error
