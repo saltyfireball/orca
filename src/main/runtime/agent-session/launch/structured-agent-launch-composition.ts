@@ -17,7 +17,7 @@ import {
   type PrepareNativeChatVisuals
 } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import { resolveAgentSessionLaunchDirectory } from './agent-session-launch-directory'
-import { withForkWorktreePortEnvs } from '../../../fork/worktree-ports/worktree-ports-service'
+import { forkStructuredLaunchEnvs } from '../../../fork/github-owner-accounts/github-owner-account-env'
 import { admittedRecord } from './structured-agent-launch-record-admission'
 import type { AgentSessionRecordStore } from '../records/agent-session-record-store'
 import type { StructuredAgentAdapterContext } from '../installation/structured-agent-runtime-registration-types'
@@ -284,8 +284,8 @@ export function composeStructuredLaunch<L>(
       spawnToken,
       inheritedEnvToDelete: resolved.inheritedEnvToDelete,
       explicitLaunchEnv: resolved.explicitLaunchEnv,
-      // Fork (SLRM-2383): the workspace's port block (FORK.md) on the env and the session env.
-      ...withForkWorktreePortEnvs(resolved.env, sessionEnv, record.location.workspaceId),
+      // Fork (SLRM-2383, BAD-1963): the workspace's port block and GitHub account (FORK.md).
+      ...(await forkStructuredLaunchEnvs(resolved.env, sessionEnv, record.location.workspaceId)),
       cliRuntimeCommand: resolved.cliRuntimeCommand,
       prepareSelectedCodexHomeForChat: sources.prepareSelectedCodexHomeForChat,
       logger: sources.logger

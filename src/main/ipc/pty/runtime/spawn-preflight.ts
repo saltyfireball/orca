@@ -30,6 +30,7 @@ import {
   JCODE_RUNTIME_DIR_ENV_KEY
 } from '../../../../shared/agent-launch/startup/jcode-runtime-dir'
 import { forkPinTerminalClaudeAccount } from '../../../fork/claude-account-move/claude-terminal-account-pin'
+import { forkWithGitHubAccountEnv } from '../../../fork/github-owner-accounts/github-owner-account-env'
 
 export async function prepareRuntimePtySpawn(
   ctx: RuntimePtySpawnState,
@@ -120,6 +121,8 @@ export async function prepareRuntimePtySpawn(
     ctx.codexSelectionTarget,
     ctx.claudeAuth
   ))
+  // BAD-1963: the workspace's GitHub account as GH_TOKEN (FORK.md).
+  args.env = await forkWithGitHubAccountEnv(args.env, args.worktreeId)
 
   ctx.shouldPersistHostSessionBinding = args.persistHostSessionBinding === true
   if (ctx.shouldPersistHostSessionBinding) {

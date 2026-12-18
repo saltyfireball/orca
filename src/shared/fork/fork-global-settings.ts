@@ -18,6 +18,7 @@ import type { ForkServerHealthSettings } from './server-health'
 import type { ForkServerUpdateSettings } from './server-update'
 import type { ForkAgentGuardSettings } from './agent-guards'
 import type { ForkCommandGuardSettings } from './command-guards'
+import type { ForkGitHubOwnerAccountSettings } from './github-owner-accounts'
 import type { ForkComputerOwnWindowSettings } from './computer-own-window'
 import type { ForkDeputySettings } from './deputy'
 import type { ForkSessionExportSettings } from './session-export/session-export'
@@ -94,6 +95,8 @@ export type ForkGlobalSettings = ForkCustomAppThemeSettings &
   ForkSessionExportSettings &
   /** Fork (SLRM-2383): a block of ports per workspace, exported as ORCA_PORT and ORCA_PORT_0..N-1. */
   ForkWorktreePortsSettings &
+  /** Fork (BAD-1963): a GitHub account per repository owner, handed to terminals and chats as GH_TOKEN. */
+  ForkGitHubOwnerAccountSettings &
   /** Fork (BAD-677): snapshot a worktree's work before it is removed, and for how long. */
   ForkWorktreeSnapshotSettings &
   /** Fork (BAD-691): remove regenerable git-ignored files from idle worktrees. */

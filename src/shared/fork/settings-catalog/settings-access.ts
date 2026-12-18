@@ -277,6 +277,8 @@ const NEEDS_PERSON: SettingsKey[] = [
   'forkMcpDefaultBackground',
   'nativeChatInheritShellEnvironment',
   'nativeChatShellEnvironmentVariables',
+  // BAD-1963: which GitHub account's token an agent's terminal or chat holds.
+  'forkGitHubOwnerAccounts',
   'codexTerminalServerIsolation',
   'experimentalPluginIsolatedFrames',
   'pluginSystemEnabled',
