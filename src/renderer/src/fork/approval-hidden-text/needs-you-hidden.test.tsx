@@ -1,0 +1,79 @@
+// @vitest-environment happy-dom
+// BAD-1965: the desktop Needs you ask draws hidden and direction characters as [U+XXXX] marks: the
+// answer line under a question, an answered line folded on the waiting ask, and the open question's
+// reply rows. Display only: a pick still sends the reply's own words.
+import { cleanup, fireEvent, render } from '@testing-library/react'
+import { afterEach, expect, it, vi } from 'vitest'
+import { botItemQuestionShape } from '../../../../shared/bots/bot-item-ask'
+import type { BotItemEvent } from '../../../../shared/bots/bot-items'
+import { BotItemFoldedLine } from '../../components/bots/items/BotItemFoldedAnswer'
+import { BotItemQuestionLines } from '../../components/bots/items/BotItemQuestionLines'
+import { BotItemQuickReplyRows } from '../../components/bots/items/BotItemQuickReplyRows'
+import { BotItemAnswerLine } from '../../components/bots/items/BotItemQuestionStep'
+
+afterEach(cleanup)
+
+// A right-to-left override that reverses "hs.txt" and a zero-width space inside a word.
+const QUESTION = 'Run the file notes\u202Etxt.sh now?'
+const LABEL = 'Ship\u200B it'
+
+it('marks the question and the answer on an answer line, plain or Markdown', () => {
+  const plain = render(<BotItemAnswerLine question={QUESTION} words={LABEL} />)
+  expect(plain.container.textContent).toBe(
+    'Run the file notes[U+202E]txt.sh now? \u2192 Ship[U+200B] it'
+  )
+  plain.unmount()
+  const markdown = render(<BotItemAnswerLine question={QUESTION} words={LABEL} markdown />)
+  expect(markdown.container.textContent).toContain('[U+202E]')
+  expect(markdown.container.textContent).toContain('Ship[U+200B] it')
+  expect(markdown.container.textContent).not.toMatch(/[\u200B\u202E]/)
+})
+
+it('marks the line a saved answer draws under its question', () => {
+  const shape = botItemQuestionShape({
+    text: QUESTION,
+    ask: { questions: [{ prompt: QUESTION, options: [{ label: LABEL }] }] }
+  })
+  const answer: BotItemEvent = {
+    id: 'a1',
+    kind: 'commented',
+    actor: { kind: 'owner' },
+    data: { text: LABEL, answers: 'q1' },
+    at: 1
+  }
+  const { container } = render(
+    <BotItemQuestionLines shape={shape} askId="q1" waiting={false} answers={[answer]} />
+  )
+  expect(container.textContent).toContain('notes[U+202E]txt.sh now? \u2192')
+  expect(container.textContent).toContain('Ship[U+200B] it')
+  expect(container.textContent).not.toMatch(/[\u200B\u202E]/)
+})
+
+it('marks a folded answered line, its title included', () => {
+  const { container } = render(<BotItemFoldedLine question={QUESTION} answer={LABEL} />)
+  expect(container.textContent).toContain('[U+202E]')
+  expect(container.textContent).toContain('Ship[U+200B] it')
+  const title = container.querySelector('[title]')?.getAttribute('title') ?? ''
+  expect(title).not.toMatch(/[\u200B\u202E]/)
+})
+
+it("marks the open question's reply rows, and a pick sends the reply's own words", () => {
+  const onPick = vi.fn()
+  const { container, getByText } = render(
+    <BotItemQuickReplyRows
+      question={QUESTION}
+      quickReplies={[
+        { label: LABEL, detail: 'Deploys\u202E now', recommended: false },
+        { label: 'Wait', recommended: false }
+      ]}
+      onPick={onPick}
+      onOther={() => {}}
+      onAnswerInBox={() => {}}
+    />
+  )
+  expect(container.textContent).toContain('Ship[U+200B] it')
+  expect(container.textContent).toContain('Deploys[U+202E] now')
+  expect(container.textContent).not.toMatch(/[\u200B\u202E]/)
+  fireEvent.click(getByText('Ship[U+200B] it'))
+  expect(onPick).toHaveBeenCalledWith(expect.objectContaining({ label: LABEL }), false)
+})

@@ -23,6 +23,8 @@ import {
   type BotItemHeldAnswer
 } from '../../../../../shared/bots/bot-item-held-answers'
 import { botItemHeldAnswersLimitNotice } from './bot-item-held-answers'
+// BAD-1965: hidden and direction characters drawn as [U+XXXX] marks; display only.
+import { forkShownText } from '../../../../../shared/fork/question-visible-text'
 import { botItemOtherSeed } from './bot-item-other-drafts'
 import { BotItemMarkdown } from './BotItemMarkdown'
 import { BotItemFoldedLine, botItemShownAnswer } from './BotItemFoldedAnswer'
@@ -48,7 +50,8 @@ export function BotItemAnswerLine({
 }): React.JSX.Element {
   const t = useTranslate()
   const line = 'block w-full text-left text-[13px] leading-[19px] text-muted-foreground'
-  const lead = `${botItemQuestionLine(question)} → `
+  const lead = `${forkShownText(botItemQuestionLine(question))} → `
+  const shownWords = forkShownText(words)
   const answerClass = 'text-foreground/72 [overflow-wrap:anywhere]'
   return onClick ? (
     <button
@@ -60,7 +63,7 @@ export function BotItemAnswerLine({
       onClick={onClick}
     >
       {lead}
-      <span className={answerClass}>{words}</span>
+      <span className={answerClass}>{shownWords}</span>
       {' · '}
       {t('bots.items.ask.notSentYet', 'not sent yet')}
     </button>
@@ -68,9 +71,9 @@ export function BotItemAnswerLine({
     <div className={line}>
       {lead}
       {markdown ? (
-        <BotItemMarkdown text={words} className={ANSWER_MARKDOWN} />
+        <BotItemMarkdown text={shownWords} className={ANSWER_MARKDOWN} />
       ) : (
-        <span className={cn(answerClass, 'whitespace-pre-line')}>{words}</span>
+        <span className={cn(answerClass, 'whitespace-pre-line')}>{shownWords}</span>
       )}
     </div>
   )
@@ -300,7 +303,7 @@ export function BotItemQuestionStep({
             ) : (
               // Answered by a comment that named no line: the comment shows as itself.
               <p className="py-1 text-[13px] leading-[19px] text-muted-foreground">
-                {botItemQuestionLine(decision.question)}
+                {forkShownText(botItemQuestionLine(decision.question))}
               </p>
             )}
           </div>
@@ -309,7 +312,10 @@ export function BotItemQuestionStep({
       {shown !== undefined && shownDecision ? (
         <div className="mt-1.5">
           <div className={cn(BOT_ITEM_OPEN_QUESTION_TEXT, 'flex items-start gap-2')}>
-            <BotItemMarkdown text={shownDecision.question} className="min-w-0 flex-1" />
+            <BotItemMarkdown
+              text={forkShownText(shownDecision.question)}
+              className="min-w-0 flex-1"
+            />
             {steps.skip ? (
               <button
                 type="button"
