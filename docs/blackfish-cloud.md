@@ -232,8 +232,7 @@ In the app (provider Blackfish, signed in as an owner):
   account, the call a share's invite email already uses (`runtime.botCloudAuth`). The person's other
   invites (another bot's, a manual one) are untouched. A host that is not on Blackfish, signed out,
   or not an owner calls nothing or logs the refusal; the share stands either way.
-- **Settings.** Settings > Blackfish > Remote servers > Cloud services, with the provider Blackfish,
-  shows "Invite someone" (a GitHub name or email) and the open invites with Revoke.
+- **Settings.** Settings > Account and cloud, with the provider Blackfish, shows "Invite someone" (a GitHub name or email) and the open invites with Revoke.
 - **CLI.** `orca cloud invite add <github-login|id:<n>|email>`, `orca cloud invite list`,
   `orca cloud invite revoke <inv_id|person>` (`--json`, `--environment`), through the host methods
   `fork.cloudInvites.add|list|revoke`, which a bot's teammate is refused.
@@ -302,7 +301,8 @@ Live check: `curl https://login.<domain>/health` answers `{"ok":true}` and
   account deletion, relay and connector token claims and host ownership, server sign-in, and the
   deploy config.
 - `test/rate-limit.test.ts`: the limits in workerd (429 per IP and per account, tokens kept).
-- `test/invites.test.ts` (BAD-1957): invites in workerd: by login, id and any verified email, an
+- `test/invites.test.ts` (BAD-1957): invites in workerd: by login, id and any verified email, one
+  person refused another's invite (their unverified copy of its email too) while it stays theirs, an
   unverified email, expired and revoked invites refused, an accepted invite kept past its expiry
   until revoked (which signs the person out), a non-owner refused, the account rate limit, and an
   invited account's `bots.teamSharing`.

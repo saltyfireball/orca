@@ -102,6 +102,35 @@ describe('who gets in', () => {
     expect(refused.status).toBe(403)
   })
 
+  it('an invite works only for the person it names: another person is refused and it stays theirs', async () => {
+    const forA = await made('person-a@example.com')
+    const byLogin = await made('person-a')
+    const byId = await made('id:5401')
+    // B: another login, id and primary email, holding A's address unverified.
+    const personB = {
+      id: 5402,
+      login: 'person-b',
+      email: 'person-b@example.com',
+      otherEmails: [{ email: 'person-a@example.com', verified: false }]
+    }
+    const refused = await githubReturn(personB)
+    expect(refused.code).toBeNull()
+    expect(refused.status).toBe(403)
+    const accountB = await worker.db.prepare('SELECT COUNT(*) AS n FROM accounts WHERE github_id = ?').bind(personB.id).first<{ n: number }>()
+    expect(accountB?.n).toBe(0)
+    const pending = (await list()).filter((row) => [forA.id, byLogin.id, byId.id].includes(row.id))
+    expect(pending.map((row) => row.status)).toEqual(['pending', 'pending', 'pending'])
+
+    const personA = { id: 5401, login: 'person-a', email: 'person-a@example.com' }
+    expect((await githubReturn(personA)).code).toBeTruthy()
+    const used = (await list()).filter((row) => [forA.id, byLogin.id, byId.id].includes(row.id))
+    expect(used.map((row) => [row.status, row.acceptedLogin])).toEqual([
+      ['accepted', 'person-a'],
+      ['accepted', 'person-a'],
+      ['accepted', 'person-a']
+    ])
+  })
+
   it('an expired invite is refused', async () => {
     const pending = await made('late-friend')
     await worker.db.prepare('UPDATE login_invites SET expires_at = ? WHERE id = ?').bind(Date.now() - 1, pending.id).run()

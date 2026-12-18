@@ -9,6 +9,7 @@ import { forkCloudDomain, forkCloudProvider } from '../../../../shared/fork/stab
 import { ForkCloudProviderControl } from '../stably-cloud/ForkStablyCloudSetting'
 import { switchForkSignInCloud } from '../cloud-sign-in-copy/ForkCloudSwitchLink'
 import { forkCloudProviderRowLabel } from './cloud-account-search-entry'
+import { ForkCloudInvites } from '../stably-cloud/ForkCloudInvites'
 
 export function ForkCloudProviderRow(): React.JSX.Element {
   const t = useTranslate()
@@ -25,26 +26,30 @@ export function ForkCloudProviderRow(): React.JSX.Element {
           'Sign-in, the phone relay, push, connectors and share links use this cloud. Switching asks you to sign in there.'
         )
   return (
-    <SettingsRow
-      label={forkCloudProviderRowLabel(t)}
-      description={
-        unconfigured
-          ? `${description} ${t(
-              'fork.stablyCloud.unconfigured',
-              'This build has no Blackfish Cloud domain, so nothing is called until forkCloudDomain names one.'
-            )}`
-          : description
-      }
-      control={
-        <ForkCloudProviderControl
-          provider={provider}
-          onChange={(next) =>
-            void (next === 'none'
-              ? appStoreActions.updateSettings({ forkCloudProvider: next })
-              : switchForkSignInCloud(next))
-          }
-        />
-      }
-    />
+    <>
+      <SettingsRow
+        label={forkCloudProviderRowLabel(t)}
+        description={
+          unconfigured
+            ? `${description} ${t(
+                'fork.stablyCloud.unconfigured',
+                'This build has no Blackfish Cloud domain, so nothing is called until forkCloudDomain names one.'
+              )}`
+            : description
+        }
+        control={
+          <ForkCloudProviderControl
+            provider={provider}
+            onChange={(next) =>
+              void (next === 'none'
+                ? appStoreActions.updateSettings({ forkCloudProvider: next })
+                : switchForkSignInCloud(next))
+            }
+          />
+        }
+      />
+      {/* BAD-1957: who may sign in to Blackfish Cloud by the owner's invite. */}
+      {provider === 'blackfish' && !unconfigured ? <ForkCloudInvites /> : null}
+    </>
   )
 }

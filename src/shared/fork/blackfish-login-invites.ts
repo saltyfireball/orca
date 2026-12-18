@@ -48,7 +48,7 @@ export type ForkCloudInvitesList = { invites: ForkCloudInvite[] }
 
 /** Why this host cannot reach the invites; the message is shown as is. */
 export const FORK_CLOUD_INVITES_NOT_BLACKFISH =
-  'Invites are for Blackfish Cloud. Set Settings > Blackfish > Remote servers > Cloud services to Blackfish, restart, and sign in.'
+  'Invites are for Blackfish Cloud. Choose Blackfish in Settings > Account and cloud, restart, and sign in.'
 export const FORK_CLOUD_INVITES_SIGNED_OUT = 'Sign in to Blackfish Cloud first.'
 export const FORK_CLOUD_INVITES_NOT_OWNER =
   'Only an owner of this Blackfish Cloud (an account on its allow-list) can invite people.'

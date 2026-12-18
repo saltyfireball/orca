@@ -4732,9 +4732,9 @@ ones `SLRM-123 `).
     (`runtime.botCloudAuth`): adding someone invites their email, removing them or deleting the bot
     revokes it (`src/main/fork/blackfish-cloud/login-invites.ts`). It never throws; the share stands
     whatever the cloud says.
-  - **Invite without a bot.** Settings > Blackfish > Remote servers > Cloud services shows "Invite
+  - **Invite without a bot.** Settings > Account and cloud shows "Invite
     someone" and the open invites with Revoke when the provider is Blackfish
-    (`src/renderer/src/fork/stably-cloud/ForkCloudInvites.tsx`); `orca cloud invite add|list|revoke`
+    (`src/renderer/src/fork/stably-cloud/ForkCloudInvites.tsx`, under `ForkCloudProviderRow`); `orca cloud invite add|list|revoke`
     does the same from a shell (`src/cli/fork/cloud-invite-*.ts`), through the host methods
     `fork.cloudInvites.*` (`src/main/runtime/rpc/methods/fork/fork-cloud-invites.ts`), refused to a
     bot's teammate (`teammate-method-classes.json`).
@@ -13969,7 +13969,7 @@ Apply these in this order. Each one is a single commit.
 638. `BAD-1950 The brand rewrite's product-name regex uses no lookbehind, so the phone page's pre-route scripts run on iOS 15.1 and verify-mobile-web-app-bundle passes again; stock and upstream Orca still stay as written`
 639. `BAD-1956 Builds with a Blackfish Cloud domain default to Blackfish Cloud (workflows, Dev build and both define readers); an install or server already signed in to Orca's cloud is pinned to Orca on its first start; Settings > Account and cloud holds the provider choice, and sign-in prompts name the cloud with a Use Orca Cloud instead switch`
 640. `BAD-1953 Blackfish first in About and Help: About names Blackfish, its version, maker, maker website and copyright with one small "Based on Orca by Stably AI" line; Help leads with the Blackfish website, GitHub and Report an Issue and ends with Acknowledgements and Licenses (the bundled notices, Orca's MIT notice first); Settings' About Blackfish card follows the same order; BLACKFISH_COMPANY_URL is a build define like the name; upstream GitHub, changelog, release-notes, issue and star links point to Blackfish's, and upstream's docs, Discord and X say they are Orca's`
-641. `BAD-1957 Blackfish Cloud sign-in by invite: an owner on the login Worker's allow-list invites a person by GitHub login, id or email (D1 login_invites), a matching unexpired invite (any verified email) admits them and keeps them until revoked, which signs them out; sharing a bot invites the person and removing them or deleting the bot revokes it; Settings > Cloud services and orca cloud invite add|list|revoke manage invites; every account gets bots.teamSharing so Share with teammates shows`
+641. `BAD-1957 Blackfish Cloud sign-in by invite: an owner on the login Worker's allow-list invites a person by GitHub login, id or email (D1 login_invites), a matching unexpired invite (any verified email) admits them and keeps them until revoked, which signs them out; sharing a bot invites the person and removing them or deleting the bot revokes it; Settings > Account and cloud and orca cloud invite add|list|revoke manage invites; every account gets bots.teamSharing so Share with teammates shows`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
