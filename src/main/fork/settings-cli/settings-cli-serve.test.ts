@@ -110,6 +110,9 @@ vi.mock('../../startup/serve-launch/e2e-headless-serve-without-browser', () => (
 vi.mock('../../startup/runtime-startup/runtime-launch-activation', () => ({
   settleDesktopActivation: () => {}
 }))
+vi.mock('../../ipc/runtime-environments/runtime-environments', () => ({
+  startSavedRuntimeEnvironments: async () => {}
+}))
 vi.mock('../../ipc/repos/repos-changed-notification', () => ({
   setRepoRemoteClientNotifier: () => {}
 }))
