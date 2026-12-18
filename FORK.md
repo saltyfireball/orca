@@ -4876,6 +4876,42 @@ ones `SLRM-123 `).
     share handlers against the Worker: share creates, removal and bot delete revoke, provider `none`
     calls nothing) and `blackfish-login-sign-in.test.ts` (the session's `bots.teamSharing` turns the
     main-process sharing switch on).
+- **Share a bot by GitHub username (BAD-1987).** On Blackfish Cloud an account is a GitHub account,
+  so the Share dialog's Add field (and Settings > Sharing) takes a GitHub username as well as an
+  email: typing `login` or `@login` offers "Share with GitHub user <login>", and the placeholder
+  reads "Email or GitHub username". Only when the bot's host reports the provider Blackfish
+  (`cloudProvider` on its account status); on Orca Cloud the field, the call and the hello are
+  upstream's.
+  - **The share.** `bots.teamShares.add` takes `githubLogins` beside `emails` (lower case, a leading
+    @ dropped) and keeps each as a `github` share (`src/shared/fork/bot-share-github.ts`), refused
+    with any other provider (`src/main/fork/blackfish-cloud/github-share-invites.ts`). No email goes
+    out; the row reads "Invited by GitHub username". Its sign-in invite is a `login` invite
+    (`login-invites.ts`, BAD-1957), so the person gets in by GitHub with no allow-list edit; once the
+    share resolves, the account share keeps `githubLogin`, and the sync keeps that invite rather than
+    revoking it (which would sign them out).
+  - **The hello and the connector.** The hello lists a GitHub share as `{ shareId, githubLogin }`,
+    only to a Blackfish connector (`src/main/fork/blackfish-connector/github-share-hello.ts`); the
+    connector keeps it in D1 `share_logins`. Login's connector token now carries `github_login` (the
+    login GitHub gave at the account's last sign-in, lower case) beside `github_id`; at the person's
+    `/v1/shares/mine` the connector resolves the share to their account and sends `share_resolved`
+    with `githubLogin` and their verified email, or their GitHub no-reply address when they have
+    none. The host's `withBotShareResolved` rewrites a `github` share only for its own login.
+  - **Upstream hooks.** `bot-team-shares.ts` (the `github` kind in `BotShareSchema`, an account's
+    optional `githubLogin`, the login match in `withBotShareResolved`), `connector-share-contract.ts`
+    and `cloud/packages/connector-contract/src/share-messages.ts` (the third `ConnectorBotShareSchema`
+    member, `githubLogin` on `share_resolved`), `connector-places.ts` (one `forkHelloGitHubShare`
+    branch), `bots-team-shares.ts` and `bots-team-shares-params.ts` (`githubLogins`), the team-share
+    renderer files (`bot-team-share-people.ts`, `use-bot-team-share-list.tsx`,
+    `BotTeamShareAddField.tsx`, `BotTeamShareRows.tsx`, `BotTeamShareStagedChip.tsx`,
+    `bot-team-share-rpc.ts`) and the share-name readers (`bot-sharing-state.ts`, `BotShareMark.tsx`,
+    `BotPeoplePanel.tsx`). A conflict keeps upstream's change and the `github` branch in each.
+  - **Tests.** `src/main/fork/blackfish-connector/blackfish-share-by-login.test.ts` (both Workers in
+    workerd: the owner shares by login through the real handler, the hello lists it, the person gets
+    in by the login invite, their minted token claims the share, the host's handler rewrites it, and
+    the next sync keeps their invite; with the provider Orca a login is refused),
+    `BotTeamShareGitHub.test.tsx` (the field offers and sends the login on Blackfish, email only on
+    Orca), `cloud/apps/blackfish-connector/test/finish.test.ts` (a login-only share resolves for that
+    login only) and `cloud/apps/blackfish-login/test/host-tokens.test.ts` (the `github_login` claim).
 - **Cloud provider switch keeps bot connectors (BAD-1908).** Signing in on the other provider after
   changing `forkCloudProvider` is the same person moving host, so the bots' Slack, Linear and GitHub
   links stay (nothing is removed, moved or rewritten) and the sign-in is no longer refused with
@@ -14481,6 +14517,7 @@ Apply these in this order. Each one is a single commit.
 665. `BAD-1659 The built module check exempts test support modules, which import vitest`
 666. `BAD-1981 Release preflight: every landing on main runs the release's checks on the owner's machines within minutes, from clean worktrees with a GitHub runner's PATH (release-preflight.mjs: fork-sync's sync steps read from the workflow, the Linux server package and smoke, the built modules check, builder files tracked; the dev lane's Mac build reports too), sets the commit status blackfish/preflight, and a release run (with BLACKFISH_PREFLIGHT_REQUIRED) refuses a commit whose status is not success`
 667. `BAD-1985 Orca only in Acknowledgements and Licenses: About drops the Based on Orca line, the Settings About card links Acknowledgements and Licenses, the sidebar account menu offers Blackfish Docs (README), Changelog, GitHub and the maker website instead of upstream's docs, Discord and X, the feedback dialog drops Discord and X, Project secrets says Upstream docs, the usage share post names Blackfish and its repository, and toast text (bare toast calls included), IPC errors shown to a person and the terminal's skipped-output notices name Blackfish`
+668. `BAD-1987 Share a bot by GitHub username on Blackfish Cloud: the Share dialog's Add field takes a GitHub login (Share with GitHub user <login>, placeholder Email or GitHub username), bots.teamShares.add keeps it as a github share with a login sign-in invite, the hello lists it only to the Blackfish connector, login's connector token carries github_login, and the connector resolves the share when that login signs in`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

@@ -3,10 +3,12 @@ import { Mail, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import { GitHubIcon } from '../../icons/GitHubIcon'
+import { botShareGitHubLabel } from '../../../../../shared/fork/bot-share-github'
 import type { TeamShareSuggestion } from './bot-team-share-people'
 
 export function stagedName(suggestion: TeamShareSuggestion): string {
-  return suggestion.email
+  return suggestion.kind === 'github' ? botShareGitHubLabel(suggestion.login) : suggestion.email
 }
 
 export function TeamShareStagedChip({
@@ -20,7 +22,11 @@ export function TeamShareStagedChip({
   const name = stagedName(suggestion)
   return (
     <Badge variant="promptPill">
-      <Mail className="size-3 shrink-0 text-muted-foreground" aria-hidden />
+      {suggestion.kind === 'github' ? (
+        <GitHubIcon className="size-3 shrink-0 text-muted-foreground" aria-hidden />
+      ) : (
+        <Mail className="size-3 shrink-0 text-muted-foreground" aria-hidden />
+      )}
       <span className="min-w-0 truncate text-[13px] font-normal">{name}</span>
       <Button
         variant="ghost"

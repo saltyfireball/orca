@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createConnectLoginKey, openConnectLogin } from '../../../packages/connector-contract/src/connect-login-seal'
 import { ConnectorConnectRedeemSchema } from '../../../packages/connector-contract/src/connect-messages'
 import { ConnectorSharesMineSchema } from '../../../packages/connector-contract/src/share-messages'
+import { ConnectorDeliverySchema } from '../../../packages/connector-contract/src/delivery-messages'
 import { browse, startFakeSources, type FakeSources } from './fake-sources'
 import { FIXTURE, githubInstallationCreated, githubIssueComment, linearIssueCreated, postGitHub, postLinear, postSlack, startConnectorWorker, type LocalWorker } from './worker-harness'
 import { helloBody, hostApi, rule } from './connector-client'
@@ -580,6 +581,49 @@ describe('bot shares', () => {
     expect(mine.shares.map((share) => share.shareId)).toEqual(['share-mail'])
     const [resolved] = await pollUntil(owner.api, rev.helloRev)
     expect(resolved).toMatchObject({ kind: 'share_resolved', shareId: 'share-mail', email: 'pat@example.test', accountId: 'acct_pat' })
+  })
+
+  // BAD-1987: a share sent to a GitHub login, with no email, resolves to the account that signs in
+  // with that login (any case); another login never sees it.
+  it('resolves a share sent to a GitHub login when that login signs in', async () => {
+    const owner = await keyedHost()
+    const rev = (await owner.api.call('PUT', '/v1/connector/hello', {
+      ...helloBody([], ['trigger', 'bots.shares']),
+      hostKey: ownerKey,
+      bots: [bot([], { sharedWith: [{ shareId: 'share-login', githubLogin: 'quinn-sample' }] })]
+    })).json as { helloRev: number }
+    const tokenFor = (sub: string, login: string, githubId: string, extra: Record<string, unknown> = {}) =>
+      new SignJWT({ purpose: 'connector', mid: `mid-${sub.padEnd(16, 'q')}`, github_id: githubId, github_login: login, ...extra })
+        .setProtectedHeader({ alg: 'ES256', kid: 'test' })
+        .setIssuer('https://login.example.test')
+        .setAudience('orca-connector')
+        .setSubject(sub)
+        .setIssuedAt()
+        .setExpirationTime('5m')
+        .sign(signingKey)
+    const stranger = hostApi(worker.origin, await tokenFor('acct_other', 'quinn-sample-2', '7002', { email: 'quinn@example.test', email_verified: true }))
+    expect(ConnectorSharesMineSchema.parse((await stranger.call('GET', '/v1/shares/mine')).json).shares).toEqual([])
+    const invited = hostApi(worker.origin, await tokenFor('acct_quinn', 'Quinn-Sample', '7001'))
+    const mine = ConnectorSharesMineSchema.parse((await invited.call('GET', '/v1/shares/mine')).json)
+    expect(mine.shares.map((share) => share.shareId)).toEqual(['share-login'])
+    const [resolved] = await pollUntil(owner.api, rev.helloRev)
+    // No verified email: the account's GitHub no-reply address stands in.
+    expect(resolved).toMatchObject({
+      kind: 'share_resolved',
+      shareId: 'share-login',
+      email: '7001+quinn-sample@users.noreply.github.com',
+      githubLogin: 'quinn-sample',
+      accountId: 'acct_quinn'
+    })
+    expect(ConnectorDeliverySchema.safeParse(resolved).success).toBe(true)
+    // Once it is theirs, the next hello naming the account keeps it theirs alone.
+    await owner.api.call('PUT', '/v1/connector/hello', {
+      ...helloBody([], ['trigger', 'bots.shares']),
+      hostKey: ownerKey,
+      bots: [bot([], { sharedWith: [{ shareId: 'share-login', accountId: 'acct_quinn' }] })]
+    })
+    expect(ConnectorSharesMineSchema.parse((await invited.call('GET', '/v1/shares/mine')).json).shares.map((share) => share.shareId)).toEqual(['share-login'])
+    expect(ConnectorSharesMineSchema.parse((await stranger.call('GET', '/v1/shares/mine')).json).shares).toEqual([])
   })
 })
 

@@ -34372,6 +34372,9 @@
         "confirm": "Remove access"
       },
       "addPlaceholderOrca": "Email or Orca account",
+      "addPlaceholderGitHub": "Email or GitHub username",
+      "invitedGitHub": "Invited by GitHub username",
+      "shareWithGitHubUser": "Share with GitHub user {{login}}",
       "namesAnd": " and ",
       "namesAndOneOther": "{{first}}, {{second}} and 1 other",
       "namesAndOthers": "{{first}}, {{second}} and {{count}} others",

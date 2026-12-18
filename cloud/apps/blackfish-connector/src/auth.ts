@@ -18,7 +18,9 @@ const ClaimsSchema = z.object({
   github_id: z.string().regex(/^\d{1,20}$/).optional(),
   // A verified email resolves bot share invites sent to it (shares.ts).
   email: z.string().email().max(254).optional(),
-  email_verified: z.boolean().optional()
+  email_verified: z.boolean().optional(),
+  // BAD-1987: the account's GitHub login, which resolves bot shares sent to that login.
+  github_login: z.string().regex(/^[A-Za-z\d](?:[A-Za-z\d]|-(?=[A-Za-z\d])){0,38}$/).optional()
 })
 
 // Per isolate: login tokens already checked and recorded, each kept at most a minute and never past
@@ -78,7 +80,8 @@ async function fromJwt(env: Env, token: string): Promise<{ identity: HostIdentit
   const identity = { accountId: claims.data.sub, hostId: `${claims.data.sub}:${claims.data.mid}` }
   await rememberTokenHost(env.DB, identity, claims.data.github_id ?? null)
   const withEmail = claims.data.email && claims.data.email_verified === true ? { ...identity, email: claims.data.email.trim().toLowerCase() } : identity
-  return { identity: withEmail, expiresAt: claims.data.exp * 1000 }
+  const withGitHub = claims.data.github_login && claims.data.github_id ? { ...withEmail, githubLogin: claims.data.github_login.toLowerCase(), githubId: claims.data.github_id } : withEmail
+  return { identity: withGitHub, expiresAt: claims.data.exp * 1000 }
 }
 
 /** Constant-time comparison of the operator's key. */

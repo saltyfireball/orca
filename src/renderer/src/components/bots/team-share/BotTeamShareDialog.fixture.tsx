@@ -9,6 +9,7 @@ import {
   type TeamShareSuggestion
 } from './bot-team-share-people'
 import { BotTeamShareDialog } from './BotTeamShareDialog'
+import { stagedName } from './BotTeamShareStagedChip'
 import type { TeammateAccessRemoval } from './use-remove-teammate-access'
 
 const BOT: Bot = {
@@ -108,6 +109,7 @@ function Scene({
         owner={OWNER}
         people={people}
         othersListed={people.length > 0}
+        githubLogins={false}
         query={query}
         onQueryChange={setQuery}
         suggestions={teamShareSuggestions(query, [])}
@@ -122,18 +124,18 @@ function Scene({
         onShare={async () => {
           const give = await new Promise<boolean>((resolve) => {
             setAnswer(() => resolve)
-            setGiveAsk(staged.map((entry) => entry.email))
+            setGiveAsk(staged.map(stagedName))
           })
           if (!give) {
             return false
           }
           setPeople([
             ...people,
-            ...staged.map((entry): TeamSharePerson => ({
-              kind: 'invite',
-              key: entry.key,
-              email: entry.email
-            }))
+            ...staged.map((entry): TeamSharePerson =>
+              entry.kind === 'github'
+                ? { kind: 'github', key: entry.key, login: entry.login }
+                : { kind: 'invite', key: entry.key, email: entry.email }
+            )
           ])
           setStaged([])
           return true

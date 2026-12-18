@@ -257,7 +257,7 @@ function PeopleList({
     .filter((person) => matches(person.name, person.email))
     .sort((a, b) => changedAt(b) - changedAt(a))
   const waitingShown = waiting.filter((person) =>
-    matches(teamSharePersonName(person), person.email)
+    matches(teamSharePersonName(person), person.kind === 'github' ? '' : person.email)
   )
   const youShown = matches(youLabel, you.searchName)
   const ownerLabel = t('bots.teamShare.owner', 'Owner')

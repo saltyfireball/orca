@@ -25,8 +25,14 @@ async function changeShares<TResult extends { bot: Bot }>(
   }
 }
 
-export function addBotTeamShare(bot: BotRef, emails: readonly string[]): Promise<{ bot: Bot }> {
-  return changeShares(bot, 'bots.teamShares.add', { botId: bot.id, emails })
+export function addBotTeamShare(
+  bot: BotRef,
+  emails: readonly string[],
+  githubLogins: readonly string[] = []
+): Promise<{ bot: Bot }> {
+  // Fork (BAD-1987): GitHub logins only when there are some, so an older host reads the call as before.
+  const logins = githubLogins.length > 0 ? { githubLogins } : {}
+  return changeShares(bot, 'bots.teamShares.add', { botId: bot.id, emails, ...logins })
 }
 
 export function removeBotTeamShare(bot: BotRef, shareId: string): Promise<{ bot: Bot }> {

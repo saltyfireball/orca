@@ -1,6 +1,7 @@
 // Who a bot is shared with, by Orca account or invited email: its owner adds and removes them in Orca.
 import { randomUUID } from 'node:crypto'
 import type { Bot } from '../../../../shared/bot-types'
+import type { BotShare } from '../../../../shared/bots/bot-team-shares'
 import {
   withBotShareInvites,
   withBotShareRenewed,
@@ -16,6 +17,11 @@ import { ownerOnly, requireTeamSharing } from './bots-caller-gates'
 import { removeBotShare } from '../../../bots/team-share/bot-share-access'
 import { sendBotInviteEmail } from '../../../bots/team-share/bot-invite-email'
 import { forkSyncBotShareLoginInvites } from '../../../fork/blackfish-cloud/login-invites'
+import {
+  forkGitHubSharesAllowed,
+  forkWithGitHubShares,
+  GITHUB_SHARE_NEEDS_BLACKFISH
+} from '../../../fork/blackfish-cloud/github-share-invites'
 
 const OWNER_ONLY = 'Only your owner shares you with people, in Orca.'
 
@@ -60,22 +66,36 @@ export const BOT_TEAM_SHARES_METHODS = [
     share: 'not-shared',
     params: BotTeamSharesAdd,
     // added: the invites made now, each emailed before the answer; emails already on the list are kept.
-    handler: async ({ botId, emails }, context) => {
+    handler: async ({ botId, emails, githubLogins }, context) => {
       sharerOnly(context)
+      if (emails.length === 0 && !githubLogins?.length) {
+        throw new InvalidArgumentError('Give an email address.')
+      }
+      if (!forkGitHubSharesAllowed(githubLogins)) {
+        throw new InvalidArgumentError(GITHUB_SHARE_NEEDS_BLACKFISH) // Fork (BAD-1987)
+      }
       const minted = new Set<string>()
+      const mint = () => {
+        const shareId = randomUUID()
+        minted.add(shareId)
+        return { shareId, addedAt: Date.now() }
+      }
       const saved = await context.runtime.bots.update(botId, (current) => ({
-        shares: withBotShareInvites(current.shares ?? [], emails, () => {
-          const shareId = randomUUID()
-          minted.add(shareId)
-          return { shareId, addedAt: Date.now() }
-        })
+        shares: forkWithGitHubShares(
+          withBotShareInvites(current.shares ?? [], emails, mint),
+          githubLogins,
+          mint
+        )
       }))
-      const made = (saved.shares ?? []).filter((share) => minted.has(share.shareId))
+      const made = (saved.shares ?? []).filter(
+        (share): share is Extract<BotShare, { kind: 'invite' }> =>
+          share.kind === 'invite' && minted.has(share.shareId)
+      )
       const { bot, emailed } = await emailInvites(context, saved, made)
       await forkSyncBotShareLoginInvites(context.runtime, botId) // BAD-1957: their sign-in invite
       console.info('[bots] people added to the share list', {
         botId,
-        count: made.length,
+        count: minted.size,
         emailed: emailed.length,
         deviceId: context.pairedDeviceId ?? null
       })

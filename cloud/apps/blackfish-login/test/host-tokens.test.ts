@@ -225,11 +225,13 @@ describe('connector tokens', () => {
       const body = (await response.json()) as { connectorToken: string }
       return (await jwtVerify(body.connectorToken, keys(), { issuer: worker.url, audience: 'orca-connector' })).payload
     }
-    expect(await mint(session, 'install-email-claim-0001')).toMatchObject({ email: 'host@example.com', email_verified: true })
+    // BAD-1987: and the GitHub login, lower case, which resolves a share sent to that login.
+    expect(await mint(session, 'install-email-claim-0001')).toMatchObject({ email: 'host@example.com', email_verified: true, github_login: 'host-owner', github_id: '9001' })
     const quiet = await signInAs(worker, { id: OTHER.id, login: OTHER.login })
     const payload = await mint(quiet, 'install-email-claim-0002')
     expect(payload.email).toBeUndefined()
     expect(payload.email_verified).toBeUndefined()
+    expect(payload).toMatchObject({ github_login: 'other-person', github_id: '9002' })
   })
 
   it('refuses a malformed install id and another account’s install', async () => {

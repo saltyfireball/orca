@@ -32,7 +32,9 @@ export async function saveHello(db: D1Database, host: HostIdentity, hello: Conne
       statements.push(
         db
           .prepare(`DELETE FROM shares WHERE host_id = ? AND bot_id = ? AND share_id NOT IN (SELECT value FROM json_each(?))`)
-          .bind(host.hostId, bot.id, JSON.stringify(ids))
+          .bind(host.hostId, bot.id, JSON.stringify(ids)),
+        // BAD-1987: a GitHub share's login is the hello's, and goes with its share.
+        db.prepare('DELETE FROM share_logins WHERE host_id = ? AND bot_id = ?').bind(host.hostId, bot.id)
       )
       for (const share of shares) {
         statements.push(
@@ -44,11 +46,17 @@ export async function saveHello(db: D1Database, host: HostIdentity, hello: Conne
             )
             .bind(share.shareId, host.hostId, host.accountId, bot.id, 'accountId' in share ? share.accountId : null, 'email' in share ? share.email : null)
         )
+        if ('githubLogin' in share) {
+          statements.push(
+            db.prepare('INSERT INTO share_logins (host_id, bot_id, share_id, github_login) VALUES (?, ?, ?, ?)').bind(host.hostId, bot.id, share.shareId, share.githubLogin)
+          )
+        }
       }
     }
     // Shares of bots the host no longer lists go with them.
     statements.push(
-      db.prepare(`DELETE FROM shares WHERE host_id = ? AND bot_id NOT IN (SELECT value FROM json_each(?))`).bind(host.hostId, JSON.stringify([...listed]))
+      db.prepare(`DELETE FROM shares WHERE host_id = ? AND bot_id NOT IN (SELECT value FROM json_each(?))`).bind(host.hostId, JSON.stringify([...listed])),
+      db.prepare(`DELETE FROM share_logins WHERE host_id = ? AND bot_id NOT IN (SELECT value FROM json_each(?))`).bind(host.hostId, JSON.stringify([...listed]))
     )
   }
   await db.batch(statements)

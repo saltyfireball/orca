@@ -2,7 +2,10 @@
 import * as z from 'zod'
 import { BOT_MAX_SHARES, BotShareEmailSchema, normalizeShareEmail } from '../bots/bot-team-shares'
 import { requiredString } from './rpc-param-primitives'
+import { BotShareGitHubLoginSchema, normalizeShareGitHubLogin } from '../fork/bot-share-github'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
+
+const normalizeShareGitHubLoginText = (raw: string): string => normalizeShareGitHubLogin(raw) ?? raw
 
 const BotId = requiredString('Missing bot')
 
@@ -11,8 +14,12 @@ export const BotTeamSharesAdd = lazyZodSchema(() =>
     botId: BotId,
     emails: z
       .array(z.string().transform(normalizeShareEmail).pipe(BotShareEmailSchema))
-      .min(1)
+      .max(BOT_MAX_SHARES),
+    // Fork (BAD-1987): GitHub logins (a leading @ dropped), taken only on Blackfish Cloud.
+    githubLogins: z
+      .array(z.string().transform(normalizeShareGitHubLoginText).pipe(BotShareGitHubLoginSchema))
       .max(BOT_MAX_SHARES)
+      .optional()
   })
 )
 

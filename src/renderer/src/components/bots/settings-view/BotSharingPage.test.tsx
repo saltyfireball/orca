@@ -136,7 +136,7 @@ describe('Settings › Sharing and the Share dialog', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Give access' }))
     })
-    expect(addBotTeamShare).toHaveBeenCalledWith(bot, ['priya@acme.co'])
+    expect(addBotTeamShare).toHaveBeenCalledWith(bot, ['priya@acme.co'], [])
   })
 
   it('keeps a pick made while Add is still saving', async () => {

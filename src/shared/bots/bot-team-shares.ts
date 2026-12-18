@@ -3,6 +3,11 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { BOT_AGENTS } from './bot-agents'
+import {
+  BotGitHubShareSchema,
+  BotShareGitHubLoginSchema,
+  normalizeShareGitHubLogin
+} from '../fork/bot-share-github'
 
 /** One bot's hello lists at most this many, as the connector contract's maxBotShares caps them. */
 export const BOT_MAX_SHARES = 50
@@ -33,6 +38,8 @@ export const BotShareSchema = lazyZodSchema(() =>
       name: z.string().min(1).optional(),
       email: BotShareEmailSchema,
       addedAt: z.number(),
+      /** Fork (BAD-1987): the GitHub login it was shared with, when it began as a GitHub share. */
+      githubLogin: BotShareGitHubLoginSchema.optional().catch(undefined),
       /** When the teammate accepted it (a device of theirs asked to reach the bot); absent until then. */
       acceptedAt: z.number().optional(),
       /** When the teammate declined it: it stays listed for the owner, as declined, never offered again. */
@@ -54,7 +61,9 @@ export const BotShareSchema = lazyZodSchema(() =>
       addedAt: z.number(),
       /** When its invite email last went out; absent while none has (its hourly limit, signed out). */
       emailedAt: z.number().optional()
-    })
+    }),
+    // Fork (BAD-1987): a GitHub login not yet signed in to Blackfish Cloud.
+    BotGitHubShareSchema
   ])
 )
 export type BotShare = z.infer<typeof BotShareSchema>
@@ -142,7 +151,7 @@ export function withBotShareInvites(
 ): BotShare[] {
   const next = [...shares]
   for (const email of emails.map(normalizeShareEmail)) {
-    if (next.some((share) => share.email === email)) {
+    if (next.some((share) => 'email' in share && share.email === email)) {
       continue
     }
     if (next.length >= BOT_MAX_SHARES) {
@@ -172,7 +181,13 @@ export function withBotSharesEmailed(
  */
 export function withBotShareResolved(
   shares: readonly BotShare[],
-  resolved: { shareId: string; email: string; accountId: string; name?: string }
+  resolved: {
+    shareId: string
+    email: string
+    accountId: string
+    name?: string
+    githubLogin?: string
+  }
 ): readonly BotShare[] | null {
   const share = shares.find((entry) => entry.shareId === resolved.shareId)
   // A repeat names a share resolved before the cloud sent names. Matched by account, not email:
@@ -180,7 +195,12 @@ export function withBotShareResolved(
   if (share?.kind === 'account') {
     return share.accountId === resolved.accountId ? withBotShareNamed(shares, resolved) : null
   }
-  if (!share || share.email !== normalizeShareEmail(resolved.email)) {
+  // Fork (BAD-1987): a GitHub share resolves to the account that signed in with its login.
+  const named =
+    share?.kind === 'github'
+      ? normalizeShareGitHubLogin(resolved.githubLogin ?? '') === share.githubLogin
+      : share?.email === normalizeShareEmail(resolved.email)
+  if (!share || !named) {
     return null
   }
   if (shares.some((entry) => entry.kind === 'account' && entry.accountId === resolved.accountId)) {
@@ -191,7 +211,9 @@ export function withBotShareResolved(
     shareId: share.shareId,
     accountId: resolved.accountId,
     ...(resolved.name ? { name: resolved.name } : {}),
-    email: share.email,
+    ...(share.kind === 'github'
+      ? { email: normalizeShareEmail(resolved.email), githubLogin: share.githubLogin }
+      : { email: share.email }),
     addedAt: share.addedAt
   }
   return shares.map((entry) => (entry === share ? account : entry))

@@ -28,6 +28,7 @@ import {
 import { GITHUB_ID_PATTERN } from '../../shared/connector-bot-github-contract'
 import type { ExternalConversationBot } from '../../shared/connectors/external-conversation-link'
 import { BOT_MAX_SHARES, botShareUsable, type BotShare } from '../../shared/bots/bot-team-shares'
+import { forkHelloGitHubShare } from '../fork/blackfish-connector/github-share-hello'
 import {
   ConnectorBotShareSchema,
   type ConnectorBotShare
@@ -81,10 +82,12 @@ function sharedWith(shares: readonly BotShare[] | undefined): { sharedWith?: Con
   const people = (shares ?? [])
     // A declined share is not shared: the cloud hears nothing of it.
     .filter((share) => share.kind !== 'account' || botShareUsable(share))
-    .map((share) =>
+    .flatMap((share): ConnectorBotShare[] =>
       share.kind === 'account'
-        ? { shareId: share.shareId, accountId: share.accountId }
-        : { shareId: share.shareId, email: share.email }
+        ? [{ shareId: share.shareId, accountId: share.accountId }]
+        : share.kind === 'github'
+          ? forkHelloGitHubShare(share) // Fork (BAD-1987)
+          : [{ shareId: share.shareId, email: share.email }]
     )
     .filter((share) => ConnectorBotShareSchema.safeParse(share).success)
     .slice(0, BOT_MAX_SHARES)
