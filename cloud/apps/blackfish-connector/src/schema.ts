@@ -158,6 +158,15 @@ const STATEMENTS = [
   `CREATE INDEX IF NOT EXISTS shares_by_account ON shares (account_id)`,
   `CREATE INDEX IF NOT EXISTS shares_by_email ON shares (email)`,
   `CREATE INDEX IF NOT EXISTS shares_by_id ON shares (share_id)`,
+  // BAD-1987: the GitHub login a share not yet resolved was sent to (its shares row has no email).
+  `CREATE TABLE IF NOT EXISTS share_logins (
+    host_id TEXT NOT NULL,
+    bot_id TEXT NOT NULL,
+    share_id TEXT NOT NULL,
+    github_login TEXT NOT NULL,
+    PRIMARY KEY (host_id, bot_id, share_id)
+  )`,
+  `CREATE INDEX IF NOT EXISTS share_logins_by_login ON share_logins (github_login)`,
   `CREATE TABLE IF NOT EXISTS share_offers (
     host_id TEXT NOT NULL,
     share_id TEXT NOT NULL,

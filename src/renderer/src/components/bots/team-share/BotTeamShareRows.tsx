@@ -13,6 +13,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { BotOwnerAvatar } from '../bot-connector-people'
+import { GitHubIcon } from '../../icons/GitHubIcon'
 import {
   teamSharePersonName,
   teamSharePersonWaiting,
@@ -44,6 +45,8 @@ function useSubline(person: TeamSharePerson): string {
           : person.email
     case 'invite':
       return t('bots.teamShare.invited', 'Invited')
+    case 'github':
+      return t('bots.teamShare.invitedGitHub', 'Invited by GitHub username')
   }
 }
 
@@ -253,10 +256,18 @@ export function TeamShareSuggestionOption({
       )}
     >
       <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
-        <Mail className="size-3.5" />
+        {suggestion.kind === 'github' ? (
+          <GitHubIcon className="size-3.5" />
+        ) : (
+          <Mail className="size-3.5" />
+        )}
       </span>
       <span className="min-w-0 flex-1 truncate text-[13px] leading-5">
-        {t('bots.teamShare.invite', 'Invite {{email}}', { email: suggestion.email })}
+        {suggestion.kind === 'github'
+          ? t('bots.teamShare.shareWithGitHubUser', 'Share with GitHub user {{login}}', {
+              login: suggestion.login
+            })
+          : t('bots.teamShare.invite', 'Invite {{email}}', { email: suggestion.email })}
       </span>
     </div>
   )

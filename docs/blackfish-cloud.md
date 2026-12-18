@@ -236,7 +236,9 @@ In the app (provider Blackfish, signed in as an owner):
   to its share list (`src/main/fork/blackfish-cloud/login-invites.ts`), as the host's own signed-in
   account, the call a share's invite email already uses (`runtime.botCloudAuth`). The person's other
   invites (another bot's, a manual one) are untouched. A host that is not on Blackfish, signed out,
-  or not an owner calls nothing or logs the refusal; the share stands either way.
+  or not an owner calls nothing or logs the refusal; the share stands either way. A person shared
+  with by GitHub username (BAD-1987) gets a `login` invite instead, kept after their share resolves
+  to their account, so a later sync never revokes the invite they signed in by.
 - **Settings.** Settings > Account and cloud, with the provider Blackfish, shows "Invite someone" (a GitHub name or email) and the open invites with Revoke.
 - **CLI.** `orca cloud invite add <github-login|id:<n>|email>`, `orca cloud invite list`,
   `orca cloud invite revoke <inv_id|person>` (`--json`, `--environment`), through the host methods
@@ -370,7 +372,11 @@ source apps to create and the deploy. In short:
 - **Shares**: a bot's `sharedWith` from its host's hello, the teammate's list, accept, decline and
   held messages, the host's sealed offer and a phone's share credential (by hash only). An invite
   sent to an email resolves when its person's connector token carries `email` with
-  `email_verified: true`, which login mints from the email GitHub verified (BAD-1896).
+  `email_verified: true`, which login mints from the email GitHub verified (BAD-1896). A share sent
+  to a GitHub login (`{ shareId, githubLogin }` in `sharedWith`, kept in `share_logins`) resolves
+  when its person's connector token carries that `github_login`, which login mints from the login
+  GitHub gave at the account's last sign-in, beside `github_id`; with no verified email, its
+  `share_resolved` names the account's GitHub no-reply address (BAD-1987).
 - **The rest (BAD-1896)**: Request access (a Slack or Linear mention from someone a bot does not take
   is recorded for the bot's account, with a link only its owner's Orca opens), Linear and GitHub
   member lookups, turn state (each host's turn events kept per conversation; Slack threads get

@@ -36,13 +36,32 @@ async function sharedWithCaller(env: Env, caller: HostIdentity, shareId: string)
   return env.DB.prepare('SELECT * FROM shares WHERE share_id = ? AND account_id = ? AND declined = 0').bind(shareId, caller.accountId).first<ShareRow>()
 }
 
-/** Invites to the caller's verified email become the caller's, and each host hears so once. */
-async function resolveEmailInvites(env: Env, caller: HostIdentity): Promise<void> {
-  if (!caller.email) {
+/** The caller's open invites: to their verified email, or (BAD-1987) to their GitHub login. */
+async function invitesOfCaller(env: Env, caller: HostIdentity): Promise<(ShareRow & { by_login: number })[]> {
+  const byEmail = caller.email
+    ? (await env.DB.prepare('SELECT *, 0 AS by_login FROM shares WHERE email = ? AND account_id IS NULL AND declined = 0').bind(caller.email).all<ShareRow & { by_login: number }>()).results
+    : []
+  const byLogin = caller.githubLogin
+    ? (
+        await env.DB.prepare(
+          `SELECT shares.*, 1 AS by_login FROM shares JOIN share_logins USING (host_id, bot_id, share_id)
+           WHERE share_logins.github_login = ? AND shares.account_id IS NULL AND shares.declined = 0`
+        )
+          .bind(caller.githubLogin)
+          .all<ShareRow & { by_login: number }>()
+      ).results
+    : []
+  return [...byEmail, ...byLogin]
+}
+
+/** Invites to the caller's verified email or GitHub login become the caller's, and each host hears so once. */
+async function resolveInvites(env: Env, caller: HostIdentity): Promise<void> {
+  // A login with no verified email answers with its GitHub no-reply address, as the login service names it.
+  const email = caller.email ?? (caller.githubLogin && caller.githubId ? `${caller.githubId}+${caller.githubLogin}@users.noreply.github.com` : null)
+  if (!email) {
     return
   }
-  const { results } = await env.DB.prepare('SELECT * FROM shares WHERE email = ? AND account_id IS NULL AND declined = 0').bind(caller.email).all<ShareRow>()
-  for (const row of results) {
+  for (const row of await invitesOfCaller(env, caller)) {
     await env.DB.prepare('UPDATE shares SET account_id = ? WHERE host_id = ? AND bot_id = ? AND share_id = ? AND account_id IS NULL')
       .bind(caller.accountId, row.host_id, row.bot_id, row.share_id)
       .run()
@@ -52,8 +71,9 @@ async function resolveEmailInvites(env: Env, caller: HostIdentity): Promise<void
       kind: 'share_resolved',
       shareId: row.share_id,
       botId: row.bot_id,
-      email: caller.email,
-      accountId: caller.accountId
+      email,
+      accountId: caller.accountId,
+      ...(row.by_login ? { githubLogin: caller.githubLogin } : {})
     })
     if (queued) {
       await env.DB.prepare('UPDATE shares SET resolved_sent = 1 WHERE host_id = ? AND bot_id = ? AND share_id = ?').bind(row.host_id, row.bot_id, row.share_id).run()
@@ -73,7 +93,7 @@ async function heldStates(env: Env, hostId: string, shareId: string, accountId: 
 /** GET `${shares}/mine`. */
 async function mine(env: Env, caller: HostIdentity): Promise<Response> {
   await ensureSchema(env.DB)
-  await resolveEmailInvites(env, caller)
+  await resolveInvites(env, caller)
   const { results } = await env.DB.prepare('SELECT * FROM shares WHERE account_id = ? AND declined = 0 ORDER BY share_id').bind(caller.accountId).all<ShareRow>()
   const shares = []
   for (const row of results) {

@@ -60,10 +60,15 @@ export const AgentCardSchema = z
   .catch(undefined)
 export type AgentCard = NonNullable<z.infer<typeof AgentCardSchema>>
 
+// GitHub's login rule, lower case as a share stores it (Blackfish, BAD-1987).
+export const ShareGitHubLoginSchema = z.string().regex(/^[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}$/)
+
 // One person a bot is shared with, in its hello: an Orca account, or an email not yet resolved to one.
+// Fork (BAD-1987): or a GitHub login, sent only to a Blackfish Cloud connector.
 export const ConnectorBotShareSchema = z.union([
   z.object({ shareId: ShareIdSchema, accountId: OpaqueIdSchema }),
-  z.object({ shareId: ShareIdSchema, email: ShareEmailSchema })
+  z.object({ shareId: ShareIdSchema, email: ShareEmailSchema }),
+  z.object({ shareId: ShareIdSchema, githubLogin: ShareGitHubLoginSchema })
 ])
 
 // Deliveries to the host, all on the share's own conversation { source: 'orca', externalId: shareId },
@@ -79,7 +84,9 @@ export const ShareResolvedFields = {
   ...ShareDeliveryFields,
   email: ShareEmailSchema,
   accountId: OpaqueIdSchema,
-  name: Name.optional()
+  name: Name.optional(),
+  // Fork (BAD-1987): the GitHub login a GitHub share was resolved by; absent for an email invite.
+  githubLogin: ShareGitHubLoginSchema.optional()
 }
 
 // A teammate's device asked to reach the bot: the host binds its Ed25519 key to the share, mints

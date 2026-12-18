@@ -186,9 +186,11 @@ describe('the Share dialog', () => {
     await pick('priya@acme.co')
     await press('Share')
     await press('Give access')
-    expect(addBotTeamShare).toHaveBeenCalledWith(expect.objectContaining({ id: 'ivy' }), [
-      'priya@acme.co'
-    ])
+    expect(addBotTeamShare).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'ivy' }),
+      ['priya@acme.co'],
+      []
+    )
     expect(onClose).toHaveBeenCalledTimes(1)
     expect(screen.queryByText('Discard invite?')).toBeNull()
   })

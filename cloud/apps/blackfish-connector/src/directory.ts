@@ -3,7 +3,8 @@
 import { ensureSchema } from './schema'
 
 // email: the account's verified email from its login token, which resolves bot share invites (BAD-1893).
-export type HostIdentity = { accountId: string; hostId: string; email?: string }
+// BAD-1987: githubLogin and githubId, from the same token, resolve bot shares sent to that login.
+export type HostIdentity = { accountId: string; hostId: string; email?: string; githubLogin?: string; githubId?: string }
 
 export type Installation = {
   source: string

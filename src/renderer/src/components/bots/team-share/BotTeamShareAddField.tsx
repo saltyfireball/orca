@@ -17,15 +17,17 @@ export function TeamShareAddField({
   onStage,
   onUnstage,
   inputRef,
-  focusedOnOpen = false
+  focusedOnOpen = false,
+  githubLogins = false
 }: Pick<
   BotTeamShareList,
   'query' | 'onQueryChange' | 'suggestions' | 'staged' | 'onStage' | 'onUnstage'
-> & {
-  inputRef?: React.Ref<HTMLInputElement>
-  /** The caller focuses the field as it opens, so suggestions show from the first keystroke. */
-  focusedOnOpen?: boolean
-}): React.JSX.Element {
+> &
+  Partial<Pick<BotTeamShareList, 'githubLogins'>> & {
+    inputRef?: React.Ref<HTMLInputElement>
+    /** The caller focuses the field as it opens, so suggestions show from the first keystroke. */
+    focusedOnOpen?: boolean
+  }): React.JSX.Element {
   const t = useTranslate()
   const listId = useId()
   const [activeIndex, setActiveIndex] = useState(0)
@@ -105,7 +107,9 @@ export function TeamShareAddField({
           spellCheck={false}
           placeholder={
             staged.length === 0
-              ? t('bots.teamShare.addPlaceholderOrca', 'Email or Orca account')
+              ? githubLogins // Fork (BAD-1987)
+                ? t('bots.teamShare.addPlaceholderGitHub', 'Email or GitHub username')
+                : t('bots.teamShare.addPlaceholderOrca', 'Email or Orca account')
               : undefined
           }
           value={query}

@@ -34,7 +34,10 @@ const resolved = {
 describe('bot share list', () => {
   it('adds each new email once, normalized, and refuses past the cap', () => {
     const shares = withBotShareInvites([invite], [' ALICE@example.com', 'Bob@Example.com'], mint)
-    expect(shares.map((share) => share.email)).toEqual(['alice@example.com', 'bob@example.com'])
+    expect(shares.map((share) => ('email' in share ? share.email : null))).toEqual([
+      'alice@example.com',
+      'bob@example.com'
+    ])
     const full = Array.from({ length: BOT_MAX_SHARES }, (_, index) => `p${index}@example.com`)
     expect(() => withBotShareInvites([invite], full, mint)).toThrow(BOT_SHARES_FULL)
   })

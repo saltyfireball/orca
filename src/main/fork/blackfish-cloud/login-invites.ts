@@ -117,11 +117,17 @@ export async function revokeCloudInvite(
   return answer.revoked
 }
 
-/** The emails a bot's share list reaches: pending invites and accounts that have not declined. */
-export function botShareInviteEmails(shares: readonly BotShare[] | undefined): Set<string> {
+/** Who a bot's share list reaches, as invitees: pending invites' emails and GitHub logins (BAD-1987),
+ *  and accounts that have not declined. */
+export function botShareInvitees(shares: readonly BotShare[] | undefined): Set<string> {
   return new Set(
     (shares ?? []).flatMap((share) =>
-      share.kind === 'account' && share.declinedAt !== undefined ? [] : [share.email]
+      share.kind === 'github'
+        ? [share.githubLogin]
+        : share.kind === 'account' && share.declinedAt !== undefined
+          ? []
+          : // An account shared by login keeps that invite, the one it signed in with.
+            [(share.kind === 'account' && share.githubLogin) || share.email]
     )
   )
 }
@@ -157,7 +163,7 @@ export function forkRevokeDeletedBotLoginInvites(
 }
 
 /**
- * Makes the bot's login invites match its share list: one invite for each email on it, and every
+ * Makes the bot's login invites match its share list: one invite for each email or login on it, and every
  * other invite made for the bot revoked (a removed person, or a deleted bot). Calls for one bot run
  * one at a time. Never throws: a share stands whatever the cloud says.
  */
@@ -186,7 +192,7 @@ async function syncOnce(
   sharesOf: SharesOf
 ): Promise<void> {
   try {
-    const wanted = botShareInviteEmails(sharesOf())
+    const wanted = botShareInvitees(sharesOf())
     const made = (await listCloudInvites(cloudCall)).filter(
       (invite) => invite.source === 'bot-share' && invite.sourceRef === botId && live(invite)
     )

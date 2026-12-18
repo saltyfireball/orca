@@ -2,6 +2,7 @@
 // Copies, not imports: the CLI compiles src/shared with rootDir src, so it can't reach cloud files.
 import * as z from 'zod'
 import { BotShareEmailSchema, BotShareIdSchema } from './bots/bot-team-shares'
+import { BotShareGitHubLoginSchema } from './fork/bot-share-github'
 import { AgentCardSchema } from './bots/agent-card-contract'
 import { CONNECTOR_PATHS } from './connectors/connector-cloud-paths'
 import { lazyZodSchema } from './schema/lazy-zod-schema'
@@ -15,7 +16,9 @@ const PublicKey = lazyZodSchema(() => z.string().regex(/^[A-Za-z0-9+/]{42}[AEIMQ
 export const ConnectorBotShareSchema = lazyZodSchema(() =>
   z.union([
     z.object({ shareId: BotShareIdSchema, accountId: Id }),
-    z.object({ shareId: BotShareIdSchema, email: BotShareEmailSchema })
+    z.object({ shareId: BotShareIdSchema, email: BotShareEmailSchema }),
+    // Fork (BAD-1987): a GitHub login, listed only to a Blackfish Cloud connector.
+    z.object({ shareId: BotShareIdSchema, githubLogin: BotShareGitHubLoginSchema })
   ])
 )
 export type ConnectorBotShare = z.infer<typeof ConnectorBotShareSchema>
@@ -43,7 +46,9 @@ export const ShareResolvedDelivery = lazyZodSchema(() =>
       kind: z.literal('share_resolved'),
       email: BotShareEmailSchema,
       accountId: Id,
-      name: Name.optional()
+      name: Name.optional(),
+      // Fork (BAD-1987): the login a GitHub share was resolved by.
+      githubLogin: BotShareGitHubLoginSchema.optional()
     })
     .refine(isOnItsShare)
 )

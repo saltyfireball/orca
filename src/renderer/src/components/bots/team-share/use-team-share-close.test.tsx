@@ -28,6 +28,7 @@ function Harness({
       owner={null}
       people={[]}
       othersListed={false}
+      githubLogins={false}
       query=""
       onQueryChange={() => {}}
       suggestions={null}

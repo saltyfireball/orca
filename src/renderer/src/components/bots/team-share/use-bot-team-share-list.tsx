@@ -30,6 +30,8 @@ export type BotTeamShareList = {
   people: readonly TeamSharePerson[]
   query: string
   onQueryChange: (query: string) => void
+  /** Fork (BAD-1987): the agent's host is on Blackfish Cloud, so the field takes GitHub usernames. */
+  githubLogins: boolean
   /** What the field found for `query`; null while it is empty. */
   suggestions: readonly TeamShareSuggestion[] | null
   /** Picked in the field, not saved until Share. */
@@ -78,8 +80,9 @@ export function useBotTeamShareList(
       : null
   const failed = (error: unknown) => toast.error(botErrorMessage(error))
   const stagedKeys = new Set(staged.map((suggestion) => suggestion.key))
+  const githubLogins = account?.cloudProvider === 'blackfish'
   const suggestions =
-    teamShareSuggestions(query, bot.shares)?.filter(
+    teamShareSuggestions(query, bot.shares, githubLogins)?.filter(
       (suggestion) => !stagedKeys.has(suggestion.key)
     ) ?? null
   const askGive = (names: readonly string[]): Promise<boolean> => {
@@ -127,7 +130,8 @@ export function useBotTeamShareList(
     const saved = await grant(sent.map(stagedName), () =>
       addBotTeamShare(
         bot,
-        sent.map((suggestion) => suggestion.email)
+        sent.flatMap((suggestion) => (suggestion.kind === 'invite' ? [suggestion.email] : [])),
+        sent.flatMap((suggestion) => (suggestion.kind === 'github' ? [suggestion.login] : []))
       )
     )
     if (saved) {
@@ -140,6 +144,7 @@ export function useBotTeamShareList(
     owner,
     people,
     othersListed: people.length > 0,
+    githubLogins,
     query,
     onQueryChange: setQuery,
     suggestions,

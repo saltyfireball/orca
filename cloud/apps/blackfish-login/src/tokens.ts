@@ -82,11 +82,14 @@ const NO_REPLY_EMAIL = /@users\.noreply\.github\.com$/i
 
 /**
  * BAD-1896: the account's email rides along as `email` with `email_verified: true` only when GitHub
- * verified it, so the connector resolves a bot share sent to that email to this account.
+ * verified it, so the connector resolves a bot share sent to that email to this account. BAD-1987:
+ * `github_login`, the login GitHub gave at the account's last sign-in (lower case), resolves a bot
+ * share sent to that login; `github_id` (every token's) names the same GitHub user.
  */
-export function mintConnectorToken(env: Env, issuer: string, subject: Subject, machineId: string, now = Date.now(), email?: string) {
+export function mintConnectorToken(env: Env, issuer: string, subject: Subject, machineId: string, now = Date.now(), email?: string, githubLogin?: string) {
   const verified = email && !NO_REPLY_EMAIL.test(email) ? { email: email.trim().toLowerCase(), email_verified: true } : {}
-  return sign(env, issuer, CONNECTOR_AUDIENCE, subject, { mid: machineId, purpose: 'connector', ...verified }, CONNECTOR_TTL_MS, now)
+  const login = githubLogin ? { github_login: githubLogin.toLowerCase() } : {}
+  return sign(env, issuer, CONNECTOR_AUDIENCE, subject, { mid: machineId, purpose: 'connector', ...verified, ...login }, CONNECTOR_TTL_MS, now)
 }
 
 export function mintWakeToken(env: Env, issuer: string, subject: Subject, machineId: string, now = Date.now()) {
