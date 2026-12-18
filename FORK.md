@@ -13348,8 +13348,9 @@ ones `SLRM-123 `).
     installer names), `config/scripts/fork/windows-fork-version.cjs` (the file version mapping and
     the installer's pin), the overlay `electron-builder.fork.config.cjs` (applies them to a `--win`
     build only, so a Mac build never reads the Windows signing env; its `beforePack` pins the
-    installer version on a Windows pack, then runs upstream's; its `afterPack` runs upstream's,
-    then in a signed build signs the single-file executables, BAD-1973),
+    installer version on a Windows pack and records what the packager signs, then runs upstream's;
+    its `afterPack` in a signed build signs the single-file executables, BAD-1973, and reseals the
+    orcad template's signed files, BAD-1974, then runs upstream's),
     `config/scripts/fork/windows-authenticode-check.ps1` (the signed build's signature check),
     `config/scripts/fork/windows-update-feed.mjs`, `.github/workflows/fork-windows-build.yml`,
     `.github/workflows/fork-windows-attach.yml` with `config/scripts/fork/windows-attach-check.sh`,
@@ -13369,7 +13370,9 @@ ones `SLRM-123 `).
     a throwaway repository. BAD-1973: the Authenticode decision (the subject's CN, quoted or not;
     each kind of miss; the table never printing the publisher; the `authenticode` command), the
     single-file executables read from upstream's `extraResources` and signed in Azure mode only,
-    and the check's place in the workflow.
+    and the check's place in the workflow. BAD-1974: the signed template paths (only files inside
+    the template), the recorder in Azure mode only, the reseal of exactly the signed files (an
+    unsigned changed file keeps the build's checksum, a signed file outside the manifest fails).
 
 - **Blackfish everywhere the product is named (BAD-1950).** Upstream names the product
   "Orca" in about 2,000 catalog strings (every locale keeps the name untranslated) and in literals
@@ -14298,6 +14301,7 @@ Apply these in this order. Each one is a single commit.
 655. `BAD-1950 Blackfish art: the landing page, titlebar, onboarding, Help menu, Settings, share card, phone preview, dock and app icon (macOS, Windows, Linux), menu bar and web client favicon show the Blackfish mark from one brand module per process instead of upstream's Orca art; native dialogs, notification titles and toasts name Blackfish when shown, and the command guard tooltip, the web client's server name and the MCP source label are branded`
 656. `BAD-1970 fork-windows-attach.yml builds and attaches only the tag's own commit: windows-attach-check.sh requires HEAD to be the tag's commit and the run to be dispatched on the tag (--ref vM.m.p); a later Windows fix ships in a new release`
 657. `BAD-1969 Screen share mode (command palette, kept in the window): key shapes, pairing link codes and link secret parameters are painted over in the window's text and covered in terminals, and pairing QR codes are blurred; display only`
+658. `BAD-1974 A signed Windows build reseals the orcad template's checksums for exactly the files electron-builder signed while copying them (the template's win32 binaries), and signs the single-file executables before upstream's afterPack hashes them, so the template check passes and still fails any other change`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -17396,7 +17400,25 @@ Signing, the route upstream is moving to) and names the publisher in `app-update
   `orca-administrator-restart.exe`, `orca-agent-hook.exe` and `agent-browser-win32-x64.exe` came
   out unsigned (run 50318390331 signed 17 files per arch, none of them). The overlay's `afterPack`
   signs every `.exe` single-file entry of the Windows `extraResources` through the packager's own
-  `signIf` in Azure mode (`signForkWindowsSingleFileExes`).
+  `signIf` in Azure mode (`signForkWindowsSingleFileExes`), before upstream's `afterPack`, so the
+  orcad template's reference to `agent-browser-win32-x64.exe` hashes the signed bytes (BAD-1974).
+- **The orcad template's Windows binaries (BAD-1974).** The template ships every target's files,
+  the `win32-x64` and `win32-arm64` ones for Windows SSH hosts included, with a manifest of their
+  checksums taken by the template build. electron-builder signs each `.exe` of that folder as it
+  copies it, and a signature carries a timestamp, so the bytes (and checksum) differ every build:
+  the first signed release, 1.4.313003 (run 50324679590), failed both Windows jobs in upstream's
+  `afterPack` with "win32-arm64 node_modules/node-pty/build/Release/journal-file-lock.exe checksum
+  mismatch". A test build never saw it: it ships no template. The fork keeps those files signed (a
+  Windows host runs them, and upstream's SignPath release signs them too) and reseals the manifest
+  as upstream's `packaged-orcad-template.cjs --reseal-signed` does: the overlay's `beforePack`
+  wraps the packager's `signIf` to record every file it signs (`recordForkWindowsSigning`, Azure
+  mode only), and its `afterPack`, before upstream's, takes new checksums for exactly the recorded
+  files under `resources\orcad-template` (`resealForkWindowsSignedTemplate`, upstream's
+  `resealOrcadTemplateManifest`). The check keeps its meaning: every file the signer did not touch
+  must still match the template build's checksum, a signed file the manifest does not list fails
+  the build, and the Authenticode check proves each resealed file carries our signature. Cost: a
+  template's win32 `rg.exe` and the app's own are signed apart, so the template no longer drops its
+  copy for the app's (`compactPackagedOrcadRipgrep` shares only byte-identical files).
 
 - What to buy: an Azure subscription with a Trusted Signing account and a certificate profile
   (Basic SKU, about 10 USD a month, 5,000 signatures a month; each release signs every executable of both installers, so
