@@ -1,14 +1,15 @@
 name: Fork Windows attach
 
 # BAD-1943: builds the Windows installers for a fork release that is already published, when its
-# release run's Windows build failed and a rerun of those jobs cannot help (the fix is in a later
-# commit). It builds the dispatched ref at the release's version, ships the orcad-template-fork
-# artifact of the release run, and attaches the Windows assets to that release (as fork-sync's
-# publish-windows does). It never builds or touches the macOS assets and never tags.
-#   gh workflow run fork-windows-attach.yml -R OWNER/REPO --ref main -f tag=vM.m.p -f template_run_id=RUN
-# Guards: the tag is a published (not draft) release with no Windows installer yet; the ref
-# contains the tag's commit (the job summary lists every commit after it); the template run is a
-# fork-sync run of this repository whose orcad-template-fork artifact has not expired.
+# release run's Windows build did not attach them (a failed or skipped job, a runner fault). It
+# builds the tag's own commit at the release's version, ships the orcad-template-fork artifact of
+# the release run, and attaches the Windows assets to that release (as fork-sync's publish-windows
+# does). It never builds or touches the macOS assets and never tags.
+#   gh workflow run fork-windows-attach.yml -R OWNER/REPO --ref vM.m.p -f tag=vM.m.p -f template_run_id=RUN
+# Guards: the tag is a published (not draft) release with no Windows installer yet; the run is
+# dispatched on the tag and builds its commit, nothing after it (BAD-1970: the installers match the
+# reviewed tag; a Windows fix made later ships in a new release); the template run is a fork-sync
+# run of this repository whose orcad-template-fork artifact has not expired.
 
 on:
   workflow_dispatch:
