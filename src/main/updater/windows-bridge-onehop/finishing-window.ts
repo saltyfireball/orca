@@ -1,11 +1,16 @@
 import { readFile } from 'node:fs/promises'
 import { BrowserWindow, screen } from 'electron'
-import installerIcon from '../../../../resources/build/icon.ico?asset'
-import classicIcon from '../../../../resources/icon.png?asset'
+// BAD-1950: Blackfish's installer icon and tile (FORK.md "Blackfish art").
+import {
+  FORK_APP_ICON_PATH as classicIcon,
+  FORK_WINDOWS_ICO_PATH as installerIcon
+} from '../../fork/brand/fork-brand-icons'
+import { FORK_BRAND_NAME } from '../../../shared/fork/brand/fork-brand'
 import { showWindowWithoutStealingFocus } from '../../window/activation/foreground-activation-policy'
 import { isQuittingForUpdate } from '../updater-service-slot'
 
-export const FINISHING_UPDATE_WINDOW_TITLE = 'Orca Setup'
+// BAD-1950: matches the Blackfish installer's own "Blackfish Setup" dialog.
+export const FINISHING_UPDATE_WINDOW_TITLE = `${FORK_BRAND_NAME} Setup`
 
 const WINDOW_WIDTH = 383
 const WINDOW_HEIGHT = 154

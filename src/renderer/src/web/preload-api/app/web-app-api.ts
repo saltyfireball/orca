@@ -3,6 +3,7 @@ import { sanitizeWebRuntimeWorkspaceSession } from '../workspaces/web-workspace-
 import { sessionStorageKeyForHost } from '../workspaces/web-workspace-session-api'
 import { mergeWebUIState, readLocalWebUIState } from '../preferences/web-ui-state'
 import { UI_STORAGE_KEY, writeJson } from '../web-storage'
+import { FORK_BRAND_NAME } from '../../../../../shared/fork/brand/fork-brand'
 
 export function createWebAppApi(): Partial<PreloadApi> {
   return {
@@ -16,7 +17,7 @@ export function createWebAppApi(): Partial<PreloadApi> {
         Promise.reject(new Error('Administrator restart requires the Windows desktop app.')),
       getIdentity: () =>
         Promise.resolve({
-          name: 'Orca',
+          name: FORK_BRAND_NAME,
           isDev: false,
           devLabel: null,
           devBranch: null,

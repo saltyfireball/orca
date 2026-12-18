@@ -13276,12 +13276,12 @@ ones `SLRM-123 `).
     they read Blackfish). Keys kept whole (`KEEP_KEYS`): `fork.credits.*`, the notices description,
     the provider label and host-cloud name for upstream's cloud, and the `fork.upstream.*` labels of
     upstream's docs, Discord and X links (BAD-1953). The GitHub star prompts star Blackfish's own
-    repository since BAD-1953, so they are branded. Upstream's own logo images are unchanged (no Blackfish artwork yet).
+    repository since BAD-1953, so they are branded. The art is Blackfish's since the follow-up ("Blackfish art" below).
     The rewrite reaches the phone page's pre-route scripts, held to iOS 15.1, so `PRODUCT_NAME`
     uses no regex lookbehind (iOS 16.4): it matches an optional "stock "/"upstream " prefix and
     keeps such a match as written (`verify-mobile-web-app-bundle.mjs` fails on a lookbehind).
     The phone's iOS permission strings (`mobile/locales/*.json`, build-time Info.plist) and the web
-    client's default saved-server name "Orca Server" still say Orca. A provider change re-brands
+    client's default saved-server name said Orca until the follow-up ("Blackfish art" below). A provider change re-brands
     text as screens re-render.
   - **Credit to Orca.** Replaced by BAD-1953 ("Blackfish first in About and Help" below), which
     puts Blackfish and its maker first and keeps one quiet line for Orca. As BAD-1950 left it: the
@@ -13451,6 +13451,64 @@ ones `SLRM-123 `).
     `locale-ko-key-overrides.json`, and `en-runtime-required.json` is regenerated, since the
     extraction check fails on a catalog key no source names. A merge that brings one back with an
     upstream edit drops it again.
+
+- **Blackfish art (BAD-1950 follow-up).** BAD-1950 named the product Blackfish in text but left
+  upstream's Orca art (the whale mark and its app tiles) and every literal that skips the catalog,
+  so a Dev build still showed Orca on the landing page, titlebar, onboarding, dock and menu bar.
+  - **The art.** One mark drawn from the phone's option B icon (BAD-1936: a pilot-whale fin and
+    melon over a waterline), made by `config/scripts/fork/brand-art/generate-blackfish-art.py` (run
+    from the repo root with `uv run --with resvg-py --with pillow python ...`): `resources/fork/brand/`
+    holds the white mark (`blackfish-mark.svg`, a drop-in for upstream's white `logo.svg`), the
+    pink to violet mark (`blackfish-mark-color.svg`), the Windows/Linux tile (`blackfish-icon.png`),
+    the macOS tile in Apple's 824/1024 grid (`blackfish-icon-mac.png`), the builder's `build/icon.icns`
+    and `build/icon.ico`, and the menu bar template (`tray/blackfish-menu-barTemplate.png` and
+    `@2x`, black on clear, without the faint low wave). The same points become
+    `src/shared/fork/brand/fork-brand-mark.ts`, the inline mark (`ForkBrandMark`). The web client's
+    favicon is `src/renderer/src/assets/fork/blackfish-icon-256.png`. Where the brand shows on its own
+    (the landing badge) it sits on the maker's brand kit's ink and hairline (`FORK_BRAND_INK`,
+    `FORK_BRAND_LINE`); the name is set in Geist, both the kit's sans and the app font. The app theme
+    is unchanged. Upstream's Orca files stay in `resources/` so merges stay clean; nothing shows them.
+  - **One module per process.** Main takes every image from `src/main/fork/brand/fork-brand-icons.ts`
+    (app, window and dock icon, menu bar template, the Windows update window's icon); the renderer
+    from `src/renderer/src/fork/brand/fork-brand-art.ts` and `ForkBrandMark.tsx`. Every built-in app
+    icon choice is Blackfish (a saved Watercolor or Blue reads as Blackfish) and Settings >
+    Appearance offers Blackfish and a custom icon only. The builder overlay packages the icns on macOS
+    and Linux and the ico on Windows, and leaves the icns out of app.asar.
+  - **Text outside the catalog.** Native dialogs (`showMessageBox`, `showOpenDialog`,
+    `showSaveDialog`, `showErrorBox`) and notification titles are branded when shown
+    (`fork-native-brand-text.ts`, installed first in `installForkMainApp`, before app ready); a
+    notification body often quotes an agent and stays as written. Renderer toasts (`toast.error`,
+    `success`, `info`, `warning`, `message`, `loading`, title and description) are branded the same
+    way (`fork-brand-toasts.ts`, installed by `ForkBrandCloudProviderWatcher`). `forkBrandText` keeps a
+    path segment named Orca (`/srv/Orca/notes`) as written. By hand: the command guard tooltip's note
+    (`ForkCommandGuardMark.tsx`), the web client's default server name ("Blackfish Server") and its
+    identity, the chat MCP list's source label, and the Windows update window's title ("Blackfish
+    Setup", as the installer's).
+  - **Left as Orca on purpose.** What agents read (bot preambles, skill guides, CLI specs, worker
+    mail): it names the `orca` command they run. Client names other services register or show
+    (`client_name: 'Orca'` in a bot tool's OAuth sign-in, Codex and MCP `clientInfo`, the Claude Code
+    theme name). Upstream's docs, Discord and X links (BAD-1953). The phone app's own logo
+    (`mobile/src/components/icons/OrcaLogo.tsx`) and iOS permission strings, outside the desktop
+    app. A bare `toast(text)`, a `title` given as a React node, and error text shown inside a dialog
+    built by a component (not a toast) still read Orca when upstream wrote the literal there.
+    The Windows `executableName` (`Orca.exe`), the Linux binary (`orca-ide`) and the `Orca Menu Bar.app`
+    helper's file name are identifiers: renaming them breaks upgrades.
+  - **Tests.** `src/main/fork/brand/fork-brand-art.test.ts` fails when app code names one of
+    upstream's Orca images or inlines its whale path, when a brand module takes a file outside
+    `resources/fork/brand/` or one with upstream's bytes, when the mark files stop being the generated
+    mark, when the builder overlay's icons stop being Blackfish's, or the menu bar template's size
+    changes; it also brands a dialog built in code (keeping a folder named Orca).
+    `src/renderer/src/fork/brand/fork-brand-surfaces.test.tsx` renders the landing brand and the share
+    card's mark (no Orca, no whale, no `logo.svg`) and brands a toast.
+  - **Upstream hooks.** `app-icon.ts` and `async-window-icon.ts` (the icon paths), `finishing-window.ts`
+    (icons and title), `mac-menu-bar-image.ts`, `main-index-hooks.ts` (fork file), `TitlebarLeftControls.tsx`,
+    `HelpMenuItems.tsx`, `orca-logo-settings-icon.tsx`, `OnboardingFlow.tsx` (the logo import line),
+    `landing-layout.tsx` (`LandingBrand`), `app-icon-urls.ts`, `AppIconSelector.tsx` (the built-in list),
+    `share-card-utils.tsx` and `HomeSlide.tsx` (`OrcaLogo`), `web-index.html` (favicon),
+    `WebConnect.tsx`, `web-runtime-environment.ts`, `web/main.tsx`, `web-app-api.ts`,
+    `native-chat-mcp-server-text.ts`. On a merge, a new upstream reference to `resources/logo.svg`,
+    `resources/icon*.png`, `resources/app-icons/`, `resources/tray/` or `resources/build/icon.*`
+    takes the fork module's file instead; `fork-brand-art.test.ts` names it.
 
 ## Patch list
 
@@ -14107,6 +14165,7 @@ Apply these in this order. Each one is a single commit.
 648. `BAD-1964 One list of the settings only the host writes (server picker, folder and UNC grants, account-switch cooldowns, fallback cooldowns, handled cuts, floors and history) serves the desktop settings:set handler and orca settings on a server, so an agent on orca serve can no longer erase a person's account pick`
 649. `BAD-1959 A chat reply's files go to Telegram, Feishu or Lark and iMessage at once only from inside the chat's workspace or Orca's attachments folder, symlinks resolved; any other path waits for a person (connector-file-out) and the send uses the resolved paths`
 650. `BAD-1971 orca bot post --to owner (connector.postOwner) posts only as the calling agent's own bot (the chat the dispatcher verified), waits for a person from a paired computer (bot-post-owner), and is refused under Pause all to all but the window and a phone`
+651. `BAD-1950 Blackfish art: the landing page, titlebar, onboarding, Help menu, Settings, share card, phone preview, dock and app icon (macOS, Windows, Linux), menu bar and web client favicon show the Blackfish mark from one brand module per process instead of upstream's Orca art; native dialogs, notification titles and toasts name Blackfish when shown, and the command guard tooltip, the web client's server name and the MCP source label are branded`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
