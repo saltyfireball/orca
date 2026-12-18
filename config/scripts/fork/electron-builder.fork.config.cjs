@@ -11,7 +11,7 @@ const {
   FORK_WINDOWS_PACKAGE_NAME,
   forkWindowsInstallerArtifactName,
   forkWindowsOptions,
-  signForkWindowsSingleFileExes
+  prepareForkWindowsPackage
 } = require('./windows-fork-build.cjs')
 const { pinWindowsInstallerVersion } = require('./windows-fork-version.cjs')
 
@@ -43,12 +43,13 @@ module.exports = {
     }
     return upstream.beforePack(context)
   },
-  // BAD-1973: single-file extraResources skip electron-builder's signing (windows-fork-build.cjs).
+  // BAD-1973: signs the single-file executables and reseals the signed template entries before
+  // upstream's afterPack verifies the template (windows-fork-build.cjs).
   afterPack: async (context) => {
-    await upstream.afterPack(context)
     if (context.electronPlatformName === 'win32') {
-      await signForkWindowsSingleFileExes(context, windowsExtraResources)
+      await prepareForkWindowsPackage(context, windowsExtraResources)
     }
+    return upstream.afterPack(context)
   },
   nsis: { ...upstream.nsis, artifactName: forkWindowsInstallerArtifactName(isWindowsArm64Build()) },
   linux: {

@@ -19,6 +19,7 @@ const {
   forkWindowsOptions,
   forkWindowsSingleFileExeResources,
   planForkWindowsSigning,
+  prepareForkWindowsPackage,
   signForkWindowsSingleFileExes,
   signerCommonName
 } = require('./windows-fork-build.cjs')
@@ -206,6 +207,76 @@ describe('single-file executables', () => {
     )
     expect(signed).toEqual([join(dir, 'resources', 'bin', 'tool.exe')])
     expect(calls).toEqual(signed)
+  })
+})
+
+describe('signed orcad template', () => {
+  const sha = (text) => createHash('sha256').update(text).digest('hex')
+  const LOCK = 'node_modules/node-pty/build/Release/journal-file-lock.exe'
+
+  // A packaged app whose template exe was signed by the copy (its bytes no longer match).
+  function packagedApp(extraTemplateFile) {
+    const appOutDir = mkdtempSync(join(tmpdir(), 'fork-win-template-'))
+    dirs.push(appOutDir)
+    const template = join(appOutDir, 'resources', 'orcad-template')
+    const target = join(template, 'targets', 'win32-arm64')
+    mkdirSync(join(target, 'node_modules/node-pty/build/Release'), { recursive: true })
+    mkdirSync(join(appOutDir, 'resources', 'bin'), { recursive: true })
+    writeFileSync(join(target, LOCK), 'signed lock')
+    writeFileSync(join(target, 'orcad.node'), 'addon')
+    writeFileSync(join(appOutDir, 'resources', 'bin', 'tool.exe'), 'pe')
+    if (extraTemplateFile) {
+      writeFileSync(join(target, extraTemplateFile), 'stray')
+    }
+    const manifest = {
+      targets: {
+        'win32-arm64': { files: { [LOCK]: sha('unsigned lock'), 'orcad.node': sha('build') } }
+      }
+    }
+    writeFileSync(join(template, 'orcad-template.json'), JSON.stringify(manifest))
+    return { appOutDir, manifestPath: join(template, 'orcad-template.json') }
+  }
+
+  const context = (appOutDir, events, azure = true) => ({
+    appOutDir,
+    packager: {
+      platformSpecificBuildOptions: {
+        azureSignOptions: azure ? { publisherName: 'x' } : undefined
+      },
+      signIf: async (file) => events.push(`sign ${file}`)
+    }
+  })
+  const RESOURCES = [{ from: 'x/tool.exe', to: 'bin/tool.exe' }]
+
+  it('signs the single-file executables, then reseals only the signed template executables', async () => {
+    const { appOutDir, manifestPath } = packagedApp()
+    const events = []
+    const result = await prepareForkWindowsPackage(context(appOutDir, events), RESOURCES)
+    expect(events).toEqual([`sign ${join(appOutDir, 'resources', 'bin', 'tool.exe')}`])
+    expect(result.resealed).toEqual([`targets/win32-arm64/${LOCK}`])
+    const files = JSON.parse(readFileSync(manifestPath, 'utf8')).targets['win32-arm64'].files
+    expect(files[LOCK]).toBe(sha('signed lock'))
+    // Not an executable: still the build hash, for upstream's verify to judge.
+    expect(files['orcad.node']).toBe(sha('build'))
+  })
+
+  it('refuses an executable the manifest does not list', async () => {
+    const { appOutDir } = packagedApp('stray.exe')
+    await expect(prepareForkWindowsPackage(context(appOutDir, []), RESOURCES)).rejects.toThrow(
+      /stray\.exe is not a template manifest entry/
+    )
+  })
+
+  it('leaves an unsigned build alone', async () => {
+    const { appOutDir, manifestPath } = packagedApp()
+    const before = readFileSync(manifestPath, 'utf8')
+    const events = []
+    expect(await prepareForkWindowsPackage(context(appOutDir, events, false), RESOURCES)).toEqual({
+      signed: [],
+      resealed: []
+    })
+    expect(events).toEqual([])
+    expect(readFileSync(manifestPath, 'utf8')).toBe(before)
   })
 })
 

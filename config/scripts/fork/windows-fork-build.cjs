@@ -14,6 +14,9 @@
 // - BAD-1973: electron-builder copies a single-file extraResources entry without its signing
 //   transformer, so those executables (the CLI launcher, the agent hook) ship unsigned; afterPack
 //   signs them. The workflow then checks every executable's Authenticode signature.
+// - The same copy signs the orcad template's .exe files, which its manifest hashed unsigned, so
+//   afterPack reseals those entries (as upstream does after SignPath) before upstream's afterPack
+//   verifies the template; every other template file still has to match its build hash.
 //
 //   node config/scripts/fork/windows-fork-build.cjs mode
 //       prints mode=azure|unsigned (to $GITHUB_OUTPUT when set); fails on a partial set
@@ -22,8 +25,8 @@
 //       not signed by FORK_WIN_PUBLISHER_NAME or not timestamped
 'use strict'
 
-const { appendFileSync, existsSync, readFileSync } = require('node:fs')
-const { join, resolve } = require('node:path')
+const { appendFileSync, existsSync, readFileSync, readdirSync } = require('node:fs')
+const { join, relative, resolve, sep } = require('node:path')
 
 const FORK_WINDOWS_PACKAGE_NAME = 'blackfish'
 
@@ -117,6 +120,37 @@ async function signForkWindowsSingleFileExes(context, extraResources) {
   return signed
 }
 
+/** Template-relative paths of every .exe in the template, which electron-builder signs (no signExts). */
+function findForkWindowsTemplateExes(templateDir) {
+  return readdirSync(templateDir, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile() && /\.exe$/i.test(entry.name))
+    .map((entry) => relative(templateDir, join(entry.parentPath, entry.name)).split(sep).join('/'))
+    .sort()
+}
+
+/**
+ * The fork's Windows afterPack, run before upstream's (Azure mode only): sign the single-file
+ * executables, then reseal the template entries the copy signed. Order matters: upstream's
+ * afterPack hashes the packaged agent-browser into the template manifest and verifies it.
+ */
+async function prepareForkWindowsPackage(context, extraResources) {
+  if (!context.packager.platformSpecificBuildOptions?.azureSignOptions) {
+    return { signed: [], resealed: [] }
+  }
+  const signed = await signForkWindowsSingleFileExes(context, extraResources)
+  const templateDir = join(context.appOutDir, 'resources', 'orcad-template')
+  if (!existsSync(templateDir)) {
+    return { signed, resealed: [] }
+  }
+  const {
+    resealOrcadTemplateManifest
+  } = require('../orcad-distribution/template/packaged-orcad-template.cjs')
+  const resealed = findForkWindowsTemplateExes(templateDir)
+  resealOrcadTemplateManifest(templateDir, resealed)
+  console.log(`[fork-windows] resealed ${resealed.length} signed orcad template executable(s)`)
+  return { signed, resealed }
+}
+
 // RFC 4514 subject, as .NET prints it: `CN="Name, Inc.", O=...` quotes a value holding a comma.
 function signerCommonName(subject) {
   if (typeof subject !== 'string') {
@@ -175,8 +209,10 @@ module.exports = {
   forkWindowsAzureSignOptions,
   forkWindowsInstallerArtifactName,
   forkWindowsOptions,
+  findForkWindowsTemplateExes,
   forkWindowsSingleFileExeResources,
   planForkWindowsSigning,
+  prepareForkWindowsPackage,
   signForkWindowsSingleFileExes,
   signerCommonName
 }

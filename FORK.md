@@ -13289,8 +13289,9 @@ ones `SLRM-123 `).
     installer names), `config/scripts/fork/windows-fork-version.cjs` (the file version mapping and
     the installer's pin), the overlay `electron-builder.fork.config.cjs` (applies them to a `--win`
     build only, so a Mac build never reads the Windows signing env; its `beforePack` pins the
-    installer version on a Windows pack, then runs upstream's; its `afterPack` runs upstream's,
-    then in a signed build signs the single-file executables, BAD-1973),
+    installer version on a Windows pack, then runs upstream's; its `afterPack`, in a signed build,
+    signs the single-file executables and reseals the signed orcad template entries, then runs
+    upstream's, BAD-1973),
     `config/scripts/fork/windows-authenticode-check.ps1` (the signed build's signature check),
     `config/scripts/fork/windows-update-feed.mjs`, `.github/workflows/fork-windows-build.yml`,
     `.github/workflows/fork-windows-attach.yml` with `config/scripts/fork/windows-attach-check.sh`,
@@ -13310,7 +13311,9 @@ ones `SLRM-123 `).
     a throwaway repository. BAD-1973: the Authenticode decision (the subject's CN, quoted or not;
     each kind of miss; the table never printing the publisher; the `authenticode` command), the
     single-file executables read from upstream's `extraResources` and signed in Azure mode only,
-    and the check's place in the workflow.
+    the template reseal (signing first, only the template's executables rehashed, an executable
+    the manifest does not list refused, an unsigned build untouched), and the check's place in
+    the workflow.
 
 - **Blackfish everywhere the product is named (BAD-1950).** Upstream names the product
   "Orca" in about 2,000 catalog strings (every locale keeps the name untranslated) and in literals
@@ -14177,6 +14180,7 @@ Apply these in this order. Each one is a single commit.
 651. `BAD-1961 Blackfish login gives a connector token for a machine id only to a request signed with the install's connector host key (connector.hostKey, upstream's Ed25519 proof the desktop already signs), binds the first proven key to the machine, refuses another account or another key, and the sign-in and refresh answers no longer claim the machine`
 652. `BAD-1966 A key of a known shape in a chat's draft, typed, pasted or in a long paste saved as a file, shows a warning line naming its env variable with Remove key; storing it as a reference is not built`
 653. `BAD-1965 The desktop Needs you ask (answer lines, folded answers, the open question and its reply rows) and the Slack item-ask payload draw hidden and direction characters as [U+XXXX] marks; display only, a pick sends the reply's own label`
+654. `BAD-1973 A signed Windows build reseals the orcad template entries electron-builder signed (its .exe files) before upstream's afterPack verifies the template, and signs the single-file executables first, so a release with the template packages again`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -17218,7 +17222,9 @@ commit, **Attach to a published release** (below) builds that commit at the rele
 
 **Test build.** `gh workflow run fork-windows-build.yml -R saltyfireball/orca --ref BRANCH [-f
 version=X]` builds and smoke-tests any branch (no template, nothing published); the installers are
-the run's artifacts. Without `version` it stamps the first fork release of `package.json`'s
+the run's artifacts. `-f template_run_id=RUN` packages that Fork sync run's
+`orcad-template-fork` artifact (kept 7 days), as a release does, still publishing nothing
+(BAD-1973). Without `version` it stamps the first fork release of `package.json`'s
 version (`M.m.(p*1000+1)`, so 1.4.313 builds as 1.4.313001): a real release's shape, whose patch no
 16-bit field holds, so a test build meets the same file version mapping a release does. The smoke
 test checks the installer's and the CLI launcher's numeric file version is the mapped one.
@@ -17256,6 +17262,18 @@ Signing, the route upstream is moving to) and names the publisher in `app-update
   out unsigned (run 50318390331 signed 17 files per arch, none of them). The overlay's `afterPack`
   signs every `.exe` single-file entry of the Windows `extraResources` through the packager's own
   `signIf` in Azure mode (`signForkWindowsSingleFileExes`).
+- **The orcad template.** The same copy signs every `.exe` in `resources\orcad-template` (the
+  template's ripgrep, node-pty helpers, `journal-file-lock.exe` and CLI launcher per Windows
+  target), whose bytes the template manifest hashed unsigned, so the first signed release (Fork
+  sync run 50324679590) failed upstream's template check with a checksum mismatch that changed on
+  every attempt (each signature is timestamped). In a signed build the overlay's `afterPack`
+  reseals those entries with `resealOrcadTemplateManifest`, as upstream does after SignPath, and
+  only then runs upstream's `afterPack`, which verifies the whole template: every other file
+  still has to match its build hash, an `.exe` the manifest does not list fails the package, and
+  the Authenticode check above requires every resealed `.exe` to carry our valid signature. The
+  single-file executables are signed first because upstream's `afterPack` hashes the packaged
+  agent-browser into the manifest. The signed template ripgrep no longer matches the desktop's
+  separately signed copy byte for byte, so upstream's ripgrep compaction keeps both.
 
 - What to buy: an Azure subscription with a Trusted Signing account and a certificate profile
   (Basic SKU, about 10 USD a month, 5,000 signatures a month; each release signs every executable of both installers, so
