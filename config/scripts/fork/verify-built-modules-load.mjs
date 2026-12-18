@@ -55,6 +55,9 @@ export const LOAD_EXEMPT = [
     pattern: /(?:^|\/)testing\/[^/]*fixture[^/]*\.js$/,
     reason: 'test fixture'
   },
+  // BAD-1980: test helpers named *.test-support.ts (upstream's operation-count helper imports
+  // vitest); src/shared is emitted whole, so tsc writes them under out/shared. Tests import them.
+  { pattern: /[-.]test-support\.js$/, reason: 'test helper' },
   // electron-vite's bundles (out/main's top-level entries, preloads and workers, and chunks/) load
   // only in Electron or a page; tsc's own output for src/main sits in subfolders.
   // Its process and worker entries (the native host supervisor exits off Windows) are bundles too.
