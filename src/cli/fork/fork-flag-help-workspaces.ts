@@ -210,5 +210,12 @@ export const FORK_WORKSPACE_FLAG_HELP: ForkFlagHelp = {
     action: ['<action>', 'automation.list|show|runs|create|update|delete|runNow or bots.create'],
     params: ['<json>', "The action's params as a JSON object"],
     on: ['<server>', 'A paired server; this machine checks the grant and relays it']
+  },
+  // BAD-1957 (FORK.md "Blackfish Cloud sign-in by invite").
+  'cloud invite add': {
+    invitee: ['<person>', 'A GitHub login, id:<number> or an email GitHub verified for them']
+  },
+  'cloud invite revoke': {
+    target: ['<inv_id|person>', 'An invite id, or the person (every open invite naming them)']
   }
 }
