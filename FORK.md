@@ -19750,6 +19750,10 @@ needed more than keeping both sides:
   `automation-service-hooks.ts`; the second calls `forkRunPrecheckAsMaker`
   (`host-started-programs.ts`); the third takes `carryOnKeptAcpAgent` beside `keptAcpStartTime`
   through `acp-acquire-hooks.ts`.
+- Main build: the journal SQL reader worker closure came to 2,697,741 bytes, so
+  `FORK_JOURNAL_READER_CLOSURE_HEADROOM` (`fork-chunk-budgets.ts`) is 40 KiB (was 32 KiB).
+- Fork tests: upstream's Window menu test fills the fork's `{{app}}` title value and expects the
+  product name; the cloud error copy test reads the error line beside upstream's new empty status.
 - Small ones keep both: the bot sidebar row's pills inside upstream's rename guard, the phone
   agent row's started-by and card key after upstream's new state words, the precheck runs as its
   maker with upstream's abort signal, the work items deadline with upstream's signal, and the

@@ -54,7 +54,12 @@ function telegramError(): string {
       </Dialog>
     </TooltipProvider>
   )
-  return screen.getByRole('status').textContent ?? ''
+  // The error line; upstream v1.4.315 adds an empty screen-reader status beside it.
+  return screen
+    .getAllByRole('status')
+    .map((node) => node.textContent ?? '')
+    .filter(Boolean)
+    .join('')
 }
 
 function shareErrors(): string[] {

@@ -16,5 +16,6 @@ export const FORK_TOTAL_CHUNK_HEADROOM = FORK_UNPACKED_CHUNK_HEADROOM
 
 // Fork headroom on upstream's journal SQL reader worker closure budget (main-chunk-budget-guard.ts).
 // The fork's journal code shares its closure; with upstream v1.4.313 the fork's main build came to
-// 2,683,613 bytes there against 2600 KiB, about 21 KB over.
-export const FORK_JOURNAL_READER_CLOSURE_HEADROOM = 32 * 1024
+// 2,683,613 bytes there against 2600 KiB, about 21 KB over; with v1.4.315, 2,697,741 bytes
+// (about 34 KB over), so the allowance is 40 KiB.
+export const FORK_JOURNAL_READER_CLOSURE_HEADROOM = 40 * 1024
