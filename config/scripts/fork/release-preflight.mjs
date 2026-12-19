@@ -7,7 +7,7 @@
 //   node config/scripts/fork/release-preflight.mjs run linux --sha SHA [--state-dir DIR] [--report]
 //   node config/scripts/fork/release-preflight.mjs builder-files
 //
-// `run linux` checks SHA in two clean worktrees at once, as the release's jobs do on their runners:
+// `run linux` checks SHA in three clean worktrees at once, as the release's jobs do on their runners:
 //
 //   sync    the steps of fork-sync.yml's sync job from "Install dependencies" to "Main build (chunk
 //           budgets)", read from the commit's own workflow file and run as written (typecheck,
@@ -17,6 +17,10 @@
 //           builder files tracked by git, the Windows signing mode, the template's server bundles
 //           load, and build:cli plus the main bundle with every built module loading
 //           (verify-built-modules-load, which build-mac and build-windows run)
+//   phone   BAD-1996 (phone-checks.mjs): the iOS bundle exported to Hermes bytecode and scanned for
+//           built-ins the phone's engine lacks, the phone's tests on that engine's profile, the
+//           desktop's chat, item and agent surfaces with 100 KB pasted text, and the phone build on
+//           TestFlight drawing this commit's host data (its own worktree, work/testflight)
 //
 // Each worktree is cleaned down to dev-build.mjs CLEAN_KEEP (installed packages and compiler caches),
 // so an ignored or untracked file cannot hide a file the commit lacks. Every step runs with a
@@ -24,7 +28,8 @@
 // cores (preflightWorkers); nothing else in a step's text changes. Every step runs with a
 // GitHub runner's PATH (runner-path.mjs: no rg, fd and the like; BLACKFISH_PREFLIGHT_TOOLS, a
 // colon list of folders, puts tools the runners have newer, such as git, in front of the system's),
-// CI=true, TZ=UTC and an empty global git config. Logs: STATE/logs/<sha12>-linux.log (summary) and -sync.log, -server.log.
+// CI=true, TZ=UTC and an empty global git config. Logs: STATE/logs/<sha12>-linux.log (summary) and
+// -sync.log, -server.log, -phone.log.
 // With --report the result is set as the commit status blackfish/preflight/linux
 // (preflight-status.mjs), pending at the start. Exits 1 when a step failed.
 //
@@ -187,6 +192,31 @@ export const SERVER_CHECKS = [
     run: 'node config/scripts/fork/verify-built-modules-load.mjs\nnode config/scripts/fork/cloud-domain-built.mjs out/main'
   }
 ]
+
+/**
+ * BAD-1996: the phone lane's checks, run in its own clean worktree. A shipped phone build crashed on
+ * every launch on a built-in its engine lacks, and the desktop on a long pasted value, with every
+ * test passing; these run the phone's code as the phone does and the shipped phone build against
+ * this commit's host data. `testflightDir` keeps the TestFlight build's worktree between runs.
+ */
+export function phoneChecks(testflightDir) {
+  return [
+    { name: 'Install dependencies', run: 'pnpm install --frozen-lockfile' },
+    { name: 'Install mobile dependencies', run: 'pnpm --dir mobile install --frozen-lockfile' },
+    {
+      name: 'Phone engine (Hermes export, bundle scan, phone tests on its engine)',
+      run: 'node config/scripts/fork/phone-checks.mjs engine'
+    },
+    {
+      name: 'Desktop surfaces with long pasted text',
+      run: 'node config/scripts/fork/phone-checks.mjs desktop'
+    },
+    {
+      name: "TestFlight build with this commit's host data",
+      run: `node config/scripts/fork/phone-checks.mjs testflight --work '${testflightDir}'`
+    }
+  ]
+}
 
 /** Workflow-level and job env with literal values; the secrets' values come from cloudEnv. */
 export function literalEnv(...maps) {
@@ -446,6 +476,7 @@ async function runLinux(options) {
 
   const syncDir = join(work, 'sync')
   const serverDir = join(work, 'server')
+  const phoneDir = join(work, 'phone')
   const runnerTemp = join(work, 'runner-temp')
   mkdirSync(runnerTemp, { recursive: true })
   const ghFiles = {
@@ -501,10 +532,18 @@ async function runLinux(options) {
     ]
   }
 
-  // The two lanes run at once, as the release's jobs do on their own runners.
+  const phoneSteps = async () => {
+    log('phone: checkout')
+    prepareWorktree(options.repo, phoneDir, sha)
+    const env = { BLACKFISH_PREFLIGHT_MAX_WORKERS: String(preflightWorkers()) }
+    return phoneChecks(join(work, 'testflight')).map((check) => ({ ...check, cwd: phoneDir, env }))
+  }
+
+  // The lanes run at once, as the release's jobs do on their own runners.
   const results = await Promise.all([
     runLane('sync', syncSteps, { ...baseEnv, ...ghFiles }, join(logDir, `${short}-sync.log`), log),
-    runLane('server', serverSteps, baseEnv, join(logDir, `${short}-server.log`), log)
+    runLane('server', serverSteps, baseEnv, join(logDir, `${short}-server.log`), log),
+    runLane('phone', phoneSteps, baseEnv, join(logDir, `${short}-phone.log`), log)
   ])
   const took = clock(Date.now() - started)
   for (const result of results) {

@@ -13,6 +13,7 @@ import {
   homeRelative,
   literalEnv,
   parseArgs,
+  phoneChecks,
   preflightWorkers,
   runnerEnv,
   suppliedEnv,
@@ -103,6 +104,22 @@ describe('release preflight', () => {
     // build-mac and build-windows run the same module check after their bundles.
     expect(SERVER_CHECKS.map((check) => check.run).join('\n')).toContain(
       'node config/scripts/fork/verify-built-modules-load.mjs\n'
+    )
+  })
+
+  it('keeps the phone lane pointed at scripts that exist (BAD-1996)', () => {
+    const checks = phoneChecks('/work/testflight')
+    for (const check of checks) {
+      for (const script of check.run.match(/config\/scripts\/[\w/.-]+\.(?:mjs|cjs)/g) ?? []) {
+        expect(() => readFileSync(join(ROOT, script)), script).not.toThrow()
+      }
+    }
+    expect(checks.map((check) => check.run.split(' ').slice(0, 4).join(' '))).toEqual(
+      expect.arrayContaining([
+        'node config/scripts/fork/phone-checks.mjs engine',
+        'node config/scripts/fork/phone-checks.mjs desktop',
+        'node config/scripts/fork/phone-checks.mjs testflight --work'
+      ])
     )
   })
 

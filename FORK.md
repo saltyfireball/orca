@@ -13972,6 +13972,62 @@ ones `SLRM-123 `).
     streak), `MobileAgentListRows.tsx` and `MobileHomeBotRow.tsx` (the exported row wrapped by
     `withForkRowErrorBoundary`; upstream's memo is kept as `...Unguarded`).
 
+- **The release preflight runs the phone's code as the phone does (BAD-1996).** TestFlight 0.0.78
+  crashed on every launch (BAD-1993: `Array.prototype.toSorted`, which the phone's JavaScript engine
+  lacks, once an agent's title named Orca) and the desktop stopped drawing chats on a pasted 60 KB log
+  (BAD-1994), with every test passing: Node has `toSorted`, and nothing drew a surface with such
+  values. The release preflight's third lane, `phone` (`config/scripts/fork/phone-checks.mjs`, its own
+  clean worktree, at the same time as `sync` and `server`), now checks both kinds:
+  - **Engine.** The iOS bundle is exported as the iOS build makes it (`expo export --platform ios`:
+    Metro, then Hermes bytecode, with its source map). `phone-engine-scan.mjs` reads every module in
+    the map with oxc's parser and fails on a call to a built-in the phone is not known to have
+    (`mobile/src/fork/phone-compat/phone-engine-missing.json`: the ES2023 copying array methods,
+    `findLast`, the Set methods, `Object.groupBy`/`Map.groupBy`, `Promise.withResolvers` and the like)
+    that the app entry does not install first (its first import, `install-array-copy-methods`), unless
+    the module tests for it (`typeof x.name`, `'name' in x`, `Reflect.get`, an optional call, or any
+    read that is not a call). Then the phone's fork tests, its agents, Home, bots and i18n tests and
+    the host data harness run on the phone engine profile (`mobile/vitest.phone-compat.config.ts`):
+    each of those built-ins reads as undefined from the app's code (its modules and its packages),
+    so `x.toSorted()` throws as on the phone and an install guard installs its own, while the test
+    runner, test files and desktop-only code still get the built-in; then the setup runs the entry's
+    own installs (`index.js` imports under `./src/fork/runtime/`). The two tests that compare an
+    install with the engine's own method are left out of that run.
+  - **The TestFlight build with this commit's host data.** `mobile/scripts/fork/testflight-build.json`
+    names the commit, version and build on TestFlight; `blackfish-ios-testflight.sh` writes it after
+    each upload (land that change on main). The lane checks that commit out in `work/testflight`
+    (kept between runs, cleaned as the others), installs its packages, and runs the harness
+    (`mobile/src/fork/phone-compat/phone-host-data.compat.tsx`: its own copy, or this commit's when
+    that build predates it) on the engine profile against host data this commit's host code makes
+    (`src/main/fork/phone-compat/phone-host-data.ts`, written by `phone-host-data-write.ts`): the
+    `worktree.ps` agent rows through the host's own `attachRuntimeWorktreeAgentRows`, `bots.list`
+    (a shared bot among them), `bots.items.owner.list` and `status.get`, typed by the host's
+    contracts, in three sets: plain, Windows-shaped (backslash paths, drive letters, CRLF) and
+    adversarial (titles naming Orca, Blackfish and Orca Box, 100 KB values, empty and null fields,
+    hidden and direction characters). The harness reads them through the phone's own readers
+    (`homeWorktreeCountsQuery`, `homeBotsQuery`, `readBotItems`, over a client that answers from the
+    data) and draws the Agents tab, Home's bot rows and a bot's Items as a Blackfish build (the brand
+    step on), with React Native and Expo's native modules as inert stand-ins
+    (`phone-compat-native.ts`). Any thrown render fails it, one a row's error boundary hid included.
+    No record, no check (a fork without a phone build).
+  - **Desktop.** `ForkLongTextSurfaces.fixture.tsx` draws native chat messages with a 100 KB pasted
+    log, bot item rows and agent cards whose titles name the products (one a 100 KB title), in
+    headless Chromium through the component fixtures (`fixtures-shot.mjs`); any render error or
+    console error fails it, an error boundary's included. Chromium's V8 refuses an oversized RegExp
+    as Electron's does.
+  - **Shown.** On `ce749eb6a6c` (before BAD-1993) the bundle scan fails on 40 calls (the brand
+    helper's `toSorted` among them), and the harness in the crashing TestFlight build's tree
+    (`4fa6277ee27`) fails with `kept.toSorted is not a function`, 0.0.78's own crash; on
+    `b07ebad8b5a` (before BAD-1994) the desktop fixture fails with "Invalid regular expression ...
+    Regular expression too large". On main all three pass, in about a minute with warm packages.
+  - **Limits.** The engine profile is what the phone is not known to have, not a probe of the device:
+    a name comes off only once a device shows it. The scan reads calls, not values: a method reached
+    by a computed name, or one of a common name left out of `scanMethods` (`with`, `union`, `map`),
+    is caught only by the profile run of a test that reaches it. The harness draws three surfaces
+    from four replies; another screen's data is drawn only by its own tests on the profile.
+  - **Tests.** `phone-engine-scan.test.mjs` (a call found, with its module and line; what the entry
+    installs, a guarded call and a comment left), `release-preflight.test.mjs` (the phone lane's
+    scripts exist).
+
 ## Patch list
 
 Apply these in this order. Each one is a single commit.
@@ -14650,6 +14706,7 @@ Apply these in this order. Each one is a single commit.
 671. `BAD-1994 A long interpolated value (a pasted phone diagnostics report) no longer crashes the terminal workbench: the brand rewrite keeps verbatim values by a literal search instead of a RegExp built from them, and the i18n post-processor returns the string unbranded if branding throws`
 672. `BAD-1993 The phone app survives a crash in one screen or row: the brand helper never calls toSorted and never throws on any surface (TestFlight 0.0.78 crashed every launch on an agent title naming Orca), the app entry installs the ES2023 copying array methods an engine lacks, each screen and each agent and Home bot row has its own error boundary, the error screen offers Copy report, Connection log and Forget per computer, and two crashing launches in a row start the next in safe mode`
 673. `BAD-1995 A PowerShell pane on Windows opens PowerShell, not cmd.exe: when every PowerShell launch with Orca's encoded startup command is refused (as endpoint security on managed machines does), the same PowerShell executables are tried with a plain -NoLogo -NoExit before cmd.exe, and a pane with no tab or setting shell defaults to powershell.exe instead of COMSPEC`
+674. `BAD-1996 Release preflight phone lane: the iOS bundle exported to Hermes bytecode and scanned for calls to built-ins the phone engine lacks, the phone's tests on that engine's profile, the TestFlight build (mobile/scripts/fork/testflight-build.json, written on each upload) drawing the checked commit's host data (plain, Windows-shaped and adversarial), and the desktop's chat, item and agent surfaces with 100 KB pasted text in headless Chromium`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -17778,8 +17835,8 @@ release's own checks on the owner's machines, the result is a commit status on G
 release is built only for a commit that passed.
 
 - **Linux.** `config/scripts/fork/release-preflight.mjs run linux --sha SHA [--report]` checks the
-  commit in two clean worktrees at once (`<state>/work/sync` and `work/server`, default state
-  `~/.local/state/blackfish-preflight`), as the release's jobs run on their own runners:
+  commit in three clean worktrees at once (`<state>/work/sync`, `work/server` and `work/phone`,
+  default state `~/.local/state/blackfish-preflight`), as the release's jobs run on their own runners:
   - _sync_: the steps of fork-sync.yml's `sync` job from "Install dependencies" to "Main build
     (chunk budgets)", read from the commit's own workflow file and run as written (`bash -eo
     pipefail`, the step's folder and literal env; a local composite action's steps in its place).
@@ -17795,6 +17852,10 @@ release is built only for a commit that passed.
     addon download guards, the builder files (below), the Windows signing mode, the template's
     server bundles load, and `build:cli` plus the main bundle with `verify-built-modules-load` and
     the Blackfish domain check, which build-mac and build-windows run after their bundles.
+  - _phone_ (BAD-1996): `phone-checks.mjs engine`, `desktop` and `testflight` (the TestFlight
+    build's worktree is `work/testflight`): the phone bundle and the phone's tests on its engine, the
+    desktop surfaces with long pasted text, and the TestFlight build drawing this commit's host data.
+    See "The release preflight runs the phone's code as the phone does".
   - _Builder files_: `release-preflight.mjs builder-files` fails on any `resources/...` path the
     fork's electron-builder config names (icons, entitlements, launch scripts) that is missing or
     not tracked by git.
@@ -17811,7 +17872,7 @@ release is built only for a commit that passed.
     secrets (the Blackfish domain and maker) come from the env or `secret get`, as the dev builds
     take them. The dev builds put the same stubs in front of their PATH.
   - _Logs_: `<state>/logs/<sha12>-linux.log` (each step, passed or failed, and its length) and
-    `-sync.log`, `-server.log` (the full output). The Windows installer itself (NSIS, Azure
+    `-sync.log`, `-server.log`, `-phone.log` (the full output). The Windows installer itself (NSIS, Azure
     signing, the signed template's reseal) still builds only on GitHub's Windows runners.
 - **Mac.** The dev lane's `mac` build is the Mac half: `build-mac-fork.mjs --prerequisites`
   (typecheck, bundles, native helpers, mobile web, `verify-built-modules-load`, the domain check),

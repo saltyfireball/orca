@@ -1,0 +1,60 @@
+{
+  "about": "Built-ins the phone's JavaScript engine is not known to have (BAD-1996). The engine profile deletes them before a test runs and then installs what the app entry installs; the bundle scan fails on a call to one the entry does not install. Remove a name only once a device shows the engine has it.",
+  "prototypes": {
+    "Array": ["toSorted", "toReversed", "toSpliced", "with", "findLast", "findLastIndex"],
+    "TypedArray": ["toSorted", "toReversed", "with", "findLast", "findLastIndex"],
+    "Set": [
+      "union",
+      "intersection",
+      "difference",
+      "symmetricDifference",
+      "isSubsetOf",
+      "isSupersetOf",
+      "isDisjointFrom"
+    ],
+    "String": ["isWellFormed", "toWellFormed"],
+    "ArrayBuffer": ["transfer", "transferToFixedLength"],
+    "Uint8Array": ["toBase64", "toHex", "setFromBase64", "setFromHex"],
+    "Iterator": [
+      "map",
+      "filter",
+      "take",
+      "drop",
+      "flatMap",
+      "reduce",
+      "toArray",
+      "forEach",
+      "some",
+      "every",
+      "find"
+    ]
+  },
+  "statics": {
+    "Object": ["groupBy"],
+    "Map": ["groupBy"],
+    "Promise": ["withResolvers", "try"],
+    "Array": ["fromAsync"],
+    "RegExp": ["escape"],
+    "Error": ["isError"],
+    "Math": ["sumPrecise", "f16round"],
+    "Uint8Array": ["fromBase64", "fromHex"],
+    "Iterator": ["from", "concat"]
+  },
+  "globals": ["Float16Array"],
+  "scanMethods": [
+    "toSorted",
+    "toReversed",
+    "toSpliced",
+    "findLast",
+    "findLastIndex",
+    "isWellFormed",
+    "toWellFormed",
+    "symmetricDifference",
+    "isSubsetOf",
+    "isSupersetOf",
+    "isDisjointFrom",
+    "transferToFixedLength",
+    "setFromBase64",
+    "setFromHex"
+  ]
+}

@@ -14,6 +14,8 @@
 #
 # Usage: scripts/fork/blackfish-ios-testflight.sh [--no-upload]
 #   --no-upload  archive and export only (no app record needed)
+# After an upload it writes scripts/fork/testflight-build.json (the commit, version and build) for the
+# release preflight's TestFlight check (BAD-1996); commit that change and land it on main.
 # BLACKFISH_IOS_WIDGETS=0 leaves out the agents widget and its App Group.
 # BLACKFISH_IOS_KEEP_ARCHIVE=DIR copies the .xcarchive there (it holds no key) for a later look.
 # BLACKFISH_XCODE_JOBS=N caps xcodebuild's parallel jobs (less memory on a busy laptop).
@@ -152,6 +154,21 @@ if [ -n "${BLACKFISH_IOS_KEEP_ARCHIVE:-}" ]; then
 fi
 if [ $upload = 1 ]; then
   echo "Uploaded $app_name build $build. It shows in TestFlight after Apple processes it (a few minutes)."
+  # BAD-1996: the release preflight draws the TestFlight build's screens from each new commit's host
+  # data, so it must know which commit that build is. Land this file's change on main.
+  record="$mobile/scripts/fork/testflight-build.json"
+  commit="$(git -C "$mobile" rev-parse HEAD)"
+  [ -z "$(git -C "$mobile" status --porcelain --untracked-files=no)" ] ||
+    echo "Warning: the checkout has uncommitted changes; the record names $commit, which lacks them." >&2
+  RECORD="$record" COMMIT="$commit" BUILD="$build" node -e '
+    const fs = require("fs")
+    const file = process.env.RECORD
+    const kept = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : {}
+    const version = require("./app.json").expo.version
+    const next = { about: kept.about, commit: process.env.COMMIT, version, build: process.env.BUILD }
+    fs.writeFileSync(file, JSON.stringify(next, null, 2) + "\n")
+  '
+  echo "Recorded the TestFlight build in $record ($commit). Commit it and land it on main."
 else
   echo "Exported $app_name build $build (nothing uploaded; the export is removed on exit)."
 fi
