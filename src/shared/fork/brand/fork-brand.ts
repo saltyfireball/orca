@@ -104,19 +104,25 @@ function keepsUpstreamServiceNames(): boolean {
   }
 }
 
-/** The text with the product name as Blackfish. */
+/** The text with the product name as Blackfish; never throws (BAD-1993): any failure gives it back. */
 export function forkBrandText(text: string): string {
-  if (!enabled || !text.includes('Orca')) {
+  if (!enabled || typeof text !== 'string' || !text.includes('Orca')) {
     return text
   }
-  const keepServices = keepsUpstreamServiceNames()
-  return text.replace(PRODUCT_NAME, (match, upstreamPrefix: string | undefined, offset: number) =>
-    upstreamPrefix ||
-    isPathSegment(text, offset, match.length) ||
-    (keepServices && UPSTREAM_SERVICE_AFTER.test(text.slice(offset + match.length)))
-      ? match
-      : FORK_BRAND_NAME
-  )
+  try {
+    const keepServices = keepsUpstreamServiceNames()
+    return text.replace(PRODUCT_NAME, (match, upstreamPrefix: string | undefined, offset: number) =>
+      upstreamPrefix ||
+      isPathSegment(text, offset, match.length) ||
+      (keepServices &&
+        // The few words after the match are all the test reads: no copy of a long text's rest.
+        UPSTREAM_SERVICE_AFTER.test(text.slice(offset + match.length, offset + match.length + 16)))
+        ? match
+        : FORK_BRAND_NAME
+    )
+  } catch {
+    return text
+  }
 }
 
 // A folder named Orca in a path ("~/Orca/notes", "C:\\Orca") is a name on disk, not the product.
@@ -126,34 +132,51 @@ function isPathSegment(text: string, offset: number, length: number): boolean {
 
 /**
  * The text branded everywhere except inside the given verbatim values (a host, folder or person
- * named "Orca..." that was interpolated into it), which stay as they are.
+ * named "Orca..." that was interpolated into it), which stay as they are. Never throws (BAD-1993).
  */
 export function forkBrandTextKeeping(text: string, verbatim: readonly string[]): string {
-  // Only a value naming Orca needs keeping; splitting on any other could cut a name in two.
-  const kept = verbatim.filter((value) => value.includes('Orca') && text.includes(value))
-  if (kept.length === 0) {
-    return forkBrandText(text)
+  if (typeof text !== 'string') {
+    return text
   }
-  // Literal search, not a RegExp: a long value (a pasted report) is too large for one (BAD-1994).
-  let branded = ''
+  try {
+    // Only a value naming Orca needs keeping; splitting on any other could cut a name in two.
+    const kept = (Array.isArray(verbatim) ? verbatim : []).filter(
+      (value): value is string =>
+        typeof value === 'string' && value.includes('Orca') && text.includes(value)
+    )
+    if (kept.length === 0) {
+      return forkBrandText(text)
+    }
+    return brandAroundKept(text, kept)
+  } catch {
+    return text
+  }
+}
+
+// A literal search, not a RegExp of the values (BAD-1994): a value can be any size (a pasted report)
+// and a RegExp over it was too large for V8 and threw inside a render. A copy sorted in place, not
+// toSorted, which the phone's engine lacks (BAD-1993). At each step the earliest kept value wins, the
+// longest at a tie, as the old alternation did.
+function brandAroundKept(text: string, kept: readonly string[]): string {
+  const values = [...kept].sort((a, b) => b.length - a.length)
+  const parts: string[] = []
   let from = 0
-  for (;;) {
+  while (from < text.length) {
     let at = -1
     let value = ''
-    for (const candidate of kept) {
+    for (const candidate of values) {
       const index = text.indexOf(candidate, from)
-      if (
-        index !== -1 &&
-        (at === -1 || index < at || (index === at && candidate.length > value.length))
-      ) {
+      if (index !== -1 && (at === -1 || index < at)) {
         at = index
         value = candidate
       }
     }
     if (at === -1) {
-      return branded + forkBrandText(text.slice(from))
+      break
     }
-    branded += forkBrandText(text.slice(from, at)) + value
+    parts.push(forkBrandText(text.slice(from, at)), value)
     from = at + value.length
   }
+  parts.push(forkBrandText(text.slice(from)))
+  return parts.join('')
 }

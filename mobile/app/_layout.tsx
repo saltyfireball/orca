@@ -5,7 +5,7 @@ import {
   notificationViewingOfRoute,
   setNotificationViewingWorkspace
 } from '../src/notifications/delivery-policy/notification-viewing-policy'
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
 import {
   Stack,
@@ -57,6 +57,15 @@ import {
   NativeScreenRecovery
 } from '../src/components/feedback/NativeScreenRecovery'
 
+import {
+  LAUNCH_CRASH_STREAK_KEY,
+  launchCrashStreak,
+  parseLaunchCrashStreak,
+  startsInSafeMode
+} from '../src/fork/crash-safety/launch-crash-streak'
+import { ForkSafeModeScreen } from '../src/components/fork/ForkSafeModeScreen'
+import { forkScreenLayout } from '../src/components/fork/fork-screen-layout'
+
 export function ErrorBoundary(props: ErrorBoundaryProps) {
   // Root layout is unmounted when this fallback renders, so retrying remounts the Stack at Home.
   return <NativeScreenRecovery {...props} onHome={() => void props.retry()} />
@@ -69,8 +78,13 @@ const bootPreferences = multiGetAsyncStorage([
   APPEARANCE_STORAGE_KEY,
   UI_LANGUAGE_STORAGE_KEY,
   FEED_PREVIEW_LAYOUT_KEY,
-  HOME_TAB_ORDER_KEY
-]).catch((): readonly (string | null)[] => [null, null, null, null])
+  HOME_TAB_ORDER_KEY,
+  LAUNCH_CRASH_STREAK_KEY
+]).catch((): readonly (string | null)[] => [null, null, null, null, null])
+// Fork (BAD-1993): repeated crashing launches start this one in safe mode.
+const launchSafeMode = bootPreferences.then(([, , , , streak = null]) =>
+  startsInSafeMode(parseLaunchCrashStreak(streak))
+)
 // Apply the phone's scheme before the first render; the saved choice lands under the splash.
 const appearanceReady = startMobileAppearance(
   bootPreferences.then(([appearance = null]) => appearance)
@@ -119,7 +133,30 @@ function NotificationViewingTracker() {
   return null
 }
 
-export default function RootLayout() {
+// Fork (BAD-1993): safe mode stands in for the whole layout, so nothing dials a host or draws its data.
+export default function RootLayoutGate() {
+  const [mode, setMode] = useState<'pending' | 'safe' | 'normal'>('pending')
+  useEffect(() => {
+    let live = true
+    launchSafeMode.then(
+      (safe) => live && setMode(safe ? 'safe' : 'normal'),
+      () => live && setMode('normal')
+    )
+    return () => {
+      live = false
+    }
+  }, [])
+  useEffect(() => (mode === 'normal' ? launchCrashStreak.startStableTimer() : undefined), [mode])
+  if (mode === 'pending') {
+    return null
+  }
+  if (mode === 'safe') {
+    return <ForkSafeModeScreen onStartNormally={() => setMode('normal')} />
+  }
+  return <RootLayout />
+}
+
+function RootLayout() {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const belowTopBar = useBelowTopBarGestureResponseDistance()
@@ -253,6 +290,7 @@ export default function RootLayout() {
               <SideRailProvider>
                 <SideSafeArea>
                   <Stack
+                    screenLayout={forkScreenLayout}
                     screenOptions={{
                       headerStyle: { backgroundColor: colors.bgPanel },
                       headerTintColor: colors.textPrimary,

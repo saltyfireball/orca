@@ -1,4 +1,5 @@
 import { memo, useMemo } from 'react'
+import { withForkRowErrorBoundary } from '../../components/fork/ForkRowErrorBoundary'
 import { Users } from 'lucide-react-native'
 import { botHomeWorktreeId } from '../../bots/host-bots-read'
 import { mobileBotRowLimitAndPane } from '../../bots/mobile-bot-row-line'
@@ -22,7 +23,7 @@ const keepNow = (now: number): number => now
 const noClock = (): number => 0
 
 /** A bot or room on Home: the computer's Bots row. */
-export const MobileHomeBotRow = memo(function MobileHomeBotRow(props: {
+const MobileHomeBotRowUnguarded = memo(function MobileHomeBotRow(props: {
   row: HomeBotRow
   divider: boolean
   /** It sits on Feed's grouped panel, which its status ring matches. */
@@ -104,6 +105,8 @@ export const MobileHomeBotRow = memo(function MobileHomeBotRow(props: {
     />
   )
 })
+// Fork (BAD-1993): a row that throws hides itself instead of taking its list down.
+export const MobileHomeBotRow = withForkRowErrorBoundary('home-bot', MobileHomeBotRowUnguarded)
 
 /** Home's bot rows, kept from redrawing while their list is unchanged. */
 export const MobileHomeBotRows = memo(function MobileHomeBotRows(props: {

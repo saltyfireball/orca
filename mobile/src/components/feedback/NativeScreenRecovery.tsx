@@ -1,21 +1,31 @@
 import { Component, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { Pressable, ScrollView, Text } from 'react-native'
 import { usePathname, useRouter, useSegments, type ErrorBoundaryProps } from 'expo-router'
 import { discardInitialLaunchIntent } from '../../navigation/initial-launch-intent'
 import { recordNativeRenderError } from '../../diagnostics/native-render-log'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { radii, spacing, typography, pressedStyle } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { ForkCrashRecoveryTools } from '../fork/ForkCrashRecoveryTools'
 
 type NativeScreenRecoveryProps = ErrorBoundaryProps & {
   onHome: () => void
+  /** Fork (BAD-1993): the app shell is still up, so the Connection log can open in place of the screen. */
+  connectionLogReachable?: boolean
 }
+
+const CONNECTION_LOG_PATH = '/connection-log'
 
 function isHomePath(pathname: string): boolean {
   return pathname === '/' || pathname === '/index'
 }
 
-export function NativeScreenRecovery({ error, retry, onHome }: NativeScreenRecoveryProps) {
+export function NativeScreenRecovery({
+  error,
+  retry,
+  onHome,
+  connectionLogReachable = false
+}: NativeScreenRecoveryProps) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const router = useRouter()
@@ -23,6 +33,7 @@ export function NativeScreenRecovery({ error, retry, onHome }: NativeScreenRecov
   const route = useRef(useSegments().join('/'))
   const initialPathname = useRef(pathname)
   const [pendingHomeReset, setPendingHomeReset] = useState(false)
+  const [pendingLogOpen, setPendingLogOpen] = useState(false)
 
   useEffect(() => {
     recordNativeRenderError(error, route.current)
@@ -33,6 +44,22 @@ export function NativeScreenRecovery({ error, retry, onHome }: NativeScreenRecov
       onHome()
     }
   }, [onHome, pathname, pendingHomeReset])
+
+  // Fork (BAD-1993): once the route is the log, clearing the boundary mounts the log, not the crash.
+  useEffect(() => {
+    if (pendingLogOpen && pathname === CONNECTION_LOG_PATH) {
+      onHome()
+    }
+  }, [onHome, pathname, pendingLogOpen])
+
+  const handleConnectionLog = () => {
+    if (pendingLogOpen || pendingHomeReset) {
+      return
+    }
+    discardInitialLaunchIntent()
+    setPendingLogOpen(true)
+    router.replace(CONNECTION_LOG_PATH)
+  }
 
   // Warm crashes unmount Stack and reseed expo-router to Home, so Retry would just land on Home.
   const canRetryCurrentScreen = isHomePath(initialPathname.current) || !isHomePath(pathname)
@@ -52,7 +79,7 @@ export function NativeScreenRecovery({ error, retry, onHome }: NativeScreenRecov
   }
 
   return (
-    <View style={styles.container}>
+    <ScrollView style={styles.scroll} contentContainerStyle={styles.container}>
       <Text style={styles.title}>
         {t('components.nativeScreenRecovery.title', 'Something went wrong')}
       </Text>
@@ -79,7 +106,11 @@ export function NativeScreenRecovery({ error, retry, onHome }: NativeScreenRecov
           {t('components.nativeScreenRecovery.home', 'Home')}
         </Text>
       </Pressable>
-    </View>
+      <ForkCrashRecoveryTools
+        safeMode={false}
+        onConnectionLog={connectionLogReachable ? handleConnectionLog : undefined}
+      />
+    </ScrollView>
   )
 }
 
@@ -121,6 +152,7 @@ export class NativeScreenErrorBoundary extends Component<
           error={this.state.error}
           retry={this.retry}
           onHome={this.handleHome}
+          connectionLogReachable
         />
       )
     }
@@ -129,8 +161,9 @@ export class NativeScreenErrorBoundary extends Component<
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
+  scroll: { flex: 1, backgroundColor: colors.bgBase },
   container: {
-    flex: 1,
+    flexGrow: 1,
     justifyContent: 'center',
     backgroundColor: colors.bgBase,
     padding: spacing.xl,
