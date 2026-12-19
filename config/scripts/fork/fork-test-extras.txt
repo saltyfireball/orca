@@ -162,3 +162,5 @@ src/main/bots/bot-item-title-hidden.fork.test.ts
 src/renderer/src/components/bots/items/item-title-hidden.fork.test.tsx
 # BAD-1987: the Share dialog takes a GitHub username on Blackfish Cloud.
 src/renderer/src/components/bots/team-share/BotTeamShareGitHub.test.tsx
+# BAD-2008: upstream's Window menu test expects the fork's product name in a window title (BAD-1931).
+src/main/window/ownership/backend-window-menu-source.test.ts
