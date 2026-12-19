@@ -115,7 +115,8 @@ vi.mock('electron', () => ({
 }))
 vi.mock('../../i18n/main-i18n', () => ({
   translateMain: (_key: string, fallback: string, vars?: Record<string, string>) =>
-    vars ? fallback.replace('{{title}}', vars.title ?? '') : fallback
+    // Fork (BAD-1931): the title names the app ({{app}}), so every value is filled in.
+    vars ? fallback.replace(/\{\{(\w+)\}\}/g, (_, name: string) => vars[name] ?? '') : fallback
 }))
 vi.mock('../app-window-factory', () => ({
   openAppWindow: (opts: {
@@ -163,6 +164,7 @@ vi.mock('../window-list/app-window-list-coordinator', () => ({
 import { createDesktopWindowHost } from './desktop-window-host'
 import type { DesktopWindowOwnershipCore } from './desktop-window-ownership-core'
 import { parseSerializableOwnershipReleaseResponse } from './ownership-release-response-parser'
+import { FORK_PRODUCT_NAME } from '../../fork/app-name'
 
 const HOST = LOCAL_EXECUTION_HOST_ID
 const WS_1 = 'repo-a::/work/a1'
@@ -283,7 +285,9 @@ describe('createDesktopWindowHost without OrcaRuntimeService', () => {
       expect(opened).toBe(true)
       expect(host.windows.isLive('win-sec-1')).toBe(true)
       expect(host.windows.listRegisteredWindowKeys()).toEqual([MAIN_WINDOW_KEY, 'win-sec-1'])
-      expect(harness.openedWindows.get('win-sec-1')?.title).toBe('Override Title — Orca')
+      expect(harness.openedWindows.get('win-sec-1')?.title).toBe(
+        `Override Title — ${FORK_PRODUCT_NAME}`
+      )
 
       const secWin = harness.openedWindows.get('win-sec-1')!.window
       const fakeEvent = asIpcInvokeEvent(mainWin.webContents)

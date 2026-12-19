@@ -10237,6 +10237,12 @@ ones `SLRM-123 `).
     on one agent (`--agent` narrows it), since a model belongs to its agent. Every launch is
     checked before any is saved. With `--environment` it sets the bots of that paired server, and
     it works against any host whose `bots.update` takes `launch` (upstream 1.4.265 on).
+  - Since v1.4.315 (BAD-2008) a call for one bot with only `--agent` (a bot agent), `--model` and
+    `--effort` runs upstream's own `bot set` (`bot-set-upstream.ts`): it sends them as one
+    `setupEdit` the host validates, prints upstream's line or `{ bot }` with `--json`, and names an
+    older host that cannot take it. `--all`, `--clear`, a custom ACP agent's name and the profile,
+    Tidy-up and approver flags stay with the fork's handler, as does an unknown agent name on a host
+    that lists custom agents.
   - Agents may run it. A model is a cost choice, not a limit on what a bot may do, and upstream's
     `bots.update` already lets an agent's CLI change a launch while it keeps members and
     permissions owner-only.
@@ -19754,6 +19760,10 @@ needed more than keeping both sides:
   `FORK_JOURNAL_READER_CLOSURE_HEADROOM` (`fork-chunk-budgets.ts`) is 40 KiB (was 32 KiB).
 - Fork tests: upstream's Window menu test fills the fork's `{{app}}` title value and expects the
   product name; the cloud error copy test reads the error line beside upstream's new empty status.
+- `orca bot set` (BAD-635, BAD-1897): upstream's rewritten `bot-set.test.ts` drives its validated
+  `setupEdit`, so one bot's agent, model or effort alone now goes to upstream's handler (see "Bot
+  model from the CLI"). Upstream's new release feed test reads the fork's releases URL, and
+  `forkWindowAppName` returns the product name when an Electron mock has no `app`.
 - Small ones keep both: the bot sidebar row's pills inside upstream's rename guard, the phone
   agent row's started-by and card key after upstream's new state words, the precheck runs as its
   maker with upstream's abort signal, the work items deadline with upstream's signal, and the

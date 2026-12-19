@@ -30,6 +30,8 @@ import { botTidyUp, type BotTidyUp } from '../../shared/bots/bot-tidy-up'
 import { forkCliCallerReport } from './caller-reason'
 import { forkBotApprovers, type ForkBotApprovers } from '../../shared/fork/bot-approvers'
 import { approversWords } from './bot-set-tidy-up'
+import { isUpstreamBotSet } from './bot-set-upstream'
+import { BOT_SET_HANDLERS } from '../bots/bot-set'
 
 export type BotSetRow = {
   id: string
@@ -164,6 +166,10 @@ function botSetUpdates(
 
 export const FORK_BOT_SET_HANDLERS: Record<string, CommandHandler> = {
   'bot set': async (ctx) => {
+    // BAD-2008: one bot's agent, model or effort alone is upstream's validated setup edit.
+    if (await isUpstreamBotSet(ctx)) {
+      return await BOT_SET_HANDLERS['bot set']!(ctx)
+    }
     // BAD-873: with --bot, --agent moves the bot to that agent, a custom ACP agent's name too.
     const agentFlag = getOptionalStringFlag(ctx.flags, 'agent')
     const pick =

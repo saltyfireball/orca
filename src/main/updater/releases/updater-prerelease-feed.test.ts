@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { fetchNewerReleaseTagsWithReadiness } from './updater-prerelease-feed'
+import { FORK_RELEASES_URL } from '../../../shared/fork/fork-release-repo'
 
 const { mainHttpFetchMock } = vi.hoisted(() => ({ mainHttpFetchMock: vi.fn() }))
 
@@ -7,7 +8,8 @@ vi.mock('../../network/http-client', () => ({
   getMainHttpClient: () => ({ fetch: mainHttpFetchMock, proxySession: () => null })
 }))
 
-const RELEASES = 'https://github.com/stablyai/orca/releases'
+// Fork: the updater reads the fork's own releases feed (FORK.md).
+const RELEASES = FORK_RELEASES_URL
 const NOW = Date.parse('2026-12-18T20:00:00Z')
 
 function serveFeed(entries: { tag: string; updated: string }[]): void {

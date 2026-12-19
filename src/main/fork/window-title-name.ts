@@ -8,11 +8,16 @@ import { FORK_PRODUCT_NAME } from './app-name'
 
 export function forkWindowAppName(): string {
   // Optional: tests that stand in Electron without `app`, or with an `app` that has no getName
-  // (upstream's secondary-window-quit-close mock), get the product name.
-  if (!app || app.isPackaged || typeof app.getName !== 'function') {
+  // (upstream's secondary-window-quit-close mock), get the product name. A vitest mock with no
+  // `app` export throws on the read (upstream's desktop-window-host test, v1.4.315).
+  try {
+    if (!app || app.isPackaged || typeof app.getName !== 'function') {
+      return FORK_PRODUCT_NAME
+    }
+    return app.getName() || FORK_PRODUCT_NAME
+  } catch {
     return FORK_PRODUCT_NAME
   }
-  return app.getName() || FORK_PRODUCT_NAME
 }
 
 /** A secondary window's title, upstream's "{{title}} — Orca" with the app's own name. */
