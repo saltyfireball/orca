@@ -72,6 +72,26 @@ describe('the Blackfish brand rewrite (BAD-1950)', () => {
     expect(translate('fork.credits.builtOn', 'Built on Orca')).toBe('Built on Orca')
   })
 
+  it('keeps a long pasted report verbatim in a translation that names it (BAD-1994)', () => {
+    const { i18n } = createOrcaI18n({ loadCatalog: () => undefined, englishResources: {} })
+    const header = [
+      'Orca Mobile connection diagnostics',
+      'Generated: 2026-01-02T03:04:05.678Z',
+      'App: Orca Mobile 0.0.1 · ios 1.2',
+      'Host Orca version: 1.0.0-dev.1',
+      'Host: sample-host.example.test',
+      'Endpoint: 203.0.113.7:6768 (relay) [wss://relay.example.test/a?b=c|d*e+f$g^h{1}\\i]'
+    ].join('\n')
+    // Electron's V8 refused the old RegExp split from about 50k characters, Bun's (this runner) from 1M.
+    const log = Array.from(
+      { length: 30_000 },
+      (_, n) => `[${n}] 03:04:05.${n % 1000} Orca socket (try ${n}) -> 198.51.100.${n % 255}/x?`
+    ).join('\n')
+    const report = `${header}\n${log}`
+    const shown = i18n.t('x.sent', { defaultValue: 'Orca sent {{text}} to Orca', text: report })
+    expect(shown).toBe(`Blackfish sent ${report} to Blackfish`)
+  })
+
   it.each(['index.html', 'popout.html', 'space.html', 'web-index.html'])(
     "src/renderer/%s's title says Blackfish",
     (file) => {

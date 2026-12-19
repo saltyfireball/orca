@@ -13604,6 +13604,11 @@ ones `SLRM-123 `).
     the provider label and host-cloud name for upstream's cloud, and the `fork.upstream.*` labels of
     upstream's docs, Discord and X links (BAD-1953). The GitHub star prompts star Blackfish's own
     repository since BAD-1953, so they are branded. The art is Blackfish's since the follow-up ("Blackfish art" below).
+    `forkBrandTextKeeping` finds the kept values by a literal search, not a RegExp built from them
+    (BAD-1994): a long value (a phone connection diagnostics report sent into a chat) made the
+    capturing pattern too large for V8, and the throw in the post-processor took down the whole
+    terminal workbench. The post-processor also returns the string unbranded if branding throws.
+    Test: `fork-brand.test.ts` (a long multi-line report with regex specials, kept verbatim).
     The rewrite reaches the phone page's pre-route scripts, held to iOS 15.1, so `PRODUCT_NAME`
     uses no regex lookbehind (iOS 16.4): it matches an optional "stock "/"upstream " prefix and
     keeps such a match as written (`verify-mobile-web-app-bundle.mjs` fails on a lookbehind).
@@ -14575,6 +14580,7 @@ Apply these in this order. Each one is a single commit.
 668. `BAD-1986 Bot item titles draw hidden and direction characters as [U+XXXX] marks in the item header, the pane's spoken step line, the list row, the bot chat's status row and item chips, the Needs you rows and the Decision inbox bot asks, and item mail subjects and the ask banner quote the marked title; display only, the stored title is unchanged`
 669. `BAD-1987 Share a bot by GitHub username on Blackfish Cloud: the Share dialog's Add field takes a GitHub login (Share with GitHub user <login>, placeholder Email or GitHub username), bots.teamShares.add keeps it as a github share with a login sign-in invite, the hello lists it only to the Blackfish connector, login's connector token carries github_login, and the connector resolves the share when that login signs in`
 670. `BAD-1990 Automatic update checks keep running: after any check settles and on each update nudge poll, an orphaned launch flag is released, an unowned Checking status ends and a missing timer is armed again, and every check writes updater_check_started, updater_check_result, updater_check_skipped, updater_check_repaired or updater_check_overdue to the trace`
+671. `BAD-1994 A long interpolated value (a pasted phone diagnostics report) no longer crashes the terminal workbench: the brand rewrite keeps verbatim values by a literal search instead of a RegExp built from them, and the i18n post-processor returns the string unbranded if branding throws`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

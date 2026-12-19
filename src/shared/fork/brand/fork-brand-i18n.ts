@@ -59,8 +59,17 @@ export function forkBrandTranslation(
 const forkBrandPostProcessor: PostProcessorModule = {
   type: 'postProcessor',
   name: FORK_BRAND_POST_PROCESSOR,
-  process: (value, key, options) =>
-    typeof value === 'string' ? forkBrandTranslation(value, key, options) : value
+  process: (value, key, options) => {
+    if (typeof value !== 'string') {
+      return value
+    }
+    // Every t() call runs this, so a throw here would take down whatever surface rendered it.
+    try {
+      return forkBrandTranslation(value, key, options)
+    } catch {
+      return value
+    }
+  }
 }
 
 /** Registers the post-processor on an instance before init; returns the init option that runs it. */

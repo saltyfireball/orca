@@ -134,12 +134,26 @@ export function forkBrandTextKeeping(text: string, verbatim: readonly string[]):
   if (kept.length === 0) {
     return forkBrandText(text)
   }
-  const escaped = kept
-    .toSorted((a, b) => b.length - a.length)
-    .map((value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-  // Capturing split: odd indexes are the verbatim values.
-  return text
-    .split(new RegExp(`(${escaped.join('|')})`))
-    .map((part, index) => (index % 2 === 1 ? part : forkBrandText(part)))
-    .join('')
+  // Literal search, not a RegExp: a long value (a pasted report) is too large for one (BAD-1994).
+  let branded = ''
+  let from = 0
+  for (;;) {
+    let at = -1
+    let value = ''
+    for (const candidate of kept) {
+      const index = text.indexOf(candidate, from)
+      if (
+        index !== -1 &&
+        (at === -1 || index < at || (index === at && candidate.length > value.length))
+      ) {
+        at = index
+        value = candidate
+      }
+    }
+    if (at === -1) {
+      return branded + forkBrandText(text.slice(from))
+    }
+    branded += forkBrandText(text.slice(from, at)) + value
+    from = at + value.length
+  }
 }
