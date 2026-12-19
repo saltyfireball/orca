@@ -111,11 +111,9 @@ function createWindowsLocalPtyLaunchPlan(
 ): LocalPtyLaunchPlan | DeferredLocalPtyLaunchPlan {
   const { args, cwd, defaultCwd, worktreeWslContext } = seed
   // A per-tab override wins over the default shell setting.
+  // BAD-1995: COMSPEC always names cmd.exe; with no tab or setting shell, PowerShell is the default.
   const requestedShellFamily =
-    args.shellOverride ||
-    getOptions().getWindowsShell?.() ||
-    process.env.COMSPEC ||
-    'powershell.exe'
+    args.shellOverride || getOptions().getWindowsShell?.() || 'powershell.exe'
   const shellFamily = worktreeWslContext ? 'wsl.exe' : requestedShellFamily
   if (!seed.launchWslContext && pathWin32.basename(shellFamily).toLowerCase() === 'wsl.exe') {
     seed.launchWslContext = getWslContextFromPreferredDistro(getDefaultWslDistro())

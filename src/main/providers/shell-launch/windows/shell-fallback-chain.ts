@@ -15,6 +15,7 @@ import {
   resolveWindowsPowerShellSpawnChain,
   type WindowsPowerShellResolveOptions
 } from './powershell-executable'
+import { withPlainPowerShellRetries } from '../../../fork/windows-shell/powershell-plain-retry'
 
 export type WindowsShellSpawnAttempt = {
   shellPath: string
@@ -112,7 +113,7 @@ export function buildWindowsPowerShellSpawnAttempts(args: {
     return []
   }
   const chain = resolveWindowsPowerShellSpawnChain(args.shellPath, args.resolveOptions)
-  return chain.map((candidate) => {
+  const attempts = chain.map((candidate) => {
     // The line was quoted for PowerShell; cmd.exe would pass its single quotes through literally.
     const cmdStartupCommand =
       args.startupCommand && pathWin32.basename(candidate).toLowerCase() === 'cmd.exe'
@@ -127,6 +128,8 @@ export function buildWindowsPowerShellSpawnAttempts(args: {
     )
     return cmdStartupCommand ? { ...attempt, startupCommand: cmdStartupCommand } : attempt
   })
+  // BAD-1995: a plain PowerShell retry runs before cmd.exe when every encoded launch is refused.
+  return withPlainPowerShellRetries(attempts)
 }
 
 /** The startup line for the attempt that spawned; a fallback shell may need its own quoting. */
