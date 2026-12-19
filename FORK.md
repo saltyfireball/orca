@@ -675,7 +675,7 @@ ones `SLRM-123 `).
       child shell is the host's program. Code: `host-started-programs.ts` and `caller-process-tree.ts`
       in `src/main/fork/pairing-person/`. Upstream hooks: `precheck-runner.ts`
       (`forkNoteHostStartedChild` after the spawn), `automation-dispatch-request.ts` (the precheck runs
-      in `forkRunAsHostStarter(forkPrecheckStarter(automation), ...)`).
+      in `forkRunPrecheckAsMaker(automation, ...)`, which wraps `forkRunAsHostStarter(forkPrecheckStarter(automation), ...)` since v1.4.315).
   - **Limits.** The marker and the terminal handle are the caller's own report; since BAD-1731 the
     host also reads the CLI's process tree on Linux and macOS, so clearing the environment no longer
     hides an agent there, and since BAD-1761 the tree starts at the process the kernel names as the
@@ -14707,6 +14707,7 @@ Apply these in this order. Each one is a single commit.
 672. `BAD-1993 The phone app survives a crash in one screen or row: the brand helper never calls toSorted and never throws on any surface (TestFlight 0.0.78 crashed every launch on an agent title naming Orca), the app entry installs the ES2023 copying array methods an engine lacks, each screen and each agent and Home bot row has its own error boundary, the error screen offers Copy report, Connection log and Forget per computer, and two crashing launches in a row start the next in safe mode`
 673. `BAD-1995 A PowerShell pane on Windows opens PowerShell, not cmd.exe: when every PowerShell launch with Orca's encoded startup command is refused (as endpoint security on managed machines does), the same PowerShell executables are tried with a plain -NoLogo -NoExit before cmd.exe, and a pane with no tab or setting shell defaults to powershell.exe instead of COMSPEC`
 674. `BAD-1996 Release preflight phone lane: the iOS bundle exported to Hermes bytecode and scanned for calls to built-ins the phone engine lacks, the phone's tests on that engine's profile, the TestFlight build (mobile/scripts/fork/testflight-build.json, written on each upload) drawing the checked commit's host data (plain, Windows-shaped and adversarial), and the desktop's chat, item and agent surfaces with 100 KB pasted text in headless Chromium`
+675. `BAD-2008 Merge upstream v1.4.315: conflicts keep upstream's change plus the fork's, each checked against v1.4.314 (the fork's last merged tag) since upstream's release tags sit on their own branches; the OMP steering call's _meta moves with upstream's shared ACP steering, a token account is never read as the system default's login in upstream's new usage routing, and the fork's bot chat cleanup, closed chats, bot row pills and item step events sit in upstream's reworked bot chats panel, sidebar row and item activity card`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -16944,7 +16945,8 @@ Upstream files only get short hooks, which keeps merges small:
     `AcpTurnSend`; `acp-structured-turn-settlement.ts` (`sendAcpTurnPrompt`; `acp-structured-turns.ts`
     `run` before v1.4.290) merges it into the prompt's `_meta` after the
     dialect's prompt identity; `acp-pending-steers.ts` (`inject`) sends it as the steering call's
-    `_meta`; `acp-structured-session-adapter.ts` (`dispatchTo`) sets it from
+    `_meta` (`ACP_EXTENSION_SESSION_STEERING` in `acp-steering-dialect.ts`, where upstream moved
+    OMP's steer in v1.4.315); `acp-structured-session-adapter.ts` (`dispatchTo`) sets it from
     `forkCustomAcpTurnMeta`. The adapter's `dispatch` input (`structured-agent-session-dispatch-input.ts`
     since upstream v1.4.296) gains `submittedAs` (the submission's `origin` and `source`), which
     `dispatchSafely` (`structured-agent-session-handover-dispatch.ts`, now given the submission) passes.
@@ -19712,3 +19714,43 @@ needed more than keeping both sides:
   custom ACP fixture loads the bot subsystems before it builds the runtime (upstream installs bot
   hooks only then); an automation run's text starts with upstream's source line; a bot chat's
   first message reads as Orca's own send (`bot-created`); three new settings are classified.
+
+## Merge notes: upstream v1.4.315 (BAD-2008)
+
+31 files conflicted (`git merge --no-ff v1.4.315` on `main`). v1.4.314 and v1.4.315 sit on their
+own release branches, so each resolution was checked against a merge with v1.4.314 as its base;
+the three sidecar browser tab files the fork never changed take v1.4.315 whole. The ones that
+needed more than keeping both sides:
+
+- ACP steering (BAD-1146): upstream replaced OMP's own steer with the shared
+  `ACP_EXTENSION_SESSION_STEERING` (`acp-steering-dialect.ts`), which now sends the turn's `meta` as
+  `_meta` (OMP and Copilot both use it).
+- Claude token accounts (BAD-906, BAD-940): upstream's usage routing
+  (`claude-account-usage-preparation.ts`) no longer calls `coveredBySystemDefault`; it compares the
+  saved account with the system default's login itself. A token account skips that compare, as
+  `coveredBySystemDefault` does, and keeps its `tokenUsage` marker.
+- Bot chats panel (BAD-734 and the worker cleanup button): upstream wrapped the list in a scroller
+  with search; the cleanup button opens the fieldset and the closed chats toggle closes it.
+- Item activity (owner steps): upstream dropped the edit field toggles (`EditDiffs`, `openFields`)
+  for a self-contained `FieldChange`; `EventBody` keeps the fork's `item` prop and imports through
+  `fork/bot-owner-steps/event-card-hooks` (`fork.showsBotItemSenderHeader` too).
+- Type check: upstream moved to bun 1.5, which fails a composite project on any file it reaches
+  but does not list (TS6307). `tsconfig.node.json` now lists `src/cli/**` (its fork tests drive the
+  real CLI handlers, BAD-1441), the phone's sign-in sites and the connector's local worker test
+  files; `tsconfig.tc.web.json` lists `src/preload/fork/**` and the startup trace samples with their
+  tracer. Upstream changes the fork code used: `artifactSharingDisabledError` replaced the sharing
+  constants (session export now also names a team block), the router's `savedAccounts` takes
+  `fork.ClaudeManagedAccount`, the outgrown check's skip returns `'current'` so the off-account
+  retry drops it, the precheck takes an abort signal, and the hero copy buttons copy by themselves.
+- Settings: upstream's hook consent (`agentHookAdmission`, `agentHookConsent`, `agentHookPrompt`)
+  needs a person, as `agentStatusHooksEnabled` does; the catalog is regenerated.
+- Line limits: `automation-service.ts`, `automation-dispatch-request.ts` and
+  `acp-structured-acquire.ts` went past max-lines with upstream's changes. The first takes three
+  upstream imports and `forkAutomationRunEnded` through one namespace import of
+  `automation-service-hooks.ts`; the second calls `forkRunPrecheckAsMaker`
+  (`host-started-programs.ts`); the third takes `carryOnKeptAcpAgent` beside `keptAcpStartTime`
+  through `acp-acquire-hooks.ts`.
+- Small ones keep both: the bot sidebar row's pills inside upstream's rename guard, the phone
+  agent row's started-by and card key after upstream's new state words, the precheck runs as its
+  maker with upstream's abort signal, the work items deadline with upstream's signal, and the
+  orchestration guide's profiles and result schema lines with upstream's new worker-start advice.

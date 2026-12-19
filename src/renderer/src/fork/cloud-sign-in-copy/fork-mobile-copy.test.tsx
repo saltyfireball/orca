@@ -47,7 +47,6 @@ function pairingStepText(): string {
         onConnectionModeChange={noop}
         onRegeneratePairing={noop}
         canGeneratePairing
-        onCopyPairingCode={noop}
         networkInterfaces={[]}
         customAddresses={[]}
         selectedAddress={undefined}

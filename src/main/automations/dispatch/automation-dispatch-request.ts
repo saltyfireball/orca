@@ -1,8 +1,5 @@
 import { failedPrecheckResult, runAutomationPrecheck } from './precheck-runner'
-import {
-  forkPrecheckStarter,
-  forkRunAsHostStarter
-} from '../../fork/pairing-person/host-started-programs'
+import { forkRunPrecheckAsMaker } from '../../fork/pairing-person/host-started-programs'
 import { isDeepStrictEqual } from 'node:util'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type {
@@ -11,7 +8,7 @@ import type {
 } from '../../../shared/automations/history/automation-run'
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { Store } from '../../persistence/loading-store/store'
-import type { AutomationRunWriter } from '../run-history/run-writer'
+import type { CancellableRunWriter } from '../run-history/run-writer'
 import type {
   AutomationBotLauncher,
   AutomationLauncher,
@@ -57,7 +54,7 @@ type DispatchContext = Pick<
   'runPrecheck' | 'markDispatchResult' | 'watchRun' | 'onLaunchTimedOut'
 > & {
   store: Store
-  runs: AutomationRunWriter
+  runs: CancellableRunWriter
   isActive(): boolean
   /** Read at each check: a window graph can close while the claim is acknowledged. */
   launcher(): AutomationLauncher | null
@@ -226,6 +223,7 @@ export async function requestAutomationDispatch(
       automation: withForkWebhookPayload(automation, run), // Fork SLRM-2271: webhook payload (FORK.md).
       run,
       target: launchTarget,
+      trackCompletion: ctx.runs.trackCompletion,
       // The status check and the store write share one synchronous step, so a settled run stays settled.
       transition: (result) => {
         const current = readRun()
@@ -300,7 +298,8 @@ export async function runAutomationRequestPrecheck(
   store: Store,
   automationId: string,
   runId: string,
-  resolveTarget: (automation: Automation) => AutomationRunTargetResult
+  resolveTarget: (automation: Automation) => AutomationRunTargetResult,
+  signal: AbortSignal
 ): Promise<AutomationPrecheckResult | null> {
   const automation = store.listAutomations().find((entry) => entry.id === automationId)
   if (!automation) {
@@ -319,9 +318,10 @@ export async function runAutomationRequestPrecheck(
   }
   const precheck = automation.precheck
   // BAD-1863: an orca owner command in the precheck runs for whoever made the automation.
-  return await forkRunAsHostStarter(forkPrecheckStarter(automation), () =>
+  return await forkRunPrecheckAsMaker(automation, () =>
     runAutomationPrecheck({
       precheck,
+      signal,
       target:
         automation.executionTargetType === 'ssh'
           ? { type: 'ssh', cwd: target.cwd, connectionId: automation.executionTargetId }

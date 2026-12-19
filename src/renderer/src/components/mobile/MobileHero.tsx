@@ -1,5 +1,7 @@
+import { toast } from 'sonner'
 import { useLayoutEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, Copy } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, Copy } from 'lucide-react'
+import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
 import { cn } from '../../lib/class-names'
 import type { PairingNetworkInterface } from '../../../../shared/remote-runtime/pairing/pairing-address-auto-selection'
 import { AndroidLogo, IosBrandIcon } from './MobileBrandIcons'
@@ -22,7 +24,6 @@ type HeroFlowProps = {
   installCopy: InstallCopy
   onOpenAndroidInstallGuide: () => void
   onOpenInstallUrl: () => void
-  onCopyInstallUrl: () => void
   pairQrDataUrl: string | null
   pairQrSize?: number | null
   pairingUrl: string | null
@@ -37,7 +38,6 @@ type HeroFlowProps = {
   onConnectionModeChange: (mode: MobilePairingConnectionMode) => void
   onRegeneratePairing: () => void
   canGeneratePairing: boolean
-  onCopyPairingCode: () => void
   networkInterfaces: readonly PairingNetworkInterface[]
   customAddresses: readonly string[]
   selectedAddress: string | undefined
@@ -61,7 +61,6 @@ export function HeroFlow({
   installCopy,
   onOpenAndroidInstallGuide,
   onOpenInstallUrl,
-  onCopyInstallUrl,
   pairQrDataUrl,
   pairQrSize = null,
   pairingUrl,
@@ -76,7 +75,6 @@ export function HeroFlow({
   onConnectionModeChange,
   onRegeneratePairing,
   canGeneratePairing,
-  onCopyPairingCode,
   networkInterfaces,
   customAddresses,
   selectedAddress,
@@ -93,6 +91,14 @@ export function HeroFlow({
 }: HeroFlowProps): React.JSX.Element {
   const t = useTranslate()
   const forkMobile = useForkMobileCopy()
+  const { copyText, status: copyStatus } = useClipboardTextCopyFeedback(installCopy.url, {
+    onCopyError: (error) => {
+      console.error('writeClipboardText failed', error)
+      toast.error(t('auto.components.mobile.MobilePage.baea63c445', 'Failed to copy link'))
+    }
+  })
+  const CopyIcon = copyStatus === 'copied' ? Check : Copy
+
   const isLast = stepIdx === 1
   const screenRefs = useRef<(HTMLDivElement | null)[]>([])
   const [viewportHeight, setViewportHeight] = useState<number>()
@@ -170,10 +176,14 @@ export function HeroFlow({
                 <button type="button" className="mp-ghost-action" onClick={onOpenInstallUrl}>
                   {installCopy.ctaLabel}
                 </button>
-                <button type="button" className="mp-text-link" onClick={onCopyInstallUrl}>
-                  <Copy className="size-3.5" />
+                <button type="button" className="mp-text-link" onClick={() => void copyText()}>
+                  <CopyIcon className="size-3.5" />
                   {t('auto.components.mobile.MobileHero.aa97420ba4', 'Copy install link')}
                 </button>
+                <span role="status" className="sr-only">
+                  {copyStatus === 'copied' &&
+                    t('auto.components.mobile.MobilePage.fad833de8d', 'Install link copied')}
+                </span>
               </div>
               {platform === 'android' ? (
                 <MobileAndroidInstallHelp onOpenGuide={onOpenAndroidInstallGuide} />
@@ -213,7 +223,6 @@ export function HeroFlow({
             onConnectionModeChange={onConnectionModeChange}
             onRegeneratePairing={onRegeneratePairing}
             canGeneratePairing={canGeneratePairing}
-            onCopyPairingCode={onCopyPairingCode}
             networkInterfaces={networkInterfaces}
             customAddresses={customAddresses}
             selectedAddress={selectedAddress}

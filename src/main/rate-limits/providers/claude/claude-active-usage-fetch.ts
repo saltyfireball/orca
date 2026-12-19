@@ -21,6 +21,7 @@ import {
 } from './claude-usage-result'
 import { fetchClaudeTokenUsage } from '../../../fork/claude-token-accounts/claude-token-usage'
 import { CLAUDE_PROFILE_MISSING_MESSAGE } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
+import { CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE } from '../../../../shared/agent-accounts/claude/claude-sign-in-link'
 import { withUsageReadingAccount } from '../usage-reading-account'
 import { resolveLoginShellEnvironment } from '../../../startup/shell-environment/login-shell-environment'
 import { findCopiedSystemDefaultMismatch } from './claude-copied-system-default'
@@ -48,7 +49,10 @@ async function readActiveClaudeRateLimits(
   if (usageError) {
     return makeClaudeUsageResult('error', usageError, {
       failureKind:
-        usageError === CLAUDE_PROFILE_MISSING_MESSAGE ? 'missing-credentials' : 'usage-unavailable',
+        usageError === CLAUDE_PROFILE_MISSING_MESSAGE ||
+        usageError === CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE
+          ? 'missing-credentials'
+          : 'usage-unavailable',
       attemptedSources: []
     })
   }

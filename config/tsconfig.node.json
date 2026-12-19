@@ -72,6 +72,13 @@
     "../cloud/packages/relay-contract/src/admission-budgets.ts",
     "../src/packages/process-host/src/__fixtures__/**/*",
     "../src/wsl-guest/**/*",
+    // Fork (BAD-2008): bun 1.5 (upstream v1.4.315) requires every file a composite project reaches
+    // to be listed. Fork tests here drive the real CLI handlers (BAD-1441), the phone's sign-in sites
+    // and the connector's local worker, so the CLI and those files are listed.
+    "../src/cli/**/*",
+    "../mobile/src/bots/sharing/host-sign-in-sites.ts",
+    "../cloud/apps/blackfish-connector/test/worker-harness.ts",
+    "../cloud/apps/blackfish-connector/test/fake-sources.ts",
     "../src/types/**/*"
   ],
   "compilerOptions": {

@@ -31,6 +31,14 @@ export function forkPrecheckStarter(
   }
 }
 
+/** Upstream hook (automation-dispatch-request.ts): runs a precheck as its automation's maker. */
+export function forkRunPrecheckAsMaker<T>(
+  automation: Parameters<typeof forkPrecheckStarter>[0],
+  run: () => T
+): T {
+  return forkRunAsHostStarter(forkPrecheckStarter(automation), run)
+}
+
 /** Upstream hook: names a child the host just started under the current starter, until it exits. */
 export function forkNoteHostStartedChild(child: ChildProcess): void {
   const starter = scope.getStore()

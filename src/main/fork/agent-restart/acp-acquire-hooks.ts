@@ -1,10 +1,11 @@
 // Fork hooks for upstream's acp-structured-acquire.ts, which sits at its line budget (v1.4.311
-// merge): its upstream `keptAcpStartTime` import and the fork's launch note come through this one
-// import line (BAD-1640's form).
+// merge): its upstream `keptAcpStartTime` and (since v1.4.315) `carryOnKeptAcpAgent` imports and the
+// fork's launch note come through this one namespace import (BAD-1640's form).
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { noteForkAgentLaunch } from './agent-launch-notes'
 
 export { keptAcpStartTime } from '../../acp/process/acp-kept-agent'
+export { carryOnKeptAcpAgent } from '../../acp/session/start/acp-kept-turn'
 
 /** Fork (BAD-1508): what a custom agent started with, so its chat can tell it runs old code. */
 export function forkNoteAcpLaunch(

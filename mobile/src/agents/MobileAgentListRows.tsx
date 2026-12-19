@@ -195,14 +195,16 @@ const MobileAgentListRowUnguarded = memo(function MobileAgentListRow(props: {
   const group = row.stale ? null : agentStatusGroup(row.dotState)
   const preview = agentListPreview(agent, group, title)
   const needsYou = group === 'needs-you'
-  // The Agents section's word for a permission prompt, not the workspace rows' "Needs attention".
+  const needsYouWord = t('agents.sections.needsYou', 'Needs you')
+  // A waiting agent's icon already says it needs you, so the line shows its ask; the word only fills an empty line.
   const stateWord =
-    !needsYou && group !== 'failed'
-      ? ''
-      : row.dotState === 'permission'
-        ? t('agents.sections.needsYou', 'Needs you')
-        : agentStateLabel(row.dotState, t)
-  const spokenState = row.dotState === 'monitoring' ? agentStateLabel(row.dotState, t) : stateWord
+    group === 'failed' ? agentStateLabel(row.dotState, t) : needsYou && !preview ? needsYouWord : ''
+  const spokenState =
+    row.dotState === 'monitoring'
+      ? agentStateLabel(row.dotState, t)
+      : needsYou
+        ? needsYouWord
+        : stateWord
   // Fork (BAD-1471): whose work it is and the card it is about lead; a worker names the bot that
   // started it, as a bot's own chat already does by its workspace's name.
   const startedBy = row.bot && row.bot.id !== row.entry.bot?.id ? row.bot.name : null

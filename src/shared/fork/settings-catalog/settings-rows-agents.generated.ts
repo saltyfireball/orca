@@ -27,6 +27,12 @@ export const FORK_SETTINGS_ROWS_AGENTS = {
     '{"t":{"k":"boolean"},"d":"A paired client saved agentDefaultSurface here, so a headless host\'s Terminal is a choice, not its untouched default.","o":true}',
   agentHibernationIdleMs:
     '{"t":{"k":"number"},"d":"Milliseconds a completed agent must stay idle before hibernation can be considered.","o":true}',
+  agentHookAdmission:
+    '{"t":{"k":"union","of":[{"k":"object","fields":{"version":{"k":"enum","values":[1]},"state":{"k":"enum","values":["candidate","new"]}}},{"k":"object","fields":{"version":{"k":"enum","values":[2]},"state":{"k":"enum","values":["new"]}}}]},"d":"Kept by Orca: whether this profile began under a build that asks before it installs agent hooks.","o":true}',
+  agentHookConsent:
+    '{"t":{"k":"record","of":{"k":"enum","values":["declined","granted"]}},"d":"Per-agent answer to \\"Install hooks for <agent>?\\"; a missing agent has not been asked.","o":true}',
+  agentHookPrompt:
+    '{"t":{"k":"enum","values":["all","never"]},"d":"The whole-computer answer to installing agent hooks: never ask again, or install for every agent.","o":true}',
   agentLaunchChoices:
     '{"t":{"k":"record","of":{"k":"object","fields":{"model":{"k":"string","optional":true},"options":{"k":"record","of":{"k":"string"},"optional":true}}}},"d":"Model, effort and mode picked per agent for new launches.","o":true}',
   agentPermissionDefault:

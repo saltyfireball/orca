@@ -11,8 +11,8 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import type { ArtifactCloudOperation, ArtifactListItem } from '../../shared/artifacts/artifacts'
 import {
   ARTIFACT_SHARING_DISABLED_CODE,
-  ARTIFACT_SHARING_DISABLED_MESSAGE,
-  ARTIFACT_SHARING_DISABLED_NEXT_STEPS
+  ARTIFACT_SHARING_TEAM_BLOCKED_MESSAGE,
+  artifactSharingDisabledError
 } from '../../shared/artifacts/artifact-sharing-gate'
 import {
   isSessionExportFormat,
@@ -64,15 +64,19 @@ async function hostSettings(ctx: HandlerContext): Promise<SessionExportSettingsS
 
 async function assertSharingAllowed(ctx: HandlerContext): Promise<void> {
   try {
-    const response = await ctx.client.call<{ settings?: { artifactSharingEnabled?: boolean } }>(
-      'settings.get'
-    )
-    if (response.result?.settings?.artifactSharingEnabled === false) {
+    const response = await ctx.client.call<{
+      settings?: { artifactSharingEnabled?: boolean; artifactSharingBlockedByTeam?: boolean }
+    }>('settings.get')
+    // A team block locks the switch, so pointing at it would not help (as `orca artifacts share`).
+    if (response.result?.settings?.artifactSharingBlockedByTeam === true) {
       throw new RuntimeClientError(
         ARTIFACT_SHARING_DISABLED_CODE,
-        ARTIFACT_SHARING_DISABLED_MESSAGE,
-        { nextSteps: [...ARTIFACT_SHARING_DISABLED_NEXT_STEPS] }
+        ARTIFACT_SHARING_TEAM_BLOCKED_MESSAGE
       )
+    }
+    if (response.result?.settings?.artifactSharingEnabled === false) {
+      const { message, nextSteps } = artifactSharingDisabledError(null)
+      throw new RuntimeClientError(ARTIFACT_SHARING_DISABLED_CODE, message, { nextSteps })
     }
   } catch (error) {
     // Only an explicit "off" denies, as `orca artifacts share` does for older hosts.

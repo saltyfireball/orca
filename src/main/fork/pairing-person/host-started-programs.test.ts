@@ -114,7 +114,13 @@ async function precheck(method: string, maker: AutomationMaker, editedBy?: Autom
     listAutomationRuns: () => [{ id: 'run-1', trigger: 'scheduled' }]
   } as unknown as Store
   const target = (() => ({ ok: true, cwd: workDir })) as never
-  const result = await runAutomationRequestPrecheck(store, 'auto-1', 'run-1', target)
+  const result = await runAutomationRequestPrecheck(
+    store,
+    'auto-1',
+    'run-1',
+    target,
+    new AbortController().signal
+  )
   return JSON.parse(result!.stdout) as Record<string, unknown>
 }
 

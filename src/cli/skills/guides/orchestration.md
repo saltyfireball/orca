@@ -87,8 +87,10 @@ that the CLI is installed; a missing one fails as an `agent_readiness` timeout.
 - `ORCA profiles list` shows saved agent profiles; add `--profile <name>` when one fits.
 - To get data back instead of prose, add `--result-schema-file <schema.json>` (JSON Schema,
   draft-07); `worker-read --dispatch <id> --json` returns the checked value as `forkResult`.
-- If `worker-start` fails, do not rerun it; read `failedStage` and load
-  `references/recovery-and-cleanup.md`.
+- If `worker-start` fails with a `failedStage`, do not rerun it; load
+  `references/recovery-and-cleanup.md`. Without a `failedStage` (such as
+  `runtime_unavailable`), do only what the CLI prints, including a rerun it
+  asks for.
 - To talk to a worker, use
   `ORCA orchestration send --to dispatch:<dispatch_id> --subject '<clear task title>' --body '<message>'`
   in any state. If the provider accepts input mid-turn, mail can steer a busy

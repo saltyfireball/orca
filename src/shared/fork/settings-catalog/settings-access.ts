@@ -229,6 +229,11 @@ const NEEDS_PERSON: SettingsKey[] = [
   'agentBrowserUseEnabled',
   'agentStatusHooksEnabled',
   'disabledTuiAgents',
+  // BAD-2008: upstream v1.4.315's hook consent (each agent's answer, the whole-computer answer and
+  // the profile's admission). A declined agent gets no hooks, which takes its command guards away.
+  'agentHookAdmission',
+  'agentHookConsent',
+  'agentHookPrompt',
   // BAD-1475: whether every new repo is pre-trusted for agents (the merge check of agent gates).
   'agentWorkspaceTrustEnabled',
   // BAD-1590: which Tasks the reviewer gate reviews (off leaves every plain Task unreviewed) and how

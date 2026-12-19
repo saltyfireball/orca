@@ -13,7 +13,6 @@ import {
   resolveAutomationRunTarget,
   type AutomationRunTargetResult
 } from './ownership/run-target-resolution'
-import { writeAutomationRunUsage } from './run-history/run-usage-collection'
 import type * as Launch from './launch/automation-launch'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { createCoalescingKeyedRunner } from '../../shared/concurrency/coalescing-keyed-runner'
@@ -24,8 +23,7 @@ import {
   settleRestartCatchUp,
   type RestartCatchUp
 } from './dispatch/automation-restart-catch-up'
-import { createAutomationRunWriter, type AutomationRunWriter } from './run-history/run-writer'
-import { reportAutomationScheduleDrift } from './dispatch/schedule-drift-report'
+import { createAutomationRunWriter, type CancellableRunWriter } from './run-history/run-writer'
 import {
   canDispatchTo,
   describeScheduledTickRefusal,
@@ -42,8 +40,7 @@ import {
   type AutomationTriggerRunContext,
   type EventRunOptions
 } from './automation-trigger-runs'
-import { runDueAutomations } from './automation-due-runs'
-import { forkAutomationRunEnded } from '../fork/automation-limit-hold/automation-service-hooks'
+import * as fork from '../fork/automation-limit-hold/automation-service-hooks'
 import type { AutomationServiceOptions } from './automation-service-options'
 
 const DEFAULT_TICK_MS = 60 * 1000
@@ -66,7 +63,7 @@ export class AutomationService {
   once: AutomationOnceEffects | null = null
   /** Other schedules on this tick, such as bots' Look around; called while the scheduler runs. */
   onTick: (() => void) | null = null
-  private readonly runs: AutomationRunWriter
+  private readonly runs: CancellableRunWriter
   private readonly completionWatcher: AutomationRunCompletionWatcher | null
   /** Desktop automation traffic holds this lease to defer queued external probes. */
   externalProbePriority: (<T>(run: () => T) => T) | null = null
@@ -108,7 +105,7 @@ export class AutomationService {
     this.restartCatchUp = catchUp
     // Settles unclaimed pending rows before catch-up could claim one again.
     this.completionWatcher?.reconcileRetainedRuns(reconciled)
-    reportAutomationScheduleDrift(this.store.listAutomations())
+    fork.reportAutomationScheduleDrift(this.store.listAutomations())
     if (this.availableLauncher()) {
       void this.evaluateDueRuns()
     }
@@ -199,11 +196,13 @@ export class AutomationService {
     }
   }
 
-  async runPrecheck(automationId: string, runId: string): Promise<AutomationPrecheckResult | null> {
+  async runPrecheck(
+    automationId: string,
+    runId: string,
+    signal: AbortSignal
+  ): Promise<AutomationPrecheckResult | null> {
     const { runAutomationRequestPrecheck } = await import('./dispatch/automation-dispatch-request')
-    return runAutomationRequestPrecheck(this.store, automationId, runId, (automation) =>
-      this.resolveTarget(automation)
-    )
+    return runAutomationRequestPrecheck(this.store, automationId, runId, this.resolveTarget, signal)
   }
 
   async markDispatchResult(
@@ -223,12 +222,12 @@ export class AutomationService {
     }
     this.completionWatcher?.forget(run.id)
     // Fork (BAD-689, BAD-1332): chained automations start, detached; a signed-out run counts.
-    forkAutomationRunEnded(this.triggerRunContext(), this.store.getSettings(), run)
+    fork.forkAutomationRunEnded(this.triggerRunContext(), this.store.getSettings(), run)
     // Duplicate completion effects must not recalculate usage with a later attribution window.
     if (run.usage) {
       return run
     }
-    return await writeAutomationRunUsage({
+    return await fork.writeAutomationRunUsage({
       store: this.store,
       runs: this.runs,
       run,
@@ -260,7 +259,7 @@ export class AutomationService {
       const catchUp = this.restartCatchUp
       this.restartCatchUp = null
       await settleRestartCatchUp(catchUp, pass)
-      await runDueAutomations(pass)
+      await fork.runDueAutomations(pass)
     }).catch((error: unknown) => console.error('[automations] scheduler pass failed', error))
   }
 
@@ -279,7 +278,7 @@ export class AutomationService {
         )
         return describeScheduledTickRefusal(this.store, { target, canDispatch })
       },
-      resolveTarget: (automation) => this.resolveTarget(automation),
+      resolveTarget: this.resolveTarget,
       dispatch: (automation, run, target) =>
         this.requestDispatch(automation, run, target, generation),
       launch: (automation, run, target, afterCreate) =>
@@ -288,7 +287,7 @@ export class AutomationService {
     }
   }
 
-  private resolveTarget(automation: Automation): AutomationRunTargetResult {
+  private readonly resolveTarget = (automation: Automation): AutomationRunTargetResult => {
     return resolveAutomationRunTarget(this.store, automation, {
       allowRemoteHostScheduling: this.allowRemoteHostScheduling
     })
@@ -323,10 +322,10 @@ export class AutomationService {
             this.allowRemoteHostScheduling || this.availableLauncher()
               ? (this.opts.chatDispatcher ?? null)
               : null,
-          resolveTarget: (current) => this.resolveTarget(current),
+          resolveTarget: this.resolveTarget,
           ...(this.opts.onRunRefused ? { onRunRefused: this.opts.onRunRefused } : {}),
           onLaunchTimedOut: () => this.opts.onRunNotLaunched?.(automation),
-          runPrecheck: () => this.runPrecheck(automation.id, run.id),
+          runPrecheck: (signal) => this.runPrecheck(automation.id, run.id, signal),
           markDispatchResult: (result) => this.markDispatchResult(result),
           watchRun: (dispatched) => this.completionWatcher?.watch(dispatched)
         },

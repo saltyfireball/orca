@@ -48,6 +48,14 @@ function assertRemoteRosterCaller(
   }
 }
 
+/** Paired callers without a desktop tab bar (phones, relayed phones) open the room tab on the host. */
+function opensRoomTabOnHost(
+  context: Pick<RpcContext, 'caller'>,
+  requested: boolean | undefined
+): boolean {
+  return requested ?? context.caller?.kind === 'paired-device'
+}
+
 export const BOT_GROUP_METHODS = [
   defineMethod({
     name: 'bots.groups.list',
@@ -69,7 +77,11 @@ export const BOT_GROUP_METHODS = [
       assertBotGroupOwner(context)
       assertRemoteRosterCaller(context, params.remoteBots)
       const groups = await botGroups(context.runtime)
-      return { group: await groups.create(params) }
+      return {
+        group: await groups.create(params, {
+          openTab: opensRoomTabOnHost(context, params.openTab)
+        })
+      }
     }
   }),
   defineMethod({
@@ -163,7 +175,9 @@ export const BOT_GROUP_METHODS = [
       assertBotGroupOwner(context)
       context.runtime.bots.assertEnabled()
       const groups = await botGroups(context.runtime)
-      return groups.newThread(params.groupId)
+      return groups.newThread(params.groupId, {
+        openTab: opensRoomTabOnHost(context, params.openTab)
+      })
     }
   }),
   defineMethod({

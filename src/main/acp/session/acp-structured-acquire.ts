@@ -13,8 +13,7 @@ import { providerSpawnedProcessIdentity } from '../../provider-process/provider-
 import { restartKeptAccount, spawnAcpStructuredConnection } from './start/acp-structured-spawn'
 import * as childState from './children/acp-structured-child'
 import { acpNotificationEnvelopeSchema, type AcpSessionEvent } from '../protocol/acp-session-events'
-import { forkNoteAcpLaunch, keptAcpStartTime } from '../../fork/agent-restart/acp-acquire-hooks'
-import { carryOnKeptAcpAgent } from './start/acp-kept-turn'
+import * as fork from '../../fork/agent-restart/acp-acquire-hooks'
 import { acpAgentName } from './acp-structured-agent-definitions'
 import { AcpStructuredLane } from '../journal/acp-structured-lane'
 import { acpLaneChildWorkDelivery } from '../journal/acp-lane-child-work-delivery'
@@ -170,7 +169,7 @@ export async function acquireAcpStructuredSession(input: {
   const identity = providerSpawnedProcessIdentity(
     acquire,
     `${spec.agent} ACP agent`,
-    connection.shared ? async () => 0 : keptAcpStartTime(relayed, deps.readProcessStartTime)
+    connection.shared ? async () => 0 : fork.keptAcpStartTime(relayed, deps.readProcessStartTime)
   )
   // Begin the attach window before replaying queued frames.
   // A kept agent replays no history: what it sends is live, even before its chat finished opening.
@@ -232,7 +231,7 @@ export async function acquireAcpStructuredSession(input: {
   await identity.onSpawned(pid)
   const process = await identity.read(pid)
   // Fork (BAD-1508): what a custom agent started with, so its chat can tell it runs old code.
-  forkNoteAcpLaunch(launch, sessionId, spec.agent, pid, process, relayed)
+  fork.forkNoteAcpLaunch(launch, sessionId, spec.agent, pid, process, relayed)
   const child: childState.AcpStructuredChild = {
     events,
     sessionId,
@@ -291,7 +290,7 @@ export async function acquireAcpStructuredSession(input: {
           })
           // Before the first turn, so no tool of this session runs without its identity.
           .then((opened) => sharedTools?.publishFor(opened) ?? opened)
-          .then((opened) => carryOnKeptAcpAgent(opened, child, deps, signal))
+          .then((opened) => fork.carryOnKeptAcpAgent(opened, child, deps, signal))
       )
     },
     dispose: () => {
@@ -302,7 +301,11 @@ export async function acquireAcpStructuredSession(input: {
   }
   session = child
   childState.assertAcpStartingSession(child, input.abandoned)
-  const launchAccount = acpLaunchAccountProof(spawnedLaunch, connection.kept)
+  const launchAccount = acpLaunchAccountProof(
+    spawnedLaunch,
+    connection.kept,
+    relayed?.keptAccountKey
+  )
   const acquisition = { process, acquisitionGeneration: generation, launchAccount }
   return {
     acquisition: { ...acquisition, ...restartKeptAccount(acquire, relayed) },

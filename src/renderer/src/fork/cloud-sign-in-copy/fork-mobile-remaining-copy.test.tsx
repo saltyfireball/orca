@@ -135,7 +135,6 @@ function downloadStepText(): string {
         installCopy={{ ctaLabel: 'Open App Store', url: 'https://example.test/app' }}
         onOpenAndroidInstallGuide={noop}
         onOpenInstallUrl={noop}
-        onCopyInstallUrl={noop}
         pairQrDataUrl={null}
         pairingUrl={null}
         pairingQrError={false}
@@ -148,7 +147,6 @@ function downloadStepText(): string {
         onConnectionModeChange={noop}
         onRegeneratePairing={noop}
         canGeneratePairing
-        onCopyPairingCode={noop}
         networkInterfaces={[]}
         customAddresses={[]}
         selectedAddress={undefined}

@@ -153,7 +153,7 @@ async function recoverUnderLock(deps: ShipItStagingDeps): Promise<ShipItStagingR
 }
 
 /** Packaged macOS only. Recovery failure leaves staging unchanged and never escapes to the caller. */
-export function prepareThisProcessShipItStaging(): Promise<void> | null {
+export function prepareThisProcessShipItStaging(): Promise<boolean> | null {
   if (process.platform !== 'darwin' || !process.execPath.includes('.app/Contents/MacOS/')) {
     return null
   }
@@ -174,6 +174,7 @@ export function prepareThisProcessShipItStaging(): Promise<void> | null {
           detail: result.kind === 'recovered' ? result.removed.join(', ') : result.reason
         })
       }
+      return result.kind === 'skipped' && result.reason === 'installer-running'
     },
     (error: unknown) => {
       recordUpdaterLifecycle(
@@ -181,6 +182,12 @@ export function prepareThisProcessShipItStaging(): Promise<void> | null {
         { outcome: 'failed', detail: error instanceof Error ? error.name : typeof error },
         { level: 'warn', message: 'Could not check leftover macOS update state' }
       )
+      return false
     }
   )
+}
+
+export function shipItRequestPath(): string {
+  const cache = `${LOCAL_BUILD_COMPATIBILITY_CONTRACT.appId}.ShipIt`
+  return join(homedir(), 'Library', 'Caches', cache, SHIPIT_STATE_FILE)
 }

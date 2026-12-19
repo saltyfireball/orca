@@ -70,6 +70,10 @@ export function areaOf(key) {
 
 /** Descriptions for keys whose type carries no doc comment. A key with neither fails the build. */
 export const DESCRIPTIONS = {
+  agentHookAdmission:
+    'Kept by Orca: whether this profile began under a build that asks before it installs agent hooks.',
+  agentHookPrompt:
+    'The whole-computer answer to installing agent hooks: never ask again, or install for every agent.',
   agentCliUpdateMode: 'How Orca updates installed agent CLIs: off, remind, or auto.',
   agentCliAutoUpdatePromptSeen:
     'Kept by Orca: the prompt to turn on agent CLI auto-update was shown.',

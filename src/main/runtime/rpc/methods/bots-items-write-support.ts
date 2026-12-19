@@ -94,7 +94,13 @@ export async function writeResult(
       item!.links
     )
     const owner = runtime.bots.list().find((bot) => bot.id === record.ownerBotId)
-    notifyBotItemQuestion(runtimeBotOwnerNotice(runtime), owner, item!, write)
+    notifyBotItemQuestion(
+      runtimeBotOwnerNotice(runtime),
+      owner,
+      item!,
+      write,
+      record.actsForAccounts
+    )
   }
   // A write from another chat of the bot owes the item's chat a mail.
   await runtime.botItems.sendOwedMail()

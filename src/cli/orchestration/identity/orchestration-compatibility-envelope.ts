@@ -64,6 +64,7 @@ const SESSION_EVIDENCE_METHODS: ReadonlySet<string> = new Set([
   'connector.postOwner',
   // Fork (BAD-1505): the owner's deputy is the bot of the session the host verifies.
   ...FORK_DEPUTY_SESSION_METHODS,
+  'bots.update',
   ...BOT_ITEM_WRITE_METHOD_NAMES,
   ...CONNECTOR_POST_METHOD_NAMES
 ])

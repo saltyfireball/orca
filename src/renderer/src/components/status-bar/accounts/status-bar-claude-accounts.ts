@@ -11,7 +11,10 @@ import {
 import type { ClaudeRateLimitAccountsState } from '../../../../../shared/agent-accounts/managed-account-types'
 import { translate } from '@/i18n/i18n'
 import { forkSystemDefaultRowDetail } from '@/fork/claude-account-picker/system-default-row'
-import { getClaudeAccountOrganizationLabel } from '@/lib/provider-accounts/claude-account-label'
+import {
+  getClaudeAccountOrganizationLabel,
+  getClaudeStatusSignInCopy
+} from '@/lib/provider-accounts/claude-account-label'
 import {
   getCodexStatusRuntimeKey,
   getCodexStatusRuntimeLabel,
@@ -138,7 +141,8 @@ export function buildClaudeStatusSwitchGroups(
         },
         ...identities.map(({ selected, representative, usable }) => {
           const account = selected ?? usable ?? representative
-          const signedOut = !!account.needsSignIn
+          const signedOut = Boolean(account.needsSignIn || account.mismatchedLogin)
+          const signInCopy = getClaudeStatusSignInCopy(account)
           const organization =
             getClaudeAccountOrganizationLabel(account) ??
             translate('accounts.claude.personalOrganization', 'Personal')
@@ -151,24 +155,13 @@ export function buildClaudeStatusSwitchGroups(
             active: selected !== undefined,
             runtimeTarget: target,
             detail: [
-              signedOut
-                ? translate('auto.components.status.bar.StatusBar.signedOutAccounts', 'Signed out')
-                : null,
+              signInCopy.detail,
               organization,
               target.runtime === 'wsl' ? getCodexStatusRuntimeLabel(target) : null
             ]
               .filter(Boolean)
               .join(' · '),
-            ...(signedOut
-              ? {
-                  disabled: true,
-                  needsSignIn: true,
-                  hint: translate(
-                    'accounts.claude.signInRequired',
-                    'Sign in again to use this account'
-                  )
-                }
-              : {})
+            ...(signedOut ? { disabled: true, needsSignIn: true, hint: signInCopy.hint } : {})
           }
         })
       ]

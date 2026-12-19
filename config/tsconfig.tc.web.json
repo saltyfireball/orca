@@ -13,6 +13,11 @@
     "../src/preload/api-types.ts",
     "../src/preload/api/**/*",
     "../src/preload/index.ts",
+    // Fork (BAD-2008): bun 1.5 (upstream v1.4.315) requires every file a composite project reaches
+    // to be listed: the fork's preload bridges, and the startup trace samples with their tracer.
+    "../src/preload/fork/**/*",
+    "../src/main/fork/process-trace/process-trace-samples.ts",
+    "../src/main/observability/tracer.ts",
     "../src/preload/history-swipe/history-swipe-wheel.ts",
     "../src/preload/backend/acquire-backend-port.ts",
     "../src/preload/usage/backend-port-client.ts",
