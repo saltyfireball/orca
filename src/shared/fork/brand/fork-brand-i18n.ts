@@ -26,7 +26,7 @@ export function forkBrandKeepsKey(key: string): boolean {
 }
 
 function interpolatedValues(options: object | undefined): string[] {
-  if (!options) {
+  if (!options || typeof options !== 'object') {
     return []
   }
   const replace = (options as { replace?: unknown }).replace
@@ -44,16 +44,25 @@ function interpolatedValues(options: object | undefined): string[] {
 }
 
 /** The translated value with the product name as Blackfish, for the key it was looked up by. */
+// Fork (BAD-1993): branding runs inside every t() call a screen renders, so it never throws. A
+// value that is not a string, or a failure in the branding itself, gives the text back as it came.
 export function forkBrandTranslation(
   value: string,
   keys: string | readonly string[],
   options?: object
 ): string {
-  const list = typeof keys === 'string' ? [keys] : keys
-  if (list.some(forkBrandKeepsKey)) {
+  if (typeof value !== 'string') {
     return value
   }
-  return forkBrandTextKeeping(value, interpolatedValues(options))
+  try {
+    const list = typeof keys === 'string' ? [keys] : Array.isArray(keys) ? keys : []
+    if (list.some((key) => typeof key === 'string' && forkBrandKeepsKey(key))) {
+      return value
+    }
+    return forkBrandTextKeeping(value, interpolatedValues(options))
+  } catch {
+    return value
+  }
 }
 
 const forkBrandPostProcessor: PostProcessorModule = {

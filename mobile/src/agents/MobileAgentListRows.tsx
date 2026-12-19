@@ -1,4 +1,5 @@
 import { Bell, ChevronDown, ChevronRight, Eye, EyeOff, X } from 'lucide-react-native'
+import { withForkRowErrorBoundary } from '../components/fork/ForkRowErrorBoundary'
 import { MobileForkMarkedName } from '../session/fork/MobileForkMarkedName'
 import { mobileForkAccessibleName } from '../session/fork/mobile-fork-marked-name'
 import { Fragment, memo, useCallback, useState } from 'react'
@@ -170,7 +171,7 @@ export function MobileAgentListRows(props: {
 }
 
 // Each refresh rebuilds every row; compare by value so only changed rows redraw. No clock: only the ages tick.
-export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
+const MobileAgentListRowUnguarded = memo(function MobileAgentListRow(props: {
   handlers: AgentListRowHandlers
   row: AgentListRow
   host: HostProfile | null
@@ -391,6 +392,8 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
     </SwipeRowActions>
   )
 }, areStructurallyEqual)
+// Fork (BAD-1993): a row that throws hides itself instead of taking its list down.
+export const MobileAgentListRow = withForkRowErrorBoundary('agent', MobileAgentListRowUnguarded)
 
 const stylesSheet = themedStyleSheet((colors) => ({
   text: { flex: 1, minWidth: 0, paddingTop: 9, paddingBottom: 10, paddingRight: 14, gap: 3 },

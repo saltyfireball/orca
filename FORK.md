@@ -13899,6 +13899,54 @@ ones `SLRM-123 `).
     `SidebarFeedbackDialog.tsx`, `ProjectSecretsSection.tsx`, `ShareUsageButton.tsx`. On a merge, a
     conflict keeps upstream's change plus the fork line; a new upstream link to orca.dev, Discord or X
     that a person clicks takes a Blackfish link from `fork-links.ts` or is dropped.
+- **The phone app survives a crash in one screen or row (BAD-1993).** TestFlight 0.0.78 showed
+  "Something went wrong" on every launch once any paired computer had an agent whose title named
+  Orca. BAD-1950's `forkBrandTextKeeping` sorted the kept values with `Array.prototype.toSorted`,
+  which the phone's JavaScript engine lacks, and it runs for every translated string with an
+  interpolated value naming Orca: the agent row's "Actions for {{title}}" threw a TypeError while Home
+  drew, and the whole app sat on the error screen with no way to see why.
+  - **The cause, and its desktop twin.** The same helper split the text on a RegExp built from the
+    kept values; three pasted 100 KB phone logs in a chat made a pattern V8 refuses ("Invalid regular
+    expression"), thrown inside the chat's render, so the desktop would not load chats.
+    `forkBrandTextKeeping` now scans with `indexOf` (the earliest kept value, the longest at a tie, as
+    the alternation chose) and sorts a copy (`[...kept].sort`). `forkBrandText`,
+    `forkBrandTextKeeping` and `forkBrandTranslation` (`fork-brand-i18n.ts`) are total on every
+    surface: a value that is not a string comes back as it came, and any failure gives the text back
+    unbranded instead of throwing inside a render. The app entry (`mobile/index.js`) first installs `toSorted`, `toReversed`, `toSpliced`,
+    `with`, `findLast` and `findLastIndex` when the engine lacks them
+    (`mobile/src/fork/runtime/array-copy-methods-polyfill.ts`), so upstream's own calls are safe too.
+  - **Contained crashes.** Every screen sits in its own error boundary (the Stack's `screenLayout`,
+    `mobile/src/components/fork/fork-screen-layout.tsx`), with the boundary around the navigator kept
+    as the net. Agent rows and Home's bot rows sit in a row boundary
+    (`ForkRowErrorBoundary.tsx`): a row that throws hides itself and records the crash; the list and
+    every other host's rows stay.
+  - **The error screen.** Besides Try again and Home it offers Copy report (the app version and build,
+    the paired computer count and the newest five crash records with the error's first line and its
+    frames; no computer names), Connection log (when the shell is still up) and the paired computers,
+    each with Forget (`ForkCrashRecoveryTools.tsx`). None of it needs a host connection. The crash
+    record (`native-render-log.ts`) now carries the error's name and the first line of its message,
+    capped at 300 characters and redacted like the rest; it stays on the phone until copied.
+  - **Safe mode.** A crash in the first 30 seconds of a launch counts that launch once
+    (`mobile/src/fork/crash-safety/launch-crash-streak.ts`, AsyncStorage
+    `blackfish.launch-crash-streak.v1`); a launch that runs a minute without one ends the streak. After
+    two crashing launches in a row the next starts in safe mode (`ForkSafeModeScreen.tsx`): the root
+    layout renders only that screen, so no computer is dialed and no stored host data is drawn, and it
+    offers Start normally, Copy report and Forget per computer. A row crash a row boundary contained
+    does not count.
+  - **Tests.** `src/shared/fork/brand/fork-brand-large-values.test.ts` runs the desktop's real i18n
+    instance with three pasted 100 KB logs as values, under a RegExp stand-in that refuses a pattern
+    as V8 does (Bun, which runs the shared tests, compiles it); it fails on the old helper with that
+    error. `mobile/src/fork/brand/mobile-fork-brand-engine.test.ts` runs the phone brand step on an
+    engine without the copying methods (fails on 0.0.78's code with `kept.toSorted is not a
+    function`); `array-copy-methods-polyfill.test.ts`, `launch-crash-streak.test.ts`,
+    `crash-report-text.test.ts`, and `fork-crash-recovery.test.tsx` (a throwing row hides alone and is
+    not a crashing launch; Copy report and Forget through the real host store calls).
+  - **Upstream hooks.** `mobile/index.js` (the polyfill import, first), `mobile/app/_layout.tsx`
+    (`RootLayoutGate` as the default export around upstream's `RootLayout`, the streak key in the boot
+    read, `screenLayout={forkScreenLayout}`), `NativeScreenRecovery.tsx` (`ForkCrashRecoveryTools`, the
+    Connection log route, a ScrollView), `native-render-log.ts` (the first line, `contained`, the
+    streak), `MobileAgentListRows.tsx` and `MobileHomeBotRow.tsx` (the exported row wrapped by
+    `withForkRowErrorBoundary`; upstream's memo is kept as `...Unguarded`).
 
 ## Patch list
 
@@ -14575,6 +14623,7 @@ Apply these in this order. Each one is a single commit.
 668. `BAD-1986 Bot item titles draw hidden and direction characters as [U+XXXX] marks in the item header, the pane's spoken step line, the list row, the bot chat's status row and item chips, the Needs you rows and the Decision inbox bot asks, and item mail subjects and the ask banner quote the marked title; display only, the stored title is unchanged`
 669. `BAD-1987 Share a bot by GitHub username on Blackfish Cloud: the Share dialog's Add field takes a GitHub login (Share with GitHub user <login>, placeholder Email or GitHub username), bots.teamShares.add keeps it as a github share with a login sign-in invite, the hello lists it only to the Blackfish connector, login's connector token carries github_login, and the connector resolves the share when that login signs in`
 670. `BAD-1990 Automatic update checks keep running: after any check settles and on each update nudge poll, an orphaned launch flag is released, an unowned Checking status ends and a missing timer is armed again, and every check writes updater_check_started, updater_check_result, updater_check_skipped, updater_check_repaired or updater_check_overdue to the trace`
+671. `BAD-1993 The phone app survives a crash in one screen or row: the brand helper builds no RegExp from values, never calls toSorted and never throws on any surface (TestFlight 0.0.78 crashed every launch on an agent title naming Orca; the desktop would not load a chat holding three pasted 100 KB logs), the app entry installs the ES2023 copying array methods an engine lacks, each screen and each agent and Home bot row has its own error boundary, the error screen offers Copy report, Connection log and Forget per computer, and two crashing launches in a row start the next in safe mode`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
