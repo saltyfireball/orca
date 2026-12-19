@@ -16,6 +16,15 @@ const resolveOptions = {
   readAppPaths: () => []
 }
 
+// BAD-1995: plain PowerShell retries sit between PowerShell and cmd.exe, so find cmd by name.
+function cmdAttempt(attempts: ReturnType<typeof attemptsFor>) {
+  const cmd = attempts.find((attempt) => attempt.shellPath.toLowerCase().endsWith('cmd.exe'))
+  if (!cmd) {
+    throw new Error('no cmd.exe attempt')
+  }
+  return cmd
+}
+
 function attemptsFor(startupCommand: string) {
   return buildWindowsPowerShellSpawnAttempts({
     shellPath: 'powershell.exe',
@@ -38,7 +47,8 @@ describe('Windows PowerShell spawn chain startup command', () => {
     })
     const command = plan?.launchCommand ?? ''
     const attempts = attemptsFor(command)
-    const [powershell, cmd] = attempts
+    const [powershell] = attempts
+    const cmd = cmdAttempt(attempts)
 
     expect(powershell.startupCommand).toBeUndefined()
     expect(cmd.startupCommand).toBe(
@@ -61,7 +71,7 @@ describe('Windows PowerShell spawn chain startup command', () => {
     })
     const command = plan?.launchCommand ?? ''
     expect(command.startsWith('& "C:\\Program Files\\Vendor\\claude.exe"')).toBe(true)
-    expect(attemptsFor(command)[1].startupCommand).toBe(
+    expect(cmdAttempt(attemptsFor(command)).startupCommand).toBe(
       '"C:\\Program Files\\Vendor\\claude.exe" --model "a b" -- "fix it"'
     )
   })
@@ -69,7 +79,7 @@ describe('Windows PowerShell spawn chain startup command', () => {
   it('refuses a typed & line whose single-quoted program arguments cmd.exe cannot carry', () => {
     const command = "& 'C:\\tools\\x.exe' a,b 'p & calc & q'"
     expect(convertPowerShellStartupCommandToCmd(command)).toBeNull()
-    expect(attemptsFor(command)[1].startupCommand).toBeUndefined()
+    expect(cmdAttempt(attemptsFor(command)).startupCommand).toBeUndefined()
   })
 
   it('converts commas, @ and single quotes inside a double-quoted argument after PowerShell &', () => {
@@ -81,7 +91,7 @@ describe('Windows PowerShell spawn chain startup command', () => {
   })
 
   it('delivers a plain converted line in cmd.exe /K argv', () => {
-    const cmd = attemptsFor("claude '--dangerously-skip-permissions'")[1]
+    const cmd = cmdAttempt(attemptsFor("claude '--dangerously-skip-permissions'"))
     expect(cmd.startupCommand).toBe('claude --dangerously-skip-permissions')
     expect(cmd.shellArgs).toEqual([
       '/K',
@@ -122,7 +132,7 @@ describe('Windows PowerShell spawn chain startup command', () => {
     "claude 'a'\r\nclaude 'b'"
   ])('keeps %j unchanged', (command) => {
     expect(convertPowerShellStartupCommandToCmd(command)).toBeNull()
-    expect(attemptsFor(command)[1].startupCommand).toBeUndefined()
+    expect(cmdAttempt(attemptsFor(command)).startupCommand).toBeUndefined()
   })
 
   it('keeps the Codex image wrapper rejected in the cmd.exe fallback', () => {
@@ -132,7 +142,7 @@ describe('Windows PowerShell spawn chain startup command', () => {
     )
     expect(command.startsWith('& { ')).toBe(true)
     expect(convertPowerShellStartupCommandToCmd(command)).toBeNull()
-    expect(attemptsFor(command)[1].startupCommand).toBeUndefined()
+    expect(cmdAttempt(attemptsFor(command)).startupCommand).toBeUndefined()
   })
 
   it.each([
@@ -140,6 +150,6 @@ describe('Windows PowerShell spawn chain startup command', () => {
     ['grows past that limit once quoted for cmd', `claude '${'x%'.repeat(3000)}'`]
   ])('keeps a line that %s unchanged', (_label, command) => {
     expect(convertPowerShellStartupCommandToCmd(command)).toBeNull()
-    expect(attemptsFor(command)[1].startupCommand).toBeUndefined()
+    expect(cmdAttempt(attemptsFor(command)).startupCommand).toBeUndefined()
   })
 })

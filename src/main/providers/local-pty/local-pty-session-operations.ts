@@ -153,7 +153,8 @@ export async function getDefaultLocalPtyShell(
   getOptions: () => LocalPtyProviderOptions
 ): Promise<string> {
   if (process.platform === 'win32') {
-    return getOptions().getWindowsShell?.() || process.env.COMSPEC || 'powershell.exe'
+    // BAD-1995: COMSPEC always names cmd.exe, which is not the Windows default shell.
+    return getOptions().getWindowsShell?.() || 'powershell.exe'
   }
   return process.env.SHELL?.trim() || '/bin/zsh'
 }

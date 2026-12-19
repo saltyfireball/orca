@@ -256,7 +256,8 @@ export abstract class DaemonPtySessionInventory extends DaemonPtyProcessInspecti
 
   async getDefaultShell(): Promise<string> {
     if (process.platform === 'win32') {
-      return process.env.COMSPEC || 'powershell.exe'
+      // BAD-1995: COMSPEC always names cmd.exe; the daemon's own spawn default is PowerShell.
+      return 'powershell.exe'
     }
     return process.env.SHELL || '/bin/zsh'
   }

@@ -60,6 +60,26 @@ ones `SLRM-123 `).
 
 ## What the fork changes
 
+- **A PowerShell pane on Windows opens PowerShell, not cmd.exe (BAD-1995).** A PowerShell pane
+  starts as `-NoLogo -NoExit -EncodedCommand <bootstrap>` (the prompt marks and the working folder).
+  Endpoint security on a managed Windows machine often refuses to create a PowerShell process whose
+  command line carries an encoded command; every PowerShell attempt then failed and the fallback
+  chain opened cmd.exe in the pane the person had asked to be PowerShell, saying so only in the
+  terminal host's log. Now the chain tries each encoded PowerShell first (pwsh when it is the
+  choice, then Windows PowerShell), then the same executables with a plain `-NoLogo -NoExit`, and
+  cmd.exe only after those: such a pane is PowerShell without Orca's prompt marks, and a startup
+  command is typed in rather than carried on the command line. cmd.exe still opens when it is
+  picked, and when no PowerShell can start at all. With no tab shell and no Windows shell setting,
+  a pane (daemon off) and the default-shell report use `powershell.exe`, not `COMSPEC` (always
+  cmd.exe). Not verified on a Windows machine with such a policy; not built: a notice in the pane
+  when the chain does end on cmd.exe. Code: `src/main/fork/windows-shell/powershell-plain-retry.ts`
+  (`withPlainPowerShellRetries`); upstream hooks under the patch list. Tests:
+  `powershell-plain-retry.test.ts` (the attempt order for powershell.exe and pwsh.exe, the startup
+  line typed into a plain retry, cmd.exe left alone, and through `spawnNativeDaemonPty` and
+  `spawnShellWithFallback` with a node-pty that refuses encoded PowerShell: the pane is pwsh, never
+  cmd.exe; with no PowerShell launchable it is cmd.exe) and
+  `windows-default-shell-not-comspec.test.ts` (`createLocalPtyLaunchPlan` and
+  `getDefaultLocalPtyShell` with COMSPEC set and no shell chosen give PowerShell).
 - **A key in a chat's draft is flagged before it is sent (BAD-1966).** A key pasted into the
   composer went to the agent, its provider, the saved transcript and any share. Now the composer
   reads its draft for keys of a known shape (Anthropic, OpenAI, GitHub, GitLab, an AWS access key
@@ -14581,6 +14601,7 @@ Apply these in this order. Each one is a single commit.
 669. `BAD-1987 Share a bot by GitHub username on Blackfish Cloud: the Share dialog's Add field takes a GitHub login (Share with GitHub user <login>, placeholder Email or GitHub username), bots.teamShares.add keeps it as a github share with a login sign-in invite, the hello lists it only to the Blackfish connector, login's connector token carries github_login, and the connector resolves the share when that login signs in`
 670. `BAD-1990 Automatic update checks keep running: after any check settles and on each update nudge poll, an orphaned launch flag is released, an unowned Checking status ends and a missing timer is armed again, and every check writes updater_check_started, updater_check_result, updater_check_skipped, updater_check_repaired or updater_check_overdue to the trace`
 671. `BAD-1994 A long interpolated value (a pasted phone diagnostics report) no longer crashes the terminal workbench: the brand rewrite keeps verbatim values by a literal search instead of a RegExp built from them, and the i18n post-processor returns the string unbranded if branding throws`
+672. `BAD-1995 A PowerShell pane on Windows opens PowerShell, not cmd.exe: when every PowerShell launch with Orca's encoded startup command is refused (as endpoint security on managed machines does), the same PowerShell executables are tried with a plain -NoLogo -NoExit before cmd.exe, and a pane with no tab or setting shell defaults to powershell.exe instead of COMSPEC`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -17109,6 +17130,14 @@ Upstream files only get short hooks, which keeps merges small:
   exported `createSettingsSetHandler` (the body moved unchanged), and `launch-serve-mode.ts` calls
   `forkCaptureServeSettingsSet` before `runtimeRpc.start()`. A merge that drops the call fails
   `settings-cli-serve.test.ts`.
+- PowerShell before cmd.exe on Windows (BAD-1995), small edits in stock files:
+  `shell-fallback-chain.ts` (`buildWindowsPowerShellSpawnAttempts`) passes its attempts through
+  `withPlainPowerShellRetries`, and `local-pty-launch-plan.ts`, `local-pty-session-operations.ts`
+  (`getDefaultLocalPtyShell`) and `daemon-pty-session-inventory.ts` (`getDefaultShell`) drop
+  upstream's `process.env.COMSPEC` default for `powershell.exe`. `shell-fallback-chain.test.ts`
+  finds the cmd.exe attempt by name, not by index. A merge that drops the call fails
+  `powershell-plain-retry.test.ts`; one that restores COMSPEC fails
+  `windows-default-shell-not-comspec.test.ts`.
 
 `config/electron-builder.config.cjs` is upstream's. Commit 1 edited it and commit 7 restores
 it, so the series leaves it as upstream has it, except one line (BAD-971): `ORCA_MAC_TEAM_ID` reads
