@@ -3819,6 +3819,42 @@ ones `SLRM-123 `).
     fails with its part undone. `SidebarUpdatePill.test.tsx` checks the pill's labels and
     tooltips.
 
+  - **Automatic checks that stop (BAD-1990).** A Mac on `dev` ran a Dev build for nine hours
+    after newer dev builds and a release were published, awake the whole time, with no check,
+    download or failure in its trace. Stock automatic checks are a chain of one-shot timers: each
+    check that settles arms the next, and nothing else does. Some ends of a check arm none:
+    a check that ends user-initiated (a Check for Updates click that joined a background check
+    whose timer had already fired, or a failed manual check), and a check whose attempt another
+    status ended while its feed lookup ran (`sendStatus` ends the active attempt on any result
+    state, `idle` included), which also left `backgroundCheckLaunchPending` set with its stall
+    timer cleared, so every later automatic, wake and focus check was skipped and a Check for
+    Updates click joined a check that never ran. None of them wrote anything. Now
+    `ForkUpdateCheckWatch` (`src/main/fork/dev-update/update-check-watch.ts`, a layer of the
+    updater's class chain) keeps the chain alive: after any check settles, and on each poll of
+    the update nudge (every 30 minutes and on wake and focus, on either channel; the watch adds
+    no timer of its own), it releases an orphaned launch flag (its attempt gone), ends a Checking
+    status no check has owned for 10 minutes and arms a missing timer (the time the daily check
+    has left, which `dev` clamps to 10 minutes). A fired timer clears its
+    handle, so an armed timer can be told from a spent one. Every check writes to the trace:
+    `updater_check_started` (trigger `automatic` or `manual`, channel, app version, attempt),
+    `updater_check_result` (`outcome` is the status that ended it: `not-available`, `available`
+    with `version`, `error` with `message_code`, `idle`; `no-result` when the next check
+    started first; `feed_url`, `duration_ms`), `updater_check_skipped` (a check that could not
+    start, with what held it: state, launch flag, attempt, timer, download, staging, install;
+    once per reason an hour), `updater_check_repaired` (what it repaired and what it found) and
+    `updater_check_overdue` (no check started for three dev intervals, or a day and an hour on
+    `release`; once an hour). These are crash.breadcrumb spans in `main.trace.ndjson` only, not
+    entries in a crash report's breadcrumb list, which a check every 10 minutes would fill.
+  - **Test (BAD-1990).** `update-check-watch.test.ts` runs `UpdaterSetup`'s real automatic
+    checks (timer chain, dev lookup, release feed, version compare) on fake timers, GitHub
+    answered at electron's `net` and the main HTTP client, the trace written by the real file
+    sink: a relaunched Dev build checks every 10 minutes and pins the next dev build, tracing
+    each start and result; a release of the same X.Y.Z wins over a newer `X.Y.Z-dev.N`; a check
+    whose attempt another status ended during its dev lookup, and a background check a Check for
+    Updates click joined, still lead to the next dev build within 10 minutes (both fail with the
+    repair off); a skipped check is traced once with what held it; a download that never ends
+    holds the later checks and the nudge poll's watch traces `updater_check_overdue` with it.
+
 - **Release orcad template for a Dev build (BAD-1473).** A Dev build ships no orcad deployment
   template, so `orca environment update` and Settings > Orca on an SSH host failed with "The
   packaged orcad deployment template is missing" and a Dev-build Mac could not deploy or update
@@ -14538,6 +14574,7 @@ Apply these in this order. Each one is a single commit.
 667. `BAD-1985 Orca only in Acknowledgements and Licenses: About drops the Based on Orca line, the Settings About card links Acknowledgements and Licenses, the sidebar account menu offers Blackfish Docs (README), Changelog, GitHub and the maker website instead of upstream's docs, Discord and X, the feedback dialog drops Discord and X, Project secrets says Upstream docs, the usage share post names Blackfish and its repository, and toast text (bare toast calls included), IPC errors shown to a person and the terminal's skipped-output notices name Blackfish`
 668. `BAD-1986 Bot item titles draw hidden and direction characters as [U+XXXX] marks in the item header, the pane's spoken step line, the list row, the bot chat's status row and item chips, the Needs you rows and the Decision inbox bot asks, and item mail subjects and the ask banner quote the marked title; display only, the stored title is unchanged`
 669. `BAD-1987 Share a bot by GitHub username on Blackfish Cloud: the Share dialog's Add field takes a GitHub login (Share with GitHub user <login>, placeholder Email or GitHub username), bots.teamShares.add keeps it as a github share with a login sign-in invite, the hello lists it only to the Blackfish connector, login's connector token carries github_login, and the connector resolves the share when that login signs in`
+670. `BAD-1990 Automatic update checks keep running: after any check settles and on each update nudge poll, an orphaned launch flag is released, an unowned Checking status ends and a missing timer is armed again, and every check writes updater_check_started, updater_check_result, updater_check_skipped, updater_check_repaired or updater_check_overdue to the trace`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -16674,6 +16711,9 @@ Upstream files only get short hooks, which keeps merges small:
   failed request; `sidebar-update-pill-model.ts` keeps upstream's label line (its catalog key
   stays referenced) and then takes a failure's label and tooltip from `updateFailurePill`, and
   `SidebarUpdatePill.test.tsx` expects them.
+  BAD-1990: `updater-remote-status.ts` extends `ForkUpdateCheckWatch` (one import, the extends
+  line) in place of `UpdaterNudge`; `updater-scheduling.ts` (`scheduleAutomaticUpdateCheck`)
+  clears `autoUpdateCheckTimer` when the timer fires.
 
 - Blackfish share links and feeds (BAD-1890), small edits in stock files, each a call to
   `src/main/fork/blackfish-share/blackfish-share-hosts.ts`: `artifact-cloud-config.ts` takes its

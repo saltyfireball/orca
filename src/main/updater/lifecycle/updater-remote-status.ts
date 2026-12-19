@@ -15,14 +15,15 @@ import {
   getLinuxPackageType,
   type LinuxPackageType
 } from '../linux-package/linux-update-package-type'
-import { UpdaterNudge } from '../nudges/updater-nudge'
+// Fork (BAD-1990): the check watch layer keeps the automatic check chain alive and traces it.
+import { ForkUpdateCheckWatch } from '../../fork/dev-update/update-check-watch'
 import {
   forkRemoteInstallWaiting,
   guardForkRemoteInstall
 } from '../../fork/restart-guard/restart-guard-hooks'
 import type { UpdateInstallMode, UpdateInstallTrigger } from './updater-state'
 
-export abstract class UpdaterRemoteStatus extends UpdaterNudge {
+export abstract class UpdaterRemoteStatus extends ForkUpdateCheckWatch {
   protected getUpdateStatus(): UpdateStatus {
     return this.currentStatus
   }
@@ -69,7 +70,11 @@ export abstract class UpdaterRemoteStatus extends UpdaterNudge {
         reason: 'manual-service-update-required'
       }
     }
-    return { installMode: this.updateInstallMode, automatic: true, reason: 'available' }
+    return {
+      installMode: this.updateInstallMode,
+      automatic: true,
+      reason: 'available'
+    }
   }
 
   protected getRemoteServerUpdaterSnapshot(runtimeId: string): RemoteServerUpdaterSnapshot {

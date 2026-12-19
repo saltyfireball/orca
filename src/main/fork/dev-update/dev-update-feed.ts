@@ -24,7 +24,12 @@ export function installForkDevUpdateSource(getSettings: () => unknown): void {
 }
 
 export function forkDevUpdateChannelOn(): boolean {
-  return process.platform === 'darwin' && forkUpdateChannel(readSettings()) === 'dev'
+  return process.platform === 'darwin' && forkUpdateChannelSetting() === 'dev'
+}
+
+/** The update channel setting as stored (`dev` counts only on macOS, see forkDevUpdateChannelOn). */
+export function forkUpdateChannelSetting(): 'release' | 'dev' {
+  return forkUpdateChannel(readSettings())
 }
 
 export type ForkDevBuild = { tag: string; version: string }
@@ -63,7 +68,9 @@ export function devTagsFromReleaseList(list: unknown): string[] {
 async function readManifestVersion(tag: string): Promise<string | null> {
   const url = `${devBuildDownloadUrl(tag)}/${MANIFEST_NAME}`
   try {
-    const res = await net.fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })
+    const res = await net.fetch(url, {
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)
+    })
     if (!res.ok) {
       // A 404 is a build still uploading; any other answer is noted for a failed check's trace.
       noteUpdateCheckRequest('dev-manifest', url, { status: res.status })

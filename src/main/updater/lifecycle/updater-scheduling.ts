@@ -39,6 +39,8 @@ export abstract class UpdaterScheduling extends UpdaterCheckFailure {
       clearTimeout(this.autoUpdateCheckTimer)
     }
     this.autoUpdateCheckTimer = setTimeout(() => {
+      // Fork (BAD-1990): a fired timer is no longer armed, so the check watch can see a dead chain.
+      this.autoUpdateCheckTimer = null
       // Long-running apps need main-process timers independent of renderer/relaunch lifetime.
       if (!this.runBackgroundUpdateCheck()) {
         // Deferred checks have no outcome handler; re-arm here or automatic checks stop forever.

@@ -3,6 +3,7 @@
 // that failed (which request, which HTTP status) could not be read afterwards. Each request of a
 // check that fails is noted here, and the check's failure writes one span naming them.
 import { recordDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
+import { drainActiveSinkAsync, startSpan } from '../../observability/tracer'
 
 export const UPDATE_CHECK_FAILED_TRACE = 'updater_check_failed'
 export const DEV_LOOKUP_FAILED_TRACE = 'updater_dev_lookup_failed'
@@ -45,6 +46,32 @@ export function noteUpdateFeedUrl(url: string): void {
 
 function errorText(error: unknown): string {
   return error instanceof Error ? `${error.name}: ${error.message}` : String(error)
+}
+
+/** The feed electron-updater was last given, or null before the first check. */
+export function lastUpdateFeedUrl(): string | null {
+  return feedUrl
+}
+
+/**
+ * BAD-1990: one span per update check event (start, result, deferral, repair), in the trace only.
+ * Written like a durable breadcrumb (a crash.breadcrumb span named updater_check_*) so the same
+ * search finds them, but kept out of the crash report's breadcrumb list, which a check every 10
+ * minutes would fill.
+ */
+export function traceUpdateCheckEvent(
+  name: string,
+  data: Record<string, string | number | boolean | null>
+): void {
+  startSpan('crash.breadcrumb', {
+    attributes: {
+      kind: 'crash-breadcrumb',
+      'breadcrumb.name': name,
+      'breadcrumb.data': data
+    }
+  }).end()
+  drainActiveSinkAsync()
+  console.info(`[updater] ${name} ${JSON.stringify(data)}`)
 }
 
 /** Notes a request of the check that did not answer, or answered other than 2xx/3xx. */
