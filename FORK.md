@@ -4711,6 +4711,23 @@ ones `SLRM-123 `).
       fresh sign-in; a refresh naming an install claims nothing) and
       `src/main/fork/blackfish-cloud/blackfish-login-sign-in.test.ts` (the desktop's real mint gets
       its token in one signed request). Each fails with the Worker change undone.
+  - **An invited account does not keep an owner's install (BAD-2003).** Since BAD-1957 an invited
+    person signs in too, so BAD-1961's limit (an id no account claimed yet goes to the first account
+    with a key of its own) let an invited account that learned an owner's install id claim it first
+    and keep it for good: the owner's install got `host_owned_elsewhere`, and an idle install moves
+    only with the same key. Now an owner's (an account the allow-list names) proven claim takes an
+    install held by an account that is not an owner, at once and with the owner's key
+    (`ownerTakesMachine`, called from `connectorToken` on `owned_elsewhere`); a claim another owner
+    holds is never taken, and invited accounts keep their own installs against each other. An owner
+    may also drop any install's claim, `POST /v1/machines/release` with `{ machineId }` (`{ released }`;
+    anyone else `403 not_an_owner`), so the right install claims its id again at its next mint.
+    Limit: an invited account can still squat another invited account's new install until an owner
+    releases it, and a connector token minted before a take stays good until it expires.
+    (`cloud/apps/blackfish-login/src/machine-claims.ts`.) Tests: `host-tokens.test.ts` "an invited
+    account and an owner's install" (workerd: the owner's install takes back an id an invited account
+    claimed first, invited accounts hold their own against each other, an owner's release and the
+    install's claim after it, a non-owner's release refused); the first and third fail with the
+    change undone.
   - **Phone server sign-in and rate limits (BAD-1895).** The phone's "Sign in to publish" opens the
     approval link a paired computer sends only on a sign-in site the phone itself trusts:
     upstream's `login.onorca.dev` and, when the phone's build names a domain
@@ -14884,6 +14901,7 @@ Apply these in this order. Each one is a single commit.
 684. `BAD-2007 A workspace delete stops at a mounted disk: removeWorktree, the direct delete of an unregistered checkout and the move to trash refuse while the host's mount table lists anything mounted below the checkout, and name it`
 685. `BAD-2030 An agent's create runs no unapproved orca.yaml setup: a create with repository programs off that sends no approval hash carries the host's own approvals unless the project is trusted, an agent's own hash is dropped, a worker start with setup run and an agent's restore follow it, and the reply says how to approve`
 686. `BAD-1999 Blackfish Cloud invites are the owner's alone: fork.cloudInvites.list, add and revoke serve this computer's Orca window and the orca CLI in a person's own terminal; a paired computer or phone and a bot's teammate are refused, an agent's list and add are refused naming the owner, and its revoke waits for a person (cloud-invite-revoke)`
+687. `BAD-2003 Blackfish login: an owner's proven connector-token claim takes an install held by an account that is not an owner (an invited account that claimed the owner's install id first), and an owner may release any install's claim (POST /v1/machines/release)`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
