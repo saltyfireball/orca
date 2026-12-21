@@ -8,6 +8,8 @@
 // action_required run is no failure; the owner's and a member's failed runs each start the rule.
 // BAD-2024: a dispatched and later a scheduled run failing on the same commit each start it again,
 // while a re-delivery of one run, or the same run under a new delivery, starts nothing more.
+// BAD-2031: each failure's delivery names its workflow and commit, and says when a dispatch started
+// the run, so the host can count a rule's starts on one workflow and commit.
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -90,6 +92,7 @@ function failedRun(
     workflow_run: {
       id: runId,
       name: 'Tests',
+      workflow_id: 55,
       ...(opts.event ? { event: opts.event } : {}),
       conclusion: opts.conclusion ?? 'failure',
       head_sha: sha.repeat(40),
@@ -152,6 +155,7 @@ it('starts a ci_failed rule for the owner and a member, never for anyone else', 
   ]
   const runs: AutomationRunEvent[] = []
   const handed: string[] = []
+  const delivered: { url?: string; ci?: unknown }[] = []
   profile = mkdtempSync(join(tmpdir(), 'blackfish-connector-ci-failed-'))
   const seam = fakeSeam()
   const machine = fakeMachine(() => seam)
@@ -171,6 +175,7 @@ it('starts a ci_failed rule for the owner and a member, never for anyone else', 
   machine.triggers = () => connectorTriggers(automations as never)
   machine.runTrigger = async (delivery) => {
     handed.push(delivery.event.actorId)
+    delivered.push(delivery.event)
     return runTriggerDelivery(
       {
         automations: automations as never,
@@ -253,4 +258,11 @@ it('starts a ci_failed rule for the owner and a member, never for anyone else', 
     ['ci_failed', `https://github.com/${FIXTURE.repo.full_name}/actions/runs/707`],
     ['ci_failed', `https://github.com/${FIXTURE.repo.full_name}/actions/runs/708`]
   ])
+  const ciOf = (runId: number) =>
+    delivered.find((event) => event.url?.endsWith(`/actions/runs/${runId}`) === true)?.ci
+  const repoId = String(FIXTURE.repo.id)
+  expect(ciOf(707)).toEqual({ repoId, workflowId: '55', headSha: '9'.repeat(40), dispatched: true })
+  expect(ciOf(708)).toEqual({ repoId, workflowId: '55', headSha: '9'.repeat(40) })
+  // The run's own event never carries them.
+  expect(runs.every((event) => !('ci' in event))).toBe(true)
 }, 120_000)

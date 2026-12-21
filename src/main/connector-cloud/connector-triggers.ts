@@ -109,8 +109,16 @@ function ruleRunEvent(
   bots: readonly (Pick<Bot, 'id'> & Partial<Pick<Bot, 'members'>>)[],
   delivery: RuleDelivery
 ): AutomationRunEvent | null {
-  // The PR's head is not part of the run's event.
-  const { actorId, fromOwner, onOwnerMessage, webhook, pr: _head, ...event } = delivery.event
+  // The PR's head and a failed run's workflow (fork, BAD-2031) are not part of the run's event.
+  const {
+    actorId,
+    fromOwner,
+    onOwnerMessage,
+    webhook,
+    pr: _head,
+    ci: _ci,
+    ...event
+  } = delivery.event
   const automation = automations.find((entry) => entry.id === delivery.automationId)
   const bot = bots.find((entry) => entry.id === delivery.botId)
   const trigger =

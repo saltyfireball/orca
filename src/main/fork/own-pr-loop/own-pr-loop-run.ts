@@ -8,7 +8,7 @@ import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestrati
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { notifyForkInboxSourceChanged } from '../idle-recovery/idle-recovery-sources'
 import { runOwnPrLoopGuarded, skipOutsideStart, type OwnPrLoopDeps } from './own-pr-loop-guard'
-import type { OwnPrLoopInboxStore } from './own-pr-loop-inbox'
+import { ownPrLoopReleasedAt, type OwnPrLoopInboxStore } from './own-pr-loop-inbox'
 
 // One import line in connector-cloud-install.ts, which sits at max-lines (v1.4.314 merge).
 export { installOwnPrLoopInbox } from './own-pr-loop-inbox'
@@ -72,7 +72,8 @@ function hostDeps(host: OwnPrLoopHost): OwnPrLoopDeps {
       return branches.length === 0 && unread ? null : branches
     },
     runForEvent: (id, event, gate) => runtime.runAutomationForEvent(id, event, gate),
-    stopped: notifyForkInboxSourceChanged
+    stopped: notifyForkInboxSourceChanged,
+    releasedAt: (automationId) => ownPrLoopReleasedAt(host.userDataPath, automationId)
   }
 }
 

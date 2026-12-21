@@ -161,6 +161,7 @@ export const WebhookTriggerEvent = lazyZodSchema(() =>
       fromOwner: absent,
       onOwnerMessage: absent,
       pr: absent,
+      ci: absent,
       actor: absent,
       place: absent,
       url: absent,

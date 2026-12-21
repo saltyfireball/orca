@@ -133,6 +133,17 @@ export const SourceTriggerEventSchema = z.object({
       headRepoId: z.string().regex(/^\d{1,32}$/).optional()
     })
     .optional(),
+  // BAD-2031. A failed CI run's workflow and commit, and whether a dispatch (not a push, pull
+  // request or schedule) started it, so the machine can count one rule's starts on one workflow and
+  // commit. No run reads it.
+  ci: z
+    .object({
+      repoId: z.string().regex(/^\d{1,32}$/),
+      workflowId: z.string().regex(/^\d{1,32}$/),
+      headSha: z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/),
+      dispatched: z.literal(true).optional()
+    })
+    .optional(),
   // The thread, PR or issue; later events on it fold into its unfinished run.
   subject: z.string().min(1).max(256).optional(),
   occurredAt: EpochMsSchema,
