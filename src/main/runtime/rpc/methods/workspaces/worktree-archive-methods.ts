@@ -8,6 +8,7 @@ import {
 } from '../../../workspaces/lifecycle/workspace-lifecycle-commands'
 import { defineMethod } from '../../core'
 import { forkPersonRestoreAnyway } from '../../../../fork/low-disk-create/restore-anyway'
+import { forkAgentCreateProgramsOff } from '../../../../fork/repo-programs-off/agent-create-caller'
 import { resolvePairedCallerHostId } from '../pairing/paired-caller-host-id'
 
 // Not on the mobile allowlist or in the CLI until archive ships (WORKSPACE_ARCHIVE_SUPPORTED).
@@ -50,11 +51,14 @@ export const WORKTREE_ARCHIVE_METHODS = [
       )
       // Fork (BAD-1857): Restore anyway on a nearly full disk counts only from a person.
       const forkRestoreAnyway = await forkPersonRestoreAnyway(context, params)
+      // Fork (BAD-2030): an agent's restore runs only setup the host has approved.
+      const forkAgent = 'forkRepoProgramsOff' in (await forkAgentCreateProgramsOff(context, params))
       return queueWorkspaceRestore(runtime, params.worktree, hostId, () =>
         runtime.restoreArchivedWorktree(params.worktree, {
           ...(hostId ? { hostId } : {}),
           ...(params.setupDecision ? { setupDecision: params.setupDecision } : {}),
-          ...(forkRestoreAnyway ? { forkRestoreAnyway } : {})
+          ...(forkRestoreAnyway ? { forkRestoreAnyway } : {}),
+          ...(forkAgent ? { forkRepoProgramsOff: true as const } : {})
         })
       )
     }

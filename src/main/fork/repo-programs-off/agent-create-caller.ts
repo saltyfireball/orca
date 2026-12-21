@@ -12,22 +12,36 @@ import { forkPairingAgentCaller, type GateContext } from '../pairing-person/pair
 
 type CreateCallerReport = { callerAgentMarker?: string; callerTerminalHandle?: string }
 
-/** `{ forkRepoProgramsOff: true }` when an agent asks for this create; `{}` for a person. */
+type AgentCreate = {
+  forkRepoProgramsOff: true
+  approvedSetupHash: undefined
+  approvedSetupHashes: undefined
+}
+
+// BAD-2030: an approval hash is a person's answer, so an agent's own is dropped; the host's
+// approvals (forkAgentSetupRequest) decide its setup instead.
+const AGENT_CREATE: AgentCreate = {
+  forkRepoProgramsOff: true,
+  approvedSetupHash: undefined,
+  approvedSetupHashes: undefined
+}
+
+/** For an agent's create: programs off and no approval hash of its own; `{}` for a person. */
 export async function forkAgentCreateProgramsOff(
   ctx: GateContext,
   report: CreateCallerReport
-): Promise<{ forkRepoProgramsOff?: true }> {
+): Promise<AgentCreate | Record<never, never>> {
   if (ctx.orchestrationCaller !== undefined) {
-    return { forkRepoProgramsOff: true }
+    return AGENT_CREATE
   }
   try {
     const agent = await forkPairingAgentCaller(ctx, {
       agentMarker: report.callerAgentMarker,
       terminalHandle: report.callerTerminalHandle
     })
-    return agent ? { forkRepoProgramsOff: true } : {}
+    return agent ? AGENT_CREATE : {}
   } catch {
     // A caller that cannot be read gets the safe side: no repository program runs.
-    return { forkRepoProgramsOff: true }
+    return AGENT_CREATE
   }
 }
