@@ -13769,17 +13769,35 @@ ones `SLRM-123 `).
     adb call that names none (the only device, `ANDROID_SERIAL`, `-d`, `-e`, `-t`), names one by a
     variable, or sits in a command the guard cannot read. Wrappers (`bash -c`, `cd &&`, `env`) are
     looked through as for the guards.
+  - **adb from a script or a Codex chat (BAD-1997).** Every terminal and chat Orca starts on macOS
+    and Linux gets Orca's own `adb` first on its PATH (`<userData>/fork-adb-shim/bin/adb`, written at
+    start by `installForkAdbCallShim`, put on PATH by `prependOrcaCliDirToChildPath` right after
+    Orca's CLI folder, and put back there by the shell startup files through
+    `ORCA_FORK_ADB_SHIM_DIR` when a login profile puts an SDK's adb first). It writes a mark for the
+    device `-s` names (`calls/s-SERIAL`, else `ANDROID_SERIAL`) or for every device (`calls/every`:
+    no device named, `-d`, `-e`, `-t`, `-H`, `-P`, `-L`), then runs the next adb on PATH with its
+    own folder taken out of PATH; when it cannot write the mark it refuses to run adb. A device copy
+    is written only when no mark for that device is newer than the person's input less 1 s (file
+    systems that keep whole seconds). So adb run by a script, a Makefile or any harness through PATH
+    closes the window when it runs, not when the command was read. A Codex chat runs with Orca's
+    hooks off (`codexOrcaHooksOffArgs`), so its app server's `item/started` of a command execution
+    is read as Claude's PreToolUse is (`forkNoteCodexItemStarted`, replays skipped).
   - **Limits.** Something an agent started earlier on the device (a background `exec`) that sets
     the clipboard just after the person's tap still lands. The person's own input is told apart by
-    where it enters (the window's IPC), not by what it did. adb run by a script the agent wrote, by
-    an agent whose shell calls the command guards do not read (other harnesses, BAD-675), or after
-    a delay inside the command (`sleep 20; adb ...`, read when the call starts) is not seen.
+    where it enters (the window's IPC), not by what it did. An adb called by its full path, or after
+    the agent rewrites PATH or removes or back-dates a mark, is not seen; nor is adb on Windows (no
+    shim) or adb an agent on another host runs against the device. A person's own adb in an Orca
+    terminal after their tap closes the window too.
   - **Tests.** `android-clipboard-person.test.ts`: the real stream starter (scrcpy session faked),
     the pane's touch handler and `AndroidDeviceInput`: a copy after a person's tap is written; after
     an agent's tap, after an agent's type that follows a person's tap, with no input or 10 s late it
     is not; after an agent shell's `adb -s` of the device, a bare `adb`, or one inside `bash -c`,
     read by the real terminal hook answer, it is not, and after adb of another device it still is
-    (BAD-1958). `owner-settings-person.test.ts`: an agent's set, apply and reset, and a paired agent's,
+    (BAD-1958). Through the real child PATH and the real shim script, a script's `adb -s` of the
+    device, bare `adb`, `adb -d` and `adb -s SERIAL -e` drop a copy after a person's tap, a script's
+    adb of another device or before the tap keeps it, the shell restore puts the shim ahead of a
+    profile's adb, and a Codex chat's `item/started` of `zsh -lc 'adb ...'` drops it (BAD-1997).
+    `owner-settings-person.test.ts`: an agent's set, apply and reset, and a paired agent's,
     are refused; a person's set writes. Each fails with its change undone.
   - **Code.** `src/main/fork/android-clipboard-person/`. Upstream hooks:
     `android-stream-session-starter.ts` (`forkPersonCopyAllowed` in `onClipboard`,
@@ -13787,7 +13805,10 @@ ones `SLRM-123 `).
     (`forkNotePersonDeviceInput`), `android-device-input.ts` (`forkNoteOtherDeviceInput` in
     `route`), `android-emulator-backend.ts` (`actingSerial`, `withActingSerial`). Fork hooks
     (BAD-1958): `forkNoteAgentShellAdb` in `command-guards-live.ts` (`forkCommandGuardAnswer`) and
-    `command-guards-native-chat.ts`.
+    `command-guards-native-chat.ts`. BAD-1997: `orca-cli-child-path.ts` (`forkPrependAdbShim`),
+    `orca-cli-shell-path.ts` (the `ORCA_FORK_ADB_SHIM_DIR` blocks),
+    `codex-structured-acquisition-notification.ts` (`forkNoteCodexItemStarted`), and
+    `installForkAdbCallShim` in `fork-ready-foundation-hooks.ts`.
 
 - **A GitHub account per repository owner, handed to agents as GH_TOKEN (BAD-1963).** Upstream
   binds a GitHub account to a project (`ghAccount`, project settings), but only Orca's own `gh` calls
@@ -15023,6 +15044,7 @@ Apply these in this order. Each one is a single commit.
 691. `BAD-2000 A chat reply's files from Orca's attachments folder go at once only when the replying chat claims them; another chat's upload, or one no chat names, waits for a person (connector-file-out)`
 692. `BAD-2020 An agent's repo.update that sets or clears a project's GitHub account (ghAccount, which picks the GH_TOKEN of its terminals and chats) waits for a person (repo-gh-account); the window, a paired window and a phone set it at once`
 693. `BAD-2016 Build slots: orca gate run -- CMD waits for one of a machine's build slots (forkGateSlots, default 2) in a first-in, first-out queue and runs CMD; a caller that stops checking in for 15 s frees its place, orca gate list and the workers panel show who runs and who waits`
+694. `BAD-1997 adb run from a script or a Codex chat closes the Android person copy window: Orca's own adb first on every terminal's and chat's PATH marks the device before running the real adb, a copy after a newer mark is dropped, and a Codex chat's item/started command is read like Claude's PreToolUse`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -17544,7 +17566,12 @@ Upstream files only get short hooks, which keeps merges small:
   `android-stream-session-starter.ts` (`forkPersonCopyAllowed`, `forkForgetDeviceInput`),
   `emulator-scrcpy-touch.ts` and `emulator-scrcpy-keyboard.ts` (`forkNotePersonDeviceInput`),
   `android-device-input.ts` and `android-emulator-backend.ts` (`forkNoteOtherDeviceInput`). A merge
-  that drops one of the first four fails `android-clipboard-person.test.ts`.
+  that drops one of the first four fails `android-clipboard-person.test.ts`. BAD-1997 adds
+  `orca-cli-child-path.ts` (`forkPrependAdbShim` in `prependOrcaCliDirToChildPath`, whose body moved
+  to `prependOrcaCliDir`), the `ORCA_FORK_ADB_SHIM_DIR` blocks at the head of both restores in
+  `orca-cli-shell-path.ts`, and `codex-structured-acquisition-notification.ts`
+  (`forkNoteCodexItemStarted` for a non-replayed item boundary); dropping any of the three fails
+  the same test file.
 - GitHub account per owner (BAD-1963): `ipc/pty/ipc/spawn-preflight.ts` and
   `ipc/pty/runtime/spawn-preflight.ts` (`forkWithGitHubAccountEnv`, after the Claude account pin),
   `structured-agent-launch-composition.ts` (`forkStructuredLaunchEnvs` replaces the port block's

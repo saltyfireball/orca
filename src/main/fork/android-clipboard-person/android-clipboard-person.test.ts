@@ -11,7 +11,12 @@ const started = vi.hoisted(() => ({
 
 vi.mock('electron', () => ({
   BrowserWindow: { fromWebContents: (sender: unknown) => (sender ? {} : null) },
-  ipcMain: { on: vi.fn(), removeAllListeners: vi.fn(), handle: vi.fn(), removeHandler: vi.fn() }
+  ipcMain: {
+    on: vi.fn(),
+    removeAllListeners: vi.fn(),
+    handle: vi.fn(),
+    removeHandler: vi.fn()
+  }
 }))
 
 vi.mock('../../emulator/android/scrcpy-stream-session', () => ({
@@ -37,13 +42,31 @@ import { handleEmulatorScrcpyTouch } from '../../ipc/emulator/emulator-scrcpy-to
 import { scrcpyVideoRegistry } from '../../emulator/scrcpy-video-registry'
 import { PERSON_COPY_WINDOW_MS } from './android-clipboard-person'
 import { forkCommandGuardAnswer } from '../command-guards/command-guards-live'
+import { installForkAdbCallShim, resetForkAdbCallShim } from './adb-call-shim'
+import { prependOrcaCliDirToChildPath } from '../../cli/launchers/orca-cli-child-path'
+import { codexAcquisitionNotificationHandler } from '../../codex/structured/acquisition/codex-structured-acquisition-notification'
+import { ORCA_CLI_POSIX_PATH_RESTORE } from '../../../shared/shell/launch/orca-cli-shell-path'
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 const SERIAL = 'emulator-5554'
 
 function personTap(): void {
   const event = { sender: {} } as unknown as Electron.IpcMainEvent
-  handleEmulatorScrcpyTouch(event, { deviceId: SERIAL, type: 'begin', x: 0.5, y: 0.5 })
-  handleEmulatorScrcpyTouch(event, { deviceId: SERIAL, type: 'end', x: 0.5, y: 0.5 })
+  handleEmulatorScrcpyTouch(event, {
+    deviceId: SERIAL,
+    type: 'begin',
+    x: 0.5,
+    y: 0.5
+  })
+  handleEmulatorScrcpyTouch(event, {
+    deviceId: SERIAL,
+    type: 'end',
+    x: 0.5,
+    y: 0.5
+  })
 }
 
 function agentInput(): AndroidDeviceInput {
@@ -134,8 +157,18 @@ describe('Android device clipboard reaches the host only after a person', () => 
   async function agentShell(command: string): Promise<void> {
     await forkCommandGuardAnswer(
       'claude',
-      { payload: { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } } },
-      { paneKey: 'tab:1', worktreeId: 'repo1::/nowhere', hookEventName: 'PreToolUse' },
+      {
+        payload: {
+          hook_event_name: 'PreToolUse',
+          tool_name: 'Bash',
+          tool_input: { command }
+        }
+      },
+      {
+        paneKey: 'tab:1',
+        worktreeId: 'repo1::/nowhere',
+        hookEventName: 'PreToolUse'
+      },
       false
     )
   }
@@ -159,5 +192,109 @@ describe('Android device clipboard reaches the host only after a person', () => 
     await agentShell('adb -s emulator-5556 shell input text other && echo adb && ls')
     expect(await deviceCopies('person text')).toBe(true)
     expect(written).toEqual(['person text'])
+  })
+
+  // BAD-1997: adb a script runs, through Orca's PATH shim, and adb in a Codex chat's command.
+  describe.skipIf(process.platform === 'win32')('adb the command guard does not read', () => {
+    let root = ''
+    let sdk = ''
+    let env: Record<string, string> = {}
+
+    beforeEach(() => {
+      root = mkdtempSync(join(tmpdir(), 'orca-adb-shim-'))
+      sdk = join(root, 'sdk')
+      // A stand-in for the SDK's adb: records its arguments and the PATH it was given.
+      spawnSync('mkdir', ['-p', sdk])
+      writeFileSync(
+        join(sdk, 'adb'),
+        `#!/bin/sh\necho "$*|$PATH" >> ${JSON.stringify(join(root, 'ran'))}\n`,
+        { mode: 0o755 }
+      )
+      expect(installForkAdbCallShim(join(root, 'userData'), 'linux')).not.toBeNull()
+      env = { PATH: `${sdk}:/usr/bin:/bin` }
+      prependOrcaCliDirToChildPath(env, {
+        isPackaged: true,
+        userDataPath: join(root, 'userData'),
+        resourcesPath: null,
+        platform: 'linux'
+      })
+      writeFileSync(join(root, 'clip.sh'), '#!/bin/sh\nadb "$@" shell input keyevent 279\n')
+    })
+
+    afterEach(() => {
+      resetForkAdbCallShim()
+      rmSync(root, { recursive: true, force: true })
+    })
+
+    function script(...args: string[]): void {
+      const run = spawnSync('sh', ['./clip.sh', ...args], { cwd: root, env })
+      expect(run.status, String(run.stderr)).toBe(0)
+    }
+
+    it('drops a copy after a script the agent runs calls adb for this device or every device', async () => {
+      for (const args of [['-s', SERIAL], [], ['-d'], ['-s', SERIAL, '-e']]) {
+        personTap()
+        script(...args)
+        expect(await deviceCopies('agent text'), args.join(' ')).toBe(false)
+      }
+      expect(written).toEqual([])
+      const ran = readFileSync(join(root, 'ran'), 'utf8').trim().split('\n')
+      expect(ran[0]).toBe(`-s ${SERIAL} shell input keyevent 279|${sdk}:/usr/bin:/bin`)
+    })
+
+    it('keeps a person copy after a script drives another device, and adb before the tap', async () => {
+      script('-s', 'emulator-5556')
+      env.ANDROID_SERIAL = 'emulator-5558'
+      script()
+      vi.setSystemTime(Date.now() + 2_000)
+      personTap()
+      expect(await deviceCopies('person text')).toBe(true)
+      expect(written).toEqual(['person text'])
+    })
+
+    it('puts the shim back ahead of an adb a login profile put first', () => {
+      const restored = spawnSync(
+        'sh',
+        ['-c', `PATH=${sdk}:$PATH\n${ORCA_CLI_POSIX_PATH_RESTORE}\ncommand -v adb`],
+        { env }
+      )
+      expect(String(restored.stdout).trim()).toBe(
+        join(root, 'userData', 'fork-adb-shim', 'bin', 'adb')
+      )
+    })
+
+    it('drops a copy after a Codex chat runs adb, read from its item/started', async () => {
+      const handle = codexAcquisitionNotificationHandler({
+        acquisition: { connection: null } as never,
+        sessionId: 'chat-1',
+        dispatchEchoes: {
+          latestSequence: () => 0,
+          observeStatus: () => {}
+        } as never,
+        primaryThreadId: () => null,
+        notificationRetries: { handle: () => {} } as never,
+        deliver: () => {},
+        now: () => Date.now()
+      })
+      personTap()
+      handle('item/started', {
+        item: {
+          type: 'commandExecution',
+          id: 'x',
+          command: "/bin/zsh -lc 'adb shell input text hi'"
+        }
+      })
+      expect(await deviceCopies('agent text')).toBe(false)
+      personTap()
+      handle('item/started', {
+        item: {
+          type: 'commandExecution',
+          id: 'y',
+          command: "/bin/zsh -lc 'ls -la'"
+        }
+      })
+      expect(await deviceCopies('person text')).toBe(true)
+      expect(written).toEqual(['person text'])
+    })
   })
 })
