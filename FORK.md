@@ -8118,6 +8118,30 @@ ones `SLRM-123 `).
     account, never a key), and `fork.chat.continue` sends the continue, after whose turn the held mail
     is handed over.
 
+- **A refused automatic continue says when it tries again (BAD-2021).** When a limit resets and the
+  provider refuses the automatic continue, the host already tries again after 1, 2, 4 and 8
+  minutes (five tries over about 15 minutes) and then gives up (`usageLimitRetryAt` in
+  `structured-agent-session-usage-limit-disposition.ts`, which the sweep reads). Nothing said so:
+  past the reset the chat's usage-limit card showed no time, and a give-up looked like a
+  person's cancel.
+  - **Published.** The status summary's `usageLimitContinue` carries `retryAt` while a scheduled
+    continue waits on a retry that is still ahead and later than `continueAt`/`resetsAt`
+    (`withRetryAt`); none before the first try, once the state is `failed`, or for another cut.
+  - **Shown.** Past the reset the card's line says `Auto at <time>` while the automatic continue
+    is still ahead (a retry, or an account that still shows spent), and `Auto stopped` once Orca
+    gave up (`failed`: five refusals, or the chain of continues spent), with the screen reader's
+    sentence to match; the clock button still says Won't continue automatically. The bot row's
+    `Paused: usage limit, continues at`, `orca agent show`'s `limit:` line (`continuesAt`) and
+    `orca limits list` (`resumeAt`) give the retry time too.
+  - **Unchanged.** The backoff and the five-try budget; Pause all, a guard and a draft still hold
+    a retry (BAD-1687, BAD-707) rather than cancel it, and a person's message ends the stop as
+    before.
+  - **Tests.** `structured-agent-session-usage-limit-retry-time.test.ts` runs the real sweep and
+    send with a refusing send on a fake clock: tries at 0, 1, 3, 7 and 15 minutes, each next try
+    published, `failed` with no retry after the fifth, and no retry for an accepted continue. It
+    fails with `withRetryAt` undone. Fixtures `NativeChatUsageLimitCard:readyAutoPending` and
+    `:readyGaveUp` show the two lines.
+
 - **Chat handoff (SLRM-2391).** On by default (`forkChatHandoff`, Settings > Blackfish > Chats).
   A native chat moves from Claude to Codex or back. The design comes from T3 Code's portable
   handoffs (MIT); only the ideas are ported.
@@ -14902,6 +14926,7 @@ Apply these in this order. Each one is a single commit.
 685. `BAD-2030 An agent's create runs no unapproved orca.yaml setup: a create with repository programs off that sends no approval hash carries the host's own approvals unless the project is trusted, an agent's own hash is dropped, a worker start with setup run and an agent's restore follow it, and the reply says how to approve`
 686. `BAD-1999 Blackfish Cloud invites are the owner's alone: fork.cloudInvites.list, add and revoke serve this computer's Orca window and the orca CLI in a person's own terminal; a paired computer or phone and a bot's teammate are refused, an agent's list and add are refused naming the owner, and its revoke waits for a person (cloud-invite-revoke)`
 687. `BAD-2003 Blackfish login: an owner's proven connector-token claim takes an install held by an account that is not an owner (an invited account that claimed the owner's install id first), and an owner may release any install's claim (POST /v1/machines/release)`
+688. `BAD-2021 A refused automatic continue after a usage limit says when it tries again: the status summary carries retryAt from the existing 1, 2, 4 and 8 minute backoff, the chat's usage-limit card says Auto at <time> past the reset and Auto stopped once Orca gave up, and the bot row, orca agent show and orca limits list give the retry time`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -17468,6 +17493,17 @@ Upstream files only get short hooks, which keeps merges small:
   `local-worktree-filesystem.ts` (`removeLocalWorktreePath`, host branch) and
   `worktree-trash-rename.ts` (`renameDirectoryToWorktreeTrash`, before the rename) call
   `forkRefuseMountsBelow`. A merge that drops one fails `worktree-mount-stop.test.ts`.
+- A refused automatic continue's retry time (BAD-2021): `agent-session-usage-limit-continue-wire.ts`
+  adds `retryAt`; `structured-agent-session-usage-limit-disposition.ts` exports `usageLimitRetryAt`
+  (the sweep's backoff, moved from `structured-agent-session-usage-limit-sweep.ts`) and
+  `resolvePublishedUsageLimitState` passes its result through `withRetryAt`;
+  `structured-agent-session-status-summary-equality.ts` and `host-usage-limit-stops.ts` compare
+  `retryAt`; `bot-usage-limit-stop.ts` reads it first; `native-chat-usage-limit-auto-continue.ts`
+  adds `usageLimitRetryAtForCut`, which `use-native-chat-usage-limit-auto-continue.ts` prefers for
+  the scheduled time and which marks a `failed` cut `gaveUp`
+  (`native-chat-usage-limit-auto-continue-setting.ts`); `NativeChatUsageLimitCard.tsx` passes
+  `autoPending` and `native-chat-usage-limit-row-words.ts` says it in the ready phase (`fork.`
+  keys). A merge that drops the publish fails `structured-agent-session-usage-limit-retry-time.test.ts`.
 
 `config/electron-builder.config.cjs` is upstream's. Commit 1 edited it and commit 7 restores
 it, so the series leaves it as upstream has it, except one line (BAD-971): `ORCA_MAC_TEAM_ID` reads

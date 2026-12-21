@@ -26,7 +26,7 @@ export type UsageLimitFixtureState = {
   /** Minutes until Orca's own continue, when it differs from the reset. */
   autoSwitch?: boolean
   autoIn?: number
-  auto?: 'off' | 'scheduled' | 'cancelled'
+  auto?: 'off' | 'scheduled' | 'cancelled' | 'gaveUp'
   account?: 'switch' | 'loading'
   handOff?: 'ready' | 'preparing' | 'none'
   frame?: boolean
@@ -100,7 +100,9 @@ function autoState(
         resetsAt: now + (state.autoIn ?? state.resetIn ?? 0) * MINUTE + OFFSET,
         cancel
       }
-    : { kind: state.auto }
+    : state.auto === 'gaveUp'
+      ? { kind: 'cancelled', gaveUp: true }
+      : { kind: state.auto }
 }
 
 /** The host's stop view and the row's actions for one seeded stop; `children` gets its block. */

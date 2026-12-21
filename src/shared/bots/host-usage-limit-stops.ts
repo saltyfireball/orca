@@ -34,6 +34,7 @@ function sameStopFacts(
     cutA.state === cutB.state &&
     cutA.resetsAt === cutB.resetsAt &&
     cutA.continueAt === cutB.continueAt &&
+    cutA.retryAt === cutB.retryAt &&
     a.workspaceId === b.workspaceId &&
     a.agent === b.agent &&
     a.conversationName === b.conversationName

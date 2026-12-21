@@ -22,6 +22,7 @@ import {
   usageLimitLimitedAccountMethodForCut,
   usageLimitContinueResetForCut,
   usageLimitContinueStateForCut,
+  usageLimitRetryAtForCut,
   usageLimitSwitchResetAtForCut
 } from '../../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-auto-continue'
 import type { NativeChatUsageLimitAutoContinueState } from './native-chat-usage-limit-auto-continue-setting'
@@ -104,6 +105,14 @@ export function useNativeChatUsageLimitAutoContinue(
     turnItemId === undefined
       ? undefined
       : usageLimitSwitchResetAtForCut(feed.getSnapshot().get(sessionId)?.usageLimitContinue, {
+          turnItemId,
+          resetsAt
+        })
+  )
+  const retryAt = useSyncExternalStore(subscribe, () =>
+    turnItemId === undefined
+      ? undefined
+      : usageLimitRetryAtForCut(feed.getSnapshot().get(sessionId)?.usageLimitContinue, {
           turnItemId,
           resetsAt
         })
@@ -192,15 +201,16 @@ export function useNativeChatUsageLimitAutoContinue(
     return kind === 'scheduled'
       ? {
           kind,
-          resetsAt: switchResetAt ?? continueAt,
+          resetsAt: retryAt ?? switchResetAt ?? continueAt,
           cancelDisabled: cancelling,
           cancel,
           ...rearm
         }
-      : { kind, ...rearm }
+      : { kind, ...rearm, ...(cutState === 'failed' ? { gaveUp: true as const } : {}) }
   }, [
     capability,
     continueAt,
+    retryAt,
     switchResetAt,
     cutState,
     schedulable,

@@ -116,6 +116,13 @@ export const readyAutoPending = fixture({
   autoIn: 120,
   auto: 'scheduled'
 })
+// Fork (BAD-2021): Orca stopped retrying a refused continue.
+export const readyGaveUp = fixture({
+  agent: 'Codex',
+  window: 'session',
+  resetIn: -20,
+  auto: 'gaveUp'
+})
 export const handOffPreparing = fixture({
   agent: 'Codex',
   window: 'session',

@@ -162,7 +162,7 @@ export async function limitResumeNativeEntries(
       agent: record.provider,
       title: row?.title ?? record.conversationName ?? '',
       resetsAt: scheduled.resetsAt,
-      resumeAt: scheduled.continueAt ?? scheduled.resetsAt,
+      resumeAt: scheduled.retryAt ?? scheduled.continueAt ?? scheduled.resetsAt,
       tries: 0,
       maxTries: forkUsageLimitChainLimit(),
       state,
