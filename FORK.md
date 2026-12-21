@@ -13482,11 +13482,14 @@ ones `SLRM-123 `).
   a key or a token file out to the chat app.
   - **What goes at once.** Each path is resolved with its symlinks (`realpath`). A file inside the
     chat's workspace on this host (a folder workspace's folder and its extra roots, or a checkout's
-    path) or inside Orca's attachments folder (where the files a chat received are kept) is sent as
-    before.
-  - **What waits for a person.** Any other file, a symlink out of the workspace included, waits for
-    Allow in the desktop app (`connector-file-out`, the fork's person question: it names each path,
-    and where a symlink points, and the chat). A host with no window refuses, and nothing is sent,
+    path) is sent as before. A file in Orca's attachments folder goes at once only when the replying
+    chat claims it (BAD-2000): the folder holds every chat's received files, each in its own
+    upload folder, and the journal records which chats' messages or items name each upload
+    (`claimingSessions`), so a file this chat received or was given goes, and another chat's file
+    (one a person sent a different bot, say) or one no chat names waits for a person.
+  - **What waits for a person.** Any other file, a symlink out of the workspace and another chat's
+    attachment included, waits for Allow in the desktop app (`connector-file-out`, the fork's
+    person question: it names each path, and where a symlink points, and the chat). A host with no window refuses, and nothing is sent,
     the reply's words included. The window's own call goes at once.
   - **What is sent.** The resolved paths, so a symlink swapped after the check does not change the
     file. A path that does not resolve is passed on for the send's own "file not found".
@@ -14975,6 +14978,7 @@ Apply these in this order. Each one is a single commit.
 688. `BAD-2021 A refused automatic continue after a usage limit says when it tries again: the status summary carries retryAt from the existing 1, 2, 4 and 8 minute backoff, the chat's usage-limit card says Auto at <time> past the reset and Auto stopped once Orca gave up, and the bot row, orca agent show and orca limits list give the retry time`
 689. `BAD-2001 A github.pr_opened, pr_pushed or pr_ready rule with no from= starts only for the owner, a Who can ask member or the rule's from= people, like ci_failed since BAD-1960; an outsider's pull request event is kept as a skipped run with the reason and folds into no run`
 690. `BAD-2031 A github.ci_failed rule whose agent keeps dispatching a failing workflow is held after 3 starts on one repository, workflow and commit in 12 hours, with a skipped run and a Decision inbox row; a new commit, a run by hand or Dismiss starts the count again, and scheduled failures are not counted`
+691. `BAD-2000 A chat reply's files from Orca's attachments folder go at once only when the replying chat claims them; another chat's upload, or one no chat names, waits for a person (connector-file-out)`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -17518,7 +17522,8 @@ Upstream files only get short hooks, which keeps merges small:
   `MobileHeroPairingStep.tsx` and `ConnectorQrStep.tsx` carry `data-fork-screen-share-hide`. A merge
   that drops one fails `screen-share.test.tsx`.
 - Chat reply files (BAD-1959), one call in a stock file: the `connector.reply` handler in
-  `connector.ts` passes its files through `forkConnectorFilesOut` before `sendLocalFiles`. A merge
+  `connector.ts` passes its files and the chat's pane key through `forkConnectorFilesOut` before
+  `sendLocalFiles`. A merge
   that drops it fails `connector-file-out.test.ts`.
 - Settings on a --serve app (BAD-1977): `settings.ts` builds its `settings:set` handler with the
   exported `createSettingsSetHandler` (the body moved unchanged), and `launch-serve-mode.ts` calls
