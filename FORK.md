@@ -1296,7 +1296,11 @@ ones `SLRM-123 `).
     team policy that governs the mode (Orca Cloud, off in fork builds) still decides it, as
     upstream. Code: `src/main/fork/pairing-person/agent-cli-update-person.ts`
     (`FORK_AGENT_CLI_UPDATE_HELD` and `FORK_AGENT_CLI_UPDATE_OPEN`, which together must name every
-    method upstream defines) and `src/main/fork/agent-cli-update/agent-cli-update-off.ts`; upstream
+    method upstream defines) and `src/main/fork/agent-cli-update/agent-cli-update-off.ts`. The
+    wrapper (`forkHoldByHandMethods`) starts the handler in the same tick for a caller it does not
+    hold (BAD-2038): an `await` there let a read see the old mode before `consentSet`'s optimistic
+    save, which upstream's `agent-cli-consent.test.ts` checks; that test's untrusted-caller case
+    expects the hold's refusal ("needs a person") for the orca CLI's `consentSet`. Upstream
     hooks: `host-management/agent-cli-update.ts` (`AGENT_CLI_UPDATE_METHODS` is wrapped in
     `forkHoldAgentCliUpdateMethods`) and `agent-cli-auto-update-admission.ts` (the off check calls
     `forkAgentCliUpdateOff` in place of `!remote && ...`). Tests: `agent-cli-update-person.test.ts`
@@ -1573,7 +1577,9 @@ ones `SLRM-123 `).
     `mobile-pairing-person.test.ts` (the phone link held for a client with no claim, not for the
     window). Upstream tests changed with it: `linear-access-change-caller.test.ts` and
     `jira-access-change-caller.test.ts` move the paired client that declares nothing (upstream
-    kept it open for paired apps older than v1.4.266) to the refused side, and the window
+    kept it open for paired apps older than v1.4.266) to the refused side (and, since BAD-2038,
+    `bitbucket.test.ts`, whose credential case upstream added after this; its allowed paired window
+    sends the person claim), and the window
     fixtures of `bots-remote-offers.test.ts`, `bot-share-call-admission.test.ts`,
     `wsl-browser-routing.test.ts`, `journal-legacy-retirement-relay.test.ts` and
     `paired-desktop-mobile-offers.test.ts` send the claim the real desktop sends. Limits: a paired desktop older than v1.4.266 is now an agent here; the
@@ -15118,6 +15124,7 @@ Apply these in this order. Each one is a single commit.
 698. `BAD-2035 Closing an item moves only the card it was linked to as work: only a link made from a card key (item link KEY, item add --link KEY, worker-start --item --card) is the item's card, marked in fork_item_cards; a URL linked as it is and the issue a mention started from stay references; every Linear call goes by the card's URL, so an unconnected organization is refused and the same key in two workspaces is two cards`
 699. `BAD-2034 Closing or waiting an item from the desktop Items panel or the phone updates its Linear card as the bot's own close does: Done moves it with the bot's proof (never the owner's reason) unless another open item keeps it, Waiting posts its reason once, the answer's card lines show as a desktop toast and after the phone's move toast, and a teammate's close leaves the card and says so`
 700. `BAD-2037 Merge upstream v1.4.317: v1.4.317 keeps #74385 (committed setup trust), which upstream's v1.4.316 release branch had reverted, so the merge takes it back everywhere instead of keeping the revert in files v1.4.317 did not touch; the custom ACP persona check wraps upstream's new bot instructions resolver; the item row's new interactive hover card draws its title, question lines and reply labels with the fork's marks; the fork's Claude limit line scopes stand in for upstream's Fable map`
+701. `BAD-2038 Upstream tests that failed on fork main pass again: custom-acp in the chat permission modes test, Bitbucket's paired client with no claim refused (BAD-1781), the by-hand hold starts a person's call in the same tick (agentCliUpdate.consentSet's optimistic save), two automation tests load the dispatch module before their 1 s waits`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -17368,7 +17375,9 @@ Upstream files only get short hooks, which keeps merges small:
 - Custom ACP agents (BAD-873), small edits in stock files:
   - **The agent id.** `custom-acp` is added to `tui-agent.ts`, `tui-agent-config.ts` (detection
     off on every runtime; `CUSTOM_ACP_TUI` in `src/shared/fork/tui-agent-hooks.ts`, BAD-1640), `tui-agent-display-names.ts`, `agent-kind.ts`,
-    `agent-type-icon-agent.ts`, `agent-chat-permission-support.ts` (ACP modes),
+    `agent-type-icon-agent.ts`, `agent-chat-permission-support.ts` (ACP modes; its upstream test
+    `agent-chat-permission-support.test.ts` lists `custom-acp`'s fallbacks and counts 24 agents with
+    modes, BAD-2038),
     `skills-cli-agent-keys.ts`, `native-chat-agent-profiles.ts`, `telemetry-property-schemas.ts`
     and `BOT_AGENTS` in `bot-agents.ts` (in `bot-record-schemas.ts` before v1.4.305). These are one entry each in exhaustive maps, and
     `bot-session-instructions-each-start.test.ts` lists it as sent on every start. It is not in
@@ -18773,6 +18782,16 @@ from the mirrors of Docker's official images (`mirror.gcr.io/library`,
 `public.ecr.aws/docker/library`), tagged as the Docker Hub name, and fails the step with an
 `::error` naming any image no source gave. The smoke test itself is unchanged. Pinned by
 `pull-smoke-images.test.mjs`. An upstream merge that touches that step keeps the fork's line.
+
+### Upstream hook: two automation tests load the dispatch module first (BAD-2038)
+
+`AutomationService` imports `dispatch/automation-dispatch-request.ts` lazily, on a run's first
+dispatch. Its fork hooks (spend caps, Pause all, the agent's Run now, webhook holds, the limit hold)
+bring in a large part of main, so in a test that first import takes about 5 s, and upstream's
+`automation-wake-settle.test.ts` and `automation-once-retry-dispatch.performance.test.ts` give a
+dispatched run 1 s (`vi.waitFor`) under fake timers: the run stayed pending and both failed on every
+machine. Each file now loads the module in a `beforeAll` (one import and its comment), so the waits
+time the scheduler again; nothing they check changed. In a built app the chunk loads from disk.
 
 ### Upstream workflows stay off
 

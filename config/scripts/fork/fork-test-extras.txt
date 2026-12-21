@@ -167,3 +167,7 @@ src/main/window/ownership/backend-window-menu-source.test.ts
 src/main/window/ownership/desktop-window-host.test.ts
 # BAD-2021: a refused automatic continue publishes its retry time, through the real sweep on a fake clock.
 src/main/native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-retry-time.test.ts
+# BAD-2038: upstream tests that carry fork behaviour: custom-acp's chat permission modes (BAD-873), Bitbucket's paired client with no claim (BAD-1781) and the agent CLI consent hold (BAD-1788).
+src/shared/agent-launch/permissions/agent-chat-permission-support.test.ts
+src/main/runtime/rpc/methods/source-control/bitbucket/bitbucket.test.ts
+src/main/runtime/rpc/methods/host-management/agent-cli-consent.test.ts
