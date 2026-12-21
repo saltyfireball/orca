@@ -47,3 +47,22 @@ export function forkNoteAgentShellAdb(command: string): void {
     forkNoteOtherInputOnEveryDevice()
   }
 }
+
+/**
+ * BAD-1997: a Codex chat runs with Orca's hooks off, so no PreToolUse reads its shell calls. Its
+ * app server's item/started for a command execution is read the same way instead (replays skipped
+ * by the caller).
+ */
+export function forkNoteCodexItemStarted(method: string, params: unknown): void {
+  if (method !== 'item/started' || typeof params !== 'object' || params === null) {
+    return
+  }
+  const item = (params as { item?: unknown }).item
+  if (typeof item !== 'object' || item === null) {
+    return
+  }
+  const { type, command } = item as { type?: unknown; command?: unknown }
+  if (type === 'commandExecution' && typeof command === 'string') {
+    forkNoteAgentShellAdb(command)
+  }
+}

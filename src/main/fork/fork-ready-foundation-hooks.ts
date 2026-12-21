@@ -21,6 +21,8 @@ import { installForkLinearTokenCommandSource } from './linear-token-command/line
 import { installForkDevUpdateSource } from './dev-update/dev-update-feed'
 import { installForkQuickTask } from './quick-task/quick-task-app'
 import { installForkThirdPartyNoticesBridge } from './third-party-notices/third-party-notices-bridge'
+import { installForkAdbCallShim } from './android-clipboard-person/adb-call-shim'
+import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 
 export { forkPostReadyAppName } from './app-name'
 
@@ -48,6 +50,7 @@ export async function installForkReady(
   installForkVisualFallbackSettings(store)
   installForkWorktreePorts(store)
   installForkGitHubOwnerAccounts(store) // BAD-1963
+  installForkAdbCallShim(getAppEnvironment().getPath('userData')) // BAD-1997, before any terminal
   installForkWorktreeSnapshots(store)
   installForkTurnCheckpoints(store)
   installForkPrBabysit(store)
