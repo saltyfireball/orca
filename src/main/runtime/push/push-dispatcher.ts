@@ -29,6 +29,10 @@ import {
   type PushTarget
 } from './push-target-registry'
 import { forkBrandText } from '../../../shared/fork/brand/fork-brand'
+import {
+  FORK_PUSH_PAYLOAD_MODES,
+  forkTargetPushDeliveryMode
+} from '../../fork/push-previews/push-target-delivery-mode'
 
 export {
   dropDeadPushRegistrations,
@@ -136,15 +140,20 @@ export class PushDispatcher {
       if (!plan) {
         return
       }
-      for (const sound of [true, false]) {
+      // Fork (BAD-2032): a phone that hides previews gets the redacted payload in its own send.
+      for (const [sound, mode] of [true, false].flatMap((sound) =>
+        FORK_PUSH_PAYLOAD_MODES.map((mode) => [sound, mode] as const)
+      )) {
         const targets = plan.targets.filter(
-          (target) => (target.registration.filter.sound !== false) === sound
+          (target) =>
+            (target.registration.filter.sound !== false) === sound &&
+            forkTargetPushDeliveryMode(this.deliveryMode, target.registration.filter) === mode
         )
         for (let start = 0; start < targets.length; start += MAX_REGISTRATIONS_PER_SEND) {
           const batch = targets.slice(start, start + MAX_REGISTRATIONS_PER_SEND)
           const queued = this.deliver(
             batch,
-            { ...plan.notification, ...(!sound ? { sound: false } : {}) },
+            { ...plan.notificationFor(mode), ...(!sound ? { sound: false } : {}) },
             0
           )
           for (const { slot, registration } of batch) {
@@ -167,29 +176,31 @@ export class PushDispatcher {
   private planSend(
     event: MobileNotificationEvent,
     covered: ReadonlySet<string>
-  ): { targets: PushTarget[]; notification: PushSendNotification } | null {
+  ): {
+    targets: PushTarget[]
+    notificationFor: (mode: MobilePushDeliveryMode) => PushSendNotification
+  } | null {
     if (event.type === 'dismiss') {
       const target = event.dismissedDelivery ?? event
-      if (target.notificationSeq === undefined || !target.notificationEpoch) {
+      const { notificationId, notificationSeq, notificationEpoch } = target
+      if (notificationSeq === undefined || !notificationEpoch) {
         return null
       }
       return {
         targets: livePushTargets(this.registry.listDevices(), Date.now()),
-        notification: {
+        notificationFor: (mode) => ({
           kind: 'dismiss',
           expiresAt: Date.now() + 300_000,
           notificationId:
-            this.deliveryMode === 'redacted'
-              ? redactedMobilePushNotificationId(target.notificationId)
-              : target.notificationId,
-          notificationSeq: target.notificationSeq,
-          notificationEpoch: target.notificationEpoch,
+            mode === 'redacted' ? redactedMobilePushNotificationId(notificationId) : notificationId,
+          notificationSeq,
+          notificationEpoch,
           source: 'agent-task-complete',
           agentState: null,
           title: forkBrandText('Orca'),
           body: '',
           sound: false
-        }
+        })
       }
     }
     const content = mobilePushAlertContent(event)
@@ -216,7 +227,7 @@ export class PushDispatcher {
     }
     return {
       targets,
-      notification: buildMobilePushNotificationPayload(this.deliveryMode, event, content)
+      notificationFor: (mode) => buildMobilePushNotificationPayload(mode, event, content)
     }
   }
 

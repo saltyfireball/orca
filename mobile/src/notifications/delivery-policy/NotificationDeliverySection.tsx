@@ -59,6 +59,14 @@ export function NotificationDeliverySection({ value, disabled, onChange }: Props
           'Not for the workspace I’m viewing'
         )
       )}
+      {row(
+        'hidePreviews',
+        t('fork.notifications.hidePreviews', 'Hide notification previews'),
+        t(
+          'fork.notifications.hidePreviewsHint',
+          'Alerts only say an agent needs you or finished; the words stay off the push servers'
+        )
+      )}
     </SettingsSection>
   )
 }

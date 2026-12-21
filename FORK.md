@@ -5137,6 +5137,33 @@ ones `SLRM-123 `).
     part undone.
   - **Upstream files.** `cloud/pnpm-lock.yaml` (the two packages); a lockfile conflict takes
     upstream's and reruns `pnpm --dir cloud install`.
+- **Hide notification previews (BAD-2032).** Upstream's redacted push mode (generic text, a
+  hashed id, no workspace or pane) was only the host-wide `ORCA_MOBILE_PUSH_MODE=redacted`. The
+  phone's notification settings now have Hide notification previews, off by default, kept on that
+  phone (`notification-delivery-preferences.ts`) and sent to each paired host as `hidePreviews` in
+  the push registration filter, which the host stores with the device and never forwards to the
+  gateway (`mobile-push-contract.ts`, `notifications-params.ts`; sent only when on).
+  - **Host.** `push-dispatcher.ts` groups each send by payload as well as sound:
+    `forkTargetPushDeliveryMode` (`src/main/fork/push-previews/push-target-delivery-mode.ts`) gives
+    a phone that hides previews upstream's redacted payload while the host sends full pushes, and
+    that phone's dismissals carry the same hashed id so they still clear the alert. Other phones on
+    the host are unaffected; a host set to redacted or disabled stays so for every phone.
+  - **Tap.** A redacted push routes only to its computer. `_layout.tsx` keeps such a tap
+    (`forkNoteRedactedPushTap`), and `ForkRedactedPushTapResolver`, mounted under the RPC client
+    provider, waits up to 30 seconds for that computer to connect, reads
+    `notifications.getMissedSince` from the push's sequence with its epoch, and opens the one
+    notification whose sequence, epoch and sha256 id match (`mobile/src/fork/push-previews/`). A host
+    that restarted (new epoch) or evicted the entry (256 kept) leaves the phone on the computer, as
+    before.
+  - **Limits.** An older host drops the unknown filter key and keeps sending full previews to that
+    phone. Alerts the phone draws itself from its live connection are local notifications and keep
+    their text; with previews hidden, Not for the workspace I'm viewing cannot match a push.
+  - **Tests.** `src/main/fork/push-previews/push-previews.test.ts` (the register params, a registry
+    reload, then the real dispatcher with two phones: the hiding phone's alert and dismissal, the
+    other phone's full push, and host-wide redacted mode) and
+    `mobile/src/fork/push-previews/push-previews-phone.fork.test.tsx` (default off, the filter, the
+    settings row, a tapped push opening its chat after the connection, a non-matching id staying on
+    the computer); each fails with its hook undone.
 - **The Blackfish iPhone app (BAD-1892).** A phone build made with the Blackfish provider is its own
   app, Blackfish, beside upstream's Orca app, so `push.<domain>` can reach it and TestFlight ships it;
   the details are in [docs/blackfish-cloud.md](docs/blackfish-cloud.md) ("The Blackfish iPhone app").
@@ -14808,6 +14835,7 @@ Apply these in this order. Each one is a single commit.
 682. `BAD-2019 Every fork-sync release run is gated on the release preflight, whatever the repository variables say (BLACKFISH_PREFLIGHT_REQUIRED is no longer read); the one way past it is the skip_preflight dispatch input, which the gate names with the dispatching actor in the run's log and summary, and a no-runner retry keeps it`
 683. `BAD-2006 fork-windows-attach.yml ships only the orcad template built from the tag's commit: fork-sync's template job uploads orcad-template-fork-commit-<sha> beside the template, and windows-attach-check.sh refuses a run whose marker (or, for a run made before markers, whose head_sha) is another commit, naming both`
 684. `BAD-2004 The phone's Items list row draws the item title, the Needs you question line and the Waiting line with hidden and direction characters as [U+XXXX] marks, as the phone's ask card does; display only`
+685. `BAD-2032 Hide notification previews on the phone: a per-phone switch, off by default, sent in the push registration filter; the host sends that phone upstream's redacted payload (generic text, hashed id) while other phones keep full pushes, and a tap on such a push still opens its chat through the host's replay buffer`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -17327,6 +17355,14 @@ Upstream files only get short hooks, which keeps merges small:
 - Phone item row marks (BAD-2004): `mobile/src/bots/items/MobileBotItemRow.tsx` draws the title, the
   Waiting line and `itemQuestionLine` through `forkShownText`. A merge that drops one fails
   `item-row-hidden.fork.test.tsx`.
+- Hide notification previews (BAD-2032): `hidePreviews` in `MobilePushFilter` and `parseFilter`
+  (`mobile-push-contract.ts`) and in `NotificationPushFilterParams`; `push-dispatcher.ts` sends by
+  `FORK_PUSH_PAYLOAD_MODES` with `notificationFor(mode)` from `planSend`; the phone's
+  `notification-delivery-preferences.ts` (`hidePreviews`, sent only when on),
+  `NotificationDeliverySection.tsx` (its row, `fork.` keys) and `mobile/app/_layout.tsx`
+  (`forkNoteRedactedPushTap` in `getNavigationTarget`, `ForkRedactedPushTapResolver` beside
+  `NotificationViewingTracker`). A merge that drops one fails `push-previews.test.ts` or
+  `push-previews-phone.fork.test.tsx` (the `_layout.tsx` lines have no test).
 - Post to the owner (BAD-1971), one call in a stock file: the `connector.postOwner` handler in
   `connector.ts` calls `forkPostOwnerCaller` after `namedOrCallerBot`, and `connector.postOwner` is
   on the CLI's `SESSION_EVIDENCE_METHODS` and the host's `SESSION_CALLER_METHODS`. A merge that
