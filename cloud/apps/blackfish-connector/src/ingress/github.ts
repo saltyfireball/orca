@@ -135,7 +135,7 @@ export function readGitHub(eventName: string, deliveryId: string, payload: unkno
       // branch. The desktop also takes it only from the owner or a member.
       const ownHead = id(record(run.head_repository).id) === repoId
       const failed = FAILED.has(conclusion) && ownHead
-      const failure = { url, text: label(`${name ?? 'A workflow run'}: ${conclusion}`), ...failureOnce(repoId, runId, run) }
+      const failure = { url, text: label(`${name ?? 'A workflow run'}: ${conclusion}`), ...failureOnce(repoId, runId, run), ci: failedRun(repoId, run) }
       for (const linked of pulls) {
         const at = base(number(linked.number))
         if (!at.number) continue
@@ -168,7 +168,20 @@ function failureOnce(repoId: string, runId: string, run: Record<string, unknown>
   return headSha ? { oncePer: `ci_failed:${repoId}:${headSha}` } : {}
 }
 
-type Extra = Partial<Pick<IngressEvent['match'], 'text' | 'label' | 'run'>> & { url?: string | undefined; pr?: IngressEvent['quote']['pr']; oncePer?: string }
+/**
+ * BAD-2031. The failed run's workflow and commit, and whether a dispatch started it: an agent that
+ * answers a failure by dispatching the workflow again makes a new run (a new oncePer key), so the
+ * machine counts a rule's starts on one workflow and commit and holds the rule past a few.
+ */
+function failedRun(repoId: string, run: Record<string, unknown>): IngressEvent['quote']['ci'] {
+  const workflowId = id(run.workflow_id)
+  const headSha = typeof run.head_sha === 'string' && /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(run.head_sha) ? run.head_sha : undefined
+  if (!workflowId || !headSha || !/^\d{1,32}$/.test(workflowId) || !/^\d{1,32}$/.test(repoId)) return undefined
+  const dispatched = run.event === 'workflow_dispatch' || run.event === 'repository_dispatch'
+  return { repoId, workflowId, headSha, ...(dispatched ? { dispatched: true as const } : {}) }
+}
+
+type Extra = Partial<Pick<IngressEvent['match'], 'text' | 'label' | 'run'>> & { url?: string | undefined; pr?: IngressEvent['quote']['pr']; ci?: IngressEvent['quote']['ci']; oncePer?: string }
 
 function sourceEvent(event: string, at: Base, extra: Extra, mentioned = false): IngressEvent {
   const place = `github:${at.installationId}:${at.repoId}`
@@ -198,7 +211,8 @@ function sourceEvent(event: string, at: Base, extra: Extra, mentioned = false): 
       place: at.fullName,
       url: extra.url,
       text: extra.text,
-      pr: extra.pr
+      pr: extra.pr,
+      ci: extra.ci
     }),
     conversationId: `${at.installationId}:${at.repoId}:${at.number ?? `run-${extra.run ?? at.deliveryId}`}`.slice(0, 128),
     container: { id: at.repoId, open: at.repoOpen },

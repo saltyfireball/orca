@@ -5367,7 +5367,34 @@ ones `SLRM-123 `).
     shows the Decision inbox while it is on (bots on with the bot room hop limit set, as by default,
     idle recovery, or the PR babysitter); `orca inbox list` always lists it. The phone has no
     Decision inbox. Only `github.pr_opened` takes from=me, so no other event loops this way (see the
-    card for the analysis).
+    card for the analysis), except a dispatched CI failure (BAD-2031, next).
+  - **A CI failure its own agent dispatches again (BAD-2031).** Since BAD-2024 each failed scheduled
+    or dispatched run has its own `oncePer` key, so an agent that answers a `github.ci_failed` by
+    dispatching the workflow again (`gh workflow run`) made a new run, and its failure started the
+    rule again, with no end but the spend caps. The connector Worker now sends each `ci_failed`
+    with `ci: { repoId, workflowId, headSha, dispatched? }` (`failedRun`,
+    `cloud/apps/blackfish-connector/src/ingress/github.ts`; the contract's trigger event and the
+    desktop's mirror take it, a hook's call never does, and `triggerRunEvent` keeps it out of the
+    run's event). For a dispatched one (`workflow_dispatch` or `repository_dispatch`) the guard
+    (`runCiLoopGuarded`) stamps the run with its own `ciLoop` key (`<repo id>:<workflow id>:<sha>`)
+    and, in the automation's lane, counts this automation's started runs with that key in the last
+    12 hours; at 3 the next start is skipped with "CI dispatch loop limit: ..." and the Decision
+    inbox row says "repeated CI failure starts held", listed for 12 hours after the last stop. A
+    new commit is a new key; running the automation by hand, or Dismiss on its row (the dismissal
+    time in `fork-own-pr-loop-dismissed.json`, read by `ownPrLoopReleasedAt`), starts the count
+    again. Scheduled runs, pushes and pull request runs are not counted (a push's failures are
+    once per commit already), so BAD-2024's scheduled failures days apart still each start it.
+    Limit: a run that passes with no new commit is not seen (the rule hears only failures), so it
+    does not reset the count; Dismiss does. An older Worker, or Orca's own cloud, sends no `ci`,
+    and the rule is then not counted. Tests: `connector-run-guard.test.ts` (fake deliveries
+    through `createConnectorCloud`'s run hook into a real store and `AutomationService`: three
+    dispatched failures on one workflow and commit start the rule and the fourth and fifth are
+    skipped with the reason and one inbox row, a new commit starts it, Dismiss lets the next one
+    start, five scheduled failures a day apart on one commit all start; fails with the guard's
+    key undone) and `blackfish-connector-ci-failed.test.ts` (through the real Worker and the
+    app's connector client: the dispatched and scheduled runs' deliveries carry their workflow
+    and commit, the dispatched one marked, and no run's event carries them; fails with the
+    Worker change undone). Needs the connector Worker deployed.
   - Tests: `own-pr-loop.test.ts` hands raw deliveries to the machine `createConnectorCloud` makes
     (through `dispatchDelivery`, as the poll client does) into a real store, `AutomationService`,
     bot dispatcher and orchestration database with real Dispatches: a loop of five stops at the
@@ -14889,6 +14916,7 @@ Apply these in this order. Each one is a single commit.
 684. `BAD-2007 A workspace delete stops at a mounted disk: removeWorktree, the direct delete of an unregistered checkout and the move to trash refuse while the host's mount table lists anything mounted below the checkout, and name it`
 685. `BAD-2030 An agent's create runs no unapproved orca.yaml setup: a create with repository programs off that sends no approval hash carries the host's own approvals unless the project is trusted, an agent's own hash is dropped, a worker start with setup run and an agent's restore follow it, and the reply says how to approve`
 686. `BAD-2001 A github.pr_opened, pr_pushed or pr_ready rule with no from= starts only for the owner, a Who can ask member or the rule's from= people, like ci_failed since BAD-1960; an outsider's pull request event is kept as a skipped run with the reason and folds into no run`
+687. `BAD-2031 A github.ci_failed rule whose agent keeps dispatching a failing workflow is held after 3 starts on one repository, workflow and commit in 12 hours, with a skipped run and a Decision inbox row; a new commit, a run by hand or Dismiss starts the count again, and scheduled failures are not counted`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -16884,6 +16912,9 @@ Upstream files only get short hooks, which keeps merges small:
   `ForkDecisionInboxRow.tsx` gives it Dismiss only and `inbox-format.ts` labels it. The fork files
   `automation-chain-runs.ts` (`chainDepthOfRun` reads a depth on any event) and
   `automation-chain-start.ts` (records through `recordSkippedEventRun`) changed too.
+  BAD-2031: `automation-event-triggers.ts`'s `AutomationRunEvent` takes `ciLoop`;
+  `connector-trigger-event-contract.ts` and `connector-webhook-contract.ts` (absent on a hook's
+  call) take `ci`, and `connector-triggers.ts` keeps it out of the run's event beside `pr`.
 - A service mails a worker (BAD-1222), small edits in stock files: `send-methods.ts` records the
   reply route after a point-to-point send (`forkRecordServiceMailRoute`); `reply-method.ts` routes a
   worker's reply by it (`readServiceMailRoute`, `resolveReplyRecipient` with the bot chat);

@@ -1,8 +1,11 @@
-// BAD-2001: GitHub rules with no from= and an outsider's pull request, through the connector's real
+// BAD-2001 and BAD-2031: GitHub rules through the connector's real
 // run hook: createConnectorCloud's machine, handed each raw delivery by the poll client's
 // dispatchDelivery, into a real store, AutomationService, run writer and bot dispatcher. An
 // outsider's pull request opened, pushed or finishing CI starts no rule and folds into no run; it is
 // kept as a skipped run with the reason. The owner's and a Who can ask member's still start it.
+// BAD-2031: a github.ci_failed rule whose agent keeps dispatching an always-failing workflow is held
+// after a few starts on that workflow and commit, says so in the Decision inbox, and starts again after
+// Dismiss or on a new commit; scheduled failures days apart on one commit still each start it.
 import { randomUUID } from 'node:crypto'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -34,7 +37,12 @@ import { closeTestStores, createStore, testState } from '../../persistence/persi
 import type { Store } from '../../persistence/loading-store/store'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { GITHUB_OUTSIDE_REASON } from '../blackfish-connector/ci-failed-asker'
-import { registerForkInboxSource } from '../idle-recovery/idle-recovery-sources'
+import {
+  inboxSourceItems,
+  pauseFromInboxSource,
+  registerForkInboxSource
+} from '../idle-recovery/idle-recovery-sources'
+import { CI_LOOP_REASON, CI_LOOP_STARTS } from './own-pr-loop-guard'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },
@@ -258,5 +266,71 @@ describe('GitHub rules through the connector run hook', () => {
       await deliver('passed', { key: 'passed-2', actorId: OUTSIDER, subject: 'acme/web#9' })
     ).toBe(true)
     expect(runs().filter((run) => run.status.startsWith('skipped_'))).toEqual([])
+  })
+
+  describe('a ci_failed rule whose agent dispatches the workflow again', () => {
+    const SHA = 'a'.repeat(40)
+    const ci = (headSha: string, dispatched: boolean) => ({
+      repoId: '777',
+      workflowId: '55',
+      headSha,
+      ...(dispatched ? { dispatched: true } : {})
+    })
+    let run = 0
+    const failure = (headSha = SHA, dispatched = true) => ({
+      key: `ci-${++run}`,
+      actorId: OWNER,
+      text: 'Tests: failure',
+      ci: ci(headSha, dispatched)
+    })
+    const ciRows = async () =>
+      (await inboxSourceItems()).filter(
+        (row) => row.source === 'pr-loop' && row.title.includes('CI failure')
+      )
+
+    it('holds the rule after the limit, says so, and lets Dismiss or a new commit start it again', async () => {
+      const { deliver, runs, automation } = await setup([rule('failed', 'ci_failed')])
+      for (let index = 0; index < CI_LOOP_STARTS + 1; index += 1) {
+        expect(await deliver('failed', failure())).toBe(true)
+      }
+      expect(runs().map((entry) => entry.status.startsWith('skipped_'))).toEqual([
+        ...Array.from({ length: CI_LOOP_STARTS }, () => false),
+        true
+      ])
+      expect(runs().at(-1)?.error).toContain(CI_LOOP_REASON)
+      // No run sees the workflow fields the cloud sent; only the host's own key is kept.
+      expect(runs()[0]?.event).not.toHaveProperty('ci')
+      expect(runs()[0]?.event?.ciLoop).toBe(`777:55:${SHA}`)
+      const rows = await ciRows()
+      expect(rows).toHaveLength(1)
+      expect(rows[0]?.question).toContain(CI_LOOP_REASON)
+
+      // Held: another dispatched failure on that commit starts nothing either.
+      expect(await deliver('failed', failure())).toBe(true)
+      expect(runs().at(-1)?.status).toBe('skipped_unavailable')
+      // A new commit is a new count.
+      expect(await deliver('failed', failure('b'.repeat(40)))).toBe(true)
+      expect(runs().at(-1)?.status.startsWith('skipped_')).toBe(false)
+
+      // The owner dismisses the row: the next dispatched failure on the held commit starts it.
+      const dismissed = await pauseFromInboxSource(
+        { chatId: `pr-loop:${automation.id}`, paused: true, source: 'pr-loop' },
+        0
+      )
+      expect(dismissed.saved).toBe(true)
+      expect(await ciRows()).toEqual([])
+      expect(await deliver('failed', failure())).toBe(true)
+      expect(runs().at(-1)?.status.startsWith('skipped_')).toBe(false)
+    })
+
+    it('still starts the rule for each scheduled failure on one commit, days apart (BAD-2024)', async () => {
+      const { deliver, runs } = await setup([rule('failed', 'ci_failed')])
+      for (let day = 0; day < CI_LOOP_STARTS + 2; day += 1) {
+        clock += 24 * 60 * 60_000
+        expect(await deliver('failed', failure(SHA, false))).toBe(true)
+      }
+      expect(runs()).toHaveLength(CI_LOOP_STARTS + 2)
+      expect(runs().some((entry) => entry.status.startsWith('skipped_'))).toBe(false)
+    })
   })
 })

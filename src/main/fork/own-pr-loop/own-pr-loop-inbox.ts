@@ -8,7 +8,12 @@ import type { Automation } from '../../../shared/automations/automation-definiti
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import type { ForkIdleRecoveryInboxItem } from '../../../shared/fork/idle-recovery-wire'
 import { registerForkInboxSource } from '../idle-recovery/idle-recovery-sources'
-import { isOwnPrLoopSkip, OWN_PR_WINDOW_MS } from './own-pr-loop-guard'
+import {
+  CI_LOOP_WINDOW_MS,
+  isCiLoopReason,
+  isOwnPrLoopSkip,
+  OWN_PR_WINDOW_MS
+} from './own-pr-loop-guard'
 
 export const OWN_PR_LOOP_ROW_PREFIX = 'pr-loop:'
 const DISMISSED_FILE = 'fork-own-pr-loop-dismissed.json'
@@ -34,6 +39,20 @@ async function readDismissed(path: string): Promise<Dismissed> {
   }
 }
 
+/** When the owner last dismissed this automation's row, which releases its held CI dispatch starts
+ *  (BAD-2031); 0 when never. */
+export async function ownPrLoopReleasedAt(
+  userDataPath: string,
+  automationId: string
+): Promise<number> {
+  return (await readDismissed(join(userDataPath, DISMISSED_FILE)))[automationId] ?? 0
+}
+
+// A held CI dispatch start stays listed longer: the next failure of a held loop can be hours away.
+function windowOf(run: Pick<AutomationRun, 'error'>): number {
+  return isCiLoopReason(run.error) ? CI_LOOP_WINDOW_MS : OWN_PR_WINDOW_MS
+}
+
 export type OwnPrLoopInbox = {
   items(): Promise<ForkIdleRecoveryInboxItem[]>
   dismiss(chatId: string): Promise<boolean>
@@ -47,10 +66,12 @@ export function ownPrLoopInbox(
   const path = join(userDataPath, DISMISSED_FILE)
   const loaded = readDismissed(path)
   const stopsOf = (dismissed: Dismissed, automation: Pick<Automation, 'id'>): AutomationRun[] => {
-    const since = Math.max(now() - OWN_PR_WINDOW_MS, (dismissed[automation.id] ?? -1) + 1)
+    const after = (dismissed[automation.id] ?? -1) + 1
     return store
       .listAutomationRuns(automation.id)
-      .filter((run) => isOwnPrLoopSkip(run) && run.createdAt >= since)
+      .filter(
+        (run) => isOwnPrLoopSkip(run) && run.createdAt >= Math.max(now() - windowOf(run), after)
+      )
       .toSorted((a, b) => a.createdAt - b.createdAt)
   }
   return {
@@ -63,20 +84,27 @@ export function ownPrLoopInbox(
           return []
         }
         const count = stops.length === 1 ? 'One start was' : `${stops.length} starts were`
+        const ci = isCiLoopReason(last.error)
         return [
           {
             chatId: `${OWN_PR_LOOP_ROW_PREFIX}${automation.id}`,
             kind: 'chat',
             agent: automation.name,
-            title: `${automation.name}: own pull request starts stopped`,
+            title: ci
+              ? `${automation.name}: repeated CI failure starts held`
+              : `${automation.name}: own pull request starts stopped`,
             workspace: '',
             worktreeId: null,
             verdict: 'waiting_user',
             question: [
-              `${count} skipped in the last ${OWN_PR_WINDOW_MS / 60_000} minutes. The latest:`,
+              ci
+                ? `${count} skipped in the last ${CI_LOOP_WINDOW_MS / 3_600_000} hours. The latest:`
+                : `${count} skipped in the last ${OWN_PR_WINDOW_MS / 60_000} minutes. The latest:`,
               last.error ?? '',
               '',
-              'The automation stays on: a pull request you open later still starts it. Pause or edit it if its runs keep opening pull requests. Dismiss takes this off.'
+              ci
+                ? 'The automation stays on: a failure on a new commit still starts it. Find out why the workflow keeps failing before you let it run again. Dismiss takes this off and lets the next dispatched failure start it.'
+                : 'The automation stays on: a pull request you open later still starts it. Pause or edit it if its runs keep opening pull requests. Dismiss takes this off.'
             ].join('\n'),
             reason: '',
             since: stops[0]!.createdAt,
