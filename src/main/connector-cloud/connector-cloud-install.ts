@@ -78,16 +78,14 @@ export function createConnectorCloud({
   installOwnPrLoopInbox(store, userDataPath) // Fork BAD-819 (FORK.md)
   const environment = getAppEnvironment()
   // Fork BAD-1889 (FORK.md): a Blackfish host key, else this host's own sign-in, else no connector.
-  const access = forkConnectorCloudAccess(
-    getOrcaCloudAuthConfig(),
-    userDataPath,
-    process.env,
-    environment.isPackaged()
-  )
+  const auth = getOrcaCloudAuthConfig()
+  const access = forkConnectorCloudAccess(auth, userDataPath, process.env, environment.isPackaged())
   if (!access) {
     return null
   }
-  const purposes = new ConnectorBotPurposes({ bots: () => store.getBots?.() ?? [] })
+  const purposes = new ConnectorBotPurposes({
+    bots: () => store.getBots?.() ?? []
+  })
   // A share or a bot's edit is a bot write; a SOUL.md edit alone is read on the next one.
   runtime.onBotsWritten(() => void purposes.refresh())
   installConnectorStopCoverage(
@@ -178,6 +176,7 @@ export function createConnectorCloud({
       slackDrain.resetForSwitch()
     },
     replyJournal: () => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null,
+    onRepliesSettled: (externalId) => slackDrain.onConversationSettled(externalId),
     botItemNumbers: () => runtime.botItems.numbers.known(),
     machine: {
       runtime: kind,

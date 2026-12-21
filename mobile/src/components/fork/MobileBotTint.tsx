@@ -15,21 +15,29 @@ export function forkTintWash(row: StyleProp<ViewStyle>, tint: string | null): St
 export function ForkTintedAvatar({
   tint,
   style,
+  dim = false,
   avatar
 }: {
   tint: string | null
   style: StyleProp<ViewStyle>
+  /** Upstream's offline look on the picture (its avatarDimmed). */
+  dim?: boolean
   avatar: React.ReactNode
 }): React.JSX.Element {
   return (
     <>
       {tint ? <View style={[styles.edge, { backgroundColor: tint }]} /> : null}
-      <View style={[style, tint ? [styles.ring, { borderColor: tint }] : null]}>{avatar}</View>
+      <View
+        style={[style, dim && styles.dimmed, tint ? [styles.ring, { borderColor: tint }] : null]}
+      >
+        {avatar}
+      </View>
     </>
   )
 }
 
 const styles = StyleSheet.create({
   edge: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 2 },
-  ring: { borderWidth: 2, borderRadius: 8, margin: -2 }
+  ring: { borderWidth: 2, borderRadius: 8, margin: -2 },
+  dimmed: { opacity: 0.5 }
 })

@@ -244,6 +244,7 @@ export function MobileBotGroupRow({
 /** The Bots list's row, a bot's or a group's: picture, name, then its newest line and how long ago. */
 export function MobileBotRowView({
   avatar,
+  avatarDimmed = false,
   title,
   tint = null,
   unread,
@@ -264,6 +265,8 @@ export function MobileBotRowView({
   accessibilityAction
 }: {
   avatar: React.ReactNode
+  /** Offline on Home: only the picture fades, so the text keeps its contrast. */
+  avatarDimmed?: boolean
   title: string
   /** Fork (BAD-1159): the bot's or group's color: a left edge, a faint wash and a ring on the picture. */
   tint?: string | null
@@ -336,7 +339,7 @@ export function MobileBotRowView({
           ]}
         >
           {divider ? <View style={styles.divider} /> : null}
-          <ForkTintedAvatar tint={tint} style={styles.avatar} avatar={avatar} />
+          <ForkTintedAvatar tint={tint} style={styles.avatar} dim={avatarDimmed} avatar={avatar} />
           <View style={styles.main}>
             <View style={styles.titleRow}>
               <Text

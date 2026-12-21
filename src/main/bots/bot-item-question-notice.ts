@@ -41,6 +41,7 @@ export function notifyBotItemQuestion(
       [`${formatBotItemNumber(item.number)} ${item.title}`, line].filter(Boolean).join(' · ')
     ),
     worktreeId: folderWorkspaceKey(bot.folderWorkspaceId),
-    paneKey: botItemPaneKey(item.uid)
+    paneKey: botItemPaneKey(item.uid),
+    botId: bot.id
   })
 }

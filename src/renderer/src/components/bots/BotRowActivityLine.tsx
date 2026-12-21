@@ -26,6 +26,7 @@ import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folde
 import { formatWaitTime } from './bot-wait-copy'
 import { CONNECTOR_SOURCE_ICONS } from '../native-chat/NativeChatConnectorAskerTag'
 import { selectBotRowLine, type BotRowLine, type BotRowPlace } from './bot-row-activity-line'
+import { foldBotStatus, type BotRowStatus } from '../../../../shared/bots/bot-row-status'
 import { botRowLineText, botRowReplyingAt } from '../../../../shared/bots/bot-row-line'
 import { countLiveBotWorkspaces } from '../../../../shared/bots/bot-sidebar-workspaces'
 import { useBotStatusWorkerWorkspaces, useLiveWorkspaceStatuses } from './use-bot-worker-statuses'
@@ -59,6 +60,7 @@ export function useBotRowLine(
   limit: BotRowLimit | null
   now: number
   needsYou: boolean
+  status: BotRowStatus
   /** Fork (BAD-658): the counts the row's badges show. */
   counts: ForkBotRowCounts
 } {
@@ -144,7 +146,7 @@ export function useBotRowLine(
   const now = useNow(60_000)
   const rows = useMemo(() => buildWorktreeAgentRows({ tabs: [], entries, now }), [entries, now])
   // Its home's own status also reads terminal pane titles, which `rows` (built without tabs) misses.
-  const homeStatus = useBotHomeStatus(bot, folderWorkspaceKey(home.id), { skipHostReads })
+  const homeStatus = useBotHomeStatus(bot, homeWorkspaceId, { skipHostReads })
   // The panel, tab badge or toggle's count when one is mounted for the bot; else the rows' own asks
   // plus the items its host's list counted. Neither starts a read.
   const published = usePublishedBotNeedsYou(bot)
@@ -206,7 +208,10 @@ export function useBotRowLine(
       homeWorking: homeStatus === 'working'
     })
   }, [bot.paused, rows, workers, published, listedItems, homeStatus])
-  return { line, limit, now, needsYou: hasNeedsYou, counts }
+  // A paired server's prompt waits in its Home chat: the row's dot says it needs the owner.
+  const status =
+    pairedServerAsk && !bot.paused ? 'permission' : foldBotStatus(homeStatus, bot.paused)
+  return { line, limit, now, needsYou: hasNeedsYou, status, counts }
 }
 
 /** How long ago the line's activity was, shown on the row's first line. */

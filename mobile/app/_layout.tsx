@@ -52,6 +52,8 @@ import { HOME_TAB_ORDER_KEY, seedHomeTabOrder } from '../src/home/tabs/home-tab-
 import { subscribeMobileUiLanguage } from '../src/i18n/mobile-i18n'
 import { startDeviceStore } from '../src/device-store/device-store'
 import { startJsStallWatch } from '../src/diagnostics/js-stall-watch'
+import { MobileCrashReportPrompt } from '../src/diagnostics/crash/MobileCrashReportPrompt'
+import { MOBILE_FEEDBACK_ENDPOINT } from '../src/diagnostics/feedback-endpoint-config'
 import {
   NativeScreenErrorBoundary,
   NativeScreenRecovery
@@ -361,6 +363,9 @@ function RootLayout() {
             </ThemeProvider>
             {isRetiredGithubAndroidApp ? <AppMoveScreen /> : null}
           </NativeScreenErrorBoundary>
+          {/* Outside the boundary: it asks over the recovery screen a failed render leaves.
+              Fork (BAD-895): no prompt without a feedback address; reports stay on the phone. */}
+          {MOBILE_FEEDBACK_ENDPOINT !== null ? <MobileCrashReportPrompt /> : null}
         </View>
       </OrcaQueryProvider>
     </RpcClientProvider>

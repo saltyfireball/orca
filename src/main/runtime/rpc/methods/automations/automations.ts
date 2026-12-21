@@ -41,6 +41,13 @@ import {
 } from '../../../../fork/automation-run-caller/manual-run-caller'
 import { forkEndedWaitShow } from '../../../../fork/ended-waits/ended-wait-reads'
 import { firedWaits, triggerOmissions } from './automation-trigger-omissions'
+import { getAppEnvironment } from '../../../../../shared/app-lifecycle/app-environment'
+import {
+  assertWslMoveAutomationRunsHere,
+  withoutWslMoveHostHeldAutomations
+} from '../../../../persistence/moving-wsl-projects/quiescence/wsl-move-host-held-automations'
+
+const userDataPath = (): string => getAppEnvironment().getPath('userData')
 
 function mutationOwner(
   id: string,
@@ -82,7 +89,11 @@ export const AUTOMATION_METHODS = [
     params: AutomationList,
     // The projection retains `automations`, so old clients ignore the added owner metadata.
     handler: async (params, context) => {
-      const listed = context.runtime.listAutomationsForScope(params)
+      // User-facing only: internal sweeps read the unfiltered list.
+      const listed = withoutWslMoveHostHeldAutomations(
+        context.runtime.listAutomationsForScope(params),
+        userDataPath
+      )
       const fired = firedWaits(context.runtime, listed.automations)
       return {
         ...listed,
@@ -224,6 +235,7 @@ export const AUTOMATION_METHODS = [
       // Fork (BAD-1542): an agent runs only an automation its own bot or chat made.
       await forkAutomationChangeGate(context, params, 'run')
       const caller = chatOfCaller(params.callerSessionId, context)
+      assertWslMoveAutomationRunsHere(context.runtime.showAutomation(params.id), userDataPath)
       // Fork (BAD-1543): an agent's Run now is held by Pause all and the caps; a person's is not.
       const run = await runAsForkManualRunAsker(forkManualRunAsker(context), () =>
         context.runtime.runAutomationNow(

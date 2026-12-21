@@ -3,6 +3,7 @@ import { Pressable, ScrollView, Text } from 'react-native'
 import { usePathname, useRouter, useSegments, type ErrorBoundaryProps } from 'expo-router'
 import { discardInitialLaunchIntent } from '../../navigation/initial-launch-intent'
 import { recordNativeRenderError } from '../../diagnostics/native-render-log'
+import { recordNativeScreenCrash } from '../../diagnostics/crash/mobile-crash-capture'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { radii, spacing, typography, pressedStyle } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -37,6 +38,7 @@ export function NativeScreenRecovery({
 
   useEffect(() => {
     recordNativeRenderError(error, route.current)
+    recordNativeScreenCrash(error, route.current)
   }, [error])
 
   useEffect(() => {

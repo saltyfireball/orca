@@ -21,6 +21,8 @@ import { useNativeChatQuestionStepHeight } from './use-native-chat-question-step
 import {
   foldNativeChatQuestionOnEscape,
   confirmNativeChatQuestionOnCardEnter,
+  nativeChatQuestionFooterClassName,
+  nativeChatQuestionSurfaceClassName,
   type NativeChatQuestionCardProps
 } from './NativeChatQuestionCardParts'
 import { useNativeChatDockRefit } from '../pane/dock/use-native-chat-dock-fit'
@@ -96,6 +98,8 @@ export function NativeChatQuestionCard({
     [attachments, index, takesFiles]
   )
   const showsPreviews = askQuestionShowsPreviews(q)
+  // A typed-answer-only step drops the icons, so its question, answer and the composer share one text edge.
+  const typedOnly = q.options.length === 0
   const answerPlaceholder =
     freeTextInput?.placeholder ??
     t('components.native-chat.question.otherPlaceholder', 'Type your answer')
@@ -314,15 +318,12 @@ export function NativeChatQuestionCard({
           <div
             ref={surfaceRef}
             data-native-chat-dock-clip
-            className={cn(
-              'native-chat-question-card-surface scrollbar-sleek relative z-[1] flex min-h-0 flex-col overflow-y-auto rounded-xl border border-primary/28 bg-chat-canvas bg-[linear-gradient(var(--chat-composer-surface),var(--chat-composer-surface))]',
-              joinedAbove !== null ? 'rounded-t-none' : 'shadow-sm',
-              look?.surfaceClassName
-            )}
+            className={nativeChatQuestionSurfaceClassName(joinedAbove !== null, typedOnly, look)}
           >
             <NativeChatQuestionCardHeader
               steps={prompt.questions.map((_, i) => ({ answered: answeredAt(i) }))}
               index={index}
+              icon={!typedOnly}
               question={
                 look?.renderQuestion ? (
                   look.renderQuestion(q.question)
@@ -373,6 +374,7 @@ export function NativeChatQuestionCard({
                 <NativeChatQuestionAnswerField
                   step={index}
                   multiline={freeTextInput?.multiline === true}
+                  compact={typedOnly}
                   value={otherText[index] ?? ''}
                   chosen={currentTypedAnswerChosen}
                   disabled={isSubmitting}
@@ -393,7 +395,7 @@ export function NativeChatQuestionCard({
               ) : null}
               {attachments && takesFiles ? (
                 <NativeChatQuestionAttachmentChips
-                  className="mx-3.5 mt-2.5"
+                  className={cn('mt-2.5', typedOnly ? 'mx-1.5' : 'mx-3.5')}
                   files={attachments.list(index)}
                   hostEnvironmentId={attachments.hostEnvironmentId}
                   onRemove={isSubmitting ? undefined : attachments.remove}
@@ -402,10 +404,7 @@ export function NativeChatQuestionCard({
             </div>
             <div
               data-native-chat-dock-pinned
-              className={cn(
-                'native-chat-question-card-footer relative flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 px-3.5 pt-3 pb-3.5',
-                index > 0 && '@container/question-footer'
-              )}
+              className={nativeChatQuestionFooterClassName(typedOnly, index > 0)}
             >
               {index > 0 ? (
                 <button
@@ -426,6 +425,7 @@ export function NativeChatQuestionCard({
                       : CONFIRM_LABEL[confirmLabel]()
                 }
                 answered={confirmLabel !== 'skip' && !outlinedConfirm}
+                hugsLabel={typedOnly}
                 enterHint={
                   currentAnswered && !isSubmitting && !q.multiSelect && !freeTextInput?.multiline
                 }

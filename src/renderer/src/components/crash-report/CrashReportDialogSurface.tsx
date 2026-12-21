@@ -1,5 +1,6 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { CopyActionButton } from '@/components/clipboard/CopyActionButton'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
@@ -21,7 +22,7 @@ import {
 import type { CrashReportDiagnosticBundle } from '../../../../shared/crash-reporting/crash-reporting-diagnostic-bundle'
 import type { GitHubViewer } from '../../../../shared/github/pull-requests/pull-request-types'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { forkFeedbackEndpoint } from '../../../../shared/fork/feedback-endpoint'
 import {
   CRASH_REPORT_SUBMIT_FAILURE_TOAST_ID,
@@ -56,7 +57,10 @@ export function CrashReportDialogSurface({
   const intlLocale = useIntlLocale()
   const mountedRef = useMountedRef()
   // Fork (BAD-895): no feedback address means the report stays on this machine; only Copy details is offered.
-  const feedbackOn = useAppStore((s) => forkFeedbackEndpoint(s.settings) !== null)
+  const feedbackOn = useAppStoreKey(
+    'settings',
+    (settings) => forkFeedbackEndpoint(settings) !== null
+  )
   const [notes, setNotes] = useState('')
   const [includeDiagnosticLogs, setIncludeDiagnosticLogs] = useState(true)
   const [submitting, setSubmitting] = useState(false)
@@ -288,15 +292,15 @@ export function CrashReportDialogSurface({
 
         <DialogFooter
           start={
-            <Button
-              type="button"
+            <CopyActionButton
+              key={report?.id}
               variant="ghost"
               size="sm"
-              onClick={() => void copyCrashReportDetails()}
+              copy={copyCrashReportDetails}
               disabled={loading}
             >
               {t('crashReport.copyDetails', 'Copy details')}
-            </Button>
+            </CopyActionButton>
           }
         >
           <DialogCancel>{t('crashReport.dontSend', 'Don’t send')}</DialogCancel>
