@@ -20062,6 +20062,9 @@ keeping both sides:
   goal exit note under upstream's `retainsPane` check, the BAD-1439 `fromAgent` rule with upstream's
   Codex steer `deliveryMode`, and the fork's Antigravity 1.5.26 notice in `ja.json`.
 - `configure-process.ts`'s helper row is 10: the fork's one plus upstream's new one-shot.
+- Main build: the journal SQL reader worker closure came to 2,780,644 bytes (fork main before the
+  merge 2,703,893; upstream v1.4.317 alone 2,571,340, whose shared scanner and worker chunks grew
+  about 66 KB), so `FORK_JOURNAL_READER_CLOSURE_HEADROOM` (`fork-chunk-budgets.ts`) is 128 KiB.
 - Max-lines: upstream's growth put ten files with fork hooks over their limit. Each keeps its
   hooks through one namespace import of a fork hook module that also carries one of the file's
   upstream imports (the BAD-1640 pattern): `managed-runtime-install.ts` (`readWindowsDiscoveryPath`),
