@@ -62,6 +62,12 @@ run() {
   fi
 }
 
+# A command as the runner user, from /: runuser keeps root's working folder (often the owner's home
+# or checkout, which that user cannot enter, and micromamba then fails once per package).
+as_user() {
+  (cd / && runuser -u "$user" -- "$@")
+}
+
 owner_systemctl() {
   run systemctl --user -M "$owner@" "$@"
 }
@@ -74,7 +80,7 @@ write_as_user() {
     sed 's/^/    /'
     return
   fi
-  runuser -u "$user" -- sh -c 'umask 077 && cat >"$1.new" && chmod "$2" "$1.new" && mv -f "$1.new" "$1"' \
+  as_user sh -c 'umask 077 && cat >"$1.new" && chmod "$2" "$1.new" && mv -f "$1.new" "$1"' \
     sh "$path" "$mode"
 }
 
@@ -167,16 +173,21 @@ ensure_tools() {
     return
   fi
   local work
-  rm -rf "$opt/tools/env" "$opt/tools/bin"
+  # What a stopped earlier run left: a part-built env and its download folder.
+  rm -rf "$opt/tools/env" "$opt/tools/bin" /tmp/blackfish-runner-tools.*
   install -d -o "$user" -g "$user" -m 0755 "$opt/tools/env"
-  work="$(runuser -u "$user" -- mktemp -d /tmp/blackfish-runner-tools.XXXXXX)"
-  runuser -u "$user" -- env -i PATH="$system_path" HOME="$work" bash -euc '
+  work="$(as_user mktemp -d /tmp/blackfish-runner-tools.XXXXXX)"
+  if ! as_user env -i PATH="$system_path" HOME="$work" bash -euc '
     work="$1"
+    cd "$work"
     curl -fsSL --retry 3 -o "$work/micromamba" "$2"
     printf "%s  %s\n" "$3" "$work/micromamba" | sha256sum -c --quiet
     chmod 700 "$work/micromamba"
     MAMBA_ROOT_PREFIX="$work/root" "$work/micromamba" create -y -q -p "$4" --file /dev/stdin
-  ' bash "$work" "$micromamba_url" "$micromamba_sha256" "$opt/tools/env" <"$here/tools.conda-lock.txt"
+  ' bash "$work" "$micromamba_url" "$micromamba_sha256" "$opt/tools/env" <"$here/tools.conda-lock.txt"; then
+    rm -rf "$work" "$opt/tools/env"
+    die "building the tools as $user failed (above); no runner was moved, so run this again once that is fixed"
+  fi
   rm -rf "$work"
   chown -R root:root "$opt/tools/env"
   install -d -o root -g root -m 0755 "$opt/tools/bin"
@@ -212,7 +223,7 @@ configure_runner() {
   if $dry_run; then
     printf '+ as %s: mkdir %s/{_home,_tmp,_work,hooks}\n' "$user" "$new"
   else
-    runuser -u "$user" -- mkdir -p "$new/_home" "$new/_tmp" "$new/_work" "$new/hooks"
+    as_user mkdir -p "$new/_home" "$new/_tmp" "$new/_work" "$new/hooks"
   fi
   render_env "$n" | write_as_user 0600 "$new/.env"
   printf '%s\n' "$system_path" | write_as_user 0600 "$new/.path"

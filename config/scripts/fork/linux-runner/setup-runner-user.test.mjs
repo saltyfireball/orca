@@ -132,6 +132,22 @@ describe.skipIf(process.platform !== 'linux')('setup-runner-user.sh', () => {
     expect(result.stdout).not.toContain('rsync')
   })
 
+  it("runs every command as the runner user from /, never from the caller's folder", () => {
+    // sudo from the owner's home: the runner user cannot enter it, and micromamba failed there.
+    const dir = tempDir('runner-user-cwd-')
+    const bin = join(dir, 'bin')
+    mkdirSync(bin)
+    executable(join(bin, 'runuser'), 'echo "$PWD $1 $2"')
+    const result = spawnSync(
+      'bash',
+      ['-c', `source "${script}"; as_user mkdir -p /x; printf 'x\\n' | write_as_user 0600 /y`],
+      { cwd: dir, encoding: 'utf8', env: { PATH: `${bin}:/usr/bin:/bin` } }
+    )
+    expect(result.status, result.stderr).toBe(0)
+    expect(result.stdout).toBe('/ -u blackfish-runner\n/ -u blackfish-runner\n')
+    expect(readFileSync(script, 'utf8').match(/runuser -u/g)).toHaveLength(1)
+  })
+
   it('refuses an owner of root', () => {
     const { env } = machine()
     const result = setup(['--dry-run', '--owner', 'root'], env)
