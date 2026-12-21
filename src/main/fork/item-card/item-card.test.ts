@@ -10,6 +10,9 @@ import type * as IssueComments from '../../linear/issues/linear-issue-comments'
 import { RuntimeLinearCommands } from '../../runtime/integrations/linear/runtime-linear-connection-commands'
 import { forkItemCardStart } from '../worker-start-hooks/worker-start-method-hooks'
 import type { BotWriteTurn } from '../../bots/bot-owner-writes'
+import { BOT_ITEMS_OWNER_METHODS } from '../../runtime/rpc/methods/bots-items-owner-methods'
+import type * as OwnerPerson from '../../runtime/rpc/methods/bots-items-owner-person'
+import { itemCardLinesOf } from '../../../shared/fork/item-card'
 
 const BOT = { kind: 'bot', botId: 'b1', chatId: 'chat-1' } as const
 
@@ -32,6 +35,15 @@ vi.mock('../../runtime/rpc/methods/orchestration/messaging/bot-turn-origin', asy
     actsFor: null,
     slackOrigin: null
   })
+}))
+
+// Who is at the Items panel (BAD-2034): the owner, or a teammate on a shared bot.
+const panel = vi.hoisted(() => ({
+  person: undefined as { accountId: string; name: string } | undefined
+}))
+vi.mock('../../runtime/rpc/methods/bots-items-owner-person', async (actual) => ({
+  ...(await actual<typeof OwnerPerson>()),
+  ownerActor: () => ({ kind: 'owner', ...(panel.person ? { person: panel.person } : {}) })
 }))
 
 // The bot's turn as Orca recorded it (BAD-2033): who asked, and the place that woke the run.
@@ -168,7 +180,7 @@ function setup(options: { linear?: boolean } = {}) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the item write handlers read only these runtime fields.
   const context = {
     runtime: {
-      botItems: { store: () => remote },
+      botItems: { store: () => remote, changed: () => {}, sendOwedMail: async () => {} },
       getOrchestrationDb: () => ({ getDispatchContextById: () => undefined }),
       bots: { list: () => [] },
       requireStore: () => ({ getSettings: () => ({}) }),
@@ -197,7 +209,15 @@ function setup(options: { linear?: boolean } = {}) {
   const call = (name: string, params: Record<string, unknown>) =>
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each call passes that method's own params.
     method(name).handler(params as never, context) as Promise<Record<string, unknown>>
-  return { store, add, call, context, loads }
+  // The owner's Items panel, on the desktop or the phone: the same `bots.items.owner.status` call.
+  const status = (items: string[], to: string, note?: string) =>
+    BOT_ITEMS_OWNER_METHODS.find((entry) => entry.name === 'bots.items.owner.status')!.handler(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the owner status params.
+      { botId: BOT.botId, items, status: to, ...(note ? { note } : {}) } as never,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the same runtime fields.
+      context as never
+    ) as Promise<Record<string, unknown>>
+  return { store, add, call, status, context, loads }
 }
 
 beforeEach(() => {
@@ -209,6 +229,7 @@ beforeEach(() => {
   linear.connected = ['acme', 'globex']
   turn.current = null
   started.url = null
+  panel.person = undefined
 })
 
 describe('an item and the Linear card it links', () => {
@@ -471,6 +492,80 @@ describe('an item and the Linear card it links', () => {
 
     expect(result.forkCards).toEqual(['Card ABC-44 moved to Done, with the proof as a comment.'])
     expect(linear.updates).toEqual([{ issueId: 'uuid-ABC-44', stateId: 's-done' }])
+    store.dispose()
+  })
+
+  it('moves the card when the owner marks the item Done from the Items panel or the phone', async () => {
+    const { store, add, call, status } = setup()
+    const { uid } = add('Ship the thing')
+    await call('bots.items.link', { item: '1', refs: ['ABC-50'] })
+    await call('bots.items.comment', { item: '1', text: 'Merged; tests pass.' })
+    store.ownerComment(uid, 'Looks good, thanks.', { kind: 'owner' })
+
+    const answer = await status(['1'], 'done')
+
+    expect(store.get(uid)?.status).toBe('done')
+    expect(linear.updates).toEqual([{ issueId: 'uuid-ABC-50', stateId: 's-done' }])
+    // The bot's proof, never the owner's own words.
+    expect(linear.comments).toEqual([
+      'Item 1 "Ship the thing" is done, so this card is done.\n\nMerged; tests pass.'
+    ])
+    expect(itemCardLinesOf(answer)).toEqual([
+      'Card ABC-50 moved to Done, with the proof as a comment.'
+    ])
+    // Done again changes nothing, so nothing more goes to Linear.
+    expect(itemCardLinesOf(await status(['1'], 'done'))).toEqual([])
+    expect(linear.comments).toHaveLength(1)
+    store.dispose()
+  })
+
+  it("posts the owner's Waiting reason once, and keeps a card another open item has", async () => {
+    const { store, add, call, status } = setup()
+    add('Backend half')
+    add('Frontend half')
+    await call('bots.items.link', { item: '1', refs: ['ABC-51'] })
+    await call('bots.items.link', { item: '2', refs: ['ABC-51'] })
+
+    expect(itemCardLinesOf(await status(['1'], 'waiting', 'The vendor reply'))).toEqual([
+      'Posted the wait on card ABC-51.'
+    ])
+    await status(['1'], 'working')
+    expect(itemCardLinesOf(await status(['1'], 'waiting', 'The vendor reply'))).toEqual([])
+
+    const done = await status(['2'], 'done')
+    expect(linear.updates).toEqual([])
+    expect(itemCardLinesOf(done)).toEqual(['Card ABC-51 stays open: item 1 still links it.'])
+    expect(linear.comments).toEqual([
+      'Item 1 "Backend half" is waiting: The vendor reply',
+      'Item 2 "Frontend half" is done. This card stays open for item 1.'
+    ])
+    store.dispose()
+  })
+
+  it("tells the owner when the card could not be moved, and leaves a teammate's close off the card", async () => {
+    const { store, add, call, status } = setup()
+    const { uid } = add('Ship the thing')
+    add('Shared work')
+    await call('bots.items.link', { item: '1', refs: ['ABC-52'] })
+    await call('bots.items.link', { item: '2', refs: ['ABC-53'] })
+    linear.failUpdate = new Error('Linear refused the change')
+
+    const failed = await status(['1'], 'done')
+    expect(store.get(uid)?.status).toBe('done')
+    expect(itemCardLinesOf(failed)).toEqual([
+      expect.stringMatching(
+        /^The item is closed, but card ABC-52 was NOT moved: .+\. Move it in Linear\.$/
+      )
+    ])
+
+    linear.failUpdate = null
+    panel.person = { accountId: 'acct-7', name: 'Robin' }
+    const teammate = await status(['2'], 'done')
+    expect(linear.updates).toEqual([])
+    expect(linear.comments).toEqual([])
+    expect(itemCardLinesOf(teammate)).toEqual([
+      "Item 2's card was left as it is: only the bot's owner moves it from here."
+    ])
     store.dispose()
   })
 

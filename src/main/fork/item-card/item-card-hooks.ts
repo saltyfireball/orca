@@ -94,3 +94,46 @@ export async function forkWithItemCards(
   )
   return { ...result, ...cards }
 }
+
+type OwnerTarget = { uid: string; number: number; title: string; ownerBotId: string }
+
+/** BAD-2034: the owner's Done or Waiting from the desktop Items panel or the phone
+ *  (`bots.items.owner.status`) does on each changed item's cards what the bot's own does. Done posts
+ *  the bot's proof, never the owner's close reason; Waiting posts what it waits on. Only the owner: a
+ *  teammate on a shared bot leaves the cards as they are, and the answer says so. */
+export async function forkOwnerItemCards(
+  context: Pick<RpcContext, 'runtime'>,
+  actor: { person?: unknown },
+  items: readonly OwnerTarget[],
+  written: readonly ({ eventId: number | null } | undefined)[],
+  params: { status: string; note?: string }
+): Promise<{ forkCards?: string[] }> {
+  if (params.status !== 'done' && params.status !== 'waiting') {
+    return {}
+  }
+  const { runtime } = context
+  const store = runtime.botItems.store()
+  const lines: string[] = []
+  for (const [index, item] of items.entries()) {
+    if (written[index]?.eventId == null) {
+      continue
+    }
+    if (actor.person) {
+      const cards = await store.forkItemCards(item.uid)
+      if (cards.length > 0) {
+        lines.push(
+          `Item ${item.number}'s card was left as it is: only the bot's owner moves it from here.`
+        )
+      }
+      continue
+    }
+    const named = { ...item, owner: { botId: item.ownerBotId } }
+    const note = params.status === 'waiting' ? params.note : undefined
+    const done = await forkItemCardsAfterWrite(runtime, store, named, {
+      status: params.status,
+      note
+    })
+    lines.push(...(done.forkCards ?? []))
+  }
+  return lines.length > 0 ? { forkCards: lines } : {}
+}

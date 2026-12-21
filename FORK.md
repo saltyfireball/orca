@@ -60,7 +60,7 @@ ones `SLRM-123 `).
 
 ## What the fork changes
 
-- **An item closes its card (BAD-1111).** A bot item could link a Linear card only as a plain URL,
+- **An item closes its card (BAD-1111, BAD-2033, BAD-2034, BAD-2035).** A bot item could link a Linear card only as a plain URL,
   and closing the item left the card open, so finished cards sat in Linear until someone moved them.
   - **Linking.** `orca bot item link <n> ABC-12` (and `bot item add --link ABC-12`) reads the card
     through this computer's Linear connection and links its URL without the title slug
@@ -92,6 +92,16 @@ ones `SLRM-123 `).
     stop after 30 s. Writes use this computer's Linear connection and its method rules
     (`linear.issueSetState`'s and `linear.issueAddComment`'s runtime methods); there is no new
     credential. An item with no card never calls Linear, so a person without Linear sees no change.
+  - **The owner's close (BAD-2034).** Done or Waiting from the desktop Items panel or the phone
+    (`bots.items.owner.status`) does the same on the cards of each item whose status changed: Done
+    moves the card (or keeps it for another open item) with the bot's proof, never the owner's close
+    reason; Waiting posts what it waits on, once. The answer's `forkCards` lines show as a toast on the
+    desktop (a warning when a card was not moved or written on) and after the phone's move toast.
+    Only the owner: a teammate's close on a shared bot leaves the cards as they are and says so.
+    Tests: `item-card.test.ts` through the real owner status handler (Done moves the card with the
+    bot's proof; Waiting posts once; another open item keeps the card; a refused move and a
+    teammate's close are told), `item-card-lines.test.ts` (the panel's status call shows the lines)
+    and the phone's `item-card-toast.fork.test.ts`.
   - **Which links are cards (BAD-2035).** `fork_item_cards` in the bots database marks the links made
     from a key; a mark goes when its link does. Test: `item-card.test.ts` (a reference link and a
     mention's issue are left alone while the key the add named closes; a card of an unconnected
@@ -14793,6 +14803,7 @@ Apply these in this order. Each one is a single commit.
 678. `BAD-1111 An item closes its card: bot item link takes a Linear card key, worker-start --item --card links the card, done moves the card to its team's completed state with the last comment or --note as proof once no other open item links it, Waiting posts its note on the card once, a finished or canceled card is left alone, and a Linear failure leaves the item closed and says the card was not moved`
 679. `BAD-2033 An item's card comments follow orca linear comment's rules: the proof is the close note or the newest comment by the item's own bot, never the owner's or a teammate's; a teammate's close or wait ends with asked by; nothing is posted on the issue that woke the run, which still moves`
 680. `BAD-2035 Closing an item moves only the card it was linked to as work: only a link made from a card key (item link KEY, item add --link KEY, worker-start --item --card) is the item's card, marked in fork_item_cards; a URL linked as it is and the issue a mention started from stay references; every Linear call goes by the card's URL, so an unconnected organization is refused and the same key in two workspaces is two cards`
+681. `BAD-2034 Closing or waiting an item from the desktop Items panel or the phone updates its Linear card as the bot's own close does: Done moves it with the bot's proof (never the owner's reason) unless another open item keeps it, Waiting posts its reason once, the answer's card lines show as a desktop toast and after the phone's move toast, and a teammate's close leaves the card and says so`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -17349,6 +17360,11 @@ Upstream files only get short hooks, which keeps merges small:
   itself, and answers as it is when that answer has no item; the `link` handler and both `store.add`
   paths of `bots-items-add.ts` call `forkMarkItemCardLinks` after the write; the three op lists take
   `forkItemCards` and `forkMarkItemCards`. A merge that drops a call fails `item-card.test.ts`.
+  BAD-2034: `bots-items-owner-methods.ts` (`STATUS`) calls `forkOwnerItemCards` and spreads its
+  `forkCards` into the answer; the desktop's `bot-item-bulk-writes.ts` (`setBotItemsStatus`) passes the
+  answer through `forkShowItemCardLines`; the phone's `bot-item-operations.ts` returns the status
+  answer and `use-bot-item-moves.ts` adds `forkWithItemCardLines` to the move toast. A merge that
+  drops one fails `item-card.test.ts`, `item-card-lines.test.ts` or the phone test.
 
 `config/electron-builder.config.cjs` is upstream's. Commit 1 edited it and commit 7 restores
 it, so the series leaves it as upstream has it, except one line (BAD-971): `ORCA_MAC_TEAM_ID` reads
