@@ -94,9 +94,10 @@ async function setup() {
     botDispatcher: createBotAutomationDispatcher(sessions, fakeResults().results)
   })
   const dispatcher = new RpcDispatcher({
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runNow reads only these runtime members.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runNow reads only these runtime members (showAutomation since v1.4.316's WSL move check).
     runtime: {
       getRuntimeId: () => 'test-runtime',
+      showAutomation: (id: string) => store.listAutomations().find((entry) => entry.id === id),
       runAutomationNow: (id: string) => service.runNow(id)
     } as never,
     methods: [...AUTOMATION_METHODS]

@@ -72,7 +72,7 @@ export const FORK_SETTINGS_ROWS_CHAT = {
   nativeChatInlineVisuals:
     '{"t":{"k":"boolean"},"d":"Teach newly started native chats to create inline visuals; absent means on.","o":true}',
   nativeChatLinkPreviews:
-    '{"t":{"k":"boolean"},"d":"Hovering a web link in chat fetches the page to preview it; absent means on. GitHub cards ignore this.","o":true}',
+    '{"t":{"k":"boolean"},"d":"Hovering a web link in chat or a terminal fetches the page to preview it; absent means on. GitHub cards ignore this.","o":true}',
   nativeChatMarkNewMessages:
     '{"t":{"k":"boolean"},"d":"A \\"New\\" line above what arrived while the reader was away. Absent follows the default below.","o":true}',
   nativeChatOpenedPullRequests:

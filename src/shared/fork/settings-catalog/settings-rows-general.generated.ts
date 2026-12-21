@@ -85,14 +85,14 @@ export const FORK_SETTINGS_ROWS_GENERAL = {
     '{"t":{"k":"boolean"},"d":"Switching the agent in a bot\'s own Home Chat switches without asking, once Don\'t ask again was ticked.","o":true}',
   skipClaudeRateLimitResetConfirm:
     '{"t":{"k":"boolean"},"d":"A Claude rate-limit reset spends a saved reset grant on the live account; applies only when one kind fits."}',
-  skipForcePushConfirm:
-    '{"t":{"k":"boolean"},"d":"Force Push can overwrite others\' commits on the remote; keep this skip separate from local confirmations."}',
   skipNewHomeChatConfirm:
     '{"t":{"k":"boolean"},"d":"Legacy preference kept optional for backwards compatibility with existing settings files.","o":true}',
   skipRemoveAccessConfirm:
     '{"t":{"k":"boolean"},"d":"Remove access (Share dialog and People panel) removes without asking, once the owner ticked Don\'t ask again.","o":true}',
   tabSwitchKeybindingSeed:
     '{"t":{"k":"enum","values":["done","legacy","pending"]},"d":"Profile-owned defaults; legacy profiles keep their shortcuts without writing the shared file.","o":true}',
+  threadRowDisplay:
+    '{"t":{"k":"object","fields":{"projectBadge":{"k":"boolean","optional":true},"workspaceName":{"k":"boolean","optional":true},"projectName":{"k":"boolean","optional":true},"agentIcon":{"k":"boolean","optional":true},"timestamp":{"k":"boolean","optional":true},"status":{"k":"boolean","optional":true}}},"d":"What each thread row in the threads view shows: project badge, workspace and project name, agent icon, time and status.","o":true}',
   voice:
     '{"t":{"k":"object","fields":{"enabled":{"k":"boolean"},"sttModel":{"k":"string"},"modelsDir":{"k":"string"},"dictationLanguage":{"k":"string"},"dictationMode":{"k":"enum","values":["hold","toggle"]},"dictationHoldToRecord":{"k":"boolean"},"removeFillerWords":{"k":"boolean"},"terminalConfirmBeforeInsert":{"k":"boolean"},"openAiApiKeyConfigured":{"k":"boolean"},"microphoneDeviceId":{"k":"string","nullable":true},"microphoneDeviceLabel":{"k":"string","nullable":true},"unloadModelAfterMinutes":{"k":"number","nullable":true},"stopAfterSilenceSeconds":{"k":"number","nullable":true,"optional":true},"speechGpu":{"k":"enum","values":["auto","off"],"optional":true},"dictationTerms":{"k":"array","of":{"k":"object","fields":{"term":{"k":"string"},"heardAs":{"k":"string","optional":true},"hint":{"k":"enum","values":[true],"optional":true}}},"optional":true},"dictationRepoNameHint":{"k":"boolean","optional":true},"aiCleanup":{"k":"boolean","optional":true},"aiCleanupConsentAgent":{"k":"string","optional":true},"aiCleanupInstructions":{"k":"string","optional":true},"dictationCorrectionWord":{"k":"string","optional":true}}},"d":"Voice/dictation settings; persistence merge hydrates getDefaultSettings() values for older profiles.","o":true}',
   voiceDictationModeDefaultedToAuto:

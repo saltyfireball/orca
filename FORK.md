@@ -4096,7 +4096,10 @@ ones `SLRM-123 `).
     Feedback address card (a server: `orca settings set forkFeedbackEndpointUrl <url> --environment <name>`).
   - **Mobile.** The phone app has no desktop settings to read, so its address is a build setting,
     `EXPO_PUBLIC_FEEDBACK_ENDPOINT_URL`, unset by default: Send diagnostics is hidden and
-    `submitConnectionDiagnostics` posts nothing.
+    `submitConnectionDiagnostics` posts nothing. Since v1.4.316 upstream's phone crash reports
+    (`MobileCrashReportPrompt`) and connection diagnostics post through one `postMobileFeedback`
+    (`mobile-feedback-post.ts`); it posts only to that build setting, and without it the phone's
+    crash prompt is not mounted, so a crash report stays in the phone's crash store.
   - **Tests.** `feedback-endpoint.test.ts` drives the real `submitFeedback` -> `postFeedback` ->
     `net.fetch` (only `electron` is stood in): nothing is fetched with no, empty, blank, non-http or
     credentialed addresses, for feedback, a crash report and a crash report with a diagnostic bundle;
@@ -14714,6 +14717,7 @@ Apply these in this order. Each one is a single commit.
 673. `BAD-1995 A PowerShell pane on Windows opens PowerShell, not cmd.exe: when every PowerShell launch with Orca's encoded startup command is refused (as endpoint security on managed machines does), the same PowerShell executables are tried with a plain -NoLogo -NoExit before cmd.exe, and a pane with no tab or setting shell defaults to powershell.exe instead of COMSPEC`
 674. `BAD-1996 Release preflight phone lane: the iOS bundle exported to Hermes bytecode and scanned for calls to built-ins the phone engine lacks, the phone's tests on that engine's profile, the TestFlight build (mobile/scripts/fork/testflight-build.json, written on each upload) drawing the checked commit's host data (plain, Windows-shaped and adversarial), and the desktop's chat, item and agent surfaces with 100 KB pasted text in headless Chromium`
 675. `BAD-2008 Merge upstream v1.4.315: conflicts keep upstream's change plus the fork's, each checked against v1.4.314 (the fork's last merged tag) since upstream's release tags sit on their own branches; the OMP steering call's _meta moves with upstream's shared ACP steering, a token account is never read as the system default's login in upstream's new usage routing, and the fork's bot chat cleanup, closed chats, bot row pills and item step events sit in upstream's reworked bot chats panel, sidebar row and item activity card`
+676. `BAD-2023 Merge upstream v1.4.316: upstream's bot sidebar folders replace the fork's identical early copy of #73887 (same localStorage key and IndexedDB store, so saved folders carry over); the phone's new crash reports and connection diagnostics post only to the fork's feedback build setting and the crash prompt is hidden without it; a guard-held restart still shows its neutral toast through upstream's shared restartOrcaFromUi; skipForcePushConfirm left the agent-refused settings with upstream's #74585`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -14954,7 +14958,8 @@ Upstream files only get short hooks, which keeps merges small:
   `ForkRestartHeld` (`src/shared/fork/restart-guard-held.ts`), not an error: `app-bridge.ts`
   passes it as `willRestart`'s refusal so the renderer drops its restart state, `app-api.ts`
   widens the two return types, and one `handleForkRestartHeld` call
-  (`src/renderer/src/fork/restart-guard-held-toast.ts`) in each of `help-menu-controller.tsx`,
+  (`src/renderer/src/fork/restart-guard-held-toast.ts`) in each of `restart-orca-from-ui.ts`
+  (upstream's shared Restart Orca since v1.4.316, which the Help menu and the WSL bridge menu call),
   `AdvancedPane.tsx`, `WindowMaterialSetting.tsx` and `UpdateCard.tsx` clears its spinner and
   shows a neutral toast instead of "Couldn't restart Orca."
 - The update card's wait view (SLRM-1569): `src/preload/index.ts` adds
@@ -16823,9 +16828,9 @@ Upstream files only get short hooks, which keeps merges small:
   `registerLazyRareIpcHandlers`; `HelpMenuItems.tsx` hides the Send Feedback item,
   `CrashReportDialog.tsx` skips the startup prompt and `CrashReportDialogSurface.tsx` hides Send
   report and says why, `LanguageRequestForm.tsx` disables its button, each behind `feedbackOn`;
-  on mobile `connection-diagnostics-submission.ts` takes the address from
-  `feedback-endpoint-config.ts` and `connection-diagnostics-view.tsx` hides Send diagnostics
-  without it. `ForkTextSetting.tsx` takes the key, `ForkSettingsPane.tsx` and
+  on mobile `connection-diagnostics-submission.ts` and `mobile-feedback-post.ts` take the address
+  from `feedback-endpoint-config.ts`, `connection-diagnostics-view.tsx` hides Send diagnostics
+  without it and `mobile/app/_layout.tsx` mounts `MobileCrashReportPrompt` only with it. `ForkTextSetting.tsx` takes the key, `ForkSettingsPane.tsx` and
   `endpoint-failover-search.ts` list the card, `fork-global-settings.ts` intersects the setting;
   the settings catalog is regenerated.
 - Third-party notices (BAD-897), small edits in stock files: `src/preload/index.ts` and
@@ -19768,3 +19773,35 @@ needed more than keeping both sides:
   agent row's started-by and card key after upstream's new state words, the precheck runs as its
   maker with upstream's abort signal, the work items deadline with upstream's signal, and the
   orchestration guide's profiles and result schema lines with upstream's new worker-start advice.
+
+## Merge notes: upstream v1.4.316 (BAD-2023)
+
+34 files conflicted (`git merge --no-ff v1.4.316` on `main`, fork main e72296d010c). The ones that
+needed more than keeping both sides:
+
+- Bot sidebar folders: fork main carried upstream's #73887 as an early cherry-pick (9ae08b4ef81,
+  the same patch as upstream's 4b2e5712f4d in all 16 conflicted files), and no fork commit changed
+  those files after it. They take v1.4.316 whole (#74578 and #74777 on top). Upstream keeps the
+  same `localStorage` key and IndexedDB lock and only adds a mirror of the layout to
+  `ui.set({ botSidebarFolders })`, so folders saved by the earlier build stay.
+- Feedback (BAD-895): upstream moved the phone's post into `mobile-feedback-post.ts`, shared with
+  its new phone crash reports, with `orca.dev/v1/feedback` as the address. It now posts to
+  `MOBILE_FEEDBACK_ENDPOINT` only (an `endpoint` argument for tests) and returns the fork's off
+  error without it; `_layout.tsx` mounts the crash prompt only with an address.
+- Restart guard (SLRM-1393): upstream's Help menu restart moved into `restartOrcaFromUi`
+  (`src/renderer/src/lib/app-restart/restart-orca-from-ui.ts`); the held-restart toast moved with it.
+- Bot row (BAD-658): `useBotRowLine` returns upstream's new `status` and the fork's `counts`; the
+  phone's tinted avatar takes upstream's offline dim as `dim` (`MobileBotTint.tsx`).
+- Settings: upstream removed `skipForcePushConfirm` (#74585), so it left the settings agents may not
+  change; `experimentalThreadsView` and `threadRowDisplay` got catalog descriptions.
+- Max-lines: `MobileBotHomeRow.tsx`, `connector-cloud-install.ts` and
+  `use-new-workspace-repositories.ts` went past their budget with upstream's lines; the fork's
+  call sites there are shorter (no new hook files). `CrashReportDialogSurface.tsx` reads the
+  feedback address through `useAppStoreKey('settings', ...)` for upstream's new selector rule.
+- Fork tests on upstream's new shapes: the relay diagnostics copy callbacks return
+  `Promise<boolean>`; upstream's `bot-run-own-new-chat.test.ts` calls the fork's
+  `captureAutomationRunMessage(automation, run, asker)`.
+- Small ones keep both: the automation Run now's WSL move check before the fork's manual-run
+  asker, the CLI's plugin authoring keys beside the fork's routing imports, the onboarding brand,
+  the new tab menu's fork agent profiles and custom ACP items, the terminal tab's `executionHostId`,
+  and the Blackfish brand text on IPC errors with upstream's `wslBridgeOfflineRefusal`.

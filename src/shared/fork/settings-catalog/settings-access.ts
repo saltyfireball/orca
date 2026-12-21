@@ -332,9 +332,8 @@ const NEEDS_PERSON: SettingsKey[] = [
   'editorRemoteJsonSchemas',
   // v1.4.310 merge: whether Claude chats get Claude's Artifact tool, a tool for agents.
   'nativeChatClaudeArtifactTool',
-  // v1.4.311 merge: the guard before a person's Force Push overwrites the remote, and whether a
-  // Relay pairing code also opens the pairing listener to the network.
-  'skipForcePushConfirm',
+  // v1.4.311 merge: whether a Relay pairing code also opens the pairing listener to the network.
+  // (Its Force Push confirm switch, skipForcePushConfirm, left with upstream #74585 in v1.4.316.)
   'mobilePairingRelayLocalPath',
   // v1.4.312 merge: upstream's settings.update refuses it to agents (#70452): it moves where host
   // worktrees live.

@@ -136,6 +136,7 @@ export const FORK_REVIEWED_APP: readonly ReviewedGroup[] = [
       'experimentalSharedCodexServersUserSet',
       'experimentalSidekick',
       'experimentalSlackQuestionCards',
+      'experimentalThreadsView',
       'experimentalWorktreeCardV2',
       'experimentalWslHosts'
     ]

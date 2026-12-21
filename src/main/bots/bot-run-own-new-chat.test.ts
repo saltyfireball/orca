@@ -148,7 +148,7 @@ it('a queued automation follows its message to the replacement Home and finishes
   const send = chatThatTookIt(
     await chats.sendToChat('bot-1', 'owner', automation.prompt, undefined, {
       messageId,
-      automationRun: captureAutomationRunMessage(automation, run, automation.prompt, null)
+      automationRun: captureAutomationRunMessage(automation, run, null)
     })
   )
   store.updateAutomationRun({

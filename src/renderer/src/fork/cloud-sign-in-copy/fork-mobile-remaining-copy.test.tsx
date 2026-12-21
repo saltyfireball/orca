@@ -78,6 +78,7 @@ import { AppRail } from '../../components/app-rail/AppRail'
 
 const initial = useAppStore.getState()
 const noop = (): void => {}
+const copied = async (): Promise<boolean> => true
 
 function choose(provider: ForkCloudProvider): void {
   useAppStore.setState(initial, true)
@@ -141,7 +142,7 @@ function downloadStepText(): string {
         relayMintFailure={null}
         onUseLan={noop}
         onRetryRelay={noop}
-        onCopyRelayDiagnostics={noop}
+        onCopyRelayDiagnostics={copied}
         pairLoading={false}
         connectionMode="local-only"
         onConnectionModeChange={noop}

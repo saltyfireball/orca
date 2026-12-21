@@ -19,6 +19,7 @@ import { HomeSlide } from '../../components/mobile/slides/HomeSlide'
 
 const initial = useAppStore.getState()
 const noop = (): void => {}
+const copied = async (): Promise<boolean> => true
 
 function choose(provider: ForkCloudProvider): void {
   useAppStore.setState(initial, true)
@@ -41,7 +42,7 @@ function pairingStepText(): string {
         relayMintFailure={notEntitled}
         onUseLan={noop}
         onRetryRelay={noop}
-        onCopyRelayDiagnostics={noop}
+        onCopyRelayDiagnostics={copied}
         pairLoading={false}
         connectionMode="automatic"
         onConnectionModeChange={noop}
@@ -69,7 +70,7 @@ function noticeText(failure: MobileRelayMintFailure): string {
       failure={failure}
       onUseLan={noop}
       onRetry={noop}
-      onCopyDiagnostics={noop}
+      onCopyDiagnostics={copied}
     />
   )
   return screen.getByTestId('relay-mint-failure-notice').textContent ?? ''

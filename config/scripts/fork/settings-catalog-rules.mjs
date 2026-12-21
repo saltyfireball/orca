@@ -70,6 +70,10 @@ export function areaOf(key) {
 
 /** Descriptions for keys whose type carries no doc comment. A key with neither fails the build. */
 export const DESCRIPTIONS = {
+  experimentalThreadsView:
+    'Experimental: show the left sidebar as a list of agent threads instead of workspaces.',
+  threadRowDisplay:
+    'What each thread row in the threads view shows: project badge, workspace and project name, agent icon, time and status.',
   agentHookAdmission:
     'Kept by Orca: whether this profile began under a build that asks before it installs agent hooks.',
   agentHookPrompt:

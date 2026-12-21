@@ -2,6 +2,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { submitConnectionDiagnostics } from './connection-diagnostics-submission'
 import { MOBILE_FEEDBACK_ENDPOINT } from './feedback-endpoint-config'
+import { postMobileFeedback } from './mobile-feedback-post'
+import { FORK_FEEDBACK_OFF_ERROR } from '../../../src/shared/fork/feedback-endpoint'
 
 const SUBMISSION = { report: 'host: h', appVersion: '1.0.0', platform: 'ios' }
 
@@ -23,5 +25,15 @@ describe('connection diagnostics submission', () => {
     )
     expect(result).toEqual({ ok: true })
     expect(fetchImpl.mock.calls[0]?.[0]).toBe('https://sink.example.test/f')
+  })
+
+  it('posts a crash report nowhere without an address (upstream v1.4.316 shared post)', async () => {
+    const fetchImpl = vi.fn()
+    const result = await postMobileFeedback(
+      { feedback: 'crash', submissionType: 'crash', appVersion: '1.0.0', platform: 'ios' },
+      fetchImpl
+    )
+    expect(result).toEqual({ ok: false, error: FORK_FEEDBACK_OFF_ERROR })
+    expect(fetchImpl).not.toHaveBeenCalled()
   })
 })

@@ -133,6 +133,7 @@ export const FORK_REVIEWED_LOOK: readonly ReviewedGroup[] = [
       'terminalWordSeparator',
       'theme',
       'themeBeforePlugin',
+      'threadRowDisplay',
       'uiLanguage',
       'uiLanguageBeforePlugin',
       'windowBackgroundBlur',
