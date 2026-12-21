@@ -111,6 +111,8 @@ export type OwnerControlAction =
   | 'bot-post-owner'
   // BAD-1959: a chat reply's file outside the chat's workspace and Orca's attachments folder.
   | 'connector-file-out'
+  // BAD-2020: an agent's repo.update that sets or clears a project's GitHub account binding.
+  | 'repo-gh-account'
 
 export type PairingPersonAction = PairingAccessAction | OwnerControlAction
 
@@ -164,7 +166,9 @@ export const PAIRING_PERSON_ACTION_TEXT: Record<PairingPersonAction, string> = {
   'bot-post-owner':
     "posting a message into the owner's Telegram, Feishu or Lark or iMessage DM as a bot",
   'connector-file-out':
-    "sending a file from outside the chat's workspace to Telegram, Feishu or Lark or iMessage"
+    "sending a file from outside the chat's workspace to Telegram, Feishu or Lark or iMessage",
+  'repo-gh-account':
+    "choosing which GitHub login a project's gh calls, terminals and chats act as (its GH_TOKEN)"
 }
 
 export function isPairingAccessAction(action: PairingPersonAction): boolean {
