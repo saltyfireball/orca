@@ -42,16 +42,28 @@ function Get-Entry {
     Get-ItemProperty | Where-Object { $_.DisplayName -like 'Blackfish*' })
 }
 
-function Invoke-Setup([string] $path, [string[]] $arguments) {
+$setupImages = @('blackfish-previous-setup.exe', 'old-uninstaller.exe', 'Au_.exe', 'Un_A.exe', 'WerFault.exe')
+$timedOut = -1
+
+# A build without the fix ends a failed update on a MessageBox that /S does not answer: stop the
+# tree after the timeout instead of waiting for ever.
+function Invoke-Setup([string] $path, [string[]] $arguments, [int] $timeoutSeconds = 300) {
   $started = Get-Date
-  $run = Start-Process -FilePath $path -ArgumentList $arguments -PassThru -Wait
+  $run = Start-Process -FilePath $path -ArgumentList $arguments -PassThru
+  $code = if ($run.WaitForExit($timeoutSeconds * 1000)) { $run.ExitCode } else {
+    Write-Host "$(Split-Path $path -Leaf) still running after $timeoutSeconds s; stopping its tree"
+    & taskkill /PID $run.Id /T /F 2>&1 | Out-Host
+    Get-Process -ErrorAction SilentlyContinue | Where-Object { "$($_.ProcessName).exe" -in $setupImages } |
+      ForEach-Object { Write-Host "  stopping $($_.ProcessName) $($_.Id)"; Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue }
+    $timedOut
+  }
   $files = if (Test-Path $installDir) { @(Get-ChildItem $installDir -Recurse -File).Count } else { 0 }
   $entry = Get-Entry
   $version = if ($entry.Count -eq 1) { $entry[0].DisplayVersion } else { '(none)' }
   Write-Host ("{0} {1}: exit 0x{2:X8} in {3:N0}s, app exe {4}, {5} files, installed version {6}" -f `
-    (Split-Path $path -Leaf), ($arguments -join ' '), $run.ExitCode, ((Get-Date) - $started).TotalSeconds,
+    (Split-Path $path -Leaf), ($arguments -join ' '), $code, ((Get-Date) - $started).TotalSeconds,
     $(if (Test-Path $exe) { 'present' } else { 'missing' }), $files, $version)
-  $run.ExitCode
+  $code
 }
 
 function Show-HeapCrashes([datetime] $since) {
@@ -79,16 +91,24 @@ Invoke-WebRequest -Uri $url -OutFile $previousSetup
 Write-Host "Previous release: $($previous.tag_name) ($url)"
 if ((Get-Entry).Count -ne 0 -or (Test-Path $exe)) { throw 'Blackfish is still installed before the update check' }
 
+# A crash otherwise waits on Windows Error Reporting's dialog.
+$wer = 'HKCU:\Software\Microsoft\Windows\Windows Error Reporting'
+New-Item -Path $wer -Force | Out-Null
+$werBefore = (Get-ItemProperty -Path $wer -Name DontShowUI -ErrorAction SilentlyContinue).DontShowUI
+New-ItemProperty -Path $wer -Name DontShowUI -PropertyType DWord -Value 1 -Force | Out-Null
+
 try {
   if ((Invoke-Setup $previousSetup @('/S')) -ne 0) { throw "The $previousVersion installer failed without heap termination" }
 
   Write-Host "Control: $previousVersion updates over itself with heap termination on"
   $since = Get-Date
   Set-HeapTermination @('blackfish-previous-setup.exe', 'old-uninstaller.exe')
-  $control = Invoke-Setup $previousSetup @('--updated', '/S')
+  $control = Invoke-Setup $previousSetup @('--updated', '/S') 240
   Show-HeapCrashes $since
   Clear-HeapTermination
-  if ($control -eq $heapCrash) { Write-Host "Control reproduced the crash: $previousVersion has StdUtils argument parsing" }
+  if ($control -eq $heapCrash -or $control -eq $timedOut) {
+    Write-Host "Control reproduced the failure: $previousVersion has StdUtils argument parsing"
+  }
 
   # A fresh old install for the update (the control may have left none).
   Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like "$installDir\*" } |
@@ -123,4 +143,6 @@ try {
   Write-Host "Updated over $previousVersion and uninstalled with heap termination on"
 } finally {
   Clear-HeapTermination
+  if ($null -eq $werBefore) { Remove-ItemProperty -Path $wer -Name DontShowUI -ErrorAction SilentlyContinue }
+  else { Set-ItemProperty -Path $wer -Name DontShowUI -Value $werBefore }
 }

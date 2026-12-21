@@ -374,6 +374,7 @@ jobs:
       # terminates on corruption, leaving the install folder empty after an update.
       - name: Update over the last release with heap termination on
         shell: pwsh
+        timeout-minutes: 30
         env:
           VERSION: ${{ steps.version.outputs.version }}
           GH_TOKEN: ${{ github.token }}

@@ -18476,7 +18476,11 @@ runners: the repository is public, so the minutes are free. One job per arch:
    must exit 0 with `Orca.exe` there and this version in the uninstall entry, and this build's
    uninstaller must then remove the app under the same policy. Heap termination is set per image
    name in Image File Execution Options (`MitigationOptions`, heap terminate always on) and
-   removed afterwards. With no earlier release carrying the installer it warns and skips.
+   removed afterwards, and Windows Error Reporting's dialog is off for the step. Each installer
+   run has a timeout (300 s, the control 240 s) after which its process tree is stopped: a build
+   without the fix can end its failed update on a dialog `/S` does not answer (the first test run
+   sat an hour in the control run). The step stops at 30 minutes. With no earlier release carrying the
+   installer it warns and skips.
 7. Signed (Azure) builds only: a check of every executable's Authenticode signature, after
    packaging (the installer, `Orca.exe` and every `.exe` under
    `dist/win-*-unpacked`) and again after the install in step 6 (`Orca.exe`, the uninstaller and
