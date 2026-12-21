@@ -123,11 +123,15 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
           sparse-checkout: config/scripts/fork
+      # BAD-2005: only a status the preflight's own account set counts (the repository variable
+      # BLACKFISH_PREFLIGHT_LOGIN, the account of BLACKFISH_PREFLIGHT_GH_TOKEN; the owner by default),
+      # so a success posted with this run's token or by another collaborator is refused by name.
       - name: Require a passed release preflight
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ github.sha }}
-        run: node config/scripts/fork/preflight-status.mjs gate --sha "$SHA" --repo-slug "$GITHUB_REPOSITORY"
+          LOGIN: ${{ vars.BLACKFISH_PREFLIGHT_LOGIN || github.repository_owner }}
+        run: node config/scripts/fork/preflight-status.mjs gate --sha "$SHA" --repo-slug "$GITHUB_REPOSITORY" --login "$LOGIN"
 
   sync:
     needs: [runner, preflight]

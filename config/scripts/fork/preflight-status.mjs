@@ -6,11 +6,13 @@
 // passed, else pending. A failed status is what the owner's CI-failure automation sees.
 //
 //   node config/scripts/fork/preflight-status.mjs report --sha SHA --role ROLE --state STATE [--description TEXT]
-//   node config/scripts/fork/preflight-status.mjs gate --sha SHA [--repo-slug OWNER/REPO]
+//   node config/scripts/fork/preflight-status.mjs gate --sha SHA --login LOGIN [--repo-slug OWNER/REPO]
 //
-// `gate` exits 1 unless blackfish/preflight is success on SHA: Fork sync's release run calls it in
-// its first job, and the release dispatcher checks the same before dispatching. It needs only Node
-// and gh (GH_TOKEN), no install, so it runs on any runner.
+// `gate` exits 1 unless the newest blackfish/preflight status on SHA is success and was set by
+// LOGIN, the account the preflight machines post as (BAD-2005: anyone with commit status write,
+// such as a workflow token or another collaborator, could otherwise post success): Fork sync's
+// release run calls it in its first job, and the release dispatcher checks the same before
+// dispatching. It needs only Node and gh (GH_TOKEN), no install, so it runs on any runner.
 import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
 
@@ -65,13 +67,27 @@ export function aggregate(statuses, roles) {
   return { state: 'success', description: `${roles.join(', ')} passed` }
 }
 
-/** Whether a release may build SHA, with the line that says why not. */
-export function gateVerdict(statuses, sha) {
+/**
+ * Whether a release may build SHA, with the line that says why not. `statuses` is the commit's
+ * status history, newest first (readStatusHistory), so each entry names its creator; only the
+ * newest blackfish/preflight status counts, and only when `login` set it (BAD-2005).
+ */
+export function gateVerdict(statuses, sha, login) {
+  if (!login?.trim()) {
+    throw new Error('The gate needs --login, the account the release preflight posts its status as')
+  }
   const status = statuses.find((entry) => entry.context === PREFLIGHT_CONTEXT)
   if (!status) {
     return {
       ok: false,
       message: `No ${PREFLIGHT_CONTEXT} status on ${sha}: the release preflight has not run on this commit yet (FORK.md, Release preflight). Wait for it, or land a newer commit.`
+    }
+  }
+  const setBy = status.creator?.login ?? 'an unknown account'
+  if (setBy.toLowerCase() !== login.trim().toLowerCase()) {
+    return {
+      ok: false,
+      message: `${PREFLIGHT_CONTEXT} ${status.state} on ${sha} was set by ${setBy}, not by ${login.trim()}, the account the release preflight posts as: only the preflight's own status lets a release through (FORK.md, Release preflight).`
     }
   }
   if (status.state !== 'success') {
@@ -81,7 +97,10 @@ export function gateVerdict(statuses, sha) {
         `${PREFLIGHT_CONTEXT} is ${status.state} on ${sha}: ${status.description ?? ''}`.trim()
     }
   }
-  return { ok: true, message: `${PREFLIGHT_CONTEXT} passed on ${sha}: ${status.description ?? ''}` }
+  return {
+    ok: true,
+    message: `${PREFLIGHT_CONTEXT} passed on ${sha}, set by ${setBy}: ${status.description ?? ''}`
+  }
 }
 
 /**
@@ -113,6 +132,12 @@ function checkSha(sha) {
 export function readStatuses(slug, sha, gh = ghJson) {
   checkSha(sha)
   return gh(['api', `repos/${slug}/commits/${sha}/status?per_page=100`]).statuses ?? []
+}
+
+/** Every status on SHA, newest first, each with its creator (the combined endpoint has none). */
+export function readStatusHistory(slug, sha, gh = ghJson) {
+  checkSha(sha)
+  return gh(['api', `repos/${slug}/commits/${sha}/statuses?per_page=100`]) ?? []
 }
 
 export function postStatus(slug, sha, { context, state, description }, gh = ghJson) {
@@ -160,13 +185,22 @@ export function parseArgs(argv) {
   if (!['report', 'gate'].includes(command)) {
     throw new Error('Usage: preflight-status.mjs report|gate --sha SHA [options]')
   }
-  const options = { command, sha: null, role: null, state: null, description: '', slug: null }
+  const options = {
+    command,
+    sha: null,
+    role: null,
+    state: null,
+    description: '',
+    slug: null,
+    login: null
+  }
   const keys = {
     '--sha': 'sha',
     '--role': 'role',
     '--state': 'state',
     '--description': 'description',
-    '--repo-slug': 'slug'
+    '--repo-slug': 'slug',
+    '--login': 'login'
   }
   for (let index = 0; index < rest.length; index += 2) {
     const key = keys[rest[index]]
@@ -183,6 +217,11 @@ export function parseArgs(argv) {
   if (!/^[\w.-]+\/[\w.-]+$/.test(options.slug)) {
     throw new Error(`Bad repository ${JSON.stringify(options.slug)}`)
   }
+  if (command === 'gate' && !/^[A-Za-z0-9][A-Za-z0-9-]*(\[bot\])?$/.test(options.login ?? '')) {
+    throw new Error(
+      `gate needs --login, the account the release preflight posts as, got ${JSON.stringify(options.login)}`
+    )
+  }
   if (command === 'report' && (!options.role || !STATES.includes(options.state))) {
     throw new Error('report needs --role and --state pending|success|failure|error')
   }
@@ -193,7 +232,11 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename
   try {
     const options = parseArgs(process.argv.slice(2))
     if (options.command === 'gate') {
-      const verdict = gateVerdict(readStatuses(options.slug, options.sha), options.sha)
+      const verdict = gateVerdict(
+        readStatusHistory(options.slug, options.sha),
+        options.sha,
+        options.login
+      )
       console.log(verdict.ok ? verdict.message : `::error::${verdict.message}`)
       process.exitCode = verdict.ok ? 0 : 1
     } else {

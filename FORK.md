@@ -14796,6 +14796,7 @@ Apply these in this order. Each one is a single commit.
 678. `BAD-1111 An item closes its card: bot item link takes a Linear card key, worker-start --item --card links the card, done moves the card to its team's completed state with the last comment or --note as proof once no other open item links it, Waiting posts its note on the card once, a finished or canceled card is left alone, and a Linear failure leaves the item closed and says the card was not moved`
 679. `BAD-1998 experimentalSlackQuestionCards and nativeChatBackgroundCompaction wait for a person when an agent's orca settings writes them; settings-access.test.ts fails a host-owned key that is reviewed-writable without a judged reason`
 680. `BAD-2017 keybindings and editorKeybindings wait for a person when an agent's orca settings writes them; settings-access.test.ts fails a key binding setting an agent writes alone`
+681. `BAD-2005 The release preflight gate takes only the newest blackfish/preflight status, from the commit's status history, and only when the preflight's own account (BLACKFISH_PREFLIGHT_LOGIN, else the repository owner) set it; a success another login set fails naming who set it`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -18003,10 +18004,22 @@ release is built only for a commit that passed.
   scheduled or merge-only run is not gated, and without the variable (a fork with no preflight
   machines) nothing changes. A release that merges a new upstream tag first builds the merge,
   which the sync job's own checks cover. Whatever dispatches releases checks the same status
-  first (`gh api repos/OWNER/REPO/commits/SHA/status`, context `blackfish/preflight`).
+  first (`gh api repos/OWNER/REPO/commits/SHA/statuses`, the newest `blackfish/preflight`, set by
+  the preflight's account).
+- **Who set it (BAD-2005).** Anyone with commit status write (a workflow's token, another
+  collaborator, an agent holding a token) could post `blackfish/preflight` success. The gate reads
+  the commit's status history (`commits/SHA/statuses`, which names each status's creator; the
+  combined endpoint does not) and takes only the newest `blackfish/preflight`, which must be success
+  and set by `--login`: fork-sync passes the repository variable `BLACKFISH_PREFLIGHT_LOGIN`, the
+  account of `BLACKFISH_PREFLIGHT_GH_TOKEN`, or the repository owner when it is unset. Any other
+  creator fails the gate with a line naming who set it, even over an earlier real success. The
+  check is only as strong as that account is separate: with the owner's own token on the preflight
+  machines, set `BLACKFISH_PREFLIGHT_GH_TOKEN` to a token of an account (or app) nothing else holds
+  and name it in `BLACKFISH_PREFLIGHT_LOGIN`.
 - **Tests.** `release-preflight.test.mjs` (the sync steps read from the real workflow, refusals by
   name, builder files, the runner env, the gate's place in fork-sync), `preflight-status.test.mjs`
-  (combining, the gate, a report over a fake `gh`), `runner-path.test.mjs` (a stubbed `rg` exits
+  (combining, the gate, a report over a fake `gh`, the gate run as fork-sync runs it refusing a
+  success another login set), `runner-path.test.mjs` (a stubbed `rg` exits
   127), `dev-build.test.mjs` (the clean keeps packages and caches and drops an ignored icon) and
   `dev-lane.test.mjs` (the preflight role, the mac lane's reports).
 
