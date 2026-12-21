@@ -67,6 +67,9 @@ import {
 } from '../src/fork/crash-safety/launch-crash-streak'
 import { ForkSafeModeScreen } from '../src/components/fork/ForkSafeModeScreen'
 import { forkScreenLayout } from '../src/components/fork/fork-screen-layout'
+import { ForkRedactedPushTapResolver } from '../src/fork/push-previews/ForkRedactedPushTapResolver'
+import { forkNoteRedactedPushTap } from '../src/fork/push-previews/redacted-push-tap'
+import { readOrcaPushPayload } from '../src/notifications/payload-identity/push-payload'
 
 export function ErrorBoundary(props: ErrorBoundaryProps) {
   // Root layout is unmounted when this fallback renders, so retrying remounts the Stack at Home.
@@ -219,12 +222,15 @@ function RootLayout() {
         hosts ?? [],
         isRemotePushTrigger(notification.request.trigger)
       )
-      return getNotificationNavigationTarget(routeData, {
+      const target = getNotificationNavigationTarget(routeData, {
         knownHostIds: hosts ? new Set(hosts.map((host) => host.id)) : undefined,
         credentialStatusByHostId: hosts
           ? new Map(hosts.map((host) => [host.id, host.credentialStatus]))
           : undefined
       })
+      // Fork (BAD-2032): a hidden-preview push names no chat; it opens once the computer answers.
+      forkNoteRedactedPushTap(target, readOrcaPushPayload(data))
+      return target
     }
 
     async function handleNotificationResponse(response: Notifications.NotificationResponse) {
@@ -295,6 +301,7 @@ function RootLayout() {
     <RpcClientProvider>
       <OrcaQueryProvider>
         <NotificationViewingTracker />
+        <ForkRedactedPushTapResolver open={openNotificationRoute} />
         <View style={styles.root} onLayout={onNavigatorLayout}>
           <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
           <NativeScreenErrorBoundary>

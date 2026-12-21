@@ -41,7 +41,9 @@ export const NotificationPushFilterParams = lazyZodSchema(() =>
     onlyWhenAgentNeedsInput: z.boolean().optional(),
     sound: z.boolean().optional(),
     badge: z.boolean().optional(),
-    clearBadgeOnOpen: z.boolean().optional()
+    clearBadgeOnOpen: z.boolean().optional(),
+    // Fork (BAD-2032): the phone's Hide notification previews switch.
+    hidePreviews: z.boolean().optional()
   })
 )
 
