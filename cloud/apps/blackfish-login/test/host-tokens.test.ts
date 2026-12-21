@@ -9,7 +9,8 @@ import { postJson, signInAs, type SessionAnswer } from './sign-in'
 
 let worker: LoginWorker
 beforeAll(async () => {
-  worker = await startLoginWorker({ allowedUsers: 'host-owner, id:9002' })
+  // BAD-2003's invited accounts sign in too: more browser legs than the deployed per-IP limit.
+  worker = await startLoginWorker({ allowedUsers: 'host-owner, id:9002', rateLimits: { SIGN_IN_IP_LIMIT: 100 } })
 })
 afterAll(async () => {
   await worker?.close()
@@ -357,5 +358,67 @@ describe('connector tokens', () => {
       other = { ...other, refreshToken: ((await again.json()) as { refreshToken: string }).refreshToken }
       expect(await ownerOf(unclaimed)).toBeNull()
     })
+  })
+})
+
+// BAD-2003: since BAD-1957 an invited person signs in too. Their account must not keep an owner's
+// install by claiming its machine id first: an owner's proven claim takes it back at once, and an
+// owner may release any install's claim so its own install claims it again.
+describe('an invited account and an owner’s install', () => {
+  const INVITED = { id: 9301, login: 'invited-pat', email: 'pat@example.com' }
+  const THIRD = { id: 9302, login: 'invited-sam', email: 'sam@example.com' }
+  let owner: SessionAnswer
+  let invited: SessionAnswer
+  let third: SessionAnswer
+  beforeAll(async () => {
+    owner = await signInAs(worker, OWNER)
+    for (const person of [INVITED, THIRD]) {
+      expect((await postJson(worker, '/v1/invites', { invitee: person.login }, owner.accessToken)).status).toBe(201)
+    }
+    invited = await signInAs(worker, INVITED)
+    third = await signInAs(worker, THIRD)
+  })
+  const holder = async (machineId: string) =>
+    (await worker.db.prepare("SELECT account_id, public_key FROM hosts WHERE kind = 'machine' AND host_id = ?").bind(machineId).first()) as {
+      account_id: string
+      public_key: string | null
+    } | null
+  const release = (session: SessionAnswer, machineId: string) => postJson(worker, '/v1/machines/release', { machineId }, session.accessToken)
+
+  it('an owner’s install takes its machine id back from an invited account that claimed it first', async () => {
+    const machineId = 'install-squatted-first-01'
+    const squatter = installKey()
+    expect((await mintWith(invited, machineId, squatter)).status).toBe(200)
+    const real = installKey()
+    expect((await mintWith(owner, machineId, real)).status).toBe(200)
+    expect(await holder(machineId)).toEqual({ account_id: owner.cloud.userId, public_key: real.publicKey })
+    // And the invited account cannot take it again, with its old key or a new one.
+    expect(await refusal(await mintWith(invited, machineId, squatter))).toEqual({ status: 403, error: 'host_owned_elsewhere' })
+    expect(await refusal(await mintWith(invited, machineId, installKey()))).toEqual({ status: 403, error: 'host_owned_elsewhere' })
+  })
+
+  it('an invited account keeps its own install against another invited account', async () => {
+    const machineId = 'install-invited-own-0001'
+    const key = installKey()
+    expect((await mintWith(invited, machineId, key)).status).toBe(200)
+    expect(await refusal(await mintWith(third, machineId, installKey()))).toEqual({ status: 403, error: 'host_owned_elsewhere' })
+    expect(await holder(machineId)).toEqual({ account_id: invited.cloud.userId, public_key: key.publicKey })
+  })
+
+  it('an owner releases a wrong claim, and the install claims its id again; nobody else may release', async () => {
+    const machineId = 'install-wrong-claim-0001'
+    expect((await mintWith(third, machineId, installKey())).status).toBe(200)
+    expect(await refusal(await release(invited, machineId))).toEqual({ status: 403, error: 'not_an_owner' })
+    expect(await refusal(await release(third, machineId))).toEqual({ status: 403, error: 'not_an_owner' })
+    expect((await holder(machineId))?.account_id).toBe(third.cloud.userId)
+    const released = await release(owner, machineId)
+    expect(released.status).toBe(200)
+    expect(await released.json()).toEqual({ released: true })
+    expect(await holder(machineId)).toBeNull()
+    const key = installKey()
+    expect((await mintWith(invited, machineId, key)).status).toBe(200)
+    expect(await holder(machineId)).toEqual({ account_id: invited.cloud.userId, public_key: key.publicKey })
+    expect(await (await release(owner, 'install-never-claimed-01')).json()).toEqual({ released: false })
+    expect((await release(owner, 'short')).status).toBe(400)
   })
 })
