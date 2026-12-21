@@ -19798,6 +19798,8 @@ needed more than keeping both sides:
   `use-new-workspace-repositories.ts` went past their budget with upstream's lines; the fork's
   call sites there are shorter (no new hook files). `CrashReportDialogSurface.tsx` reads the
   feedback address through `useAppStoreKey('settings', ...)` for upstream's new selector rule.
+- Main build: the journal SQL reader worker closure came to 2,703,893 bytes, so
+  `FORK_JOURNAL_READER_CLOSURE_HEADROOM` (`fork-chunk-budgets.ts`) is 48 KiB (was 40 KiB).
 - Fork tests on upstream's new shapes: the relay diagnostics copy callbacks return
   `Promise<boolean>`; upstream's `bot-run-own-new-chat.test.ts` calls the fork's
   `captureAutomationRunMessage(automation, run, asker)`.
