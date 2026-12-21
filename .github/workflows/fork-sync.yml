@@ -622,6 +622,22 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 7
+      # BAD-2006: names the commit this template was built from (the run's head_sha is the commit it
+      # was dispatched at, not the merge it built when it merged upstream first), so
+      # fork-windows-attach.yml ships a release's Windows installers only with its own commit's template.
+      - name: Record the commit the template was built from
+        env:
+          SHA: ${{ needs.sync.outputs.sha }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/orcad-template-commit"
+          echo "$SHA" >"$RUNNER_TEMP/orcad-template-commit/sha"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: orcad-template-fork-commit-${{ needs.sync.outputs.sha }}
+          path: ${{ runner.temp }}/orcad-template-commit/sha
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
 
   # BAD-1736: the win32 slots of the template the fork job built (the Mac app and Windows hosts get
   # these bytes) never ran anywhere: the x64 addons were loaded only where upstream built them, the
