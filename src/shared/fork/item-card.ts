@@ -1,5 +1,6 @@
 // A bot item and the Linear card it links (BAD-1111, FORK.md "An item closes its card"): the pure
-// rules. A card is any Linear issue URL the item links; `item link <n> KEY` stores one per card.
+// rules. A card is a Linear issue URL the item linked as its work (`item link <n> KEY`, BAD-2035); a
+// URL linked as it is, or the issue an item started from, is a reference and never moved.
 import { botItemLinearKeyOfUrl } from '../bots/bot-item-link-names'
 
 /** A bare card key as `item link` takes it: upper case, as Linear writes keys, so a file named
@@ -22,14 +23,6 @@ export function itemCardUrl(issueUrl: string): string | null {
   const parsed = new URL(issueUrl)
   const org = parsed.pathname.split('/')[1]
   return org ? `${parsed.origin}/${org}/issue/${key}` : null
-}
-
-/** The cards an item links, each once, in link order. */
-export function itemCardKeys(links: readonly { kind: string; ref: string }[]): string[] {
-  const keys = links.flatMap((link) =>
-    link.kind === 'url' ? (botItemLinearKeyOfUrl(link.ref) ?? []) : []
-  )
-  return [...new Set(keys)]
 }
 
 /** A card someone already finished or dropped: never moved or written on. */

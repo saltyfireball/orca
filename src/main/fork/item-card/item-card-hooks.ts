@@ -1,0 +1,96 @@
+// The item write handlers' hooks for an item's Linear card (BAD-1111, FORK.md "An item closes its
+// card"): `item link` / `item add --link` take a card key, the links made from one are the item's work
+// cards (BAD-2035), and a write that closes or waits an item answers with what it did on them.
+import { isBareItemCardKey, itemCardUrl } from '../../../shared/fork/item-card'
+import { BotItemError } from '../../bots/bot-item-error'
+import type { BotItemWriteOutcome } from '../../bots/bot-items-input'
+import type { BotItemsRemote } from '../../bots/bot-items-ops'
+import { sessionCallerOf } from '../../runtime/orchestration/addressing/orchestration-caller-identity'
+import type { RpcContext } from '../../runtime/rpc/core'
+import { readBotWriteTurn } from '../../runtime/rpc/methods/bot-write-turn'
+import type { BotItemWriter } from '../../runtime/rpc/methods/bots-items-caller'
+import {
+  writeResult,
+  type BotItemWriteResult
+} from '../../runtime/rpc/methods/bots-items-write-support'
+import { forkItemCardsAfterWrite, why, type ItemCardRuntime } from './item-card-sync'
+
+const CARD_CALL_MS = 30_000
+
+/** `item link` and `item add --link` take a bare card key: each becomes the card's URL. */
+export async function forkResolveItemCardRefs(
+  runtime: ItemCardRuntime,
+  refs: readonly string[]
+): Promise<string[]> {
+  if (!refs.some(isBareItemCardKey)) {
+    return [...refs]
+  }
+  const loaded = runtime.loadLinearCommands()
+  // Each key reports its own failure, a missing connection included.
+  loaded.catch(() => undefined)
+  return Promise.all(
+    refs.map(async (ref) => {
+      if (!isBareItemCardKey(ref)) {
+        return ref
+      }
+      const key = ref.trim()
+      try {
+        const linear = await loaded
+        const target = await linear.resolveLinearAgentWriteTarget(
+          { input: key },
+          AbortSignal.timeout(CARD_CALL_MS)
+        )
+        const url = itemCardUrl(target.issue.url)
+        if (!url) {
+          throw new Error(`Linear gave no issue link for ${key}`)
+        }
+        return url
+      } catch (error) {
+        throw new BotItemError(
+          'invalid_argument',
+          `${key} looks like a Linear card, but this computer's Linear could not read it (${why(error)}). Nothing was linked. Link the card's URL, or a file named ${key} as file:${key}.`
+        )
+      }
+    })
+  )
+}
+
+/** BAD-2035: marks as the item's work cards the links `item link` / `item add --link` (and so
+ *  `worker-start --item --card`) made from a bare card key; a URL linked as it is stays a reference. */
+export async function forkMarkItemCardLinks(
+  store: Pick<BotItemsRemote, 'forkMarkItemCards'>,
+  uid: string,
+  requested: readonly string[],
+  resolved: readonly string[]
+): Promise<void> {
+  const urls = resolved.filter((_, index) => isBareItemCardKey(requested[index] ?? ''))
+  if (urls.length > 0) {
+    await store.forkMarkItemCards(uid, urls)
+  }
+}
+
+/** The hook in the item write handlers: the write's own answer (`writeResult`), with what it did on
+ *  the item's cards. */
+export async function forkWithItemCards(
+  context: Pick<RpcContext, 'runtime' | 'orchestrationCaller' | 'pairedDeviceId'> &
+    Parameters<typeof writeResult>[0],
+  write: { status: string | undefined; note: string | undefined },
+  outcome: BotItemWriteOutcome,
+  writer: BotItemWriter
+): Promise<BotItemWriteResult & { forkCards?: string[] }> {
+  const result = await writeResult(context, outcome, writer)
+  // An answer with no item (upstream's own tests stub the write's answer) has no card to read.
+  if (!result?.item) {
+    return result
+  }
+  const { runtime } = context
+  const sessionId = sessionCallerOf(context.orchestrationCaller)?.sessionId ?? undefined
+  const cards = await forkItemCardsAfterWrite(
+    runtime,
+    runtime.botItems.store(),
+    result.item,
+    { status: write.status, note: write.note, unchanged: outcome.unchanged },
+    () => readBotWriteTurn(runtime, sessionId, context.pairedDeviceId)
+  )
+  return { ...result, ...cards }
+}
