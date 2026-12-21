@@ -1,0 +1,114 @@
+// A bot item and the Linear card it links (BAD-1111, FORK.md "An item closes its card"): the pure
+// rules. A card is any Linear issue URL the item links; `item link <n> KEY` stores one per card.
+import { botItemLinearKeyOfUrl } from '../bots/bot-item-link-names'
+
+/** A bare card key as `item link` takes it: upper case, as Linear writes keys, so a file named
+ *  `notes-2` stays a file. */
+const BARE_CARD_KEY = /^[A-Z][A-Z0-9]{0,15}-[0-9]{1,9}$/
+
+/** How much of a comment or note goes on the card as the proof. */
+export const ITEM_CARD_PROOF_CAP = 4_000
+
+export function isBareItemCardKey(ref: string): boolean {
+  return BARE_CARD_KEY.test(ref.trim())
+}
+
+/** One URL per card, without Linear's title slug: `https://linear.app/<org>/issue/<KEY>`. */
+export function itemCardUrl(issueUrl: string): string | null {
+  const key = botItemLinearKeyOfUrl(issueUrl)
+  if (!key) {
+    return null
+  }
+  const parsed = new URL(issueUrl)
+  const org = parsed.pathname.split('/')[1]
+  return org ? `${parsed.origin}/${org}/issue/${key}` : null
+}
+
+/** The cards an item links, each once, in link order. */
+export function itemCardKeys(links: readonly { kind: string; ref: string }[]): string[] {
+  const keys = links.flatMap((link) =>
+    link.kind === 'url' ? (botItemLinearKeyOfUrl(link.ref) ?? []) : []
+  )
+  return [...new Set(keys)]
+}
+
+/** A card someone already finished or dropped: never moved or written on. */
+export function isClosedCardState(type: string | null | undefined): boolean {
+  return type === 'completed' || type === 'canceled'
+}
+
+/** The team's completed state: the first one on its board. */
+export function completedCardState<T extends { type: string; position: number }>(
+  states: readonly T[]
+): T | null {
+  return (
+    states
+      .filter((state) => state.type === 'completed')
+      .toSorted((a, b) => a.position - b.position)[0] ?? null
+  )
+}
+
+type ItemName = { number: number; title: string }
+
+function named(item: ItemName): string {
+  return `Item ${item.number} "${item.title}"`
+}
+
+function capped(text: string): string {
+  return text.length > ITEM_CARD_PROOF_CAP ? `${text.slice(0, ITEM_CARD_PROOF_CAP)}...` : text
+}
+
+/** The proof a close posts: its own note, else the item's newest comment. */
+export function itemCardProof(
+  note: string | undefined,
+  newestFirst: readonly { kind: string; data: Record<string, unknown> }[]
+): string | null {
+  if (note?.trim()) {
+    return note.trim()
+  }
+  for (const event of newestFirst) {
+    const text = event.kind === 'commented' ? event.data.text : undefined
+    if (typeof text === 'string' && text.trim()) {
+      return text.trim()
+    }
+  }
+  return null
+}
+
+export function itemCardDoneComment(
+  item: ItemName,
+  proof: string | null,
+  stillOpen: readonly number[]
+): string {
+  const head =
+    stillOpen.length === 0
+      ? `${named(item)} is done, so this card is done.`
+      : `${named(item)} is done. This card stays open for ${openItems(stillOpen)}.`
+  return proof ? `${head}\n\n${capped(proof)}` : head
+}
+
+export function itemCardWaitingComment(item: ItemName, note: string): string {
+  return `${named(item)} is waiting: ${capped(note.trim())}`
+}
+
+export function openItems(numbers: readonly number[]): string {
+  return numbers.length === 1
+    ? `item ${numbers[0]}`
+    : `items ${numbers.toSorted((a, b) => a - b).join(', ')}`
+}
+
+/** Whether this wait's note was already posted: an earlier move to Waiting with the same note. The
+ *  newest such event is the move just made. */
+export function isRepeatedWait(
+  note: string,
+  newestFirst: readonly { kind: string; data: Record<string, unknown> }[]
+): boolean {
+  const same = newestFirst.filter(
+    (event) =>
+      event.kind === 'status' &&
+      event.data.to === 'waiting' &&
+      typeof event.data.note === 'string' &&
+      event.data.note.trim() === note.trim()
+  )
+  return same.length > 1
+}

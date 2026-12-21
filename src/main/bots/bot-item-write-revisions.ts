@@ -78,7 +78,9 @@ const OP_MARK_REACH: Record<BotItemsOp, BotItemMarkReach> = {
   forgetBot: 'all',
   // Fork BAD-1873: answers whichever reversible asks are due; the list only reads.
   forkGoAheadDue: 'all',
-  forkGoAheadTaken: 'none'
+  forkGoAheadTaken: 'none',
+  // Fork BAD-1111: reads the items on one Linear card.
+  forkItemsOnCard: 'none'
 }
 
 /** Fixed, so the guard holds no entry per item or bot: two items sharing a slot only cost a prune a retry. */

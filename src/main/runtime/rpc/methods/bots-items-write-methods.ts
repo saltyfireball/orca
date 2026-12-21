@@ -36,6 +36,8 @@ import { getStructuredAgentSessionHost } from '../../../native-chat/agent-sessio
 import { closingChatActsFor } from './bots-items-close-acts-for'
 import { checkBotItemCloseGuard } from './bots-items-close-guard'
 import { shouldSuppressSlackOriginAsk } from './orchestration/messaging/bot-turn-origin'
+// Fork BAD-1111: an item moves or comments on its Linear card, and `link` takes a card key.
+import { forkResolveItemCardRefs, forkWithItemCards } from '../../../fork/item-card/item-card-sync'
 import {
   parseWritableItemLink,
   resolveItem,
@@ -146,7 +148,8 @@ const SET = defineMethod({
       Object.entries(changes).filter(([, value]) => value !== undefined)
     )
     const outcome = await store.set(item.uid, defined, writer.actor)
-    const result = await writeResult(context, outcome, writer)
+    const cards = { status, note, outcome }
+    const result = await forkWithItemCards(context, cards, writeResult(context, outcome, writer))
     if (closing && !outcome.unchanged) {
       void closeFinishedBotChat(context.runtime, item.ownerBotId, item.chatId, 'task').catch(
         (error: unknown) => console.warn('[bots] could not close finished task chat', error)
@@ -225,7 +228,8 @@ async function closeBotItem(
     Date.now(),
     options
   )
-  const result = await writeResult(context, outcome, writer)
+  const cards = { status: to, note, outcome }
+  const result = await forkWithItemCards(context, cards, writeResult(context, outcome, writer))
   if (!outcome.unchanged) {
     void closeFinishedBotChat(context.runtime, item.ownerBotId, item.chatId, 'task').catch(
       (error: unknown) => console.warn('[bots] could not close finished task chat', error)
@@ -260,7 +264,8 @@ const LINK = defineMethod({
     const store = context.runtime.botItems.store()
     const item = await resolveItem(store, params.item)
     const db = context.runtime.getOrchestrationDb()
-    const requested = params.refs.map((ref) => parseWritableItemLink(ref, item.number))
+    const refs = await forkResolveItemCardRefs(context.runtime, params.refs)
+    const requested = refs.map((ref) => parseWritableItemLink(ref, item.number))
     const startedBy: Record<string, string | null> =
       item.ownerBotId === writer.bot.id
         ? {}

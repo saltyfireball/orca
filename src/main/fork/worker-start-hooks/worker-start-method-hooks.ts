@@ -2,9 +2,10 @@
 // budget: one namespace import there replaces upstream's startLocalWorker import.
 import { startLocalWorker as upstreamStartLocalWorker } from '../../runtime/rpc/methods/orchestration/worker/start/local-worker-start'
 import { receivingSidePermission } from '../../runtime/rpc/methods/orchestration/worker/start/worker-chat-permission'
+import { BOT_ITEMS_WRITE_METHODS } from '../../runtime/rpc/methods/bots-items-write-methods'
+import { BOT_ITEM_ORIGIN_PREFIX } from '../../runtime/rpc/methods/bots-items-worker-origin'
 
-// FORK.md "Agent profiles" (BAD-741): the handler wraps startWorker.
-export { forkTaskProfileStart } from '../agent-profiles/agent-profile-task-launch'
+import { forkTaskProfileStart } from '../agent-profiles/agent-profile-task-launch'
 
 type LocalWorkerStartArgs = Parameters<typeof upstreamStartLocalWorker>[0]
 
@@ -24,4 +25,49 @@ export function startLocalWorker(args: LocalWorkerStartArgs): Promise<unknown> {
     }
   )
   return upstreamStartLocalWorker({ ...args, parentPermission })
+}
+
+type LinkMethod = (typeof BOT_ITEMS_WRITE_METHODS)[number]
+
+/**
+ * Fork (BAD-1111, FORK.md "An item closes its card"): `worker-start --item <n> --card KEY` links the
+ * card to the item too, as `bot item link <n> KEY` would. A card that can't be linked leaves the
+ * worker running and says so in the receipt's warning.
+ */
+export function forkItemCardStart<
+  P extends { origin?: string; forkCard?: string; on?: string },
+  C extends Parameters<LinkMethod['handler']>[1],
+  F,
+  R
+>(start: (params: P, ctx: C, followUp?: F) => Promise<R>) {
+  return async (params: P, ctx: C, followUp?: F): Promise<R> => {
+    const started = await start(params, ctx, followUp)
+    const item = params.origin?.startsWith(BOT_ITEM_ORIGIN_PREFIX)
+      ? params.origin.slice(BOT_ITEM_ORIGIN_PREFIX.length)
+      : null
+    if (!item || !params.forkCard || params.on || !started || typeof started !== 'object') {
+      return started
+    }
+    const link = BOT_ITEMS_WRITE_METHODS.find((method) => method.name === 'bots.items.link')
+    try {
+      await link?.handler({ item, refs: [params.forkCard] }, ctx)
+      return { ...started, linkedCard: params.forkCard }
+    } catch (error) {
+      const why = error instanceof Error ? error.message : String(error)
+      const prior =
+        'warning' in started && typeof started.warning === 'string' ? started.warning : ''
+      const warning = `Card ${params.forkCard} was not linked to item ${item}: ${why}`
+      return { ...started, warning: prior ? `${prior} ${warning}` : warning }
+    }
+  }
+}
+
+/** The handler's wrap of startWorker: FORK.md "Agent profiles" (BAD-741), then the item's card (BAD-1111). */
+export function forkStartWorker<
+  P extends Parameters<ReturnType<typeof forkTaskProfileStart>>[0] & { forkCard?: string },
+  C extends Parameters<LinkMethod['handler']>[1],
+  F extends { of: string },
+  R
+>(start: (params: P, ctx: C, followUp?: F) => Promise<R>) {
+  return forkItemCardStart(forkTaskProfileStart(start))
 }

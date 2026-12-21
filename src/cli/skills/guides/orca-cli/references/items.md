@@ -13,6 +13,7 @@ Items are where your owner checks where work stands and makes decisions. Every c
 - Create: `ORCA bot item add --title '...' --done-means '...'` (`--description '...'` for details). An item added for a request that started in a thread, issue, or PR links that place automatically.
 - Read: `ORCA bot item list` (`--all` adds closed items, one page at a time; pass the `--cursor` it prints for the next page); `ORCA bot item show <n>` for one item.
 - Link workers & PRs: start every worker for an item (reviewers included) with `ORCA orchestration worker-start --item <n>`, even while the item asks your owner something. For work already underway, link existing workers and, once known, its PR's full URL: `ORCA bot item link <n> dispatch:<id> <PR URL>`. Add `--item <n>` when giving a finished worker new work via `ORCA orchestration send --to dispatch:<id>`.
+- Link a Linear card: `ORCA bot item link <n> <KEY or card URL>`; a worker started with `--item <n> --card <KEY>` links it too. Link the card only to items whose work finishes it.
 - Record checkpoints & verdicts: put a frozen head, review verdict, or worker result in a comment: `ORCA bot item comment <n> --text '...'` (repeat `--file <path>` for screenshots, logs, or reports to show your owner).
 
 ## Optimistic concurrency (`--expected-version`)
@@ -67,4 +68,5 @@ Before acting on or answering about a past choice, rule, or preference that `MEM
 
 - Done: `ORCA bot item done <n>` when "done means" is met.
 - Dropped: `ORCA bot item cancel <n> --reason '...'`.
+- A linked Linear card follows the item: `done` moves it to its team's completed state and posts your last comment (or `--note`) on it as the proof, once no other open item links it; a card someone already finished or canceled is left alone. Waiting posts its `--note` on the card once. If Linear refuses, the item still closes and the answer says the card was not moved: move it with `ORCA linear` or say so where you report.
 - Closing refuses while an open PR, live worker, or active wait is linked; wait for it to finish, or pass `--force --reason '...'` only when closing anyway is intentional. You close your own items.

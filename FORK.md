@@ -60,6 +60,40 @@ ones `SLRM-123 `).
 
 ## What the fork changes
 
+- **An item closes its card (BAD-1111).** A bot item could link a Linear card only as a plain URL,
+  and closing the item left the card open, so finished cards sat in Linear until someone moved them.
+  - **Linking.** `orca bot item link <n> ABC-12` (and `bot item add --link ABC-12`) reads the card
+    through this computer's Linear connection and links its URL without the title slug
+    (`https://linear.app/<org>/issue/ABC-12`); a card's full URL links as before. Only an upper-case
+    key counts, so a file named `notes-2` stays a file; the CLI sends a real file named like a key as
+    `file:<name>`. A key Linear can't read is refused with why, and nothing is linked.
+    `orchestration worker-start --item <n> --card ABC-12` links the card to the item too (the receipt
+    says `Linked card ABC-12 to the item`; a card it could not link is a warning, and the worker runs).
+  - **Done.** `bot item done` (or `set --status done`) on an item that links a card moves the card to
+    its team's completed state (the first by board position) and posts the item's last comment, or
+    `--note`, as the proof. Several items on one card: the card moves only when no other open item on
+    this computer links it; each earlier close posts its proof and says which items keep it open.
+    Canceling an item never moves a card. A card already completed or canceled is never moved or
+    written on.
+  - **Waiting.** Moving such an item to Waiting posts its `--note` on the card, once for each
+    distinct note: the same wait set again (even after the item went back to In progress) posts
+    nothing.
+  - **Failures.** Linear is called after the item's own write, which always stands. The answer (and
+    `--json`'s `forkCards`) has one line a card: moved, left as it is, kept open by which items, or
+    `The item is closed, but card ABC-12 was NOT moved: <why>. Move it in Linear.` Each card's calls
+    stop after 30 s. Writes use this computer's Linear connection and its method rules
+    (`linear.issueSetState`'s and `linear.issueAddComment`'s runtime methods); there is no new
+    credential. An item with no card never calls Linear, so a person without Linear sees no change.
+  - Code: `src/shared/fork/item-card.ts` (the rules), `src/main/fork/item-card/item-card-sync.ts`
+    (the Linear calls) and `item-card-store.ts` (`forkItemsOnCard`, the items on one card by key).
+    Upstream hooks under the patch list. Test: `item-card.test.ts`, through the real
+    `bots.items.link`, `.done` and `.set` handlers, the items store and Orca's `RuntimeLinearCommands`,
+    with only the Linear client calls (issue read, team states, issue update, comment) standing in for
+    Linear: a key links as the card URL and done moves it to the first completed state with the last
+    comment; two items close the card on the second; a canceled card is untouched; a refused move
+    still closes the item and says so; a repeated wait posts once; an item with no card never loads
+    Linear; and `worker-start --item --card` links the card.
+
 - **A PowerShell pane on Windows opens PowerShell, not cmd.exe (BAD-1995).** A PowerShell pane
   starts as `-NoLogo -NoExit -EncodedCommand <bootstrap>` (the prompt marks and the working folder).
   Endpoint security on a managed Windows machine often refuses to create a PowerShell process whose
@@ -14735,6 +14769,7 @@ Apply these in this order. Each one is a single commit.
 675. `BAD-2008 Merge upstream v1.4.315: conflicts keep upstream's change plus the fork's, each checked against v1.4.314 (the fork's last merged tag) since upstream's release tags sit on their own branches; the OMP steering call's _meta moves with upstream's shared ACP steering, a token account is never read as the system default's login in upstream's new usage routing, and the fork's bot chat cleanup, closed chats, bot row pills and item step events sit in upstream's reworked bot chats panel, sidebar row and item activity card`
 676. `BAD-2024 A github.ci_failed rule fires for each failing scheduled or dispatched run, keyed by the run, so a new failure on a commit that already failed is no longer dropped; push and pull request runs stay once per commit`
 677. `BAD-2023 Merge upstream v1.4.316: upstream's bot sidebar folders replace the fork's identical early copy of #73887 (same localStorage key and IndexedDB store, so saved folders carry over); the phone's new crash reports and connection diagnostics post only to the fork's feedback build setting and the crash prompt is hidden without it; a guard-held restart still shows its neutral toast through upstream's shared restartOrcaFromUi; skipForcePushConfirm left the agent-refused settings with upstream's #74585`
+678. `BAD-1111 An item closes its card: bot item link takes a Linear card key, worker-start --item --card links the card, done moves the card to its team's completed state with the last comment or --note as proof once no other open item links it, Waiting posts its note on the card once, a finished or canceled card is left alone, and a Linear failure leaves the item closed and says the card was not moved`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -17277,6 +17312,15 @@ Upstream files only get short hooks, which keeps merges small:
   finds the cmd.exe attempt by name, not by index. A merge that drops the call fails
   `powershell-plain-retry.test.ts`; one that restores COMSPEC fails
   `windows-default-shell-not-comspec.test.ts`.
+- An item closes its card (BAD-1111), small edits in stock files: `bots-items-write-methods.ts`
+  (the `set`, `done`/`cancel` and `link` handlers call `forkItemCardsAfterWrite` and
+  `forkResolveItemCardRefs`), `bots-items-add.ts` (`--link`), `bot-items-ops.ts`,
+  `bot-item-dispatch-link-refs.ts` and `bot-item-write-revisions.ts` (the `forkItemsOnCard` op, a read),
+  `worker-start-method.ts` (the handler wraps `forkItemCardStart` from
+  `worker-start-method-hooks.ts`), `worker-output.ts` and `worker-start-agent-view.ts`
+  (`linkedCard`), `bot-items-format.ts` (`forkCards` lines), `bot-items.ts` CLI (`linkRefArg`),
+  `specs/bot-items.ts` (help) and the items guide `references/items.md`. `ForkGoAheadItems` now
+  extends `ForkItemCardItems`. A merge that drops a handler call fails `item-card.test.ts`.
 
 `config/electron-builder.config.cjs` is upstream's. Commit 1 edited it and commit 7 restores
 it, so the series leaves it as upstream has it, except one line (BAD-971): `ORCA_MAC_TEAM_ID` reads

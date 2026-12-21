@@ -57,7 +57,7 @@ export const ORCHESTRATION_WORKER_START_METHODS = [
     requires: ['accounts'],
     ...notShared('workspace'),
     params: WorkerStartParams,
-    handler: async (params, ctx) => fork.forkTaskProfileStart(startWorker)(params, ctx) // Fork (BAD-741)
+    handler: async (params, ctx) => fork.forkStartWorker(startWorker)(params, ctx) // Fork (BAD-741, BAD-1111)
   })
 ]
 

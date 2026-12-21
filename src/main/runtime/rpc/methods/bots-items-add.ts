@@ -31,6 +31,7 @@ import {
   type BotItemWriteResult
 } from './bots-items-write-support'
 import { botItemPeopleOfChat } from '../../../bots/bot-item-access'
+import { forkResolveItemCardRefs } from '../../../fork/item-card/item-card-sync'
 
 export async function addItem(
   params: BotItemsAddParams,
@@ -39,7 +40,9 @@ export async function addItem(
   const { runtime } = context
   const writer = writerOf(params, context)
   const store = runtime.botItems.store()
-  const typed = (params.links ?? []).map((ref) => parseWritableItemLink(ref, '<n>'))
+  // Fork BAD-1111: --link takes a Linear card key.
+  const refs = await forkResolveItemCardRefs(runtime, params.links ?? [])
+  const typed = refs.map((ref) => parseWritableItemLink(ref, '<n>'))
   const { startedIn, actsFor, slackOrigin } = await turnStart(context, writer)
   const links = uniqueBotItemLinks(startedIn ? withOrigin(typed, startedIn) : typed)
   const target = params.forBot

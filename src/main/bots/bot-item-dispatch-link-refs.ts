@@ -70,6 +70,8 @@ const OP_LINK_BEHAVIOR: Record<BotItemsOp, BotItemsDispatchLinkBehavior> = {
   // Fork BAD-1873: a default answer is an owner comment; the list only reads.
   forkGoAheadDue: 'write',
   forkGoAheadTaken: 'neutral',
+  // Fork BAD-1111: reads the items on one Linear card.
+  forkItemsOnCard: 'neutral',
   // Writes that insert rows into item_links
   add: 'add',
   link: 'link',

@@ -24,6 +24,8 @@ export type BotItemWriteView = {
   created?: boolean
   unchanged?: boolean
   advice?: { codes: string[]; tip: string }
+  /** Fork BAD-1111: what the write did on the Linear cards the item links, one line a card. */
+  forkCards?: string[]
 }
 
 export type BotItemListView = {
@@ -78,6 +80,7 @@ export function formatBotItemWrite(view: BotItemWriteView): string {
   if (view.advice) {
     lines.push(view.advice.tip)
   }
+  lines.push(...(view.forkCards ?? []))
   return lines.join('\n')
 }
 

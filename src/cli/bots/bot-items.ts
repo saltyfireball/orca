@@ -38,6 +38,7 @@ import {
   type BotItemWriteView
 } from './bot-items-format'
 import { resolveCallerFilePath } from '../arguments/caller-file-path'
+import { isBareItemCardKey } from '../../shared/fork/item-card'
 
 type Flags = HandlerContext['flags']
 const ItemVersionHostStatus = z.object({ capabilities: z.array(z.string()).optional() })
@@ -128,10 +129,11 @@ async function stepsParam(flags: Flags, cwd: string): Promise<{ steps?: unknown 
   return { steps: parsed.steps }
 }
 
-/** Keep a real bare file whose name matches a terminal handle shape from being refused by the host. */
+/** Keep a real bare file whose name matches a terminal handle shape from being refused by the host,
+ *  or (fork BAD-1111) one named like a card key from being read as that card. */
 async function linkRefArg(ref: string, cwd: string): Promise<string> {
   const trimmed = ref.trim()
-  if (terminalWorkerTargetOfRef(trimmed) !== null) {
+  if (terminalWorkerTargetOfRef(trimmed) !== null || isBareItemCardKey(trimmed)) {
     try {
       await access(resolveCallerFilePath(trimmed, cwd))
       return `file:${trimmed}`

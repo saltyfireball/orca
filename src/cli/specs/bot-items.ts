@@ -9,6 +9,10 @@ const ITEM_NOTES = [
 
 const WRITE_FLAGS = GLOBAL_FLAGS
 
+// Fork BAD-1111: an item and the Linear card it links.
+const CARD_LINK_NOTE =
+  "A Linear card links by its key (`orca bot item link <n> ABC-12`) or its URL; `worker-start --item <n> --card ABC-12` links it too. Closing the item with `done` moves the card to its team's completed state and posts the item's last comment (or --note) on it, once no other open item links the card; a card someone already finished or canceled is left as it is. Moving the item to Waiting posts its --note on the card once. A card Linear could not move is named in the answer; the item stays closed."
+
 // Fork BAD-1873: --reversible.
 export const BOT_ITEM_ASK_BOOLEAN_FLAGS = ['multi', 'reversible'] as const
 
@@ -85,8 +89,8 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
       "Mark a question --reversible only when its --recommended answer can be undone later without loss, and name the step that answer starts with --step: local-edit (files here, not pushed or sent), wording (a name, order or wording) or approach (how you will do work you still show before it leaves this computer). If your owner turned on going ahead, an ask whose every question is reversible and still unanswered after its time (--go-ahead-after <minutes>, else the owner's default) is answered with the recommended answers, the answer says nobody chose it, and your owner may still change it. Any other step (push, force-push, send, delete, spend, sign-in, secret, other) always waits for your owner and is refused with --reversible, as are words that name secrets, sign-ins, money, deletes, force pushes or sending to people.",
       'Your owner answers with a quick reply or in their own words, as a normal comment; it comes in your mail and moves the item to In progress. A new set of questions replaces any earlier ones still unanswered, so include an earlier question again only if it still matters.',
       'Commands or manual acts for your owner go in steps, not prose: --steps-file <file|-> takes JSON ([{"title","command","text","host","note"}]) or lines `step: <title>`, `host: <computer>`, `note: <text>`, `command:` then the command indented below (so quotes, pipes and backslashes need no escaping). One command per step, complete and copyable, the computer named in host. `command` is only for a shell (it gets Open in terminal); `text` is exact words to paste elsewhere, like a chat message (Copy only). A step has one or the other; neither is a manual step (a login, a click), with no host. Never write "below" or "above" about steps: the owner sees them with your question. The owner sees one numbered checklist with Copy and Done; a new set replaces the open one (the older one shows as replaced), so write only the current version. --steps-file [] clears them. With --status needs-you the checklist shows inside your ask; they tick steps in Orca and you get one mail when the last is ticked, or at once when a step did not work.',
-      "--status waiting needs --note '<what it waits on>': one line, up to 200 characters, naming what will wake you (a wait, a reminder or auto-continue), e.g. --note 'CI on #47193; a wait wakes me'; link the wait to the item with `automations create --item <n>` (or `bot item link <n> automation:<id>`). Workers you start, reviewers included, are your own work: In progress, not Waiting; starting or linking one moves it back, and comments keep it Waiting. Waiting is only for what none of your workers is doing: CI with no worker on it, a deploy, a teammate's review or reply, a usage reset. Waiting on your owner is Needs you.",
-      '--comment goes with any --status and is recorded with the move, with any --file attached to it. --status done is `done`; --status canceled needs --reason, like `cancel`.',
+      "--status waiting needs --note '<what it waits on>': one line, up to 200 characters, naming what will wake you (a wait, a reminder or auto-continue), e.g. --note 'CI on #47193; a wait wakes me'; link the wait to the item with `automations create --item <n>` (or `bot item link <n> automation:<id>`). A linked Linear card gets the note as a comment once. Workers you start, reviewers included, are your own work: In progress, not Waiting; starting or linking one moves it back, and comments keep it Waiting. Waiting is only for what none of your workers is doing: CI with no worker on it, a deploy, a teammate's review or reply, a usage reset. Waiting on your owner is Needs you.",
+      '--comment goes with any --status and is recorded with the move, with any --file attached to it. --status done is `done` (a linked Linear card moves with it); --status canceled needs --reason, like `cancel`.',
       'Reopen your closed item with --status planned or in-progress (field changes on a closed item come only with a reopen); one your owner canceled, ask about on the item instead. --description "" clears it.'
     ]
   },
@@ -114,7 +118,8 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
     positionalArgs: ['id'],
     notes: [
       ...ITEM_NOTES,
-      "Refuses while an open/draft PR, live worker, or active wait is linked (refreshing linked PRs once first). Pass --force --reason '...' only when closing with open work is intentional."
+      "Refuses while an open/draft PR, live worker, or active wait is linked (refreshing linked PRs once first). Pass --force --reason '...' only when closing with open work is intentional.",
+      CARD_LINK_NOTE
     ]
   },
   {
@@ -141,8 +146,9 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
     variadicPositional: true,
     notes: [
       ...ITEM_NOTES,
-      "<ref> is dispatch:<ctx_id>, automation:<id>, pr:<owner/repo#n> (or the PR URL), a URL or a file path. Terminal handles (`term_…`, `terminal:…`) and agent session IDs (`orca_session_id:…`) are refused: hand the task to an agent already running in a terminal with `orca orchestration worker-start --terminal <handle> --item <n> --spec '...'`, which creates and links a worker. Workers started with `worker-start --item` link themselves. Items of other bots take your own workers, PRs, URLs and files too; their status stays with their bot.",
-      "Linked `.html` files in the bot's folder can be opened live in the browser: rewrite the file in place to update it and keep any assets self-contained or in a subfolder; use `item comment --file` for frozen snapshots."
+      "<ref> is dispatch:<ctx_id>, automation:<id>, pr:<owner/repo#n> (or the PR URL), a Linear card key (ABC-12), a URL or a file path. Terminal handles (`term_…`, `terminal:…`) and agent session IDs (`orca_session_id:…`) are refused: hand the task to an agent already running in a terminal with `orca orchestration worker-start --terminal <handle> --item <n> --spec '...'`, which creates and links a worker. Workers started with `worker-start --item` link themselves. Items of other bots take your own workers, PRs, URLs and files too; their status stays with their bot.",
+      "Linked `.html` files in the bot's folder can be opened live in the browser: rewrite the file in place to update it and keep any assets self-contained or in a subfolder; use `item comment --file` for frozen snapshots.",
+      CARD_LINK_NOTE
     ]
   },
   {

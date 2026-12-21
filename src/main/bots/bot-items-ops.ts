@@ -68,7 +68,9 @@ export const BOT_ITEMS_OPS = [
   'forgetBot',
   // Fork BAD-1873: reversible asks that go ahead, and the list of those that did.
   'forkGoAheadDue',
-  'forkGoAheadTaken'
+  'forkGoAheadTaken',
+  // Fork BAD-1111: the items on one Linear card.
+  'forkItemsOnCard'
 ] as const satisfies readonly (keyof BotItemsStore)[]
 
 export type BotItemsOp = (typeof BOT_ITEMS_OPS)[number]

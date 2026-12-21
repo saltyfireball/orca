@@ -14,7 +14,9 @@ import {
   itemGoAheadRequestId,
   type ItemGoAheadTaken
 } from '../../../shared/fork/item-go-ahead'
-import { BotItemsOwner } from '../../bots/bot-items-owner'
+import type { BotItemsOwner } from '../../bots/bot-items-owner'
+// BAD-1111: the items on one Linear card sit under the go-ahead class.
+import { ForkItemCardItems } from '../item-card/item-card-store'
 import type { BotItemWriteOutcome } from '../../bots/bot-items-input'
 import { eventRecordOf } from '../../bots/bot-items-rows'
 import type { BotItemRecord } from '../../bots/bot-items-schema'
@@ -25,7 +27,7 @@ const DAY_MS = 24 * 60 * 60 * 1000
 
 type ItemRef = Pick<BotItemRecord, 'uid' | 'ownerBotId' | 'chatId'>
 
-export class ForkGoAheadItems extends BotItemsOwner {
+export class ForkGoAheadItems extends ForkItemCardItems {
   /** Answers each reversible ask whose time ran out with its recommended answers; returns the items it
    *  answered. `now` is the caller's clock, so tests drive it. */
   forkGoAheadDue(now: number, defaultMinutes: number, botIds: readonly string[]): ItemRef[] {

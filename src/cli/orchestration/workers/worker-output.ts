@@ -24,6 +24,8 @@ export type WorkerStartReceipt = {
   nextCommands?: string[]
   /** `--item`: the item the worker was linked to. */
   linkedItem?: LinkedItem
+  /** Fork BAD-1111: `--item` with `--card`, the card linked to that item too. */
+  linkedCard?: string
 }
 
 type LinkedItem = { number: number; title: string; chatTitle: string | null }
@@ -38,6 +40,9 @@ export function formatWorkerStart(value: WorkerStartReceipt): string {
   const lines = [`Worker ${value.dispatchId} [${value.state}] for ${value.taskId}`]
   if (value.linkedItem) {
     lines.push(formatLinkedItem(value.linkedItem))
+  }
+  if (value.linkedCard) {
+    lines.push(`Linked card ${value.linkedCard} to the item`)
   }
   if (value.run) {
     lines.push(
