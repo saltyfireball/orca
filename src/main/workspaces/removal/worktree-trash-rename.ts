@@ -6,6 +6,7 @@ import { differentCheckoutAtPathError } from '../../../shared/worktree/removal/r
 import { getErrorCode } from '../../git/worktrees/worktree-operation-options'
 import { getPathOps } from './worktree-removal-home-guard'
 import { readCheckoutMarkerState } from './worktree-removal-gitdir-identity'
+import { forkRefuseMountsBelow } from '../../fork/worktree-mount-stop/worktree-mount-stop'
 
 export const WORKTREE_TRASH_SIBLING_PREFIX = '.orca-trash-'
 export const WORKTREE_TRASH_SIBLING_PATTERN =
@@ -102,6 +103,8 @@ export async function renameDirectoryToWorktreeTrash(
   if (verify && !(await verifyCheckoutIdentity(worktreePath, worktreePath, verify))) {
     return null
   }
+  // BAD-2007: a tree with a mount inside never moves to the trash that is later deleted.
+  await forkRefuseMountsBelow(worktreePath)
   const trashPath = createWorktreeTrashSiblingPath(worktreePath)
   const hostTrash = toHostRemovalPath(trashPath)
   try {
