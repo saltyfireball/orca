@@ -196,6 +196,11 @@ describe('fork-sync release gate', () => {
     expect(jobs.preflight.permissions).toEqual({ contents: 'read', statuses: 'read' })
     const gate = jobs.preflight.steps.at(-1).run
     expect(gate).toContain('config/scripts/fork/preflight-status.mjs gate --sha "$SHA"')
+    // BAD-2005: the gate names the account whose status counts.
+    expect(gate).toContain('--login "$LOGIN"')
+    expect(jobs.preflight.steps.at(-1).env.LOGIN).toBe(
+      '${{ vars.BLACKFISH_PREFLIGHT_LOGIN || github.repository_owner }}'
+    )
   })
 
   it('holds the sync job, and so every build, behind it', () => {
