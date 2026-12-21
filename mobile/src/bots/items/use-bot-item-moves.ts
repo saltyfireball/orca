@@ -13,6 +13,7 @@ import { triggerError } from '../../platform/haptics/haptics'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { setBotItemsStatus, snoozeBotItems, type BotItemWriteOutcome } from './bot-item-operations'
 import { formatPhoneSnoozeTime } from './bot-item-snooze-time'
+import { forkWithItemCardLines } from '../../fork/item-card/item-card-toast'
 
 export type BotItemMoves = {
   /** Resolves true once the host took the change. */
@@ -56,7 +57,8 @@ export function useBotItemMoves({
       )
     )
     if (outcome.kind === 'done') {
-      showToast(movedText(items, to, t))
+      // Fork BAD-2034: then what the move did on the items' Linear cards.
+      showToast(forkWithItemCardLines(movedText(items, to, t), outcome.result))
       return true
     }
     triggerError()

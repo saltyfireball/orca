@@ -120,3 +120,20 @@ export function isRepeatedWait(
   )
   return same.length > 1
 }
+
+/** BAD-2034: the card lines an owner's status change answered with (`forkCards`); none from a host
+ *  that has no cards to tell of, or from an older one. */
+export function itemCardLinesOf(answer: unknown): string[] {
+  const lines =
+    typeof answer === 'object' && answer !== null && 'forkCards' in answer
+      ? answer.forkCards
+      : undefined
+  return Array.isArray(lines)
+    ? lines.filter((line): line is string => typeof line === 'string')
+    : []
+}
+
+/** Whether any card line says something was not done, so the person is warned, not just told. */
+export function itemCardLinesWarn(lines: readonly string[]): boolean {
+  return lines.some((line) => / NOT | not posted| left as it is: only /.test(line))
+}

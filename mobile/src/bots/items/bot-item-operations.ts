@@ -286,8 +286,8 @@ export function setBotItemsStatus(
       { failWhenDisconnected: true }
     )
     try {
-      itemsStatus.interpret(reply)
-      return null
+      // Fork BAD-2034: the host's answer carries what it did on the items' Linear cards.
+      return itemsStatus.interpret(reply)
     } catch (error) {
       return error instanceof Error ? error : new Error(String(error))
     }
