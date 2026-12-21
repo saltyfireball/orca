@@ -370,6 +370,15 @@ jobs:
           if (Test-Path $exe) { throw "$exe is still there after uninstall" }
           Write-Host 'Uninstalled'
 
+      # BAD-2036: StdUtils argument parsing killed installers and uninstallers at exit where the heap
+      # terminates on corruption, leaving the install folder empty after an update.
+      - name: Update over the last release with heap termination on
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: ./config/scripts/fork/windows-heap-update-check.ps1 -Version $env:VERSION -Arch $env:ARCH -Repo '${{ github.repository }}'
+
       - name: Upload the installer
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

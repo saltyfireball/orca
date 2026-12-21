@@ -14927,6 +14927,7 @@ Apply these in this order. Each one is a single commit.
 686. `BAD-1999 Blackfish Cloud invites are the owner's alone: fork.cloudInvites.list, add and revoke serve this computer's Orca window and the orca CLI in a person's own terminal; a paired computer or phone and a bot's teammate are refused, an agent's list and add are refused naming the owner, and its revoke waits for a person (cloud-invite-revoke)`
 687. `BAD-2003 Blackfish login: an owner's proven connector-token claim takes an install held by an account that is not an owner (an invited account that claimed the owner's install id first), and an owner may release any install's claim (POST /v1/machines/release)`
 688. `BAD-2021 A refused automatic continue after a usage limit says when it tries again: the status summary carries retryAt from the existing 1, 2, 4 and 8 minute backoff, the chat's usage-limit card says Auto at <time> past the reset and Auto stopped once Orca gave up, and the bot row, orca agent show and orca limits list give the retry time`
+689. `BAD-2036 A Windows update survives a PC that ends processes on heap corruption: the NSIS flag macros and the web installer's --package-file read arguments with CommandLineToArgvW instead of StdUtils 1.14, which killed installers and uninstallers at exit with 0xC0000374, and an old uninstaller that exits so after its app exe is gone counts as finished`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -18217,6 +18218,16 @@ runners: the repository is public, so the minutes are free. One job per arch:
    --version` answers with it, the app starts and keeps a window for 10 s with its data in
    `%APPDATA%\Orca Fork` (and nothing in stock's `%APPDATA%\orca`), then the step stops that
    process tree by its pid and the uninstaller removes the app.
+   Then an update with the heap terminating on corruption (BAD-2036,
+   `windows-heap-update-check.ps1`): the newest published release with this arch's installer is
+   installed, updated over itself with heap termination on as a control (reported, not judged: a
+   build from before BAD-2036 exits `0xC0000374` and leaves the folder empty), installed again,
+   and updated to this build with `--updated /S` as electron-updater starts it, with heap
+   termination on for the new installer, `old-uninstaller.exe` and the installed uninstaller; it
+   must exit 0 with `Orca.exe` there and this version in the uninstall entry, and this build's
+   uninstaller must then remove the app under the same policy. Heap termination is set per image
+   name in Image File Execution Options (`MitigationOptions`, heap terminate always on) and
+   removed afterwards. With no earlier release carrying the installer it warns and skips.
 7. Signed (Azure) builds only: a check of every executable's Authenticode signature, after
    packaging (the installer, `Orca.exe` and every `.exe` under
    `dist/win-*-unpacked`) and again after the install in step 6 (`Orca.exe`, the uninstaller and
@@ -18510,6 +18521,37 @@ Three upstream files take the fork's file version mapping (Windows build, File v
   otherwise (cargo clippy and a build outside that script). ProductVersion stays the app version.
 
 An upstream merge that touches these keeps the fork's lines.
+
+### Upstream hook: app-builder-lib patch (BAD-2036)
+
+Upstream's `config/patches/app-builder-lib@26.15.3.patch` (pnpm `patchedDependencies`) carries,
+beside upstream's AppImage launcher hunk, the fork's port of T3 Code's fix (MIT, pingdotgg/t3code
+#59086, made for 26.16.1). electron-builder bundles StdUtils 1.14, whose
+`GetParameter`/`TestParameter` free msvcrt's `argv` when the plugin unloads: where the heap
+terminates on corruption (common on managed PCs) every installer and uninstaller that checks a
+flag dies at exit with `0xC0000374`, and in an update the old uninstaller has already removed the
+app, so the new installer retries it five times, fails and leaves the install folder empty.
+
+- `templates/nsis/include/commandLineParameter.nsh` (new): `GetCommandLineParameter` and
+  `TestCommandLineParameter` read arguments with `GetCommandLineW` and `CommandLineToArgvW`
+  through the System plugin, with StdUtils' matching (`/name` or `--name`, optional `=value`,
+  whole name, case-insensitive, trimmed value).
+- `out/targets/nsis/NsisTarget.js` includes it after `StdUtils.nsh` in the common header (installer
+  and uninstaller); `out/targets/nsis/nsisScriptGenerator.js`'s generated flag macros
+  (`isUpdated`, `isForceRun`, `isForAllUsers` and the rest) call `TestCommandLineParameter`, and
+  `templates/nsis/include/installer.nsh` reads `--package-file` with `GetCommandLineParameter`.
+- `templates/nsis/include/installUtil.nsh`, `uninstallOldVersion`'s retry loop: an old uninstaller
+  that exits `-1073740940` (`0xC0000374`) while `$installationDir\${APP_EXECUTABLE_FILENAME}` is
+  gone counts as a finished uninstall; any other code, or that crash with the exe still there,
+  retries and fails as before. This is what lets an install made before BAD-2036 update.
+
+The StdUtils calls left (`GetAllParameters`, `ExecShellAsUser`, `HashFile`) do not touch `argv`.
+`config/scripts/fork/windows-installer-argv.test.mjs` loads the installed app-builder-lib and fails
+when the generated flag macros or any NSIS template (StdUtils.nsh aside) call
+`StdUtils.GetParameter`/`TestParameter`, when the include or the retry-loop exception is missing:
+an electron-builder upgrade or an upstream rewrite of this patch must carry the hunks over (to the
+new version's patch file), and the Windows build checks the result on a runner (Windows build,
+step 6). An upstream merge that touches this patch keeps the fork's hunks.
 
 ### Upstream hook: orca-server-artifact.yml (BAD-1901)
 
