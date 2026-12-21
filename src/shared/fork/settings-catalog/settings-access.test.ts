@@ -10,6 +10,7 @@ import {
   forkSettingReadOnlyReason
 } from './settings-access'
 import { FORK_SETTINGS_REVIEWED_WRITABLE } from './settings-reviewed-writable'
+import { HOST_OWNED_SETTING_KEYS } from '../../settings/host-owned-settings'
 
 const reviewed = FORK_SETTINGS_REVIEWED_WRITABLE.flatMap((group) => group.keys as string[])
 
@@ -87,4 +88,61 @@ describe('keys that widen what agents may run, spend or merge need a person', ()
     expect(forkSettingNeedsPerson(key)).toBe(true)
     expect(forkSettingReadOnlyReason(key)).toBeNull()
   })
+})
+
+// BAD-1998: upstream keeps these settings on the host that acts on them (HostOwnedSettingsSchema),
+// so each changes what that host does for every client: who it asks, what it starts or spends.
+// One that is reviewed-writable for an agent is named here after someone judged it; a new
+// host-owned key from an upstream merge fails until it is either moved to NEEDS_PERSON (or a
+// read-only list) or added here with the reason it widens nothing.
+const NAMES = 'where and under what name new work and branches go, not what an agent may do'
+const LOOK = 'how the host shows chats and terminals to the person reading them'
+const HOST_OWNED_REVIEWED: Record<string, string> = {
+  branchPrefix: NAMES,
+  branchPrefixCustom: NAMES,
+  nestWorkspaces: NAMES,
+  refreshLocalBaseRefOnWorktreeCreate: 'whether a new workspace starts from a freshly fetched base',
+  localBaseRefSuggestionDismissed: 'a dismissed notice',
+  codexShareHistoryAcrossAccounts: "which saved Codex account's history a chat may read back",
+  nativeChatAutoName: LOOK,
+  antigravityChatNaming: LOOK,
+  nativeChatIdleStopMinutes: 'when an idle chat is stopped; stopping spends nothing',
+  nativeChatIdleCompaction:
+    'compacts an idle chat before its cache goes cold, saving the rewrite its next turn would pay, and holds under Pause all (BAD-1546)',
+  agentDefaultSurface: 'whether a launch opens as a chat or a terminal',
+  terminalThemeDark: LOOK,
+  terminalThemeLight: LOOK,
+  terminalUseSeparateLightTheme: LOOK,
+  antigravityGoogleSignIn: 'retired upstream; still accepted from older clients',
+  antigravityServerAutoUpdateEnabled:
+    'no launch spec reads it (managedRuntimeUpdatesAllowed has no implementation); kept for older clients'
+}
+const HOST_OWNED_REVIEWED_WRITABLE = Object.keys(HOST_OWNED_REVIEWED)
+
+describe('host-owned settings an agent may write alone are each judged (BAD-1998)', () => {
+  it('lists every reviewed-writable key upstream marks host-owned', () => {
+    const reviewedSet = new Set(reviewed)
+    const unjudged = HOST_OWNED_SETTING_KEYS.filter(
+      (key) => reviewedSet.has(key) && !HOST_OWNED_REVIEWED_WRITABLE.includes(key)
+    )
+    expect(
+      unjudged,
+      'move these to NEEDS_PERSON, or judge them in HOST_OWNED_REVIEWED_WRITABLE'
+    ).toEqual([])
+  })
+
+  it('names no key that is not host-owned and reviewed-writable', () => {
+    const hostOwned: ReadonlySet<string> = new Set(HOST_OWNED_SETTING_KEYS)
+    expect(
+      HOST_OWNED_REVIEWED_WRITABLE.filter((key) => !hostOwned.has(key) || !reviewed.includes(key))
+    ).toEqual([])
+  })
+
+  it.each(['experimentalSlackQuestionCards', 'nativeChatBackgroundCompaction'])(
+    '%s needs a person',
+    (key) => {
+      expect(forkSettingNeedsPerson(key)).toBe(true)
+      expect(forkSettingReadOnlyReason(key)).toBeNull()
+    }
+  )
 })

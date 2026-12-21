@@ -2,6 +2,7 @@
 // may not show. Every key here is typed against `GlobalSettings`, so a renamed or removed
 // setting fails the type check instead of silently losing its guard.
 import type { GlobalSettings } from '../../settings/global-settings-types'
+import { FORK_SETTINGS_NEEDS_PERSON_MORE } from './settings-needs-person-more'
 
 type SettingsKey = keyof GlobalSettings
 
@@ -338,9 +339,8 @@ const NEEDS_PERSON: SettingsKey[] = [
   // v1.4.312 merge: upstream's settings.update refuses it to agents (#70452): it moves where host
   // worktrees live.
   'workspaceDir',
-  // BAD-1912: whether text copied on an Android device in a pane lands on the host clipboard the
-  // person pastes from.
-  'mobileEmulatorAndroidClipboardSync'
+  // BAD-1912 and later cards (settings-needs-person-more.ts).
+  ...FORK_SETTINGS_NEEDS_PERSON_MORE
 ]
 const NEEDS_PERSON_SET: ReadonlySet<string> = new Set(NEEDS_PERSON)
 
