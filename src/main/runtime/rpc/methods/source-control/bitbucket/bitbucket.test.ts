@@ -5,6 +5,7 @@ import { RpcDispatcher } from '../../../dispatcher'
 import { DESKTOP_RPC_CALLER } from '../../../callers/rpc-caller-identity'
 import type { RpcDispatchStreamingOptions } from '../../../dispatch/dispatcher-stream-options'
 import { CLI_AGENT_CALLER_CLIENT_CAPABILITY } from '../../../../../../shared/remote-runtime/cli-agent-caller-capability'
+import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { BitbucketConnectParams } from '../../../../../../shared/rpc-contract/source-control/bitbucket-params'
 import { BITBUCKET_METHODS } from './bitbucket'
 
@@ -83,25 +84,33 @@ describe('bitbucket credential RPCs', () => {
     const dispatch = (method: string, params: unknown, options?: RpcDispatchStreamingOptions) =>
       dispatcher.dispatch({ id: '1', authToken: 'test', method, params }, options)
 
+    // Fork (BAD-1781): a paired client that declares nothing is an agent too; a person's paired
+    // window sends the person-approvals claim.
+    const agents: RpcDispatchStreamingOptions[] = [
+      { ...paired, clientCapabilities: [CLI_AGENT_CALLER_CLIENT_CAPABILITY] },
+      paired
+    ]
     for (const [name, params] of calls) {
-      await expect(
-        dispatch(name, params, {
-          ...paired,
-          clientCapabilities: [CLI_AGENT_CALLER_CLIENT_CAPABILITY]
+      for (const agent of agents) {
+        await expect(dispatch(name, params, agent)).resolves.toMatchObject({
+          ok: false,
+          error: {
+            code: 'invalid_argument',
+            message: expect.stringContaining('Settings > Integrations')
+          }
         })
-      ).resolves.toMatchObject({
-        ok: false,
-        error: {
-          code: 'invalid_argument',
-          message: expect.stringContaining('Settings > Integrations')
-        }
-      })
+      }
     }
     expect(mocks.connect).not.toHaveBeenCalled()
     expect(mocks.disconnect).not.toHaveBeenCalled()
 
     for (const [name, params] of calls) {
-      await expect(dispatch(name, params, paired)).resolves.toMatchObject({ ok: true })
+      await expect(
+        dispatch(name, params, {
+          ...paired,
+          clientCapabilities: [ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY]
+        })
+      ).resolves.toMatchObject({ ok: true })
       await expect(dispatch(name, params, { caller: DESKTOP_RPC_CALLER })).resolves.toMatchObject({
         ok: true
       })

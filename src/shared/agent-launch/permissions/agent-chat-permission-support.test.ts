@@ -34,6 +34,8 @@ const FALLBACKS: Partial<
   'mimo-code': { 'accept-edits': 'ask', auto: 'ask' },
   gemini: { 'accept-edits': 'ask', auto: 'ask' },
   cline: { 'accept-edits': 'ask', auto: 'ask' },
+  // Fork (BAD-873): a custom ACP agent takes ACP's modes, ask and full-access.
+  'custom-acp': { 'accept-edits': 'ask', auto: 'ask' },
   dsh: { 'accept-edits': 'ask', auto: 'ask' },
   'qoder-cn': { 'accept-edits': 'ask', auto: 'ask' }
 }
@@ -56,7 +58,8 @@ describe('savedChatPermissionMode', () => {
       }
     }
 
-    expect(agentsWithModes).toHaveLength(23)
+    // Fork: upstream's 23 and custom-acp.
+    expect(agentsWithModes).toHaveLength(24)
     expect(agentsWithoutModes).toEqual(['pi', 'aug'])
   })
 })

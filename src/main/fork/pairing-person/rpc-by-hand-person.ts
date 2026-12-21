@@ -54,10 +54,13 @@ export function forkHoldByHandMethods<M extends readonly object[]>(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: every held method is a one-shot handler.
     const run = (method as unknown as { handler: (params: unknown, ctx: RpcContext) => unknown })
       .handler
-    const handler = async (params: unknown, ctx: RpcContext): Promise<unknown> => {
-      await forkByHandPerson(ctx, hold.action, rpc, hold.detail(params))
-      return run(params, ctx)
-    }
+    // A caller the hold does not ask for starts the handler in the same tick, as upstream does:
+    // consentSet applies its optimistic setting before its flush, and an await here put a read
+    // of the old value in between. The executor turns a thrown refusal into a rejection.
+    const handler = (params: unknown, ctx: RpcContext): Promise<unknown> =>
+      isAgentRpcCaller(ctx.caller)
+        ? forkByHandPerson(ctx, hold.action, rpc, hold.detail(params)).then(() => run(params, ctx))
+        : new Promise((resolve) => resolve(run(params, ctx)))
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: same params and result, awaited after the check.
     return { ...method, handler } as unknown as T
   })

@@ -50,6 +50,10 @@ const SITES: readonly [file: string, primitive: PauseAllStartPrimitive, starter:
   [`${M}fork/limit-resume/limit-resume-service.ts`, 'idleRecoveryChatPort', PERSON],
   [`${M}fork/own-pr-loop/own-pr-loop-guard.ts`, 'runForEvent', 'automations'],
   [`${M}fork/own-pr-loop/own-pr-loop-guard.ts`, 'runForEvent', 'automations'],
+  // BAD-2031: a dispatched failed CI run, counted in the lane; the event dispatch holds it.
+  [`${M}fork/own-pr-loop/own-pr-loop-guard.ts`, 'runForEvent', 'automations'],
+  // BAD-2001: an outsider's pull request event, kept as a skipped run; it starts nothing.
+  [`${M}fork/own-pr-loop/own-pr-loop-guard.ts`, 'runForEvent', 'automations'],
   [`${M}fork/pause-all/pause-all-room-release.ts`, 'handOffGroupMentions', 'room-handoffs'],
   [`${M}fork/pr-babysit/pr-babysit-hooks.ts`, 'idleRecoveryChatPort', 'pr-babysit'],
   [`${M}fork/pr-nudge/pr-nudge-hooks.ts`, 'idleRecoveryChatPort', 'pr-nudge'],
