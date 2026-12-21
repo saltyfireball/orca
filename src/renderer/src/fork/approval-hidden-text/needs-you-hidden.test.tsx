@@ -184,6 +184,8 @@ it('marks the Replying to line above the comment box, its label included', () =>
     show: () => {},
     reveal: () => {},
     glowing: false,
+    selected: false,
+    keyDown: () => false,
     placeholder: '',
     crowded: false
   }

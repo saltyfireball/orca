@@ -364,7 +364,12 @@ describe('retireOutgrownStructuredAgentSessionChild', () => {
     ).toBe(true)
 
     // Keyless auth replacement (e.g. saving a new API key) still counts as switching away.
-    const keylessSpent = usageLimitedSession({ usageLimited: false, signedOut: true })
+    // Fork (BAD-1316): a fresh session per call, as `limited` above.
+    const keylessSpent = {
+      get session() {
+        return usageLimitedSession({ usageLimited: false, signedOut: true }).session
+      }
+    }
     expect(
       await retire(keylessSpent.session, {
         childWorkOpen: true,

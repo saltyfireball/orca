@@ -42,6 +42,7 @@ function state(overrides: Partial<RateLimitState>): RateLimitState {
     zcode: null,
     muse: null,
     deepseek: null,
+    mistralVibe: null,
     minimaxCookieConfigured: false,
     minimaxApiKeyConfigured: false,
     opencodeGoApiKeyConfigured: false,

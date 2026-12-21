@@ -69,7 +69,12 @@ const BOT_FIELD_WAKE_CLASSIFICATION: Record<keyof Bot, 'wake' | 'other'> = {
   sharedFrom: 'other',
   templateId: 'other',
   createdAt: 'other',
-  updatedAt: 'other'
+  updatedAt: 'other',
+  // Fork fields (FORK.md): none of them is a connection that can wake a bot.
+  customAcpAgent: 'other',
+  forkApprovers: 'other',
+  forkMadeByDeputy: 'other',
+  forkRowColor: 'other'
 }
 
 const SINGLE_WAKE_CONNECTION_FIXTURES: Record<BotWakeConnectionField, Partial<Bot>> = {
