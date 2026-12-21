@@ -31,7 +31,10 @@ import {
   type BotItemWriteResult
 } from './bots-items-write-support'
 import { botItemPeopleOfChat } from '../../../bots/bot-item-access'
-import { forkResolveItemCardRefs } from '../../../fork/item-card/item-card-sync'
+import {
+  forkMarkItemCardLinks,
+  forkResolveItemCardRefs
+} from '../../../fork/item-card/item-card-hooks'
 
 export async function addItem(
   params: BotItemsAddParams,
@@ -72,6 +75,7 @@ export async function addItem(
       },
       writer.actor
     )
+    await forkMarkItemCardLinks(store, outcome.uid, params.links ?? [], refs) // Fork BAD-2035
     return writeResult(context, outcome, writer)
   }
   assertBotItemAddable(fields)
@@ -106,6 +110,7 @@ export async function addItem(
       },
       writer.actor
     )
+    await forkMarkItemCardLinks(store, uid, params.links ?? [], refs) // Fork BAD-2035
     return await writeResult(context, outcome, writer)
   } finally {
     sent.nudge()

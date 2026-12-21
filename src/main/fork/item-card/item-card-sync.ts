@@ -6,30 +6,24 @@
 // comment`'s two rules (BAD-2033): it ends with who asked when that wasn't the owner, and nothing is
 // posted on the issue that woke the bot's run, where its reply goes.
 import { isOpenBotItemStatus } from '../../../shared/bots/bot-items'
+import { botItemLinearKeyOfUrl } from '../../../shared/bots/bot-item-link-names'
 import {
   completedCardState,
-  isBareItemCardKey,
   isClosedCardState,
   isRepeatedWait,
   itemCardDoneComment,
-  itemCardKeys,
   itemCardProof,
-  itemCardUrl,
   itemCardWaitingComment,
   ITEM_CARD_WOKEN_HERE,
   openItems
 } from '../../../shared/fork/item-card'
-import { BotItemError } from '../../bots/bot-item-error'
 import {
   isSameLinearIssue,
   wakingLinearIssue,
   withAskedBy,
   type BotWriteTurn
 } from '../../bots/bot-owner-writes'
-import { sessionCallerOf } from '../../runtime/orchestration/addressing/orchestration-caller-identity'
-import { readBotWriteTurn } from '../../runtime/rpc/methods/bot-write-turn'
 import type { BotItemsRemote } from '../../bots/bot-items-ops'
-import type { RpcContext } from '../../runtime/rpc/core'
 import type { RuntimeLinearCommands } from '../../runtime/integrations/linear/runtime-linear-connection-commands'
 
 const CARD_CALL_MS = 30_000
@@ -44,57 +38,28 @@ type CardLinear = Pick<
 >
 
 export type ItemCardRuntime = { loadLinearCommands: () => Promise<CardLinear> }
-type CardStore = Pick<BotItemsRemote, 'links' | 'eventsBefore' | 'forkItemsOnCard'>
-type ItemName = { uid: string; number: number; title: string; owner: { botId: string } }
+type CardStore = Pick<BotItemsRemote, 'forkItemCards' | 'eventsBefore' | 'forkItemsOnCard'>
+/** A work card the item links (BAD-2035): its key for the answer, its URL (organization and key) for
+ *  every Linear call, so a card in a workspace this computer has not connected is refused. */
+type Card = { key: string; url: string }
+type ItemName = {
+  uid: string
+  number: number
+  title: string
+  owner: { botId: string }
+}
 /** The bot turn that made the write, read only when a card is touched; null for the owner's own. */
-type ReadTurn = () => Promise<BotWriteTurn | null>
+export type ReadTurn = () => Promise<BotWriteTurn | null>
 type CardCall = {
   linear: CardLinear
   turn: BotWriteTurn | null
   signal: AbortSignal
 }
 
-function why(error: unknown): string {
+/** A Linear failure's reason, for the answer's line. */
+export function why(error: unknown): string {
   const text = error instanceof Error ? error.message : String(error)
   return text.trim().replace(/[.\s]+$/, '') || 'Linear did not say why'
-}
-
-/** `item link` and `item add --link` take a bare card key: each becomes the card's URL. */
-export async function forkResolveItemCardRefs(
-  runtime: ItemCardRuntime,
-  refs: readonly string[]
-): Promise<string[]> {
-  if (!refs.some(isBareItemCardKey)) {
-    return [...refs]
-  }
-  const loaded = runtime.loadLinearCommands()
-  // Each key reports its own failure, a missing connection included.
-  loaded.catch(() => undefined)
-  return Promise.all(
-    refs.map(async (ref) => {
-      if (!isBareItemCardKey(ref)) {
-        return ref
-      }
-      const key = ref.trim()
-      try {
-        const linear = await loaded
-        const target = await linear.resolveLinearAgentWriteTarget(
-          { input: key },
-          AbortSignal.timeout(CARD_CALL_MS)
-        )
-        const url = itemCardUrl(target.issue.url)
-        if (!url) {
-          throw new Error(`Linear gave no issue link for ${key}`)
-        }
-        return url
-      } catch (error) {
-        throw new BotItemError(
-          'invalid_argument',
-          `${key} looks like a Linear card, but this computer's Linear could not read it (${why(error)}). Nothing was linked. Link the card's URL, or a file named ${key} as file:${key}.`
-        )
-      }
-    })
-  )
 }
 
 /** After a write that closed an item as done or moved it to Waiting: what was done on its cards, one
@@ -103,13 +68,20 @@ export async function forkItemCardsAfterWrite(
   runtime: ItemCardRuntime,
   store: CardStore,
   item: ItemName,
-  write: { status: string | undefined; note: string | undefined; unchanged?: boolean },
+  write: {
+    status: string | undefined
+    note: string | undefined
+    unchanged?: boolean
+  },
   readTurn: ReadTurn = async () => null
 ): Promise<{ forkCards?: string[] }> {
   if (write.unchanged || (write.status !== 'done' && write.status !== 'waiting')) {
     return {}
   }
-  const keys = itemCardKeys(await store.links(item.uid))
+  const keys = (await store.forkItemCards(item.uid)).flatMap((url): Card[] => {
+    const key = botItemLinearKeyOfUrl(url)
+    return key ? [{ key, url }] : []
+  })
   if (keys.length === 0) {
     return {}
   }
@@ -130,13 +102,13 @@ async function doneOnCards(
   runtime: ItemCardRuntime,
   store: CardStore,
   item: ItemName,
-  keys: readonly string[],
+  keys: readonly Card[],
   proof: string | null,
   turn: BotWriteTurn | null
 ): Promise<string[]> {
   const lines: string[] = []
-  for (const key of keys) {
-    lines.push(await doneOnCard(runtime, store, item, key, proof, turn))
+  for (const card of keys) {
+    lines.push(await doneOnCard(runtime, store, item, card, proof, turn))
   }
   return lines
 }
@@ -145,7 +117,7 @@ async function doneOnCard(
   runtime: ItemCardRuntime,
   store: CardStore,
   item: ItemName,
-  key: string,
+  { key, url }: Card,
   proof: string | null,
   turn: BotWriteTurn | null
 ): Promise<string> {
@@ -153,12 +125,12 @@ async function doneOnCard(
   try {
     const linear = await runtime.loadLinearCommands()
     const signal = AbortSignal.timeout(CARD_CALL_MS)
-    const target = await linear.resolveLinearAgentWriteTarget({ input: key }, signal)
+    const target = await linear.resolveLinearAgentWriteTarget({ input: url }, signal)
     const state = target.issue.state
     if (isClosedCardState(state?.type)) {
       return `Card ${key} is already ${state?.name ?? 'closed'}; left as it is.`
     }
-    const stillOpen = (await store.forkItemsOnCard(key))
+    const stillOpen = (await store.forkItemsOnCard(url))
       .filter((other) => other.uid !== item.uid && isOpenBotItemStatus(other.status))
       .map((other) => other.number)
     const workspaceId = target.workspaceId
@@ -171,12 +143,12 @@ async function doneOnCard(
       if (!done) {
         throw new Error('its team has no completed state')
       }
-      await linear.linearIssueSetState({ input: key, workspaceId, to: done.id }, signal)
+      await linear.linearIssueSetState({ input: url, workspaceId, to: done.id }, signal)
       moved = done.name
     }
     const body = itemCardDoneComment(item, proof, stillOpen)
     try {
-      const posted = await commentOnCard({ linear, turn, signal }, target, key, body)
+      const posted = await commentOnCard({ linear, turn, signal }, target, url, body)
       if (!posted) {
         return moved
           ? `Card ${key} moved to ${moved}; nothing was posted on it: ${ITEM_CARD_WOKEN_HERE}.`
@@ -200,7 +172,7 @@ async function doneOnCard(
 async function waitingOnCards(
   runtime: ItemCardRuntime,
   item: ItemName,
-  keys: readonly string[],
+  keys: readonly Card[],
   note: string | undefined,
   newestFirst: readonly { kind: string; data: Record<string, unknown> }[],
   turn: BotWriteTurn | null
@@ -209,11 +181,11 @@ async function waitingOnCards(
     return []
   }
   const lines: string[] = []
-  for (const key of keys) {
+  for (const { key, url } of keys) {
     try {
       const linear = await runtime.loadLinearCommands()
       const signal = AbortSignal.timeout(CARD_CALL_MS)
-      const target = await linear.resolveLinearAgentWriteTarget({ input: key }, signal)
+      const target = await linear.resolveLinearAgentWriteTarget({ input: url }, signal)
       if (isClosedCardState(target.issue.state?.type)) {
         lines.push(
           `Card ${key} is already ${target.issue.state?.name ?? 'closed'}; the wait was not posted.`
@@ -221,7 +193,7 @@ async function waitingOnCards(
         continue
       }
       const body = itemCardWaitingComment(item, note)
-      const posted = await commentOnCard({ linear, turn, signal }, target, key, body)
+      const posted = await commentOnCard({ linear, turn, signal }, target, url, body)
       lines.push(
         posted
           ? `Posted the wait on card ${key}.`
@@ -239,35 +211,20 @@ async function waitingOnCards(
 async function commentOnCard(
   { linear, turn, signal }: CardCall,
   target: { issue: { identifier?: string }; workspaceId: string },
-  key: string,
+  url: string,
   body: string
 ): Promise<boolean> {
   const waking = wakingLinearIssue(turn)
-  if (waking && isSameLinearIssue(waking, target.issue.identifier ?? key)) {
+  if (waking && isSameLinearIssue(waking, target.issue.identifier)) {
     return false
   }
   await linear.linearIssueAddComment(
-    { input: key, workspaceId: target.workspaceId, body: withAskedBy(body, turn) },
+    {
+      input: url,
+      workspaceId: target.workspaceId,
+      body: withAskedBy(body, turn)
+    },
     signal
   )
   return true
-}
-
-/** The hook in the item write handlers: the write's own answer, with what it did on its cards. */
-export async function forkWithItemCards<T extends { item: ItemName }>(
-  context: Pick<RpcContext, 'runtime' | 'orchestrationCaller' | 'pairedDeviceId'>,
-  write: { status: string | undefined; note: string | undefined; outcome: { unchanged?: boolean } },
-  written: Promise<T>
-): Promise<T & { forkCards?: string[] }> {
-  const result = await written
-  const { runtime } = context
-  const sessionId = sessionCallerOf(context.orchestrationCaller)?.sessionId ?? undefined
-  const cards = await forkItemCardsAfterWrite(
-    runtime,
-    runtime.botItems.store(),
-    result.item,
-    { status: write.status, note: write.note, unchanged: write.outcome.unchanged },
-    () => readBotWriteTurn(runtime, sessionId, context.pairedDeviceId)
-  )
-  return { ...result, ...cards }
 }

@@ -66,13 +66,21 @@ ones `SLRM-123 `).
     through this computer's Linear connection and links its URL without the title slug
     (`https://linear.app/<org>/issue/ABC-12`); a card's full URL links as before. Only an upper-case
     key counts, so a file named `notes-2` stays a file; the CLI sends a real file named like a key as
-    `file:<name>`. A key Linear can't read is refused with why, and nothing is linked.
+    `file:<name>`. A key Linear can't read is refused with why, and nothing is linked. Only a card
+    linked by its key is the item's card (BAD-2035): a Linear URL linked as it is stays a reference,
+    and so does the issue a Linear mention started the item from, which `item add` links by itself;
+    neither is ever moved or written on. Items linked before BAD-2035 have no card until linked again
+    by key.
     `orchestration worker-start --item <n> --card ABC-12` links the card to the item too (the receipt
     says `Linked card ABC-12 to the item`; a card it could not link is a warning, and the worker runs).
   - **Done.** `bot item done` (or `set --status done`) on an item that links a card moves the card to
-    its team's completed state (the first by board position) and posts the item's last comment, or
-    `--note`, as the proof. Several items on one card: the card moves only when no other open item on
-    this computer links it; each earlier close posts its proof and says which items keep it open.
+    its team's completed state (the first by board position) and posts `--note`, or the item's last
+    comment by its own bot (BAD-2033), as the proof. Several items on one card: the card moves only when no other open item on
+    this computer has it as its card; each earlier close posts its proof and says which items keep it
+    open. A card is its organization and key (BAD-2035): every Linear call goes by the card's URL, so
+    a card in a workspace this computer no longer connects is refused (`Linear organization <org> is
+    not connected`) and the same key in the connected workspace is never moved instead, and an item
+    on another workspace's card with the same key never holds this one open.
     Canceling an item never moves a card. A card already completed or canceled is never moved or
     written on.
   - **Waiting.** Moving such an item to Waiting posts its `--note` on the card, once for each
@@ -84,6 +92,10 @@ ones `SLRM-123 `).
     stop after 30 s. Writes use this computer's Linear connection and its method rules
     (`linear.issueSetState`'s and `linear.issueAddComment`'s runtime methods); there is no new
     credential. An item with no card never calls Linear, so a person without Linear sees no change.
+  - **Which links are cards (BAD-2035).** `fork_item_cards` in the bots database marks the links made
+    from a key; a mark goes when its link does. Test: `item-card.test.ts` (a reference link and a
+    mention's issue are left alone while the key the add named closes; a card of an unconnected
+    organization moves nothing and says so; the same key in two workspaces is two cards).
   - **What a card comment says (BAD-2033).** The proof is `--note`, else the newest comment the item's
     own bot wrote; the owner's and a teammate's comments on the item (answers to the bot, often
     private) are never posted, and with no bot comment the close posts its plain line alone. Each
@@ -93,7 +105,8 @@ ones `SLRM-123 `).
     Test: `item-card.test.ts` (an owner's and a teammate's comment never become proof; a teammate's
     close and wait name them and the owner's do not; the woken card moves with no comment).
   - Code: `src/shared/fork/item-card.ts` (the rules), `src/main/fork/item-card/item-card-sync.ts`
-    (the Linear calls) and `item-card-store.ts` (`forkItemsOnCard`, the items on one card by key).
+    (the Linear calls), `item-card-hooks.ts` (the write handlers' hooks) and `item-card-store.ts`
+    (`forkItemCards`, `forkMarkItemCards`, and `forkItemsOnCard`, the items on one card).
     Upstream hooks under the patch list. Test: `item-card.test.ts`, through the real
     `bots.items.link`, `.done` and `.set` handlers, the items store and Orca's `RuntimeLinearCommands`,
     with only the Linear client calls (issue read, team states, issue update, comment) standing in for
@@ -14779,6 +14792,7 @@ Apply these in this order. Each one is a single commit.
 677. `BAD-2023 Merge upstream v1.4.316: upstream's bot sidebar folders replace the fork's identical early copy of #73887 (same localStorage key and IndexedDB store, so saved folders carry over); the phone's new crash reports and connection diagnostics post only to the fork's feedback build setting and the crash prompt is hidden without it; a guard-held restart still shows its neutral toast through upstream's shared restartOrcaFromUi; skipForcePushConfirm left the agent-refused settings with upstream's #74585`
 678. `BAD-1111 An item closes its card: bot item link takes a Linear card key, worker-start --item --card links the card, done moves the card to its team's completed state with the last comment or --note as proof once no other open item links it, Waiting posts its note on the card once, a finished or canceled card is left alone, and a Linear failure leaves the item closed and says the card was not moved`
 679. `BAD-2033 An item's card comments follow orca linear comment's rules: the proof is the close note or the newest comment by the item's own bot, never the owner's or a teammate's; a teammate's close or wait ends with asked by; nothing is posted on the issue that woke the run, which still moves`
+680. `BAD-2035 Closing an item moves only the card it was linked to as work: only a link made from a card key (item link KEY, item add --link KEY, worker-start --item --card) is the item's card, marked in fork_item_cards; a URL linked as it is and the issue a mention started from stay references; every Linear call goes by the card's URL, so an unconnected organization is refused and the same key in two workspaces is two cards`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -17329,7 +17343,12 @@ Upstream files only get short hooks, which keeps merges small:
   `worker-start-method-hooks.ts`), `worker-output.ts` and `worker-start-agent-view.ts`
   (`linkedCard`), `bot-items-format.ts` (`forkCards` lines), `bot-items.ts` CLI (`linkRefArg`),
   `specs/bot-items.ts` (help) and the items guide `references/items.md`. `ForkGoAheadItems` now
-  extends `ForkItemCardItems`. A merge that drops a handler call fails `item-card.test.ts`. BAD-2033 adds no stock-file edit: `forkWithItemCards` reads the bot's turn itself.
+  extends `ForkItemCardItems`. A merge that drops a handler call fails `item-card.test.ts`. BAD-2033 adds no stock-file edit: `forkWithItemCards` reads the bot's turn itself. BAD-2035: the
+  hooks moved to `item-card-hooks.ts` (`bots-items-write-methods.ts` imports it as `itemCard`, to stay
+  under the file's line cap); `forkWithItemCards` takes the outcome and writer and calls `writeResult`
+  itself, and answers as it is when that answer has no item; the `link` handler and both `store.add`
+  paths of `bots-items-add.ts` call `forkMarkItemCardLinks` after the write; the three op lists take
+  `forkItemCards` and `forkMarkItemCards`. A merge that drops a call fails `item-card.test.ts`.
 
 `config/electron-builder.config.cjs` is upstream's. Commit 1 edited it and commit 7 restores
 it, so the series leaves it as upstream has it, except one line (BAD-971): `ORCA_MAC_TEAM_ID` reads

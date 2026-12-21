@@ -70,7 +70,10 @@ export const BOT_ITEMS_OPS = [
   'forkGoAheadDue',
   'forkGoAheadTaken',
   // Fork BAD-1111: the items on one Linear card.
-  'forkItemsOnCard'
+  'forkItemsOnCard',
+  // Fork BAD-2035: the item's work cards, and marking links as them.
+  'forkItemCards',
+  'forkMarkItemCards'
 ] as const satisfies readonly (keyof BotItemsStore)[]
 
 export type BotItemsOp = (typeof BOT_ITEMS_OPS)[number]

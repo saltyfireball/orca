@@ -17,7 +17,21 @@ const linear = vi.hoisted(() => ({
   card: { state: { name: 'In Progress', type: 'started' } as { name: string; type: string } },
   updates: [] as { issueId: string; stateId: unknown }[],
   comments: [] as string[],
-  failUpdate: null as Error | null
+  failUpdate: null as Error | null,
+  // BAD-2035: the organization a bare key resolves in, and the ones this computer has connected.
+  org: 'acme',
+  connected: ['acme', 'globex']
+}))
+
+// Where the bot's turn started (BAD-2035): a Linear mention's issue, which `item add` links.
+const started = vi.hoisted(() => ({ url: null as string | null }))
+vi.mock('../../runtime/rpc/methods/orchestration/messaging/bot-turn-origin', async (actual) => ({
+  ...(await actual<Record<string, unknown>>()),
+  readBotTurnStart: async () => ({
+    place: started.url ? { source: 'linear', placeId: 'x', url: started.url } : null,
+    actsFor: null,
+    slackOrigin: null
+  })
 }))
 
 // The bot's turn as Orca recorded it (BAD-2033): who asked, and the place that woke the run.
@@ -67,21 +81,28 @@ vi.mock('../../bots/bot-finished-chat-close', () => ({ closeFinishedBotChat: asy
 // The Linear client calls: what Linear itself answers.
 vi.mock('../../linear/issues/context/read-issue-context', () => ({
   readLinearIssueContext: async (request: { input?: string }) => {
-    const key = request.input ?? ''
+    const input = request.input ?? ''
+    // A card's URL names its organization, which must be connected; a bare key resolves in `org`.
+    const url = /^https:\/\/linear\.app\/([^/]+)\/issue\/([^/]+)/.exec(input)
+    const org = url ? url[1]! : linear.org
+    const key = url ? url[2]! : input
+    if (!linear.connected.includes(org)) {
+      throw new Error(`Linear organization ${org} is not connected.`)
+    }
     if (!/^ABC-\d+$/.test(key)) {
       throw new Error(`Linear issue ${key} was not found`)
     }
     return {
       issue: {
-        id: `uuid-${key}`,
+        id: org === 'acme' ? `uuid-${key}` : `uuid-${org}-${key}`,
         identifier: key,
         title: 'Ship the thing',
-        url: `https://linear.app/acme/issue/${key}/ship-the-thing`,
+        url: `https://linear.app/${org}/issue/${key}/ship-the-thing`,
         state: linear.card.state,
         team: { id: 'team-1', name: 'Acme', key: 'ABC' },
         labels: []
       },
-      meta: { resolved: { workspaceId: 'ws-1' } }
+      meta: { resolved: { workspaceId: `ws-${org}` } }
     }
   }
 }))
@@ -184,7 +205,10 @@ beforeEach(() => {
   linear.updates = []
   linear.comments = []
   linear.failUpdate = null
+  linear.org = 'acme'
+  linear.connected = ['acme', 'globex']
   turn.current = null
+  started.url = null
 })
 
 describe('an item and the Linear card it links', () => {
@@ -213,11 +237,7 @@ describe('an item and the Linear card it links', () => {
     add('Backend half')
     add('Frontend half')
     await call('bots.items.link', { item: '1', refs: ['ABC-7'] })
-    // The same card by its full URL, slug and all.
-    await call('bots.items.link', {
-      item: '2',
-      refs: ['https://linear.app/acme/issue/ABC-7/ship-the-thing']
-    })
+    await call('bots.items.link', { item: '2', refs: ['ABC-7'] })
 
     const first = await call('bots.items.done', { item: '1', note: 'API is live.' })
     expect(linear.updates).toEqual([])
@@ -386,6 +406,71 @@ describe('an item and the Linear card it links', () => {
     expect(done.forkCards).toEqual([
       'Card ABC-26 moved to Done; nothing was posted on it: this run was woken on it, so your reply there (orca bot reply) says it.'
     ])
+    store.dispose()
+  })
+
+  it('leaves a reference link and the issue a mention started from alone on done', async () => {
+    const { store, add, call } = setup()
+    add('Read the spec')
+    // Linked as it is, for reference: not the item's card.
+    await call('bots.items.link', {
+      item: '1',
+      refs: ['https://linear.app/acme/issue/ABC-40/the-spec']
+    })
+    expect((await call('bots.items.done', { item: '1' })).forkCards).toBeUndefined()
+
+    // An item a Linear mention started links that issue by itself; its card is the key it names.
+    started.url = 'https://linear.app/acme/issue/ABC-41/asked-here'
+    const made = await call('bots.items.add', { title: 'Fix it', links: ['ABC-42'] })
+    const uid = (made.item as { uid: string }).uid
+    expect(
+      store
+        .links(uid)
+        .map((link) => link.ref)
+        .toSorted()
+    ).toEqual([
+      'https://linear.app/acme/issue/ABC-41/asked-here',
+      'https://linear.app/acme/issue/ABC-42'
+    ])
+    const done = await call('bots.items.done', { item: '2', note: 'Fixed.' })
+
+    expect(done.forkCards).toEqual(['Card ABC-42 moved to Done, with the proof as a comment.'])
+    expect(linear.updates).toEqual([{ issueId: 'uuid-ABC-42', stateId: 's-done' }])
+    expect(linear.comments).toHaveLength(1)
+    store.dispose()
+  })
+
+  it('moves nothing on a card whose organization is no longer connected, and says so', async () => {
+    const { store, add, call } = setup()
+    add('Ship the thing')
+    linear.org = 'globex'
+    await call('bots.items.link', { item: '1', refs: ['ABC-43'] })
+    linear.org = 'acme'
+    linear.connected = ['acme']
+
+    const result = await call('bots.items.done', { item: '1' })
+
+    // The same key in the connected workspace is a different card, never moved in its place.
+    expect(linear.updates).toEqual([])
+    expect(linear.comments).toEqual([])
+    expect(result.forkCards).toEqual([
+      'The item is closed, but card ABC-43 was NOT moved: Linear organization globex is not connected. Move it in Linear.'
+    ])
+    store.dispose()
+  })
+
+  it('does not let a card with the same key in another workspace hold this one open', async () => {
+    const { store, add, call } = setup()
+    add('Acme half')
+    add('Globex half')
+    await call('bots.items.link', { item: '1', refs: ['ABC-44'] })
+    linear.org = 'globex'
+    await call('bots.items.link', { item: '2', refs: ['ABC-44'] })
+
+    const result = await call('bots.items.done', { item: '1', note: 'Shipped.' })
+
+    expect(result.forkCards).toEqual(['Card ABC-44 moved to Done, with the proof as a comment.'])
+    expect(linear.updates).toEqual([{ issueId: 'uuid-ABC-44', stateId: 's-done' }])
     store.dispose()
   })
 
