@@ -6,6 +6,9 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import { forkRefuseLowDiskCreate } from '../low-disk-create/low-disk-create'
 import { forkCreateWithRepoProgramsOff } from './repo-programs-off'
 
+// BAD-2030: the setup request of an unwatched create carries the host's own approvals.
+export { forkAgentSetupRequest } from './agent-setup-approval'
+
 /** Upstream's `withProjectWorktreeCreate(repo, create)`, run without repository programs when asked. */
 export async function forkProjectWorktreeCreate<P extends Repo, T>(
   args: { forkRepoProgramsOff?: true; forkCreateAnyway?: true },

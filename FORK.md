@@ -12706,6 +12706,45 @@ ones `SLRM-123 `).
       `launchAutomationChatAgent` against the real runtime and git, stopped right after the create
       so no agent starts: an untrusted project's run on either surface runs neither marker, a
       trusted one's runs both.
+    - **An agent's create runs no unapproved orca.yaml setup (BAD-2030).** The setup trust check
+      (`checkCreatedWorktreeSetupTrust`) compared a create's shared `orca.yaml` setup with the
+      approval hash the client sent, and a create that sent none ran as decided. The CLI's `orca
+      worktree create` sends none, and with no `--setup` the default policy (run-by-default) runs it,
+      so an agent that made a workspace from a pull request's branch had Orca run that branch's
+      setup commands as the owner, outside the agent's permission mode, sandbox and command
+      guards, while BAD-1759 already kept the same branch's git hooks and filters off. A worker
+      start with `--setup run` returned `run` with no trust read either
+      (`resolveUnattendedSetupLaunch`). Upstream added a check in #74385 and reverted it in v1.4.316.
+      - **What changed.** A create with the repository's programs off (an agent's
+        `worktree.create` or `agent.launch` create as BAD-1759 reads the caller, a worker start, an
+        automation run) that sends no approval hash now carries the host's own approvals for the
+        project's setup (`forkAgentSetupRequest`: the hashes in `trustedOrcaHooks`, an empty list
+        when there are none), unless the project has Always trust. Upstream's mismatch check then
+        runs only that content and skips anything else: the workspace is made, setup and the
+        command tabs are skipped, and the reply says `orca.yaml setup did not run: ...` with how a
+        person approves it (create a workspace from the Orca window and allow the setup, or Always
+        trust the project's hooks). An approval hash an agent sends itself is dropped
+        (`forkAgentCreateProgramsOff` returns it unset), so an agent cannot approve its own branch.
+        A worker start's receipt reads `skipped` with upstream's re-approve warning. An automation
+        saved with a hash keeps upstream's rule for that hash; one saved with no hash gets the
+        host's approvals. `worktree.restore` from an agent passes the same flag, so an agent's
+        restore of an archived workspace runs only approved setup. A local-only setup script (the
+        person's own, in Settings) still runs. A person's create, from the window or a plain shell,
+        is unchanged.
+      - **Not covered.** Folder and group-folder workspaces keep upstream's folder rule (no hash
+        and no `--setup run` skips; `--setup run` from an agent still runs the shared folder's
+        setup). A remote SSH project's create runs setup on its relay, outside this check. The
+        restore path's wiring is pinned only through `forkAgentSetupRequest`, not a real restore.
+      - **Test.** `agent-create-setup-approval.test.ts`, the real dispatcher, runtime, git and
+        setup runner with a setup that writes a marker: an agent's `worktree.create` in an untrusted
+        project makes the workspace, does not run the setup and says so; `--setup run` with a hash
+        the agent sent itself and a host approval of other content do not run it; a host approval
+        of this content and a trusted project run it; a person's create from the window runs it.
+        `createWorkerWorktree` with `setup: 'run'` reports `skipped` and does not run it in an
+        untrusted project and runs approved setup. `forkAgentSetupRequest` gives an unattended
+        `setup run` with no hash only the host's approvals, and leaves a trusted project, a saved
+        hash and a person's request as they are. With the rule undone five cases fail; with the
+        dropped hash undone the self-approval case fails.
     - **Hooks a config names (BAD-1790).** Since Git 2.54 a repository's own config can name a
       hook (`hook.NAME.event`, `hook.NAME.command`), which git runs besides the hooks folder, so the
       empty `core.hooksPath` did not stop it. The scope's config probe now also adds
@@ -14829,6 +14868,7 @@ Apply these in this order. Each one is a single commit.
 682. `BAD-2019 Every fork-sync release run is gated on the release preflight, whatever the repository variables say (BLACKFISH_PREFLIGHT_REQUIRED is no longer read); the one way past it is the skip_preflight dispatch input, which the gate names with the dispatching actor in the run's log and summary, and a no-runner retry keeps it`
 683. `BAD-2006 fork-windows-attach.yml ships only the orcad template built from the tag's commit: fork-sync's template job uploads orcad-template-fork-commit-<sha> beside the template, and windows-attach-check.sh refuses a run whose marker (or, for a run made before markers, whose head_sha) is another commit, naming both`
 684. `BAD-2007 A workspace delete stops at a mounted disk: removeWorktree, the direct delete of an unregistered checkout and the move to trash refuse while the host's mount table lists anything mounted below the checkout, and name it`
+685. `BAD-2030 An agent's create runs no unapproved orca.yaml setup: a create with repository programs off that sends no approval hash carries the host's own approvals unless the project is trusted, an agent's own hash is dropped, a worker start with setup run and an agent's restore follow it, and the reply says how to approve`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -17285,6 +17325,14 @@ Upstream files only get short hooks, which keeps merges small:
   BAD-1819: `buildAutomationWorktreeCreateArgs` in `automation-workspace-create.ts` and the chat
   run's `create-worktree` target in `automation-chat-agent-launch.ts` set `forkRepoProgramsOff: true`.
   A merge that drops either fails `repo-programs-off-automation.test.ts`.
+  BAD-2030: `workspace-creation.ts` passes `forkCreate.forkAgentSetupRequest(args, this, repo)` as
+  the setup request (the hooks module is imported as `forkCreate`, to stay under max-lines);
+  `runtime-local-worktree-setup.ts` adds `forkAgentSetupSkipWarning` to the warning after the
+  mismatch check; `forkAgentCreateProgramsOff` also unsets `approvedSetupHash` and
+  `approvedSetupHashes` for an agent; `worktree-archive-methods.ts` (`worktree.restore`) passes
+  `forkRepoProgramsOff` for an agent and `runtime-workspace-archive.ts` runs the restore's setup
+  request through `forkAgentSetupRequest`. A merge that drops the create or the warning hook fails
+  `agent-create-setup-approval.test.ts`.
 - Programs the host starts (BAD-1863), small edits in stock files: `spawnLocalPrecheck` in
   `precheck-runner.ts` calls `forkNoteHostStartedChild(child)` after the spawn, and
   `runAutomationRequestPrecheck` in `automation-dispatch-request.ts` runs the precheck inside
