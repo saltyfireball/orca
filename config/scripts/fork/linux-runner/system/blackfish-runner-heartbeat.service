@@ -1,0 +1,27 @@
+# Writes BLACKFISH_LINUX_RUNNER_SEEN for fork-sync's runner pick (heartbeat.sh; FORK.md, Linux
+# runners, BAD-2002). A user of its own for each run, not the runners': a job cannot read its token
+# (a fine-grained token: Administration read and Variables write on this repository only, nothing
+# else), and it runs nothing a job can write (root-owned script and tools).
+[Unit]
+Description=Tell fork-sync whether a blackfish-linux runner is online
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+LoadCredential=github-token:/etc/blackfish-runner/heartbeat-token
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+Environment=HOME=/tmp GH_CONFIG_DIR=/tmp/gh GH_NO_UPDATE_NOTIFIER=1
+Environment=BLACKFISH_RUNNER_JOB_PATH=/opt/blackfish-runner/tools/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+ExecStart=/opt/blackfish-runner/heartbeat.sh /var/lib/blackfish-runner
+TimeoutStartSec=2min
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectHome=yes
+ProtectSystem=strict
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes

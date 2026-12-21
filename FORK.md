@@ -15118,6 +15118,7 @@ Apply these in this order. Each one is a single commit.
 698. `BAD-2035 Closing an item moves only the card it was linked to as work: only a link made from a card key (item link KEY, item add --link KEY, worker-start --item --card) is the item's card, marked in fork_item_cards; a URL linked as it is and the issue a mention started from stay references; every Linear call goes by the card's URL, so an unconnected organization is refused and the same key in two workspaces is two cards`
 699. `BAD-2034 Closing or waiting an item from the desktop Items panel or the phone updates its Linear card as the bot's own close does: Done moves it with the bot's proof (never the owner's reason) unless another open item keeps it, Waiting posts its reason once, the answer's card lines show as a desktop toast and after the phone's move toast, and a teammate's close leaves the card and says so`
 700. `BAD-2037 Merge upstream v1.4.317: v1.4.317 keeps #74385 (committed setup trust), which upstream's v1.4.316 release branch had reverted, so the merge takes it back everywhere instead of keeping the revert in files v1.4.317 did not touch; the custom ACP persona check wraps upstream's new bot instructions resolver; the item row's new interactive hover card draws its title, question lines and reply labels with the fork's marks; the fork's Claude limit line scopes stand in for upstream's Fable map`
+701. `BAD-2002 The blackfish-linux runners run as a system user of their own (blackfish-runner): config/scripts/fork/linux-runner/setup-runner-user.sh, run once as root, moves each runner out of the owner's user service into a hardened system unit (ProtectHome, its own folder the only writable one, NoNewPrivileges, PrivateTmp, no devices) while it has no job, starts the owner's again when it does not come online, and moves the heartbeat to a fine-grained token of its own; the job-started hook refuses a job when the runner can still see another home`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -18331,9 +18332,57 @@ Linux machine when it is up: self-hosted runners with the labels `self-hosted`, 
   first runner's `hooks/` and needs `gh` logged in as a repository admin. Two runners: `sync` and
   `orcad-template-fork` (which waits for the template lanes) can hold one each while the publish
   and status jobs need another moment; a third only if the machine has the room.
+- **Its own user.** A machine set up as above then moves its runners to a user of their own
+  with `setup-runner-user.sh` (Runner user, below); from then on the units are system units
+  (`systemctl ...` as root, without `--user`).
 - **Turning it off.** `systemctl --user disable --now blackfish-runner-heartbeat.timer`, then set
   the variable to 0 (`gh variable set BLACKFISH_LINUX_RUNNER_SEEN -R saltyfireball/orca --body
   0`): every run goes to hosted runners at once. Then stop the runner services.
+
+### Runner user (BAD-2002)
+
+The Linux runners above ran as the owner's own systemd user services: `HOME` was moved into the
+runner folder, but the uid was the owner's, so a package script or test of freshly merged
+upstream code could read the owner's `~/.ssh` and the admin gh login the heartbeat used. They now
+run as a system user of their own.
+
+- **The user.** `blackfish-runner`: a system user with no login shell, no password and no admin
+  group (sudo, admin, wheel, docker, lxd, adm), home `/var/lib/blackfish-runner` (root-owned,
+  0750). Each runner lives in `/var/lib/blackfish-runner/actions-runner-blackfish-N` (its user's,
+  0700), with its own `_home` (pnpm store, Electron and Node downloads: not shared with the owner's
+  installs), `_work` and `.env`. git 2.48 or newer, `zip` and `unzip` come from
+  `/opt/blackfish-runner/tools` (root-owned, built by the runner user at its final prefix from the
+  pinned `linux-runner/tools.conda-lock.txt` with a pinned, checksummed micromamba).
+- **The unit.** `linux-runner/system/blackfish-runner@.service`, a system unit with the user
+  unit's limits plus `User=blackfish-runner`, `ProtectHome=yes` (`/home`, `/root` and `/run/user`
+  are empty to it), `ProtectSystem=strict` with the runner's own folder as the only
+  `ReadWritePaths`, `PrivateTmp`, `PrivateDevices` (no GPU), `NoNewPrivileges` and no
+  capabilities. The unit keeps the name `blackfish-runner@N`, so `job-cleanup.sh` still finds its
+  own cgroup. The runner's `.env` sets `BLACKFISH_RUNNER_ISOLATED=1`, and `job-started.sh` then
+  prints the runner user and refuses the job when that user is root or in an admin group or can
+  list anything in `/home`, `/root` or `/run/user` (`BLACKFISH_RUNNER_PROTECTED_DIRS`).
+- **The heartbeat.** `linux-runner/system/blackfish-runner-heartbeat.service` runs
+  `/opt/blackfish-runner/heartbeat.sh` (a root-owned copy) as a `DynamicUser`, never the runner
+  user, with its token as the systemd credential `github-token` from
+  `/etc/blackfish-runner/heartbeat-token` (root, 0600): a fine-grained token for this repository
+  only, with Administration read (to list the runners) and Variables read and write, and nothing
+  else. `heartbeat.sh` gives the token only to `gh`, and checks the jobs' git from the unit's
+  `BLACKFISH_RUNNER_JOB_PATH` (root-owned tools), so it runs nothing a job could change.
+- **Moving the runners.** `sudo bash config/scripts/fork/linux-runner/setup-runner-user.sh`
+  from the owner's login (`--owner USER` otherwise; `--dry-run` prints every step without root).
+  It creates the user and the tools, copies each `~/actions-runner-blackfish-N` once (the program
+  and its registration, so the runner keeps its name and needs no new registration token; not
+  `_work`, `_home`, `_tmp`, `_diag`, `.env` or `.path`), writes the `.env`, `.path` and hooks as
+  the runner user (root writes nothing in a folder that user owns), and installs the units. Then,
+  one runner at a time and only while it runs no job, it disables and stops the owner's
+  `blackfish-runner@N` user service and enables the system one; when its log does not say
+  "Listening for Jobs" within three minutes it is stopped and the owner's started again. The
+  heartbeat moves only with `--token-stdin` (the token on stdin, never printed); without one the
+  owner's heartbeat timer keeps running with the owner's gh login, which no job can reach any more.
+  Running it again keeps what is in place.
+- **Undo.** `sudo bash config/scripts/fork/linux-runner/setup-runner-user.sh --rollback` stops
+  the system runners and heartbeat and starts the owner's user services again: their units and
+  runner folders stay in place, stopped and disabled, until removed by hand.
 
 ### Release preflight (BAD-1981)
 

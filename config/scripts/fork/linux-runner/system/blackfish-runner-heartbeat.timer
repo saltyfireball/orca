@@ -1,0 +1,11 @@
+# The system heartbeat every two minutes (setup-runner-user.sh); fork-sync treats a time older than ten minutes as no runner.
+[Unit]
+Description=Heartbeat of the blackfish-linux runners
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=2min
+AccuracySec=15s
+
+[Install]
+WantedBy=timers.target
