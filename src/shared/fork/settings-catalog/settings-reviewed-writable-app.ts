@@ -184,7 +184,6 @@ export const FORK_REVIEWED_APP: readonly ReviewedGroup[] = [
       'hostSettingOverrides',
       'httpProxyBypassRules',
       'jiraIssueKeyCasing',
-      'keybindings',
       'languagePackSuggestionShown',
       'linuxTilingWindowMode',
       'localBaseRefSuggestionDismissed',

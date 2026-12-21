@@ -146,3 +146,18 @@ describe('host-owned settings an agent may write alone are each judged (BAD-1998
     }
   )
 })
+
+describe('key bindings need a person (BAD-2017)', () => {
+  it.each(['keybindings', 'editorKeybindings'])('%s', (key) => {
+    expect(forkSettingNeedsPerson(key)).toBe(true)
+    expect(forkSettingReadOnlyReason(key)).toBeNull()
+  })
+
+  it('leaves no setting with a key binding in its name writable by an agent alone', () => {
+    const writable = forkSettingEntries()
+      .map((entry) => entry.key)
+      .filter((key) => /keybinding/i.test(key))
+      .filter((key) => !forkSettingNeedsPerson(key) && forkSettingReadOnlyReason(key) === null)
+    expect(writable).toEqual([])
+  })
+})

@@ -1051,6 +1051,15 @@ ones `SLRM-123 `).
     a chat about to go cache-cold and holds under Pause all (BAD-1546). Tests:
     `owner-actions-person.test.ts` (an agent refused, writing nothing; a person, and an agent after
     Allow), `settings-access.test.ts`.
+  - **Key bindings (BAD-2017).** `keybindings` (the app's shortcut overrides kept in settings;
+    new ones go to `~/.orca/keybindings.json`) and `editorKeybindings` (the editor's default or
+    vim bindings) were reviewed-writable, so an agent's `orca settings set` could move the keys the
+    owner relies on, Pause all among them, with no person. No binding approves anything, but both
+    now wait for a person beside BAD-1998's keys in `settings-needs-person-more.ts`; the Settings
+    screen writes them through `settings:set` as before, which asks nothing. `settings-access.test.ts`
+    fails for any setting with a key binding in its name that an agent writes alone. Limit: an
+    agent's shell can still edit `~/.orca/keybindings.json` itself; this closes only the settings
+    write. Tests: `owner-actions-person.test.ts`, `settings-access.test.ts`.
   - **Every setting is classified (BAD-1582).** Every key of the settings catalog is in exactly one
     of `NEEDS_PERSON`, a read-only list (`settings-access.ts`) or a group of
     `settings-reviewed-writable.ts`, each group with the reason it widens nothing an agent may do or
@@ -14786,6 +14795,7 @@ Apply these in this order. Each one is a single commit.
 677. `BAD-2023 Merge upstream v1.4.316: upstream's bot sidebar folders replace the fork's identical early copy of #73887 (same localStorage key and IndexedDB store, so saved folders carry over); the phone's new crash reports and connection diagnostics post only to the fork's feedback build setting and the crash prompt is hidden without it; a guard-held restart still shows its neutral toast through upstream's shared restartOrcaFromUi; skipForcePushConfirm left the agent-refused settings with upstream's #74585`
 678. `BAD-1111 An item closes its card: bot item link takes a Linear card key, worker-start --item --card links the card, done moves the card to its team's completed state with the last comment or --note as proof once no other open item links it, Waiting posts its note on the card once, a finished or canceled card is left alone, and a Linear failure leaves the item closed and says the card was not moved`
 679. `BAD-1998 experimentalSlackQuestionCards and nativeChatBackgroundCompaction wait for a person when an agent's orca settings writes them; settings-access.test.ts fails a host-owned key that is reviewed-writable without a judged reason`
+680. `BAD-2017 keybindings and editorKeybindings wait for a person when an agent's orca settings writes them; settings-access.test.ts fails a key binding setting an agent writes alone`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

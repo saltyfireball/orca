@@ -11,5 +11,9 @@ export const FORK_SETTINGS_NEEDS_PERSON_MORE: readonly (keyof GlobalSettings)[] 
   // Slack thread answer it), and a harness compaction prepared alongside a running turn (a helper
   // Pi process for Pi), model work the harness starts on its own. Upstream keeps both on the host.
   'experimentalSlackQuestionCards',
-  'nativeChatBackgroundCompaction'
+  'nativeChatBackgroundCompaction',
+  // BAD-2017: the app's shortcut overrides and the editor's bindings, so the keys the owner uses to
+  // stop agents (Pause all among them) stay where the owner put them.
+  'keybindings',
+  'editorKeybindings'
 ]
