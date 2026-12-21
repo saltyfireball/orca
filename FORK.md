@@ -6815,6 +6815,39 @@ ones `SLRM-123 `).
     terminal-mode workers) count as running but are never queued. orcad (headless) installs no
     settings reader, so the queue is off there. A paired remote host queues its own launches,
     but this window's banner reads only the local queue.
+- **Build slots: parallel agents' builds and tests take turns (BAD-2016).** The agent launch
+  queue limits agent starts only, so parallel workers on one machine ran full builds and test
+  suites at once and starved each other.
+  - **The command.** `orca gate run [--label <text>] -- <command> [args...]` asks this machine's
+    Orca (or orcad) for a build slot, waits while all are taken, then runs the command with the
+    caller's terminal in the caller's directory and exits with its exit code. The command runs
+    directly, not through a shell (`sh -c "..."` for a pipeline; on Windows name the executable,
+    such as `pnpm.cmd`). Waiting callers get a slot first in, first out; the waiting line on stderr
+    says the position and how many slots are in use. Ctrl+C while waiting gives up the place and
+    exits 130; while running it goes to the command, and the slot is given back when the command
+    exits. `--environment` and `--pairing-code` are ignored: the slot belongs to the machine the
+    command runs on. `orca gate list [--json]` shows who runs and who waits.
+  - **A crashed holder.** Every holder checks in every 4 s while its command runs and every
+    waiter each second; one that has not checked in for 15 s has crashed, and its slot or place
+    frees (the host checks on each call and once more at the next lease end, never while idle).
+    The CLI's check-in is the one `setInterval` in `config/recurring-timer-baseline.txt` for
+    `gate-run.ts`: a heartbeat that stops when the command exits. A caller whose host restarted
+    keeps running its command; its ticket is gone.
+  - **Where it shows.** The workers panel (the island over a coordinator chat's composer) opens
+    with "Build slots: N/M in use, K waiting" while anything holds or waits; the line's tooltip
+    names each holder and waiter by its label (`--label`, else the command line).
+  - **Setting.** `forkGateSlots` (Settings > Blackfish > Agents, "Build slots"; default 2, 1 to
+    64), read on every check, so a change applies at once. An agent's `orca settings` write waits
+    for a person (`NEEDS_PERSON`, in `settings-needs-person-more.ts`). orcad installs no settings reader
+    and keeps the default.
+  - **RPC.** `fork.gate.acquire` (`{label, ticket?}`, also the waiter's check-in),
+    `fork.gate.renew`, `fork.gate.release` and `fork.gate.list`, all `workspace` and not shared.
+    Code is in `src/shared/fork/gate.ts`, `src/main/fork/gate/`, `src/cli/fork/gate-*` and
+    `src/renderer/src/fork/gate/`; `src/main/fork/gate/gate-run.test.ts` runs two real commands through
+    the RPC methods with one slot and checks they take turns, the interrupted waiter, the queue
+    order and a crashed holder's slot.
+  - **Not covered.** Nothing hands agents a hint to use it beyond `orca gate run --help`; a
+    command run without the wrapper is not counted.
 - **Chat stall: a chat stuck working is marked, and can be released (SLRM-2127).** The stock
   idle sweep treats a chat with an open turn as busy and never releases it. A turn whose result
   event was lost, a provider that hangs, a provider in the stopped (T) state, or a provider that
@@ -14799,6 +14832,7 @@ Apply these in this order. Each one is a single commit.
 681. `BAD-2005 The release preflight gate takes only the newest blackfish/preflight status, from the commit's status history, and only when the preflight's own account (BLACKFISH_PREFLIGHT_LOGIN, else the repository owner) set it; a success another login set fails naming who set it`
 682. `BAD-2019 Every fork-sync release run is gated on the release preflight, whatever the repository variables say (BLACKFISH_PREFLIGHT_REQUIRED is no longer read); the one way past it is the skip_preflight dispatch input, which the gate names with the dispatching actor in the run's log and summary, and a no-runner retry keeps it`
 683. `BAD-2006 fork-windows-attach.yml ships only the orcad template built from the tag's commit: fork-sync's template job uploads orcad-template-fork-commit-<sha> beside the template, and windows-attach-check.sh refuses a run whose marker (or, for a run made before markers, whose head_sha) is another commit, naming both`
+684. `BAD-2016 Build slots: orca gate run -- CMD waits for one of a machine's build slots (forkGateSlots, default 2) in a first-in, first-out queue and runs CMD; a caller that stops checking in for 15 s frees its place, orca gate list and the workers panel show who runs and who waits`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -15341,6 +15375,22 @@ Upstream files only get short hooks, which keeps merges small:
     `ForkTabTitle` renders `ForkAgentQueueTabBadge`; `AdvancedPane.tsx` renders
     `ForkAgentQueueSetting` after `ForkChildTallySetting`; the five settings are in
     `fork-global-settings.ts`.
+- Build slots (BAD-2016), from `src/main/fork/gate/`, `src/cli/fork/gate-*` and
+  `src/renderer/src/fork/gate/`:
+  - `cli-main.ts` passes `argv` through `forkGateCommandHead` before parsing, so `gate run`
+    parses only the words before `--` (the handler reads the rest from `rawArgs`);
+    `remote-selection-scope.ts` lists `gate run` as a command that acts only on this machine.
+  - `fork-rpc-methods.ts` spreads `FORK_GATE_METHODS` last; `src/cli/specs/index.ts` spreads
+    `FORK_GATE_COMMAND_SPECS` after the agent queue's; `fork-handler-groups.ts` adds `FORK_GATE_HANDLER_GROUP` (`gate-handler-group.ts`).
+  - `main-index-hooks.ts` calls `installForkGateApp` after the agent queue's install.
+  - `src/preload/index.ts` adds `forkGate` (`src/preload/fork/gate-bridge.ts`) and
+    `api-types.ts` types it as optional.
+  - `WorkerDockRoster.tsx` (at its line limit) wraps its panel body in `ForkGatePanelBody` in
+    place of its `flex flex-col p-1.5` div, imported through its existing `./WorkerDockRow`
+    import line, which re-exports it. A merge that changes that div's classes changes them in
+    `ForkGateLine.tsx` too.
+  - The settings pane renders `ForkGateSetting` after the agent limit; the catalog takes both
+    search entries from `agentQueueSearchEntries` (`agent-queue-search-entry.ts`).
 - Claude account pin at terminal spawn: both `spawn-preflight.ts` files (`src/main/ipc/pty/ipc/`
   and `src/main/ipc/pty/runtime/`) now `await forkPinTerminalClaudeAccount(...)`, since it writes
   its pane pointer with `node:fs/promises` (SLRM-2138).

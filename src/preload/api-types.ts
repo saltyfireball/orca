@@ -107,6 +107,7 @@ import type { ForkChatSleepApi } from '../shared/fork/chat-sleep'
 import type { ForkBoundaryCompactionApi } from '../shared/fork/boundary-compaction'
 import type { ForkMemoryApi } from '../shared/fork/memory-truth'
 import type { ForkAgentQueueApi } from '../shared/fork/agent-queue'
+import type { ForkGateApi } from '../shared/fork/gate'
 import type { ForkChatStallApi } from '../shared/fork/chat-stall'
 import type { ForkLimitResumeApi } from '../shared/fork/limit-resume-wire'
 import type { ForkAgentGuardsApi } from '../shared/fork/agent-guards-wire'
@@ -206,6 +207,8 @@ export type PreloadApi = {
   /** Fork memory warning (SLRM-2099); desktop only. */
   forkMemory?: ForkMemoryApi
   forkAgentQueue?: ForkAgentQueueApi
+  /** Fork build slots (BAD-2016); desktop only. */
+  forkGate?: ForkGateApi
   /** Fork chat stall; desktop only. */
   forkChatStall?: ForkChatStallApi
   forkLimitResume?: ForkLimitResumeApi

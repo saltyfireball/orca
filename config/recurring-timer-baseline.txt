@@ -3,6 +3,7 @@
 # collector (file-wide). Not counted: destructuring off a global object, a self-rescheduling setTimeout (it must back off or pause while hidden).
 # This is a RATCHET: counts may only go DOWN.
 # Prune after removing intervals: pnpm check:recurring-timer-ratchet --prune
+1 src/cli/fork/gate-run.ts # fork (BAD-2016): a heartbeat with a stop; orca gate run checks its build slot in every 4 s while its command runs and stops when it exits, or the host frees the slot as crashed
 1 src/cli/orchestration/messages/check-keepalive.ts
 1 src/cli/runtime/serve/supervision/serve-supervised-service.ts
 1 src/cli/runtime/serve/updates/mac-app-update-bundle.ts
