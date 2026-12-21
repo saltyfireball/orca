@@ -8,8 +8,11 @@
 # fork-sync sends its Linux jobs to the label only while that time is recent; a machine that is off
 # or out of room stops writing, and the jobs go to GitHub's hosted runners.
 #
-# Usage: heartbeat.sh RUNNER_FOLDER  (any one runner folder: its disk is the one checked)
-# Needs gh logged in as an account that may administer the repository (runners and variables).
+# Usage: heartbeat.sh RUNNER_FOLDER  (any one runner folder, or their parent: its disk is checked)
+# gh's token: the systemd credential github-token when the unit passes one (the system heartbeat of
+# setup-runner-user.sh: a fine-grained token with Administration read and Variables write on this
+# repository, BAD-2002), else gh's own login. Only gh sees it; nothing else here runs with it.
+# BLACKFISH_RUNNER_JOB_PATH, when set, is the jobs' PATH (else the folder's .env PATH).
 set -u
 repo='saltyfireball/orca'
 variable='BLACKFISH_LINUX_RUNNER_SEEN'
@@ -21,8 +24,17 @@ max_load="${BLACKFISH_RUNNER_MAX_LOAD:-$(($(nproc) / 2))}"
 
 min_git='2.48'
 # The git a job finds first on the PATH of the runner's .env.
-job_path="$(sed -n 's/^PATH=//p' "$folder/.env" 2>/dev/null)"
+job_path="${BLACKFISH_RUNNER_JOB_PATH:-$(sed -n 's/^PATH=//p' "$folder/.env" 2>/dev/null)}"
 job_git="$(PATH="${job_path:-$PATH}" git --version 2>/dev/null | awk '{print $3}')"
+
+token_file="${CREDENTIALS_DIRECTORY:+$CREDENTIALS_DIRECTORY/github-token}"
+gh_run() {
+  if [ -n "$token_file" ] && [ -r "$token_file" ]; then
+    GH_TOKEN="$(cat "$token_file")" gh "$@"
+  else
+    gh "$@"
+  fi
+}
 
 why=''
 free_gb="$(df -Pk "$folder" | awk 'NR==2 {print int($4 / 1048576)}')"
@@ -31,7 +43,7 @@ mem_gb="$(awk '/^MemAvailable:/ {print int($2 / 1048576)}' /proc/meminfo)"
 load="$(awk '{print int($2)}' /proc/loadavg)"
 job_load="$(ps -eo stat=,cgroup= 2>/dev/null | awk '$1 ~ /^[RD]/ && /blackfish-runner@/ {n++} END {print n + 0}')"
 load=$((load - job_load))
-if ! online="$(gh api "repos/$repo/actions/runners" \
+if ! online="$(gh_run api "repos/$repo/actions/runners" \
   --jq '[.runners[] | select(.status == "online") | select(any(.labels[]; .name == "blackfish-linux"))] | length')"; then
   # GitHub did not answer: write nothing, so the last time stands until it goes stale.
   echo 'heartbeat: could not list the runners; nothing written' >&2
@@ -54,4 +66,4 @@ if [ -n "$why" ]; then
   value=0
   echo "heartbeat: $why; Linux jobs go to hosted runners"
 fi
-gh variable set "$variable" -R "$repo" --body "$value"
+gh_run variable set "$variable" -R "$repo" --body "$value"
