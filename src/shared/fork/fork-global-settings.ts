@@ -240,6 +240,8 @@ export type ForkGlobalSettings = ForkCustomAppThemeSettings &
     forkAgentQueueMaxWorkers?: number
     /** Fork (SLRM-2098): waking an existing chat never waits, even past the limit; unset is on. */
     forkAgentQueueResumeBypass?: boolean
+    /** Fork (BAD-2016): build slots `orca gate run` hands out on this machine at once; unset is 2. */
+    forkGateSlots?: number
     /** Fork chat stall: minutes without provider output before an open turn is marked stalled;
      *  unset is 30, 0 is off. */
     forkChatStallMinutes?: number

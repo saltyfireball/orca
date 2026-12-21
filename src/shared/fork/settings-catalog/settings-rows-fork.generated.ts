@@ -209,6 +209,8 @@ export const FORK_SETTINGS_ROWS_FORK = {
     '{"t":{"k":"boolean"},"d":"Endpoint failover: use a learned address only when it is in a saved endpoint\'s /24 or is a Tailscale address; unset is on.","o":true}',
   forkFeedbackEndpointUrl:
     '{"t":{"k":"string"},"d":"The http(s) address Send Feedback and crash reports are posted to; unset is none, which turns both off and keeps crash reports on this machine.","o":true}',
+  forkGateSlots:
+    '{"t":{"k":"number"},"d":"Build slots `orca gate run` hands out on this machine at once; unset is 2.","o":true}',
   forkGitHubOwnerAccounts:
     '{"t":{"k":"record","of":{"k":"string"}},"d":"A gh login per repository owner, by `owner` (github.com) or `host/owner`; terminals and chats of a project on that owner get its token as GH_TOKEN (GH_ENTERPRISE_TOKEN on a server). The login must be one `gh auth login` holds on this host. A project\'s own GitHub account comes first.","o":true}',
   forkGoalJudgeCommand:
