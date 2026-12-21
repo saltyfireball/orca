@@ -190,14 +190,25 @@ describe('release preflight', () => {
 describe('fork-sync release gate', () => {
   const jobs = workflow.jobs
 
-  it('checks blackfish/preflight first, only for a gated release', () => {
-    expect(jobs.preflight.if).toContain('inputs.release')
-    expect(jobs.preflight.if).toContain("vars.BLACKFISH_PREFLIGHT_REQUIRED == 'true'")
+  it('checks blackfish/preflight first, on every release run', () => {
+    expect(jobs.preflight.if).toBe("github.repository != 'stablyai/orca' && inputs.release")
+    // BAD-2019: no repository variable turns the gate off; only the logged skip_preflight input.
+    expect(jobs.preflight.if).not.toContain('vars.')
+    expect(workflow.on.workflow_dispatch.inputs.skip_preflight).toMatchObject({
+      default: false,
+      type: 'boolean'
+    })
     expect(jobs.preflight.permissions).toEqual({ contents: 'read', statuses: 'read' })
     const gate = jobs.preflight.steps.at(-1).run
-    expect(gate).toContain('config/scripts/fork/preflight-status.mjs gate --sha "$SHA"')
+    expect(gate).toContain('set -- gate --sha "$SHA"')
+    expect(gate).toContain('node config/scripts/fork/preflight-status.mjs "$@"')
     // BAD-2005: the gate names the account whose status counts.
     expect(gate).toContain('--login "$LOGIN"')
+    expect(gate).toContain('if [ "$SKIP" = true ]; then\n  set -- "$@" --skip-by "$ACTOR"')
+    expect(jobs.preflight.steps.at(-1).env).toMatchObject({
+      SKIP: '${{ inputs.skip_preflight }}',
+      ACTOR: '${{ github.triggering_actor }}'
+    })
     expect(jobs.preflight.steps.at(-1).env.LOGIN).toBe(
       '${{ vars.BLACKFISH_PREFLIGHT_LOGIN || github.repository_owner }}'
     )
