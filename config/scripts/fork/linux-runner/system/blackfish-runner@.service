@@ -1,0 +1,51 @@
+# GitHub Actions runner blackfish-linux-N as a system service of its own unprivileged user
+# (FORK.md, Linux runners, BAD-2002). setup-runner-user.sh installs it in /etc/systemd/system and
+# moves each runner here from the owner's user service. A job cannot reach any home in /home,
+# root's home or a login's runtime folder, and writes only its own runner folder and a private /tmp.
+[Unit]
+Description=GitHub Actions runner blackfish-linux-%i (own user)
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+User=blackfish-runner
+Group=blackfish-runner
+WorkingDirectory=/var/lib/blackfish-runner/actions-runner-blackfish-%i
+ExecStart=/var/lib/blackfish-runner/actions-runner-blackfish-%i/runsvc.sh
+# Nothing a job started outlives the service; job-cleanup.sh stops it between jobs.
+KillMode=control-group
+KillSignal=SIGTERM
+TimeoutStopSec=5min
+Restart=always
+RestartSec=30
+# The machine's own work comes first (as the user service, BAD-1978).
+Nice=10
+CPUWeight=20
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+MemoryHigh=20G
+MemoryMax=24G
+TasksMax=8192
+UMask=0077
+# No way to gain rights the user lacks, no home but its own, no devices (no GPU either).
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictSUIDSGID=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/blackfish-runner/actions-runner-blackfish-%i
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+LockPersonality=yes
+RestrictRealtime=yes
+
+[Install]
+WantedBy=multi-user.target

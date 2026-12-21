@@ -35,6 +35,7 @@ import {
 } from '../../../host-runtime-capabilities'
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RpcContext } from '../../core'
+import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
 import { AGENT_CLI_UPDATE_METHODS } from './agent-cli-update'
 
 vi.mock('../../../../orcad/host-runtime/orcad-automations', () => ({
@@ -106,8 +107,10 @@ it('rejects untrusted callers before consulting either consent handler’s store
     expect(receiptStatus(ctx)).toEqual({})
     await expect(receipts.handler(undefined, ctx)).rejects.toThrow('desktop app')
     expect(() => get.handler({}, ctx)).toThrow('desktop app')
+    // Fork (BAD-1788): the orca CLI's consentSet waits for a person first, and this host has no
+    // window to ask in, so it is refused by that hold before the desktop check.
     await expect(set.handler({ mode: 'off', expectedRevision: randomUUID() }, ctx)).rejects.toThrow(
-      'desktop app'
+      isAgentRpcCaller(ctx.caller) ? 'needs a person' : 'desktop app'
     )
   }
   expect(read).not.toHaveBeenCalled()

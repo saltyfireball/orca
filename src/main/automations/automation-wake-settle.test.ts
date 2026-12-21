@@ -1,5 +1,5 @@
 import { closeTestStores, createStore, testState } from '../persistence/persistence-test-harness'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -28,6 +28,13 @@ const makeRepo = (): Repo => ({
   badgeColor: '#fff',
   addedAt: 1
 })
+
+// Fork: AutomationService imports the dispatch module lazily, on a run's first dispatch, and with the
+// fork's dispatch hooks that first import takes seconds in a test. Loading it here keeps the 1 s
+// waits below timing the scheduler, not the import.
+beforeAll(async () => {
+  await import('./dispatch/automation-dispatch-request')
+}, 60_000)
 
 describe('missed-run grace after a wake (daily 09:00 run, 60 min grace)', () => {
   let clock: AwakeClock

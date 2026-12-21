@@ -1296,7 +1296,11 @@ ones `SLRM-123 `).
     team policy that governs the mode (Orca Cloud, off in fork builds) still decides it, as
     upstream. Code: `src/main/fork/pairing-person/agent-cli-update-person.ts`
     (`FORK_AGENT_CLI_UPDATE_HELD` and `FORK_AGENT_CLI_UPDATE_OPEN`, which together must name every
-    method upstream defines) and `src/main/fork/agent-cli-update/agent-cli-update-off.ts`; upstream
+    method upstream defines) and `src/main/fork/agent-cli-update/agent-cli-update-off.ts`. The
+    wrapper (`forkHoldByHandMethods`) starts the handler in the same tick for a caller it does not
+    hold (BAD-2038): an `await` there let a read see the old mode before `consentSet`'s optimistic
+    save, which upstream's `agent-cli-consent.test.ts` checks; that test's untrusted-caller case
+    expects the hold's refusal ("needs a person") for the orca CLI's `consentSet`. Upstream
     hooks: `host-management/agent-cli-update.ts` (`AGENT_CLI_UPDATE_METHODS` is wrapped in
     `forkHoldAgentCliUpdateMethods`) and `agent-cli-auto-update-admission.ts` (the off check calls
     `forkAgentCliUpdateOff` in place of `!remote && ...`). Tests: `agent-cli-update-person.test.ts`
@@ -1573,7 +1577,9 @@ ones `SLRM-123 `).
     `mobile-pairing-person.test.ts` (the phone link held for a client with no claim, not for the
     window). Upstream tests changed with it: `linear-access-change-caller.test.ts` and
     `jira-access-change-caller.test.ts` move the paired client that declares nothing (upstream
-    kept it open for paired apps older than v1.4.266) to the refused side, and the window
+    kept it open for paired apps older than v1.4.266) to the refused side (and, since BAD-2038,
+    `bitbucket.test.ts`, whose credential case upstream added after this; its allowed paired window
+    sends the person claim), and the window
     fixtures of `bots-remote-offers.test.ts`, `bot-share-call-admission.test.ts`,
     `wsl-browser-routing.test.ts`, `journal-legacy-retirement-relay.test.ts` and
     `paired-desktop-mobile-offers.test.ts` send the claim the real desktop sends. Limits: a paired desktop older than v1.4.266 is now an agent here; the
@@ -15118,7 +15124,9 @@ Apply these in this order. Each one is a single commit.
 698. `BAD-2035 Closing an item moves only the card it was linked to as work: only a link made from a card key (item link KEY, item add --link KEY, worker-start --item --card) is the item's card, marked in fork_item_cards; a URL linked as it is and the issue a mention started from stay references; every Linear call goes by the card's URL, so an unconnected organization is refused and the same key in two workspaces is two cards`
 699. `BAD-2034 Closing or waiting an item from the desktop Items panel or the phone updates its Linear card as the bot's own close does: Done moves it with the bot's proof (never the owner's reason) unless another open item keeps it, Waiting posts its reason once, the answer's card lines show as a desktop toast and after the phone's move toast, and a teammate's close leaves the card and says so`
 700. `BAD-2037 Merge upstream v1.4.317: v1.4.317 keeps #74385 (committed setup trust), which upstream's v1.4.316 release branch had reverted, so the merge takes it back everywhere instead of keeping the revert in files v1.4.317 did not touch; the custom ACP persona check wraps upstream's new bot instructions resolver; the item row's new interactive hover card draws its title, question lines and reply labels with the fork's marks; the fork's Claude limit line scopes stand in for upstream's Fable map`
-701. `BAD-2036 A Windows update survives a PC that ends processes on heap corruption: the NSIS flag macros and the web installer's --package-file read arguments with CommandLineToArgvW instead of StdUtils 1.14, which killed installers and uninstallers at exit with 0xC0000374, and an old uninstaller that exits so after its app exe is gone counts as finished`
+701. `BAD-2038 Upstream tests that failed on fork main pass again: custom-acp in the chat permission modes test, Bitbucket's paired client with no claim refused (BAD-1781), the by-hand hold starts a person's call in the same tick (agentCliUpdate.consentSet's optimistic save), two automation tests load the dispatch module before their 1 s waits`
+702. `BAD-2002 The blackfish-linux runners run as a system user of their own (blackfish-runner): config/scripts/fork/linux-runner/setup-runner-user.sh, run once as root, moves each runner out of the owner's user service into a hardened system unit (ProtectHome, its own folder the only writable one, NoNewPrivileges, PrivateTmp, no devices) while it has no job, starts the owner's again when it does not come online, and moves the heartbeat to a fine-grained token of its own; the job-started hook refuses a job when the runner can still see another home`
+703. `BAD-2036 A Windows update survives a PC that ends processes on heap corruption: the NSIS flag macros and the web installer's --package-file read arguments with CommandLineToArgvW instead of StdUtils 1.14, which killed installers and uninstallers at exit with 0xC0000374, and an old uninstaller that exits so after its app exe is gone counts as finished`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -17369,7 +17377,9 @@ Upstream files only get short hooks, which keeps merges small:
 - Custom ACP agents (BAD-873), small edits in stock files:
   - **The agent id.** `custom-acp` is added to `tui-agent.ts`, `tui-agent-config.ts` (detection
     off on every runtime; `CUSTOM_ACP_TUI` in `src/shared/fork/tui-agent-hooks.ts`, BAD-1640), `tui-agent-display-names.ts`, `agent-kind.ts`,
-    `agent-type-icon-agent.ts`, `agent-chat-permission-support.ts` (ACP modes),
+    `agent-type-icon-agent.ts`, `agent-chat-permission-support.ts` (ACP modes; its upstream test
+    `agent-chat-permission-support.test.ts` lists `custom-acp`'s fallbacks and counts 24 agents with
+    modes, BAD-2038),
     `skills-cli-agent-keys.ts`, `native-chat-agent-profiles.ts`, `telemetry-property-schemas.ts`
     and `BOT_AGENTS` in `bot-agents.ts` (in `bot-record-schemas.ts` before v1.4.305). These are one entry each in exhaustive maps, and
     `bot-session-instructions-each-start.test.ts` lists it as sent on every start. It is not in
@@ -18332,9 +18342,57 @@ Linux machine when it is up: self-hosted runners with the labels `self-hosted`, 
   first runner's `hooks/` and needs `gh` logged in as a repository admin. Two runners: `sync` and
   `orcad-template-fork` (which waits for the template lanes) can hold one each while the publish
   and status jobs need another moment; a third only if the machine has the room.
+- **Its own user.** A machine set up as above then moves its runners to a user of their own
+  with `setup-runner-user.sh` (Runner user, below); from then on the units are system units
+  (`systemctl ...` as root, without `--user`).
 - **Turning it off.** `systemctl --user disable --now blackfish-runner-heartbeat.timer`, then set
   the variable to 0 (`gh variable set BLACKFISH_LINUX_RUNNER_SEEN -R saltyfireball/orca --body
   0`): every run goes to hosted runners at once. Then stop the runner services.
+
+### Runner user (BAD-2002)
+
+The Linux runners above ran as the owner's own systemd user services: `HOME` was moved into the
+runner folder, but the uid was the owner's, so a package script or test of freshly merged
+upstream code could read the owner's `~/.ssh` and the admin gh login the heartbeat used. They now
+run as a system user of their own.
+
+- **The user.** `blackfish-runner`: a system user with no login shell, no password and no admin
+  group (sudo, admin, wheel, docker, lxd, adm), home `/var/lib/blackfish-runner` (root-owned,
+  0750). Each runner lives in `/var/lib/blackfish-runner/actions-runner-blackfish-N` (its user's,
+  0700), with its own `_home` (pnpm store, Electron and Node downloads: not shared with the owner's
+  installs), `_work` and `.env`. git 2.48 or newer, `zip` and `unzip` come from
+  `/opt/blackfish-runner/tools` (root-owned, built by the runner user at its final prefix from the
+  pinned `linux-runner/tools.conda-lock.txt` with a pinned, checksummed micromamba).
+- **The unit.** `linux-runner/system/blackfish-runner@.service`, a system unit with the user
+  unit's limits plus `User=blackfish-runner`, `ProtectHome=yes` (`/home`, `/root` and `/run/user`
+  are empty to it), `ProtectSystem=strict` with the runner's own folder as the only
+  `ReadWritePaths`, `PrivateTmp`, `PrivateDevices` (no GPU), `NoNewPrivileges` and no
+  capabilities. The unit keeps the name `blackfish-runner@N`, so `job-cleanup.sh` still finds its
+  own cgroup. The runner's `.env` sets `BLACKFISH_RUNNER_ISOLATED=1`, and `job-started.sh` then
+  prints the runner user and refuses the job when that user is root or in an admin group or can
+  list anything in `/home`, `/root` or `/run/user` (`BLACKFISH_RUNNER_PROTECTED_DIRS`).
+- **The heartbeat.** `linux-runner/system/blackfish-runner-heartbeat.service` runs
+  `/opt/blackfish-runner/heartbeat.sh` (a root-owned copy) as a `DynamicUser`, never the runner
+  user, with its token as the systemd credential `github-token` from
+  `/etc/blackfish-runner/heartbeat-token` (root, 0600): a fine-grained token for this repository
+  only, with Administration read (to list the runners) and Variables read and write, and nothing
+  else. `heartbeat.sh` gives the token only to `gh`, and checks the jobs' git from the unit's
+  `BLACKFISH_RUNNER_JOB_PATH` (root-owned tools), so it runs nothing a job could change.
+- **Moving the runners.** `sudo bash config/scripts/fork/linux-runner/setup-runner-user.sh`
+  from the owner's login (`--owner USER` otherwise; `--dry-run` prints every step without root).
+  It creates the user and the tools, copies each `~/actions-runner-blackfish-N` once (the program
+  and its registration, so the runner keeps its name and needs no new registration token; not
+  `_work`, `_home`, `_tmp`, `_diag`, `.env` or `.path`), writes the `.env`, `.path` and hooks as
+  the runner user (root writes nothing in a folder that user owns), and installs the units. Then,
+  one runner at a time and only while it runs no job, it disables and stops the owner's
+  `blackfish-runner@N` user service and enables the system one; when its log does not say
+  "Listening for Jobs" within three minutes it is stopped and the owner's started again. The
+  heartbeat moves only with `--token-stdin` (the token on stdin, never printed); without one the
+  owner's heartbeat timer keeps running with the owner's gh login, which no job can reach any more.
+  Running it again keeps what is in place.
+- **Undo.** `sudo bash config/scripts/fork/linux-runner/setup-runner-user.sh --rollback` stops
+  the system runners and heartbeat and starts the owner's user services again: their units and
+  runner folders stay in place, stopped and disabled, until removed by hand.
 
 ### Release preflight (BAD-1981)
 
@@ -18819,6 +18877,16 @@ from the mirrors of Docker's official images (`mirror.gcr.io/library`,
 `public.ecr.aws/docker/library`), tagged as the Docker Hub name, and fails the step with an
 `::error` naming any image no source gave. The smoke test itself is unchanged. Pinned by
 `pull-smoke-images.test.mjs`. An upstream merge that touches that step keeps the fork's line.
+
+### Upstream hook: two automation tests load the dispatch module first (BAD-2038)
+
+`AutomationService` imports `dispatch/automation-dispatch-request.ts` lazily, on a run's first
+dispatch. Its fork hooks (spend caps, Pause all, the agent's Run now, webhook holds, the limit hold)
+bring in a large part of main, so in a test that first import takes about 5 s, and upstream's
+`automation-wake-settle.test.ts` and `automation-once-retry-dispatch.performance.test.ts` give a
+dispatched run 1 s (`vi.waitFor`) under fake timers: the run stayed pending and both failed on every
+machine. Each file now loads the module in a `beforeAll` (one import and its comment), so the waits
+time the scheduler again; nothing they check changed. In a built app the chunk loads from disk.
 
 ### Upstream workflows stay off
 

@@ -3,7 +3,7 @@
 // scheduled automations on the same pass or starve later scheduler ticks, and overlapping ticks
 // must not double-dispatch an in-flight retry.
 import { closeTestStores, createStore, testState } from '../persistence/persistence-test-harness'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -113,6 +113,13 @@ async function createRetryAndScheduledFixture() {
 
   return { store, eventWait, failedAttempt, scheduled }
 }
+
+// Fork: AutomationService imports the dispatch module lazily, on a run's first dispatch, and with the
+// fork's dispatch hooks that first import takes seconds in a test. Loading it here keeps the 1 s
+// waits below timing the scheduler, not the import.
+beforeAll(async () => {
+  await import('./dispatch/automation-dispatch-request')
+}, 60_000)
 
 describe('retried one-time bot event wait dispatch isolation (STA-25465)', () => {
   beforeEach(() => {
