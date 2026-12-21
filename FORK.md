@@ -8604,7 +8604,9 @@ ones `SLRM-123 `).
       message; up to date stays not available), a scan that fails when a non-test file under
       `src/main/orcad/updates` names upstream's repository again, and the install held for a
       chat mid-turn until it ends, with Stop Waiting and Restart Now. Upstream's
-      `orcad-release-source.test.ts` reads `FORK_RELEASES_URL`.
+      `orcad-release-source.test.ts` reads `FORK_RELEASES_URL`, and (BAD-2039) its extract test
+      checks only the owner's exec bit on the bundled node, since a CI runner with a 077 umask
+      extracts it as 0o700; the product's extract mode is unchanged.
     - **Code.** `src/main/fork/server-update/orcad-fork-release.ts`, `headless-install-wait.ts`,
       `headless-install-wait-live.ts`. Upstream hooks: `orcad-release-source.ts`
       (`DEFAULT_RELEASES_BASE_URL`), `orcad-release-age-policy.ts` (the repo),
@@ -15127,6 +15129,7 @@ Apply these in this order. Each one is a single commit.
 701. `BAD-2038 Upstream tests that failed on fork main pass again: custom-acp in the chat permission modes test, Bitbucket's paired client with no claim refused (BAD-1781), the by-hand hold starts a person's call in the same tick (agentCliUpdate.consentSet's optimistic save), two automation tests load the dispatch module before their 1 s waits`
 702. `BAD-2002 The blackfish-linux runners run as a system user of their own (blackfish-runner): config/scripts/fork/linux-runner/setup-runner-user.sh, run once as root, moves each runner out of the owner's user service into a hardened system unit (ProtectHome, its own folder the only writable one, NoNewPrivileges, PrivateTmp, no devices) while it has no job, starts the owner's again when it does not come online, and moves the heartbeat to a fine-grained token of its own; the job-started hook refuses a job when the runner can still see another home`
 703. `BAD-2036 A Windows update survives a PC that ends processes on heap corruption: the NSIS flag macros and the web installer's --package-file read arguments with CommandLineToArgvW instead of StdUtils 1.14, which killed installers and uninstallers at exit with 0xC0000374, and an old uninstaller that exits so after its app exe is gone counts as finished`
+704. `BAD-2039 Two tests pass on a CI runner's own system user: the real-ssh owner command test skips when the account has no login shell (nologin or false), and the orcad extract test checks the owner's exec bit on the bundled node, which a 077 umask leaves alone`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

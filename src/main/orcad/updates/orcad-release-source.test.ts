@@ -142,7 +142,7 @@ describe.skipIf(process.platform === 'win32')('orcad release archive', () => {
       }
       expect(await readFile(join(extracted.orcadDir, 'p'.repeat(120)), 'utf8')).toBe('pax')
       expect(await readFile(extracted.bundledNodeExecutablePath, 'utf8')).toBe('hello')
-      expect((await stat(extracted.bundledNodeExecutablePath)).mode & 0o111).toBe(0o111)
+      expect((await stat(extracted.bundledNodeExecutablePath)).mode & 0o100).toBe(0o100)
       expect((await stat(extracted.stagingDir)).mode & 0o777).toBe(0o700)
       expect(await readdir(extracted.stagingDir)).toEqual(['extracted'])
     }

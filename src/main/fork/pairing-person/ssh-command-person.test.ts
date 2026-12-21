@@ -6,7 +6,7 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, mkdtempSync, rmSync, writeFileSync, chmodSync, copyFileSync } from 'node:fs'
 import { createConnection } from 'node:net'
-import { tmpdir } from 'node:os'
+import { tmpdir, userInfo } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -21,8 +21,14 @@ import { setForkPairingPersonConfirm } from './pairing-person-gate'
 import { STAND_IN_COMMAND, standInCliEnv } from './socket-cli-stand-in.test-fixture'
 
 const SSHD = '/usr/sbin/sshd'
+// BAD-2039: an account with no login shell (a CI runner's system user) cannot run a command over
+// ssh at all, so the test has nothing to send it through there.
+const loginShell = process.platform === 'linux' ? userInfo().shell : null
 const runs =
   process.platform === 'linux' &&
+  !!loginShell &&
+  existsSync(loginShell) &&
+  !/\/(nologin|false)$/.test(loginShell) &&
   existsSync(SSHD) &&
   existsSync('/usr/bin/ssh') &&
   existsSync('/usr/bin/ssh-keygen')
