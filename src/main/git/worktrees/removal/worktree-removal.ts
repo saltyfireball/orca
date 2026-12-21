@@ -36,7 +36,7 @@ import { recheckSubmoduleCheckoutBeforeForce } from './worktree-removal-prefligh
 import { removeWindowsCheckout, usesNativeWindowsRemoval } from './windows-worktree-removal'
 import { listWorktreesStrict } from '../catalog/worktree-listing'
 import { isWorktreePathMissing } from '../../../workspaces/removal/worktree-removal-safety'
-import { forkUnlockedThenSnapshot } from '../../../fork/worktree-snapshots/worktree-removal-hooks'
+import * as forkHooks from '../../../fork/worktree-snapshots/worktree-removal-hooks'
 import { readCheckoutMarkerState } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { runKeyedSerializedOperation } from '../../../../shared/concurrency/keyed-serialized-operations'
 import { removeMissingWorktreeRegistration } from './missing-worktree-registration-removal'
@@ -117,7 +117,7 @@ async function performRemoveWorktree(
 
   // Enforce locks even for callers that bypass IPC/runtime preflight; then (fork, BAD-677) keep
   // a recoverable copy of uncommitted, untracked and unpushed work first.
-  await forkUnlockedThenSnapshot(removedWorktree, repoPath, worktreePath, force, options)
+  await forkHooks.forkUnlockedThenSnapshot(removedWorktree, repoPath, worktreePath, force, options)
 
   // Avoid default deadlines during large deletes.
   const finalizationOptions = {
@@ -146,7 +146,7 @@ async function performRemoveWorktree(
 
   await runUnderWorktreeDeleteLimit(async () => {
     // Inside the slot: a checkout swapped in while this request queued must still be refused.
-    await options.beforeCheckoutDelete?.()
+    await forkHooks.forkBeforeCheckoutDelete(worktreePath, options)
     // Markerless admissions never invoke Git or native recursive deletion so a restored checkout cannot be deleted.
     if (options.forbidAnyMarker && !isGitFileWorktreePath(targetPath)) {
       await removeMarkerlessWorktreeDirectly(repoPath, targetPath, cleanupOptions)

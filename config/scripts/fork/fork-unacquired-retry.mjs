@@ -32,6 +32,8 @@ export function retryArgs(workflow, env) {
     ...flag('release', 'true'),
     ...flag('force_build', env.FORCE_BUILD),
     ...flag('skip_upstream', env.SKIP_UPSTREAM),
+    // BAD-2019: a release dispatched past the preflight gate is retried the same way.
+    ...flag('skip_preflight', env.SKIP_PREFLIGHT),
     ...flag('unacquired_retry', 'true')
   ]
 }

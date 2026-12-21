@@ -177,6 +177,22 @@ describe('the Windows workflows', () => {
     })
   })
 
+  // BAD-2006: the attach check reads which commit the run's template was built from.
+  it("fork-sync's template job names the commit it built in an artifact the attach check reads", () => {
+    const job = sync.jobs['orcad-template-fork']
+    expect(job.steps[0].with.ref).toBe('${{ needs.sync.outputs.sha }}')
+    const marker = job.steps.find(
+      (entry) => entry.with?.name === 'orcad-template-fork-commit-${{ needs.sync.outputs.sha }}'
+    )
+    expect(marker.with['retention-days']).toBe(7)
+    const template = job.steps.find((entry) => entry.with?.name === 'orcad-template-fork')
+    expect(template.with['retention-days']).toBe(7)
+    expect(job.steps.indexOf(marker)).toBeGreaterThan(job.steps.indexOf(template))
+    expect(read('config/scripts/fork/windows-attach-check.sh')).toContain(
+      'marker=orcad-template-fork-commit-'
+    )
+  })
+
   it('fork-sync and the attach publish through the same script; only publish can write', () => {
     const script = 'bash config/scripts/fork/windows-publish.sh "$FORK_VERSION" windows'
     const runs = (job) => job.steps.map((entry) => entry.run).filter(Boolean)
@@ -198,7 +214,10 @@ describe('the Windows workflows', () => {
 
 // windows-attach-check.sh against a throwaway repo and a stand-in gh that answers from files.
 describe('windows-attach-check.sh', () => {
-  function setup({ release, run: runInfo, artifacts, extraCommit = false }) {
+  // runInfo and markers may be functions of the tag's commit, which exists only once the repo does.
+  // artifacts counts the live orcad-template-fork artifacts; markers names the commits the run's
+  // orcad-template-fork-commit-SHA artifacts record (BAD-2006).
+  function setup({ release, run: runInfo, artifacts, markers = [], extraCommit = false }) {
     const dir = tempDir('fork-win-attach-')
     const repo = join(dir, 'repo')
     mkdirSync(join(repo, 'config/scripts/fork'), { recursive: true })
@@ -219,6 +238,8 @@ describe('windows-attach-check.sh', () => {
     git('add', '.')
     git('commit', '-q', '-m', 'release')
     git('tag', 'v1.4.313001')
+    const tagSha = git('rev-parse', 'v1.4.313001^{commit}')
+    const at = (value) => (typeof value === 'function' ? value(tagSha) : value)
     if (extraCommit) {
       writeFileSync(join(repo, 'fix.txt'), 'fix\n')
       git('add', 'fix.txt')
@@ -227,8 +248,14 @@ describe('windows-attach-check.sh', () => {
     const bin = join(dir, 'bin')
     mkdirSync(bin)
     writeFileSync(join(dir, 'release.json'), JSON.stringify(release))
-    writeFileSync(join(dir, 'run.json'), JSON.stringify(runInfo))
-    writeFileSync(join(dir, 'artifacts.txt'), String(artifacts))
+    writeFileSync(join(dir, 'run.json'), JSON.stringify(at(runInfo)))
+    const listed = [
+      { name: 'orcad-template', expired: false },
+      ...Array.from({ length: artifacts }, () => ({ name: 'orcad-template-fork', expired: false })),
+      { name: 'orcad-template-fork', expired: true },
+      ...at(markers).map((sha) => ({ name: `orcad-template-fork-commit-${sha}`, expired: false }))
+    ]
+    writeFileSync(join(dir, 'artifacts.txt'), JSON.stringify({ artifacts: listed }))
     // Answers the three calls the check makes; a missing release fails as gh does.
     writeFileSync(
       join(bin, 'gh'),
@@ -256,10 +283,12 @@ esac
           ...env
         }
       })
-    return { dir, run, git }
+    return { dir, run, git, tagSha }
   }
   const PUBLISHED = { draft: false, assets: [{ name: 'blackfish-macos-arm64.dmg' }] }
-  const SYNC_RUN = { path: '.github/workflows/fork-sync.yml' }
+  // The release run, dispatched at the tag's commit.
+  const SYNC_RUN = (tagSha) => ({ path: '.github/workflows/fork-sync.yml', head_sha: tagSha })
+  const OTHER_SHA = 'f'.repeat(40)
 
   it('passes a published release with no Windows assets, dispatched on the tag, with a live template', () => {
     const { dir, run, git } = setup({ release: PUBLISHED, run: SYNC_RUN, artifacts: 1 })
@@ -300,6 +329,60 @@ esac
     expect(draft.run().stdout).toContain('is a draft')
     const none = setup({ release: null, run: SYNC_RUN, artifacts: 1 })
     expect(none.run().stdout).toContain('No published release')
+  })
+
+  // BAD-2006: the template shipped is the one built from the tag's commit.
+  describe('the template run', () => {
+    const DISPATCHED_ELSEWHERE = () => ({
+      path: '.github/workflows/fork-sync.yml',
+      head_sha: OTHER_SHA
+    })
+
+    it('passes the release run that built the tag, by its marker or, before markers, its head_sha', () => {
+      const marked = setup({
+        release: PUBLISHED,
+        run: SYNC_RUN,
+        artifacts: 1,
+        markers: (sha) => [sha]
+      })
+      expect(marked.run({ GITHUB_REF: 'refs/tags/v1.4.313001' }).status).toBe(0)
+      // A run that merged upstream first was dispatched at another commit and built the merge.
+      const merged = setup({
+        release: PUBLISHED,
+        run: DISPATCHED_ELSEWHERE,
+        artifacts: 1,
+        markers: (sha) => [sha]
+      })
+      const result = merged.run({ GITHUB_REF: 'refs/tags/v1.4.313001' })
+      expect(result.status, result.stdout + result.stderr).toBe(0)
+      expect(readFileSync(join(merged.dir, 'summary.md'), 'utf8')).toContain(
+        'with the orcad template run 123 built from it'
+      )
+      const legacy = setup({ release: PUBLISHED, run: SYNC_RUN, artifacts: 1 })
+      expect(legacy.run({ GITHUB_REF: 'refs/tags/v1.4.313001' }).status).toBe(0)
+    })
+
+    it("refuses another run's template, naming both commits", () => {
+      const before = setup({ release: PUBLISHED, run: DISPATCHED_ELSEWHERE, artifacts: 1 })
+      const refused = before.run({ GITHUB_REF: 'refs/tags/v1.4.313001' })
+      expect(refused.status).toBe(1)
+      expect(refused.stdout).toContain(
+        `::error::Run 123 ran at ${OTHER_SHA}, not v1.4.313001's commit ${before.tagSha}: pass the fork-sync run that released v1.4.313001`
+      )
+      expect(existsSync(join(before.dir, 'output.txt'))).toBe(false)
+      // Dispatched at the tag's commit, but it merged upstream and built the merge.
+      const builtOther = setup({
+        release: PUBLISHED,
+        run: SYNC_RUN,
+        artifacts: 1,
+        markers: [OTHER_SHA]
+      })
+      const other = builtOther.run({ GITHUB_REF: 'refs/tags/v1.4.313001' })
+      expect(other.status).toBe(1)
+      expect(other.stdout).toContain(
+        `Run 123 built its orcad template from ${OTHER_SHA}, not v1.4.313001's commit ${builtOther.tagSha}`
+      )
+    })
   })
 
   it("refuses a ref without the tag, another workflow's run, an expired template and a bad tag", () => {

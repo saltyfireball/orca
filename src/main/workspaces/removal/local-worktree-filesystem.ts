@@ -21,6 +21,7 @@ import { resolveWslInteropSpawnCwdAsync } from '../../wsl/execution/wsl-interop-
 import { describeWslProcessFailure } from '../../wsl/execution/wsl-process-failure'
 import type { WorktreeProofAccess } from './worktree-orphan-gitdir-proof'
 import { signalWslDistroLaunched } from '../../wsl/discovery/wsl-distro-launch-signal'
+import { forkRefuseMountsBelow } from '../../fork/worktree-mount-stop/worktree-mount-stop'
 
 export type LocalWorktreeFilesystemOptions = { wslDistro?: string }
 
@@ -274,6 +275,8 @@ export async function removeLocalWorktreePath(
   const { markerLast = false } = markerOptions
   const distro = resolveTargetWslDistro(targetPath, options)
   if (!distro) {
+    // BAD-2007: never delete through a disk or bind mount inside the tree.
+    await forkRefuseMountsBelow(targetPath)
     await (markerLast
       ? removeUnregisteredHostCheckout(targetPath, signal, markerOptions)
       : removeHostTree(targetPath, { signal, identifyBlockingProcesses: true }))

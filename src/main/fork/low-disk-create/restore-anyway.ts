@@ -11,6 +11,5 @@ export async function forkPersonRestoreAnyway(
   if (params.forkRestoreAnyway !== true) {
     return false
   }
-  const agent = await forkAgentCreateProgramsOff(ctx, params)
-  return agent.forkRepoProgramsOff !== true
+  return !('forkRepoProgramsOff' in (await forkAgentCreateProgramsOff(ctx, params)))
 }

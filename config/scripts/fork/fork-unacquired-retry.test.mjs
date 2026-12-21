@@ -175,7 +175,7 @@ describe('the script as fork-sync runs it', () => {
     expect(calls).toHaveLength(2)
     expect(calls[0]).toContain('repos/owner/repo/actions/runs/101/attempts/1/jobs')
     expect(calls[1]).toBe(
-      'workflow run fork-sync.yml -R owner/repo -f release=true -f force_build=false -f skip_upstream=false -f unacquired_retry=true'
+      'workflow run fork-sync.yml -R owner/repo -f release=true -f force_build=false -f skip_upstream=false -f skip_preflight=false -f unacquired_retry=true'
     )
     expect(summary).toContain('Dispatched one retry run with the same inputs for: build-mac.')
   })
@@ -211,6 +211,7 @@ describe('fork-sync.yml retry-unacquired', () => {
     const step = job.steps.find((s) => s.run?.includes('fork-unacquired-retry.mjs'))
     expect(step.env.BUILD_MAC_RESULT).toBe('${{ needs.build-mac.result }}')
     expect(step.env.UNACQUIRED_RETRY).toBe("${{ inputs.unacquired_retry && 'true' || 'false' }}")
+    expect(step.env.SKIP_PREFLIGHT).toBe("${{ inputs.skip_preflight && 'true' || 'false' }}")
   })
 })
 
@@ -219,7 +220,8 @@ describe('retryArgs', () => {
     const args = retryArgs('fork-sync.yml', {
       GITHUB_REPOSITORY: 'owner/repo',
       FORCE_BUILD: 'true',
-      SKIP_UPSTREAM: ''
+      SKIP_UPSTREAM: '',
+      SKIP_PREFLIGHT: 'true'
     })
     expect(args).toEqual([
       'workflow',
@@ -233,6 +235,8 @@ describe('retryArgs', () => {
       'force_build=true',
       '-f',
       'skip_upstream=false',
+      '-f',
+      'skip_preflight=true',
       '-f',
       'unacquired_retry=true'
     ])

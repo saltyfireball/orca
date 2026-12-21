@@ -1036,6 +1036,30 @@ ones `SLRM-123 `).
     for no caller. The window and a person's plain shell change them as before. Tests:
     `owner-settings-person.test.ts` (set, reset, apply, `--environment`, the channel kept on
     `release` until Allow), `settings-rpc-person.test.ts`, `settings-access.test.ts`.
+  - **Who gets asked and background compaction (BAD-1998).** The v1.4.314 merge filed
+    `experimentalSlackQuestionCards` (a choice pressed in a Slack thread answers a bot item's
+    question) and `nativeChatBackgroundCompaction` (the harness prepares a compaction while a turn
+    runs; for Pi a helper Pi process) as reviewed-writable, so one `orca settings set` from an
+    agent's shell turned either on. Both now wait for a person (refused on a host with no window,
+    and from a paired computer's agent through `--environment`); the window and a person's plain
+    shell change them as before. They sit in `settings-needs-person-more.ts`, which
+    `NEEDS_PERSON` spreads in (`settings-access.ts` is at its line cap; BAD-1912's key moved there
+    too). Upstream keeps both on the host (`HostOwnedSettingsSchema`):
+    `settings-access.test.ts` now walks every host-owned key that is reviewed-writable and fails
+    for one not judged there with its reason, so a host-owned key a merge adds is moved to
+    `NEEDS_PERSON` or judged before it ships. `nativeChatIdleCompaction` stays reviewed: it compacts
+    a chat about to go cache-cold and holds under Pause all (BAD-1546). Tests:
+    `owner-actions-person.test.ts` (an agent refused, writing nothing; a person, and an agent after
+    Allow), `settings-access.test.ts`.
+  - **Key bindings (BAD-2017).** `keybindings` (the app's shortcut overrides kept in settings;
+    new ones go to `~/.orca/keybindings.json`) and `editorKeybindings` (the editor's default or
+    vim bindings) were reviewed-writable, so an agent's `orca settings set` could move the keys the
+    owner relies on, Pause all among them, with no person. No binding approves anything, but both
+    now wait for a person beside BAD-1998's keys in `settings-needs-person-more.ts`; the Settings
+    screen writes them through `settings:set` as before, which asks nothing. `settings-access.test.ts`
+    fails for any setting with a key binding in its name that an agent writes alone. Limit: an
+    agent's shell can still edit `~/.orca/keybindings.json` itself; this closes only the settings
+    write. Tests: `owner-actions-person.test.ts`, `settings-access.test.ts`.
   - **Every setting is classified (BAD-1582).** Every key of the settings catalog is in exactly one
     of `NEEDS_PERSON`, a read-only list (`settings-access.ts`) or a group of
     `settings-reviewed-writable.ts`, each group with the reason it widens nothing an agent may do or
@@ -9192,6 +9216,35 @@ ones `SLRM-123 `).
       back with the file; a failed snapshot (the repository's objects read-only) stops the removal
       with the reason and keeps the checkout and its file, and the window's force goes on.
 
+- **A workspace delete stops at a mounted disk (BAD-2007).** A disk image, a second volume or a bind
+  mount (a container's host folder) mounted inside a worktree was emptied when the workspace was
+  deleted: `git worktree remove` walks into every directory it finds, so the files on the other disk
+  went with the checkout. Node's async `rm` stops at a mount with EBUSY; git and a synchronous
+  `rmSync` do not.
+  - Now the delete reads the host's mount table (`/proc/self/mountinfo` on Linux, `/sbin/mount` on
+    macOS) and refuses when anything is mounted below the checkout's real path, before any file is
+    deleted: `Refusing to delete <path>: something is mounted inside it (<mount>, ...). Its files live
+    on another disk or folder and would be deleted with the workspace. Unmount it, then delete again.`
+    A bind mount of the same disk is caught too, since the table lists it (a device number check
+    would miss it). A mount table that cannot be read refuses the delete with why.
+  - Where: `removeWorktree`, inside the delete slot right after upstream's `beforeCheckoutDelete`
+    and after the BAD-677 snapshot (so every manual delete, cleanup rule, worker cleanup, archive and
+    Lost work delete), the direct delete of an unregistered or markerless checkout
+    (`removeLocalWorktreePath`), and the move to the trash folder before a background delete
+    (`renameDirectoryToWorktreeTrash`).
+  - Not covered: Windows (a mounted folder there is a reparse point; not read), a checkout inside a
+    WSL distro (its `rm -rf` runs in the guest) and a workspace on an SSH host or paired server (its
+    own host deletes it; a paired server running this build checks its own table). A mount at the
+    checkout's own path is its content and is not refused.
+  - Code: `src/main/fork/worktree-mount-stop/worktree-mount-stop.ts`. Test:
+    `worktree-mount-stop.test.ts`: the two table readers (escaped spaces, tabs and backslashes in
+    mountinfo; spaces and parentheses in a macOS mount path), and through the real `removeWorktree`
+    and `removeLocalWorktreePath`, and `renameDirectoryToWorktreeTrash`, with a disk image mounted inside the worktree on macOS (a bind
+    mount on Linux when the test runs as root; skipped otherwise): the forced delete is refused, the
+    mounted file stays, the error names the mount, and after unmounting the same delete goes
+    through; a plain worktree with the same ignored folder still deletes. With the check undone the
+    forced delete empties the mounted disk.
+
 - **Turn checkpoints (BAD-678).** Rewind in stock Orca is a conversation rollback for Claude and
   Codex chats; no agent got its file edits reverted, so one bad unattended turn meant hand git
   work. Now every agent, terminal or chat, gets a file checkpoint per turn that can be diffed and
@@ -12654,6 +12707,45 @@ ones `SLRM-123 `).
       `launchAutomationChatAgent` against the real runtime and git, stopped right after the create
       so no agent starts: an untrusted project's run on either surface runs neither marker, a
       trusted one's runs both.
+    - **An agent's create runs no unapproved orca.yaml setup (BAD-2030).** The setup trust check
+      (`checkCreatedWorktreeSetupTrust`) compared a create's shared `orca.yaml` setup with the
+      approval hash the client sent, and a create that sent none ran as decided. The CLI's `orca
+      worktree create` sends none, and with no `--setup` the default policy (run-by-default) runs it,
+      so an agent that made a workspace from a pull request's branch had Orca run that branch's
+      setup commands as the owner, outside the agent's permission mode, sandbox and command
+      guards, while BAD-1759 already kept the same branch's git hooks and filters off. A worker
+      start with `--setup run` returned `run` with no trust read either
+      (`resolveUnattendedSetupLaunch`). Upstream added a check in #74385 and reverted it in v1.4.316.
+      - **What changed.** A create with the repository's programs off (an agent's
+        `worktree.create` or `agent.launch` create as BAD-1759 reads the caller, a worker start, an
+        automation run) that sends no approval hash now carries the host's own approvals for the
+        project's setup (`forkAgentSetupRequest`: the hashes in `trustedOrcaHooks`, an empty list
+        when there are none), unless the project has Always trust. Upstream's mismatch check then
+        runs only that content and skips anything else: the workspace is made, setup and the
+        command tabs are skipped, and the reply says `orca.yaml setup did not run: ...` with how a
+        person approves it (create a workspace from the Orca window and allow the setup, or Always
+        trust the project's hooks). An approval hash an agent sends itself is dropped
+        (`forkAgentCreateProgramsOff` returns it unset), so an agent cannot approve its own branch.
+        A worker start's receipt reads `skipped` with upstream's re-approve warning. An automation
+        saved with a hash keeps upstream's rule for that hash; one saved with no hash gets the
+        host's approvals. `worktree.restore` from an agent passes the same flag, so an agent's
+        restore of an archived workspace runs only approved setup. A local-only setup script (the
+        person's own, in Settings) still runs. A person's create, from the window or a plain shell,
+        is unchanged.
+      - **Not covered.** Folder and group-folder workspaces keep upstream's folder rule (no hash
+        and no `--setup run` skips; `--setup run` from an agent still runs the shared folder's
+        setup). A remote SSH project's create runs setup on its relay, outside this check. The
+        restore path's wiring is pinned only through `forkAgentSetupRequest`, not a real restore.
+      - **Test.** `agent-create-setup-approval.test.ts`, the real dispatcher, runtime, git and
+        setup runner with a setup that writes a marker: an agent's `worktree.create` in an untrusted
+        project makes the workspace, does not run the setup and says so; `--setup run` with a hash
+        the agent sent itself and a host approval of other content do not run it; a host approval
+        of this content and a trusted project run it; a person's create from the window runs it.
+        `createWorkerWorktree` with `setup: 'run'` reports `skipped` and does not run it in an
+        untrusted project and runs approved setup. `forkAgentSetupRequest` gives an unattended
+        `setup run` with no hash only the host's approvals, and leaves a trusted project, a saved
+        hash and a person's request as they are. With the rule undone five cases fail; with the
+        dropped hash undone the self-approval case fails.
     - **Hooks a config names (BAD-1790).** Since Git 2.54 a repository's own config can name a
       hook (`hook.NAME.event`, `hook.NAME.command`), which git runs besides the hooks folder, so the
       empty `core.hooksPath` did not stop it. The scope's config probe now also adds
@@ -14771,7 +14863,14 @@ Apply these in this order. Each one is a single commit.
 676. `BAD-2024 A github.ci_failed rule fires for each failing scheduled or dispatched run, keyed by the run, so a new failure on a commit that already failed is no longer dropped; push and pull request runs stay once per commit`
 677. `BAD-2023 Merge upstream v1.4.316: upstream's bot sidebar folders replace the fork's identical early copy of #73887 (same localStorage key and IndexedDB store, so saved folders carry over); the phone's new crash reports and connection diagnostics post only to the fork's feedback build setting and the crash prompt is hidden without it; a guard-held restart still shows its neutral toast through upstream's shared restartOrcaFromUi; skipForcePushConfirm left the agent-refused settings with upstream's #74585`
 678. `BAD-1111 An item closes its card: bot item link takes a Linear card key, worker-start --item --card links the card, done moves the card to its team's completed state with the last comment or --note as proof once no other open item links it, Waiting posts its note on the card once, a finished or canceled card is left alone, and a Linear failure leaves the item closed and says the card was not moved`
-679. `BAD-2037 Merge upstream v1.4.317: v1.4.317 keeps #74385 (committed setup trust), which upstream's v1.4.316 release branch had reverted, so the merge takes it back everywhere instead of keeping the revert in files v1.4.317 did not touch; the custom ACP persona check wraps upstream's new bot instructions resolver; the item row's new interactive hover card draws its title, question lines and reply labels with the fork's marks; the fork's Claude limit line scopes stand in for upstream's Fable map`
+679. `BAD-1998 experimentalSlackQuestionCards and nativeChatBackgroundCompaction wait for a person when an agent's orca settings writes them; settings-access.test.ts fails a host-owned key that is reviewed-writable without a judged reason`
+680. `BAD-2017 keybindings and editorKeybindings wait for a person when an agent's orca settings writes them; settings-access.test.ts fails a key binding setting an agent writes alone`
+681. `BAD-2005 The release preflight gate takes only the newest blackfish/preflight status, from the commit's status history, and only when the preflight's own account (BLACKFISH_PREFLIGHT_LOGIN, else the repository owner) set it; a success another login set fails naming who set it`
+682. `BAD-2019 Every fork-sync release run is gated on the release preflight, whatever the repository variables say (BLACKFISH_PREFLIGHT_REQUIRED is no longer read); the one way past it is the skip_preflight dispatch input, which the gate names with the dispatching actor in the run's log and summary, and a no-runner retry keeps it`
+683. `BAD-2006 fork-windows-attach.yml ships only the orcad template built from the tag's commit: fork-sync's template job uploads orcad-template-fork-commit-<sha> beside the template, and windows-attach-check.sh refuses a run whose marker (or, for a run made before markers, whose head_sha) is another commit, naming both`
+684. `BAD-2007 A workspace delete stops at a mounted disk: removeWorktree, the direct delete of an unregistered checkout and the move to trash refuse while the host's mount table lists anything mounted below the checkout, and name it`
+685. `BAD-2030 An agent's create runs no unapproved orca.yaml setup: a create with repository programs off that sends no approval hash carries the host's own approvals unless the project is trusted, an agent's own hash is dropped, a worker start with setup run and an agent's restore follow it, and the reply says how to approve`
+686. `BAD-2037 Merge upstream v1.4.317: v1.4.317 keeps #74385 (committed setup trust), which upstream's v1.4.316 release branch had reverted, so the merge takes it back everywhere instead of keeping the revert in files v1.4.317 did not touch; the custom ACP persona check wraps upstream's new bot instructions resolver; the item row's new interactive hover card draws its title, question lines and reply labels with the fork's marks; the fork's Claude limit line scopes stand in for upstream's Fable map`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -17230,6 +17329,14 @@ Upstream files only get short hooks, which keeps merges small:
   BAD-1819: `buildAutomationWorktreeCreateArgs` in `automation-workspace-create.ts` and the chat
   run's `create-worktree` target in `automation-chat-agent-launch.ts` set `forkRepoProgramsOff: true`.
   A merge that drops either fails `repo-programs-off-automation.test.ts`.
+  BAD-2030: `workspace-creation.ts` passes `forkCreate.forkAgentSetupRequest(args, this, repo)` as
+  the setup request (the hooks module is imported as `forkCreate`, to stay under max-lines);
+  `runtime-local-worktree-setup.ts` adds `forkAgentSetupSkipWarning` to the warning after the
+  mismatch check; `forkAgentCreateProgramsOff` also unsets `approvedSetupHash` and
+  `approvedSetupHashes` for an agent; `worktree-archive-methods.ts` (`worktree.restore`) passes
+  `forkRepoProgramsOff` for an agent and `runtime-workspace-archive.ts` runs the restore's setup
+  request through `forkAgentSetupRequest`. A merge that drops the create or the warning hook fails
+  `agent-create-setup-approval.test.ts`.
 - Programs the host starts (BAD-1863), small edits in stock files: `spawnLocalPrecheck` in
   `precheck-runner.ts` calls `forkNoteHostStartedChild(child)` after the spawn, and
   `runAutomationRequestPrecheck` in `automation-dispatch-request.ts` runs the precheck inside
@@ -17327,6 +17434,13 @@ Upstream files only get short hooks, which keeps merges small:
   (`linkedCard`), `bot-items-format.ts` (`forkCards` lines), `bot-items.ts` CLI (`linkRefArg`),
   `specs/bot-items.ts` (help) and the items guide `references/items.md`. `ForkGoAheadItems` now
   extends `ForkItemCardItems`. A merge that drops a handler call fails `item-card.test.ts`.
+- A workspace delete stops at a mounted disk (BAD-2007): `worktree-removal.ts` calls
+  `forkHooks.forkBeforeCheckoutDelete(worktreePath, options)` (`worktree-removal-hooks.ts`, which runs
+  upstream's `beforeCheckoutDelete` first) where it called `options.beforeCheckoutDelete?.()` in the
+  delete slot, and imports the hooks module as `forkHooks` to stay under max-lines;
+  `local-worktree-filesystem.ts` (`removeLocalWorktreePath`, host branch) and
+  `worktree-trash-rename.ts` (`renameDirectoryToWorktreeTrash`, before the rename) call
+  `forkRefuseMountsBelow`. A merge that drops one fails `worktree-mount-stop.test.ts`.
 
 `config/electron-builder.config.cjs` is upstream's. Commit 1 edited it and commit 7 restores
 it, so the series leaves it as upstream has it, except one line (BAD-971): `ORCA_MAC_TEAM_ID` reads
@@ -17975,18 +18089,39 @@ release is built only for a commit that passed.
   together. Statuses go to `BLACKFISH_PREFLIGHT_REPO` (default this repository) with the machine's
   `gh`, as `BLACKFISH_PREFLIGHT_GH_TOKEN` when that is set (the token needs commit status write; a
   lane's `GH_TOKEN` that may only publish releases gets HTTP 403). A failed status is a failed check on the commit, as a failed workflow run is.
-- **Gate.** With the repository variable `BLACKFISH_PREFLIGHT_REQUIRED` set to `true`, fork-sync's
-  `preflight` job (a dispatch with `release=true` only, on `ubuntu-latest`, a few seconds) runs
+- **Gate.** Fork-sync's
+  `preflight` job (every dispatch with `release=true`, on `ubuntu-latest`, a few seconds) runs
   `preflight-status.mjs gate --sha <dispatched commit>` and fails unless `blackfish/preflight` is
   success there; `sync`, and so every build, waits for it, and the `status` job publishes nothing
   after a refusal. `sync` then checks that `main` is still at that commit before it builds. A
-  scheduled or merge-only run is not gated, and without the variable (a fork with no preflight
-  machines) nothing changes. A release that merges a new upstream tag first builds the merge,
+  scheduled or merge-only run is not gated. A release that merges a new upstream tag first builds the merge,
   which the sync job's own checks cover. Whatever dispatches releases checks the same status
-  first (`gh api repos/OWNER/REPO/commits/SHA/status`, context `blackfish/preflight`).
+  first (`gh api repos/OWNER/REPO/commits/SHA/statuses`, the newest `blackfish/preflight`, set by
+  the preflight's account).
+- **No switch (BAD-2019).** The gate used to run only while the repository variable
+  `BLACKFISH_PREFLIGHT_REQUIRED` was `true`, so anyone who could edit variables (or a slip) turned it
+  off with no trace in the run. Now every release run is gated and no variable is read for it (the
+  old variable can be deleted). The one way past it is the dispatch input `skip_preflight=true`:
+  the gate then reads no status, and its job's log (a warning annotation) and the run summary say
+  the gate was skipped for the commit by the dispatching actor (`github.triggering_actor`). A fork
+  with no preflight machines releases that way. A retry dispatched for a job that got no runner
+  (`fork-unacquired-retry.mjs`) keeps the input, as it keeps the others. Beside BAD-1981 (the gate)
+  and BAD-2005 (whose status counts), this is the third rule: the gate is the default.
+- **Who set it (BAD-2005).** Anyone with commit status write (a workflow's token, another
+  collaborator, an agent holding a token) could post `blackfish/preflight` success. The gate reads
+  the commit's status history (`commits/SHA/statuses`, which names each status's creator; the
+  combined endpoint does not) and takes only the newest `blackfish/preflight`, which must be success
+  and set by `--login`: fork-sync passes the repository variable `BLACKFISH_PREFLIGHT_LOGIN`, the
+  account of `BLACKFISH_PREFLIGHT_GH_TOKEN`, or the repository owner when it is unset. Any other
+  creator fails the gate with a line naming who set it, even over an earlier real success. The
+  check is only as strong as that account is separate: with the owner's own token on the preflight
+  machines, set `BLACKFISH_PREFLIGHT_GH_TOKEN` to a token of an account (or app) nothing else holds
+  and name it in `BLACKFISH_PREFLIGHT_LOGIN`.
 - **Tests.** `release-preflight.test.mjs` (the sync steps read from the real workflow, refusals by
   name, builder files, the runner env, the gate's place in fork-sync), `preflight-status.test.mjs`
-  (combining, the gate, a report over a fake `gh`), `runner-path.test.mjs` (a stubbed `rg` exits
+  (combining, the gate, a report over a fake `gh`, the gate run as fork-sync runs it refusing a
+  success another login set, a skip naming its actor), `fork-unacquired-retry.test.mjs` (the retry
+  keeps `skip_preflight`), `runner-path.test.mjs` (a stubbed `rg` exits
   127), `dev-build.test.mjs` (the clean keeps packages and caches and drops an ignored icon) and
   `dev-lane.test.mjs` (the preflight role, the mac lane's reports).
 
@@ -18055,7 +18190,15 @@ published, non-draft release with no Windows installer yet; the run was dispatch
 (`GITHUB_REF` is `refs/tags/vM.m.p`) and HEAD is the tag's commit, so the installers carry the
 tag's code and nothing after it, like the release's macOS assets (BAD-1970; until then any ref
 that contained the tag passed, and its later commits went into the installers); the run is a
-fork-sync run whose template artifact has not expired (kept 7 days). A Windows fix made after
+fork-sync run whose template artifact has not expired (kept 7 days) and was built from the tag's
+commit (BAD-2006; until then any fork-sync run's template passed, so another commit's server code
+could ship in a tag's installers). fork-sync's `orcad-template-fork` job uploads, beside the
+template, `orcad-template-fork-commit-<sha>` naming the commit it checked out
+(`needs.sync.outputs.sha`, the commit the release tags): the run's own `head_sha` is the commit it
+was dispatched at, which differs when the run merged upstream first, and can equal a tag's commit
+while the run built a later merge. With that artifact the check requires its commit to be the
+tag's; a run made before it existed passes only when its `head_sha` is the tag's commit. Either
+refusal names the run's commit and the tag's. A Windows fix made after
 the tag is not attached to that release: it ships in the next release, which fork-sync can cut
 at any time. A dispatch on a tag runs that tag's own copy of the workflow and the check, so a tag
 cut before BAD-1970 checks with the older script, which also passes only its own commit when
@@ -19889,6 +20032,15 @@ keeping both sides:
 - Setup trust (#74385): the v1.4.316 release branch reverted it (b3f76b65d83) and v1.4.317 keeps
   it. The merge would have kept the revert in the 22 files v1.4.317 did not touch since, so those
   take v1.4.317 (15 with no fork change whole; 7 with fork changes get the revert undone on top).
+- BAD-2030 (agent creates run no unapproved setup) landed on main while #74385 was reverted, and
+  the merge of fork main into this sync keeps both: `forkAgentSetupRequest` still gives an
+  unwatched create the host's approved hashes first, then upstream's `sharedSetupLacksApproval`
+  check and its own warning run, followed by the fork's `forkAgentSetupSkipWarning`
+  (`runtime-local-worktree-setup.ts`); the restore path passes both the fork's request and
+  upstream's `trust` (`runtime-workspace-archive.ts`). BAD-2030's "a person's create, from the
+  window or a plain shell, is unchanged" no longer holds for a plain shell: upstream's rule skips
+  unapproved shared setup on any create that sends no hash, and the window sends the hash of the
+  setup the person allowed (its test case now sends it).
 - Files the fork never changed and only the v1.4.316 cherry-picks conflicted take v1.4.317 whole:
   `automation-run-setup-skip.ts`, `runtime-folder-worktree-setup.ts`, `BotFolderDialog.tsx`,
   `SidebarThreads.tsx`, `TerminalUrlHover.tsx`.

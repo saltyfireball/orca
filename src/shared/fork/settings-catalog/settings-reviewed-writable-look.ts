@@ -29,7 +29,6 @@ export const FORK_REVIEWED_LOOK: readonly ReviewedGroup[] = [
       'editorFormatOnSave',
       'editorInlineBlame',
       'editorInsertFinalNewline',
-      'editorKeybindings',
       'editorLigatures',
       'editorLineHeight',
       'editorMinimapEnabled',

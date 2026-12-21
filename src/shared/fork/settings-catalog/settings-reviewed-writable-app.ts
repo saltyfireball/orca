@@ -51,7 +51,6 @@ export const FORK_REVIEWED_APP: readonly ReviewedGroup[] = [
     keys: [
       'nativeChatAppearance',
       'nativeChatAutoName',
-      'nativeChatBackgroundCompaction',
       'nativeChatCiResultLines',
       'nativeChatComposerDetails',
       'nativeChatComposerMarkdown',
@@ -135,7 +134,6 @@ export const FORK_REVIEWED_APP: readonly ReviewedGroup[] = [
       'experimentalSharedCodexServers',
       'experimentalSharedCodexServersUserSet',
       'experimentalSidekick',
-      'experimentalSlackQuestionCards',
       'experimentalThreadsView',
       'experimentalWorktreeCardV2',
       'experimentalWslHosts'
@@ -186,7 +184,6 @@ export const FORK_REVIEWED_APP: readonly ReviewedGroup[] = [
       'hostSettingOverrides',
       'httpProxyBypassRules',
       'jiraIssueKeyCasing',
-      'keybindings',
       'languagePackSuggestionShown',
       'linuxTilingWindowMode',
       'localBaseRefSuggestionDismissed',

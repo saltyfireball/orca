@@ -1,5 +1,9 @@
 // BAD-1981: the release preflight's commit statuses and the release gate.
-import { describe, expect, it } from 'vitest'
+import { spawnSync } from 'node:child_process'
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
 import {
   PREFLIGHT_CONTEXT,
   aggregate,
@@ -14,6 +18,12 @@ import {
 
 const SHA = '0123456789abcdef0123456789abcdef01234567'
 const status = (context, state, description = '') => ({ context, state, description })
+/** A status as the history endpoint returns it, with the account that set it. */
+const setBy = (login, context, state, description = '') => ({
+  ...status(context, state, description),
+  creator: { login }
+})
+const PREFLIGHT_LOGIN = 'preflight-bot'
 
 /** A fake `gh api` over one commit's statuses: POST adds a status, GET returns the latest per context. */
 function fakeGh(initial = []) {
@@ -62,20 +72,117 @@ describe('preflight status', () => {
   })
 
   it('lets a release through only on a success of the combined context', () => {
-    expect(gateVerdict([], SHA)).toMatchObject({ ok: false })
-    expect(gateVerdict([], SHA).message).toContain('has not run on this commit')
+    const verdict = (statuses) => gateVerdict(statuses, SHA, PREFLIGHT_LOGIN)
+    expect(verdict([])).toMatchObject({ ok: false })
+    expect(verdict([]).message).toContain('has not run on this commit')
     expect(
-      gateVerdict([status(PREFLIGHT_CONTEXT, 'failure', 'linux: sync: Fork tests')], SHA)
+      verdict([setBy(PREFLIGHT_LOGIN, PREFLIGHT_CONTEXT, 'failure', 'linux: sync: Fork tests')])
     ).toEqual({
       ok: false,
       message: `${PREFLIGHT_CONTEXT} is failure on ${SHA}: linux: sync: Fork tests`
     })
-    expect(gateVerdict([status(PREFLIGHT_CONTEXT, 'pending')], SHA).ok).toBe(false)
+    expect(verdict([setBy(PREFLIGHT_LOGIN, PREFLIGHT_CONTEXT, 'pending')]).ok).toBe(false)
     // A role's own success is not the combined one.
-    expect(gateVerdict([status(roleContext('linux'), 'success')], SHA).ok).toBe(false)
-    expect(gateVerdict([status(PREFLIGHT_CONTEXT, 'success', 'linux, mac passed')], SHA).ok).toBe(
-      true
+    expect(verdict([setBy(PREFLIGHT_LOGIN, roleContext('linux'), 'success')]).ok).toBe(false)
+    expect(
+      verdict([setBy(PREFLIGHT_LOGIN, PREFLIGHT_CONTEXT, 'success', 'linux, mac passed')])
+    ).toEqual({
+      ok: true,
+      message: `${PREFLIGHT_CONTEXT} passed on ${SHA}, set by ${PREFLIGHT_LOGIN}: linux, mac passed`
+    })
+    // The login compares as GitHub does, without case.
+    expect(verdict([setBy('Preflight-Bot', PREFLIGHT_CONTEXT, 'success')]).ok).toBe(true)
+  })
+
+  // BAD-2005: anyone with commit status write could post success; only the preflight's counts.
+  it('refuses a success another account set, naming it, even over an earlier real one', () => {
+    const forged = setBy('github-actions[bot]', PREFLIGHT_CONTEXT, 'success', 'linux, mac passed')
+    const refused = gateVerdict([forged], SHA, PREFLIGHT_LOGIN)
+    expect(refused.ok).toBe(false)
+    expect(refused.message).toContain(
+      `${PREFLIGHT_CONTEXT} success on ${SHA} was set by github-actions[bot], not by ${PREFLIGHT_LOGIN}`
     )
+    // The newest status is the one GitHub shows, so a later forged one is refused too.
+    const history = [
+      setBy('someone-else', PREFLIGHT_CONTEXT, 'success'),
+      setBy(PREFLIGHT_LOGIN, PREFLIGHT_CONTEXT, 'failure', 'mac: the build failed')
+    ]
+    expect(gateVerdict(history, SHA, PREFLIGHT_LOGIN).message).toContain('set by someone-else')
+    // A status with no creator is not the preflight's.
+    expect(
+      gateVerdict([status(PREFLIGHT_CONTEXT, 'success')], SHA, PREFLIGHT_LOGIN).message
+    ).toContain('set by an unknown account')
+    expect(() => gateVerdict([forged], SHA, ' ')).toThrow(/--login/)
+  })
+
+  describe('gate, run as Fork sync runs it, over a stand-in gh', () => {
+    const dirs = []
+    afterEach(() => {
+      for (const dir of dirs.splice(0)) {
+        rmSync(dir, { recursive: true, force: true })
+      }
+    })
+    const gate = (history, login = PREFLIGHT_LOGIN, extra = [], env = {}) => {
+      const dir = mkdtempSync(join(tmpdir(), 'preflight-gate-'))
+      dirs.push(dir)
+      writeFileSync(join(dir, 'history.json'), JSON.stringify(history))
+      // Answers only the history endpoint, as the gate must read the creators from it.
+      writeFileSync(
+        join(dir, 'gh'),
+        `#!/usr/bin/env bash
+[ "$2" = "repos/owner/repo/commits/${SHA}/statuses?per_page=100" ] || exit 2
+cat "${dir}/history.json"
+`
+      )
+      chmodSync(join(dir, 'gh'), 0o755)
+      const args = ['gate', '--sha', SHA, '--repo-slug', 'owner/repo']
+      return spawnSync(
+        process.execPath,
+        [resolve(import.meta.dirname, 'preflight-status.mjs'), ...args, '--login', login, ...extra],
+        {
+          encoding: 'utf8',
+          env: { PATH: `${dir}:${process.env.PATH}`, GH_TOKEN: 'workflow-token', ...env }
+        }
+      )
+    }
+
+    it("passes the preflight's own success and refuses one another login set", () => {
+      const own = gate([setBy(PREFLIGHT_LOGIN, PREFLIGHT_CONTEXT, 'success', 'linux, mac passed')])
+      expect(own.status, own.stdout + own.stderr).toBe(0)
+      expect(own.stdout).toContain(
+        `${PREFLIGHT_CONTEXT} passed on ${SHA}, set by ${PREFLIGHT_LOGIN}`
+      )
+      const forged = gate([setBy('a-collaborator', PREFLIGHT_CONTEXT, 'success')])
+      expect(forged.status).toBe(1)
+      expect(forged.stdout).toContain(
+        `::error::${PREFLIGHT_CONTEXT} success on ${SHA} was set by a-collaborator, not by ${PREFLIGHT_LOGIN}`
+      )
+    })
+
+    // BAD-2019: the one way past the gate is explicit and names who took it.
+    it('lets a skip through without reading any status, naming the actor in the log and summary', () => {
+      const summaryDir = mkdtempSync(join(tmpdir(), 'preflight-summary-'))
+      dirs.push(summaryDir)
+      const summary = join(summaryDir, 'summary.md')
+      // No status at all: without the skip this fails.
+      expect(gate([]).status).toBe(1)
+      const skipped = gate([], PREFLIGHT_LOGIN, ['--skip-by', 'release-person'], {
+        GITHUB_STEP_SUMMARY: summary
+      })
+      expect(skipped.status, skipped.stdout + skipped.stderr).toBe(0)
+      const notice = `The release preflight gate was skipped for ${SHA} by release-person (skip_preflight)`
+      expect(skipped.stdout).toContain(`::warning::${notice}`)
+      expect(readFileSync(summary, 'utf8')).toContain(notice)
+      const nobody = gate([], PREFLIGHT_LOGIN, ['--skip-by', ' '])
+      expect(nobody.status).toBe(1)
+      expect(nobody.stderr).toContain('--skip-by names who skipped the gate')
+    })
+
+    it('refuses to run without the login', () => {
+      const none = gate([], '')
+      expect(none.status).toBe(1)
+      expect(none.stderr).toContain('gate needs --login')
+    })
   })
 
   it('sets the role, then the combined status, and only once when nothing else moves', () => {
@@ -113,16 +220,22 @@ describe('preflight status', () => {
 
   it('keeps a description within GitHub limit and parses its arguments', () => {
     expect(shortDescription('x'.repeat(200))).toHaveLength(140)
-    expect(parseArgs(['gate', '--sha', SHA, '--repo-slug', 'owner/repo'])).toMatchObject({
-      command: 'gate',
-      sha: SHA,
-      slug: 'owner/repo'
-    })
-    expect(() => parseArgs(['gate', '--sha', 'main'])).toThrow(/full commit sha/)
+    expect(
+      parseArgs(['gate', '--sha', SHA, '--repo-slug', 'owner/repo', '--login', 'preflight-bot'])
+    ).toMatchObject({ command: 'gate', sha: SHA, slug: 'owner/repo', login: 'preflight-bot' })
+    expect(() => parseArgs(['gate', '--sha', SHA])).toThrow(/--login/)
+    expect(() => parseArgs(['gate', '--sha', SHA, '--login', 'a b'])).toThrow(/--login/)
+    expect(
+      parseArgs(['gate', '--sha', SHA, '--login', 'preflight-bot', '--skip-by', 'someone']).skipBy
+    ).toBe('someone')
+    expect(() =>
+      parseArgs(['report', '--sha', SHA, '--role', 'linux', '--state', 'success', '--skip-by', 'x'])
+    ).toThrow(/--skip-by/)
+    expect(() => parseArgs(['gate', '--sha', 'main', '--login', 'x'])).toThrow(/full commit sha/)
     expect(() => parseArgs(['report', '--sha', SHA, '--role', 'linux', '--state', 'done'])).toThrow(
       /--state/
     )
-    expect(() => parseArgs(['gate', '--sha', SHA, '--repo-slug', 'a/b;c'])).toThrow(
+    expect(() => parseArgs(['gate', '--sha', SHA, '--repo-slug', 'a/b;c', '--login', 'x'])).toThrow(
       /Bad repository/
     )
   })

@@ -1,0 +1,19 @@
+// FORK.md "Owner-only actions need a person": the rest of settings-access.ts's NEEDS_PERSON, which
+// spreads this list in (that file is at its line cap). An agent's `orca settings` write of one of
+// these waits for a person, as for every key there.
+import type { GlobalSettings } from '../../settings/global-settings-types'
+
+export const FORK_SETTINGS_NEEDS_PERSON_MORE: readonly (keyof GlobalSettings)[] = [
+  // BAD-1912: whether text copied on an Android device in a pane lands on the host clipboard the
+  // person pastes from.
+  'mobileEmulatorAndroidClipboardSync',
+  // BAD-1998: who a bot item's question is put to (Slack question cards let a choice pressed in the
+  // Slack thread answer it), and a harness compaction prepared alongside a running turn (a helper
+  // Pi process for Pi), model work the harness starts on its own. Upstream keeps both on the host.
+  'experimentalSlackQuestionCards',
+  'nativeChatBackgroundCompaction',
+  // BAD-2017: the app's shortcut overrides and the editor's bindings, so the keys the owner uses to
+  // stop agents (Pause all among them) stay where the owner put them.
+  'keybindings',
+  'editorKeybindings'
+]

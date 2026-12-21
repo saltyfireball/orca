@@ -22,6 +22,7 @@ import {
   sharedSetupLacksApproval
 } from '../../../workspace-hooks/created-worktree-setup-trust'
 import type { HookWorkspaceIdentity } from '../../../workspace-hooks/setup-hook-env-vars'
+import { forkAgentSetupSkipWarning } from '../../../fork/repo-programs-off/agent-setup-approval'
 import { scopeHooksToRepoKind } from '../../../../shared/folder-workspaces/folder-workspace-hooks'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import type { RuntimeManagedWorktreeCreateArgs } from './runtime-managed-worktree-create-types'
@@ -87,6 +88,8 @@ export async function prepareRuntimeLocalWorktreeSetup(args: {
     // Automations have no prompt to re-ask; the host log is their record of the skip.
     console.warn(`[hooks] setup skipped for ${worktreePath}: it differs from the approved content`)
   }
+  // Fork (BAD-2030): say why an agent's, worker's or automation's create skipped unapproved setup.
+  warning = forkAgentSetupSkipWarning(request, setupTrustMismatch, warning)
   if (lacksApproval) {
     const skipped = isFolderRepo(repo)
       ? 'orca.yaml setup skipped for this folder workspace because it was not approved; approve it in Orca or pass --setup run to run it.'

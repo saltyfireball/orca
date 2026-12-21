@@ -19,6 +19,7 @@ import {
 import { createdWorktreeLifecycleIdentity } from '../lifecycle/worktree-lifecycle-event'
 import { RuntimeNestedWorktreeRemoval } from '../removal/runtime-nested-worktree-removal'
 import { readUnattendedSetupTrustContext } from '../../../workspace-hooks/effective-hook-config'
+import { forkAgentSetupRequest } from '../../../fork/repo-programs-off/agent-setup-approval'
 
 export type ArchiveManagedWorktreeResult = {
   worktreeId: string
@@ -117,7 +118,12 @@ export abstract class RuntimeWorkspaceArchive extends RuntimeNestedWorktreeRemov
   /** Recreate an archived workspace's checkout at its old path from its kept branch. */
   async restoreArchivedWorktree(
     worktreeSelector: string,
-    options: { hostId?: string; setupDecision?: SetupDecision; forkRestoreAnyway?: boolean } = {}
+    options: {
+      hostId?: string
+      setupDecision?: SetupDecision
+      forkRestoreAnyway?: boolean
+      forkRepoProgramsOff?: true
+    } = {}
   ): Promise<RestoreArchivedWorktreeResult> {
     const worktreeId = getExplicitWorktreeIdSelector(worktreeSelector) ?? worktreeSelector
     const parsed = splitWorktreeId(worktreeId)
@@ -133,7 +139,12 @@ export abstract class RuntimeWorkspaceArchive extends RuntimeNestedWorktreeRemov
     worktreeId: string,
     repoId: string,
     path: string,
-    options: { hostId?: string; setupDecision?: SetupDecision; forkRestoreAnyway?: boolean }
+    options: {
+      hostId?: string
+      setupDecision?: SetupDecision
+      forkRestoreAnyway?: boolean
+      forkRepoProgramsOff?: true
+    }
   ): Promise<RestoreArchivedWorktreeResult> {
     const store = this.requireStore()
     const [
@@ -186,7 +197,15 @@ export abstract class RuntimeWorkspaceArchive extends RuntimeNestedWorktreeRemov
       })
       // Archive ran the teardown hook, so setup runs on every restore; no terminal here, so in-process.
       const setup = await prepareRuntimeLocalWorktreeSetup({
-        request: options.setupDecision ? { setupDecision: options.setupDecision } : {},
+        // Fork (BAD-2030): an agent's restore runs only setup the host has approved.
+        request: forkAgentSetupRequest(
+          {
+            ...(options.setupDecision ? { setupDecision: options.setupDecision } : {}),
+            ...(options.forkRepoProgramsOff ? { forkRepoProgramsOff: true as const } : {})
+          },
+          this,
+          repo
+        ),
         repo,
         worktreePath: path,
         settings: store.getSettings(),

@@ -317,6 +317,67 @@ describe('orca settings: addresses, commands and destinations need a person (BAD
   })
 })
 
+describe('orca settings: who gets asked and background model work need a person (BAD-1998)', () => {
+  it("refuses an agent's write of Slack question cards and background compaction, writing nothing", async () => {
+    vi.stubEnv('CODEX_THREAD_ID', 'thread-1')
+    for (const key of ['experimentalSlackQuestionCards', 'nativeChatBackgroundCompaction']) {
+      await expect(settingsSet(key, 'true'), key).rejects.toThrow(
+        /a change to an owner-only setting .* needs a person/
+      )
+    }
+    expect(settingsWrites).toEqual([])
+  })
+
+  it("writes them from a person's own terminal, and from an agent after the person allows it", async () => {
+    await settingsSet('experimentalSlackQuestionCards', 'true')
+    vi.stubEnv('CLAUDECODE', '1')
+    const asks: PairingPersonAsk[] = []
+    setForkPairingPersonConfirm(async (ask) => {
+      asks.push(ask)
+      return true
+    })
+    await settingsSet('nativeChatBackgroundCompaction', 'true')
+    expect(settingsWrites).toEqual([
+      { experimentalSlackQuestionCards: true },
+      { nativeChatBackgroundCompaction: true }
+    ])
+    expect(asks.map((ask) => ask.detail)).toEqual(['Settings: nativeChatBackgroundCompaction.'])
+  })
+})
+
+describe('orca settings: key bindings need a person (BAD-2017)', () => {
+  const bindings = JSON.stringify({ toggleSidebar: ['Ctrl+Alt+B'] })
+
+  it("refuses an agent's write of the app and editor key bindings, writing nothing", async () => {
+    vi.stubEnv('CODEX_THREAD_ID', 'thread-1')
+    for (const [key, value] of [
+      ['keybindings', bindings],
+      ['editorKeybindings', 'vim']
+    ]) {
+      await expect(settingsSet(key, value), key).rejects.toThrow(
+        /a change to an owner-only setting .* needs a person/
+      )
+    }
+    expect(settingsWrites).toEqual([])
+  })
+
+  it("writes them from a person's own terminal, and from an agent after the person allows it", async () => {
+    await settingsSet('editorKeybindings', 'vim')
+    vi.stubEnv('CLAUDECODE', '1')
+    const asks: PairingPersonAsk[] = []
+    setForkPairingPersonConfirm(async (ask) => {
+      asks.push(ask)
+      return true
+    })
+    await settingsSet('keybindings', bindings)
+    expect(settingsWrites).toEqual([
+      { editorKeybindings: 'vim' },
+      { keybindings: { toggleSidebar: ['Ctrl+Alt+B'] } }
+    ])
+    expect(asks.map((ask) => ask.detail)).toEqual(['Settings: keybindings.'])
+  })
+})
+
 describe('agentSession.respondToApproval refuses the orca CLI (BAD-1393)', () => {
   const dispatcher = () =>
     new RpcDispatcher({ runtime, methods: STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS })
