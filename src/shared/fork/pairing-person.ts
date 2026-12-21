@@ -115,6 +115,8 @@ export type OwnerControlAction =
   | 'connector-file-out'
   // BAD-1999: `orca cloud invite revoke`, which signs the person out of Blackfish Cloud everywhere.
   | 'cloud-invite-revoke'
+  // BAD-2020: an agent's repo.update that sets or clears a project's GitHub account binding.
+  | 'repo-gh-account'
 
 export type PairingPersonAction = PairingAccessAction | OwnerControlAction
 
@@ -170,7 +172,9 @@ export const PAIRING_PERSON_ACTION_TEXT: Record<PairingPersonAction, string> = {
   'connector-file-out':
     "sending a file from outside the chat's workspace to Telegram, Feishu or Lark or iMessage",
   'cloud-invite-revoke':
-    'revoking a Blackfish Cloud invite (which signs that person out of Blackfish Cloud everywhere)'
+    'revoking a Blackfish Cloud invite (which signs that person out of Blackfish Cloud everywhere)',
+  'repo-gh-account':
+    "choosing which GitHub login a project's gh calls, terminals and chats act as (its GH_TOKEN)"
 }
 
 export function isPairingAccessAction(action: PairingPersonAction): boolean {

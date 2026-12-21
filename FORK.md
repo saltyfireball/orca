@@ -13777,6 +13777,15 @@ ones `SLRM-123 `).
     server (which applies its own setting to its own terminals) or in WSL are left alone. A shell
     startup file that sets `GH_TOKEN` itself wins. A terminal already running keeps the token it
     started with; the token is the login's own, not narrowed to the owner.
+  - **The project's own account needs a person too (BAD-2020).** Upstream's `repo.update` takes
+    `ghAccount` from any workspace caller, so an agent could point its own project at another of the
+    owner's logins and get that token as `GH_TOKEN` in the next terminal or chat. No orca command
+    sends it (the window sets it over IPC, a paired window and a phone over their pairing), so the
+    orca CLI's `repo.update` that carries `ghAccount`, setting or clearing it, waits for a person's
+    yes in the app (`repo-gh-account`, naming the login, its host and the project) and is refused on
+    a host with no window and from a paired computer's agent. The window, a paired window and a
+    phone set it at once, and an agent's `repo.update` without `ghAccount` goes as before. Tests:
+    `repo-gh-account-person.test.ts`, through the runtime socket and the real repo methods.
   - **Tests.** `github-owner-account-env.test.ts`: the real resolver against a stand-in `gh` on
     PATH: a configured owner's workspace gets that token (and a chat launch too), the ambient token
     dropped; another owner, a remote project and an unknown workspace keep their env; a project's
@@ -14979,6 +14988,7 @@ Apply these in this order. Each one is a single commit.
 689. `BAD-2001 A github.pr_opened, pr_pushed or pr_ready rule with no from= starts only for the owner, a Who can ask member or the rule's from= people, like ci_failed since BAD-1960; an outsider's pull request event is kept as a skipped run with the reason and folds into no run`
 690. `BAD-2031 A github.ci_failed rule whose agent keeps dispatching a failing workflow is held after 3 starts on one repository, workflow and commit in 12 hours, with a skipped run and a Decision inbox row; a new commit, a run by hand or Dismiss starts the count again, and scheduled failures are not counted`
 691. `BAD-2000 A chat reply's files from Orca's attachments folder go at once only when the replying chat claims them; another chat's upload, or one no chat names, waits for a person (connector-file-out)`
+692. `BAD-2020 An agent's repo.update that sets or clears a project's GitHub account (ghAccount, which picks the GH_TOKEN of its terminals and chats) waits for a person (repo-gh-account); the window, a paired window and a phone set it at once`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -17490,6 +17500,9 @@ Upstream files only get short hooks, which keeps merges small:
   `structured-agent-launch-composition.ts` (`forkStructuredLaunchEnvs` replaces the port block's
   `withForkWorktreePortEnvs` call and applies both). A merge that drops one fails
   `github-owner-account-env.test.ts`.
+- Project GitHub account (BAD-2020), one call in a stock file: `repo.ts` builds `REPO_METHODS`
+  through `forkHoldRepoGhAccount`, which puts the person question before `repo.update`'s handler. A
+  merge that drops it fails `repo-gh-account-person.test.ts`.
 - Host-written settings (BAD-1964): `settings-set-handler.ts` calls `forkDropHostWrittenSettings`
   after its own drops. A merge that drops the call, or adds a drop the list lacks, fails
   `settings-cli-headless.test.ts`.

@@ -1,4 +1,5 @@
 import { REPO_CLONE_CANCEL_METHODS } from './repo-clone-cancel-methods'
+import { forkHoldRepoGhAccount } from '../../../../fork/pairing-person/repo-gh-account-person'
 import { notShared, defineMethod } from '../../core'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { isRepoHidden } from '../../../../../shared/project/catalog/hidden-projects'
@@ -41,7 +42,7 @@ import {
 import { RepoAddRemote } from '../../../../../shared/rpc-contract/ssh/ssh-params'
 import { teammateWorkspaceLists } from '../../../../bots/team-share/teammate-workspace-view'
 
-export const REPO_METHODS = [
+export const REPO_METHODS = forkHoldRepoGhAccount([
   defineMethod({
     name: 'repo.list',
     ...notShared('workspace'),
@@ -301,4 +302,4 @@ export const REPO_METHODS = [
         wakeWslDistro: params.wakeWslDistro
       })
   })
-]
+])
