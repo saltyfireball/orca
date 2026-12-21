@@ -3,19 +3,25 @@
 // owner's invites at login.<domain>.
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import { pairingCallerReportParams } from './pairing-caller-report-params'
 
 export const FORK_CLOUD_INVITES_LIST_METHOD = 'fork.cloudInvites.list'
 export const FORK_CLOUD_INVITES_ADD_METHOD = 'fork.cloudInvites.add'
 export const FORK_CLOUD_INVITES_REVOKE_METHOD = 'fork.cloudInvites.revoke'
 
+/** BAD-1999: the list takes the caller report alone, so an agent's list is refused as its add is. */
+export const ForkCloudInviteListParams = lazyZodSchema(() =>
+  z.object({ ...pairingCallerReportParams() }).strict()
+)
 export const ForkCloudInviteAddParams = lazyZodSchema(() =>
-  z.object({ invitee: z.string().trim().min(1).max(320) }).strict()
+  z.object({ invitee: z.string().trim().min(1).max(320), ...pairingCallerReportParams() }).strict()
 )
 export const ForkCloudInviteRevokeParams = lazyZodSchema(() =>
   z
     .object({
       id: z.string().min(1).max(80).optional(),
-      invitee: z.string().min(1).max(320).optional()
+      invitee: z.string().min(1).max(320).optional(),
+      ...pairingCallerReportParams()
     })
     .strict()
     .refine(
@@ -50,5 +56,8 @@ export type ForkCloudInvitesList = { invites: ForkCloudInvite[] }
 export const FORK_CLOUD_INVITES_NOT_BLACKFISH =
   'Invites are for Blackfish Cloud. Choose Blackfish in Settings > Account and cloud, restart, and sign in.'
 export const FORK_CLOUD_INVITES_SIGNED_OUT = 'Sign in to Blackfish Cloud first.'
+/** BAD-1999: an agent, a paired device or a bot's teammate asked; the owner acts in Orca. */
+export const FORK_CLOUD_INVITES_OWNER_ONLY =
+  'Only the owner of this computer manages its Blackfish Cloud invites, in Orca (Settings > Account and cloud) or with `orca cloud invite` in their own terminal.'
 export const FORK_CLOUD_INVITES_NOT_OWNER =
   'Only an owner of this Blackfish Cloud (an account on its allow-list) can invite people.'

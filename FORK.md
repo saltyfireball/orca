@@ -5009,6 +5009,20 @@ ones `SLRM-123 `).
     share handlers against the Worker: share creates, removal and bot delete revoke, provider `none`
     calls nothing) and `blackfish-login-sign-in.test.ts` (the session's `bots.teamSharing` turns the
     main-process sharing switch on).
+  - **Only the owner manages invites (BAD-1999).** An invite admits a person to the owner's
+    Blackfish Cloud and a revoke signs one out everywhere, so `fork.cloudInvites.*` serve only this
+    computer's own Orca window and the orca CLI in a person's own terminal here. A paired computer
+    or phone (its Orca window too), a bot's teammate and a caller with no identity are refused with
+    "Only the owner of this computer manages its Blackfish Cloud invites, in Orca (Settings >
+    Account and cloud) or with `orca cloud invite` in their own terminal." An agent's `add` and
+    `list` are refused with the same line and who asked (BAD-1374's agent check: the CLI's marker,
+    its terminal, the process tree); `list` is refused rather than emptied, since an empty list would
+    read as no invites and it names people's logins and emails. An agent's `revoke` waits for a
+    person's Allow in the app (`cloud-invite-revoke`, `--reason` shown) and is refused on a host with
+    no window. The CLI sends its caller report only to a host advertising
+    `fork.cloud-invites.person.v1` (the params are strict). Settings' Invite and Revoke are the
+    window's and unchanged. Test: `src/main/fork/blackfish-cloud/cloud-invites-owner-only.test.ts`
+    (the real methods through the dispatcher, and the CLI handlers over the runtime socket).
 - **Share a bot by GitHub username (BAD-1987).** On Blackfish Cloud an account is a GitHub account,
   so the Share dialog's Add field (and Settings > Sharing) takes a GitHub username as well as an
   email: typing `login` or `@login` offers "Share with GitHub user <login>", and the placeholder
@@ -14799,6 +14813,7 @@ Apply these in this order. Each one is a single commit.
 681. `BAD-2005 The release preflight gate takes only the newest blackfish/preflight status, from the commit's status history, and only when the preflight's own account (BLACKFISH_PREFLIGHT_LOGIN, else the repository owner) set it; a success another login set fails naming who set it`
 682. `BAD-2019 Every fork-sync release run is gated on the release preflight, whatever the repository variables say (BLACKFISH_PREFLIGHT_REQUIRED is no longer read); the one way past it is the skip_preflight dispatch input, which the gate names with the dispatching actor in the run's log and summary, and a no-runner retry keeps it`
 683. `BAD-2006 fork-windows-attach.yml ships only the orcad template built from the tag's commit: fork-sync's template job uploads orcad-template-fork-commit-<sha> beside the template, and windows-attach-check.sh refuses a run whose marker (or, for a run made before markers, whose head_sha) is another commit, naming both`
+684. `BAD-1999 Blackfish Cloud invites are the owner's alone: fork.cloudInvites.list, add and revoke serve this computer's Orca window and the orca CLI in a person's own terminal; a paired computer or phone and a bot's teammate are refused, an agent's list and add are refused naming the owner, and its revoke waits for a person (cloud-invite-revoke)`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
