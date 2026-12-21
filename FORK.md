@@ -13305,6 +13305,14 @@ ones `SLRM-123 `).
     `item-title-hidden.fork.test.tsx` (header, row, the pane's spoken line, the status row and a
     chip), with new cases in `ForkNeedsYou.test.tsx` and `ForkDecisionInboxBotAsks.test.tsx`; a
     right-to-left override and a zero-width space, each failing with its hook undone.
+  - **The phone's Items list row (BAD-2004).** The phone's ask card was marked (BAD-1924), but its
+    Items list row still drew the agent-written title, the Needs you question line and the Waiting
+    line as written. `MobileBotItemRow.tsx` now draws the title (text and spoken label), the Waiting
+    line and the question line through `forkShownText`; the question line is marked inside
+    `itemQuestionLine`, so the phone's Activity row preview that reads it is marked too. Display
+    only. Upstream hook: that file. Test: `mobile/src/fork/approval-hidden-text/item-row-hidden.fork.test.tsx`
+    (the real row: a right-to-left override in the title and the Waiting line, a zero-width space in
+    the question, and plain words unchanged); the marked cases fail with the hook undone.
 
 - **File replies to chat apps stay in the workspace (BAD-1959).** Since upstream v1.4.313 `orca
   bot reply --file` on a Telegram, Feishu or Lark or iMessage chat sends the files during
@@ -14799,6 +14807,7 @@ Apply these in this order. Each one is a single commit.
 681. `BAD-2005 The release preflight gate takes only the newest blackfish/preflight status, from the commit's status history, and only when the preflight's own account (BLACKFISH_PREFLIGHT_LOGIN, else the repository owner) set it; a success another login set fails naming who set it`
 682. `BAD-2019 Every fork-sync release run is gated on the release preflight, whatever the repository variables say (BLACKFISH_PREFLIGHT_REQUIRED is no longer read); the one way past it is the skip_preflight dispatch input, which the gate names with the dispatching actor in the run's log and summary, and a no-runner retry keeps it`
 683. `BAD-2006 fork-windows-attach.yml ships only the orcad template built from the tag's commit: fork-sync's template job uploads orcad-template-fork-commit-<sha> beside the template, and windows-attach-check.sh refuses a run whose marker (or, for a run made before markers, whose head_sha) is another commit, naming both`
+684. `BAD-2004 The phone's Items list row draws the item title, the Needs you question line and the Waiting line with hidden and direction characters as [U+XXXX] marks, as the phone's ask card does; display only`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -17315,6 +17324,9 @@ Upstream files only get short hooks, which keeps merges small:
   draw or quote the item title through `forkShownText`. A merge that drops one fails
   `item-title-hidden.fork.test.tsx` or `bot-item-title-hidden.fork.test.ts` (`BotNeedsYouSection.tsx`
   and the note row's label have no test).
+- Phone item row marks (BAD-2004): `mobile/src/bots/items/MobileBotItemRow.tsx` draws the title, the
+  Waiting line and `itemQuestionLine` through `forkShownText`. A merge that drops one fails
+  `item-row-hidden.fork.test.tsx`.
 - Post to the owner (BAD-1971), one call in a stock file: the `connector.postOwner` handler in
   `connector.ts` calls `forkPostOwnerCaller` after `namedOrCallerBot`, and `connector.postOwner` is
   on the CLI's `SESSION_EVIDENCE_METHODS` and the host's `SESSION_CALLER_METHODS`. A merge that
