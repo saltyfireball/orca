@@ -28,6 +28,7 @@ import { enforceRemoteServerUpdaterPolicy } from '../../ipc/runtime-environments
 import { resolveHostPinnedRemoteTarget } from './updater-pinned-remote-target'
 // Fork: /releases/latest redirects within the fork's own release repo (FORK.md).
 import { FORK_RELEASES_URL } from '../../../shared/fork/fork-release-repo'
+import { validateRemoteServerReleaseTarget } from './remote-server-release-target'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const NOW = Date.UTC(2026, 11, 1)
@@ -621,6 +622,22 @@ describe('resolveRemoteServerReleaseTarget', () => {
     })
 
     mainHttpFetchMock.mockReset()
+  })
+})
+
+describe('validateRemoteServerReleaseTarget', () => {
+  it('refuses malformed tags and tags with no server build before any probe', async () => {
+    const validate = (tag: string) =>
+      validateRemoteServerReleaseTarget(
+        tag,
+        { currentVersion: '1.4.300' },
+        {},
+        { emergencyFloor: null, memberChannel: null, getUpdateDelayDays: null }
+      )
+    const refused = { kind: 'refused', code: 'remote_update_requested_version_unavailable' }
+
+    expect(await validate('vvv1.4.316')).toEqual(refused)
+    expect(await validate('v1.4.316-hourly.202612181100')).toEqual(refused)
   })
 })
 

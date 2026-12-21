@@ -9,6 +9,7 @@ import { startForkBoundaryCompaction } from './boundary-compaction/boundary-comp
 import { installForkChatSleepBridge } from './chat-sleep/chat-sleep-bridge'
 import { installForkMemoryWatch } from './memory-truth/memory-watch'
 import { installForkAgentQueueApp } from './agent-queue/agent-queue-ipc'
+import { installForkGateApp } from './gate/gate-ipc'
 import { installForkProjectApps } from './projects-app-hooks'
 import { installForkChatBridges } from './chat-bridges-app-hooks'
 import { installForkMcpProfilesApp } from './mcp-profiles/mcp-profiles-ipc'
@@ -37,6 +38,8 @@ export function installForkMainApp(): void {
   installForkMemoryWatch(() => state.store?.getSettings())
   // SLRM-2098: the agent launch queue, off unless switched on.
   installForkAgentQueueApp(() => state.store?.getSettings())
+  // BAD-2016: build slots behind `orca gate run`.
+  installForkGateApp(() => state.store?.getSettings())
   installForkChatBridges() // Chat stall, limit resume, guards, worker cleanup (FORK.md).
   // MCP profiles; every chat loads every server until profiles are set.
   installForkMcpProfilesApp(() => state.store?.getSettings())

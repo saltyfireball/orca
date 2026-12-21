@@ -86,6 +86,8 @@ async function retire(
     nonAgentChildWorkOpen?: boolean
     providerHoldsDispatch?: boolean
     launchAccountKey?: string
+    launchAuthRetired?: boolean
+    launchAuthSwitched?: boolean
     accountSwitch?: boolean
     next?: AgentJournalSubmission
     requiresModelTransitionRestart?: (next: AgentJournalSubmission) => boolean
@@ -136,6 +138,12 @@ async function retire(
       : {}),
     ...(race.launchAccountKey !== undefined
       ? { launchAccountKey: () => race.launchAccountKey! }
+      : {}),
+    ...(race.launchAuthRetired !== undefined
+      ? { launchAuthRetired: () => race.launchAuthRetired! }
+      : {}),
+    ...(race.launchAuthSwitched !== undefined
+      ? { launchAuthSwitched: () => race.launchAuthSwitched! }
       : {}),
     ...(race.accountSwitch
       ? {
@@ -312,7 +320,8 @@ describe('retireOutgrownStructuredAgentSessionChild', () => {
       })
     ).toBe(false)
 
-    // Signed-out also requires switched-account evidence before dropping open background commands.
+    // Signed-out also requires switched-account evidence before dropping open background commands;
+    // same-account auth retirement alone is not an account switch.
     const signedOut = usageLimitedSession({
       usageLimited: false,
       signedOut: true,
@@ -330,7 +339,52 @@ describe('retireOutgrownStructuredAgentSessionChild', () => {
       await retire(signedOut.session, {
         childWorkOpen: true,
         nonAgentChildWorkOpen: true,
+        launchAccountKey: 'acct-a',
+        launchAuthRetired: true,
+        next: clientSend
+      })
+    ).toBe(false)
+    expect(
+      await retire(signedOut.session, {
+        childWorkOpen: true,
+        nonAgentChildWorkOpen: false,
+        launchAccountKey: 'acct-a',
+        launchAuthRetired: true,
+        next: hostContinue
+      })
+    ).toBe(false)
+    expect(
+      await retire(signedOut.session, {
+        childWorkOpen: true,
+        nonAgentChildWorkOpen: true,
         launchAccountKey: 'acct-b',
+        launchAuthRetired: true,
+        next: clientSend
+      })
+    ).toBe(true)
+
+    // Keyless auth replacement (e.g. saving a new API key) still counts as switching away.
+    // Fork (BAD-1316): a fresh session per call, as `limited` above.
+    const keylessSpent = {
+      get session() {
+        return usageLimitedSession({ usageLimited: false, signedOut: true }).session
+      }
+    }
+    expect(
+      await retire(keylessSpent.session, {
+        childWorkOpen: true,
+        nonAgentChildWorkOpen: false,
+        launchAuthRetired: true,
+        launchAuthSwitched: true,
+        next: clientSend
+      })
+    ).toBe(true)
+    expect(
+      await retire(keylessSpent.session, {
+        childWorkOpen: true,
+        nonAgentChildWorkOpen: true,
+        launchAuthRetired: true,
+        launchAuthSwitched: true,
         next: clientSend
       })
     ).toBe(true)

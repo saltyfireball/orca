@@ -28,6 +28,7 @@ import { prNudgeSearchEntry } from '../pr-nudge/pr-nudge-search-entry'
 import { idleRecoverySearchEntry } from '../idle-recovery/idle-recovery-search-entry'
 import { mainSyncSearchEntry } from '../main-sync/main-sync-search-entry'
 import { rowStatusSearchEntry } from '../row-status/row-status-search-entry'
+import { agentQueueSearchEntries } from '../agent-queue/agent-queue-search-entry'
 import { getForkAboutSectionParts } from '../third-party-notices/third-party-notices-search-entry'
 import {
   forkChatExtrasSearchEntries,
@@ -134,14 +135,7 @@ export function getForkSettingsSections(t: Translate = translate): ForkSettingsS
           ),
           keywords: words('orchestration', 'workers', 'done', 'merged', 'forkWorkerCleanup')
         },
-        {
-          title: t('fork.agentQueue.setting.title', 'Agent limit'),
-          description: t(
-            'fork.settingsPane.search.agentQueue',
-            'Cap how many agents run at once. Launches past the cap wait in a queue.'
-          ),
-          keywords: words('queue', 'limit', 'cap', 'launch', 'forkAgentQueueEnabled')
-        },
+        ...agentQueueSearchEntries(t),
         {
           title: t('fork.launchDefaults.title', 'Launch defaults'),
           description: t(

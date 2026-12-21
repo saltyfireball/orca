@@ -105,7 +105,7 @@ export const CONNECTOR_METHODS = [
             replyId,
             target: { ...target, turnId: target.turnId },
             text,
-            files: await forkConnectorFilesOut(context, target, files)
+            files: await forkConnectorFilesOut(context, target, files, paneKey)
           })
         }
         await queueLocalReply(journal, {

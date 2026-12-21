@@ -8,10 +8,13 @@ import { stubBots } from '../../component-fixtures/fixture-bots'
 import type { BotItem } from '../../../../shared/bots/bot-items'
 import type { DashboardCard } from '../../../../shared/agent-status/presentation/dashboard-snapshot'
 import { makeTestBotItem } from '../../../../shared/bots/bot-item.test-fixture'
+import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
 import { longPastedText } from '../../../../shared/fork/long-pasted-text'
 import { MessageRow } from '../../components/native-chat/messages/rows/NativeChatMessageRow'
 import { BotItemRow } from '../../components/bots/items/BotItemRow'
 import { AgentKanbanCard } from '../../components/dashboard/board/AgentKanbanCard'
+
+const ROW_BOT = makeTestBot({ id: 'bot-a', name: 'Atlas' })
 
 const now = Date.now()
 const pasted = longPastedText('desktop')
@@ -68,6 +71,7 @@ export const items = defineFixture({
       {TITLES.map((title, index) => (
         <BotItemRow
           key={index}
+          bot={ROW_BOT}
           item={item(index + 1, title)}
           stale={false}
           snoozing={{ snooze: () => {}, pick: () => {}, dialog: null }}

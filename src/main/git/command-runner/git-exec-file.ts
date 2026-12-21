@@ -46,6 +46,7 @@ import { routeLocalGitOptions, runAdmittedWslGit } from './host-routing/local-gi
 import { throwIfWslStopTripped } from '../../wsl/filesystem/wsl-stop-tripwire-scope'
 import { gitRunsIn } from './host-routing/git-runs-in'
 import { forkGitWithRepoProgramsOff } from '../../fork/repo-programs-off/repo-programs-off'
+import { assertWslBridgePathOnline } from '../../wsl/host-lifecycle/wsl-bridge-offline'
 
 async function gitExecFileAsyncUnlocked(
   args: string[],
@@ -278,6 +279,12 @@ export function gitExecFileAsync(args: string[], callerOptions: GitExecOptions) 
 
 function gitExecFileAsyncRouted(args: string[], callerOptions: GitExecOptions) {
   const options = routeLocalGitOptions(callerOptions)
+  try {
+    // Before the fetch-head lock reads the git dir over 9P, which could boot the distro (E9).
+    assertWslBridgePathOnline(options.cwd)
+  } catch (error) {
+    return Promise.reject(error)
+  }
   const releaseMutation = trackGitWorktreeMutation(args, options)
   const releaseRefMutation = trackGitRefMutation(args, options.stdin)
   const terminationState: { current: Promise<void> | null } = { current: null }

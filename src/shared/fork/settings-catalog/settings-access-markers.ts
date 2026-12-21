@@ -1,0 +1,44 @@
+// Settings from the CLI (FORK.md): the one-time markers `orca settings` may not write (split out of
+// settings-access.ts for its line limit). Typed against `GlobalSettings`, so a renamed or removed
+// marker fails the type check.
+import type { GlobalSettings } from '../../settings/global-settings-types'
+
+/** One-time migration and "already defaulted" markers. */
+export const MARKERS: readonly (keyof GlobalSettings)[] = [
+  // v1.4.317 merge: the Bun AOT rollout's enrollment and opt-out and the frozen Skills page flag,
+  // which the app records itself.
+  'bunAotRolloutEnrolledChannels',
+  'experimentalBunAotRuntimeOptOut',
+  'skillsPageAvailable',
+  // v1.4.309 merge: the owner saw the agent CLI auto-update prompt; set by it, never by an agent.
+  'agentCliAutoUpdatePromptSeen',
+  'agentWorkspaceTrustExistingReposMigrated',
+  'agentYoloDefaultsMigrated',
+  'agentsSidebarIntroShown',
+  'agentsSidebarMigratedFromExperimental',
+  'autoRenameBranchFromWorkDefaultedOn',
+  'claudeAgentTeamsDefaultDisabledMigrated',
+  'experimentalActivityDefaultedOffForAllUsers',
+  'experimentalWslHostsDefaultedOn',
+  'floatingTerminalCwdMigratedToAppWorkspace',
+  'floatingTerminalDefaultedForAllUsers',
+  'localAccountRuntimeDefaultedToAutoForAllUsers',
+  'nativeChatAutoContinueAfterUsageLimitDefaultedOn',
+  'nestedWorkerMaxDepthDefaultedToFour',
+  'nonMacSearchKeybindingSeed',
+  'orcaChatHistoryNoticeEligible',
+  'pluginSystemDefaultedOn',
+  'primarySelectionMiddleClickPasteDefaultedForLinux',
+  'primarySelectionMiddleClickPasteDefaultedForTerminalDefaults',
+  'searchKeybindingSeed',
+  'sshRemoteCliControlExistingHostsMigrated',
+  'tabSwitchKeybindingSeed',
+  'terminalAllowOsc52ClipboardDefaultedOnForAllUsers',
+  'terminalCursorStyleDefaultedToBlock',
+  'terminalMacOptionAsAltMigrated',
+  'terminalRightClickToPasteDefaultedForPlatform',
+  'terminalTuiScrollSensitivityDefaultedToOne',
+  'uiLanguagePortugueseMigrationApplied',
+  'visibleTaskProvidersDefaultedForJira',
+  'voiceDictationModeDefaultedToAuto'
+]

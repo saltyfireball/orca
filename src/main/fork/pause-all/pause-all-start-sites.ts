@@ -50,6 +50,9 @@ const SITES: readonly [file: string, primitive: PauseAllStartPrimitive, starter:
   [`${M}fork/limit-resume/limit-resume-service.ts`, 'idleRecoveryChatPort', PERSON],
   [`${M}fork/own-pr-loop/own-pr-loop-guard.ts`, 'runForEvent', 'automations'],
   [`${M}fork/own-pr-loop/own-pr-loop-guard.ts`, 'runForEvent', 'automations'],
+  // BAD-2031's CI loop and BAD-2001's outside-start skip: the same automation service start.
+  [`${M}fork/own-pr-loop/own-pr-loop-guard.ts`, 'runForEvent', 'automations'],
+  [`${M}fork/own-pr-loop/own-pr-loop-guard.ts`, 'runForEvent', 'automations'],
   [`${M}fork/pause-all/pause-all-room-release.ts`, 'handOffGroupMentions', 'room-handoffs'],
   [`${M}fork/pr-babysit/pr-babysit-hooks.ts`, 'idleRecoveryChatPort', 'pr-babysit'],
   [`${M}fork/pr-nudge/pr-nudge-hooks.ts`, 'idleRecoveryChatPort', 'pr-nudge'],

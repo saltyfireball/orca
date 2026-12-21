@@ -80,7 +80,10 @@ const OP_MARK_REACH: Record<BotItemsOp, BotItemMarkReach> = {
   forkGoAheadDue: 'all',
   forkGoAheadTaken: 'none',
   // Fork BAD-1111: reads the items on one Linear card.
-  forkItemsOnCard: 'none'
+  forkItemsOnCard: 'none',
+  // Fork BAD-2035: a fork table beside the item's links; no item row or mark fact changes.
+  forkItemCards: 'none',
+  forkMarkItemCards: 'none'
 }
 
 /** Fixed, so the guard holds no entry per item or bot: two items sharing a slot only cost a prune a retry. */

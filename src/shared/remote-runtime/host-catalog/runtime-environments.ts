@@ -89,6 +89,7 @@ export function createEnvironmentFromPairingOffer(args: {
   now: number
   offer: PairingOffer
   runtimeId?: string | null
+  hostPlatform?: NodeJS.Platform
   source?: RuntimeEnvironmentSource
   connectionDependency?: 'ssh-tunnel'
 }): KnownRuntimeEnvironment {
@@ -102,6 +103,7 @@ export function createEnvironmentFromPairingOffer(args: {
     ...(args.offer.pairedDeviceId ? { pairedDeviceId: args.offer.pairedDeviceId } : {}),
     lastUsedAt: null,
     runtimeId: args.runtimeId ?? null,
+    ...(args.hostPlatform ? { hostPlatform: args.hostPlatform } : {}),
     ...(args.source ? { source: args.source } : {}),
     ...(args.connectionDependency ? { connectionDependency: args.connectionDependency } : {}),
     endpoints: [

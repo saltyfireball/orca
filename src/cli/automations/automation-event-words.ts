@@ -33,7 +33,7 @@ export const EVENT_WORDS: EventWords = {
     review_requested: 'your review is requested',
     assigned: "you're assigned an issue or pull request",
     ci_failed:
-      "a check, commit status or workflow run fails or times out (the event names it and how it ended). Once per commit, on the first, except that each scheduled or dispatched run counts on its own, so a new one failing on a commit that already failed fires again. With subject=, on that pull request's latest commit; without, on any commit, a branch push's or a dispatched run's too",
+      "a check, commit status or workflow run fails or times out (the event names it and how it ended). Once per commit, on the first, except that each scheduled or dispatched run counts on its own, so a new one failing on a commit that already failed fires again. With subject=, on that pull request's latest commit; without, on any commit, a branch push's or a dispatched run's too. Held after 3 starts in 12 hours by dispatched runs of one workflow on one commit, until a new commit, a run by hand or Dismiss on its inbox row",
     ci_passed:
       "every check and commit status on a pull request's latest commit has finished and each passed, was skipped or was neutral (once per commit)",
     ci_finished:

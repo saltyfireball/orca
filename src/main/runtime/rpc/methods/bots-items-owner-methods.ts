@@ -43,6 +43,7 @@ import {
 import { resolveItem } from './bots-items-write-support'
 import { listOwnerItems } from './bots-items-owner-reads'
 import { botItemEventsForClient, botItemsForClient } from './bots-items-waiting-compat'
+import { forkOwnerItemCards } from '../../../fork/item-card/item-card-hooks'
 
 const LIST = defineMethod({
   name: 'bots.items.owner.list',
@@ -136,12 +137,15 @@ const STATUS = defineMethod({
         )
       }
     }
+    // Fork BAD-2034: the owner's Done or Waiting moves or comments on the items' Linear cards.
+    const cards = await forkOwnerItemCards(context, actor, items, result.items, params)
     return {
       items: result.items.map((entry) => ({
         uid: entry.uid,
         eventId: entry.eventId === null ? null : botItemEventId(entry.eventId),
         woke: entry.woke
-      }))
+      })),
+      ...cards
     }
   }
 })

@@ -170,13 +170,14 @@ export function createConnectorCloud({
     userDataPath,
     ...access,
     isFenced,
-    onStatusChanged: () => runtime.notifyBotsChanged({ kinds: ['settings'] }),
+    onStatusChanged: () => runtime.notifyConnectorStatusChanged(),
     onAccountSwitched: () => {
       cancelConnectorConnectsForAccountChange()
       slackDrain.resetForSwitch()
     },
     replyJournal: () => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null,
     onRepliesSettled: (externalId) => slackDrain.onConversationSettled(externalId),
+    onRefillItemAsks: () => slackDrain.refreshOpenCards(),
     botItemNumbers: () => runtime.botItems.numbers.known(),
     machine: {
       runtime: kind,
@@ -209,7 +210,7 @@ export function createConnectorCloud({
             automations: store.listAutomations(),
             bots: store.getBots?.() ?? [],
             webhook: (call, event) => webhooks.receive(call, event),
-            run: forkOwnPrLoopRun({ runtime, store, userDataPath }, delivery)
+            ...forkOwnPrLoopRun({ runtime, store, userDataPath }, delivery)
           },
           delivery
         ),

@@ -11,6 +11,7 @@ import {
 } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
+import { ensureRustupTarget } from '../rustup-target.mjs'
 import { findDynamicVcRuntimeImports, readPeImportedDllNames } from './windows-pe-imports.mjs'
 
 // Fork (BAD-1943): a fork version's patch (313001) exceeds a PE field; the fork's helper maps it.
@@ -65,6 +66,7 @@ export function compileWindowsRustExecutable({
   label,
   fingerprintInputs,
   arch,
+  installTarget = false,
   outputPath,
   buildEnv
 }) {
@@ -102,6 +104,9 @@ export function compileWindowsRustExecutable({
   }
 
   rmSync(`${outputPath}.sha256`, { force: true })
+  if (installTarget && rustTarget && !ensureRustupTarget(rustTarget, { cwd: crateRoot })) {
+    throw new Error(`Failed to prepare the Rust target for ${label}: ${rustTarget}`)
+  }
   const targetDirectory = join(crateRoot, 'target')
   const result = spawnSync(
     'cargo',

@@ -26,6 +26,16 @@ const SourceTriggerEvent = lazyZodSchema(() =>
           .optional()
       })
       .optional(),
+    // Fork (BAD-2031): a failed CI run's workflow and commit, and whether a dispatch started it; no
+    // run reads it.
+    ci: z
+      .object({
+        repoId: z.string().regex(/^\d{1,32}$/),
+        workflowId: z.string().regex(/^\d{1,32}$/),
+        headSha: z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/),
+        dispatched: z.literal(true).optional()
+      })
+      .optional(),
     subject: z.string().min(1).optional(),
     occurredAt: z.number().int().nonnegative(),
     actor: z.string().min(1).optional(),

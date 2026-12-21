@@ -26,6 +26,12 @@ const OPENER_READ_TIMEOUT_MS = 3_000
 
 export const OWN_PR_LOOP_REASON = 'Own pull request loop limit:'
 export const OWN_PR_CAP_REASON = 'Own pull request cap:'
+// BAD-2031: an agent that answers a failed run by dispatching the workflow again makes a new run, and
+// a new failure starts the rule again. This many starts of one automation on one repository,
+// workflow and commit, each from a dispatched run, hold the next one.
+export const CI_LOOP_STARTS = 3
+export const CI_LOOP_WINDOW_MS = 12 * 60 * 60_000
+export const CI_LOOP_REASON = 'CI dispatch loop limit:'
 
 export type OwnPrLoopStore = {
   listAutomationRuns(automationId: string): readonly AutomationRun[]
@@ -43,6 +49,8 @@ export type OwnPrLoopDeps = {
   ): Promise<AutomationRun | null>
   /** A start was stopped: the inbox reads again. */
   stopped(): void
+  /** When a person last released this automation's held starts (Dismiss on its inbox row); 0 never. */
+  releasedAt?(automationId: string): Promise<number>
   now?: () => number
 }
 
@@ -59,8 +67,78 @@ export function isOwnPrLoopSkip(run: Pick<AutomationRun, 'status' | 'error'>): b
   return (
     run.status === 'skipped_unavailable' &&
     (run.error?.startsWith(OWN_PR_LOOP_REASON) === true ||
-      run.error?.startsWith(OWN_PR_CAP_REASON) === true)
+      run.error?.startsWith(OWN_PR_CAP_REASON) === true ||
+      isCiLoopReason(run.error))
   )
+}
+
+export function isCiLoopReason(error: string | null | undefined): boolean {
+  return error?.startsWith(CI_LOOP_REASON) === true
+}
+
+/** The repository, workflow and commit of a dispatched failed CI run the delivery reports, or null. */
+function ciLoopOf(
+  event: AutomationRunEvent,
+  delivery: Pick<TriggerDelivery, 'event'>
+): string | null {
+  const ci = delivery.event.ci
+  return event.source === 'github' && event.event === 'ci_failed' && ci?.dispatched
+    ? `${ci.repoId}:${ci.workflowId}:${ci.headSha}`
+    : null
+}
+
+/** Why this dispatched failure may not start the automation now, or null when it may. A person's run
+ *  of it, or their Dismiss on its inbox row, starts the count again; so does a new commit (a new key). */
+function ciLoopRefusal(
+  deps: OwnPrLoopDeps,
+  automationId: string,
+  key: string,
+  releasedAt: number
+): string | null {
+  const since = Math.max((deps.now?.() ?? Date.now()) - CI_LOOP_WINDOW_MS, releasedAt + 1)
+  let starts = 0
+  const runs = deps.store
+    .listAutomationRuns(automationId)
+    .filter((run) => run.createdAt >= since)
+    .toSorted((a, b) => b.createdAt - a.createdAt)
+  for (const run of runs) {
+    if (run.trigger === 'manual') {
+      break
+    }
+    if (run.trigger === 'event' && !isSkipped(run) && run.event?.ciLoop === key) {
+      starts++
+    }
+  }
+  return starts >= CI_LOOP_STARTS
+    ? `${CI_LOOP_REASON} ${starts} failed runs of this workflow on one commit, each dispatched again after the last, started this automation in a row, the most it takes, so this one started nothing. A run that passes on a new commit, running the automation yourself, or Dismiss on its inbox row starts the count again.`
+    : null
+}
+
+/** BAD-2031: a dispatched failed CI run, counted per repository, workflow and commit. */
+async function runCiLoopGuarded(
+  deps: OwnPrLoopDeps,
+  automationId: string,
+  event: AutomationRunEvent,
+  key: string
+): Promise<AutomationRun | null> {
+  const releasedAt = (await deps.releasedAt?.(automationId).catch(() => 0)) ?? 0
+  const { chain: _untrusted, ...own } = event
+  const gate: EventStartGate = {
+    reserve: async (automation) => {
+      const skipped = ciLoopRefusal(deps, automation.id, key, releasedAt)
+      if (skipped) {
+        console.info(`[fork ci loop] a dispatched CI failure started nothing: ${skipped}`)
+        return { refused: true, skipped }
+      }
+      return { event: { ...own, ciLoop: key }, runId: randomUUID() }
+    },
+    created: () => {}
+  }
+  const run = await deps.runForEvent(automationId, own, gate)
+  if (run && isOwnPrLoopSkip(run)) {
+    deps.stopped()
+  }
+  return run
 }
 
 /** The run of this automation whose work has the pull request's head branch, deepest first; null
@@ -119,7 +197,8 @@ function refusalOf(
 /**
  * Starts the automation on a trigger's event. An own pull request is checked in the automation's
  * lane, after resends and folds and just before its run is made, so pull requests delivered together
- * are counted one by one and a resend uses none of the cap. Any other event passes untouched.
+ * are counted one by one and a resend uses none of the cap. A dispatched failed CI run is counted
+ * the same way (BAD-2031). Any other event passes untouched.
  */
 export async function runOwnPrLoopGuarded(
   deps: OwnPrLoopDeps,
@@ -127,6 +206,10 @@ export async function runOwnPrLoopGuarded(
   event: AutomationRunEvent,
   delivery: Pick<TriggerDelivery, 'event'>
 ): Promise<AutomationRun | null> {
+  const ciLoop = ciLoopOf(event, delivery)
+  if (ciLoop) {
+    return await runCiLoopGuarded(deps, automationId, event, ciLoop)
+  }
   if (!isOwnPrStart(event)) {
     return await deps.runForEvent(automationId, event)
   }
@@ -159,4 +242,21 @@ export async function runOwnPrLoopGuarded(
     deps.stopped()
   }
   return run
+}
+
+/** Fork (BAD-2001): an event its actor may not start the automation with, kept as a skipped run with
+ *  the reason; it folds into no run and starts nothing. */
+export async function skipOutsideStart(
+  deps: Pick<OwnPrLoopDeps, 'runForEvent'>,
+  automationId: string,
+  event: AutomationRunEvent,
+  reason: string
+): Promise<AutomationRun | null> {
+  console.info(`[fork outside pr] a pull request event started nothing: ${reason}`)
+  const { chain: _untrusted, ...own } = event
+  return await deps.runForEvent(automationId, own, {
+    reserve: async () => ({ refused: true, skipped: reason }),
+    created: () => {},
+    skip: reason
+  })
 }

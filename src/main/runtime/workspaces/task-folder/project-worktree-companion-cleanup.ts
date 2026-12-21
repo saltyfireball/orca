@@ -13,7 +13,9 @@ import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import { deleteBranchAfterWorktreeRemoval } from '../../../git/worktrees/removal/worktree-branch-removal'
 import { getGitCurrentBranchName } from '../../../../shared/git/refs/git-current-branch'
 import { errorMessage } from '../../../../shared/errors/error-message'
+import { rethrowWslBridgeOfflineRefusal } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { companionMarkerInodeMatches } from './companion-marker-identity'
+import { assertTaskFolderMembersOnlineForRemoval } from './task-folder-offline-member-refusal'
 import { isTaskFolderGitDirty, runTaskFolderGit } from './task-folder-git'
 import {
   assertPathContainedWithoutIntermediateSymlinks,
@@ -66,12 +68,7 @@ export async function cleanupStoredWorktreeCompanions(
   store: WorktreeMetaStore | null | undefined,
   worktreeId: string,
   anchorCheckoutPath: string,
-  options?: {
-    force?: boolean
-    deleteBranch?: boolean
-    hostId?: ExecutionHostId
-    isRetry?: boolean
-  } & fork.ForkPersonForce
+  options?: fork.ForkCompanionCleanupOptions
 ): Promise<void> {
   if (!store) {
     return
@@ -102,6 +99,8 @@ export async function assertCompanionMembersCleanForRemoval(args: {
   anchorCheckoutPath: string
   force?: boolean
 }): Promise<void> {
+  // Before callers stop terminals: an offline member can't be checked or removed, forced or not.
+  assertTaskFolderMembersOnlineForRemoval(args.members)
   if (args.force) {
     return
   }
@@ -124,7 +123,8 @@ export async function assertCompanionMembersCleanForRemoval(args: {
       if (dirty) {
         dirtyMembers.push(member.displayName)
       }
-    } catch {
+    } catch (error) {
+      rethrowWslBridgeOfflineRefusal(error)
       unreadableMembers.push(member.displayName)
     }
   }
@@ -198,7 +198,12 @@ export async function cleanupCompanionMembersForWorktree(args: {
             )
           }
           const rawLiveGitDir = (
-            await runTaskFolderGit(member.checkoutPath, ['rev-parse', '--git-dir']).catch(() => '')
+            await runTaskFolderGit(member.checkoutPath, ['rev-parse', '--git-dir']).catch(
+              (error: unknown) => {
+                rethrowWslBridgeOfflineRefusal(error)
+                return ''
+              }
+            )
           ).trim()
           const liveGitDir = rawLiveGitDir ? path.resolve(member.checkoutPath, rawLiveGitDir) : null
           const liveStat = await fs.lstat(path.join(member.checkoutPath, '.git')).catch(() => null)

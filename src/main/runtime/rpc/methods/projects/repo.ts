@@ -1,4 +1,4 @@
-import { REPO_CLONE_CANCEL_METHODS } from './repo-clone-cancel-methods'
+import * as fork from '../../../../fork/pairing-person/repo-methods-hooks' // Fork BAD-2020 (FORK.md)
 import { notShared, defineMethod } from '../../core'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { isRepoHidden } from '../../../../../shared/project/catalog/hidden-projects'
@@ -41,7 +41,7 @@ import {
 import { RepoAddRemote } from '../../../../../shared/rpc-contract/ssh/ssh-params'
 import { teammateWorkspaceLists } from '../../../../bots/team-share/teammate-workspace-view'
 
-export const REPO_METHODS = [
+export const REPO_METHODS = fork.forkHoldRepoGhAccount([
   defineMethod({
     name: 'repo.list',
     ...notShared('workspace'),
@@ -168,7 +168,7 @@ export const REPO_METHODS = [
       )
     })
   }),
-  ...REPO_CLONE_CANCEL_METHODS,
+  ...fork.REPO_CLONE_CANCEL_METHODS,
   defineMethod({
     name: 'repo.checkCloneTarget',
     ...notShared('workspace'),
@@ -267,7 +267,9 @@ export const REPO_METHODS = [
     ...notShared('workspace'),
     params: RepoHooksRead,
     handler: async (params, { runtime }) =>
-      runtime.getRepoHooks(params.repo, { createSource: params.createSource })
+      runtime.getRepoHooks(hostQualifiedRepoSelector(params.repo, params.repoHostId), {
+        createSource: params.createSource
+      })
   }),
   defineMethod({
     name: 'repo.hooksCheck',
@@ -301,4 +303,4 @@ export const REPO_METHODS = [
         wakeWslDistro: params.wakeWslDistro
       })
   })
-]
+])

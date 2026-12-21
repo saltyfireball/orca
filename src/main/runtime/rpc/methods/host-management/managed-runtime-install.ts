@@ -42,7 +42,7 @@ import { noteManagedReleasesRead, provideManagedAgentDetection } from './managed
 import { hasExplicitTuiLaunchCommand } from '../../../../../shared/agent-launch/startup/tui-agent-launch-command-override'
 import { agentSessionInstallCommand } from '../../../../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { removeTree } from '../../../../../shared/file-write/windows-transient-lock-removal'
-import { forkHoldManagedRuntimeMethods } from '../../../../fork/pairing-person/managed-runtime-person'
+import * as fork from '../../../../fork/pairing-person/managed-runtime-person'
 
 const installations = new Map<string, ManagedRuntimeInstallation>()
 const revisionClocks = new Map<string, RevisionClock>()
@@ -195,7 +195,7 @@ function agentCliInstallation(
     // Keep an existing Orca-managed Codex active ahead of the desktop-app fallback.
     return !(
       agent === 'codex' &&
-      isCodexAppFallback(found, env.PATH ?? env.Path) &&
+      isCodexAppFallback(found, fork.readWindowsDiscoveryPath(env) ?? env.PATH ?? env.Path) &&
       installedManagedAgentCommand(agent) !== null
     )
   }
@@ -282,7 +282,7 @@ export function startManagedRuntimeAutoUpdates(): void {
 }
 
 // Fork (BAD-1827): the orca CLI calling install or remove by hand asks a person first.
-export const MANAGED_RUNTIME_INSTALL_METHODS = forkHoldManagedRuntimeMethods([
+export const MANAGED_RUNTIME_INSTALL_METHODS = fork.forkHoldManagedRuntimeMethods([
   defineStreamingMethod({
     name: 'managedRuntime.subscribe',
     permission: 'workspace',

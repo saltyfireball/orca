@@ -15,6 +15,7 @@ import { ItemChip } from '../../native-chat/bot-items/NativeChatBotItemChip'
 import { BotItemHeader } from './BotItemHeader'
 import { BotItemPaneFrame, type BotItemPaneSlots } from './BotItemPane'
 import { BotItemRow } from './BotItemRow'
+import { BotItemHoverCard } from './BotItemHoverCard'
 import type { BotItemWalkState } from './use-bot-item-walk'
 
 vi.mock('@/components/bots/items/bot-item-open', () => ({ openBotItemInHome: vi.fn() }))
@@ -65,10 +66,11 @@ it("marks the header's title and its tooltip", () => {
   expectMarked(container)
 })
 
-it("marks the list row's title, tooltip and checkbox label", () => {
+it("marks the list row's title and checkbox label", () => {
   const { container } = render(
     <TooltipProvider>
       <BotItemRow
+        bot={BOT}
         item={ITEM}
         stale={false}
         snoozing={SNOOZING}
@@ -81,7 +83,23 @@ it("marks the list row's title, tooltip and checkbox label", () => {
       />
     </TooltipProvider>
   )
-  expect(container.querySelector('[data-bot-item-open]')?.getAttribute('title')).toBe(MARKED)
+  expect(container.textContent).toContain(MARKED)
+  expectMarked(container)
+})
+
+// Since v1.4.317 the row's tooltip is its hover card, which always shows the whole title.
+it("marks the title in the list row's hover card", () => {
+  const { container } = render(
+    <BotItemHoverCard
+      bot={BOT}
+      item={ITEM}
+      question={null}
+      waitingCard={null}
+      wait={null}
+      onOpen={NOOP}
+      onClose={NOOP}
+    />
+  )
   expect(container.textContent).toContain(MARKED)
   expectMarked(container)
 })

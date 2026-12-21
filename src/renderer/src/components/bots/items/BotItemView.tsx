@@ -379,6 +379,7 @@ export function BotItemBody({
                                   pending={pending}
                                   quickReplies={quickReplies}
                                   steps={place.inAsk}
+                                  onWindowDrawn={follow.repinIfFollowing}
                                 />
                               </BotItemBotNamesContext>
                             ) : null}

@@ -111,6 +111,7 @@ import { forkChatSleepApi } from './fork/chat-sleep-bridge'
 import { forkBoundaryCompactionApi } from './fork/boundary-compaction-bridge'
 import { forkMemoryApi } from './fork/memory-truth-bridge'
 import { forkAgentQueueApi } from './fork/agent-queue-bridge'
+import { forkGateApi } from './fork/gate-bridge'
 import { forkSnoozeApi } from './fork/snooze-bridge'
 import { forkClashesApi } from './fork/branch-clashes-bridge'
 import { forkReviewGuideApi } from './fork/review-guide-bridge'
@@ -221,6 +222,7 @@ const api = {
   forkBoundaryCompaction: forkBoundaryCompactionApi,
   forkMemory: forkMemoryApi,
   forkAgentQueue: forkAgentQueueApi,
+  forkGate: forkGateApi,
   forkChatStall: forkChatStallApi,
   forkLimitResume: forkLimitResumeApi,
   forkAgentGuards: forkAgentGuardsApi,

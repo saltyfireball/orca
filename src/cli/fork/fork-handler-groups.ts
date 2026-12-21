@@ -2,6 +2,7 @@ import type { HandlerGroup } from '../dispatch/handler-group-manifest'
 import { FORK_DEVICE_APPROVAL_KEYS } from './device-approval-keys'
 import { FORK_AGENT_CHAT_KEYS } from './agent-chat-keys'
 import { FORK_CLOUD_INVITE_KEYS } from './cloud-invite-keys'
+import { FORK_GATE_HANDLER_GROUP } from './gate-handler-group'
 
 /**
  * The fork's CLI command groups, spread into `HANDLER_GROUPS` by one hook so the upstream
@@ -67,6 +68,8 @@ export const FORK_HANDLER_GROUPS: readonly HandlerGroup[] = [
     keys: ['agent queue list', 'agent queue start', 'agent queue cancel'],
     load: async () => (await import('./agent-queue-handlers.js')).FORK_AGENT_QUEUE_HANDLERS
   },
+  // BAD-2016: build slots parallel agents take turns on (FORK.md "Build slots").
+  FORK_GATE_HANDLER_GROUP,
   // Fork launch defaults: model and effort per kind of launch (FORK.md "Launch defaults").
   {
     name: 'fork-launch-defaults',

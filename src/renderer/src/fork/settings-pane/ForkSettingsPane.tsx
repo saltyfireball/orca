@@ -26,6 +26,7 @@ import { ForkBotRowBadgesSetting } from '../bot-row-badges/ForkBotRowBadgesSetti
 import { ForkWorkerCleanupSetting } from '../worker-cleanup/ForkWorkerCleanupSetting'
 import { ForkWorkerArchiveSetting } from '../worker-archive/ForkWorkerArchiveSetting'
 import { ForkAgentQueueSetting } from '../agent-queue/ForkAgentQueueSetting'
+import { ForkGateSetting } from '../gate/ForkGateSetting'
 import { ForkLaunchDefaultsSetting } from '../launch-defaults/ForkLaunchDefaultsSetting'
 import { ForkMemorySettings } from '../memory-truth/ForkMemorySettings'
 import { ForkIdleRecoverySetting } from '../idle-recovery/ForkIdleRecoverySetting'
@@ -114,6 +115,7 @@ const SECTION_CARDS: Record<
     ['worker-archive', ForkWorkerArchiveSetting],
     ['worker-cleanup', ForkWorkerCleanupSetting],
     ['agent-queue', ForkAgentQueueSetting],
+    ['gate', ForkGateSetting],
     ['launch-defaults', ForkLaunchDefaultsSetting],
     ['memory', ForkMemorySettings],
     ['auto-placement', ForkAutoPlacementSetting],

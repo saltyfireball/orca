@@ -103,6 +103,7 @@ function Row({ item }: { item: BotItem }): React.JSX.Element {
   return (
     <TooltipProvider>
       <BotItemRow
+        bot={BOT}
         item={item}
         stale={false}
         snoozing={SNOOZING}

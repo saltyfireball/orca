@@ -1,6 +1,7 @@
 import { readRecord } from '../../app-server/codex-item-field-readers'
 import type { CodexAppServerConnectionHandlers } from '../../app-server/codex-app-server-connection-types'
 import { isCodexRelayReplay } from '../../app-server/codex-app-server-relay'
+import { forkNoteCodexItemStarted } from '../../../fork/android-clipboard-person/agent-shell-adb'
 import type { CodexAcquisitionWindow } from './codex-structured-acquisition-window'
 import type { CodexDispatchEchoes } from '../turns/codex-structured-dispatch-echo'
 import type { CodexStructuredNotificationRetry } from '../session-lifecycle/codex-structured-notification-retry'
@@ -26,14 +27,18 @@ export function codexAcquisitionNotificationHandler(input: {
   now: () => number
 }): NonNullable<CodexAppServerConnectionHandlers['onNotification']> {
   return (method, params) => {
+    const relay = input.acquisition.connection?.relay
+    const directRelayReplay = isCodexRelayReplay(relay)
+    const replayedAtReceipt = directRelayReplay || relay?.replaying?.() === true
     const observedAt = CODEX_RECEIPT_TIMED_METHODS.has(method) ? input.now() : undefined
     const itemBoundary = method === 'item/started' || method === 'item/completed'
     let dispatchSequenceAtReceipt: number | undefined
     if (itemBoundary || method === 'turn/started') {
       // Replayed frames predate every dispatch in this acquisition.
-      dispatchSequenceAtReceipt = isCodexRelayReplay(input.acquisition.connection?.relay)
-        ? -1
-        : input.dispatchEchoes.latestSequence()
+      dispatchSequenceAtReceipt = directRelayReplay ? -1 : input.dispatchEchoes.latestSequence()
+      if (!directRelayReplay) {
+        forkNoteCodexItemStarted(method, params) // Fork (BAD-1997): a chat's adb closes the copy window
+      }
     }
     // Stamp status on receipt so buffering cannot reorder it relative to replies.
     const threadId = readCodexThreadId(params)
@@ -58,7 +63,8 @@ export function codexAcquisitionNotificationHandler(input: {
           method,
           params,
           observedAt,
-          dispatchSequenceAtReceipt
+          dispatchSequenceAtReceipt,
+          replayedAtReceipt
         ),
       Buffer.byteLength(JSON.stringify(params ?? null), 'utf8')
     )

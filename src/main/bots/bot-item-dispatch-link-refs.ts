@@ -72,6 +72,9 @@ const OP_LINK_BEHAVIOR: Record<BotItemsOp, BotItemsDispatchLinkBehavior> = {
   forkGoAheadTaken: 'neutral',
   // Fork BAD-1111: reads the items on one Linear card.
   forkItemsOnCard: 'neutral',
+  // Fork BAD-2035: an item's work cards, and marking URL links it holds as them; no Dispatch link.
+  forkItemCards: 'neutral',
+  forkMarkItemCards: 'neutral',
   // Writes that insert rows into item_links
   add: 'add',
   link: 'link',

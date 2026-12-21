@@ -60,19 +60,27 @@ ones `SLRM-123 `).
 
 ## What the fork changes
 
-- **An item closes its card (BAD-1111).** A bot item could link a Linear card only as a plain URL,
+- **An item closes its card (BAD-1111, BAD-2033, BAD-2034, BAD-2035).** A bot item could link a Linear card only as a plain URL,
   and closing the item left the card open, so finished cards sat in Linear until someone moved them.
   - **Linking.** `orca bot item link <n> ABC-12` (and `bot item add --link ABC-12`) reads the card
     through this computer's Linear connection and links its URL without the title slug
     (`https://linear.app/<org>/issue/ABC-12`); a card's full URL links as before. Only an upper-case
     key counts, so a file named `notes-2` stays a file; the CLI sends a real file named like a key as
-    `file:<name>`. A key Linear can't read is refused with why, and nothing is linked.
+    `file:<name>`. A key Linear can't read is refused with why, and nothing is linked. Only a card
+    linked by its key is the item's card (BAD-2035): a Linear URL linked as it is stays a reference,
+    and so does the issue a Linear mention started the item from, which `item add` links by itself;
+    neither is ever moved or written on. Items linked before BAD-2035 have no card until linked again
+    by key.
     `orchestration worker-start --item <n> --card ABC-12` links the card to the item too (the receipt
     says `Linked card ABC-12 to the item`; a card it could not link is a warning, and the worker runs).
   - **Done.** `bot item done` (or `set --status done`) on an item that links a card moves the card to
-    its team's completed state (the first by board position) and posts the item's last comment, or
-    `--note`, as the proof. Several items on one card: the card moves only when no other open item on
-    this computer links it; each earlier close posts its proof and says which items keep it open.
+    its team's completed state (the first by board position) and posts `--note`, or the item's last
+    comment by its own bot (BAD-2033), as the proof. Several items on one card: the card moves only when no other open item on
+    this computer has it as its card; each earlier close posts its proof and says which items keep it
+    open. A card is its organization and key (BAD-2035): every Linear call goes by the card's URL, so
+    a card in a workspace this computer no longer connects is refused (`Linear organization <org> is
+    not connected`) and the same key in the connected workspace is never moved instead, and an item
+    on another workspace's card with the same key never holds this one open.
     Canceling an item never moves a card. A card already completed or canceled is never moved or
     written on.
   - **Waiting.** Moving such an item to Waiting posts its `--note` on the card, once for each
@@ -84,8 +92,31 @@ ones `SLRM-123 `).
     stop after 30 s. Writes use this computer's Linear connection and its method rules
     (`linear.issueSetState`'s and `linear.issueAddComment`'s runtime methods); there is no new
     credential. An item with no card never calls Linear, so a person without Linear sees no change.
+  - **The owner's close (BAD-2034).** Done or Waiting from the desktop Items panel or the phone
+    (`bots.items.owner.status`) does the same on the cards of each item whose status changed: Done
+    moves the card (or keeps it for another open item) with the bot's proof, never the owner's close
+    reason; Waiting posts what it waits on, once. The answer's `forkCards` lines show as a toast on the
+    desktop (a warning when a card was not moved or written on) and after the phone's move toast.
+    Only the owner: a teammate's close on a shared bot leaves the cards as they are and says so.
+    Tests: `item-card.test.ts` through the real owner status handler (Done moves the card with the
+    bot's proof; Waiting posts once; another open item keeps the card; a refused move and a
+    teammate's close are told), `item-card-lines.test.ts` (the panel's status call shows the lines)
+    and the phone's `item-card-toast.fork.test.ts`.
+  - **Which links are cards (BAD-2035).** `fork_item_cards` in the bots database marks the links made
+    from a key; a mark goes when its link does. Test: `item-card.test.ts` (a reference link and a
+    mention's issue are left alone while the key the add named closes; a card of an unconnected
+    organization moves nothing and says so; the same key in two workspaces is two cards).
+  - **What a card comment says (BAD-2033).** The proof is `--note`, else the newest comment the item's
+    own bot wrote; the owner's and a teammate's comments on the item (answers to the bot, often
+    private) are never posted, and with no bot comment the close posts its plain line alone. Each
+    close and wait comment follows `orca linear comment`'s rules: it ends with `asked by <name> via
+    <bot>` when a teammate asked the turn, and nothing is posted on the issue that woke the bot's run
+    (its reply goes there); that card still moves, and the answer says no comment was posted and why.
+    Test: `item-card.test.ts` (an owner's and a teammate's comment never become proof; a teammate's
+    close and wait name them and the owner's do not; the woken card moves with no comment).
   - Code: `src/shared/fork/item-card.ts` (the rules), `src/main/fork/item-card/item-card-sync.ts`
-    (the Linear calls) and `item-card-store.ts` (`forkItemsOnCard`, the items on one card by key).
+    (the Linear calls), `item-card-hooks.ts` (the write handlers' hooks) and `item-card-store.ts`
+    (`forkItemCards`, `forkMarkItemCards`, and `forkItemsOnCard`, the items on one card).
     Upstream hooks under the patch list. Test: `item-card.test.ts`, through the real
     `bots.items.link`, `.done` and `.set` handlers, the items store and Orca's `RuntimeLinearCommands`,
     with only the Linear client calls (issue read, team states, issue update, comment) standing in for
@@ -1292,7 +1323,8 @@ ones `SLRM-123 `).
     `forkHoldByHandMethods`) and `connector-setup-person.ts` (connector `links` in
     `FORK_CONNECTOR_SETUP_HELD` and `FORK_CONNECTOR_SETUP_OPEN`); upstream hooks:
     `host-management/managed-runtime-install.ts` (`MANAGED_RUNTIME_INSTALL_METHODS` is wrapped in
-    `forkHoldManagedRuntimeMethods`) and `bots-links.ts` (`BOT_LINKS_METHODS` is wrapped in
+    `fork.forkHoldManagedRuntimeMethods`; the file is at max-lines, so since v1.4.317 its
+    `readWindowsDiscoveryPath` comes through the same `fork` namespace import) and `bots-links.ts` (`BOT_LINKS_METHODS` is wrapped in
     `forkHoldConnectorSetupMethods('links', ...)`); fork hook: `fork-server-update.ts` (the
     resolve handler calls `forkByHandPerson` for `now`). Test: `held-neighbours-person.test.ts`
     (over the runtime socket against a recorded installation, connector cloud and held install:
@@ -4481,6 +4513,25 @@ ones `SLRM-123 `).
       `src/main/fork/blackfish-connector/blackfish-connector-ci-failed.test.ts` (the same through
       the app's connector client and `runTriggerDelivery`: both runs start the rule, the repeats do
       not). Each fails with the Worker change undone. Needs the connector Worker deployed.
+      _Outsiders' pull requests on any rule (BAD-2001)._ BAD-1960 held only `ci_failed`: a
+      `github.pr_opened`, `pr_pushed` or `pr_ready` rule with no `from=` still started for an
+      outsider's pull request, and its agent read their branch. `triggerRunEvent` now applies the
+      same check to those three events (`forkGitHubFromOutside`, `ci-failed-asker.ts`): only the
+      owner, someone on the bot's GitHub Who can ask, or a person the rule's `from=` names starts
+      it. A refused delivery is kept as a skipped run whose reason starts `Outside contributor:`
+      and names the sender (`runTriggerDelivery`'s `skipped`, `skipOutsideStart` in
+      `own-pr-loop-guard.ts`), recorded by `admitEvent` before any fold (the gate's `skip`), so an
+      outsider's push on a pull request whose run is still going never folds into that run; a
+      resend finds the skipped run. Not changed: `ci_passed`, `ci_finished` and
+      `workflow_finished` rules follow the one pull request (`subject=`) or run (`run=`) the owner
+      named and take no `from=`, so they never hear a pull request nobody chose. A conversation
+      turn (`turnAutomations`) takes none of the refused events either. Tests:
+      `src/main/fork/own-pr-loop/connector-run-guard.test.ts` (through `createConnectorCloud`'s
+      run hook, a real store and `AutomationService`: an outsider's four events start nothing and
+      are four skipped runs with the reason, the owner's push and a member's pull request start
+      the rule, the outsider's push on the member's pull request folds into nothing, and a rule
+      naming the outsider in `from=` or following their pull request by `subject=` still starts).
+      Each fails with its half undone. Desktop only; no Worker change.
     - _Item asks._ A Slack card per item cycle, revised in place and retired by the host; a
       one-question card's buttons answer as an `item_answer` (Slack interactivity at
       `/webhooks/slack/interactions`).
@@ -5168,6 +5219,33 @@ ones `SLRM-123 `).
     part undone.
   - **Upstream files.** `cloud/pnpm-lock.yaml` (the two packages); a lockfile conflict takes
     upstream's and reruns `pnpm --dir cloud install`.
+- **Hide notification previews (BAD-2032).** Upstream's redacted push mode (generic text, a
+  hashed id, no workspace or pane) was only the host-wide `ORCA_MOBILE_PUSH_MODE=redacted`. The
+  phone's notification settings now have Hide notification previews, off by default, kept on that
+  phone (`notification-delivery-preferences.ts`) and sent to each paired host as `hidePreviews` in
+  the push registration filter, which the host stores with the device and never forwards to the
+  gateway (`mobile-push-contract.ts`, `notifications-params.ts`; sent only when on).
+  - **Host.** `push-dispatcher.ts` groups each send by payload as well as sound:
+    `forkTargetPushDeliveryMode` (`src/main/fork/push-previews/push-target-delivery-mode.ts`) gives
+    a phone that hides previews upstream's redacted payload while the host sends full pushes, and
+    that phone's dismissals carry the same hashed id so they still clear the alert. Other phones on
+    the host are unaffected; a host set to redacted or disabled stays so for every phone.
+  - **Tap.** A redacted push routes only to its computer. `_layout.tsx` keeps such a tap
+    (`forkNoteRedactedPushTap`), and `ForkRedactedPushTapResolver`, mounted under the RPC client
+    provider, waits up to 30 seconds for that computer to connect, reads
+    `notifications.getMissedSince` from the push's sequence with its epoch, and opens the one
+    notification whose sequence, epoch and sha256 id match (`mobile/src/fork/push-previews/`). A host
+    that restarted (new epoch) or evicted the entry (256 kept) leaves the phone on the computer, as
+    before.
+  - **Limits.** An older host drops the unknown filter key and keeps sending full previews to that
+    phone. Alerts the phone draws itself from its live connection are local notifications and keep
+    their text; with previews hidden, Not for the workspace I'm viewing cannot match a push.
+  - **Tests.** `src/main/fork/push-previews/push-previews.test.ts` (the register params, a registry
+    reload, then the real dispatcher with two phones: the hiding phone's alert and dismissal, the
+    other phone's full push, and host-wide redacted mode) and
+    `mobile/src/fork/push-previews/push-previews-phone.fork.test.tsx` (default off, the filter, the
+    settings row, a tapped push opening its chat after the connection, a non-matching id staying on
+    the computer); each fails with its hook undone.
 - **The Blackfish iPhone app (BAD-1892).** A phone build made with the Blackfish provider is its own
   app, Blackfish, beside upstream's Orca app, so `push.<domain>` can reach it and TestFlight ships it;
   the details are in [docs/blackfish-cloud.md](docs/blackfish-cloud.md) ("The Blackfish iPhone app").
@@ -5379,7 +5457,34 @@ ones `SLRM-123 `).
     shows the Decision inbox while it is on (bots on with the bot room hop limit set, as by default,
     idle recovery, or the PR babysitter); `orca inbox list` always lists it. The phone has no
     Decision inbox. Only `github.pr_opened` takes from=me, so no other event loops this way (see the
-    card for the analysis).
+    card for the analysis), except a dispatched CI failure (BAD-2031, next).
+  - **A CI failure its own agent dispatches again (BAD-2031).** Since BAD-2024 each failed scheduled
+    or dispatched run has its own `oncePer` key, so an agent that answers a `github.ci_failed` by
+    dispatching the workflow again (`gh workflow run`) made a new run, and its failure started the
+    rule again, with no end but the spend caps. The connector Worker now sends each `ci_failed`
+    with `ci: { repoId, workflowId, headSha, dispatched? }` (`failedRun`,
+    `cloud/apps/blackfish-connector/src/ingress/github.ts`; the contract's trigger event and the
+    desktop's mirror take it, a hook's call never does, and `triggerRunEvent` keeps it out of the
+    run's event). For a dispatched one (`workflow_dispatch` or `repository_dispatch`) the guard
+    (`runCiLoopGuarded`) stamps the run with its own `ciLoop` key (`<repo id>:<workflow id>:<sha>`)
+    and, in the automation's lane, counts this automation's started runs with that key in the last
+    12 hours; at 3 the next start is skipped with "CI dispatch loop limit: ..." and the Decision
+    inbox row says "repeated CI failure starts held", listed for 12 hours after the last stop. A
+    new commit is a new key; running the automation by hand, or Dismiss on its row (the dismissal
+    time in `fork-own-pr-loop-dismissed.json`, read by `ownPrLoopReleasedAt`), starts the count
+    again. Scheduled runs, pushes and pull request runs are not counted (a push's failures are
+    once per commit already), so BAD-2024's scheduled failures days apart still each start it.
+    Limit: a run that passes with no new commit is not seen (the rule hears only failures), so it
+    does not reset the count; Dismiss does. An older Worker, or Orca's own cloud, sends no `ci`,
+    and the rule is then not counted. Tests: `connector-run-guard.test.ts` (fake deliveries
+    through `createConnectorCloud`'s run hook into a real store and `AutomationService`: three
+    dispatched failures on one workflow and commit start the rule and the fourth and fifth are
+    skipped with the reason and one inbox row, a new commit starts it, Dismiss lets the next one
+    start, five scheduled failures a day apart on one commit all start; fails with the guard's
+    key undone) and `blackfish-connector-ci-failed.test.ts` (through the real Worker and the
+    app's connector client: the dispatched and scheduled runs' deliveries carry their workflow
+    and commit, the dispatched one marked, and no run's event carries them; fails with the
+    Worker change undone). Needs the connector Worker deployed.
   - Tests: `own-pr-loop.test.ts` hands raw deliveries to the machine `createConnectorCloud` makes
     (through `dispatchDelivery`, as the poll client does) into a real store, `AutomationService`,
     bot dispatcher and orchestration database with real Dispatches: a loop of five stops at the
@@ -6846,6 +6951,39 @@ ones `SLRM-123 `).
     terminal-mode workers) count as running but are never queued. orcad (headless) installs no
     settings reader, so the queue is off there. A paired remote host queues its own launches,
     but this window's banner reads only the local queue.
+- **Build slots: parallel agents' builds and tests take turns (BAD-2016).** The agent launch
+  queue limits agent starts only, so parallel workers on one machine ran full builds and test
+  suites at once and starved each other.
+  - **The command.** `orca gate run [--label <text>] -- <command> [args...]` asks this machine's
+    Orca (or orcad) for a build slot, waits while all are taken, then runs the command with the
+    caller's terminal in the caller's directory and exits with its exit code. The command runs
+    directly, not through a shell (`sh -c "..."` for a pipeline; on Windows name the executable,
+    such as `pnpm.cmd`). Waiting callers get a slot first in, first out; the waiting line on stderr
+    says the position and how many slots are in use. Ctrl+C while waiting gives up the place and
+    exits 130; while running it goes to the command, and the slot is given back when the command
+    exits. `--environment` and `--pairing-code` are ignored: the slot belongs to the machine the
+    command runs on. `orca gate list [--json]` shows who runs and who waits.
+  - **A crashed holder.** Every holder checks in every 4 s while its command runs and every
+    waiter each second; one that has not checked in for 15 s has crashed, and its slot or place
+    frees (the host checks on each call and once more at the next lease end, never while idle).
+    The CLI's check-in is the one `setInterval` in `config/recurring-timer-baseline.txt` for
+    `gate-run.ts`: a heartbeat that stops when the command exits. A caller whose host restarted
+    keeps running its command; its ticket is gone.
+  - **Where it shows.** The workers panel (the island over a coordinator chat's composer) opens
+    with "Build slots: N/M in use, K waiting" while anything holds or waits; the line's tooltip
+    names each holder and waiter by its label (`--label`, else the command line).
+  - **Setting.** `forkGateSlots` (Settings > Blackfish > Agents, "Build slots"; default 2, 1 to
+    64), read on every check, so a change applies at once. An agent's `orca settings` write waits
+    for a person (`NEEDS_PERSON`, in `settings-needs-person-more.ts`). orcad installs no settings reader
+    and keeps the default.
+  - **RPC.** `fork.gate.acquire` (`{label, ticket?}`, also the waiter's check-in),
+    `fork.gate.renew`, `fork.gate.release` and `fork.gate.list`, all `workspace` and not shared.
+    Code is in `src/shared/fork/gate.ts`, `src/main/fork/gate/`, `src/cli/fork/gate-*` and
+    `src/renderer/src/fork/gate/`; `src/main/fork/gate/gate-run.test.ts` runs two real commands through
+    the RPC methods with one slot and checks they take turns, the interrupted waiter, the queue
+    order and a crashed holder's slot.
+  - **Not covered.** Nothing hands agents a hint to use it beyond `orca gate run --help`; a
+    command run without the wrapper is not counted.
 - **Chat stall: a chat stuck working is marked, and can be released (SLRM-2127).** The stock
   idle sweep treats a chat with an open turn as busy and never releases it. A turn whose result
   event was lost, a provider that hangs, a provider in the stopped (T) state, or a provider that
@@ -13428,6 +13566,14 @@ ones `SLRM-123 `).
     `item-title-hidden.fork.test.tsx` (header, row, the pane's spoken line, the status row and a
     chip), with new cases in `ForkNeedsYou.test.tsx` and `ForkDecisionInboxBotAsks.test.tsx`; a
     right-to-left override and a zero-width space, each failing with its hook undone.
+  - **The phone's Items list row (BAD-2004).** The phone's ask card was marked (BAD-1924), but its
+    Items list row still drew the agent-written title, the Needs you question line and the Waiting
+    line as written. `MobileBotItemRow.tsx` now draws the title (text and spoken label), the Waiting
+    line and the question line through `forkShownText`; the question line is marked inside
+    `itemQuestionLine`, so the phone's Activity row preview that reads it is marked too. Display
+    only. Upstream hook: that file. Test: `mobile/src/fork/approval-hidden-text/item-row-hidden.fork.test.tsx`
+    (the real row: a right-to-left override in the title and the Waiting line, a zero-width space in
+    the question, and plain words unchanged); the marked cases fail with the hook undone.
 
 - **File replies to chat apps stay in the workspace (BAD-1959).** Since upstream v1.4.313 `orca
   bot reply --file` on a Telegram, Feishu or Lark or iMessage chat sends the files during
@@ -13436,11 +13582,14 @@ ones `SLRM-123 `).
   a key or a token file out to the chat app.
   - **What goes at once.** Each path is resolved with its symlinks (`realpath`). A file inside the
     chat's workspace on this host (a folder workspace's folder and its extra roots, or a checkout's
-    path) or inside Orca's attachments folder (where the files a chat received are kept) is sent as
-    before.
-  - **What waits for a person.** Any other file, a symlink out of the workspace included, waits for
-    Allow in the desktop app (`connector-file-out`, the fork's person question: it names each path,
-    and where a symlink points, and the chat). A host with no window refuses, and nothing is sent,
+    path) is sent as before. A file in Orca's attachments folder goes at once only when the replying
+    chat claims it (BAD-2000): the folder holds every chat's received files, each in its own
+    upload folder, and the journal records which chats' messages or items name each upload
+    (`claimingSessions`), so a file this chat received or was given goes, and another chat's file
+    (one a person sent a different bot, say) or one no chat names waits for a person.
+  - **What waits for a person.** Any other file, a symlink out of the workspace and another chat's
+    attachment included, waits for Allow in the desktop app (`connector-file-out`, the fork's
+    person question: it names each path, and where a symlink points, and the chat). A host with no window refuses, and nothing is sent,
     the reply's words included. The window's own call goes at once.
   - **What is sent.** The resolved paths, so a symlink swapped after the check does not change the
     file. A path that does not resolve is passed on for the send's own "file not found".
@@ -13687,17 +13836,35 @@ ones `SLRM-123 `).
     adb call that names none (the only device, `ANDROID_SERIAL`, `-d`, `-e`, `-t`), names one by a
     variable, or sits in a command the guard cannot read. Wrappers (`bash -c`, `cd &&`, `env`) are
     looked through as for the guards.
+  - **adb from a script or a Codex chat (BAD-1997).** Every terminal and chat Orca starts on macOS
+    and Linux gets Orca's own `adb` first on its PATH (`<userData>/fork-adb-shim/bin/adb`, written at
+    start by `installForkAdbCallShim`, put on PATH by `prependOrcaCliDirToChildPath` right after
+    Orca's CLI folder, and put back there by the shell startup files through
+    `ORCA_FORK_ADB_SHIM_DIR` when a login profile puts an SDK's adb first). It writes a mark for the
+    device `-s` names (`calls/s-SERIAL`, else `ANDROID_SERIAL`) or for every device (`calls/every`:
+    no device named, `-d`, `-e`, `-t`, `-H`, `-P`, `-L`), then runs the next adb on PATH with its
+    own folder taken out of PATH; when it cannot write the mark it refuses to run adb. A device copy
+    is written only when no mark for that device is newer than the person's input less 1 s (file
+    systems that keep whole seconds). So adb run by a script, a Makefile or any harness through PATH
+    closes the window when it runs, not when the command was read. A Codex chat runs with Orca's
+    hooks off (`codexOrcaHooksOffArgs`), so its app server's `item/started` of a command execution
+    is read as Claude's PreToolUse is (`forkNoteCodexItemStarted`, replays skipped).
   - **Limits.** Something an agent started earlier on the device (a background `exec`) that sets
     the clipboard just after the person's tap still lands. The person's own input is told apart by
-    where it enters (the window's IPC), not by what it did. adb run by a script the agent wrote, by
-    an agent whose shell calls the command guards do not read (other harnesses, BAD-675), or after
-    a delay inside the command (`sleep 20; adb ...`, read when the call starts) is not seen.
+    where it enters (the window's IPC), not by what it did. An adb called by its full path, or after
+    the agent rewrites PATH or removes or back-dates a mark, is not seen; nor is adb on Windows (no
+    shim) or adb an agent on another host runs against the device. A person's own adb in an Orca
+    terminal after their tap closes the window too.
   - **Tests.** `android-clipboard-person.test.ts`: the real stream starter (scrcpy session faked),
     the pane's touch handler and `AndroidDeviceInput`: a copy after a person's tap is written; after
     an agent's tap, after an agent's type that follows a person's tap, with no input or 10 s late it
     is not; after an agent shell's `adb -s` of the device, a bare `adb`, or one inside `bash -c`,
     read by the real terminal hook answer, it is not, and after adb of another device it still is
-    (BAD-1958). `owner-settings-person.test.ts`: an agent's set, apply and reset, and a paired agent's,
+    (BAD-1958). Through the real child PATH and the real shim script, a script's `adb -s` of the
+    device, bare `adb`, `adb -d` and `adb -s SERIAL -e` drop a copy after a person's tap, a script's
+    adb of another device or before the tap keeps it, the shell restore puts the shim ahead of a
+    profile's adb, and a Codex chat's `item/started` of `zsh -lc 'adb ...'` drops it (BAD-1997).
+    `owner-settings-person.test.ts`: an agent's set, apply and reset, and a paired agent's,
     are refused; a person's set writes. Each fails with its change undone.
   - **Code.** `src/main/fork/android-clipboard-person/`. Upstream hooks:
     `android-stream-session-starter.ts` (`forkPersonCopyAllowed` in `onClipboard`,
@@ -13705,7 +13872,10 @@ ones `SLRM-123 `).
     (`forkNotePersonDeviceInput`), `android-device-input.ts` (`forkNoteOtherDeviceInput` in
     `route`), `android-emulator-backend.ts` (`actingSerial`, `withActingSerial`). Fork hooks
     (BAD-1958): `forkNoteAgentShellAdb` in `command-guards-live.ts` (`forkCommandGuardAnswer`) and
-    `command-guards-native-chat.ts`.
+    `command-guards-native-chat.ts`. BAD-1997: `orca-cli-child-path.ts` (`forkPrependAdbShim`),
+    `orca-cli-shell-path.ts` (the `ORCA_FORK_ADB_SHIM_DIR` blocks),
+    `codex-structured-acquisition-notification.ts` (`forkNoteCodexItemStarted`), and
+    `installForkAdbCallShim` in `fork-ready-foundation-hooks.ts`.
 
 - **A GitHub account per repository owner, handed to agents as GH_TOKEN (BAD-1963).** Upstream
   binds a GitHub account to a project (`ghAccount`, project settings), but only Orca's own `gh` calls
@@ -13728,6 +13898,15 @@ ones `SLRM-123 `).
     server (which applies its own setting to its own terminals) or in WSL are left alone. A shell
     startup file that sets `GH_TOKEN` itself wins. A terminal already running keeps the token it
     started with; the token is the login's own, not narrowed to the owner.
+  - **The project's own account needs a person too (BAD-2020).** Upstream's `repo.update` takes
+    `ghAccount` from any workspace caller, so an agent could point its own project at another of the
+    owner's logins and get that token as `GH_TOKEN` in the next terminal or chat. No orca command
+    sends it (the window sets it over IPC, a paired window and a phone over their pairing), so the
+    orca CLI's `repo.update` that carries `ghAccount`, setting or clearing it, waits for a person's
+    yes in the app (`repo-gh-account`, naming the login, its host and the project) and is refused on
+    a host with no window and from a paired computer's agent. The window, a paired window and a
+    phone set it at once, and an agent's `repo.update` without `ghAccount` goes as before. Tests:
+    `repo-gh-account-person.test.ts`, through the runtime socket and the real repo methods.
   - **Tests.** `github-owner-account-env.test.ts`: the real resolver against a stand-in `gh` on
     PATH: a configured owner's workspace gets that token (and a chat launch too), the ambient token
     dropped; another owner, a remote project and an unknown workspace keep their env; a project's
@@ -14927,7 +15106,19 @@ Apply these in this order. Each one is a single commit.
 686. `BAD-1999 Blackfish Cloud invites are the owner's alone: fork.cloudInvites.list, add and revoke serve this computer's Orca window and the orca CLI in a person's own terminal; a paired computer or phone and a bot's teammate are refused, an agent's list and add are refused naming the owner, and its revoke waits for a person (cloud-invite-revoke)`
 687. `BAD-2003 Blackfish login: an owner's proven connector-token claim takes an install held by an account that is not an owner (an invited account that claimed the owner's install id first), and an owner may release any install's claim (POST /v1/machines/release)`
 688. `BAD-2021 A refused automatic continue after a usage limit says when it tries again: the status summary carries retryAt from the existing 1, 2, 4 and 8 minute backoff, the chat's usage-limit card says Auto at <time> past the reset and Auto stopped once Orca gave up, and the bot row, orca agent show and orca limits list give the retry time`
-689. `BAD-2036 A Windows update survives a PC that ends processes on heap corruption: the NSIS flag macros and the web installer's --package-file read arguments with CommandLineToArgvW instead of StdUtils 1.14, which killed installers and uninstallers at exit with 0xC0000374, and an old uninstaller that exits so after its app exe is gone counts as finished`
+689. `BAD-2001 A github.pr_opened, pr_pushed or pr_ready rule with no from= starts only for the owner, a Who can ask member or the rule's from= people, like ci_failed since BAD-1960; an outsider's pull request event is kept as a skipped run with the reason and folds into no run`
+690. `BAD-2031 A github.ci_failed rule whose agent keeps dispatching a failing workflow is held after 3 starts on one repository, workflow and commit in 12 hours, with a skipped run and a Decision inbox row; a new commit, a run by hand or Dismiss starts the count again, and scheduled failures are not counted`
+691. `BAD-2000 A chat reply's files from Orca's attachments folder go at once only when the replying chat claims them; another chat's upload, or one no chat names, waits for a person (connector-file-out)`
+692. `BAD-2020 An agent's repo.update that sets or clears a project's GitHub account (ghAccount, which picks the GH_TOKEN of its terminals and chats) waits for a person (repo-gh-account); the window, a paired window and a phone set it at once`
+693. `BAD-2016 Build slots: orca gate run -- CMD waits for one of a machine's build slots (forkGateSlots, default 2) in a first-in, first-out queue and runs CMD; a caller that stops checking in for 15 s frees its place, orca gate list and the workers panel show who runs and who waits`
+694. `BAD-1997 adb run from a script or a Codex chat closes the Android person copy window: Orca's own adb first on every terminal's and chat's PATH marks the device before running the real adb, a copy after a newer mark is dropped, and a Codex chat's item/started command is read like Claude's PreToolUse`
+695. `BAD-2004 The phone's Items list row draws the item title, the Needs you question line and the Waiting line with hidden and direction characters as [U+XXXX] marks, as the phone's ask card does; display only`
+696. `BAD-2032 Hide notification previews on the phone: a per-phone switch, off by default, sent in the push registration filter; the host sends that phone upstream's redacted payload (generic text, hashed id) while other phones keep full pushes, and a tap on such a push still opens its chat through the host's replay buffer`
+697. `BAD-2033 An item's card comments follow orca linear comment's rules: the proof is the close note or the newest comment by the item's own bot, never the owner's or a teammate's; a teammate's close or wait ends with asked by; nothing is posted on the issue that woke the run, which still moves`
+698. `BAD-2035 Closing an item moves only the card it was linked to as work: only a link made from a card key (item link KEY, item add --link KEY, worker-start --item --card) is the item's card, marked in fork_item_cards; a URL linked as it is and the issue a mention started from stay references; every Linear call goes by the card's URL, so an unconnected organization is refused and the same key in two workspaces is two cards`
+699. `BAD-2034 Closing or waiting an item from the desktop Items panel or the phone updates its Linear card as the bot's own close does: Done moves it with the bot's proof (never the owner's reason) unless another open item keeps it, Waiting posts its reason once, the answer's card lines show as a desktop toast and after the phone's move toast, and a teammate's close leaves the card and says so`
+700. `BAD-2037 Merge upstream v1.4.317: v1.4.317 keeps #74385 (committed setup trust), which upstream's v1.4.316 release branch had reverted, so the merge takes it back everywhere instead of keeping the revert in files v1.4.317 did not touch; the custom ACP persona check wraps upstream's new bot instructions resolver; the item row's new interactive hover card draws its title, question lines and reply labels with the fork's marks; the fork's Claude limit line scopes stand in for upstream's Fable map`
+701. `BAD-2036 A Windows update survives a PC that ends processes on heap corruption: the NSIS flag macros and the web installer's --package-file read arguments with CommandLineToArgvW instead of StdUtils 1.14, which killed installers and uninstallers at exit with 0xC0000374, and an old uninstaller that exits so after its app exe is gone counts as finished`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -15470,6 +15661,22 @@ Upstream files only get short hooks, which keeps merges small:
     `ForkTabTitle` renders `ForkAgentQueueTabBadge`; `AdvancedPane.tsx` renders
     `ForkAgentQueueSetting` after `ForkChildTallySetting`; the five settings are in
     `fork-global-settings.ts`.
+- Build slots (BAD-2016), from `src/main/fork/gate/`, `src/cli/fork/gate-*` and
+  `src/renderer/src/fork/gate/`:
+  - `cli-main.ts` passes `argv` through `forkGateCommandHead` before parsing, so `gate run`
+    parses only the words before `--` (the handler reads the rest from `rawArgs`);
+    `remote-selection-scope.ts` lists `gate run` as a command that acts only on this machine.
+  - `fork-rpc-methods.ts` spreads `FORK_GATE_METHODS` last; `src/cli/specs/index.ts` spreads
+    `FORK_GATE_COMMAND_SPECS` after the agent queue's; `fork-handler-groups.ts` adds `FORK_GATE_HANDLER_GROUP` (`gate-handler-group.ts`).
+  - `main-index-hooks.ts` calls `installForkGateApp` after the agent queue's install.
+  - `src/preload/index.ts` adds `forkGate` (`src/preload/fork/gate-bridge.ts`) and
+    `api-types.ts` types it as optional.
+  - `WorkerDockRoster.tsx` (at its line limit) wraps its panel body in `ForkGatePanelBody` in
+    place of its `flex flex-col p-1.5` div, imported through its existing `./WorkerDockRow`
+    import line, which re-exports it. A merge that changes that div's classes changes them in
+    `ForkGateLine.tsx` too.
+  - The settings pane renders `ForkGateSetting` after the agent limit; the catalog takes both
+    search entries from `agentQueueSearchEntries` (`agent-queue-search-entry.ts`).
 - Claude account pin at terminal spawn: both `spawn-preflight.ts` files (`src/main/ipc/pty/ipc/`
   and `src/main/ipc/pty/runtime/`) now `await forkPinTerminalClaudeAccount(...)`, since it writes
   its pane pointer with `node:fs/promises` (SLRM-2138).
@@ -16288,7 +16495,9 @@ Upstream files only get short hooks, which keeps merges small:
   - `work-item-aggregate-actions.ts` bounds each project in `fetchWorkItemsAcrossRepos` and returns
     `failedSources`; `github-slice-contract.ts` types it.
   - `use-task-page-github-list-state.ts` holds `failedSources`; the landing refresh run (and its
-    model type) sets it; `List.tsx` renders `ForkGitHubSourceErrors` and hides the generic count
+    model type) sets it, each failure count write through `forkSetGitHubLandingFailures`
+    (`github-landing-failures.ts`, one call in place of upstream's `setFailedCount` since v1.4.317 for
+    the run's line limit); `List.tsx` renders `ForkGitHubSourceErrors` and hides the generic count
     line when every failure is named.
   - The tests are `github-source-deadline.test.ts` and
     `github-work-items-hung-source.test.ts` (a source that never resolves).
@@ -16804,9 +17013,13 @@ Upstream files only get short hooks, which keeps merges small:
   line of `automation-event-words.ts` and the `github.ci_failed` entry of the orca-cli skill's
   `references/automations.md` (and the generated `bundled-skill-guides.ts`).
 
-- CI failures from outsiders (BAD-1960), small edits in stock files: `connector-triggers.ts`
-  (`triggerRunEvent` also requires `!forkCiFailedFromOutside(...)`, one import; its and
-  `runTriggerDelivery`'s bots and `connector-turn-automations.ts`'s carry their optional `members`).
+- CI failures and pull requests from outsiders (BAD-1960, BAD-2001), small edits in stock files:
+  `connector-triggers.ts` (`triggerRunEvent` wraps the stock body, now `ruleRunEvent`, and returns
+  null when `forkGitHubOutside(...)` gives a reason; `runTriggerDelivery` hands such an event to its
+  optional `skipped` dep instead of `run`; one import; its and `runTriggerDelivery`'s bots and
+  `connector-turn-automations.ts`'s carry their optional `members`),
+  `automation-trigger-runs.ts` (`EventStartGate.skip`, checked in `admitEvent` before the fold), and
+  `connector-cloud-install.ts` (spreads `forkOwnPrLoopRun(...)`, now `{ run, skipped }`).
 
 - Agent event feed (BAD-1126), one small edit in a stock file: `src/cli/specs/index.ts` spreads
   `FORK_AGENT_EVENTS_COMMAND_SPECS`. `fork.agent.events` is spread into `FORK_RPC_METHODS`, the
@@ -16919,6 +17132,9 @@ Upstream files only get short hooks, which keeps merges small:
   `ForkDecisionInboxRow.tsx` gives it Dismiss only and `inbox-format.ts` labels it. The fork files
   `automation-chain-runs.ts` (`chainDepthOfRun` reads a depth on any event) and
   `automation-chain-start.ts` (records through `recordSkippedEventRun`) changed too.
+  BAD-2031: `automation-event-triggers.ts`'s `AutomationRunEvent` takes `ciLoop`;
+  `connector-trigger-event-contract.ts` and `connector-webhook-contract.ts` (absent on a hook's
+  call) take `ci`, and `connector-triggers.ts` keeps it out of the run's event beside `pr`.
 - A service mails a worker (BAD-1222), small edits in stock files: `send-methods.ts` records the
   reply route after a point-to-point send (`forkRecordServiceMailRoute`); `reply-method.ts` routes a
   worker's reply by it (`readServiceMailRoute`, `resolveReplyRecipient` with the bot chat);
@@ -17218,9 +17434,9 @@ Upstream files only get short hooks, which keeps merges small:
     - `bot-chat-session.ts` replaces a Home chat on another custom agent and adds
       `forkCustomAcpBotOption` to a start's options.
     - `bot-structured-session-wiring.ts` (`resolveSessionInstructions`) returns
-      `forkCustomAcpBotInstructions` first, through `forkBotSessionInstructions` in
-      `src/main/fork/bot-session-wiring-hooks.ts`, which makes upstream's instructions call
-      otherwise (BAD-1640).
+      `forkCustomAcpBotInstructions` first: its `createBotSessionInstructionsResolver` and
+      `botTurnChatApps` come from `src/main/fork/bot-session-wiring-hooks.ts` (`fork.` prefix),
+      whose resolver wraps upstream's and calls it otherwise (BAD-1640; a wrapper since v1.4.317).
   - **Answering requests (BAD-904).** `bot-request-outcome.ts` (`settleBotRequests`) calls
     `forkCustomAcpAnswerFromFinal` when a turn ends. `reply-method.ts` moves the store of a reply
     to plain mail into the exported `storeMailReply`, which the handler and the fork call; the
@@ -17426,18 +17642,28 @@ Upstream files only get short hooks, which keeps merges small:
   `android-stream-session-starter.ts` (`forkPersonCopyAllowed`, `forkForgetDeviceInput`),
   `emulator-scrcpy-touch.ts` and `emulator-scrcpy-keyboard.ts` (`forkNotePersonDeviceInput`),
   `android-device-input.ts` and `android-emulator-backend.ts` (`forkNoteOtherDeviceInput`). A merge
-  that drops one of the first four fails `android-clipboard-person.test.ts`.
+  that drops one of the first four fails `android-clipboard-person.test.ts`. BAD-1997 adds
+  `orca-cli-child-path.ts` (`forkPrependAdbShim` in `prependOrcaCliDirToChildPath`, whose body moved
+  to `prependOrcaCliDir`), the `ORCA_FORK_ADB_SHIM_DIR` blocks at the head of both restores in
+  `orca-cli-shell-path.ts`, and `codex-structured-acquisition-notification.ts`
+  (`forkNoteCodexItemStarted` for a non-replayed item boundary); dropping any of the three fails
+  the same test file.
 - GitHub account per owner (BAD-1963): `ipc/pty/ipc/spawn-preflight.ts` and
   `ipc/pty/runtime/spawn-preflight.ts` (`forkWithGitHubAccountEnv`, after the Claude account pin),
   `structured-agent-launch-composition.ts` (`forkStructuredLaunchEnvs` replaces the port block's
   `withForkWorktreePortEnvs` call and applies both). A merge that drops one fails
   `github-owner-account-env.test.ts`.
+- Project GitHub account (BAD-2020), one call in a stock file: `repo.ts` builds `REPO_METHODS`
+  through `fork.forkHoldRepoGhAccount`, which puts the person question before `repo.update`'s handler
+  (since v1.4.317 through `repo-methods-hooks.ts`, which also carries the file's clone-cancel import,
+  for its line limit). A merge that drops it fails `repo-gh-account-person.test.ts`.
 - Host-written settings (BAD-1964): `settings-set-handler.ts` calls `forkDropHostWrittenSettings`
   after its own drops. A merge that drops the call, or adds a drop the list lacks, fails
   `settings-cli-headless.test.ts`.
 - Needs you marks (BAD-1965): `BotItemQuestionStep.tsx`, `BotItemFoldedAnswer.tsx`,
   `BotItemQuickReplyRows.tsx`, `BotItemCommentCard.tsx`, `BotItemQuestionLines.tsx` and
-  `BotItemRow.tsx`, `BotItemReplyingTo.tsx`, `NativeChatBotNeedsYouCard.tsx`,
+  `BotItemRow.tsx` (the text the row is described by), `BotItemHoverCard.tsx` (the row's hover
+  card since v1.4.317: its question lines and reply labels), `BotItemReplyingTo.tsx`, `NativeChatBotNeedsYouCard.tsx`,
   `activity-inbox-entries.tsx`, `NativeChatBotUpdateFold.tsx`, `NativeChatAgentMessageCard.tsx` and
   `NativeChatFoldedMailCard.tsx` (item updates only) draw their question, answer, comment and reply text through
   `forkShownText`;
@@ -17445,13 +17671,25 @@ Upstream files only get short hooks, which keeps merges small:
   `needs-you-hidden.test.tsx`, `NativeChatBotNeedsYouCard.test.tsx`,
   `activity-inbox-entries.test.tsx`, `NativeChatBotUpdateFold.test.tsx`,
   `item-update-hidden.fork.test.tsx` or `slack-item-ask-shown.test.ts`.
-- Item title marks (BAD-1986): `BotItemHeader.tsx`, `BotItemPane.tsx`, `BotItemRow.tsx`,
+- Item title marks (BAD-1986): `BotItemHeader.tsx`, `BotItemPane.tsx`, `BotItemRow.tsx` (not
+  while a search highlights the title), `BotItemHoverCard.tsx`,
   `NativeChatBotItemStatusRow.tsx`, `NativeChatBotItemNoteRow.tsx` (its label; `ItemChip` and its
   preview moved to `NativeChatBotItemChip.tsx`, so an upstream change to the chip goes there),
   `BotNeedsYouSection.tsx`, `bot-items-mail-text.ts` (`mailTitle`) and `bot-item-question-notice.ts`
   draw or quote the item title through `forkShownText`. A merge that drops one fails
   `item-title-hidden.fork.test.tsx` or `bot-item-title-hidden.fork.test.ts` (`BotNeedsYouSection.tsx`
   and the note row's label have no test).
+- Phone item row marks (BAD-2004): `mobile/src/bots/items/MobileBotItemRow.tsx` draws the title, the
+  Waiting line and `itemQuestionLine` through `forkShownText`. A merge that drops one fails
+  `item-row-hidden.fork.test.tsx`.
+- Hide notification previews (BAD-2032): `hidePreviews` in `MobilePushFilter` and `parseFilter`
+  (`mobile-push-contract.ts`) and in `NotificationPushFilterParams`; `push-dispatcher.ts` sends by
+  `FORK_PUSH_PAYLOAD_MODES` with `notificationFor(mode)` from `planSend`; the phone's
+  `notification-delivery-preferences.ts` (`hidePreviews`, sent only when on),
+  `NotificationDeliverySection.tsx` (its row, `fork.` keys) and `mobile/app/_layout.tsx`
+  (`forkNoteRedactedPushTap` in `getNavigationTarget`, `ForkRedactedPushTapResolver` beside
+  `NotificationViewingTracker`). A merge that drops one fails `push-previews.test.ts` or
+  `push-previews-phone.fork.test.tsx` (the `_layout.tsx` lines have no test).
 - Post to the owner (BAD-1971), one call in a stock file: the `connector.postOwner` handler in
   `connector.ts` calls `forkPostOwnerCaller` after `namedOrCallerBot`, and `connector.postOwner` is
   on the CLI's `SESSION_EVIDENCE_METHODS` and the host's `SESSION_CALLER_METHODS`. A merge that
@@ -17464,7 +17702,8 @@ Upstream files only get short hooks, which keeps merges small:
   `MobileHeroPairingStep.tsx` and `ConnectorQrStep.tsx` carry `data-fork-screen-share-hide`. A merge
   that drops one fails `screen-share.test.tsx`.
 - Chat reply files (BAD-1959), one call in a stock file: the `connector.reply` handler in
-  `connector.ts` passes its files through `forkConnectorFilesOut` before `sendLocalFiles`. A merge
+  `connector.ts` passes its files and the chat's pane key through `forkConnectorFilesOut` before
+  `sendLocalFiles`. A merge
   that drops it fails `connector-file-out.test.ts`.
 - Settings on a --serve app (BAD-1977): `settings.ts` builds its `settings:set` handler with the
   exported `createSettingsSetHandler` (the body moved unchanged), and `launch-serve-mode.ts` calls
@@ -17486,7 +17725,17 @@ Upstream files only get short hooks, which keeps merges small:
   `worker-start-method-hooks.ts`), `worker-output.ts` and `worker-start-agent-view.ts`
   (`linkedCard`), `bot-items-format.ts` (`forkCards` lines), `bot-items.ts` CLI (`linkRefArg`),
   `specs/bot-items.ts` (help) and the items guide `references/items.md`. `ForkGoAheadItems` now
-  extends `ForkItemCardItems`. A merge that drops a handler call fails `item-card.test.ts`.
+  extends `ForkItemCardItems`. A merge that drops a handler call fails `item-card.test.ts`. BAD-2033 adds no stock-file edit: `forkWithItemCards` reads the bot's turn itself. BAD-2035: the
+  hooks moved to `item-card-hooks.ts` (`bots-items-write-methods.ts` imports it as `itemCard`, to stay
+  under the file's line cap); `forkWithItemCards` takes the outcome and writer and calls `writeResult`
+  itself, and answers as it is when that answer has no item; the `link` handler and both `store.add`
+  paths of `bots-items-add.ts` call `forkMarkItemCardLinks` after the write; the three op lists take
+  `forkItemCards` and `forkMarkItemCards`. A merge that drops a call fails `item-card.test.ts`.
+  BAD-2034: `bots-items-owner-methods.ts` (`STATUS`) calls `forkOwnerItemCards` and spreads its
+  `forkCards` into the answer; the desktop's `bot-item-bulk-writes.ts` (`setBotItemsStatus`) passes the
+  answer through `forkShowItemCardLines`; the phone's `bot-item-operations.ts` returns the status
+  answer and `use-bot-item-moves.ts` adds `forkWithItemCardLines` to the move toast. A merge that
+  drops one fails `item-card.test.ts`, `item-card-lines.test.ts` or the phone test.
 - A workspace delete stops at a mounted disk (BAD-2007): `worktree-removal.ts` calls
   `forkHooks.forkBeforeCheckoutDelete(worktreePath, options)` (`worktree-removal-hooks.ts`, which runs
   upstream's `beforeCheckoutDelete` first) where it called `options.beforeCheckoutDelete?.()` in the
@@ -20126,3 +20375,62 @@ needed more than keeping both sides:
   asker, the CLI's plugin authoring keys beside the fork's routing imports, the onboarding brand,
   the new tab menu's fork agent profiles and custom ACP items, the terminal tab's `executionHostId`,
   and the Blackfish brand text on IPC errors with upstream's `wslBridgeOfflineRefusal`.
+
+## Merge notes: upstream v1.4.317 (BAD-2037)
+
+36 files conflicted (`git merge --no-ff v1.4.317` on `main`, fork main b6cc0aa4920). Fork main
+carried v1.4.316, which upstream cut on a release branch with cherry-picks; v1.4.317 comes from
+upstream's main, which has the same changes under other commits. The ones that needed more than
+keeping both sides:
+
+- Setup trust (#74385): the v1.4.316 release branch reverted it (b3f76b65d83) and v1.4.317 keeps
+  it. The merge would have kept the revert in the 22 files v1.4.317 did not touch since, so those
+  take v1.4.317 (15 with no fork change whole; 7 with fork changes get the revert undone on top).
+- BAD-2030 (agent creates run no unapproved setup) landed on main while #74385 was reverted, and
+  the merge of fork main into this sync keeps both: `forkAgentSetupRequest` still gives an
+  unwatched create the host's approved hashes first, then upstream's `sharedSetupLacksApproval`
+  check and its own warning run, followed by the fork's `forkAgentSetupSkipWarning`
+  (`runtime-local-worktree-setup.ts`); the restore path passes both the fork's request and
+  upstream's `trust` (`runtime-workspace-archive.ts`). BAD-2030's "a person's create, from the
+  window or a plain shell, is unchanged" no longer holds for a plain shell: upstream's rule skips
+  unapproved shared setup on any create that sends no hash, and the window sends the hash of the
+  setup the person allowed (its test case now sends it).
+- Files the fork never changed and only the v1.4.316 cherry-picks conflicted take v1.4.317 whole:
+  `automation-run-setup-skip.ts`, `runtime-folder-worktree-setup.ts`, `BotFolderDialog.tsx`,
+  `SidebarThreads.tsx`, `TerminalUrlHover.tsx`.
+- Bot instructions: upstream's `createBotSessionInstructionsResolver` replaced the direct call, so
+  the custom ACP persona check now wraps that resolver in `bot-session-wiring-hooks.ts` (see
+  Custom ACP agents).
+- Bot item row: upstream's new interactive `BotItemHoverCard.tsx` (answers from the row) and Items
+  search replace the fork's read-only question card. The row keeps the fork's work line wrapper
+  (BAD-1471), and the hover card draws the title, question lines and reply labels through
+  `forkShownText` (BAD-1965, BAD-1986). A title the search highlights is drawn as written.
+- Claude limit lines: upstream's new `fableWeekly` map for "your Fable limit" is a subset of the
+  fork's `claudeLimitLineScope` and `CLAUDE_LIMIT_SCOPES` lookup (BAD-1266), so the fork's stay and
+  upstream's unused map is dropped; upstream's Fable test runs on the fork's code.
+- Small ones keep both: the preamble's fork headroom on upstream's new no-wake-connection budget,
+  the fork's GitHub source deadline around upstream's wake pass-through in `work-item-routing.ts`,
+  the fork's service mail caller beside upstream's `prepareGroupMailBinding`, the relayed-reply gate
+  before upstream's delivery hold warnings in `reply-method.ts`, the Blackfish connector access in
+  place of the account and credential lines with upstream's `notifyConnectorStatusChanged`, the
+  goal exit note under upstream's `retainsPane` check, the BAD-1439 `fromAgent` rule with upstream's
+  Codex steer `deliveryMode`, and the fork's Antigravity 1.5.26 notice in `ja.json`.
+- `configure-process.ts`'s helper row is 10: the fork's one plus upstream's new one-shot.
+- Main build: the journal SQL reader worker closure came to 2,780,644 bytes (fork main before the
+  merge 2,703,893; upstream v1.4.317 alone 2,571,340, whose shared scanner and worker chunks grew
+  about 66 KB), so `FORK_JOURNAL_READER_CLOSURE_HEADROOM` (`fork-chunk-budgets.ts`) is 128 KiB.
+- Max-lines: upstream's growth put ten files with fork hooks over their limit. Each keeps its
+  hooks through one namespace import of a fork hook module that also carries one of the file's
+  upstream imports (the BAD-1640 pattern): `managed-runtime-install.ts` (`readWindowsDiscoveryPath`),
+  `acp-launch-command.ts` (`custom-acp-agents/acp-launch-command-hooks.ts`: the custom agent's
+  account spec is now a host backend from `forkAccountBackend`), `send-point-to-point.ts`
+  (`service-reply/send-point-to-point-hooks.ts`), `worker-worktree-creation.ts`
+  (`worker-start-hooks/worker-worktree-creation-hooks.ts`: the card link and repo-programs-off as one
+  spread), `bot-chat-tree-host.ts` (`worker-retry/bot-chat-tree-host-hooks.ts`),
+  `BotNeedsYouSection.tsx` (`bot-needs-you/needs-you-section-hooks.ts`) and
+  `runtime-agent-terminal-startup.ts` (its existing hook module, now a namespace import).
+  `project-worktree-companion-cleanup.ts` takes its options type as `fork.ForkCompanionCleanupOptions`;
+  `task-page-github-landing-refresh-run.tsx` sets the failed count and sources with one fork call
+  (`forkSetGitHubLandingFailures`); `settings-access.ts`'s marker list moved to
+  `settings-access-markers.ts`. After fork main's BAD-2020, `repo.ts` takes the same shape
+  (`pairing-person/repo-methods-hooks.ts`).

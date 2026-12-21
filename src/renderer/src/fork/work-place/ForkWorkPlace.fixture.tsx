@@ -79,6 +79,7 @@ const SNOOZING = { snooze: () => {}, pick: () => {}, dialog: null }
 function Row({ item }: { item: BotItem }): React.JSX.Element {
   return (
     <BotItemRow
+      bot={BOT}
       item={item}
       stale={false}
       snoozing={SNOOZING}

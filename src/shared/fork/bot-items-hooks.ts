@@ -2,6 +2,7 @@
 // fork's fields join its types as intersections and its event kinds join the list in one wrap
 // (BAD-1640).
 import type { BotItemStepsView } from '../bots/bot-item-steps'
+import type { BotItemDescriptionFields } from '../bots/bot-item-description-snippet'
 import type { ForkBotItemServerWorker } from './bot-server-worker'
 
 // bot-items.ts (at max-lines) takes upstream's own BotChatPerson through this import.
@@ -12,6 +13,10 @@ export type ForkBotItemDispatchFields = { server?: ForkBotItemServerWorker }
 
 /** BAD-747: the steps the owner is asked to do, while the item is open; absent from hosts before. */
 export type ForkBotItemFields = { steps?: BotItemStepsView | null }
+
+/** BotItem's base: the fork's fields and upstream's description fields (v1.4.317), one
+ *  intersection so bot-items.ts keeps its line limit. */
+export type ForkBotItemBase = ForkBotItemFields & BotItemDescriptionFields
 
 /** BAD-747: an agent's owner steps, and the owner's marks on them. */
 const STEP_KINDS = ['steps', 'step', 'steps_done'] as const

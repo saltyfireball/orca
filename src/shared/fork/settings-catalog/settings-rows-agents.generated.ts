@@ -28,7 +28,7 @@ export const FORK_SETTINGS_ROWS_AGENTS = {
   agentHibernationIdleMs:
     '{"t":{"k":"number"},"d":"Milliseconds a completed agent must stay idle before hibernation can be considered.","o":true}',
   agentHookAdmission:
-    '{"t":{"k":"union","of":[{"k":"object","fields":{"version":{"k":"enum","values":[1]},"state":{"k":"enum","values":["candidate","new"]}}},{"k":"object","fields":{"version":{"k":"enum","values":[2]},"state":{"k":"enum","values":["new"]}}}]},"d":"Kept by Orca: whether this profile began under a build that asks before it installs agent hooks.","o":true}',
+    '{"t":{"k":"union","of":[{"k":"object","fields":{"version":{"k":"enum","values":[3]},"phase":{"k":"enum","values":["awaiting_launch","settled","waiting"]},"selectedHookIds":{"k":"array","of":{"k":"enum","values":["amp","antigravity","claude","codebuddy","codex","command-code","copilot","cursor","devin","droid","dsh","gemini","grok","hermes","jcode","kimi","kiro","mimo-code","muse","omp","openclaude","opencode","opencode2","pi","prime-agent","qoder","qoder-cn","qwen-code","zcode"]},"optional":true},"autoOff":{"k":"enum","values":[true],"optional":true}}},{"k":"object","fields":{"version":{"k":"enum","values":[1]},"state":{"k":"enum","values":["candidate","new"]}}},{"k":"object","fields":{"version":{"k":"enum","values":[2]},"state":{"k":"enum","values":["new"]}}}]},"d":"Kept by Orca: whether this profile began under a build that asks before it installs agent hooks.","o":true}',
   agentHookConsent:
     '{"t":{"k":"record","of":{"k":"enum","values":["declined","granted"]}},"d":"Per-agent answer to \\"Install hooks for <agent>?\\"; a missing agent has not been asked.","o":true}',
   agentHookPrompt:

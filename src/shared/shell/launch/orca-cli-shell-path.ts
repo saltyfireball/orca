@@ -1,5 +1,13 @@
 // Login profiles can rebuild PATH; re-add Orca's CLI first and Orca's own agent copies last.
-export const ORCA_CLI_POSIX_PATH_RESTORE = `if [ -n "\${ORCA_CLI_BIN_DIR:-}" ]; then
+// Fork (BAD-1997): Orca's adb shim (ORCA_FORK_ADB_SHIM_DIR) is put back ahead of a profile's adb.
+export const ORCA_CLI_POSIX_PATH_RESTORE = `if [ -n "\${ORCA_FORK_ADB_SHIM_DIR:-}" ]; then
+  case "\${PATH:-}" in
+    "$ORCA_FORK_ADB_SHIM_DIR"|"$ORCA_FORK_ADB_SHIM_DIR":*) ;;
+    "\${ORCA_CLI_BIN_DIR:-}:$ORCA_FORK_ADB_SHIM_DIR"|"\${ORCA_CLI_BIN_DIR:-}:$ORCA_FORK_ADB_SHIM_DIR":*) ;;
+    *) export PATH="$ORCA_FORK_ADB_SHIM_DIR\${PATH:+:$PATH}" ;;
+  esac
+fi
+if [ -n "\${ORCA_CLI_BIN_DIR:-}" ]; then
   case "\${PATH:-}" in
     "$ORCA_CLI_BIN_DIR"|"$ORCA_CLI_BIN_DIR":*) ;;
     *) export PATH="$ORCA_CLI_BIN_DIR\${PATH:+:$PATH}" ;;
@@ -13,7 +21,12 @@ if [ -n "\${ORCA_MANAGED_AGENT_PATH:-}" ]; then
 fi`
 
 // Fish equivalent of ORCA_CLI_POSIX_PATH_RESTORE; never uses bare fish_add_path (which mutates universal $fish_user_paths).
-export const ORCA_CLI_FISH_PATH_RESTORE = `if set -q ORCA_CLI_BIN_DIR; and test -n "$ORCA_CLI_BIN_DIR"
+export const ORCA_CLI_FISH_PATH_RESTORE = `if set -q ORCA_FORK_ADB_SHIM_DIR; and test -n "$ORCA_FORK_ADB_SHIM_DIR"
+  if not contains -- "$ORCA_FORK_ADB_SHIM_DIR" $PATH[1..2]
+    set -gx PATH "$ORCA_FORK_ADB_SHIM_DIR" $PATH
+  end
+end
+if set -q ORCA_CLI_BIN_DIR; and test -n "$ORCA_CLI_BIN_DIR"
   if not set -q PATH[1]; or test "x$PATH[1]" != "x$ORCA_CLI_BIN_DIR"
     set -l _orca_path_rest
     for _orca_path_entry in $PATH

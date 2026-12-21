@@ -23,7 +23,7 @@ export function forkCustomAcpRecordRunsBot(
 /** A bot chat's standing instructions when its custom agent keeps its own persona: the Tools and
  *  Rules only, and no per-turn SOUL.md or MEMORY.md notes. Null leaves the usual preamble. */
 export function forkCustomAcpBotInstructions(
-  bot: Bot | null,
+  bot: object | null,
   record: SessionRecord
 ): Promise<string | null> | null {
   if (!bot || record.provider !== CUSTOM_ACP_AGENT) {

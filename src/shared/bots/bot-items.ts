@@ -279,14 +279,13 @@ export type BotItemEvent = {
   at: number
 }
 
-export type BotItem = fork.ForkBotItemFields & {
+export type BotItem = fork.ForkBotItemBase & {
   uid: string
   number: number
   owner: { botId: string; name: string | null }
   /** Who is assigned to act on this item: the owning bot (default) or the human owner. Absent from older hosts. */
   assignee?: BotItemAssignee
   title: string
-  description: string | null
   doneMeans: string | null
   status: BotItemStatus
   /** `gone`: the host read its chats and this one's record is deleted, so its comments take no attachments. */

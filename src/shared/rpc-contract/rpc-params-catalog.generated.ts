@@ -135,6 +135,7 @@ import {
 import { ForkDigestCollectParams, ForkDigestLocalParams } from '../fork/digest'
 import { ForkEndpointAddressesParams } from '../fork/endpoint-failover'
 import { ForkFleetOwnerAsksParams } from '../fork/fleet-wire'
+import { ForkGateAcquireParams, ForkGateListParams, ForkGateTicketParams } from '../fork/gate'
 import { ForkGoalListParams, ForkGoalSetParams, ForkGoalTargetParams } from '../fork/goal-loop-wire'
 import {
   ForkIdleRecoveryAnswerParams,
@@ -751,9 +752,9 @@ import {
 import {
   PRCommentReaction,
   PrForBranch,
-  PullRequest,
   PullRequestCheckDetails,
   PullRequestChecks,
+  PullRequestComments,
   PullRequestFileContents,
   PullRequestFileViewed,
   RerunPullRequestChecks,
@@ -774,6 +775,7 @@ import {
 } from './github/github-pull-request-update-params'
 import {
   GitHubRepoIssueSource,
+  RepoIdentityRead,
   RepoIssueCommandRead,
   RepoLabelsParams,
   RepoSelector,
@@ -1170,6 +1172,7 @@ import {
   GitDiff,
   GitFilePath,
   GitHistory,
+  GitLocalBranches,
   GitRefs,
   GitResolveConflict,
   GitSequencer,
@@ -1200,7 +1203,8 @@ import {
 import {
   GitTaskFolderCommitMember,
   GitTaskFolderMember,
-  GitTaskFolderMemberDiff
+  GitTaskFolderMemberDiff,
+  GitTaskFolderStatus
 } from './source-control/git-task-folder-params'
 import {
   AddIssueComment,
@@ -1213,7 +1217,7 @@ import {
   JobTrace,
   MergeMr,
   MergeRequestsList,
-  RepoSelector as RepoSelectorOfGitlabParams,
+  RepoReadWithWslWake,
   ResolveMRDiscussion,
   RetryJob,
   UpdateIssue as UpdateIssueOfGitlabParams,
@@ -2188,6 +2192,10 @@ export const RPC_PARAMS_BY_METHOD = {
   'fork.digest.local': ForkDigestLocalParams,
   'fork.endpoints.addresses': ForkEndpointAddressesParams,
   'fork.fleet.ownerAsks': ForkFleetOwnerAsksParams,
+  'fork.gate.acquire': ForkGateAcquireParams,
+  'fork.gate.list': ForkGateListParams,
+  'fork.gate.release': ForkGateTicketParams,
+  'fork.gate.renew': ForkGateTicketParams,
   'fork.goal.clear': ForkGoalTargetParams,
   'fork.goal.list': ForkGoalListParams,
   'fork.goal.set': ForkGoalSetParams,
@@ -2312,7 +2320,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'git.generatePullRequestFields': GitGeneratePullRequestFields,
   'git.history': GitHistory,
   'git.localBaseBranchSyncStatus': GitLocalBaseBranchSyncOperation,
-  'git.localBranches': WorktreeSelectorOfGitCoreParams,
+  'git.localBranches': GitLocalBranches,
   'git.mutationInFlight': WorktreeSelectorOfGitCoreParams,
   'git.pull': GitTargetedRemote,
   'git.push': GitPush,
@@ -2333,7 +2341,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'git.taskFolderCommitMember': GitTaskFolderCommitMember,
   'git.taskFolderMemberDiff': GitTaskFolderMemberDiff,
   'git.taskFolderPushMember': GitTaskFolderMember,
-  'git.taskFolderStatus': WorktreeSelectorOfGitCoreParams,
+  'git.taskFolderStatus': GitTaskFolderStatus,
   'git.undoLocalBaseBranchSync': GitLocalBaseBranchSyncOperation,
   'git.unstage': GitFilePath,
   'git.upstreamStatus': GitUpstreamStatusParams,
@@ -2353,7 +2361,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'github.mergePR': MergePr,
   'github.prCheckDetails': PullRequestCheckDetails,
   'github.prChecks': PullRequestChecks,
-  'github.prComments': PullRequest,
+  'github.prComments': PullRequestComments,
   'github.prFileContents': PullRequestFileContents,
   'github.prForBranch': PrForBranch,
   'github.project.addIssueCommentBySlug': SlugIssueComment,
@@ -2375,8 +2383,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'github.rateLimit': RateLimit,
   'github.removePRReviewers': RemovePrReviewers,
   'github.repoIssueSource': GitHubRepoIssueSource,
-  'github.repoSlug': RepoSelector,
-  'github.repoUpstream': RepoSelector,
+  'github.repoSlug': RepoIdentityRead,
+  'github.repoUpstream': RepoIdentityRead,
   'github.requestPRReviewers': RequestPrReviewers,
   'github.rerunPRChecks': RerunPullRequestChecks,
   'github.resolveReviewThread': ReviewThread,
@@ -2398,16 +2406,16 @@ export const RPC_PARAMS_BY_METHOD = {
   'gitlab.createIssue': CreateIssueOfGitlabParams,
   'gitlab.diagnoseAuth': EmptyParams,
   'gitlab.jobTrace': JobTrace,
-  'gitlab.listAssignableUsers': RepoSelectorOfGitlabParams,
+  'gitlab.listAssignableUsers': RepoReadWithWslWake,
   'gitlab.listIssues': IssuesListOfGitlabParams,
-  'gitlab.listLabels': RepoSelectorOfGitlabParams,
+  'gitlab.listLabels': RepoReadWithWslWake,
   'gitlab.listMRs': MergeRequestsList,
   'gitlab.listWorkItems': WorkItemsListOfGitlabParams,
   'gitlab.mergeMR': MergeMr,
   'gitlab.rateLimit': GitLabRateLimit,
   'gitlab.resolveMRDiscussion': ResolveMRDiscussion,
   'gitlab.retryJob': RetryJob,
-  'gitlab.todos': RepoSelectorOfGitlabParams,
+  'gitlab.todos': RepoReadWithWslWake,
   'gitlab.updateIssue': UpdateIssueOfGitlabParams,
   'gitlab.updateMR': UpdateMr,
   'gitlab.updateMRReviewers': UpdateMrReviewers,

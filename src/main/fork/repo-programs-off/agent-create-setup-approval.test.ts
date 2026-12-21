@@ -115,9 +115,11 @@ describe("an agent's worktree create with a branch's orca.yaml setup (BAD-2030)"
     expect(await setupRan(p)).toBe(true)
   }, 60_000)
 
-  it("a person's create from the Orca window runs it, as before", async () => {
+  // Since v1.4.317 (upstream #74385) a create that sends no hash skips unapproved shared setup for
+  // anyone; the window sends the hash of the setup the person allowed, and an agent's is dropped.
+  it("a person's create from the Orca window runs the setup they allowed, as before", async () => {
     const p = project('untrusted')
-    await create(p, {}, { caller: { kind: 'desktop' } })
+    await create(p, { approvedSetupHash: p.hash }, { caller: { kind: 'desktop' } })
     expect(await setupRan(p)).toBe(true)
   }, 60_000)
 })

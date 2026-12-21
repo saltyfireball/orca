@@ -34,15 +34,15 @@ import {
   agentLaunchProjectRuntime,
   resolveTerminalAgentLaunchRuntime
 } from './agent-launch-scope-runtime'
-import { resolveQoderTerminalCommand } from './qoder-terminal-command-resolution'
+import {
+  isQoderLaunchAgent,
+  resolveQoderTerminalCommand
+} from './qoder-terminal-command-resolution'
 import { resolveStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { resolveWslSessionContext } from '../../../daemon/pty-subprocess/wsl-session-context'
 import { assertTuiAgentLaunchEnabled } from '../../../agent-launch/disabled-agent-launch-refusal'
 import { resolveWslHostAgentLaunchInputs } from './wsl-host-agent-terminal-launch'
-import {
-  forkAgentProfileTerminalLaunch,
-  forkMcpTerminal
-} from '../../../fork/terminal-startup-hooks'
+import * as fork from '../../../fork/terminal-startup-hooks'
 
 /** No launch command could be built for a requested `startupAgent`. */
 export class AgentLaunchUnbuildableError extends Error {}
@@ -63,7 +63,7 @@ export async function resolveAgentTerminalCreateOptions(
   sessionOptions?: Readonly<Record<string, SessionOptionValue>>
 ): Promise<TerminalCreateOptions> {
   // Fork (BAD-741): a --profile launch's permission mode and Claude account (FORK.md).
-  ;({ opts, sessionOptions } = forkAgentProfileTerminalLaunch(opts, sessionOptions))
+  ;({ opts, sessionOptions } = fork.forkAgentProfileTerminalLaunch(opts, sessionOptions))
   const store = host.store ?? undefined
   // Preserve raw commands such as codex exec; Settings defaults apply only to unmanaged repo-backed bare agents.
   const callerSuppliedLaunch =
@@ -184,7 +184,7 @@ async function buildRuntimeAgentTerminalStartupOptions(
     throw new Error(`Agent ${agent} does not take a startup prompt on its launch command.`)
   }
   // Fork (BAD-741): a Claude terminal with an MCP profile loads only its servers (FORK.md).
-  opts = await forkMcpTerminal(workspace, opts, agent, settings, runtime, host, sessionOptions)
+  opts = await fork.forkMcpTerminal(workspace, opts, agent, settings, runtime, host, sessionOptions)
   const scope = {
     inputs: resolveWslHostAgentLaunchInputs(
       resolveAgentStartupPlanInputs({
@@ -266,14 +266,14 @@ async function buildRuntimeAgentTerminalStartupOptions(
   }
 }
 
-/** Qoder ships under two command names; the launch runs whichever the machine that runs it has. */
+/** Each Qoder agent ships under a primary command and an alias; the launch runs whichever the machine has. */
 function resolveQoderLaunchCommand(
   launch: TerminalCreateOptions,
   workspace: TerminalWorkspaceLaunchScope,
   store: RuntimeStore,
   runtime: AgentLaunchRuntime | undefined
 ): Promise<TerminalCreateOptions> {
-  if (launch.launchAgent !== 'qoder') {
+  if (!isQoderLaunchAgent(launch.launchAgent)) {
     return Promise.resolve(launch)
   }
   if (workspace.connectionId) {

@@ -1,0 +1,44 @@
+// BAD-2016 (FORK.md "Build slots"): `orca gate run|list`. Each host answers for its own slots.
+import { defineMethod } from '../../core'
+import {
+  ForkGateAcquireParams,
+  ForkGateListParams,
+  ForkGateTicketParams
+} from '../../../../../shared/fork/gate'
+import {
+  forkGateAcquire,
+  forkGateRelease,
+  forkGateRenew,
+  forkGateSnapshot
+} from '../../../../fork/gate/gate-service'
+
+export const FORK_GATE_METHODS = [
+  defineMethod({
+    name: 'fork.gate.list',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: ForkGateListParams,
+    handler: async () => forkGateSnapshot()
+  }),
+  defineMethod({
+    name: 'fork.gate.acquire',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: ForkGateAcquireParams,
+    handler: async (params) => forkGateAcquire(params)
+  }),
+  defineMethod({
+    name: 'fork.gate.renew',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: ForkGateTicketParams,
+    handler: async (params) => forkGateRenew(params.ticket)
+  }),
+  defineMethod({
+    name: 'fork.gate.release',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: ForkGateTicketParams,
+    handler: async (params) => forkGateRelease(params.ticket)
+  })
+] as const

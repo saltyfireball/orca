@@ -58,6 +58,7 @@ import { FORK_MODELS_LIST_COMMAND_SPECS } from '../fork/models-list-specs'
 import { FORK_WORKER_CLEANUP_COMMAND_SPECS } from '../fork/worker-cleanup-specs'
 import { FORK_AGENT_EVENTS_COMMAND_SPECS } from '../fork/agent-events-specs'
 import { FORK_AGENT_QUEUE_COMMAND_SPECS } from '../fork/agent-queue-specs'
+import { FORK_GATE_COMMAND_SPECS } from '../fork/gate-specs'
 import { FORK_LAUNCH_DEFAULTS_COMMAND_SPECS } from '../fork/launch-defaults-specs'
 import { FORK_SLEEPERS_COMMAND_SPECS } from '../fork/sleepers-specs'
 import { FORK_INBOX_COMMAND_SPECS } from '../fork/inbox-specs'
@@ -170,6 +171,7 @@ export const COMMAND_SPECS: CommandSpec[] = withForkDoneContractFlags(
           ...FORK_WORKER_CLEANUP_COMMAND_SPECS,
           ...FORK_AGENT_EVENTS_COMMAND_SPECS,
           ...FORK_AGENT_QUEUE_COMMAND_SPECS,
+          ...FORK_GATE_COMMAND_SPECS,
           ...FORK_LAUNCH_DEFAULTS_COMMAND_SPECS,
           ...FORK_SLEEPERS_COMMAND_SPECS,
           ...FORK_MCP_PROFILE_COMMAND_SPECS,
