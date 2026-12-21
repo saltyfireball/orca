@@ -58,16 +58,26 @@ function capped(text: string): string {
   return text.length > ITEM_CARD_PROOF_CAP ? `${text.slice(0, ITEM_CARD_PROOF_CAP)}...` : text
 }
 
-/** The proof a close posts: its own note, else the item's newest comment. */
+type ProofEvent = {
+  kind: string
+  actor: { kind: string; botId?: string }
+  data: Record<string, unknown>
+}
+
+/** The proof a close posts: its own note, else the newest comment the item's own bot wrote (BAD-2033).
+ *  The owner's and a teammate's comments are answers to the bot, never published on the card; with no
+ *  bot comment the close posts its plain line alone. */
 export function itemCardProof(
   note: string | undefined,
-  newestFirst: readonly { kind: string; data: Record<string, unknown> }[]
+  newestFirst: readonly ProofEvent[],
+  ownerBotId: string
 ): string | null {
   if (note?.trim()) {
     return note.trim()
   }
   for (const event of newestFirst) {
-    const text = event.kind === 'commented' ? event.data.text : undefined
+    const byItsBot = event.actor.kind === 'bot' && event.actor.botId === ownerBotId
+    const text = byItsBot && event.kind === 'commented' ? event.data.text : undefined
     if (typeof text === 'string' && text.trim()) {
       return text.trim()
     }
@@ -96,6 +106,11 @@ export function openItems(numbers: readonly number[]): string {
     ? `item ${numbers[0]}`
     : `items ${numbers.toSorted((a, b) => a - b).join(', ')}`
 }
+
+/** Why a close or wait posted nothing on the card that woke the bot's run (BAD-2033, as `orca linear
+ *  comment` refuses there): the bot's reply is what goes there. */
+export const ITEM_CARD_WOKEN_HERE =
+  'this run was woken on it, so your reply there (orca bot reply) says it'
 
 /** Whether this wait's note was already posted: an earlier move to Waiting with the same note. The
  *  newest such event is the move just made. */

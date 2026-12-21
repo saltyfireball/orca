@@ -84,6 +84,14 @@ ones `SLRM-123 `).
     stop after 30 s. Writes use this computer's Linear connection and its method rules
     (`linear.issueSetState`'s and `linear.issueAddComment`'s runtime methods); there is no new
     credential. An item with no card never calls Linear, so a person without Linear sees no change.
+  - **What a card comment says (BAD-2033).** The proof is `--note`, else the newest comment the item's
+    own bot wrote; the owner's and a teammate's comments on the item (answers to the bot, often
+    private) are never posted, and with no bot comment the close posts its plain line alone. Each
+    close and wait comment follows `orca linear comment`'s rules: it ends with `asked by <name> via
+    <bot>` when a teammate asked the turn, and nothing is posted on the issue that woke the bot's run
+    (its reply goes there); that card still moves, and the answer says no comment was posted and why.
+    Test: `item-card.test.ts` (an owner's and a teammate's comment never become proof; a teammate's
+    close and wait name them and the owner's do not; the woken card moves with no comment).
   - Code: `src/shared/fork/item-card.ts` (the rules), `src/main/fork/item-card/item-card-sync.ts`
     (the Linear calls) and `item-card-store.ts` (`forkItemsOnCard`, the items on one card by key).
     Upstream hooks under the patch list. Test: `item-card.test.ts`, through the real
@@ -15082,6 +15090,7 @@ Apply these in this order. Each one is a single commit.
 694. `BAD-1997 adb run from a script or a Codex chat closes the Android person copy window: Orca's own adb first on every terminal's and chat's PATH marks the device before running the real adb, a copy after a newer mark is dropped, and a Codex chat's item/started command is read like Claude's PreToolUse`
 695. `BAD-2004 The phone's Items list row draws the item title, the Needs you question line and the Waiting line with hidden and direction characters as [U+XXXX] marks, as the phone's ask card does; display only`
 696. `BAD-2032 Hide notification previews on the phone: a per-phone switch, off by default, sent in the push registration filter; the host sends that phone upstream's redacted payload (generic text, hashed id) while other phones keep full pushes, and a tap on such a push still opens its chat through the host's replay buffer`
+697. `BAD-2033 An item's card comments follow orca linear comment's rules: the proof is the close note or the newest comment by the item's own bot, never the owner's or a teammate's; a teammate's close or wait ends with asked by; nothing is posted on the issue that woke the run, which still moves`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -17683,7 +17692,7 @@ Upstream files only get short hooks, which keeps merges small:
   `worker-start-method-hooks.ts`), `worker-output.ts` and `worker-start-agent-view.ts`
   (`linkedCard`), `bot-items-format.ts` (`forkCards` lines), `bot-items.ts` CLI (`linkRefArg`),
   `specs/bot-items.ts` (help) and the items guide `references/items.md`. `ForkGoAheadItems` now
-  extends `ForkItemCardItems`. A merge that drops a handler call fails `item-card.test.ts`.
+  extends `ForkItemCardItems`. A merge that drops a handler call fails `item-card.test.ts`. BAD-2033 adds no stock-file edit: `forkWithItemCards` reads the bot's turn itself.
 - A workspace delete stops at a mounted disk (BAD-2007): `worktree-removal.ts` calls
   `forkHooks.forkBeforeCheckoutDelete(worktreePath, options)` (`worktree-removal-hooks.ts`, which runs
   upstream's `beforeCheckoutDelete` first) where it called `options.beforeCheckoutDelete?.()` in the

@@ -9,6 +9,7 @@ import type * as IssueMutations from '../../linear/issues/linear-issue-mutations
 import type * as IssueComments from '../../linear/issues/linear-issue-comments'
 import { RuntimeLinearCommands } from '../../runtime/integrations/linear/runtime-linear-connection-commands'
 import { forkItemCardStart } from '../worker-start-hooks/worker-start-method-hooks'
+import type { BotWriteTurn } from '../../bots/bot-owner-writes'
 
 const BOT = { kind: 'bot', botId: 'b1', chatId: 'chat-1' } as const
 
@@ -18,6 +19,21 @@ const linear = vi.hoisted(() => ({
   comments: [] as string[],
   failUpdate: null as Error | null
 }))
+
+// The bot's turn as Orca recorded it (BAD-2033): who asked, and the place that woke the run.
+const turn = vi.hoisted(() => ({ current: null as BotWriteTurn | null }))
+vi.mock('../../runtime/rpc/methods/bot-write-turn', () => ({
+  readBotWriteTurn: async () => turn.current
+}))
+
+function turnOf(
+  askers: BotWriteTurn['turn']['askers'],
+  wokenAt: BotWriteTurn['turn']['wokenAt'] = null
+): BotWriteTurn {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the comment rules read only askers, wokenAt and the typed-by marks.
+  const acting = { askers, askedBy: askers, wokenAt } as unknown as BotWriteTurn['turn']
+  return { bot: { name: 'Scout' }, turn: acting, inConversation: true }
+}
 
 vi.mock('../../runtime/rpc/methods/bots-items-write-support', async (actual) => ({
   ...(await actual<typeof WriteSupport>()),
@@ -30,11 +46,15 @@ vi.mock('../../runtime/rpc/methods/bots-items-write-support', async (actual) => 
   writeResult: async (
     { runtime }: { runtime: { botItems: { store: () => { get: (uid: string) => unknown } } } },
     outcome: { uid: string; eventId: number | null; unchanged?: boolean }
-  ) => ({
-    item: await runtime.botItems.store().get(outcome.uid),
-    eventId: outcome.eventId,
-    ...(outcome.unchanged ? { unchanged: true } : {})
-  })
+  ) => {
+    const record = (await runtime.botItems.store().get(outcome.uid)) as { ownerBotId: string }
+    return {
+      // The item as the client sees it: its bot under `owner`.
+      item: { ...record, owner: { botId: record.ownerBotId } },
+      eventId: outcome.eventId,
+      ...(outcome.unchanged ? { unchanged: true } : {})
+    }
+  }
 }))
 vi.mock('../../runtime/rpc/methods/bots-items-close-guard', () => ({
   checkBotItemCloseGuard: async () => ({})
@@ -164,6 +184,7 @@ beforeEach(() => {
   linear.updates = []
   linear.comments = []
   linear.failUpdate = null
+  turn.current = null
 })
 
 describe('an item and the Linear card it links', () => {
@@ -283,6 +304,88 @@ describe('an item and the Linear card it links', () => {
         .map((link) => link.kind)
         .toSorted()
     ).toEqual(['file', 'url'])
+    store.dispose()
+  })
+
+  it("never posts the owner's or a teammate's comment as proof: only the item's own bot speaks for it", async () => {
+    const { store, add, call } = setup()
+    const { uid } = add('Ship the thing')
+    await call('bots.items.link', { item: '1', refs: ['ABC-21'] })
+    await call('bots.items.comment', { item: '1', text: 'Merged; the release note is drafted.' })
+    store.ownerComment(uid, 'Private: the launch date is the 14th.', { kind: 'owner' })
+    // A teammate on a shared bot, from their own panel.
+    const person = { accountId: 'acct-7', name: 'Robin' }
+    store.ownerComment(uid, 'Ship it after my demo.', { kind: 'owner', person })
+
+    await call('bots.items.done', { item: '1' })
+
+    expect(linear.comments).toEqual([
+      'Item 1 "Ship the thing" is done, so this card is done.\n\nMerged; the release note is drafted.'
+    ])
+
+    // With no comment from its bot, the close posts its plain line alone.
+    const { uid: other } = add('Another')
+    await call('bots.items.link', { item: '2', refs: ['ABC-22'] })
+    store.ownerComment(other, 'Only for the bot: the key is in the vault.', { kind: 'owner' })
+    await call('bots.items.done', { item: '2' })
+    expect(linear.comments.at(-1)).toBe('Item 2 "Another" is done, so this card is done.')
+    store.dispose()
+  })
+
+  it('names the teammate who asked for the close on the card, and not the owner', async () => {
+    const { store, add, call } = setup()
+    add('Ship the thing')
+    add('Wait on review')
+    await call('bots.items.link', { item: '1', refs: ['ABC-23'] })
+    await call('bots.items.link', { item: '2', refs: ['ABC-24'] })
+    const robin = {
+      kind: 'person' as const,
+      source: 'slack' as const,
+      userId: 'U7',
+      name: 'Robin',
+      workspaceId: null,
+      role: 'member' as const
+    }
+    turn.current = turnOf([robin])
+
+    await call('bots.items.done', { item: '1', note: 'Shipped in 2.4.' })
+    await call('bots.items.set', { item: '2', status: 'waiting', note: 'A design review' })
+
+    expect(linear.comments).toEqual([
+      'Item 1 "Ship the thing" is done, so this card is done.\n\nShipped in 2.4.\n\nasked by Robin via Scout',
+      'Item 2 "Wait on review" is waiting: A design review\n\nasked by Robin via Scout'
+    ])
+
+    turn.current = turnOf([{ kind: 'owner' }])
+    add('Owner asked')
+    await call('bots.items.link', { item: '3', refs: ['ABC-25'] })
+    await call('bots.items.done', { item: '3', note: 'Done.' })
+    expect(linear.comments.at(-1)).toBe(
+      'Item 3 "Owner asked" is done, so this card is done.\n\nDone.'
+    )
+    store.dispose()
+  })
+
+  it('posts nothing on the card that woke the run, and still moves it', async () => {
+    const { store, add, call } = setup()
+    add('Ship the thing')
+    add('Wait here')
+    await call('bots.items.link', { item: '1', refs: ['ABC-26'] })
+    await call('bots.items.link', { item: '2', refs: ['ABC-26'] })
+    turn.current = turnOf([{ kind: 'owner' }], { source: 'linear', placeId: 'abc-26' })
+
+    const waited = await call('bots.items.set', { item: '2', status: 'waiting', note: 'CI' })
+    expect(waited.forkCards).toEqual([
+      'The wait was not posted on card ABC-26: this run was woken on it, so your reply there (orca bot reply) says it.'
+    ])
+    await call('bots.items.set', { item: '2', status: 'done' })
+    const done = await call('bots.items.done', { item: '1', note: 'Shipped.' })
+
+    expect(linear.comments).toEqual([])
+    expect(linear.updates).toEqual([{ issueId: 'uuid-ABC-26', stateId: 's-done' }])
+    expect(done.forkCards).toEqual([
+      'Card ABC-26 moved to Done; nothing was posted on it: this run was woken on it, so your reply there (orca bot reply) says it.'
+    ])
     store.dispose()
   })
 
