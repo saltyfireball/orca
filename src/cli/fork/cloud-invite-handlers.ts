@@ -4,6 +4,7 @@ import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { getOptionalStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
+import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   FORK_CLOUD_INVITES_ADD_METHOD,
   FORK_CLOUD_INVITES_LIST_METHOD,
@@ -11,6 +12,23 @@ import {
   type ForkCloudInvite,
   type ForkCloudInvitesList
 } from '../../shared/fork/blackfish-login-invites'
+import {
+  FORK_CLOUD_INVITES_PERSON_RUNTIME_CAPABILITY,
+  type PairingCallerReport
+} from '../../shared/fork/pairing-person'
+import { forkCliCallerReport } from './caller-reason'
+
+/** BAD-1999: who runs this (agent marker, terminal, --reason), so the host refuses an agent's list or
+ *  add and asks a person for its revoke; a host that predates it refuses unknown fields, so it gets none. */
+async function callerReport(ctx: HandlerContext): Promise<PairingCallerReport> {
+  const report = forkCliCallerReport(ctx.flags)
+  if (Object.keys(report).length === 0) {
+    return {}
+  }
+  const status = await ctx.client.call<RuntimeStatus>('status.get').catch(() => null)
+  const capabilities = status?.result.capabilities ?? []
+  return capabilities.includes(FORK_CLOUD_INVITES_PERSON_RUNTIME_CAPABILITY) ? report : {}
+}
 
 async function call<T>(ctx: HandlerContext, method: string, params: unknown) {
   return await ctx.client.call<T>(method, params).catch((error: unknown) => {
@@ -55,7 +73,8 @@ export const FORK_CLOUD_INVITE_HANDLERS: Record<string, CommandHandler> = {
   'cloud invite add': async (ctx) => {
     const invitee = required(ctx, 'invitee', 'a GitHub login, id:<number> or email to invite')
     const response = await call<{ invite: ForkCloudInvite }>(ctx, FORK_CLOUD_INVITES_ADD_METHOD, {
-      invitee
+      invitee,
+      ...(await callerReport(ctx))
     })
     printResult(response, ctx.json, ({ invite }) => `Invited: ${inviteLine(invite)}`)
   },
@@ -63,13 +82,16 @@ export const FORK_CLOUD_INVITE_HANDLERS: Record<string, CommandHandler> = {
     const response = await call<ForkCloudInvitesList>(
       ctx,
       FORK_CLOUD_INVITES_LIST_METHOD,
-      undefined
+      await callerReport(ctx)
     )
     printResult(response, ctx.json, formatInvites)
   },
   'cloud invite revoke': async (ctx) => {
     const target = required(ctx, 'target', 'the invite id or the person to revoke')
-    const params = /^inv_[A-Za-z0-9_-]+$/.test(target) ? { id: target } : { invitee: target }
+    const params = {
+      ...(/^inv_[A-Za-z0-9_-]+$/.test(target) ? { id: target } : { invitee: target }),
+      ...(await callerReport(ctx))
+    }
     const response = await call<{ revoked: number }>(ctx, FORK_CLOUD_INVITES_REVOKE_METHOD, params)
     printResult(response, ctx.json, ({ revoked }) =>
       revoked === 0

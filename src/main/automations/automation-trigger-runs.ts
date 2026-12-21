@@ -159,6 +159,9 @@ export type EventStartGate = {
     | { event: AutomationRunEvent; runId: string }
   >
   created(run: AutomationRun): void
+  /** Fork (BAD-2001): kept only as a skipped run with this reason, before any fold, so the event
+   *  reaches no run. */
+  skip?: string
 }
 
 /** The event was a message the bot answered: its turn, in this chat, ran it instead of a run of its own. */
@@ -208,6 +211,9 @@ async function admitEvent(
     return null
   }
   const seen = eventRun(ctx.store, automationId, event)
+  if (!seen && gate?.skip) {
+    return { run: await recordSkippedEventRun(ctx.runs, automation, event, gate.skip) }
+  }
   const folded = seen ?? (await ctx.runs.foldEvent(automationId, event))
   if (folded) {
     return { run: folded }

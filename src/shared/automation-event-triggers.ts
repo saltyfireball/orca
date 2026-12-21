@@ -209,6 +209,9 @@ export type AutomationRunEvent = {
   text?: string
   /** Fork (BAD-689): an automation.* event's source run. Its depth is how many automation-started runs lead to the run this event starts (1 when the source run was not itself chained). */
   chain?: { automationId: string; runId: string; depth: number }
+  /** Fork (BAD-2031): a dispatched failed CI run's repository, workflow and commit, stamped by this
+   *  host's own pull request loop guard (never the delivery), so it can count a rule's starts on one. */
+  ciLoop?: string
   webhook?: AutomationRunWebhookCall
   /** A Gmail or Calendar event: the account it came on and Orca's ref for the mail or event. */
   google?: { account: string; ref: string }

@@ -15,5 +15,8 @@ export const FORK_SETTINGS_NEEDS_PERSON_MORE: readonly (keyof GlobalSettings)[] 
   // BAD-2017: the app's shortcut overrides and the editor's bindings, so the keys the owner uses to
   // stop agents (Pause all among them) stay where the owner put them.
   'keybindings',
-  'editorKeybindings'
+  'editorKeybindings',
+  // BAD-2016: how many builds and test suites run at once through `orca gate run`, a cap on agents
+  // like the agent limit's keys: an agent raising it would let every agent's build run at once.
+  'forkGateSlots'
 ]

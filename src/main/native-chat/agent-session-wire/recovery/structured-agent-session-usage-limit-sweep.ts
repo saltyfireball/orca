@@ -6,6 +6,7 @@ import type { AgentSessionStatusSummary } from '../../../../shared/agent-session
 import {
   cancelsCut,
   resolvePublishedUsageLimitState,
+  usageLimitRetryAt,
   type UsageLimitCutDisposition
 } from './structured-agent-session-usage-limit-disposition'
 import type { UsageLimitSweepDeps } from './structured-agent-session-host-background'
@@ -277,8 +278,7 @@ export async function runUsageLimitContinueSweep(args: {
       }
       continue
     }
-    const retryAt =
-      attempt && attempt.count > 0 ? attempt.at + 60_000 * 2 ** (attempt.count - 1) : 0
+    const retryAt = usageLimitRetryAt(attempt)
     const now = deps.now()
     if (holds.ready(id, cut, now, retryAt)) {
       due.push({ id, cut, at: attempt?.at ?? 0 })

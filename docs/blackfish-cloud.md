@@ -134,6 +134,7 @@ Every endpoint `profile-cloud-auth-config.ts` names, in the shapes `profile-clou
 | `POST /v1/server-sign-in/requests[/poll\|/close]`, `GET /server-sign-in` | Server sign-in (approve in a browser): the host asks, a person opens the printed link, signs in with GitHub and approves; the host's poll gets a code only its PKCE verifier redeems.                                    |
 | `GET /.well-known/jwks.json`, `GET /.well-known/openid-configuration`    | Public keys and discovery.                                                                                                                                                                                               |
 | `POST /v1/invites`, `GET /v1/invites`, `POST /v1/invites/revoke`         | An owner's sign-in invites (BAD-1957, "Invites" below): make one, list them, revoke one by id or every one naming a person.                                                                                              |
+| `POST /v1/machines/release`                                              | An owner drops an install's connector claim (BAD-2003); the next proven claim takes the id. An owner's proven claim also takes an install a non-owner holds.                                                             |
 
 Client ids: `orca-desktop` (the desktop) and `orca-server` (a server signing in through a browser
 elsewhere), upstream's own, so the app needs no new ones (`DESKTOP_CLIENT_IDS`).

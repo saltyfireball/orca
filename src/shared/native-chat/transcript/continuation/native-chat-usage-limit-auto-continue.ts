@@ -53,6 +53,14 @@ export function usageLimitSwitchResetAtForCut(
   return publishedForCut(published, cut)?.switchResetAt
 }
 
+/** Fork (BAD-2021): when Orca tries again after a refused continue of this cut. */
+export function usageLimitRetryAtForCut(
+  published: PublishedUsageLimitContinue,
+  cut: CutKey
+): number | undefined {
+  return publishedForCut(published, cut)?.retryAt
+}
+
 /** The account the chat moved to while that account is itself out of quota, for this cut. */
 export function usageLimitLimitedAccountForCut(
   published: PublishedUsageLimitContinue,

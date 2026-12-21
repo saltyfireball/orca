@@ -6,6 +6,7 @@ import { resolvePathEnvKey } from '../../pty/environment/windows-path-segment-me
 import { ensureLinuxTerminalOrcaCliShimDir } from './linux-terminal-orca-cli-shim'
 import { getBundledLauncherPath } from '../packaged-assets/bundled-cli-launcher-path'
 import { DEV_COMMAND_NAME } from '../installation/cli-install-constants'
+import { forkPrependAdbShim } from '../../fork/android-clipboard-person/adb-call-shim'
 
 export type OrcaCliChildPathOptions = {
   isPackaged: boolean
@@ -27,6 +28,19 @@ export function recordWindowsPtyCliPathPrefix(
 
 /** Return the launcher path so children can bypass login shells that reorder PATH; null if unavailable. */
 export function prependOrcaCliDirToChildPath(
+  env: Record<string, string>,
+  opts: OrcaCliChildPathOptions
+): string | null {
+  const launcher = prependOrcaCliDir(env, opts)
+  // Fork (BAD-1997): Orca's adb shim goes first, so adb from any agent script is seen.
+  const platform = opts.platform ?? process.platform
+  if (platform !== 'win32') {
+    forkPrependAdbShim(env, resolvePathEnvKey(env, platform))
+  }
+  return launcher
+}
+
+function prependOrcaCliDir(
   env: Record<string, string>,
   opts: OrcaCliChildPathOptions
 ): string | null {
@@ -62,7 +76,9 @@ export function prependOrcaCliDirToChildPath(
     return join(devCliBin, platform === 'win32' ? `${DEV_COMMAND_NAME}.cmd` : DEV_COMMAND_NAME)
   } else if (platform === 'linux') {
     // Managed children need bare `orca` to reach the CLI instead of GNOME's screen reader.
-    const shimDir = ensureLinuxTerminalOrcaCliShimDir({ userDataPath: opts.userDataPath })
+    const shimDir = ensureLinuxTerminalOrcaCliShimDir({
+      userDataPath: opts.userDataPath
+    })
     if (shimDir) {
       env.ORCA_CLI_BIN_DIR = shimDir
       const inheritedEntries = readInheritedPath(env, platform)

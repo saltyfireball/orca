@@ -11,6 +11,7 @@ import { MACHINE_ID } from './desktop-auth'
 import { fail, json, readJsonBody } from './http'
 import { ConnectorHostProofSchema, connectorProofHolds, RECENT_SIGN_IN_MS } from './connector-host-proof'
 import { hostProofHolds, issueHostChallenge } from './relay-host-proof'
+import { ownerTakesMachine } from './machine-claims'
 import { claimHost, claimMachine } from './store'
 import { mintConnectorToken, mintRelayToken, mintWakeToken } from './tokens'
 
@@ -98,7 +99,11 @@ export async function connectorToken(ctx: Ctx): Promise<Response> {
     // Signed in again, the desktop asks to replace its key (reset) and is let through above.
     return fail(403, 'host_key_mismatch')
   }
-  if (claim === 'owned_elsewhere') {
+  // BAD-2003: an invited account that claimed an owner's install id first does not keep it.
+  if (
+    claim === 'owned_elsewhere' &&
+    !(await ownerTakesMachine(ctx.env, caller.account, { machineId, publicKey: hostKey.publicKey }, ctx.now))
+  ) {
     return fail(403, 'host_owned_elsewhere')
   }
   const subject = { accountId: caller.account.id, profileId: caller.profile.id, githubId: caller.account.github_id }

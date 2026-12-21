@@ -119,6 +119,9 @@ export function NativeChatUsageLimitCard({
       ? (auto ?? AUTO_CONTINUE_OFF)
       : null
   const phase: UsageLimitPhase = manualAt === undefined ? 'unknown' : passed ? 'ready' : 'waiting'
+  // Fork (BAD-2021): a retry or a later account reset keeps the automatic time worth showing.
+  const autoPassed = useUsageLimitContinueClock(scheduled?.resetsAt)
+  const autoPending = scheduled !== null && !autoPassed && scheduled.resetsAt !== manualAt
   const limitedAccount = view.usageLimitLimitedAccount
   // Only a waiting card, or an unknown reset with a schedule, shows a day-relative time.
   useUsageLimitLocalDay(phase === 'waiting' || (phase === 'unknown' && scheduled !== null))
@@ -168,6 +171,7 @@ export function NativeChatUsageLimitCard({
         ? (copyKey) => formatCardClock(scheduled.resetsAt, copyKey)
         : undefined,
       sameTime,
+      autoPending,
       actionable,
       limitedAccount,
       ...(limit?.window === 'weeklyModel'

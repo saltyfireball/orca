@@ -30,6 +30,9 @@ export type UsageLimitRowWordsInput = {
   autoFullTime?: string | null
   /** Formats `scheduled.resetsAt` using the exact SR copy key's resolved locale. */
   formatAutoFullTime?: (copyKey: string) => string | null
+  /** Fork (BAD-2021): the automatic continue is still ahead once Continue applies (a refused
+   *  continue's retry, or an account that still shows spent). */
+  autoPending?: boolean
   /** The schedule is exactly when Continue applies. */
   sameTime: boolean
   /** False while mutating controls (including Cancel) are disabled on a retained pending card. */
@@ -76,6 +79,20 @@ function accessibleStatus(input: UsageLimitRowWordsInput, t: Translate): string 
   // In ready, never assert an inaccurate clock time; only announce Cancel in More while enabled.
   const canAnnounceCancel =
     auto?.kind === 'scheduled' && !auto.cancelDisabled && input.actionable !== false
+  if (phase === 'ready' && input.autoPending && hasAuto) {
+    return t(
+      'fork.usageLimit.statusCanContinueNowAutoAt',
+      '{{agent}} can continue now. Orca will continue this chat at {{time}}.',
+      { agent, time: autoTimeFor('fork.usageLimit.statusCanContinueNowAutoAt') }
+    )
+  }
+  if (phase === 'ready' && auto?.kind === 'cancelled' && auto.gaveUp) {
+    return t(
+      'fork.usageLimit.statusCanContinueNowGaveUp',
+      '{{agent}} can continue now. Orca stopped trying to continue this chat automatically.',
+      { agent }
+    )
+  }
   if (phase === 'ready' && input.usageAgain) {
     return canAnnounceCancel
       ? t(
@@ -209,9 +226,17 @@ function subline(
   const autoTime = unbroken(input.autoTime)
   const manualToday = input.manualToday ?? true
   const autoToday = input.autoToday ?? true
-  // Ready shows no time (even if auto-continue is scheduled; cancel lives in More actions).
+  // Ready shows no time unless the automatic continue is still ahead; cancel lives in More actions.
   if (phase === 'ready') {
-    return { text: null, tooltip: null }
+    if (input.autoPending && autoTime) {
+      return {
+        text: autoSubline(autoTime, autoToday, t),
+        tooltip: input.autoFullTime ?? input.autoTime
+      }
+    }
+    return input.auto?.kind === 'cancelled' && input.auto.gaveUp
+      ? { text: t('fork.usageLimit.autoStopped', 'Auto stopped'), tooltip: null }
+      : { text: null, tooltip: null }
   }
   if (phase === 'unknown') {
     return autoTime

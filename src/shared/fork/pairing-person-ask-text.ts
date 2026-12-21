@@ -46,7 +46,9 @@ export const PAIRING_PERSON_ACTION_VERB: Record<PairingPersonAction, string> = {
   'managed-server': 'update, roll back, recover, stop or unlink a server this computer deployed',
   'managed-runtime': "install or remove Orca's own copy of an agent on this host",
   'bot-post-owner': "post into the owner's chat-app DM as a bot",
-  'connector-file-out': "send a file from outside the chat's workspace to a chat app"
+  'connector-file-out': "send a file from outside the chat's workspace to a chat app",
+  'cloud-invite-revoke': 'revoke a Blackfish Cloud invite, which signs that person out everywhere',
+  'repo-gh-account': 'choose which GitHub login a project acts as'
 }
 
 /** What a question names: the thing by its name, and its id for the secondary line. */

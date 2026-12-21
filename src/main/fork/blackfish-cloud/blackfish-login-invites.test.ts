@@ -102,9 +102,12 @@ function runtimeWith(botCloudAuth: BotInviteCloudCall | null) {
     updateAutomations: async () => []
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handlers read only these runtime fields.
-  const context = { runtime, callerScope: { kind: 'desktop' } } as unknown as Parameters<
-    (typeof BOT_TEAM_SHARES_METHODS)[number]['handler']
-  >[1]
+  // BAD-1999: the Settings card's calls, which come from this computer's own window.
+  const context = {
+    runtime,
+    caller: { kind: 'desktop' },
+    callerScope: { kind: 'desktop' }
+  } as unknown as Parameters<(typeof BOT_TEAM_SHARES_METHODS)[number]['handler']>[1]
   return { context, bot: () => bot }
 }
 
@@ -183,7 +186,7 @@ describe.skipIf(!CLOUD_INSTALLED)('sharing a bot invites the person to Blackfish
     const friend = await signIns.signInAs(worker, FRIEND)
 
     // The Settings list and `orca cloud invite list` read the same invite.
-    const listed = (await handler('fork.cloudInvites.list')(undefined, context)) as {
+    const listed = (await handler('fork.cloudInvites.list')({}, context)) as {
       invites: { invitee: string; status: string; acceptedLogin: string | null }[]
     }
     expect(listed.invites).toContainEqual(
@@ -223,7 +226,7 @@ describe.skipIf(!CLOUD_INSTALLED)('sharing a bot invites the person to Blackfish
     const email = 'not-called@example.com'
     await handler('bots.teamShares.add')({ botId: 'bot-share-1', emails: [email] }, context)
     expect(await invitesFor(email)).toEqual([])
-    await expect(handler('fork.cloudInvites.list')(undefined, context)).rejects.toThrow(
+    await expect(handler('fork.cloudInvites.list')({}, context)).rejects.toThrow(
       'Invites are for Blackfish Cloud'
     )
   })

@@ -210,7 +210,7 @@ export function createConnectorCloud({
             automations: store.listAutomations(),
             bots: store.getBots?.() ?? [],
             webhook: (call, event) => webhooks.receive(call, event),
-            run: forkOwnPrLoopRun({ runtime, store, userDataPath }, delivery)
+            ...forkOwnPrLoopRun({ runtime, store, userDataPath }, delivery)
           },
           delivery
         ),

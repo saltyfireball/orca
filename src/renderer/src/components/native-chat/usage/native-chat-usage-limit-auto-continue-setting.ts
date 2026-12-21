@@ -176,7 +176,13 @@ export type NativeChatUsageLimitAutoContinueState =
       resume?: () => void
       resumeDisabled?: boolean
     }
-  | { kind: 'cancelled'; resume?: () => void; resumeDisabled?: boolean }
+  | {
+      kind: 'cancelled'
+      resume?: () => void
+      resumeDisabled?: boolean
+      /** Fork (BAD-2021): Orca stopped trying (refused too often, or the chain spent), not a cancel. */
+      gaveUp?: true
+    }
 
 export function openUsageLimitContinueSetting(): void {
   const { openSettingsTarget, openSettingsPage } = useAppStore.getState()

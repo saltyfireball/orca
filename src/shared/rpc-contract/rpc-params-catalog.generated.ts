@@ -84,6 +84,7 @@ import {
 } from '../fork/best-of/best-of-wire'
 import {
   ForkCloudInviteAddParams,
+  ForkCloudInviteListParams,
   ForkCloudInviteRevokeParams
 } from '../fork/blackfish-login-invites'
 import { ForkBotChatCleanupParams } from '../fork/bot-chat-cleanup'
@@ -134,6 +135,7 @@ import {
 import { ForkDigestCollectParams, ForkDigestLocalParams } from '../fork/digest'
 import { ForkEndpointAddressesParams } from '../fork/endpoint-failover'
 import { ForkFleetOwnerAsksParams } from '../fork/fleet-wire'
+import { ForkGateAcquireParams, ForkGateListParams, ForkGateTicketParams } from '../fork/gate'
 import { ForkGoalListParams, ForkGoalSetParams, ForkGoalTargetParams } from '../fork/goal-loop-wire'
 import {
   ForkIdleRecoveryAnswerParams,
@@ -2163,7 +2165,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'fork.claudeTokenAccount.add': ForkClaudeTokenAddParams,
   'fork.claudeTokenAccount.check': null,
   'fork.cloudInvites.add': ForkCloudInviteAddParams,
-  'fork.cloudInvites.list': null,
+  'fork.cloudInvites.list': ForkCloudInviteListParams,
   'fork.cloudInvites.revoke': ForkCloudInviteRevokeParams,
   'fork.commandGuards.allow': ForkCommandGuardsAllowParams,
   'fork.commandGuards.list': ForkCommandGuardsListParams,
@@ -2190,6 +2192,10 @@ export const RPC_PARAMS_BY_METHOD = {
   'fork.digest.local': ForkDigestLocalParams,
   'fork.endpoints.addresses': ForkEndpointAddressesParams,
   'fork.fleet.ownerAsks': ForkFleetOwnerAsksParams,
+  'fork.gate.acquire': ForkGateAcquireParams,
+  'fork.gate.list': ForkGateListParams,
+  'fork.gate.release': ForkGateTicketParams,
+  'fork.gate.renew': ForkGateTicketParams,
   'fork.goal.clear': ForkGoalTargetParams,
   'fork.goal.list': ForkGoalListParams,
   'fork.goal.set': ForkGoalSetParams,

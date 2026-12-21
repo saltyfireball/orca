@@ -8,13 +8,16 @@ export type NotificationDeliveryPreferences = {
   onlyWhenAgentNeedsInput: boolean
   sound: boolean
   suppressWhileViewing: boolean
+  /** Fork (BAD-2032): this phone's pushes carry only generic text and an opaque id. */
+  hidePreviews: boolean
 }
 
 export const DEFAULT_NOTIFICATION_DELIVERY: NotificationDeliveryPreferences = {
   onlyWhenDesktopAway: true,
   onlyWhenAgentNeedsInput: false,
   sound: true,
-  suppressWhileViewing: true
+  suppressWhileViewing: true,
+  hidePreviews: false
 }
 
 export async function loadNotificationDeliveryPreferences(): Promise<NotificationDeliveryPreferences> {
@@ -52,6 +55,8 @@ export function notificationPreferencesFilter(
     sound: value.sound,
     // Only iOS shows a count on the icon; an older app never lowered or cleared one, so it never asks.
     badge: ios,
-    ...(ios ? { clearBadgeOnOpen: true } : {})
+    ...(ios ? { clearBadgeOnOpen: true } : {}),
+    // Sent only when on, so a phone that never turns it on registers as it did before.
+    ...(value.hidePreviews ? { hidePreviews: true } : {})
   }
 }

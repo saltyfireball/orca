@@ -16,5 +16,8 @@ export type AgentSessionUsageLimitContinue = {
   /** The sign-in method `limitedAccount` names, so a client can say it in its own language; absent
    *  from older hosts and when the account has a name of its own. */
   limitedAccountMethod?: AntigravityChatAuthConfig['method']
+  /** Fork (BAD-2021): after a refused continue, when Orca tries again; absent before the first
+   *  try, once it gives up (`failed`), and while `continueAt`/`resetsAt` is later. */
+  retryAt?: number
   state: 'scheduled' | 'cancelled' | 'failed' | 'off'
 }

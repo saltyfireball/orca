@@ -10,6 +10,8 @@ export const FORK_PAIRING_REVOKE_PERSON_RUNTIME_CAPABILITY =
   'fork.pairing.revoke-person.v1' as const
 /** BAD-1727: the host takes the caller report on desktop.openMobilePairing, whose params are strict. */
 export const FORK_PAIR_MOBILE_PERSON_RUNTIME_CAPABILITY = 'fork.pairing.mobile-person.v1' as const
+/** BAD-1999: the host takes the caller report on fork.cloudInvites.*, whose params are strict. */
+export const FORK_CLOUD_INVITES_PERSON_RUNTIME_CAPABILITY = 'fork.cloud-invites.person.v1' as const
 
 /** Variables an agent's own shell carries and a person's plain terminal pane does not: Orca strips
  *  them from the panes it starts (stripInheritedAgentSessionEnv) and sets its own only for agents. */
@@ -111,6 +113,10 @@ export type OwnerControlAction =
   | 'bot-post-owner'
   // BAD-1959: a chat reply's file outside the chat's workspace and Orca's attachments folder.
   | 'connector-file-out'
+  // BAD-1999: `orca cloud invite revoke`, which signs the person out of Blackfish Cloud everywhere.
+  | 'cloud-invite-revoke'
+  // BAD-2020: an agent's repo.update that sets or clears a project's GitHub account binding.
+  | 'repo-gh-account'
 
 export type PairingPersonAction = PairingAccessAction | OwnerControlAction
 
@@ -164,7 +170,11 @@ export const PAIRING_PERSON_ACTION_TEXT: Record<PairingPersonAction, string> = {
   'bot-post-owner':
     "posting a message into the owner's Telegram, Feishu or Lark or iMessage DM as a bot",
   'connector-file-out':
-    "sending a file from outside the chat's workspace to Telegram, Feishu or Lark or iMessage"
+    "sending a file from outside the chat's workspace to Telegram, Feishu or Lark or iMessage",
+  'cloud-invite-revoke':
+    'revoking a Blackfish Cloud invite (which signs that person out of Blackfish Cloud everywhere)',
+  'repo-gh-account':
+    "choosing which GitHub login a project's gh calls, terminals and chats act as (its GH_TOKEN)"
 }
 
 export function isPairingAccessAction(action: PairingPersonAction): boolean {

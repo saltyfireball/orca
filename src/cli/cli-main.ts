@@ -32,6 +32,7 @@ import {
 } from './runtime/session-tool-caller'
 import { ignoresRemoteSelection } from './dispatch/remote-selection-scope'
 import { forkResolveAutoPlacement } from './fork/auto-placement-resolve'
+import { forkGateCommandHead } from './fork/gate-specs'
 import {
   isLocalEnvironmentSelector,
   refuseLocalManagementSelector
@@ -78,8 +79,11 @@ export async function runCliMain(
     return
   }
   // Why: tools that use orca as BROWSER run it with the URL as the only argument (#21956).
+  // Fork (BAD-2016): `gate run -- CMD` parses only the words before `--`; the handler reads the rest.
   const commandArgv =
-    argv.length === 1 && /^https?:\/\//i.test(argv[0]) ? ['open-url', '--url', argv[0]] : argv
+    argv.length === 1 && /^https?:\/\//i.test(argv[0])
+      ? ['open-url', '--url', argv[0]]
+      : forkGateCommandHead(argv)
   const parsed = normalizeCommandPositionals(
     COMMAND_SPECS,
     parseArgs(commandArgv, COMMAND_PATHS, COMMAND_SPECS)

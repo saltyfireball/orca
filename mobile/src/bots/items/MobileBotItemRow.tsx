@@ -13,6 +13,7 @@ import {
 import { botItemStatusName } from '../../../../src/shared/bots/bot-item-status-name'
 import { botItemQuestionLine } from '../../../../src/shared/bots/bot-item-ask'
 import { stripSentImagePromptMarkers } from '../../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+import { forkShownText } from '../../../../src/shared/fork/question-visible-text'
 import { ListRow } from '../../components/list/ListGroup'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
@@ -85,11 +86,14 @@ export function MobileBotItemRow({
   )
   // Only Needs you and Waiting have a second line, the bot's question or what it waits on; In
   // progress's spinner is its live signal.
+  // Fork (BAD-2004): the agent writes the title, question and wait line; hidden and direction
+  // characters show as [U+XXXX] marks, as on the item page's ask card.
   const question = asking
     ? itemQuestionLine(item, t)
     : !snoozed && item.status === 'waiting'
-      ? item.wait?.text
+      ? forkShownText(item.wait?.text)
       : undefined
+  const title = forkShownText(item.title)
   const subtitleLines = answers ? 3 : asking ? 2 : 1
   const Check = checked ? CircleCheck : Circle
   // Fork (BAD-1471): not while selecting, when a tap checks the row.
@@ -98,7 +102,7 @@ export function MobileBotItemRow({
   return (
     <View ref={anchor} collapsable={false}>
       <ListRow
-        title={item.title}
+        title={title}
         titlePrefix={formatBotItemNumber(item.number)}
         emphasis="content"
         strong={unseen}
@@ -160,8 +164,8 @@ export function MobileBotItemRow({
         accessibilityRole={checked === null ? 'button' : 'checkbox'}
         accessibilityLabel={`${
           checked === null
-            ? `${formatBotItemNumber(item.number)} ${item.title}, ${botItemStatusName(item.status, t)}`
-            : t('bots.items.row.select', 'Select {{title}}', { title: item.title })
+            ? `${formatBotItemNumber(item.number)} ${title}, ${botItemStatusName(item.status, t)}`
+            : t('bots.items.row.select', 'Select {{title}}', { title })
         }${owner?.source ? `, ${owner.source}` : ''}`}
         onPress={onPress}
         onLongPress={() => onLongPress(anchor)}
@@ -174,7 +178,8 @@ export function MobileBotItemRow({
 /** What a Needs you item asks: its first question (with count when several), else its prose. */
 export function itemQuestionLine(item: BotItem, t: Translate): string | undefined {
   const imageCount = item.question?.images?.length ?? 0
-  const plain = (raw: string) => botItemQuestionLine(stripSentImagePromptMarkers(raw, imageCount))
+  const plain = (raw: string) =>
+    forkShownText(botItemQuestionLine(stripSentImagePromptMarkers(raw, imageCount)))
   const decisions = item.question?.decisions ?? []
   if (decisions.length > 1) {
     const first = plain(decisions[0]!.question)

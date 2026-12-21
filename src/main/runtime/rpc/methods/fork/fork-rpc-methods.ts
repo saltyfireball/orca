@@ -39,6 +39,7 @@ import { FORK_AGENT_EVENT_METHODS } from './fork-agent-events'
 import { FORK_LINEAR_TOKEN_COMMAND_METHODS } from './fork-linear-token-command'
 import { FORK_DEPUTY_METHODS } from './fork-deputy'
 import { FORK_CLOUD_INVITES_METHODS } from './fork-cloud-invites'
+import { FORK_GATE_METHODS } from './fork-gate'
 
 export const FORK_RPC_METHODS = [
   // BAD-906: Claude accounts that sign in from a token or key (FORK.md).
@@ -116,5 +117,7 @@ export const FORK_RPC_METHODS = [
   // BAD-1505: the owner's deputy, behind `orca deputy` and `orca bot create` (FORK.md).
   ...FORK_DEPUTY_METHODS,
   // BAD-1957: Blackfish Cloud sign-in invites, behind `orca cloud invite` and Settings (FORK.md).
-  ...FORK_CLOUD_INVITES_METHODS
+  ...FORK_CLOUD_INVITES_METHODS,
+  // BAD-2016: build slots parallel agents take turns on, behind `orca gate` (FORK.md).
+  ...FORK_GATE_METHODS
 ] as const

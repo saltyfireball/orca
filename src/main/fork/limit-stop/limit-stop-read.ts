@@ -70,7 +70,9 @@ export async function readForkLimitStop(
     window: cut.window ?? null,
     resetsAt: cut.resetsAt ?? null,
     continuesAt:
-      published?.state === 'scheduled' ? (published.continueAt ?? published.resetsAt) : null,
+      published?.state === 'scheduled'
+        ? (published.retryAt ?? published.continueAt ?? published.resetsAt)
+        : null,
     account: readLimitStopAccount(host, sessionId),
     heldMessages: await readHeldMessageCount(host, sessionId),
     continueCommand: forkChatContinueCommand(rootId)

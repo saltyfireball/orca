@@ -62,6 +62,10 @@ export const FORK_ORCHESTRATION_FLAG_HELP: ForkFlagHelp = {
   'agent queue cancel': {
     id: QUEUED_LAUNCH_HELP
   },
+  // BAD-2016: build slots.
+  'gate run': {
+    label: ['<text>', 'What the workers panel and gate list call it; default the command line']
+  },
   'launch-defaults': {
     agent: ['<agent>', 'Only this agent, e.g. claude or codex']
   },

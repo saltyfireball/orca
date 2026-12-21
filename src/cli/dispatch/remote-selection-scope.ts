@@ -22,6 +22,8 @@ export function ignoresRemoteSelection(
     // Removes ids that `host list` printed from this runtime; an ambient selection must not retarget it.
     commandPath.join(' ') === 'host rm' ||
     commandPath[0] === 'serve' ||
+    // BAD-2016: the command runs here, so its build slot is this machine's (FORK.md).
+    commandPath.join(' ') === 'gate run' ||
     // Only `--new-window` acts on the local desktop window manager; plain `orca open --environment` reports remote status.
     (commandPath[0] === 'open' && flags?.get('new-window') === true) ||
     // `agent hooks` configures this machine; `status` targets a remote host only when explicitly asked.

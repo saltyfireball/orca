@@ -22,6 +22,8 @@ import {
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { ActivityRowButton } from '@/components/bots/ActivityRowButton'
 import { useForkWorkerDockRetry } from '@/fork/worker-retry/worker-dock-retry'
+// Fork (BAD-2016): the roster, at its line limit, takes its build slots body through this import.
+export { ForkGatePanelBody } from '@/fork/gate/ForkGateLine'
 import type { WorkerDockEntry } from '../../../../../../../shared/orchestration/dock/worker-dock'
 import type { AgentType } from '../../../../../../../shared/agent-status/contracts/agent-status-types'
 import { formatAgentTypeLabel } from '../../../../../../../shared/agent-status/presentation/agent-type-label'

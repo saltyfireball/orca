@@ -1,7 +1,8 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { workerDockClearable } from '../../../../../../../shared/orchestration/dock/worker-dock'
-import { workerDockRowTitle, type WorkerDockRowView } from './WorkerDockRow'
+// Fork (BAD-2016): ForkGatePanelBody draws the build slots line above the rows (FORK.md).
+import { ForkGatePanelBody, workerDockRowTitle, type WorkerDockRowView } from './WorkerDockRow'
 import type { WorkerDockExpandedDetail } from './worker-dock-open'
 import { WorkerDockGroupedRows } from './WorkerDockGroupedRows'
 import { useLatestHandler } from '@/lib/use-latest-handler'
@@ -342,7 +343,7 @@ export function WorkerDockRoster(props: {
                 />
               </div>
             ) : null}
-            <div className="flex flex-col p-1.5">
+            <ForkGatePanelBody>
               {/* Above the scrolling list, so row positions there are the list's own. */}
               {unlisted || unread ? (
                 <p className="flex h-[30px] shrink-0 items-center px-2 text-xs text-muted-foreground">
@@ -412,7 +413,7 @@ export function WorkerDockRoster(props: {
                   />
                 </div>
               </div>
-            </div>
+            </ForkGatePanelBody>
           </div>
         ) : null}
       </div>

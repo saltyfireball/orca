@@ -3,6 +3,7 @@ import { BOTS_ITEM_CANCEL_NO_REASON_CAPABILITY } from '../../../../../shared/bot
 import { botItemStatusFields } from '../../../../../shared/bots/bot-item-status-fields'
 import type { BotItem, BotItemStatus } from '../../../../../shared/bots/bot-items'
 import { botHostTakes } from '../bot-host-capability'
+import { forkShowItemCardLines } from '../../../fork/item-card/item-card-lines'
 
 /** Items by the bot that holds them, for one write per bot: a host takes only its bot's items. `bot`
  *  is their one bot, or each item's own in a group's merged list. */
@@ -33,7 +34,7 @@ export function setBotItemsStatus(
     botId: bot.id,
     items: uids,
     ...botItemStatusFields(status, note, botHostTakes(bot, BOTS_ITEM_CANCEL_NO_REASON_CAPABILITY))
-  })
+  }).then(forkShowItemCardLines) // Fork BAD-2034: what it did on the items' Linear cards
 }
 
 /** Snoozes items until `until`, or brings them back with null; no mail. Each carries the newest

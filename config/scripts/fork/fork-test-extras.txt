@@ -165,3 +165,5 @@ src/renderer/src/components/bots/team-share/BotTeamShareGitHub.test.tsx
 # BAD-2008: upstream's Window menu and desktop window host tests expect the fork's product name in a window title (BAD-1931).
 src/main/window/ownership/backend-window-menu-source.test.ts
 src/main/window/ownership/desktop-window-host.test.ts
+# BAD-2021: a refused automatic continue publishes its retry time, through the real sweep on a fake clock.
+src/main/native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-retry-time.test.ts
