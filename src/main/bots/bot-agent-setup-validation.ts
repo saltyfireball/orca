@@ -25,6 +25,7 @@ import {
 } from '../runtime/rpc/callers/rpc-caller-identity'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { botHomeFolder } from './bot-home'
+import { forkCustomAcpBotAgentChecked } from '../fork/custom-acp-agents/custom-acp-bot-agent-check'
 import {
   reconcileCarriedOptions,
   validateBotLaunch,
@@ -225,7 +226,7 @@ function computeNextSetup(
 export async function prepareBotAgentSetupUpdate(
   runtime: OrcaRuntimeService,
   botId: string,
-  updates: Pick<BotUpdateParams['updates'], 'setupEdit' | 'agent' | 'launch'>,
+  updates: Pick<BotUpdateParams['updates'], 'setupEdit' | 'agent' | 'launch' | 'customAcpAgent'>,
   caller?: RpcCallerIdentity
 ) {
   const snapshot = runtime.bots.list().find((entry) => entry.id === botId)
@@ -237,7 +238,11 @@ export async function prepareBotAgentSetupUpdate(
   const boundSetup = setupOf(snapshot)
   const tentative = computeNextSetup(snapshot, updates, null)
   const agentSwitch = tentative.agent !== snapshot.agent
-  if (agentSwitch) {
+  // Fork (BAD-2042): custom-acp is checked by the saved agent's name, never by the host's choices.
+  const forkCustom =
+    (agentSwitch || updates.customAcpAgent !== undefined) &&
+    forkCustomAcpBotAgentChecked(tentative.agent, updates.customAcpAgent)
+  if (agentSwitch && !forkCustom) {
     assertAgentRunnable(tentative.agent, await hostBotAgentChoices(runtime), !isCli)
   }
   let ctx: CatalogContext | null = null

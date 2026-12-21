@@ -6564,7 +6564,12 @@ ones `SLRM-123 `).
     menu lists the host's saved agents under "Custom agents".
   - **Bots.** `orca bot set --bot <bot> --agent <name>` saves `agent: custom-acp` with
     `customAcpAgent` on the bot (`bots.update`). The bot's chats carry the option, and its Home
-    chat is replaced when the custom agent changes. Persona:
+    chat is replaced when the custom agent changes. The host checks the name, not its agent menu
+    (BAD-2042): the menu never lists `custom-acp`, so upstream's runnable check (v1.4.315) would
+    call it not installed. A move to `custom-acp`, or a new `customAcpAgent`, needs a name saved
+    on this host; a missing, unknown or removed one is refused by name. Test:
+    `custom-acp-bot.test.ts` puts the bot on the agent through the real `bots.update` RPC and the
+    host's real agent choices. Persona:
     - **Owns its prompt** (`--owns-prompt`). The agent gets only Orca's bot rules, as
       `_meta.orca.context`, never SOUL.md or MEMORY.md.
     - **Otherwise.** The whole bot preamble goes in `_meta.orca.systemPrompt`, but only when the
@@ -15131,6 +15136,7 @@ Apply these in this order. Each one is a single commit.
 703. `BAD-2036 A Windows update survives a PC that ends processes on heap corruption: the NSIS flag macros and the web installer's --package-file read arguments with CommandLineToArgvW instead of StdUtils 1.14, which killed installers and uninstallers at exit with 0xC0000374, and an old uninstaller that exits so after its app exe is gone counts as finished`
 704. `BAD-2039 Two tests pass on a CI runner's own system user: the real-ssh owner command test skips when the account has no login shell (nologin or false), and the orcad extract test checks the owner's exec bit on the bundled node, which a 077 umask leaves alone`
 705. `BAD-2018 The blackfish-release Mac runners run as a hidden user of their own (_blackfishrunner): config/scripts/fork/mac-runner/setup-runner-user.sh, run once as root, moves each runner out of the owner's LaunchAgent into a LaunchDaemon while it has no job and starts the owner's again when it does not come online; the job-started hook refuses a job when the runner can read another home or is in admin, wheel or staff; build-mac takes the runner only with the Developer ID identity (the self-signed path's sudo trust step stays on GitHub's macos-15), and the Developer ID import passes its keychain to codesign and signs a scratch file first; the daemon's umask is 022, the hook refuses a stricter one, and build-mac checks the app's executables and main files are readable by everyone`
+706. `BAD-2042 A bot can be put on a saved custom ACP agent again (orca bot set --agent <name>, or bots.update from the window): the host checks custom-acp by the saved agent's name instead of its bot agent choices, which never list it, and refuses a missing, unknown or removed name by name`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -17445,6 +17451,9 @@ Upstream files only get short hooks, which keeps merges small:
   - **Bots.**
     - `BotSchema` gains `customAcpAgent` and `BotUpdate` a nullable one (`bots-lifecycle-params.ts`).
     - `applyBotUpdates` (`bots-params.ts`) calls `applyForkCustomAcpBotUpdate`.
+    - `prepareBotAgentSetupUpdate` (`bot-agent-setup-validation.ts`) takes `customAcpAgent` and
+      calls `forkCustomAcpBotAgentChecked` (`custom-acp-bot-agent-check.ts`) before upstream's
+      `assertAgentRunnable`, which it skips for `custom-acp` (BAD-2042).
     - `bot-chat-session.ts` replaces a Home chat on another custom agent and adds
       `forkCustomAcpBotOption` to a start's options.
     - `bot-structured-session-wiring.ts` (`resolveSessionInstructions`) returns

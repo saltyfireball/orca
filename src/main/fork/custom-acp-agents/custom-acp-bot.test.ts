@@ -1,7 +1,8 @@
 // BAD-873 proof: a bot on a custom ACP agent, through the real runtime, bot store, bot chat start,
 // bot instructions, session host and ACP client, on the made-up agent pebble. Its persona reaches the
 // agent only where the agent takes a system prompt; an agent that keeps its own gets the bot rules
-// alone; and Pause all holds the bot chat's mail until resume-all.
+// alone; and Pause all holds the bot chat's mail until resume-all. BAD-2042: the bot is put on pebble
+// through the real bots.update RPC and this host's real agent choices, which never list custom-acp.
 import { randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -27,6 +28,7 @@ import { testOrcaSessionId } from '../../../shared/agent-session/identity/orca-s
 import type { BotRequestRecord } from '../../bots/bot-request-view'
 import {
   buildProviderSupervisor,
+  callCustomAcp,
   customAcpRuntime,
   reportEntries,
   requireHost,
@@ -35,6 +37,9 @@ import {
   waitForRow
 } from './custom-acp.test-fixture'
 import { OWNER_ACTS_FOR } from '../../../shared/bots/bot-acts-for'
+import type { Bot } from '../../../shared/bot-types'
+import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
+import { BOT_METHODS } from '../../runtime/rpc/methods/bots'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir, getVersion: () => '0.0.0' },
@@ -73,6 +78,27 @@ afterAll(() => {
 const requests = (method: string) =>
   reportEntries(report).filter((entry) => entry.method === method)
 
+/** `bots.update` as the window and the CLI send it, through the real RPC dispatcher. */
+async function rpcUpdateBot(
+  runtime: OrcaRuntimeService,
+  botId: string,
+  updates: Record<string, unknown>
+): Promise<Bot> {
+  const update = BOT_METHODS.filter((method) => method.name === 'bots.update')
+  const dispatcher = new RpcDispatcher({ runtime, methods: update })
+  const response = await dispatcher.dispatch({
+    id: '1',
+    authToken: 'tok',
+    method: 'bots.update',
+    params: { botId, updates }
+  })
+  if (!response.ok) {
+    throw new Error(response.error.message)
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: bots.update answers with the saved bot.
+  return (response.result as { bot: Bot }).bot
+}
+
 /** A bot on pebble, its SOUL.md made up, and its chat started with a first message. */
 async function botOnPebble(
   saved: Record<string, unknown>
@@ -80,10 +106,11 @@ async function botOnPebble(
   const { runtime } = await customAcpRuntime(appRoot, work)
   await savePebble(runtime, report, saved)
   const created = await runtime.bots.create({ name: 'Lantern' })
-  const bot = await runtime.bots.update(created.id, {
+  const bot = await rpcUpdateBot(runtime, created.id, {
     agent: 'custom-acp',
     customAcpAgent: 'pebble'
   })
+  expect(bot.customAcpAgent).toBe('pebble')
   writeFileSync(join(botHomeFolder(bot), 'SOUL.md'), SOUL)
   const sessionId = await startBotSession(runtime, bot, {
     actsFor: { actsFor: [...OWNER_ACTS_FOR] },
@@ -113,6 +140,22 @@ afterEach(async () => {
 })
 
 describe('a bot on a custom ACP agent', () => {
+  it('refuses a custom agent this host has not saved, or has removed, by its name', async () => {
+    const { runtime } = await customAcpRuntime(appRoot, work)
+    const created = await runtime.bots.create({ name: 'Lantern' })
+    const onTo = (name?: string) =>
+      rpcUpdateBot(runtime, created.id, {
+        agent: 'custom-acp',
+        ...(name ? { customAcpAgent: name } : {})
+      })
+    await expect(onTo('driftwood')).rejects.toThrow('"driftwood"')
+    await expect(onTo()).rejects.toThrow('orca agent custom list')
+    await savePebble(runtime, report, { ownsPrompt: true })
+    await callCustomAcp(runtime, 'fork.customAcpAgents.remove', { name: 'pebble' })
+    await expect(onTo('pebble')).rejects.toThrow('"pebble"')
+    expect(runtime.bots.list().find((bot) => bot.id === created.id)?.agent).not.toBe('custom-acp')
+  }, 60_000)
+
   // Starts the real agent program under Orca's supervisor and the real chat host: seconds, not ms.
   it('sends an agent that keeps its own persona the bot rules only, never SOUL.md', async () => {
     const { sessionId } = await botOnPebble({ ownsPrompt: true })
