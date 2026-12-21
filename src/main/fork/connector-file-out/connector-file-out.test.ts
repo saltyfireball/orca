@@ -1,6 +1,8 @@
 // BAD-1959: the real connector.reply handler, the real TelegramBridge and Bot API client against a
 // fake Telegram server, and the real person gate. A file outside the chat's workspace (or reached
 // through a symlink out of it) is not sent without a person; one inside is sent as before.
+// BAD-2000: the real attachment store and its journal claims: a file in the attachments folder goes
+// without a person only when the replying chat claims it; another chat's file waits for a person.
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
@@ -20,7 +22,9 @@ import {
 import { migrateJournalDomainSchema } from '../../native-chat/agent-session-journal/journal-domain-schema'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { setAgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
-import type { AgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store'
+import { AgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store'
+import { agentSessionAttachmentStoreRoot } from '../../native-chat/agent-session-attachments/agent-session-attachment-references'
+import { claimAgentSessionAttachmentsInTransaction } from '../../native-chat/agent-session-attachments/agent-session-attachment-claims'
 import { CONNECTOR_METHODS } from '../../runtime/rpc/methods/connectors/connector'
 import { mapRuntimeError } from '../../runtime/rpc/responses/rpc-response'
 import Database from '../../sqlite/sync-database'
@@ -35,6 +39,7 @@ import {
 } from '../pairing-person/pairing-person-gate'
 
 const SESSION_ID = '77777777-7777-4777-8777-777777777777'
+const OTHER_SESSION_ID = '88888888-8888-4888-8888-888888888888'
 const TG_BOT_ID = '851515'
 const FAKE_TOKEN = `${TG_BOT_ID}:TEST_ONLY_plover_${'p'.repeat(20)}`
 const BOT = { id: 'bot-plover', name: 'Plover', folderWorkspaceId: 'folder-plover' }
@@ -51,6 +56,7 @@ describe('chat reply files stay in the workspace (BAD-1959)', () => {
   let home: string
   let outside: string
   let attachments: string
+  let store: AgentSessionAttachmentStore
   let db: Database
   let server: FakeTelegramServer
   let stateStore: TelegramStateStore
@@ -62,7 +68,7 @@ describe('chat reply files stay in the workspace (BAD-1959)', () => {
     dir = mkdtempSync(join(tmpdir(), 'orca-file-out-'))
     home = join(dir, 'home')
     outside = join(dir, 'secrets')
-    attachments = join(dir, 'attachments')
+    attachments = agentSessionAttachmentStoreRoot(dir)
     for (const folder of [home, outside, attachments]) {
       mkdirSync(folder)
     }
@@ -79,8 +85,15 @@ describe('chat reply files stay in the workspace (BAD-1959)', () => {
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: connector.reply reads only connectorReplies().
     setStructuredAgentSessionHost({ deps: { store: { connectorReplies: () => journal } } } as never)
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the gate reads only rootDir.
-    setAgentSessionAttachmentStore({ rootDir: attachments } as AgentSessionAttachmentStore)
+    store = new AgentSessionAttachmentStore(attachments, {
+      hasSession: () => true,
+      claimingSessions: async (uploadId) =>
+        db
+          .prepare('SELECT session_id FROM agent_session_attachment_claims WHERE upload_id=?')
+          .all(uploadId)
+          .map((row) => String(row.session_id))
+    })
+    setAgentSessionAttachmentStore(store)
     server = new FakeTelegramServer()
     await server.start()
     server.registerBot(FAKE_TOKEN, { id: Number(TG_BOT_ID), is_bot: true, first_name: 'Plover' })
@@ -147,16 +160,62 @@ describe('chat reply files stay in the workspace (BAD-1959)', () => {
     }
   }
 
+  /** A file a chat app sent `sessionId`'s chat: stored, then claimed by the message naming it. */
+  async function received(name: string, sessionId: string): Promise<string> {
+    const path = await store.storeFile(name, Buffer.from(PDF))
+    claimAgentSessionAttachmentsInTransaction(db, {
+      stateDirectory: dir,
+      sessionId,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: claims read only kind and blocks.
+      body: { kind: 'message', blocks: [{ type: 'text', text: `[file: ${path}]` }] } as never,
+      required: true,
+      now: 1_800_000_000_000
+    })
+    return path
+  }
+
   const sentNames = () =>
     server.recordedCalls.filter((c) => c.method === 'sendDocument').map((c) => c.body._filename)
 
-  it('sends a file inside the workspace or the attachments folder as before, with no question', async () => {
+  it("sends a file inside the workspace or the chat's own attachment as before, with no question", async () => {
     writeFileSync(join(home, 'report.pdf'), PDF)
-    writeFileSync(join(attachments, 'received.pdf'), PDF)
-    const res = await send([join(home, 'report.pdf'), join(attachments, 'received.pdf')])
+    const own = await received('received.pdf', SESSION_ID)
+    const res = await send([join(home, 'report.pdf'), own])
     expect(res).toMatchObject({ ok: true, result: { status: 'posted', files: 2 } })
     expect(sentNames()).toEqual(['report.pdf', 'received.pdf'])
     expect(asks).toEqual([])
+  })
+
+  it("does not send another chat's attachment, or an unclaimed one, without a person (BAD-2000)", async () => {
+    const theirs = await received('their-scan.pdf', OTHER_SESSION_ID)
+    const loose = await store.storeFile('loose.pdf', Buffer.from(PDF))
+    expect((await send([theirs])).ok).toBe(false)
+    expect((await send([loose])).ok).toBe(false)
+    setForkPairingPersonConfirm(async (ask) => {
+      asks.push(ask)
+      return false
+    })
+    const res = await send([await received('mine.pdf', SESSION_ID), theirs])
+    expect(res).toMatchObject({
+      ok: false,
+      error: { message: expect.stringContaining('needs a person') }
+    })
+    expect(asks).toHaveLength(1)
+    expect(asks[0]!.detail).toContain(realpathSync(theirs))
+    expect(asks[0]!.detail).not.toContain('mine.pdf')
+    expect(sentNames()).toEqual([])
+  })
+
+  it("sends another chat's attachment after a person's yes", async () => {
+    const theirs = await received('their-scan.pdf', OTHER_SESSION_ID)
+    setForkPairingPersonConfirm(async (ask) => {
+      asks.push(ask)
+      return true
+    })
+    const res = await send([theirs])
+    expect(res).toMatchObject({ ok: true, result: { status: 'posted', files: 1 } })
+    expect(asks.map((ask) => ask.action)).toEqual(['connector-file-out'])
+    expect(sentNames()).toEqual(['their-scan.pdf'])
   })
 
   it('does not send a file outside the workspace without a person', async () => {
