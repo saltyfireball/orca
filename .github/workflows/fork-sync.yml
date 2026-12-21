@@ -85,6 +85,7 @@ jobs:
     permissions: {}
     outputs:
       linux: ${{ steps.pick.outputs.linux }}
+      mac: ${{ steps.pick-mac.outputs.mac }}
     steps:
       - name: Pick the Linux runner
         id: pick
@@ -107,6 +108,26 @@ jobs:
             echo "No blackfish-linux runner for this run (from main: $FROM_MAIN, last seen ${age}s ago): the Linux jobs run on ubuntu-latest."
           fi
           echo "linux=$linux" >>"$GITHUB_OUTPUT"
+      # BAD-1901, BAD-2018: build-mac runs on the owner's Mac runner (label blackfish-release) only
+      # when this workflow is dispatched from main and signs with the Developer ID identity. The
+      # self-signed path trusts its certificate with sudo, which the runner's own user may not run,
+      # so it stays on GitHub's macos-15 (FORK.md, Mac runner user).
+      - name: Pick the Mac runner
+        id: pick-mac
+        shell: bash
+        env:
+          DEVELOPER_ID: ${{ secrets.FORK_MAC_DEVID_P12_B64 != '' }}
+          DISPATCHED: >-
+            ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+            github.workflow_ref == format('{0}/.github/workflows/fork-sync.yml@refs/heads/main', github.repository) }}
+        run: |
+          if [ "$DISPATCHED" = true ] && [ "$DEVELOPER_ID" = true ]; then
+            mac='["self-hosted","macOS","ARM64","blackfish-release"]'
+          else
+            mac='"macos-15"'
+          fi
+          echo "build-mac runs on $mac (dispatched from main: $DISPATCHED, Developer ID: $DEVELOPER_ID)"
+          echo "mac=$mac" >>"$GITHUB_OUTPUT"
 
   # BAD-1981: a release builds only a commit the release preflight passed on (FORK.md, Release
   # preflight): the owner's machines check each landing on main with this release's own checks and
@@ -687,20 +708,18 @@ jobs:
   # Starts beside the template lanes: everything up to packaging needs no template. It waits in
   # steps for the template it packages and, before publishing, for the whole qualification.
   build-mac:
-    needs: sync
+    needs: [runner, sync]
     if: >-
       github.repository != 'stablyai/orca' &&
       inputs.release &&
       (needs.sync.outputs.changed == 'true' || needs.sync.outputs.released != 'true' ||
       (inputs.force_build && needs.sync.outputs.conflict != 'true'))
     # BAD-1901: the owner's own Mac runner (label blackfish-release) builds the release when this
-    # workflow is dispatched from main; anything else stays on GitHub's hosted runner. No pull
-    # request event can reach the label: this workflow has no pull request trigger, and the runner
-    # itself refuses any job that is not this workflow dispatched from main (FORK.md, Release runner).
-    runs-on: >-
-      ${{ (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
-      github.workflow_ref == format('{0}/.github/workflows/fork-sync.yml@refs/heads/main', github.repository)) &&
-      fromJSON('["self-hosted","macOS","ARM64","blackfish-release"]') || 'macos-15' }}
+    # workflow is dispatched from main with the Developer ID identity (the runner job's mac output);
+    # anything else stays on GitHub's hosted runner. No pull request event can reach the label: this
+    # workflow has no pull request trigger, and the runner itself refuses any job that is not this
+    # workflow dispatched from main (FORK.md, Release runner).
+    runs-on: ${{ fromJSON(needs.runner.outputs.mac || '"macos-15"') }}
     timeout-minutes: 90
     permissions:
       contents: write

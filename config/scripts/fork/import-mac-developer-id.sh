@@ -40,8 +40,21 @@ fi
 team="$(openssl x509 -in "$dir/devid.pem" -noout -subject -nameopt RFC2253 | node config/scripts/fork/mac-signing-mode.mjs team-id)"
 rm -f "$dir/devid.pem"
 
+# BAD-2018: on the release runner's own user (a LaunchDaemon, no login session) codesign must reach
+# the key in this keychain without a prompt. Signing a scratch file proves it here, in seconds,
+# instead of as errSecInternalComponent at the end of the build.
+printf 'signing check\n' >"$dir/signing-check"
+if ! codesign --force --sign "$sha1" --keychain "$keychain" --timestamp=none "$dir/signing-check"; then
+  echo "::error::codesign cannot use the imported identity (keychain locked or key partition list unset)"
+  exit 1
+fi
+rm -f "$dir/signing-check"
+
 {
   echo "CSC_NAME=$sha1"
+  # electron-builder passes it to codesign as --keychain, so the build does not rely on the
+  # user's keychain search list.
+  echo "CSC_KEYCHAIN=$keychain"
   echo "ORCA_MAC_RELEASE=1"
   echo "ORCA_MAC_TEAM_ID=$team"
   echo "FORK_MAC_SIGNING_SHA1=$sha1"

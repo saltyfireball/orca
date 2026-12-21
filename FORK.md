@@ -15127,6 +15127,7 @@ Apply these in this order. Each one is a single commit.
 701. `BAD-2038 Upstream tests that failed on fork main pass again: custom-acp in the chat permission modes test, Bitbucket's paired client with no claim refused (BAD-1781), the by-hand hold starts a person's call in the same tick (agentCliUpdate.consentSet's optimistic save), two automation tests load the dispatch module before their 1 s waits`
 702. `BAD-2002 The blackfish-linux runners run as a system user of their own (blackfish-runner): config/scripts/fork/linux-runner/setup-runner-user.sh, run once as root, moves each runner out of the owner's user service into a hardened system unit (ProtectHome, its own folder the only writable one, NoNewPrivileges, PrivateTmp, no devices) while it has no job, starts the owner's again when it does not come online, and moves the heartbeat to a fine-grained token of its own; the job-started hook refuses a job when the runner can still see another home`
 703. `BAD-2036 A Windows update survives a PC that ends processes on heap corruption: the NSIS flag macros and the web installer's --package-file read arguments with CommandLineToArgvW instead of StdUtils 1.14, which killed installers and uninstallers at exit with 0xC0000374, and an old uninstaller that exits so after its app exe is gone counts as finished`
+704. `BAD-2018 The blackfish-release Mac runners run as a hidden user of their own (_blackfishrunner): config/scripts/fork/mac-runner/setup-runner-user.sh, run once as root, moves each runner out of the owner's LaunchAgent into a LaunchDaemon while it has no job and starts the owner's again when it does not come online; the job-started hook refuses a job when the runner can read another home or is in admin, wheel or staff; build-mac takes the runner only with the Developer ID identity (the self-signed path's sudo trust step stays on GitHub's macos-15), and the Developer ID import passes its keychain to codesign and signs a scratch file first`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -18161,8 +18162,8 @@ runs in a fork, never in the upstream repository (`stablyai/orca`). Every third-
      Upstream dropped its own lane-wait step from `node-server-tests.yml` in v1.4.309 (its
      template lanes now wait through `needs`; see Upstream hook, below). The fork's `release create` and `release upload`
      calls, and the workflow guard's calls, are not retried.
-4. **build-mac** (the owner's release runner on a dispatch from `main`, see Release runner, else
-   macos-15) runs only when `release` is set, and then in three cases: `main`
+4. **build-mac** (the owner's release runner on a dispatch from `main` with the Developer ID
+   identity, see Release runner, else macos-15) runs only when `release` is set, and then in three cases: `main`
    changed, `main` has no fork release yet, or `force_build` is set. The second case retries a failed build without waiting for a
    new upstream tag. It starts beside the template jobs, since nothing before packaging reads
    the template, and waits for them in steps (`config/scripts/fork/fork-run-gate.mjs`, which
@@ -18237,7 +18238,9 @@ of a release now run on the owner's own Mac, a self-hosted runner with the label
   picks the label only when the run is `fork-sync.yml` dispatched on `main`
   (`github.event_name == 'workflow_dispatch'`, `github.ref == 'refs/heads/main'` and
   `github.workflow_ref` naming fork-sync.yml on main; a release dispatch and the retry run
-  of retry-unacquired both are). Anything else keeps GitHub's `macos-15`. `persistence
+  of retry-unacquired both are). Anything else keeps GitHub's `macos-15`. build-mac also needs
+  the Developer ID secret `FORK_MAC_DEVID_P12_B64` (the `runner` job's `mac` output, BAD-2018):
+  a self-signed build stays on `macos-15`. `persistence
   (macos-15-intel)` stays hosted: it is the darwin-x64 slot's native test lane, which an arm64
   runner cannot run, and cross-building it would mean rewriting upstream's lane. When it gets no
   runner, retry-unacquired dispatches its one retry as before.
@@ -18246,8 +18249,8 @@ of a release now run on the owner's own Mac, a self-hosted runner with the label
   its job-started hook (`ACTIONS_RUNNER_HOOK_JOB_STARTED`), any job whose `GITHUB_EVENT_NAME`,
   `GITHUB_REF` or `GITHUB_WORKFLOW_REF` is not a dispatch of fork-sync.yml on main, before the
   job's first step, so a workflow file a pull request brings cannot run there.
-- **Nothing carries over between jobs.** The runner runs as a user service with its own `HOME`
-  and `TMPDIR` inside the runner folder, so a job's keychain search list and temp files never
+- **Nothing carries over between jobs.** The runner runs with its own `HOME`
+  and `TMPDIR` inside the runner folder (as a user of its own since BAD-2018, see Mac runner user), so a job's keychain search list and temp files never
   touch the user's own. The same hook before and after every job stops any process still
   running from the runner's folders (the persistence lane's orcad daemons), boots out a launchd
   job whose program lives there, deletes signing keychains and credential files a job left in
@@ -18257,10 +18260,10 @@ of a release now run on the owner's own Mac, a self-hosted runner with the label
 - **Signing.** The runner needs only the Command Line Tools (codesign, notarytool, stapler);
   build-mac imports the identity from the Actions secrets into a temporary keychain as on a
   hosted runner, so nothing is installed in the Mac's own keychain. The self-signed path's
-  system trust step runs `sudo`, which the runner can do only when its user may run it without
-  a password; the Developer ID path needs none.
-- **Setting one up.** The runner from github.com/actions/runner in a folder outside any
-  repository, registered with `config.sh --labels blackfish-release`, installed with `svc.sh
+  system trust step runs `sudo`, so that path never picks this runner (Mac runner user, below);
+  the Developer ID path needs none.
+- **Setting one up.** (Then move it to its own user, Mac runner user, below.) The runner from
+  github.com/actions/runner in a folder outside any repository, registered with `config.sh --labels blackfish-release`, installed with `svc.sh
   install` as the user (not root), and in its `.env`: `HOME` and `TMPDIR` inside the runner
   folder, a plain `PATH` (Homebrew and the system), and both job hooks. The hook makes the
   home's `Library/Preferences`: without it `security list-keychains -s` saves nothing, so
@@ -18393,6 +18396,70 @@ run as a system user of their own.
 - **Undo.** `sudo bash config/scripts/fork/linux-runner/setup-runner-user.sh --rollback` stops
   the system runners and heartbeat and starts the owner's user services again: their units and
   runner folders stay in place, stopped and disabled, until removed by hand.
+
+### Mac runner user (BAD-2018)
+
+The release runners above ran as the owner's LaunchAgents: `HOME` was moved into the runner folder,
+but the uid was the owner's, so a build script or test of freshly merged upstream code in
+build-mac or the persistence lane could read the owner's `~/.ssh`, gh login and login keychain.
+They now run as a hidden user of their own.
+
+- **The user.** `_blackfishrunner`, with a group of its own (an id from 401 to 499, so macOS hides
+  it; `IsHidden` too): no password (`*`), shell `/usr/bin/false`, and in none of `admin`, `wheel`
+  or `staff` (macOS makes every home 0750 with group `staff`, so a member reads them all). Its
+  home is `/private/var/blackfish-runner/home`; each runner lives in
+  `/private/var/blackfish-runner/runner-N` (its user's, 0700) with its own `_home`, `_tmp`,
+  `_work` and `.env`. Homebrew stays the owner's (the user runs it, cannot change it); Rust, which
+  the native helpers build with, comes from its own `RUSTUP_HOME`
+  (`/private/var/blackfish-runner/rustup`, `stable`, installed by the setup with Homebrew's
+  rustup), since the runners used the owner's `~/.rustup`. `JAVA_HOME` is kept when it lies
+  outside the owner's home.
+- **The service.** A LaunchDaemon per runner, `/Library/LaunchDaemons/blackfish-runner.release-mac-N.plist`,
+  with `UserName` and `GroupName` `_blackfishrunner`, `SessionCreate` (a security session of its
+  own), and its logs in `/Library/Logs/blackfish-runner` (root's folder, so the user cannot swap a
+  log for a link). The runner's `.env` sets `BLACKFISH_RUNNER_ISOLATED=1`, and
+  `mac-runner/job-started.sh` then prints the runner user and refuses the job when that user is
+  root, is in `admin`, `wheel` or `staff`, or can list anything in another home (each `/Users`
+  folder but `Shared`, and `/var/root`; `BLACKFISH_RUNNER_PROTECTED_DIRS`). Both hooks are in the
+  repository now (`mac-runner/job-started.sh`, `mac-runner/job-cleanup.sh`); the cleanup also boots
+  out a job's launchd jobs in the user domain, where a daemon's user has no login session.
+- **Signing without a login session.** build-mac imports the identity into a temporary keychain in
+  `RUNNER_TEMP`, unlocks it and sets its key partition list (`apple-tool:,apple:`) so codesign
+  reaches the key without a prompt, as before. Since BAD-2018 `import-mac-developer-id.sh` also
+  signs a scratch file with it first (a locked keychain or missing partition list fails there in
+  seconds, not as `errSecInternalComponent` after the build), and sets `CSC_KEYCHAIN`, which
+  electron-builder passes to codesign as `--keychain`, so signing does not depend on the user's
+  keychain search list. Notarization uses the App Store Connect key file, no keychain.
+- **The self-signed path stays hosted.** Its trust step runs `sudo security add-trusted-cert` on
+  the System keychain. Two ways were open: keep that one step on GitHub's runner, or give the
+  runner user a sudoers entry for exactly that command. The sudoers entry was not taken: the
+  command would still take any certificate file a job wrote and make it a trusted root for code
+  signing on the owner's Mac, and the user would hold sudo at all, which the job-started check
+  refuses. So build-mac picks the label only when the Developer ID secret is set (the `runner`
+  job's `Pick the Mac runner` step); without it the build runs on `macos-15` as before BAD-1901.
+- **Moving the runners.** `sudo bash config/scripts/fork/mac-runner/setup-runner-user.sh` from the
+  owner's login (`--owner USER` otherwise; `--dry-run` prints every step without root). It finds
+  the owner's runner folders by their registration (`.runner` naming this repository and
+  `blackfish-release-mac-N`, whatever the folder is called), creates the user and checks it cannot
+  list the owner's home, installs the toolchain, copies each folder once (the program and its
+  registration, so the runner keeps its name and needs no new registration token; not `_work`,
+  `_home`, `_tmp`, `_diag`, `.env`, `.path`, `.service` or `hooks`), writes the `.env`, `.path` and
+  hooks as the runner user, and the daemon plists as root. Then, one runner at a time and only
+  while it runs no job, it boots out and disables the owner's
+  `actions.runner.saltyfireball-orca.blackfish-release-mac-N` agent and bootstraps the daemon;
+  when its log does not say "Listening for Jobs" within three minutes the daemon is booted out
+  and the owner's agent started again. Running it again keeps what is in place.
+- **Checking it.** `gh api repos/saltyfireball/orca/actions/runners` lists both runners online;
+  `sudo launchctl print system/blackfish-runner.release-mac-1` shows the daemon running, and its
+  plist's `UserName` is `_blackfishrunner`; the next build-mac job's "Set up job" log prints
+  `Runner user: _blackfishrunner` from the hook. Updating its Rust: `sudo -u _blackfishrunner env
+  RUSTUP_HOME=/private/var/blackfish-runner/rustup /opt/homebrew/opt/rustup/bin/rustup update`.
+- **Undo.** `sudo bash config/scripts/fork/mac-runner/setup-runner-user.sh --rollback` boots out
+  and disables the daemons and enables and starts the owner's agents again; their plists and
+  runner folders stay in place, disabled, until removed by hand, as do the user and
+  `/private/var/blackfish-runner`.
+- **Not covered.** Services the owner runs on the Mac's loopback stay reachable from a job, as from
+  any machine on the network; they need their own authentication.
 
 ### Release preflight (BAD-1981)
 
