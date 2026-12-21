@@ -129,14 +129,13 @@ export function readGitHub(eventName: string, deliveryId: string, payload: unkno
       const pulls = Array.isArray(run.pull_requests) ? run.pull_requests.map(record) : []
       add('workflow_finished', base(null), { url, run: runId, text: name })
       // BAD-1941, narrowed by BAD-1960. ci_failed: a run that failed or timed out, on a pull request's
-      // commit or any other (a push's, a dispatched run's), naming the run and how it ended, once per
-      // commit (oncePer). Only a run of the repository's own code: a run whose head is in another
-      // repository (an outside contributor's fork) is not one, so its pull request cannot start the
-      // owner's agents on its branch. The desktop also takes it only from the owner or a member.
+      // commit or any other (a push's, a dispatched run's), naming the run and how it ended. Only a run
+      // of the repository's own code: a run whose head is in another repository (an outside
+      // contributor's fork) is not one, so its pull request cannot start the owner's agents on its
+      // branch. The desktop also takes it only from the owner or a member.
       const ownHead = id(record(run.head_repository).id) === repoId
       const failed = FAILED.has(conclusion) && ownHead
-      const headSha = typeof run.head_sha === 'string' && /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(run.head_sha) ? run.head_sha : undefined
-      const failure = { url, text: label(`${name ?? 'A workflow run'}: ${conclusion}`), ...(headSha ? { oncePer: `ci_failed:${repoId}:${headSha}` } : {}) }
+      const failure = { url, text: label(`${name ?? 'A workflow run'}: ${conclusion}`), ...failureOnce(repoId, runId, run) }
       for (const linked of pulls) {
         const at = base(number(linked.number))
         if (!at.number) continue
@@ -150,6 +149,23 @@ export function readGitHub(eventName: string, deliveryId: string, payload: unkno
     }
   }
   return { installationId, events: out }
+}
+
+// BAD-2024. A run that no push or pull request started (a schedule, a dispatch) is its own failure:
+// main that has not moved meets a new one on the same commit, so it is keyed by the run.
+const OWN_RUN_EVENTS = new Set(['schedule', 'workflow_dispatch', 'repository_dispatch'])
+
+/**
+ * The key a ci_failed is routed once under (oncePer): the first failing run on a commit for a push's
+ * or pull request's runs (BAD-1941), and each scheduled or dispatched run on its own (BAD-2024). A
+ * re-delivery of one run, or a re-run attempt of it, carries the same key and starts nothing new.
+ */
+function failureOnce(repoId: string, runId: string, run: Record<string, unknown>): { oncePer?: string } {
+  if (typeof run.event === 'string' && OWN_RUN_EVENTS.has(run.event)) {
+    return { oncePer: `ci_failed:${repoId}:run:${runId}` }
+  }
+  const headSha = typeof run.head_sha === 'string' && /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(run.head_sha) ? run.head_sha : undefined
+  return headSha ? { oncePer: `ci_failed:${repoId}:${headSha}` } : {}
 }
 
 type Extra = Partial<Pick<IngressEvent['match'], 'text' | 'label' | 'run'>> & { url?: string | undefined; pr?: IngressEvent['quote']['pr']; oncePer?: string }

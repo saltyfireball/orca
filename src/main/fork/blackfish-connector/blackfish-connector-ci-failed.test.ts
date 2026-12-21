@@ -6,6 +6,8 @@
 // A failed run on the repository's own code that a collaborator off Who can ask started is delivered
 // by the cloud but starts nothing here; an outsider's fork run is not even queued; a cancelled or
 // action_required run is no failure; the owner's and a member's failed runs each start the rule.
+// BAD-2024: a dispatched and later a scheduled run failing on the same commit each start it again,
+// while a re-delivery of one run, or the same run under a new delivery, starts nothing more.
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -78,7 +80,7 @@ function failedRun(
   runId: number,
   sha: string,
   sender: { id: number; login: string },
-  opts: { conclusion?: string; headRepo?: number; pulls?: number[] } = {}
+  opts: { conclusion?: string; headRepo?: number; pulls?: number[]; event?: string } = {}
 ) {
   return {
     action: 'completed',
@@ -88,6 +90,7 @@ function failedRun(
     workflow_run: {
       id: runId,
       name: 'Tests',
+      ...(opts.event ? { event: opts.event } : {}),
       conclusion: opts.conclusion ?? 'failure',
       head_sha: sha.repeat(40),
       head_repository: { id: opts.headRepo ?? FIXTURE.repo.id },
@@ -228,4 +231,26 @@ it('starts a ci_failed rule for the owner and a member, never for anyone else', 
     ['ci_failed', String(MEMBER.id), undefined, 'Tests: failure']
   ])
   expect(handed).toEqual([String(COLLABORATOR.id), String(FIXTURE.installer.id), String(MEMBER.id)])
+
+  // BAD-2024: main has not moved, so a dispatched run and the next day's scheduled run fail on one
+  // commit. Each starts the rule; the scheduled run delivered again, or again under a new delivery
+  // id, does not.
+  expect(
+    await post('ci-7', failedRun(707, '9', FIXTURE.installer, { event: 'workflow_dispatch' }))
+  ).toMatchObject({ queued: 1 })
+  expect(
+    await post('ci-8', failedRun(708, '9', FIXTURE.installer, { event: 'schedule' }))
+  ).toMatchObject({ queued: 1 })
+  expect(
+    await post('ci-8', failedRun(708, '9', FIXTURE.installer, { event: 'schedule' }))
+  ).toMatchObject({ duplicate: true })
+  expect(
+    await post('ci-9', failedRun(708, '9', FIXTURE.installer, { event: 'schedule' }))
+  ).toMatchObject({ queued: 0 })
+  await until(() => runs.length >= 4)
+  await new Promise((resolve) => setTimeout(resolve, 300))
+  expect(runs.slice(2).map((event) => [event.event, event.url])).toEqual([
+    ['ci_failed', `https://github.com/${FIXTURE.repo.full_name}/actions/runs/707`],
+    ['ci_failed', `https://github.com/${FIXTURE.repo.full_name}/actions/runs/708`]
+  ])
 }, 120_000)

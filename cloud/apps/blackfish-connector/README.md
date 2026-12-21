@@ -317,7 +317,9 @@ the Worker's own name (`SECRETS` in `scripts/deploy-config.mjs`):
   request review, Pull request review comment and Workflow run. `@<app slug>` in an issue, PR or
   comment is a `mentioned` event. A completed workflow run that ended `failure` or `timed_out` is a
   `ci_failed` on the repository and on each pull request it ran for, with the text
-  `<run name>: <conclusion>`, once per commit (BAD-1941). Cancelled, `action_required` and other
+  `<run name>: <conclusion>`, once per commit (BAD-1941), except that each scheduled or dispatched
+  run (`schedule`, `workflow_dispatch`, `repository_dispatch`) fires once on its own, so a new one
+  failing on a commit that already failed fires again (BAD-2024). Cancelled, `action_required` and other
   results are not, and neither is a run whose head is in another repository (an outside
   contributor's fork); the desktop also starts the rule only for a run its owner, someone on the
   bot's GitHub Who can ask, or the rule's `from=` started (BAD-1960). A rule's repository ref

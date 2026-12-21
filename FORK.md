@@ -4404,6 +4404,22 @@ ones `SLRM-123 `).
       `src/main/fork/blackfish-connector/blackfish-connector-ci-failed.test.ts` (the app's connector
       client against the Worker: a collaborator off Who can ask is delivered and starts nothing, the
       owner's and a member's failed runs each start the rule). Each fails with its half undone.
+      _Each scheduled or dispatched failure (BAD-2024)._ The per-commit key kept a daily scheduled
+      run silent: main had not moved, so its failure landed on the commit an earlier dispatched run
+      had already failed on, the key `ci_failed:<repo id>:<sha>` was still in `ingress_seen`, and the
+      Worker dropped the event (an upstream merge conflict went unnoticed for hours). A run whose
+      `event` is `schedule`, `workflow_dispatch` or `repository_dispatch` is now keyed by the run,
+      `ci_failed:<repo id>:run:<run id>` (`failureOnce`, `src/ingress/github.ts`): each such run
+      fires once, a re-delivery or a re-run attempt of it does not fire again, and push and pull
+      request runs keep the first-failure-per-commit key. BAD-1960's rules on whose run fires are
+      unchanged. The `ci_failed` help line (`automation-event-words.ts`) and the orca-cli skill's
+      automations reference say so, and drop the old claim that cancelled and waiting-for-approval
+      runs count. Tests: `test/connector.test.ts` (a dispatched and a scheduled run failing on one
+      commit each fire, the same delivery again and the run under a new delivery fire nothing, a
+      second push run on a commit fires nothing) and
+      `src/main/fork/blackfish-connector/blackfish-connector-ci-failed.test.ts` (the same through
+      the app's connector client and `runTriggerDelivery`: both runs start the rule, the repeats do
+      not). Each fails with the Worker change undone. Needs the connector Worker deployed.
     - _Item asks._ A Slack card per item cycle, revised in place and retired by the host; a
       one-question card's buttons answer as an `item_answer` (Slack interactivity at
       `/webhooks/slack/interactions`).
@@ -14714,6 +14730,7 @@ Apply these in this order. Each one is a single commit.
 673. `BAD-1995 A PowerShell pane on Windows opens PowerShell, not cmd.exe: when every PowerShell launch with Orca's encoded startup command is refused (as endpoint security on managed machines does), the same PowerShell executables are tried with a plain -NoLogo -NoExit before cmd.exe, and a pane with no tab or setting shell defaults to powershell.exe instead of COMSPEC`
 674. `BAD-1996 Release preflight phone lane: the iOS bundle exported to Hermes bytecode and scanned for calls to built-ins the phone engine lacks, the phone's tests on that engine's profile, the TestFlight build (mobile/scripts/fork/testflight-build.json, written on each upload) drawing the checked commit's host data (plain, Windows-shaped and adversarial), and the desktop's chat, item and agent surfaces with 100 KB pasted text in headless Chromium`
 675. `BAD-2008 Merge upstream v1.4.315: conflicts keep upstream's change plus the fork's, each checked against v1.4.314 (the fork's last merged tag) since upstream's release tags sit on their own branches; the OMP steering call's _meta moves with upstream's shared ACP steering, a token account is never read as the system default's login in upstream's new usage routing, and the fork's bot chat cleanup, closed chats, bot row pills and item step events sit in upstream's reworked bot chats panel, sidebar row and item activity card`
+676. `BAD-2024 A github.ci_failed rule fires for each failing scheduled or dispatched run, keyed by the run, so a new failure on a commit that already failed is no longer dropped; push and pull request runs stay once per commit`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -16584,6 +16601,10 @@ Upstream files only get short hooks, which keeps merges small:
   `pause-all-start-sites.ts` lists `agent-event-source.ts`; the `automation.runNow` RPC handler
   (`automations.ts`) resets the streak for a person caller (`noteAgentEventPersonRun`); BAD-1112
   took the owner's-event reset back out of `AutomationService.runForEvent`.
+
+- Scheduled and dispatched CI failures (BAD-2024), wording only in stock files: the `ci_failed`
+  line of `automation-event-words.ts` and the `github.ci_failed` entry of the orca-cli skill's
+  `references/automations.md` (and the generated `bundled-skill-guides.ts`).
 
 - CI failures from outsiders (BAD-1960), small edits in stock files: `connector-triggers.ts`
   (`triggerRunEvent` also requires `!forkCiFailedFromOutside(...)`, one import; its and
