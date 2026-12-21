@@ -16,7 +16,7 @@ import { isChainTrigger } from '../../shared/automation-chain-triggers'
 import { isAgentTrigger } from '../../shared/automation-agent-triggers'
 import { isGoogleTrigger } from '../../shared/automation-google-triggers'
 import { hookIdOfRule, webhookActorId } from '../../shared/connector-webhook-contract'
-import { forkCiFailedFromOutside } from '../fork/blackfish-connector/ci-failed-asker'
+import { forkGitHubOutside } from '../fork/blackfish-connector/ci-failed-asker'
 
 type CloudRule = AutomationConnectorEventTrigger | AutomationWebhookTrigger
 
@@ -94,8 +94,20 @@ function fromPeople(
 export function triggerRunEvent(
   automations: readonly Pick<Automation, 'id' | 'bot' | 'on'>[],
   bots: readonly (Pick<Bot, 'id'> & Partial<Pick<Bot, 'members'>>)[],
-  delivery: Pick<TriggerDelivery, 'automationId' | 'triggerId' | 'botId' | 'event'> &
-    Partial<Pick<TriggerDelivery, 'conversation' | 'inThread' | 'owner'>>
+  delivery: RuleDelivery
+): AutomationRunEvent | null {
+  const event = ruleRunEvent(automations, bots, delivery)
+  // Fork (BAD-1960, BAD-2001): a pull request's code only the owner, a member or the rule's from= put there.
+  return event && !forkGitHubOutside(automations, bots, delivery) ? event : null
+}
+
+type RuleDelivery = Pick<TriggerDelivery, 'automationId' | 'triggerId' | 'botId' | 'event'> &
+  Partial<Pick<TriggerDelivery, 'conversation' | 'inThread' | 'owner'>>
+
+function ruleRunEvent(
+  automations: readonly Pick<Automation, 'id' | 'bot' | 'on'>[],
+  bots: readonly (Pick<Bot, 'id'> & Partial<Pick<Bot, 'members'>>)[],
+  delivery: RuleDelivery
 ): AutomationRunEvent | null {
   // The PR's head is not part of the run's event.
   const { actorId, fromOwner, onOwnerMessage, webhook, pr: _head, ...event } = delivery.event
@@ -122,9 +134,7 @@ export function triggerRunEvent(
       ? hookId !== null && webhook !== undefined && !fromOwner && actorId === webhookActorId(hookId)
       : webhook === undefined &&
         fromPeople(trigger, actorId, fromOwner === true) &&
-        (!trigger.onOwnerMessage || onOwnerMessage === true) &&
-        // Fork (BAD-1960): a failed CI run only the owner, a member or the rule's from= started.
-        !forkCiFailedFromOutside(trigger, actorId, fromOwner === true, bot.members)
+        (!trigger.onOwnerMessage || onOwnerMessage === true)
   if (!allowed) {
     return null
   }
@@ -167,11 +177,18 @@ export async function runTriggerDelivery(
     bots: readonly (Pick<Bot, 'id'> & Partial<Pick<Bot, 'members'>>)[]
     webhook: (delivery: TriggerDelivery, event: AutomationRunEvent) => boolean | Promise<boolean>
     run: (automationId: string, event: AutomationRunEvent) => Promise<unknown>
+    /** Fork (BAD-2001): keeps a refused outsider's event as a skipped run with the reason. */
+    skipped?: (automationId: string, event: AutomationRunEvent, reason: string) => Promise<unknown>
   },
   delivery: TriggerDelivery
 ): Promise<boolean> {
-  const event = triggerRunEvent(deps.automations, deps.bots, delivery)
+  const event = ruleRunEvent(deps.automations, deps.bots, delivery)
   if (!event) {
+    return false
+  }
+  const outside = forkGitHubOutside(deps.automations, deps.bots, delivery)
+  if (outside) {
+    await deps.skipped?.(delivery.automationId, event, outside)
     return false
   }
   // Its ledger, not the run, confirms a call.
