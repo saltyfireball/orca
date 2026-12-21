@@ -1,13 +1,13 @@
 {
   "schema": 1,
-  "state": "behind",
-  "reason": "The merge worked, but the checks or the push failed, so main did not move.",
+  "state": "in-sync",
+  "reason": null,
   "upstreamVersion": "1.4.317",
   "upstreamSha": "5a2408883302b8630fb6552c7cfda6ee25221fda",
-  "forkBaseVersion": "1.4.316",
-  "forkBaseSha": "2c4d6387ff75d332e5c5189f6b1e575cd877dfef",
+  "forkBaseVersion": "1.4.317",
+  "forkBaseSha": "5a2408883302b8630fb6552c7cfda6ee25221fda",
   "conflicts": [],
-  "since": "2026-12-21T15:08:33.083Z",
-  "runUrl": "https://github.com/saltyfireball/orca/actions/runs/50867834433",
-  "checkedAt": "2026-12-21T18:28:09.276Z"
+  "since": null,
+  "runUrl": "https://github.com/saltyfireball/orca/actions/runs/50872318055",
+  "checkedAt": "2026-12-21T19:06:33.711Z"
 }
