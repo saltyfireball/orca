@@ -4481,6 +4481,25 @@ ones `SLRM-123 `).
       `src/main/fork/blackfish-connector/blackfish-connector-ci-failed.test.ts` (the same through
       the app's connector client and `runTriggerDelivery`: both runs start the rule, the repeats do
       not). Each fails with the Worker change undone. Needs the connector Worker deployed.
+      _Outsiders' pull requests on any rule (BAD-2001)._ BAD-1960 held only `ci_failed`: a
+      `github.pr_opened`, `pr_pushed` or `pr_ready` rule with no `from=` still started for an
+      outsider's pull request, and its agent read their branch. `triggerRunEvent` now applies the
+      same check to those three events (`forkGitHubFromOutside`, `ci-failed-asker.ts`): only the
+      owner, someone on the bot's GitHub Who can ask, or a person the rule's `from=` names starts
+      it. A refused delivery is kept as a skipped run whose reason starts `Outside contributor:`
+      and names the sender (`runTriggerDelivery`'s `skipped`, `skipOutsideStart` in
+      `own-pr-loop-guard.ts`), recorded by `admitEvent` before any fold (the gate's `skip`), so an
+      outsider's push on a pull request whose run is still going never folds into that run; a
+      resend finds the skipped run. Not changed: `ci_passed`, `ci_finished` and
+      `workflow_finished` rules follow the one pull request (`subject=`) or run (`run=`) the owner
+      named and take no `from=`, so they never hear a pull request nobody chose. A conversation
+      turn (`turnAutomations`) takes none of the refused events either. Tests:
+      `src/main/fork/own-pr-loop/connector-run-guard.test.ts` (through `createConnectorCloud`'s
+      run hook, a real store and `AutomationService`: an outsider's four events start nothing and
+      are four skipped runs with the reason, the owner's push and a member's pull request start
+      the rule, the outsider's push on the member's pull request folds into nothing, and a rule
+      naming the outsider in `from=` or following their pull request by `subject=` still starts).
+      Each fails with its half undone. Desktop only; no Worker change.
     - _Item asks._ A Slack card per item cycle, revised in place and retired by the host; a
       one-question card's buttons answer as an `item_answer` (Slack interactivity at
       `/webhooks/slack/interactions`).
@@ -14869,6 +14888,7 @@ Apply these in this order. Each one is a single commit.
 683. `BAD-2006 fork-windows-attach.yml ships only the orcad template built from the tag's commit: fork-sync's template job uploads orcad-template-fork-commit-<sha> beside the template, and windows-attach-check.sh refuses a run whose marker (or, for a run made before markers, whose head_sha) is another commit, naming both`
 684. `BAD-2007 A workspace delete stops at a mounted disk: removeWorktree, the direct delete of an unregistered checkout and the move to trash refuse while the host's mount table lists anything mounted below the checkout, and name it`
 685. `BAD-2030 An agent's create runs no unapproved orca.yaml setup: a create with repository programs off that sends no approval hash carries the host's own approvals unless the project is trusted, an agent's own hash is dropped, a worker start with setup run and an agent's restore follow it, and the reply says how to approve`
+686. `BAD-2001 A github.pr_opened, pr_pushed or pr_ready rule with no from= starts only for the owner, a Who can ask member or the rule's from= people, like ci_failed since BAD-1960; an outsider's pull request event is kept as a skipped run with the reason and folds into no run`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -16745,9 +16765,13 @@ Upstream files only get short hooks, which keeps merges small:
   line of `automation-event-words.ts` and the `github.ci_failed` entry of the orca-cli skill's
   `references/automations.md` (and the generated `bundled-skill-guides.ts`).
 
-- CI failures from outsiders (BAD-1960), small edits in stock files: `connector-triggers.ts`
-  (`triggerRunEvent` also requires `!forkCiFailedFromOutside(...)`, one import; its and
-  `runTriggerDelivery`'s bots and `connector-turn-automations.ts`'s carry their optional `members`).
+- CI failures and pull requests from outsiders (BAD-1960, BAD-2001), small edits in stock files:
+  `connector-triggers.ts` (`triggerRunEvent` wraps the stock body, now `ruleRunEvent`, and returns
+  null when `forkGitHubOutside(...)` gives a reason; `runTriggerDelivery` hands such an event to its
+  optional `skipped` dep instead of `run`; one import; its and `runTriggerDelivery`'s bots and
+  `connector-turn-automations.ts`'s carry their optional `members`),
+  `automation-trigger-runs.ts` (`EventStartGate.skip`, checked in `admitEvent` before the fold), and
+  `connector-cloud-install.ts` (spreads `forkOwnPrLoopRun(...)`, now `{ run, skipped }`).
 
 - Agent event feed (BAD-1126), one small edit in a stock file: `src/cli/specs/index.ts` spreads
   `FORK_AGENT_EVENTS_COMMAND_SPECS`. `fork.agent.events` is spread into `FORK_RPC_METHODS`, the

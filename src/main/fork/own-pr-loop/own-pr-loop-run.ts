@@ -7,7 +7,7 @@ import { splitWorktreeId } from '../../../shared/worktree/id'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { notifyForkInboxSourceChanged } from '../idle-recovery/idle-recovery-sources'
-import { runOwnPrLoopGuarded, type OwnPrLoopDeps } from './own-pr-loop-guard'
+import { runOwnPrLoopGuarded, skipOutsideStart, type OwnPrLoopDeps } from './own-pr-loop-guard'
 import type { OwnPrLoopInboxStore } from './own-pr-loop-inbox'
 
 // One import line in connector-cloud-install.ts, which sits at max-lines (v1.4.314 merge).
@@ -76,11 +76,22 @@ function hostDeps(host: OwnPrLoopHost): OwnPrLoopDeps {
   }
 }
 
-/** The run a trigger delivery's event starts, through the own pull request loop limit. */
+/** The run a trigger delivery's event starts, through the own pull request loop limit, and the
+ *  skipped run an outsider's pull request event is kept as (BAD-2001). */
 export function forkOwnPrLoopRun(
   host: OwnPrLoopHost,
   delivery: TriggerDelivery
-): (automationId: string, event: AutomationRunEvent) => Promise<AutomationRun | null> {
+): {
+  run: (automationId: string, event: AutomationRunEvent) => Promise<AutomationRun | null>
+  skipped: (
+    automationId: string,
+    event: AutomationRunEvent,
+    reason: string
+  ) => Promise<AutomationRun | null>
+} {
   const deps = hostDeps(host)
-  return (automationId, event) => runOwnPrLoopGuarded(deps, automationId, event, delivery)
+  return {
+    run: (automationId, event) => runOwnPrLoopGuarded(deps, automationId, event, delivery),
+    skipped: (automationId, event, reason) => skipOutsideStart(deps, automationId, event, reason)
+  }
 }

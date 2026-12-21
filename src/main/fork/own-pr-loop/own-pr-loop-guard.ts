@@ -160,3 +160,20 @@ export async function runOwnPrLoopGuarded(
   }
   return run
 }
+
+/** Fork (BAD-2001): an event its actor may not start the automation with, kept as a skipped run with
+ *  the reason; it folds into no run and starts nothing. */
+export async function skipOutsideStart(
+  deps: Pick<OwnPrLoopDeps, 'runForEvent'>,
+  automationId: string,
+  event: AutomationRunEvent,
+  reason: string
+): Promise<AutomationRun | null> {
+  console.info(`[fork outside pr] a pull request event started nothing: ${reason}`)
+  const { chain: _untrusted, ...own } = event
+  return await deps.runForEvent(automationId, own, {
+    reserve: async () => ({ refused: true, skipped: reason }),
+    created: () => {},
+    skip: reason
+  })
+}
