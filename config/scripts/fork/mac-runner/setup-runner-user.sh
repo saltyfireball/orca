@@ -59,6 +59,10 @@ run() {
   fi
 }
 
+# The daemon's umask is 022 (18), as launchd gives the owner's agent: a stricter one would ship an
+# app only its builder can read. The account has no login shell; SHELL in .env gives jobs the shell
+# the owner's runner had, for tools that start one.
+
 # A command as the runner user, from /: sudo keeps root's working folder (often the owner's home or
 # checkout, which that user cannot enter).
 as_user() {
@@ -138,6 +142,7 @@ render_env() {
   cat <<EOF
 LANG=en_US.UTF-8
 PATH=$system_path
+SHELL=/bin/zsh
 HOME=$folder/_home
 TMPDIR=$folder/_tmp
 RUSTUP_HOME=$base/rustup
@@ -169,6 +174,8 @@ render_daemon() {
   <string>$user</string>
   <key>InitGroups</key>
   <true/>
+  <key>Umask</key>
+  <integer>18</integer>
   <key>WorkingDirectory</key>
   <string>$folder</string>
   <key>RunAtLoad</key>
@@ -295,10 +302,10 @@ ensure_rust() {
     return
   fi
   as_user env -i PATH="$system_path" HOME="$base/home" RUSTUP_HOME="$base/rustup" \
-    CARGO_HOME="$base/home/.cargo" "$rustup" toolchain install stable --profile minimal ||
+    CARGO_HOME="$base/rustup/cargo" "$rustup" toolchain install stable --profile minimal ||
     die "installing the Rust toolchain as $user failed (above); no runner was moved"
   as_user env -i PATH="$system_path" HOME="$base/home" RUSTUP_HOME="$base/rustup" \
-    CARGO_HOME="$base/home/.cargo" "$rustup" default stable
+    CARGO_HOME="$base/rustup/cargo" "$rustup" default stable
 }
 
 # The first time only: the runner program and its registration, nothing a job left. Copied into a

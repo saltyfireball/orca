@@ -124,6 +124,7 @@ describe.skipIf(process.platform !== 'darwin')('mac setup-runner-user.sh', () =>
     expect(envFile).toContain('JAVA_HOME=/opt/java/Home')
     const daemon = result.stdout.split('release-mac-1.plist (root 0644)\n')[1].split('\n+ ')[0]
     expect(daemon).toMatch(/<key>UserName<\/key>\s*<string>_blackfishrunner<\/string>/)
+    expect(daemon).toMatch(/<key>Umask<\/key>\s*<integer>18<\/integer>/)
     for (const text of [envFile, daemon]) {
       expect(text).not.toContain(home)
     }
@@ -162,12 +163,16 @@ describe('job-started hook of a Mac release runner', () => {
     GITHUB_WORKFLOW_REF: 'saltyfireball/orca/.github/workflows/fork-sync.yml@refs/heads/main'
   }
 
-  function started(protectedDirs, { adminGroups = 'no-such-group', event = dispatch } = {}) {
+  function started(
+    protectedDirs,
+    { adminGroups = 'no-such-group', event = dispatch, umask = '022' } = {}
+  ) {
     const root = tempDir('mac-runner-hook-')
     mkdirSync(join(root, 'hooks'))
     writeFileSync(join(root, 'hooks', 'job-started.sh'), readFileSync(join(here, 'job-started.sh')))
     executable(join(root, 'hooks', 'job-cleanup.sh'), 'echo cleaned')
-    return spawnSync('bash', [join(root, 'hooks', 'job-started.sh')], {
+    const hook = join(root, 'hooks', 'job-started.sh')
+    return spawnSync('bash', ['-c', `umask ${umask} && exec bash "$0"`, hook], {
       encoding: 'utf8',
       env: {
         PATH: process.env.PATH,
@@ -201,6 +206,13 @@ describe('job-started hook of a Mac release runner', () => {
     const result = started([tempDir('mac-runner-empty-')], { adminGroups: `wheel ${own}` })
     expect(result.status).toBe(1)
     expect(result.stdout).toContain('admin group')
+    expect(result.stdout).not.toContain('cleaned')
+  })
+
+  it.skipIf(process.getuid?.() === 0)('refuses a job whose umask hides files from others', () => {
+    const result = started([tempDir('mac-runner-empty-')], { umask: '077' })
+    expect(result.status).toBe(1)
+    expect(result.stdout).toContain('umask 0077')
     expect(result.stdout).not.toContain('cleaned')
   })
 

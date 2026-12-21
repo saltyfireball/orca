@@ -16,10 +16,11 @@ fi
 
 # A runner of its own user (mac-runner/setup-runner-user.sh, BAD-2018) sets
 # BLACKFISH_RUNNER_ISOLATED=1 in its .env, and then runs no job unless it really is: not root, in no
-# admin group (staff reads every home macOS makes), and every other home (BLACKFISH_RUNNER_PROTECTED_DIRS,
-# default each /Users folder but Shared, and /var/root) unreadable to it.
+# admin group (staff reads every home macOS makes), with a umask that leaves files readable by all,
+# and every other home (BLACKFISH_RUNNER_PROTECTED_DIRS, default each /Users folder but Shared, and
+# /var/root) unreadable to it.
 if [ "${BLACKFISH_RUNNER_ISOLATED:-}" = 1 ]; then
-  echo "Runner user: $(id -un) ($(id -u))"
+  echo "Runner user: $(id -un) ($(id -u)), umask $(umask)"
   why=''
   protected="${BLACKFISH_RUNNER_PROTECTED_DIRS:-}"
   if [ -z "$protected" ]; then
@@ -32,6 +33,8 @@ if [ "${BLACKFISH_RUNNER_ISOLATED:-}" = 1 ]; then
     why='it runs as root'
   elif id -Gn | tr ' ' '\n' | grep -qxF "$(printf '%s\n' ${BLACKFISH_RUNNER_ADMIN_GROUPS:-admin wheel staff})"; then
     why="its user is in an admin group ($(id -Gn))"
+  elif [ $((8#$(umask) & 8#044)) != 0 ]; then
+    why="its umask $(umask) would ship an app only its user can read"
   else
     for dir in $protected; do
       if [ -n "$(find "$dir" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" ]; then

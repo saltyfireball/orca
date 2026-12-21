@@ -910,6 +910,27 @@ jobs:
             fi
           fi
 
+      # BAD-2018: a runner user's umask must not leave the shipped app readable or runnable by its
+      # owner only. The app's executables and main files must be readable (and the executables
+      # runnable) by everyone; any other owner-only file is listed as a warning.
+      - name: Verify the app's file modes
+        shell: bash
+        run: |
+          set -euo pipefail
+          app='dist/mac-arm64/Blackfish.app'
+          echo "umask $(umask)"
+          bad="$(find "$app/Contents/MacOS" "$app/Contents/Frameworks" -path '*/MacOS/*' -type f ! -perm -0555 -print
+            find "$app/Contents/Info.plist" "$app/Contents/Resources" -maxdepth 1 -type f ! -perm -0444 -print)"
+          if [ -n "$bad" ]; then
+            printf '%s\n' "$bad"
+            echo "::error::These files of the app are not readable or runnable by everyone (the runner's umask?)"
+            exit 1
+          fi
+          others="$(find "$app" ! -type l \( ! -perm -0444 -o \( -perm -0100 ! -perm -0111 \) \) -print | head -20 || true)"
+          if [ -n "$others" ]; then
+            echo "::warning::Owner-only files in the app: $(printf '%s' "$others" | tr '\n' ' ')"
+          fi
+
       # The p8 is a notarization credential: it must not outlive the build on the runner.
       - name: Remove the notarization key
         if: always() && steps.signing.outputs.notarize == 'true'
