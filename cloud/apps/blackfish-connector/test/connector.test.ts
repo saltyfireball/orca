@@ -278,6 +278,55 @@ describe('GitHub CI (BAD-1941)', () => {
   })
 })
 
+describe('GitHub CI on an unmoved commit (BAD-2024)', () => {
+  it('fires ci_failed for each failing scheduled or dispatched run on one commit, once per run, and once per commit for push runs', async () => {
+    const host = hostApi(worker.origin, await token({ sub: 'acct_ci_sched', mid: 'mid-gggggggggggggggg', github_id: '5590001' }))
+    await postGitHub(worker.origin, GITHUB_SECRET, 'installation', {
+      action: 'created',
+      installation: { id: 5590099, account: { login: 'sched-owner' } },
+      sender: { id: 5590001, login: 'sched-owner', type: 'User' }
+    })
+    const rev = await host.hello([rule('sync-failed', 'github', 'ci_failed', { in: ['github:5590099:5590100'] })])
+    const run = (runId: number, sha: string, event: string, attempt = 1) => ({
+      action: 'completed',
+      installation: { id: 5590099 },
+      repository: { id: 5590100, full_name: 'sched-owner/repo', private: true },
+      sender: { id: 5590001, login: 'sched-owner', type: 'User' },
+      workflow_run: {
+        id: runId,
+        name: 'Upstream sync',
+        event,
+        run_attempt: attempt,
+        conclusion: 'failure',
+        head_sha: sha,
+        head_repository: { id: 5590100 },
+        html_url: `https://github.com/sched-owner/repo/actions/runs/${runId}`,
+        pull_requests: []
+      }
+    })
+    const sha = '1'.repeat(40)
+    const posted = async (delivery: string, body: unknown) => await (await postGitHub(worker.origin, GITHUB_SECRET, 'workflow_run', body, delivery)).json()
+
+    // A dispatched run fails, then a scheduled run on the same commit a day later: each fires.
+    expect(await posted('gh-sched-1', run(1001, sha, 'workflow_dispatch'))).toEqual({ ok: true, queued: 1, hosts: 1 })
+    expect(await posted('gh-sched-2', run(1002, sha, 'schedule'))).toEqual({ ok: true, queued: 1, hosts: 1 })
+    // The same delivery again, and the same run sent under a new delivery id (a re-run attempt), fire nothing.
+    expect(await posted('gh-sched-2', run(1002, sha, 'schedule'))).toEqual({ ok: true, duplicate: true })
+    expect(await posted('gh-sched-3', run(1002, sha, 'schedule', 2))).toEqual({ ok: true, queued: 0, hosts: 1 })
+    // Push runs keep BAD-1941's rule: the first failing one on a commit, not a second workflow's.
+    const pushed = '2'.repeat(40)
+    expect(await posted('gh-sched-4', run(1003, pushed, 'push'))).toEqual({ ok: true, queued: 1, hosts: 1 })
+    expect(await posted('gh-sched-5', run(1004, pushed, 'push'))).toEqual({ ok: true, queued: 0, hosts: 1 })
+
+    const deliveries = (await host.poll(rev)).body!.deliveries
+    expect(deliveries.map((delivery) => delivery.kind === 'trigger' && [delivery.triggerId, delivery.event.url])).toEqual([
+      ['sync-failed', 'https://github.com/sched-owner/repo/actions/runs/1001'],
+      ['sync-failed', 'https://github.com/sched-owner/repo/actions/runs/1002'],
+      ['sync-failed', 'https://github.com/sched-owner/repo/actions/runs/1003']
+    ])
+  })
+})
+
 describe('accounts are separate', () => {
   it('never hands one account an event from another account installation', async () => {
     const ownerKey = await keyedHost('acct_owner_a', '8800001')
