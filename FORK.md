@@ -14798,6 +14798,7 @@ Apply these in this order. Each one is a single commit.
 680. `BAD-2017 keybindings and editorKeybindings wait for a person when an agent's orca settings writes them; settings-access.test.ts fails a key binding setting an agent writes alone`
 681. `BAD-2005 The release preflight gate takes only the newest blackfish/preflight status, from the commit's status history, and only when the preflight's own account (BLACKFISH_PREFLIGHT_LOGIN, else the repository owner) set it; a success another login set fails naming who set it`
 682. `BAD-2019 Every fork-sync release run is gated on the release preflight, whatever the repository variables say (BLACKFISH_PREFLIGHT_REQUIRED is no longer read); the one way past it is the skip_preflight dispatch input, which the gate names with the dispatching actor in the run's log and summary, and a no-runner retry keeps it`
+683. `BAD-2006 fork-windows-attach.yml ships only the orcad template built from the tag's commit: fork-sync's template job uploads orcad-template-fork-commit-<sha> beside the template, and windows-attach-check.sh refuses a run whose marker (or, for a run made before markers, whose head_sha) is another commit, naming both`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -18098,7 +18099,15 @@ published, non-draft release with no Windows installer yet; the run was dispatch
 (`GITHUB_REF` is `refs/tags/vM.m.p`) and HEAD is the tag's commit, so the installers carry the
 tag's code and nothing after it, like the release's macOS assets (BAD-1970; until then any ref
 that contained the tag passed, and its later commits went into the installers); the run is a
-fork-sync run whose template artifact has not expired (kept 7 days). A Windows fix made after
+fork-sync run whose template artifact has not expired (kept 7 days) and was built from the tag's
+commit (BAD-2006; until then any fork-sync run's template passed, so another commit's server code
+could ship in a tag's installers). fork-sync's `orcad-template-fork` job uploads, beside the
+template, `orcad-template-fork-commit-<sha>` naming the commit it checked out
+(`needs.sync.outputs.sha`, the commit the release tags): the run's own `head_sha` is the commit it
+was dispatched at, which differs when the run merged upstream first, and can equal a tag's commit
+while the run built a later merge. With that artifact the check requires its commit to be the
+tag's; a run made before it existed passes only when its `head_sha` is the tag's commit. Either
+refusal names the run's commit and the tag's. A Windows fix made after
 the tag is not attached to that release: it ships in the next release, which fork-sync can cut
 at any time. A dispatch on a tag runs that tag's own copy of the workflow and the check, so a tag
 cut before BAD-1970 checks with the older script, which also passes only its own commit when

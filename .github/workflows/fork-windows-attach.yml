@@ -9,7 +9,8 @@ name: Fork Windows attach
 # Guards: the tag is a published (not draft) release with no Windows installer yet; the run is
 # dispatched on the tag and builds its commit, nothing after it (BAD-1970: the installers match the
 # reviewed tag; a Windows fix made later ships in a new release); the template run is a fork-sync
-# run of this repository whose orcad-template-fork artifact has not expired.
+# run of this repository whose orcad-template-fork artifact has not expired and was built from the
+# tag's commit (BAD-2006).
 
 on:
   workflow_dispatch:
