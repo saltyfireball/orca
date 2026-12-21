@@ -16,6 +16,7 @@ import type { RetiredTerminalSurface } from '../surface/mobile-session-terminal-
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { advertisedUrlWatcher } from '../../../ports/advertised-url-watcher'
 
+import { isReplacedIntentionalStop } from '../stop/terminal-intentional-stops'
 import { exitedSplitPaneFacts } from './exited-split-pane-rule'
 
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
@@ -31,6 +32,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
 
   protected abstract cancelPendingDriverMutations(ptyId: string): void
 
+  protected abstract flushRetainedPaneGrid(ptyId: string): Promise<void> | undefined
   protected abstract dropLayoutQueue(ptyId: string): void
 
   protected abstract rememberPtyLivenessVerdict(ptyId: string, verdict: PtyLivenessVerdict): void
@@ -136,6 +138,10 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
     let retirement: Promise<void> | undefined
     // Why all kinds: a sleep keeps its wake hint, and a restart's replacement takes the pane.
     const preservesIntentionallyStoppedSurface = intentionalStops.length > 0
+    const retainsPane =
+      preservesIntentionallyStoppedSurface ||
+      preservesAbnormalSshSurface ||
+      options.hostLost === true
     try {
       const exactSurfaceByKey = new Map<
         string,
@@ -207,6 +213,10 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
         this.claudeAgentTeams.removeTeamForLeaderHandle(exitedTeamLeaderHandle)
       }
       this.layouts.delete(ptyId)
+      // Capture the sleeping pane's binding before cleanup. Replacements must discard the pending grid.
+      if (retainsPane && !isReplacedIntentionalStop(intentionalStops)) {
+        retirement = this.flushRetainedPaneGrid(ptyId)
+      }
       this.dropLayoutQueue(ptyId)
       this.freshSubscribeGuard.delete(ptyId)
       this.cancelPendingDriverMutations(ptyId)
@@ -264,11 +274,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
         this.pruneDisconnectedPtyTranscript(pty)
         noteMainPaneRecordChange(this, prior, pty)
       }
-      if (
-        preservesIntentionallyStoppedSurface ||
-        preservesAbnormalSshSurface ||
-        options.hostLost === true
-      ) {
+      if (retainsPane) {
         // Why: relay loss is recoverable; keep the HUB-owned pane addressable through the bounded reconnect grace.
         this.touchMobileSessionSnapshotsForPty(ptyId, { immediate: true })
       } else {
@@ -320,12 +326,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
         exited: { ptyId, incarnationId: exitIncarnation }
       })
     }
-    if (
-      !preservesAbnormalSshSurface &&
-      !preservesIntentionallyStoppedSurface &&
-      !options.hostLost &&
-      !options.paneRespawning
-    ) {
+    if (!retainsPane && !options.paneRespawning) {
       // The panes read before retirement too: a pane with no issued handle, or one main's close
       // already dropped, leaves no exited surface.
       const exitedPanes = new Set([...exitPaneKeys, ...exitedSurfaces.map((s) => s.paneKey)])

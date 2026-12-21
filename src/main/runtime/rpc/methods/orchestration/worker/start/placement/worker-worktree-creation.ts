@@ -11,12 +11,13 @@ import {
   readUnattendedSetupTrustContext,
   resolveUnattendedSetupLaunch
 } from '../../../../../../../workspace-hooks/effective-hook-config'
-import { joinWorkerStartWarnings } from '../launch/worker-launch-preferences'
+import * as fork from '../../../../../../../fork/worker-start-hooks/worker-worktree-creation-hooks'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
-import type { WorkspaceKey } from '../../../../../../../../shared/workspace/identity/workspace-scope'
+import { wasCreatedWorktreeSetupSkipped } from '../../../../../../../workspace-hooks/created-worktree-setup-trust'
 import {
   folderWorkspaceKey,
-  parseWorkspaceKey
+  parseWorkspaceKey,
+  type WorkspaceKey
 } from '../../../../../../../../shared/workspace/identity/workspace-scope'
 import type { WorkerEffect, WorkerSetupReceipt } from './worker-placement-topology'
 import type { CrossStoreParentRef } from '../../../../../../../../shared/worktree/lineage-types'
@@ -191,12 +192,10 @@ export async function createWorkerWorktree(args: {
     displayName: params.displayName,
     ...(params.displayName !== undefined ? { displayNameKind: 'user' as const } : {}),
     comment: params.comment,
-    // Fork (BAD-694): `--card` links the new workspace to its Linear card.
-    ...(params.forkCard ? { linkedLinearIssue: params.forkCard.toUpperCase() } : {}),
+    // Fork (BAD-694, BAD-1720): the card link, and no repository program until the project is trusted.
+    ...fork.forkWorkerWorktreeFields(params.forkCard),
     // setupDecision runs setup without the legacy runHooks activation side effect.
     runHooks: false,
-    // Fork (BAD-1720): no repository hook or filter runs in the checkout unless the project is trusted.
-    forkRepoProgramsOff: true,
     setupDecision: setupLaunch.decision,
     ...(setupLaunch.approvedSetupHashes?.length
       ? { approvedSetupHashes: setupLaunch.approvedSetupHashes }
@@ -254,7 +253,7 @@ export async function createWorkerWorktree(args: {
     effects,
     residualResources: effects
   })
-  const effectiveDecision = created.setupTrustMismatch ? 'skip' : setupLaunch.decision
+  const effectiveDecision = wasCreatedWorktreeSetupSkipped(created) ? 'skip' : setupLaunch.decision
   const setupReceipt = {
     requested: params.setup ?? 'inherit',
     effective: effectiveDecision,
@@ -263,7 +262,7 @@ export async function createWorkerWorktree(args: {
     startupPolicy: created.setupReceipt?.startupPolicy ?? 'start-immediately',
     state: created.setupReceipt?.state ?? 'not_configured'
   }
-  const warning = joinWorkerStartWarnings(
+  const warning = fork.joinWorkerStartWarnings(
     created.warning,
     formatUnattendedSetupSkipWarning({
       hookFound: setupReceipt.hookFound,

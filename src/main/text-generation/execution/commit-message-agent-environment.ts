@@ -12,6 +12,7 @@ import {
   processEnvWithoutAgentSession,
   stripInheritedAgentSessionEnv
 } from '../../../shared/agent-launch/startup/parent-agent-session-env'
+import { inheritWindowsDiscoveryPath } from '../../pty/environment/windows-app-path'
 
 export type CommitMessageAgentEnvironmentResolvers = {
   prepareForCodexLaunch?: (
@@ -36,6 +37,7 @@ function cloneProcessEnv(): Record<string, string> {
       env[key] = value
     }
   }
+  inheritWindowsDiscoveryPath(process.env, env)
   return env
 }
 
@@ -46,6 +48,7 @@ function withoutOrcaCodexHomeOverride(base: Record<string, string>): Record<stri
     delete env.CODEX_HOME
   }
   delete env.ORCA_CODEX_HOME
+  inheritWindowsDiscoveryPath(base, env)
   return env
 }
 
@@ -94,7 +97,10 @@ function prepareShellConfigDirEnv(
   }
 
   // Recover GUI-missing auth/config exports while preferring original sources over nested PTY overlays.
-  return { ok: true, env: { ...(base ?? cloneProcessEnv()), [configVar]: value } }
+  const source = base ?? cloneProcessEnv()
+  const env = { ...source, [configVar]: value }
+  inheritWindowsDiscoveryPath(source, env)
+  return { ok: true, env }
 }
 
 async function resolveHostBaseEnv(
@@ -104,7 +110,10 @@ async function resolveHostBaseEnv(
     return undefined
   }
   try {
-    return { ...(await resolvers.resolveBaseEnvironment()) }
+    const resolved = await resolvers.resolveBaseEnvironment()
+    const env = { ...resolved }
+    inheritWindowsDiscoveryPath(resolved, env)
+    return env
   } catch (error) {
     console.error('[commit-message] Failed to resolve the login-shell environment:', error)
     return undefined
@@ -153,12 +162,12 @@ export async function prepareLocalCommitMessageAgentEnv(
         // Host-binary generation cannot use a guest managed home without wsl.exe routing.
         return hostBase ? { ok: true, env: hostBase } : { ok: true }
       }
-      return {
-        ok: true,
-        env: codexHomePath
-          ? { ...base, CODEX_HOME: codexHomePath }
-          : withoutOrcaCodexHomeOverride(base)
+      if (codexHomePath) {
+        const env = { ...base, CODEX_HOME: codexHomePath }
+        inheritWindowsDiscoveryPath(base, env)
+        return { ok: true, env }
       }
+      return { ok: true, env: withoutOrcaCodexHomeOverride(base) }
     }
 
     if (agentId === 'claude' && resolvers.prepareForClaudeLaunch) {
@@ -174,6 +183,7 @@ export async function prepareLocalCommitMessageAgentEnv(
       ) {
         stripInheritedClaudeAuth(env, undefined)
       }
+      inheritWindowsDiscoveryPath(base, env)
       applyClaudeLaunchPreparation(env, preparation)
       return { ok: true, env }
     }

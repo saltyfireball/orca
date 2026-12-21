@@ -17,12 +17,11 @@ import { isDispatchMutationMessageType } from '../../../../../../shared/rpc-cont
 import { parseMessageTaskId, withMessageTaskId } from './message-payload'
 import { isDispatchAssignee } from '../../../../orchestration/db/dispatch-context/dispatch-lookup'
 import { isEarlierTaskOfDispatch } from '../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
-import type { ForkAnswerSender, SendParams } from './send-params'
-import { legacyWorkerDeliveryContract } from '../routing'
+import * as fork from '../../../../../fork/service-reply/send-point-to-point-hooks'
 import { exposeMessage } from './mailbox-message-receipt'
 import { WORKER_DONE_RECORDED_NEXT } from '../receipt-next'
 import { recordReceiptForPostCommitNudge } from './mutation-replay-nudge'
-import type { SendRecipientWarning } from './recipient-routing'
+import type { SendReceipt, SendRecipientWarning } from './send-recipient-warning'
 import {
   workerReportRefusal,
   type WorkerReportRefusal
@@ -36,12 +35,11 @@ import { stageSentSessionRequest } from './sent-session-request-recovery'
 import type { SentSessionRequestReceiptKey } from '../../../../orchestration/db/mutation-receipts/mutation-receipt-store'
 import type { z } from 'zod'
 
-type SendParamsInput = z.infer<typeof SendParams>
-type SendReceipt = <T extends object>(receipt: T) => T & { warnings?: SendRecipientWarning[] }
+type SendParamsInput = z.infer<typeof fork.SendParams>
 
 export function sendPointToPointMessage(args: {
   /** Fork (BAD-1075): with how the card names a sender this Orca has no record of. */
-  params: SendParamsInput & ForkAnswerSender
+  params: SendParamsInput & fork.ForkAnswerSender
   runtime: OrcaRuntimeService
   db: OrchestrationDb
   from: string
@@ -59,6 +57,8 @@ export function sendPointToPointMessage(args: {
   sentSessionRequest: CapturedSentSessionRequest | null
   mutationReceiptKey: SentSessionRequestReceiptKey | undefined
   withSendWarnings: SendReceipt
+  /** Links the stored mail to the group member's room turn that sent it. */
+  bindGroupMail: (messageId: string) => void
 }): { receipt: unknown; finishPublication?: (receipt: unknown) => Promise<unknown> } {
   const { params, runtime, db, from, to, dispatchId, messageRunId, senderPaneKey } = args
   const {
@@ -130,8 +130,9 @@ export function sendPointToPointMessage(args: {
       senderDispatchId,
       workerSettings: workerReportSettings(db, messageType, senderDispatchId),
       runId: messageRunId,
-      deliveryContract: legacyWorkerDeliveryContract(runtime, deliveryRun, to)
+      deliveryContract: fork.legacyWorkerDeliveryContract(runtime, deliveryRun, to)
     })
+    args.bindGroupMail(msg.id)
     if (isDispatchMutationMessageType(msg.type)) {
       const taskId = parseMessageTaskId(payload)
       const coordinatorMutation = msg.type === 'escalation' || msg.type === 'decision_gate'

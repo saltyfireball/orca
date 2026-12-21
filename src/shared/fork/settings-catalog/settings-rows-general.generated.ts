@@ -33,6 +33,8 @@ export const FORK_SETTINGS_ROWS_GENERAL = {
     '{"t":{"k":"enum","values":["queue","steer"]},"d":"A person\'s message to a busy bot in Orca: `steer` joins its running turn, `queue` waits for it to end. Absent means steer.","o":true}',
   botsEnabled:
     '{"t":{"k":"boolean"},"d":"Bots (Settings Bots), on unless turned off. Off hides every bot surface and skips bot runs; bot folders stay on disk. The first-bot card\'s Skip turns this off too, so Enable bots is the one switch that brings them back.","o":true}',
+  bunAotRolloutEnrolledChannels:
+    '{"t":{"k":"object","fields":{"next":{"k":"boolean","optional":true},"stable":{"k":"boolean","optional":true}}},"d":"Channel-scoped flag set once a remote rollout policy enrolls this install so disabled profiles skip boot disk I/O.","o":true}',
   checkAgentCliUpdates:
     '{"t":{"k":"boolean"},"d":"Whether Orca checks for updates to installed agent CLIs; absent/true enables checks.","o":true}',
   defaultWorktreeHostId:
@@ -81,6 +83,8 @@ export const FORK_SETTINGS_ROWS_GENERAL = {
     '{"t":{"k":"object","fields":{"name":{"k":"string"},"address":{"k":"string"}},"nullable":true},"d":"Share this computer: interface picked for \\"Another device\\", kept while it is briefly disconnected.","o":true}',
   searchKeybindingSeed:
     '{"t":{"k":"enum","values":["done","legacy","pending"]},"d":"The original Mac search/clear rollout cohort.","o":true}',
+  skillsPageAvailable:
+    '{"t":{"k":"boolean"},"d":"Frozen on first load. Only existing profiles retain the Skills page and sharing UI.","o":true}',
   skipBotAgentSwitchConfirm:
     '{"t":{"k":"boolean"},"d":"Switching the agent in a bot\'s own Home Chat switches without asking, once Don\'t ask again was ticked.","o":true}',
   skipClaudeRateLimitResetConfirm:

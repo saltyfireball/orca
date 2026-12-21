@@ -2,7 +2,6 @@ import React, { useEffect, useMemo } from 'react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { useSidebarResize } from '@/hooks/useSidebarResize'
 import SidebarHeader from './chrome/SidebarHeader'
 import SidebarNav from './chrome/SidebarNav'
 import { ScopedWindowSidebarHost } from './chrome/TabWindowSidebarHost'
@@ -15,7 +14,7 @@ import {
   isTabWindow,
   useCurrentWindowProjectClaim
 } from '@/lib/workspace/ownership/window-ownership-client'
-import { setSidebarLiveWidth } from './chrome/sidebar-live-width'
+import { useWorkspaceSidebarResize } from './chrome/use-workspace-sidebar-resize'
 import { LazySetupScriptPromptCard } from './setup-script-prompts/LazySetupScriptPromptCard'
 import { SidebarUpdatePillGate } from './updates/SidebarUpdatePillGate'
 import { WorktreeListGate } from './worktree-list/listing/WorktreeListGate'
@@ -62,9 +61,6 @@ import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace
 import { appStoreActions } from '@/store/actions'
 import { sidebarSectionOrder } from '../../../../shared/sidebar-section-order'
 
-const MIN_WIDTH = 220
-const MAX_WIDTH = 500
-
 type SidebarProps = {
   worktreeScrollOffsetRef: React.MutableRefObject<number>
   worktreeScrollAnchorRef: React.MutableRefObject<VirtualizedScrollAnchor>
@@ -81,8 +77,7 @@ function Sidebar({
   const rowsMounted = useAppStoreKey('sidebarOpen')
   const hiddenByRailPage = useAppStore(selectRailPageHidesWorkspaceList)
   useRailPageListFocusRelease(hiddenByRailPage)
-  const sidebarWidth = useAppStoreKey('sidebarWidth')
-  const { setSidebarWidth, setAgentDashboardDrawerOpen, fetchAllWorktrees } = appStoreActions
+  const { setAgentDashboardDrawerOpen, fetchAllWorktrees } = appStoreActions
   const repoCount = useAppStoreKey('repos', (s) => s.length)
   const startupWorktreeRefreshCompleted = useAppStoreKey('startupWorktreeRefreshCompleted')
   const settings = useAppStoreKey('settings')
@@ -170,15 +165,7 @@ function Sidebar({
     }
   }, [agentDashboardDrawerOpen, setAgentDashboardDrawerOpen, showAgentDashboard])
 
-  const { containerRef, onResizeStart } = useSidebarResize<HTMLDivElement>({
-    isOpen: sidebarOpen,
-    width: sidebarWidth,
-    minWidth: MIN_WIDTH,
-    maxWidth: MAX_WIDTH,
-    deltaSign: 1,
-    setWidth: setSidebarWidth,
-    onDraftWidthChange: setSidebarLiveWidth
-  })
+  const { containerRef, onResizeStart } = useWorkspaceSidebarResize(sidebarOpen)
 
   const drawerCoversSeam =
     workspaceBoardRenderedOpen || (showAgentDashboard && agentDashboardDrawerOpen)
@@ -320,7 +307,7 @@ function Sidebar({
           // Lets the app-rail shell fill the content panel's rounded corners with the tint (main.css).
           data-sidebar-tinted={leftSidebarStyle ? '' : undefined}
           id={WORKSPACE_LIST_REGION_ID}
-          className="relative min-h-0 flex-shrink-0 bg-worktree-sidebar flex flex-col overflow-hidden"
+          className="relative min-h-0 flex-shrink-0 grow bg-worktree-sidebar flex flex-col overflow-hidden"
           style={leftSidebarStyle}
           // Hidden rows stay mounted but out of the tab order, pointer and accessibility tree.
           inert={hiddenByRailPage || undefined}

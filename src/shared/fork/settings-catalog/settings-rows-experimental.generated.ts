@@ -20,7 +20,9 @@ export const FORK_SETTINGS_ROWS_EXPERIMENTAL = {
   experimentalAppRail:
     '{"t":{"k":"boolean"},"d":"Experimental: icon-only app rail left of the workspace list for switching between Orca destinations; on for new profiles, off for profiles saved before this default.","o":true}',
   experimentalBunAotRuntime:
-    '{"t":{"k":"boolean"},"d":"Experimental: download and run Desktop helper processes via the compiled Bun AOT runtime.","o":true}',
+    '{"t":{"k":"boolean"},"d":"Experimental: run Desktop helper processes via the compiled Bun AOT runtime.","o":true}',
+  experimentalBunAotRuntimeOptOut:
+    '{"t":{"k":"boolean"},"d":"Recorded when a user explicitly disables Bun AOT so staged rollouts never re-enable it.","o":true}',
   experimentalCompactWorktreeCards:
     '{"t":{"k":"boolean"},"d":"Legacy persisted key from the Experimental rollout; new writes use compactWorktreeCards.","o":true}',
   experimentalEphemeralVms:

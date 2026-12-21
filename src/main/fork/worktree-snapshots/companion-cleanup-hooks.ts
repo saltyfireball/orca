@@ -2,6 +2,7 @@
 // That upstream file sits at max-lines, so each companion's snapshot before its removal, and the
 // reason a failed one stopped it, are one call each there (BAD-1640), and three of its own
 // imports come through here.
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import {
   forkCompanionSnapshotStopReason,
   forkSnapshotBeforeCompanionRemoval
@@ -18,6 +19,14 @@ export type ForkPersonForce = {
   /** BAD-1544: the window's delete; a failed companion snapshot then warns instead of stopping. */
   forkPersonForce?: boolean
 }
+
+/** Upstream's cleanup options (v1.4.317's one line) with the fork's person force. */
+export type ForkCompanionCleanupOptions = {
+  force?: boolean
+  deleteBranch?: boolean
+  hostId?: ExecutionHostId
+  isRetry?: boolean
+} & ForkPersonForce
 
 /** One cleanup's snapshots: `before` each companion's removal, `failed` in its catch, and `stops`
  *  for the error message (each stop followed by a space, or nothing). */

@@ -155,7 +155,8 @@ export function BotItemActivityList({
   events,
   pending,
   quickReplies,
-  steps
+  steps,
+  onWindowDrawn
 }: {
   bot: Bot
   item: BotItem
@@ -166,6 +167,8 @@ export function BotItemActivityList({
   quickReplies?: BotItemQuickReplyActions
   /** The open owner steps, drawn inside the ask's card (the comment the item waits on). */
   steps?: React.ReactNode
+  /** Called after windowed slots commit so a following scroller can recover from transient child shrink-clamps. */
+  onWindowDrawn?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const entries = botItemActivity(item, events)
@@ -196,7 +199,12 @@ export function BotItemActivityList({
         entry.event.id === liveAskId ||
         entry.event.id === quickReplies?.steps?.askId)
   }))
-  const { listRef: list, isDrawn, gapHeight, keepTouched } = useBotItemActivityWindow(rows)
+  const {
+    listRef: list,
+    isDrawn,
+    gapHeight,
+    keepTouched
+  } = useBotItemActivityWindow(rows, onWindowDrawn)
   // A reply's quote leads to its question, focused so Tab goes on from there.
   const jump = useCallback(
     (eventId: string) => revealBotItemComment(list.current, eventId, 'focus'),

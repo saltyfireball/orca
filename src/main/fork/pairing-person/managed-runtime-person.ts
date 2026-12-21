@@ -6,6 +6,10 @@
 // in the app, and a host with no window refuses. subscribe only reads, and cancel only stops a run.
 import { forkHoldByHandMethods, type ByHandHold } from './rpc-by-hand-person'
 
+// managed-runtime-install.ts sits at max-lines, so upstream's Windows discovery PATH reader (v1.4.317)
+// reaches it through this module's import line.
+export { readWindowsDiscoveryPath } from '../../pty/environment/windows-app-path'
+
 const agentOf = (raw: unknown): string => {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: agent is read as unknown.
   const agent = ((raw ?? {}) as { agent?: unknown }).agent

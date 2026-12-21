@@ -2,6 +2,7 @@
 // may not show. Every key here is typed against `GlobalSettings`, so a renamed or removed
 // setting fails the type check instead of silently losing its guard.
 import type { GlobalSettings } from '../../settings/global-settings-types'
+import { MARKERS } from './settings-access-markers'
 
 type SettingsKey = keyof GlobalSettings
 
@@ -343,41 +344,6 @@ const NEEDS_PERSON: SettingsKey[] = [
   'mobileEmulatorAndroidClipboardSync'
 ]
 const NEEDS_PERSON_SET: ReadonlySet<string> = new Set(NEEDS_PERSON)
-
-/** One-time migration and "already defaulted" markers. */
-const MARKERS: SettingsKey[] = [
-  // v1.4.309 merge: the owner saw the agent CLI auto-update prompt; set by it, never by an agent.
-  'agentCliAutoUpdatePromptSeen',
-  'agentWorkspaceTrustExistingReposMigrated',
-  'agentYoloDefaultsMigrated',
-  'agentsSidebarIntroShown',
-  'agentsSidebarMigratedFromExperimental',
-  'autoRenameBranchFromWorkDefaultedOn',
-  'claudeAgentTeamsDefaultDisabledMigrated',
-  'experimentalActivityDefaultedOffForAllUsers',
-  'experimentalWslHostsDefaultedOn',
-  'floatingTerminalCwdMigratedToAppWorkspace',
-  'floatingTerminalDefaultedForAllUsers',
-  'localAccountRuntimeDefaultedToAutoForAllUsers',
-  'nativeChatAutoContinueAfterUsageLimitDefaultedOn',
-  'nestedWorkerMaxDepthDefaultedToFour',
-  'nonMacSearchKeybindingSeed',
-  'orcaChatHistoryNoticeEligible',
-  'pluginSystemDefaultedOn',
-  'primarySelectionMiddleClickPasteDefaultedForLinux',
-  'primarySelectionMiddleClickPasteDefaultedForTerminalDefaults',
-  'searchKeybindingSeed',
-  'sshRemoteCliControlExistingHostsMigrated',
-  'tabSwitchKeybindingSeed',
-  'terminalAllowOsc52ClipboardDefaultedOnForAllUsers',
-  'terminalCursorStyleDefaultedToBlock',
-  'terminalMacOptionAsAltMigrated',
-  'terminalRightClickToPasteDefaultedForPlatform',
-  'terminalTuiScrollSensitivityDefaultedToOne',
-  'uiLanguagePortugueseMigrationApplied',
-  'visibleTaskProvidersDefaultedForJira',
-  'voiceDictationModeDefaultedToAuto'
-]
 
 const READ_ONLY = new Map<string, ForkSettingReadOnlyKind>([
   ...GUARDED.map((key) => [key, 'guarded'] as const),

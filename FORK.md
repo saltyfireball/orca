@@ -1268,7 +1268,8 @@ ones `SLRM-123 `).
     `forkHoldByHandMethods`) and `connector-setup-person.ts` (connector `links` in
     `FORK_CONNECTOR_SETUP_HELD` and `FORK_CONNECTOR_SETUP_OPEN`); upstream hooks:
     `host-management/managed-runtime-install.ts` (`MANAGED_RUNTIME_INSTALL_METHODS` is wrapped in
-    `forkHoldManagedRuntimeMethods`) and `bots-links.ts` (`BOT_LINKS_METHODS` is wrapped in
+    `fork.forkHoldManagedRuntimeMethods`; the file is at max-lines, so since v1.4.317 its
+    `readWindowsDiscoveryPath` comes through the same `fork` namespace import) and `bots-links.ts` (`BOT_LINKS_METHODS` is wrapped in
     `forkHoldConnectorSetupMethods('links', ...)`); fork hook: `fork-server-update.ts` (the
     resolve handler calls `forkByHandPerson` for `now`). Test: `held-neighbours-person.test.ts`
     (over the runtime socket against a recorded installation, connector cloud and held install:
@@ -14770,6 +14771,7 @@ Apply these in this order. Each one is a single commit.
 676. `BAD-2024 A github.ci_failed rule fires for each failing scheduled or dispatched run, keyed by the run, so a new failure on a commit that already failed is no longer dropped; push and pull request runs stay once per commit`
 677. `BAD-2023 Merge upstream v1.4.316: upstream's bot sidebar folders replace the fork's identical early copy of #73887 (same localStorage key and IndexedDB store, so saved folders carry over); the phone's new crash reports and connection diagnostics post only to the fork's feedback build setting and the crash prompt is hidden without it; a guard-held restart still shows its neutral toast through upstream's shared restartOrcaFromUi; skipForcePushConfirm left the agent-refused settings with upstream's #74585`
 678. `BAD-1111 An item closes its card: bot item link takes a Linear card key, worker-start --item --card links the card, done moves the card to its team's completed state with the last comment or --note as proof once no other open item links it, Waiting posts its note on the card once, a finished or canceled card is left alone, and a Linear failure leaves the item closed and says the card was not moved`
+679. `BAD-2037 Merge upstream v1.4.317: v1.4.317 keeps #74385 (committed setup trust), which upstream's v1.4.316 release branch had reverted, so the merge takes it back everywhere instead of keeping the revert in files v1.4.317 did not touch; the custom ACP persona check wraps upstream's new bot instructions resolver; the item row's new interactive hover card draws its title, question lines and reply labels with the fork's marks; the fork's Claude limit line scopes stand in for upstream's Fable map`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -16130,7 +16132,9 @@ Upstream files only get short hooks, which keeps merges small:
   - `work-item-aggregate-actions.ts` bounds each project in `fetchWorkItemsAcrossRepos` and returns
     `failedSources`; `github-slice-contract.ts` types it.
   - `use-task-page-github-list-state.ts` holds `failedSources`; the landing refresh run (and its
-    model type) sets it; `List.tsx` renders `ForkGitHubSourceErrors` and hides the generic count
+    model type) sets it, each failure count write through `forkSetGitHubLandingFailures`
+    (`github-landing-failures.ts`, one call in place of upstream's `setFailedCount` since v1.4.317 for
+    the run's line limit); `List.tsx` renders `ForkGitHubSourceErrors` and hides the generic count
     line when every failure is named.
   - The tests are `github-source-deadline.test.ts` and
     `github-work-items-hung-source.test.ts` (a source that never resolves).
@@ -17060,9 +17064,9 @@ Upstream files only get short hooks, which keeps merges small:
     - `bot-chat-session.ts` replaces a Home chat on another custom agent and adds
       `forkCustomAcpBotOption` to a start's options.
     - `bot-structured-session-wiring.ts` (`resolveSessionInstructions`) returns
-      `forkCustomAcpBotInstructions` first, through `forkBotSessionInstructions` in
-      `src/main/fork/bot-session-wiring-hooks.ts`, which makes upstream's instructions call
-      otherwise (BAD-1640).
+      `forkCustomAcpBotInstructions` first: its `createBotSessionInstructionsResolver` and
+      `botTurnChatApps` come from `src/main/fork/bot-session-wiring-hooks.ts` (`fork.` prefix),
+      whose resolver wraps upstream's and calls it otherwise (BAD-1640; a wrapper since v1.4.317).
   - **Answering requests (BAD-904).** `bot-request-outcome.ts` (`settleBotRequests`) calls
     `forkCustomAcpAnswerFromFinal` when a turn ends. `reply-method.ts` moves the store of a reply
     to plain mail into the exported `storeMailReply`, which the handler and the fork call; the
@@ -17271,7 +17275,8 @@ Upstream files only get short hooks, which keeps merges small:
   `settings-cli-headless.test.ts`.
 - Needs you marks (BAD-1965): `BotItemQuestionStep.tsx`, `BotItemFoldedAnswer.tsx`,
   `BotItemQuickReplyRows.tsx`, `BotItemCommentCard.tsx`, `BotItemQuestionLines.tsx` and
-  `BotItemRow.tsx`, `BotItemReplyingTo.tsx`, `NativeChatBotNeedsYouCard.tsx`,
+  `BotItemRow.tsx` (the text the row is described by), `BotItemHoverCard.tsx` (the row's hover
+  card since v1.4.317: its question lines and reply labels), `BotItemReplyingTo.tsx`, `NativeChatBotNeedsYouCard.tsx`,
   `activity-inbox-entries.tsx`, `NativeChatBotUpdateFold.tsx`, `NativeChatAgentMessageCard.tsx` and
   `NativeChatFoldedMailCard.tsx` (item updates only) draw their question, answer, comment and reply text through
   `forkShownText`;
@@ -17279,7 +17284,8 @@ Upstream files only get short hooks, which keeps merges small:
   `needs-you-hidden.test.tsx`, `NativeChatBotNeedsYouCard.test.tsx`,
   `activity-inbox-entries.test.tsx`, `NativeChatBotUpdateFold.test.tsx`,
   `item-update-hidden.fork.test.tsx` or `slack-item-ask-shown.test.ts`.
-- Item title marks (BAD-1986): `BotItemHeader.tsx`, `BotItemPane.tsx`, `BotItemRow.tsx`,
+- Item title marks (BAD-1986): `BotItemHeader.tsx`, `BotItemPane.tsx`, `BotItemRow.tsx` (not
+  while a search highlights the title), `BotItemHoverCard.tsx`,
   `NativeChatBotItemStatusRow.tsx`, `NativeChatBotItemNoteRow.tsx` (its label; `ItemChip` and its
   preview moved to `NativeChatBotItemChip.tsx`, so an upstream change to the chip goes there),
   `BotNeedsYouSection.tsx`, `bot-items-mail-text.ts` (`mailTitle`) and `bot-item-question-notice.ts`
@@ -19872,3 +19878,49 @@ needed more than keeping both sides:
   asker, the CLI's plugin authoring keys beside the fork's routing imports, the onboarding brand,
   the new tab menu's fork agent profiles and custom ACP items, the terminal tab's `executionHostId`,
   and the Blackfish brand text on IPC errors with upstream's `wslBridgeOfflineRefusal`.
+
+## Merge notes: upstream v1.4.317 (BAD-2037)
+
+36 files conflicted (`git merge --no-ff v1.4.317` on `main`, fork main b6cc0aa4920). Fork main
+carried v1.4.316, which upstream cut on a release branch with cherry-picks; v1.4.317 comes from
+upstream's main, which has the same changes under other commits. The ones that needed more than
+keeping both sides:
+
+- Setup trust (#74385): the v1.4.316 release branch reverted it (b3f76b65d83) and v1.4.317 keeps
+  it. The merge would have kept the revert in the 22 files v1.4.317 did not touch since, so those
+  take v1.4.317 (15 with no fork change whole; 7 with fork changes get the revert undone on top).
+- Files the fork never changed and only the v1.4.316 cherry-picks conflicted take v1.4.317 whole:
+  `automation-run-setup-skip.ts`, `runtime-folder-worktree-setup.ts`, `BotFolderDialog.tsx`,
+  `SidebarThreads.tsx`, `TerminalUrlHover.tsx`.
+- Bot instructions: upstream's `createBotSessionInstructionsResolver` replaced the direct call, so
+  the custom ACP persona check now wraps that resolver in `bot-session-wiring-hooks.ts` (see
+  Custom ACP agents).
+- Bot item row: upstream's new interactive `BotItemHoverCard.tsx` (answers from the row) and Items
+  search replace the fork's read-only question card. The row keeps the fork's work line wrapper
+  (BAD-1471), and the hover card draws the title, question lines and reply labels through
+  `forkShownText` (BAD-1965, BAD-1986). A title the search highlights is drawn as written.
+- Claude limit lines: upstream's new `fableWeekly` map for "your Fable limit" is a subset of the
+  fork's `claudeLimitLineScope` and `CLAUDE_LIMIT_SCOPES` lookup (BAD-1266), so the fork's stay and
+  upstream's unused map is dropped; upstream's Fable test runs on the fork's code.
+- Small ones keep both: the preamble's fork headroom on upstream's new no-wake-connection budget,
+  the fork's GitHub source deadline around upstream's wake pass-through in `work-item-routing.ts`,
+  the fork's service mail caller beside upstream's `prepareGroupMailBinding`, the relayed-reply gate
+  before upstream's delivery hold warnings in `reply-method.ts`, the Blackfish connector access in
+  place of the account and credential lines with upstream's `notifyConnectorStatusChanged`, the
+  goal exit note under upstream's `retainsPane` check, the BAD-1439 `fromAgent` rule with upstream's
+  Codex steer `deliveryMode`, and the fork's Antigravity 1.5.26 notice in `ja.json`.
+- `configure-process.ts`'s helper row is 10: the fork's one plus upstream's new one-shot.
+- Max-lines: upstream's growth put ten files with fork hooks over their limit. Each keeps its
+  hooks through one namespace import of a fork hook module that also carries one of the file's
+  upstream imports (the BAD-1640 pattern): `managed-runtime-install.ts` (`readWindowsDiscoveryPath`),
+  `acp-launch-command.ts` (`custom-acp-agents/acp-launch-command-hooks.ts`: the custom agent's
+  account spec is now a host backend from `forkAccountBackend`), `send-point-to-point.ts`
+  (`service-reply/send-point-to-point-hooks.ts`), `worker-worktree-creation.ts`
+  (`worker-start-hooks/worker-worktree-creation-hooks.ts`: the card link and repo-programs-off as one
+  spread), `bot-chat-tree-host.ts` (`worker-retry/bot-chat-tree-host-hooks.ts`),
+  `BotNeedsYouSection.tsx` (`bot-needs-you/needs-you-section-hooks.ts`) and
+  `runtime-agent-terminal-startup.ts` (its existing hook module, now a namespace import).
+  `project-worktree-companion-cleanup.ts` takes its options type as `fork.ForkCompanionCleanupOptions`;
+  `task-page-github-landing-refresh-run.tsx` sets the failed count and sources with one fork call
+  (`forkSetGitHubLandingFailures`); `settings-access.ts`'s marker list moved to
+  `settings-access-markers.ts`.

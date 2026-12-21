@@ -63,7 +63,7 @@ export const FORK_SETTINGS_ROWS_APPEARANCE = {
   showPluginsButton:
     '{"t":{"k":"boolean"},"d":"Only toggles the app rail\'s Plugins page; Plugins stay reachable from Settings.","o":true}',
   showSkillsButton:
-    '{"t":{"k":"boolean"},"d":"Only toggles the sidebar shortcut; Skills stay reachable from Settings.","o":true}',
+    '{"t":{"k":"boolean"},"d":"Controls the shortcut when the Skills page is available.","o":true}',
   showTasksButton:
     '{"t":{"k":"boolean"},"d":"Hides the Tasks sidebar button (also removes it from keyboard navigation)."}',
   showTitlebarAppName:
