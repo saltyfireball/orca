@@ -32,6 +32,11 @@ on:
         required: false
         default: false
         type: boolean
+      skip_preflight:
+        description: With release, build without a passed release preflight (blackfish/preflight). The run log and summary name who skipped it
+        required: false
+        default: false
+        type: boolean
       unacquired_retry:
         description: Set by the run that dispatches the retry of a job GitHub gave no runner. Leave it off
         required: false
@@ -105,12 +110,13 @@ jobs:
 
   # BAD-1981: a release builds only a commit the release preflight passed on (FORK.md, Release
   # preflight): the owner's machines check each landing on main with this release's own checks and
-  # set the commit status blackfish/preflight. With the repository variable
-  # BLACKFISH_PREFLIGHT_REQUIRED set to true, a release run stops here, in seconds, unless that
+  # set the commit status blackfish/preflight. A release run stops here, in seconds, unless that
   # status is success on the commit it was dispatched at; sync then checks it builds that commit.
-  # Without the variable (a fork with no preflight machines) nothing changes.
+  # BAD-2019: every release run is gated, whatever the repository's variables say (no variable can
+  # turn it off). The one way past it is the skip_preflight input, which the gate names with the
+  # actor in the run's log and summary (a fork with no preflight machines releases that way).
   preflight:
-    if: github.repository != 'stablyai/orca' && inputs.release && vars.BLACKFISH_PREFLIGHT_REQUIRED == 'true'
+    if: github.repository != 'stablyai/orca' && inputs.release
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -131,7 +137,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ github.sha }}
           LOGIN: ${{ vars.BLACKFISH_PREFLIGHT_LOGIN || github.repository_owner }}
-        run: node config/scripts/fork/preflight-status.mjs gate --sha "$SHA" --repo-slug "$GITHUB_REPOSITORY" --login "$LOGIN"
+          SKIP: ${{ inputs.skip_preflight }}
+          ACTOR: ${{ github.triggering_actor }}
+        run: |
+          set -- gate --sha "$SHA" --repo-slug "$GITHUB_REPOSITORY" --login "$LOGIN"
+          if [ "$SKIP" = true ]; then
+            set -- "$@" --skip-by "$ACTOR"
+          fi
+          node config/scripts/fork/preflight-status.mjs "$@"
 
   sync:
     needs: [runner, preflight]
@@ -1220,6 +1233,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           FORCE_BUILD: ${{ inputs.force_build && 'true' || 'false' }}
           SKIP_UPSTREAM: ${{ inputs.skip_upstream && 'true' || 'false' }}
+          SKIP_PREFLIGHT: ${{ inputs.skip_preflight && 'true' || 'false' }}
           UNACQUIRED_RETRY: ${{ inputs.unacquired_retry && 'true' || 'false' }}
           BUILD_MAC_RESULT: ${{ needs.build-mac.result }}
           FORK_VERSION: ${{ needs.sync.outputs.version }}

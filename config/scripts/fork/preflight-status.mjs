@@ -6,14 +6,18 @@
 // passed, else pending. A failed status is what the owner's CI-failure automation sees.
 //
 //   node config/scripts/fork/preflight-status.mjs report --sha SHA --role ROLE --state STATE [--description TEXT]
-//   node config/scripts/fork/preflight-status.mjs gate --sha SHA --login LOGIN [--repo-slug OWNER/REPO]
+//   node config/scripts/fork/preflight-status.mjs gate --sha SHA --login LOGIN [--repo-slug OWNER/REPO] [--skip-by ACTOR]
 //
 // `gate` exits 1 unless the newest blackfish/preflight status on SHA is success and was set by
 // LOGIN, the account the preflight machines post as (BAD-2005: anyone with commit status write,
 // such as a workflow token or another collaborator, could otherwise post success): Fork sync's
 // release run calls it in its first job, and the release dispatcher checks the same before
 // dispatching. It needs only Node and gh (GH_TOKEN), no install, so it runs on any runner.
+// BAD-2019: the gate runs on every release run; the one way past it is `--skip-by ACTOR` (fork-sync's
+// skip_preflight input), which reads no status and leaves a warning naming ACTOR and the commit in the
+// run's log and summary.
 import { execFileSync } from 'node:child_process'
+import { appendFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 export const PREFLIGHT_CONTEXT = 'blackfish/preflight'
@@ -101,6 +105,11 @@ export function gateVerdict(statuses, sha, login) {
     ok: true,
     message: `${PREFLIGHT_CONTEXT} passed on ${sha}, set by ${setBy}: ${status.description ?? ''}`
   }
+}
+
+/** The line a skipped gate leaves in the run's log and summary (BAD-2019). */
+export function skipNotice(sha, actor) {
+  return `The release preflight gate was skipped for ${sha} by ${actor} (skip_preflight): this release is built without checking ${PREFLIGHT_CONTEXT}.`
 }
 
 /**
@@ -192,7 +201,8 @@ export function parseArgs(argv) {
     state: null,
     description: '',
     slug: null,
-    login: null
+    login: null,
+    skipBy: null
   }
   const keys = {
     '--sha': 'sha',
@@ -200,7 +210,8 @@ export function parseArgs(argv) {
     '--state': 'state',
     '--description': 'description',
     '--repo-slug': 'slug',
-    '--login': 'login'
+    '--login': 'login',
+    '--skip-by': 'skipBy'
   }
   for (let index = 0; index < rest.length; index += 2) {
     const key = keys[rest[index]]
@@ -222,6 +233,9 @@ export function parseArgs(argv) {
       `gate needs --login, the account the release preflight posts as, got ${JSON.stringify(options.login)}`
     )
   }
+  if (options.skipBy !== null && (command !== 'gate' || !options.skipBy.trim())) {
+    throw new Error('--skip-by names who skipped the gate, and only for gate')
+  }
   if (command === 'report' && (!options.role || !STATES.includes(options.state))) {
     throw new Error('report needs --role and --state pending|success|failure|error')
   }
@@ -231,7 +245,13 @@ export function parseArgs(argv) {
 if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename)) {
   try {
     const options = parseArgs(process.argv.slice(2))
-    if (options.command === 'gate') {
+    if (options.command === 'gate' && options.skipBy) {
+      const notice = skipNotice(options.sha, options.skipBy.trim())
+      console.log(`::warning::${notice}`)
+      if (process.env.GITHUB_STEP_SUMMARY) {
+        appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${notice}\n`)
+      }
+    } else if (options.command === 'gate') {
       const verdict = gateVerdict(
         readStatusHistory(options.slug, options.sha),
         options.sha,

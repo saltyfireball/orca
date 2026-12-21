@@ -1,6 +1,6 @@
 // BAD-1981: the release preflight's commit statuses and the release gate.
 import { spawnSync } from 'node:child_process'
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -122,7 +122,7 @@ describe('preflight status', () => {
         rmSync(dir, { recursive: true, force: true })
       }
     })
-    const gate = (history, login = PREFLIGHT_LOGIN) => {
+    const gate = (history, login = PREFLIGHT_LOGIN, extra = [], env = {}) => {
       const dir = mkdtempSync(join(tmpdir(), 'preflight-gate-'))
       dirs.push(dir)
       writeFileSync(join(dir, 'history.json'), JSON.stringify(history))
@@ -138,10 +138,10 @@ cat "${dir}/history.json"
       const args = ['gate', '--sha', SHA, '--repo-slug', 'owner/repo']
       return spawnSync(
         process.execPath,
-        [resolve(import.meta.dirname, 'preflight-status.mjs'), ...args, '--login', login],
+        [resolve(import.meta.dirname, 'preflight-status.mjs'), ...args, '--login', login, ...extra],
         {
           encoding: 'utf8',
-          env: { PATH: `${dir}:${process.env.PATH}`, GH_TOKEN: 'workflow-token' }
+          env: { PATH: `${dir}:${process.env.PATH}`, GH_TOKEN: 'workflow-token', ...env }
         }
       )
     }
@@ -157,6 +157,25 @@ cat "${dir}/history.json"
       expect(forged.stdout).toContain(
         `::error::${PREFLIGHT_CONTEXT} success on ${SHA} was set by a-collaborator, not by ${PREFLIGHT_LOGIN}`
       )
+    })
+
+    // BAD-2019: the one way past the gate is explicit and names who took it.
+    it('lets a skip through without reading any status, naming the actor in the log and summary', () => {
+      const summaryDir = mkdtempSync(join(tmpdir(), 'preflight-summary-'))
+      dirs.push(summaryDir)
+      const summary = join(summaryDir, 'summary.md')
+      // No status at all: without the skip this fails.
+      expect(gate([]).status).toBe(1)
+      const skipped = gate([], PREFLIGHT_LOGIN, ['--skip-by', 'release-person'], {
+        GITHUB_STEP_SUMMARY: summary
+      })
+      expect(skipped.status, skipped.stdout + skipped.stderr).toBe(0)
+      const notice = `The release preflight gate was skipped for ${SHA} by release-person (skip_preflight)`
+      expect(skipped.stdout).toContain(`::warning::${notice}`)
+      expect(readFileSync(summary, 'utf8')).toContain(notice)
+      const nobody = gate([], PREFLIGHT_LOGIN, ['--skip-by', ' '])
+      expect(nobody.status).toBe(1)
+      expect(nobody.stderr).toContain('--skip-by names who skipped the gate')
     })
 
     it('refuses to run without the login', () => {
@@ -206,6 +225,12 @@ cat "${dir}/history.json"
     ).toMatchObject({ command: 'gate', sha: SHA, slug: 'owner/repo', login: 'preflight-bot' })
     expect(() => parseArgs(['gate', '--sha', SHA])).toThrow(/--login/)
     expect(() => parseArgs(['gate', '--sha', SHA, '--login', 'a b'])).toThrow(/--login/)
+    expect(
+      parseArgs(['gate', '--sha', SHA, '--login', 'preflight-bot', '--skip-by', 'someone']).skipBy
+    ).toBe('someone')
+    expect(() =>
+      parseArgs(['report', '--sha', SHA, '--role', 'linux', '--state', 'success', '--skip-by', 'x'])
+    ).toThrow(/--skip-by/)
     expect(() => parseArgs(['gate', '--sha', 'main', '--login', 'x'])).toThrow(/full commit sha/)
     expect(() => parseArgs(['report', '--sha', SHA, '--role', 'linux', '--state', 'done'])).toThrow(
       /--state/
