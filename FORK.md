@@ -9191,6 +9191,35 @@ ones `SLRM-123 `).
       back with the file; a failed snapshot (the repository's objects read-only) stops the removal
       with the reason and keeps the checkout and its file, and the window's force goes on.
 
+- **A workspace delete stops at a mounted disk (BAD-2007).** A disk image, a second volume or a bind
+  mount (a container's host folder) mounted inside a worktree was emptied when the workspace was
+  deleted: `git worktree remove` walks into every directory it finds, so the files on the other disk
+  went with the checkout. Node's async `rm` stops at a mount with EBUSY; git and a synchronous
+  `rmSync` do not.
+  - Now the delete reads the host's mount table (`/proc/self/mountinfo` on Linux, `/sbin/mount` on
+    macOS) and refuses when anything is mounted below the checkout's real path, before any file is
+    deleted: `Refusing to delete <path>: something is mounted inside it (<mount>, ...). Its files live
+    on another disk or folder and would be deleted with the workspace. Unmount it, then delete again.`
+    A bind mount of the same disk is caught too, since the table lists it (a device number check
+    would miss it). A mount table that cannot be read refuses the delete with why.
+  - Where: `removeWorktree`, inside the delete slot right after upstream's `beforeCheckoutDelete`
+    and after the BAD-677 snapshot (so every manual delete, cleanup rule, worker cleanup, archive and
+    Lost work delete), the direct delete of an unregistered or markerless checkout
+    (`removeLocalWorktreePath`), and the move to the trash folder before a background delete
+    (`renameDirectoryToWorktreeTrash`).
+  - Not covered: Windows (a mounted folder there is a reparse point; not read), a checkout inside a
+    WSL distro (its `rm -rf` runs in the guest) and a workspace on an SSH host or paired server (its
+    own host deletes it; a paired server running this build checks its own table). A mount at the
+    checkout's own path is its content and is not refused.
+  - Code: `src/main/fork/worktree-mount-stop/worktree-mount-stop.ts`. Test:
+    `worktree-mount-stop.test.ts`: the two table readers (escaped spaces, tabs and backslashes in
+    mountinfo; spaces and parentheses in a macOS mount path), and through the real `removeWorktree`
+    and `removeLocalWorktreePath`, and `renameDirectoryToWorktreeTrash`, with a disk image mounted inside the worktree on macOS (a bind
+    mount on Linux when the test runs as root; skipped otherwise): the forced delete is refused, the
+    mounted file stays, the error names the mount, and after unmounting the same delete goes
+    through; a plain worktree with the same ignored folder still deletes. With the check undone the
+    forced delete empties the mounted disk.
+
 - **Turn checkpoints (BAD-678).** Rewind in stock Orca is a conversation rollback for Claude and
   Codex chats; no agent got its file edits reverted, so one bad unattended turn meant hand git
   work. Now every agent, terminal or chat, gets a file checkpoint per turn that can be diffed and
@@ -14770,6 +14799,7 @@ Apply these in this order. Each one is a single commit.
 676. `BAD-2024 A github.ci_failed rule fires for each failing scheduled or dispatched run, keyed by the run, so a new failure on a commit that already failed is no longer dropped; push and pull request runs stay once per commit`
 677. `BAD-2023 Merge upstream v1.4.316: upstream's bot sidebar folders replace the fork's identical early copy of #73887 (same localStorage key and IndexedDB store, so saved folders carry over); the phone's new crash reports and connection diagnostics post only to the fork's feedback build setting and the crash prompt is hidden without it; a guard-held restart still shows its neutral toast through upstream's shared restartOrcaFromUi; skipForcePushConfirm left the agent-refused settings with upstream's #74585`
 678. `BAD-1111 An item closes its card: bot item link takes a Linear card key, worker-start --item --card links the card, done moves the card to its team's completed state with the last comment or --note as proof once no other open item links it, Waiting posts its note on the card once, a finished or canceled card is left alone, and a Linear failure leaves the item closed and says the card was not moved`
+679. `BAD-2007 A workspace delete stops at a mounted disk: removeWorktree, the direct delete of an unregistered checkout and the move to trash refuse while the host's mount table lists anything mounted below the checkout, and name it`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -17321,6 +17351,13 @@ Upstream files only get short hooks, which keeps merges small:
   (`linkedCard`), `bot-items-format.ts` (`forkCards` lines), `bot-items.ts` CLI (`linkRefArg`),
   `specs/bot-items.ts` (help) and the items guide `references/items.md`. `ForkGoAheadItems` now
   extends `ForkItemCardItems`. A merge that drops a handler call fails `item-card.test.ts`.
+- A workspace delete stops at a mounted disk (BAD-2007): `worktree-removal.ts` calls
+  `forkHooks.forkBeforeCheckoutDelete(worktreePath, options)` (`worktree-removal-hooks.ts`, which runs
+  upstream's `beforeCheckoutDelete` first) where it called `options.beforeCheckoutDelete?.()` in the
+  delete slot, and imports the hooks module as `forkHooks` to stay under max-lines;
+  `local-worktree-filesystem.ts` (`removeLocalWorktreePath`, host branch) and
+  `worktree-trash-rename.ts` (`renameDirectoryToWorktreeTrash`, before the rename) call
+  `forkRefuseMountsBelow`. A merge that drops one fails `worktree-mount-stop.test.ts`.
 
 `config/electron-builder.config.cjs` is upstream's. Commit 1 edited it and commit 7 restores
 it, so the series leaves it as upstream has it, except one line (BAD-971): `ORCA_MAC_TEAM_ID` reads
