@@ -6557,6 +6557,22 @@ ones `SLRM-123 `).
       the file, as `add` takes them, with the same refusals, and the host checks the names again.
       The answer names what was added, updated or removed (and any name the agent did not have),
       never a value. `--replace` on `add` still swaps the whole definition and env.
+    - **An agent's save needs a person (BAD-2053).** A saved agent is a program the host runs for
+      every chat and bot on it, and since BAD-2042 a bot can be put on one by name, so an agent that
+      saved one (or replaced its command, or changed its env) could move a shared bot onto a program
+      it wrote, which then ran with the bot's grants. `fork.customAcpAgents.add` (new or `--replace`),
+      `envSet` and `envUnset` now take the CLI's caller report and, for an agent (BAD-1374's read:
+      its marker, its terminal or the processes that started the CLI, and a paired client that is
+      not a window or a phone), wait for a person's yes in the app (action `custom-acp-agent`,
+      naming the agent and its program, or the variable names, never a value) and refuse on a host
+      with no window (`forkCustomAcpSavePerson`, `custom-acp-save-person.ts`). The three commands take
+      `--reason`. A person's own terminal saves at once. `list`, `remove` and starting a chat are
+      unchanged, and so is putting a bot on an agent a person saved. Limit: an agent saved before
+      this change keeps its definition; `orca agent custom list` shows what each runs. Test:
+      `custom-acp-save-person.test.ts`, the real CLI handlers and host methods: an agent's add is
+      refused with no window and the bot check then refuses its name; its `--replace`, `env set`
+      and `env unset` are refused when the person says no and change nothing; an allowed add saves;
+      a person's add saves at once. With the host gate undone the two refusal cases fail.
   - **One agent id.** Every custom agent runs as the chat-only agent `custom-acp`.
     - It is never detected and never a terminal agent. It is not in the auto-pick order, so the
       generic + menu rows and the new-bot agent picker leave it out.
@@ -15198,6 +15214,7 @@ Apply these in this order. Each one is a single commit.
 709. `BAD-2045 The person-approval question shows its words again: the Blackfish dialog wrapper reads only a plain object as a dialog's options and passes the parent window through, so Electron no longer takes a copy of the window as empty options (one OK, no message) on macOS and Windows; Don't Allow is button 0, so a box without its options refuses`
 710. `BAD-2047 An automation's saved orca.yaml setup approval counts only when a person made it: a run of an automation an agent, plugin, service or unknown caller saved (or an agent's allowed edit) ignores its setupTrustHash and gets the host's own approvals, so an agent cannot approve a branch's setup by saving its hash`
 711. `BAD-2058 worktree.runApprovedSetup runs a skipped orca.yaml setup for anyone but a person's window or phone only when the host approved its hash or the project is trusted; otherwise it waits for a person (run-approved-setup) and a host with no window refuses, so an agent cannot run the setup BAD-2030 skipped by sending the hash it computed`
+712. `BAD-2053 Saving a custom ACP agent's program, arguments or env (orca agent custom add, --replace, env set, env unset) waits for a person when an agent asks (custom-acp-agent) and is refused on a host with no window, so an agent cannot point a saved agent at its own program and move a bot onto it`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

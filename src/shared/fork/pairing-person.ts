@@ -119,6 +119,8 @@ export type OwnerControlAction =
   | 'repo-gh-account'
   // BAD-2058: worktree.runApprovedSetup with a setup hash the host never approved, from anyone but a person.
   | 'run-approved-setup'
+  // BAD-2053: `orca agent custom add` and `env set|unset`, the program a chat or a bot runs.
+  | 'custom-acp-agent'
 
 export type PairingPersonAction = PairingAccessAction | OwnerControlAction
 
@@ -178,7 +180,9 @@ export const PAIRING_PERSON_ACTION_TEXT: Record<PairingPersonAction, string> = {
   'repo-gh-account':
     "choosing which GitHub login a project's gh calls, terminals and chats act as (its GH_TOKEN)",
   'run-approved-setup':
-    "running a workspace's orca.yaml setup commands that nobody approved on this computer"
+    "running a workspace's orca.yaml setup commands that nobody approved on this computer",
+  'custom-acp-agent':
+    "saving a custom ACP agent's program, arguments or env (what its chats and bots run)"
 }
 
 export function isPairingAccessAction(action: PairingPersonAction): boolean {
