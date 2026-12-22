@@ -397,6 +397,27 @@ describe('an invited account and an owner’s install', () => {
     expect(await refusal(await mintWith(invited, machineId, installKey()))).toEqual({ status: 403, error: 'host_owned_elsewhere' })
   })
 
+  // BAD-2048: the owner's sign-in names its new install, which no other account may claim from then on.
+  it('an owner’s sign-in binds its new install id: an invited account’s claim is refused, the install adopts its key', async () => {
+    const machineId = 'install-owner-signin-001'
+    const ownerAgain = await signInAs(worker, OWNER, machineId)
+    expect(await holder(machineId)).toEqual({ account_id: ownerAgain.cloud.userId, public_key: null })
+    expect(await refusal(await mintWith(invited, machineId, installKey()))).toEqual({ status: 403, error: 'host_owned_elsewhere' })
+    const real = installKey()
+    expect((await mintWith(ownerAgain, machineId, real)).status).toBe(200)
+    expect(await holder(machineId)).toEqual({ account_id: owner.cloud.userId, public_key: real.publicKey })
+  })
+
+  it('an invited account’s sign-in binds nothing, and an owner’s sign-in never moves a claimed install', async () => {
+    const fresh = 'install-invited-signin-01'
+    const invitedAgain = await signInAs(worker, INVITED, fresh)
+    expect(await holder(fresh)).toBeNull()
+    const key = installKey()
+    expect((await mintWith(invitedAgain, fresh, key)).status).toBe(200)
+    await signInAs(worker, OWNER, fresh)
+    expect(await holder(fresh)).toEqual({ account_id: invited.cloud.userId, public_key: key.publicKey })
+  })
+
   it('an invited account keeps its own install against another invited account', async () => {
     const machineId = 'install-invited-own-0001'
     const key = installKey()

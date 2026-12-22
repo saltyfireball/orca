@@ -1,4 +1,5 @@
-// BAD-1957 (FORK.md "Blackfish Cloud sign-in by invite"): `orca cloud invite add|list|revoke`.
+// BAD-1957 (FORK.md "Blackfish Cloud sign-in by invite"): `orca cloud invite add|list|revoke`, and
+// `orca cloud release-install` (BAD-2048).
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 import type { CommandSpec } from '../discovery/command-spec'
 import { CALLER_REASON_FLAG } from './caller-reason'
@@ -55,5 +56,21 @@ export const FORK_CLOUD_INVITE_COMMAND_SPECS: CommandSpec[] = [
       'orca cloud invite revoke octo-friend',
       'orca cloud invite revoke inv_0123456789abcdef'
     ]
+  },
+  {
+    // BAD-2048: the install claim an owner drops so the right install claims its id again.
+    path: ['cloud', 'release-install'],
+    summary:
+      "Drop an Orca install's Blackfish Cloud claim, so the install that owns the id claims it again",
+    usage: 'orca cloud release-install <install-id> [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'install'],
+    positionalArgs: ['install'],
+    notes: [
+      "An install id belongs to the first account whose install proves it, or to the owner whose sign-in named it first. When another account holds an install's id (its host gets host_owned_elsewhere), release it here; the install claims it again the next time it asks for a token.",
+      "The install id is the id in host-installation.json in that install's Orca data folder.",
+      SIGNED_IN,
+      OWNER_ONLY
+    ],
+    examples: ['orca cloud release-install 0123456789abcdef0123']
   }
 ]

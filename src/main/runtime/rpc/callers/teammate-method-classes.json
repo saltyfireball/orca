@@ -1410,6 +1410,7 @@
     "fork.claudeTokenAccount.check",
     "fork.cloudInvites.add",
     "fork.cloudInvites.list",
+    "fork.cloudInvites.releaseInstall",
     "fork.cloudInvites.revoke",
     "fork.commandGuards.allow",
     "fork.commandGuards.list",

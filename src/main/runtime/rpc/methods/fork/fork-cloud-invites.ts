@@ -2,16 +2,19 @@
 // and revoke the signed-in owner's invites at login.<domain>, behind Settings > Cloud services and
 // `orca cloud invite`. BAD-1999: only the owner: this computer's own Orca window, or the orca CLI in a
 // person's own terminal here. A bot's teammate and any paired device are refused; an agent's list and
-// add are refused, and its revoke (which signs the person out everywhere) waits for a person.
+// add are refused, and its revoke (which signs the person out everywhere) waits for a person. BAD-2048:
+// releaseInstall drops an install's claim (POST /v1/machines/release), with list and add's rule.
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../core'
 import {
   FORK_CLOUD_INVITES_ADD_METHOD,
   FORK_CLOUD_INVITES_LIST_METHOD,
   FORK_CLOUD_INVITES_OWNER_ONLY,
+  FORK_CLOUD_INVITES_RELEASE_INSTALL_METHOD,
   FORK_CLOUD_INVITES_REVOKE_METHOD,
   ForkCloudInviteAddParams,
   ForkCloudInviteListParams,
   ForkCloudInviteRevokeParams,
+  ForkCloudReleaseInstallParams,
   type ForkCloudInvitesList
 } from '../../../../../shared/fork/blackfish-login-invites'
 import type { PairingCallerReport } from '../../../../../shared/fork/pairing-person'
@@ -19,6 +22,7 @@ import {
   addCloudInvite,
   ForkCloudInviteError,
   listCloudInvites,
+  releaseCloudInstall,
   revokeCloudInvite
 } from '../../../../fork/blackfish-cloud/login-invites'
 import { forkPairingAgentCaller } from '../../../../fork/pairing-person/pairing-person-gate'
@@ -99,5 +103,16 @@ export const FORK_CLOUD_INVITES_METHODS = [
         )
       }))
     }
+  }),
+  // BAD-2048: an install's claim, dropped so the right install claims its id again; the owner's alone.
+  defineMethod({
+    name: FORK_CLOUD_INVITES_RELEASE_INSTALL_METHOD,
+    permission: 'workspace',
+    share: 'not-shared',
+    params: ForkCloudReleaseInstallParams,
+    handler: async (params, ctx) =>
+      asOwner(ctx, params, REFUSE_AGENT, async () => ({
+        released: await releaseCloudInstall(ctx.runtime.botCloudAuth, params.machineId)
+      }))
   })
 ]

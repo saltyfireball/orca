@@ -217,5 +217,12 @@ export const FORK_WORKSPACE_FLAG_HELP: ForkFlagHelp = {
   },
   'cloud invite revoke': {
     target: ['<inv_id|person>', 'An invite id, or the person (every open invite naming them)']
+  },
+  // BAD-2048.
+  'cloud release-install': {
+    install: [
+      '<install-id>',
+      'The install id whose Blackfish Cloud claim to drop (16 to 64 of A-Z, a-z, 0-9, _ and -)'
+    ]
   }
 }

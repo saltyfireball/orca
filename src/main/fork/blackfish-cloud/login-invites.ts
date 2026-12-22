@@ -117,6 +117,19 @@ export async function revokeCloudInvite(
   return answer.revoked
 }
 
+/** BAD-2048: drops an install's claim, so the install that names it claims it again at its next mint. */
+export async function releaseCloudInstall(
+  cloudCall: BotInviteCloudCall | null,
+  machineId: string
+): Promise<boolean> {
+  const answer = await callCloudInvites<{ released: boolean }>(cloudCall, {
+    method: 'POST',
+    path: '/v1/machines/release',
+    body: { machineId }
+  })
+  return answer.released === true
+}
+
 /** Who a bot's share list reaches, as invitees: pending invites' emails and GitHub logins (BAD-1987),
  *  and accounts that have not declined. */
 export function botShareInvitees(shares: readonly BotShare[] | undefined): Set<string> {

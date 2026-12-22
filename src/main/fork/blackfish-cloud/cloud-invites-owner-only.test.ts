@@ -38,6 +38,10 @@ vi.mock('./login-invites', async (orig) => {
     revokeCloudInvite: async (_auth: unknown, target: { id?: string; invitee?: string }) => {
       reached.calls.push(`revoke ${target.id ?? target.invitee}`)
       return 1
+    },
+    releaseCloudInstall: async (_auth: unknown, machineId: string) => {
+      reached.calls.push(`release ${machineId}`)
+      return true
     }
   }
 })
@@ -176,6 +180,47 @@ describe("Blackfish Cloud invites are the owner's alone (BAD-1999)", () => {
     }
     expect(confirm).not.toHaveBeenCalled()
     expect(reached.calls).toEqual([])
+  })
+})
+
+// BAD-2048: releasing an install's claim follows list and add's rule.
+describe("releasing an install's Blackfish Cloud claim is the owner's alone (BAD-2048)", () => {
+  const INSTALL = { machineId: 'install-0123456789abcd' }
+  it("goes from this computer's window and a person's own terminal; an agent, a paired client and a teammate are refused", async () => {
+    const confirm = vi.fn(async () => true)
+    setForkPairingPersonConfirm(confirm)
+    for (const caller of [{ kind: 'desktop' }, { kind: 'local-cli' }] as const) {
+      const response = await dispatch('fork.cloudInvites.releaseInstall', INSTALL, { caller })
+      expect(response, caller.kind).toMatchObject({ ok: true, result: { released: true } })
+    }
+    const agent = await dispatch(
+      'fork.cloudInvites.releaseInstall',
+      { ...INSTALL, ...MARKER },
+      { caller: { kind: 'local-cli' } }
+    )
+    expect(JSON.stringify(agent)).toMatch(OWNER_ONLY)
+    for (const options of [
+      { caller: { kind: 'paired-device', deviceId: 'window-1' }, clientKind: 'runtime' },
+      { caller: { kind: 'paired-device', deviceId: 'phone-1' }, clientKind: 'mobile' },
+      {
+        caller: { kind: 'desktop' },
+        callerScope: { kind: 'bot-share', botId: 'bot-1', accountId: 'acct-teammate' }
+      }
+    ] as const) {
+      const response = await dispatch('fork.cloudInvites.releaseInstall', INSTALL, options)
+      expect(response.ok, JSON.stringify(options)).toBe(false)
+    }
+    expect(
+      (
+        await dispatch(
+          'fork.cloudInvites.releaseInstall',
+          { machineId: 'short' },
+          { caller: { kind: 'desktop' } }
+        )
+      ).ok
+    ).toBe(false)
+    expect(confirm).not.toHaveBeenCalled()
+    expect(reached.calls).toEqual([`release ${INSTALL.machineId}`, `release ${INSTALL.machineId}`])
   })
 })
 

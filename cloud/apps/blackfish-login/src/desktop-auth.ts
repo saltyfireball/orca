@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { authenticate, type Ctx } from './context'
 import { pkceMatches, randomToken, sha256, timingSafeEqual } from './crypto'
 import { isDesktopClient } from './env'
-import { githubAuthorizeUrl, githubConfigured } from './github'
+import { githubAuthorizeUrl, githubConfigured, isOwner } from './github'
 import { fail, HttpError, json, readJsonBody, redirect } from './http'
 import { errorPage } from './pages'
 import { limitAccount } from './rate-limit'
@@ -180,6 +180,27 @@ async function wakeTokenFor(ctx: Ctx, account: Account, profile: Profile, machin
   return { token: wake.token, expiresAt: wake.expiresAt }
 }
 
+/**
+ * BAD-2048: an owner's sign-in names its install (machineId). An id no account holds yet is bound to that
+ * owner at once, with no key: the install's first proven claim (store.ts claimMachine) adopts its key, and
+ * an invited account that claims the id before then is refused (host_owned_elsewhere). Only an owner's
+ * sign-in binds, and only an unclaimed id; a refresh binds nothing (BAD-1961).
+ */
+async function ownerSignInBindsMachine(ctx: Ctx, account: Account, machineId: unknown): Promise<void> {
+  if (typeof machineId !== 'string' || !MACHINE_ID.test(machineId)) {
+    return
+  }
+  if (!isOwner(ctx.env, { id: account.github_id, login: account.github_login })) {
+    return
+  }
+  await ctx.env.DB.prepare(
+    `INSERT INTO hosts (kind, host_id, account_id, public_key, first_seen_at, last_seen_at) VALUES ('machine', ?1, ?2, NULL, ?3, ?3)
+     ON CONFLICT (kind, host_id) DO NOTHING`
+  )
+    .bind(machineId, account.id, ctx.now)
+    .run()
+}
+
 async function sessionAnswer(
   ctx: Ctx,
   account: Account,
@@ -257,6 +278,8 @@ export async function session(ctx: Ctx): Promise<Response> {
   }
   const profile = await defaultProfile(ctx.env.DB, account.id, ctx.now)
   const created = await createSession(ctx.env.DB, account.id, profile.id, row.clientId, ctx.now)
+  // BAD-2048: an owner's new install id is theirs from the sign-in on.
+  await ownerSignInBindsMachine(ctx, account, body.machineId)
   return sessionAnswer(ctx, account, profile, created.session, created.refreshToken, body.machineId)
 }
 
