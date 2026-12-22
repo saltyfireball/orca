@@ -141,6 +141,8 @@ export const SourceTriggerEventSchema = z.object({
       repoId: z.string().regex(/^\d{1,32}$/),
       workflowId: z.string().regex(/^\d{1,32}$/),
       headSha: z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/),
+      // BAD-2052: the run's branch, when it is a plain branch name.
+      headBranch: z.string().regex(/^[\w./@+#=,-]{1,255}$/).optional(),
       dispatched: z.literal(true).optional()
     })
     .optional(),

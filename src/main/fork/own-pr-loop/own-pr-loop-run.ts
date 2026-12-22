@@ -9,6 +9,7 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { notifyForkInboxSourceChanged } from '../idle-recovery/idle-recovery-sources'
 import { runOwnPrLoopGuarded, skipOutsideStart, type OwnPrLoopDeps } from './own-pr-loop-guard'
 import { ownPrLoopReleasedAt, type OwnPrLoopInboxStore } from './own-pr-loop-inbox'
+import { commitMadeInWorktrees, ghLastCiPassAt } from './ci-fix-loop-host'
 
 // One import line in connector-cloud-install.ts, which sits at max-lines (v1.4.314 merge).
 export { installOwnPrLoopInbox } from './own-pr-loop-inbox'
@@ -19,7 +20,9 @@ const RUN_WORKERS_READ = 20
 
 export type OwnPrLoopHost = {
   runtime: Pick<OrcaRuntimeService, 'runAutomationForEvent' | 'getOrchestrationDb'> & {
-    showManagedTerminalWorkspace(worktreeSelector: string): Promise<{ branch?: string | null }>
+    showManagedTerminalWorkspace(
+      worktreeSelector: string
+    ): Promise<{ branch?: string | null; path?: string }>
   }
   store: OwnPrLoopInboxStore & OwnPrLoopDeps['store']
   userDataPath: string
@@ -71,6 +74,24 @@ function hostDeps(host: OwnPrLoopHost): OwnPrLoopDeps {
       // Cannot tell which run opened it: only the window cap holds.
       return branches.length === 0 && unread ? null : branches
     },
+    // BAD-2052: the run's worktrees on the failed branch, read for the commit.
+    runMadeCommit: async (run, failure) => {
+      const { worktrees, unknown } = runWorktrees(runtime.getOrchestrationDb(), run)
+      const paths: string[] = []
+      for (const worktreeId of worktrees) {
+        const workspace = await runtime
+          .showManagedTerminalWorkspace(`id:${worktreeId}`)
+          .catch(() => null)
+        if (workspace?.path) {
+          paths.push(workspace.path)
+        }
+      }
+      if (await commitMadeInWorktrees(paths, failure.headSha)) {
+        return true
+      }
+      return paths.length === 0 && unknown ? null : false
+    },
+    lastPassAt: ghLastCiPassAt,
     runForEvent: (id, event, gate) => runtime.runAutomationForEvent(id, event, gate),
     stopped: notifyForkInboxSourceChanged,
     releasedAt: (automationId) => ownPrLoopReleasedAt(host.userDataPath, automationId)

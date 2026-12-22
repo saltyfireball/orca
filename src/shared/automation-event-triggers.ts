@@ -212,6 +212,10 @@ export type AutomationRunEvent = {
   /** Fork (BAD-2031): a dispatched failed CI run's repository, workflow and commit, stamped by this
    *  host's own pull request loop guard (never the delivery), so it can count a rule's starts on one. */
   ciLoop?: string
+  /** Fork (BAD-2052): a pushed failed CI run's repository, workflow and branch, stamped by the same
+   *  guard, and whether the run before it on that branch made its commit (the rule's own agent). */
+  ciBranch?: string
+  ciAgentCommit?: true
   webhook?: AutomationRunWebhookCall
   /** A Gmail or Calendar event: the account it came on and Orca's ref for the mail or event. */
   google?: { account: string; ref: string }

@@ -173,12 +173,16 @@ function failureOnce(repoId: string, runId: string, run: Record<string, unknown>
  * answers a failure by dispatching the workflow again makes a new run (a new oncePer key), so the
  * machine counts a rule's starts on one workflow and commit and holds the rule past a few.
  */
+const CI_BRANCH = /^[\w./@+#=,-]{1,255}$/
+
 function failedRun(repoId: string, run: Record<string, unknown>): IngressEvent['quote']['ci'] {
   const workflowId = id(run.workflow_id)
   const headSha = typeof run.head_sha === 'string' && /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(run.head_sha) ? run.head_sha : undefined
   if (!workflowId || !headSha || !/^\d{1,32}$/.test(workflowId) || !/^\d{1,32}$/.test(repoId)) return undefined
   const dispatched = run.event === 'workflow_dispatch' || run.event === 'repository_dispatch'
-  return { repoId, workflowId, headSha, ...(dispatched ? { dispatched: true as const } : {}) }
+  // BAD-2052: the branch, so the machine can count a rule's starts on failures its own agent pushed.
+  const headBranch = typeof run.head_branch === 'string' && CI_BRANCH.test(run.head_branch) ? run.head_branch : undefined
+  return { repoId, workflowId, headSha, ...(headBranch ? { headBranch } : {}), ...(dispatched ? { dispatched: true as const } : {}) }
 }
 
 type Extra = Partial<Pick<IngressEvent['match'], 'text' | 'label' | 'run'>> & { url?: string | undefined; pr?: IngressEvent['quote']['pr']; ci?: IngressEvent['quote']['ci']; oncePer?: string }

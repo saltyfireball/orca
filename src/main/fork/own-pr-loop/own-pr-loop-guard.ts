@@ -13,6 +13,12 @@ import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallbac
 import { chainDepthOfRun, hostChainMaxDepth } from '../../automations/automation-chain-runs'
 import type { EventStartGate } from '../../automations/automation-trigger-runs'
 import { normalizeLocalBranchName } from '../../runtime/workspaces/catalog/runtime-worktree-selection'
+import {
+  CI_FIX_LOOP_REASON,
+  ciBranchFailureOf,
+  runCiFixLoopGuarded,
+  type CiFixLoopDeps
+} from './ci-fix-loop-guard'
 
 type TriggerDelivery = Extract<ConnectorDelivery, { kind: 'trigger' }>
 
@@ -52,7 +58,7 @@ export type OwnPrLoopDeps = {
   /** When a person last released this automation's held starts (Dismiss on its inbox row); 0 never. */
   releasedAt?(automationId: string): Promise<number>
   now?: () => number
-}
+} & Pick<CiFixLoopDeps, 'runMadeCommit' | 'lastPassAt'>
 
 function isSkipped(run: Pick<AutomationRun, 'status'>): boolean {
   return run.status.startsWith('skipped_')
@@ -72,8 +78,11 @@ export function isOwnPrLoopSkip(run: Pick<AutomationRun, 'status' | 'error'>): b
   )
 }
 
+/** A held CI failure: a dispatched one (BAD-2031) or one its own agent pushed (BAD-2052). */
 export function isCiLoopReason(error: string | null | undefined): boolean {
-  return error?.startsWith(CI_LOOP_REASON) === true
+  return (
+    error?.startsWith(CI_LOOP_REASON) === true || error?.startsWith(CI_FIX_LOOP_REASON) === true
+  )
 }
 
 /** The repository, workflow and commit of a dispatched failed CI run the delivery reports, or null. */
@@ -198,7 +207,8 @@ function refusalOf(
  * Starts the automation on a trigger's event. An own pull request is checked in the automation's
  * lane, after resends and folds and just before its run is made, so pull requests delivered together
  * are counted one by one and a resend uses none of the cap. A dispatched failed CI run is counted
- * the same way (BAD-2031). Any other event passes untouched.
+ * the same way (BAD-2031), and a pushed one on a branch by who made its commit (BAD-2052). Any other
+ * event passes untouched.
  */
 export async function runOwnPrLoopGuarded(
   deps: OwnPrLoopDeps,
@@ -209,6 +219,17 @@ export async function runOwnPrLoopGuarded(
   const ciLoop = ciLoopOf(event, delivery)
   if (ciLoop) {
     return await runCiLoopGuarded(deps, automationId, event, ciLoop)
+  }
+  const ciBranch = ciBranchFailureOf(event, delivery)
+  if (ciBranch) {
+    return await runCiFixLoopGuarded(
+      deps,
+      automationId,
+      event,
+      ciBranch,
+      CI_LOOP_WINDOW_MS,
+      CI_LOOP_STARTS
+    )
   }
   if (!isOwnPrStart(event)) {
     return await deps.runForEvent(automationId, event)

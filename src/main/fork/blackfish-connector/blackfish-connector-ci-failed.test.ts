@@ -96,6 +96,7 @@ function failedRun(
       ...(opts.event ? { event: opts.event } : {}),
       conclusion: opts.conclusion ?? 'failure',
       head_sha: sha.repeat(40),
+      head_branch: 'main',
       head_repository: { id: opts.headRepo ?? FIXTURE.repo.id },
       html_url: `https://github.com/${FIXTURE.repo.full_name}/actions/runs/${runId}`,
       pull_requests: (opts.pulls ?? []).map((number) => ({ number }))
@@ -261,8 +262,16 @@ it('starts a ci_failed rule for the owner and a member, never for anyone else', 
   const ciOf = (runId: number) =>
     delivered.find((event) => event.url?.endsWith(`/actions/runs/${runId}`) === true)?.ci
   const repoId = String(FIXTURE.repo.id)
-  expect(ciOf(707)).toEqual({ repoId, workflowId: '55', headSha: '9'.repeat(40), dispatched: true })
-  expect(ciOf(708)).toEqual({ repoId, workflowId: '55', headSha: '9'.repeat(40) })
+  // BAD-2052: with the run's branch.
+  const headBranch = 'main'
+  expect(ciOf(707)).toEqual({
+    repoId,
+    workflowId: '55',
+    headSha: '9'.repeat(40),
+    headBranch,
+    dispatched: true
+  })
+  expect(ciOf(708)).toEqual({ repoId, workflowId: '55', headSha: '9'.repeat(40), headBranch })
   // The run's own event never carries them.
   expect(runs.every((event) => !('ci' in event))).toBe(true)
 }, 120_000)

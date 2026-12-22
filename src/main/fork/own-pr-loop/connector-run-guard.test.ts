@@ -7,16 +7,19 @@
 // after a few starts on that workflow and commit, says so in the Decision inbox, and starts again after
 // Dismiss or on a new commit; scheduled failures days apart on one commit still each start it.
 import { randomUUID } from 'node:crypto'
-import { mkdtempSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { isOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
 import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import {
   EVENT_ONLY_SCHEDULE,
   type AutomationEventTrigger
 } from '../../../shared/automation-event-triggers'
 import { removeTreeSync } from '../../../shared/file-write/windows-transient-lock-removal'
+import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import { AutomationService } from '../../automations/automation-service'
 import { createBotAutomationDispatcher } from '../../automations/bot-automation-launch'
 import {
@@ -43,6 +46,7 @@ import {
   registerForkInboxSource
 } from '../idle-recovery/idle-recovery-sources'
 import { CI_LOOP_REASON, CI_LOOP_STARTS } from './own-pr-loop-guard'
+import { CI_FIX_LOOP_REASON } from './ci-fix-loop-guard'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },
@@ -51,6 +55,13 @@ vi.mock('electron', () => ({
     encryptString: (plaintext: string) => Buffer.from(`encrypted:${plaintext}`, 'utf-8'),
     decryptString: (ciphertext: Buffer) => ciphertext.toString('utf-8').slice('encrypted:'.length)
   }
+}))
+
+// BAD-2052: the worktrees runs' workers are in, by selector, and GitHub's newest pass of a workflow.
+const worktrees = new Map<string, { branch: string; path: string }>()
+let lastPass = ''
+vi.mock('../../git/command-runner/hosted-cli/gh-exec-file', () => ({
+  ghExecFileAsync: async () => ({ stdout: `${lastPass}\n`, stderr: '' })
 }))
 
 const OWNER = '100'
@@ -107,8 +118,12 @@ async function setup(rules: AutomationEventTrigger[]) {
     onBotsWritten: () => () => {},
     botItems: { slackDrain: null },
     getOrchestrationDb: () => orchestration,
-    showManagedTerminalWorkspace: async () => {
-      throw new Error('selector_not_found')
+    showManagedTerminalWorkspace: async (selector: string) => {
+      const worktree = worktrees.get(selector)
+      if (!worktree) {
+        throw new Error('selector_not_found')
+      }
+      return worktree
     }
   }
   const cloud = createConnectorCloud({
@@ -178,6 +193,8 @@ describe('GitHub rules through the connector run hook', () => {
       getAppMetrics: () => []
     })
     orchestration = new OrchestrationDb(':memory:')
+    worktrees.clear()
+    lastPass = ''
     registerForkInboxSource({
       id: 'pr-loop',
       items: async () => [],
@@ -331,6 +348,112 @@ describe('GitHub rules through the connector run hook', () => {
       }
       expect(runs()).toHaveLength(CI_LOOP_STARTS + 2)
       expect(runs().some((entry) => entry.status.startsWith('skipped_'))).toBe(false)
+    })
+  })
+
+  // BAD-2052: an agent that answers each failure by pushing a new commit made a new commit each
+  // time, which BAD-2031's count (dispatched runs, one commit) never saw.
+  describe('a ci_failed rule whose agent pushes a fix that fails again', () => {
+    const BRANCH = 'fix/flaky-suite'
+    let repo = ''
+    let key = 0
+    const git = (...args: string[]) =>
+      execFileSync('git', args, { cwd: repo, encoding: 'utf8' }).trim()
+    /** A commit the agent makes in its worktree. */
+    const agentCommit = () => {
+      writeFileSync(join(repo, 'fix.txt'), `attempt ${++key}\n`)
+      git('add', 'fix.txt')
+      git('commit', '-q', '-m', `fix attempt ${key}`)
+      return git('rev-parse', 'HEAD')
+    }
+    const pushedFailure = (headSha: string) => ({
+      key: `push-${++key}`,
+      actorId: OWNER,
+      text: 'Tests: failure',
+      ci: { repoId: '777', workflowId: '55', headSha, headBranch: BRANCH }
+    })
+    /** The latest run's chat starts a worker in the agent's worktree. */
+    const workInRepo = async (runs: () => AutomationRun[]) => {
+      await vi.waitFor(() => expect(runs().at(-1)?.chatSessionId).toBeTruthy())
+      const chat = runs().at(-1)?.chatSessionId
+      if (!chat || !isOrcaSessionId(chat)) {
+        throw new Error('not an Orca session id')
+      }
+      const worktreeId = `repo-1::${repo}`
+      const task = orchestration.createTask({ runId: 'run_legacy_local', spec: 'Fix the suite' })
+      const { dispatch } = orchestration.createStartingWorkerDispatch({
+        creator: { kind: 'session', orcaSessionId: chat },
+        maxDepth: 10,
+        taskId: task.id,
+        startOptions: { agent: 'claude' }
+      })
+      orchestration.recordWorkerStage({ dispatchId: dispatch.id, stage: 'ready', worktreeId })
+      worktrees.set(`id:${worktreeId}`, { branch: BRANCH, path: repo })
+    }
+
+    beforeEach(() => {
+      repo = mkdtempSync(join(tmpdir(), 'orca-ci-fix-loop-repo-'))
+      git('init', '-q', '-b', BRANCH)
+      git('config', 'user.email', 'agent@example.invalid')
+      git('config', 'user.name', 'Sample Agent')
+      git('config', 'commit.gpgsign', 'false')
+      writeFileSync(join(repo, 'README.md'), 'sample\n')
+      git('add', 'README.md')
+      git('commit', '-q', '-m', 'start')
+    })
+    afterEach(() => {
+      removeTreeSync(repo)
+    })
+
+    it("holds the rule after three failures in a row on its agent's commits, and a person's commit starts it again", async () => {
+      const { deliver, runs } = await setup([rule('failed', 'ci_failed')])
+      // A person's commit fails: the rule starts, and its agent works in a worktree.
+      expect(await deliver('failed', pushedFailure('c'.repeat(40)))).toBe(true)
+      await workInRepo(runs)
+      // Three fixes the agent pushes fail in turn: each starts the rule again.
+      for (let attempt = 0; attempt < CI_LOOP_STARTS; attempt += 1) {
+        expect(await deliver('failed', pushedFailure(agentCommit()))).toBe(true)
+        expect(runs().at(-1)?.status.startsWith('skipped_')).toBe(false)
+        expect(runs().at(-1)?.event?.ciAgentCommit).toBe(true)
+        await workInRepo(runs)
+      }
+      // The fourth is held, with the reason and one inbox row.
+      expect(await deliver('failed', pushedFailure(agentCommit()))).toBe(true)
+      expect(runs().at(-1)?.status).toBe('skipped_unavailable')
+      expect(runs().at(-1)?.error).toContain(CI_FIX_LOOP_REASON)
+      expect(runs().at(-1)?.error).toContain(BRANCH)
+      const rows = (await inboxSourceItems()).filter(
+        (row) => row.source === 'pr-loop' && row.title.includes('CI failure')
+      )
+      expect(rows).toHaveLength(1)
+      expect(rows[0]?.question).toContain(CI_FIX_LOOP_REASON)
+      // The run sees none of the cloud's workflow fields; only the host's own key.
+      expect(runs()[0]?.event).not.toHaveProperty('ci')
+      expect(runs()[0]?.event?.ciBranch).toBe(`777:55:${BRANCH}`)
+      expect(runs()[0]?.event?.ciAgentCommit).toBeUndefined()
+
+      // A commit nobody's run made (a person's) starts it, and the count again.
+      expect(await deliver('failed', pushedFailure('d'.repeat(40)))).toBe(true)
+      expect(runs().at(-1)?.status.startsWith('skipped_')).toBe(false)
+      await workInRepo(runs)
+      expect(await deliver('failed', pushedFailure(agentCommit()))).toBe(true)
+      expect(runs().at(-1)?.status.startsWith('skipped_')).toBe(false)
+    })
+
+    it('starts the count again after the workflow passes on the branch', async () => {
+      const { deliver, runs } = await setup([rule('failed', 'ci_failed')])
+      expect(await deliver('failed', pushedFailure('c'.repeat(40)))).toBe(true)
+      await workInRepo(runs)
+      for (let attempt = 0; attempt < CI_LOOP_STARTS; attempt += 1) {
+        expect(await deliver('failed', pushedFailure(agentCommit()))).toBe(true)
+        await workInRepo(runs)
+      }
+      // A later run of the workflow on the branch passed (GitHub says so); then a fix fails again.
+      clock += 60_000
+      lastPass = new Date(clock).toISOString()
+      expect(await deliver('failed', pushedFailure(agentCommit()))).toBe(true)
+      expect(runs().at(-1)?.status.startsWith('skipped_')).toBe(false)
+      expect(runs().filter((entry) => entry.status.startsWith('skipped_'))).toEqual([])
     })
   })
 })
