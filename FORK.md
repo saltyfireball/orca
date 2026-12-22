@@ -12943,8 +12943,8 @@ ones `SLRM-123 `).
         trust the project's hooks). An approval hash an agent sends itself is dropped
         (`forkAgentCreateProgramsOff` returns it unset), so an agent cannot approve its own branch.
         A worker start's receipt reads `skipped` with upstream's re-approve warning. An automation
-        saved with a hash keeps upstream's rule for that hash; one saved with no hash gets the
-        host's approvals. `worktree.restore` from an agent passes the same flag, so an agent's
+        saved with a hash keeps upstream's rule for that hash when a person made it (BAD-2047); one
+        saved with no hash gets the host's approvals. `worktree.restore` from an agent passes the same flag, so an agent's
         restore of an archived workspace runs only approved setup. A local-only setup script (the
         person's own, in Settings) still runs. A person's create, from the window or a plain shell,
         is unchanged.
@@ -12962,6 +12962,28 @@ ones `SLRM-123 `).
         `setup run` with no hash only the host's approvals, and leaves a trusted project, a saved
         hash and a person's request as they are. With the rule undone five cases fail; with the
         dropped hash undone the self-approval case fails.
+    - **An automation's saved setup approval is a person's (BAD-2047).** An automation saved with
+      `setupTrustHash` sends it as the approval of every run's new workspace, and
+      `forkAgentSetupRequest` leaves a request that carries a hash as it is. `automation.create` and
+      `automation.update` take the field from any caller, so an agent could save the hash of a
+      branch's `orca.yaml` setup (the sha256 of text it can read) and have each scheduled, webhook or
+      Run now run execute that setup unapproved.
+      - **What changed.** A run reads the saved hash only when a person made the automation: its
+        maker (BAD-1129's record, `automationVoiceOf`) is `owner`, `owner-token` or `legacy`. An
+        automation an agent made, or an agent's edit a person allowed (`forkEditedBy`, BAD-1592),
+        and one a plugin, a service, Orca itself or an unknown caller made run as if they had saved
+        no hash, so BAD-2030 gives the run the host's own approvals: setup the host approved runs,
+        anything else is skipped with the BAD-2030 line on how a person approves it
+        (`forkAutomationSetupOfPerson`, `src/main/fork/repo-programs-off/automation-setup-hash.ts`,
+        applied by `forkLaunched` to both launch surfaces and to the run's setup-skip report). The
+        saved record is unchanged, so a person who saves the automation again in the window makes
+        its hash count.
+      - **Limits.** `legacy` (made before Orca recorded makers, 2026-11-29) counts as a person's.
+        A trusted project runs its setup as before.
+      - **Test.** `automation-setup-hash.test.ts`, the real `forkLaunched` around both launch
+        functions, the runtime, git and the setup runner: an agent-made automation that saved the
+        hash of the branch's setup runs no setup on either surface; a person's runs it on both; an
+        agent's runs setup the host approved. With the hook undone the two agent cases fail.
     - **Hooks a config names (BAD-1790).** Since Git 2.54 a repository's own config can name a
       hook (`hook.NAME.event`, `hook.NAME.command`), which git runs besides the hooks folder, so the
       empty `core.hooksPath` did not stop it. The scope's config probe now also adds
@@ -15155,6 +15177,7 @@ Apply these in this order. Each one is a single commit.
 707. `BAD-2043 The release Mac build skips the prebuilt compile cache when its build user has no GUI session (the runners' LaunchDaemon user, BAD-2018): generate-node-compile-cache asks launchctl for the user's gui domain and, with none, logs why and ships no cache instead of waiting 60 s for an app ready that never comes; the app fills its per-user cache on first launch`
 708. `Merge upstream v1.4.318 (card: Blackfish files it): conflicts keep upstream's change plus the fork's (createRepoAutomation takes the fork's launch flag checks, caller and MCP profile check as hooks; upstream's Claude limit meters keep the fork's per-model weekly meter; the ACP prompt takes upstream's own-mention texts and the fork's attachment store root); eleven upstream files the fork hooks that upstream filled to max-lines take their fork lines through fork hook modules, and the idle sweep's fork part is ForkStructuredAgentSessionIdleSweep`
 709. `BAD-2045 The person-approval question shows its words again: the Blackfish dialog wrapper reads only a plain object as a dialog's options and passes the parent window through, so Electron no longer takes a copy of the window as empty options (one OK, no message) on macOS and Windows; Don't Allow is button 0, so a box without its options refuses`
+710. `BAD-2047 An automation's saved orca.yaml setup approval counts only when a person made it: a run of an automation an agent, plugin, service or unknown caller saved (or an agent's allowed edit) ignores its setupTrustHash and gets the host's own approvals, so an agent cannot approve a branch's setup by saving its hash`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -17655,6 +17678,10 @@ Upstream files only get short hooks, which keeps merges small:
   `forkRepoProgramsOff` for an agent and `runtime-workspace-archive.ts` runs the restore's setup
   request through `forkAgentSetupRequest`. A merge that drops the create or the warning hook fails
   `agent-create-setup-approval.test.ts`.
+  BAD-2047: `forkLaunched` (`runtime-automation-service-hooks.ts`) passes the automation through
+  `forkAutomationSetupOfPerson`, and `finishLaunch` in `runtime-automation-service.ts` reports the
+  setup skip from `fork.forkAutomationSetupOfPerson(request.automation)`. A merge that drops the
+  launch hook fails `automation-setup-hash.test.ts`.
 - Programs the host starts (BAD-1863), small edits in stock files: `spawnLocalPrecheck` in
   `precheck-runner.ts` calls `forkNoteHostStartedChild(child)` after the spawn, and
   `runAutomationRequestPrecheck` in `automation-dispatch-request.ts` runs the precheck inside

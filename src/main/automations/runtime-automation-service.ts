@@ -95,7 +95,7 @@ export function createRuntimeAutomationService(input: {
       ...launched,
       ...(await deps.automationRunSetupSkip(
         runtime,
-        request.automation,
+        fork.forkAutomationSetupOfPerson(request.automation),
         request.target.repo,
         launched.workspaceId
       ))
