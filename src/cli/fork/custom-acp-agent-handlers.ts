@@ -1,5 +1,6 @@
 // BAD-873 (FORK.md "Custom ACP agents"): `orca agent custom add|list|remove`, and `orca agent
 // launch --agent <custom name>`, through the host's fork.customAcpAgents.* methods.
+import { forkCliCallerReport } from './caller-reason'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute, join, resolve } from 'node:path'
@@ -191,7 +192,8 @@ export const FORK_CUSTOM_ACP_AGENT_HANDLERS: Record<string, CommandHandler> = {
         ...(cwd ? { cwd } : {}),
         ...(Object.keys(env).length ? { env } : {}),
         ...(ctx.flags.has('owns-prompt') ? { ownsPrompt: true } : {}),
-        ...(ctx.flags.has('replace') ? { replace: true } : {})
+        ...(ctx.flags.has('replace') ? { replace: true } : {}),
+        ...forkCliCallerReport(ctx.flags)
       }
     )
     printResult(saved, ctx.json, (result) => `Saved ${formatRow(result.agent)}`)
@@ -206,7 +208,7 @@ export const FORK_CUSTOM_ACP_AGENT_HANDLERS: Record<string, CommandHandler> = {
     const saved = await callCustomAcp<ForkCustomAcpAgentEnvSetResult>(
       ctx,
       'fork.customAcpAgents.envSet',
-      { name, env }
+      { name, env, ...forkCliCallerReport(ctx.flags) }
     )
     printResult(saved, ctx.json, formatCustomAcpEnvSet)
   },
@@ -221,7 +223,7 @@ export const FORK_CUSTOM_ACP_AGENT_HANDLERS: Record<string, CommandHandler> = {
     const removed = await callCustomAcp<ForkCustomAcpAgentEnvUnsetResult>(
       ctx,
       'fork.customAcpAgents.envUnset',
-      { name, names }
+      { name, names, ...forkCliCallerReport(ctx.flags) }
     )
     printResult(removed, ctx.json, formatCustomAcpEnvUnset)
   },

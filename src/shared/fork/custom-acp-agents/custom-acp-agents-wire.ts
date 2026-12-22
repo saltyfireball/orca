@@ -2,6 +2,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { CUSTOM_ACP_AGENT_LIMITS, type ForkCustomAcpAgent } from './custom-acp-agent-types'
+import { pairingCallerReportParams } from '../pairing-caller-report-params'
 
 const name = () => z.string().min(1).max(40)
 
@@ -23,7 +24,9 @@ export const ForkCustomAcpAgentAddParams = lazyZodSchema(() =>
       .optional(),
     ownsPrompt: z.boolean().optional(),
     /** Replace an agent of the same name; without it a taken name is refused. */
-    replace: z.boolean().optional()
+    replace: z.boolean().optional(),
+    // BAD-2053: an agent's save waits for a person.
+    ...pairingCallerReportParams()
   })
 )
 
@@ -38,7 +41,8 @@ export const ForkCustomAcpAgentEnvSetParams = lazyZodSchema(() =>
       .refine((env) => {
         const count = Object.keys(env).length
         return count >= 1 && count <= CUSTOM_ACP_AGENT_LIMITS.env
-      })
+      }),
+    ...pairingCallerReportParams()
   })
 )
 
@@ -46,7 +50,8 @@ export const ForkCustomAcpAgentEnvSetParams = lazyZodSchema(() =>
 export const ForkCustomAcpAgentEnvUnsetParams = lazyZodSchema(() =>
   z.object({
     name: name(),
-    names: z.array(z.string().min(1).max(128)).min(1).max(CUSTOM_ACP_AGENT_LIMITS.env)
+    names: z.array(z.string().min(1).max(128)).min(1).max(CUSTOM_ACP_AGENT_LIMITS.env),
+    ...pairingCallerReportParams()
   })
 )
 

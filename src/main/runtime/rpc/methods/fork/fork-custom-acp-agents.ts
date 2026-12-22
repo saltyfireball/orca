@@ -19,6 +19,7 @@ import {
   startForkCustomAcpChat,
   unsetForkCustomAcpAgentEnv
 } from '../../../../fork/custom-acp-agents/custom-acp-agents-service'
+import { forkCustomAcpSavePerson } from '../../../../fork/custom-acp-agents/custom-acp-save-person'
 
 const CALLER_KEY = 'trusted-local:fork-custom-acp-agents'
 
@@ -44,8 +45,12 @@ export const FORK_CUSTOM_ACP_AGENT_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: ForkCustomAcpAgentAddParams,
-    handler: (params, { runtime }) =>
-      plainly(async () => ({ agent: await addForkCustomAcpAgent(runtime.requireStore(), params) }))
+    handler: async (params, ctx) => {
+      await forkCustomAcpSavePerson(ctx, params, 'add')
+      return plainly(async () => ({
+        agent: await addForkCustomAcpAgent(ctx.runtime.requireStore(), params)
+      }))
+    }
   }),
   defineMethod({
     name: 'fork.customAcpAgents.remove',
@@ -61,16 +66,24 @@ export const FORK_CUSTOM_ACP_AGENT_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: ForkCustomAcpAgentEnvSetParams,
-    handler: (params, { runtime }) =>
-      plainly(() => setForkCustomAcpAgentEnv(runtime.requireStore(), params.name, params.env))
+    handler: async (params, ctx) => {
+      await forkCustomAcpSavePerson(ctx, params, 'env-set')
+      return plainly(() =>
+        setForkCustomAcpAgentEnv(ctx.runtime.requireStore(), params.name, params.env)
+      )
+    }
   }),
   defineMethod({
     name: 'fork.customAcpAgents.envUnset',
     permission: 'workspace',
     share: 'not-shared',
     params: ForkCustomAcpAgentEnvUnsetParams,
-    handler: (params, { runtime }) =>
-      plainly(() => unsetForkCustomAcpAgentEnv(runtime.requireStore(), params.name, params.names))
+    handler: async (params, ctx) => {
+      await forkCustomAcpSavePerson(ctx, params, 'env-unset')
+      return plainly(() =>
+        unsetForkCustomAcpAgentEnv(ctx.runtime.requireStore(), params.name, params.names)
+      )
+    }
   }),
   defineMethod({
     name: 'fork.customAcpAgents.startChat',

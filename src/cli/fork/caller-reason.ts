@@ -48,7 +48,11 @@ export const CALLER_REASON_COMMANDS: ReadonlySet<string> = new Set([
   'environment stop',
   'environment forget',
   // BAD-1999: revoking a Blackfish Cloud invite signs the person out everywhere.
-  'cloud invite revoke'
+  'cloud invite revoke',
+  // BAD-2053: the program a custom ACP agent's chats and bots run, and its env.
+  'agent custom add',
+  'agent custom env set',
+  'agent custom env unset'
 ])
 
 /** What a person-gated command sends: BAD-1374's caller report and the `--reason`. */

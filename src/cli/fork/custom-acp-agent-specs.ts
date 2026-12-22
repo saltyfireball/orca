@@ -2,6 +2,7 @@
 // `orca agent custom env set|unset`.
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 import type { CommandSpec } from '../discovery/command-spec'
+import { CALLER_REASON_FLAG } from './caller-reason'
 
 export const FORK_CUSTOM_ACP_AGENT_COMMAND_SPECS: CommandSpec[] = [
   {
@@ -19,7 +20,8 @@ export const FORK_CUSTOM_ACP_AGENT_COMMAND_SPECS: CommandSpec[] = [
       'env',
       'env-file',
       'owns-prompt',
-      'replace'
+      'replace',
+      CALLER_REASON_FLAG
     ],
     positionalArgs: ['name'],
     repeatableFlags: ['arg', 'env'],
@@ -29,7 +31,8 @@ export const FORK_CUSTOM_ACP_AGENT_COMMAND_SPECS: CommandSpec[] = [
       '--command is an absolute path or a program on PATH; each --arg adds one argument, in order (write --arg=--flag for one that starts with --, or give them all as --args-json \'["--flag","x"]\'). --cwd is the absolute folder it starts in; without it, it starts in the chat\'s folder.',
       "--env NAME passes the variable NAME with the value it has in this shell; --env-file reads NAME=VALUE lines. Values are kept in a private file on the host and reach only the agent's own environment, never settings, logs or its command line. A NAME=VALUE on the command line is refused. PATH, HOME and ORCA_* are Orca's.",
       "--owns-prompt: the agent keeps its own persona, so a bot on it gets no SOUL.md or MEMORY.md, only Orca's bot rules as context. Without it, a bot chat needs the agent to take Orca's standing instructions (docs/fork/custom-acp-agents.md).",
-      'A taken name is refused unless --replace, which replaces the whole definition and its env values. To change only some variables, use orca agent custom env set|unset.'
+      'A taken name is refused unless --replace, which replaces the whole definition and its env values. To change only some variables, use orca agent custom env set|unset.',
+      "Run from an agent's shell, the save waits for a person's yes in the Orca app (refused on a host with no window); --reason says why. The same holds for env set and env unset."
     ],
     examples: [
       'orca agent custom add pebble --command /usr/bin/python3 --arg -m --arg pebble_acp --env PYTHONPATH --owns-prompt',
@@ -48,7 +51,7 @@ export const FORK_CUSTOM_ACP_AGENT_COMMAND_SPECS: CommandSpec[] = [
     path: ['agent', 'custom', 'env', 'set'],
     summary: "Add or update some of a custom ACP agent's env variables, keeping the rest",
     usage: 'orca agent custom env set <agent> (--env <NAME> | --env-file <path>)... [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'name', 'env', 'env-file'],
+    allowedFlags: [...GLOBAL_FLAGS, 'name', 'env', 'env-file', CALLER_REASON_FLAG],
     positionalArgs: ['name'],
     repeatableFlags: ['env'],
     notes: [
@@ -64,7 +67,7 @@ export const FORK_CUSTOM_ACP_AGENT_COMMAND_SPECS: CommandSpec[] = [
     path: ['agent', 'custom', 'env', 'unset'],
     summary: "Remove some of a custom ACP agent's env variables, keeping the rest",
     usage: 'orca agent custom env unset <agent> <NAME>... [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'name', 'var'],
+    allowedFlags: [...GLOBAL_FLAGS, 'name', 'var', CALLER_REASON_FLAG],
     positionalArgs: ['name', 'var'],
     variadicPositional: true,
     repeatableFlags: ['var'],
