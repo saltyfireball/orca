@@ -86,7 +86,7 @@ describe.skipIf(process.platform === 'win32')(
     function runner(mode: 'off' | 'remind' | 'auto') {
       const settings = { ...getDefaultSettings(root), agentCliUpdateMode: mode }
       return createAgentCliAutoUpdate(
-        { getSettings: () => settings, updateSettingsAndFlush: async () => settings },
+        { getSettings: () => settings },
         () => false,
         () => {}
       )

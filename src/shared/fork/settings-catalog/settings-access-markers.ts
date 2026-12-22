@@ -5,6 +5,9 @@ import type { GlobalSettings } from '../../settings/global-settings-types'
 
 /** One-time migration and "already defaulted" markers. */
 export const MARKERS: readonly (keyof GlobalSettings)[] = [
+  // v1.4.319 merge: when an unset agent CLI update mode starts to mean auto-update, which the app
+  // records after a new user's first day.
+  'agentCliAutoUpdateDefault',
   // v1.4.317 merge: the Bun AOT rollout's enrollment and opt-out and the frozen Skills page flag,
   // which the app records itself.
   'bunAotRolloutEnrolledChannels',

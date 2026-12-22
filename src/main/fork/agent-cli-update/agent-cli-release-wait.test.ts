@@ -55,7 +55,7 @@ async function load() {
   const wait = await import('./agent-cli-release-wait')
   const settings = { ...getDefaultSettings(root), agentCliUpdateMode: 'auto' as const }
   const runner = createAgentCliAutoUpdate(
-    { getSettings: () => settings, updateSettingsAndFlush: async () => settings },
+    { getSettings: () => settings },
     () => false,
     () => {}
   )
