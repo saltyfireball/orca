@@ -38,14 +38,13 @@ import { botItemsByBot, setBotItemsStatus } from './use-bot-items'
 import { useBotItemSnoozing, type BotItemSnoozing } from './BotItemSnooze'
 import { BotItemRowsWindow } from './BotItemRowsWindow'
 import { BotItemStaleCancelConfirm } from './BotItemStaleCancelConfirm'
-import { useBotItemGroupBack } from './use-bot-item-group-back'
+import * as fork from '../../../fork/bot-items/items-list-hooks'
 import {
   BOT_ITEMS_SCROLLER_ATTR,
   useBotItemsViewport,
   type BotItemsViewport
 } from './bot-items-viewport'
 import { listOwner, type BotItemsListMembers, type ListOwner } from './bot-items-list-owner'
-import { forkItemRowPlaced } from '../../../../../shared/fork/work-place'
 
 export type { BotItemsListMembers }
 
@@ -79,6 +78,8 @@ export type BotItemsListProps = {
   personMark?: ((item: BotItem) => string | null) | null
   /** Active search matches keyed by item uid; null when not searching. */
   searchMatches?: ReadonlyMap<string, BotItemSearchMatch> | null
+  /** First visible search match uid: quietly highlighted while the search field has focus. */
+  enterTargetUid?: string | null
   /** Full pre-search items, so `--bot-item-number-chars` stays stable while filtering. */
   numberItems?: readonly BotItem[]
 }
@@ -172,6 +173,7 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
     props.staleDays === null
       ? ''
       : t('bots.items.stale.reason', 'No activity for {{count}} days.', { count: props.staleDays })
+  const enterTargetUid = props.offline ? null : (props.enterTargetUid ?? null)
   const list = (
     <div
       ref={listRef}
@@ -190,6 +192,8 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
           onAction={act}
           snoozing={snoozing}
           viewport={viewport}
+          listRef={listRef}
+          enterTargetUid={enterTargetUid}
           onCancelAll={id === 'stale' ? () => move(groups.stale, 'canceled', staleReason) : null}
           staleReason={staleReason}
         />
@@ -234,10 +238,13 @@ function BotItemGroup({
   offline = false,
   focusFallback,
   viewport,
-  searchMatches = null
+  listRef,
+  searchMatches = null,
+  enterTargetUid = null
 }: BotItemsListProps & {
   id: BotItemGroupId
   viewport: BotItemsViewport
+  listRef: React.RefObject<HTMLDivElement | null>
   owner: ListOwner
   selected: ReadonlySet<string>
   onSelect: (item: BotItem, on: boolean, range: boolean) => void
@@ -286,8 +293,9 @@ function BotItemGroup({
     [open, useNeedsYouSection, items, listed]
   )
   const section = useRef<HTMLElement | null>(null)
+  fork.useEmptySearchGroupFocus(section, listRef, searching, present)
   const unfold = useLatestHandler(() => setOpen(true))
-  const { backItem, backFocused, backRowRef } = useBotItemGroupBack({
+  const { backItem, backFocused, backRowRef } = fork.useBotItemGroupBack({
     items,
     focusUid,
     focusIndex,
@@ -327,6 +335,7 @@ function BotItemGroup({
       tabbable={tabbable}
       listItem={tabbable === undefined}
       searchMatch={searchMatches?.get(item.uid)}
+      enterTarget={enterTargetUid === item.uid}
     />
   )
   const fresh =
@@ -404,14 +413,15 @@ function BotItemGroup({
         <>
           <BotItemRowsWindow
             items={shownItems}
-            placed={forkItemRowPlaced(owner.placed)}
+            placed={fork.forkItemRowPlaced(owner.placed)}
             viewport={viewport}
             label={botItemGroupName(id, t)}
             renderRow={row}
             backUid={backItem?.uid ?? null}
             onBackFocused={backFocused}
             disabled={offline}
-            recoverFocus={needsYou && searching}
+            recoverFocus={searching}
+            searchArrows={searching}
           />
           {more > 0 ? (
             <button
