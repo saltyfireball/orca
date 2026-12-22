@@ -6,7 +6,6 @@
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { CLAUDE_MODEL_LIST_STDIN } from '../../../shared/agent-session/options/model-catalog/claude-model-list-probe'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
-import { runClaudeListing } from '../../claude/model-catalog/claude-model-catalog-probe'
 import {
   fetchInactiveClaudeAccountUsage,
   type InactiveClaudeAccount
@@ -27,6 +26,9 @@ export async function renewClaudeLoginThroughCli(
   signal?: AbortSignal
 ): Promise<void> {
   const timeout = AbortSignal.timeout(RENEWAL_TIMEOUT_MS)
+  // Loaded only when a renewal runs: the CLI probe chain reads CLI capabilities at import time,
+  // which the usage pass that imports this module never needs.
+  const { runClaudeListing } = await import('../../claude/model-catalog/claude-model-catalog-probe')
   await runClaudeListing(
     { resolveAuthPolicy: () => ({ account: 'managed' }) },
     {

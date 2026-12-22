@@ -20658,7 +20658,9 @@ needed more than keeping both sides:
   cherry-pick, takes v1.4.318 too.
 - Inactive Claude usage: upstream dropped the rejected-token map for holds keyed by home and token
   digest, so the login renewal (BAD-1060) no longer clears a rejected token after a renewal; the
-  renewed token has a digest of its own.
+  renewed token has a digest of its own. The renewal module loads the CLI probe only when a
+  renewal runs: upstream's inactive-accounts test mocks the CLI version module without
+  `probeClaudeCliVersion`, and a static import made the whole usage pass fail to load there.
 - Small ones keep both: the fork's port block and GitHub account envs inside upstream's new
   release-on-failure `try` of the structured launch; question push previews stay redacted in each
   delivery mode's payload; the bot answer's service view with upstream's superseded correction;
