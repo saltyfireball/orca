@@ -73,7 +73,7 @@ function routerFor(root: string, accounts: ClaudeManagedAccount[], selected: str
     runSetup: async ({ profile }) => {
       mkdirSync(profile.home, { recursive: true })
       writeFileSync(join(profile.home, '..', 'profile.json'), '{}')
-      return { outcome: 'prepared', warnings: [] } as never
+      return { outcome: 'prepared', surfaces: {}, warnings: [] } as never
     }
   })
 }

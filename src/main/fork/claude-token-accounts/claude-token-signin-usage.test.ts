@@ -73,7 +73,7 @@ function routerFor(root: string, accounts: ClaudeManagedAccount[], selected: str
     env: { PATH: process.env.PATH ?? '' },
     runSetup: async ({ profile }) => {
       mkdirSync(profile.home, { recursive: true })
-      return { outcome: 'prepared', warnings: [] } as never
+      return { outcome: 'prepared', surfaces: {}, warnings: [] } as never
     }
   })
   installClaudeProfileRouter(router)

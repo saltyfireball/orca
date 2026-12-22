@@ -138,7 +138,7 @@ function routerFor(accounts: ClaudeManagedAccount[], selected: string): ClaudePr
     runSetup: async ({ profile }) => {
       mkdirSync(profile.home, { recursive: true })
       writeFileSync(join(profile.home, '..', 'profile.json'), '{}')
-      return stub<never>({ outcome: 'prepared', warnings: [] })
+      return stub<never>({ outcome: 'prepared', surfaces: {}, warnings: [] })
     }
   })
   installClaudeProfileRouter(router)
