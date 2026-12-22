@@ -8629,6 +8629,25 @@ ones `SLRM-123 `).
       `orcad-remote-updater.ts` (the resolver, the not-available status, `installWaiting` in the
       snapshot and the install through `guardForkRemoteInstall`); fork: `headless-host.ts`,
       `restart-guard-hooks.ts` (`resetForkRestartGuardHooksForTests`).
+  - **The Bun runtime rollout policy (BAD-2050).** Upstream v1.4.317 added a live rollout policy
+    for the compiled Bun orca-runtime: every packaged build read
+    `raw.githubusercontent.com/<upstream>/main/config/bun-aot-policy/<channel>.json` every four
+    hours and enrolled an install whose bucket was below its percent, so upstream could switch
+    the runtime on or off for fork installs (on 2026-12-22 upstream's file held revision 4 with
+    darwin and linux at 50). A fork build now reads only the fork's own files,
+    `config/fork-bun-aot-policy/{next,stable}.json` on this repository's `main` (a folder
+    upstream merges never write; both hold revision 1, rollout 0, as the shipped default), and
+    caches the policy as `fork-bun-aot-policy-<channel>.json`, so a policy cached from upstream
+    before (`bun-aot-policy-<channel>.json`) is never read again. A missing or unreadable fork
+    file keeps the cache, and with no cache the shipped default (0, off) stands. The fork
+    publishes no orca-runtime asset, so a rollout above 0 here would enroll installs with no
+    binary to download; raise it only together with publishing one. Code:
+    `src/main/fork/bun-aot-policy/fork-bun-aot-policy-source.ts`; upstream hook:
+    `bun-aot-rollout-policy-live-update.ts` (`BUN_AOT_ROLLOUT_POLICY_SPEC`'s name and URL). Test:
+    `fork-bun-aot-policy-source.test.ts` runs the real live updater with a stand-in HTTP client:
+    it asks only the fork's URL (fails on a URL naming upstream's repository) and applies its
+    policy; a 404 with upstream's 50 percent policy in the old cache file leaves no policy and the
+    runtime off; the committed fork files parse.
   - **Servers deployed over SSH (BAD-1823).** Upstream's `managedServer.update`, `rollback`,
     `recover`, `stop` and `forget` (`host-admin`; `orca environment update`, `rollback`, `recover`,
     `stop --yes` and `forget --yes`) redeploy, roll back, stop or unlink an orcad server this
@@ -15155,6 +15174,7 @@ Apply these in this order. Each one is a single commit.
 707. `BAD-2043 The release Mac build skips the prebuilt compile cache when its build user has no GUI session (the runners' LaunchDaemon user, BAD-2018): generate-node-compile-cache asks launchctl for the user's gui domain and, with none, logs why and ships no cache instead of waiting 60 s for an app ready that never comes; the app fills its per-user cache on first launch`
 708. `Merge upstream v1.4.318 (card: Blackfish files it): conflicts keep upstream's change plus the fork's (createRepoAutomation takes the fork's launch flag checks, caller and MCP profile check as hooks; upstream's Claude limit meters keep the fork's per-model weekly meter; the ACP prompt takes upstream's own-mention texts and the fork's attachment store root); eleven upstream files the fork hooks that upstream filled to max-lines take their fork lines through fork hook modules, and the idle sweep's fork part is ForkStructuredAgentSessionIdleSweep`
 709. `BAD-2045 The person-approval question shows its words again: the Blackfish dialog wrapper reads only a plain object as a dialog's options and passes the parent window through, so Electron no longer takes a copy of the window as empty options (one OK, no message) on macOS and Windows; Don't Allow is button 0, so a box without its options refuses`
+710. `BAD-2050 A fork build reads the Bun orca-runtime rollout policy from the fork's own config/fork-bun-aot-policy files on its main branch and caches it under its own name, never from upstream's repository, so upstream cannot switch the runtime on for fork installs; with no fork file the shipped default (off) stands`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
