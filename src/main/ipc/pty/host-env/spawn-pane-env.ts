@@ -37,6 +37,8 @@ type PtySpawnPaneEnvArgs = {
   /** Null when the spawn's own tab+leaf ids don't name a valid pane. */
   pane: PtySpawnPane | null
   jcodeRuntimeDir: string | undefined
+  /** The catalog agent the spawn starts, if any: its pane gets no OSC 7577 token (BAD-2057). */
+  launchAgent?: unknown
 }
 
 export function stampPtySpawnPaneEnv(
@@ -50,7 +52,7 @@ export function stampPtySpawnPaneEnv(
   // Fork (SLRM-2383): the workspace's port block as ORCA_PORT and ORCA_PORT_0..N-1 (FORK.md).
   applyForkWorktreePortEnv(env, pane?.worktreeId)
   // Fork (BAD-1230): the pane's OSC 7577 token, so its programs can announce a resume command.
-  stampForkProgramResumeToken(env, pane?.paneKey ?? null)
+  stampForkProgramResumeToken(env, pane?.paneKey ?? null, args.launchAgent)
   if (!pane) {
     // Shell/hook identity must name this spawn's own pane, never an unproved renderer key.
     delete env.ORCA_PANE_KEY

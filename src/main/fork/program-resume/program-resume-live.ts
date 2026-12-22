@@ -7,6 +7,7 @@
 import { randomUUID } from 'node:crypto'
 import { basename, join } from 'node:path'
 import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { isTuiAgent } from '../../../shared/agent-launch/catalog/tui-agent-config'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import { layoutContainsLeafId } from '../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
@@ -48,9 +49,17 @@ function live(): ProgramResumeService {
   return service
 }
 
-/** Spawn env hook: a pane's first process gets a fresh token; a spawn naming no pane gets none. */
-export function stampForkProgramResumeToken(env: Record<string, string>, paneKey: string | null) {
-  if (paneKey) {
+/**
+ * Spawn env hook: a pane's first process gets a fresh token; a spawn naming no pane gets none, and
+ * (BAD-2057) neither does a pane Orca starts a catalog agent in: the agent keeps Orca's own resume,
+ * so the token would only let the commands it runs, sandboxed or not, sign a report for the pane.
+ */
+export function stampForkProgramResumeToken(
+  env: Record<string, string>,
+  paneKey: string | null,
+  launchAgent?: unknown
+) {
+  if (paneKey && !isTuiAgent(launchAgent)) {
     env[OSC7577_TOKEN_ENV] = live().mintToken(paneKey)
   } else {
     delete env[OSC7577_TOKEN_ENV]

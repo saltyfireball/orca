@@ -112,6 +112,7 @@ export async function assemblePtyIpcSpawnEnv(ctx: PtyIpcSpawnState): Promise<voi
           worktreeId: typeof args.worktreeId === 'string' ? args.worktreeId : undefined
         }
       : null,
+    launchAgent: args.launchAgent,
     jcodeRuntimeDir:
       ctx.baseEnv && ctx.stablePaneKey
         ? await selectWindowJcodeRuntimeDir(ctx.stablePaneKey, ctx.isDaemonHostSpawn)

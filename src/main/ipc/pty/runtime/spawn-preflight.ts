@@ -159,6 +159,7 @@ export async function prepareRuntimePtySpawn(
     const jcodeEnv = pane ? await ensureJcodeRuntimeDir(pane.paneKey) : undefined
     stampPtySpawnPaneEnv(ctx.env, {
       pane,
+      launchAgent: args.launchAgent,
       jcodeRuntimeDir: jcodeEnv?.[JCODE_RUNTIME_DIR_ENV_KEY]
     })
   }

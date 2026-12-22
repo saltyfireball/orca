@@ -2123,6 +2123,13 @@ ones `SLRM-123 `).
     `SetEnv` in an ssh config can forward it from Orca. An `ssh` a person types in a pane is that
     person's program: it forwards the token only if their ssh config says `SendEnv OSC7577_TOKEN`
     (or a pattern matching it) and the server's `AcceptEnv` takes it, which neither does by default.
+  - **Agent panes get none (BAD-2057).** A pane Orca starts a catalog agent in (the spawn names a
+    `launchAgent`) gets no token, on the desktop and the runtime spawn alike, so the commands the agent runs, in its
+    sandbox or not, cannot sign a report for the pane. Such a pane keeps Orca's own resume for the
+    agent, which an offer there would be skipped for anyway. Limits: the shell such a spawn starts
+    also has no token, so a program a person runs there after the agent exits cannot register; an
+    agent a person types into a plain shell pane is that shell's child and inherits the shell's
+    token, which Orca cannot take back.
   - **Saved.** `fork-program-resume.json` in the app's data folder (mode 0600): per pane the last
     command (argv and cwd), per PTY its token, and the commands a person said yes to. Records
     and tokens of panes no longer in any layout (a pane a person closed) are dropped at start.
@@ -2184,10 +2191,15 @@ ones `SLRM-123 `).
     of 0, Don't Run or an options-less OK refuses while Run runs (BAD-2056). `program-resume-live.test.ts` (the real restart guard
     install, live hooks and Pause all file): two restarts under Pause all keep the command, release
     offers it naming the pane and types it; under `orca serve` no dialog opens and the skip is
-    traced; Don't Run or a box that lost its options (one OK) types nothing (BAD-2056). `osc7577-token-env.test.ts`: a real OpenSSH with `SendEnv OSC7577_TOKEN`
+    traced; Don't Run or a box that lost its options (one OK) types nothing (BAD-2056).
+    `osc7577-agent-pane-token.test.ts` (BAD-2057; the desktop pty spawn's real env step and the live
+    service): a plain shell pane gets a token and its signed report is recorded; a pane started
+    with claude or codex gets none, and reports signed with no token or a guessed one record
+    nothing. `osc7577-token-env.test.ts`: a real OpenSSH with `SendEnv OSC7577_TOKEN`
     and the token in the app's env; its ProxyCommand (ssh's own env) has no token.
   - **Code.** `src/main/fork/program-resume/`. Upstream hooks: `spawn-pane-env.ts`
-    (`stampForkProgramResumeToken`), `spawn-operation.ts` (`forkProgramResumeSpawnCommitted` after
+    (`stampForkProgramResumeToken`, given the spawn's `launchAgent` since BAD-2057, which
+    `ipc/spawn-env.ts` and `runtime/spawn-preflight.ts` pass in one line each), `spawn-operation.ts` (`forkProgramResumeSpawnCommitted` after
     a committed spawn), `pty-output-ingestion.ts` (`forkProgramResumeIngest` in `onPtyData`). Fork
     files: `runtime-settle-hooks.ts` (`startForkProgramResume`), `restart-guard.ts` (sets the
     confirm, except under `orca serve`), `pause-all-starters.ts` (the `program-resume` row). Upstream hooks for the ssh env:
@@ -15158,6 +15170,7 @@ Apply these in this order. Each one is a single commit.
 708. `Merge upstream v1.4.318 (card: Blackfish files it): conflicts keep upstream's change plus the fork's (createRepoAutomation takes the fork's launch flag checks, caller and MCP profile check as hooks; upstream's Claude limit meters keep the fork's per-model weekly meter; the ACP prompt takes upstream's own-mention texts and the fork's attachment store root); eleven upstream files the fork hooks that upstream filled to max-lines take their fork lines through fork hook modules, and the idle sweep's fork part is ForkStructuredAgentSessionIdleSweep`
 709. `BAD-2045 The person-approval question shows its words again: the Blackfish dialog wrapper reads only a plain object as a dialog's options and passes the parent window through, so Electron no longer takes a copy of the window as empty options (one OK, no message) on macOS and Windows; Don't Allow is button 0, so a box without its options refuses`
 710. `BAD-2056 The Program Resume confirm puts Don't Run first: it is button 0 (default and cancel), as BAD-2045 made Don't Allow, so a box that lost its options (Electron's lone OK) runs nothing`
+711. `BAD-2057 A pane Orca starts a catalog agent in gets no OSC 7577 token (spawn-pane-env.ts passes the spawn's launchAgent to the fork's stamp; one line each in ipc/spawn-env.ts and runtime/spawn-preflight.ts), so commands the agent runs cannot sign a Program Resume report; a plain shell pane keeps its token`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
