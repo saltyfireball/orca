@@ -100,6 +100,7 @@ mobile/src/diagnostics/connection-diagnostics-submission.test.ts
 mobile/src/session/native-chat/input/live-rail/MobileNativeChatRunningSheet.retry.test.tsx
 mobile/src/session/native-chat/transcript/notices/MobileNativeChatHostStatusRow.copilot.fork.test.tsx
 mobile/src/session/native-chat/transcript/notices/native-chat-notice-copy.fork.test.ts
+mobile/src/session/native-chat/transcript/notices/MobileNativeChatUsageLimitStatus.retry.fork.test.tsx
 src/main/runtime/rpc/methods/orchestration/worker/start/worker-chat-permission.test.ts
 src/main/bots/team-share/teammate-limit-handoff.test.ts
 src/main/runtime/session-lifecycle/projection/automatic-pane-move-holds.fork.test.ts

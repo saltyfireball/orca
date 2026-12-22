@@ -9,6 +9,7 @@ import {
   usageLimitLimitedAccountForCut,
   usageLimitContinueResetForCut,
   usageLimitContinueStateForCut,
+  usageLimitRetryAtForCut,
   type NativeChatUsageLimitAutoContinueKind
 } from '../../../../../src/shared/native-chat/transcript/continuation/native-chat-usage-limit-auto-continue'
 import type { AgentJournalRenderItem } from '../../../../../src/shared/agent-session/journal/agent-session-journal-types'
@@ -36,6 +37,9 @@ export type MobileNativeChatUsageLimit = {
   continueAt: number | undefined
   /** The account the chat moved to, itself out of quota until `continueAt`. */
   limitedAccount: string | undefined
+  /** Fork (BAD-2021): when the host tries again after the provider refused its continue; undefined
+   *  from hosts that do not say, before the first try and once the host gave up. */
+  retryAt: number | undefined
   /** Turns the host's automatic continue for this cut on or off; null when the host takes neither
    *  from a phone now (an older host after a cancel, or a cut it could not schedule). Resolves false
    *  when the host refused or did not answer. */
@@ -129,6 +133,15 @@ export function useMobileNativeChatUsageLimit(
     [feed, sessionId, cut]
   )
   const limitedAccount = useSyncExternalStore(subscribe, readLimitedAccount, readLimitedAccount)
+  // Fork (BAD-2021): a host's value is read only as a finite time, so unknown data shows nothing.
+  const readRetryAt = useCallback(() => {
+    const at =
+      feed && sessionId
+        ? usageLimitRetryAtForCut(feed.getSnapshot().get(sessionId)?.usageLimitContinue, cut)
+        : undefined
+    return typeof at === 'number' && Number.isFinite(at) ? at : undefined
+  }, [feed, sessionId, cut])
+  const retryAt = useSyncExternalStore(subscribe, readRetryAt, readRetryAt)
   // The host publishes no state for a cut it can't schedule and republishes one that ages out.
   const kind = nativeChatUsageLimitAutoContinueKind(state, { schedulable: true, localHost: false })
   // The chat's last options answer predates the cut (the host says no until one exists), so ask
@@ -245,6 +258,7 @@ export function useMobileNativeChatUsageLimit(
       autoContinue: kind === 'off' ? null : kind,
       continueAt,
       limitedAccount,
+      retryAt,
       setAutoContinue:
         (state === 'scheduled' && canCancel) || (state === 'cancelled' && canResume)
           ? setAutoContinue
@@ -265,6 +279,7 @@ export function useMobileNativeChatUsageLimit(
     state,
     continueAt,
     limitedAccount,
+    retryAt,
     canCancel,
     canResume,
     setAutoContinue,

@@ -50,11 +50,22 @@ export function nativeChatUsageLimitTitle(
 /** The card's muted time: the reset Orca waits for, on the account the chat moved to when that
  *  one is out too, or "Reset" once it passed. Null when the host gave no time. */
 export function nativeChatUsageLimitMeta(
-  status: { at: number | undefined; passed: boolean; limitedAccount: string | undefined },
+  status: {
+    at: number | undefined
+    passed: boolean
+    limitedAccount: string | undefined
+    /** Fork (BAD-2021): the host's next try of a refused automatic continue, while still ahead. */
+    retryAt?: number
+  },
   t: Translate,
   locale: string
 ): string | null {
-  const { at, passed, limitedAccount } = status
+  const { at, passed, limitedAccount, retryAt } = status
+  if (passed && retryAt !== undefined) {
+    return t('fork.usageLimit.metaRetriesAt', 'Retries {{time}}', {
+      time: nativeChatUsageLimitClock(retryAt, locale)
+    })
+  }
   if (at === undefined) {
     return null
   }

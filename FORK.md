@@ -8422,6 +8422,14 @@ ones `SLRM-123 `).
     published, `failed` with no retry after the fifth, and no retry for an accepted continue. It
     fails with `withRetryAt` undone. Fixtures `NativeChatUsageLimitCard:readyAutoPending` and
     `:readyGaveUp` show the two lines.
+  - **The phone.** Past the reset the phone's usage-limit card says `Retries <time>` while the
+    host's `retryAt` is ahead and its automatic continue is scheduled, and its Auto-continue
+    switch reads `Auto-continue at <time>` to a screen reader; once the time passes, the host
+    gives up (`failed`) or the host sends no `retryAt` (an older one), the card says `Reset` as
+    before. The hook takes `retryAt` only as a finite number, so a value the phone does not know
+    shows nothing (BAD-1993). Test: `MobileNativeChatUsageLimitStatus.retry.fork.test.tsx` runs
+    the real hook over a host status feed and renders the real card on a fake clock; it fails with
+    the card's change undone.
 
 - **Chat handoff (SLRM-2391).** On by default (`forkChatHandoff`, Settings > Blackfish > Chats).
   A native chat moves from Claude to Codex or back. The design comes from T3 Code's portable
@@ -15367,6 +15375,7 @@ Apply these in this order. Each one is a single commit.
 719. `BAD-2047 An automation's saved orca.yaml setup approval counts only when a person made it: a run of an automation an agent, plugin, service or unknown caller saved (or an agent's allowed edit) ignores its setupTrustHash and gets the host's own approvals, so an agent cannot approve a branch's setup by saving its hash`
 720. `BAD-2058 worktree.runApprovedSetup runs a skipped orca.yaml setup for anyone but a person's window or phone only when the host approved its hash or the project is trusted; otherwise it waits for a person (run-approved-setup) and a host with no window refuses, so an agent cannot run the setup BAD-2030 skipped by sending the hash it computed`
 721. `BAD-2053 Saving a custom ACP agent's program, arguments or env (orca agent custom add, --replace, env set, env unset) waits for a person when an agent asks (custom-acp-agent) and is refused on a host with no window, so an agent cannot point a saved agent at its own program and move a bot onto it`
+722. `BAD-2021 The phone's usage-limit card names the host's next try of a refused automatic continue: Retries <time> past the reset while the host's retryAt is ahead, Reset as before from a host that sends none`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -18027,6 +18036,10 @@ Upstream files only get short hooks, which keeps merges small:
   (`native-chat-usage-limit-auto-continue-setting.ts`); `NativeChatUsageLimitCard.tsx` passes
   `autoPending` and `native-chat-usage-limit-row-words.ts` says it in the ready phase (`fork.`
   keys). A merge that drops the publish fails `structured-agent-session-usage-limit-retry-time.test.ts`.
+  On the phone `use-mobile-native-chat-usage-limit.ts` returns `retryAt` (finite numbers only),
+  `MobileNativeChatUsageLimitStatus.tsx` passes it while ahead and `native-chat-usage-limit-copy.ts`
+  says it (`fork.usageLimit.metaRetriesAt`); a merge that drops it fails
+  `MobileNativeChatUsageLimitStatus.retry.fork.test.tsx`.
 
 `config/electron-builder.config.cjs` is upstream's. Commit 1 edited it and commit 7 restores
 it, so the series leaves it as upstream has it, except one line (BAD-971): `ORCA_MAC_TEAM_ID` reads

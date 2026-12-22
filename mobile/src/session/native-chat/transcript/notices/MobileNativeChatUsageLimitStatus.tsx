@@ -86,12 +86,21 @@ export function MobileNativeChatUsageLimitCard({
   const shownAt =
     actions?.autoContinue || movedOutOfQuota ? (actions?.continueAt ?? resetsAt) : resetsAt
   const shownPassed = useResetPassed(shownAt)
+  // Fork (BAD-2021): past the reset, a refused automatic continue names the host's next try.
+  const retryAt = actions?.autoContinue === 'scheduled' ? actions.retryAt : undefined
+  const retryPassed = useResetPassed(retryAt)
+  const retryAhead = retryAt !== undefined && !retryPassed ? retryAt : undefined
   if (failure?.kind !== 'usageLimitReached') {
     return null
   }
   const title = nativeChatUsageLimitTitle(limit, t)
   const meta = nativeChatUsageLimitMeta(
-    { at: shownAt, passed: shownPassed, limitedAccount: actions?.limitedAccount },
+    {
+      at: shownAt,
+      passed: shownPassed,
+      limitedAccount: actions?.limitedAccount,
+      ...(retryAhead !== undefined ? { retryAt: retryAhead } : {})
+    },
     t,
     locale
   )
@@ -110,6 +119,7 @@ export function MobileNativeChatUsageLimitCard({
     answered?.autoContinue && (waiting || answered.autoContinue === 'scheduled') ? answered : null
   const autoOn = auto ? (auto.autoContinuePending ?? auto.autoContinue === 'scheduled') : false
   const setAuto = auto?.setAutoContinue ?? null
+  const autoAt = waiting ? shownAt : retryAhead
   const failedText = t(
     'chat.usageLimit.autoContinueFailed',
     "Couldn't change auto-continue. Try again."
@@ -186,10 +196,10 @@ export function MobileNativeChatUsageLimitCard({
                 onValueChange={flip}
                 disabled={setAuto === null || auto.autoContinuePending !== null}
                 accessibilityLabel={
-                  shownAt === undefined || !waiting
+                  autoAt === undefined
                     ? t('chat.usageLimit.autoContinue', 'Auto-continue')
                     : t('chat.usageLimit.autoContinueAt', 'Auto-continue at {{time}}', {
-                        time: nativeChatUsageLimitClock(shownAt, locale)
+                        time: nativeChatUsageLimitClock(autoAt, locale)
                       })
                 }
               />
