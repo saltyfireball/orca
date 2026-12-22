@@ -13086,8 +13086,8 @@ ones `SLRM-123 `).
         trust the project's hooks). An approval hash an agent sends itself is dropped
         (`forkAgentCreateProgramsOff` returns it unset), so an agent cannot approve its own branch.
         A worker start's receipt reads `skipped` with upstream's re-approve warning. An automation
-        saved with a hash keeps upstream's rule for that hash; one saved with no hash gets the
-        host's approvals. `worktree.restore` from an agent passes the same flag, so an agent's
+        saved with a hash keeps upstream's rule for that hash when a person made it (BAD-2047); one
+        saved with no hash gets the host's approvals. `worktree.restore` from an agent passes the same flag, so an agent's
         restore of an archived workspace runs only approved setup. A local-only setup script (the
         person's own, in Settings) still runs. A person's create, from the window or a plain shell,
         is unchanged.
@@ -13105,6 +13105,28 @@ ones `SLRM-123 `).
         `setup run` with no hash only the host's approvals, and leaves a trusted project, a saved
         hash and a person's request as they are. With the rule undone five cases fail; with the
         dropped hash undone the self-approval case fails.
+    - **An automation's saved setup approval is a person's (BAD-2047).** An automation saved with
+      `setupTrustHash` sends it as the approval of every run's new workspace, and
+      `forkAgentSetupRequest` leaves a request that carries a hash as it is. `automation.create` and
+      `automation.update` take the field from any caller, so an agent could save the hash of a
+      branch's `orca.yaml` setup (the sha256 of text it can read) and have each scheduled, webhook or
+      Run now run execute that setup unapproved.
+      - **What changed.** A run reads the saved hash only when a person made the automation: its
+        maker (BAD-1129's record, `automationVoiceOf`) is `owner`, `owner-token` or `legacy`. An
+        automation an agent made, or an agent's edit a person allowed (`forkEditedBy`, BAD-1592),
+        and one a plugin, a service, Orca itself or an unknown caller made run as if they had saved
+        no hash, so BAD-2030 gives the run the host's own approvals: setup the host approved runs,
+        anything else is skipped with the BAD-2030 line on how a person approves it
+        (`forkAutomationSetupOfPerson`, `src/main/fork/repo-programs-off/automation-setup-hash.ts`,
+        applied by `forkLaunched` to both launch surfaces and to the run's setup-skip report). The
+        saved record is unchanged, so a person who saves the automation again in the window makes
+        its hash count.
+      - **Limits.** `legacy` (made before Orca recorded makers, 2026-11-29) counts as a person's.
+        A trusted project runs its setup as before.
+      - **Test.** `automation-setup-hash.test.ts`, the real `forkLaunched` around both launch
+        functions, the runtime, git and the setup runner: an agent-made automation that saved the
+        hash of the branch's setup runs no setup on either surface; a person's runs it on both; an
+        agent's runs setup the host approved. With the hook undone the two agent cases fail.
     - **Hooks a config names (BAD-1790).** Since Git 2.54 a repository's own config can name a
       hook (`hook.NAME.event`, `hook.NAME.command`), which git runs besides the hooks folder, so the
       empty `core.hooksPath` did not stop it. The scope's config probe now also adds
@@ -15307,6 +15329,7 @@ Apply these in this order. Each one is a single commit.
 716. `BAD-2050 A fork build reads the Bun orca-runtime rollout policy from the fork's own config/fork-bun-aot-policy files on its main branch and caches it under its own name, never from upstream's repository, so upstream cannot switch the runtime on for fork installs; with no fork file the shipped default (off) stands`
 717. `BAD-2054 The release runners' job-started hooks (Mac and Linux) run a job only as the runner's own user, with every isolation check; a runner started again as the owner refuses each job and says why unless its .env sets BLACKFISH_RUNNER_OWNER_RUN=1, which setup-runner-user.sh --rollback writes along with the current hooks and each job's log then warns about`
 718. `BAD-2052 A github.ci_failed rule whose agent answers each failure by pushing a new commit is held after 3 starts in a row on one repository, workflow and branch whose failing commit the previous run's worktree made; a person's commit, a pass of the workflow on the branch (asked of GitHub), a run by hand or Dismiss starts the count again; the connector Worker sends the run's branch`
+719. `BAD-2047 An automation's saved orca.yaml setup approval counts only when a person made it: a run of an automation an agent, plugin, service or unknown caller saved (or an agent's allowed edit) ignores its setupTrustHash and gets the host's own approvals, so an agent cannot approve a branch's setup by saving its hash`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -17809,6 +17832,10 @@ Upstream files only get short hooks, which keeps merges small:
   `forkRepoProgramsOff` for an agent and `runtime-workspace-archive.ts` runs the restore's setup
   request through `forkAgentSetupRequest`. A merge that drops the create or the warning hook fails
   `agent-create-setup-approval.test.ts`.
+  BAD-2047: `forkLaunched` (`runtime-automation-service-hooks.ts`) passes the automation through
+  `forkAutomationSetupOfPerson`, and `finishLaunch` in `runtime-automation-service.ts` reports the
+  setup skip from `fork.forkAutomationSetupOfPerson(request.automation)`. A merge that drops the
+  launch hook fails `automation-setup-hash.test.ts`.
 - Programs the host starts (BAD-1863), small edits in stock files: `spawnLocalPrecheck` in
   `precheck-runner.ts` calls `forkNoteHostStartedChild(child)` after the spawn, and
   `runAutomationRequestPrecheck` in `automation-dispatch-request.ts` runs the precheck inside
