@@ -1,12 +1,15 @@
 import { createHash } from 'node:crypto'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import { MAIN_RELEASE_REPO } from '../../shared/updater/release-channel'
 import {
   BUN_AOT_POLICY_MAX_BYTES,
   parseBunAotRolloutPolicy,
   type BunAotRolloutPolicy
 } from '../../shared/runtime/bun-aot-rollout-policy'
 import { getMainHttpClient } from '../network/http-client'
+import {
+  FORK_BUN_AOT_POLICY_NAME,
+  forkBunAotPolicyUrl
+} from '../fork/bun-aot-policy/fork-bun-aot-policy-source'
 import {
   readCachedReleaseAssetPolicyAsync,
   releaseAssetPolicyCacheFileName,
@@ -17,10 +20,10 @@ import {
 } from '../remote-policies/release-asset-policy-live-update'
 
 // Every released app reads these raw repo paths, so keep config/bun-aot-policy/{next,stable}.json in place.
+// Fork (BAD-2050): a fork build reads the fork's own policy (config/fork-bun-aot-policy), never upstream's.
 const BUN_AOT_ROLLOUT_POLICY_SPEC: ReleaseAssetPolicySpec<BunAotRolloutPolicy> = {
-  name: 'bun-aot-policy',
-  assetUrl: (channel) =>
-    `https://raw.githubusercontent.com/${MAIN_RELEASE_REPO}/main/config/bun-aot-policy/${channel}.json`,
+  name: FORK_BUN_AOT_POLICY_NAME,
+  assetUrl: forkBunAotPolicyUrl,
   maxBytes: BUN_AOT_POLICY_MAX_BYTES,
   parse: parseBunAotRolloutPolicy
 }

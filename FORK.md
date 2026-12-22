@@ -8707,6 +8707,25 @@ ones `SLRM-123 `).
       `orcad-remote-updater.ts` (the resolver, the not-available status, `installWaiting` in the
       snapshot and the install through `guardForkRemoteInstall`); fork: `headless-host.ts`,
       `restart-guard-hooks.ts` (`resetForkRestartGuardHooksForTests`).
+  - **The Bun runtime rollout policy (BAD-2050).** Upstream v1.4.317 added a live rollout policy
+    for the compiled Bun orca-runtime: every packaged build read
+    `raw.githubusercontent.com/<upstream>/main/config/bun-aot-policy/<channel>.json` every four
+    hours and enrolled an install whose bucket was below its percent, so upstream could switch
+    the runtime on or off for fork installs (on 2026-12-22 upstream's file held revision 4 with
+    darwin and linux at 50). A fork build now reads only the fork's own files,
+    `config/fork-bun-aot-policy/{next,stable}.json` on this repository's `main` (a folder
+    upstream merges never write; both hold revision 1, rollout 0, as the shipped default), and
+    caches the policy as `fork-bun-aot-policy-<channel>.json`, so a policy cached from upstream
+    before (`bun-aot-policy-<channel>.json`) is never read again. A missing or unreadable fork
+    file keeps the cache, and with no cache the shipped default (0, off) stands. The fork
+    publishes no orca-runtime asset, so a rollout above 0 here would enroll installs with no
+    binary to download; raise it only together with publishing one. Code:
+    `src/main/fork/bun-aot-policy/fork-bun-aot-policy-source.ts`; upstream hook:
+    `bun-aot-rollout-policy-live-update.ts` (`BUN_AOT_ROLLOUT_POLICY_SPEC`'s name and URL). Test:
+    `fork-bun-aot-policy-source.test.ts` runs the real live updater with a stand-in HTTP client:
+    it asks only the fork's URL (fails on a URL naming upstream's repository) and applies its
+    policy; a 404 with upstream's 50 percent policy in the old cache file leaves no policy and the
+    runtime off; the committed fork files parse.
   - **Servers deployed over SSH (BAD-1823).** Upstream's `managedServer.update`, `rollback`,
     `recover`, `stop` and `forget` (`host-admin`; `orca environment update`, `rollback`, `recover`,
     `stop --yes` and `forget --yes`) redeploy, roll back, stop or unlink an orcad server this
@@ -15258,6 +15277,7 @@ Apply these in this order. Each one is a single commit.
 713. `BAD-2051 orca telegram and orca lark (connector.act's local Telegram and Feishu or Lark path) act only as the bot of the chat the dispatcher verified, a paired computer's write waits for a person (bot-chat-act), and Pause all refuses every write but the window's and the phone's`
 714. `BAD-2049 A bot share from a paired window or phone saves the share and leaves its Blackfish Cloud sign-in invite to the owner: bots.teamShares.add and remove sync invites only for this computer's window and a person's own orca CLI (the callers fork.cloudInvites accepts), and answer anyone else with a line saying the owner invites or revokes`
 715. `BAD-2048 Blackfish login: an owner's sign-in binds its own new install id (no account holds it yet) before any other account can claim it, so an invited account's first claim of it is refused; the desktop releases an install's claim from Settings > Account and cloud and orca cloud release-install (fork.cloudInvites.releaseInstall, POST /v1/machines/release, owner only)`
+716. `BAD-2050 A fork build reads the Bun orca-runtime rollout policy from the fork's own config/fork-bun-aot-policy files on its main branch and caches it under its own name, never from upstream's repository, so upstream cannot switch the runtime on for fork installs; with no fork file the shipped default (off) stands`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
