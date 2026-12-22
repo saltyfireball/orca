@@ -8,6 +8,7 @@ import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/ru
 import {
   FORK_CLOUD_INVITES_ADD_METHOD,
   FORK_CLOUD_INVITES_LIST_METHOD,
+  FORK_CLOUD_INVITES_RELEASE_INSTALL_METHOD,
   FORK_CLOUD_INVITES_REVOKE_METHOD,
   type ForkCloudInvite,
   type ForkCloudInvitesList
@@ -97,6 +98,20 @@ export const FORK_CLOUD_INVITE_HANDLERS: Record<string, CommandHandler> = {
       revoked === 0
         ? 'No open invite matched.'
         : `Revoked ${revoked} invite${revoked === 1 ? '' : 's'}.`
+    )
+  },
+  // BAD-2048: POST /v1/machines/release through the host, as its signed-in owner.
+  'cloud release-install': async (ctx) => {
+    const machineId = required(ctx, 'install', 'the install id to release')
+    const response = await call<{ released: boolean }>(
+      ctx,
+      FORK_CLOUD_INVITES_RELEASE_INSTALL_METHOD,
+      { machineId, ...(await callerReport(ctx)) }
+    )
+    printResult(response, ctx.json, ({ released }) =>
+      released
+        ? `Released ${machineId}: the install that owns it claims it again at its next token request.`
+        : `No account held ${machineId}; nothing to release.`
     )
   }
 }

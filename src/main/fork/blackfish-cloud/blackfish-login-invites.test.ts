@@ -255,6 +255,32 @@ describe.skipIf(!CLOUD_INSTALLED)('sharing a bot invites the person to Blackfish
     expect((await invitesFor(kept))[0]?.revoked_at).toBeNull()
   })
 
+  // BAD-2048: the owner's Release in Settings (and `orca cloud release-install`) reaches the Worker.
+  it('the owner releases an install another account holds, through the real Worker', async () => {
+    const { context } = runtimeWith(await ownerCloudCall())
+    const machineId = 'install-held-elsewhere-01'
+    const someone = (
+      await worker.db.prepare('SELECT id FROM accounts LIMIT 1').bind().all<{ id: string }>()
+    ).results[0]!.id
+    await worker.db
+      .prepare(
+        "INSERT INTO hosts (kind, host_id, account_id, public_key, first_seen_at, last_seen_at) VALUES ('machine', ?, ?, 'k', 1, 1)"
+      )
+      .bind(machineId, someone)
+      .all()
+    const held = async () =>
+      (await worker.db.prepare('SELECT host_id FROM hosts WHERE host_id = ?').bind(machineId).all())
+        .results
+    expect(await held()).toHaveLength(1)
+    expect(await handler('fork.cloudInvites.releaseInstall')({ machineId }, context)).toEqual({
+      released: true
+    })
+    expect(await held()).toEqual([])
+    expect(await handler('fork.cloudInvites.releaseInstall')({ machineId }, context)).toEqual({
+      released: false
+    })
+  })
+
   it('with the provider none, a share calls nothing and the Settings list says why', async () => {
     const cloudCall = await ownerCloudCall()
     installForkStablyCloudSource(() => ({ forkCloudProvider: 'none' }))

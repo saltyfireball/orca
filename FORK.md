@@ -4835,6 +4835,28 @@ ones `SLRM-123 `).
     claimed first, invited accounts hold their own against each other, an owner's release and the
     install's claim after it, a non-owner's release refused); the first and third fail with the
     change undone.
+  - **An owner's new install id is theirs from the sign-in on (BAD-2048).** BAD-2003 takes an owner's
+    install back only at its next token request, so an invited account that claimed the id first held
+    it (and got a connector token for it) until then, and the release route had no caller. Now the
+    owner's sign-in (the session request names the install, `machineId`) binds an id no account holds
+    yet to that owner, with no key (`ownerSignInBindsMachine`, `desktop-auth.ts`); the install's first
+    proven claim adopts its key, and an invited account's claim before then is refused
+    `host_owned_elsewhere`. Only an owner's sign-in binds and only an unclaimed id: an invited
+    account's sign-in binds nothing, a claimed install never moves, and a refresh binds nothing
+    (BAD-1961's rule that a request without the install's key claims nothing stands for everyone but
+    an owner naming a fresh id at sign-in). The desktop can release a claim: Settings > Account and
+    cloud > Release an install (an install id, the one in `host-installation.json` in that install's
+    data folder) and `orca cloud release-install <install-id>` call `fork.cloudInvites.releaseInstall`,
+    which posts `/v1/machines/release` as the signed-in owner, with list and add's rule (this
+    computer's window and a person's own terminal; an agent, a paired computer or phone and a
+    teammate are refused). Limit: an owner who knows another owner's or an invited person's fresh
+    install id can bind it by naming it at sign-in, until an owner releases it. Tests:
+    `host-tokens.test.ts` (workerd: an owner's sign-in binds the id with no key, an invited
+    account's claim is refused and the install adopts its key; an invited account's sign-in binds
+    nothing and an owner's sign-in never moves a claimed install; the first fails with the bind
+    undone), `blackfish-login-invites.test.ts` (the real `releaseInstall` handler against the real
+    Worker drops a claim another account holds) and `cloud-invites-owner-only.test.ts` (who may call
+    it).
   - **Phone server sign-in and rate limits (BAD-1895).** The phone's "Sign in to publish" opens the
     approval link a paired computer sends only on a sign-in site the phone itself trusts:
     upstream's `login.onorca.dev` and, when the phone's build names a domain
@@ -15235,6 +15257,7 @@ Apply these in this order. Each one is a single commit.
 712. `BAD-2060 The mount check reads Windows (mountvol) and WSL guest paths (the guest's mountinfo through wsl.exe), and worker archive checks the workspace and every landed nested worktree before its git worktree remove of them, which deleted ignored folders, a mounted disk's included, ahead of the delete's own check`
 713. `BAD-2051 orca telegram and orca lark (connector.act's local Telegram and Feishu or Lark path) act only as the bot of the chat the dispatcher verified, a paired computer's write waits for a person (bot-chat-act), and Pause all refuses every write but the window's and the phone's`
 714. `BAD-2049 A bot share from a paired window or phone saves the share and leaves its Blackfish Cloud sign-in invite to the owner: bots.teamShares.add and remove sync invites only for this computer's window and a person's own orca CLI (the callers fork.cloudInvites accepts), and answer anyone else with a line saying the owner invites or revokes`
+715. `BAD-2048 Blackfish login: an owner's sign-in binds its own new install id (no account holds it yet) before any other account can claim it, so an invited account's first claim of it is refused; the desktop releases an install's claim from Settings > Account and cloud and orca cloud release-install (fork.cloudInvites.releaseInstall, POST /v1/machines/release, owner only)`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

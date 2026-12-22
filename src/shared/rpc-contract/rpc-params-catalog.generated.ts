@@ -85,7 +85,8 @@ import {
 import {
   ForkCloudInviteAddParams,
   ForkCloudInviteListParams,
-  ForkCloudInviteRevokeParams
+  ForkCloudInviteRevokeParams,
+  ForkCloudReleaseInstallParams
 } from '../fork/blackfish-login-invites'
 import { ForkBotChatCleanupParams } from '../fork/bot-chat-cleanup'
 import { ForkBotChatCloseParams } from '../fork/bot-chat-hide'
@@ -2166,6 +2167,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'fork.claudeTokenAccount.check': null,
   'fork.cloudInvites.add': ForkCloudInviteAddParams,
   'fork.cloudInvites.list': ForkCloudInviteListParams,
+  'fork.cloudInvites.releaseInstall': ForkCloudReleaseInstallParams,
   'fork.cloudInvites.revoke': ForkCloudInviteRevokeParams,
   'fork.commandGuards.allow': ForkCommandGuardsAllowParams,
   'fork.commandGuards.list': ForkCommandGuardsListParams,

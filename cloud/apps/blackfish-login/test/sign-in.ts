@@ -17,7 +17,8 @@ export function postJson(worker: LoginWorker, path: string, body: unknown, acces
   })
 }
 
-export async function signInAs(worker: LoginWorker, user: FakeGitHubUser): Promise<SessionAnswer> {
+/** `machineId`: the install the desktop names at sign-in, as profile-cloud-code-sign-in.ts sends it. */
+export async function signInAs(worker: LoginWorker, user: FakeGitHubUser, machineId?: string): Promise<SessionAnswer> {
   worker.github.user = user
   const { verifier, challenge } = pkce()
   const redirectUri = 'http://127.0.0.1:53112/auth/callback'
@@ -38,7 +39,8 @@ export async function signInAs(worker: LoginWorker, user: FakeGitHubUser): Promi
     codeVerifier: verifier,
     nonce: 'n',
     redirectUri,
-    state: 's'
+    state: 's',
+    ...(machineId ? { machineId } : {})
   })
   if (response.status !== 200) {
     throw new Error(`sign-in failed: ${response.status}`)

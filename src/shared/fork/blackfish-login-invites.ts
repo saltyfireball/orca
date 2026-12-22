@@ -8,6 +8,11 @@ import { pairingCallerReportParams } from './pairing-caller-report-params'
 export const FORK_CLOUD_INVITES_LIST_METHOD = 'fork.cloudInvites.list'
 export const FORK_CLOUD_INVITES_ADD_METHOD = 'fork.cloudInvites.add'
 export const FORK_CLOUD_INVITES_REVOKE_METHOD = 'fork.cloudInvites.revoke'
+// BAD-2048: an owner drops an install's claim on login.<domain> (POST /v1/machines/release).
+export const FORK_CLOUD_INVITES_RELEASE_INSTALL_METHOD = 'fork.cloudInvites.releaseInstall'
+
+/** An install id as the desktop makes it and login.<domain> takes it (desktop-auth.ts MACHINE_ID). */
+export const FORK_CLOUD_INSTALL_ID = /^[A-Za-z0-9_-]{16,64}$/
 
 /** BAD-1999: the list takes the caller report alone, so an agent's list is refused as its add is. */
 export const ForkCloudInviteListParams = lazyZodSchema(() =>
@@ -28,6 +33,15 @@ export const ForkCloudInviteRevokeParams = lazyZodSchema(() =>
       (value) => Boolean(value.id) !== Boolean(value.invitee),
       'Give an invite id or an invitee.'
     )
+)
+
+export const ForkCloudReleaseInstallParams = lazyZodSchema(() =>
+  z
+    .object({
+      machineId: z.string().trim().regex(FORK_CLOUD_INSTALL_ID, 'Give an install id.'),
+      ...pairingCallerReportParams()
+    })
+    .strict()
 )
 
 export type ForkCloudInviteStatus = 'pending' | 'accepted' | 'expired' | 'revoked'
