@@ -1,6 +1,6 @@
 {
   "about": "The Blackfish iPhone build on TestFlight now (BAD-1996). blackfish-ios-testflight.sh writes it after each upload; land the change on main. The release preflight draws this build's phone screens from the checked commit's host data (config/scripts/fork/phone-checks.mjs testflight).",
-  "commit": "5c469a9529f24ee5948bd18aeb6e00698b209906",
+  "commit": "8429bf2c004a1c2d50467c4ca04f8bdad6394f17",
   "version": "0.0.81",
-  "build": "20261222143017"
+  "build": "20261222182649"
 }
