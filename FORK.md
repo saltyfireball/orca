@@ -20694,3 +20694,27 @@ needed more than keeping both sides:
   (`mcp-down-hooks.ts`), `codex-structured-launch-resolution.ts` (the MCP profile's launch rides
   upstream's read-only spread), `acp-prompt-content.ts`, `runtime-worktree-agent-startup.ts`
   (`withEnv`) and the phone's `MobileAgentListRows.tsx` (`agents/fork/agent-list-row-fork.ts`).
+
+## Merge notes: upstream v1.4.319 (BAD-2046)
+
+8 files conflicted (`git merge --no-ff v1.4.319` on `main`, fork main 5c469a9529f). The ones that
+needed more than keeping both sides:
+
+- Claude profile router: upstream's `prepareLaunch` now loops until the routed account stays the
+  same through `prepareManagedLaunch` (which also checks a copied API address). After the loop a
+  token account's launch still carries its token env (`fork.forkWithTokenEnv`, BAD-906); with no
+  routed profile it returns upstream's plain preparation.
+- Host status notices: upstream's new `dsh-sandbox-kept` notice sits beside the fork's
+  `copilot-outdated` one (BAD-1481), and the fork's longer Antigravity 1.5.26 text stays, in the
+  shared rows, the desktop status line, the phone's copy and the three English locale files.
+- Settings: upstream's new `agentCliAutoUpdateDefault` (when an unset agent CLI update mode starts
+  to mean auto-update, recorded by the app after a new user's first day) is a marker
+  (`settings-access-markers.ts`). With it an unset `agentCliUpdateMode` resolves to `auto`; the
+  mode itself still needs a person to change (BAD-1582), and BAD-1788's remote `autoRun` rule reads
+  the resolved mode, so a host set `off` still installs nothing.
+- Upstream dropped `updateSettingsAndFlush` from `createAgentCliAutoUpdate`'s store, so the two
+  fork agent CLI update tests no longer pass it.
+- Max-lines: upstream's growth put `BotItemsList.tsx` two lines over. The row window's work places
+  (`forkItemRowPlaced`) ride one namespace import of `src/renderer/src/fork/bot-items/items-list-hooks.ts`,
+  which also carries the file's upstream `useBotItemGroupBack` and `useEmptySearchGroupFocus`
+  (the BAD-1640 pattern).
