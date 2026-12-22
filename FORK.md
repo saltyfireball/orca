@@ -15392,6 +15392,7 @@ Apply these in this order. Each one is a single commit.
 723. `BAD-2062 A Claude Code update behind a launch wrapper refreshes the model catalog: the input stamp follows the wrapper to the CLI it runs, and a launcher that cannot be followed lists again every 15 minutes, so a new model is listed and accepted`
 724. `BAD-2063 The heartbeat load test lists its own processes: inside a blackfish-linux runner job the real ps counted the test run as the runner's work, so the busy machine case failed the release run`
 725. `BAD-2055 The release preflight gate fails when BLACKFISH_PREFLIGHT_LOGIN is unset or names the repository owner, naming the setting: only a status from the preflight's own account passes, never one set with the owner's token`
+726. `BAD-2055 The release preflight combines only the role statuses its own account set: a blackfish/preflight/linux or /mac success posted with another token is ignored, and the Linux lane does not skip its run over one`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -18899,10 +18900,20 @@ release is built only for a commit that passed.
   and only then name the account in `BLACKFISH_PREFLIGHT_LOGIN`. Statuses set before the switch
   do not count: the preflight must run again on the commit, or a newer one land. `skip_preflight`
   works without the variable.
+- **Only its own role statuses (BAD-2055).** The combined status was worked out from the newest
+  `blackfish/preflight/linux` and `/mac` whoever set them, so a role success posted with the owner's
+  token came out combined under the preflight's account, which the gate accepts. Now `reportRole`
+  reads the status history and counts only the statuses of the account GitHub names as the creator of
+  the role status it just posted; the gate requires that account to be `BLACKFISH_PREFLIGHT_LOGIN`,
+  so the machines need no copy of the variable. Another account's status neither passes nor fails a
+  role, so every preflight machine must post as the same account. The Linux lane skips a commit only
+  when its own account (`gh api user`; `BLACKFISH_PREFLIGHT_LOGIN` in its env for an app's token,
+  which cannot read that) set the linux success.
 - **Tests.** `release-preflight.test.mjs` (the sync steps read from the real workflow, refusals by
   name, builder files, the runner env, the gate's place in fork-sync), `preflight-status.test.mjs`
   (combining, the gate, a report over a fake `gh`, the gate run as fork-sync runs it refusing a
-  success another login set, an unset login and the owner's, a skip naming its actor), `fork-unacquired-retry.test.mjs` (the retry
+  success another login set, an unset login and the owner's, a skip naming its actor, a combine and
+  a lane skip that ignore another account's role status), `fork-unacquired-retry.test.mjs` (the retry
   keeps `skip_preflight`), `runner-path.test.mjs` (a stubbed `rg` exits
   127), `dev-build.test.mjs` (the clean keeps packages and caches and drops an ignored icon) and
   `dev-lane.test.mjs` (the preflight role, the mac lane's reports).

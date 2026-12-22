@@ -13,6 +13,7 @@ import {
   preflightRoles,
   reportRole,
   roleContext,
+  rolePassed,
   shortDescription
 } from './preflight-status.mjs'
 
@@ -25,50 +26,47 @@ const setBy = (login, context, state, description = '') => ({
 })
 const PREFLIGHT_LOGIN = 'preflight-bot'
 
-/** A fake `gh api` over one commit's statuses: POST adds a status, GET returns the latest per context. */
-function fakeGh(initial = []) {
+/** A fake `gh api` over one commit's status history, newest first: a POST is set by `login`. */
+function fakeGh(initial = [], login = PREFLIGHT_LOGIN) {
   const posted = []
-  let statuses = [...initial]
+  let history = [...initial]
   const gh = (args) => {
     if (args.includes('POST')) {
       const field = (name) => args.find((arg) => arg.startsWith(`${name}=`)).slice(name.length + 1)
-      const entry = status(field('context'), field('state'), field('description'))
+      const entry = setBy(login, field('context'), field('state'), field('description'))
       posted.push(entry)
-      statuses = [entry, ...statuses.filter((s) => s.context !== entry.context)]
-      return {}
+      history = [entry, ...history]
+      return entry
     }
-    expect(args[1]).toBe(`repos/owner/repo/commits/${SHA}/status?per_page=100`)
-    return { statuses }
+    if (args[1] === 'user') {
+      return { login }
+    }
+    expect(args[1]).toBe(`repos/owner/repo/commits/${SHA}/statuses?per_page=100`)
+    return history
   }
   return { gh, posted }
 }
 
 describe('preflight status', () => {
   it('combines the role statuses: any failure fails, all success passes, else pending', () => {
-    const roles = ['linux', 'mac']
-    expect(aggregate([], roles)).toEqual({
+    const combine = (statuses) => aggregate(statuses, ['linux', 'mac'], PREFLIGHT_LOGIN)
+    const own = (role, ...rest) => setBy(PREFLIGHT_LOGIN, roleContext(role), ...rest)
+    expect(combine([])).toEqual({
       state: 'pending',
       description: 'waiting for linux, mac'
     })
-    expect(aggregate([status(roleContext('linux'), 'success')], roles)).toEqual({
+    expect(combine([own('linux', 'success')])).toEqual({
       state: 'pending',
       description: 'waiting for mac'
     })
-    expect(
-      aggregate(
-        [
-          status(roleContext('linux'), 'success'),
-          status(roleContext('mac'), 'failure', 'the build failed')
-        ],
-        roles
-      )
-    ).toEqual({ state: 'failure', description: 'mac: the build failed' })
-    expect(
-      aggregate(
-        [status(roleContext('linux'), 'success'), status(roleContext('mac'), 'success')],
-        roles
-      )
-    ).toEqual({ state: 'success', description: 'linux, mac passed' })
+    expect(combine([own('linux', 'success'), own('mac', 'failure', 'the build failed')])).toEqual({
+      state: 'failure',
+      description: 'mac: the build failed'
+    })
+    expect(combine([own('linux', 'success'), own('mac', 'success')])).toEqual({
+      state: 'success',
+      description: 'linux, mac passed'
+    })
   })
 
   it('lets a release through only on a success of the combined context', () => {
@@ -196,7 +194,7 @@ cat "${dir}/history.json"
   })
 
   it('sets the role, then the combined status, and only once when nothing else moves', () => {
-    const { gh, posted } = fakeGh([status(roleContext('mac'), 'success')])
+    const { gh, posted } = fakeGh([setBy(PREFLIGHT_LOGIN, roleContext('mac'), 'success')])
     const combined = reportRole({
       slug: 'owner/repo',
       sha: SHA,
@@ -211,6 +209,72 @@ cat "${dir}/history.json"
       `${roleContext('linux')} success`,
       `${PREFLIGHT_CONTEXT} success`
     ])
+  })
+
+  // BAD-2055: a role success posted with the owner's token must not come out under the preflight's name.
+  it('combines only the role statuses its own account set', () => {
+    const report = (history, state = 'success') => {
+      const { gh, posted } = fakeGh(history)
+      const roles = ['linux', 'mac']
+      reportRole({ slug: 'owner/repo', sha: SHA, role: 'linux', state, description: '', roles, gh })
+      return posted.at(-1)
+    }
+    const mac = (login, state) => setBy(login, roleContext('mac'), state, 'mac build')
+    const waiting = { context: PREFLIGHT_CONTEXT, state: 'pending', description: 'waiting for mac' }
+    expect(report([mac('owner', 'success')])).toMatchObject(waiting)
+    // Neither a newer success over the preflight's own pending or failure, nor one with no creator.
+    expect(report([mac('owner', 'success'), mac(PREFLIGHT_LOGIN, 'pending')])).toMatchObject(
+      waiting
+    )
+    expect(report([status(roleContext('mac'), 'success')])).toMatchObject(waiting)
+    expect(report([mac('owner', 'success'), mac(PREFLIGHT_LOGIN, 'failure')])).toMatchObject({
+      state: 'failure',
+      description: 'mac: mac build'
+    })
+    // Its own success counts, and another account's status on top does not undo it.
+    const passed = {
+      context: PREFLIGHT_CONTEXT,
+      state: 'success',
+      description: 'linux, mac passed'
+    }
+    expect(report([mac('Preflight-Bot', 'success')])).toMatchObject(passed)
+    expect(report([mac('owner', 'failure'), mac(PREFLIGHT_LOGIN, 'success')])).toMatchObject(passed)
+    // The same combined words from another account are set again as its own.
+    const forged = setBy('owner', PREFLIGHT_CONTEXT, 'success', 'linux, mac passed')
+    expect(report([forged, mac(PREFLIGHT_LOGIN, 'success')])).toMatchObject({
+      ...passed,
+      creator: { login: PREFLIGHT_LOGIN }
+    })
+  })
+
+  it('does not combine when GitHub names no creator for its own status', () => {
+    const { gh } = fakeGh()
+    const nameless = (args) => ({ ...gh(args), creator: null })
+    expect(() =>
+      reportRole({
+        slug: 'owner/repo',
+        sha: SHA,
+        role: 'linux',
+        state: 'success',
+        description: '',
+        roles: ['linux'],
+        gh: nameless
+      })
+    ).toThrow(/did not name the account/)
+  })
+
+  it("takes a role as passed, so the lane skips it, only on its own account's success", () => {
+    const passed = (login, env = {}) =>
+      rolePassed({
+        slug: 'owner/repo',
+        sha: SHA,
+        role: 'linux',
+        gh: fakeGh([setBy(login, roleContext('linux'), 'success')]).gh,
+        env
+      })
+    expect(passed(PREFLIGHT_LOGIN)).toBe(true)
+    expect(passed('owner')).toBe(false)
+    expect(passed('app[bot]', { BLACKFISH_PREFLIGHT_LOGIN: 'app[bot]' })).toBe(true)
   })
 
   it('uses its own token for gh when one is set', () => {

@@ -50,13 +50,7 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { DEV_RELEASE_REPO, devTag } from './dev-build.mjs'
 import { createPhaseTimer } from './phase-timing.mjs'
-import {
-  DEFAULT_STATUS_REPO,
-  preflightRoles,
-  readStatuses,
-  reportRole,
-  roleContext
-} from './preflight-status.mjs'
+import { DEFAULT_STATUS_REPO, preflightRoles, reportRole, rolePassed } from './preflight-status.mjs'
 
 export const DEFAULT_RETRY_MINUTES = 30
 export const DEFAULT_POLL_SECONDS = 15
@@ -581,10 +575,7 @@ function preflightDeps(options, git, timer) {
     },
     hasAsset: (sha) => {
       try {
-        return readStatuses(slug, sha).some(
-          (status) =>
-            status.context === roleContext(PREFLIGHT_ROLE.preflight) && status.state === 'success'
-        )
+        return rolePassed({ slug, sha, role: PREFLIGHT_ROLE.preflight })
       } catch {
         return false
       }
