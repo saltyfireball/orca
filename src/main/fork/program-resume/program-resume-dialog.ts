@@ -1,15 +1,16 @@
 // BAD-1230: the confirm before a command's first resume in a pane. It shows the program, the folder
 // and the pane on their own lines, then the exact line that will be typed; Don't run is the default,
 // and the yes is remembered for that executable, the shape of its other arguments (a new session id
-// does not ask again, BAD-1336) and its cwd only.
+// does not ask again, BAD-1336) and its cwd only. BAD-2056: Don't Run is button 0, as BAD-2045 made
+// Don't Allow, so a box that lost its options (Electron then shows one OK, response 0) runs nothing.
 import type { MessageBoxOptions, MessageBoxReturnValue } from 'electron'
 import { translateMain } from '../../i18n/main-i18n'
 import type { ProgramResumeOffer } from './program-resume-types'
 
 type ShowMessageBox = (options: MessageBoxOptions) => Promise<MessageBoxReturnValue>
 
-const RUN_BUTTON = 0
-const SKIP_BUTTON = 1
+const SKIP_BUTTON = 0
+const RUN_BUTTON = 1
 
 export async function askProgramResume(
   showMessageBox: ShowMessageBox,
@@ -18,8 +19,8 @@ export async function askProgramResume(
   const { response } = await showMessageBox({
     type: 'question',
     buttons: [
-      translateMain('fork.programResume.run', 'Run'),
-      translateMain('fork.programResume.skip', "Don't Run")
+      translateMain('fork.programResume.skip', "Don't Run"),
+      translateMain('fork.programResume.run', 'Run')
     ],
     defaultId: SKIP_BUTTON,
     cancelId: SKIP_BUTTON,

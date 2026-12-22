@@ -15,7 +15,9 @@ import type { WorkspaceSessionState } from '../../../shared/workspace-session/wo
 
 const fakes = vi.hoisted(() => ({
   showMessageBox: vi.fn(),
-  trace: vi.fn()
+  trace: vi.fn(),
+  /** The label the person presses; a box with no buttons offers only Electron's OK (response 0). */
+  press: 'Run'
 }))
 
 vi.mock('electron', () => ({
@@ -55,7 +57,13 @@ beforeEach(async () => {
     exit: () => {},
     getAppMetrics: () => []
   })
-  fakes.showMessageBox.mockReset().mockResolvedValue({ response: 0, checkboxChecked: false })
+  fakes.press = 'Run'
+  // Electron's dialog: (window, options) or (options); the answer is the pressed label's index.
+  fakes.showMessageBox.mockReset().mockImplementation(async (first: unknown, second?: unknown) => {
+    const options = (second ?? first) as { buttons?: string[] }
+    const buttons = options.buttons?.length ? options.buttons : ['OK']
+    return { response: Math.max(0, buttons.indexOf(fakes.press)), checkboxChecked: false }
+  })
   fakes.trace.mockReset()
   // The pane's program announced itself in an earlier app run, which then went down.
   await writeFile(
@@ -180,6 +188,18 @@ describe('Program Resume through its wiring', () => {
       expect(fakes.trace).toHaveBeenCalledWith('program_resume_skip', { skip: 'no-confirm' })
     )
     expect(fakes.showMessageBox).not.toHaveBeenCalled()
+    expect(run.write).not.toHaveBeenCalled()
+  })
+
+  // BAD-2056: Don't Run is button 0, so a box that lost its options (one OK, response 0) or a
+  // person's Don't Run types nothing, and the command is not offered again.
+  it.each(["Don't Run", 'OK'])('types nothing when the person presses %s', async (label) => {
+    fakes.press = label
+    const run = await appStart(false)
+    await vi.waitFor(() => expect(fakes.showMessageBox).toHaveBeenCalledTimes(1))
+    run.prompt()
+    await vi.waitFor(async () => expect(await savedRecord()).toBeUndefined())
+    run.prompt()
     expect(run.write).not.toHaveBeenCalled()
   })
 })

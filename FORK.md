@@ -2134,7 +2134,8 @@ ones `SLRM-123 `).
     Before a command's first run the desktop app's dialog shows the program (argv[0]), the folder
     and the pane (its workspace and tab, so several restored panes are told apart; left out when the
     title holds a control, bidi or invisible character) on their own lines, then that exact line
-    (Don't Run is the default); a yes is remembered for that executable as announced, a sha256 of
+    (Don't Run is the default and, since BAD-2056, button 0 as BAD-2045 made Don't Allow, so a box
+    that lost its options shows Electron's lone OK, which answers 0 and runs nothing); a yes is remembered for that executable as announced, a sha256 of
     the shape of its other arguments and its cwd, so a later restart runs the same command in the
     same folder without asking. The shape makes a session id one slot: an argument that is a uuid,
     or a plain id (letters, digits, `._:-`, not starting with `-`) after `--session`,
@@ -2179,10 +2180,11 @@ ones `SLRM-123 `).
     confirm) and it is made at release, over a restart and a reattached shell, and a newer report
     replaces it; a new session id does not ask again, an extra argument, a path session value or
     another executable does; the offer names the pane. `program-resume-dialog.test.ts`: program,
-    folder and pane lines before the line. `program-resume-live.test.ts` (the real restart guard
+    folder and pane lines before the line; Don't Run is button 0, default and cancel, and an answer
+    of 0, Don't Run or an options-less OK refuses while Run runs (BAD-2056). `program-resume-live.test.ts` (the real restart guard
     install, live hooks and Pause all file): two restarts under Pause all keep the command, release
     offers it naming the pane and types it; under `orca serve` no dialog opens and the skip is
-    traced. `osc7577-token-env.test.ts`: a real OpenSSH with `SendEnv OSC7577_TOKEN`
+    traced; Don't Run or a box that lost its options (one OK) types nothing (BAD-2056). `osc7577-token-env.test.ts`: a real OpenSSH with `SendEnv OSC7577_TOKEN`
     and the token in the app's env; its ProxyCommand (ssh's own env) has no token.
   - **Code.** `src/main/fork/program-resume/`. Upstream hooks: `spawn-pane-env.ts`
     (`stampForkProgramResumeToken`), `spawn-operation.ts` (`forkProgramResumeSpawnCommitted` after
@@ -15155,6 +15157,7 @@ Apply these in this order. Each one is a single commit.
 707. `BAD-2043 The release Mac build skips the prebuilt compile cache when its build user has no GUI session (the runners' LaunchDaemon user, BAD-2018): generate-node-compile-cache asks launchctl for the user's gui domain and, with none, logs why and ships no cache instead of waiting 60 s for an app ready that never comes; the app fills its per-user cache on first launch`
 708. `Merge upstream v1.4.318 (card: Blackfish files it): conflicts keep upstream's change plus the fork's (createRepoAutomation takes the fork's launch flag checks, caller and MCP profile check as hooks; upstream's Claude limit meters keep the fork's per-model weekly meter; the ACP prompt takes upstream's own-mention texts and the fork's attachment store root); eleven upstream files the fork hooks that upstream filled to max-lines take their fork lines through fork hook modules, and the idle sweep's fork part is ForkStructuredAgentSessionIdleSweep`
 709. `BAD-2045 The person-approval question shows its words again: the Blackfish dialog wrapper reads only a plain object as a dialog's options and passes the parent window through, so Electron no longer takes a copy of the window as empty options (one OK, no message) on macOS and Windows; Don't Allow is button 0, so a box without its options refuses`
+710. `BAD-2056 The Program Resume confirm puts Don't Run first: it is button 0 (default and cancel), as BAD-2045 made Don't Allow, so a box that lost its options (Electron's lone OK) runs nothing`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
