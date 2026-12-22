@@ -16,6 +16,7 @@ import { withForkLeftoverForce } from '../../../../fork/worker-archive/worker-ar
 import { defineLayoutWriteMethod } from '../../layout-write-method'
 import { buildManagedWorktreeCreateArgs, worktreeCreateRepoSelector } from './worktree-create-args'
 import { forkAgentCreateProgramsOff } from '../../../../fork/repo-programs-off/agent-create-caller'
+import { forkRunApprovedSetup } from '../../../../fork/repo-programs-off/run-approved-setup-person'
 import { resolvePairedCallerHostId } from '../pairing/paired-caller-host-id'
 import { resolveRuntimeNavigationTarget } from '../../../../../shared/remote-runtime/session-graph/runtime-navigation'
 import { resolveRpcWorkspaceCreatorProvenance } from '../../callers/workspace-creator-context'
@@ -47,7 +48,6 @@ import {
 import { WORKTREE_SLEEP_METHOD } from './worktree-sleep-method'
 import { WORKTREE_SHOW_METHOD } from './worktree-show-method'
 import { WORKTREE_SET_METHOD } from './worktree-set-method'
-import { runApprovedCreatedWorktreeSetup } from '../../../workspaces/creation/created-worktree-approved-setup'
 import { worktreeCreateDedupeOptions } from '../../../workspaces/creation/worktree-create-idempotency'
 
 export const WORKTREE_METHODS = [
@@ -67,10 +67,8 @@ export const WORKTREE_METHODS = [
     name: 'worktree.runApprovedSetup',
     ...notShared('workspace'),
     params: WorktreeRunApprovedSetup,
-    handler: async (params, { runtime }) =>
-      runApprovedCreatedWorktreeSetup(runtime, params.worktree, params.approvedSetupHash, {
-        wslUserAct: true
-      })
+    // Fork (BAD-2058): runApprovedCreatedWorktreeSetup once a person or the host's approval allows it.
+    handler: async (params, ctx) => forkRunApprovedSetup(ctx, params)
   }),
   defineMethod({
     name: 'worktree.lineageList',

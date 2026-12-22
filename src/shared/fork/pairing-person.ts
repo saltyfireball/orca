@@ -117,6 +117,8 @@ export type OwnerControlAction =
   | 'cloud-invite-revoke'
   // BAD-2020: an agent's repo.update that sets or clears a project's GitHub account binding.
   | 'repo-gh-account'
+  // BAD-2058: worktree.runApprovedSetup with a setup hash the host never approved, from anyone but a person.
+  | 'run-approved-setup'
 
 export type PairingPersonAction = PairingAccessAction | OwnerControlAction
 
@@ -174,7 +176,9 @@ export const PAIRING_PERSON_ACTION_TEXT: Record<PairingPersonAction, string> = {
   'cloud-invite-revoke':
     'revoking a Blackfish Cloud invite (which signs that person out of Blackfish Cloud everywhere)',
   'repo-gh-account':
-    "choosing which GitHub login a project's gh calls, terminals and chats act as (its GH_TOKEN)"
+    "choosing which GitHub login a project's gh calls, terminals and chats act as (its GH_TOKEN)",
+  'run-approved-setup':
+    "running a workspace's orca.yaml setup commands that nobody approved on this computer"
 }
 
 export function isPairingAccessAction(action: PairingPersonAction): boolean {

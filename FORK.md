@@ -12984,6 +12984,25 @@ ones `SLRM-123 `).
         functions, the runtime, git and the setup runner: an agent-made automation that saved the
         hash of the branch's setup runs no setup on either surface; a person's runs it on both; an
         agent's runs setup the host approved. With the hook undone the two agent cases fail.
+    - **A skipped setup runs later only with a person's approval (BAD-2058).** When a create skips
+      setup, the window offers to run it once a person allows it: `worktree.runApprovedSetup`
+      re-hashes the workspace's setup and runs it when the caller's hash matches. The method had no
+      caller check, and the hash is the sha256 of setup text the agent can read (the create's own
+      `setupTrustMismatch` names it), so an agent could run the setup BAD-2030 had just skipped.
+      - **What changed.** For any caller but a person's window or phone (`isPersonCaller`, no
+        plugin), the hash must be one the host approved for the project (`trustedOrcaHooks`, the
+        repo's or a project group's key) or the project must have Always trust; otherwise the call
+        waits for a person's yes in the app (action `run-approved-setup`, naming the workspace) and a
+        host with no window refuses (`forkRunApprovedSetup`,
+        `src/main/fork/repo-programs-off/run-approved-setup-person.ts`). The window, a paired window
+        and a phone run it at once, as before; the app's own window calls it over IPC, which this
+        does not touch.
+      - **Test.** `agent-create-setup-approval.test.ts` (BAD-2058 block), the real dispatcher,
+        runtime, git and setup check, with the setup terminal the one stand-in: after an agent's
+        create skipped the setup, the agent's `runApprovedSetup` with the content's hash is refused
+        on a host with no window and when the person says no, and starts nothing; it runs once a
+        person allows it, at once from a window, and at once for an agent when the host approved the
+        content. With the hook undone the two refusal cases fail.
     - **Hooks a config names (BAD-1790).** Since Git 2.54 a repository's own config can name a
       hook (`hook.NAME.event`, `hook.NAME.command`), which git runs besides the hooks folder, so the
       empty `core.hooksPath` did not stop it. The scope's config probe now also adds
@@ -15178,6 +15197,7 @@ Apply these in this order. Each one is a single commit.
 708. `Merge upstream v1.4.318 (card: Blackfish files it): conflicts keep upstream's change plus the fork's (createRepoAutomation takes the fork's launch flag checks, caller and MCP profile check as hooks; upstream's Claude limit meters keep the fork's per-model weekly meter; the ACP prompt takes upstream's own-mention texts and the fork's attachment store root); eleven upstream files the fork hooks that upstream filled to max-lines take their fork lines through fork hook modules, and the idle sweep's fork part is ForkStructuredAgentSessionIdleSweep`
 709. `BAD-2045 The person-approval question shows its words again: the Blackfish dialog wrapper reads only a plain object as a dialog's options and passes the parent window through, so Electron no longer takes a copy of the window as empty options (one OK, no message) on macOS and Windows; Don't Allow is button 0, so a box without its options refuses`
 710. `BAD-2047 An automation's saved orca.yaml setup approval counts only when a person made it: a run of an automation an agent, plugin, service or unknown caller saved (or an agent's allowed edit) ignores its setupTrustHash and gets the host's own approvals, so an agent cannot approve a branch's setup by saving its hash`
+711. `BAD-2058 worktree.runApprovedSetup runs a skipped orca.yaml setup for anyone but a person's window or phone only when the host approved its hash or the project is trusted; otherwise it waits for a person (run-approved-setup) and a host with no window refuses, so an agent cannot run the setup BAD-2030 skipped by sending the hash it computed`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -17682,6 +17702,10 @@ Upstream files only get short hooks, which keeps merges small:
   `forkAutomationSetupOfPerson`, and `finishLaunch` in `runtime-automation-service.ts` reports the
   setup skip from `fork.forkAutomationSetupOfPerson(request.automation)`. A merge that drops the
   launch hook fails `automation-setup-hash.test.ts`.
+  BAD-2058: `worktree.runApprovedSetup` in `worktree.ts` hands its params to `forkRunApprovedSetup`,
+  which checks the caller and then calls upstream's `runApprovedCreatedWorktreeSetup` as the handler
+  did (kept out of `worktree.ts`, which sits at max-lines). A merge that drops the hook fails
+  `agent-create-setup-approval.test.ts`.
 - Programs the host starts (BAD-1863), small edits in stock files: `spawnLocalPrecheck` in
   `precheck-runner.ts` calls `forkNoteHostStartedChild(child)` after the spawn, and
   `runAutomationRequestPrecheck` in `automation-dispatch-request.ts` runs the precheck inside
