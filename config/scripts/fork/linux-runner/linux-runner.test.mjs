@@ -327,8 +327,9 @@ describe('fork-sync Linux runner pick', () => {
 
 // /proc/meminfo: Linux only, like the runners.
 describe.skipIf(process.platform !== 'linux')('heartbeat', () => {
-  // A runner folder whose .env PATH finds a git of the given version, and a gh that logs its calls.
-  function beat(gitVersion, online = 1, maxLoad = 1_000_000) {
+  // A runner folder whose .env PATH finds a git of the given version, a gh that logs its calls, and
+  // a ps of its own: inside a runner job the real one lists this test run as the runner's work.
+  function beat(gitVersion, { online = 1, maxLoad = 1_000_000, processes = [] } = {}) {
     const dir = tempDir('linux-runner-heartbeat-')
     const jobBin = join(dir, 'job-bin')
     const ghBin = join(dir, 'gh-bin')
@@ -346,6 +347,8 @@ describe.skipIf(process.platform !== 'linux')('heartbeat', () => {
       `#!/bin/sh\nif [ "$1" = api ]; then echo ${online}; else echo "$*" >>"${log}"; fi\n`,
       { mode: 0o755 }
     )
+    writeFileSync(join(dir, 'processes'), processes.map((line) => `${line}\n`).join(''))
+    writeFileSync(join(ghBin, 'ps'), `#!/bin/sh\ncat "${dir}/processes"\n`, { mode: 0o755 })
     const result = spawnSync('bash', [join(here, 'heartbeat.sh'), dir], {
       encoding: 'utf8',
       env: {
@@ -376,13 +379,21 @@ describe.skipIf(process.platform !== 'linux')('heartbeat', () => {
   })
 
   it('writes 0 while the machine is busy with its own work', () => {
-    const busy = beat('2.56.1', 1, -1)
+    const busy = beat('2.56.1', { maxLoad: -1 })
     expect(busy.value).toBe(0)
     expect(busy.stdout).toContain("from the machine's own work")
   })
 
+  it("does not count the runners' own running jobs as the machine's work", () => {
+    const unit = '0::/system.slice/blackfish-runner@1.service'
+    const running = Array(100_000).fill(`R ${unit}`)
+    expect(beat('2.56.1', { maxLoad: -1, processes: running }).value).toBeGreaterThan(1_700_000_000)
+    const others = [`S ${unit}`, 'R 0::/system.slice/render.service']
+    expect(beat('2.56.1', { maxLoad: -1, processes: others }).value).toBe(0)
+  })
+
   it('writes 0 when no runner is online', () => {
-    const none = beat('2.56.1', 0)
+    const none = beat('2.56.1', { online: 0 })
     expect(none.value).toBe(0)
     expect(none.stdout).toContain('no blackfish-linux runner online')
   })

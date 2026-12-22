@@ -15390,6 +15390,7 @@ Apply these in this order. Each one is a single commit.
 721. `BAD-2053 Saving a custom ACP agent's program, arguments or env (orca agent custom add, --replace, env set, env unset) waits for a person when an agent asks (custom-acp-agent) and is refused on a host with no window, so an agent cannot point a saved agent at its own program and move a bot onto it`
 722. `BAD-2021 The phone's usage-limit card names the host's next try of a refused automatic continue: Retries <time> past the reset while the host's retryAt is ahead, Reset as before from a host that sends none`
 723. `BAD-2062 A Claude Code update behind a launch wrapper refreshes the model catalog: the input stamp follows the wrapper to the CLI it runs, and a launcher that cannot be followed lists again every 15 minutes, so a new model is listed and accepted`
+724. `BAD-2063 The heartbeat load test lists its own processes: inside a blackfish-linux runner job the real ps counted the test run as the runner's work, so the busy machine case failed the release run`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -18706,6 +18707,11 @@ run as a system user of their own.
   (`configure_runner` rewrites each runner's hooks). Tests: `setup-runner-user.test.mjs` (another
   user refused and told why, the default refuses, the override runs and warns, rollback writes the
   hooks and the override before the service starts) and `linux-runner.test.mjs`.
+- **The heartbeat tests list their own processes (BAD-2063).** `heartbeat.sh` takes the runners'
+  running processes off the load. In a `sync` job on these runners the real `ps` listed the test
+  run itself, the load fell below the limit the busy case sets, and the release run failed. The
+  heartbeat tests in `linux-runner.test.mjs` now put a `ps` of their own on the script's `PATH`,
+  and one covers that subtraction. The script is unchanged.
 
 ### Mac runner user (BAD-2018)
 
