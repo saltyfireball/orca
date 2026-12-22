@@ -4,7 +4,7 @@
 // the job-started hook refuses to run a job when the runner can still see another user's home.
 import { spawnSync } from 'node:child_process'
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { tmpdir, userInfo } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 
@@ -37,6 +37,10 @@ function machine() {
   for (const n of [1, 2]) {
     mkdirSync(join(home, `actions-runner-blackfish-${n}`), { recursive: true })
     writeFileSync(join(home, `actions-runner-blackfish-${n}`, '.runner'), '{}')
+    writeFileSync(
+      join(home, `actions-runner-blackfish-${n}`, '.env'),
+      'HOME=/kept/home\nACTIONS_RUNNER_HOOK_JOB_STARTED=/old/hook.sh\nBLACKFISH_RUNNER_OWNER_RUN=0\n'
+    )
   }
   mkdirSync(join(home, 'actions-runner-blackfish-tools'))
   const bin = join(dir, 'bin')
@@ -121,14 +125,28 @@ describe.skipIf(process.platform !== 'linux')('setup-runner-user.sh', () => {
     const { env } = machine()
     const result = setup(['--dry-run', '--owner', 'someone', '--rollback'], env)
     expect(result.status, result.stderr).toBe(0)
-    expect(result.stdout).toContain(
-      [
-        '+ systemctl disable --now blackfish-runner@1.service',
-        '+ systemctl --user -M someone@ enable --now blackfish-runner@1.service',
-        '+ systemctl disable --now blackfish-runner@2.service',
-        '+ systemctl --user -M someone@ enable --now blackfish-runner@2.service'
-      ].join('\n')
-    )
+    const lines = result.stdout.split('\n')
+    for (const n of [1, 2]) {
+      const folder = `${env.BLACKFISH_SETUP_OWNER_HOME}/actions-runner-blackfish-${n}`
+      const stop = lines.indexOf(`+ systemctl disable --now blackfish-runner@${n}.service`)
+      const start = lines.indexOf(
+        `+ systemctl --user -M someone@ enable --now blackfish-runner@${n}.service`
+      )
+      // BAD-2054: the owner's runner gets the hooks and the visible override before it starts.
+      const hook = lines.indexOf(`+ as someone: write ${folder}/hooks/job-started.sh (0700)`)
+      const envAt = lines.indexOf(`+ as someone: write ${folder}/.env (0600)`)
+      expect(stop).toBeGreaterThanOrEqual(0)
+      expect(hook).toBeGreaterThan(stop)
+      expect(envAt).toBeGreaterThan(hook)
+      expect(start).toBeGreaterThan(envAt)
+      expect(lines.slice(envAt + 1, start)).toEqual([
+        '    HOME=/kept/home',
+        `    ACTIONS_RUNNER_HOOK_JOB_STARTED=${folder}/hooks/job-started.sh`,
+        `    ACTIONS_RUNNER_HOOK_JOB_COMPLETED=${folder}/hooks/job-cleanup.sh`,
+        '    BLACKFISH_RUNNER_OWNER_RUN=1'
+      ])
+    }
+    expect(result.stdout).toContain('BLACKFISH_RUNNER_OWNER_RUN=1 in each runner')
     expect(result.stdout).not.toContain('rsync')
   })
 
@@ -197,7 +215,14 @@ describe('job-started hook of an own-user runner', () => {
     GITHUB_WORKFLOW_REF: 'saltyfireball/orca/.github/workflows/fork-sync.yml@refs/heads/main'
   }
 
-  function started(protectedDirs, adminGroups = 'no-such-group') {
+  const me = userInfo().username
+
+  // Runs as this test's user, named the runner's own user unless RUNNERUSER says otherwise.
+  function started(
+    protectedDirs,
+    adminGroups = 'no-such-group',
+    extra = { BLACKFISH_RUNNER_USER: me }
+  ) {
     const root = tempDir('runner-user-hook-')
     mkdirSync(join(root, 'hooks'))
     writeFileSync(join(root, 'hooks', 'job-started.sh'), readFileSync(join(here, 'job-started.sh')))
@@ -207,12 +232,50 @@ describe('job-started hook of an own-user runner', () => {
       env: {
         PATH: process.env.PATH,
         ...main,
-        BLACKFISH_RUNNER_ISOLATED: '1',
         BLACKFISH_RUNNER_PROTECTED_DIRS: protectedDirs.join(' '),
-        BLACKFISH_RUNNER_ADMIN_GROUPS: adminGroups
+        BLACKFISH_RUNNER_ADMIN_GROUPS: adminGroups,
+        ...extra
       }
     })
   }
+
+  // BAD-2054: a runner left as the owner's service (no BLACKFISH_RUNNER_ISOLATED in its .env) ran
+  // every job with no check at all.
+  it('refuses a job when the runner runs as someone other than its own user, and says why', () => {
+    const result = started([tempDir('runner-user-empty-')], 'no-such-group', {
+      BLACKFISH_RUNNER_USER: 'no-such-runner-user'
+    })
+    expect(result.status).toBe(1)
+    expect(result.stdout).toContain(
+      `::error::This runner runs as ${me}, not as its own user no-such-runner-user`
+    )
+    expect(result.stdout).toContain('set BLACKFISH_RUNNER_OWNER_RUN=1')
+    expect(result.stdout).not.toContain('cleaned')
+  })
+
+  it.skipIf(me === 'blackfish-runner')(
+    "refuses by default: only blackfish-runner's jobs run without the override",
+    () => {
+      const result = started([tempDir('runner-user-empty-')], 'no-such-group', {})
+      expect(result.status).toBe(1)
+      expect(result.stdout).toContain(`not as its own user blackfish-runner`)
+      expect(result.stdout).not.toContain('cleaned')
+    }
+  )
+
+  it('runs the job as the owner with the override, and warns in the log', () => {
+    const homes = tempDir('runner-user-homes-')
+    mkdirSync(join(homes, 'someone'))
+    const result = started([homes], 'no-such-group', {
+      BLACKFISH_RUNNER_USER: 'no-such-runner-user',
+      BLACKFISH_RUNNER_OWNER_RUN: '1'
+    })
+    expect(result.status, result.stdout).toBe(0)
+    expect(result.stdout).toContain(
+      `::warning::This runner runs as ${me}, not as its own user no-such-runner-user: BLACKFISH_RUNNER_OWNER_RUN=1`
+    )
+    expect(result.stdout).toContain('cleaned')
+  })
 
   it('refuses a job when it can list another home', () => {
     const homes = tempDir('runner-user-homes-')

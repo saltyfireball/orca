@@ -15175,6 +15175,7 @@ Apply these in this order. Each one is a single commit.
 708. `Merge upstream v1.4.318 (card: Blackfish files it): conflicts keep upstream's change plus the fork's (createRepoAutomation takes the fork's launch flag checks, caller and MCP profile check as hooks; upstream's Claude limit meters keep the fork's per-model weekly meter; the ACP prompt takes upstream's own-mention texts and the fork's attachment store root); eleven upstream files the fork hooks that upstream filled to max-lines take their fork lines through fork hook modules, and the idle sweep's fork part is ForkStructuredAgentSessionIdleSweep`
 709. `BAD-2045 The person-approval question shows its words again: the Blackfish dialog wrapper reads only a plain object as a dialog's options and passes the parent window through, so Electron no longer takes a copy of the window as empty options (one OK, no message) on macOS and Windows; Don't Allow is button 0, so a box without its options refuses`
 710. `BAD-2050 A fork build reads the Bun orca-runtime rollout policy from the fork's own config/fork-bun-aot-policy files on its main branch and caches it under its own name, never from upstream's repository, so upstream cannot switch the runtime on for fork installs; with no fork file the shipped default (off) stands`
+711. `BAD-2054 The release runners' job-started hooks (Mac and Linux) run a job only as the runner's own user, with every isolation check; a runner started again as the owner refuses each job and says why unless its .env sets BLACKFISH_RUNNER_OWNER_RUN=1, which setup-runner-user.sh --rollback writes along with the current hooks and each job's log then warns about`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -18452,6 +18453,21 @@ run as a system user of their own.
 - **Undo.** `sudo bash config/scripts/fork/linux-runner/setup-runner-user.sh --rollback` stops
   the system runners and heartbeat and starts the owner's user services again: their units and
   runner folders stay in place, stopped and disabled, until removed by hand.
+- **A runner as the owner refuses jobs (BAD-2054).** The hook ran its checks only when the `.env`
+  set `BLACKFISH_RUNNER_ISOLATED=1`, so a runner started again as the owner's service (a switch
+  that fell back, or after `--rollback`) ran every job as the owner with no check. Now
+  `job-started.sh` runs a job only as `blackfish-runner` (then with every check above, whatever
+  the `.env` says); as anyone else it refuses with `This runner runs as USER, not as its own user
+  blackfish-runner` and how to go on, unless the runner's `.env` sets
+  `BLACKFISH_RUNNER_OWNER_RUN=1`, and then the job runs with a `::warning::` in its log naming the
+  user. Before the setup starts an owner's service again it writes this repository's hooks into
+  the owner's runner folder and its hook lines into the `.env` (as the owner): `--rollback` adds
+  `BLACKFISH_RUNNER_OWNER_RUN=1` and says so, a switch that fell back does not (that runner takes
+  no job until the setup runs through or is rolled back). `BLACKFISH_RUNNER_ISOLATED` is still
+  written and no longer read. A runner picks up the new hook when the setup runs again
+  (`configure_runner` rewrites each runner's hooks). Tests: `setup-runner-user.test.mjs` (another
+  user refused and told why, the default refuses, the override runs and warns, rollback writes the
+  hooks and the override before the service starts) and `linux-runner.test.mjs`.
 
 ### Mac runner user (BAD-2018)
 
@@ -18527,6 +18543,15 @@ They now run as a hidden user of their own.
   and disables the daemons and enables and starts the owner's agents again; their plists and
   runner folders stay in place, disabled, until removed by hand, as do the user and
   `/private/var/blackfish-runner`.
+- **A runner as the owner refuses jobs (BAD-2054).** As on Linux (Runner user, BAD-2002): the
+  hook checked only when the `.env` set `BLACKFISH_RUNNER_ISOLATED=1`, so the owner's LaunchAgent
+  started again (a switch that fell back, or `--rollback`) ran release jobs as the owner unchecked.
+  `mac-runner/job-started.sh` now runs a job only as `_blackfishrunner`, with every check above;
+  as anyone else it refuses and says why, unless the `.env` sets `BLACKFISH_RUNNER_OWNER_RUN=1`,
+  which lets the job run with a `::warning::` naming the user. Before an owner's agent starts
+  again the setup writes the current hooks into that runner folder and its hook lines into the
+  `.env` as the owner; `--rollback` adds the override and says so, a fallback does not. Tests:
+  `mac-runner.test.mjs` (the hook cases run on any host; the rollback case on macOS).
 - **Not covered.** Services the owner runs on the Mac's loopback stay reachable from a job, as from
   any machine on the network; they need their own authentication.
 

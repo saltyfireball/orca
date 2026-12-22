@@ -5,7 +5,7 @@
 // still see another home, and the self-signed build (which needs sudo) never picks the runner.
 import { spawnSync } from 'node:child_process'
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { tmpdir, userInfo } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 
@@ -138,11 +138,33 @@ describe.skipIf(process.platform !== 'darwin')('mac setup-runner-user.sh', () =>
     expect(result.stdout).toContain(
       [
         '+ launchctl bootout system/blackfish-runner.release-mac-1',
-        '+ launchctl disable system/blackfish-runner.release-mac-1',
+        '+ launchctl disable system/blackfish-runner.release-mac-1'
+      ].join('\n')
+    )
+    expect(result.stdout).toContain(
+      [
         `+ launchctl enable ${agent}`,
         `+ launchctl bootstrap gui/501 ${env.BLACKFISH_SETUP_OWNER_HOME}/Library/LaunchAgents/actions.runner.saltyfireball-orca.blackfish-release-mac-1.plist`
       ].join('\n')
     )
+    // BAD-2054: the owner's runner gets the hooks and the visible override before it starts.
+    const lines = result.stdout.split('\n')
+    const folder = `${env.BLACKFISH_SETUP_OWNER_HOME}/actions-runner-a`
+    const stop = lines.indexOf('+ launchctl disable system/blackfish-runner.release-mac-1')
+    const hook = lines.indexOf(`+ as someone: write ${folder}/hooks/job-started.sh (0700)`)
+    const envAt = lines.indexOf(`+ as someone: write ${folder}/.env (0600)`)
+    const start = lines.indexOf(`+ launchctl enable ${agent}`)
+    expect(hook).toBeGreaterThan(stop)
+    expect(envAt).toBeGreaterThan(hook)
+    expect(start).toBeGreaterThan(envAt)
+    expect(lines.slice(envAt + 1, start)).toEqual([
+      '    JAVA_HOME=/opt/java/Home',
+      `    HOME=${folder}/_home`,
+      `    ACTIONS_RUNNER_HOOK_JOB_STARTED=${folder}/hooks/job-started.sh`,
+      `    ACTIONS_RUNNER_HOOK_JOB_COMPLETED=${folder}/hooks/job-cleanup.sh`,
+      '    BLACKFISH_RUNNER_OWNER_RUN=1'
+    ])
+    expect(result.stdout).toContain('BLACKFISH_RUNNER_OWNER_RUN=1 in each runner')
     expect(result.stdout).not.toContain('rsync')
     expect(result.stdout).not.toContain('dscl')
   })
@@ -163,9 +185,17 @@ describe('job-started hook of a Mac release runner', () => {
     GITHUB_WORKFLOW_REF: 'saltyfireball/orca/.github/workflows/fork-sync.yml@refs/heads/main'
   }
 
+  const me = userInfo().username
+
+  // Runs as this test's user, named the runner's own user unless `user` says otherwise.
   function started(
     protectedDirs,
-    { adminGroups = 'no-such-group', event = dispatch, umask = '022' } = {}
+    {
+      adminGroups = 'no-such-group',
+      event = dispatch,
+      umask = '022',
+      user = { BLACKFISH_RUNNER_USER: me }
+    } = {}
   ) {
     const root = tempDir('mac-runner-hook-')
     mkdirSync(join(root, 'hooks'))
@@ -177,9 +207,9 @@ describe('job-started hook of a Mac release runner', () => {
       env: {
         PATH: process.env.PATH,
         ...event,
-        BLACKFISH_RUNNER_ISOLATED: '1',
         BLACKFISH_RUNNER_PROTECTED_DIRS: protectedDirs.join(' '),
-        BLACKFISH_RUNNER_ADMIN_GROUPS: adminGroups
+        BLACKFISH_RUNNER_ADMIN_GROUPS: adminGroups,
+        ...user
       }
     })
   }
@@ -190,6 +220,43 @@ describe('job-started hook of a Mac release runner', () => {
     })
     expect(result.status).toBe(1)
     expect(result.stdout).not.toContain('cleaned')
+  })
+
+  // BAD-2054: a runner left as the owner's LaunchAgent (no BLACKFISH_RUNNER_ISOLATED in its .env)
+  // ran every job with no check at all.
+  it('refuses a job when the runner runs as someone other than its own user, and says why', () => {
+    const result = started([tempDir('mac-runner-empty-')], {
+      user: { BLACKFISH_RUNNER_USER: 'no-such-runner-user' }
+    })
+    expect(result.status).toBe(1)
+    expect(result.stdout).toContain(
+      `::error::This runner runs as ${me}, not as its own user no-such-runner-user`
+    )
+    expect(result.stdout).toContain('set BLACKFISH_RUNNER_OWNER_RUN=1')
+    expect(result.stdout).not.toContain('cleaned')
+  })
+
+  it.skipIf(me === '_blackfishrunner')(
+    "refuses by default: only _blackfishrunner's jobs run without the override",
+    () => {
+      const result = started([tempDir('mac-runner-empty-')], { user: {} })
+      expect(result.status).toBe(1)
+      expect(result.stdout).toContain('not as its own user _blackfishrunner')
+      expect(result.stdout).not.toContain('cleaned')
+    }
+  )
+
+  it('runs the job as the owner with the override, and warns in the log', () => {
+    const home = tempDir('mac-runner-home-')
+    writeFileSync(join(home, '.zshrc'), '')
+    const result = started([home], {
+      user: { BLACKFISH_RUNNER_USER: 'no-such-runner-user', BLACKFISH_RUNNER_OWNER_RUN: '1' }
+    })
+    expect(result.status, result.stdout).toBe(0)
+    expect(result.stdout).toContain(
+      `::warning::This runner runs as ${me}, not as its own user no-such-runner-user: BLACKFISH_RUNNER_OWNER_RUN=1`
+    )
+    expect(result.stdout).toContain('cleaned')
   })
 
   it('refuses a job when it can list another home', () => {
