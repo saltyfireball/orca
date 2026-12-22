@@ -15137,6 +15137,7 @@ Apply these in this order. Each one is a single commit.
 704. `BAD-2039 Two tests pass on a CI runner's own system user: the real-ssh owner command test skips when the account has no login shell (nologin or false), and the orcad extract test checks the owner's exec bit on the bundled node, which a 077 umask leaves alone`
 705. `BAD-2018 The blackfish-release Mac runners run as a hidden user of their own (_blackfishrunner): config/scripts/fork/mac-runner/setup-runner-user.sh, run once as root, moves each runner out of the owner's LaunchAgent into a LaunchDaemon while it has no job and starts the owner's again when it does not come online; the job-started hook refuses a job when the runner can read another home or is in admin, wheel or staff; build-mac takes the runner only with the Developer ID identity (the self-signed path's sudo trust step stays on GitHub's macos-15), and the Developer ID import passes its keychain to codesign and signs a scratch file first; the daemon's umask is 022, the hook refuses a stricter one, and build-mac checks the app's executables and main files are readable by everyone`
 706. `BAD-2042 A bot can be put on a saved custom ACP agent again (orca bot set --agent <name>, or bots.update from the window): the host checks custom-acp by the saved agent's name instead of its bot agent choices, which never list it, and refuses a missing, unknown or removed name by name`
+707. `BAD-2043 The release Mac build skips the prebuilt compile cache when its build user has no GUI session (the runners' LaunchDaemon user, BAD-2018): generate-node-compile-cache asks launchctl for the user's gui domain and, with none, logs why and ships no cache instead of waiting 60 s for an app ready that never comes; the app fills its per-user cache on first launch`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -18451,6 +18452,10 @@ They now run as a hidden user of their own.
   `Info.plist` or a file at the top of `Resources` (`app.asar`) is not readable by everyone, and
   warns with the list of any other owner-only file (an installed build has one, pnpm's empty
   `.pnpm-needs-build` marker in koffi).
+- **No prebuilt compile cache.** The user has no GUI session, where the packaged app never reaches
+  app ready, so a build on these runners skips `generate-node-compile-cache` with a log line and the
+  app fills its per-user cache on first launch (BAD-2043, see Upstream hook: compile cache on a Mac
+  build user with no GUI session).
 - **The self-signed path stays hosted.** Its trust step runs `sudo security add-trusted-cert` on
   the System keychain. Two ways were open: keep that one step on GitHub's runner, or give the
   runner user a sudoers entry for exactly that command. The sudoers entry was not taken: the
@@ -18975,6 +18980,34 @@ bring in a large part of main, so in a test that first import takes about 5 s, a
 dispatched run 1 s (`vi.waitFor`) under fake timers: the run stayed pending and both failed on every
 machine. Each file now loads the module in a `beforeAll` (one import and its comment), so the waits
 time the scheduler again; nothing they check changed. In a built app the chunk loads from disk.
+
+### Upstream hook: compile cache on a Mac build user with no GUI session (BAD-2043)
+
+`generate-node-compile-cache.cjs` (electron-builder's afterPack) launches the packaged app with
+`ORCA_GENERATE_COMPILE_CACHE=1` and waits for Electron's app ready, then the app warms its main
+chunks and writes `Resources/node-compile-cache`. On macOS app ready needs a GUI (Aqua) session for
+the build user. The release runners' user (Mac runner user, BAD-2018) is a LaunchDaemon's with
+none, and the first release on it failed there: the app's own 60 s timer fired
+(`generation timed out before app ready/flush completed`); under the owner's GUI login the step
+took about a second. Electron has no headless mode on macOS (ozone's headless platform is Linux
+only), and a GUI login for the runner user is what BAD-2018 removed.
+
+- **The hook.** One `require` and one block at the top of `generateNodeCompileCache`: for a darwin
+  target, `fork/mac-gui-session.cjs` runs `/bin/launchctl print gui/<uid>`; when it exits non-zero
+  (the user has no GUI domain) the step removes any cache, logs
+  `[generate-node-compile-cache] skipped target darwin/arm64: the build user (uid N) has no GUI
+  session ...` and returns `{ skipped: true, reason: 'no-gui-session' }`. A user with a GUI
+  session, a host without launchctl, or a probe that fails or times out (5 s) generates as before.
+- **The app without it.** The entry shim (`main-cjs-entry-shim.ts`) on macOS enables the per-user
+  cache in `~/Library/Caches/com.stablyai.orca/node-compile-cache/<version>` before it reads the
+  shipped `manifest.json`; with no manifest the read throws inside the shim's `catch`, so the app
+  starts with an empty per-user cache that Node fills on first launch (upstream ships a Mac build
+  this way when the target cannot run on the build host). Only the first launch after an update
+  compiles its main chunks again.
+- Test: `config/scripts/fork/mac-gui-session.test.mjs` calls the real `generateNodeCompileCache`
+  with a stand-in launchctl (no GUI domain: skipped, logged, no cache left; a session or no
+  launchctl: no skip) and runs the real entry shim banner on a Mac app with no cache, which still
+  enables the per-user cache.
 
 ### Upstream workflows stay off
 

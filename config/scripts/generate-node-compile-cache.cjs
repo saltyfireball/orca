@@ -14,6 +14,7 @@ const {
 const { tmpdir } = require('node:os')
 const { join } = require('node:path')
 const { setTimeout: delay } = require('node:timers/promises')
+const { macGuiSessionMissing, macGuiSessionSkipMessage } = require('./fork/mac-gui-session.cjs')
 
 const COMPILE_CACHE_DIRNAME = 'node-compile-cache'
 const GENERATE_COMPILE_CACHE_ENV = 'ORCA_GENERATE_COMPILE_CACHE'
@@ -396,9 +397,17 @@ async function generateNodeCompileCache({
   productFilename,
   executableName,
   timeoutMs = GENERATION_TIMEOUT_MS,
-  killEscalationMs = KILL_ESCALATION_MS
+  killEscalationMs = KILL_ESCALATION_MS,
+  forkGuiSessionProbe = {}
 }) {
   const cacheDir = join(resourcesDir, COMPILE_CACHE_DIRNAME)
+  // Fork (BAD-2043): a Mac build user with no GUI session never reaches app ready.
+  const noGuiSession = platform === 'darwin' ? macGuiSessionMissing(forkGuiSessionProbe) : null
+  if (noGuiSession) {
+    removeCompileCacheDir(cacheDir)
+    console.log(macGuiSessionSkipMessage(platform, arch, noGuiSession))
+    return { skipped: true, reason: 'no-gui-session' }
+  }
   const prefix = resolveGenerationCommandPrefix(platform, arch)
   if (!prefix) {
     removeCompileCacheDir(cacheDir)
