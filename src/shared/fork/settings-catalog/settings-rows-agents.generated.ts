@@ -11,6 +11,8 @@ export const FORK_SETTINGS_ROWS_AGENTS = {
     '{"t":{"k":"object","fields":{"host":{"k":"string","nullable":true},"wsl":{"k":"record","of":{"k":"string","nullable":true}}}},"d":"The managed Codex account in use for each local runtime (host and WSL).","o":true}',
   agentBrowserUseEnabled:
     '{"t":{"k":"boolean"},"d":"Settings > Browser > Agent Browser Use; default-on so existing CLI users keep access until explicitly disabled.","o":true}',
+  agentCliAutoUpdateDefault:
+    '{"t":{"k":"union","of":[{"k":"object","fields":{"installedVersion":{"k":"string"},"startsAt":{"k":"number"}}},{"k":"enum","values":["on"]}]},"d":"Main-owned: whether an unset mode means auto-update yet.","o":true}',
   agentCliAutoUpdatePromptSeen:
     '{"t":{"k":"boolean"},"d":"Kept by Orca: the prompt to turn on agent CLI auto-update was shown.","o":true}',
   agentCliUpdateMode:
