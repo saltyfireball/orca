@@ -11,7 +11,14 @@ import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child
 import { removeWorktree } from '../../git/worktrees/removal/worktree-removal'
 import { removeLocalWorktreePath } from '../../workspaces/removal/local-worktree-filesystem'
 import { renameDirectoryToWorktreeTrash } from '../../workspaces/removal/worktree-trash-rename'
-import { parseDarwinMountOutput, parseLinuxMountInfo } from './worktree-mount-stop'
+import {
+  forkMountsBelow,
+  forkRefuseMountsBelow,
+  parseDarwinMountOutput,
+  parseLinuxMountInfo,
+  parseMountvolOutput,
+  type ForkMountIo
+} from './worktree-mount-stop'
 
 const run = promisify(execFile)
 installRealWorkerThreadChildProcesses()
@@ -38,6 +45,101 @@ describe('mount table parsers', () => {
       '/Users/a/wt/My Disk (1)',
       '/System/Volumes/Data/home'
     ])
+  })
+})
+
+// BAD-2060: Windows reads mountvol's folders, a WSL guest path reads the guest's own mountinfo.
+describe('the mount check on Windows and WSL', () => {
+  const MOUNTVOL = [
+    'Creates, deletes, or lists a volume mount point.',
+    '',
+    'MOUNTVOL [drive:]path VolumeName',
+    '',
+    'Possible values for VolumeName along with current mount points are:',
+    '',
+    '    \\\\?\\Volume{0a1b2c3d-0000-0000-0000-100000000000}\\',
+    '        C:\\',
+    '',
+    '    \\\\?\\Volume{0a1b2c3d-0000-0000-0000-200000000000}\\',
+    '        C:\\Work\\demo-ws\\Data Disk\\',
+    '        E:\\',
+    '',
+    '    \\\\?\\Volume{0a1b2c3d-0000-0000-0000-300000000000}\\',
+    '        *** NO MOUNT POINTS ***',
+    ''
+  ].join('\r\n')
+
+  function io(overrides: Partial<ForkMountIo>): ForkMountIo {
+    return {
+      platform: 'win32',
+      realpath: async (path) => path,
+      hostMounts: async () => parseMountvolOutput(MOUNTVOL),
+      wslRealpath: async (_distro, path) => path,
+      wslMounts: async () => [],
+      ...overrides
+    }
+  }
+
+  it('reads the folders volumes are mounted at from mountvol', () => {
+    expect(parseMountvolOutput(MOUNTVOL)).toEqual(['C:\\', 'C:\\Work\\demo-ws\\Data Disk', 'E:\\'])
+  })
+
+  it('refuses a Windows checkout with a volume mounted below it, in any case, and allows a plain one', async () => {
+    await expect(forkRefuseMountsBelow('c:\\work\\demo-ws', io({}))).rejects.toThrow(
+      'something is mounted inside it (C:\\Work\\demo-ws\\Data Disk)'
+    )
+    expect(await forkMountsBelow('C:/Work/demo-ws/', io({}))).toEqual([
+      'C:\\Work\\demo-ws\\Data Disk'
+    ])
+    // The mount point itself, a sibling and a drive root are not below.
+    expect(await forkMountsBelow('C:\\Work\\demo-ws\\Data Disk', io({}))).toEqual([])
+    expect(await forkMountsBelow('C:\\Work\\demo-ws2', io({}))).toEqual([])
+    expect(await forkMountsBelow('C:\\Work\\other', io({}))).toEqual([])
+  })
+
+  it('refuses when the Windows mount list cannot be read', async () => {
+    const unreadable = io({
+      hostMounts: async () => {
+        throw new Error('mountvol failed')
+      }
+    })
+    await expect(forkRefuseMountsBelow('C:\\Work\\demo-ws', unreadable)).rejects.toThrow(
+      'could not read the mount table'
+    )
+  })
+
+  it('reads a WSL guest path inside the guest, its real path first', async () => {
+    const asked: string[] = []
+    const wsl = io({
+      hostMounts: async () => {
+        throw new Error('the Windows list is not for a guest path')
+      },
+      wslRealpath: async (distro, path) => {
+        asked.push(`${distro} ${path}`)
+        return path.replace('/home/dev/link', '/home/dev/real')
+      },
+      wslMounts: async () =>
+        parseLinuxMountInfo(
+          [
+            '22 1 8:1 / / rw - ext4 /dev/sdc rw',
+            '60 22 0:40 / /mnt/c rw - 9p drvfs rw',
+            '95 22 8:17 / /home/dev/real/demo-ws/data rw - ext4 /dev/sdd rw'
+          ].join('\n')
+        )
+    })
+    await expect(
+      forkRefuseMountsBelow('\\\\wsl.localhost\\Ubuntu\\home\\dev\\link\\demo-ws', wsl)
+    ).rejects.toThrow('something is mounted inside it (/home/dev/real/demo-ws/data)')
+    expect(asked).toEqual(['Ubuntu /home/dev/link/demo-ws'])
+    expect(await forkMountsBelow('\\\\wsl.localhost\\Ubuntu\\home\\dev\\other', wsl)).toEqual([])
+    const silent = io({
+      wslRealpath: async () => {
+        throw new Error('wsl.exe timed out')
+      }
+    })
+    await expect(
+      forkRefuseMountsBelow('\\\\wsl.localhost\\Ubuntu\\home\\dev\\demo-ws', silent)
+    ).rejects.toThrow('could not read the mount table')
   })
 })
 

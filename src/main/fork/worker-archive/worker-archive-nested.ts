@@ -6,6 +6,7 @@ import { lstat } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import type { LostWorkGit } from '../lost-work/lost-work-git'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { forkRefuseMountsBelow, type ForkMountIo } from '../worktree-mount-stop/worktree-mount-stop'
 
 type Options = Parameters<OrcaRuntimeService['removeManagedWorktreeWithNested']>[2]
 
@@ -37,12 +38,19 @@ export async function removeWithLandedNested(
  * BAD-1055: a landed, clean nested worktree is taken out with `git worktree remove` before the
  * workspace goes, so git keeps no stale registration of it. Returns the ones still on disk (git
  * refused, or it is not a registered worktree), which the stock nested removal then takes.
+ * BAD-2060: first the workspace and every nested worktree are checked for a mounted disk (the
+ * BAD-2007 check), since `git worktree remove` deletes ignored files and would empty a disk mounted
+ * at an ignored folder before the workspace's own delete reached that check.
  */
 export async function removeRegisteredNestedWorktrees(
   git: LostWorkGit,
   cwd: string,
-  landed: readonly string[]
+  landed: readonly string[],
+  mountIo?: ForkMountIo
 ): Promise<string[]> {
+  for (const root of [cwd, ...landed]) {
+    await forkRefuseMountsBelow(root, mountIo)
+  }
   const remaining: string[] = []
   for (const path of landed) {
     await git(['worktree', 'remove', path], { cwd }).catch(() => undefined)

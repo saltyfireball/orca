@@ -1,6 +1,6 @@
 // BAD-1055: finished workspaces whose work is merged but read as held. Real git repos with a real
 // origin and the real archive pass; only gh is stood in. Real work still holds each time.
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
@@ -13,6 +13,7 @@ import type { WorkerCleanupGh } from '../worker-cleanup/worker-cleanup-git'
 import { runWorkerArchivePass, type WorkerArchiveDeps } from './worker-archive-cleanup'
 import { readWorkerArchiveLanding } from './worker-archive-git'
 import { removeRegisteredNestedWorktrees } from './worker-archive-nested'
+import type { ForkMountIo } from '../worktree-mount-stop/worktree-mount-stop'
 
 let sandbox: LostWorkSandbox
 let repoPath: string
@@ -175,11 +176,13 @@ describe('a clean nested worktree whose commits are merged', () => {
     expect(await read(path, gh)).toMatchObject({ dirtyFiles: 1 })
   })
 
-  it('takes the nested worktree out with git before the workspace goes, through the archive pass', async () => {
-    const { path, nested, sha } = await nestedAtMergedCommit()
-    const gh = ghWith([{ number: 7, mergedAt: MERGED, commits: [sha] }])
-    const removed: string[] = []
-    const deps: WorkerArchiveDeps = {
+  function archiveDeps(
+    path: string,
+    gh: WorkerCleanupGh,
+    removed: string[],
+    mountIo?: ForkMountIo
+  ): WorkerArchiveDeps {
+    return {
       settings: {},
       nowMs: 10 * 3_600_000,
       records: [
@@ -217,15 +220,61 @@ describe('a clean nested worktree whose commits are merged', () => {
       landing: (worktree) =>
         readWorkerArchiveLanding(sandbox.git, worktree.path, undefined, undefined, { gh }),
       remove: async (worktree, _force, landed = []) => {
-        const left = await removeRegisteredNestedWorktrees(sandbox.git, worktree.path, landed)
+        const left = await removeRegisteredNestedWorktrees(
+          sandbox.git,
+          worktree.path,
+          landed,
+          mountIo
+        )
         expect(left).toEqual([])
         removed.push(worktree.id)
       }
     }
+  }
+
+  it('takes the nested worktree out with git before the workspace goes, through the archive pass', async () => {
+    const { path, nested, sha } = await nestedAtMergedCommit()
+    const gh = ghWith([{ number: 7, mergedAt: MERGED, commits: [sha] }])
+    const removed: string[] = []
+    const deps = archiveDeps(path, gh, removed)
     const { rows } = await runWorkerArchivePass(deps, { mode: 'manual', dryRun: false })
     expect(rows).toMatchObject([{ outcome: 'remove', nestedWorktrees: 1 }])
     expect(removed).toEqual(['w1'])
     expect(await sandbox.run(repoPath, 'worktree', 'list', '--porcelain')).not.toContain(nested)
+  })
+
+  // BAD-2060: git worktree remove deletes ignored files, so a disk mounted at an ignored folder of the
+  // nested worktree was emptied before the workspace's own delete reached the BAD-2007 check.
+  it('refuses the archive, naming the mount, when a disk is mounted inside the nested worktree', async () => {
+    const { path, nested, sha } = await nestedAtMergedCommit()
+    const gh = ghWith([{ number: 7, mergedAt: MERGED, commits: [sha] }])
+    // The mount's files, under a folder the repository ignores (its shared info/exclude), so the
+    // nested worktree still reads clean and landed.
+    await writeFile(join(repoPath, '.git', 'info', 'exclude'), 'data/\n')
+    await mkdir(join(nested, 'data'), { recursive: true })
+    const precious = join(nested, 'data', 'precious.txt')
+    await writeFile(precious, 'lives on another disk\n')
+    expect(await read(path, gh)).toMatchObject({ dirtyFiles: 0, nestedWorktrees: [nested] })
+    const mountPoint = join(await realpath(nested), 'data')
+    const mountIo: ForkMountIo = {
+      platform: 'linux',
+      realpath: (target) => realpath(target),
+      hostMounts: async () => ['/', mountPoint],
+      wslRealpath: async () => {
+        throw new Error('not a WSL path')
+      },
+      wslMounts: async () => []
+    }
+    const removed: string[] = []
+    const { rows } = await runWorkerArchivePass(archiveDeps(path, gh, removed, mountIo), {
+      mode: 'manual',
+      dryRun: false
+    })
+    expect(rows).toMatchObject([{ worktreeId: 'w1', outcome: 'failed' }])
+    expect(rows[0]?.error).toContain(`something is mounted inside it (${mountPoint})`)
+    expect(removed).toEqual([])
+    expect(await readFile(precious, 'utf8')).toBe('lives on another disk\n')
+    expect(await sandbox.run(repoPath, 'worktree', 'list', '--porcelain')).toContain(nested)
   })
 
   it('leaves a nested worktree with work in it, and the workspace, in place', async () => {

@@ -9462,10 +9462,21 @@ ones `SLRM-123 `).
     Lost work delete), the direct delete of an unregistered or markerless checkout
     (`removeLocalWorktreePath`), and the move to the trash folder before a background delete
     (`renameDirectoryToWorktreeTrash`).
-  - Not covered: Windows (a mounted folder there is a reparse point; not read), a checkout inside a
-    WSL distro (its `rm -rf` runs in the guest) and a workspace on an SSH host or paired server (its
-    own host deletes it; a paired server running this build checks its own table). A mount at the
-    checkout's own path is its content and is not refused.
+  - Windows and WSL (BAD-2060): on Windows the table is `mountvol`'s list of the folders each volume
+    is mounted at (case folded; its usage text and exit code are ignored when the listing is there),
+    and a checkout inside a WSL distro (a `\\wsl.localhost\<distro>\...` path) is checked in the
+    guest: `realpath -m` of the guest path, then the guest's `/proc/self/mountinfo`, both through
+    `wsl.exe`. A guest or a `mountvol` that cannot answer refuses the delete, as on Linux and macOS.
+  - Worker archive's nested worktrees (BAD-2060): `removeRegisteredNestedWorktrees` (BAD-1055)
+    takes landed nested worktrees out with `git worktree remove` before the workspace's own delete,
+    and that removes ignored files, so a disk mounted at an ignored folder of a nested worktree was
+    emptied before the check above ran. It now runs the same check on the workspace and on every
+    nested worktree first, and the archive row fails with the refusal, naming the mount.
+  - Not covered: a workspace on an SSH host or paired server (its own host deletes it; a paired
+    server running this build checks its own table), and a Windows directory junction (a link to a
+    folder, not a volume; `mountvol` does not list it, so it is not read). `mountvol` prints in the console code page,
+    so a mount folder with characters outside it may not match. A mount at the checkout's own path
+    is its content and is not refused.
   - Code: `src/main/fork/worktree-mount-stop/worktree-mount-stop.ts`. Test:
     `worktree-mount-stop.test.ts`: the two table readers (escaped spaces, tabs and backslashes in
     mountinfo; spaces and parentheses in a macOS mount path), and through the real `removeWorktree`
@@ -9473,7 +9484,15 @@ ones `SLRM-123 `).
     mount on Linux when the test runs as root; skipped otherwise): the forced delete is refused, the
     mounted file stays, the error names the mount, and after unmounting the same delete goes
     through; a plain worktree with the same ignored folder still deletes. With the check undone the
-    forced delete empties the mounted disk.
+    forced delete empties the mounted disk. BAD-2060, same file: `mountvol` output read (drive roots,
+    a folder with a space, a volume with none), a Windows checkout with a volume mounted below it is
+    refused in any letter case and with forward slashes while the mount point itself, a sibling
+    with a longer name and another folder are not, an unreadable list refuses, and a WSL guest path
+    is read in its guest by its real path (a symlinked home) and refused naming the guest mount,
+    another guest folder passes and a guest that times out refuses. `worker-archive-merged-elsewhere.test.ts`
+    (real git, the archive pass): a landed clean nested worktree with a mount listed at its ignored
+    `data/` folder fails the archive row with the mount named, its file stays and the nested
+    worktree stays registered; with the nested check undone the pass goes on to remove it.
 
 - **Turn checkpoints (BAD-678).** Rewind in stock Orca is a conversation rollback for Claude and
   Codex chats; no agent got its file edits reverted, so one bad unattended turn meant hand git
@@ -15171,6 +15190,7 @@ Apply these in this order. Each one is a single commit.
 709. `BAD-2045 The person-approval question shows its words again: the Blackfish dialog wrapper reads only a plain object as a dialog's options and passes the parent window through, so Electron no longer takes a copy of the window as empty options (one OK, no message) on macOS and Windows; Don't Allow is button 0, so a box without its options refuses`
 710. `BAD-2056 The Program Resume confirm puts Don't Run first: it is button 0 (default and cancel), as BAD-2045 made Don't Allow, so a box that lost its options (Electron's lone OK) runs nothing`
 711. `BAD-2057 A pane Orca starts a catalog agent in gets no OSC 7577 token (spawn-pane-env.ts passes the spawn's launchAgent to the fork's stamp; one line each in ipc/spawn-env.ts and runtime/spawn-preflight.ts), so commands the agent runs cannot sign a Program Resume report; a plain shell pane keeps its token`
+712. `BAD-2060 The mount check reads Windows (mountvol) and WSL guest paths (the guest's mountinfo through wsl.exe), and worker archive checks the workspace and every landed nested worktree before its git worktree remove of them, which deleted ignored folders, a mounted disk's included, ahead of the delete's own check`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
