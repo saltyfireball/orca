@@ -1,10 +1,8 @@
 // Sleepers (FORK.md): the idle sweep's sweepNow skips the idle window and keep-awake, but still
 // refuses owed work, a starting provider and a send waiting to be delivered.
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import {
-  StructuredAgentSessionIdleSweep,
-  type StructuredAgentSessionIdleSweepDeps
-} from '../../native-chat/agent-session-wire/termination/structured-agent-session-idle-sweep'
+import type { StructuredAgentSessionIdleSweepDeps } from '../../native-chat/agent-session-wire/termination/structured-agent-session-idle-sweep'
+import { ForkStructuredAgentSessionIdleSweep } from './fork-idle-sweep'
 import type { StructuredAgentSessionHostSession } from '../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import { forkSleepersSweep, resetForkSleepersSweep } from './sleepers-sweep-registry'
 import { forkChatSleepIdleSweep } from '../chat-sleep/chat-sleep-sweep'
@@ -60,7 +58,7 @@ function rig(opts: Opts = {}) {
     keepAwake: opts.keepAwake,
     attach: opts.attach
   } satisfies StructuredAgentSessionIdleSweepDeps
-  return { sweep: new StructuredAgentSessionIdleSweep(deps), deps }
+  return { sweep: new ForkStructuredAgentSessionIdleSweep(deps), deps }
 }
 
 describe('StructuredAgentSessionIdleSweep.sweepNow', () => {

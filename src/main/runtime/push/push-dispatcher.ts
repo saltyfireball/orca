@@ -4,6 +4,7 @@ import {
   mobilePushAlertContent
 } from '../../../shared/notifications/mobile-push-alert'
 import type { MobileNotificationEvent } from './notifications/runtime-mobile-notification-controller'
+import { isAgentSessionQuestionAttentionKey } from '../../../shared/agent-session/view/agent-session-attention'
 import {
   PushBurstSlots,
   pushBurstHolder,
@@ -192,7 +193,9 @@ export class PushDispatcher {
           kind: 'dismiss',
           expiresAt: Date.now() + 300_000,
           notificationId:
-            mode === 'redacted' ? redactedMobilePushNotificationId(notificationId) : notificationId,
+            mode === 'redacted' || isAgentSessionQuestionAttentionKey(notificationId)
+              ? redactedMobilePushNotificationId(notificationId)
+              : notificationId,
           notificationSeq,
           notificationEpoch,
           source: 'agent-task-complete',
@@ -227,7 +230,13 @@ export class PushDispatcher {
     }
     return {
       targets,
-      notificationFor: (mode) => buildMobilePushNotificationPayload(mode, event, content)
+      // Question previews cannot be recalled while gateway delivery is disabled.
+      notificationFor: (mode) =>
+        buildMobilePushNotificationPayload(
+          isAgentSessionQuestionAttentionKey(event.notificationId) ? 'redacted' : mode,
+          event,
+          content
+        )
     }
   }
 

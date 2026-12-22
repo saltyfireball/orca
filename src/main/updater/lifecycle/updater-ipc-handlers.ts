@@ -12,7 +12,7 @@ import { getLoadedUpdateStatus, loadUpdaterService } from '../updater-service-sl
 import { ensureAutoUpdaterConfigured } from './main-window-updater'
 import { guardForkUpdateInstall } from '../../fork/restart-guard/restart-guard-hooks'
 
-const UPDATER_IPC_CHANNELS = [
+export const UPDATER_IPC_CHANNELS = [
   'updater:getStatus',
   'updater:getVersion',
   'updater:check',

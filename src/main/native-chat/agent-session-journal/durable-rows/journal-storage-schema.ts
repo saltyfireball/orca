@@ -1,5 +1,4 @@
-import { z } from 'zod'
-import { forkStoredMessageFields, lazyZodSchema } from '../../../fork/journal-storage-fork-fields'
+import { forkMessageFields, lazyZodSchema, z } from '../../../fork/journal-storage-fork-fields'
 import {
   AgentJournalKnownSchemas,
   AgentJournalRenderItemSchema
@@ -135,6 +134,7 @@ const storedConnectorDelivery = lazyZodSchema(() =>
     account: z.string(),
     conversation: z.object({ source: z.string(), externalId: z.string() }),
     deliveryId: z.string(),
+    bindingId: text,
     carried: z.array(z.string()).optional(),
     directedSlack: z
       .array(
@@ -249,7 +249,7 @@ export const storedMessageBody = lazyZodSchema(() =>
     automationRun: botSchema.storedAutomationRun.optional(),
     itemOwner: z.object({ botId: salvaged, name: salvaged }).nullable().optional(),
     // Fork (bot rooms, item comment poster): forkRoomTurn and forkItemCommentBy.
-    ...forkStoredMessageFields()
+    ...forkMessageFields()
   })
 )
 

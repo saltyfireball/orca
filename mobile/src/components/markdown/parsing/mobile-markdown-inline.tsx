@@ -6,7 +6,7 @@ import { openExternalLink } from '../../../platform/external-links/external-link
 import {
   detectFilePathSegments,
   isFilePathCodeSpan,
-  normalizeFilePath
+  resolveFilePathCodeSpan
 } from '../links/markdown-file-path-detection'
 import { routeMarkdownHref } from '../links/markdown-href-routing'
 import type { MarkdownStyles, MarkdownTone } from '../mobile-markdown-styles'
@@ -15,6 +15,7 @@ import { inlineLabel } from './mobile-markdown-plain-text'
 import { MobileMarkdownMath } from '../math/MobileMarkdownMath'
 import { forkWorkLinkTarget } from '../../../../../src/shared/fork/work-place'
 import type { MobileMarkdownWorkOpen } from '../links/markdown-work-links'
+import { LINK_UNDERLINE } from '../mobile-markdown-link-underline'
 
 export type MarkdownInlineContext = {
   // File targets call this when viewer exists; omit to keep paths plain.
@@ -76,6 +77,7 @@ function fileLinkStyle(ctx: MarkdownInlineContext, outer: SpanStyle): SpanStyle 
     size,
     ctx.tone.inlineCode,
     ctx.styles.link,
+    LINK_UNDERLINE,
     ctx.tone.link,
     ctx.styles.inlineCodeLink
   ]
@@ -123,7 +125,9 @@ function renderLink(
   return (
     <MarkdownText
       key={key}
-      style={path ? fileLinkStyle(ctx, outer) : [outer, ctx.styles.link, ctx.tone.link]}
+      style={
+        path ? fileLinkStyle(ctx, outer) : [outer, ctx.styles.link, LINK_UNDERLINE, ctx.tone.link]
+      }
       onPress={() => openMarkdownHref(url, ctx)}
     >
       {label}
@@ -182,12 +186,13 @@ function renderPhrasing(
         </MarkdownText>
       )
     }
-    case 'inlineCode':
-      return ctx.onOpenFile && !ctx.filePathsLinkedInTree && isFilePathCodeSpan(node.value)
-        ? renderInlineCode(key, node.value, ctx, outer, () =>
-            ctx.onOpenFile?.(normalizeFilePath(node.value.trim()))
-          )
+    case 'inlineCode': {
+      const target =
+        ctx.onOpenFile && !ctx.filePathsLinkedInTree ? resolveFilePathCodeSpan(node.value) : null
+      return target
+        ? renderInlineCode(key, node.value, ctx, outer, () => ctx.onOpenFile?.(target))
         : renderInlineCode(key, node.value, ctx, outer)
+    }
     case 'link': {
       const only = node.children.length === 1 ? node.children[0] : undefined
       // `item:<n>` where nothing opens items stays words, as desktop draws it.

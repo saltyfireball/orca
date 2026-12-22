@@ -3,7 +3,10 @@
 // and one of that file's imports comes through here (v1.4.305 merge).
 import type { ForkRecordedBotsArgs } from './recorded-bot-owner'
 
-export { worktreePsView } from '../../runtime/workspaces/process-listing/worktree-ps-viewer'
+export {
+  loadWorktreePsHelpers,
+  worktreePsView
+} from '../../runtime/workspaces/process-listing/worktree-ps-viewer'
 
 /** Upstream's `worktreeId` and the db the recorded bots are read from. */
 export function forkWorktreePsArgs(

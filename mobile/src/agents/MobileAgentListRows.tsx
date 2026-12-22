@@ -1,13 +1,11 @@
 import { Bell, ChevronDown, ChevronRight, Eye, EyeOff, X } from 'lucide-react-native'
-import { withForkRowErrorBoundary } from '../components/fork/ForkRowErrorBoundary'
-import { MobileForkMarkedName } from '../session/fork/MobileForkMarkedName'
-import { mobileForkAccessibleName } from '../session/fork/mobile-fork-marked-name'
+import * as fork from './fork/agent-list-row-fork'
 import { Fragment, memo, useCallback, useState } from 'react'
 import { Alert, Pressable, Text, View } from 'react-native'
 import { formatAgentTypeLabel } from '../../../src/shared/agent-status/presentation/agent-type-label'
-import { forkWorkCardKey } from '../../../src/shared/fork/work-place'
 import { AgentAgedPressable, AgentRelativeTime } from './presentation/AgentRelativeTime'
-import { AgentSpinner, type AgentSpinnerStatus } from './presentation/AgentSpinner'
+import { AgentSpinner } from './presentation/AgentSpinner'
+import { agentRowGlyph } from './agent-row-glyph'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { MobileBotAvatar } from '../bots/MobileBotAvatar'
 import { mobileBotAvatarSource } from '../bots/host-bot-row-facts'
@@ -23,7 +21,7 @@ import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { HostProfile } from '../host-catalog/host-profile'
 import { useHostDisplay } from '../host-descriptors/use-host-display'
-import { agentStateLabel, type AgentDotState } from '../worktree/agent-lineage/agent-row-display'
+import { agentStateLabel } from '../worktree/agent-lineage/agent-row-display'
 import {
   isDisclosureOpen,
   toggleDisclosure
@@ -32,22 +30,8 @@ import { agentWorkersDisclosureKey } from './agent-list-window'
 import { areStructurallyEqual } from '../worktree/catalog/structural-equality'
 import type { AgentListSection } from './agent-list-model'
 import { agentStatusGroup, type AgentListRow } from './agent-list-rows'
+import { MobileAgentSimpleRowContent, simpleSessionLines } from './MobileAgentSimpleRowContent'
 import { agentListPreview } from './agent-list-row-text'
-
-// The Home rollup glyph is the list's size; this maps a per-agent state onto its palette.
-const GLYPH_STATUS: Record<AgentDotState, AgentSpinnerStatus> = {
-  working: 'working',
-  monitoring: 'monitoring',
-  blocked: 'blocked',
-  waiting: 'waiting',
-  permission: 'permission',
-  failed: 'failed',
-  done: 'done',
-  interrupted: 'interrupted',
-  unconfirmed: 'unconfirmed',
-  idle: 'inactive',
-  unverifiable: 'inactive'
-}
 
 export const WORKER_INDENT = 22
 const TOGGLE_HIT_SLOP = { top: 10, bottom: 10, left: 12, right: 12 } as const
@@ -171,7 +155,7 @@ export function MobileAgentListRows(props: {
 }
 
 // Each refresh rebuilds every row; compare by value so only changed rows redraw. No clock: only the ages tick.
-const MobileAgentListRowUnguarded = memo(function MobileAgentListRow(props: {
+const AgentRowUnguarded = memo(function MobileAgentListRow(props: {
   handlers: AgentListRowHandlers
   row: AgentListRow
   host: HostProfile | null
@@ -183,6 +167,8 @@ const MobileAgentListRowUnguarded = memo(function MobileAgentListRow(props: {
   staleStateEmpty?: boolean
   /** Matches the enclosing FlatList keyExtractor so off-screen working rings pause. */
   visibilityKey?: string
+  /** The one-line rows Sessions shares with Workspaces. */
+  simple?: boolean
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -205,18 +191,9 @@ const MobileAgentListRowUnguarded = memo(function MobileAgentListRow(props: {
       : needsYou
         ? needsYouWord
         : stateWord
-  // Fork (BAD-1471): whose work it is and the card it is about lead; a worker names the bot that
-  // started it, as a bot's own chat already does by its workspace's name.
-  const startedBy = row.bot && row.bot.id !== row.entry.bot?.id ? row.bot.name : null
-  const cardKey = forkWorkCardKey({
-    branch: row.entry.branch,
-    workspaceName: row.entry.workspaceName,
-    conversationName: agent.conversationName,
-    task: agent.taskTitle
-  })
   const place = [
-    startedBy,
-    cardKey,
+    // Fork (BAD-1471): the bot that started a worker, and the card it is about.
+    ...fork.forkAgentRowLead(row, agent),
     props.footer === 'agent' ? formatAgentTypeLabel(agent.agentType) : row.entry.workspaceName,
     row.entry.executionHost?.label,
     props.nameDesktop ? desktop : null
@@ -254,92 +231,114 @@ const MobileAgentListRowUnguarded = memo(function MobileAgentListRow(props: {
   }
   const actionsLabel = t('agents.list.actions', 'Actions for {{title}}', { title })
   const unread = row.unread === true
+  const computer = props.nameDesktop ? desktop : null
+  // A Simple row with nothing under its name centres it; the state dot follows.
+  const lines = props.simple ? simpleSessionLines(row, props.footer, computer) : null
+  const lone = !!lines && props.workersOpen === undefined && !lines.detail && !lines.place
   return (
     <SwipeRowActions {...agentRowSwipeActions(row, props.handlers, colors, t)}>
       {(guardPress) => {
         const rowContent = (
           <>
             <View
-              style={[homeListStyles.status, row.stale && homeListStyles.rowDisabled]}
+              style={[
+                homeListStyles.status,
+                row.stale && homeListStyles.rowDisabled,
+                lone && styles.statusLone
+              ]}
               accessible={false}
               aria-hidden
               accessibilityElementsHidden
               importantForAccessibility="no-hide-descendants"
             >
               <AgentSpinner
-                status={row.stale && props.staleStateEmpty ? null : GLYPH_STATUS[row.dotState]}
+                status={
+                  row.stale && props.staleStateEmpty ? null : agentRowGlyph(row, props.simple)
+                }
                 visibilityKey={props.visibilityKey}
               />
             </View>
-            <View style={[styles.text, row.stale && homeListStyles.rowDisabled]}>
-              <View style={styles.titleLine}>
-                <Text style={[styles.title, unread && styles.titleUnread]} numberOfLines={1}>
-                  {row.forked ? <MobileForkMarkedName name={title} /> : title}
-                </Text>
-                {row.timeAt > 0 ? <AgentRelativeTime at={row.timeAt} style={styles.time} /> : null}
-              </View>
-              {stateWord || preview ? (
-                <Text style={styles.preview} numberOfLines={1}>
-                  {stateWord ? (
-                    <Text
-                      style={
-                        row.dotState === 'failed'
-                          ? styles.stateFailed
-                          : needsYou
-                            ? styles.stateNeedsYou
-                            : undefined
-                      }
-                    >
-                      {stateWord}
-                    </Text>
-                  ) : null}
-                  {stateWord && preview ? ' · ' : ''}
-                  {preview}
-                </Text>
-              ) : null}
-              <View style={styles.footer}>
-                {row.bot && props.footer === 'workspace' ? (
-                  <MobileBotAvatar
-                    avatar={mobileBotAvatarSource(
-                      row.bot,
-                      hostBotsKey(row.hostId, row.entry.executionHost?.id)
-                    )}
-                    size={13}
-                  />
-                ) : agent.agentType ? (
-                  <MobileAgentIcon agentId={agent.agentType} size={13} />
-                ) : null}
-                <Text style={styles.place} numberOfLines={1}>
-                  {place}
-                </Text>
-                <View style={styles.trailing}>
-                  {unread ? (
-                    <Bell size={12} color={colors.statusAmber} fill={colors.statusAmber} />
-                  ) : null}
-                  {props.workersOpen !== undefined ? (
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityState={{ expanded: props.workersOpen }}
-                      hitSlop={TOGGLE_HIT_SLOP}
-                      style={styles.workers}
-                      onPress={(event) => {
-                        event.stopPropagation()
-                        guardPress(() => props.onToggleWorkers(workersKey(row)))()
-                      }}
-                    >
-                      <Text style={styles.workersLabel} numberOfLines={1}>
-                        {workersLabel}
-                      </Text>
-                      {props.workersOpen ? (
-                        <ChevronDown size={13} color={colors.textSecondary} />
-                      ) : (
-                        <ChevronRight size={13} color={colors.textSecondary} />
-                      )}
-                    </Pressable>
+            {props.simple ? (
+              <MobileAgentSimpleRowContent
+                row={row}
+                footer={props.footer}
+                workersOpen={props.workersOpen}
+                onToggleWorkers={guardPress(() => props.onToggleWorkers(workersKey(row)))}
+                computer={computer}
+              />
+            ) : (
+              <View style={[styles.text, row.stale && homeListStyles.rowDisabled]}>
+                <View style={styles.titleLine}>
+                  <Text style={[styles.title, unread && styles.titleUnread]} numberOfLines={1}>
+                    {row.forked ? <fork.MobileForkMarkedName name={title} /> : title}
+                  </Text>
+                  {row.timeAt > 0 ? (
+                    <AgentRelativeTime at={row.timeAt} style={styles.time} />
                   ) : null}
                 </View>
+                {stateWord || preview ? (
+                  <Text style={styles.preview} numberOfLines={1}>
+                    {stateWord ? (
+                      <Text
+                        style={
+                          row.dotState === 'failed'
+                            ? styles.stateFailed
+                            : needsYou
+                              ? styles.stateNeedsYou
+                              : undefined
+                        }
+                      >
+                        {stateWord}
+                      </Text>
+                    ) : null}
+                    {stateWord && preview ? ' · ' : ''}
+                    {preview}
+                  </Text>
+                ) : null}
+                <View style={styles.footer}>
+                  {row.bot && props.footer === 'workspace' ? (
+                    <MobileBotAvatar
+                      avatar={mobileBotAvatarSource(
+                        row.bot,
+                        hostBotsKey(row.hostId, row.entry.executionHost?.id)
+                      )}
+                      size={13}
+                    />
+                  ) : agent.agentType ? (
+                    <MobileAgentIcon agentId={agent.agentType} size={13} />
+                  ) : null}
+                  <Text style={styles.place} numberOfLines={1}>
+                    {place}
+                  </Text>
+                  <View style={styles.trailing}>
+                    {unread ? (
+                      <Bell size={12} color={colors.statusAmber} fill={colors.statusAmber} />
+                    ) : null}
+                    {props.workersOpen !== undefined ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityState={{ expanded: props.workersOpen }}
+                        hitSlop={TOGGLE_HIT_SLOP}
+                        style={styles.workers}
+                        onPress={(event) => {
+                          event.stopPropagation()
+                          guardPress(() => props.onToggleWorkers(workersKey(row)))()
+                        }}
+                      >
+                        <Text style={styles.workersLabel} numberOfLines={1}>
+                          {workersLabel}
+                        </Text>
+                        {props.workersOpen ? (
+                          <ChevronDown size={13} color={colors.textSecondary} />
+                        ) : (
+                          <ChevronRight size={13} color={colors.textSecondary} />
+                        )}
+                      </Pressable>
+                    ) : null}
+                  </View>
+                </View>
               </View>
-            </View>
+            )}
           </>
         )
         return (
@@ -348,7 +347,7 @@ const MobileAgentListRowUnguarded = memo(function MobileAgentListRow(props: {
             at={row.timeAt}
             spokenLabel={(age) =>
               [
-                row.forked ? mobileForkAccessibleName(title, t) : title,
+                row.forked ? fork.mobileForkAccessibleName(title, t) : title,
                 unread ? t('agents.list.unread', 'Unread') : null,
                 spokenState || null,
                 preview || null,
@@ -375,7 +374,7 @@ const MobileAgentListRowUnguarded = memo(function MobileAgentListRow(props: {
             }}
             style={[
               homeListStyles.row,
-              styles.row,
+              props.simple ? { backgroundColor: colors.groupedPage } : styles.row,
               row.depth > 0 && { paddingLeft: spacing.lg + row.depth * WORKER_INDENT }
             ]}
             onPress={guardPress(open)}
@@ -395,11 +394,12 @@ const MobileAgentListRowUnguarded = memo(function MobileAgentListRow(props: {
   )
 }, areStructurallyEqual)
 // Fork (BAD-1993): a row that throws hides itself instead of taking its list down.
-export const MobileAgentListRow = withForkRowErrorBoundary('agent', MobileAgentListRowUnguarded)
+export const MobileAgentListRow = fork.withForkRowErrorBoundary('agent', AgentRowUnguarded)
 
 const stylesSheet = themedStyleSheet((colors) => ({
   text: { flex: 1, minWidth: 0, paddingTop: 9, paddingBottom: 10, paddingRight: 14, gap: 3 },
   titleLine: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm },
+  statusLone: { alignSelf: 'center', marginTop: 0 },
   // Opaque so swipe actions stay hidden behind the row; the press wash layers over it.
   row: { backgroundColor: colors.sheetGroup },
   title: { ...type.rowTitle, flex: 1, minWidth: 0, fontWeight: '500', color: colors.textPrimary },

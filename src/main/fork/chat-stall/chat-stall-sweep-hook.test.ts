@@ -1,9 +1,7 @@
 // The thin hook chat stall puts in the stock idle sweep: what it reports and what a release does.
 import { describe, expect, it, vi } from 'vitest'
-import {
-  StructuredAgentSessionIdleSweep,
-  type StructuredAgentSessionIdleSweepDeps
-} from '../../native-chat/agent-session-wire/termination/structured-agent-session-idle-sweep'
+import type { StructuredAgentSessionIdleSweepDeps } from '../../native-chat/agent-session-wire/termination/structured-agent-session-idle-sweep'
+import { ForkStructuredAgentSessionIdleSweep } from '../sleepers/fork-idle-sweep'
 
 function rig(options: { owed: boolean; child: boolean; decision: 'hold' | 'release' }) {
   const session = {
@@ -41,7 +39,7 @@ function rig(options: { owed: boolean; child: boolean; decision: 'hold' | 'relea
     attachStall
   } as unknown as StructuredAgentSessionIdleSweepDeps
   return {
-    sweep: new StructuredAgentSessionIdleSweep(deps),
+    sweep: new ForkStructuredAgentSessionIdleSweep(deps),
     sessions,
     stall,
     attachStall,

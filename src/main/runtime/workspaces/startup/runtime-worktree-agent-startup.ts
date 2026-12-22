@@ -1,4 +1,5 @@
 import { prepareWorktreeModelStartupInputs } from './runtime-worktree-model-startup'
+import { withAntigravityAgentViewOnStart } from '../../../antigravity/antigravity-cli-settings'
 import { isWslShellName } from '../../../../shared/shell/launch/local-windows-terminal-runtime'
 import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
 import { agentStartedTelemetry } from '../../../agent-launch/agent-started-telemetry'
@@ -128,7 +129,7 @@ export async function buildWorktreeStartupForDraft(
       : {})
   })
   const prepared = await prepareWorktreeModelStartupInputs({
-    inputs: resolvedInputs,
+    inputs: await withAntigravityAgentViewOnStart(resolvedInputs),
     cwd: repo.path,
     isWsl: !(launchRuntime instanceof Error) && isWslShellName(launchRuntime.pty.shellOverride)
   })
@@ -156,7 +157,8 @@ export async function buildWorktreeStartupForDraft(
   const startupPlan = buildAgentStartupPlan({
     ...launchArgs,
     prompt: '',
-    allowEmptyPromptLaunch: true
+    allowEmptyPromptLaunch: true,
+    pastesPromptAfterStart: true
   })
   if (!startupPlan) {
     return null
@@ -215,7 +217,7 @@ export async function buildWorktreeStartupForAgent(
     ...(environment.suppressStartupUpdatePrompt ? { suppressStartupUpdatePrompt: true } : {})
   })
   const prepared = await prepareWorktreeModelStartupInputs({
-    inputs: resolvedInputs,
+    inputs: await withAntigravityAgentViewOnStart(resolvedInputs),
     cwd: repo.path,
     isWsl: !(launchRuntime instanceof Error) && isWslShellName(launchRuntime.pty.shellOverride)
   })
@@ -256,9 +258,7 @@ export async function buildWorktreeStartupForAgent(
       ...(startupPlan.startupCommandDelivery
         ? { startupCommandDelivery: startupPlan.startupCommandDelivery }
         : {}),
-      ...(startupPlan.env || forkProfile.env
-        ? { env: { ...startupPlan.env, ...forkProfile.env } }
-        : {}),
+      ...forkProfile.withEnv(startupPlan.env),
       ...(startupPlan.sessionOptions ? { sessionOptions: startupPlan.sessionOptions } : {}),
       telemetry: agentStartedTelemetry(agent, environment.launchSource)
     },

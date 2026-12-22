@@ -39,11 +39,9 @@ import { codexAcquireFailure } from '../../app-server/codex-startup-outcome'
 import { codexSessionLaunchOutgrown } from '../launch/codex-background-compaction'
 import { openCodexStart, recoverCodexRewindAtStart } from './codex-structured-start-verdict'
 import { CodexComposerPredictions } from '../turns/codex-composer-predictions'
-import { codexHoldsLiveProviderProcess } from './codex-live-provider-process'
 import { prepareCodexSessionDelete } from './codex-structured-session-close'
 import * as cliFreshness from '../launch/codex-launched-cli-freshness'
-import { forkCodexMcpStartupStatus } from '../../../fork/mcp-down/mcp-down-hooks'
-import { isCodexSessionAuthRetired } from '../launch/codex-auth-retirement'
+import * as fork from '../../../fork/mcp-down/mcp-down-hooks'
 
 export class CodexStructuredSessionAdapter implements SessionAdapter {
   private readonly sessions = new Map<string, CodexSession>()
@@ -92,8 +90,11 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
   catchUpGoneRun = codexGoneRun.catchUpCodexGoneRun
   proveGoneRunUsageLimit = codexGoneRun.proveCodexGoneRunUsageLimit
 
-  readCommands: NonNullable<SessionAdapter['readCommands']> = (sessionId) =>
-    this.sessions.get(sessionId)?.skillReport?.read()
+  readCommands = (id: string) => this.sessions.get(id)?.skillReport?.read()
+
+  commandsPending = (id: string, includeRecovery?: boolean) =>
+    this.sessions.get(id)?.skillReport?.pending(includeRecovery)
+  refreshCommands = async (id: string) => this.sessions.get(id)?.skillReport?.refreshMenu()
 
   readonly atRestCommands: CodexStructuredSessionAdapterDeps['atRestCommands']
 
@@ -162,11 +163,11 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
     if (event.type === 'notification') {
       turnEnd.noteCodexTurnOpened(session, event.method, event.params)
       if (event.method === CODEX_SKILLS_CHANGED_METHOD) {
-        session.skillReport?.refresh(true)
+        session.skillReport?.invalidate()
       }
       cliFreshness.observeCodexNotificationModelNotFound(session, event.method, event.params)
       // Fork (BAD-1877): a server Codex reports failed is named in the chat; the frame goes on.
-      forkCodexMcpStartupStatus(session.threadId, event)
+      fork.forkCodexMcpStartupStatus(session.threadId, event)
     }
     const admission = session.translator?.handle(event) ?? { accepted: true }
     if (!admission.accepted) {
@@ -202,10 +203,10 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
     )
   heldSends = (id: string) => this.sessions.get(id)?.dispatchEchoes.heldSends()
 
-  holdsLiveProviderProcess = codexHoldsLiveProviderProcess(this.sessions, this.acquisitions)
+  holdsLiveProviderProcess = fork.codexHoldsLiveProviderProcess(this.sessions, this.acquisitions)
   requiresCliUpgradeRestart = cliFreshness.codexCliUpgradeRestart(this.sessions)
   launchAuthRetired: NonNullable<SessionAdapter['launchAuthRetired']> = (sessionId) =>
-    isCodexSessionAuthRetired(this.sessions.get(sessionId))
+    fork.isCodexSessionAuthRetired(this.sessions.get(sessionId))
 
   backgroundTaskStops: NonNullable<SessionAdapter['backgroundTaskStops']> = (sessionId) =>
     backgroundStops.codexBackgroundTaskStops(this.sessions.get(sessionId))

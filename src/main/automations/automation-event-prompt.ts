@@ -163,10 +163,15 @@ export function automationRunEventBlock(
 /** What a wait's run adds after its prompt at its deadline or 7-day expiry: no event came, and the
  *  bot is told so in Orca's words. */
 export function automationDeadlineBlock(
+  prompt: string,
   by: number,
   waitedForEvent: boolean,
   expired = false
 ): string {
+  // A time reminder becomes a slash command argument. Missed events still need their notice.
+  if (!waitedForEvent && !expired && /^\/[^\s/]+(?:\s|$)/.test(prompt)) {
+    return ''
+  }
   const line = expired
     ? `[Orca: nothing you were waiting for came within 7 days (expired ${new Date(by).toISOString()}). This is the wait's only run — wait again, move the item, or close it.]`
     : waitedForEvent

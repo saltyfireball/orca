@@ -1,7 +1,8 @@
 import {
   usageLimitFromBlockers,
   usageLimitResetsAt,
-  type AgentSessionUsageLimit
+  type AgentSessionUsageLimit,
+  type AgentSessionUsageLimitBlocker
 } from '../../../../shared/agent-session/failures/agent-session-usage-limit'
 
 // The CLI's own limit line when it sends no typed api_error: older builds' "Claude AI usage limit
@@ -11,6 +12,22 @@ import {
 // weekly limit.
 const LEGACY_LIMIT = /^Claude AI usage limit reached\|(\d{9,11})\s*$/i
 const HIT_LIMIT = /^You(?:'|\u2019)ve hit your ((?:[\w-]+ )*)limit\b/i
+const LIMIT_METERS = new Map([
+  ['session', 'five_hour'],
+  ['weekly', 'seven_day'],
+  ['fable', 'seven_day_overage_included'],
+  ['opus', 'seven_day_opus'],
+  ['sonnet', 'seven_day_sonnet']
+])
+type ClaudeScope = Extract<AgentSessionUsageLimitBlocker, { provider: 'claude' }>['scope']
+export const CLAUDE_LIMIT_SCOPES = new Map<string, ClaudeScope>([
+  ['five_hour', '5h'],
+  ['seven_day', '7d'],
+  ['seven_day_opus', 'ordinaryWeekly'],
+  ['seven_day_sonnet', 'ordinaryWeekly'],
+  ['seven_day_overage_included', 'fableWeekly'],
+  ['overage', 'credits']
+])
 const RESET =
   /\bresets (?:([A-Z][a-z]{2}) (\d{1,2})(?:, (\d{4}))?(?:,| at) )?(\d{1,2})(?::(\d{2}))? ?(am|pm)\b(?: \(([^)]+)\))?/i
 /** Words that name a window, not a model; any other single word before "limit" is a model. */
@@ -26,11 +43,11 @@ export function claudeLimitLine(text: string, now: number): AgentSessionUsageLim
     const resetsAt = usageLimitResetsAt(Number(legacy) * 1000, now)
     return resetsAt ? { resetsAt } : {}
   }
-  const hit = HIT_LIMIT.exec(trimmed)?.[1]
-  if (hit === undefined) {
+  const meter = hitLimitMeter(trimmed)
+  if (meter === null) {
     return null
   }
-  const scope = claudeLimitLineScope(hit.toLowerCase().trim())
+  const scope = meter && claudeLimitScope(meter)
   const resetsAt = usageLimitResetsAt(claudeResetAt(trimmed, now), now)
   return (
     usageLimitFromBlockers([{ provider: 'claude', scope, resetsAt }]) ??
@@ -38,17 +55,40 @@ export function claudeLimitLine(text: string, now: number): AgentSessionUsageLim
   )
 }
 
-function claudeLimitLineScope(label: string) {
-  if (label === 'session' || label === '5-hour') {
-    return '5h'
+/** The rate-limit meter a limit line names, so later rate_limit_events for it clear its refusal. */
+export function claudeLimitLineMeter(text: string): string | undefined {
+  return hitLimitMeter(text.trim()) ?? undefined
+}
+
+/** The meter a "You've hit your … limit" line names; null when the text is no such line. */
+function hitLimitMeter(trimmed: string): string | undefined | null {
+  const hit = HIT_LIMIT.exec(trimmed)?.[1]
+  if (hit === undefined) {
+    return null
   }
-  if (label === 'weekly') {
-    return '7d'
+  const label = hit.toLowerCase().trim()
+  return LIMIT_METERS.get(label) ?? forkModelLimitMeter(label)
+}
+
+// Fork (BAD-1266): "5-hour" is the session window, and any other single word that names no window
+// is a model ("your Haiku limit"): that model's own seven-day meter.
+function forkModelLimitMeter(label: string): string | undefined {
+  if (label === '5-hour') {
+    return 'five_hour'
   }
   if (label === '' || label.includes(' ') || WINDOW_WORDS.has(label)) {
     return undefined
   }
-  return label === 'fable' ? 'fableWeekly' : 'ordinaryWeekly'
+  return `seven_day_${label}`
+}
+
+/** A meter's scope. Fork (BAD-1266): a seven-day meter of a model this build does not name is
+ *  still per model. */
+export function claudeLimitScope(meter: string): ClaudeScope | undefined {
+  return (
+    CLAUDE_LIMIT_SCOPES.get(meter) ??
+    (meter.startsWith('seven_day_') ? 'ordinaryWeekly' : undefined)
+  )
 }
 
 /** The line's reset as epoch ms, read in the zone it names, else this machine's (the CLI's own). */

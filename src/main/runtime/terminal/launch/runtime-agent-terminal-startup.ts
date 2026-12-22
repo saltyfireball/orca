@@ -23,6 +23,7 @@ import {
 } from './agent-launch-typed-line-shell'
 import { resolveTerminalStartupCwd } from '../../../../shared/shell/launch/terminal-startup-cwd'
 import { resolveAgentStartupPlanInputs } from '../../../../shared/agent-launch/startup/agent-startup-plan-inputs'
+import { withAntigravityAgentViewOnStart } from '../../../antigravity/antigravity-cli-settings'
 import { agentStartedTelemetry } from '../../../agent-launch/agent-started-telemetry'
 import { terminalShellOverrideRefusal } from './terminal-shell-override-host-support'
 import {
@@ -34,15 +35,13 @@ import {
   agentLaunchProjectRuntime,
   resolveTerminalAgentLaunchRuntime
 } from './agent-launch-scope-runtime'
-import {
-  isQoderLaunchAgent,
-  resolveQoderTerminalCommand
-} from './qoder-terminal-command-resolution'
 import { resolveStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { resolveWslSessionContext } from '../../../daemon/pty-subprocess/wsl-session-context'
 import { assertTuiAgentLaunchEnabled } from '../../../agent-launch/disabled-agent-launch-refusal'
 import { resolveWslHostAgentLaunchInputs } from './wsl-host-agent-terminal-launch'
 import * as fork from '../../../fork/terminal-startup-hooks'
+// Fork: upstream's qoder helpers come through the fork hooks import, so this file stays at max-lines.
+const { isQoderLaunchAgent, resolveQoderTerminalCommand } = fork
 
 /** No launch command could be built for a requested `startupAgent`. */
 export class AgentLaunchUnbuildableError extends Error {}
@@ -187,17 +186,19 @@ async function buildRuntimeAgentTerminalStartupOptions(
   opts = await fork.forkMcpTerminal(workspace, opts, agent, settings, runtime, host, sessionOptions)
   const scope = {
     inputs: resolveWslHostAgentLaunchInputs(
-      resolveAgentStartupPlanInputs({
-        agent,
-        settings,
-        platform: runtime.platform,
-        isRemote,
-        ...(opts.agentArgs !== undefined ? { agentArgs: opts.agentArgs } : {}),
-        ...(opts.extraAgentArgs !== undefined ? { extraAgentArgs: opts.extraAgentArgs } : {}),
-        shell: agentLaunchQuotingShell(runtime),
-        sessionOptions: sessionOptions ?? host.toSessionOptions(opts.launchPreferences),
-        ...(opts.suppressStartupUpdatePrompt ? { suppressStartupUpdatePrompt: true } : {})
-      }),
+      await withAntigravityAgentViewOnStart(
+        resolveAgentStartupPlanInputs({
+          agent,
+          settings,
+          platform: runtime.platform,
+          isRemote,
+          ...(opts.agentArgs !== undefined ? { agentArgs: opts.agentArgs } : {}),
+          ...(opts.extraAgentArgs !== undefined ? { extraAgentArgs: opts.extraAgentArgs } : {}),
+          shell: agentLaunchQuotingShell(runtime),
+          sessionOptions: sessionOptions ?? host.toSessionOptions(opts.launchPreferences),
+          ...(opts.suppressStartupUpdatePrompt ? { suppressStartupUpdatePrompt: true } : {})
+        })
+      ),
       opts.env?.PATH
     ),
     prompt: opts.startupPrompt ?? '',

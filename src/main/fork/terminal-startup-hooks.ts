@@ -14,6 +14,11 @@ import type { TerminalWorkspaceLaunchScope } from '../runtime/orchestration/term
 import { forkMcpTerminalLaunch } from './mcp-profiles/mcp-terminal-launch'
 
 export { forkAgentProfileTerminalLaunch } from './agent-profiles/agent-profile-launch-apply'
+// Upstream's own, re-exported so runtime-agent-terminal-startup.ts keeps it on its fork import line.
+export {
+  isQoderLaunchAgent,
+  resolveQoderTerminalCommand
+} from '../runtime/terminal/launch/qoder-terminal-command-resolution'
 
 type PlanHost = {
   toSessionOptions: (

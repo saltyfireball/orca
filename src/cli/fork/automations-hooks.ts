@@ -7,16 +7,15 @@
 // - the project launch flags (model, effort, MCP profile) are checked on each host that writes.
 import type { Automation } from '../../shared/automations/automation-definition'
 import type { HandlerContext } from '../dispatch/dispatch'
-import type { RuntimeClient } from '../runtime/client'
 import { getOptionalStringFlag } from '../arguments/flags'
 import {
   createBotAutomation,
   editedBotTarget,
   getBotTargetFlags as upstreamBotTargetFlags
 } from '../automations/automation-bot-create'
-import { assertAutomationFieldsSupported } from '../automations/automation-host-support'
 import { callerChat } from '../automations/automation-caller-chat'
 import type { forkProjectLaunch } from '../automations/automation-project-launch-flags'
+import type { ForkRepoAutomationCreateHooks } from '../automations/automation-destination'
 import { forkAutomationOwnerTokenParam } from './automation-owner-token'
 import { forkRoomRunsInChat } from './bot-room-lookup'
 import { refuseForkBusyChatOnBot } from './automation-busy-chat-flag'
@@ -66,14 +65,18 @@ export async function forkCreateBotAutomation(
   return createBotAutomation(client, flags, bot, schedule, on, once, owner)
 }
 
-/** Upstream's field check on a host that writes the create, then the launch flags' check. */
-export async function forkAssertCreateSupported(
-  writer: RuntimeClient,
-  create: Parameters<typeof assertAutomationFieldsSupported>[1],
+/** The hooks upstream's createRepoAutomation runs: the launch flags' check on each host that
+ *  writes, the caller chat and owner token, and the MCP profile's check after the create. */
+export function forkRepoCreateHooks(
+  flags: Flags,
+  cwd: string,
   launch: ReturnType<typeof forkProjectLaunch>
-): Promise<void> {
-  await assertAutomationFieldsSupported(writer, create)
-  await launch.assertSupported(writer)
+): ForkRepoAutomationCreateHooks {
+  return {
+    assertSupported: (writer) => launch.assertSupported(writer),
+    caller: (local) => forkCreateCaller(local, flags, cwd),
+    assertCreated: (writer, automation) => launch.assertCreated(writer, automation)
+  }
 }
 
 /** The create's caller chat (upstream: a local write only), then the owner token. */

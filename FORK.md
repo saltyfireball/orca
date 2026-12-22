@@ -15138,6 +15138,7 @@ Apply these in this order. Each one is a single commit.
 705. `BAD-2018 The blackfish-release Mac runners run as a hidden user of their own (_blackfishrunner): config/scripts/fork/mac-runner/setup-runner-user.sh, run once as root, moves each runner out of the owner's LaunchAgent into a LaunchDaemon while it has no job and starts the owner's again when it does not come online; the job-started hook refuses a job when the runner can read another home or is in admin, wheel or staff; build-mac takes the runner only with the Developer ID identity (the self-signed path's sudo trust step stays on GitHub's macos-15), and the Developer ID import passes its keychain to codesign and signs a scratch file first; the daemon's umask is 022, the hook refuses a stricter one, and build-mac checks the app's executables and main files are readable by everyone`
 706. `BAD-2042 A bot can be put on a saved custom ACP agent again (orca bot set --agent <name>, or bots.update from the window): the host checks custom-acp by the saved agent's name instead of its bot agent choices, which never list it, and refuses a missing, unknown or removed name by name`
 707. `BAD-2043 The release Mac build skips the prebuilt compile cache when its build user has no GUI session (the runners' LaunchDaemon user, BAD-2018): generate-node-compile-cache asks launchctl for the user's gui domain and, with none, logs why and ships no cache instead of waiting 60 s for an app ready that never comes; the app fills its per-user cache on first launch`
+708. `Merge upstream v1.4.318 (card: Blackfish files it): conflicts keep upstream's change plus the fork's (createRepoAutomation takes the fork's launch flag checks, caller and MCP profile check as hooks; upstream's Claude limit meters keep the fork's per-model weekly meter; the ACP prompt takes upstream's own-mention texts and the fork's attachment store root); eleven upstream files the fork hooks that upstream filled to max-lines take their fork lines through fork hook modules, and the idle sweep's fork part is ForkStructuredAgentSessionIdleSweep`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -15524,9 +15525,10 @@ Upstream files only get short hooks, which keeps merges small:
   `card-identity-parts.tsx` adds `ForkClaudeAccountWorktreeChip` after the title;
   `AdvancedPane.tsx` renders `ForkAccountChipSetting`. The chip reads chats through the move
   RPC, so it adds no RPC hook of its own.
-- Chat sleep (SLRM-2093): `StructuredAgentSessionIdleSweepDeps` takes an optional `keepAwake`,
-  and `tickUnderSerialize` renews and skips a kept-awake session right after its owed-work check
-  (one field, four lines). `runtime-structured-agent-session-bootstrap.ts` passes its `idleSweep` through
+- Chat sleep (SLRM-2093): `StructuredAgentSessionIdleSweepDeps` takes an optional `keepAwake`
+  (from `ForkIdleSweepDeps` in `chat-stall/idle-sweep-stall-hooks.ts`, joined to upstream's deps
+  type by intersection), and `tickUnderSerialize` renews and skips a kept-awake session after its
+  owed-work check (`forkSweepSkip`, folded into upstream's `idleMs === null` check since v1.4.318). `runtime-structured-agent-session-bootstrap.ts` passes its `idleSweep` through
   `forkChatSleepIdleSweepFor` (BAD-804; wraps `forkChatSleepIdleSweep` in `src/main/fork/chat-sleep/chat-sleep-sweep.ts`), which keeps the
   stock window while the setting is off. `src/main/index.ts` calls
   `installForkChatSleepBridge()` after `installForkRestartGuard()`. `src/preload/index.ts` adds
@@ -15536,10 +15538,11 @@ Upstream files only get short hooks, which keeps merges small:
   (`ForkTabTitle`, `ForkClaudeAccountAgentRowChip`, `ForkAgentRowTabTint`), so they add no
   upstream lines of their own. The settings are in `src/shared/fork/fork-global-settings.ts`.
 - Chat stall (SLRM-2127): `StructuredAgentSessionIdleSweepDeps` takes optional `stall` and
-  `attachStall`; `start()` hands the sweep's tick to `attachStall`, and in
-  `tickUnderSerialize` the owed-work branch passes the journal cursor and the lease's owner pid
-  to `stall` and, on `release`, retires the chat with the sweep's own `stopAgent` and
-  `closeConversation`; a chat not held busy is reported with null. `forkChatSleepIdleSweep`
+  `attachStall`; `ForkStructuredAgentSessionIdleSweep.start()` hands the sweep's tick to
+  `attachStall`, and in `tickUnderSerialize` the owed-work branch (`forkHeldBusy`, in place of
+  upstream's touch) passes the journal cursor and the lease's owner pid to `stall` and, on
+  `release`, retires the chat with the sweep's own `stopAgent` and `closeConversation`; a chat not
+  held busy is reported with null (`forkSweepSkip`). `forkChatSleepIdleSweep`
   returns the stall hooks too, so `workspace-process-listing.ts` is unchanged; like
   `keepAwake`, they reach the sweep through the untyped spread of `idleSweep` (the host deps
   type picks only `intervalMs` and `idleMs`, and that file is over the line budget).
@@ -15611,10 +15614,14 @@ Upstream files only get short hooks, which keeps merges small:
   - The faster scan (SLRM-2175) adds no upstream hook: its progress event is one more
     `fork:lostWork:*` channel, sent from `lost-work-host.ts` and read through
     `onScanProgress` on the same preload bridge.
-- Sleepers (SLRM-2094): `StructuredAgentSessionIdleSweepDeps` takes an optional `attach`, called
-  with the sweep from its constructor, and the sweep gains `sweepNow(sessionId)`, which runs the
-  stock `sweepSession` with a `force` flag: no idle window, no keep-awake, and it also refuses a
-  starting provider and a queued or mid-delivery send. `forkChatSleepIdleSweep` passes
+- Sleepers (SLRM-2094): `StructuredAgentSessionIdleSweepDeps` takes an optional `attach`. Since
+  v1.4.318 (upstream filled the sweep file to max-lines) the fork's sweep is
+  `ForkStructuredAgentSessionIdleSweep` (`src/main/fork/sleepers/fork-idle-sweep.ts`), which
+  `structured-agent-session-conversation-lifetime.ts` builds in place of upstream's; upstream's
+  `deps` and `sweepSession` are protected for it. Its constructor calls `attach` with the sweep,
+  and its `sweepNow(sessionId)` runs the stock `sweepSession` as a forced sweep (`forkForcedSweep`
+  marks the session; `forkForcedWindow` and `forkSweepSkip` read the mark): no idle window, no
+  keep-awake, and it also refuses a starting provider and a queued or mid-delivery send. `forkChatSleepIdleSweep` passes
   `attachForkSleepersSweep` as `attach` and its `keepAwake` also keeps pinned chats awake.
   `rpc-method-registry.ts` spreads `FORK_SLEEPERS_METHODS` last, and the generated
   `rpc-params-catalog.generated.ts` lists their params. `src/cli/specs/index.ts` spreads
@@ -20627,3 +20634,45 @@ keeping both sides:
   (`forkSetGitHubLandingFailures`); `settings-access.ts`'s marker list moved to
   `settings-access-markers.ts`. After fork main's BAD-2020, `repo.ts` takes the same shape
   (`pairing-person/repo-methods-hooks.ts`).
+
+## Merge notes: upstream v1.4.318
+
+33 files conflicted (`git merge --no-ff v1.4.318` on `main`, fork main 156a02a7b8a). The ones that
+needed more than keeping both sides:
+
+- Automations create: upstream moved the CLI's create into `createRepoAutomation`
+  (`automation-destination.ts`), which now sets the terminal surface when the host takes launch
+  setups. It takes an optional fork hooks argument (`forkRepoCreateHooks` in
+  `src/cli/fork/automations-hooks.ts`): the project launch flags' check on each host that writes,
+  the caller chat with the owner token, and the MCP profile's check after the create. The terminal
+  surface joins a `--model`/`--effort` launch setup patch instead of replacing it.
+- Claude limit lines: upstream keys a limit line by its rate-limit meter (`claudeLimitLineMeter`).
+  The fork's BAD-1266 rules ride on it: `5-hour` is the session meter, any other single word that
+  names no window is that model's `seven_day_<model>` meter, and `claudeLimitScope` maps an unnamed
+  seven-day meter to the per-model weekly scope. The deadline block keeps upstream's new rule that
+  a time reminder whose prompt is a slash command gets no Orca line, in the fork's framing.
+- Upstream v1.4.317's release branch reverted the pre-create hook inspection (#74791) and v1.4.318
+  restores it (#76556), so `ensure-hooks-confirmed.ts`, `ensure-hooks-inspection.ts`,
+  `workspace-setup-trust.ts` and `folder-submit-orchestration.ts` take v1.4.318 whole (the fork
+  never changed them). `terminal-desktop-reclaim.ts`, whose fork side was only an upstream
+  cherry-pick, takes v1.4.318 too.
+- Inactive Claude usage: upstream dropped the rejected-token map for holds keyed by home and token
+  digest, so the login renewal (BAD-1060) no longer clears a rejected token after a renewal; the
+  renewed token has a digest of its own.
+- Small ones keep both: the fork's port block and GitHub account envs inside upstream's new
+  release-on-failure `try` of the structured launch; question push previews stay redacted in each
+  delivery mode's payload; the bot answer's service view with upstream's superseded correction;
+  the reply mail store passes upstream's new mailbox argument; the bot chats list keeps the
+  limit-stop wrapper around upstream's `excludeWorkers`; the skill index's untrusted-text fencing
+  in upstream's split auto/manual-only lists; `desktop-core-owner-store.ts`'s helper row.
+- Max-lines: upstream's growth put eleven files with fork hooks over their limit. The idle sweep
+  (upstream alone at 300) keeps only three calls into `chat-stall/idle-sweep-stall-hooks.ts`, and
+  `ForkStructuredAgentSessionIdleSweep` holds the rest (see Sleepers). The others keep their hooks
+  through one fork import that also carries one or more of the file's upstream imports, or fold a
+  fork call into an upstream line (the BAD-1640 forms): `runtime-agent-terminal-startup.ts` (qoder
+  helpers), `journal-storage-schema.ts` (zod), `agent-launch-setup-option-rows.ts`
+  (`withLaunchEffortDefault`), `NativeChatFoldedMailCard.tsx` (`folded-mail-card-hooks.ts`),
+  `workspace-process-listing.ts` (`loadWorktreePsHelpers`), `codex-structured-session-adapter.ts`
+  (`mcp-down-hooks.ts`), `codex-structured-launch-resolution.ts` (the MCP profile's launch rides
+  upstream's read-only spread), `acp-prompt-content.ts`, `runtime-worktree-agent-startup.ts`
+  (`withEnv`) and the phone's `MobileAgentListRows.tsx` (`agents/fork/agent-list-row-fork.ts`).

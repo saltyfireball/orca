@@ -1,7 +1,3 @@
-import {
-  cutRefForMovedCheck,
-  followMove
-} from './structured-agent-session-usage-limit-account-cache'
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import {
   cancelsCut,
@@ -19,8 +15,9 @@ import type { UsageLimitAccountHolds } from './structured-agent-session-usage-li
 import type { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
 import {
   sendDueUsageLimitContinues,
-  sendUsageLimitContinue,
+  sendSwitchedUsageLimitContinue,
   type UsageLimitContinueSendCut as Cut,
+  type UsageLimitDueEntry,
   type UsageLimitRestart as Restart,
   type UsageLimitTrackedAttempt as Attempt
 } from './structured-agent-session-usage-limit-send'
@@ -118,6 +115,7 @@ export function retainUsageLimitShown(args: {
   onHidden?: (id: string) => void
   told: ReadonlySet<(sessionId?: string) => void>
   attempts: Map<string, Attempt>
+  hasRecord: (id: string) => boolean
   retainables: readonly ({ retain(shown: ReadonlySet<string>): void } | undefined)[]
 }): Set<string> {
   const shown = new Set<string>()
@@ -133,35 +131,14 @@ export function retainUsageLimitShown(args: {
       args.told.forEach((listener) => listener(id))
     }
   }
-  for (const id of args.attempts.keys()) {
-    if (!shown.has(id)) {
+  // Hiding a chat cannot prove an ambiguous continuation was never sent.
+  for (const [id, attempt] of args.attempts) {
+    if (!shown.has(id) && (!attempt.unconfirmed || !args.hasRecord(id))) {
       args.attempts.delete(id)
     }
   }
   args.retainables.forEach((c) => c?.retain(shown))
   return shown
-}
-
-export function sendSwitchedUsageLimitContinue(args: {
-  deps: UsageLimitSweepDeps
-  holds: UsageLimitAccountHolds
-  cold: UsageLimitColdCuts
-  attempts: Map<string, Attempt>
-  eligible: (id: string, cut: HostUsageLimitCut) => cut is Cut
-  id: string
-  cut: Cut & { resetFromSwitch?: true }
-}): Promise<void> {
-  const { deps, holds, id, cut } = args
-  const switchCut = cutRefForMovedCheck(cut)
-  return sendUsageLimitContinue({
-    ...args,
-    switched:
-      deps.host.store.getRecord(id)?.provider === 'antigravity' &&
-      holds.isSwitchedMove(id, cut) &&
-      (followMove(deps, id, cut, true) || deps.accountSwitch?.isMoved(id, switchCut) === true),
-    onAccepted: () => deps.accountSwitch?.confirmContinued(id, switchCut),
-    onTerminalFailure: (r) => deps.accountSwitch?.failSwitched(id, switchCut, r)
-  })
 }
 
 export type { UsageLimitCutDisposition }
@@ -191,8 +168,6 @@ export async function runUsageLimitContinueSweep(args: {
     candidates,
     scopedIds,
     activeCut,
-    noteLimitReached,
-    noteLimitedCut,
     continuable,
     eligible,
     publishScheduled
@@ -209,7 +184,7 @@ export async function runUsageLimitContinueSweep(args: {
     attributionCurrent,
     scopedIds
   )
-  const due: { id: string; cut: Cut; at: number }[] = []
+  const due: UsageLimitDueEntry[] = []
   for (const id of candidates) {
     if (!deps.sessions.has(id) && !cold.has(id)) {
       continue
@@ -222,7 +197,7 @@ export async function runUsageLimitContinueSweep(args: {
     const read = activeCut(id, rawRead)
     await deps.accountSwitch?.releaseSwitchedExcept(id, read)
     if (read) {
-      noteLimitReached?.(id, read)
+      args.noteLimitReached?.(id, read)
       if (!deps.accountSwitch?.wasSwitched(id, read)) {
         automatic?.collect(id, read)
       }
@@ -232,7 +207,7 @@ export async function runUsageLimitContinueSweep(args: {
       }
     }
     // Fork (SLRM-2309): the limit resume observer sees each read cut first (forkCutSeen returns it).
-    noteLimitedCut(id, forkCutSeen(id, read)?.signedOut || read?.switchOnly ? null : read)
+    args.noteLimitedCut(id, forkCutSeen(id, read)?.signedOut || read?.switchOnly ? null : read)
     const cut = read && holds.withSwitchReset(id, read)
     if (!cut || attempts.get(id)?.identity !== attemptIdentity(cut)) {
       attempts.delete(id)
@@ -266,6 +241,18 @@ export async function runUsageLimitContinueSweep(args: {
         }
       }
     }
+    if (cut && rawRead && !cut.signedOut && !cut.switchOnly) {
+      const mailWake = deps.updateMailHold?.(id, rawRead, cut, holds, attempts)
+      if (mailWake) {
+        due.push({
+          kind: 'mail',
+          id,
+          cut: { resetsAt: mailWake.resetsAt },
+          at: attempt?.at ?? 0,
+          wake: mailWake.wake
+        })
+      }
+    }
     const canTry = cut && continuable(id, cut) && !attempt?.unconfirmed && (attempt?.count ?? 0) < 5
     if (canTry) {
       holds.askForRelaunchRoom(id, cut, deps.now())
@@ -281,7 +268,7 @@ export async function runUsageLimitContinueSweep(args: {
     const retryAt = usageLimitRetryAt(attempt)
     const now = deps.now()
     if (holds.ready(id, cut, now, retryAt)) {
-      due.push({ id, cut, at: attempt?.at ?? 0 })
+      due.push({ kind: 'continue', id, cut, at: attempt?.at ?? 0 })
     } else if (now >= retryAt && read && deps.accountSwitch?.isSwitchedPending(id, read)) {
       await deps.accountSwitch.releaseSwitched(id, read)
     }
@@ -300,8 +287,18 @@ export async function runUsageLimitContinueSweep(args: {
     due,
     deps,
     restarts,
-    send: (id, cut) =>
-      sendSwitchedUsageLimitContinue({ deps, holds, cold, attempts, eligible, id, cut })
+    send: (id, _cut, entry) =>
+      entry.kind === 'mail'
+        ? entry.wake()
+        : sendSwitchedUsageLimitContinue({
+            deps,
+            holds,
+            cold,
+            attempts,
+            eligible,
+            id,
+            cut: entry.cut
+          })
   })
   return movedAny ? 'moved' : stale ? 'stale' : undefined
 }

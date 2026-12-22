@@ -18,7 +18,6 @@ vi.mock('../../rate-limits/providers/claude/claude-oauth-credentials', () => ({
 import { installClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import type { ClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-router'
 import { setMainHttpClient } from '../../network/http-client'
-import type { ClaudeRejectedToken } from '../../rate-limits/providers/claude/claude-usage-fetch-options'
 import { fetchInactiveClaudeAccountUsageRenewing } from './claude-login-renewal'
 
 function installRouter(provenance: string, tokenUsage?: Record<string, unknown>): void {
@@ -60,7 +59,6 @@ describe('lapsed browser account usage', () => {
     installRouter('profile:a1')
     stubUsageEndpoint()
     const renewed: string[] = []
-    const rejected = new Map<string, ClaudeRejectedToken>()
     const renew = async (home: string) => {
       renewed.push(home)
       creds.token = 'new-token'
@@ -68,7 +66,7 @@ describe('lapsed browser account usage', () => {
     const read = () =>
       fetchInactiveClaudeAccountUsageRenewing(
         { id: 'a1', managedAuthRuntime: 'host' },
-        { rejectedTokensByHome: rejected },
+        {},
         { renew, now: () => 1_000 }
       )
     const usage = await read()

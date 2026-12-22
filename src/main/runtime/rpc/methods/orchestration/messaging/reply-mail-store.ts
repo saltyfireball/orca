@@ -36,7 +36,7 @@ export function storeMailReply(
       replyTo: original.id,
       runId: recipient.runId,
       // Refuses a group room's second answer, before the original is marked read.
-      payload: botAnswerPayload(db, original, answerTurn !== null)
+      payload: botAnswerPayload(db, original, answerTurn !== null, recipient)
     })
     db.markAsRead([original.id], { kind: 'reply' })
     return stored

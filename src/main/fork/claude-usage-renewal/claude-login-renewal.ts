@@ -70,7 +70,6 @@ export async function fetchInactiveClaudeAccountUsageRenewing(
   } catch {
     return first
   }
-  options.rejectedTokensByHome?.delete(preparation.configDir)
   options.readsByHome?.delete(preparation.configDir)
   const second = await fetchInactiveClaudeAccountUsage(account, options)
   return second.status === 'ok' ? second : first

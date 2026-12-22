@@ -29,6 +29,9 @@ import {
   type ForkMcpHostNarrowed
 } from './mcp-host-list-narrow'
 
+// Upstream's own, re-exported so codex-structured-launch-resolution.ts keeps one fork import line.
+export { codexReadOnlyThreadConfig } from '../../codex/structured/prompts/codex-read-only-thread-config'
+
 /** What a Codex chat's launch carries to its session start. Plain data: the launch is kept.
  *  `host`: the host list's servers the profile kept and left out, when the chat had any. */
 export type ForkMcpCodexProfile = {
@@ -41,6 +44,9 @@ export type ForkMcpCodexProfile = {
 /** The resolution hook: the profile this start narrows to, none for every server or a read-only run
  *  (which turns every server off itself), and the session's servers without the host list's ones
  *  the profile leaves out (BAD-1377). */
+/** codex-structured-launch-resolution.ts calls it `fork.codexProfile`, short to stay on one line. */
+export { forkMcpCodexLaunchProfile as codexProfile }
+
 export async function forkMcpCodexLaunchProfile(
   sessionId: string,
   cwd: string,

@@ -9,6 +9,10 @@ import {
 import { forkMcpDownServers, forkMcpStatusSeen } from './mcp-down-servers'
 import { observeClaudeRootInit } from '../../claude/structured/permissions/claude-permission-mode-ladder'
 
+// Upstream's own, re-exported so codex-structured-session-adapter.ts keeps one fork import line.
+export { isCodexSessionAuthRetired } from '../../codex/structured/launch/codex-auth-retirement'
+export { codexHoldsLiveProviderProcess } from '../../codex/structured/session-lifecycle/codex-live-provider-process'
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 

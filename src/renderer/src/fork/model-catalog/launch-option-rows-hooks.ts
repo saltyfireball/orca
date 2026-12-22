@@ -7,6 +7,9 @@ import type { Translate } from '@/i18n/use-translate'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 import { typedModelId } from '../../../../shared/native-chat/input/session-options/native-chat-typed-model-id'
 
+// Upstream's own, re-exported so the rows file keeps one import line for the fork.
+export { withLaunchEffortDefault } from '../../components/agent/agent-launch-setup-default-effort'
+
 /** The catalog note for a list that is only the built-in one, or null. */
 export function forkUnreadCatalogMessage(
   entry: AgentPickerEntry,

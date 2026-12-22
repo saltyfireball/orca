@@ -320,10 +320,10 @@ export async function createAutomationForDestination(
   if (input.creationKey) {
     await assertAutomationCreateIdempotencySupported(authority)
   }
-  await assertOwnerFencingSupported(authority)
+  const status = await assertOwnerFencingSupported(authority)
   await assertForkAutomationMcpProfileSupported(authority, input)
   // Why before create: a move is create-then-delete and must refuse before mutating anything.
-  const prepared = await prepareAutomationLaunchSetup(authority, input)
+  const prepared = await prepareAutomationLaunchSetup(authority, input, status)
   const result = await callAuthority<{ automation: Automation }>(authority, 'automation.create', {
     ...toRuntimeAutomationCreateInput(prepared),
     destination

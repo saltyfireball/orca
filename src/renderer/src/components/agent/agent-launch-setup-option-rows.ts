@@ -1,5 +1,6 @@
 import { defaultFilter } from 'cmdk'
 import { modelPickerSections } from '../../../../shared/agent-session/options/model-catalog/legacy-agent-models'
+import { savedModelLabel } from '../../../../shared/agent-session/options/model-catalog/model-id-label'
 import { nativeChatModelDuplicateNameDetails } from '../../../../shared/native-chat/input/session-options/native-chat-model-duplicate-names'
 import {
   agentPickerModelMenu,
@@ -9,7 +10,6 @@ import {
   TEXT_ACTION_DEFAULT_MODEL,
   textActionArgumentsOwnEffort
 } from '../../../../shared/agent-launch/picker/agent-launch-picker-text-action'
-import { withLaunchEffortDefault } from './agent-launch-setup-default-effort'
 import * as fork from '../../fork/model-catalog/launch-option-rows-hooks'
 import { translate } from '@/i18n/i18n'
 import { sayAgentSessionFailureTranslated } from '../native-chat/messages/notices/agent-session-failure-words-text'
@@ -198,7 +198,7 @@ export function agentLaunchSetupOptionRows(
           }
     )
   }
-  return withLaunchEffortDefault(rows, entry, draft, t, effortDefault !== false)
+  return fork.withLaunchEffortDefault(rows, entry, draft, t, effortDefault !== false)
 }
 
 export function agentLaunchSetupCatalogState(
@@ -268,6 +268,7 @@ export function agentLaunchSetupCatalogState(
 
 /** Visible model rows, the expanded legacy rows above their toggle, and the model the list starts on. */
 export function agentLaunchSetupModelRows(
+  agent: string,
   models: readonly AgentPickerModel[],
   currentModel: string | undefined,
   query: string,
@@ -286,7 +287,11 @@ export function agentLaunchSetupModelRows(
   // Why one keyed list: when the catalog later lists an unlisted current model, its row keeps
   // its identity, so the highlight stays on it instead of jumping to the first model.
   if (currentModel && !models.some((model) => model.id === currentModel)) {
-    rows.push({ id: currentModel, label: currentModel, unlisted: true })
+    rows.push({
+      id: currentModel,
+      label: savedModelLabel(agent, currentModel),
+      unlisted: true
+    })
   }
   // BAD-964: a search no listed model matches offers its text as a model id; the agent checks it.
   fork.forkPushTypedModelRow(rows, query, shownLegacy)

@@ -40,6 +40,7 @@ export function runMessage(
     automation.prompt,
     onceDue !== null && run.trigger === 'scheduled'
       ? automationDeadlineBlock(
+          automation.prompt,
           onceDue,
           Boolean(automation.on?.length),
           automation.once?.by === undefined

@@ -32,7 +32,8 @@ import type {
   StructuredAgentSessionHostSession,
   StructuredAgentSessionProviderChildIdentity
 } from '../host/structured-agent-session-host-types'
-import { StructuredAgentSessionIdleSweep } from './structured-agent-session-idle-sweep'
+// Fork: the sweep with Sleepers' sleep now and the chat stall's tick (FORK.md "Sleepers").
+import { ForkStructuredAgentSessionIdleSweep } from '../../../fork/sleepers/fork-idle-sweep'
 import '../operations/structured-agent-session-mutation-admission'
 import { AGENT_SESSION_NOT_ATTACHED } from '../operations/structured-agent-session-mutation-refusals'
 import { deferredStructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
@@ -81,13 +82,6 @@ export function createStructuredAgentSessionConversationLifetime(
   }
 
   const closeContext = { sessions, serialize, closeConversation, deps }
-
-  const hasOpenDispatch = (sessionId: string): boolean => {
-    const record = deps().store.getConversation(sessionId)
-    return record !== null && deps().hasOpenDispatch?.(record) === true
-  }
-  const providerHoldsDispatch = (sessionId: string): boolean =>
-    deps().adapter.holdsDispatch?.(sessionId) === true
 
   const holdStopClose = async <T>(
     sessionId: string,
@@ -179,7 +173,7 @@ export function createStructuredAgentSessionConversationLifetime(
     return starts.settle({ deps: deps(), sessions, sessionId }, await closed)
   }
 
-  const idleSweep = new StructuredAgentSessionIdleSweep({
+  const idleSweep = new ForkStructuredAgentSessionIdleSweep({
     sessions,
     serialize,
     now: () => host.context().now(),
@@ -191,8 +185,13 @@ export function createStructuredAgentSessionConversationLifetime(
       getConversation: (sessionId) => deps().store.getConversation(sessionId),
       replacedRuntime: (sessionId) => deps().store.replacedRuntime(sessionId)
     },
-    hasOpenDispatch,
-    providerHoldsDispatch,
+    hasOpenDispatch: (id) => {
+      const record = deps().store.getConversation(id)
+      return (
+        !!record && !!deps().hasOpenDispatch?.(record, sessions.get(id)?.lastProviderTurnCommit)
+      )
+    },
+    providerHoldsDispatch: (id) => deps().adapter.holdsDispatch?.(id) === true,
     confirmIdle: (sessionId) => deps().adapter.confirmIdle?.(sessionId),
     reconcileStaleChildWork: (sessionId) =>
       deps().adapter.reconcileStaleChildWork?.(sessionId) ?? false,

@@ -133,6 +133,8 @@ export async function forkWorktreeStartupProfileInputs<S>(
 ): Promise<{
   inputs: { agentArgs?: string | null; sessionOptions: S | undefined }
   env?: Record<string, string>
+  /** The startup plan's env with the profile's account env over it (one spread upstream). */
+  withEnv: (planEnv: Record<string, string> | undefined) => { env?: Record<string, string> }
 }> {
   const stockOptions =
     environment.sessionOptions ?? environment.toSessionOptions(environment.launchPreferences)
@@ -159,7 +161,7 @@ export async function forkWorktreeStartupProfileInputs<S>(
   const withAccount = accountEnv ? { env: accountEnv } : {}
   const profile = currentForkMcpLaunchScope()?.profile
   if (!profile || profile === FORK_MCP_PROFILE_ALL || agent !== 'claude') {
-    return { inputs: { ...stock, sessionOptions }, ...withAccount }
+    return withPlanEnv({ inputs: { ...stock, sessionOptions }, ...withAccount })
   }
   const narrowed = await forkMcpTerminalLaunch(
     { ...stock, ...(accountEnv ? { accountEnv } : {}) },
@@ -173,7 +175,15 @@ export async function forkWorktreeStartupProfileInputs<S>(
       sessionOptions: sessionOptions as Readonly<Record<string, unknown>> | undefined
     }
   )
-  return { inputs: { agentArgs: narrowed.agentArgs, sessionOptions }, ...withAccount }
+  return withPlanEnv({ inputs: { agentArgs: narrowed.agentArgs, sessionOptions }, ...withAccount })
+}
+
+function withPlanEnv<T extends { env?: Record<string, string> }>(startup: T) {
+  return {
+    ...startup,
+    withEnv: (planEnv: Record<string, string> | undefined) =>
+      planEnv || startup.env ? { env: { ...planEnv, ...startup.env } } : {}
+  }
 }
 
 /** BAD-815: the account pin reaches only a local, non-WSL pane, so elsewhere the start is refused. */

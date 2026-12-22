@@ -1,11 +1,9 @@
 import type {
   Automation,
-  AutomationCreateInput,
   AutomationUpdateInput
 } from '../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
 import type { WorkspaceRunContext } from '../../shared/work-items/task-source-context'
-import type { AutomationDestination } from '../../shared/automations/ownership/automation-owner-precondition'
 import type { CommandHandler } from '../dispatch/dispatch'
 import {
   formatAutomationList,
@@ -29,7 +27,11 @@ import {
   getRequiredStringFlag
 } from '../arguments/flags'
 import { getOptionalPositiveIntegerValueFlag } from '../orchestration/numeric-flags'
-import { resolveAutomationDestination, routeAutomationCreate } from './automation-destination'
+import {
+  createRepoAutomation,
+  resolveAutomationDestination,
+  type AutomationCreateParams
+} from './automation-destination'
 import {
   AUTOMATION_RUNS_PAGE_SIZE,
   automationRunsRpc,
@@ -66,13 +68,6 @@ import {
 } from './automation-event-triggers-cli'
 import { getOnceFlags } from './automation-once-flag'
 import { watchPrCreateFlags } from './automation-watch-pr'
-
-type AutomationCreateParams = Omit<AutomationCreateInput, 'projectId' | 'timezone'> & {
-  destination?: AutomationDestination
-  repo?: string
-  timezone?: string
-  workspace?: string
-}
 
 type AutomationUpdateParams = AutomationUpdateInput & {
   repo?: string
@@ -161,17 +156,12 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       missedRunGraceMinutes: getOptionalPositiveIntegerFlag(flags, 'missed-run-grace-minutes'),
       ...schedule
     } satisfies AutomationCreateParams
-    await fork.forkAssertCreateSupported(client, create, launch)
-    const { writer, params } = await routeAutomationCreate(client, target, create)
-    if (writer !== client) {
-      await fork.forkAssertCreateSupported(writer, create, launch)
-    }
-    // The caller's chat lives on this client's host, so only a local write names it.
-    const result = await writer.call<{ automation: Automation }>('automation.create', {
-      ...params,
-      ...(await fork.forkCreateCaller(writer === client, flags, cwd))
-    })
-    await launch.assertCreated(writer, result.result.automation)
+    const result = await createRepoAutomation(
+      client,
+      target,
+      create,
+      fork.forkRepoCreateHooks(flags, cwd, launch)
+    )
     printAutomationResult(result, json, formatAutomationShow)
   },
   // The same create, with the rules and deadline a pull request watch stands for.

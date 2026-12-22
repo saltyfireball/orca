@@ -1,3 +1,4 @@
+import { launchAccountFencedError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { sharedCodexServerPool } from '../../app-server/shared-servers/codex-shared-server-pool'
 import { waitForConfirmedCodexThreadUnload } from '../../app-server/codex-thread-closings'
 import { KeptProviderRelayUnreachableError } from '../../../provider-relay/app-provider-relays'
@@ -29,6 +30,7 @@ import {
   type AgentSessionAccountHome
 } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import {
+  codexReplayAccountMatches,
   verifyCodexLaunchAccountBinding,
   type CodexPreparedLaunchAccount
 } from './codex-structured-launch-account'
@@ -45,9 +47,8 @@ import type { StructuredAgentLaunchPartResolver } from '../../../runtime/agent-s
 import type { CodexStructuredLaunch } from '../session-lifecycle/codex-structured-session-state'
 import { codexStructuredPermissionPolicy } from '../../../../shared/agent-launch/permissions/codex-permission-policy'
 import { codexArgsMcpServerNames, codexStructuredLaunchArgs } from './codex-structured-launch-args'
-import { codexReadOnlyThreadConfig } from '../prompts/codex-read-only-thread-config'
 import { codexOrcaHooksOffArgs } from './codex-structured-orca-hooks-off'
-import { forkMcpCodexLaunchProfile } from '../../../fork/mcp-profiles/mcp-codex-acp-launch'
+import * as fork from '../../../fork/mcp-profiles/mcp-codex-acp-launch'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import {
   LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
@@ -67,7 +68,8 @@ export type CodexStructuredLaunchPartDeps = {
   /** The selected account's home, prepared for this start in `launchDirectory`; null keeps the record's. */
   prepareLaunchAccountHome?: (
     record: AgentSessionRecord,
-    launchDirectory: string
+    launchDirectory: string,
+    accountFence?: AgentSessionAccountHome
   ) => Promise<AgentSessionAccountHome | CodexPreparedLaunchAccount | null>
   resolveCommand?: (options?: {
     pathEnv?: string | null
@@ -179,7 +181,11 @@ export function codexStructuredLaunchPart(
     const model = record.options?.model
     const visuals = await basis.visuals()
     const launchDirectory = await basis.launchDirectory()
-    const preparedSelection = await deps.prepareLaunchAccountHome?.(record, launchDirectory)
+    const preparedSelection = await deps.prepareLaunchAccountHome?.(
+      record,
+      launchDirectory,
+      basis.accountFence
+    )
     const preparedAccount: CodexPreparedLaunchAccount | null =
       preparedSelection && 'home' in preparedSelection ? preparedSelection : null
     const selectedHome: AgentSessionAccountHome | null | undefined = preparedAccount
@@ -187,10 +193,14 @@ export function codexStructuredLaunchPart(
       : preparedSelection && !('home' in preparedSelection)
         ? preparedSelection
         : null
-    const accountHome = selectedHome
-      ? requireLegacyAgentSessionAccountHome(selectedHome)
-      : recordHome
+    const accountHome = requireLegacyAgentSessionAccountHome(selectedHome ?? recordHome)
     const codexHome = accountHome.path || environment?.CODEX_HOME || getSystemCodexHomePath()
+    if (
+      basis.accountFence &&
+      (!preparedSelection || !(await codexReplayAccountMatches(basis.accountFence, { codexHome })))
+    ) {
+      throw launchAccountFencedError()
+    }
     const launchAccount = verifyCodexLaunchAccountBinding(preparedAccount, codexHome)
     const placed = codexPooledRunOf(record.sessionId)
     const kept =
@@ -232,15 +242,10 @@ export function codexStructuredLaunchPart(
     // Codex merges a same-named server from Orca into one of its own, so that one runs alone.
     // Its tools may take the daemon's front unless the run is kept on a shared server, which has
     // none; a launch given one runs on its own relayed app-server even with sharing on (opener).
-    const forkMcp = await forkMcpCodexLaunchProfile(
-      record.sessionId,
-      launchDirectory,
-      basis.readOnly,
-      await basis.toolServers(!configuredProgram && !kept && !basis.start?.passive)
-    )
+    const offered = await basis.toolServers(!configuredProgram && !kept && !basis.start?.passive)
     // Fork (FORK.md "MCP profiles", BAD-1377): without the host list's servers the profile drops.
-    const offered = forkMcp.tools
-    const tools = await deliverHostMcpServers(record.sessionId, 'Codex', offered, async () => [
+    const mcp = await fork.codexProfile(record.sessionId, launchDirectory, basis.readOnly, offered)
+    const tools = await deliverHostMcpServers(record.sessionId, 'Codex', mcp.tools, async () => [
       ...(await agentOwnMcpServerNames(
         'codex',
         { ...environment, CODEX_HOME: codexHome, ORCA_CODEX_HOME: undefined },
@@ -249,11 +254,11 @@ export function codexStructuredLaunchPart(
       ...codexArgsMcpServerNames(args)
     ])
     // A front only the skipped host servers needed isn't this launch's: it may share a server.
-    if (offered.front !== null && !tools.usesRelay) {
+    if (mcp.tools.front !== null && !tools.usesRelay) {
       pinProviderRelayFront(record.sessionId, null)
     }
     const threadConfig = basis.readOnly
-      ? codexReadOnlyThreadConfig(basis.readOnly)
+      ? fork.codexReadOnlyThreadConfig(basis.readOnly)
       : tools.servers.length > 0
         ? await import('../../../bots/bot-tools-codex').then(
             async ({ codexBotToolsThreadConfig, readCodexStdioToolNames }) =>
@@ -310,12 +315,12 @@ export function codexStructuredLaunchPart(
           : {}),
         ...(threadConfig ? { threadConfig } : {}),
         ...(basis.readOnly && threadConfig ? { readOnly: basis.readOnly } : {}),
-        ...(basis.readOnly ? { ephemeral: true as const } : {}),
+        // Fork (FORK.md "MCP profiles", BAD-1228): the chat's profile (none when read-only),
+        // applied when its thread opens.
+        ...(basis.readOnly ? { ephemeral: true as const } : mcp.launch),
         ...(!basis.readOnly && deps.backgroundCompaction?.() === true
           ? { backgroundCompaction: true as const }
-          : {}),
-        // Fork (FORK.md "MCP profiles", BAD-1228): the chat's profile, applied when its thread opens.
-        ...forkMcp.launch
+          : {})
       },
       env: withNativeChatVisualsEnv(
         withSessionMcpToolsEnv(

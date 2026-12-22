@@ -6,10 +6,8 @@ import {
   setForkChatSleepOnScreen,
   clearForkChatSleepOnScreen
 } from './chat-sleep-sweep'
-import {
-  StructuredAgentSessionIdleSweep,
-  type StructuredAgentSessionIdleSweepDeps
-} from '../../native-chat/agent-session-wire/termination/structured-agent-session-idle-sweep'
+import type { StructuredAgentSessionIdleSweepDeps } from '../../native-chat/agent-session-wire/termination/structured-agent-session-idle-sweep'
+import { ForkStructuredAgentSessionIdleSweep } from '../sleepers/fork-idle-sweep'
 import type { StructuredAgentSessionHostSession } from '../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import type { ForkGlobalSettings } from '../../../shared/fork/fork-global-settings'
 
@@ -123,7 +121,7 @@ describe('the stock idle sweep with the keepAwake hook', () => {
       idleMs: () => 60_000,
       keepAwake
     } satisfies StructuredAgentSessionIdleSweepDeps
-    const sweep = new StructuredAgentSessionIdleSweep(deps)
+    const sweep = new ForkStructuredAgentSessionIdleSweep(deps)
     return {
       sweep,
       sessions,

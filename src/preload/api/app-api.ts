@@ -16,6 +16,7 @@ import type { WorkspaceSessionState } from '../../shared/workspace-session/works
 import type { KeyboardLayoutSnapshot } from '../../shared/keybindings/keyboard-layout-snapshot'
 import type { KeyboardLayoutChangeEvent } from '../../shared/keybindings/keyboard-layout-events'
 import type { ForkRestartHeld } from '../../shared/fork/restart-guard-held'
+import type { DesktopCoreOwnerStatus } from '../../shared/backend/desktop-core-owner-contract'
 import type { BunAotRuntimeStatus } from '../../shared/runtime/bun-aot-runtime-contract'
 
 export type AppApi = {
@@ -41,6 +42,11 @@ export type AppApi = {
   relaunch: () => Promise<void | ForkRestartHeld>
   /** Uses normal quit handling so daemon terminals survive for reattachment. */
   restart: () => Promise<void | ForkRestartHeld>
+  /** Experimental desktop core process owner switch (desktop only; optional for web clients). */
+  desktopCoreOwner?: {
+    getStatus: () => Promise<DesktopCoreOwnerStatus>
+    setEnabled: (enabled: boolean) => Promise<DesktopCoreOwnerStatus>
+  }
   /** On-demand Bun AOT helper runtime manager (desktop only; optional for web clients). */
   bunAotRuntime?: {
     /** True when this desktop session booted with the Bun AOT helper runtime active. */

@@ -6,6 +6,10 @@ import type { AcpLaunchSpec } from '../../acp/launch/acp-launch-contract'
 import type { AcpStructuredConnection } from '../../acp/process/acp-structured-connection'
 import { getAgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { customAcpAttachmentResources } from './custom-acp-attachment-resources'
+// Upstream's own, re-exported so acp-prompt-content.ts keeps one import line for the fork.
+export { acpSessionAcceptsImages } from '../../acp/protocol/acp-image-capability'
+export { acpFileMentionLinks } from '../../acp/turns/acp-file-mention-links'
+export { isAcpWithheldCommand } from '../../acp/options/acp-session-slash-command'
 // Read when a prompt is built, never at load: acp-prompt-content.ts imports this module.
 import {
   ACP_PROMPT_LINE_BUDGET,

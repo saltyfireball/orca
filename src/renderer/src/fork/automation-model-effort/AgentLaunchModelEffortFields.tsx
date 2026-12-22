@@ -88,6 +88,7 @@ export function AgentLaunchModelEffortFields({
   const t = useTranslate()
   const state = agentLaunchSetupState(entry, draft, disabled)
   const modelRows = agentLaunchSetupModelRows(
+    entry.agent,
     state.models,
     draft.choices.model,
     '',

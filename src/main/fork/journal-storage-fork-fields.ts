@@ -4,10 +4,11 @@
 import * as z from 'zod'
 import { BotRoomTurnPostSchema } from '../../shared/fork/bot-room-turn-poster'
 
-// Upstream's own, through this import so that file keeps one import line for the fork.
+// Upstream's own (and zod), through this import so that file keeps one import line for the fork.
 export { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+export { z } from 'zod'
 
-export function forkStoredMessageFields() {
+export function forkMessageFields() {
   return {
     forkRoomTurn: z
       .object({
