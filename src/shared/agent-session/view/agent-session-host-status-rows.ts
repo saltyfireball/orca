@@ -20,7 +20,10 @@ export const AGENT_SESSION_HOST_STATUS_COPY = {
   /** Fork (BAD-1481): a `copilot` before 1.0.121 took Git branch and tag commands as read-only, a
    *  plan-mode request for changes as approval, and saved MCP tool approvals as sampling approvals. */
   'copilot-outdated':
-    'Your GitHub Copilot CLI is older than 1.0.121. Until you update, it runs commands that create, change or delete Git branches and tags without asking, can take a request for changes in plan mode as approval to make them, and counts saved MCP tool approvals as approval for sampling. Run "copilot update", then start a new chat.'
+    'Your GitHub Copilot CLI is older than 1.0.121. Until you update, it runs commands that create, change or delete Git branches and tags without asking, can take a request for changes in plan mode as approval to make them, and counts saved MCP tool approvals as approval for sampling. Run "copilot update", then start a new chat.',
+  /** A DSH session saved with stricter settings than the chat's Full access. */
+  'dsh-sandbox-kept':
+    'This chat was saved with the DeepSeek Harness sandbox on, so commands and file changes start in the sandbox. With Full access, Orca automatically approves requests to run outside it. To work without the sandbox, start a new chat.'
 } as const
 
 export type AgentSessionHostStatusPresentation = keyof typeof AGENT_SESSION_HOST_STATUS_COPY
