@@ -1,13 +1,22 @@
 {
   "schema": 1,
-  "state": "in-sync",
-  "reason": null,
-  "upstreamVersion": "1.4.318",
-  "upstreamSha": "a00f02cf34e7c0a87f1383e17332879d9230829b",
+  "state": "conflict",
+  "reason": "Merging v1.4.319 into main stopped on conflicts.",
+  "upstreamVersion": "1.4.319",
+  "upstreamSha": "1039097d43420466f3316995617c5ae525066317",
   "forkBaseVersion": "1.4.318",
   "forkBaseSha": "a00f02cf34e7c0a87f1383e17332879d9230829b",
-  "conflicts": [],
-  "since": null,
-  "runUrl": "https://github.com/saltyfireball/orca/actions/runs/50970922797",
-  "checkedAt": "2026-12-22T05:26:36.598Z"
+  "conflicts": [
+    "mobile/src/i18n/locales/en.json",
+    "mobile/src/session/native-chat/transcript/notices/native-chat-notice-copy.ts",
+    "package.json",
+    "src/main/claude-accounts/profiles/routing/claude-profile-router.ts",
+    "src/renderer/src/components/native-chat/messages/notices/NativeChatHostStatusLine.tsx",
+    "src/renderer/src/i18n/en-runtime-required.json",
+    "src/renderer/src/i18n/locales/en.json",
+    "src/shared/agent-session/view/agent-session-host-status-rows.ts"
+  ],
+  "since": "2026-12-22T14:11:41.165Z",
+  "runUrl": "https://github.com/saltyfireball/orca/actions/runs/51074120239",
+  "checkedAt": "2026-12-22T14:11:41.165Z"
 }
