@@ -17,7 +17,7 @@ import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
 import { ownerOnly, requireTeamSharing } from './bots-caller-gates'
 import { removeBotShare } from '../../../bots/team-share/bot-share-access'
 import { sendBotInviteEmail } from '../../../bots/team-share/bot-invite-email'
-import { forkSyncBotShareLoginInvites } from '../../../fork/blackfish-cloud/login-invites'
+import { forkSyncBotShareInvitesAsOwner } from '../../../fork/blackfish-cloud/bot-share-invite-owner'
 import {
   forkGitHubSharesAllowed,
   forkWithGitHubShares,
@@ -95,14 +95,19 @@ export const BOT_TEAM_SHARES_METHODS = [
           share.kind === 'invite' && minted.has(share.shareId)
       )
       const { bot, emailed } = await emailInvites(context, saved, made)
-      await forkSyncBotShareLoginInvites(context.runtime, botId) // BAD-1957: their sign-in invite
+      // BAD-1957: their sign-in invite; BAD-2049: only from the owner's own window or terminal.
+      const forkInviteNote = await forkSyncBotShareInvitesAsOwner(context, botId, 'add')
       console.info('[bots] people added to the share list', {
         botId,
         count: minted.size,
         emailed: emailed.length,
         deviceId: context.pairedDeviceId ?? null
       })
-      return { bot, added: (bot.shares ?? []).filter((share) => minted.has(share.shareId)) }
+      return {
+        bot,
+        added: (bot.shares ?? []).filter((share) => minted.has(share.shareId)),
+        ...(forkInviteNote ? { forkInviteNote } : {})
+      }
     }
   }),
   defineMethod({
@@ -165,13 +170,14 @@ export const BOT_TEAM_SHARES_METHODS = [
         shareId
       )
       await context.runtime.endUnsharedTeammateWorkspaces()
-      await forkSyncBotShareLoginInvites(context.runtime, botId) // BAD-1957: revokes their invite
+      // BAD-1957: revokes their invite; BAD-2049: only from the owner's own window or terminal.
+      const forkInviteNote = await forkSyncBotShareInvitesAsOwner(context, botId, 'remove')
       console.info('[bots] person removed from the share list', {
         botId,
         shareId,
         deviceId: context.pairedDeviceId ?? null
       })
-      return { bot }
+      return { bot, ...(forkInviteNote ? { forkInviteNote } : {}) }
     }
   })
 ]

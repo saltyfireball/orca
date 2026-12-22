@@ -22,6 +22,7 @@ import {
   revokeCloudInvite
 } from '../../../../fork/blackfish-cloud/login-invites'
 import { forkPairingAgentCaller } from '../../../../fork/pairing-person/pairing-person-gate'
+import { forkLocalOwnerCaller } from '../../../../fork/blackfish-cloud/bot-share-invite-owner'
 import { forkRequireOwnerPerson } from '../../../../fork/pairing-person/pairing-person-rpc'
 
 type Gate = { kind: 'refuse-agent' } | { kind: 'ask-person'; detail: string }
@@ -30,8 +31,7 @@ type Gate = { kind: 'refuse-agent' } | { kind: 'ask-person'; detail: string }
 async function ownerCaller(ctx: RpcContext, report: PairingCallerReport, gate: Gate) {
   // Only this computer's own window and its local orca CLI: a teammate, a paired phone or computer
   // (its window too) and a caller with no identity never reach the owner's cloud account.
-  const local = ctx.caller?.kind === 'desktop' || ctx.caller?.kind === 'local-cli'
-  if (ctx.callerScope?.kind === 'bot-share' || !local) {
+  if (!forkLocalOwnerCaller(ctx)) {
     throw new InvalidArgumentError(FORK_CLOUD_INVITES_OWNER_ONLY)
   }
   if (gate.kind === 'ask-person') {

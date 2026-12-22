@@ -5121,8 +5121,9 @@ ones `SLRM-123 `).
     does the same from a shell (`src/cli/fork/cloud-invite-*.ts`), through the host methods
     `fork.cloudInvites.*` (`src/main/runtime/rpc/methods/fork/fork-cloud-invites.ts`), refused to a
     bot's teammate (`teammate-method-classes.json`).
-  - **Upstream hooks.** `bots-team-shares.ts` (one `forkSyncBotShareLoginInvites` line after add and
-    after remove), `orca-runtime-bot-team-share.ts` (`forgetSharedBot` revokes a deleted bot's
+  - **Upstream hooks.** `bots-team-shares.ts` (one `forkSyncBotShareInvitesAsOwner` line after add
+    and after remove, BAD-2049, and its `forkInviteNote` in the answer),
+    `bot-team-share-rpc.ts` (the renderer shows `forkInviteNote`), `orca-runtime-bot-team-share.ts` (`forgetSharedBot` revokes a deleted bot's
     invites), `src/cli/specs/index.ts` (`FORK_CLOUD_INVITE_COMMAND_SPECS`). The CLI keys ride in the
     `fork-account-move` group (`account-cloud-handlers.ts`) for `fork-handler-groups.ts`'s line
     budget. A conflict keeps upstream's change and the one fork line in each.
@@ -5147,6 +5148,22 @@ ones `SLRM-123 `).
     `fork.cloud-invites.person.v1` (the params are strict). Settings' Invite and Revoke are the
     window's and unchanged. Test: `src/main/fork/blackfish-cloud/cloud-invites-owner-only.test.ts`
     (the real methods through the dispatcher, and the CLI handlers over the runtime socket).
+  - **A bot share follows the same rule (BAD-2049).** `bots.teamShares.add` and `remove` make the
+    bot's sign-in invites follow its share list, and their gate refuses only an agent and a teammate,
+    so a paired window or phone could admit a GitHub account to Blackfish Cloud by sharing a bot, or
+    sign someone out everywhere by removing them. Now the invite sync runs only for the callers
+    `fork.cloudInvites` accepts (this computer's own window and the orca CLI in a person's own
+    terminal, `forkLocalOwnerCaller`; an agent the process walk finds syncs nothing either). Any other
+    caller's share is saved as before and its invite is left alone: the answer carries
+    `forkInviteNote` ("Shared. No Blackfish Cloud sign-in invite was sent: the owner invites them."
+    or "... was not revoked: the owner revokes it.", then the owner-only line), which the share
+    dialog shows as a notice, and the host logs it. The owner's next share change for that bot (or
+    Settings' Invite and Revoke) brings the invites back in line with the list. Code:
+    `src/main/fork/blackfish-cloud/bot-share-invite-owner.ts` (`forkSyncBotShareInvitesAsOwner`).
+    Test: a case in `blackfish-login-invites.test.ts` (the real share handlers against the real
+    login Worker: a paired window's share adds no invite and says so, its removal of a share the
+    owner's window made leaves that invite live and says so, the owner's window still invites); it
+    fails with the gate undone.
 - **Share a bot by GitHub username (BAD-1987).** On Blackfish Cloud an account is a GitHub account,
   so the Share dialog's Add field (and Settings > Sharing) takes a GitHub username as well as an
   email: typing `login` or `@login` offers "Share with GitHub user <login>", and the placeholder
@@ -15217,6 +15234,7 @@ Apply these in this order. Each one is a single commit.
 711. `BAD-2057 A pane Orca starts a catalog agent in gets no OSC 7577 token (spawn-pane-env.ts passes the spawn's launchAgent to the fork's stamp; one line each in ipc/spawn-env.ts and runtime/spawn-preflight.ts), so commands the agent runs cannot sign a Program Resume report; a plain shell pane keeps its token`
 712. `BAD-2060 The mount check reads Windows (mountvol) and WSL guest paths (the guest's mountinfo through wsl.exe), and worker archive checks the workspace and every landed nested worktree before its git worktree remove of them, which deleted ignored folders, a mounted disk's included, ahead of the delete's own check`
 713. `BAD-2051 orca telegram and orca lark (connector.act's local Telegram and Feishu or Lark path) act only as the bot of the chat the dispatcher verified, a paired computer's write waits for a person (bot-chat-act), and Pause all refuses every write but the window's and the phone's`
+714. `BAD-2049 A bot share from a paired window or phone saves the share and leaves its Blackfish Cloud sign-in invite to the owner: bots.teamShares.add and remove sync invites only for this computer's window and a person's own orca CLI (the callers fork.cloudInvites accepts), and answer anyone else with a line saying the owner invites or revokes`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

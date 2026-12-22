@@ -1,4 +1,5 @@
 // The owner's share-list calls, on the host that runs the bot; each answers the bot as changed.
+import { toast } from 'sonner'
 import { publishBots, readHostBots } from '@/lib/bot-catalog-snapshot'
 import { beginBotHostUpdate } from '@/lib/bot-host-refresh'
 import { callBotRpc, type BotRef } from '@/lib/bot-hosts'
@@ -19,6 +20,10 @@ async function changeShares<TResult extends { bot: Bot }>(
       undefined,
       hostId
     )
+    // Fork (BAD-2049): a share from a paired window leaves its Blackfish Cloud invite to the owner.
+    if ('forkInviteNote' in answer && typeof answer.forkInviteNote === 'string') {
+      toast.info(answer.forkInviteNote)
+    }
     return answer
   } finally {
     await endUpdate()
