@@ -166,6 +166,14 @@ describe('native dialog text', () => {
     setForkBrandEnabled(true)
     const window = { id: 1 }
     expect(forkBrandDialogOptions(window)).toBe(window)
+    // BAD-2045: a window has a `title` too; copied, Electron read it as the options (an empty OK box).
+    class Window {
+      get title(): string {
+        return 'Orca'
+      }
+    }
+    const parent = new Window()
+    expect(forkBrandDialogOptions(parent)).toBe(parent)
     expect(
       forkBrandDialogOptions({
         type: 'warning',
@@ -183,7 +191,6 @@ describe('native dialog text', () => {
       detail: 'Blackfish keeps /Users/someone/Orca/notes.',
       buttons: ['Quit Blackfish', 'Cancel'],
       checkboxLabel: "Don't ask Blackfish again",
-      buttonLabel: undefined,
       defaultPath: '/tmp/Orca'
     })
   })

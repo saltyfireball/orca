@@ -11,14 +11,27 @@ function brand<T>(value: T): T {
   return (typeof value === 'string' ? forkBrandText(value) : value) as T
 }
 
-/** A dialog's options with its shown text branded; a window argument passes through. */
+/** Dialog options are a plain object literal; a window is a class instance. BAD-2045: a window has
+ * a `title` property too, and copying it into a plain object made Electron read the copy as the
+ * options, so a dialog with a parent window lost its words and buttons (one empty OK). */
+function isPlainOptions(value: unknown): value is Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return false
+  }
+  const proto: unknown = Object.getPrototypeOf(value)
+  return proto === Object.prototype || proto === null
+}
+
+/** A dialog's options with its shown text branded; a window argument passes through unchanged. */
 export function forkBrandDialogOptions<T>(value: T): T {
-  if (!value || typeof value !== 'object' || !('message' in value || 'title' in value)) {
+  if (!isPlainOptions(value) || !('message' in value || 'title' in value)) {
     return value
   }
-  const options: Record<string, unknown> = { ...(value as Record<string, unknown>) }
+  const options: Record<string, unknown> = { ...value }
   for (const key of DIALOG_TEXT_KEYS) {
-    options[key] = brand(options[key])
+    if (key in options) {
+      options[key] = brand(options[key])
+    }
   }
   if (Array.isArray(options.buttons)) {
     options.buttons = options.buttons.map(brand)

@@ -1,7 +1,8 @@
 // BAD-1374: the desktop app's question when an agent asks for a pairing link or a device approval,
 // and (BAD-1393) to change one of the owner's controls. BAD-1746: it says who asks by name, what it
 // touches by name, and the reason the agent gave, with the ids on a secondary line.
-// Don't allow is the default; the wait's end closes the box through its signal.
+// Don't allow is the default; the wait's end closes the box through its signal. BAD-2045: Don't Allow
+// is button 0, so a box that lost its options (Electron then shows one OK, response 0) refuses.
 import type { MessageBoxOptions, MessageBoxReturnValue } from 'electron'
 import { isPairingAccessAction } from '../../../shared/fork/pairing-person'
 import { forkPersonAskText } from '../../../shared/fork/pairing-person-ask-text'
@@ -9,8 +10,8 @@ import type { PairingPersonAsk } from './pairing-person-gate'
 
 type ShowMessageBox = (options: MessageBoxOptions) => Promise<MessageBoxReturnValue>
 
-const ALLOW_BUTTON = 0
-const REFUSE_BUTTON = 1
+const REFUSE_BUTTON = 0
+const ALLOW_BUTTON = 1
 
 /** The dialog's words; the test reads them through the real gate. */
 export function pairingPersonDialogText(
@@ -35,7 +36,7 @@ export async function askPairingPerson(
 ): Promise<boolean> {
   const { response } = await showMessageBox({
     type: 'warning',
-    buttons: ['Allow', "Don't Allow"],
+    buttons: ["Don't Allow", 'Allow'],
     defaultId: REFUSE_BUTTON,
     cancelId: REFUSE_BUTTON,
     noLink: true,

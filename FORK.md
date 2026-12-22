@@ -1724,6 +1724,17 @@ ones `SLRM-123 `).
     `src/main/fork/pairing-person/person-ask-names.ts` (the names), `pairing-person-gate.ts` (the
     ask and the notice), `pairing-person-dialog.ts`, `src/cli/fork/caller-reason.ts` (the flag).
     `restart-guard.ts` hands the gate the window's focus.
+  - **The native box (BAD-2045).** BAD-1950's brand wrapper around `dialog.showMessageBox` copied
+    the parent window into a plain object, so Electron took the copy as the options: the person saw
+    an empty box with one OK, on macOS and Windows, for every person-gated command, and that OK was
+    response 0, then Allow. The wrapper now leaves a window as it is (see "Blackfish everywhere the
+    product is named"), and `Don't Allow` is button 0 (the default and cancel), so a box that ever
+    loses its options again refuses on its lone OK. Test: `person-native-dialog.test.ts` runs
+    `orca environment update --force --reason` as an agent through the CLI handler, the runtime
+    socket, upstream's managedServer method, the gate, `askPairingPerson` and the installed wrapper,
+    over a dialog that reads its arguments as Electron's does, on darwin and win32: the box has its
+    parent window, the title, who asks, what, the reason and both buttons; Don't Allow and an
+    options-less OK refuse and nothing runs.
 - **An agent changes only its own automations (BAD-1542).** `automation.update`, `.delete` and
   `.runNow` took an id and no caller check, so any agent that could run `orca automations` could
   edit (prompt, schedule, enable or disable), remove or run the owner's or another bot's
@@ -14232,7 +14243,11 @@ ones `SLRM-123 `).
     (`fork-native-brand-text.ts`, installed first in `installForkMainApp`, before app ready); a
     notification body often quotes an agent and stays as written. Renderer toasts (`toast.error`,
     `success`, `info`, `warning`, `message`, `loading`, title and description) are branded the same
-    way (`fork-brand-toasts.ts`, installed by `ForkBrandCloudProviderWatcher`). `forkBrandText` keeps a
+    way (`fork-brand-toasts.ts`, installed by `ForkBrandCloudProviderWatcher`). Only a plain object
+    with a `message` or `title` is read as a dialog's options (BAD-2045): a window has a `title`
+    property too, and the first version copied the parent window into a plain object, which
+    Electron then took as the options, so every dialog shown over a window (the person-approval
+    question among them) lost its text and buttons and showed one OK. `forkBrandText` keeps a
     path segment named Orca (`/srv/Orca/notes`) as written. By hand: the command guard tooltip's note
     (`ForkCommandGuardMark.tsx`), the web client's default server name ("Blackfish Server") and its
     identity, the chat MCP list's source label, and the Windows update window's title ("Blackfish
@@ -15139,6 +15154,7 @@ Apply these in this order. Each one is a single commit.
 706. `BAD-2042 A bot can be put on a saved custom ACP agent again (orca bot set --agent <name>, or bots.update from the window): the host checks custom-acp by the saved agent's name instead of its bot agent choices, which never list it, and refuses a missing, unknown or removed name by name`
 707. `BAD-2043 The release Mac build skips the prebuilt compile cache when its build user has no GUI session (the runners' LaunchDaemon user, BAD-2018): generate-node-compile-cache asks launchctl for the user's gui domain and, with none, logs why and ships no cache instead of waiting 60 s for an app ready that never comes; the app fills its per-user cache on first launch`
 708. `Merge upstream v1.4.318 (card: Blackfish files it): conflicts keep upstream's change plus the fork's (createRepoAutomation takes the fork's launch flag checks, caller and MCP profile check as hooks; upstream's Claude limit meters keep the fork's per-model weekly meter; the ACP prompt takes upstream's own-mention texts and the fork's attachment store root); eleven upstream files the fork hooks that upstream filled to max-lines take their fork lines through fork hook modules, and the idle sweep's fork part is ForkStructuredAgentSessionIdleSweep`
+709. `BAD-2045 The person-approval question shows its words again: the Blackfish dialog wrapper reads only a plain object as a dialog's options and passes the parent window through, so Electron no longer takes a copy of the window as empty options (one OK, no message) on macOS and Windows; Don't Allow is button 0, so a box without its options refuses`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
