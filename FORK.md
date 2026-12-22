@@ -3737,6 +3737,19 @@ ones `SLRM-123 `).
     When a read failed or the host answered no listing, the picker still shows the usual models but
     says `Could not read this host's Claude models; these are the usual ones. Type a model id to
     use another.` with Retry; the typed id row stays.
+  - **After a Claude Code update (BAD-2062).** The list is the installed CLI's own answer, kept until
+    the catalog's input stamp changes. The stamp covered only the file the app launches, so behind a
+    wrapper script (`exec "$HOME/.local/bin/claude" "$@"`) an updated Claude Code kept the old
+    version's list, and `bot set --model` refused a model the CLI offers. The stamp now follows the
+    wrapper to the CLI it runs (`$HOME`, `${HOME}` and `~` included; a Windows `.cmd` shim and the
+    owning `package.json` too), so the next read after an update lists again, with the CLI's own
+    default marked. A launcher whose CLI cannot be found (a version manager's shim, a script that
+    picks the CLI as it runs) lists again on a 15-minute clock (`claudeLauncherClock`,
+    `src/main/fork/claude-model-catalog/claude-launcher-clock.ts`). A directly launched CLI has no
+    clock, as upstream. Not covered: a `--settings` file argument (upstream keeps no stamp for it), and
+    a terminal chat's model menu already open in a window, which upstream reads once. Test:
+    `claude-wrapped-cli-update.test.ts` (the real probe, service and store; the CLI's reply comes
+    from the file installed at that moment).
   - **`orca models list [--agent claude] [--environment <server>] [--json]`.** Prints the catalog
     of the agent's selected account on the host (`--environment` / `--pairing-code` for a paired
     server): each id as `--model` takes it, its name, and `default`, `more` (folded under More
@@ -15376,6 +15389,7 @@ Apply these in this order. Each one is a single commit.
 720. `BAD-2058 worktree.runApprovedSetup runs a skipped orca.yaml setup for anyone but a person's window or phone only when the host approved its hash or the project is trusted; otherwise it waits for a person (run-approved-setup) and a host with no window refuses, so an agent cannot run the setup BAD-2030 skipped by sending the hash it computed`
 721. `BAD-2053 Saving a custom ACP agent's program, arguments or env (orca agent custom add, --replace, env set, env unset) waits for a person when an agent asks (custom-acp-agent) and is refused on a host with no window, so an agent cannot point a saved agent at its own program and move a bot onto it`
 722. `BAD-2021 The phone's usage-limit card names the host's next try of a refused automatic continue: Retries <time> past the reset while the host's retryAt is ahead, Reset as before from a host that sends none`
+723. `BAD-2062 A Claude Code update behind a launch wrapper refreshes the model catalog: the input stamp follows the wrapper to the CLI it runs, and a launcher that cannot be followed lists again every 15 minutes, so a new model is listed and accepted`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -18040,6 +18054,12 @@ Upstream files only get short hooks, which keeps merges small:
   `MobileNativeChatUsageLimitStatus.tsx` passes it while ahead and `native-chat-usage-limit-copy.ts`
   says it (`fork.usageLimit.metaRetriesAt`); a merge that drops it fails
   `MobileNativeChatUsageLimitStatus.retry.fork.test.tsx`.
+- Claude catalog behind a wrapper (BAD-2062): `claude-model-catalog-inputs.ts` passes
+  `inspectInstallPackage: true` and appends `claudeLauncherClock` to the stamp;
+  `agent-model-catalog-input-stamp.ts` expands a leading `$HOME`, `${HOME}` or `~` in a wrapper's
+  target (`expandWrapperBaseDir`; the Pi catalog's and Codex's executable stamps gain it too), and
+  exports `launchWrapperTarget` and `MAX_WRAPPER_BYTES`. The file is at max-lines, so the payload
+  spreads `installPackage`. A merge that drops one fails `claude-wrapped-cli-update.test.ts`.
 
 `config/electron-builder.config.cjs` is upstream's. Commit 1 edited it and commit 7 restores
 it, so the series leaves it as upstream has it, except one line (BAD-971): `ORCA_MAC_TEAM_ID` reads

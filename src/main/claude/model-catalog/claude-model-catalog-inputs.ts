@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { claudeLauncherClock } from '../../fork/claude-model-catalog/claude-launcher-clock'
 import { agentModelCatalogInputStamp } from '../../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
 
 export async function claudeModelCatalogInputStamp(
@@ -28,8 +29,10 @@ export async function claudeModelCatalogInputStamp(
   ) {
     return undefined
   }
-  return agentModelCatalogInputStamp({
+  const stamp = await agentModelCatalogInputStamp({
     ...input,
+    // Fork (BAD-2062): a wrapper stays the same file when the Claude Code it runs is updated.
+    inspectInstallPackage: true,
     configFiles: [
       join(input.configDir, 'settings.json'),
       // Gateway model discovery lists from this cache, which Claude Code rewrites on its own.
@@ -37,4 +40,5 @@ export async function claudeModelCatalogInputStamp(
     ],
     credentialFiles: [join(input.configDir, '.credentials.json')]
   })
+  return `${stamp}${await claudeLauncherClock(input)}`
 }

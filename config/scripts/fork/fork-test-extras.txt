@@ -20,6 +20,7 @@ src/main/bots/bot-preamble.fork.test.ts
 src/main/bots/bot-request-chat-title.fork.test.ts
 src/main/bots/paired-bot-rosters.fork.test.ts
 src/main/claude/model-catalog/claude-account-model-list.test.ts
+src/main/claude/model-catalog/claude-wrapped-cli-update.test.ts
 src/main/copilot/copilot-outdated-floor.fork.test.ts
 src/main/claude/model-catalog/server-account-model-list.test.ts
 src/main/claude/structured/journal/claude-hook-no-verdict.test.ts

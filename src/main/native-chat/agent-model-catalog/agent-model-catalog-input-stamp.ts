@@ -17,7 +17,7 @@ import {
 
 // Config files are small; anything larger keeps the cheaper file-identity stamp.
 export const MAX_HASHED_CONFIG_BYTES = 1024 * 1024
-const MAX_WRAPPER_BYTES = 16384
+export const MAX_WRAPPER_BYTES = 16384
 const PACKAGE_SUBDIRS = new Set(['bundle', 'dist', 'bin', 'lib', 'cli', 'build', 'out'])
 const CATALOG_ENV =
   /^(OPENAI|CODEX|ANTHROPIC|CLAUDE|OPENCODE|PI|GROK|XAI|GEMINI|GOOGLE|AWS|AZURE|ANTIGRAVITY|AGY|GOOSE|KIMI|KILO|MIMOCODE)_|_(API_KEY|AUTH_TOKEN|ACCESS_TOKEN|BASE_URL|ENDPOINT)$/i
@@ -57,21 +57,20 @@ function tokenizeSimpleShellLine(line: string): string[] {
   )
 }
 
-function expandWrapperBaseDir(token: string, wrapperDir: string): string | null {
+function expandWrapperBaseDir(token: string, wrapperDir: string, home = ''): string | null {
   const fromCmd = /^(?:%~dp0|%dp0%)[\\/]?/i.test(token)
   const expanded = fromCmd
     ? join(wrapperDir, token.replace(/^(?:%~dp0|%dp0%)[\\/]?/i, '').replace(/\\/g, '/'))
-    : token.replace(
-        /^(?:\$basedir(?:_abs|_win)?|\$\{basedir(?:_abs|_win)?\})(?=[\\/])/i,
-        wrapperDir
-      )
+    : token
+        .replace(/^(?:\$basedir(?:_abs|_win)?|\$\{basedir(?:_abs|_win)?\})(?=[\\/])/i, wrapperDir)
+        .replace(/^(?:~|\$HOME|\$\{HOME\})(?=\/)/, (prefix) => home || prefix)
   if (/[`$%]/.test(expanded)) {
     return null
   }
   return isAbsolute(expanded) ? resolve(expanded) : null
 }
 
-function parseWrapperTarget(text: string, wrapperPath: string): string | null {
+function parseWrapperTarget(text: string, wrapperPath: string, home?: string): string | null {
   const wrapperDir = dirname(wrapperPath)
   if (text.startsWith('#!')) {
     const lines = text.split(/\r?\n/)
@@ -100,7 +99,7 @@ function parseWrapperTarget(text: string, wrapperPath: string): string | null {
         .toLowerCase()
       const script = agentModelCatalogScriptEntry(interpreter, tokens.slice(cursor + 1))
       const rawTarget = script ?? program
-      const resolved = expandWrapperBaseDir(rawTarget, wrapperDir)
+      const resolved = expandWrapperBaseDir(rawTarget, wrapperDir, home)
       if (resolved) {
         return resolved
       }
@@ -136,7 +135,7 @@ function parseJsStubTarget(text: string, stubPath: string): string | null {
 async function cachedWrapperTarget(
   entry: FileIdentity,
   parse: (text: string, path: string) => string | null,
-  tag: 'wrapper' | 'stub'
+  tag: string
 ): Promise<string | null | undefined> {
   if (entry.size === 0 || entry.size > MAX_WRAPPER_BYTES) {
     return null
@@ -154,18 +153,23 @@ async function cachedWrapperTarget(
   return target
 }
 
+/** The file a small launch wrapper runs; `home` expands the `$HOME` or `~` it may start with. */
+export const launchWrapperTarget = (entry: FileIdentity, home = '') =>
+  cachedWrapperTarget(
+    entry,
+    (t, p) => parseWrapperTarget(t, p, home) ?? parseJsStubTarget(t, p),
+    `wrapper:${home}`
+  )
+
 /** Follow shell/.cmd wrappers and tiny JS launcher stubs, and stamp the owning package.json when present. */
 async function installPackageStamps(
   entry: FileIdentity,
+  home: string | undefined,
   failClosed = false
 ): Promise<unknown[] | null> {
   const stamps: unknown[] = []
   let effective = entry.target
-  const wrapped = await cachedWrapperTarget(
-    entry,
-    (t, p) => parseWrapperTarget(t, p) ?? parseJsStubTarget(t, p),
-    'wrapper'
-  )
+  const wrapped = await launchWrapperTarget(entry, home)
   if (failClosed && wrapped === undefined) {
     return null
   }
@@ -264,7 +268,7 @@ export async function agentExecutableStamp(input: CommandStampInput): Promise<st
   const scriptId = execId && paths?.script ? await fileIdentity(paths.script) : null
   const extras =
     execId && (!paths?.script || scriptId)
-      ? await installPackageStamps(scriptId ?? execId, true)
+      ? await installPackageStamps(scriptId ?? execId, input.env.HOME, true)
       : null
   return extras
     ? JSON.stringify([stableStamp(execId!), scriptId ? stableStamp(scriptId) : null, extras])
@@ -294,7 +298,7 @@ export async function agentModelCatalogInputStamp(input: {
   const entryIdentity = script ? scriptIdentity : executableIdentity
   const installPackage =
     input.inspectInstallPackage && entryIdentity
-      ? ((await installPackageStamps(entryIdentity)) ?? [])
+      ? ((await installPackageStamps(entryIdentity, input.env.HOME)) ?? [])
       : []
   const payload: unknown[] = [
     executableIdentity?.stamp ?? [executable, 'unknown'],
@@ -314,10 +318,8 @@ export async function agentModelCatalogInputStamp(input: {
     ),
     await Promise.all(
       (input.credentialFiles ?? []).map((file) => fileStamp(resolve(input.cwd, file)))
-    )
+    ),
+    ...(installPackage.length > 0 ? [installPackage] : [])
   ]
-  if (installPackage.length > 0) {
-    payload.push(installPackage)
-  }
   return createHash('sha256').update(JSON.stringify(payload)).digest('hex')
 }
