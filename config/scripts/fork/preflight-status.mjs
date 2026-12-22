@@ -12,7 +12,8 @@
 // LOGIN, the account the preflight machines post as (BAD-2005: anyone with commit status write,
 // such as a workflow token or another collaborator, could otherwise post success): Fork sync's
 // release run calls it in its first job, and the release dispatcher checks the same before
-// dispatching. It needs only Node and gh (GH_TOKEN), no install, so it runs on any runner.
+// dispatching. BAD-2055: LOGIN must be an account of its own: empty, or the owner of OWNER/REPO, fails
+// the gate naming the repository variable BLACKFISH_PREFLIGHT_LOGIN. It needs only Node and gh (GH_TOKEN), no install, so it runs on any runner.
 // BAD-2019: the gate runs on every release run; the one way past it is `--skip-by ACTOR` (fork-sync's
 // skip_preflight input), which reads no status and leaves a warning naming ACTOR and the commit in the
 // run's log and summary.
@@ -105,6 +106,24 @@ export function gateVerdict(statuses, sha, login) {
     ok: true,
     message: `${PREFLIGHT_CONTEXT} passed on ${sha}, set by ${setBy}: ${status.description ?? ''}`
   }
+}
+
+/**
+ * Why `login` cannot be the preflight's account on `slug`, or null (BAD-2055). The owner's token is
+ * held by whatever works on the repository, so a status the owner set proves nothing.
+ */
+export function gateLoginProblem(login, slug) {
+  const named = login?.trim() ?? ''
+  const fix =
+    "Set the repository variable BLACKFISH_PREFLIGHT_LOGIN to the preflight's own account, the one whose token is BLACKFISH_PREFLIGHT_GH_TOKEN on the preflight machines (FORK.md, Release preflight)."
+  if (!named) {
+    return `BLACKFISH_PREFLIGHT_LOGIN is not set, so no account's ${PREFLIGHT_CONTEXT} status counts. ${fix}`
+  }
+  const owner = slug.split('/')[0]
+  if (named.toLowerCase() === owner.toLowerCase()) {
+    return `BLACKFISH_PREFLIGHT_LOGIN names ${named}, the repository's owner: anything holding the owner's token could pass the gate. ${fix}`
+  }
+  return null
 }
 
 /** The line a skipped gate leaves in the run's log and summary (BAD-2019). */
@@ -228,7 +247,8 @@ export function parseArgs(argv) {
   if (!/^[\w.-]+\/[\w.-]+$/.test(options.slug)) {
     throw new Error(`Bad repository ${JSON.stringify(options.slug)}`)
   }
-  if (command === 'gate' && !/^[A-Za-z0-9][A-Za-z0-9-]*(\[bot\])?$/.test(options.login ?? '')) {
+  // An empty login is the unset variable, which the gate itself refuses by name (gateLoginProblem).
+  if (command === 'gate' && !/^([A-Za-z0-9][A-Za-z0-9-]*(\[bot\])?)?$/.test(options.login ?? ' ')) {
     throw new Error(
       `gate needs --login, the account the release preflight posts as, got ${JSON.stringify(options.login)}`
     )
@@ -252,11 +272,10 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename
         appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${notice}\n`)
       }
     } else if (options.command === 'gate') {
-      const verdict = gateVerdict(
-        readStatusHistory(options.slug, options.sha),
-        options.sha,
-        options.login
-      )
+      const problem = gateLoginProblem(options.login, options.slug)
+      const verdict = problem
+        ? { ok: false, message: problem }
+        : gateVerdict(readStatusHistory(options.slug, options.sha), options.sha, options.login)
       console.log(verdict.ok ? verdict.message : `::error::${verdict.message}`)
       process.exitCode = verdict.ok ? 0 : 1
     } else {

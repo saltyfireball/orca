@@ -15391,6 +15391,7 @@ Apply these in this order. Each one is a single commit.
 722. `BAD-2021 The phone's usage-limit card names the host's next try of a refused automatic continue: Retries <time> past the reset while the host's retryAt is ahead, Reset as before from a host that sends none`
 723. `BAD-2062 A Claude Code update behind a launch wrapper refreshes the model catalog: the input stamp follows the wrapper to the CLI it runs, and a launcher that cannot be followed lists again every 15 minutes, so a new model is listed and accepted`
 724. `BAD-2063 The heartbeat load test lists its own processes: inside a blackfish-linux runner job the real ps counted the test run as the runner's work, so the busy machine case failed the release run`
+725. `BAD-2055 The release preflight gate fails when BLACKFISH_PREFLIGHT_LOGIN is unset or names the repository owner, naming the setting: only a status from the preflight's own account passes, never one set with the owner's token`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -18888,15 +18889,20 @@ release is built only for a commit that passed.
   the commit's status history (`commits/SHA/statuses`, which names each status's creator; the
   combined endpoint does not) and takes only the newest `blackfish/preflight`, which must be success
   and set by `--login`: fork-sync passes the repository variable `BLACKFISH_PREFLIGHT_LOGIN`, the
-  account of `BLACKFISH_PREFLIGHT_GH_TOKEN`, or the repository owner when it is unset. Any other
-  creator fails the gate with a line naming who set it, even over an earlier real success. The
-  check is only as strong as that account is separate: with the owner's own token on the preflight
-  machines, set `BLACKFISH_PREFLIGHT_GH_TOKEN` to a token of an account (or app) nothing else holds
-  and name it in `BLACKFISH_PREFLIGHT_LOGIN`.
+  account of `BLACKFISH_PREFLIGHT_GH_TOKEN`. Any other creator fails the gate with a line naming who
+  set it, even over an earlier real success.
+- **Never the owner (BAD-2055).** The login used to fall back to the repository owner, whose token
+  other tools and agents hold, so any of them could post a passing status. Now the gate fails,
+  naming the setting, when `BLACKFISH_PREFLIGHT_LOGIN` is unset or names the owner. To set it up:
+  give an account of its own write access to the repository, put its token (commit status write
+  only, classic scope `repo:status`) on each preflight machine as `BLACKFISH_PREFLIGHT_GH_TOKEN`,
+  and only then name the account in `BLACKFISH_PREFLIGHT_LOGIN`. Statuses set before the switch
+  do not count: the preflight must run again on the commit, or a newer one land. `skip_preflight`
+  works without the variable.
 - **Tests.** `release-preflight.test.mjs` (the sync steps read from the real workflow, refusals by
   name, builder files, the runner env, the gate's place in fork-sync), `preflight-status.test.mjs`
   (combining, the gate, a report over a fake `gh`, the gate run as fork-sync runs it refusing a
-  success another login set, a skip naming its actor), `fork-unacquired-retry.test.mjs` (the retry
+  success another login set, an unset login and the owner's, a skip naming its actor), `fork-unacquired-retry.test.mjs` (the retry
   keeps `skip_preflight`), `runner-path.test.mjs` (a stubbed `rg` exits
   127), `dev-build.test.mjs` (the clean keeps packages and caches and drops an ignored icon) and
   `dev-lane.test.mjs` (the preflight role, the mac lane's reports).

@@ -178,10 +178,20 @@ cat "${dir}/history.json"
       expect(nobody.stderr).toContain('--skip-by names who skipped the gate')
     })
 
-    it('refuses to run without the login', () => {
-      const none = gate([], '')
-      expect(none.status).toBe(1)
-      expect(none.stderr).toContain('gate needs --login')
+    // BAD-2055: the owner's token is not the preflight's, so its success never counts.
+    it('refuses an unset login and the repository owner, naming the setting', () => {
+      const unset = gate([setBy('owner', PREFLIGHT_CONTEXT, 'success')], '')
+      expect(unset.status).toBe(1)
+      expect(unset.stdout).toContain('::error::BLACKFISH_PREFLIGHT_LOGIN is not set')
+      for (const login of ['owner', 'Owner']) {
+        const owner = gate([setBy('owner', PREFLIGHT_CONTEXT, 'success')], login)
+        expect(owner.status).toBe(1)
+        expect(owner.stdout).toContain(
+          `::error::BLACKFISH_PREFLIGHT_LOGIN names ${login}, the repository's owner`
+        )
+      }
+      // A repository with no preflight machines still releases by the logged skip.
+      expect(gate([], '', ['--skip-by', 'release-person']).status).toBe(0)
     })
   })
 

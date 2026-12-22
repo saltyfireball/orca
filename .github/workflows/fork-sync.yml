@@ -151,13 +151,14 @@ jobs:
           persist-credentials: false
           sparse-checkout: config/scripts/fork
       # BAD-2005: only a status the preflight's own account set counts (the repository variable
-      # BLACKFISH_PREFLIGHT_LOGIN, the account of BLACKFISH_PREFLIGHT_GH_TOKEN; the owner by default),
-      # so a success posted with this run's token or by another collaborator is refused by name.
+      # BLACKFISH_PREFLIGHT_LOGIN, the account of BLACKFISH_PREFLIGHT_GH_TOKEN), so a success posted
+      # with this run's token or by another collaborator is refused by name. BAD-2055: the gate fails
+      # when that variable is unset or names the owner, whose token other tools hold.
       - name: Require a passed release preflight
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ github.sha }}
-          LOGIN: ${{ vars.BLACKFISH_PREFLIGHT_LOGIN || github.repository_owner }}
+          LOGIN: ${{ vars.BLACKFISH_PREFLIGHT_LOGIN }}
           SKIP: ${{ inputs.skip_preflight }}
           ACTOR: ${{ github.triggering_actor }}
         run: |

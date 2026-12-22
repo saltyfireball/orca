@@ -209,9 +209,8 @@ describe('fork-sync release gate', () => {
       SKIP: '${{ inputs.skip_preflight }}',
       ACTOR: '${{ github.triggering_actor }}'
     })
-    expect(jobs.preflight.steps.at(-1).env.LOGIN).toBe(
-      '${{ vars.BLACKFISH_PREFLIGHT_LOGIN || github.repository_owner }}'
-    )
+    // BAD-2055: no fallback to the owner; the gate refuses an unset variable.
+    expect(jobs.preflight.steps.at(-1).env.LOGIN).toBe('${{ vars.BLACKFISH_PREFLIGHT_LOGIN }}')
   })
 
   it('holds the sync job, and so every build, behind it', () => {
