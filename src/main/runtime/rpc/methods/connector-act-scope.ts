@@ -20,6 +20,7 @@ import { chatPaneKey } from '../../../external-conversations/external-conversati
 import { getLocalChatActions } from '../../../local-connectors/chat-actions'
 import type { RpcContext } from '../core'
 import { ConnectorActError } from './connector-act-error'
+import { forkConnectorActCaller } from '../../../fork/connector-act-caller/connector-act-caller'
 import { noteBotRequestPost } from './orchestration/messaging/bot-request-outcome'
 
 /** Refuses any ref or explicit cross-app --workspace before dispatching; never guesses on bare workspace names. */
@@ -99,6 +100,13 @@ export async function dispatchLocalConnectorAction(
   if (context.signal?.aborted) {
     return { ok: false, refusal: 'request_aborted', message: 'Request cancelled. Nothing sent.' }
   }
+  // Fork (BAD-2051): the acting bot is the verified chat's own; a paired computer waits; Pause all.
+  await forkConnectorActCaller(
+    context,
+    input.bot,
+    input.verb,
+    CONNECTOR_SOURCE_NAMES[effectiveSource]
+  )
   const { runtime } = context
   const target =
     runtime.getExternalConversationSeam()?.replyTarget(chatPaneKey(input.sessionId)) ?? null

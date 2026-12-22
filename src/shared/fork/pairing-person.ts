@@ -111,6 +111,8 @@ export type OwnerControlAction =
   | 'managed-runtime'
   // BAD-1971: a paired computer's `orca bot post --to owner`.
   | 'bot-post-owner'
+  // BAD-2051: a paired computer's `orca telegram` or `orca lark` write (connector.act's local path).
+  | 'bot-chat-act'
   // BAD-1959: a chat reply's file outside the chat's workspace and Orca's attachments folder.
   | 'connector-file-out'
   // BAD-1999: `orca cloud invite revoke`, which signs the person out of Blackfish Cloud everywhere.
@@ -169,6 +171,8 @@ export const PAIRING_PERSON_ACTION_TEXT: Record<PairingPersonAction, string> = {
     "installing or removing Orca's own copy of an agent CLI or its chat server on this host (a removal stops that agent's running chats first)",
   'bot-post-owner':
     "posting a message into the owner's Telegram, Feishu or Lark or iMessage DM as a bot",
+  'bot-chat-act':
+    'posting, editing, deleting or reacting in Telegram or Feishu or Lark chats as a bot',
   'connector-file-out':
     "sending a file from outside the chat's workspace to Telegram, Feishu or Lark or iMessage",
   'cloud-invite-revoke':

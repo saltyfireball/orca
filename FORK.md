@@ -1215,6 +1215,31 @@ ones `SLRM-123 `).
       tree: Wren's chat posts as Wren with and without `--bot`, naming bot Finch is refused and
       nothing is posted); without the list entries both cases fail with the live check's refusal.
       `session-evidence-methods.test.ts` holds the two lists together.
+  - **A bot acts in Telegram and Feishu or Lark only as itself (BAD-2051).** Upstream v1.4.318's
+    `orca telegram post` and `orca lark post|attach|react|edit|delete` go through `connector.act`,
+    whose local path (Telegram and Feishu or Lark, delivered by this host with no Orca Cloud) acted as
+    the bot of the session id in the params, with no Pause all check and no person wait, so an agent
+    in any chat or a paired computer's CLI could post to the owner's Telegram DM, or post, edit and
+    delete in a Lark chat, as another bot and under Pause all. BAD-1971's rule now holds there too:
+    - **An agent** acts (any verb, reads included) only as the bot whose home holds the chat the
+      dispatcher verified (`connector.act` is already on both session lists, as one of
+      `CONNECTOR_POST_METHOD_NAMES`); another bot's session id, a chat of no bot, or an agent the
+      process walk finds with no verified chat is refused and nothing is sent. A person's own
+      terminal goes.
+    - **A paired computer's write** (every verb but read, find, check, places and capabilities) waits
+      for Allow in the desktop app (`bot-chat-act`, naming the app, verb and bot) and is refused on a
+      host with no window; its reads go.
+    - **Pause all** refuses every write from all but the person's window and phone before anything
+      is sent (starter row `bot-chat-act`); reads still go.
+    - **The window and a phone** go at once. The Slack and other cloud verbs are unchanged (the cloud
+      path already tells Orca Cloud an unverified call acts for no one).
+      Code: `src/main/fork/connector-act-caller/connector-act-caller.ts` (`forkConnectorActCaller`);
+      upstream hook: `connector-act-scope.ts` (`dispatchLocalConnectorAction` calls it once the local
+      adapter is found, before it acts). Test: `connector-act-caller.test.ts` (the real
+      `connector.act` handler through the real local adapter registry, Telegram and Lark each: an
+      agent as its own bot goes; another bot's session id, a read included, and a chat of no bot are
+      refused; a paired computer is refused with no window and goes after Allow; Pause all refuses a
+      post and an edit, while a read and the window go). It fails with the hook undone.
   - **Upstream's Discord bot methods (BAD-1742).** Upstream's `bots.discord.*` methods
     (`accounts-admin`) install Orca's Discord app (`install`), join or leave a Discord server
     (`join`, `disconnect`), set the Orca bot that answers there (`setDefaultBot`), unlink a Discord
@@ -15155,6 +15180,7 @@ Apply these in this order. Each one is a single commit.
 707. `BAD-2043 The release Mac build skips the prebuilt compile cache when its build user has no GUI session (the runners' LaunchDaemon user, BAD-2018): generate-node-compile-cache asks launchctl for the user's gui domain and, with none, logs why and ships no cache instead of waiting 60 s for an app ready that never comes; the app fills its per-user cache on first launch`
 708. `Merge upstream v1.4.318 (card: Blackfish files it): conflicts keep upstream's change plus the fork's (createRepoAutomation takes the fork's launch flag checks, caller and MCP profile check as hooks; upstream's Claude limit meters keep the fork's per-model weekly meter; the ACP prompt takes upstream's own-mention texts and the fork's attachment store root); eleven upstream files the fork hooks that upstream filled to max-lines take their fork lines through fork hook modules, and the idle sweep's fork part is ForkStructuredAgentSessionIdleSweep`
 709. `BAD-2045 The person-approval question shows its words again: the Blackfish dialog wrapper reads only a plain object as a dialog's options and passes the parent window through, so Electron no longer takes a copy of the window as empty options (one OK, no message) on macOS and Windows; Don't Allow is button 0, so a box without its options refuses`
+710. `BAD-2051 orca telegram and orca lark (connector.act's local Telegram and Feishu or Lark path) act only as the bot of the chat the dispatcher verified, a paired computer's write waits for a person (bot-chat-act), and Pause all refuses every write but the window's and the phone's`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -17742,6 +17768,10 @@ Upstream files only get short hooks, which keeps merges small:
   on the CLI's `SESSION_EVIDENCE_METHODS` and the host's `SESSION_CALLER_METHODS`. A merge that
   drops the call fails `post-owner-caller.test.ts` and the Pause all starter table test; one that
   drops a list entry fails `post-owner-session.test.ts`.
+- Chat-app acts as the caller's own bot (BAD-2051), one call in a stock file:
+  `dispatchLocalConnectorAction` in `connector-act-scope.ts` calls `forkConnectorActCaller` once the
+  local adapter is found, before `adapter.act`. A merge that drops it fails
+  `connector-act-caller.test.ts` and the Pause all starter table test.
 - Screen share mode (BAD-1969), one line each in stock files: `terminal-pane-created-handler.ts`
   stores `forkWithScreenShareMask(pane.terminal, osc52Disposable)` for the pane's OSC 52 disposable,
   `quick-actions.ts` spreads `getForkScreenShareQuickActions()`, `ForkRootHosts.tsx` (fork file)
