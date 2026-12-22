@@ -171,10 +171,13 @@ function runtimeWith(botCloudAuth: BotInviteCloudCall) {
       }
     }
   }
+  // BAD-2049: the owner's own window, the only kind of caller whose share syncs its sign-in invite.
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the add handler reads only these runtime fields.
-  const context = { runtime, callerScope: { kind: 'desktop' } } as unknown as Parameters<
-    (typeof BOT_TEAM_SHARES_METHODS)[number]['handler']
-  >[1]
+  const context = {
+    runtime,
+    caller: { kind: 'desktop' },
+    callerScope: { kind: 'desktop' }
+  } as unknown as Parameters<(typeof BOT_TEAM_SHARES_METHODS)[number]['handler']>[1]
   return { runtime, context, bot: () => bot }
 }
 

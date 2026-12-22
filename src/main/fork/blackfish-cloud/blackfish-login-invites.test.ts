@@ -35,6 +35,7 @@ import { withTeamSharingOn } from '../../bots/team-share/team-sharing-switch.tes
 import type { Bot } from '../../../shared/bot-types'
 import type { BotInviteCloudCall } from '../../bots/team-share/bot-invite-email'
 import { forkRevokeDeletedBotLoginInvites } from './login-invites'
+import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
 
 const APP_DIR = resolve(import.meta.dirname, '../../../../cloud/apps/blackfish-login')
 const CLOUD_INSTALLED = existsSync(join(APP_DIR, 'node_modules/miniflare'))
@@ -217,6 +218,41 @@ describe.skipIf(!CLOUD_INSTALLED)('sharing a bot invites the person to Blackfish
     const rows = await invitesFor(email)
     expect(rows.find((entry) => entry.source === 'bot-share')?.revoked_at).not.toBeNull()
     expect(rows.find((entry) => entry.source === 'manual')?.revoked_at).toBeNull()
+  })
+
+  // BAD-2049: a share from a paired window or phone admits nobody and signs nobody out.
+  it("a paired window's share adds no invite and its removal revokes none; each says the owner does it", async () => {
+    const { context, bot } = runtimeWith(await ownerCloudCall())
+    const paired = {
+      ...(context as object),
+      caller: { kind: 'paired-device', deviceId: 'desk-1' },
+      callerScope: { kind: 'device', deviceId: 'desk-1' },
+      clientCapabilities: [ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY],
+      pairedDeviceId: 'desk-1'
+    }
+    const email = 'paired-share@example.com'
+    const added = (await handler('bots.teamShares.add')(
+      { botId: 'bot-share-1', emails: [email] },
+      paired
+    )) as { added: unknown[]; forkInviteNote?: string }
+    expect(added.added).toHaveLength(1)
+    expect(added.forkInviteNote).toContain('the owner invites them')
+    expect(await invitesFor(email)).toEqual([])
+
+    // The owner's window shares with someone; a paired window's removal leaves their invite live.
+    const kept = 'owner-share@example.com'
+    await handler('bots.teamShares.add')({ botId: 'bot-share-1', emails: [kept] }, context)
+    expect(await invitesFor(kept)).toEqual([
+      { invitee: kept, source: 'bot-share', source_ref: 'bot-share-1', revoked_at: null }
+    ])
+    const shareId = bot().shares!.find((share) => 'email' in share && share.email === kept)!.shareId
+    const removed = (await handler('bots.teamShares.remove')(
+      { botId: 'bot-share-1', shareId },
+      paired
+    )) as { forkInviteNote?: string }
+    expect(removed.forkInviteNote).toContain('was not revoked')
+    expect(bot().shares!.some((share) => share.shareId === shareId)).toBe(false)
+    expect((await invitesFor(kept))[0]?.revoked_at).toBeNull()
   })
 
   it('with the provider none, a share calls nothing and the Settings list says why', async () => {
