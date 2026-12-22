@@ -5580,6 +5580,33 @@ ones `SLRM-123 `).
     app's connector client: the dispatched and scheduled runs' deliveries carry their workflow
     and commit, the dispatched one marked, and no run's event carries them; fails with the
     Worker change undone). Needs the connector Worker deployed.
+  - **A CI failure its own agent pushed a fix for (BAD-2052).** BAD-2031 counts dispatched runs on
+    one commit, so an agent that answers each `github.ci_failed` by pushing a new commit made a new
+    commit each time and was never counted: a fix, push, fail loop could run all night. The Worker
+    now adds the run's branch to `ci` (`headBranch`, a plain branch name only). For a failure that
+    is not dispatched and has a branch, the guard (`runCiFixLoopGuarded`,
+    `src/main/fork/own-pr-loop/ci-fix-loop-guard.ts`) stamps the run with `ciBranch`
+    (`<repo id>:<workflow id>:<branch>`) and, when the work of this automation's previous run on
+    that key made the failing commit, `ciAgentCommit`. Made means the commit is in the HEAD
+    history of one of that run's worktrees (its workspace and its chat's workers, as BAD-819 finds
+    them) as made there: a commit, amend, rebase, cherry-pick or revert, not a pull, reset or
+    checkout (`commitMadeInWorktrees`, `ci-fix-loop-host.ts`). With `CI_LOOP_STARTS` (3) such
+    starts in a row in the last 12 hours, the next agent-pushed failure is skipped with
+    "CI fix loop limit: ..." and the same Decision inbox row as BAD-2031 ("repeated CI failure
+    starts held"). The count starts again on a failure whose commit no run made (a person's), on a
+    run by hand, on Dismiss, and when the workflow passed on the branch after the counted runs:
+    the rule hears only failures, so the guard asks GitHub through `gh` for the newest successful
+    run of the workflow on the branch (`repositories/<id>/actions/workflows/<id>/runs?branch=...`,
+    `ghLastCiPassAt`). Reads that fail or take over 5 s count as not the agent's commit and no
+    pass. Limits: a worker on a paired server, or a commit made in a folder that is not one of the
+    run's worktrees, reads as not the agent's, so only the spend caps hold it; a gh that is not
+    signed in finds no pass, so the count then ends only by the other resets. An older Worker sends
+    no branch, and the rule is then not counted. Tests: `connector-run-guard.test.ts` (fake
+    deliveries through `createConnectorCloud`'s run hook with a real git worktree: a person's
+    failure starts the rule, three failing agent commits start it, the fourth is skipped with the
+    reason and one inbox row, a person's commit starts it again; a pass GitHub reports after three
+    lets the next start; each fails with its part undone) and `blackfish-connector-ci-failed.test.ts`
+    (the real Worker sends `headBranch`). Needs the connector Worker deployed.
   - Tests: `own-pr-loop.test.ts` hands raw deliveries to the machine `createConnectorCloud` makes
     (through `dispatchDelivery`, as the poll client does) into a real store, `AutomationService`,
     bot dispatcher and orchestration database with real Dispatches: a loop of five stops at the
@@ -15279,6 +15306,7 @@ Apply these in this order. Each one is a single commit.
 715. `BAD-2048 Blackfish login: an owner's sign-in binds its own new install id (no account holds it yet) before any other account can claim it, so an invited account's first claim of it is refused; the desktop releases an install's claim from Settings > Account and cloud and orca cloud release-install (fork.cloudInvites.releaseInstall, POST /v1/machines/release, owner only)`
 716. `BAD-2050 A fork build reads the Bun orca-runtime rollout policy from the fork's own config/fork-bun-aot-policy files on its main branch and caches it under its own name, never from upstream's repository, so upstream cannot switch the runtime on for fork installs; with no fork file the shipped default (off) stands`
 717. `BAD-2054 The release runners' job-started hooks (Mac and Linux) run a job only as the runner's own user, with every isolation check; a runner started again as the owner refuses each job and says why unless its .env sets BLACKFISH_RUNNER_OWNER_RUN=1, which setup-runner-user.sh --rollback writes along with the current hooks and each job's log then warns about`
+718. `BAD-2052 A github.ci_failed rule whose agent answers each failure by pushing a new commit is held after 3 starts in a row on one repository, workflow and branch whose failing commit the previous run's worktree made; a person's commit, a pass of the workflow on the branch (asked of GitHub), a run by hand or Dismiss starts the count again; the connector Worker sends the run's branch`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -17301,6 +17329,8 @@ Upstream files only get short hooks, which keeps merges small:
   BAD-2031: `automation-event-triggers.ts`'s `AutomationRunEvent` takes `ciLoop`;
   `connector-trigger-event-contract.ts` and `connector-webhook-contract.ts` (absent on a hook's
   call) take `ci`, and `connector-triggers.ts` keeps it out of the run's event beside `pr`.
+  BAD-2052: `AutomationRunEvent` also takes `ciBranch` and `ciAgentCommit`, and the contract's
+  `ci` takes `headBranch`.
 - A service mails a worker (BAD-1222), small edits in stock files: `send-methods.ts` records the
   reply route after a point-to-point send (`forkRecordServiceMailRoute`); `reply-method.ts` routes a
   worker's reply by it (`readServiceMailRoute`, `resolveReplyRecipient` with the bot chat);

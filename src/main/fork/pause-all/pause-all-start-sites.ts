@@ -48,6 +48,8 @@ const SITES: readonly [file: string, primitive: PauseAllStartPrimitive, starter:
   [`${M}fork/limit-resume/limit-carry-on-host.ts`, 'idleRecoveryChatPort', 'limit-resume'],
   [`${M}fork/limit-resume/limit-resume-host.ts`, 'idleRecoveryTerminalPort', 'limit-resume'],
   [`${M}fork/limit-resume/limit-resume-service.ts`, 'idleRecoveryChatPort', PERSON],
+  // BAD-2052's CI fix loop: the same automation service start as the guard's.
+  [`${M}fork/own-pr-loop/ci-fix-loop-guard.ts`, 'runForEvent', 'automations'],
   [`${M}fork/own-pr-loop/own-pr-loop-guard.ts`, 'runForEvent', 'automations'],
   [`${M}fork/own-pr-loop/own-pr-loop-guard.ts`, 'runForEvent', 'automations'],
   // BAD-2031's CI loop and BAD-2001's outside-start skip: the same automation service start.
