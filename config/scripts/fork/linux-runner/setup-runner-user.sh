@@ -12,8 +12,10 @@
 # runner keeps its name and needs no new registration token), writes its .env, .path and hooks,
 # and installs the system units from system/. Then, one runner at a time and only while it has no
 # job, it stops and disables the owner's user service and starts the system one; when that does not
-# say "Listening for Jobs" within three minutes it is stopped and the owner's service started again.
-# The owner's services and runner folders stay in place, stopped: --rollback starts them again.
+# say "Listening for Jobs" within three minutes it is stopped and the owner's service started again,
+# with hooks that refuse its jobs. The owner's services and runner folders stay in place, stopped:
+# --rollback starts them again and sets BLACKFISH_RUNNER_OWNER_RUN=1 in their .env, so their jobs
+# run as the owner, each with a warning (BAD-2054).
 #
 # The heartbeat moves only with its own token: --token-stdin reads a fine-grained token
 # (repository saltyfireball/orca only; Administration read, Variables read and write) from stdin
@@ -50,7 +52,7 @@ die() {
 }
 
 usage() {
-  sed -n '2,21p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,23p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 # A change to the machine; printed instead under --dry-run.
@@ -62,11 +64,16 @@ run() {
   fi
 }
 
-# A command as the runner user, from /: runuser keeps root's working folder (often the owner's home
+# A command as the runner user (or the owner), from /: runuser keeps root's working folder (often the owner's home
 # or checkout, which that user cannot enter, and micromamba then fails once per package).
-as_user() {
-  (cd / && runuser -u "$user" -- "$@")
+as_who() {
+  local who="$1"
+  shift
+  (cd / && runuser -u "$who" -- "$@")
 }
+as_user() { as_who "$user" "$@"; }
+# The owner's own runner folder is theirs, so root writes nothing there either (BAD-2054).
+as_owner() { as_who "$owner" "$@"; }
 
 owner_systemctl() {
   run systemctl --user -M "$owner@" "$@"
@@ -82,6 +89,53 @@ write_as_user() {
   fi
   as_user sh -c 'umask 077 && cat >"$1.new" && chmod "$2" "$1.new" && mv -f "$1.new" "$1"' \
     sh "$path" "$mode"
+}
+
+# Writes stdin to PATH as the owner.
+write_as_owner() {
+  local mode="$1" path="$2"
+  if $dry_run; then
+    printf '+ as %s: write %s (%s)\n' "$owner" "$path" "$mode"
+    sed 's/^/    /'
+    return
+  fi
+  as_owner sh -c 'umask 077 && cat >"$1.new" && chmod "$2" "$1.new" && mv -f "$1.new" "$1"' \
+    sh "$path" "$mode"
+}
+
+# The owner's runner .env with this repository's hooks and, when OWNER_RUN is 1, the override.
+owner_env() {
+  local old="$1" owner_run="$2"
+  if [ -f "$old/.env" ]; then
+    grep -vE '^(ACTIONS_RUNNER_HOOK_JOB_STARTED|ACTIONS_RUNNER_HOOK_JOB_COMPLETED|BLACKFISH_RUNNER_ISOLATED|BLACKFISH_RUNNER_OWNER_RUN)=' \
+      "$old/.env" || true
+  fi
+  printf 'ACTIONS_RUNNER_HOOK_JOB_STARTED=%s\n' "$old/hooks/job-started.sh"
+  printf 'ACTIONS_RUNNER_HOOK_JOB_COMPLETED=%s\n' "$old/hooks/job-cleanup.sh"
+  if [ "$owner_run" = 1 ]; then
+    echo 'BLACKFISH_RUNNER_OWNER_RUN=1'
+  fi
+}
+
+# BAD-2054: before the owner's service starts again it gets this repository's hooks, which refuse a
+# job run as anyone but $user unless its .env sets BLACKFISH_RUNNER_OWNER_RUN=1. --rollback sets it
+# (each job's log then warns that it runs as the owner); a failed switch does not, so that runner
+# takes no job until it is moved or rolled back.
+arm_owner_runner() {
+  local n="$1" owner_run="$2" old="$owner_home/actions-runner-blackfish-$1" hook
+  if [ ! -f "$old/.runner" ]; then
+    say "blackfish-linux-$n: no owner runner folder to arm"
+    return
+  fi
+  if $dry_run; then
+    printf '+ as %s: mkdir %s/hooks\n' "$owner" "$old"
+  else
+    as_owner mkdir -p "$old/hooks"
+  fi
+  for hook in job-started.sh job-cleanup.sh; do
+    write_as_owner 0700 "$old/hooks/$hook" <"$here/$hook"
+  done
+  owner_env "$old" "$owner_run" | write_as_owner 0600 "$old/.env"
 }
 
 # The runner numbers: owner folders ~/actions-runner-blackfish-N with a registration, and any
@@ -303,8 +357,9 @@ switch_runner() {
   if ! wait_listening "$base/actions-runner-blackfish-$n"; then
     say "blackfish-linux-$n did not come online as $user; starting the owner's service again"
     run systemctl disable --now "$unit"
+    arm_owner_runner "$n" 0
     owner_systemctl enable --now "$unit"
-    die "blackfish-linux-$n: see journalctl -u $unit and $base/actions-runner-blackfish-$n/_diag"
+    die "blackfish-linux-$n: see journalctl -u $unit and $base/actions-runner-blackfish-$n/_diag. It runs as $owner again and refuses every job until this runs through, or --rollback lets it run jobs as $owner"
   fi
   say "blackfish-linux-$n runs as $user"
 }
@@ -329,9 +384,11 @@ do_rollback() {
   owner_systemctl enable --now blackfish-runner-heartbeat.timer
   for n in $(instances); do
     run systemctl disable --now "blackfish-runner@$n.service"
+    arm_owner_runner "$n" 1
     owner_systemctl enable --now "blackfish-runner@$n.service"
   done
   say "the owner's runner services run again; $base and the system units are kept"
+  say "their jobs run as $owner: BLACKFISH_RUNNER_OWNER_RUN=1 in each runner's .env, and each job's log warns about it; run this without --rollback to move them back"
 }
 
 main() {

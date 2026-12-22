@@ -15,9 +15,10 @@
 # its .env, .path and hooks as that user, and its LaunchDaemon (UserName _blackfishrunner). Then,
 # one runner at a time and only while it has no job, it boots out and disables the owner's
 # LaunchAgent and bootstraps the daemon; when that does not say "Listening for Jobs" within three
-# minutes the daemon is booted out and the owner's agent started again. The owner's agents and
-# runner folders stay in place, disabled: --rollback starts them again. Running it again is safe:
-# what is in place already is kept.
+# minutes the daemon is booted out and the owner's agent started again, with hooks that refuse its
+# jobs. The owner's agents and runner folders stay in place, disabled: --rollback starts them again
+# and sets BLACKFISH_RUNNER_OWNER_RUN=1 in their .env, so their jobs run as the owner, each with a
+# warning (BAD-2054). Running it again is safe: what is in place already is kept.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -47,7 +48,7 @@ die() {
 }
 
 usage() {
-  sed -n '2,20p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,21p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 # A change to the machine; printed instead under --dry-run.
@@ -63,11 +64,16 @@ run() {
 # app only its builder can read. The account has no login shell; SHELL in .env gives jobs the shell
 # the owner's runner had, for tools that start one.
 
-# A command as the runner user, from /: sudo keeps root's working folder (often the owner's home or
+# A command as the runner user (or the owner), from /: sudo keeps root's working folder (often the owner's home or
 # checkout, which that user cannot enter).
-as_user() {
-  (cd / && sudo -u "$user" -- "$@")
+as_who() {
+  local who="$1"
+  shift
+  (cd / && sudo -u "$who" -- "$@")
 }
+as_user() { as_who "$user" "$@"; }
+# The owner's own runner folder is theirs, so root writes nothing there either (BAD-2054).
+as_owner() { as_who "$owner" "$@"; }
 
 # Writes stdin to PATH as the runner user, so root never writes into a folder that user owns.
 write_as_user() {
@@ -94,6 +100,54 @@ write_root() {
   chmod 0644 "$path.new"
   plutil -lint -s "$path.new" || die "$path.new is not a valid plist"
   mv -f "$path.new" "$path"
+}
+
+# Writes stdin to PATH as the owner.
+write_as_owner() {
+  local mode="$1" path="$2"
+  if $dry_run; then
+    printf '+ as %s: write %s (%s)\n' "$owner" "$path" "$mode"
+    sed 's/^/    /'
+    return
+  fi
+  as_owner sh -c 'umask 077 && cat >"$1.new" && chmod "$2" "$1.new" && mv -f "$1.new" "$1"' \
+    sh "$path" "$mode"
+}
+
+# The owner's runner .env with this repository's hooks and, when OWNER_RUN is 1, the override.
+owner_env() {
+  local old="$1" owner_run="$2"
+  if [ -f "$old/.env" ]; then
+    grep -vE '^(ACTIONS_RUNNER_HOOK_JOB_STARTED|ACTIONS_RUNNER_HOOK_JOB_COMPLETED|BLACKFISH_RUNNER_ISOLATED|BLACKFISH_RUNNER_OWNER_RUN)=' \
+      "$old/.env" || true
+  fi
+  printf 'ACTIONS_RUNNER_HOOK_JOB_STARTED=%s\n' "$old/hooks/job-started.sh"
+  printf 'ACTIONS_RUNNER_HOOK_JOB_COMPLETED=%s\n' "$old/hooks/job-cleanup.sh"
+  if [ "$owner_run" = 1 ]; then
+    echo 'BLACKFISH_RUNNER_OWNER_RUN=1'
+  fi
+}
+
+# BAD-2054: before the owner's agent starts again it gets this repository's hooks, which refuse a
+# job run as anyone but $user unless its .env sets BLACKFISH_RUNNER_OWNER_RUN=1. --rollback sets it
+# (each job's log then warns that it runs as the owner); a failed switch does not, so that runner
+# takes no job until it is moved or rolled back.
+arm_owner_runner() {
+  local n="$1" owner_run="$2" old hook
+  old="$(owner_folder "$n")"
+  if [ -z "$old" ]; then
+    say "blackfish-release-mac-$n: no owner runner folder to arm"
+    return
+  fi
+  if $dry_run; then
+    printf '+ as %s: mkdir %s/hooks\n' "$owner" "$old"
+  else
+    as_owner mkdir -p "$old/hooks"
+  fi
+  for hook in job-started.sh job-cleanup.sh; do
+    write_as_owner 0700 "$old/hooks/$hook" <"$here/$hook"
+  done
+  owner_env "$old" "$owner_run" | write_as_owner 0600 "$old/.env"
 }
 
 dscl_value() {
@@ -426,8 +480,9 @@ switch_runner() {
     say "blackfish-release-mac-$n did not come online as $user; starting the owner's agent again"
     run launchctl bootout "system/$label" || true
     run launchctl disable "system/$label"
+    arm_owner_runner "$n" 0
     start_owner_agent "$n"
-    die "blackfish-release-mac-$n: see $log_dir/runner-$n.err.log and $base/runner-$n/_diag"
+    die "blackfish-release-mac-$n: see $log_dir/runner-$n.err.log and $base/runner-$n/_diag. It runs as $owner again and refuses every job until this runs through, or --rollback lets it run jobs as $owner"
   fi
   rm -f "$stamp"
   say "blackfish-release-mac-$n runs as $user"
@@ -439,9 +494,11 @@ do_rollback() {
     label="$(daemon_label "$n")"
     run launchctl bootout "system/$label" || true
     run launchctl disable "system/$label"
+    arm_owner_runner "$n" 1
     start_owner_agent "$n"
   done
   say "the owner's runner agents run again; $base, $user and the daemon plists are kept"
+  say "their jobs run as $owner: BLACKFISH_RUNNER_OWNER_RUN=1 in each runner's .env, and each job's log warns about it; run this without --rollback to move them back"
 }
 
 main() {

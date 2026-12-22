@@ -28,27 +28,38 @@ if [ "$allowed" != true ]; then
   exit 1
 fi
 
-# A runner of its own user (setup-runner-user.sh, BAD-2002) sets BLACKFISH_RUNNER_ISOLATED=1 in its
-# .env, and then runs no job unless it really is: not root, in no admin group, and every home
-# outside its own (BLACKFISH_RUNNER_PROTECTED_DIRS) empty or unreadable to it.
-if [ "${BLACKFISH_RUNNER_ISOLATED:-}" = 1 ]; then
-  echo "Runner user: $(id -un) ($(id -u))"
-  why=''
-  if [ "$(id -u)" = 0 ]; then
-    why='it runs as root'
-  elif id -nG | tr ' ' '\n' | grep -qxF "$(printf '%s\n' ${BLACKFISH_RUNNER_ADMIN_GROUPS:-sudo admin wheel docker lxd adm})"; then
-    why="its user is in an admin group ($(id -nG))"
-  else
-    for dir in ${BLACKFISH_RUNNER_PROTECTED_DIRS:-/home /root /run/user}; do
-      if [ -n "$(find "$dir" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" ]; then
-        why="it can read $dir"
-        break
-      fi
-    done
-  fi
-  if [ -n "$why" ]; then
-    echo "::error::This runner must not reach other users' files, but $why"
+# A runner runs jobs only as its own user (setup-runner-user.sh, BAD-2002), and then only when it
+# really is isolated: not root, in no admin group, and every home outside its own
+# (BLACKFISH_RUNNER_PROTECTED_DIRS) empty or unreadable to it. A runner left as the owner's user
+# service (the setup fell back, or after --rollback) refuses every job unless its .env sets
+# BLACKFISH_RUNNER_OWNER_RUN=1, which --rollback writes and each job's log then warns about
+# (BAD-2054). BLACKFISH_RUNNER_USER names the runner's user for the tests only.
+runner_user="${BLACKFISH_RUNNER_USER:-blackfish-runner}"
+me="$(id -un)"
+echo "Runner user: $me ($(id -u))"
+if [ "$me" != "$runner_user" ]; then
+  if [ "${BLACKFISH_RUNNER_OWNER_RUN:-}" != 1 ]; then
+    echo "::error::This runner runs as $me, not as its own user $runner_user, so a job could read $me's files. Move it with setup-runner-user.sh, or set BLACKFISH_RUNNER_OWNER_RUN=1 in the runner's .env to run jobs as $me anyway"
     exit 1
   fi
+  echo "::warning::This runner runs as $me, not as its own user $runner_user: BLACKFISH_RUNNER_OWNER_RUN=1 in its .env lets this job reach $me's files. Move it back with setup-runner-user.sh"
+  exec "$(dirname "$0")/job-cleanup.sh"
+fi
+why=''
+if [ "$(id -u)" = 0 ]; then
+  why='it runs as root'
+elif id -nG | tr ' ' '\n' | grep -qxF "$(printf '%s\n' ${BLACKFISH_RUNNER_ADMIN_GROUPS:-sudo admin wheel docker lxd adm})"; then
+  why="its user is in an admin group ($(id -nG))"
+else
+  for dir in ${BLACKFISH_RUNNER_PROTECTED_DIRS:-/home /root /run/user}; do
+    if [ -n "$(find "$dir" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" ]; then
+      why="it can read $dir"
+      break
+    fi
+  done
+fi
+if [ -n "$why" ]; then
+  echo "::error::This runner must not reach other users' files, but $why"
+  exit 1
 fi
 exec "$(dirname "$0")/job-cleanup.sh"

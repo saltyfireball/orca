@@ -58,11 +58,18 @@ const main = {
   GITHUB_WORKFLOW_REF: 'saltyfireball/orca/.github/workflows/fork-sync.yml@refs/heads/main'
 }
 
+// The workflow checks come first; the runner-user check (BAD-2054) is passed here with the logged
+// owner-run override, and is tested in setup-runner-user.test.mjs.
 function jobStarted(env) {
   const root = runnerFolder({ stubCleanup: true })
   return spawnSync('bash', [join(root, 'hooks', 'job-started.sh')], {
     encoding: 'utf8',
-    env: { PATH: process.env.PATH, ...env }
+    env: {
+      PATH: process.env.PATH,
+      BLACKFISH_RUNNER_USER: 'no-such-runner-user',
+      BLACKFISH_RUNNER_OWNER_RUN: '1',
+      ...env
+    }
   })
 }
 
@@ -72,7 +79,7 @@ describe('job-started hook', () => {
     (event) => {
       const result = jobStarted({ ...main, GITHUB_EVENT_NAME: event })
       expect(result.status).toBe(0)
-      expect(result.stdout).toBe('cleaned\n')
+      expect(result.stdout).toMatch(/\ncleaned\n$/)
     }
   )
 
