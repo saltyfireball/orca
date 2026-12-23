@@ -182,3 +182,6 @@ src/main/runtime/rpc/methods/host-management/agent-cli-consent.test.ts
 src/main/bots/team-share/phone-chat-device.test.ts
 src/main/bots/team-share/teammate-resource-usage.test.ts
 src/main/bots/bot-items-passive-wakes.test.ts
+
+# BAD-2070: upstream's signed-in phone over a real connection, behind the fork's device approval gate.
+src/main/phone-account-access/phone-stays-connected.test.ts

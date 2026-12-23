@@ -8903,6 +8903,12 @@ ones `SLRM-123 `).
     `runtime.clientCapabilities.update`, ticket exchange, device-key registration). Every other
     call is refused with the error code `device_approval_pending` and a message that shows an
     approval code (`XXXX-XXXX`). Clients keep their pairing and retry.
+  - **A signed-in phone's pass (BAD-2070).** A waiting phone opened by sign-in (upstream v1.4.320)
+    may also renew its pass (`pairing.renewPhonePass`). Upstream emails the owner of a new phone when
+    it is let in, and a report that failed goes again on a renewal; held, it never went while the
+    phone waited, and the phone was cut off once its first pass ran out. A renewal gives no access:
+    the pass must be this phone's own, and every other call still waits for approval. Test:
+    `phone-stays-connected.test.ts` (in the fork test set), over the real connection.
   - **Approving.** On the host, `orca devices list|approve|deny|revoke`; from another machine,
     the same with `--environment`, or the Device approval card, which lists the devices of this
     computer or of any paired server. Approve and deny take the code, the device id or a unique
@@ -15442,6 +15448,7 @@ Apply these in this order. Each one is a single commit.
 727. `BAD-2065 The Windows release notes say whether the installers are signed, never by whom: each build records its signing mode and the publish step words the section from it, instead of always saying unsigned`
 728. `BAD-2067 A start on a data folder whose orchestration database was never made logs no fork tables errors, and a paired computer's bot homes announce makes the database instead of being refused; one that was made and is gone still logs`
 729. `BAD-2069 A teammate's person: key no longer leaves main in the memory truth's teammates rows; a signed-in phone's share row whose sign-in was taken off on disk is held instead of signing in with a computer's rights; an owner's bulk close reads the items' Linear cards in one call; and the phone, teammate memory and passive wake tests run in the fork test set`
+730. `BAD-2070 With Device approval on, a waiting phone opened by sign-in may renew its pass, so a new-phone email report that failed goes again before the phone is approved; every other call still waits`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

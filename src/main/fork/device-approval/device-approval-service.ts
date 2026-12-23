@@ -14,6 +14,7 @@ import {
 } from '../../../shared/fork/device-approval'
 import { EXCHANGE_PAIRING_TICKET_METHOD } from '../../../shared/remote-runtime/pairing/ticket-exchange-capability'
 import { REGISTER_DEVICE_KEY_METHOD } from '../../../shared/remote-runtime/pairing/device-key-capability'
+import { RENEW_PHONE_PASS_METHOD } from '../../../shared/phone-pass-contract'
 import { DeviceApprovalStore } from './device-approval-store'
 import { heldWithoutKeyReason } from './rows-record-key-shared-folder'
 import {
@@ -59,7 +60,9 @@ const WAITING_DEVICE_METHODS: ReadonlySet<string> = new Set([
   'status.get',
   'runtime.clientCapabilities.update',
   EXCHANGE_PAIRING_TICKET_METHOD,
-  REGISTER_DEVICE_KEY_METHOD
+  REGISTER_DEVICE_KEY_METHOD,
+  // BAD-2070: a failed report of a new phone, which emails its owner, goes again on a renewal.
+  RENEW_PHONE_PASS_METHOD
 ])
 
 const hosts = new WeakMap<WeakKey, ApprovalHost>()

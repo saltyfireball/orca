@@ -474,6 +474,8 @@ describe('a phone opened by sign-in, once connected', () => {
     const mine = await openPhone()
     await mine.status()
     expect(email.asked).toEqual(['rtf_phone'])
+    // Fork BAD-2070: this phone came after the first request, so it waits for device approval throughout.
+    expect(await mine.call('repo.list')).toBe('device_approval_pending')
     await mine.renew(pass({ sid: 'rtf_other' }))
     expect(email.asked).toHaveLength(1)
     await mine.renew(pass())
@@ -487,6 +489,7 @@ describe('a phone opened by sign-in, once connected', () => {
     await mine.renew(pass())
     await (await connect(code)).status()
     expect(email.asked).toEqual(['rtf_phone', 'rtf_phone'])
+    expect(await mine.call('repo.list')).toBe('device_approval_pending')
   })
 
   it('is told of once, also when it opens this computer again', async () => {
