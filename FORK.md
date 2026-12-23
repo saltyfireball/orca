@@ -1265,6 +1265,18 @@ ones `SLRM-123 `).
       environment names no other server), so it is that server's local, verified chat. Pause all also
       refuses a running turn's `orca bot reply` with a file, card, buttons or a reaction, which are
       `connector.act` writes; its plain text reply (`connector.reply`) and its final answer still go.
+    - **The plain text reply too (BAD-2084).** `connector.reply` (`orca bot reply --text`, and a local
+      chat app's files) names its chat by a session id or a pane key, both the caller's word, so an
+      agent could still post into another bot's thread as that bot. The caller rule now holds there
+      for every app: an agent replies only from a chat of the bot whose home the conversation's chat
+      is in, and a paired computer's reply waits for a person (`bot-chat-act`). Pause all is not
+      read, as before: a running turn's plain reply still goes. The check answers without waiting for
+      a bot's own chat, so its reply keeps its place ahead of its turn's end. A chat in no bot's home is unchanged.
+      Code: `forkConnectorReplyCaller`, same file; upstream hook: `connector.ts` (the `connector.reply`
+      handler calls it before either delivery). Tests: `connector-act-caller.test.ts` (refusals by
+      session id and pane key; they fail with the hook undone) and `connector-act-session.test.ts`
+      (the bot's thread, scheduled run, side chat and paired server still reply).
+    - **Where `connector.act`'s rule lives.**
       Code: `src/main/fork/connector-act-caller/connector-act-caller.ts` (`forkConnectorActCaller`);
       upstream hook: `connector-act-scope.ts` (`dispatchLocalConnectorAction` calls it once the local
       adapter is found, before it acts) and `connector-act.ts` (`actAsBot` calls it once the cloud can
@@ -15688,6 +15700,7 @@ Apply these in this order. Each one is a single commit.
 742. `BAD-2080 Pause all and an agent guard's pause hold the terminal agents a host reboot cut: none is started or prompted, orca pause-status counts them, resume-all recovers each once (also after a restart), and a guard's pane waits for a person`
 743. `BAD-2081 The chats a usage limit stopped do not continue on a picked account while Pause all, an agent guard or a draft holds them: the pick is kept and each continues once after the release, and an agent calling accounts.continueLimitedAgents waits for a person`
 744. `BAD-2074 A bot group member's queued mail is not released 10 minutes past a usage limit reset while Pause all or an agent guard holds the member: it goes once after the release, and an unheld group stops waiting after 10 minutes as before`
+745. `BAD-2084 orca bot reply --text (connector.reply) posts only from a chat of the bot it posts as, whether the call names the chat by session id or pane key, and a paired computer's reply waits for a person (bot-chat-act); plain replies still go under Pause all`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -18320,6 +18333,9 @@ Upstream files only get short hooks, which keeps merges small:
   on the CLI's `SESSION_EVIDENCE_METHODS` and the host's `SESSION_CALLER_METHODS`. A merge that
   drops the call fails `post-owner-caller.test.ts` and the Pause all starter table test; one that
   drops a list entry fails `post-owner-session.test.ts`.
+- Plain replies as the caller's own bot (BAD-2084), one call in a stock file: the `connector.reply`
+  handler in `connector.ts` calls `forkConnectorReplyCaller` once the turn is known, before it queues
+  or posts. A merge that drops it fails `connector-act-caller.test.ts`.
 - Connector acts as the caller's own bot (BAD-2051, BAD-2075), one call in each of two stock files:
   `actAsBot` in `connector-act.ts` calls `forkConnectorActCaller` before the cloud, and
   `dispatchLocalConnectorAction` in `connector-act-scope.ts` calls `forkConnectorActCaller` once the

@@ -45,6 +45,7 @@ import { sendLocalFiles } from '../../../../local-connectors/outbound-files'
 import { namedOrCallerBot } from '../bots-caller-bot'
 import { localTextOnlyRefusal } from '../connector-act-error'
 import { forkPostOwnerCaller } from '../../../../fork/post-owner-caller/post-owner-caller'
+import { forkConnectorReplyCaller } from '../../../../fork/connector-act-caller/connector-act-caller'
 import { forkConnectorFilesOut } from '../../../../fork/connector-file-out/connector-file-out'
 
 export function requireSeam(
@@ -77,10 +78,8 @@ export const CONNECTOR_METHODS = [
         throw new Error(CONNECTOR_REPLY_CLOUD_FILES)
       }
       // A bot posts only into the conversation its chat is bound to, as that bot.
-      const botRefusal = botReplyRefusal(
-        target,
-        context.runtime.bots.enabled() ? context.runtime.bots.list() : []
-      )
+      const bots = context.runtime.bots.enabled() ? context.runtime.bots.list() : []
+      const botRefusal = botReplyRefusal(target, bots)
       if (botRefusal) {
         throw new Error(botRefusal)
       }
@@ -89,6 +88,11 @@ export const CONNECTOR_METHODS = [
       }
       if (target.turnId === null) {
         throw new Error('no_current_turn')
+      }
+      // Fork (BAD-2084): only as the caller's own bot; awaited only when it has to ask.
+      const forkAsking = forkConnectorReplyCaller(context, bots, target)
+      if (forkAsking) {
+        await forkAsking
       }
       if (!conversation) {
         // Line notes need a pull request. The connector's own drainer posts the words, in order

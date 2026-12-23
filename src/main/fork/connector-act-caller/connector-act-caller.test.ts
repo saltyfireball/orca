@@ -8,10 +8,12 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { chatPaneKey } from '../../../shared/agent-session/view/chat-pane-address'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { registerLocalChatActions } from '../../local-connectors/chat-actions'
 import type { LocalConnectorSource } from '../../local-connectors/admission'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { telegramConversationExternalId } from '../../telegram/telegram-addressing'
 import { CONNECTOR_METHODS } from '../../runtime/rpc/methods/connectors/connector'
 import { resetForkPauseAllCacheForTests, writeForkPauseAll } from '../pause-all/pause-all-state'
 import {
@@ -64,8 +66,10 @@ beforeEach(() => {
   )
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: botOfSession reads getConversation.
   setStructuredAgentSessionHost({
+    publishedWork: () => null,
     deps: {
       store: {
+        connectorReplies: () => null,
         listConversations: () => [],
         getConversation: (id: string) =>
           HOMES[id] ? { location: { workspaceId: HOMES[id] } } : null
@@ -282,5 +286,113 @@ describe.each(['slack', 'linear', 'github'] as const)(
         expect(reached.map((call) => call.verb)).toEqual(['check', 'scheduled'])
       }
     )
+  }
+)
+
+// BAD-2084: the plain text reply, connector.reply, by the chat's session id or its pane key.
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the real connector.reply handler.
+const reply = CONNECTOR_METHODS.find((m) => m.name === 'connector.reply')!.handler as typeof act
+
+describe.each(['slack', 'linear', 'github', 'telegram'] as const)(
+  'connector.reply on %s posts only as the caller bot (BAD-2084)',
+  (source) => {
+    let posted: string[]
+
+    beforeEach(() => {
+      posted = []
+    })
+
+    async function replyFrom(
+      chat: { sessionId: string } | { paneKey: string },
+      context: Record<string, unknown>,
+      bot: typeof WREN | null = FINCH
+    ) {
+      const externalId =
+        source === 'telegram'
+          ? telegramConversationExternalId({ telegramBotId: '4242', chatId: 1, kind: 'dm' })
+          : 'T1:C1:1712.1:UBOT'
+      const target = {
+        key: { source, externalId },
+        turnId: 2,
+        place: 'the thread',
+        worktreeId: bot ? folderWorkspaceKey(bot.folderWorkspaceId) : 'repo-1::/work/site',
+        ...(bot ? { bot: { kind: 'bot', botId: bot.id } } : {})
+      }
+      const cloud = {
+        cloudFeatures: () => new Set<string>(),
+        reply: async (body: { text: string }) => {
+          posted.push(body.text)
+          return { ok: true, value: { status: 'posted' } }
+        }
+      }
+      try {
+        return await reply(
+          { ...chat, replyId: 'reply-1', text: 'Deploy is done.' },
+          {
+            runtime: {
+              ...runtime,
+              getConnectorCloud: () => cloud,
+              getExternalConversationSeam: () => ({ replyTarget: () => target })
+            },
+            ...context
+          }
+        )
+      } catch (error) {
+        return { refused: error instanceof Error ? error.message : String(error) }
+      }
+    }
+
+    it("refuses another bot's chat, named by its session id or its pane key", async () => {
+      for (const chat of [{ sessionId: FINCH_CHAT }, { paneKey: chatPaneKey(FINCH_CHAT) }]) {
+        expect(await replyFrom(chat, agentIn(WREN_CHAT))).toEqual({
+          refused: expect.stringContaining("This chat is bot Wren's, not bot Finch's")
+        })
+        expect(await replyFrom(chat, agentIn(PLAIN_CHAT))).toEqual({
+          refused: expect.stringContaining('This caller is no chat of bot Finch')
+        })
+      }
+      expect(posted).toEqual([])
+    })
+
+    // This host's own delivery queues through a journal this test has none of; the refusal is before it.
+    const cloudIt = it.skipIf(source === 'telegram')
+
+    cloudIt("a paired computer's reply waits for a person; a window's goes", async () => {
+      const chat = { sessionId: FINCH_CHAT }
+      expect(await replyFrom(chat, paired)).toEqual({
+        refused: expect.stringContaining('needs a person')
+      })
+      expect(posted).toEqual([])
+      setForkPairingPersonConfirm(async (ask) => {
+        asks.push(ask)
+        return true
+      })
+      expect(await replyFrom(chat, paired)).toMatchObject({ status: 'posted' })
+      expect(asks.map((ask) => ask.action)).toEqual(['bot-chat-act'])
+      expect(await replyFrom(chat, { caller: { kind: 'desktop' } })).toMatchObject({
+        status: 'posted'
+      })
+      expect(asks).toHaveLength(1)
+    })
+
+    cloudIt(
+      "under Pause all the bot's own reply still goes, another bot's is still refused",
+      async () => {
+        await writeForkPauseAll(true, { by: 'test' })
+        const chat = { sessionId: FINCH_CHAT }
+        expect(await replyFrom(chat, agentIn(FINCH_CHAT))).toMatchObject({ status: 'posted' })
+        expect(await replyFrom(chat, agentIn(WREN_CHAT))).toEqual({
+          refused: expect.stringContaining("not bot Finch's")
+        })
+        expect(posted).toHaveLength(1)
+      }
+    )
+
+    cloudIt('leaves the reply of an agent that is no bot as it was', async () => {
+      const chat = { paneKey: 'tab-1:leaf-1' }
+      expect(await replyFrom(chat, { caller: { kind: 'local-cli' } }, null)).toMatchObject({
+        status: 'posted'
+      })
+    })
   }
 )

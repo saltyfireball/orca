@@ -1,9 +1,9 @@
 // BAD-2075 (FORK.md "A bot acts in a connected app only as itself"): the callers that must keep
 // working, through the real seal of a chat's environment, the CLI's own evidence, the real
-// dispatcher's session check on a real agent-session host, and the real connector.act and
-// connector.react. Every chat Orca starts for a bot (its own, a scheduled run's, a side chat) runs in
+// dispatcher's session check on a real agent-session host, and the real connector.act. Every chat Orca starts for a bot (its own, a scheduled run's, a side chat) runs in
 // the bot's home, which is what the rule reads. The CLI is an agent's by its process tree, and no
 // window is there to ask in, so a caller that had to wait for a person would be refused.
+// BAD-2084: the same chats' plain text replies, through the real connector.reply.
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -27,7 +27,10 @@ vi.mock('../../../shared/app-lifecycle/app-environment', async (importOriginal) 
 import { OrchestrationRequestEvidence } from '../../../cli/orchestration/identity/orchestration-compatibility-envelope'
 import { testOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import type { Bot } from '../../../shared/bot-types'
+import type { WorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { resolveBotAutomationRunTarget } from '../../automations/bot-run-target'
+import { botWorkspaceSelector } from '../../bots/bot-chat-replacement'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   createQueuedMessageTestRig,
@@ -69,8 +72,35 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
+/** The workspace a scheduled run of Wren's automation starts its chat in. */
+function scheduledRunWorkspace(): WorkspaceKey {
+  const run = resolveBotAutomationRunTarget(
+    {
+      getSettings: () => ({ botsEnabled: true }),
+      getBots: () => [WREN],
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the resolver reads id and folderPath.
+      getFolderWorkspaces: () => [{ id: WREN_HOME, folderPath: '/bots/wren' }] as never
+    },
+    { botId: WREN.id, runsIn: 'new', resultsTo: 'thread' }
+  )
+  if (!run.ok) {
+    throw new Error('the run has no target')
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the resolver builds it with folderWorkspaceKey.
+  return run.workspaceId as WorkspaceKey
+}
+
+/** The workspace every chat startBotSession opens for Wren, a side chat included, is started in. */
+function sideChatWorkspace(): WorkspaceKey {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the selector is id: before a folderWorkspaceKey.
+  return botWorkspaceSelector(WREN).slice('id:'.length) as WorkspaceKey
+}
+
 /** One bot chat on this host; `thread` is the conversation that woke it, none for a scheduled run. */
-async function chat(thread: keyof typeof THREADS | null, home = WREN_HOME) {
+async function chat(
+  thread: keyof typeof THREADS | null,
+  workspaceId = folderWorkspaceKey(WREN_HOME)
+) {
   paths.userData = mkdtempSync(join(tmpdir(), 'orca-connector-act-session-'))
   resetForkPauseAllCacheForTests()
   setForkCallerProcessRead(async (pid) =>
@@ -78,7 +108,7 @@ async function chat(thread: keyof typeof THREADS | null, home = WREN_HOME) {
   )
   rig = await createQueuedMessageTestRig({
     sessionId: CHAT,
-    location: { ...HOST_TEST_LOCATION, workspaceId: folderWorkspaceKey(home) }
+    location: { ...HOST_TEST_LOCATION, workspaceId }
   })
   setStructuredAgentSessionHost(rig.host)
   const state = h.setup(false, null, join(paths.userData, 'orchestration.sqlite'))
@@ -86,6 +116,7 @@ async function chat(thread: keyof typeof THREADS | null, home = WREN_HOME) {
   vi.spyOn(state.runtime.bots, 'enabled').mockReturnValue(true)
   vi.spyOn(state.runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
   const reached: { botId: string; verb: string; ref?: string; conversation?: unknown }[] = []
+  const replies: string[] = []
   const cloud = {
     cloudFeatures: () => new Set(['actions', 'actions.source', 'files.direct', 'reply.files']),
     status: () => 'ok',
@@ -93,10 +124,20 @@ async function chat(thread: keyof typeof THREADS | null, home = WREN_HOME) {
     call: async (_path: string, body: (typeof reached)[number]) => {
       reached.push(body)
       return { ok: true, value: { ok: true, result: {} } }
+    },
+    reply: async (body: { text: string; conversation: { source: string } }) => {
+      replies.push(`${body.conversation.source}: ${body.text}`)
+      return { ok: true, value: { status: 'posted' } }
     }
   }
   const target = thread
-    ? { key: { source: thread, externalId: THREADS[thread] }, turnId: 2, place: 'the thread' }
+    ? {
+        key: { source: thread, externalId: THREADS[thread] },
+        turnId: 2,
+        place: 'the thread',
+        worktreeId: workspaceId,
+        bot: { kind: 'bot', botId: WREN.id }
+      }
     : null
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: connector.act reads only these members of each.
   vi.spyOn(state.runtime, 'getConnectorCloud').mockReturnValue(cloud as never)
@@ -113,15 +154,15 @@ async function chat(thread: keyof typeof THREADS | null, home = WREN_HOME) {
     inheritedEnvToDelete: []
   }).env
   const cli = new OrchestrationRequestEvidence(env)
-  const act = async (params: Record<string, unknown>) => {
+  const call = async (method: string, params: Record<string, unknown>) => {
     const reply = await dispatcher.dispatch(
       {
         id: 'rpc-1',
         authToken: 'test-token',
-        method: 'connector.act',
+        method,
         params: { sessionId: CHAT, ...params },
         // `remote` as the CLI's client decides it: a server named in the environment.
-        ...cli.envelopeFor('connector.act', {
+        ...cli.envelopeFor(method, {
           remote: Boolean(env.ORCA_ENVIRONMENT),
           mutation: false,
           requestId: undefined
@@ -135,7 +176,13 @@ async function chat(thread: keyof typeof THREADS | null, home = WREN_HOME) {
     )
     return reply.ok ? reply.result : { refused: reply.error.message }
   }
-  return { act, reached }
+  return {
+    act: (params: Record<string, unknown>) => call('connector.act', params),
+    // `orca bot reply --text`, as the CLI sends it from a chat.
+    reply: (text: string) => call('connector.reply', { replyId: 'reply-1', text }),
+    reached,
+    replies
+  }
 }
 
 describe("a bot's own chats act with no person asked (BAD-2075)", () => {
@@ -174,5 +221,25 @@ describe("a bot's own chats act with no person asked (BAD-2075)", () => {
       await act({ verb: 'post', ref: 'octo/site#12', args: { text: 'Fixed.', postId: 'p1' } })
     ).toMatchObject({ ok: true })
     expect(reached).toHaveLength(1)
+  })
+
+  it.each([
+    ['slack', 'its thread', () => folderWorkspaceKey(WREN_HOME)],
+    ['linear', 'its thread', () => folderWorkspaceKey(WREN_HOME)],
+    ['github', 'its thread', () => folderWorkspaceKey(WREN_HOME)],
+    // Where the real launch code puts each chat.
+    ['slack', "a scheduled run's chat", scheduledRunWorkspace],
+    ['slack', 'a side chat', sideChatWorkspace]
+  ] as const)('sends a plain text %s reply from %s', async (source, _from, workspace) => {
+    const { reply, replies } = await chat(source, workspace())
+    expect(await reply('All done.')).toMatchObject({ status: 'posted' })
+    expect(replies).toEqual([`${source}: All done.`])
+  })
+
+  it('sends a plain text reply from a chat on a paired server', async () => {
+    vi.stubEnv('ORCA_ENVIRONMENT', 'some-other-server')
+    const { reply, replies } = await chat('github')
+    expect(await reply('Fixed.')).toMatchObject({ status: 'posted' })
+    expect(replies).toEqual(['github: Fixed.'])
   })
 })
