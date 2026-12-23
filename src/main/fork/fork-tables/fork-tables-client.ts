@@ -98,7 +98,8 @@ export function registerForkTableMirror(mirror: ForkTableMirror): void {
 
 /**
  * Loads every fork table from the orchestration database at `path`: once per process, at the
- * runtime's start, before anything reads them. A missing file (a new profile) loads nothing.
+ * runtime's start, before anything reads them. A file never made yet (a new profile, or one that has
+ * not used orchestration) loads as empty; one that was made and is gone fails each load (BAD-2067).
  */
 export function installForkTables(
   path: string,
@@ -170,6 +171,12 @@ export function forkTableWrite(
     })
   tail = tail.then(() => landed.then(() => undefined))
   return landed
+}
+
+/** The orchestration database is open on main: the worker marks it as made, so a later start that
+ *  finds it missing says so (BAD-2067). */
+export function noteForkTablesDatabaseOpen(): void {
+  void forkTableWrite('forkTables.opened', [])
 }
 
 /** One read off the main thread, after every write queued before it; undefined when no database

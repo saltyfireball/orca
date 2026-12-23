@@ -7761,6 +7761,23 @@ ones `SLRM-123 `).
       circuit breaker nor spends the Task's retries.
       Tests (`savepoint-write-lock.test.ts`) run the real database file and the real stage writes
       with a second thread holding the write lock: two workers start, then a third waits it out.
+  - **A database not made yet is no error (BAD-2067).** Orca makes `orchestration.db` at its first
+    use, not at a start, so on a new data folder (and on every later start of a host that has not
+    used orchestration) each table's load logged `<table>.load failed ... SQLite database does not
+    exist`. The tables worked once something else had made the file; a paired computer's bot homes
+    announce that came before then was refused ("could not be saved" or "cannot be read"). Now:
+    - The worker leaves a mark beside the file once it has opened it
+      (`fork-tables-orchestration.db.made`), and main asks it to as the database's services start
+      (`noteForkTablesDatabaseOpen`), so a run that stored nothing in a fork table leaves it too. A
+      missing file with no mark was never made: a load answers no rows and a removed device's forget
+      has nothing to drop, without an error and without making the file. A missing file with the
+      mark was lost: each load logs its error, as an unreadable file's does.
+    - A bot homes announce (also the one a paired cleanup carries) and the owner's reset make the
+      database first (`openForkBotHomesDatabase`), so the claim is on disk when they answer. Every
+      other fork table write follows a Task, Dispatch or room already in the database.
+    - **Limit.** A database lost before the first start on a build with the mark reads as never made.
+    - **Test.** `fork-tables-first-start.test.ts`: a new folder, two clean starts, an announce, a
+      restart that still holds the claim; a made and removed database, and an unreadable one, log.
   - **Sync file I/O in the remaining fork files (BAD-1647).** `check:main-sync-fs-ratchet` charged 14
     fork files after BAD-1643. Each store keeps its guarantee; what each file does now:
     - **Owner token** (`owner-token-store.ts`): `status`, `mint`, `revoke` and `verify` are async.
@@ -15412,6 +15429,7 @@ Apply these in this order. Each one is a single commit.
 725. `BAD-2055 The release preflight gate fails when BLACKFISH_PREFLIGHT_LOGIN is unset or names the repository owner, naming the setting: only a status from the preflight's own account passes, never one set with the owner's token`
 726. `BAD-2055 The release preflight combines only the role statuses its own account set: a blackfish/preflight/linux or /mac success posted with another token is ignored, and the Linux lane does not skip its run over one`
 727. `BAD-2065 The Windows release notes say whether the installers are signed, never by whom: each build records its signing mode and the publish step words the section from it, instead of always saying unsigned`
+728. `BAD-2067 A start on a data folder whose orchestration database was never made logs no fork tables errors, and a paired computer's bot homes announce makes the database instead of being refused; one that was made and is gone still logs`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

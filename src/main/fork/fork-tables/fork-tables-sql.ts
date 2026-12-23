@@ -13,6 +13,8 @@ import { HOP_HOLD_SQL } from '../bot-room-hops/bot-room-hop-holds-sql'
 import { RETRY_CREW_SQL } from '../worker-retry/retry-crew-sql'
 
 export const FORK_TABLE_SQL: Readonly<Record<string, ForkTableSql>> = {
+  // BAD-2067: opening the file is the whole call; the worker then marks it as made.
+  'forkTables.opened': () => undefined,
   ...ROW_COLOR_SQL,
   ...COORDINATOR_CHAT_SQL,
   ...SERVICE_MAIL_ROUTE_SQL,

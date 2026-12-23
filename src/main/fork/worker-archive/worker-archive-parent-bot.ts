@@ -20,6 +20,7 @@ import {
   type PairedBotHomesInstallation
 } from './worker-archive-paired-homes-table'
 import { forkTableRead, forkTableWrite } from '../fork-tables/fork-tables-client'
+import { orchestrationDbClassLoading } from '../../runtime/orchestration/db/orchestration-db-class'
 
 export type ParentOwnedWorkspace = { worktreeId: string; botName: string }
 
@@ -65,6 +66,15 @@ export function forkBotHomesAnnouncer(
 /** SQLite's `datetime('now')`, which the refusal column held before (BAD-1645). */
 function sqliteNow(): string {
   return new Date().toISOString().replace('T', ' ').slice(0, 19)
+}
+
+/** BAD-2067: a claim can be the first thing this host keeps in its orchestration database, which the
+ *  fork tables worker never creates: main makes it before the claim's write. */
+export async function openForkBotHomesDatabase(
+  runtime: Pick<RpcContext['runtime'], 'getOrchestrationDb'>
+): Promise<void> {
+  await orchestrationDbClassLoading()
+  runtime.getOrchestrationDb()
 }
 
 /** A claim is decided only once the claims on disk are in memory: before then one could be missed. */

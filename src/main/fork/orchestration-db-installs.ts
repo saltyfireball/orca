@@ -7,6 +7,7 @@ import { installForkContractInboxSource } from './completion-contract/contract-i
 import { installForkLaterPushWatch } from './completion-contract/later-push-live'
 import { installForkWorkerRetry } from './worker-retry/worker-retry-live'
 import { installForkReviewResume } from './reviewer-gate/reviewer-resume'
+import { noteForkTablesDatabaseOpen } from './fork-tables/fork-tables-client'
 import { installForkSetAsideNotice } from './orchestration-db-set-aside/set-aside-notice'
 
 // One of that file's own imports comes through here too (v1.4.313 merge: max-lines).
@@ -15,6 +16,8 @@ export { existsSync } from 'node:fs'
 /** `host` is the runtime service (the database access mixin passes itself). */
 export function installForkOrchestrationDb(host: object, db: OrchestrationDb): void {
   const runtime = host as OrcaRuntimeService
+  // BAD-2067: from here on a missing database file is a lost one.
+  noteForkTablesDatabaseOpen()
   // BAD-676: done-check escalations list in the Decision inbox.
   installForkContractInboxSource(db)
   // BAD-676: a push after a --require-pr-checks Task settled is checked again.

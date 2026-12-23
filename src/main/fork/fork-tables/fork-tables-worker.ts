@@ -2,7 +2,8 @@
 // worker hosts it as its `fork` store: its own connection to the orchestration database, where each
 // fork store's SQL runs, one call at a time, in the order main sent them.
 import Database from '../../sqlite/sync-database'
-import { statSync } from 'node:fs'
+import { existsSync, statSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
 import { isSqliteCorruption } from '../../sqlite/sqlite-read-failure'
 import { FORK_TABLE_SQL } from './fork-tables-sql'
 
@@ -34,6 +35,41 @@ function fileIdentity(path: string): string | null {
   }
 }
 
+/** BAD-2067: beside the database once this worker has opened it. Without the mark a missing file was
+ *  never made: Orca creates it at its first use, which can be long after the first start. */
+function forkTablesMadeMark(path: string): string {
+  return join(dirname(path), `fork-tables-${basename(path)}.made`)
+}
+
+function markMade(path: string): void {
+  try {
+    writeFileSync(forkTablesMadeMark(path), '', { flag: 'wx' })
+  } catch {
+    // Already there; or not writable, and then a file lost later reads as never made.
+  }
+}
+
+/** Throws when the path cannot be looked at: only a file known to be absent counts as never made. */
+function neverMade(path: string): boolean {
+  return (
+    statSync(path, { throwIfNoEntry: false }) === undefined && !existsSync(forkTablesMadeMark(path))
+  )
+}
+
+/** Calls a database that was never made can answer: a load finds no rows, a forget has none to drop. */
+function answersWithoutFile(op: string): boolean {
+  return op.endsWith('.load') || op === 'pairedBotHomes.forgetDevice'
+}
+
+function callOnEmpty(op: string, args: readonly unknown[]): { found: boolean; value?: unknown } {
+  const empty = new Database(':memory:')
+  try {
+    return callForkTableSql(empty, op, args)
+  } finally {
+    empty.close()
+  }
+}
+
 /** The bots DB worker's `fork` store: never creates the file, which main opens and migrates first.
  *  BAD-1866: the connection follows the file at `path`. One that read an unreadable file is closed,
  *  so it holds no handle while main sets that file aside, and a file put in its place is opened
@@ -57,11 +93,15 @@ export function openForkTables(path: string): {
     if (!db) {
       db = new Database(path, { fileMustExist: true, timeout: BUSY_TIMEOUT_MS })
       opened = identity
+      markMade(path)
     }
     return db
   }
   return {
     call: (op, args) => {
+      if (answersWithoutFile(op) && neverMade(path)) {
+        return callOnEmpty(op, args)
+      }
       const handle = current()
       try {
         return callForkTableSql(handle, op, args)

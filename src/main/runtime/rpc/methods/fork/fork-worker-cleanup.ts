@@ -32,7 +32,8 @@ import {
   forkBotHomesAnnouncer,
   forkReadBotHomesClaims,
   forkRecordPairedBotHomes,
-  forkResetBotHomesClaim
+  forkResetBotHomesClaim,
+  openForkBotHomesDatabase
 } from '../../../../fork/worker-archive/worker-archive-parent-bot'
 import {
   readForkWorkerArchiveStatus,
@@ -93,6 +94,7 @@ export const FORK_WORKER_CLEANUP_METHODS = [
       if (params.botHomes) {
         const announcer = forkBotHomesAnnouncer(ctx)
         try {
+          await openForkBotHomesDatabase(ctx.runtime)
           await forkRecordPairedBotHomes(params.botHomes, announcer)
         } catch (error) {
           if (!(error instanceof ForkBotHomesClaimedError)) {
@@ -122,7 +124,9 @@ export const FORK_WORKER_CLEANUP_METHODS = [
     share: 'not-shared',
     params: ForkPairedBotHomes,
     handler: async (params, ctx) => {
-      await forkRecordPairedBotHomes(params, forkBotHomesAnnouncer(ctx))
+      const announcer = forkBotHomesAnnouncer(ctx)
+      await openForkBotHomesDatabase(ctx.runtime)
+      await forkRecordPairedBotHomes(params, announcer)
       return { ok: true }
     }
   }),
@@ -151,6 +155,7 @@ export const FORK_WORKER_CLEANUP_METHODS = [
         params,
         `Installation: ${params.installationId}.`
       )
+      await openForkBotHomesDatabase(ctx.runtime)
       return forkResetBotHomesClaim(params.installationId)
     }
   }),
