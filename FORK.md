@@ -14177,12 +14177,23 @@ ones `SLRM-123 `).
     `releases/latest/download` (upstream's channel names, `getGenericUpdateFeedOptions`), the same
     feed rules as the Mac build. electron-builder writes `latest.yml` / `latest-arm64.yml`; the
     release carries both names with the same bytes, as upstream's does.
-  - **Unsigned.** No publisher is named in `app-update.yml` while unsigned (upstream names its own
+  - **Signed or unsigned.** A build is signed when the Azure signing secrets are set (Windows
+    signing): it names the fork's publisher in `app-update.yml`, and later updates must carry that
+    signature. Without them it is unsigned and names no publisher (upstream names its own
     SignPath and company publishers, which would make every fork install refuse every fork update),
-    so electron-updater installs unsigned updates. When signing turns on, the first signed release
-    names the fork's publisher and later updates must carry that signature. Windows SmartScreen warns
+    so electron-updater installs unsigned updates. Windows SmartScreen warns
     on the first run of a downloaded unsigned installer ("Windows protected your PC", More info, Run
     anyway); updates the app downloads itself are not marked as downloaded and install silently.
+  - **The release notes say which (BAD-2065).** The Windows section was a fixed text saying the
+    installer is not code-signed, so the notes of signed releases (1.4.319003 among them) told people to
+    click past a warning. Each build job now records its signing mode beside its installer
+    (`blackfish-windows-signing-<arch>.json`: `azure` with the publisher the Authenticode check
+    matched, or `unsigned`), and `windows-publish.sh` writes the section from the records of the
+    installers it attaches: signed names the publisher, unsigned keeps the SmartScreen steps, and
+    two arches signed differently get a line each. A missing record fails the job before anything
+    is attached. The publisher name is public in the installer's certificate; run logs still never
+    print it. Test: `windows-release-notes.test.mjs` runs the workflow's own record step and
+    `windows-publish.sh` in both modes with a stand-in `gh`.
   - **File versions.** A Windows file and product version is four 16-bit numbers, so a fork
     version's patch (313001) does not fit. Every numeric Windows version takes `M.m.p.N` of the fork
     version `M.m.(p*1000+N)` (Versions): `1.4.313001` is `1.4.313.1`, which sorts the same way across
@@ -14204,7 +14215,7 @@ ones `SLRM-123 `).
     `.github/workflows/fork-windows-attach.yml` with `config/scripts/fork/windows-attach-check.sh`,
     the `build-windows` and `publish-windows` jobs of fork-sync.yml, `config/scripts/fork/windows-publish.sh`
     (the publishing both use), and the release-note lines
-    `config/scripts/fork/windows-release-notes.md`. Upstream hooks: see Upstream hook: Windows file
+    `config/scripts/fork/windows-release-notes.mjs`. Upstream hooks: see Upstream hook: Windows file
     versions.
   - **Tests.** `windows-fork-build.test.mjs`: the signing plan (none, all, a part), the win options
     unsigned and signed, the overlay loaded as a `--win`, `--win --arm64` and `--mac` build, the feed
@@ -15393,6 +15404,7 @@ Apply these in this order. Each one is a single commit.
 724. `BAD-2063 The heartbeat load test lists its own processes: inside a blackfish-linux runner job the real ps counted the test run as the runner's work, so the busy machine case failed the release run`
 725. `BAD-2055 The release preflight gate fails when BLACKFISH_PREFLIGHT_LOGIN is unset or names the repository owner, naming the setting: only a status from the preflight's own account passes, never one set with the owner's token`
 726. `BAD-2055 The release preflight combines only the role statuses its own account set: a blackfish/preflight/linux or /mac success posted with another token is ignored, and the Linux lane does not skip its run over one`
+727. `BAD-2065 The Windows release notes say whether the installers are signed and by whom: each build records its signing mode and the publish step words the section from it, instead of always saying unsigned`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -18965,12 +18977,14 @@ runners: the repository is public, so the minutes are free. One job per arch:
    packaging (the installer, `Orca.exe` and every `.exe` under
    `dist/win-*-unpacked`) and again after the install in step 6 (`Orca.exe`, the uninstaller and
    every `.exe` under the install folder). See Windows signing.
-8. Uploads `blackfish-windows-<arch>` (the installer, its blockmap, `latest*.yml`, `stable*.yml`).
+8. Records how the installer was signed (`windows-release-notes.mjs record`, BAD-2065), then uploads
+   `blackfish-windows-<arch>` (the installer, its blockmap, `latest*.yml`, `stable*.yml`, the record).
 
 **publish-windows** (ubuntu-latest) runs after build-mac published the release: it attaches each
 arch that built (x64 is required, a failed arm64 is left out with a warning), reads the published
 feed with electron-updater as an installed app does (`windows-update-feed.mjs read` on
-`releases/download/v<version>/`), and appends `windows-release-notes.md` to the release notes once.
+`releases/download/v<version>/`), and appends the Windows section (`windows-release-notes.mjs notes`, worded
+from the signing records) to the release notes once.
 The upload, the feed read and the notes are `config/scripts/fork/windows-publish.sh`.
 Nothing waits on these jobs, so a Windows failure leaves only the Windows assets missing; a
 rerun of the failed jobs attaches them when the failure was passing; **Attach to a published

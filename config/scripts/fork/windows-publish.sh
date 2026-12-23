@@ -32,6 +32,9 @@ for suffix in '' '-arm64'; do
   assets+=("$installer" "$installer.blockmap" "$DIR/latest${suffix}.yml" "$DIR/stable${suffix}.yml")
   if [ -z "$suffix" ]; then arches+=(x64); else arches+=(arm64); fi
 done
+# BAD-2065: worded from each build's signing record; a missing record fails before anything is attached.
+notes="$RUNNER_TEMP/windows-notes.md"
+node config/scripts/fork/windows-release-notes.mjs notes "$DIR" "${arches[@]}" >"$notes"
 gh release upload "$TAG" "${assets[@]}" --clobber -R "$REPO"
 
 url="https://github.com/${REPO}/releases/download/${TAG}/"
@@ -39,12 +42,12 @@ for arch in "${arches[@]}"; do
   (cd "$feed_dir" && node "$ROOT/config/scripts/fork/windows-update-feed.mjs" read "$url" "$VERSION" "$arch")
 done
 
-# Text fixed in config/scripts/fork/windows-release-notes.md, appended once.
+# Appended once.
 body="$RUNNER_TEMP/release-body.md"
 gh release view "$TAG" -R "$REPO" --json body --jq .body >"$body"
 if grep -q '^## Windows' "$body"; then
   echo "The notes already have the Windows lines"
   exit 0
 fi
-{ printf '\n'; cat config/scripts/fork/windows-release-notes.md; } >>"$body"
+{ printf '\n'; cat "$notes"; } >>"$body"
 gh release edit "$TAG" -R "$REPO" --notes-file "$body"

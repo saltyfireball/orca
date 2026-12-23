@@ -380,6 +380,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: ./config/scripts/fork/windows-heap-update-check.ps1 -Version $env:VERSION -Arch $env:ARCH -Repo '${{ github.repository }}'
 
+      # BAD-2065: the release notes say whether these installers are signed, and by whom.
+      - name: Record how the installer was signed
+        shell: bash
+        env:
+          SIGNING_MODE: ${{ steps.signing.outputs.mode }}
+          FORK_WIN_PUBLISHER_NAME: ${{ secrets.FORK_WIN_PUBLISHER_NAME }}
+        run: node config/scripts/fork/windows-release-notes.mjs record "$SIGNING_MODE" "$ARCH" dist
+
       - name: Upload the installer
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -389,6 +397,7 @@ jobs:
             dist/blackfish-windows-setup*.exe.blockmap
             dist/latest*.yml
             dist/stable*.yml
+            dist/blackfish-windows-signing-*.json
           if-no-files-found: error
           retention-days: 7
           compression-level: 0
