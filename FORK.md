@@ -15813,7 +15813,8 @@ Upstream files only get short hooks, which keeps merges small:
   so the file stays at max-lines); `DashboardAgentRow.tsx` renders
   `ForkClaudeAccountAgentRowChip` after the agent icon for non-subagent rows (worktree card
   inline rows use it too; the compact row does not); the template `Title` part in
-  `card-identity-parts.tsx` adds `ForkClaudeAccountWorktreeChip` after the title;
+  `card-identity-parts.tsx` adds `ForkClaudeAccountWorktreeChip` after the title (through
+  `ForkCardTitleExtras`, `fork/workspace-card/card-identity-hooks.tsx`, since BAD-2068);
   `AdvancedPane.tsx` renders `ForkAccountChipSetting`. The chip reads chats through the move
   RPC, so it adds no RPC hook of its own.
 - Chat sleep (SLRM-2093): `StructuredAgentSessionIdleSweepDeps` takes an optional `keepAwake`
@@ -16578,7 +16579,8 @@ Upstream files only get short hooks, which keeps merges small:
     passes `fileLinkContext` on its existing line, the file being at its line budget).
   - `NativeChatWorkerApprovals.tsx` renders `ForkApprovalBulkAllow` over the stack and gives
     each card its worker's folder.
-  - `card-identity-parts.tsx` renders `ForkWorktreeTagChips` after the title;
+  - `card-identity-parts.tsx` renders `ForkWorktreeTagChips` after the title (in
+    `ForkCardTitleExtras`);
     `WorktreeContextMenuPopup.tsx` renders `ForkTagsWorktreeMenuItem` after the snooze item;
     `use-visible-worktrees.ts` passes the list through `filterByTag`; `sidebar/index.tsx`
     renders `ForkTagFilterBar` over the list and `ForkArchivedSection` under the Snoozed row (both
@@ -16771,7 +16773,8 @@ Upstream files only get short hooks, which keeps merges small:
     is regenerated.
   - CLI: `src/cli/specs/index.ts` adds `FORK_WORKER_CLEANUP_COMMAND_SPECS` and
     `fork-handler-groups.ts` the `fork-worker-cleanup` group (`orchestration worker-cleanup`).
-  - `card-identity-parts.tsx` renders `ForkWorkerArchiveRowNote` after the Claude account chip;
+  - `card-identity-parts.tsx` renders `ForkWorkerArchiveRowNote` after the Claude account chip (in
+    `ForkCardTitleExtras`);
     `BotRowContextMenu.tsx` adds `ForkBotHideFinishedMenuItem` and `ForkBotCleanupMenuItem` to the bot menu;
     `BotChatsPanel.tsx` renders `ForkBotCleanupButton`; `ForkRootHosts.tsx` mounts
     `ForkWorkerArchiveReporter` and `ForkWorkerCleanupDialogHost`.
@@ -21120,3 +21123,28 @@ needed more than keeping both sides:
 - Main build: the journal SQL reader worker closure came to 2,861,536 bytes, about 70 KB more than
   the last release, spread over the shared chunks it already had, so
   `FORK_JOURNAL_READER_CLOSURE_HEADROOM` (`fork-chunk-budgets.ts`) is 208 KiB (was 128 KiB).
+
+## Merge notes: upstream v1.4.321 (BAD-2068)
+
+6 files conflicted (`git merge --no-ff v1.4.321` on `main`, fork main 7c41c6fcfb2). v1.4.320 sits on
+its own release branch; a merge with it as the base (`git merge-tree --merge-base=v1.4.320`) gave the
+same result in every file outside the conflicted ones. `package.json` takes the tag's version. The
+others:
+
+- Chats tab (BAD-734): upstream dropped `orderChatsTab` (closed chats came in by last use) for the
+  host list's own order, `orderBotChats`, which puts closed chats last. The closed chats the fork
+  pages in join through `orderBotChats` in `BotChatsPanel.tsx`; with none shown, the list is
+  upstream's as it comes.
+- Bot row (BAD-658): the suggestions count is now a sign at the end of the second line (`lineEnd`,
+  `BotRowText`'s `secondLineEnd`), no longer a button, so `BotRowLineView` lost `trailing` and
+  `BotRowText` lost `controlsOnNameLine`. The fork's clickable place (`onOpenPlace`) and the wider
+  menu's fade (`forkWideMenu`, BAD-669) stay as they were.
+- `bot-chats-format.ts`: the fork's limit stop lines (BAD-1266) beside upstream's close receipt.
+- `orca bot chats close` (new upstream, `bots.chats.close`): closes a chat because someone asked, so
+  the auto-close switch, grace and owner-typed rule (BAD-1591) do not hold it, and it does not join
+  `fork-bot-chats-auto-closed.json`: like Close chat (BAD-669), it stays closed when mail comes.
+- Max-lines (the BAD-1640 pattern): upstream's agent logo on a one-line card put
+  `card-identity-parts.tsx` over. The Claude account chip, the worker archive note and the workspace
+  tag chips now come from `ForkCardTitleExtras` in
+  `src/renderer/src/fork/workspace-card/card-identity-hooks.tsx`, one namespace import that also
+  carries upstream's `WorktreeCardLineAgent`.

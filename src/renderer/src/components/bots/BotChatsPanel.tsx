@@ -16,14 +16,14 @@ import type { Bot } from '../../../../shared/bot-types'
 import {
   botChatListView,
   botChatMoreMatchesNote,
-  botChatTreeStepIsPartial,
-  orderChatsTab
+  botChatTreeStepIsPartial
 } from '../../../../shared/bots/bot-chat-tree-view'
 import {
   createBotChatSearchHook,
   type BotChatSearchAsk
 } from '../../../../shared/bots/use-bot-chat-search'
 import type { BotChatSearchResult } from '../../../../shared/bots/bot-chat-search'
+import { orderBotChats } from '../../../../shared/bots/bot-chat-tree'
 import { openBotSession } from './bot-session-open'
 import { BotChatTreeGroup } from './BotChatTreeGroup'
 import {
@@ -112,7 +112,7 @@ export function BotChatsTab({
   // Fork (BAD-734): closed chats come in on request, after the open ones.
   const closed = useForkClosedBotChats(bot, tree.closedTotal ?? 0)
   const chats = useMemo(
-    () => orderChatsTab([...tree.chats, ...closed.chats]),
+    () => (closed.chats.length > 0 ? orderBotChats([...tree.chats, ...closed.chats]) : tree.chats),
     [tree.chats, closed.chats]
   )
   // Its home's chats and runs, and each listed worker's own workspace.

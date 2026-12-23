@@ -37,7 +37,6 @@ import { revealBotHome } from './BotHoverNeedsYou'
 import { BotHoverDetails, useBotRowDetails } from './BotHoverDetails'
 import { usageLimitStopBadgeTip } from './BotUsageLimitMark'
 import { BotUpNextCount } from './BotUpNextCount'
-import { revealBotUpNext } from './bot-up-next-reveal'
 import { setBotPurpose } from './bot-purpose-cache'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { forkOpenBotRow } from '@/fork/bot-asks/bot-row-ask-jump'
@@ -178,23 +177,10 @@ export function BotRow({
               down={down}
               leading={hostPill}
               onOpenPlace={(paneKey) => forkOpenBotPlace(bot, paneKey)}
-              trailing={
-                showsUpNext ? (
-                  <BotUpNextCount
-                    count={upNextNew}
-                    onReveal={() => {
-                      openBotFromSidebar(bot, () => {
-                        onOpen()
-                        revealBotUpNext(bot.id)
-                      })
-                    }}
-                  />
-                ) : null
-              }
             />
           ) : null
         }
-        lineHasButton={showsUpNext}
+        lineEnd={showsUpNext ? <BotUpNextCount count={upNextNew} /> : null}
         mark={isMarker ? null : mark}
         fold={fold ? { open: !fold.folded, name: bot.name, onToggle: fold.onToggle } : null}
         hoverDetails={(keyboardFocus) => (

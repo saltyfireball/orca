@@ -233,7 +233,6 @@ export function BotRowLineView({
   now,
   down = null,
   leading = null,
-  trailing = null,
   onOpenPlace
 }: {
   line: BotRowLine | null
@@ -246,7 +245,6 @@ export function BotRowLineView({
   down?: BotHostDown
   /** Before the text: a paired server's host pill, as a remote workspace's second line has. */
   leading?: React.ReactNode
-  trailing?: React.ReactNode
   /** Fork (BAD-658): opens the chat a place names. */
   onOpenPlace?: (paneKey: string) => void
 }): React.JSX.Element {
@@ -263,7 +261,6 @@ export function BotRowLineView({
           onOpenPlace={onOpenPlace}
         />
       </span>
-      {trailing}
     </div>
   )
 }
