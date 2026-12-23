@@ -235,7 +235,7 @@ export async function runUsageLimitContinueSweep(args: {
     const retryAt = usageLimitRetryAt(attempt)
     const selected = args.selected?.take(id, cut)
     if (selected) {
-      if (deps.now() >= retryAt) {
+      if (selected !== 'held' && deps.now() >= retryAt) {
         due.push({ kind: 'continue', ...selected })
       }
       continue

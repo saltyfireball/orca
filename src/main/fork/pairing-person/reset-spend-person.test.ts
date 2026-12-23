@@ -10,6 +10,7 @@ import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
 import { STATUS_METHODS } from '../../runtime/rpc/methods/host-management/status'
+import * as limitedAgents from '../../runtime/agent-session/installation/manual-switch-limited-agents'
 import { ACCOUNT_METHODS } from '../../runtime/rpc/methods/accounts/accounts'
 import { RuntimeClient } from '../../../cli/runtime/client'
 import { setForkPairingPersonConfirm, type PairingPersonAsk } from './pairing-person-gate'
@@ -143,6 +144,49 @@ describe('spending a usage reset needs a person (BAD-1577)', () => {
       }
     }
     expect(spent).toHaveLength(6)
+    expect(confirm).not.toHaveBeenCalled()
+  })
+})
+
+describe('continuing the agents a usage limit stopped (BAD-2081)', () => {
+  const method = 'accounts.continueLimitedAgents'
+  const params = {
+    provider: 'codex',
+    accountId: 'account-2',
+    switchedAt: 1,
+    cutIds: ['chat-1:turn-1']
+  }
+
+  beforeEach(() => {
+    vi.spyOn(limitedAgents, 'usageLimitedAgents').mockImplementation(async () => {
+      spent.push('continued')
+      return { switchedAt: 1, accountLabel: '', agents: [], action: 'continue' }
+    })
+  })
+
+  it('waits for a person when an agent calls it by hand, and continues nothing without a yes', async () => {
+    await expect(cliCall(method, params)).rejects.toThrow(/continuing the chats .* needs a person/)
+    const asks: PairingPersonAsk[] = []
+    let allow = false
+    setForkPairingPersonConfirm(async (ask) => {
+      asks.push(ask)
+      return allow
+    })
+    await expect(cliCall(method, params)).rejects.toThrow(/needs a person/)
+    expect(asks.map((ask) => ask.action)).toEqual(['continue-limited-agents'])
+    expect(spent).toEqual([])
+    allow = true
+    await cliCall(method, params)
+    expect(spent).toEqual(['continued'])
+  })
+
+  it('goes at once for a paired window, and asks nothing to list the stopped agents', async () => {
+    const confirm = vi.fn(async () => false)
+    setForkPairingPersonConfirm(confirm)
+    const caller = { kind: 'paired-device', deviceId: 'window-1' } as const
+    expect((await dispatch(method, params, { caller, clientKind: 'runtime' })).ok).toBe(true)
+    await cliCall('accounts.usageLimitedAgents', { provider: 'codex', accountId: 'account-2' })
+    expect(spent).toEqual(['continued', 'continued'])
     expect(confirm).not.toHaveBeenCalled()
   })
 })

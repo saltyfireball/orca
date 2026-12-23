@@ -123,6 +123,8 @@ export type OwnerControlAction =
   | 'run-approved-setup'
   // BAD-2053: `orca agent custom add` and `env set|unset`, the program a chat or a bot runs.
   | 'custom-acp-agent'
+  // BAD-2081: accounts.continueLimitedAgents, which no orca command calls, spoken by hand.
+  | 'continue-limited-agents'
 
 export type PairingPersonAction = PairingAccessAction | OwnerControlAction
 
@@ -186,7 +188,9 @@ export const PAIRING_PERSON_ACTION_TEXT: Record<PairingPersonAction, string> = {
   'run-approved-setup':
     "running a workspace's orca.yaml setup commands that nobody approved on this computer",
   'custom-acp-agent':
-    "saving a custom ACP agent's program, arguments or env (what its chats and bots run)"
+    "saving a custom ACP agent's program, arguments or env (what its chats and bots run)",
+  'continue-limited-agents':
+    'continuing the chats and terminals a usage limit stopped on the account now selected'
 }
 
 export function isPairingAccessAction(action: PairingPersonAction): boolean {

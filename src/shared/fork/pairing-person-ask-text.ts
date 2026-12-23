@@ -51,7 +51,9 @@ export const PAIRING_PERSON_ACTION_VERB: Record<PairingPersonAction, string> = {
   'cloud-invite-revoke': 'revoke a Blackfish Cloud invite, which signs that person out everywhere',
   'repo-gh-account': 'choose which GitHub login a project acts as',
   'run-approved-setup': "run a workspace's orca.yaml setup that nobody approved on this computer",
-  'custom-acp-agent': "save the program a custom ACP agent's chats and bots run, or its env"
+  'custom-acp-agent': "save the program a custom ACP agent's chats and bots run, or its env",
+  'continue-limited-agents':
+    'continue the chats and terminals a usage limit stopped on the account now selected'
 }
 
 /** What a question names: the thing by its name, and its id for the secondary line. */

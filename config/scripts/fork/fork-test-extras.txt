@@ -189,3 +189,6 @@ src/main/phone-account-access/phone-stays-connected.test.ts
 
 # BAD-2080: Pause all and agent guards over upstream's recovery of terminal agents a host reboot cut.
 src/main/runtime/terminal/recovery/rebooted-terminal-turns-holds.fork.test.ts
+
+# BAD-2081: Pause all, agent guards and drafts over the chats a picked account continues.
+src/main/native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-selected-holds.fork.test.ts

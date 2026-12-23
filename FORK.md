@@ -1178,6 +1178,12 @@ ones `SLRM-123 `).
     `src/main/fork/pairing-person/reset-spend-person.ts` (`FORK_RESET_SPEND_METHODS` names the
     methods); upstream hook: `accounts.ts` (`ACCOUNT_METHOD_DEFINITIONS` is wrapped in `forkHoldResetSpends`, through a `fork` namespace import since the v1.4.305 merge).
     Tests: `reset-spend-person.test.ts`, `owner-settings-person.test.ts`.
+  - **Continuing limit-stopped agents (BAD-2081).** `accounts.continueLimitedAgents` is a person's
+    answer to the offer shown after an account pick, and no orca command calls it. The orca CLI's
+    transport calling it waits for Allow in the desktop app (`continue-limited-agents`) and is
+    refused on a host with no window; the Orca window, a paired window and a phone go at once.
+    Listing the stopped agents (`accounts.usageLimitedAgents`) asks nothing. Test:
+    `reset-spend-person.test.ts`.
   - **Upstream's Telegram bot methods (BAD-1734).** Upstream's `bots.telegram.*` methods
     (`accounts-admin`, which the owner's token on the local socket and a paired desktop hold) bind
     a Telegram bot to an Orca bot (`connectToken` with a pasted token, `startPairing`,
@@ -12272,6 +12278,27 @@ ones `SLRM-123 `).
       table; `ensureRestoredPaneStarted` and `sendRestartContinuePrompt` are start primitives. Test:
       `rebooted-terminal-turns-holds.fork.test.ts` (the real recovery and runtime, the real switch,
       guards' file and note; the agent process, the composer wait and the typing are stood in for).
+  - **Chats a picked account continues (BAD-2081).** Upstream v1.4.319 and v1.4.320 continue the chats
+    of a provider a usage limit stopped once another account is picked: from the offer's Continue, or
+    at once with automatic account switching on. For such a chat the sweep asks `movedAndDue` instead
+    of `ready`, so the fork's hold in `ForkUsageLimitAccountHolds` never saw it (the offer's terminals
+    were held by the pane mover's gate). Now `SelectedAccountChats.take` asks `forkUsageLimitHeld`
+    when a pass takes the chat and again just before the message:
+    - **Pause all.** No picked chat continues; the pick is kept and each goes on once after
+      resume-all, at the next passes (two per 10 s). A held chat takes no send slot, so it keeps no
+      other chat waiting. The picks are in memory, as upstream's: an app restart drops them, and
+      those chats go on at their reset by the ordinary continue.
+    - **Agent guards.** A chat a guard paused waits until a person resumes it.
+    - **A draft.** The chat waits as at a reset, at most `forkLimitResumeHoldMaxMinutes`, counted from
+      the pick: a moved cut's own reset reads as the time its turn stopped, which may be hours ago.
+    - **An agent's call.** `accounts.continueLimitedAgents` called by the orca CLI's transport waits
+      for a person (`continue-limited-agents`), see "Owner-only actions need a person". Account
+      selection itself asks no person, so nothing before it covered this call.
+    - `movedAndDue` is not overridden: the automatic account switch and the offer's own list read it
+      too, and a held chat must still be listed. Row `selected-account-continue` of the starter
+      table, where `forkUsageLimitHeld` is now a gate function. Test:
+      `structured-agent-session-usage-limit-selected-holds.fork.test.ts` (the real controller, sweep,
+      account holds and switch).
   - **Upstream's worker auto-continue and the reviewer gate's rerun at start (BAD-1687).** When an
     Antigravity worker's turn fails with the NOT_FOUND warning, upstream sends its chat one continue
     turn per Dispatch (`runAntigravityNotFoundContinue`, caller `trusted-local:worker-auto-continue`),
@@ -15650,6 +15677,7 @@ Apply these in this order. Each one is a single commit.
 740. `BAD-2079 A packaged fork build reads the agent state rules, the WSL hosts policy and the emergency update floor only from the fork's own config/fork-live-policies files on its main branch, cached under its own names, never from upstream's releases; with no fork file the shipped copies are used`
 741. `BAD-2085 The Claude terminal hook takes only Orca's own reply as an answer: a 403 for an old token, another error status, a body that is no decision or another program on Orca's old port leaves the command to the hook's short list instead of letting it run`
 742. `BAD-2080 Pause all and an agent guard's pause hold the terminal agents a host reboot cut: none is started or prompted, orca pause-status counts them, resume-all recovers each once (also after a restart), and a guard's pane waits for a person`
+743. `BAD-2081 The chats a usage limit stopped do not continue on a picked account while Pause all, an agent guard or a draft holds them: the pick is kept and each continues once after the release, and an agent calling accounts.continueLimitedAgents waits for a person`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -17343,6 +17371,11 @@ Upstream files only get short hooks, which keeps merges small:
   release runs them again), and leaves a held pane whose terminal is not the one it was held with;
   `reboot-recovery.ts` puts the turns of `loadForkRebootHolds` before upstream's
   `takeRebootedTurns`. Code is in `src/main/fork/pause-all/pause-all-reboot-holds.ts`.
+- Pause all over the chats a picked account continues (BAD-2081), two stock files:
+  `structured-agent-session-usage-limit-selected.ts` asks `forkUsageLimitHeld` in `take` (answering
+  `held`) and in the send's `selected` callback, and `structured-agent-session-usage-limit-sweep.ts`
+  queues nothing for a `held` chat. `accounts.ts` is untouched: `forkHoldResetSpends` also holds
+  `accounts.continueLimitedAgents`.
 - Pause all over idle compaction (BAD-1546), one hook in a stock file:
   `structured-agent-session-idle-compaction.ts` asks `forkPauseAllHoldsIdleCompaction`
   (`src/main/fork/pause-all/pause-all-idle-compaction.ts`) in `fire`, after its own last idle
@@ -21359,7 +21392,9 @@ needed more than keeping both sides:
   missed it; BAD-2080 holds them.
 - Limited agents after a manual account switch: upstream's new offer restarts picked agents through
   the pane mover, so the fork's gate applies (Pause all, an agent guard, a paused account), but the
-  tries used do not count against an agent a person picked (`selected`).
+  tries used do not count against an agent a person picked (`selected`). That holds for terminals
+  only: picked chats go through the usage limit sweep, which asked `movedAndDue` and skipped the
+  fork's hold until BAD-2081.
 - Usage limit: a bot group stops waiting for a limited member 10 minutes after its reset (upstream's
   `AUTO_CONTINUE_GRACE_MS`, back in `bot-usage-limit-stop.ts`); a row's scheduled stop still never
   lapses (BAD-707). The retry time moved to `limit-resume/usage-limit-retry-at.ts`.

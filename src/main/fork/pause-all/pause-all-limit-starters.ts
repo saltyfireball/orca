@@ -1,0 +1,38 @@
+// Pause all (FORK.md "Pause all"): the starter rows for what upstream starts for an agent a usage limit
+// stopped, beside limit resume itself: the automatic account-switch restart (BAD-1670) and the chats a
+// picked account continues (BAD-2081). Part of `PAUSE_ALL_STARTERS`.
+import type { PauseAllStarter } from './pause-all-starters'
+
+export const PAUSE_ALL_LIMIT_STARTERS: readonly PauseAllStarter[] = [
+  {
+    id: 'account-switch-restart',
+    starter:
+      "Upstream's automatic account switching: a terminal agent stopped by its own usage limit, restarted on the next account with a continue prompt (BAD-1670)",
+    answer: 'held',
+    reason:
+      'One hold per pane, shown by orca pause-status; at resume-all it is restarted once when limit resume for terminals is on, else left for the owner.',
+    gates: [{ file: 'src/main/fork/limit-resume/account-switch-restart.ts', calls: 1 }],
+    orcad: {
+      from: 'src/main/runtime/agent-session/installation/runtime-structured-agent-host.ts',
+      call: 'forkPaneMover'
+    }
+  },
+  {
+    id: 'selected-account-continue',
+    starter:
+      "Upstream's continue of the chats a usage limit stopped once another account is picked: the offer's Continue, or at once with automatic account switching on (BAD-2081)",
+    answer: 'held',
+    reason:
+      "Asked when a pass takes the chat and again just before the message; the pick is kept, so each chat continues once after resume-all. A chat an agent guard paused waits for a person, and one with a draft waits as it does at a reset. The offer's terminals are held by account-switch-restart.",
+    gates: [
+      {
+        file: 'src/main/native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-selected.ts',
+        calls: 1
+      }
+    ],
+    orcad: {
+      from: 'src/main/runtime/rpc/methods/accounts/accounts.ts',
+      call: 'usageLimitedAgents'
+    }
+  }
+]

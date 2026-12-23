@@ -1,3 +1,4 @@
+import { forkUsageLimitHeld } from '../../../fork/limit-resume/limit-resume-native'
 import { isOwnerFiled } from '../../../runtime/terminal/records/pty-audience'
 import { usageLimitCutLaunch } from './structured-agent-session-usage-limit-relaunch'
 import * as cuts from './structured-agent-session-usage-limit-disposition'
@@ -150,6 +151,12 @@ export class SelectedAccountChats {
       }
       return
     }
+    // Fork (BAD-2081): Pause all, a guard's pause or a draft keeps the pick waiting. A draft holds
+    // from the pick: a moved cut's own reset reads as the time its turn stopped.
+    const held = () => forkUsageLimitHeld(id, this.context.deps.now() - switchedAt)
+    if (held()) {
+      return 'held' as const
+    }
     return {
       id,
       cut,
@@ -160,7 +167,7 @@ export class SelectedAccountChats {
           id,
           cut,
           eligible,
-          selected: () => this.pending.get(id) === selection && eligible(id, cut),
+          selected: () => this.pending.get(id) === selection && eligible(id, cut) && !held(),
           switched: true,
           onAccepted: finish,
           onTerminalFailure: finish

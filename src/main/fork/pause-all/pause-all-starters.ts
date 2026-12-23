@@ -94,7 +94,8 @@ export const PAUSE_ALL_STARTERS: readonly PauseAllStarter[] = [
     answer: 'held',
     reason: "They stay parked; `orca limits resume-now` is a person's.",
     gates: [
-      { file: 'src/main/fork/limit-resume/limit-resume-native.ts', calls: 1 },
+      { file: 'src/main/fork/limit-resume/limit-resume-native.ts', calls: 2 },
+      { file: 'src/main/fork/limit-resume/limit-resume-account-holds.ts', calls: 1 },
       { file: 'src/main/fork/limit-resume/limit-resume-service.ts', calls: 1 }
     ],
     orcad: { from: 'src/main/fork/runtime-settle-hooks.ts', call: 'startForkLimitResume' }
