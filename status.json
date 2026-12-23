@@ -1,13 +1,20 @@
 {
   "schema": 1,
-  "state": "in-sync",
-  "reason": null,
-  "upstreamVersion": "1.4.320",
-  "upstreamSha": "c8fecc7869c364120d9b0c0b45bdf128e4a5a538",
+  "state": "conflict",
+  "reason": "Merging v1.4.321 into main stopped on conflicts.",
+  "upstreamVersion": "1.4.321",
+  "upstreamSha": "c1a350d99a4b432f682ab13b661423512e06d585",
   "forkBaseVersion": "1.4.320",
   "forkBaseSha": "c8fecc7869c364120d9b0c0b45bdf128e4a5a538",
-  "conflicts": [],
-  "since": null,
-  "runUrl": "https://github.com/saltyfireball/orca/actions/runs/51278754214",
-  "checkedAt": "2026-12-23T08:09:14.831Z"
+  "conflicts": [
+    "package.json",
+    "src/cli/bots/bot-chats-format.ts",
+    "src/renderer/src/components/bots/BotChatsPanel.tsx",
+    "src/renderer/src/components/bots/BotRow.tsx",
+    "src/renderer/src/components/bots/BotRowActivityLine.tsx",
+    "src/renderer/src/components/bots/BotRowText.tsx"
+  ],
+  "since": "2026-12-23T12:29:58.599Z",
+  "runUrl": "https://github.com/saltyfireball/orca/actions/runs/51330450055",
+  "checkedAt": "2026-12-23T12:29:58.599Z"
 }
