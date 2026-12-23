@@ -1289,6 +1289,64 @@ ones `SLRM-123 `).
       agent as its own bot goes; another bot's session id, a read included, and a chat of no bot are
       refused; a paired computer is refused with no window and goes after Allow; Pause all refuses a
       post and an edit, while a read and the window go). It fails with the hook undone.
+  - **A chat is named only from its own process (BAD-1132).** The orca CLI names its chat from
+    `ORCA_AGENT_SESSION_ID`, and the host checked only that the chat exists here and may act. Any
+    process that set the variable to another bot's chat passed every rule built on the verified chat:
+    connector writes, plain replies, posts to the owner, automations, webhooks, bot items, chat waits,
+    orchestration mail and the deputy grant. `resolveOrchestrationSessionCaller` now also asks which
+    chat the calling process runs in, and refuses a different one before anything is done
+    (`session_caller_other_chat`: `Refused: an agent acts only as its own bot and chat. This command
+    runs in chat A but names chat B. ...`).
+    - **How it is read.** From the process the kernel names as the socket's peer (BAD-1761), up its
+      parents, to the first process a live chat's lease records as its agent. The named chat's agent
+      found first is a pass. Another chat's is a refusal, once its recorded start time shows the
+      process id was not used again. The leases are on disk and an adopted chat's names its broker, so
+      a chat carried over an app update or restart reads the same.
+    - **A command that left the tree.** The CLI also sends the spawn token its chat was started with
+      (`callerSpawnToken` in the socket envelope, beside `callerProcessId`). When the tree names no
+      chat, or names one server process that runs several (Codex), a token of another live chat is a
+      refusal. A token never proves a caller: an agent can read another process's environment.
+    - **Shared tool processes (Hermes, Antigravity).** They can run below the chat that started them, so
+      the tree is wrong for their tools, and the CLI there sends no spawn token. It trades its tool
+      token for its chat first (`agentSession.toolCaller`); the host remembers which process traded
+      (id and start time) and takes it as that chat.
+    - **Not known is not refused.** With no evidence of another chat the id is taken as before, and one
+      line per chat and reason says so (`[session-caller] took a caller of METHOD as chat ID by its own
+      word: ...`). A refusal logs `[session-caller] refused METHOD: ...`. Taken on its word:
+      - Windows, and any call not over this host's Unix socket: no tree or peer is read there. WSL and
+        SSH callers, and paired computers, are refused before this check, as they were.
+      - The peer cannot be read (no `/usr/bin/perl`, or the caller hung up first), or a process above it
+        is gone or unreadable.
+      - A process detached from its agent (`setsid`, `nohup`, a finished turn, a chat that sleeps or was
+        restarted since) that sends no token of another live chat.
+      - A command in an Orca terminal, or started by this host itself.
+      - Another chat's agent whose recorded process id is now some other process.
+    - **What it does not stop.** An agent that means to get round it can: detach the command and also
+      clear or copy the spawn token, start it from a process outside its own tree (a terminal it opens,
+      a tmux server), or speak the socket by hand and hang up. Two chats on one shared Codex server are
+      told apart by the token alone. A program that a chat's process keeps running and that runs
+      commands for another chat is that first chat's. Calls that read the id without the session check
+      are as before: `agent.launch`, `browser.*`, `bots.update`, `bots.chats.close` and the chat
+      `orca agent restart` calls its own.
+    - **A look-around or tidy-up run** that names its bot's own chat in `connector.act`'s params is
+      refused; it would act under that chat's rules. Any other chat of the same bot still acts, for no
+      one, as upstream has it.
+    - **The peer read left the CLI waiting.** Node pauses a socket it hands to a child, so after
+      BAD-1761's `perl` the host no longer saw the client hang up: the CLI had its answer but stayed
+      until the 30 s idle timeout, and a killed long wait kept its place. That was rare (person checks);
+      this check reads the peer on every chat's call, so `socket-peer-pid.ts` now resumes the socket.
+    - **Test.** `session-caller-process.test.ts`: two bots' chats on a real agent-session host, the real
+      seal, the CLI's evidence and the real dispatcher and handlers. One bot's process naming the
+      other's chat is refused for `connector.act`, `connector.reply`, `connector.postOwner`,
+      `automation.create` and the deputy grant and does nothing, while the chat's own process does each;
+      the callers above that must go, go; and once over the real socket with real processes. The
+      refusals fail with the call undone. `socket-peer-close.test.ts`: the client's hang-up is seen
+      after a peer read. macOS uses the same walk (`ps`), run by hand only on Linux.
+    - **Code.** `src/main/fork/session-caller/` (`session-caller-process.ts`, `tool-token-callers.ts`) and
+      `src/shared/fork/caller-spawn-token.ts`. Upstream hooks: `orchestration-session-caller.ts` (one
+      call after the session check, the peer on its route type), `orchestration-session-caller-codes.ts`
+      (the code), `structured-agent-session-tool-caller.ts` (notes the trade) and
+      `src/cli/runtime/connection/transport.ts` (sends the token).
   - **Upstream's Discord bot methods (BAD-1742).** Upstream's `bots.discord.*` methods
     (`accounts-admin`) install Orca's Discord app (`install`), join or leave a Discord server
     (`join`, `disconnect`), set the Orca bot that answers there (`setDefaultBot`), unlink a Discord
@@ -1835,7 +1893,7 @@ ones `SLRM-123 `).
     as the maker, as BAD-1129 does, so the automation names the bot, the deputy or the owner who
     last changed it; an allowed change by an agent is also logged (`[automations] a person allowed
     an agent to change an automation`, with who asked and the maker).
-  - **Limits.** BAD-1132's: an agent whose session the host cannot verify and that names no chat
+  - **Limits.** An agent whose session the host cannot verify and that names no chat
     read as a plain shell until BAD-1858, which reads it by the process walk (below). A person
     at a paired computer's CLI over `--environment` whose shell
     names an agent chat reads as that agent.
@@ -15701,6 +15759,7 @@ Apply these in this order. Each one is a single commit.
 743. `BAD-2081 The chats a usage limit stopped do not continue on a picked account while Pause all, an agent guard or a draft holds them: the pick is kept and each continues once after the release, and an agent calling accounts.continueLimitedAgents waits for a person`
 744. `BAD-2074 A bot group member's queued mail is not released 10 minutes past a usage limit reset while Pause all or an agent guard holds the member: it goes once after the release, and an unheld group stops waiting after 10 minutes as before`
 745. `BAD-2084 orca bot reply --text (connector.reply) posts only from a chat of the bot it posts as, whether the call names the chat by session id or pane key, and a paired computer's reply waits for a person (bot-chat-act); plain replies still go under Pause all`
+746. `BAD-1132 A local caller is taken as a chat only when its process does not run in another one: the host walks from the socket's peer to the first chat's agent process, and by the chat's spawn token when the command left that tree, and refuses a mismatch with no effect; a caller it cannot place is taken as before and logged; the peer read no longer keeps the CLI waiting for the socket to close`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -18341,6 +18400,12 @@ Upstream files only get short hooks, which keeps merges small:
   `dispatchLocalConnectorAction` in `connector-act-scope.ts` calls `forkConnectorActCaller` once the
   local adapter is found, before `adapter.act`. A merge that drops it fails
   `connector-act-caller.test.ts` and the Pause all starter table test.
+- The caller's own chat (BAD-1132), small edits in stock files: `orchestration-session-caller.ts` calls
+  `forkRequireSessionCallerProcess` right after `readActingSessionRecord`, and
+  `structured-agent-session-tool-caller.ts` calls `forkNoteToolTokenTraded` before it answers. A merge
+  that drops either fails `session-caller-process.test.ts`. `transport.ts` sends `callerSpawnToken`
+  beside `callerProcessId` (no test: without it a detached command is taken on its word), and
+  `orchestration-session-caller-codes.ts` holds `otherChat`.
 - Screen share mode (BAD-1969), one line each in stock files: `terminal-pane-created-handler.ts`
   stores `forkWithScreenShareMask(pane.terminal, osc52Disposable)` for the pane's OSC 52 disposable,
   `quick-actions.ts` spreads `getForkScreenShareQuickActions()`, `ForkRootHosts.tsx` (fork file)

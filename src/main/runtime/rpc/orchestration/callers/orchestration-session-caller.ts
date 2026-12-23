@@ -42,12 +42,14 @@ import type { RpcRequest } from '../../core'
 import { BACKGROUND_WAKE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
 import { isOwnBackgroundWakeSend } from '../../../orchestration/mailbox/senders/own-background-wake'
 import type { OrchestrationCallerField } from '../../methods/orchestration/access/orchestration-method-access'
+import { forkRequireSessionCallerProcess } from '../../../../fork/session-caller/session-caller-process'
+import type { RpcDispatchStreamingOptions } from '../../dispatch/dispatcher-stream-options'
 import { orchestrationDbClassLoading } from '../../../orchestration/db/orchestration-db-class'
 
 export type OrchestrationRequestRoute = {
   /** Set only by the paired WebSocket route: the request came from another host's client. */
   pairedDeviceId?: string
-}
+} & Pick<RpcDispatchStreamingOptions, 'forkSocketPeerPid'>
 
 export type ResolvedOrchestrationRequest = {
   /** The request with its declared caller bound to the session and its evidence reduced to it. */
@@ -159,6 +161,8 @@ export async function resolveOrchestrationSessionCaller(
     )
   }
   const { sessionId, record } = await readActingSessionRecord(runtime, claimed, request.method)
+  // Fork (BAD-1132): the id is the caller's own word; the process it runs under is not.
+  await forkRequireSessionCallerProcess(sessionId, record, request, route)
   const db = runtime.getOrchestrationDb()
   const caller: OrchestrationSessionCaller = Object.freeze({
     ...resolveOrcaSessionParty(sessionId, db),

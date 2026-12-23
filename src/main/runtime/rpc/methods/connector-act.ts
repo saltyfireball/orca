@@ -199,7 +199,7 @@ export async function actAsBot(
   const conversation = target ? cloudConversation(target.key) : null
   // Fork (BAD-2075): the local path's rule holds for the cloud's apps too.
   const app = forkConnectorAppName({ source, ref, args, conversation })
-  await forkConnectorActCaller(context, bot, verb, args, app)
+  await forkConnectorActCaller(context, bot, verb, args, app, sessionId)
   const staging = args.upload !== undefined || args.stage === true
   const scheduled = verb === 'post' && args.postAt !== undefined
   const acknowledge = slackActionAcknowledgement(sessionId, target, verb, ref, args)

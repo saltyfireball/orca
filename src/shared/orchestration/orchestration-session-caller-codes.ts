@@ -8,6 +8,8 @@ export const ORCHESTRATION_SESSION_CALLER_ERROR_CODES = {
   providerId: 'session_caller_provider_id',
   /** The session exists but has no live owner here: released, switching owners, or unreconciled. */
   notLive: 'session_caller_not_live',
+  /** Fork (BAD-1132): the calling process runs in a chat other than the one it names. */
+  otherChat: 'session_caller_other_chat',
   /** The id names a terminal agent, which mail cannot reach by id yet. */
   terminalAgent: 'session_caller_terminal_agent',
   /** A request with no session id named a chat's address as its caller. */

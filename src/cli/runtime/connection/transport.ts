@@ -16,6 +16,7 @@ import {
 } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { RuntimeClientError, RuntimeRpcFailureError } from './types'
 
+import { forkCallerSpawnTokenOf } from '../../../shared/fork/caller-spawn-token'
 import { MAX_TIMER_DELAY_MS, isSafeTimerDelayMs } from '../../../shared/concurrency/timer-delay'
 import { runtimeAccessDeniedError } from './runtime-access-denied'
 import { MAX_LOCAL_RUNTIME_RPC_MESSAGE_BYTES } from '../../../shared/remote-runtime/rpc/local-runtime-rpc-limits'
@@ -251,7 +252,9 @@ export async function sendRequest<TResult>(
           orchestrationCompatibilityEvidence: orchestration?.orchestrationCompatibilityEvidence,
           expectedRuntimeSource,
           // Fork (BAD-1731): the host reads who started this process, not only its environment.
-          callerProcessId: process.pid
+          callerProcessId: process.pid,
+          // Fork (BAD-1132): the chat a background command left, when its process tree no longer says.
+          callerSpawnToken: forkCallerSpawnTokenOf(process.env)
         })}\n`
         if (Buffer.byteLength(serialized, 'utf8') > MAX_LOCAL_RUNTIME_RPC_MESSAGE_BYTES) {
           throw new RuntimeClientError(

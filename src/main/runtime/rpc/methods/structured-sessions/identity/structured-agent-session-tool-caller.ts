@@ -1,5 +1,6 @@
 import { ToolCallerParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 import { sharedToolProcessCaller } from '../../../../agent-session/environment/shared-tool-process-callers'
+import { forkNoteToolTokenTraded } from '../../../../../fork/session-caller/tool-token-callers'
 import { defineMethod } from '../../../core'
 
 export const STRUCTURED_AGENT_SESSION_TOOL_CALLER_METHODS = [
@@ -14,7 +15,9 @@ export const STRUCTURED_AGENT_SESSION_TOOL_CALLER_METHODS = [
       if (ctx.caller?.kind !== 'local-cli') {
         throw new Error('forbidden')
       }
-      return { env: sharedToolProcessCaller(params.token) }
+      const env = sharedToolProcessCaller(params.token)
+      await forkNoteToolTokenTraded(ctx, env)
+      return { env }
     }
   })
 ]

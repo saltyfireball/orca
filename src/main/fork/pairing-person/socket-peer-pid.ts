@@ -47,6 +47,8 @@ function readPeerPid(socket: Socket): Promise<number | null> {
         timeout: READ_TIMEOUT_MS,
         env: {}
       })
+      // BAD-1132: Node pauses a socket it gives a child; unread, the client's hang-up is never seen.
+      socket.resume()
       child.stdout?.setEncoding('utf8')
       child.stdout?.on('data', (chunk: string) => {
         out += chunk

@@ -70,7 +70,8 @@ export async function forkConnectorActCaller(
   bot: Bot,
   verb: ConnectorActionVerb,
   args: ConnectorActionArgs,
-  appName: string
+  appName: string,
+  sessionId: string
 ): Promise<void> {
   if (isPersonCaller(context) && !context.plugin) {
     return
@@ -86,6 +87,20 @@ export async function forkConnectorActCaller(
     }
   }
   await requireOwnBot(context, context.runtime.bots, bot, writes ? verb : null, appName)
+  // BAD-1132: a look-around or tidy-up run naming its bot's other chat would act under that chat's
+  // rules. Any other chat of the bot acts as before, for no one (`turnFor` none).
+  const verified = sessionCallerOf(context.orchestrationCaller)?.sessionId
+  const { lookAround } = context.runtime
+  if (
+    verified &&
+    verified !== sessionId &&
+    (lookAround.botOfLook(verified) || lookAround.botOfTidyUp(verified))
+  ) {
+    throw new ConnectorActError(
+      'connector_refused',
+      `Refused: an agent acts in ${appName} only from its own chat during a look-around or tidy-up run. This chat is ${verified}, not ${sessionId}. Nothing was sent.`
+    )
+  }
 }
 
 /** Refuses a plain text reply into the chat of a bot this caller is not; a chat in no bot's home is

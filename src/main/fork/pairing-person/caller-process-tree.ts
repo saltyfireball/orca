@@ -92,6 +92,11 @@ export function setForkCallerProcessRead(
   platformSlot = read ? platform : null
 }
 
+/** The one-process read of this host, or null where it has none; shared with the chat caller check (BAD-1132). */
+export function forkCallerProcessReader(): CallerProcessRead | null {
+  return readSlot ?? defaultRead()
+}
+
 function defaultRead(): CallerProcessRead | null {
   if (process.platform === 'linux') {
     return readLinuxProcess
@@ -101,7 +106,7 @@ function defaultRead(): CallerProcessRead | null {
 
 /** Whether this host can read the CLI's process tree (Linux and macOS). */
 export function forkCallerProcessTreeReadable(): boolean {
-  return (readSlot ?? defaultRead()) !== null
+  return forkCallerProcessReader() !== null
 }
 
 /** macOS: the name a command line gives. BAD-1821: a program that sets a process title writes
@@ -136,7 +141,7 @@ const detached = (pid: number, at: number): string =>
  *  a process below every terminal or login whose parent is gone (adopted by init, systemd or
  *  launchd) is an agent's background shell, at any step, not only the CLI's own parent. */
 export async function forkCallerProcessAgent(pid: number): Promise<string | null> {
-  const read = readSlot ?? defaultRead()
+  const read = forkCallerProcessReader()
   if (!read || pid === process.pid) {
     return null
   }
