@@ -44,7 +44,7 @@ export type DeviceApprovalServer = {
   getDeviceRegistry(): DeviceRegistry | null
   // BAD-1619: teammates' devices on a shared bot; a row written there from outside waits here too.
   getBotShareDevices?(): BotShareDeviceStore | null
-  revokeMobileDevice(deviceId: string): Promise<boolean>
+  revokeMobileDevice(deviceId: string): Promise<{ revoked: boolean }>
   revokeRuntimeAccess(deviceId: string): boolean
 }
 
@@ -309,7 +309,7 @@ export async function approveForkDevice(target: string): Promise<ForkDeviceActio
 async function removeRow(host: ApprovalHost, row: DeviceEntry): Promise<void> {
   const removed =
     row.scope === 'mobile'
-      ? await host.server.revokeMobileDevice(row.deviceId)
+      ? (await host.server.revokeMobileDevice(row.deviceId)).revoked
       : host.server.revokeRuntimeAccess(row.deviceId)
   if (!removed) {
     throw new Error(`Could not remove ${row.name}; it may already be gone.`)

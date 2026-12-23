@@ -238,6 +238,7 @@ export function createDeletedBotOrphanSweeper(
       }
       const stopped = (
         await closeStructuredAgentSessionChild(sessionId, {
+          evictedBy: 'bot-chat-orphaned',
           runtime,
           admitClose: (work) => {
             const live =

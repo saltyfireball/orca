@@ -3,3 +3,4 @@
 // import (since v1.4.317).
 export { forkBotChatTreeRetry } from './retry-crew'
 export { hasPairedServerCards } from '../../runtime/orchestration/db/federation/paired-server-asks-store'
+export { chatPaneKey } from '../../../shared/agent-session/view/structured-agent-session-projection'

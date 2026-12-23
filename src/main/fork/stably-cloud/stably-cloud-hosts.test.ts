@@ -23,7 +23,8 @@ const ROOT = join(import.meta.dirname, '..', '..', '..', '..')
 // The stock files that name no host and read the resolver for their address.
 const READERS = new Map<string, RegExp>([
   ['src/main/connector-cloud/connector-origin.ts', /requireForkCloudServiceUrl\('connector'\)/],
-  ['src/main/runtime/push/push-gateway-origin.ts', /currentForkCloudServiceUrl\('push'\)/]
+  ['src/main/runtime/push/push-gateway-origin.ts', /currentForkCloudServiceUrl\('push'\)/],
+  ['src/main/bots/tool-oauth/bot-tool-oauth-document.ts', /!forkSignsToolsInAsOrca\(\) \|\|/]
 ])
 // The stock files that keep upstream's literal and pass it through the provider: sign-in and the
 // relay director (BAD-1888), share links and the feeds (BAD-1890).
@@ -35,6 +36,8 @@ const PASSED_THROUGH = new Map<string, string>([
   ['src/main/updater/nudges/nudge-campaign.ts', 'forkFeedUrl'],
   ['src/main/updater/releases/updater-changelog.ts', 'forkFeedUrl']
 ])
+// Names Orca's client document as an id, and the file that reads it asks the provider first.
+const NAMED_AS_ID = 'src/main/bots/tool-oauth/bot-tool-oauth.ts'
 const HOST = /https?:\/\/[a-z0-9.-]*(?:onorca\.dev|orca\.dev)\b/
 
 function filesNamingAHost(): string[] {
@@ -58,7 +61,9 @@ function filesNamingAHost(): string[] {
 
 describe('hosted service addresses in the main process', () => {
   it('only the pass-through files name an upstream host', () => {
-    expect(filesNamingAHost().toSorted()).toEqual([...PASSED_THROUGH.keys()].toSorted())
+    expect(filesNamingAHost().toSorted()).toEqual(
+      [...PASSED_THROUGH.keys(), NAMED_AS_ID].toSorted()
+    )
   })
 
   it('each stock caller reads its address from the provider', () => {

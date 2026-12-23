@@ -103,7 +103,7 @@ function start() {
     {
       getDeviceRegistry: () => registry,
       getBotShareDevices: () => shares,
-      revokeMobileDevice: async (id: string) => registry.removeDevice(id),
+      revokeMobileDevice: async (id: string) => ({ revoked: registry.removeDevice(id) }),
       revokeRuntimeAccess: (id: string) => registry.removeDevice(id)
     },
     {

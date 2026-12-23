@@ -15,7 +15,11 @@ export const FORK_BOT_CHAT_CLOSE_METHODS = [
       closeForkBotChat(
         {
           readChats: async (botId) => (await readSharedBotChatTree(runtime, { botId })).chats,
-          closeSession: (sessionId) => closeStructuredAgentSessionChild(sessionId, { runtime })
+          closeSession: (sessionId) =>
+            closeStructuredAgentSessionChild(sessionId, {
+              evictedBy: 'fork-bot-chat-close',
+              runtime
+            })
         },
         params
       )

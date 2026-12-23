@@ -71,8 +71,6 @@ export const chatTreeRead = createBotHostRead<BotChatTreeRead>(
 export type BotChatTree = BotChatTreeRead & {
   /** Reads the chat's next 8 finished workers onto its list. */
   loadMore: (chatId: string) => void
-  /** Fork (BAD-734): closed chats the host left out of `chats`. */
-  closedTotal?: number
   /** Whether the chats have been read. */
   state: BotHostReadState
   /** The chats are the last good read after a refresh failed. */
@@ -322,6 +320,7 @@ export function useBotChatTree(bot: Bot | null): BotChatTree {
     workspaceChats: read?.workspaceChats ?? NO_WORKSPACES,
     closedTotal: read?.closedTotal ?? 0,
     ...(read?.workspaceChatsByHost ? { workspaceChatsByHost: read.workspaceChatsByHost } : {}),
+    ...(read?.workspaceTasks ? { workspaceTasks: read.workspaceTasks } : {}),
     loadMore,
     state,
     refreshFailed,

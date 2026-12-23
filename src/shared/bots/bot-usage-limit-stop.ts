@@ -8,6 +8,10 @@ import type { BotRowLine } from './bot-row-line'
 /** `at`: when Orca continues it (`auto`), else when the limit resets. */
 export type UsageLimitStop = { at: number; auto: boolean }
 
+/** How long past its time a bot group still waits for a member Orca continues; a row's stop has no
+ *  such end here (BAD-707). */
+export const AUTO_CONTINUE_GRACE_MS = 10 * 60_000
+
 /** A session's stop while its limit still holds. A scheduled continue stays a stop past its time,
  *  for the host publishes it only until the chat is continued or the continue lapses (BAD-707). */
 export function usageLimitStopOf(

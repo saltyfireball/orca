@@ -19,6 +19,11 @@ export function sessionLoginOrigin(
   }
 }
 
+/** That stamp as the option a new session is saved with. */
+export const sessionLoginStamp = (
+  config: Pick<OrcaCloudAuthConfig, 'apiBaseUrl'>
+): StampedSession => ({ loginOrigin: sessionLoginOrigin(config) })
+
 /** True when the session came from another sign-in service than `config`'s. An unstamped session
  * (saved before this change) is taken as anyone's, as before. */
 export function isSessionFromOtherLogin(

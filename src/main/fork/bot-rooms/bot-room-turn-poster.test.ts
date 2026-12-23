@@ -55,7 +55,7 @@ async function setup() {
   attachForkDeviceApproval(
     {
       getDeviceRegistry: () => registry,
-      revokeMobileDevice: async (id) => registry.removeDevice(id),
+      revokeMobileDevice: async (id) => ({ revoked: registry.removeDevice(id) }),
       revokeRuntimeAccess: (id) => registry.removeDevice(id)
     },
     { userDataPath: dir, runtime: { requireStore: () => ({ getSettings: () => ({}) }) } }

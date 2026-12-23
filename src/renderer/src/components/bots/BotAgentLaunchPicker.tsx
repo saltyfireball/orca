@@ -5,8 +5,7 @@ import { useCallback, useEffect, useMemo, useState, type ComponentProps } from '
 import { useTranslate } from '@/i18n/use-translate'
 import { Check } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { AgentLaunchModelEffortFields } from '@/fork/automation-model-effort/AgentLaunchModelEffortFields'
-import { applyAgentPickerEdit } from '../../../../shared/agent-launch/picker/agent-launch-picker-edits'
+import { ForkBotModelEffort } from '@/fork/automation-model-effort/ForkBotModelEffort'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
 import type { AgentPickerRailVariant } from '@/components/agent/AgentPickerAgentRail'
 import { agentLaunchSetupState } from '@/components/agent/agent-launch-setup-state'
@@ -18,6 +17,7 @@ import {
   type AgentPickerDraft,
   type AgentPickerEntry
 } from '../../../../shared/agent-launch/picker/agent-launch-picker'
+import { agentMenuRowTooOld } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import { agentChatPermissionModes } from '../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import {
   isAgentChatPermissionMode,
@@ -98,7 +98,7 @@ const chatDefaultFieldDot = (
   <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-muted-foreground/60" />
 )
 
-/** Each agent the host can run a bot on, as a chat that keeps its setup. */
+/** Each agent the host can run a bot on, as a chat that keeps its setup, and those too old to. */
 function useBotAgentPickerEntries(
   observed: AgentPickerEntry[],
   choices: readonly BotAgent[],
@@ -115,11 +115,14 @@ function useBotAgentPickerEntries(
   const hostName =
     computerLabel ?? hostLabel ?? t('bots.settingsView.thisComputerDetail', 'This computer')
   const entries = observed
-    .filter(
-      (entry) => entry.surfaces.includes('chat') && choices.some((agent) => agent === entry.agent)
+    .filter((entry) =>
+      entry.surfaces.includes('chat')
+        ? choices.some((agent) => agent === entry.agent)
+        : isBotAgent(entry.agent) && entry.rows.some(agentMenuRowTooOld)
     )
     .map((entry): AgentPickerEntry => {
       const own = entry.agent === setup.agent
+      const tooOldRows = entry.rows.filter(agentMenuRowTooOld)
       // Another agent opens on its own defaults, keeping the bot's permission where it offers it.
       const permissionMode = permissionOn(entry.agent, own ? setup.permissionMode : carried)
       const permissions = withPermission
@@ -149,7 +152,9 @@ function useBotAgentPickerEntries(
       const projected: AgentPickerEntry = {
         ...entry,
         catalog: keptSetupCatalog(entry.agent, entry.catalog),
-        surfaces: ['chat'],
+        // A too-old CLI still opens a terminal, which no bot runs, so only its reason stays.
+        rows: tooOldRows.length ? tooOldRows : entry.rows,
+        surfaces: tooOldRows.length ? [] : ['chat'],
         defaultSurface: 'chat',
         // A bot's chats take no terminal Arguments, so none may set or hide a choice here.
         arguments: '',
@@ -371,8 +376,6 @@ function BotAgentLaunchPickerInner({
         onSelect: inherit.onChoose
       }
     : undefined
-  const fieldEntry = modelEffort ? entries.find((entry) => entry.agent === value.agent) : undefined
-  const fieldDraft = fieldEntry ? draftForEntry(fieldEntry) : undefined
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <AgentLaunchPicker
@@ -403,19 +406,13 @@ function BotAgentLaunchPickerInner({
             : undefined
         }
       />
-      {fieldEntry && fieldDraft ? (
-        <AgentLaunchModelEffortFields
-          entry={fieldEntry}
-          draft={fieldDraft}
+      {modelEffort ? (
+        <ForkBotModelEffort
+          agent={value.agent}
+          entries={entries}
+          draftForEntry={draftForEntry}
           disabled={disabled}
-          onEdit={(change) =>
-            onChange(
-              botAgentSetupFromDraft(
-                value.agent,
-                applyAgentPickerEdit(fieldEntry, fieldDraft, change)
-              )
-            )
-          }
+          onDraft={(draft) => onChange(botAgentSetupFromDraft(value.agent, draft))}
         />
       ) : null}
       {showChatDefaultHint && !inherit && !value.launch?.model ? (

@@ -14,7 +14,7 @@ type Tail<T extends unknown[]> = T extends [unknown, unknown, ...infer R] ? R : 
 /** FORK.md "Custom ACP agents": upstream's resolver, except that an agent that keeps its own
  *  persona gets the rules only (plus upstream's bound-project block, which is not persona). */
 
-export function createBotSessionInstructionsResolver(
+export function sessionInstructions(
   ...resolverArgs: Parameters<typeof upstreamResolver>
 ): (
   ...args: [Parameters<Resolve>[0], ForkRecord, ...Tail<Parameters<Resolve>>]

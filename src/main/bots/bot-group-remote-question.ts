@@ -7,6 +7,8 @@ import {
   type BotGroupRemoteMember
 } from '../../shared/bots/bot-group'
 import { replaceImageReferences } from '../../shared/native-chat/attachments/native-chat-image-reference'
+import { BotFailureError } from '../../shared/bots/bot-failure-copy'
+import { refusedAsk } from './bot-group-remote-refusal'
 import { generateId } from '../runtime/orchestration/db/generated-id'
 import { maskStorePaths } from './bot-group-store-path-mask'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
@@ -15,7 +17,10 @@ import { botRoomRunInstructions } from '../fork/bot-rooms/bot-room-run-instructi
 import { botRoomPostInstruction } from '../fork/bot-rooms/bot-room-post-fence'
 
 /** The post a remote member is asked about, with what names where its words came from. */
-export type BotGroupRemotePost = Pick<BotGroupMessage, 'id' | 'text' | 'images' | 'author'> &
+export type BotGroupRemotePost = Pick<
+  BotGroupMessage,
+  'id' | 'text' | 'images' | 'author' | 'command'
+> &
   Partial<
     Pick<
       BotGroupMessage,
@@ -40,13 +45,20 @@ export function remoteAsksFor(
     return null
   }
   const bodies = new Map<string, string>()
-  const asks = group.remoteMembers.flatMap((member) => {
+  const asks = group.remoteMembers.flatMap((member): BotGroupRemoteAsk[] => {
     if (!audience.includes(botGroupRemoteKey(member))) {
       return []
     }
     const requestId = generateId('msg')
+    const ask: BotGroupRemoteAsk = { ...member, requestId, state: 'sending' }
+    if (post.command) {
+      const names = { name: member.name, host: member.computer }
+      return [
+        { ...ask, state: 'failed', ...refusedAsk(new BotFailureError('groupRemoteCompact', names)) }
+      ]
+    }
     bodies.set(requestId, remoteQuestionBody(room, member, post, history, completed))
-    return [{ ...member, requestId, state: 'sending' as const }]
+    return [ask]
   })
   return { asks, bodies }
 }

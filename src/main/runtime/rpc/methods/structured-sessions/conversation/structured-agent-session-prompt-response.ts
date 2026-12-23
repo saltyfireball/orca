@@ -1,5 +1,7 @@
 import { SHARE_BY_ENVELOPE_SESSION } from '../../../../../../shared/bots/bot-share-rpc-methods'
-import { defineMethod } from '../../../core'
+import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../core'
+import { isPersonRpcCaller } from '../../../callers/rpc-caller-identity'
 import { clientReadsOptionsWithoutModel } from '../structured-agent-session-policy'
 import {
   requireStructuredAgentAudience,
@@ -16,9 +18,18 @@ import '../../../../../../shared/rpc-contract/structured-agent-session/structure
 import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-rename-params'
 import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-queued-edit-params'
 import { forkRefuseAgentApprovalAnswer } from '../../../../../fork/pairing-person/agent-approval-answer'
-import { forkChatPermissionWidenPerson } from '../../../../../fork/pairing-person/chat-permission-person'
+import {
+  forkChatPermissionWidenPerson,
+  forkPermissionChangeAsksPerson
+} from '../../../../../fork/pairing-person/chat-permission-person'
 import { forkRefuseAgentFormAnswer } from '../../../../../fork/mcp-forms/mcp-form-person'
 import { RespondToQuestionParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-question-params'
+
+function requirePersonInteractionCaller(ctx: RpcContext, action: string): void {
+  if (!isPersonRpcCaller(ctx) || ctx.orchestrationCaller !== undefined) {
+    throw new InvalidArgumentError(`Only a person using Orca desktop or mobile can ${action}.`)
+  }
+}
 
 export const STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS = [
   defineMethod({
@@ -27,8 +38,9 @@ export const STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS = [
     share: SHARE_BY_ENVELOPE_SESSION,
     params: RespondParams,
     handler: async (params, ctx) => {
-      // Fork (BAD-1393): an agent's orca CLI does not answer an approval card.
+      // Fork (BAD-1393): an agent's orca CLI is told a person answers an approval card.
       forkRefuseAgentApprovalAnswer(ctx)
+      requirePersonInteractionCaller(ctx, 'answer agent session prompts')
       return requireSessionHost(ctx, params.envelope.sessionId).respondToPrompt(callerFor(ctx), {
         ...params,
         kind: 'approval'
@@ -41,12 +53,18 @@ export const STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS = [
     share: SHARE_BY_ENVELOPE_SESSION,
     params: RespondToQuestionParams,
     handler: async (params, ctx) => {
-      const host = requireSessionHost(ctx, params.envelope.sessionId)
-      // Fork (BAD-1864): an agent's orca CLI does not answer an MCP server's form.
+      // Fork (BAD-1864): an agent's orca CLI is told an MCP server's form needs a person.
       await forkRefuseAgentFormAnswer(ctx, () =>
-        host.approvalPrompt(params.envelope.sessionId, params.itemId)
+        requireSessionHost(ctx, params.envelope.sessionId).approvalPrompt(
+          params.envelope.sessionId,
+          params.itemId
+        )
       )
-      return host.respondToPrompt(callerFor(ctx), { ...params, kind: 'question' })
+      requirePersonInteractionCaller(ctx, 'answer agent session prompts')
+      return requireSessionHost(ctx, params.envelope.sessionId).respondToPrompt(callerFor(ctx), {
+        ...params,
+        kind: 'question'
+      })
     }
   }),
   defineMethod({
@@ -55,8 +73,14 @@ export const STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS = [
     share: SHARE_BY_ENVELOPE_SESSION,
     params: SetOptionParams,
     handler: async (params, ctx) => {
+      // Fork (BAD-1822): an agent's wider permission mode waits for a person instead of failing.
+      if (
+        params.key === AGENT_CHAT_PERMISSION_MODE_OPTION_ID &&
+        !forkPermissionChangeAsksPerson(ctx)
+      ) {
+        requirePersonInteractionCaller(ctx, 'change agent session permission mode')
+      }
       const host = requireSessionHost(ctx, params.envelope.sessionId)
-      // Fork (BAD-1822): a wider permission mode from an agent waits for a person.
       await forkChatPermissionWidenPerson(
         ctx,
         host.deps.store.getRecord(params.envelope.sessionId),

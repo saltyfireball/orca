@@ -1,22 +1,31 @@
-// The fork's pieces after a bot chat row's title in the sidebar, as one element in upstream's
-// BotSidebarChats.tsx, which sits at its line budget (v1.4.310 merge): the title tell (BAD-1471)
-// and the hover x that hides the chat (BAD-669).
+// The fork's pieces of a bot chat row in the sidebar, for upstream's BotSidebarChats.tsx: the title
+// tell after the name (BAD-1471), and the hover x that hides the chat (BAD-669), which since v1.4.320
+// sits with upstream's menu button over the row's end.
 import React from 'react'
 import type { BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
 import { ForkSidebarChatTell } from '@/fork/work-place/ForkSidebarChatTell'
 import { ForkBotChatHideButton } from './ForkBotChatRowMenu'
 
 export function ForkSidebarChatRowExtras({
-  tell,
-  chat
+  tell
 }: {
   tell: string | null
+}): React.JSX.Element | null {
+  return tell ? <ForkSidebarChatTell tell={tell} /> : null
+}
+
+/** The row's controls: the hide x before upstream's menu button. */
+export function ForkSidebarChatRowControls({
+  chat,
+  children
+}: {
   chat: BotChatTreeChat
+  children: React.ReactNode
 }): React.JSX.Element {
   return (
-    <>
-      {tell ? <ForkSidebarChatTell tell={tell} /> : null}
+    <span className="flex items-center">
       <ForkBotChatHideButton chat={chat} />
-    </>
+      {children}
+    </span>
   )
 }

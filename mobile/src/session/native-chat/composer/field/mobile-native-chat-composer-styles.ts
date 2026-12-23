@@ -4,8 +4,7 @@ import {
   COMPOSER_CONTROL_SIZE,
   COMPOSER_LINE_HEIGHT,
   COMPOSER_PILL_INSET,
-  composerInputStylesSheet,
-  linesHeight
+  composerInputStylesSheet
 } from '../../../../components/composer-input/composer-input-styles'
 
 /** Space above the composer box; the queue box above reaches through it. */
@@ -40,9 +39,11 @@ export const mobileNativeChatComposerStylesSheet = themedStyleSheet((colors, sch
   pillField: {
     position: 'absolute',
     left: COMPOSER_PILL_GAP + COMPOSER_CONTROL_SIZE + COMPOSER_PILL_GAP,
-    top: PILL_FIELD_TOP,
+    // The pill's full height, so the space above and below the field takes its taps too.
+    top: 0,
+    bottom: 0,
+    paddingTop: PILL_FIELD_TOP,
     // One line: a placeholder too long for the pill is cut at its edge, never wrapped below the box.
-    maxHeight: linesHeight(1),
     overflow: 'hidden',
     // Over the action row, whose leading side would otherwise take the field's taps.
     zIndex: 1

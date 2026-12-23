@@ -181,7 +181,11 @@ export function runtimeBotChatAutoCloseDeps(
       const outcome = await closeForkBotChat(
         {
           readChats: async (botId) => (await readSharedBotChatTree(runtime, { botId })).chats,
-          closeSession: (sessionId) => closeStructuredAgentSessionChild(sessionId, { runtime })
+          closeSession: (sessionId) =>
+            closeStructuredAgentSessionChild(sessionId, {
+              evictedBy: 'fork-bot-chat-auto-close',
+              runtime
+            })
         },
         { botId: bot.id, chatId: chat.chatId }
       )

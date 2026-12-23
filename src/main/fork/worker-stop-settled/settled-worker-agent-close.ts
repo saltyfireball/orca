@@ -71,7 +71,10 @@ async function closeOpenChat(
   if (!sessionId || !getStructuredAgentSessionHost()?.sessionAgent(sessionId)) {
     return null
   }
-  const closed = await closeStructuredAgentSessionChild(sessionId, { runtime })
+  const closed = await closeStructuredAgentSessionChild(sessionId, {
+    evictedBy: 'fork-worker-stop-settled',
+    runtime
+  })
   return closed.stopped
     ? { dispatchId, state, alreadySettled: true, processAction: 'closed_agent_terminal' }
     : null

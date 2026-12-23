@@ -11,6 +11,10 @@ import {
 } from './claude-token-account-registration'
 import { setClaudeTokenAccountHost } from './claude-token-account-host'
 
+// Upstream's own, passed on so service.ts keeps one import line for the fork (v1.4.320 merge).
+export { runClaudeCommandProcess } from '../../claude-accounts/sign-in/claude-command-process'
+export { runClaudePastedCodeLogin } from '../../claude-accounts/sign-in/claude-pasted-code-login'
+
 /** The pieces a token account is added and checked with; this host's profile router joins them. */
 function tokenAccountDeps(service: ClaudeAccountService): ClaudeTokenAccountDeps {
   const router = getClaudeProfileRouter()

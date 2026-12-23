@@ -182,6 +182,7 @@ export async function closeStructuredSessionsForWorktree(
     // Fork (BAD-822): removing its workspace ends the chat's goal quietly, as its terminals' goals.
     noteForkGoalAgentsClosed([session.sessionId])
     const outcome = await closeStructuredAgentSessionChild(session.sessionId, {
+      evictedBy: 'workspace-removal',
       ...(runtime ? { runtime } : {}),
       surface
     })

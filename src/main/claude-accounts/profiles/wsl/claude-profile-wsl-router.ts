@@ -1,3 +1,5 @@
+import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { WslAddressChecks } from './claude-profile-wsl-address'
 import { lstat, readFile } from 'node:fs/promises'
 import { posix } from 'node:path'
 import {
@@ -30,16 +32,14 @@ import {
   getClaudeWslSelectionKey,
   getSelectedClaudeAccountIdForTarget
 } from '../../selection/runtime-selection'
-import {
-  claudeGuestFolderHasInteractiveLogin,
-  claudeTerminalPointerPath
-} from '../../../fork/claude-terminal-route/claude-terminal-route'
+import * as fork from '../../../fork/claude-terminal-route/claude-terminal-pointer-wsl'
 
 type WslSetup = (distro: string, guestHome: string, accountId: string) => Promise<void>
 
 /** Route each distro through guest-owned profiles, history links, and selection pointers. */
 export class ClaudeWslProfileRouter {
   private readonly setups = new Map<string, Promise<void>>()
+  private readonly checks = new WslAddressChecks(() => this.args.getSettings(), this.setups)
   constructor(
     private readonly args: {
       getSettings: () => ClaudeProfileRouterSettings
@@ -78,13 +78,17 @@ export class ClaudeWslProfileRouter {
     return settled.filter((distro): distro is string => distro !== null)
   }
 
-  private async resolve(distro: string) {
+  private async resolve(distro: string, action: 'use' | 'publish' | 'remove' = 'use') {
     const home = parseWslUncPath((await getWslHomeAsync(distro)) ?? '')?.linuxPath
     if (!home?.startsWith('/')) {
       throw new Error(`Could not read the home folder of WSL distro ${distro}.`)
     }
     const selected = this.selectedProfile(home, distro)
-    return { home, selected, profile: await this.routed(distro, home, selected) }
+    const profile = await this.routed(distro, home, selected)
+    if (action !== 'remove') {
+      void this.checks.scan(distro, home, selected?.accountId, action === 'publish').catch(() => {})
+    }
+    return { home, selected, profile }
   }
 
   /** Reuse a matching guest System default login until the account signs in separately. */
@@ -109,44 +113,26 @@ export class ClaudeWslProfileRouter {
     return id ? wslClaudeProfile(home, distro, id).profile : null
   }
 
+  private readonly writeTerminalPointer: fork.TerminalPointerWriter = (distro, home, profile) =>
+    fork.writeTerminalPointer(this.args, writePointer, distro, this.pointerIn(home), profile)
+
   private pointerIn(home: string): string {
     return posix.join(home, wslClaudeProfilePointer(this.args.dataRoot))
   }
 
-  /** BAD-1372 (FORK.md): plain terminals skip a token account whose guest folder has no login. */
-  private async writeTerminalPointer(
-    distro: string,
-    home: string,
-    profile: ClaudeProfileDescriptor | null
-  ): Promise<void> {
-    const token =
-      profile && findClaudeAccount(this.args.getSettings(), profile.accountId)?.tokenAuth
-    const follows =
-      profile &&
-      (!token ||
-        (await claudeGuestFolderHasInteractiveLogin(
-          toWindowsWslPath(posix.join(profile.home, '.credentials.json'), distro)
-        )))
-    await writePointer(
-      distro,
-      claudeTerminalPointerPath(this.pointerIn(home)),
-      follows ? profile.home : ''
-    )
-  }
-
   /** Publish the pointer before background setup; remove it when no accounts remain. */
   async publish(distro: string): Promise<void> {
-    const { home, selected, profile } = await this.resolve(distro)
+    const { home, selected, profile } = await this.resolve(distro, 'publish')
     if (!this.accountIn(distro)) {
       await runGuest(distro, {
         script: 'rm -f -- "$1" "$2"',
-        args: [this.pointerIn(home), claudeTerminalPointerPath(this.pointerIn(home))],
+        args: [this.pointerIn(home), fork.claudeTerminalPointerPath(this.pointerIn(home))],
         loginPath: 'none'
       })
       return
     }
     await writePointer(distro, this.pointerIn(home), profile?.home ?? '')
-    await this.writeTerminalPointer(distro, home, profile)
+    await this.writeTerminalPointer(distro, home, profile) // Fork BAD-1372
     // Create missing or covered folders so the account can sign in separately.
     if (selected) {
       this.setUpInBackground(distro, home, selected.accountId)
@@ -160,9 +146,15 @@ export class ClaudeWslProfileRouter {
   }
 
   /** Wait for initial setup; later refreshes run in the background. */
-  async prepareLaunch(distro: string): Promise<ClaudeRuntimeAuthPreparation> {
+  async prepareLaunch(
+    distro: string,
+    purpose: 'launch' | 'push' = 'launch'
+  ): Promise<ClaudeRuntimeAuthPreparation> {
     const { home, selected, profile } = await this.resolve(distro)
-    if (profile && !(await hasMarker(distro, profile))) {
+    const prepared = profile && (await hasMarker(distro, profile))
+    const check =
+      profile && purpose === 'launch' && this.checks.forLaunch(distro, home, profile.accountId)
+    if (profile && !prepared) {
       await this.setUp(distro, home, profile.accountId).catch((error: unknown) => {
         console.warn('[claude-profile] WSL account setup failed:', error)
         throw claudeProfileSetupFailed()
@@ -171,11 +163,14 @@ export class ClaudeWslProfileRouter {
       // Starting guest Node for each refresh would delay launches.
       this.setUpInBackground(distro, home, profile.accountId)
     }
+    if (check && (await withTimeout(check, 2000, 'timeout')) === 'failed') {
+      throw claudeProfileSetupFailed()
+    }
     // Re-read selection after setup so a concurrent switch cannot be overwritten by a stale pointer.
     if (this.accountIn(distro)) {
       const current = await this.routed(distro, home, this.selectedProfile(home, distro))
       await writePointer(distro, this.pointerIn(home), current?.home ?? '')
-      await this.writeTerminalPointer(distro, home, current)
+      await this.writeTerminalPointer(distro, home, current) // Fork BAD-1372
     }
     return this.preparationFor(distro, home, profile, selected?.accountId ?? null)
   }
@@ -222,7 +217,8 @@ export class ClaudeWslProfileRouter {
   /** Wait for setup so it cannot recreate the folder; guest rm preserves linked history. */
   async removeAccount(distro: string, accountId: string): Promise<void> {
     await this.setups.get(accountId)?.catch(() => {})
-    const { home } = await this.resolve(distro)
+    await this.checks.remove(accountId)
+    const { home } = await this.resolve(distro, 'remove')
     const folder = posix.dirname(wslClaudeProfile(home, distro, accountId).profile.home)
     await runGuest(distro, { script: 'rm -rf -- "$1"', args: [folder], loginPath: 'none' })
   }
@@ -263,9 +259,10 @@ export class ClaudeWslProfileRouter {
     if (running) {
       return running
     }
-    const run = (this.args.runSetup ?? runWslSetup)(distro, home, accountId).finally(() =>
-      this.setups.delete(accountId)
-    )
+    const run = this.checks
+      .check(distro, home, accountId)
+      .then(() => (this.args.runSetup ?? runWslSetup)(distro, home, accountId))
+      .finally(() => this.setups.delete(accountId))
     this.setups.set(accountId, run)
     return run
   }

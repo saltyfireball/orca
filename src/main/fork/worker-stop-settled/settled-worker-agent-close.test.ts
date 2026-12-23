@@ -56,7 +56,10 @@ describe('a finished worker whose chat is still open', () => {
       alreadySettled: true,
       processAction: 'closed_agent_terminal'
     })
-    expect(closeChat).toHaveBeenCalledWith('chat-session-1', { runtime })
+    expect(closeChat).toHaveBeenCalledWith('chat-session-1', {
+      evictedBy: 'fork-worker-stop-settled',
+      runtime
+    })
   })
 
   it('leaves a busy chat, a kept one, a taken-over one, an unfinished worker and a worker with no chat alone', async () => {

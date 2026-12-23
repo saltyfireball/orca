@@ -83,6 +83,8 @@ export const FORK_SETTINGS_ROWS_GENERAL = {
     '{"t":{"k":"object","fields":{"name":{"k":"string"},"address":{"k":"string"}},"nullable":true},"d":"Share this computer: interface picked for \\"Another device\\", kept while it is briefly disconnected.","o":true}',
   searchKeybindingSeed:
     '{"t":{"k":"enum","values":["done","legacy","pending"]},"d":"The original Mac search/clear rollout cohort.","o":true}',
+  sidebarSectionsIntro:
+    '{"t":{"k":"union","of":[{"k":"object","fields":{"version":{"k":"string"}}},{"k":"object","fields":{"undo":{"k":"object","fields":{"showBotsSection":{"k":"boolean","optional":true},"showProjectsSection":{"k":"boolean","optional":true},"showThreadsSection":{"k":"boolean","optional":true}}}}},{"k":"enum","values":["dismissed","new","preview","ready","restore","restore-without-bots"]}]},"d":"New profiles wait for the first upgrade before showing the sidebar shortcut.","o":true}',
   skillsPageAvailable:
     '{"t":{"k":"boolean"},"d":"Frozen on first load. Only existing profiles retain the Skills page and sharing UI.","o":true}',
   skipBotAgentSwitchConfirm:
@@ -93,6 +95,8 @@ export const FORK_SETTINGS_ROWS_GENERAL = {
     '{"t":{"k":"boolean"},"d":"Legacy preference kept optional for backwards compatibility with existing settings files.","o":true}',
   skipRemoveAccessConfirm:
     '{"t":{"k":"boolean"},"d":"Remove access (Share dialog and People panel) removes without asking, once the owner ticked Don\'t ask again.","o":true}',
+  skipRemovePhoneConfirm:
+    '{"t":{"k":"boolean"},"d":"Set by \\"Don\'t ask again\\" when removing a phone; one signed in to Orca is asked about all the same.","o":true}',
   tabSwitchKeybindingSeed:
     '{"t":{"k":"enum","values":["done","legacy","pending"]},"d":"Profile-owned defaults; legacy profiles keep their shortcuts without writing the shared file.","o":true}',
   threadRowDisplay:

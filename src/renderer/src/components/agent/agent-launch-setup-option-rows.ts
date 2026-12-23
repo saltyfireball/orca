@@ -1,6 +1,5 @@
 import { defaultFilter } from 'cmdk'
 import { modelPickerSections } from '../../../../shared/agent-session/options/model-catalog/legacy-agent-models'
-import { savedModelLabel } from '../../../../shared/agent-session/options/model-catalog/model-id-label'
 import { nativeChatModelDuplicateNameDetails } from '../../../../shared/native-chat/input/session-options/native-chat-model-duplicate-names'
 import {
   agentPickerModelMenu,
@@ -162,7 +161,8 @@ export function agentLaunchSetupOptionRows(
                             }
                           ]
                         : []),
-                      ...(entry.textGeneration.defaultLabel !== undefined
+                      ...(entry.textGeneration.defaultLabel !== undefined ||
+                      (option.id === 'effort' && liveModel && !liveModel.defaultEffort)
                         ? [textEffortDefaultChoice(option.kind, t)]
                         : []),
                       ...option.kind.choices
@@ -289,7 +289,7 @@ export function agentLaunchSetupModelRows(
   if (currentModel && !models.some((model) => model.id === currentModel)) {
     rows.push({
       id: currentModel,
-      label: savedModelLabel(agent, currentModel),
+      label: fork.savedModelLabel(agent, currentModel),
       unlisted: true
     })
   }

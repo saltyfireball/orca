@@ -96,6 +96,7 @@ const ITEM_FIELD_RULES: Record<keyof BotItem, ItemFieldEqual> = {
   waitingAsk: skipped,
   // Fork BAD-747: the owner steps are read by the item's own view; the row never shows them.
   steps: skipped,
+  commentMail: skipped,
   closeNote: (a, b) => a.closeNote === b.closeNote,
   wait: (a, b) => a.wait?.text === b.wait?.text && a.wait?.at === b.wait?.at,
   // Fork (BAD-1471): the row names its workers, whose state changes without the item's version.

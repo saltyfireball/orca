@@ -23,6 +23,7 @@ export function structuredStatusSummariesEqual(
     a.usageLimitContinue?.limitedAccountMethod === b.usageLimitContinue?.limitedAccountMethod &&
     a.agent === b.agent &&
     a.status === b.status &&
+    a.commandOnly === b.commandOnly &&
     a.hostExecutionOwned === b.hostExecutionOwned &&
     a.hostExecutionPhase === b.hostExecutionPhase &&
     a.restartResume?.phase === b.restartResume?.phase &&
@@ -63,6 +64,8 @@ export function structuredStatusSummariesEqual(
     a.namingError?.failedAt === b.namingError?.failedAt &&
     a.turnOutcome === b.turnOutcome &&
     a.stopping === b.stopping &&
+    a.compacting === b.compacting &&
+    a.replyItemEvents?.join() === b.replyItemEvents?.join() &&
     a.awaitsAnswer === b.awaitsAnswer &&
     a.awaitsQuestion?.itemId === b.awaitsQuestion?.itemId &&
     a.awaitsQuestion?.text === b.awaitsQuestion?.text &&

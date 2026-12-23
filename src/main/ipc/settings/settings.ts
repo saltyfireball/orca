@@ -1,4 +1,5 @@
-import { BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { BrowserWindow, ipcMain, nativeTheme, type IpcMainInvokeEvent } from 'electron'
+import { AGENT_HOOK_NOTICE_CHANNEL } from '../../../shared/agent-hook-listener/configuration/agent-hook-notice'
 import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
@@ -21,6 +22,7 @@ import {
   withEffectiveSharedCodexServersSetting
 } from '../../codex/app-server/shared-servers/codex-shared-server-rollout'
 import { registerSettingsGetSyncHandler } from './settings-get-sync-handler'
+import { managedAgentHookEvents } from '../../agent-hooks/installation/managed-agent-hook-status-report'
 
 const registryRoot = getRuntimeEnvironmentRegistryRoot
 
@@ -38,6 +40,16 @@ export function registerSettingsHandlers(
     for (const window of BrowserWindow.getAllWindows()) {
       if (!window.isDestroyed()) {
         window.webContents.send('agentAwake:changed', status)
+      }
+    }
+  })
+
+  managedAgentHookEvents.on('changed', () => {
+    for (const window of BrowserWindow.getAllWindows()) {
+      try {
+        window.webContents.send('agentHooks:changed')
+      } catch {
+        // A closing window must not fail the hook change or hide it from the others.
       }
     }
   })
@@ -133,6 +145,18 @@ export function registerSettingsHandlers(
   )
   ipcMain.handle('settings:set', settingsSet)
 
+  ipcMain.handle('settings:set-agent-hook-enabled', async (_event, args: unknown) => {
+    const { setAgentHookRow } =
+      await import('../../agent-hooks/installation/agent-hook-enable-result')
+    return setAgentHookRow(store, args)
+  })
+
+  ipcMain.handle('settings:get-agent-hook-rows', async (_event, agents: unknown) => {
+    const { readAgentHookRows } =
+      await import('../../agent-hooks/installation/agent-hook-enable-result')
+    return readAgentHookRows(store, agents)
+  })
+
   ipcMain.handle(
     'settings:set-active-runtime-environment-preference',
     async (event, args: { environmentId?: unknown }): Promise<GlobalSettings> => {
@@ -177,14 +201,43 @@ export function createSettingsSetHandler(
   readSettledSettings: () => Promise<GlobalSettings>
 ): (event: IpcMainInvokeEvent, args: Partial<GlobalSettings>) => Promise<GlobalSettings> {
   return async (event, args) => {
-    const { handleSettingsSet } = await import('./settings-set-handler')
-    const { sanitizedArgs, before, result } = await handleSettingsSet(
+    const [{ handleSettingsSet }, { applySettingsUpdateSideEffects }] = await Promise.all([
+      import('./settings-set-handler'),
+      import('./settings-update-side-effects')
+    ])
+    const { sanitizedArgs, before, result, hookResult } = await handleSettingsSet(
       store,
       agentAwakeService,
       event,
       args,
-      pendingRailSaves
+      pendingRailSaves,
+      {
+        confirmDisablePasswordReauth: async () =>
+          (
+            await import('../../browser-passwords/browser-password-reauth')
+          ).confirmBrowserPasswordOwner('turn off saved password fill authentication', {
+            always: true
+          }),
+        onThemeChanged: (theme) => {
+          nativeTheme.themeSource = theme
+        },
+        applySideEffects: applySettingsUpdateSideEffects
+      }
     )
+    if (hookResult) {
+      const { noteAgentHookSettingsEdit } =
+        await import('../../agent-hooks/installation/first-cli-launch-hook-notice')
+      const turnedOn = sanitizedArgs.agentStatusHooksEnabled === true
+      const finish = noteAgentHookSettingsEdit(store, before, result, turnedOn)
+      void hookResult.then((statuses) =>
+        finish(statuses, (next) => {
+          // Fork: an `orca settings` write has no window behind it to tell.
+          if (event.sender.isDestroyed?.() === false) {
+            event.sender.send(AGENT_HOOK_NOTICE_CHANNEL, next)
+          }
+        })
+      )
+    }
     if ('appIcon' in sanitizedArgs && before.appIcon !== result.appIcon) {
       const { applyAppIcon } = await import('../../window/desktop-integration/app-icon')
       applyAppIcon(result.appIcon)

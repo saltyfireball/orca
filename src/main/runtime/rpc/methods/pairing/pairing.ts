@@ -6,6 +6,10 @@ import {
 } from '../../../../fork/pairing-person/pairing-person-rpc'
 import { forkPairedDesktopMobileOfferPerson } from '../../../../fork/pairing-person/mobile-pairing-person'
 import {
+  RENEW_PHONE_PASS_METHOD,
+  RenewPhonePassParamsSchema
+} from '../../../../../shared/phone-pass-contract'
+import {
   DECLARE_ORCA_ACCOUNT_METHOD,
   DeclareOrcaAccountParamsSchema
 } from '../../../../../shared/remote-runtime/pairing/paired-desktop-account-contract'
@@ -176,6 +180,18 @@ export const PAIRING_METHODS = [
         throw new Error('pairing_ticket_exchange_unavailable')
       }
       return ctx.deviceSelf.exchangePairingTicket(params)
+    }
+  }),
+  defineMethod({
+    name: RENEW_PHONE_PASS_METHOD,
+    permission: 'device-self',
+    share: SHARE_SELF,
+    params: RenewPhonePassParamsSchema,
+    handler: async ({ phonePass }, ctx) => {
+      if (!ctx.renewPhonePass) {
+        throw new Error('phone_pass_unavailable')
+      }
+      return await ctx.renewPhonePass(phonePass)
     }
   }),
   defineMethod({

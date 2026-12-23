@@ -4,5 +4,6 @@
 export type { MarkdownDocument } from '../../shared/file-listing/file-document'
 
 export type ForkNeedsYouUiApi = {
-  onOpenNeedsYou: (callback: () => void) => () => void
+  /** Absent in the web client, which has no app menu or global shortcut to raise it. */
+  onOpenNeedsYou?: (callback: () => void) => () => void
 }

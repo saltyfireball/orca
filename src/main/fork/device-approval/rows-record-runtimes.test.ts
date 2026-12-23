@@ -100,7 +100,7 @@ function start(store: SecretStore) {
   const registry = new DeviceRegistry(dataDir)
   const server = {
     getDeviceRegistry: () => registry,
-    revokeMobileDevice: async (id: string) => registry.removeDevice(id),
+    revokeMobileDevice: async (id: string) => ({ revoked: registry.removeDevice(id) }),
     revokeRuntimeAccess: (id: string) => registry.removeDevice(id)
   }
   attachForkDeviceApproval(server, {

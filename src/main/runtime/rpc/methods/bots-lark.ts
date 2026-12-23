@@ -1,10 +1,10 @@
 // Host RPC methods for local Feishu/Lark setup, approval checks, people lookup, and disconnect.
 import {
-  BOT_LARK_OFF,
   LARK_APP_ID_PATTERN,
   type ConnectorLarkAppStatus,
   type ConnectorLarkCheckApprovalResult,
   type ConnectorLarkDiagnosticsResult,
+  type ConnectorLarkHearsAppsResult,
   type ConnectorLarkManualConnectResult,
   type ConnectorLarkPeopleResult,
   type ConnectorLarkQrPollResult,
@@ -20,14 +20,10 @@ import {
   BotLarkQrSession,
   BotLarkStartQr
 } from '../../../../shared/rpc-contract/bots-connector-setup-params'
-import { createLocalConnectorRpc } from '../../../connector-cloud/local-connector-host-rpc'
-import {
-  LarkCredentialStore,
-  type LarkAppCredentialInput
-} from '../../../lark/lark-credential-store'
 import { buildLarkDiagnosticsBundle } from '../../../lark/lark-diagnostics'
 import { reportLarkConnectError } from '../../../lark/lark-probe-error'
-import type { LarkHostService } from '../../../lark/lark-host-service'
+import { LarkRestClient } from '../../../lark/lark-rest-client'
+import { checkLarkHearsApps } from '../../../lark/lark-send-permission'
 import { listLarkCandidatePeople } from '../../../lark/lark-people-directory'
 import { botLarkApps } from '../../../../shared/bot-types'
 import {
@@ -37,23 +33,12 @@ import {
   startLarkQrSession,
   toLarkAppStatus
 } from '../../../lark/lark-setup-service'
-import { defineMethod, type RpcContext } from '../core'
-// Fork (BAD-1760): the setup hold and two of this file's imports through one line (max-lines).
-import * as fork from '../../../fork/pairing-person/lark-setup-hooks'
-
-const ok = <T>(value: T): ConnectorLarkResult<T> => ({ ok: true, value })
-const fail = <T>(error: string): ConnectorLarkResult<T> => ({ ok: false, error })
-
-const larkRpc = createLocalConnectorRpc<RpcContext, LarkHostService, LarkAppCredentialInput>({
-  offError: BOT_LARK_OFF,
-  isEnabled: fork.larkConnectorOn,
-  getHost: (ctx) => ctx.runtime.larkHost,
-  getLifecycle: (ctx) => ctx.runtime.larkHostLifecycle,
-  overwriteCredentials: (filePath, cred) => new LarkCredentialStore(filePath).overwriteWithApp(cred)
-})
+import { defineMethod } from '../core'
+import { fail, larkAppsLinkedWith, larkRpc, ok } from './bots-lark-rpc'
+import { forkHoldConnectorSetupMethods } from '../../../fork/pairing-person/connector-setup-person'
 
 // Fork (BAD-1760): the orca CLI calling a setup method by hand asks a person first; reads go as before.
-export const BOT_LARK_METHODS = fork.forkHoldConnectorSetupMethods('lark', [
+export const BOT_LARK_METHODS = forkHoldConnectorSetupMethods('lark', [
   defineMethod({
     name: 'bots.lark.state',
     permission: 'accounts-admin',
@@ -208,7 +193,7 @@ export const BOT_LARK_METHODS = fork.forkHoldConnectorSetupMethods('lark', [
         }
         const client =
           host.getRestClient(appId) ??
-          new fork.LarkRestClient({
+          new LarkRestClient({
             appId: cred.appId,
             appSecret: cred.appSecret,
             region: cred.region,
@@ -250,7 +235,20 @@ export const BOT_LARK_METHODS = fork.forkHoldConnectorSetupMethods('lark', [
     share: 'not-shared',
     params: BotLarkPeople,
     handler: ({ appId, query }, ctx): Promise<ConnectorLarkResult<ConnectorLarkPeopleResult>> =>
-      larkRpc.withHost(ctx, async (host) => ok(await listLarkCandidatePeople(host, appId, query)))
+      larkRpc.withHost(ctx, async (host) =>
+        ok(await listLarkCandidatePeople(host, appId, larkAppsLinkedWith(ctx, appId), query))
+      )
+  }),
+  defineMethod({
+    name: 'bots.lark.hearsApps',
+    permission: 'accounts-admin',
+    share: 'not-shared',
+    params: BotLarkAppId,
+    handler: ({ appId }, ctx): Promise<ConnectorLarkResult<ConnectorLarkHearsAppsResult>> =>
+      larkRpc.withHost(ctx, async (host) => {
+        const client = host.getRestClient(appId)
+        return ok({ hearsApps: client ? await checkLarkHearsApps(client) : undefined })
+      })
   }),
   defineMethod({
     name: 'bots.lark.disconnect',

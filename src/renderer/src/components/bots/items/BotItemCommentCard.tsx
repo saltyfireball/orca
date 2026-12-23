@@ -63,11 +63,13 @@ export function BotItemCommentCard({
   onJump,
   liveAskId,
   notice,
+  offline = false,
   onRetry,
   onDiscard,
   quickReplies,
   steps: ownerSteps,
-  latest = false
+  latest = false,
+  grows = false
 }: {
   bot: Bot
   item: BotItem
@@ -77,6 +79,7 @@ export function BotItemCommentCard({
   /** The ask the item waits on now, which a replaced ask leads to. */
   liveAskId?: string | null
   notice?: BotItemPendingCommentNotice | null
+  offline?: boolean
   onRetry?: () => void
   onDiscard?: () => void
   /** On the question the item waits on, until the owner replies. */
@@ -85,6 +88,8 @@ export function BotItemCommentCard({
   steps?: React.ReactNode
   /** The newest bot comment in the Activity: shows in full without clamping. */
   latest?: boolean
+  /** The answer a waiting card stood in for. */
+  grows?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const { event, replyTo } = entry
@@ -162,6 +167,7 @@ export function BotItemCommentCard({
       }
       name={name}
       at={event.at}
+      grows={grows}
       tag={waiting ? <NeedsYouTag /> : null}
       quiet={done || !showSender}
       {...{ [BOT_ITEM_COMMENT_ATTRIBUTE]: event.id }}
@@ -302,7 +308,12 @@ export function BotItemCommentCard({
                 'Waiting for upload to finish…'
               )}
             </span>
-            <button type="button" className="hover:underline" onClick={onDiscard}>
+            <button
+              type="button"
+              disabled={offline}
+              className="hover:underline disabled:pointer-events-none disabled:opacity-50"
+              onClick={onDiscard}
+            >
               {t('bots.items.activity.discard', 'Discard')}
             </button>
           </div>
@@ -325,10 +336,22 @@ export function BotItemCommentCard({
                   : t('bots.items.activity.notSent', 'Not sent.')}
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
-              <Button type="button" variant="outline" size="xs" onClick={onRetry}>
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                disabled={offline}
+                onClick={onRetry}
+              >
                 {t('bots.items.activity.retry', 'Retry')}
               </Button>
-              <Button type="button" variant="ghost-muted" size="xs" onClick={onDiscard}>
+              <Button
+                type="button"
+                variant="ghost-muted"
+                size="xs"
+                disabled={offline}
+                onClick={onDiscard}
+              >
                 {t('bots.items.activity.discard', 'Discard')}
               </Button>
             </div>

@@ -25,6 +25,7 @@ type MoveCall = {
   provider: AutomaticSwitchProvider
   paneKey: string
   target: string | null
+  selected: boolean
   retry: () => void
   refusal?: Extract<ForkPaneMoveGateAnswer, { restart: false }>['reason']
 }
@@ -47,6 +48,7 @@ export class ForkAutomaticPaneMover extends AutomaticPaneMover {
           paneKey: call.paneKey,
           targetAccount: call.target,
           continueAfterLimit: session.followupPrompt !== undefined,
+          selected: call.selected,
           retry: call.retry
         })
         if (!answer.restart) {
@@ -79,6 +81,7 @@ export class ForkAutomaticPaneMover extends AutomaticPaneMover {
       provider,
       paneKey: pane.paneKey,
       target: options?.target !== undefined ? options.target : terminal.hostAccount(),
+      selected: options?.selected === true,
       retry: () => {
         const current = terminal.paneForKey?.(pane.paneKey) ?? pane
         void this.movePane(provider, terminal, current)

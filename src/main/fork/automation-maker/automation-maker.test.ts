@@ -795,7 +795,7 @@ describe('a wait from a paired computer', () => {
       {
         showAutomation: (id) => h.runtime.showAutomation(id),
         listAutomationRuns: (id) => h.runtime.listAutomationRuns(id),
-        deleteAutomation: (id) => h.runtime.deleteAutomation(id),
+        removeEndedWait: (id) => h.runtime.removeEndedWait(id),
         botItems: { waitEnded: async () => undefined }
       },
       async () => undefined

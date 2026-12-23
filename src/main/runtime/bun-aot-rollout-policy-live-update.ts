@@ -19,7 +19,8 @@ import {
   type ReleaseAssetPolicySpec
 } from '../remote-policies/release-asset-policy-live-update'
 
-// Every released app reads these raw repo paths, so keep config/bun-aot-policy/{next,stable}.json in place.
+// Every released app reads these raw repo paths, so keep the files in place. Apps up to 1.4.319 read
+// config/bun-aot-policy/{next,stable}.json; their macOS runtime has no SQLite of its own (#78037).
 // Fork (BAD-2050): a fork build reads the fork's own policy (config/fork-bun-aot-policy), never upstream's.
 const BUN_AOT_ROLLOUT_POLICY_SPEC: ReleaseAssetPolicySpec<BunAotRolloutPolicy> = {
   name: FORK_BUN_AOT_POLICY_NAME,

@@ -85,7 +85,8 @@ export const FORK_REVIEWED_APP: readonly ReviewedGroup[] = [
       'skipDeleteWorktreeConfirm',
       'skipBotAgentSwitchConfirm',
       'skipNewHomeChatConfirm',
-      'skipRemoveAccessConfirm'
+      'skipRemoveAccessConfirm',
+      'skipRemovePhoneConfirm'
     ]
   },
   {
@@ -134,7 +135,10 @@ export const FORK_REVIEWED_APP: readonly ReviewedGroup[] = [
       'experimentalSharedCodexServers',
       'experimentalSharedCodexServersUserSet',
       'experimentalSidekick',
-      'experimentalThreadsView',
+      // Which sections the main sidebar lists (v1.4.320, was experimentalThreadsView).
+      'showBotsSection',
+      'showProjectsSection',
+      'showThreadsSection',
       'experimentalWorktreeCardV2',
       'experimentalWslHosts'
     ]

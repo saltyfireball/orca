@@ -2,11 +2,13 @@ import type { TestAgentSessionRecordStoreOptions } from '../../../../runtime/age
 import type { AgentSessionAccountHome } from '../../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { readTestJournalSnapshot } from '../../../agent-session-journal/journal-observation.test-support'
 import type { AgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
-import type { AgentJournalTypedBy } from '../../../../../shared/agent-session/journal/agent-journal-typed-by'
 import type { StructuredAgentSessionTargetSelection } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { vi, type Mock } from 'vitest'
 import { parseAgentJournalItemKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import {
+  AGENT_JOURNAL_THREAD_SCOPE,
+  type AgentJournalMessageItem
+} from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { activeProviderContext } from '../../../../../shared/agent-session/conversation-context/agent-session-provider-context'
 import {
   claudeProviderHandle,
@@ -311,7 +313,9 @@ export type RigSendOptions = {
   personsMessage?: true
   from?: AgentMessageSource
   /** Where the client send handler recorded it was typed. */
-  typedBy?: AgentJournalTypedBy
+  typedBy?: AgentJournalMessageItem['typedBy']
+  /** With internal: what Orca writes on a message it delivers, such as a connector's. */
+  origin?: AgentJournalMessageItem['origin']
   carried?: Readonly<Record<string, string>>
   optionsAgent?: 'claude' | 'codex'
   targetSelection?: StructuredAgentSessionTargetSelection
@@ -321,11 +325,12 @@ export type RigSendOptions = {
   sessionId?: string
 }
 
-/** A send's body, with the sender and typist fields the client send handler sets. */
-export function rigSendBody(text: string, options?: RigSendOptions) {
+/** A send's body, with the sender, origin and typist fields its sender sets. */
+export function rigMessage(text: string, options?: RigSendOptions): AgentJournalMessageItem {
   return {
     ...hostTestMessage(text),
     ...(options?.from ? { from: options.from } : {}),
+    ...(options?.origin ? { origin: options.origin } : {}),
     ...(options?.typedBy ? { typedBy: options.typedBy } : {})
   }
 }

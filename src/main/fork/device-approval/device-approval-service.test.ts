@@ -26,7 +26,7 @@ function setup(rows: DeviceEntry[], dir: string) {
   } as unknown as DeviceRegistry
   const server = {
     getDeviceRegistry: () => registry,
-    revokeMobileDevice: vi.fn(async () => true),
+    revokeMobileDevice: vi.fn(async () => ({ revoked: true })),
     revokeRuntimeAccess: vi.fn((id: string) => {
       devices.splice(
         devices.findIndex((entry) => entry.deviceId === id),
