@@ -36,7 +36,7 @@ import { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { BotShareDeviceStore } from '../runtime/rpc/server/pairing/bot-share-device-store'
 import { normalizeLoadedDeviceRow } from '../runtime/rpc/server/pairing/device-registry-row-validation'
 import { OrcaRuntimeRpcServer } from '../runtime/rpc/server/runtime-rpc'
-import { dialAsDevice } from './device-key-socket.test-fixture'
+import { dialAsDevice, heartbeatsAnswered } from './device-key-socket.test-fixture'
 import { AccountPhonesStore } from './account-phones-store'
 import { SignedInPhones } from './signed-in-phones'
 import { PhoneAccountAccess } from './phone-account-access'
@@ -208,6 +208,7 @@ describe('a phone opened by sign-in, once connected', () => {
       await vi.advanceTimersByTimeAsync(Math.min(left, MINUTE_MS / 2))
       // Heartbeats are answered in between, so nothing else closes a connection.
       await realDelay(2)
+      await io(() => heartbeatsAnswered(server))
     }
   }
   const register = async () => {

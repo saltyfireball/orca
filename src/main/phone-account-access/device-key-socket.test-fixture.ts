@@ -6,6 +6,8 @@ import * as z from 'zod'
 import { encodeDeviceProofMessage } from '../../shared/remote-runtime/pairing/device-key-proof'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { SimulatedMobileE2EEV2Peer } from '../runtime/mobile-cloud-relay/testing/simulated-mobile-e2ee-v2-peer'
+import type { OrcaRuntimeRpcServer } from '../runtime/rpc/server/runtime-rpc'
+import { WebSocketTransport } from '../runtime/rpc/transports/websocket/ws-transport'
 
 const Verdict = lazyZodSchema(() => z.looseObject({ type: z.string() }))
 const Reply = lazyZodSchema(() =>
@@ -15,6 +17,14 @@ const Reply = lazyZodSchema(() =>
     error: z.looseObject({ code: z.string() }).optional()
   })
 )
+
+/** Whether every open socket answered the last ping: a fake clock that runs ahead gets them reaped. */
+export const heartbeatsAnswered = (server: OrcaRuntimeRpcServer): boolean =>
+  server['activeTransports'].every(
+    (transport) =>
+      !(transport instanceof WebSocketTransport) ||
+      [...transport['heartbeatConnections']].every((ws) => transport['heartbeat']['alive'].has(ws))
+  )
 
 export async function dialAsDevice(args: {
   endpoint: string
