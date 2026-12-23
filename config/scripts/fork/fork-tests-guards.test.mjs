@@ -8,8 +8,10 @@
 // BAD-1682: the files known to fail on some hosts or to flake are listed in fork-test-records.txt,
 // the checkpoint and worktree removal ones run in Fork tests, and check names the ones no step runs.
 // BAD-1726: the host-only ones (real Electron, the macOS file rules, a fine mtime) were recorded but
-// ran nowhere, and check only printed them. They run in the Fork host tests job on macos-15, and
-// check fails on a recorded file no step or lane runs.
+// ran nowhere, and check only printed them. They run in the Fork host tests job on a Mac, and check
+// fails on a recorded file no step or lane runs.
+// BAD-2087: that job runs on the Mac build-mac picks. The owner's has no GUI session, so there the
+// real Electron files are left to the Fork display tests job on Linux, never dropped by both.
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -25,6 +27,7 @@ import {
   checkRepo,
   cloudForkPackages,
   discoverMobileUnitFiles,
+  displayLaneFilters,
   forkTestFilters,
   forkTestMarker,
   HOST_LANE_NEEDS,
@@ -441,17 +444,53 @@ function job(name) {
 }
 
 describe('the Fork host tests job', () => {
-  it('runs list-host with the repo vitest on macOS, on the commit the Fork tests step passed', () => {
+  it('runs list-host with the repo vitest on the release Mac, on the commit the Fork tests step passed', () => {
     const workflow = readWorkflow()
     expect(workflow).toContain('fork_tested: ${{ steps.fork-tests.outputs.sha }}')
     const lane = job('fork-host-tests')
-    expect(lane).toContain('runs-on: macos-15')
+    expect(lane).toContain(`runs-on: \${{ fromJSON(needs.runner.outputs.mac || '"macos-15"') }}`)
+    // After the template lanes, so it never takes the Mac runner build-mac's template waits for.
+    expect(lane).toContain('needs: [runner, sync, orcad-template]')
+    expect(lane).toContain("!cancelled() && github.repository != 'stablyai/orca'")
+    expect(lane).toContain("needs.sync.result == 'success'")
     expect(lane).toContain("needs.sync.outputs.fork_tested != ''")
     expect(lane).toContain('ref: ${{ needs.sync.outputs.fork_tested }}')
     expect(lane).toContain('install-electron-package-binary.mjs')
     const run = lane.indexOf('node config/scripts/fork/fork-tests.mjs list-host')
     expect(run).toBeGreaterThan(-1)
     expect(lane.indexOf('pnpm test $filters')).toBeGreaterThan(run)
+  })
+
+  it('leaves the display files to the Linux job only on a Mac with no GUI session', () => {
+    const list = (command, noDisplay) => {
+      const out = []
+      const { stdout, stderr } = {
+        stdout: process.stdout.write,
+        stderr: process.stderr.write
+      }
+      process.stdout.write = (text) => out.push(text) > 0
+      process.stderr.write = () => true
+      try {
+        expect(main(command, root, noDisplay)).toBe(0)
+      } finally {
+        process.stdout.write = stdout
+        process.stderr.write = stderr
+      }
+      return out.join('').trim().split('\n')
+    }
+    const display = displayLaneFilters(root)
+    expect(display.length).toBeGreaterThan(0)
+    expect(list('list-host-display')).toEqual(display)
+    expect(list('list-host', () => null)).toEqual(hostLaneFilters(root))
+    if (process.platform === 'darwin') {
+      const files = list('list-host', () => 'no GUI session')
+      expect(files.length).toBeGreaterThan(0)
+      expect([...files, ...display].sort()).toEqual(hostLaneFilters(root).sort())
+    }
+    const lane = job('fork-display-tests')
+    expect(lane).toContain('runs-on: ubuntu-latest')
+    expect(lane).toContain("needs.sync.outputs.fork_tested != ''")
+    expect(lane).toContain('node config/scripts/fork/fork-tests.mjs list-host-display')
   })
 
   it('runs every host record this checkout has, so check passes with none unrun', () => {

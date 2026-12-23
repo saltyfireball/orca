@@ -479,14 +479,21 @@ jobs:
         shell: bash
         run: bash config/scripts/fork/fork-sync.sh released
 
-  # BAD-1726: the files fork-test-records.txt records as host-only (a display for real Electron, the
-  # macOS file rules, a fine mtime) fail or cannot run on the Linux Fork tests runner. They run here
-  # on the commit the Fork tests step passed on, after it. `fork-tests.mjs check` fails while a
-  # recorded file runs in neither. Mirrors unit-tests.yml's install and Electron binary steps.
+  # BAD-1726: the files fork-test-records.txt records as host-only (the macOS file rules, a fine
+  # mtime, a display for real Electron) fail or cannot run on the Linux Fork tests runner. They run
+  # here on the commit the Fork tests step passed on. `fork-tests.mjs check` fails while a recorded
+  # file runs in neither. Mirrors unit-tests.yml's install and Electron binary steps.
+  # BAD-2087: on the runner build-mac picks, since GitHub can go days without handing out a Mac. A
+  # dispatch from main gets the owner's runner; a scheduled run stays on macos-15, because that runner
+  # refuses anything but a dispatch, and retry-unacquired dispatches the checks when it is lost. It
+  # waits for the template lanes (skipped outside a release), so with two runners build-mac and the
+  # persistence lane never queue behind it; it holds its runner a few minutes and waits on nothing.
   fork-host-tests:
-    needs: sync
-    if: github.repository != 'stablyai/orca' && needs.sync.outputs.fork_tested != ''
-    runs-on: macos-15
+    needs: [runner, sync, orcad-template]
+    if: >-
+      !cancelled() && github.repository != 'stablyai/orca' && needs.sync.result == 'success' &&
+      needs.sync.outputs.fork_tested != ''
+    runs-on: ${{ fromJSON(needs.runner.outputs.mac || '"macos-15"') }}
     timeout-minutes: 30
     permissions:
       contents: read
@@ -511,6 +518,41 @@ jobs:
             echo 'fork host tests: no recorded host file'
             exit 0
           fi
+          # shellcheck disable=SC2086 # one vitest filter per word; no path holds a space
+          pnpm test $filters --maxWorkers=2
+
+  # BAD-2087: the recorded files that open a real Electron window. The owner's Mac runner has no GUI
+  # session for them (FORK.md, Mac runner user), so they run on Linux on every run; the fixtures start
+  # their own xvfb-run, which ubuntu-latest has and the blackfish-linux tool set lacks.
+  fork-display-tests:
+    needs: sync
+    if: github.repository != 'stablyai/orca' && needs.sync.outputs.fork_tested != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.sync.outputs.fork_tested }}
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+          cache-electron-package: 'true'
+      - name: Install Electron package binary for tests
+        run: node config/scripts/electron-installation/platform-layout/install-electron-package-binary.mjs
+      - name: Fork display tests
+        env:
+          ORCA_BACKGROUND_LAUNCH: '1'
+        run: |
+          filters=$(node config/scripts/fork/fork-tests.mjs list-host-display)
+          if [ -z "$filters" ]; then
+            echo 'fork display tests: no recorded display file'
+            exit 0
+          fi
+          command -v xvfb-run >/dev/null || { sudo apt-get update && sudo apt-get install -y xvfb; }
           # shellcheck disable=SC2086 # one vitest filter per word; no path holds a space
           pnpm test $filters --maxWorkers=2
 
@@ -1261,6 +1303,8 @@ jobs:
   # server lanes are needed so their no-runner cancel is seen. The script dispatches no retry when
   # build-mac published and only Linux lanes got no runner (the retry would build nothing); the
   # summary then says the tarballs are missing.
+  # BAD-2087: a host test job with no runner is seen too, on a scheduled run as well (its Mac job asks
+  # for a hosted runner). The retry for those alone is a dispatch that only checks main.
   retry-unacquired:
     needs:
       [
@@ -1271,10 +1315,14 @@ jobs:
         build-mac,
         orca-server-linux,
         publish-orca-server-linux,
+        fork-host-tests,
+        fork-display-tests,
         status
       ]
     if: >-
-      ${{ !cancelled() && github.repository != 'stablyai/orca' && inputs.release &&
+      ${{ !cancelled() && github.repository != 'stablyai/orca' &&
+      (inputs.release || needs.fork-host-tests.result == 'cancelled' ||
+      needs.fork-display-tests.result == 'cancelled') &&
       (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
     runs-on: ${{ fromJSON(needs.runner.outputs.linux || '"ubuntu-latest"') }}
     timeout-minutes: 5
@@ -1288,6 +1336,7 @@ jobs:
       - name: Dispatch one retry when a job got no runner
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ inputs.release && 'true' || 'false' }}
           FORCE_BUILD: ${{ inputs.force_build && 'true' || 'false' }}
           SKIP_UPSTREAM: ${{ inputs.skip_upstream && 'true' || 'false' }}
           SKIP_PREFLIGHT: ${{ inputs.skip_preflight && 'true' || 'false' }}

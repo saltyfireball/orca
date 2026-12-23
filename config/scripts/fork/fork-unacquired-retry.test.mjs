@@ -76,7 +76,7 @@ describe('decide (BAD-1623)', () => {
       releaseJobs({ 'build-mac': noRunner('build-mac') }),
       env({ BUILD_MAC_RESULT: 'cancelled' })
     )
-    expect(result.dispatch).toBe(true)
+    expect(result.dispatch).toBe('release')
     expect(result.lines.join('\n')).toContain(
       'Dispatched one retry run with the same inputs for: build-mac.'
     )
@@ -85,7 +85,7 @@ describe('decide (BAD-1623)', () => {
   it('dispatches no retry for a Linux lane alone once build-mac published, and says the tarballs are missing', () => {
     const lane = 'orca-server-linux / package (arm64, ubuntu-24.04-arm)'
     const result = decide(releaseJobs({ [lane]: noRunner(lane) }), env())
-    expect(result.dispatch).toBe(false)
+    expect(result.dispatch).toBeNull()
     expect(result.lines.join('\n')).toContain(
       "The Linux server tarballs are missing from release v1.2.3001; rerun this run's failed jobs (gh run rerun 101 --failed -R owner/repo)"
     )
@@ -100,7 +100,7 @@ describe('decide (BAD-1623)', () => {
       }),
       env({ BUILD_MAC_RESULT: 'failure' })
     )
-    expect(result.dispatch).toBe(true)
+    expect(result.dispatch).toBe('release')
   })
 
   it('dispatches nothing for a job a person cancelled after it got a runner', () => {
@@ -109,7 +109,7 @@ describe('decide (BAD-1623)', () => {
       env({ BUILD_MAC_RESULT: 'cancelled' })
     )
     expect(result).toEqual({
-      dispatch: false,
+      dispatch: null,
       lines: ['No job was left without a runner.']
     })
   })
@@ -123,7 +123,7 @@ describe('decide (BAD-1623)', () => {
       }),
       env({ UNACQUIRED_RETRY: 'true', BUILD_MAC_RESULT: 'cancelled' })
     )
-    expect(result.dispatch).toBe(false)
+    expect(result.dispatch).toBeNull()
     const text = result.lines.join('\n')
     expect(text).toContain('This run is already the retry: no second one.')
     expect(text).toContain('The Linux server tarballs are missing')
@@ -140,7 +140,7 @@ describe('the script as fork-sync runs it', () => {
   })
 
   // A stand-in `gh` on PATH: answers the jobs list from a file and logs every call.
-  const run = (jobs, extra) => {
+  const run = (jobs, extra, pendingRuns = 0) => {
     dir = mkdtempSync(join(tmpdir(), 'unacquired-retry-'))
     const jobsFile = join(dir, 'jobs.jsonl')
     const callLog = join(dir, 'calls.log')
@@ -150,7 +150,7 @@ describe('the script as fork-sync runs it', () => {
     const gh = join(dir, 'gh')
     writeFileSync(
       gh,
-      `#!/bin/sh\nprintf '%s\\n' "$*" >> "${callLog}"\nif [ "$1" = api ]; then cat "${jobsFile}"; fi\n`
+      `#!/bin/sh\nprintf '%s\\n' "$*" >> "${callLog}"\ncase "$*" in *status=pending*) echo ${pendingRuns} ;; api*) cat "${jobsFile}" ;; esac\n`
     )
     chmodSync(gh, 0o755)
     writeFileSync(callLog, '')
@@ -188,15 +188,51 @@ describe('the script as fork-sync runs it', () => {
     expect(calls).toHaveLength(1)
     expect(summary).toContain('This run is already the retry: no second one.')
   })
+
+  // BAD-2087: a published release (or a scheduled run) has nothing to build again.
+  it.each([{ RELEASE: 'true' }, { RELEASE: 'false', BUILD_MAC_RESULT: 'skipped' }])(
+    'dispatches a run that only checks main when a host test job got no runner (%o)',
+    (extra) => {
+      const { calls, summary } = run([...releaseJobs(), noRunner('fork-host-tests')], extra)
+      expect(calls.at(-1)).toBe(
+        'workflow run fork-sync.yml -R owner/repo -f release=false -f skip_upstream=true -f fork_tests=true -f unacquired_retry=true'
+      )
+      expect(summary).toContain('Dispatched one run that only checks main for: fork-host-tests.')
+    }
+  )
+
+  it('never dispatches the checks over a waiting run, which GitHub would cancel', () => {
+    const { calls, summary } = run(
+      [...releaseJobs(), noRunner('fork-host-tests')],
+      { RELEASE: 'false' },
+      1
+    )
+    expect(calls.filter((call) => call.startsWith('workflow run'))).toEqual([])
+    expect(summary).toContain('fork-host-tests did not run')
+  })
+
+  it('retries the release, which tests main too, when build-mac got no runner either', () => {
+    const { calls } = run(
+      [...releaseJobs({ 'build-mac': noRunner('build-mac') }), noRunner('fork-host-tests')],
+      { RELEASE: 'true', BUILD_MAC_RESULT: 'cancelled' }
+    )
+    expect(calls.at(-1)).toContain('-f release=true')
+  })
 })
 
 describe('fork-sync.yml retry-unacquired', () => {
   const job = parse(readFileSync(resolve(repoRoot, '.github/workflows/fork-sync.yml'), 'utf8'))
     .jobs['retry-unacquired']
 
-  it('waits on build-mac and the Linux server lanes', () => {
+  it('waits on build-mac, the Linux server lanes and the host tests', () => {
     expect(job.needs).toEqual(
-      expect.arrayContaining(['build-mac', 'orca-server-linux', 'publish-orca-server-linux'])
+      expect.arrayContaining([
+        'build-mac',
+        'orca-server-linux',
+        'publish-orca-server-linux',
+        'fork-host-tests',
+        'fork-display-tests'
+      ])
     )
   })
 
@@ -204,11 +240,14 @@ describe('fork-sync.yml retry-unacquired', () => {
     expect(job.if).toContain('!cancelled()')
     expect(job.if).toContain("contains(needs.*.result, 'failure')")
     expect(job.if).toContain("contains(needs.*.result, 'cancelled')")
-    expect(job.if).toContain('inputs.release')
+    expect(job.if).toContain(
+      "(inputs.release || needs.fork-host-tests.result == 'cancelled' || needs.fork-display-tests.result == 'cancelled')"
+    )
   })
 
   it('hands the script what it decides with', () => {
     const step = job.steps.find((s) => s.run?.includes('fork-unacquired-retry.mjs'))
+    expect(step.env.RELEASE).toBe("${{ inputs.release && 'true' || 'false' }}")
     expect(step.env.BUILD_MAC_RESULT).toBe('${{ needs.build-mac.result }}')
     expect(step.env.UNACQUIRED_RETRY).toBe("${{ inputs.unacquired_retry && 'true' || 'false' }}")
     expect(step.env.SKIP_PREFLIGHT).toBe("${{ inputs.skip_preflight && 'true' || 'false' }}")

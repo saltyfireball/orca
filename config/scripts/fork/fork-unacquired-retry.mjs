@@ -10,6 +10,9 @@ import { pathToFileURL } from 'node:url'
 // BAD-1623: the Linux server lanes (the reusable workflow's package jobs and the upload after it).
 const LINUX_SERVER_JOBS = ['orca-server-linux', 'publish-orca-server-linux']
 
+// BAD-2087: the jobs that only test main; a run that builds nothing covers them.
+const HOST_TEST_JOBS = ['fork-host-tests', 'fork-display-tests']
+
 /** A job GitHub cancelled without ever assigning it a runner. */
 export function unacquiredJobs(jobs) {
   return jobs.filter(
@@ -38,16 +41,31 @@ export function retryArgs(workflow, env) {
   ]
 }
 
+/** A run that checks main as it is: no upstream merge, no build. */
+export function checksArgs(workflow, env) {
+  const inputs = { release: false, skip_upstream: true, fork_tests: true, unacquired_retry: true }
+  return [
+    'workflow',
+    'run',
+    workflow,
+    '-R',
+    env.GITHUB_REPOSITORY,
+    ...Object.entries(inputs).flatMap(([name, value]) => ['-f', `${name}=${value}`])
+  ]
+}
+
 /**
  * What to do about this attempt's jobs: whether to dispatch the retry, and the summary lines.
  * A retry run reads the release state again, so it rebuilds only what has no release yet: when
  * build-mac published and only Linux server lanes got no runner, a retry would build nothing, so
- * none is dispatched and the summary says the tarballs are missing.
+ * none is dispatched and the summary says the tarballs are missing. A host test job left over then
+ * (or on a run that releases nothing) gets a run that only checks main (`dispatch: 'checks'`), unless
+ * a run already waits: GitHub keeps one waiting run per concurrency group and would cancel it.
  */
-export function decide(jobs, env) {
+export function decide(jobs, env, runWaiting = () => false) {
   const stuck = unacquiredJobs(jobs).map((job) => job.name)
   if (stuck.length === 0) {
-    return { dispatch: false, lines: ['No job was left without a runner.'] }
+    return { dispatch: null, lines: ['No job was left without a runner.'] }
   }
   const lines = [`No runner was assigned to: ${stuck.join(', ')}.`]
   const linuxStuck = stuck.some(isLinuxServerJob)
@@ -57,17 +75,35 @@ export function decide(jobs, env) {
     if (linuxStuck) {
       lines.push(missing)
     }
-    return { dispatch: false, lines }
+    return { dispatch: null, lines }
   }
-  if (env.BUILD_MAC_RESULT === 'success' && stuck.every(isLinuxServerJob)) {
+  const hostTests = stuck.filter((name) => HOST_TEST_JOBS.includes(name))
+  const nothingToBuild =
+    env.RELEASE === 'false' ||
+    hostTests.length === stuck.length ||
+    (env.BUILD_MAC_RESULT === 'success' &&
+      stuck.every((name) => isLinuxServerJob(name) || hostTests.includes(name)))
+  if (!nothingToBuild) {
+    lines.push(`Dispatched one retry run with the same inputs for: ${stuck.join(', ')}.`)
+    return { dispatch: 'release', lines }
+  }
+  if (linuxStuck) {
     lines.push(
       'build-mac published the release, so a retry run would build nothing: none dispatched.'
     )
     lines.push(missing)
-    return { dispatch: false, lines }
   }
-  lines.push(`Dispatched one retry run with the same inputs for: ${stuck.join(', ')}.`)
-  return { dispatch: true, lines }
+  if (hostTests.length === 0) {
+    return { dispatch: null, lines }
+  }
+  if (runWaiting()) {
+    lines.push(
+      `Another fork-sync run is waiting and a dispatch would cancel it, so ${hostTests.join(', ')} did not run. To run it: gh workflow run fork-sync.yml -R ${env.GITHUB_REPOSITORY} -f fork_tests=true -f skip_upstream=true`
+    )
+    return { dispatch: null, lines }
+  }
+  lines.push(`Dispatched one run that only checks main for: ${hostTests.join(', ')}.`)
+  return { dispatch: 'checks', lines }
 }
 
 function listJobs(env) {
@@ -88,10 +124,16 @@ function listJobs(env) {
     .map((line) => JSON.parse(line))
 }
 
+function forkSyncRunWaiting(env) {
+  const url = `repos/${env.GITHUB_REPOSITORY}/actions/workflows/fork-sync.yml/runs?status=pending&per_page=1`
+  return Number(execFileSync('gh', ['api', url, '--jq', '.total_count'], { encoding: 'utf8' })) > 0
+}
+
 function main(env) {
-  const { dispatch, lines } = decide(listJobs(env), env)
+  const { dispatch, lines } = decide(listJobs(env), env, () => forkSyncRunWaiting(env))
   if (dispatch) {
-    execFileSync('gh', retryArgs('fork-sync.yml', env), { stdio: 'inherit' })
+    const args = dispatch === 'checks' ? checksArgs : retryArgs
+    execFileSync('gh', args('fork-sync.yml', env), { stdio: 'inherit' })
   }
   for (const line of lines) {
     console.log(line)

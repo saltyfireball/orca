@@ -22,6 +22,11 @@
 // the extras), instead of only printing it.
 //
 //   node config/scripts/fork/fork-tests.mjs list-host     the Fork host tests job's vitest filters
+// BAD-2087: real Electron on macOS needs a GUI login, which the owner's release runners' user has not
+// (mac-gui-session.cjs), so list-host leaves the display files out there and says so. The Fork display
+// tests job runs them on every run, on Linux under xvfb.
+//
+//   node config/scripts/fork/fork-tests.mjs list-host-display   the Fork display tests job's filters
 // BAD-1887: the Blackfish Cloud Workers (cloud/apps/blackfish-*, cloud/packages/blackfish-*) sit in
 // the cloud/ pnpm workspace with their own vitest, run in local workerd. The Blackfish Cloud tests
 // step runs the `test` script of every @blackfish-cloud/* package; `check` fails on a blackfish-*
@@ -33,6 +38,7 @@ import { existsSync, globSync, readFileSync, readdirSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { discoverUnitFiles } from '../ci/unit-selection/dependency-graph/ci-unit-files.mjs'
+import { macGuiSessionMissing } from './mac-gui-session.cjs'
 
 export const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..', '..')
 export const EXTRAS_FILE = 'config/scripts/fork/fork-test-extras.txt'
@@ -170,8 +176,9 @@ export function checkRecords({ records, runs, exists }) {
 }
 
 /**
- * Host conditions the Fork host tests job (macos-15) meets: Electron opens windows there, the
- * file moves follow the macOS rules, and APFS keeps nanosecond mtimes.
+ * Host conditions the Fork host tests job (a Mac) meets: the file moves follow the macOS rules, APFS
+ * keeps nanosecond mtimes, and Electron opens windows when its user has a GUI session (the Fork
+ * display tests job covers those files on Linux either way).
  */
 export const HOST_LANE_NEEDS = ['display', 'macos-or-windows', 'fine-mtime']
 
@@ -252,12 +259,21 @@ function runByStepOrLane(root, records) {
   return (file) => byStep(file) || lane.has(file)
 }
 
-/** The Fork host tests job's filters: the host-lane records the Fork tests step does not run. */
-export function hostLaneFilters(root = REPO_ROOT) {
+function hostLaneFiles(root, wanted) {
   const byStep = runByStep(root)
   return hostLaneRecords(readRecords(root).records)
+    .filter(({ file, needs }) => wanted(needs) && !byStep(file))
     .map(({ file }) => file)
-    .filter((file) => !byStep(file))
+}
+
+/** The Fork host tests job's filters: the host-lane records the Fork tests step does not run. */
+export function hostLaneFilters(root = REPO_ROOT, { display = true } = {}) {
+  return hostLaneFiles(root, (needs) => display || needs !== 'display')
+}
+
+/** The Fork display tests job's filters: the host-lane records that open a window. */
+export function displayLaneFilters(root = REPO_ROOT) {
+  return hostLaneFiles(root, (needs) => needs === 'display')
 }
 
 /** The Fork tests step's filters (the root vitest): everything but mobile/. */
@@ -304,8 +320,8 @@ function needsMain(root = REPO_ROOT) {
   return 0
 }
 
-/** The CLI; `root` is the checkout it reads (a test passes a fixture). */
-export function main(command, root = REPO_ROOT) {
+/** The CLI; `root` is the checkout it reads and `noDisplay` the host's reason (tests pass their own). */
+export function main(command, root = REPO_ROOT, noDisplay = macGuiSessionMissing) {
   if (command === 'list') {
     process.stdout.write(`${forkTestFilters(root).join('\n')}\n`)
     return 0
@@ -315,7 +331,17 @@ export function main(command, root = REPO_ROOT) {
     return 0
   }
   if (command === 'list-host') {
-    process.stdout.write(`${hostLaneFilters(root).join('\n')}\n`)
+    const reason = process.platform === 'darwin' ? noDisplay() : null
+    if (reason) {
+      process.stderr.write(
+        `fork host tests: ${reason}, so the Fork display tests job alone runs: ${displayLaneFilters(root).join(', ')}\n`
+      )
+    }
+    process.stdout.write(`${hostLaneFilters(root, { display: !reason }).join('\n')}\n`)
+    return 0
+  }
+  if (command === 'list-host-display') {
+    process.stdout.write(`${displayLaneFilters(root).join('\n')}\n`)
     return 0
   }
   if (command === 'list-cloud') {
@@ -327,7 +353,7 @@ export function main(command, root = REPO_ROOT) {
   }
   if (command !== 'check') {
     process.stderr.write(
-      'usage: fork-tests.mjs check|list|list-mobile|list-host|list-cloud|needs\n'
+      'usage: fork-tests.mjs check|list|list-mobile|list-host|list-host-display|list-cloud|needs\n'
     )
     return 2
   }

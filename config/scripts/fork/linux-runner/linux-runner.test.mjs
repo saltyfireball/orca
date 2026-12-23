@@ -318,7 +318,7 @@ describe('fork-sync Linux runner pick', () => {
         expect(runsOn, name).not.toContain('blackfish-linux')
       }
     }
-    expect(workflow.jobs['fork-host-tests']['runs-on']).toBe('macos-15')
+    expect(workflow.jobs['fork-display-tests']['runs-on']).toBe('ubuntu-latest')
     expect(workflow.jobs['orca-server-linux'].uses).toBe(
       './.github/workflows/orca-server-artifact.yml'
     )

@@ -15760,6 +15760,7 @@ Apply these in this order. Each one is a single commit.
 744. `BAD-2074 A bot group member's queued mail is not released 10 minutes past a usage limit reset while Pause all or an agent guard holds the member: it goes once after the release, and an unheld group stops waiting after 10 minutes as before`
 745. `BAD-2084 orca bot reply --text (connector.reply) posts only from a chat of the bot it posts as, whether the call names the chat by session id or pane key, and a paired computer's reply waits for a person (bot-chat-act); plain replies still go under Pause all`
 746. `BAD-1132 A local caller is taken as a chat only when its process does not run in another one: the host walks from the socket's peer to the first chat's agent process, and by the chat's spawn token when the command left that tree, and refuses a mismatch with no effect; a caller it cannot place is taken as before and logged; the peer read no longer keeps the CLI waiting for the socket to close`
+747. `BAD-2087 The host-recorded tests of a release no longer wait for a GitHub Mac: fork-host-tests runs on the runner build-mac picks, after the template lanes, the real Electron files run in a new fork-display-tests job on Linux because the release runners' user has no GUI session, and retry-unacquired dispatches a run that only checks main when a host test job got no runner, on a scheduled run too`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -18781,9 +18782,10 @@ runs in a fork, never in the upstream repository (`stablyai/orca`). Every third-
      - the host-recorded tests (BAD-1726): the recorded `host` files whose need is a host
        condition (`HOST_LANE_NEEDS` in `fork-tests.mjs`: `display`, `macos-or-windows`,
        `fine-mtime`; the three real-Electron grab tests, the two Codex account-copy tests and the
-       browser download-copy mtime test) run in the **fork-host-tests** job on `macos-15`, which
-       has a display for Electron, the macOS file rules and APFS's nanosecond mtimes. It starts
-       after the sync job
+       browser download-copy mtime test) run in the **fork-host-tests** job on a Mac (the runner
+       build-mac picks, BAD-2087, see Host tests below), which
+       has the macOS file rules, APFS's nanosecond mtimes and, on `macos-15`, a display for
+       Electron. It starts after the sync job and, in a release, the template lanes,
        when the Fork tests step passed (the sync job's `fork_tested` output) and checks out that
        commit, installs as `unit-tests.yml` does (Node runtime, the Electron package binary), and
        runs `pnpm test` over `fork-tests.mjs list-host`. A failure there fails the run. A record
@@ -18945,6 +18947,36 @@ runs in a fork, never in the upstream repository (`stablyai/orca`). Every third-
    Linux server tarballs are missing and gives the `gh run rerun ID --failed` that attaches them.
    The summary always names the lanes that got no runner and whether a retry was dispatched; a
    retry run's job still runs, to write that summary, and dispatches nothing.
+   BAD-2087: it also needs fork-host-tests and fork-display-tests, and runs on a scheduled run when
+   one of them ends `cancelled`. When only those are left (build-mac published, or the run releases
+   nothing) it dispatches a run that only checks main (`release=false`, `skip_upstream=true`,
+   `fork_tests=true`, `unacquired_retry=true`). It dispatches none while another fork-sync run is
+   waiting, since GitHub keeps one waiting run per concurrency group and would cancel that one; the
+   summary then gives the command.
+
+### Host tests (BAD-2087)
+
+`fork-host-tests` asked for GitHub's `macos-15` by name, so a release run in a week when GitHub
+handed out no Mac published its release, never ran these tests and ended red. Now:
+
+- **fork-host-tests** runs on the `runner` job's `mac` output, as build-mac does: the owner's release
+  runner on a dispatch from `main` with the Developer ID identity, else `macos-15`.
+- **The display files run on Linux.** Electron on macOS needs a GUI login to reach app ready, and the
+  release runners' user has none (Mac runner user, BAD-2018; the same limit as BAD-2043). There
+  `fork-tests.mjs list-host` leaves out the files whose need is `display`, and says so in the log
+  (it asks `mac-gui-session.cjs`; a Mac with a login, `macos-15` included, still runs them all). The
+  **fork-display-tests** job runs those files (`list-host-display`) on every run, on `ubuntu-latest`,
+  where the fixtures start their own `xvfb-run`. The blackfish-linux tool set has no xvfb.
+- **It waits its turn.** With two release runners, build-mac holds one while it waits for the
+  template, which waits for the `persistence (macos-15)` lane on the other. fork-host-tests needs
+  orcad-template, so it starts when those lanes are done (whatever their result; at once when they are
+  skipped, outside a release). Nothing waits for it but retry-unacquired.
+- **The runner's checks hold.** The job-started hook passes any job of fork-sync.yml dispatched on
+  main, so this one needs no change there. The job gets no signing secret and a read-only token, and the
+  cleanup hook runs after it as after every job.
+- **A scheduled run keeps `macos-15`.** The release runner refuses the `schedule` event, on purpose.
+  When GitHub has no Mac for it, retry-unacquired dispatches the checks, which are a dispatch from
+  main and so run on the release runner.
 
 ### Release runner (BAD-1901)
 
@@ -18953,13 +18985,15 @@ actions/runner-images#15291), so a release waited on queues that never started. 
 of a release now run on the owner's own Mac, a self-hosted runner with the labels `self-hosted`,
 `macOS`, `ARM64` and `blackfish-release`:
 
-- **What runs there.** build-mac, and the `persistence (macos-15)` lane of orcad-template (the
+- **What runs there.** build-mac, fork-host-tests (BAD-2087, see Host tests), and the
+  `persistence (macos-15)` lane of orcad-template (the
   darwin-arm64 slot's lane in upstream's `node-server-tests.yml`, one-line hook below). Each one
   picks the label only when the run is `fork-sync.yml` dispatched on `main`
   (`github.event_name == 'workflow_dispatch'`, `github.ref == 'refs/heads/main'` and
   `github.workflow_ref` naming fork-sync.yml on main; a release dispatch and the retry run
-  of retry-unacquired both are). Anything else keeps GitHub's `macos-15`. build-mac also needs
-  the Developer ID secret `FORK_MAC_DEVID_P12_B64` (the `runner` job's `mac` output, BAD-2018):
+  of retry-unacquired both are). Anything else keeps GitHub's `macos-15`. build-mac and
+  fork-host-tests also need the Developer ID secret `FORK_MAC_DEVID_P12_B64` (the `runner` job's
+  `mac` output, BAD-2018):
   a self-signed build stays on `macos-15`. `persistence
   (macos-15-intel)` stays hosted: it is the darwin-x64 slot's native test lane, which an arm64
   runner cannot run, and cross-building it would mean rewriting upstream's lane. When it gets no
@@ -18993,7 +19027,8 @@ of a release now run on the owner's own Mac, a self-hosted runner with the label
 - **Two runners, at least.** build-mac takes its runner and then waits in a step for the
   template, which waits for the `persistence (macos-15)` lane, which needs the label too. With
   one runner the lane would queue behind build-mac until the template wait timed out, so the
-  Mac runs two runner instances (two folders, two services) with the same label.
+  Mac runs two runner instances (two folders, two services) with the same label. fork-host-tests
+  starts only after those lanes, so it is never a third job wanting a runner before they are done.
 
 ### Linux runners (BAD-1978)
 
