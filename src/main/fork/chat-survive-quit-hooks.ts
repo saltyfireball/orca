@@ -5,6 +5,10 @@ import { forkRelayGrantsSettled } from './chat-survive/relay-grants-wiring'
 import { agentEventFeedSettled } from './agent-events/agent-event-feed'
 import { agentEventLedgerSettled } from './agent-events/agent-event-ledger'
 
+// Upstream's own, passed on so that file keeps one import line for the fork (v1.4.320 merge).
+export { quitKeepsStructuredAgent } from '../native-chat/agent-session-wire/termination/structured-agent-session-quit-keeps-agent'
+export { structuredAgentSessionFailureWordsContext } from '../native-chat/agent-session-wire/operations/structured-agent-session-send-preparation'
+
 import { forkChatSurviveQuit as surviveQuit } from './chat-survive/chat-survive-detach'
 
 /** SLRM-1394: true when the session's Claude chat was handed to its broker and carries on. */

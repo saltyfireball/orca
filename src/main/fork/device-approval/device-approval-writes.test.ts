@@ -45,7 +45,7 @@ function start(): ApprovalServer {
   } as unknown as DeviceRegistry
   const server = {
     getDeviceRegistry: () => registry,
-    revokeMobileDevice: async () => true,
+    revokeMobileDevice: async () => ({ revoked: true }),
     revokeRuntimeAccess: () => true
   }
   attachForkDeviceApproval(server, {

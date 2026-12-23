@@ -1,6 +1,7 @@
 // The open item's top: number and title, when it was made, its status (and snooze) and its links. It
 // stays at the top of the item's scroll the whole time (CSS sticky, nothing read on scroll), so the
 // links are in view while the owner reads the activity or answers a question below.
+import { useState } from 'react'
 import { AlarmClock, Check, ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -33,6 +34,7 @@ import { NativeChatMessageTimestamp } from '../../native-chat/messages/rows/Nati
 import { cn } from '@/lib/class-names'
 import { BOT_ITEM_GUTTER } from './bot-item-gutter'
 import { forkShownText } from '../../../../../shared/fork/question-visible-text'
+import { useBotItemOffline } from './bot-item-offline-context'
 
 export function BotItemHeader({
   bot,
@@ -57,6 +59,7 @@ export function BotItemHeader({
   stepsLine?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
+  const offline = useBotItemOffline()
   const now = useNow(60_000)
   const snoozed = isBotItemSnoozed(item, now)
   const links = useForkServerWorkerLinks(bot, item.links)
@@ -68,50 +71,56 @@ export function BotItemHeader({
         BOT_ITEM_GUTTER
       )}
     >
-      <div>
-        <h2
-          title={forkShownText(item.title)}
-          className="line-clamp-2 break-words text-[15px] font-semibold leading-[21px] text-foreground [@media(max-height:620px)]:line-clamp-1"
-        >
-          <span className="font-normal tabular-nums text-muted-foreground">
-            {formatBotItemNumber(item.number)}
-          </span>{' '}
-          {forkShownText(item.title)}
-        </h2>
-        <div className="mt-1 flex min-w-0 items-center gap-2">
-          <StatusMenu
-            item={item}
-            waiting={botHostTakes(bot, BOTS_ITEM_WAITING_CAPABILITY)}
-            disabled={deleted}
-            onStatus={onStatus}
-            snoozing={snoozing}
-          />
-          <NativeChatMessageTimestamp
-            timestamp={item.createdAt}
-            className="shrink-0 text-muted-foreground"
-          />
-        </div>
-        {snoozed && item.snoozedUntil !== null ? (
-          <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-            <AlarmClock className="size-3 shrink-0" />
-            <span className="min-w-0 truncate">
-              {t('bots.items.snooze.until', 'Snoozed until {{when}}', {
-                when: formatBotItemSnoozeTime(item.snoozedUntil, now)
-              })}
-            </span>
-            <Button
-              variant="outline"
-              size="xs"
-              className="ml-auto h-[22px]"
-              disabled={deleted}
-              onClick={() => snoozing.snooze([item], null)}
-            >
-              {t('bots.items.snooze.unsnooze', 'Unsnooze')}
-            </Button>
+      <fieldset disabled={offline} className="contents">
+        <div>
+          <h2
+            title={forkShownText(item.title)}
+            className="line-clamp-2 break-words text-[15px] font-semibold leading-[21px] text-foreground [@media(max-height:620px)]:line-clamp-1"
+          >
+            <span className="font-normal tabular-nums text-muted-foreground">
+              {formatBotItemNumber(item.number)}
+            </span>{' '}
+            {forkShownText(item.title)}
+          </h2>
+          <div className="mt-1 flex min-w-0 items-center gap-2">
+            <StatusMenu
+              item={item}
+              waiting={botHostTakes(bot, BOTS_ITEM_WAITING_CAPABILITY)}
+              disabled={deleted || offline}
+              onStatus={onStatus}
+              snoozing={snoozing}
+            />
+            <NativeChatMessageTimestamp
+              timestamp={item.createdAt}
+              className="shrink-0 text-muted-foreground"
+            />
           </div>
-        ) : null}
-      </div>
-      <BotItemLinkChips bot={bot} links={links} chat={chatTitle} />
+          {snoozed && item.snoozedUntil !== null ? (
+            <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+              <AlarmClock className="size-3 shrink-0" />
+              <span className="min-w-0 truncate">
+                {t('bots.items.snooze.until', 'Snoozed until {{when}}', {
+                  when: formatBotItemSnoozeTime(item.snoozedUntil, now)
+                })}
+              </span>
+              <Button
+                variant="outline"
+                size="xs"
+                className="ml-auto h-[22px]"
+                disabled={deleted || offline}
+                onClick={() => {
+                  if (!offline) {
+                    snoozing.snooze([item], null)
+                  }
+                }}
+              >
+                {t('bots.items.snooze.unsnooze', 'Unsnooze')}
+              </Button>
+            </div>
+          ) : null}
+        </div>
+        <BotItemLinkChips bot={bot} links={links} chat={chatTitle} />
+      </fieldset>
       {stepsLine}
     </div>
   )
@@ -132,8 +141,12 @@ function StatusMenu({
   snoozing: BotItemSnoozing
 }): React.JSX.Element {
   const t = useTranslate()
+  const [open, setOpen] = useState(false)
+  if (disabled && open) {
+    setOpen(false)
+  }
   return (
-    <DropdownMenu>
+    <DropdownMenu open={!disabled && open} onOpenChange={(next) => setOpen(!disabled && next)}>
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" size="xs" className="-ml-1.5 shrink-0" disabled={disabled}>
           <BotItemStatusIcon status={item.status} />
@@ -146,8 +159,12 @@ function StatusMenu({
           <DropdownMenuItem
             key={status}
             // Waiting again edits what it waits on.
-            disabled={status === item.status && status !== 'waiting'}
-            onSelect={() => onStatus(status)}
+            disabled={disabled || (status === item.status && status !== 'waiting')}
+            onSelect={() => {
+              if (!disabled) {
+                onStatus(status)
+              }
+            }}
           >
             <span className="flex w-4 justify-center">
               <BotItemStatusIcon status={status} />
@@ -159,7 +176,7 @@ function StatusMenu({
         {isOpenBotItemStatus(item.status) ? (
           <>
             <DropdownMenuSeparator />
-            <BotItemSnoozeMenuItems items={[item]} snoozing={snoozing} />
+            <BotItemSnoozeMenuItems items={[item]} snoozing={snoozing} disabled={disabled} />
           </>
         ) : null}
       </DropdownMenuContent>

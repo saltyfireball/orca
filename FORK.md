@@ -1389,7 +1389,8 @@ ones `SLRM-123 `).
     host or over a device's pairing (`isAgentRpcCaller`), before it reaches the chat. No orca
     command answers a card, so only an agent speaking the RPC by hand was refused; the Orca window,
     a phone and a paired window answer as before. Answering a chat's question
-    (`respondToQuestion`) is unchanged, except for an MCP server's form (BAD-1864, below).
+    (`respondToQuestion`) had stayed open to agents, except for an MCP server's form (BAD-1864,
+    below); since v1.4.320 upstream refuses any caller but a person's app there.
   - **MCP server forms are answered by a person (BAD-1864).** Since upstream v1.4.311 an MCP
     server's form in a Claude chat becomes a question card, as Codex and ACP forms did, and
     `agentSession.respondToQuestion` took any caller, so a server that asks to confirm a deploy as
@@ -1400,8 +1401,9 @@ ones `SLRM-123 `).
     question, such as Antigravity's or Copilot's ask-the-user forms, stays unmarked). A form with no
     fields was already a person-only approval card. `respondToQuestion` reads the item first and
     refuses the orca CLI, on this host or over a device's pairing (`isAgentRpcCaller`, as for
-    approval cards), on a marked card; an agent's own question stays open to agents, and the
-    window, a paired window and a phone answer as before. Code:
+    approval cards), on a marked card; since
+    v1.4.320 upstream refuses an agent on the agent's own question too, with its own message, and
+    the window, a paired window and a phone answer as before. Code:
     `src/main/fork/mcp-forms/mcp-form-person.ts` (`forkMcpFormPresentation`,
     `forkRefuseAgentFormAnswer`); upstream hooks: `claude-mcp-elicitation.ts`,
     `codex-mcp-form-elicitation.ts`, `acp-timeline-requests.ts`, `agent-session-journal-types.ts`
@@ -1409,7 +1411,7 @@ ones `SLRM-123 `).
     `structured-agent-session-prompt-response.ts` (the `respondToQuestion` handler). Test:
     `mcp-form-person.test.ts` (a real host and an ACP lane raising a server form and the agent's
     own question: the form's row marked and the question's not; the orca CLI and a paired
-    computer's CLI refused on the form and not on the question; the window and a phone not refused;
+    computer's CLI refused on the form by the fork's rule and on the question by upstream's; the window and a phone not refused;
     Claude's and Codex's builders mark their form cards).
   - **A chat's permission mode (BAD-1822).** `agentSession.setOption` with the `permissionMode` key
     set any mode the chat's agent offers, from any caller, so an agent refused at the approval card
@@ -1422,7 +1424,10 @@ ones `SLRM-123 `).
     (`agentChatPermissionModes`, narrowest first), with `own` after them; an unset mode counts as
     Ask and a mode the agent does not list counts as wider. A narrower or equal mode, a model,
     effort or any other option go at once, and the window, a phone and a paired window change the
-    mode as before. No orca command sets the mode. Code:
+    mode as before. No orca command sets the mode. Upstream v1.4.320 refuses every mode change from
+    a caller that is not a person's app; `forkPermissionChangeAsksPerson` keeps the rule above for
+    the orca CLI and an unnamed client, and a plugin or an agent session behind a window's or a
+    phone's identity gets upstream's refusal. Code:
     `src/main/fork/pairing-person/chat-permission-person.ts` (`forkChatPermissionWidenPerson`,
     `forkPermissionModeWidens`); upstream hook: `structured-agent-session-prompt-response.ts` (the
     `setOption` handler calls it with the chat's saved record before `host.setOption`). Limit: the
@@ -16751,7 +16756,8 @@ Upstream files only get short hooks, which keeps merges small:
     `BotChatsPanel.tsx` renders `ForkBotCleanupButton`; `ForkRootHosts.tsx` mounts
     `ForkWorkerArchiveReporter` and `ForkWorkerCleanupDialogHost`.
   - `BotSidebarChats.tsx` calls `useForkBotHiddenChats`, passes the hidden set to
-    `forkBotChatRecent` and wraps the chat row in `ForkBotChatRowMenu` with `ForkBotChatHideButton`.
+    `forkBotChatRecent` and wraps the chat row in `ForkBotChatRowMenu`; `ForkSidebarChatRowControls` puts
+    `ForkBotChatHideButton` before upstream's menu button (`BotRowText`'s `forkWideMenu` makes room).
     `botSidebarListedChats` skips `recent.hidden`, and `forkListsTablessBotChat` needs a
     `windowMs` above 0, so the rule can carry hidden chats while the window is off.
   - The settings are in `fork-global-settings.ts` and `bot-chat-listing.ts`
@@ -17717,8 +17723,8 @@ Upstream files only get short hooks, which keeps merges small:
     which `agentSessionStoppedHistoryOwed` copies from each owed message's journal body. The
     queued-message test rig (`structured-agent-session-queued-message-rig.test-fixture.ts`, its
     `RigSendOptions` in `structured-agent-session-queued-message-rig-provider.test-fixture.ts`)
-    takes a `typedBy` send option, as the client send handler sets it (the body built by the
-    provider fixture's `rigSendBody`, which keeps the rig file under its line cap).
+    takes a `typedBy` send option, as the client send handler sets it (the body built by upstream's
+    `rigMessage` since v1.4.320).
   - **Create.** `structured-agent-session-create.ts` calls `forkCustomAcpCreate` (strip the option,
     pin the home) through `custom-acp-create-hooks.ts` (BAD-1640): `forkCustomAcpArgs` strips the
     option in one line and keeps the pin for those args, and `forkResolveCreateIntent` makes
@@ -21038,3 +21044,52 @@ needed more than keeping both sides:
   (`forkItemRowPlaced`) ride one namespace import of `src/renderer/src/fork/bot-items/items-list-hooks.ts`,
   which also carries the file's upstream `useBotItemGroupBack` and `useEmptySearchGroupFocus`
   (the BAD-1640 pattern).
+
+## Merge notes: upstream v1.4.320 (BAD-2064)
+
+67 files conflicted (`git merge --no-ff v1.4.320` on `main`, fork main 548d0c8151f). v1.4.319 sits
+on its own release branch, so git's merge base is older than it. A second merge with v1.4.319 as the
+base (`git merge-tree --merge-base=v1.4.319 main v1.4.320`) gave the same result in every file that
+had not conflicted and settled 12 of the 67; the other 55 were resolved by hand. The ones that
+needed more than keeping both sides:
+
+- Permission mode and questions (BAD-1822, BAD-1864): upstream now refuses a permission mode change
+  and any prompt answer from a caller that is not a person's app. The fork's ask-a-person gate stays
+  for the orca CLI and an unnamed client (`forkPermissionChangeAsksPerson`); an agent's own question
+  is closed to agents, as upstream has it.
+- Phones by sign-in: upstream lets a phone signed in to the same Orca account open this computer. Its
+  row is an ordinary paired device, so device approval (SLRM-2271) holds it first, and upstream's
+  pass check comes after. `pairing.renewPhonePass` is listed as reviewed.
+- MCP tool sign-in: upstream names Orca's client document on orca.dev and fetches it first. Unless
+  the cloud provider is `orca`, the sign-in registers a client as before
+  (`src/main/fork/stably-cloud/orca-client-document.ts`), so no upstream host is called (BAD-896).
+- Settings: `experimentalThreadsView` is retired for `showThreadsSection`, beside new
+  `showProjectsSection` and `showBotsSection` (writable); `sidebarSectionsIntro` is a marker and
+  `skipRemovePhoneConfirm` is a window confirmation like the others.
+- Limited agents after a manual account switch: upstream's new offer restarts picked agents through
+  the pane mover, so the fork's gate applies (Pause all, an agent guard, a paused account), but the
+  tries used do not count against an agent a person picked (`selected`).
+- Usage limit: a bot group stops waiting for a limited member 10 minutes after its reset (upstream's
+  `AUTO_CONTINUE_GRACE_MS`, back in `bot-usage-limit-stop.ts`); a row's scheduled stop still never
+  lapses (BAD-707). The retry time moved to `limit-resume/usage-limit-retry-at.ts`.
+- Closing a chat names who asked (`evictedBy`, only logged): the fork's own closes have `fork-*` names.
+- Claude model catalog (BAD-2062): upstream lists every Claude catalog again after 15 minutes, so the
+  wrapped CLI test no longer expects one listing to last an hour.
+- Phone bot row: the view moved to `MobileBotRowView.tsx`; the bot's tint (BAD-1159) moved with it.
+  The notice card replaced the plain host status row, with the fork's text.
+- Bot sidebar chats: the title tell sits in upstream's `BotRowText`, and the hide x (BAD-669) beside
+  its menu button (`ForkSidebarChatRowControls`, `forkWideMenu`).
+- Bun rollout policy: the fork keeps its own policy source; upstream's moved to `v2/`.
+- `cloud/pnpm-lock.yaml` merged with no conflict but into a broken file (two tsx versions): every
+  `tsx@4.23.15` is 4.23.16, as upstream's `cloud/package.json` asks. Run
+  `pnpm install --frozen-lockfile` in `cloud/` after a merge; the connector and share tests need it.
+- Removed: `fork/claude-account-move/restart-pane-hooks.ts` and
+  `fork/pairing-person/lark-setup-hooks.ts`; upstream's splits made room for the direct imports.
+- Max-lines (the BAD-1640 pattern): new or wider hook modules are `worker-archive/removed-device-hooks.ts`,
+  `review-guide/mobile-method-routing-hooks.ts`, `claude-terminal-route/claude-terminal-pointer-wsl.ts`,
+  `automation-model-effort/ForkBotModelEffort.tsx`, `chat-survive-quit-hooks.ts`,
+  `claude-launch-resolution-hooks.ts`, `claude-account-service-hooks.ts` and
+  `bot-chat-tree-host-hooks.ts`. The phone's Live Activity hook runs in `use-mobile-home-data.ts`.
+- Main build: the journal SQL reader worker closure came to 2,861,536 bytes, about 70 KB more than
+  the last release, spread over the shared chunks it already had, so
+  `FORK_JOURNAL_READER_CLOSURE_HEADROOM` (`fork-chunk-budgets.ts`) is 208 KiB (was 128 KiB).

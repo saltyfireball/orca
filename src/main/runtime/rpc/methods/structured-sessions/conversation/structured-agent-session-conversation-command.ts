@@ -18,6 +18,10 @@ export async function runConversationCommandForClient(
   // Fork (BAD-1140): a room's sessions take commands only from Orca itself (boundary compaction).
   refuseForkBotGroupConversationCommand(params.envelope.sessionId)
   requireStructuredCapability(ctx)
+  // Queued outside the room, its card could never run; the room's own post can.
+  if (params.command === 'compact' && params.envelope.sessionId.startsWith('bot-group-')) {
+    throw new Error('Send through the group conversation to preserve its audience and provenance.')
+  }
   await ensureStructuredHostInstalled(ctx)
   const host = requireStructuredSessionHost(ctx, params.envelope.sessionId)
   await host.revealSession(params.envelope.sessionId)

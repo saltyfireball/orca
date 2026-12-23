@@ -32,6 +32,7 @@ import {
 import type { BotItemMail } from '../../../bots/bot-items-schema'
 import { isBotItemChatQuestion, type BotItemChatQuestion } from '../../../bots/bot-items-input'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { noteQuestionEdge } from '../../orchestration/db/messages/question-edges'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { noteForkPauseAllHeldItemMail } from '../../../fork/pause-all/pause-all-bot-mail'
 
@@ -250,6 +251,7 @@ export async function sendBotItemMail(
       payload,
       orcaAuthored: 'item-mail'
     })
+    noteQuestionEdge({ kind: 'mail', ids: [id] })
     runtime.notifyMessageArrived(to, 'status')
   }
   // Fork (BAD-818): the owner's own change that Pause all holds says so in its chat.

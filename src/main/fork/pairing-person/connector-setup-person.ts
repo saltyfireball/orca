@@ -70,7 +70,7 @@ export const FORK_CONNECTOR_SETUP_OPEN: Readonly<Record<ForkSetupConnector, read
   github: ['bots.github.state', 'bots.github.users'],
   linear: ['bots.linear.state', 'bots.linear.members'],
   slack: ['bots.slack.state', 'bots.slack.members'],
-  lark: ['bots.lark.state', 'bots.lark.people'],
+  lark: ['bots.lark.state', 'bots.lark.people', 'bots.lark.hearsApps'],
   links: ['bots.links.list']
 }
 

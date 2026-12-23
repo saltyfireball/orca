@@ -13,6 +13,7 @@ import { unchangedStructuredAgentSessionChild } from './structured-agent-session
 import * as fork from '../../../fork/chat-stall/idle-sweep-stall-hooks'
 
 type RunningChild = NonNullable<StructuredAgentSessionHostSession['child']>
+type IdleEviction = 'idle-sweep' | 'idle-release' | 'outside-history-refresh' | 'fork-chat-stall'
 
 export const STRUCTURED_AGENT_SESSION_IDLE_SWEEP_INTERVAL_MS = 5 * 60_000
 export const STRUCTURED_AGENT_SESSION_IDLE_MS = DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES * 60_000
@@ -39,7 +40,7 @@ export type StructuredAgentSessionIdleSweepDeps = fork.ForkIdleSweepDeps & {
   drainProviderEvidence: (sessionId: string) => Promise<unknown>
   store: StructuredAgentSessionCurrentWorkHost['store']
   /** Already inside nonreentrant session serialization; decide again at the point of close. */
-  stopAgent: (sessionId: string, onlyIf?: () => boolean) => Promise<void>
+  stopAgent: (sessionId: string, evictedBy: IdleEviction, onlyIf?: () => boolean) => Promise<void>
   stopStartingAgent: (sessionId: string) => Promise<void>
   /** Whether the start's own deadline, which runs on awake time, still times this child. */
   startTimed: (sessionId: string, child: RunningChild) => boolean
@@ -185,7 +186,7 @@ export class StructuredAgentSessionIdleSweep {
         !signal.aborted &&
         (await revalidate(signal)),
       async (currentTask) => {
-        await deps.stopAgent(id, () => currentTask() && idle())
+        await deps.stopAgent(id, 'outside-history-refresh', () => currentTask() && idle())
         return deps.sessions.get(id) === session && !session.child && !deps.isDisposed()
       }
     )
@@ -304,15 +305,12 @@ export class StructuredAgentSessionIdleSweep {
       if (session.child !== confirmed) {
         return session.child
       }
-      await this.deps.stopAgent(
-        sessionId,
-        unchanged
-          ? () =>
-              unchanged() &&
-              !this.deps.deliveryActive(sessionId) &&
-              !structuredAgentSessionChildHasOpenWork(this.workReads(sessionId), null)
-          : undefined
-      )
+      const evictedBy = releasing ? 'idle-release' : 'idle-sweep'
+      const stillIdle = () =>
+        unchanged?.() === true &&
+        !this.deps.deliveryActive(sessionId) &&
+        !structuredAgentSessionChildHasOpenWork(this.workReads(sessionId), null)
+      await this.deps.stopAgent(sessionId, evictedBy, unchanged ? stillIdle : undefined)
     }
     await this.deps.closeConversation(sessionId)
     return null

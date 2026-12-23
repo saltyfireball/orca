@@ -19,5 +19,7 @@ export const FORK_TOTAL_CHUNK_HEADROOM = FORK_UNPACKED_CHUNK_HEADROOM
 // 2,683,613 bytes there against 2600 KiB, about 21 KB over; with v1.4.315, 2,697,741 bytes
 // (about 34 KB over); with v1.4.316, 2,703,893 bytes (about 40 KB over); with v1.4.317, 2,780,644
 // bytes (about 118 KB over: upstream's own scanner and worker shared chunks grew about 66 KB, and
-// upstream v1.4.317 alone is 2,571,340), so the allowance is 128 KiB.
-export const FORK_JOURNAL_READER_CLOSURE_HEADROOM = 128 * 1024
+// upstream v1.4.317 alone is 2,571,340), so the allowance was 128 KiB;
+// with v1.4.320, 2,861,536 bytes (about 195 KB over: about 70 KB more, spread over the shared chunks
+// it already had, no new one), so it is 208 KiB.
+export const FORK_JOURNAL_READER_CLOSURE_HEADROOM = 208 * 1024

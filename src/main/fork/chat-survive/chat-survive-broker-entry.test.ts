@@ -353,7 +353,10 @@ describe.skipIf(!posix)('chat-survive broker with the native launcher (BAD-1205)
   it('runs the provider under the launcher, with no second Node runtime under the broker', async () => {
     const chain = await startChain({ providerExec: launcher })
     const table = processTable()
-    const underBroker = table.filter((row) => row.ppid === chain.broker.brokerPid)
+    // tsx's compiler process belongs to this test's way of running the broker, not to the broker.
+    const underBroker = table.filter(
+      (row) => row.ppid === chain.broker.brokerPid && !/\/bin\/esbuild /.test(`${row.args} `)
+    )
     expect(underBroker.map((row) => row.args.split(' ')[0])).toEqual([launcher])
     const launcherPid = underBroker[0]?.pid
     // The provider is the launcher's leader, not a child of a supervisor.

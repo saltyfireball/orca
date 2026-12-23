@@ -5,6 +5,8 @@ import type { GlobalSettings } from '../../settings/global-settings-types'
 
 /** One-time migration and "already defaulted" markers. */
 export const MARKERS: readonly (keyof GlobalSettings)[] = [
+  // v1.4.320 merge: how far the sidebar sections introduction got, and what its preview puts back.
+  'sidebarSectionsIntro',
   // v1.4.319 merge: when an unset agent CLI update mode starts to mean auto-update, which the app
   // records after a new user's first day.
   'agentCliAutoUpdateDefault',

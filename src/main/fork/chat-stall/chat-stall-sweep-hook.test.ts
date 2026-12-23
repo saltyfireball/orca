@@ -60,7 +60,7 @@ describe('idle sweep chat stall hook', () => {
   it('retires the chat the stock way on release', async () => {
     const r = rig({ owed: true, child: true, decision: 'release' })
     await r.sweep.tick()
-    expect(r.stopAgent).toHaveBeenCalledWith('s1')
+    expect(r.stopAgent).toHaveBeenCalledWith('s1', 'fork-chat-stall')
     expect(r.closeConversation).toHaveBeenCalledWith('s1')
     expect(r.sessions.touch).not.toHaveBeenCalled()
   })

@@ -1,3 +1,4 @@
+import * as hooks from '../../../agent-hooks/installation/managed-agent-hook-status-report'
 import { takeReplacedPaneOwner, type PaneSpawnOperation } from '../pane/pane-spawn-operation'
 import { adoptedOutcome, type PtySpawnOutcome } from './spawn-outcome'
 import type {
@@ -68,6 +69,11 @@ export async function runPtySpawn<State extends PtySpawnOperationState>(
     ctx.paneSpawnReservation = await reserveIdlePaneSpawn(replacementKey)
     ctx.paneSpawnReservationKey = replacementKey
   }
+  let plugins: hooks.PluginPreparation
+  const prepare = () => {
+    plugins = { files: {} }
+    return hooks.preparingPlugins.run(plugins, () => adapter.prepare())
+  }
   let prepared = false
   const finish = (outcome: PtySpawnOutcome) => {
     ctx.paneSpawnOperation?.acquisition?.settle(outcome)
@@ -103,7 +109,7 @@ export async function runPtySpawn<State extends PtySpawnOperationState>(
       ctx.preparedProvisionalExecutionContext = false
       ctx.deferredStartupPromise = undefined
       await ctx.deps.getLocalPtyStartupPromise(getConnectionExecutionHostId(args.connectionId))
-      await adapter.prepare()
+      await prepare()
       facts = await dispatchPtySpawn(adapter)
     }
     if (!ctx.resumeAdmission) {
@@ -165,6 +171,9 @@ export async function runPtySpawn<State extends PtySpawnOperationState>(
       )
     }
     finish(outcome)
+    if (outcome.kind === 'committed' && !ctx.result.isReattach) {
+      plugins.publish?.(ctx.result.id)
+    }
     // Runtime hidden P2 follows the awaited prompt-intent wrapper and never an exited result.
     if (outcome.kind !== 'registration-exited') {
       adapter.onCommitted?.()
@@ -215,7 +224,7 @@ export async function runPtySpawn<State extends PtySpawnOperationState>(
     const kept = takeReplacedPaneOwner(operation)
     ctx.replacedPaneOwner ??= kept ?? null
     prepared = true
-    await adapter.prepare()
+    await prepare()
     const latePane =
       !resolveEarlyPaneKey(args) && !operation.acquisition ? adapter.facts().paneKey : null
     if (latePane) {

@@ -145,13 +145,15 @@ describe("an MCP server's form is answered by a person (BAD-1864)", () => {
     expect(own.body.kind).toBe('question')
   })
 
-  it("refuses the orca CLI's answer to the form, and lets it answer the agent's own question", async () => {
+  it("refuses the orca CLI's answer to the form as a server's form, and to the agent's own question as upstream does", async () => {
     const { form, own } = await raiseBoth()
     for (const [who, options] of AGENTS) {
       const refused = await answer(form.itemId, options)
       expect(refused.ok, who).toBe(false)
       expect(JSON.stringify(refused), who).toMatch(/MCP server's form needs a person/)
-      expect(JSON.stringify(await answer(own.itemId, options)), who).not.toMatch(/needs a person/)
+      expect(JSON.stringify(await answer(own.itemId, options)), who).toMatch(
+        /Only a person using Orca desktop or mobile/
+      )
     }
   })
 

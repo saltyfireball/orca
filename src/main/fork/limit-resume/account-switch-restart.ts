@@ -25,6 +25,8 @@ export type ForkPaneMoveGateInput = {
   paneKey: string
   targetAccount: string | null
   continueAfterLimit: boolean
+  /** A person picked this agent to continue (upstream's v1.4.320 offer), so tries used do not count. */
+  selected?: boolean
   /** Asks upstream's mover again for this pane (its own checks run again). */
   retry: () => void
 }
@@ -88,6 +90,9 @@ export function forkAutomaticPaneMoveGate(settings: () => GateSettings): ForkPan
     }
     if (!input.continueAfterLimit) {
       return { restart: true, continueAfterLimit: false }
+    }
+    if (input.selected) {
+      return { restart: true, continueAfterLimit: true }
     }
     const max = Math.min(
       readLimitResumeSettings(settings()).maxTries,

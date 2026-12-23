@@ -40,10 +40,7 @@ import {
   getAgentGeneratedTabTitlesDescription,
   getAgentGeneratedTabTitlesTitle
 } from './behavior/agent-generated-tab-title-copy'
-import {
-  getAgentStatusHooksDescription,
-  getAgentStatusHooksTitle
-} from './behavior/agent-status-hooks-copy'
+import { AgentStatusHooksSetting } from './behavior/AgentStatusHooksSetting'
 import {
   getAgentCliUpdateCheckDescription,
   getAgentCliUpdateCheckSearchKeywords,
@@ -168,20 +165,6 @@ export function AgentsPane({
 
 function renderAgentPermissions(props: AgentPermissionsSettingProps): React.ReactNode {
   return <AgentPermissionsSetting {...props} />
-}
-
-function AgentStatusHooksSetting({ settings, updateSettings }: AgentSettingProps) {
-  const t = useTranslate()
-  const enabled = settings.agentStatusHooksEnabled !== false
-  return (
-    <SettingsSwitchRow
-      label={getAgentStatusHooksTitle(t)}
-      description={getAgentStatusHooksDescription(t)}
-      checked={enabled}
-      onChange={() => updateSettings({ agentStatusHooksEnabled: !enabled })}
-      ariaLabel={getAgentStatusHooksTitle(t)}
-    />
-  )
 }
 
 export function ClaudeSubagentNavigationSetting({

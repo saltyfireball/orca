@@ -54,6 +54,8 @@ export const FORK_SETTINGS_ROWS_APPEARANCE = {
     '{"t":{"k":"boolean"},"d":"Only toggles the sidebar shortcut; Artifacts stay reachable from Settings.","o":true}',
   showAutomationsButton:
     '{"t":{"k":"boolean"},"d":"Only toggles the sidebar shortcut; Automations stay reachable from Settings/View menu.","o":true}',
+  showBotsSection:
+    '{"t":{"k":"boolean"},"d":"Show the Bots section in the main sidebar; on unless false.","o":true}',
   showMenuBarIcon:
     '{"t":{"k":"boolean"},"d":"MacOS: toggles the additive menu-bar entry (Orca survives last-window close); doesn\'t change Dock behavior.","o":true}',
   showMobileButton:
@@ -62,10 +64,14 @@ export const FORK_SETTINGS_ROWS_APPEARANCE = {
     '{"t":{"k":"boolean"},"d":"Pinned workspaces show in one sidebar location by default; opt in to also show them in their natural groups.","o":true}',
   showPluginsButton:
     '{"t":{"k":"boolean"},"d":"Only toggles the app rail\'s Plugins page; Plugins stay reachable from Settings.","o":true}',
+  showProjectsSection:
+    '{"t":{"k":"boolean"},"d":"Main sidebar only. Projects and Bots default on, Threads defaults off.","o":true}',
   showSkillsButton:
     '{"t":{"k":"boolean"},"d":"Controls the shortcut when the Skills page is available.","o":true}',
   showTasksButton:
     '{"t":{"k":"boolean"},"d":"Hides the Tasks sidebar button (also removes it from keyboard navigation)."}',
+  showThreadsSection:
+    '{"t":{"k":"boolean"},"d":"Show the Threads section in the main sidebar; off unless true.","o":true}',
   showTitlebarAppName:
     '{"t":{"k":"boolean"},"d":"Whether to show the Orca app name in the titlebar."}',
   tabAutoGenerateTitle:

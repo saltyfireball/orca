@@ -75,7 +75,7 @@ function app(settings = { forkDeviceApproval: false }) {
   const registry = new DeviceRegistry(dir)
   const server = {
     getDeviceRegistry: () => registry,
-    revokeMobileDevice: async (id: string) => registry.removeDevice(id),
+    revokeMobileDevice: async (id: string) => ({ revoked: registry.removeDevice(id) }),
     revokeRuntimeAccess: (id: string) => registry.removeDevice(id)
   }
   attachForkDeviceApproval(server, {
@@ -326,7 +326,7 @@ describe('the record of device rows is keyed (BAD-1676)', () => {
       attachForkDeviceApproval(
         {
           getDeviceRegistry: () => registry,
-          revokeMobileDevice: async (id: string) => registry.removeDevice(id),
+          revokeMobileDevice: async (id: string) => ({ revoked: registry.removeDevice(id) }),
           revokeRuntimeAccess: (id: string) => registry.removeDevice(id)
         },
         {

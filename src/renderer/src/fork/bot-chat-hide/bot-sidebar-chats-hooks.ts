@@ -11,7 +11,8 @@ import type { BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
 import { botSidebarListedChats } from '../../../../shared/bots/bot-sidebar-chat-groups'
 import { useForkBotHiddenChats } from './use-fork-bot-hidden-chats'
 
-export { ForkSidebarChatRowExtras } from './ForkSidebarChatRowExtras'
+export { ForkSidebarChatRowControls, ForkSidebarChatRowExtras } from './ForkSidebarChatRowExtras'
+export { forkBotChatCanDismiss } from '../../../../shared/fork/bot-chat-hide'
 // Upstream's live line reads, passed on so BotSidebarChats.tsx stays within its limit (v1.4.313).
 export {
   botLiveWorkspaceIds,

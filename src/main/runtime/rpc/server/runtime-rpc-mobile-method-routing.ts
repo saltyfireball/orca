@@ -5,8 +5,7 @@ import { MOBILE_HOST_UPDATE_RPC_METHODS } from './runtime-rpc-mobile-host-update
 import { MOBILE_MCP_SERVER_RPC_METHODS } from './runtime-rpc-mobile-mcp-server-methods'
 import { MOBILE_ORCA_ACCOUNT_RPC_METHODS } from './runtime-rpc-mobile-orca-account-methods'
 import { MOBILE_PROJECT_RPC_METHODS } from './runtime-rpc-mobile-project-methods'
-import { DEFAULT_SCOPE_HOST_METHODS } from './runtime-rpc-mobile-tracker-methods'
-import { FORK_REVIEW_GUIDE_RPC_METHODS } from '../../../../shared/fork/review-guide-wire'
+import * as fork from '../../../fork/review-guide/mobile-method-routing-hooks'
 
 // Execution-host routes follow the configured target; paired-desktop routes stay with the relaying Mac;
 // default-scope-host routes follow the target, else the Mac's default host. This table also defines mobile allowlisting.
@@ -176,6 +175,7 @@ export const EXECUTION_HOST_METHODS = [
   'github.listAssignableUsers',
   'github.listLabels',
   'github.listWorkItems',
+  'github.listWorkItemsBatch',
   'github.markPRDraft',
   'github.markPRReadyForReview',
   'github.mergePR',
@@ -328,11 +328,11 @@ export const EXECUTION_HOST_METHODS = [
   'worktree.show',
   'worktree.sleep',
   // Fork (SLRM-2396): review guides are read and written where the workspace's checkout is.
-  ...FORK_REVIEW_GUIDE_RPC_METHODS
+  ...fork.FORK_REVIEW_GUIDE_RPC_METHODS
 ] as const
 
 export const MOBILE_RPC_METHOD_ROUTES: ReadonlyMap<string, MobileRpcMethodRoute> = new Map([
   ...PAIRED_DESKTOP_METHODS.map((method) => [method, 'paired-desktop'] as const),
-  ...DEFAULT_SCOPE_HOST_METHODS.map((method) => [method, 'default-scope-host'] as const),
+  ...fork.DEFAULT_SCOPE_HOST_METHODS.map((method) => [method, 'default-scope-host'] as const),
   ...EXECUTION_HOST_METHODS.map((method) => [method, 'execution-host'] as const)
 ])

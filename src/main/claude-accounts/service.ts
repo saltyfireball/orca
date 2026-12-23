@@ -5,7 +5,6 @@ import type {
 } from '../../shared/agent-accounts/managed-account-types'
 import { ClaudeAccountRegistration } from './sign-in/claude-account-registration'
 import { claudeStateFileAsync, readClaudeFolderLoginAsync } from './sign-in/claude-account-folder'
-import { withClaudeSystemDefaultSignInStatus } from './selection/claude-system-default-sign-in'
 import {
   ClaudeAccountSelection,
   type ClaudeAccountRuntime,
@@ -13,9 +12,8 @@ import {
   type ClaudeAccountStore,
   type ClaudeAccountUsage
 } from './selection/claude-account-selection'
-import { runClaudeCommandProcess } from './sign-in/claude-command-process'
+import { withClaudeSystemDefaultSignInStatus } from './selection/claude-system-default-sign-in'
 import { runClaudeLoginSession } from './sign-in/claude-login-session'
-import { runClaudePastedCodeLogin } from './sign-in/claude-pasted-code-login'
 import type { HostAccountSignInChannel } from '../../shared/agent-accounts/host-account-sign-in-types'
 import type { ClaudeRuntimeAuthService } from './runtime-auth-service'
 import type { ClaudeAccountSelectionTarget } from './selection/runtime-selection'
@@ -63,7 +61,7 @@ export class ClaudeAccountService {
       Pick<ClaudeRuntimeAuthService, 'getRuntimeConfigDir'> & {
         router: Pick<ClaudeRuntimeAuthService['router'], 'userHome' | 'systemDefaultLoginAsync'>
       },
-    private readonly runLoginCommand = runClaudeCommandProcess
+    private readonly runLoginCommand = fork.runClaudeCommandProcess
   ) {
     this.mutations = new HostAccountMutationQueue('claude', store, (id) =>
       runtimeAuth.router.coveredBySystemDefault(id)
@@ -80,7 +78,7 @@ export class ClaudeAccountService {
     fork.installClaudeTokenAccountService(this)
   }
 
-  private readonly runProxiedLoginCommand: typeof runClaudeCommandProcess = (
+  private readonly runProxiedLoginCommand: typeof fork.runClaudeCommandProcess = (
     args,
     config,
     timeoutMs,
@@ -136,9 +134,10 @@ export class ClaudeAccountService {
   }
 
   private mutateAccounts(
-    operation: () => Promise<ClaudeRateLimitAccountsState>
+    operation: () => Promise<ClaudeRateLimitAccountsState>,
+    kind?: 'select'
   ): Promise<ClaudeRateLimitAccountsState> {
-    return this.serializeMutation(() => operation().then(this.withSystemDefaultSignInStatus))
+    return this.mutations.person(() => operation().then(this.withSystemDefaultSignInStatus), kind)
   }
 
   /** Adds a host account, or re-authenticates `accountId`, through a code pasted on another device. */
@@ -149,7 +148,7 @@ export class ClaudeAccountService {
     this.supersedePendingLogin()
     return this.mutateAccounts(() =>
       this.registration.signIn(accountId ? { accountId } : { runtime: 'host' }, (folder) =>
-        runClaudePastedCodeLogin(folder, this.runProxiedLoginCommand, channel, (cancel) => {
+        fork.runClaudePastedCodeLogin(folder, this.runProxiedLoginCommand, channel, (cancel) => {
           this.cancelPendingClaudeLogin = cancel
         })
       )
@@ -216,8 +215,7 @@ export class ClaudeAccountService {
   }
 
   selectAccount(accountId: string | null): Promise<ClaudeRateLimitAccountsState> {
-    this.supersedePendingLogin()
-    return this.mutateAccounts(() => this.trackSelection(() => this.selection.select(accountId)))
+    return this.selectAccountForTarget(accountId)
   }
 
   selectAccountForTarget(
@@ -225,8 +223,9 @@ export class ClaudeAccountService {
     target?: ClaudeAccountSelectionTarget
   ): Promise<ClaudeRateLimitAccountsState> {
     this.supersedePendingLogin()
-    return this.mutateAccounts(() =>
-      this.trackSelection(() => this.selection.select(accountId, target))
+    return this.mutateAccounts(
+      () => this.trackSelection(() => this.selection.select(accountId, target)),
+      'select'
     )
   }
 

@@ -37,7 +37,10 @@ export function runtimeFinishedChatCloseDeps(
     records,
     working: (sessionId) => chatAgentWorking(records, sessionId),
     closeSession: (sessionId) =>
-      closeStructuredAgentSessionChild(sessionId, runtime ? { runtime } : {})
+      closeStructuredAgentSessionChild(sessionId, {
+        evictedBy: 'fork-automation-finished',
+        ...(runtime ? { runtime } : {})
+      })
   }
 }
 

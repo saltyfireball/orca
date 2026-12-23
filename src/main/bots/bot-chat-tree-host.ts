@@ -10,6 +10,7 @@ import {
   type BotChatHostTree,
   type BotChatTreeExtra
 } from '../../shared/bots/bot-chat-tree-model'
+import { botWorkspaceTasks } from '../../shared/bots/bot-worker-title'
 import type { BotHomeOf } from '../../shared/bots/bot-home-of'
 import { botHomeOfChat } from './bot-conversation-acts-for'
 import type { OrchestrationSessionWorker } from '../../shared/orchestration-session-workers'
@@ -40,7 +41,6 @@ import {
 } from './bot-workspace-origin-chats'
 import type { BotChatTreeParams } from '../../shared/rpc-contract/bots-params'
 import type { Bot } from '../../shared/bot-types'
-import { chatPaneKey } from '../../shared/agent-session/view/structured-agent-session-projection'
 import * as fork from '../fork/worker-retry/bot-chat-tree-host-hooks'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { botNewChatOptions, findReusableEmptyBotChat } from './bot-start-options'
@@ -162,11 +162,8 @@ export async function readBotChatTreeParts(
   const { rootOf } = build
   const tabs = await host.chatTabs(inputs.workspaceId).catch(() => [])
   const handedWorkspaces =
-    params.chatId !== undefined
-      ? new Set<string>()
-      : await (host.handedWorktreeIds?.(bot) ?? Promise.resolve(new Set<string>())).catch(
-          () => new Set<string>()
-        )
+    (params.chatId === undefined && (await host.handedWorktreeIds?.(bot).catch(() => null))) ||
+    new Set<string>()
   const statusRows = host.statusRows()
   const rowByPaneKey = botStatusRowsByPaneKey(host, statusRows, handedWorkspaces)
   // A thread the bot started on its own is new until first opened anywhere (opening marks its link);
@@ -237,7 +234,7 @@ export async function readBotChatTreeParts(
     const placedPanes = new Set([
       ...workers.flatMap((worker) => (worker.paneKey ? [worker.paneKey] : [])),
       ...own.panes,
-      ...own.sessions.map(chatPaneKey)
+      ...own.sessions.map(fork.chatPaneKey)
     ])
     const handedAgents = await readBotHandedAgents(host, bot, rowByPaneKey, handedWorkspaces)
     const resolveOrigin = createVisibleOriginChatResolver(
@@ -276,8 +273,12 @@ export async function readBotChatTreeParts(
       }
     : built
   return {
+    // `placed`, not `everyPlaced`: a deleted chat's title is gone with it. A page reads one chat only.
     // Fork (BAD-1478): each worker's retry, as the worker island shows it.
-    tree: fork.forkBotChatTreeRetry(tree, host.db()),
+    tree: {
+      ...fork.forkBotChatTreeRetry(tree, host.db()),
+      ...(page ? {} : { workspaceTasks: botWorkspaceTasks(placed, host.workspaceExists) })
+    },
     placed,
     workerChats,
     rootOf,

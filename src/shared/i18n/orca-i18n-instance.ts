@@ -7,6 +7,7 @@ import i18next, {
   type TOptions
 } from 'i18next'
 import { withEnglishPluralDefault } from './i18n-plural-family'
+import { installKoreanParticles } from './korean-particles'
 import { isPseudoLocalizationLocale, pseudoLocalizeString } from './pseudo-localization'
 import { DEFAULT_UI_LOCALE } from './ui-locale'
 import type { PluginLanguagePackRegistration } from '../plugins/artifacts/plugin-language-pack-artifact'
@@ -70,6 +71,7 @@ export function createOrcaI18n(options: {
     ...forkBrandI18nInit(i18n),
     ...options.initOptions
   })
+  installKoreanParticles(i18n)
 
   return {
     i18n,

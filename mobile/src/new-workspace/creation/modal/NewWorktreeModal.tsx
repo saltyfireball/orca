@@ -44,17 +44,8 @@ import { resolveFormHost, formHostRepos } from './new-workspace-form-host'
 import * as Fork from '../../../components/fork/new-workspace/new-worktree-modal-hooks'
 
 export function NewWorktreeModal(props: NewWorktreeModalProps) {
-  // Remount fresh form before paint per committed opening. Use state, not render-mutated ref counter: react-freeze may discard opening renders.
-  const [session, setSession] = useState({ openEpoch: 0, visible: props.visible })
-  if (session.visible !== props.visible) {
-    setSession({
-      openEpoch: props.visible ? session.openEpoch + 1 : session.openEpoch,
-      visible: props.visible
-    })
-  }
-
-  // Key by host, not client: reconnect swaps RpcClient without ending form session and must not erase picked source. Client-scoped hooks discard superseded responses.
-  return <NewWorktreeModalContent key={`${session.openEpoch}:${props.hostId}`} {...props} />
+  // A reconnect swaps clients. Keep the form on the same host until the modal closes.
+  return props.visible ? <NewWorktreeModalContent key={props.hostId} {...props} /> : null
 }
 
 function NewWorktreeModalContent(props: NewWorktreeModalProps) {
@@ -65,7 +56,6 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     serverClients,
     hostId,
     hostLabelById,
-    existingWorktreePaths,
     existingWorktrees,
     openExternalUrl,
     onCreated,
@@ -173,6 +163,10 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     runtimeSettings: runtime.runtimeSettings,
     detection: executionTarget.agentDetection
   })
+  const existingWorktreePaths = useMemo(
+    () => existingWorktrees?.map((row) => row.path),
+    [existingWorktrees]
+  )
   const retiredNamesRefreshKey = useMemo(
     () => buildRetiredWorktreeNamesRefreshKey(existingWorktreePaths),
     [existingWorktreePaths]
@@ -183,7 +177,6 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     retiredNamesRefreshKey
   )
   const selection = useWorkspaceRepos(
-    visible,
     client,
     hostId,
     visible && !group && !selectedRepoConnectionId ? selectedRepo : null,

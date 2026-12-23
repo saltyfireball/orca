@@ -67,7 +67,7 @@ export async function forkStallVerdict(
  *  as upstream does. */
 export async function forkHeldBusy(deps: Deps, sessionId: string, session: Session): Promise<void> {
   if ((await forkStallVerdict(deps, sessionId, session)) === 'release') {
-    await deps.stopAgent(sessionId)
+    await deps.stopAgent(sessionId, 'fork-chat-stall')
     await deps.closeConversation(sessionId)
     return
   }

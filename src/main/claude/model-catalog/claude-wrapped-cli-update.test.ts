@@ -114,7 +114,8 @@ it
   await claude.install('2.1.345', 'claude-opus-5-5')
   expect(await claude.read()).toEqual(OPUS_5_5)
   expect(await claude.read()).toEqual(OPUS_5_5)
-  vi.setSystemTime(Date.now() + 60 * MINUTE)
+  // Upstream lists any Claude catalog again after 15 minutes (v1.4.320).
+  vi.setSystemTime(Date.now() + 14 * MINUTE)
   expect(await claude.read()).toEqual(OPUS_5_5)
   expect(claude.listings(), 'an unchanged CLI is not listed again').toBe(1)
 

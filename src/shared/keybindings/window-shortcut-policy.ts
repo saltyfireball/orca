@@ -1,6 +1,6 @@
 import { getKeybindingDefinition } from './definitions'
 import { isKeybindingAllowedInTerminal, isKeybindingPotentialTerminalConflict } from './effective'
-import { keybindingMatchesAction, matchKeybindingDigitIndex } from './matching'
+import { digitFromInput, keybindingMatchesAction, matchKeybindingDigitIndex } from './matching'
 import type {
   KeybindingActionId,
   KeybindingMatchOptions,
@@ -248,24 +248,13 @@ export function resolveWindowShortcutAction(
   }
 
   // Ranges have separate conflict scopes and may share a chord; workspace-first preserves deterministic historical precedence.
-  const worktreeIndex = matchKeybindingDigitIndex(
-    'workspace.selectByIndex',
-    input,
-    platform,
-    keybindings,
-    options
-  )
+  const chord = [input, platform, keybindings, options] as const
+  const worktreeIndex = matchKeybindingDigitIndex('workspace.selectByIndex', ...chord)
   if (worktreeIndex !== null) {
     return { type: 'jumpToWorktreeIndex', index: worktreeIndex }
   }
 
-  const tabIndex = matchKeybindingDigitIndex(
-    'tab.selectByIndex',
-    input,
-    platform,
-    keybindings,
-    options
-  )
+  const tabIndex = matchKeybindingDigitIndex('tab.selectByIndex', ...chord)
   if (tabIndex !== null) {
     return { type: 'jumpToTabIndex', index: tabIndex }
   }
@@ -276,6 +265,18 @@ export function resolveWindowShortcutAction(
 
   // Only explicitly allowlisted actions may intercept; leave readline/terminal chords such as Ctrl+R/U/E to the renderer/PTTY.
   return null
+}
+
+/** An index jump from a number-row key that types punctuation, so a plugin chord on that punctuation outranks it. */
+export function isPunctuationIndexJump(
+  action: WindowShortcutAction,
+  input: WindowShortcutInput,
+  platform: NodeJS.Platform
+): boolean {
+  return (
+    (action.type === 'jumpToWorktreeIndex' || action.type === 'jumpToTabIndex') &&
+    digitFromInput(input, platform) === null
+  )
 }
 
 export function getWindowShortcutActionId(action: WindowShortcutAction): KeybindingActionId | null {

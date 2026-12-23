@@ -25,13 +25,11 @@ import {
   recordStructuredAgentSessionShutdownCut,
   runningRootTurnItemId
 } from './structured-agent-session-orca-stop-row'
-import { structuredAgentSessionFailureWordsContext } from '../operations/structured-agent-session-send-preparation'
-import { forkChatSurviveQuit, forkChatSurviveSettled } from '../../../fork/chat-survive-quit-hooks'
+import * as fork from '../../../fork/chat-survive-quit-hooks'
 import {
   detachProviderRelayForQuit,
   providerRelayHandedOffAtQuit
 } from '../../../provider-relay/app-provider-relays'
-import { quitKeepsStructuredAgent } from './structured-agent-session-quit-keeps-agent'
 
 import {
   recordStopEvent,
@@ -103,6 +101,7 @@ export async function stopStructuredAgentSessionAgentUnderSerialize(
         context.deps.adapter.holdsDispatch?.(sessionId) !== true)
     child.close = {
       cause,
+      ...('evictedBy' in ending && ending.evictedBy ? { evictedBy: ending.evictedBy } : {}),
       ...('quit' in ending && ending.quit ? { quit: true as const } : {}),
       ...(resting ? { resting: true as const } : {}),
       reason: ('reason' in ending ? ending.reason : undefined) ?? null,
@@ -155,7 +154,7 @@ export async function stopStructuredAgentSessionAgentUnderSerialize(
         turnItemId: quitCuts,
         trigger: ending.quit,
         ...(record
-          ? { failureTextContext: structuredAgentSessionFailureWordsContext(record) }
+          ? { failureTextContext: fork.structuredAgentSessionFailureWordsContext(record) }
           : {}),
         logger: context.deps.logger
       })
@@ -272,12 +271,13 @@ export async function evictOwnedStructuredAgentSessions(
       try {
         await context.serialize(sessionId, async () => {
           // Fork (SLRM-1394): a Claude chat handed to its broker carries on; its journal stays open.
-          if (await forkChatSurviveQuit(sessionId, context)) {
+          if (await fork.forkChatSurviveQuit(sessionId, context)) {
             return
           }
           if (!(await detachKeptAgentUnderSerialize(context, sessionId))) {
             await stopStructuredAgentSessionAgentUnderSerialize(context, sessionId, {
               cause: 'evict',
+              evictedBy: `host-${trigger}`,
               quit: trigger
             })
           }
@@ -287,7 +287,7 @@ export async function evictOwnedStructuredAgentSessions(
         failures.push(error)
       }
     })
-  ).then(forkChatSurviveSettled)
+  ).then(fork.forkChatSurviveSettled)
   if (failures.length > 0) {
     throw new AggregateError(failures, 'structured agent-session child eviction failed')
   }
@@ -299,7 +299,7 @@ async function detachKeptAgentUnderSerialize(
   sessionId: string
 ): Promise<boolean> {
   const session = context.sessions.get(sessionId)
-  if (!session || !quitKeepsStructuredAgent(sessionId, session.child)) {
+  if (!session || !fork.quitKeepsStructuredAgent(sessionId, session.child)) {
     return false
   }
   // A kept agent still reopening has unknown work, so the daemon never idle-stops it.

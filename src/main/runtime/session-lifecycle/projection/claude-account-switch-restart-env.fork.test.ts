@@ -119,6 +119,7 @@ async function runtimeWithClaudeTerminal() {
   vi.spyOn(relaunch, 'createRuntimeOwnedMobileSessionTerminal').mockImplementation(
     async (_worktreeId, _active, _origin, launch) => {
       launches.push(launch)
+      registerBoundPty(runtime, `${PTY}-next`, WORKSPACE, null, { tabId: TAB, leafId: LEAF })
       return { tab: { status: 'ready', ptyId: `${PTY}-next` } }
     }
   )

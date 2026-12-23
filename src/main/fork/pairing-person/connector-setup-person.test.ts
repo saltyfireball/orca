@@ -111,7 +111,8 @@ const CONNECTORS: {
     ],
     open: [
       ['bots.lark.state', undefined],
-      ['bots.lark.people', { appId: APP, query: '' }]
+      ['bots.lark.people', { appId: APP, query: '' }],
+      ['bots.lark.hearsApps', { appId: APP }]
     ],
     named: [
       'bots.lark.connectManual',

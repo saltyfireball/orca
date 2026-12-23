@@ -23,6 +23,9 @@ import * as fork from '../fork/bot-item-steps-mail'
 import { forkShownText } from '../../shared/fork/question-visible-text'
 import { itemGoAheadMailNote, itemGoAheadMinutesOf } from '../../shared/fork/item-go-ahead'
 
+const REASK_GUIDANCE =
+  "A new set replaces earlier unanswered questions: if any still matter, re-ask only those with one short `--comment` line saying what you took from the answers — don't re-ask answered ones."
+
 const STATUS_WORDS: Record<BotItemStatus, string> = {
   planned: 'Planned',
   working: 'In progress',
@@ -139,14 +142,12 @@ export function botItemChangeMail(
       ? 'This item is currently assigned to your owner; stay silent unless they asked you to act.'
       : null,
     answered
-      ? `${who} answered your question, and the item is In progress again: carry on with that answer. A new set of questions replaces any earlier ones still unanswered, so include an earlier question again only if it still matters.`
+      ? `${who} answered your question, and the item is In progress again: carry on with that answer. ${REASK_GUIDANCE}`
       : null,
-    replied
-      ? `${who} replied on the item, so it moved to In progress. A new set of questions replaces any earlier ones still unanswered, so include an earlier question again only if it still matters.`
-      : null,
+    replied ? `${who} replied on the item, so it moved to In progress. ${REASK_GUIDANCE}` : null,
     ...fork.forkStepNext(lines, answered), // Fork (BAD-747): owner steps
     tos.some(isClosed)
-      ? 'If something linked to a closed item is still running, stop or redirect it.'
+      ? 'If work on a closed item is still running, stop or redirect it. Any recurring automation stays on.'
       : null,
     tos.includes('waiting')
       ? "A Waiting item waits on what its note says: leave it until that happens, and don't start work on it."
@@ -187,9 +188,9 @@ function skippedNote(skipped: unknown): string {
   const named = questions.map((question) => `"${quoted(inlineUntrusted(question))}"`).join(', ')
   const closed =
     questions.length === 1
-      ? `this question is closed unanswered: ${named}. If it still matters`
-      : `these questions are closed unanswered: ${named}. If one still matters`
-  return `\n  [Orca: they skipped the rest of that set, so ${closed}, ask it again in a new set.]`
+      ? `this question is closed unanswered: ${named}. If it still matters, re-ask only it`
+      : `these questions are closed unanswered: ${named}. If any still matter, re-ask only those`
+  return `\n  [Orca: they skipped the rest of that set, so ${closed} with one short --comment line saying what you took from the answers — don't re-ask answered ones.]`
 }
 
 const quoted = (text: string): string => text.replaceAll('"', '\\"')

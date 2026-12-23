@@ -35,6 +35,10 @@ vi.mock(
   'lucide-react-native',
   () => new Proxy({}, { get: (_, name) => String(name), has: () => true })
 )
+// The notice card's sheet stays closed here; it alone pulls in reanimated.
+vi.mock('../messages/MobileNativeChatEventSheet', () => ({
+  MobileNativeChatEventSheet: 'MobileNativeChatEventSheet'
+}))
 // The button is a native pressable; a host element with its label stands in.
 vi.mock('../../../../components/sheets/SheetPrimaryButton', () => ({
   SheetPrimaryButton: 'SheetPrimaryButton'
@@ -90,11 +94,12 @@ function render(hostName: string | null, onRunInTerminal?: (command: string) => 
 describe('the outdated copilot notice on the phone', () => {
   it("says the desktop's words and names the paired server whose copilot is old", () => {
     const { texts, buttons } = render('build box', () => {})
-    expect(texts).toEqual([`On build box: ${NOTICE}`])
+    // The card lays the sentence out twice, once out of sight to measure it.
+    expect([...new Set(texts)]).toEqual([`On build box: ${NOTICE}`])
     expect(buttons).toHaveLength(0)
   })
 
   it('says the notice alone when the phone knows no host name', () => {
-    expect(render(null).texts).toEqual([NOTICE])
+    expect([...new Set(render(null).texts)]).toEqual([NOTICE])
   })
 })

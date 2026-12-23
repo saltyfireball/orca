@@ -550,6 +550,8 @@ describe("upstream's orca pair revoke needs a person when an agent asks (BAD-148
     'pairing.provisionRelay': 'readies the relay for a phone link that createOffer then asks for',
     'pairing.registerDeviceKey': "a paired device's own key, on its own pairing (device-self)",
     'pairing.exchangeTicket': "a paired device's own ticket, on its own pairing (device-self)",
+    'pairing.renewPhonePass':
+      "a phone opened by its owner's sign-in shows its own newer pass; device approval still holds it (device-self)",
     'pairing.delegatedMobileDevice.sync':
       "a paired desktop's own phones, within its caller scope; the owner's CLI has no such context",
     'pairing.delegatedMobileDevice.createOffer':

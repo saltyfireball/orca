@@ -28,6 +28,7 @@ export function sessionFor(send: Mock = vi.fn().mockResolvedValue(undefined)): C
     childWork: new ClaudeChildWorkDecoder(),
     commands: new ClaudeSlashCommandCatalog(),
     dispatchSequence: 0,
+    latestReadDispatchSequence: 0,
     optionMutationSequence: 0,
     options: new Map(),
     reportedOptions: {},
