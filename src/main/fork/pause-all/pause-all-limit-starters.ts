@@ -1,6 +1,6 @@
 // Pause all (FORK.md "Pause all"): the starter rows for what upstream starts for an agent a usage limit
-// stopped, beside limit resume itself: the automatic account-switch restart (BAD-1670) and the chats a
-// picked account continues (BAD-2081). Part of `PAUSE_ALL_STARTERS`.
+// stopped, beside limit resume itself: the automatic account-switch restart (BAD-1670), the chats a
+// picked account continues (BAD-2081) and a limited group member's queued mail (BAD-2074). Part of `PAUSE_ALL_STARTERS`.
 import type { PauseAllStarter } from './pause-all-starters'
 
 export const PAUSE_ALL_LIMIT_STARTERS: readonly PauseAllStarter[] = [
@@ -33,6 +33,24 @@ export const PAUSE_ALL_LIMIT_STARTERS: readonly PauseAllStarter[] = [
     orcad: {
       from: 'src/main/runtime/rpc/methods/accounts/accounts.ts',
       call: 'usageLimitedAgents'
+    }
+  },
+  {
+    id: 'limited-group-mail',
+    starter:
+      "Upstream's release of the mail queued in a bot group member's chat 10 minutes past its usage limit reset, whatever kept its continue from coming (BAD-2074)",
+    answer: 'held',
+    reason:
+      'The mail stays queued and is released once by the first pass after resume-all; a member an agent guard paused waits for a person.',
+    gates: [
+      {
+        file: 'src/main/native-chat/agent-session-wire/recovery/structured-agent-session-host-background.ts',
+        calls: 1
+      }
+    ],
+    orcad: {
+      from: 'src/main/native-chat/agent-session-wire/host/structured-agent-session-host.ts',
+      call: 'usageLimit.start'
     }
   }
 ]

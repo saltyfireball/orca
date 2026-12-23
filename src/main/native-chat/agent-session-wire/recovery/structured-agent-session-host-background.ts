@@ -1,3 +1,4 @@
+import { forkUsageLimitHeld } from '../../../fork/limit-resume/limit-resume-native'
 import { groupWaitOver } from './structured-agent-session-usage-limit-published'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
@@ -158,6 +159,10 @@ export function start(
       const key = attemptIdentity(cut)
       const current = (sweep = false) => {
         if (cut.resetsAt === undefined) {
+          return false
+        }
+        // Fork (BAD-2074): Pause all and a guard's pause outlast a group's wait; a draft does not.
+        if (forkUsageLimitHeld(id, Infinity)) {
           return false
         }
         const wait = { ...cut, resetsAt: cut.resetsAt }

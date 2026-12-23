@@ -12299,6 +12299,15 @@ ones `SLRM-123 `).
       table, where `forkUsageLimitHeld` is now a gate function. Test:
       `structured-agent-session-usage-limit-selected-holds.fork.test.ts` (the real controller, sweep,
       account holds and switch).
+  - **A limited group member's queued mail (BAD-2074).** Since v1.4.320 upstream releases the mail
+    queued in a bot group member's chat 10 minutes past its usage limit reset, whatever kept its
+    continue from coming, and Pause all was one of those things: the mail woke the chat. The mail
+    hold now asks `forkUsageLimitHeld` first, so the mail of a member that Pause all or an agent guard
+    holds stays queued and is released once by the first pass after the release. A draft does not
+    keep a group waiting past the 10 minutes, as upstream has it, and with nothing held that limit is
+    unchanged. Row `limited-group-mail` of the starter table. Test:
+    `structured-agent-session-usage-limit-group-mail-holds.fork.test.ts` (the real sweep, mail hold
+    and switch).
   - **Upstream's worker auto-continue and the reviewer gate's rerun at start (BAD-1687).** When an
     Antigravity worker's turn fails with the NOT_FOUND warning, upstream sends its chat one continue
     turn per Dispatch (`runAntigravityNotFoundContinue`, caller `trusted-local:worker-auto-continue`),
@@ -15678,6 +15687,7 @@ Apply these in this order. Each one is a single commit.
 741. `BAD-2085 The Claude terminal hook takes only Orca's own reply as an answer: a 403 for an old token, another error status, a body that is no decision or another program on Orca's old port leaves the command to the hook's short list instead of letting it run`
 742. `BAD-2080 Pause all and an agent guard's pause hold the terminal agents a host reboot cut: none is started or prompted, orca pause-status counts them, resume-all recovers each once (also after a restart), and a guard's pane waits for a person`
 743. `BAD-2081 The chats a usage limit stopped do not continue on a picked account while Pause all, an agent guard or a draft holds them: the pick is kept and each continues once after the release, and an agent calling accounts.continueLimitedAgents waits for a person`
+744. `BAD-2074 A bot group member's queued mail is not released 10 minutes past a usage limit reset while Pause all or an agent guard holds the member: it goes once after the release, and an unheld group stops waiting after 10 minutes as before`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -17376,6 +17386,9 @@ Upstream files only get short hooks, which keeps merges small:
   `held`) and in the send's `selected` callback, and `structured-agent-session-usage-limit-sweep.ts`
   queues nothing for a `held` chat. `accounts.ts` is untouched: `forkHoldResetSpends` also holds
   `accounts.continueLimitedAgents`.
+- Pause all over a limited group member's mail (BAD-2074), one hook in a stock file:
+  `structured-agent-session-host-background.ts` asks `forkUsageLimitHeld` in `updateMailHold`'s
+  `current`, before `groupWaitOver` may answer.
 - Pause all over idle compaction (BAD-1546), one hook in a stock file:
   `structured-agent-session-idle-compaction.ts` asks `forkPauseAllHoldsIdleCompaction`
   (`src/main/fork/pause-all/pause-all-idle-compaction.ts`) in `fire`, after its own last idle
@@ -21397,7 +21410,8 @@ needed more than keeping both sides:
   fork's hold until BAD-2081.
 - Usage limit: a bot group stops waiting for a limited member 10 minutes after its reset (upstream's
   `AUTO_CONTINUE_GRACE_MS`, back in `bot-usage-limit-stop.ts`); a row's scheduled stop still never
-  lapses (BAD-707). The retry time moved to `limit-resume/usage-limit-retry-at.ts`.
+  lapses (BAD-707). The retry time moved to `limit-resume/usage-limit-retry-at.ts`. The limit also
+  released the member's queued mail under Pause all and a guard's pause until BAD-2074.
 - Closing a chat names who asked (`evictedBy`, only logged): the fork's own closes have `fork-*` names.
 - Claude model catalog (BAD-2062): upstream lists every Claude catalog again after 15 minutes, so the
   wrapped CLI test no longer expects one listing to last an hour.
