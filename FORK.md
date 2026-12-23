@@ -10337,6 +10337,40 @@ ones `SLRM-123 `).
       its hook contract allows a deny, a path that prints it, a proving test and a row in
       `commandGuardCoverage`.
     - A block's audit line names the surface (`orca command-guards list`).
+  - **While Orca does not answer (BAD-2076).** The terminal script asks Orca over a local post. When
+    that failed (Orca closed or restarting while the daemon keeps the terminal, or no answer in 8 s)
+    it printed `{}`, no decision, so a delete the guard refuses ran, with no prompt in Full access.
+    The script now decides itself, from a short fixed list, and lets every other command run:
+    - **Refused:** `rm -r`, `rimraf`, `find -delete` and `find -exec rm` on a path outside the
+      workspace (or one it cannot place: an unknown variable, `~user`, paths from `xargs`), and the
+      disk commands: `mkfs*`, `mke2fs`, `newfs*`, `wipefs`, `blkdiscard`, `shred`, `dd of=` and a `>`
+      redirect on a disk under `/dev`, and `diskutil erase|zero|random|secureErase|partition|reformat`
+      and `apfs delete|erase`. The reason says Orca did not answer. The disk commands are on this list
+      only: Orca's own rules, when it answers, have none for them.
+    - **Still allowed:** a delete inside the workspace or a temp folder, and whatever the settings
+      allow. The host writes those to `fork-command-guard-fallback` beside the hook endpoint file, at
+      start and on each settings change (`off` with the guards or the delete rule off, `allow <project
+      id>`, `root <folder>`); with no such file the script takes the workspace, `/tmp`,
+      `/private/tmp`, `/var/tmp` and `$TMPDIR`.
+    - **How it reads.** sh and POSIX awk, no new dependency: quotes, `cd`, literal variables,
+      substitutions, heredocs, `sh -c`, `eval` and common wrappers (`sudo`, `env`, `xargs`, ...). It is
+      smaller than Orca's reader on purpose: a runner it does not name (`docker run`, `tmux`, `watch`),
+      a substitution in a heredoc body, `find -exec sh -c`, and force pushes and the other rules are
+      not read until Orca is back. If awk itself fails, a command holding `rm -` is refused.
+    - **The status.** The script notes each unanswered shell call in `fork-command-guard-unanswered`
+      (time, refused or passed) and `orca command-guards status` prints the last one. An agent's
+      command may not move, delete or overwrite either file (rule `guard-config`).
+    - **Not covered, unchanged.** Claude's Windows script prints `{}` before it posts, so it never
+      refuses anything, with Orca up or down. The scripts Orca installs on SSH and WSL hosts print
+      `{}` when their post fails (the guards do not answer there either). Every other agent's hook
+      script discards the reply. A post something else answers (another program on Orca's old port, a 403) counts as answered and gives no decision. Native chats and chat workers do not use the
+      script.
+    - **Code.** `command-guards-unanswered-script.ts` (the shell function), `command-guards-unanswered-awk.ts`,
+      `command-guards-fallback-file.ts` (both files on the host), `src/shared/fork/command-guards-unanswered.ts`.
+      Upstream hooks: `hook-script.ts` (the local decision script only), `wrapPosixClaudeDecisionPost`'s
+      `onUnanswered` and `server-runtime-env.ts` (names the endpoint folder). Test:
+      `command-guards-unanswered.test.ts` runs the generated script against a closed port and a port
+      that accepts and never answers, and through the real hook server, settings and status.
   - **In the agent's info.** Each agent row in the sidebar and the dashboard has a small shield
     (BAD-686): its tooltip is one line, guarded, or unguarded with the reason (a Codex terminal,
     an OpenCode chat, a Claude chat its host started with no guard, a terminal in a workspace with
@@ -15562,6 +15596,7 @@ Apply these in this order. Each one is a single commit.
 736. `BAD-2071 checkAgentCliUpdates waits for a person when an agent sets or resets it: with no saved update mode upstream v1.4.319 reads checks back on as auto, so an agent could start automatic Claude Code installs for an owner who had switched checks off in an older build`
 737. `BAD-2072 Switching an automation on or off no longer changes its maker, and a person who takes over an agent's automation keeps its orca.yaml setup hash only by approving that setup, so a pause and resume or a prompt edit no longer makes the hash the agent saved count as the owner's`
 738. `BAD-2078 The question for an agent's custom ACP agent shows the whole command, the working folder and every env name (never a value), with unseen characters written out; a person question too long for one box is shown in parts and offers Allow only on the last`
+739. `BAD-2076 When Orca does not answer a Claude terminal's PreToolUse post, the hook script itself refuses a recursive delete outside the workspace and commands that erase a disk, by what the settings allow, and lets the rest run; orca command-guards status shows the last unanswered check`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -17398,6 +17433,13 @@ Upstream files only get short hooks, which keeps merges small:
   `forkReadOnlyPromptRefusal` is gone (BAD-1472). Proof tests:
   `command-guards-read-only.test.ts` (the real host, launch, SDK and a stand-in CLI) and
   `command-guards-real-claude.test.ts`.
+
+- Command guards while Orca does not answer (BAD-2076), small edits in stock files:
+  `hook-script.ts` (`getManagedScript`) adds `buildPosixCommandGuardUnansweredLines()` to this host's
+  own Claude script and calls it where the script has no port and where its post fails;
+  `claude-hook-decision-script.ts` (`wrapPosixClaudeDecisionPost`) takes that call as `onUnanswered`;
+  `server-runtime-env.ts` (`maybeWriteEndpointFile`) hands the endpoint folder to
+  `forkCommandGuardEndpointFolder`. Proof test: `command-guards-unanswered.test.ts`.
 
 - Command guards (BAD-686), one small edit in a stock file: `agent-tool-plugin-hooks.ts`
   (`respondAfterAgentToolPluginHooks`) asks `forkCommandGuardAnswer` before it reads the plugin

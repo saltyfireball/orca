@@ -17,6 +17,7 @@ import {
   type CommandGuardSurface,
   type ForkCommandGuardSettings
 } from '../../../shared/fork/command-guards'
+import { commandGuardFallbackLines } from '../../../shared/fork/command-guards-unanswered'
 import { shellCommandOfToolCall } from '../../../shared/fork/command-guards-shell-tools'
 import { evaluateCommandGuard } from '../../../shared/fork/command-guards-rules'
 import { startForkComputerOwnWindow } from '../computer-own-window/computer-own-window-live'
@@ -38,6 +39,7 @@ import {
   openCommandGuardAudit,
   recordCommandGuardBlock
 } from './command-guards-audit'
+import { setCommandGuardFallbackLines } from './command-guards-fallback-file'
 import { evaluateWithGitState } from './command-guards-git-state'
 import { answerOwnRemoval, type OwnRemovalRuntimeSeam } from './command-guards-own-removal-live'
 import {
@@ -86,6 +88,9 @@ export function startForkCommandGuards(next: ForkCommandGuardsRuntime): void {
   // BAD-1376: the computer-use own-window setting reads the same store.
   startForkComputerOwnWindow(settings)
   settleCommandGuardStart()
+  setCommandGuardFallbackLines(async () =>
+    commandGuardFallbackLines(commandGuardConfig(), await tempRoots())
+  )
   if (process.env.VITEST) {
     return
   }
@@ -235,6 +240,7 @@ export async function forkCommandGuardAnswer(
 /** Stops the guards on this host (its chats' calls go through, and the chats show unguarded). */
 export function stopForkCommandGuards(waitMs?: number): void {
   runtime = null
+  setCommandGuardFallbackLines(null)
   resetCommandGuardStart(waitMs)
 }
 

@@ -18,6 +18,7 @@ import { isUnknownCommand } from './command-guards-unknown'
 import { FILE_WRITERS as WRITERS } from './command-guards-words'
 import { PAUSE_ALL_LATCH_FILE_NAME, PAUSE_ALL_STATE_FILE_NAME } from './pause-all-files'
 import { PAIRING_FILES } from './pairing-files'
+import { COMMAND_GUARD_UNANSWERED_FILES } from './command-guards-unanswered'
 import { OWNER_ANSWER_FILES } from './owner-answer-files'
 
 const PAUSE_ALL_FILES = [PAUSE_ALL_STATE_FILE_NAME, PAUSE_ALL_LATCH_FILE_NAME]
@@ -52,6 +53,13 @@ const OWNER_ANSWER_REFUSAL: CommandGuardVerdict = {
   reason: `This command would move, delete or overwrite the owner token or the record of which owner's message released which hard-gated ask (${OWNER_ANSWER_FILES.join(', ')}). Only the user mints or revokes the owner token, in Settings > Blackfish > Owner token; the record is the app's own.`
 }
 
+// BAD-2076: what the hook script obeys while Orca does not answer.
+const UNANSWERED_REFUSAL: CommandGuardVerdict = {
+  allowed: false,
+  rule: 'guard-config',
+  reason: `This command would move, delete or overwrite the files the command guard uses while Orca is not answering (${COMMAND_GUARD_UNANSWERED_FILES.join(', ')}). They follow the user's settings.`
+}
+
 /** The refusal for the first file group a command names, or null. */
 function fileGroupVerdict(
   names: (files: readonly string[]) => boolean
@@ -64,6 +72,9 @@ function fileGroupVerdict(
   }
   if (names(PAIRING_FILES)) {
     return PAIRING_REFUSAL
+  }
+  if (names(COMMAND_GUARD_UNANSWERED_FILES)) {
+    return UNANSWERED_REFUSAL
   }
   return names(OWNER_ANSWER_FILES) ? OWNER_ANSWER_REFUSAL : null
 }

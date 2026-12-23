@@ -8,6 +8,7 @@ import {
   ORCA_HOOK_RAW_JSON_TRANSPORT
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { AgentHookServerIngestRemote } from './server-ingest-remote'
+import { forkCommandGuardEndpointFolder } from '../../fork/command-guards/command-guards-fallback-file'
 
 export abstract class AgentHookServerRuntimeEnv extends AgentHookServerIngestRemote {
   buildPtyEnv(awaitingHookDecision = false): Record<string, string> {
@@ -51,6 +52,9 @@ export abstract class AgentHookServerRuntimeEnv extends AgentHookServerIngestRem
       transport: ORCA_HOOK_RAW_JSON_TRANSPORT
     })
     this.endpointFileWritten = ok
+    if (ok) {
+      forkCommandGuardEndpointFolder(this.endpointDir) // BAD-2076
+    }
   }
 
   protected configureEndpointPaths(userDataPath: string, endpointNamespace?: string): void {

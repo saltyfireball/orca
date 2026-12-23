@@ -33,11 +33,13 @@ function table(rows: string[][]): string[] {
   )
 }
 
+const stamp = (at: number): string => new Date(at).toISOString().slice(0, 19).replace('T', ' ')
+
 const oneLine = (text: string): string => text.replace(/\s+/g, ' ')
 
 function blockText(entry: CommandGuardAuditEntry): string[] {
   return [
-    `${new Date(entry.at).toISOString().slice(0, 19).replace('T', ' ')}  ${entry.agent}${entry.surface ? ` (${entry.surface})` : ''}  ${entry.outcome === 'allowed' ? 'ALLOWED ' : ''}${entry.rule}`,
+    `${stamp(entry.at)}  ${entry.agent}${entry.surface ? ` (${entry.surface})` : ''}  ${entry.outcome === 'allowed' ? 'ALLOWED ' : ''}${entry.rule}`,
     `  ${oneLine(entry.reason)}`,
     `  $ ${oneLine(entry.command).slice(0, 200)}`
   ]
@@ -47,6 +49,17 @@ export function formatCommandGuardsList(result: ForkCommandGuardsListResult): st
   return result.entries.length === 0
     ? 'No command has been blocked.'
     : result.entries.flatMap(blockText).join('\n')
+}
+
+function unansweredLine(last: ForkCommandGuardsStatusResult['unanswered']): string[] {
+  if (last === undefined) {
+    return []
+  }
+  return last === null
+    ? ['No terminal check has gone unanswered by Orca.']
+    : [
+        `Last terminal check Orca did not answer: ${stamp(last.at)} UTC (the hook itself ${last.refused ? 'refused the command' : 'let the command run'}).`
+      ]
 }
 
 export function formatCommandGuardsStatus(result: ForkCommandGuardsStatusResult): string {
@@ -72,6 +85,7 @@ export function formatCommandGuardsStatus(result: ForkCommandGuardsStatusResult)
   ])
   return [
     result.enabled ? 'Command guards are on.' : 'Command guards are off (forkCommandGuards).',
+    ...unansweredLine(result.unanswered),
     '',
     ...rules,
     '',

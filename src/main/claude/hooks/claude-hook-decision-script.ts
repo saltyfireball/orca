@@ -49,8 +49,12 @@ export function buildPosixClaudeDecisionModeLines(): string[] {
   ]
 }
 
-/** Captures the post's reply; a failed curl's partial body is dropped, spooled and answered `{}`. */
-export function wrapPosixClaudeDecisionPost(postLines: readonly string[]): string[] {
+/** Captures the post's reply; a failed curl's partial body is dropped, spooled and answered `{}`,
+ *  unless `onUnanswered` (fork, BAD-2076) sets an answer of its own. */
+export function wrapPosixClaudeDecisionPost(
+  postLines: readonly string[],
+  onUnanswered?: string
+): string[] {
   return [
     // An event that asked for no decision discards the reply, so it skips the capture subshell.
     'if [ -z "$orca_hook_decides" ]; then',
@@ -63,7 +67,7 @@ export function wrapPosixClaudeDecisionPost(postLines: readonly string[]): strin
       index === 0
         ? `orca_hook_reply=$(${line}`
         : index === postLines.length - 1
-          ? `${line} 2>/dev/null) || { orca_hook_reply=; spool_hook_event; }`
+          ? `${line} 2>/dev/null) || { orca_hook_reply=; spool_hook_event;${onUnanswered ? ` ${onUnanswered};` : ''} }`
           : line
     ),
     // Only a decision for the event that asked is printed; anything else stays `{}`.

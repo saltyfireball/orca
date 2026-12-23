@@ -8,6 +8,7 @@ import type {
   CommandGuardSurface,
   CommandGuardSurfaceCoverage
 } from './command-guards'
+import type { CommandGuardUnanswered } from './command-guards-unanswered'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 export const ForkCommandGuardsListParams = lazyZodSchema(() => z.object({}))
@@ -58,6 +59,8 @@ export type ForkCommandGuardsStatusResult = {
     /** Why it is unguarded; an older host sends none. */
     reason?: string
   }[]
+  /** The last terminal check Orca did not answer (BAD-2076); null for none, an older host sends none. */
+  unanswered?: CommandGuardUnanswered | null
 }
 
 export type ForkCommandGuardsAllowResult = {

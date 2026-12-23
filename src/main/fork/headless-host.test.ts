@@ -47,7 +47,8 @@ describe('installForkHeadlessHost', () => {
     const stop = await installForkHeadlessHost(store, userData)
 
     expect(forkIsHeadlessSettingsHost()).toBe(true)
-    expect(listeners).toHaveLength(1)
+    // BAD-2076: the command guards watch the store too, to rewrite the hook script's fallback file.
+    expect(listeners).toHaveLength(2)
     // The compaction sweep, the heartbeat (SLRM-2311), which reads its settings when it fires, and
     // the PR babysitter's wait check (SLRM-2386), which reads nothing before a PR is babysat.
     expect(vi.getTimerCount()).toBe(3)

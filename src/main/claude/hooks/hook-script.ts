@@ -37,6 +37,10 @@ import {
   WINDOWS_CLAUDE_BACKGROUND_JOB_GUARD,
   buildPosixClaudeBackgroundJobGuardLines
 } from '../../agent-hooks/installation/scripts/claude-background-job-guard'
+import {
+  buildPosixCommandGuardUnansweredLines,
+  COMMAND_GUARD_UNANSWERED_CALL
+} from '../../fork/command-guards/command-guards-unanswered-script'
 
 export function getManagedScript(
   target: 'local' | 'posix' = 'local',
@@ -81,10 +85,13 @@ export function getManagedScript(
   }
 
   const decides = options.decidesPreToolUse === true
+  // Fork (BAD-2076): this host's own script only; the guards do not cover SSH and WSL hosts.
+  const onUnanswered = decides && target === 'local' ? COMMAND_GUARD_UNANSWERED_CALL : undefined
   return [
     '#!/bin/sh',
     // Permission hooks fail closed on empty stdout, including skip paths.
     ...(decides ? buildPosixClaudeDecisionPreludeLines() : ['printf "{}\\n"']),
+    ...(onUnanswered ? buildPosixCommandGuardUnansweredLines() : []),
     // CLAUDE_CODE_SUBPROCESS_ENV_SCRUB drops ORCA_PANE_KEY; restore it before any guard or spool reads it.
     ...buildPosixScrubSafeEnvRestoreLines(),
     ...buildPosixHookPayloadCapture('exit', POSIX_HOOK_STDIN_EXEC),
@@ -115,6 +122,7 @@ export function getManagedScript(
     'fi',
     'if [ -z "$ORCA_AGENT_HOOK_PORT" ] || [ -z "$ORCA_AGENT_HOOK_TOKEN" ] || [ -z "$ORCA_PANE_KEY" ]; then',
     '  spool_hook_event',
+    ...(onUnanswered ? [`  ${onUnanswered}`] : []),
     '  exit 0',
     'fi',
     // Keep hook JSON off argv and avoid URL-encoded paths that trigger IDS rules.
@@ -123,7 +131,8 @@ export function getManagedScript(
           buildPosixAgentHookPostCommand(source, {
             decisionHeaderVar: 'orca_hook_decides',
             cachedMetadata: true
-          })
+          }),
+          onUnanswered
         )
       : buildPosixAgentHookPostCommand(source, { cachedMetadata: true }).map((line, index, lines) =>
           index === lines.length - 1 ? `${line} >/dev/null 2>&1 || spool_hook_event` : line

@@ -26,6 +26,7 @@ export const FORK_COMMAND_GUARDS_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS],
     notes: [
       "Only an agent whose hook script reads Orca's answer can be blocked: today Claude Code on macOS and Linux. Every other agent is listed as unguarded, and so is Claude Code on Windows and on SSH or WSL hosts.",
+      'While Orca is closed or not answering, the hook in a Claude Code terminal refuses a recursive delete outside the workspace and commands that erase a disk, and lets the rest run; the status shows when that last happened.',
       'Switch the guard off with `orca settings set forkCommandGuards false`; the other forkCommandGuard* settings tune it.',
       HOST_NOTE
     ],

@@ -11,6 +11,7 @@ import {
   forkCommandGuardList,
   forkCommandGuardSetAllow
 } from '../../../../fork/command-guards/command-guards-live'
+import { lastUnansweredCommandGuard } from '../../../../fork/command-guards/command-guards-fallback-file'
 import { forkCommandGuardStatus } from '../../../../fork/command-guards/command-guards-status'
 import { agentHookServer } from '../../../../agent-hooks/server/agent-hook-server'
 import { forkRequireOwnerPerson } from '../../../../fork/pairing-person/pairing-person-rpc'
@@ -28,7 +29,10 @@ export const FORK_COMMAND_GUARDS_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: ForkCommandGuardsStatusParams,
-    handler: async () => forkCommandGuardStatus(agentHookServer.getStatusSnapshot())
+    handler: async () => ({
+      ...forkCommandGuardStatus(agentHookServer.getStatusSnapshot()),
+      unanswered: await lastUnansweredCommandGuard()
+    })
   }),
   defineMethod({
     name: 'fork.commandGuards.allow',
