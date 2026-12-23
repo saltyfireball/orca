@@ -4,7 +4,11 @@ import {
   readNodeFileSyncWithinLimit,
   readNodeFileWithinLimit
 } from '../../shared/file-content/node-bounded-file-reader'
-import { getVersionChannel, MAIN_RELEASE_REPO } from '../../shared/updater/release-channel'
+import { getVersionChannel } from '../../shared/updater/release-channel'
+import {
+  forkLivePolicyCacheName,
+  forkLivePolicyUrl
+} from '../fork/live-policies/fork-live-policy-source'
 import { writePluginFileAtomically } from '../plugins/installation/plugin-atomic-file-write'
 
 const REFRESH_INTERVAL_MS = 4 * 60 * 60 * 1000
@@ -54,7 +58,7 @@ export function releaseAssetPolicyDownloadUrl<P extends { revision: number }>(
     return typeof spec.assetUrl === 'string' ? spec.assetUrl : spec.assetUrl(channel)
   }
   const tag = typeof spec.releaseTag === 'string' ? spec.releaseTag : spec.releaseTag(channel)
-  return `https://github.com/${MAIN_RELEASE_REPO}/releases/download/${tag}/${spec.assetName}`
+  return forkLivePolicyUrl(tag, spec.assetName) // Fork (BAD-2079): never upstream's file
 }
 
 // Shared userData must not apply a prerelease-only switch to stable builds.
@@ -66,7 +70,9 @@ export function releaseAssetPolicyCacheFileName<P extends { revision: number }>(
     spec.assetUrl !== undefined
       ? typeof spec.assetUrl === 'string'
       : typeof spec.releaseTag === 'string'
-  return isShared ? `${spec.name}.json` : `${spec.name}-${channel}.json`
+  const fileName = isShared ? `${spec.name}.json` : `${spec.name}-${channel}.json`
+  // Fork (BAD-2079): a direct URL's spec names its own cache (BAD-2050).
+  return spec.assetUrl === undefined ? forkLivePolicyCacheName(fileName) : fileName
 }
 
 function describeError(error: unknown): string {

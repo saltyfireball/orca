@@ -8877,6 +8877,25 @@ ones `SLRM-123 `).
     it asks only the fork's URL (fails on a URL naming upstream's repository) and applies its
     policy; a 404 with upstream's 50 percent policy in the old cache file leaves no policy and the
     runtime off; the committed fork files parse.
+  - **Agent state rules and release asset policies (BAD-2079).** Upstream reads three more files
+    from its own releases every four hours in a packaged build: the agent state rules (how an agent's
+    working or waiting state is read), the WSL hosts policy (Windows, behind its gate) and the
+    emergency update floor. None had a stable file on 2026-12-23, but upstream could publish one at any
+    time and change fork builds between fork releases. A fork build now asks only for
+    `config/fork-live-policies/<upstream's tag>/<file>` on this repository's `main`, for example
+    `agent-state-rules-engine-<N>-stable/agent-state-rules.json` or
+    `wsl-hosts-policy-stable/wsl-hosts-policy.json`. The fork publishes none, so each request is a 404
+    and the shipped copy is used; new upstream rules come with each merge. To publish one, commit the
+    file there with a version (rules) or revision (policies) above the shipped or cached one. Downloads
+    are cached as `fork-<upstream's cache name>`, so a file cached from upstream before is never read
+    again. `agentStateRulesLiveUpdates` off still asks for nothing. Not changed: the agent CLI model
+    list (`agent-cli-model-requirements.ts`) still comes from upstream's `main`. Code:
+    `src/main/fork/live-policies/fork-live-policy-source.ts`; upstream hooks:
+    `agent-state-rules-live-update.ts` (`agentStateRulesDownloadUrl`, `agentStateRulesCacheFileName`) and
+    `release-asset-policy-live-update.ts` (`releaseAssetPolicyDownloadUrl`,
+    `releaseAssetPolicyCacheFileName`, for policies named by a release tag). Test:
+    `fork-live-policy-source.test.ts` runs the real updaters with a stand-in HTTP client and fails when
+    a URL names upstream's repository.
   - **Servers deployed over SSH (BAD-1823).** Upstream's `managedServer.update`, `rollback`,
     `recover`, `stop` and `forget` (`host-admin`; `orca environment update`, `rollback`, `recover`,
     `stop --yes` and `forget --yes`) redeploy, roll back, stop or unlink an orcad server this
@@ -15597,6 +15616,7 @@ Apply these in this order. Each one is a single commit.
 737. `BAD-2072 Switching an automation on or off no longer changes its maker, and a person who takes over an agent's automation keeps its orca.yaml setup hash only by approving that setup, so a pause and resume or a prompt edit no longer makes the hash the agent saved count as the owner's`
 738. `BAD-2078 The question for an agent's custom ACP agent shows the whole command, the working folder and every env name (never a value), with unseen characters written out; a person question too long for one box is shown in parts and offers Allow only on the last`
 739. `BAD-2076 When Orca does not answer a Claude terminal's PreToolUse post, the hook script itself refuses a recursive delete outside the workspace and commands that erase a disk, by what the settings allow, and lets the rest run; orca command-guards status shows the last unanswered check`
+740. `BAD-2079 A packaged fork build reads the agent state rules, the WSL hosts policy and the emergency update floor only from the fork's own config/fork-live-policies files on its main branch, cached under its own names, never from upstream's releases; with no fork file the shipped copies are used`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
