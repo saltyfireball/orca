@@ -68,7 +68,8 @@ export function updateAutomations(
     try {
       const updated = forkStampAutomationMaker(
         current,
-        mergeAutomationUpdate(operations, current, updates)
+        mergeAutomationUpdate(operations, current, updates),
+        updates
       )
       written.set(id, updated)
       return { id, automation: automationWithLaunchSetup(updated) }
@@ -99,7 +100,8 @@ export function updateAutomation(
   // Fork (BAD-1129, BAD-1131): an edit of how it behaves inside a call makes its caller the maker.
   const updated = forkStampAutomationMaker(
     current,
-    mergeAutomationUpdate(operations, current, updates, options)
+    mergeAutomationUpdate(operations, current, updates, options),
+    updates
   )
   // Replace the array to invalidate identity-keyed list projections.
   operations.state.automations = operations.state.automations.map((entry) =>

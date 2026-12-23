@@ -8,6 +8,7 @@ import {
 } from '@/runtime/repo-hooks/ensure-hooks-confirmed'
 import type { AutomationSaveContext } from './automation-save-context'
 import type { Automation } from '../../../../../shared/automations/automation-definition'
+import { personAutomationSetupPin } from '../../../../../shared/fork/automation-setup-pin'
 import type { AutomationUsageSummary } from '../../../../../shared/automations/history/automation-usage-summary'
 import { getAutomationRunRepoId } from '../../../../../shared/automations/history/automation-run-identity'
 import type { SetupDecision, SetupTrustMismatch } from '../../../../../shared/worktree/create-types'
@@ -40,11 +41,19 @@ export function approveAutomationSetup(
   )
 }
 
+// For automation-orca-save.ts, which sits at max-lines.
+export { personAutomationSetupPin }
+
+type PinnedAutomation = Pick<
+  Automation,
+  'setupDecision' | 'setupTrustHash' | 'workspaceMode' | 'forkMaker' | 'forkEditedBy' | 'createdBy'
+>
+
 /** A pinned setup whose skipped commands can be reviewed against the saved pin. */
 export type PendingAutomationSetupReview = { content: SetupTrustMismatch | null }
 
 export function automationRunSetupReview(
-  automation: Pick<Automation, 'setupDecision' | 'setupTrustHash' | 'workspaceMode'>,
+  automation: PinnedAutomation,
   skipped: { skipped: boolean; content?: SetupTrustMismatch | null }
 ): PendingAutomationSetupReview | 'approved' | null {
   // Unpinned runs rely on host trust. Historical commands must not replace that policy.
@@ -57,11 +66,13 @@ export function automationRunSetupReview(
     return null
   }
   const content = skipped.content ?? null
-  return content?.contentHash === automation.setupTrustHash ? 'approved' : { content }
+  // Fork (BAD-2072): a hash an agent saved is no approval, so its setup is still offered for review.
+  const pin = personAutomationSetupPin(automation)
+  return pin && content?.contentHash === pin ? 'approved' : { content }
 }
 
 export function pendingAutomationSetupReviewFromSummary(
-  automation: Pick<Automation, 'setupDecision' | 'setupTrustHash' | 'workspaceMode'>,
+  automation: PinnedAutomation,
   summary: AutomationUsageSummary | null
 ): PendingAutomationSetupReview | null {
   const review = automationRunSetupReview(automation, {
@@ -116,9 +127,15 @@ export async function confirmAutomationSaveSetup(
     automation: Automation | null
   }
 ): Promise<{ trust: HookTrustApproval | null; setupTrustHash: string | undefined }> {
-  const trust = args.prompt
-    ? await approveAutomationSetup(args.repoId, args.hostId, args.baseBranch)
-    : null
+  // Fork (BAD-2072): a hash an agent saved was never shown to the person whose save takes it over.
+  const unshownPin =
+    args.setupDecision === 'run' &&
+    Boolean(args.automation?.setupTrustHash) &&
+    !personAutomationSetupPin(args.automation)
+  const trust =
+    args.prompt || unshownPin
+      ? await approveAutomationSetup(args.repoId, args.hostId, args.baseBranch)
+      : null
   const reviewTrust = trust
     ? null
     : await reconfirmSkippedSetup(
@@ -141,7 +158,9 @@ export async function confirmAutomationSaveSetup(
   if (approval?.projectSetupApproved) {
     return {
       trust,
-      setupTrustHash: context.local.targetEdited ? undefined : args.automation?.setupTrustHash
+      setupTrustHash: context.local.targetEdited
+        ? undefined
+        : personAutomationSetupPin(args.automation)
     }
   }
   return { trust: approval, setupTrustHash: automationSetupPin(approval) }

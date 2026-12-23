@@ -2690,13 +2690,13 @@ ones `SLRM-123 `).
     that changes how the automation behaves makes its caller the maker, for bot and project
     automations alike (`forkStampAutomationMaker`, comparing the record before and after the
     store's merge): the prompt, the bot (id, runs-in, chat, results-to), `on`, `once`, the
-    schedule (`rrule`, `dtstart`, timezone), `enabled`, the agent, extra arguments and the launch
+    schedule (`rrule`, `dtstart`, timezone), the agent, extra arguments and the launch
     setup, the precheck, the project and workspace, setup decision and session reuse (BAD-1131;
     before it only the prompt, bot and runs-in). `webhooks.pause` and `webhooks.delete` (which
     drops the rule from `on`) run in the same maker scope, and carry the CLI's session evidence
-    like `automation.update`. A rename, the missed-run grace or an edit outside a call (Orca's
-    own upkeep) does not. An automation saved before this has no record and
-    reads `legacy`; an upstream plugin `createdBy` still reads as that plugin.
+    like `automation.update`. A rename, the missed-run grace, switching it on or off (BAD-2072:
+    `enabled`, so `webhooks.pause` too) or an edit outside a call (Orca's own upkeep) does not.
+    An automation saved before this has no record and reads `legacy`; an upstream plugin `createdBy` still reads as that plugin.
   - **The labels.** Each run's message records the maker as it ran (`forkMaker` on the
     `automationRun`, declared in the journal storage schema; an older run has none and reads
     legacy):
@@ -13276,15 +13276,28 @@ ones `SLRM-123 `).
         no hash, so BAD-2030 gives the run the host's own approvals: setup the host approved runs,
         anything else is skipped with the BAD-2030 line on how a person approves it
         (`forkAutomationSetupOfPerson`, `src/main/fork/repo-programs-off/automation-setup-hash.ts`,
-        applied by `forkLaunched` to both launch surfaces and to the run's setup-skip report). The
-        saved record is unchanged, so a person who saves the automation again in the window makes
-        its hash count.
+        applied by `forkLaunched` to both launch surfaces and to the run's setup-skip report). A person
+        who approves the setup makes the hash count (BAD-2072, below).
       - **Limits.** `legacy` (made before Orca recorded makers, 2026-11-29) counts as a person's.
         A trusted project runs its setup as before.
       - **Test.** `automation-setup-hash.test.ts`, the real `forkLaunched` around both launch
         functions, the runtime, git and the setup runner: an agent-made automation that saved the
         hash of the branch's setup runs no setup on either surface; a person's runs it on both; an
         agent's runs setup the host approved. With the hook undone the two agent cases fail.
+      - **A switch or an edit approves nothing (BAD-2072).** A person who switched an agent's
+        automation off and on, or edited its prompt, became its maker, and the hash the agent had
+        saved then counted as theirs. Switching an automation on or off no longer changes its maker.
+        When a person does take over an automation someone else made or last edited, the host drops
+        its hash unless that write carries one (`forkStampAutomationMaker`), and a write that carries
+        one makes the person the maker even when it is the same hash. The window sends one only for
+        setup it showed: it asks about an agent's saved setup when the person saves the automation,
+        never sends the agent's hash back for setup the host had approved, and offers the skipped
+        setup of such a run for review (`automation-setup-review.ts`, `personAutomationSetupPin` in
+        `src/shared/fork/automation-setup-pin.ts`). A person's own automation keeps its approval.
+        Limit: an automation a person had switched or edited before this change already reads as
+        theirs, with whatever hash it holds. Tests: `automation-setup-takeover.test.ts` (create and
+        update over the dispatcher and store, then the real launch and git),
+        `automation-setup-review.fork.test.ts`.
     - **A skipped setup runs later only with a person's approval (BAD-2058).** When a create skips
       setup, the window offers to run it once a person allows it: `worktree.runApprovedSetup`
       re-hashes the workspace's setup and runs it when the caller's hash matches. The method had no
@@ -15537,6 +15550,7 @@ Apply these in this order. Each one is a single commit.
 734. `BAD-2075 orca slack, and orca bot reply with a file, card, buttons or a reaction (connector.act through the cloud: Slack, Linear, GitHub, Discord), act only as the bot of the chat the dispatcher verified, a paired computer's write waits for a person (bot-chat-act), and Pause all refuses every write but the window's and the phone's; reads still go`
 735. `BAD-2083 The remaining deletes look for mounted disks: worktree reclaim leaves a folder that is or holds a mount and names it, the rollback of a failed multi-repo create or snapshot restore and the discard of a prepared checkout keep a checkout with a mount inside, and the orphaned-folder cleanup's refusal names the mount`
 736. `BAD-2071 checkAgentCliUpdates waits for a person when an agent sets or resets it: with no saved update mode upstream v1.4.319 reads checks back on as auto, so an agent could start automatic Claude Code installs for an owner who had switched checks off in an older build`
+737. `BAD-2072 Switching an automation on or off no longer changes its maker, and a person who takes over an agent's automation keeps its orca.yaml setup hash only by approving that setup, so a pause and resume or a prompt edit no longer makes the hash the agent saved count as the owner's`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -18049,6 +18063,10 @@ Upstream files only get short hooks, which keeps merges small:
   `forkAutomationSetupOfPerson`, and `finishLaunch` in `runtime-automation-service.ts` reports the
   setup skip from `fork.forkAutomationSetupOfPerson(request.automation)`. A merge that drops the
   launch hook fails `automation-setup-hash.test.ts`.
+  BAD-2072: `automation-definition-update.ts` passes the write itself as the third argument of
+  `forkStampAutomationMaker`; `automation-setup-review.ts` and the copy in `automation-orca-save.ts`
+  read a saved hash through `personAutomationSetupPin`. A merge that drops the first fails
+  `automation-setup-takeover.test.ts`, the review's `automation-setup-review.fork.test.ts`.
   BAD-2058: `worktree.runApprovedSetup` in `worktree.ts` hands its params to `forkRunApprovedSetup`,
   which checks the caller and then calls upstream's `runApprovedCreatedWorktreeSetup` as the handler
   did (kept out of `worktree.ts`, which sits at max-lines). A merge that drops the hook fails

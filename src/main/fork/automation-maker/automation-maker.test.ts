@@ -546,7 +546,6 @@ describe('automation makers', () => {
     const edits: Record<string, unknown>[] = [
       { on: [{ id: 'r1', source: 'gmail', event: 'new_email' }] },
       { rrule: 'FREQ=DAILY;BYHOUR=10;BYMINUTE=0' },
-      { enabled: false },
       { precheck: { command: 'true' } },
       { bot: { ...made.bot!, resultsTo: 'none' } },
       // Last: a wait runs on no schedule.
@@ -574,6 +573,8 @@ describe('automation makers', () => {
     expect(stored(h.store, made.id).forkEditedBy).toEqual(heron)
     await h.update(made.id, { prompt: 'Back to the owner.' }, DESKTOP)
     expect(stored(h.store, made.id).forkEditedBy).toBeUndefined()
+    // BAD-2072: a switch alone changes nobody's words.
+    expect((await h.update(made.id, { enabled: false }, CLI, HERON_CHAT)).kind).toBe('owner')
     expect(await h.update(made.id, { name: 'Renamed job' }, CLI, HERON_CHAT)).toEqual({
       kind: 'owner',
       machine: MACHINE

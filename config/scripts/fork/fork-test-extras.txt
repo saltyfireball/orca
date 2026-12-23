@@ -33,6 +33,7 @@ src/main/runtime/rpc/methods/orchestration/messaging/bot-no-sender-mail.test.ts
 src/main/runtime/rpc/methods/orchestration/messaging/service-sender-header.test.ts
 src/main/runtime/rpc/methods/orchestration/worker/start/placement/worker-worktree-creation-card.test.ts
 src/main/runtime/session-lifecycle/projection/browser-tab-favicon-data-urls.fork.test.ts
+src/renderer/src/components/automations/authoring/automation-setup-review.fork.test.ts
 src/renderer/src/components/bots/bot-row-activity-line.fork.test.ts
 src/renderer/src/components/bots/items/BotItemStepsHost.test.tsx
 src/renderer/src/components/bots/items/BotItemStepsHostTerminal.test.tsx

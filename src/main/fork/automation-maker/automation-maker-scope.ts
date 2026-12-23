@@ -2,9 +2,16 @@
 // `automation.update` or webhook edit call was proven to be, handed from the RPC handler to the
 // store's write so it lands on the record.
 import { AsyncLocalStorage } from 'node:async_hooks'
-import type { Automation } from '../../../shared/automations/automation-definition'
+import type {
+  Automation,
+  AutomationUpdateInput
+} from '../../../shared/automations/automation-definition'
 import { automationCanonicalLaunchSetup } from '../../../shared/automations/launch/automation-canonical-launch-setup'
-import { automationMakerOf, type AutomationMaker } from '../../../shared/fork/automation-maker'
+import type { AutomationMaker } from '../../../shared/fork/automation-maker'
+import {
+  automationVoiceOf,
+  isPersonAutomationMaker
+} from '../../../shared/fork/automation-setup-pin'
 import { stableJson } from '../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 
 /** `keepMaker`: a person allowed this agent's change of another maker's automation (BAD-1592). */
@@ -36,7 +43,7 @@ export function forkAutomationCreateMaker(): { forkMaker: AutomationMaker } {
 }
 
 /** What a run does, when and where: an edit of any of it makes its editor the maker. A rename,
- *  the missed-run grace and host-derived fields do not. */
+ *  the missed-run grace and host-derived fields do not, nor (BAD-2072) switching it on or off. */
 const BEHAVIOUR: readonly (keyof Automation)[] = [
   'prompt',
   'bot',
@@ -45,7 +52,6 @@ const BEHAVIOUR: readonly (keyof Automation)[] = [
   'rrule',
   'dtstart',
   'timezone',
-  'enabled',
   'agentId',
   'precheck',
   'projectId',
@@ -66,22 +72,35 @@ function behaviour(automation: Automation): string {
 
 /** The merged record with its editor as the maker when the edit changed how it behaves; an edit
  *  outside a call (Orca's own upkeep) keeps the maker. An edit a person allowed for an agent keeps
- *  the maker and records the agent as `forkEditedBy`, whose words the runs then carry (BAD-1592). */
-export function forkStampAutomationMaker(current: Automation, merged: Automation): Automation {
+ *  the maker and records the agent as `forkEditedBy`, whose words the runs then carry (BAD-1592).
+ *  BAD-2072: a person who takes over someone else's automation keeps its setup hash only when this
+ *  write carries one, which the window and the phone send only for setup they showed or the host
+ *  approved; that approval alone, even of the same hash, makes the person the maker. */
+export function forkStampAutomationMaker(
+  current: Automation,
+  merged: Automation,
+  updates: Pick<AutomationUpdateInput, 'setupTrustHash'>
+): Automation {
   const stamp = scope.getStore()
-  if (!stamp || behaviour(merged) === behaviour(current)) {
+  if (!stamp) {
+    return merged
+  }
+  const takesOver =
+    !stamp.keepMaker &&
+    isPersonAutomationMaker(stamp.maker) &&
+    !isPersonAutomationMaker(automationVoiceOf(current))
+  const approves = takesOver && Boolean(updates.setupTrustHash && merged.setupTrustHash)
+  if (!approves && behaviour(merged) === behaviour(current)) {
     return merged
   }
   if (stamp.keepMaker) {
     return { ...merged, forkEditedBy: stamp.maker }
   }
   const { forkEditedBy: _editor, ...rest } = merged
+  if (takesOver && !approves) {
+    delete rest.setupTrustHash
+  }
   return { ...rest, forkMaker: stamp.maker }
 }
 
-/** BAD-1592: whose words a run carries: the agent whose edit a person allowed, else the maker. */
-export function automationVoiceOf(
-  automation: Pick<Automation, 'forkMaker' | 'forkEditedBy' | 'createdBy'>
-): AutomationMaker {
-  return automation.forkEditedBy ?? automationMakerOf(automation)
-}
+export { automationVoiceOf }
