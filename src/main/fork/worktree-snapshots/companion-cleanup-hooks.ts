@@ -3,13 +3,14 @@
 // reason a failed one stopped it, are one call each there (BAD-1640), and three of its own
 // imports come through here. BAD-2077: the same call first refuses a companion with a mount inside.
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { forkRefuseMountsBelow } from '../worktree-mount-stop/worktree-mount-stop'
 import {
   forkCompanionSnapshotStopReason,
   forkSnapshotBeforeCompanionRemoval
 } from './worktree-snapshot-service'
 
-export { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+export { parseWslUncPath }
 export { readWorktreeMetaForHost } from '../../persistence/host-qualified-worktree-meta'
 export {
   preserveStagedWorktreeDetachedHead,
@@ -41,7 +42,8 @@ export function forkCompanionSnapshots(
   const stops: string[] = []
   return {
     before: async (member) => {
-      await forkRefuseMountsBelow(member.checkoutPath)
+      const distro = parseWslUncPath(member.sourcePath)?.distro
+      await forkRefuseMountsBelow(member.checkoutPath, undefined, distro)
       await forkSnapshotBeforeCompanionRemoval(member.sourcePath, member.checkoutPath, {
         force: args.force === true,
         personForce: args.forkPersonForce === true,

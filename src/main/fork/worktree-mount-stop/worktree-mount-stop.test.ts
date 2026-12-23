@@ -5,12 +5,13 @@ import { mkdir, mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { removeTree } from '../../../shared/file-write/windows-transient-lock-removal'
 import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { removeWorktree } from '../../git/worktrees/removal/worktree-removal'
 import { removeLocalWorktreePath } from '../../workspaces/removal/local-worktree-filesystem'
 import { renameDirectoryToWorktreeTrash } from '../../workspaces/removal/worktree-trash-rename'
+import type * as MountStop from './worktree-mount-stop'
 import {
   forkMountsBelow,
   forkRefuseMountsBelow,
@@ -19,6 +20,17 @@ import {
   parseMountvolOutput,
   type ForkMountIo
 } from './worktree-mount-stop'
+
+// BAD-2082: the deletes below read this machine's table unless a test sets a made-up one.
+const fake = vi.hoisted(() => ({ io: undefined as unknown }))
+vi.mock('./worktree-mount-stop', async (importOriginal) => {
+  const real = await importOriginal<typeof MountStop>()
+  return {
+    ...real,
+    forkRefuseMountsBelow: (root: string, io?: ForkMountIo, wslDistro?: string) =>
+      real.forkRefuseMountsBelow(root, io ?? (fake.io as ForkMountIo | undefined), wslDistro)
+  }
+})
 
 const run = promisify(execFile)
 installRealWorkerThreadChildProcesses()
@@ -141,6 +153,22 @@ describe('the mount check on Windows and WSL', () => {
       forkRefuseMountsBelow('\\\\wsl.localhost\\Ubuntu\\home\\dev\\demo-ws', silent)
     ).rejects.toThrow('could not read the mount table')
   })
+
+  it("checks a drive checkout of a WSL project in the guest and in Windows' list (BAD-2082)", async () => {
+    const wsl = io({
+      wslRealpath: async (_distro, path) => path.replace('C:\\', '/mnt/c/').replaceAll('\\', '/'),
+      wslMounts: async () => ['/', '/mnt/c', '/mnt/c/work/Bound-ws/data']
+    })
+    await expect(forkRefuseMountsBelow('C:\\Work\\bound-ws', wsl, 'Ubuntu')).rejects.toThrow(
+      'something is mounted inside it (/mnt/c/work/Bound-ws/data)'
+    )
+    await expect(forkRefuseMountsBelow('C:\\Work\\demo-ws', wsl, 'Ubuntu')).rejects.toThrow(
+      'something is mounted inside it (C:\\Work\\demo-ws\\Data Disk)'
+    )
+    await forkRefuseMountsBelow('C:\\Work\\other', wsl, 'Ubuntu')
+    // With no distro the guest is never asked.
+    await forkRefuseMountsBelow('C:\\Work\\bound-ws', wsl)
+  })
 })
 
 let scratch = ''
@@ -251,5 +279,65 @@ describe('workspace delete with a mount inside', () => {
     await writeFile(join(worktree, 'data', 'ignored.txt'), 'x\n')
     await removeWorktree(repo, worktree, true)
     expect(existsSync(worktree)).toBe(false)
+  })
+})
+
+// BAD-2082: the real delete with a distro set; the guest's answers are made up, git is this host's.
+describe('workspace delete of a WSL project', () => {
+  let guestMounts: () => Promise<string[]>
+  let asked: string[]
+
+  beforeEach(async () => {
+    asked = []
+    guestMounts = async () => ['/', '/mnt/c']
+    fake.io = {
+      platform: 'win32',
+      realpath: async (path) => path,
+      hostMounts: async () => [],
+      wslRealpath: async (distro, path) => {
+        asked.push(distro)
+        return path
+      },
+      wslMounts: () => guestMounts()
+    } satisfies ForkMountIo
+    await mkdir(join(worktree, 'data'))
+    await writeFile(join(worktree, 'data', 'precious.txt'), 'lives on another disk\n')
+  })
+
+  afterEach(() => {
+    fake.io = undefined
+    vi.unstubAllGlobals()
+  })
+
+  const remove = (force: boolean) => removeWorktree(repo, worktree, force, { wslDistro: 'Ubuntu' })
+
+  it.each([false, true])('keeps a checkout with a guest mount inside (force %s)', async (force) => {
+    const point = join(worktree, 'data')
+    guestMounts = async () => ['/', '/mnt/c', point]
+    await expect(remove(force)).rejects.toThrow(`something is mounted inside it (${point})`)
+    expect(existsSync(join(point, 'precious.txt'))).toBe(true)
+    expect(asked).toEqual(['Ubuntu'])
+
+    guestMounts = async () => ['/', '/mnt/c']
+    await remove(force)
+    expect(existsSync(worktree)).toBe(false)
+  })
+
+  it('keeps a checkout when the guest list cannot be read', async () => {
+    guestMounts = async () => {
+      throw new Error('wsl.exe timed out')
+    }
+    await expect(remove(true)).rejects.toThrow('could not read the mount table')
+    expect(existsSync(join(worktree, 'data', 'precious.txt'))).toBe(true)
+  })
+
+  it('checks the guest before the direct delete of a leftover folder', async () => {
+    const point = join(worktree, 'data')
+    guestMounts = async () => ['/', point]
+    vi.stubGlobal('process', Object.assign(Object.create(process), { platform: 'win32' }))
+    await expect(removeLocalWorktreePath(worktree, { wslDistro: 'Ubuntu' })).rejects.toThrow(
+      `something is mounted inside it (${point})`
+    )
+    expect(asked).toEqual(['Ubuntu'])
   })
 })

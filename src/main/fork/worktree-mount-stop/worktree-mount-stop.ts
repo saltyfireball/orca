@@ -1,5 +1,6 @@
 // BAD-2007: a workspace delete stops before a disk or bind mount inside the tree, whose files live elsewhere.
 // BAD-2060: Windows (mountvol) and WSL guest paths (the guest's mountinfo) are read too.
+// BAD-2082: a checkout whose project runs in WSL is checked in that distro, a Windows drive path too.
 import { execFile } from 'node:child_process'
 import { readFile, realpath } from 'node:fs/promises'
 import { promisify } from 'node:util'
@@ -7,6 +8,7 @@ import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { buildWslExecArgs } from '../../../shared/shell/wsl/wsl-exec-args'
 import { runWslExe } from '../../wsl/execution/wsl-exe-process'
+import { resolveWslGuestPath } from '../../wsl/filesystem/wsl-guest-drive-path'
 
 const execFileAsync = promisify(execFile)
 
@@ -56,7 +58,7 @@ export type ForkMountIo = {
   realpath: (path: string) => Promise<string>
   /** Mount points of this host (Linux, macOS) or of Windows (folders a volume is mounted at). */
   hostMounts: () => Promise<string[]>
-  /** A WSL guest folder's real path, and the guest's mount points. */
+  /** The real path in a WSL guest of a guest folder or a Windows drive path, and the guest's mounts. */
   wslRealpath: (distro: string, path: string) => Promise<string>
   wslMounts: (distro: string) => Promise<string[]>
 }
@@ -92,7 +94,8 @@ const HOST_MOUNT_IO: ForkMountIo = {
   hostMounts: readHostMountPoints,
   wslRealpath: async (distro, path) => {
     // -m: a folder already gone still resolves, so only a guest that cannot answer fails.
-    const real = (await runWslExe(buildWslExecArgs(distro, ['realpath', '-m', '--', path]))).trim()
+    const guest = await resolveWslGuestPath(distro, path)
+    const real = (await runWslExe(buildWslExecArgs(distro, ['realpath', '-m', '--', guest]))).trim()
     if (!real.startsWith('/')) {
       throw new Error(`no real path for ${path} in ${distro}`)
     }
@@ -109,18 +112,36 @@ function refuseUnread(root: string, error: unknown): Error {
 }
 
 /** Mounts strictly below `root`, as real paths: the host's on Linux, macOS and Windows (BAD-2060),
- *  and the guest's for a WSL guest path. */
-export async function forkMountsBelow(root: string, io: ForkMountIo = HOST_MOUNT_IO): Promise<string[]> {
+ *  and the guest's for a WSL guest path. `wslDistro` is the distro git runs in for this checkout
+ *  (BAD-2082): a drive path is then read in both, since a delete in the guest walks its mounts. */
+export async function forkMountsBelow(
+  root: string,
+  io: ForkMountIo = HOST_MOUNT_IO,
+  wslDistro?: string
+): Promise<string[]> {
   const wsl = io.platform === 'win32' ? parseWslUncPath(root) : null
-  if (wsl) {
-    // The guest's own tree, read inside the guest; a guest that cannot answer refuses.
-    try {
-      const real = await io.wslRealpath(wsl.distro, wsl.linuxPath)
-      return below(real, await io.wslMounts(wsl.distro), '/', false)
-    } catch (error) {
-      throw refuseUnread(root, error)
-    }
+  const distro = io.platform === 'win32' ? (wsl?.distro ?? wslDistro) : undefined
+  const guest = distro ? await guestMountsBelow(root, wsl?.linuxPath ?? root, distro, io) : []
+  return wsl ? guest : [...guest, ...(await hostMountsBelow(root, io))]
+}
+
+/** The guest's own tree, read inside the guest; a guest that cannot answer refuses. */
+async function guestMountsBelow(
+  root: string,
+  path: string,
+  distro: string,
+  io: ForkMountIo
+): Promise<string[]> {
+  try {
+    const real = await io.wslRealpath(distro, path)
+    // Windows drives fold case in the guest too.
+    return below(real, await io.wslMounts(distro), '/', /^[A-Za-z]:[\\/]/.test(path))
+  } catch (error) {
+    throw refuseUnread(root, error)
   }
+}
+
+async function hostMountsBelow(root: string, io: ForkMountIo): Promise<string[]> {
   if (io.platform !== 'darwin' && io.platform !== 'linux' && io.platform !== 'win32') {
     return []
   }
@@ -147,9 +168,10 @@ function below(real: string, points: string[], separator: string, foldCase: bool
 
 export async function forkRefuseMountsBelow(
   root: string,
-  io: ForkMountIo = HOST_MOUNT_IO
+  io: ForkMountIo = HOST_MOUNT_IO,
+  wslDistro?: string
 ): Promise<void> {
-  const mounts = await forkMountsBelow(root, io)
+  const mounts = await forkMountsBelow(root, io, wslDistro)
   if (mounts.length > 0) {
     throw new Error(
       `Refusing to delete ${root}: something is mounted inside it (${mounts.join(', ')}). Its files live on another disk or folder and would be deleted with the workspace. Unmount it, then delete again.`

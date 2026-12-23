@@ -9653,6 +9653,12 @@ ones `SLRM-123 `).
     and a checkout inside a WSL distro (a `\\wsl.localhost\<distro>\...` path) is checked in the
     guest: `realpath -m` of the guest path, then the guest's `/proc/self/mountinfo`, both through
     `wsl.exe`. A guest or a `mountvol` that cannot answer refuses the delete, as on Linux and macOS.
+  - A project that runs in WSL (BAD-2082): its delete passes the distro, and with one set the check
+    was skipped in `removeWorktree` and before the guest's own `rm -rf` of a leftover folder
+    (`removeLocalWorktreePath`), so a bind mount in the guest was emptied. Both now ask that distro.
+    A checkout on a Windows drive is read in the guest (its drive folder found with `wslpath`, case
+    folded) and in `mountvol`'s list. A guest that cannot answer refuses the delete. A delete with no
+    distro is checked as before.
   - Worker archive's nested worktrees (BAD-2060): `removeRegisteredNestedWorktrees` (BAD-1055)
     takes landed nested worktrees out with `git worktree remove` before the workspace's own delete,
     and that removes ignored files, so a disk mounted at an ignored folder of a nested worktree was
@@ -9691,6 +9697,10 @@ ones `SLRM-123 `).
     a window-forced removal each keep the companion with the mount, its file and its branch and remove
     the other one; the retry after unmounting removes it; an unreadable table keeps both) and
     `lost-work-actions.test.ts` (refused with the mount named, then removed once it is gone).
+    BAD-2082, `worktree-mount-stop.test.ts`: the real `removeWorktree` with a distro set over a
+    made-up guest list keeps the checkout and names the mount, plain and forced, deletes it once the
+    list is clear and refuses an unreadable list; `removeLocalWorktreePath` asks the guest before its
+    `rm -rf`; a drive checkout is refused for a guest mount and for a Windows volume.
 
 - **Turn checkpoints (BAD-678).** Rewind in stock Orca is a conversation rollback for Claude and
   Codex chats; no agent got its file edits reverted, so one bad unattended turn meant hand git
@@ -15462,6 +15472,7 @@ Apply these in this order. Each one is a single commit.
 729. `BAD-2069 A teammate's person: key no longer leaves main in the memory truth's teammates rows; a signed-in phone's share row whose sign-in was taken off on disk is held instead of signing in with a computer's rights; an owner's bulk close reads the items' Linear cards in one call; and the phone, teammate memory and passive wake tests run in the fork test set`
 730. `BAD-2070 With Device approval on, a waiting phone opened by sign-in may renew its pass, so a new-phone email report that failed goes again before the phone is approved; every other call still waits`
 731. `BAD-2077 A multi-repo workspace's companion checkouts and a Lost work delete of an untracked worktree are checked for a mounted disk before their git worktree remove, forced or not: a companion with a mount inside is kept and named with the mount, the others are removed`
+732. `BAD-2082 The delete of a WSL project's workspace checks for mounts inside the distro first: removeWorktree with a distro set and the guest rm -rf of a leftover folder read the guest's mount table (and Windows' volume list for a drive checkout), and an unreadable list refuses`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -18114,7 +18125,8 @@ Upstream files only get short hooks, which keeps merges small:
   `forkHooks.forkBeforeCheckoutDelete(worktreePath, options)` (`worktree-removal-hooks.ts`, which runs
   upstream's `beforeCheckoutDelete` first) where it called `options.beforeCheckoutDelete?.()` in the
   delete slot, and imports the hooks module as `forkHooks` to stay under max-lines;
-  `local-worktree-filesystem.ts` (`removeLocalWorktreePath`, host branch) and
+  `local-worktree-filesystem.ts` (`removeLocalWorktreePath`, before both its branches, with the
+  distro since BAD-2082) and
   `worktree-trash-rename.ts` (`renameDirectoryToWorktreeTrash`, before the rename) call
   `forkRefuseMountsBelow`. A merge that drops one fails `worktree-mount-stop.test.ts`. Companions
   (BAD-2077) are checked in `forkCompanionSnapshots(...).before`, the BAD-1544 hook, so they add no

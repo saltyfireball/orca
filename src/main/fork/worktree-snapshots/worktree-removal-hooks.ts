@@ -17,13 +17,12 @@ export async function forkUnlockedThenSnapshot(
   await forkSnapshotBeforeWorktreeRemoval(repoPath, worktreePath, force, options)
 }
 
-/** Upstream's in-slot check, then (BAD-2007) refuse when a disk or bind mount sits inside the checkout. */
+/** Upstream's in-slot check, then (BAD-2007) refuse when a disk or bind mount sits inside the checkout,
+ *  read in the distro when the project runs in WSL (BAD-2082). */
 export async function forkBeforeCheckoutDelete(
   worktreePath: string,
   options: { wslDistro?: string; beforeCheckoutDelete?: () => Promise<void> }
 ): Promise<void> {
   await options.beforeCheckoutDelete?.()
-  if (!options.wslDistro) {
-    await forkRefuseMountsBelow(worktreePath)
-  }
+  await forkRefuseMountsBelow(worktreePath, undefined, options.wslDistro)
 }

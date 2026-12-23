@@ -288,9 +288,9 @@ export async function removeLocalWorktreePath(
   }
   const { markerLast = false } = markerOptions
   const distro = resolveTargetWslDistro(targetPath, options)
+  // BAD-2007, BAD-2082: never delete through a disk or bind mount inside the tree, a guest's included.
+  await forkRefuseMountsBelow(targetPath, undefined, distro ?? undefined)
   if (!distro) {
-    // BAD-2007: never delete through a disk or bind mount inside the tree.
-    await forkRefuseMountsBelow(targetPath)
     await (markerLast
       ? removeUnregisteredHostCheckout(targetPath, signal, markerOptions)
       : removeHostTree(targetPath, { signal, identifyBlockingProcesses: true }))
