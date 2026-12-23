@@ -1,5 +1,5 @@
 // SLRM-2096: lost work actions over throwaway repos. Each test makes its own repo in a temp folder.
-import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -228,6 +228,38 @@ describe('runLostWorkAction', { timeout: 30_000 }, () => {
     )
     expect(result).toMatchObject({ ok: false })
     expect(existsSync(path)).toBe(true)
+  })
+
+  it('keeps an untracked worktree with a mount inside, and removes it once unmounted (BAD-2077)', async () => {
+    const path = await realpath(sandbox.root).then((root) => join(root, 'wt-mount'))
+    await sandbox.run(repo.path, 'worktree', 'add', '-q', '-b', 'mount', path, 'main')
+    const mounted = join(path, 'data')
+    await mkdir(mounted)
+    await writeFile(join(mounted, 'precious.txt'), 'lives on another disk\n')
+    let mounts = ['/', mounted]
+    const remove = () =>
+      runLostWorkAction(
+        {
+          ...deps(),
+          mountIo: {
+            platform: 'linux',
+            realpath: (target) => realpath(target),
+            hostMounts: async () => mounts,
+            wslRealpath: async (_distro, target) => target,
+            wslMounts: async () => []
+          }
+        },
+        {
+          action: 'remove-untracked-worktree',
+          item: item({ kind: 'untracked-worktree', path, branch: 'mount' }),
+          confirmedLoss: true
+        }
+      )
+    expect(await remove()).toMatchObject({ ok: false, error: expect.stringContaining(mounted) })
+    expect(existsSync(join(mounted, 'precious.txt'))).toBe(true)
+    mounts = ['/']
+    expect(await remove()).toEqual({ ok: true })
+    expect(existsSync(path)).toBe(false)
   })
 
   it('refuses projects it does not know', async () => {

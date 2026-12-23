@@ -20,7 +20,8 @@ import {
 } from './lost-work-git'
 import type { LostWorkRepo, LostWorkScanDeps } from './lost-work-scan'
 import { pullRequestCompareUrl, remoteWebUrl } from './lost-work-links'
-import { fileStamp, safeName } from './lost-work-names'
+import { baseName, fileStamp } from './lost-work-names'
+import { forkRefuseMountsBelow, type ForkMountIo } from '../worktree-mount-stop/worktree-mount-stop'
 
 export type LostWorkActionDeps = Pick<
   LostWorkScanDeps,
@@ -30,6 +31,8 @@ export type LostWorkActionDeps = Pick<
   findRepo: (repoId: string) => LostWorkRepo | null
   /** BAD-767: snapshots a worktree before its forced removal; a throw stops the removal. */
   snapshotBeforeRemoval?: (repoPath: string, worktreePath: string) => Promise<void>
+  /** BAD-2077: how mounts are read; tests pass their own. */
+  mountIo?: ForkMountIo
   now?: () => number
 }
 
@@ -94,11 +97,6 @@ async function requireFolder(folder: string | undefined): Promise<string> {
   }
   await access(folder, fsConstants.W_OK).catch(() => refuse('The archive folder is not writable.'))
   return folder
-}
-
-function baseName(repo: LostWorkRepo, item: LostWorkItem): string {
-  const what = item.stash ? `stash-${item.head?.slice(0, 10)}` : (item.branch ?? 'detached')
-  return `${safeName(repo.name)}-${safeName(what)}`
 }
 
 /** Plain base name of the remote-tracking base, which the scan reported, checked again here. */
@@ -273,6 +271,7 @@ async function removeUntrackedWorktree(
   if (losesWork && args.confirmedLoss !== true) {
     refuse('This worktree has changes or commits that exist nowhere else. Confirm the loss.')
   }
+  await forkRefuseMountsBelow(worktree.path, deps.mountIo)
   // BAD-767: a snapshot (`orca worktree restore`) first; one that fails stops the removal.
   await (losesWork && deps.snapshotBeforeRemoval?.(repo.path, worktree.path))
   await deps.git(['worktree', 'remove', ...(losesWork ? ['--force'] : []), worktree.path], {

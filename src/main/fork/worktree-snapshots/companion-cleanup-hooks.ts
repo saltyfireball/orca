@@ -1,8 +1,9 @@
 // Fork hooks for project-worktree-companion-cleanup.ts (BAD-1544, FORK.md "Worktree snapshots").
 // That upstream file sits at max-lines, so each companion's snapshot before its removal, and the
 // reason a failed one stopped it, are one call each there (BAD-1640), and three of its own
-// imports come through here.
+// imports come through here. BAD-2077: the same call first refuses a companion with a mount inside.
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { forkRefuseMountsBelow } from '../worktree-mount-stop/worktree-mount-stop'
 import {
   forkCompanionSnapshotStopReason,
   forkSnapshotBeforeCompanionRemoval
@@ -28,8 +29,8 @@ export type ForkCompanionCleanupOptions = {
   isRetry?: boolean
 } & ForkPersonForce
 
-/** One cleanup's snapshots: `before` each companion's removal, `failed` in its catch, and `stops`
- *  for the error message (each stop followed by a space, or nothing). */
+/** One cleanup's mount checks and snapshots: `before` each companion's removal, `failed` in its
+ *  catch, and `stops` for the error message (each stop followed by a space, or nothing). */
 export function forkCompanionSnapshots(
   args: ForkPersonForce & { force?: boolean; forceBranchDelete?: boolean }
 ): {
@@ -39,12 +40,14 @@ export function forkCompanionSnapshots(
 } {
   const stops: string[] = []
   return {
-    before: (member) =>
-      forkSnapshotBeforeCompanionRemoval(member.sourcePath, member.checkoutPath, {
+    before: async (member) => {
+      await forkRefuseMountsBelow(member.checkoutPath)
+      await forkSnapshotBeforeCompanionRemoval(member.sourcePath, member.checkoutPath, {
         force: args.force === true,
         personForce: args.forkPersonForce === true,
         forceBranchDelete: args.forceBranchDelete
-      }),
+      })
+    },
     failed: (error) => {
       const stopped = forkCompanionSnapshotStopReason(error)
       if (stopped) {

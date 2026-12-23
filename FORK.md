@@ -9658,6 +9658,14 @@ ones `SLRM-123 `).
     and that removes ignored files, so a disk mounted at an ignored folder of a nested worktree was
     emptied before the check above ran. It now runs the same check on the workspace and on every
     nested worktree first, and the archive row fails with the refusal, naming the mount.
+  - Companion checkouts and Lost work (BAD-2077): a multi-repo workspace's companions
+    (`cleanupCompanionMembersForWorktree`) and a worktree Orca does not track, deleted from Lost work
+    (`removeUntrackedWorktree`), go through a `git worktree remove` of their own, which had no check.
+    Each is now checked before its snapshot and removal, forced or not, the window's force included.
+    A companion with a mount inside stays with its branch and in the workspace's members for a retry,
+    the other companions go, and the removal ends with `Failed to remove companion checkouts: <name>
+    (Refusing to delete ...)`, naming the mount. The main checkout has gone by then, as with a failed
+    companion snapshot (BAD-1544). Lost work answers with the refusal and removes nothing.
   - Not covered: a workspace on an SSH host or paired server (its own host deletes it; a paired
     server running this build checks its own table), and a Windows directory junction (a link to a
     folder, not a volume; `mountvol` does not list it, so it is not read). `mountvol` prints in the console code page,
@@ -9679,6 +9687,10 @@ ones `SLRM-123 `).
     (real git, the archive pass): a landed clean nested worktree with a mount listed at its ignored
     `data/` folder fails the archive row with the mount named, its file stays and the nested
     worktree stays registered; with the nested check undone the pass goes on to remove it.
+    BAD-2077, real git over a made-up mount table: `companion-snapshot.test.ts` (a plain, a forced and
+    a window-forced removal each keep the companion with the mount, its file and its branch and remove
+    the other one; the retry after unmounting removes it; an unreadable table keeps both) and
+    `lost-work-actions.test.ts` (refused with the mount named, then removed once it is gone).
 
 - **Turn checkpoints (BAD-678).** Rewind in stock Orca is a conversation rollback for Claude and
   Codex chats; no agent got its file edits reverted, so one bad unattended turn meant hand git
@@ -15449,6 +15461,7 @@ Apply these in this order. Each one is a single commit.
 728. `BAD-2067 A start on a data folder whose orchestration database was never made logs no fork tables errors, and a paired computer's bot homes announce makes the database instead of being refused; one that was made and is gone still logs`
 729. `BAD-2069 A teammate's person: key no longer leaves main in the memory truth's teammates rows; a signed-in phone's share row whose sign-in was taken off on disk is held instead of signing in with a computer's rights; an owner's bulk close reads the items' Linear cards in one call; and the phone, teammate memory and passive wake tests run in the fork test set`
 730. `BAD-2070 With Device approval on, a waiting phone opened by sign-in may renew its pass, so a new-phone email report that failed goes again before the phone is approved; every other call still waits`
+731. `BAD-2077 A multi-repo workspace's companion checkouts and a Lost work delete of an untracked worktree are checked for a mounted disk before their git worktree remove, forced or not: a companion with a mount inside is kept and named with the mount, the others are removed`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -18103,7 +18116,9 @@ Upstream files only get short hooks, which keeps merges small:
   delete slot, and imports the hooks module as `forkHooks` to stay under max-lines;
   `local-worktree-filesystem.ts` (`removeLocalWorktreePath`, host branch) and
   `worktree-trash-rename.ts` (`renameDirectoryToWorktreeTrash`, before the rename) call
-  `forkRefuseMountsBelow`. A merge that drops one fails `worktree-mount-stop.test.ts`.
+  `forkRefuseMountsBelow`. A merge that drops one fails `worktree-mount-stop.test.ts`. Companions
+  (BAD-2077) are checked in `forkCompanionSnapshots(...).before`, the BAD-1544 hook, so they add no
+  upstream line; `companion-snapshot.test.ts` fails without it.
 - A refused automatic continue's retry time (BAD-2021): `agent-session-usage-limit-continue-wire.ts`
   adds `retryAt`; `structured-agent-session-usage-limit-disposition.ts` exports `usageLimitRetryAt`
   (the sweep's backoff, moved from `structured-agent-session-usage-limit-sweep.ts`) and

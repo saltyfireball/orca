@@ -1,6 +1,7 @@
 // BAD-1544: removing a multi-repo workspace snapshots each companion checkout before git deletes it.
+// BAD-2077: a companion with a disk mounted inside is kept.
 import { execFileSync } from 'node:child_process'
-import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -9,11 +10,29 @@ import type { TaskFolderMemberCheckout } from '../../../shared/project/task-fold
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import { cleanupStoredWorktreeCompanions } from '../../runtime/workspaces/task-folder/project-worktree-companion-cleanup'
 import { materializePlainFolderTaskFolder } from '../../runtime/workspaces/task-folder/plain-folder-task-folder'
+import type * as MountStop from '../worktree-mount-stop/worktree-mount-stop'
 import {
   installForkWorktreeSnapshots,
   listForkWorktreeSnapshots,
   restoreForkWorktreeSnapshot
 } from './worktree-snapshot-service'
+
+// The real check over a made-up mount table; nothing is mounted here.
+const mountTable = vi.hoisted(() => ({ read: async (): Promise<string[]> => [] }))
+vi.mock('../worktree-mount-stop/worktree-mount-stop', async (importOriginal) => {
+  const real = await importOriginal<typeof MountStop>()
+  return {
+    ...real,
+    forkRefuseMountsBelow: (root: string) =>
+      real.forkRefuseMountsBelow(root, {
+        platform: 'linux',
+        realpath: (path) => realpath(path),
+        hostMounts: () => mountTable.read(),
+        wslRealpath: async (_distro, path) => path,
+        wslMounts: async () => []
+      })
+  }
+})
 
 const posix = process.platform !== 'win32'
 let root: string
@@ -69,7 +88,8 @@ async function exists(path: string): Promise<boolean> {
 }
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), 'orca-companion-snapshot-'))
+  mountTable.read = async () => []
+  root = await realpath(await mkdtemp(join(tmpdir(), 'orca-companion-snapshot-')))
   const parent = join(root, 'platform')
   const apiRepo = join(parent, 'api')
   webRepo = join(parent, 'web')
@@ -173,5 +193,58 @@ describe.skipIf(!posix)('companion checkouts on removal', () => {
       forkPersonForce: true
     })
     expect(await exists(join(taskRoot, 'web'))).toBe(false)
+  })
+
+  it.each([
+    { how: 'plain', options: {} },
+    { how: 'forced', options: { force: true } },
+    { how: 'forced from the window', options: { force: true, forkPersonForce: true } }
+  ])(
+    'a $how removal keeps a companion with a mount inside and removes the others',
+    async ({ options }) => {
+      // Ignored, so a plain git worktree remove would delete it too.
+      await writeFile(join(webRepo, '.git', 'info', 'exclude'), 'data/\n')
+      await rm(join(taskRoot, 'web', 'draft.txt'))
+      const mounted = join(taskRoot, 'web', 'data')
+      await mkdir(mounted)
+      await writeFile(join(mounted, 'precious.txt'), 'lives on another disk\n')
+      mountTable.read = async () => ['/', mounted]
+
+      const remove = () =>
+        cleanupStoredWorktreeCompanions(metaStore, 'repo-platform::feat-billing', '', {
+          deleteBranch: true,
+          ...options
+        })
+      const refusal = await remove().then(
+        () => 'deleted',
+        (error: Error) => error.message
+      )
+      expect(await readFile(join(mounted, 'precious.txt'), 'utf8').catch(() => 'emptied')).toBe(
+        'lives on another disk\n'
+      )
+      expect(refusal).toContain('Failed to remove companion checkouts: web (')
+      expect(refusal).toContain(`something is mounted inside it (${mounted})`)
+      expect(await exists(join(taskRoot, 'api'))).toBe(false)
+      expect(members.map((member) => member.displayName)).toEqual(['web'])
+      expect(git(webRepo, ['branch', '--list', 'feat/billing'])).toContain('feat/billing')
+
+      mountTable.read = async () => ['/']
+      await remove()
+      expect(await exists(join(taskRoot, 'web'))).toBe(false)
+    }
+  )
+
+  it('a forced removal keeps every companion when the mount table cannot be read', async () => {
+    mountTable.read = async () => {
+      throw new Error('no table')
+    }
+    await expect(
+      cleanupStoredWorktreeCompanions(metaStore, 'repo-platform::feat-billing', '', {
+        force: true,
+        forkPersonForce: true
+      })
+    ).rejects.toThrow(/could not read the mount table/)
+    expect(await exists(join(taskRoot, 'api'))).toBe(true)
+    expect(await exists(join(taskRoot, 'web'))).toBe(true)
   })
 })
