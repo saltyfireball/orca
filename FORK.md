@@ -5934,6 +5934,12 @@ ones `SLRM-123 `).
     is followed or removed through one). Each delete re-checks that the real parent folder is
     inside the real workspace root. Tracked files and untracked files that are not ignored are
     never listed.
+  - **Mounts (BAD-2083).** A matched folder that is a mounted disk or bind mount (`node_modules` kept
+    on a volume), or holds one, is left alone as `holds-mount` with the mount points in `mounts`
+    (`orca workspace reclaim` prints them); the other folders are still removed. Before, Node's `rm`
+    deleted what sat around the mount, stopped at it with EBUSY and reported only `error`. The mount
+    table is read once for the plan and again for the delete; one that cannot be read leaves every
+    folder alone as `mounts-unread`. Tests in `worktree-reclaim-files.test.ts`.
   - **What is skipped.** A workspace with a running agent, a live terminal or on screen, or with
     an open or sleeping chat (the Lost work in-use signals, so Settings > Blackfish > Lost work
     decides the two chat signals); one active within the idle period; the main checkout; one
@@ -9659,6 +9665,18 @@ ones `SLRM-123 `).
     A checkout on a Windows drive is read in the guest (its drive folder found with `wslpath`, case
     folded) and in `mountvol`'s list. A guest that cannot answer refuses the delete. A delete with no
     distro is checked as before.
+  - Deletes beside the workspace delete (BAD-2083): the rollback of a multi-repo create that failed
+    (`rollbackTaskFolderItems`), of a snapshot restore that failed (`restoreWorktreeSnapshot`), and the
+    discard of a prepared or half finished checkout (`performDiscardPreparedWorktree`) run the check
+    before their `git worktree remove --force`. The first two follow a checkout that ran the
+    repository's post-checkout hook; a prepared checkout can wait for hours. A checkout with a mount
+    inside stays on disk; the create or restore still fails with its own error. The orphaned-folder
+    cleanup (`cleanupLocalOrphanedWorktreeDirectory`) already refused, with a generic message; it now
+    passes the refusal (`ForkMountRefusal`) on, which names the mount or says the table is unreadable.
+    Left without a check: the rollback in `worktree-cow-add.ts`. Its folder was made by this same call
+    with `--no-checkout` (no hook runs) and proven empty by an `rmdir` before it is filled, and no one
+    is given the path until it is done, so no mount can be inside. Worktree reclaim has its own rule
+    (see Worktree reclaim).
   - Worker archive's nested worktrees (BAD-2060): `removeRegisteredNestedWorktrees` (BAD-1055)
     takes landed nested worktrees out with `git worktree remove` before the workspace's own delete,
     and that removes ignored files, so a disk mounted at an ignored folder of a nested worktree was
@@ -9701,6 +9719,10 @@ ones `SLRM-123 `).
     made-up guest list keeps the checkout and names the mount, plain and forced, deletes it once the
     list is clear and refuses an unreadable list; `removeLocalWorktreePath` asks the guest before its
     `rm -rf`; a drive checkout is refused for a guest mount and for a Windows volume.
+    BAD-2083, `rollback-mount-stop.test.ts`: real git, a post-checkout hook standing in for the mount,
+    `made-up-mounts.test-fixture.ts` for the table: each rollback keeps the checkout with a mount
+    listed and removes it without, a prepared checkout is discarded once the mount is gone, and the
+    orphaned-folder refusal names the mount for the trash move and the delete in place.
 
 - **Turn checkpoints (BAD-678).** Rewind in stock Orca is a conversation rollback for Claude and
   Codex chats; no agent got its file edits reverted, so one bad unattended turn meant hand git
@@ -15473,6 +15495,7 @@ Apply these in this order. Each one is a single commit.
 730. `BAD-2070 With Device approval on, a waiting phone opened by sign-in may renew its pass, so a new-phone email report that failed goes again before the phone is approved; every other call still waits`
 731. `BAD-2077 A multi-repo workspace's companion checkouts and a Lost work delete of an untracked worktree are checked for a mounted disk before their git worktree remove, forced or not: a companion with a mount inside is kept and named with the mount, the others are removed`
 732. `BAD-2082 The delete of a WSL project's workspace checks for mounts inside the distro first: removeWorktree with a distro set and the guest rm -rf of a leftover folder read the guest's mount table (and Windows' volume list for a drive checkout), and an unreadable list refuses`
+733. `BAD-2083 The remaining deletes look for mounted disks: worktree reclaim leaves a folder that is or holds a mount and names it, the rollback of a failed multi-repo create or snapshot restore and the discard of a prepared checkout keep a checkout with a mount inside, and the orphaned-folder cleanup's refusal names the mount`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -18130,7 +18153,11 @@ Upstream files only get short hooks, which keeps merges small:
   `worktree-trash-rename.ts` (`renameDirectoryToWorktreeTrash`, before the rename) call
   `forkRefuseMountsBelow`. A merge that drops one fails `worktree-mount-stop.test.ts`. Companions
   (BAD-2077) are checked in `forkCompanionSnapshots(...).before`, the BAD-1544 hook, so they add no
-  upstream line; `companion-snapshot.test.ts` fails without it.
+  upstream line; `companion-snapshot.test.ts` fails without it. BAD-2083: `task-folder-git.ts`
+  (`rollbackTaskFolderItems`) and `worktree-preparation-discard.ts` (`performDiscardPreparedWorktree`)
+  call `forkRefuseMountsBelow` before their `git worktree remove`, and
+  `local-orphaned-worktree-cleanup.ts` rethrows `ForkMountRefusal` beside `CheckoutIdentityRefusal` in
+  its two catches. A merge that drops one fails `rollback-mount-stop.test.ts`.
 - A refused automatic continue's retry time (BAD-2021): `agent-session-usage-limit-continue-wire.ts`
   adds `retryAt`; `structured-agent-session-usage-limit-disposition.ts` exports `usageLimitRetryAt`
   (the sweep's backoff, moved from `structured-agent-session-usage-limit-sweep.ts`) and

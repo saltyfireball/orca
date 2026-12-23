@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync
@@ -13,6 +14,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FORK_WORKTREE_RECLAIM_DEFAULT_PATHS } from '../../../shared/fork/worktree-reclaim-glob'
+import { formatWorktreeReclaim } from '../../../cli/fork/worktree-reclaim-handlers'
+import { madeUpMounts } from '../worktree-mount-stop/made-up-mounts.test-fixture'
+import type * as MountStop from '../worktree-mount-stop/worktree-mount-stop'
 import {
   applyWorktreeReclaim,
   planWorktreeReclaim,
@@ -26,6 +30,12 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   const { electronPatchedRm } = await import('../asar-delete-stand-in.test-fixture')
   return { ...actual, rm: electronPatchedRm(actual.rm) }
 })
+
+vi.mock('../worktree-mount-stop/worktree-mount-stop', async (importOriginal) =>
+  (await import('../worktree-mount-stop/made-up-mounts.test-fixture')).overMadeUpMounts(
+    await importOriginal<typeof MountStop>()
+  )
+)
 
 // Hermetic: the machine's own global ignore file must not change what counts as ignored.
 const emptyHome = mkdtempSync(join(tmpdir(), 'reclaim-home-'))
@@ -49,7 +59,8 @@ function write(path: string, content = 'x'.repeat(5000)): void {
 }
 
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), 'reclaim-repo-'))
+  madeUpMounts.points = []
+  root = realpathSync(mkdtempSync(join(tmpdir(), 'reclaim-repo-')))
   outside = mkdtempSync(join(tmpdir(), 'reclaim-outside-'))
   execFileSync('git', ['init', '-q'], { cwd: root, env })
   write('.gitignore', 'node_modules\ndist\n.env\n.env.local\nsecrets.txt\n*.log\nbuild\n')
@@ -198,5 +209,61 @@ describe('worktree reclaim', () => {
     ])
     expect(existsSync(join(outside, 'precious.txt'))).toBe(true)
     expect(existsSync(join(root, '.git'))).toBe(true)
+  })
+
+  it('leaves a folder that is or holds a mount, names it, and removes the rest (BAD-2083)', async () => {
+    const inside = join(root, 'dist', 'cache')
+    const itself = join(root, 'packages', 'a', 'node_modules')
+    mkdirSync(inside)
+    writeFileSync(join(inside, 'precious.txt'), 'lives on another disk')
+    const globs = ['dist', 'node_modules']
+    // Mounted between the plan and the delete: the delete looks again.
+    const before = await planWorktreeReclaim({ git, root, globs })
+    madeUpMounts.points = ['/', root, inside, itself]
+    const planned = await planWorktreeReclaim({ git, root, globs })
+    for (const plan of [planned, before]) {
+      const byPath = new Map(
+        (await applyWorktreeReclaim(root, plan)).map((entry) => [entry.path, entry])
+      )
+      expect(byPath.get('dist')).toEqual({
+        path: 'dist',
+        bytes: 0,
+        skipped: 'holds-mount',
+        mounts: [inside]
+      })
+      expect(byPath.get('packages/a/node_modules')?.mounts).toEqual([itself])
+    }
+    expect(existsSync(join(inside, 'precious.txt'))).toBe(true)
+    expect(existsSync(join(itself, 'dep.js'))).toBe(true)
+    expect(existsSync(join(root, 'node_modules'))).toBe(false)
+
+    const text = formatWorktreeReclaim({
+      enabled: true,
+      dryRun: true,
+      idleDays: 3,
+      worktrees: [
+        {
+          repoId: 'r',
+          repoName: 'demo',
+          worktreeId: 'w',
+          path: root,
+          branch: 'main',
+          lastActivityAt: 0,
+          entries: planned,
+          bytes: 0
+        }
+      ],
+      totalBytes: 0,
+      notes: []
+    })
+    expect(text).toContain(`dist  left alone (holds-mount: ${inside})`)
+  })
+
+  it('removes nothing while the mount table cannot be read (BAD-2083)', async () => {
+    const planned = await planWorktreeReclaim({ git, root, globs: ['dist'] })
+    madeUpMounts.points = null
+    const result = await applyWorktreeReclaim(root, planned)
+    expect(result.find((entry) => entry.path === 'dist')?.skipped).toBe('mounts-unread')
+    expect(existsSync(join(root, 'dist', 'out.js'))).toBe(true)
   })
 })
