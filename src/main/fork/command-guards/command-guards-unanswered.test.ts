@@ -2,6 +2,7 @@
 // only reads the command and prints a decision; no command here is ever run.
 import { execFile } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { createServer as createHttpServer } from 'node:http'
 import { createServer, type Server } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -187,6 +188,61 @@ describe.skipIf(process.platform === 'win32')('the Claude hook with Orca not ans
     expect(refused).toContain('/opt/data')
     expect(allowed).toBeNull()
   }, 30_000)
+
+  // BAD-2085. Starts sh, curl and awk once per command.
+  it('takes an error status or another program for no answer', async () => {
+    const decision = (verdict: string): string =>
+      JSON.stringify({
+        hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: verdict }
+      })
+    const replies: [string, number, Record<string, string>, string][] = [
+      ['a foreign 200', 200, {}, '<html>hello</html>'],
+      ['a foreign 200 with an empty object', 200, {}, '{}'],
+      ['a foreign decision', 200, {}, decision('allow')],
+      ['a foreign 204', 204, {}, ''],
+      ['a foreign 403', 403, {}, ''],
+      ["Orca's own 404", 404, { 'x-orca-hook-reply': '1' }, ''],
+      ["Orca's own 200 with no decision", 200, { 'x-orca-hook-reply': '1' }, '{}']
+    ]
+    for (const [name, status, headers, body] of replies) {
+      const server = createHttpServer((request, response) => {
+        request.resume().on('end', () => response.writeHead(status, headers).end(body))
+      })
+      servers.push(server)
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+      const address = server.address()
+      const env = terminalEnv(typeof address === 'object' && address ? address.port : 0)
+      expect(await ask('rm -rf /opt/data', { env }), name).toContain('/opt/data')
+      expect(await ask('ls -la', { env }), name).toBeNull()
+    }
+  }, 60_000)
+
+  // BAD-2085. Starts sh, curl and awk once per command, beside a real hook server.
+  it("takes the real server's refusal of an old token for no answer, and its own replies as they are", async () => {
+    installForkCommandGuards({
+      getSettings: () => ({
+        forkCommandGuardProjectRules: { 'repo-1': 'delete-outside-workspace' }
+      }),
+      getRepos: () => []
+    })
+    const server = new AgentHookServer()
+    await server.start({ env: 'production', userDataPath: folder })
+    try {
+      const env = server.buildPtyEnv()
+      // Orca allows this delete for the project: its "no decision" reply runs it, long or short.
+      expect(await ask('rm -rf /opt/data', { env })).toBeNull()
+      expect(await ask(`rm -rf /opt/data # ${'x'.repeat(900_000)}`, { env })).toBeNull()
+      expect(await ask('git push --force origin main', { env })).toMatch(/^Blocked by Orca's/)
+      expect(await lastUnansweredCommandGuard()).toBeNull()
+      const old = terminalEnv(Number(env.ORCA_AGENT_HOOK_PORT))
+      const elsewhere = { ...old, ORCA_AGENT_HOOK_ENDPOINT: '' }
+      expect(await ask('rm -rf /opt/data', { env: elsewhere })).toContain('/opt/data')
+      expect(await ask('ls -la', { env: elsewhere })).toBeNull()
+    } finally {
+      server.stop()
+      forkCommandGuardEndpointFolder('')
+    }
+  }, 60_000)
 
   it('says nothing outside a terminal, for another event or tool, and in an SSH or WSL script', async () => {
     const env = terminalEnv(await closedPort())

@@ -10366,6 +10366,12 @@ ones `SLRM-123 `).
       redirect on a disk under `/dev`, and `diskutil erase|zero|random|secureErase|partition|reformat`
       and `apfs delete|erase`. The reason says Orca did not answer. The disk commands are on this list
       only: Orca's own rules, when it answers, have none for them.
+    - **What counts as an answer (BAD-2085).** Only Orca's own: a `204` (no decision) or a `200` with a
+      decision, each with the `x-orca-hook-reply: 1` header the hook server puts on every reply to a
+      post with its token. A 403 (a terminal with an old token), any other error status, a body that is
+      no decision, and another program on Orca's old port are no answer, so the short list decides.
+      Before, all of them let the command run. The script reads the headers with `curl -i`. A program
+      that copies the header on purpose is not told apart.
     - **Still allowed:** a delete inside the workspace or a temp folder, and whatever the settings
       allow. The host writes those to `fork-command-guard-fallback` beside the hook endpoint file, at
       start and on each settings change (`off` with the guards or the delete rule off, `allow <project
@@ -10382,12 +10388,11 @@ ones `SLRM-123 `).
     - **Not covered, unchanged.** Claude's Windows script prints `{}` before it posts, so it never
       refuses anything, with Orca up or down. The scripts Orca installs on SSH and WSL hosts print
       `{}` when their post fails (the guards do not answer there either). Every other agent's hook
-      script discards the reply. A post something else answers (another program on Orca's old port, a 403) counts as answered and gives no decision. Native chats and chat workers do not use the
-      script.
+      script discards the reply. Native chats and chat workers do not use the script.
     - **Code.** `command-guards-unanswered-script.ts` (the shell function), `command-guards-unanswered-awk.ts`,
       `command-guards-fallback-file.ts` (both files on the host), `src/shared/fork/command-guards-unanswered.ts`.
       Upstream hooks: `hook-script.ts` (the local decision script only), `wrapPosixClaudeDecisionPost`'s
-      `onUnanswered` and `server-runtime-env.ts` (names the endpoint folder). Test:
+      `readReply`, `server-lifecycle.ts` (the reply header) and `server-runtime-env.ts` (names the endpoint folder). Test:
       `command-guards-unanswered.test.ts` runs the generated script against a closed port and a port
       that accepts and never answers, and through the real hook server, settings and status.
   - **In the agent's info.** Each agent row in the sidebar and the dashboard has a small shield
@@ -15617,6 +15622,7 @@ Apply these in this order. Each one is a single commit.
 738. `BAD-2078 The question for an agent's custom ACP agent shows the whole command, the working folder and every env name (never a value), with unseen characters written out; a person question too long for one box is shown in parts and offers Allow only on the last`
 739. `BAD-2076 When Orca does not answer a Claude terminal's PreToolUse post, the hook script itself refuses a recursive delete outside the workspace and commands that erase a disk, by what the settings allow, and lets the rest run; orca command-guards status shows the last unanswered check`
 740. `BAD-2079 A packaged fork build reads the agent state rules, the WSL hosts policy and the emergency update floor only from the fork's own config/fork-live-policies files on its main branch, cached under its own names, never from upstream's releases; with no fork file the shipped copies are used`
+741. `BAD-2085 The Claude terminal hook takes only Orca's own reply as an answer: a 403 for an old token, another error status, a body that is no decision or another program on Orca's old port leaves the command to the hook's short list instead of letting it run`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -17456,8 +17462,11 @@ Upstream files only get short hooks, which keeps merges small:
 
 - Command guards while Orca does not answer (BAD-2076), small edits in stock files:
   `hook-script.ts` (`getManagedScript`) adds `buildPosixCommandGuardUnansweredLines()` to this host's
-  own Claude script and calls it where the script has no port and where its post fails;
-  `claude-hook-decision-script.ts` (`wrapPosixClaudeDecisionPost`) takes that call as `onUnanswered`;
+  own Claude script and calls it where the script has no port and, through
+  `buildPosixCommandGuardReplyLines()` (BAD-2085), where the reply is not Orca's;
+  `claude-hook-decision-script.ts` (`wrapPosixClaudeDecisionPost`) takes those lines as
+  `readReply`; `server-lifecycle.ts` checks the token through
+  `forkMarkHookReplyForToken` (`hook-reply-mark.ts`), which sets `ORCA_HOOK_REPLY_HEADER` (BAD-2085);
   `server-runtime-env.ts` (`maybeWriteEndpointFile`) hands the endpoint folder to
   `forkCommandGuardEndpointFolder`. Proof test: `command-guards-unanswered.test.ts`.
 

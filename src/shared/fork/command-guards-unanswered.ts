@@ -8,6 +8,10 @@ export const COMMAND_GUARD_FALLBACK_FILE = 'fork-command-guard-fallback'
 /** Written by the script: `<epoch seconds> refused|passed` of the last check Orca did not answer. */
 export const COMMAND_GUARD_UNANSWERED_FILE = 'fork-command-guard-unanswered'
 
+/** BAD-2085: on every reply of the hook server to a post with its own token, so the script can tell
+ *  Orca's answer from a refusal or from another program on Orca's old port. */
+export const ORCA_HOOK_REPLY_HEADER = 'x-orca-hook-reply'
+
 export const COMMAND_GUARD_UNANSWERED_FILES = [
   COMMAND_GUARD_FALLBACK_FILE,
   COMMAND_GUARD_UNANSWERED_FILE

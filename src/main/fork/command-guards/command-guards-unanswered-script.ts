@@ -7,12 +7,33 @@ import { CLAUDE_PRE_TOOL_USE_DECISION } from '../../agent-hooks/tool-events/agen
 import { CLAUDE_SHELL_TOOLS } from '../../../shared/fork/command-guards-shell-tools'
 import {
   COMMAND_GUARD_FALLBACK_FILE,
-  COMMAND_GUARD_UNANSWERED_FILE
+  COMMAND_GUARD_UNANSWERED_FILE,
+  ORCA_HOOK_REPLY_HEADER
 } from '../../../shared/fork/command-guards-unanswered'
 import { COMMAND_GUARD_UNANSWERED_AWK } from './command-guards-unanswered-awk'
 
-/** The shell function the script calls when its post got no answer. */
+/** The shell function the script calls when its post got no answer of Orca's. */
 export const COMMAND_GUARD_UNANSWERED_CALL = 'orca_guard_unanswered'
+
+/** Prints the reply's headers too; an empty Expect keeps `100 Continue` out of them. */
+export const COMMAND_GUARD_CURL = 'curl -i -H "Expect:"'
+
+const DECISION_START = `'{"hookSpecificOutput"'`
+
+/**
+ * BAD-2085: only Orca's own `204` or decision is an answer. An error status, another program's
+ * reply or no reply at all leaves the call to the short list.
+ */
+export function buildPosixCommandGuardReplyLines(): string[] {
+  const from = (status: number): string => `'HTTP/1.1 ${status} '*'${ORCA_HOOK_REPLY_HEADER}: 1'*`
+  return [
+    'case "$orca_hook_reply" in',
+    `  ${from(204)}) orca_hook_reply= ;;`,
+    `  ${from(200)}${DECISION_START}*) orca_hook_reply=${DECISION_START}\${orca_hook_reply#*${DECISION_START}} ;;`,
+    `  *) orca_hook_reply=; ${COMMAND_GUARD_UNANSWERED_CALL} ;;`,
+    'esac'
+  ]
+}
 
 const TOOL_PATTERN = CLAUDE_SHELL_TOOLS.flatMap((tool) => [
   `*'"tool_name":"${tool}"'*`,

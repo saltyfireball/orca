@@ -49,11 +49,11 @@ export function buildPosixClaudeDecisionModeLines(): string[] {
   ]
 }
 
-/** Captures the post's reply; a failed curl's partial body is dropped, spooled and answered `{}`,
- *  unless `onUnanswered` (fork, BAD-2076) sets an answer of its own. */
+/** Captures the post's reply; a failed curl's partial body is dropped, spooled and answered `{}`. Fork
+ *  (BAD-2076, BAD-2085): `readReply` takes over a reply captured with its headers. */
 export function wrapPosixClaudeDecisionPost(
   postLines: readonly string[],
-  onUnanswered?: string
+  readReply: readonly string[] = []
 ): string[] {
   return [
     // An event that asked for no decision discards the reply, so it skips the capture subshell.
@@ -67,9 +67,10 @@ export function wrapPosixClaudeDecisionPost(
       index === 0
         ? `orca_hook_reply=$(${line}`
         : index === postLines.length - 1
-          ? `${line} 2>/dev/null) || { orca_hook_reply=; spool_hook_event;${onUnanswered ? ` ${onUnanswered};` : ''} }`
+          ? `${line} 2>/dev/null) || { orca_hook_reply=; spool_hook_event; }`
           : line
     ),
+    ...readReply,
     // Only a decision for the event that asked is printed; anything else stays `{}`.
     'case "$orca_hook_decides:$orca_hook_reply" in',
     `  ${CLAUDE_PRE_TOOL_USE_DECISION}:'{"hookSpecificOutput":{"hookEventName":"PreToolUse"'*'}}') orca_hook_answer=$orca_hook_reply ;;`,

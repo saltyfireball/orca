@@ -38,7 +38,9 @@ import {
   buildPosixClaudeBackgroundJobGuardLines
 } from '../../agent-hooks/installation/scripts/claude-background-job-guard'
 import {
+  buildPosixCommandGuardReplyLines,
   buildPosixCommandGuardUnansweredLines,
+  COMMAND_GUARD_CURL,
   COMMAND_GUARD_UNANSWERED_CALL
 } from '../../fork/command-guards/command-guards-unanswered-script'
 
@@ -130,9 +132,10 @@ export function getManagedScript(
       ? wrapPosixClaudeDecisionPost(
           buildPosixAgentHookPostCommand(source, {
             decisionHeaderVar: 'orca_hook_decides',
-            cachedMetadata: true
+            cachedMetadata: true,
+            ...(onUnanswered ? { curlCommand: COMMAND_GUARD_CURL } : {})
           }),
-          onUnanswered
+          onUnanswered ? buildPosixCommandGuardReplyLines() : []
         )
       : buildPosixAgentHookPostCommand(source, { cachedMetadata: true }).map((line, index, lines) =>
           index === lines.length - 1 ? `${line} >/dev/null 2>&1 || spool_hook_event` : line
