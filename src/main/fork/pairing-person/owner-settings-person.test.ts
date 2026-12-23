@@ -25,6 +25,10 @@ import {
   assertTeamAllowsBrowserRpc,
   setAgentBrowserUseEnabledResolver
 } from '../../browser/browser-team-policy'
+import {
+  nextAgentCliAutoUpdateDefault,
+  resolveAgentCliUpdateMode
+} from '../../../shared/updater/agent-cli-update-mode'
 import { setForkPairingPersonConfirm, type PairingPersonAsk } from './pairing-person-gate'
 
 type Store = ReturnType<OrcaRuntimeService['requireStore']>
@@ -497,5 +501,39 @@ describe('the Android clipboard sync needs a person (BAD-1912)', () => {
   it('a person writes it at once', async () => {
     await set('mobileEmulatorAndroidClipboardSync', 'false')
     expect(settings.mobileEmulatorAndroidClipboardSync).toBe(false)
+  })
+})
+
+// BAD-2071: an older build saved only the switch. With no saved mode, upstream v1.4.319 reads checks
+// back on as auto from the next start, so the switch chooses what the host installs.
+const AGENT_CLI_CHECK_KEYS: KeyTable = [['checkAgentCliUpdates', 'true', false]]
+
+describe('the agent CLI update check switch needs a person (BAD-2071)', () => {
+  /** The mode after the next start, which records the app's default as the host does. */
+  const modeAfterRestart = () => {
+    const next = nextAgentCliAutoUpdateDefault(settings, false, '1.4.321', 1)
+    return resolveAgentCliUpdateMode(
+      next ? { ...settings, agentCliAutoUpdateDefault: next } : settings
+    )
+  }
+
+  it("refuses an agent's set, reset and apply on a host with no window, writing nothing", () =>
+    expectAgentShellRefused(AGENT_CLI_CHECK_KEYS))
+
+  it("refuses a paired computer's agent CLI (--environment) like a local agent's shell", () =>
+    expectPairedAgentRefused(AGENT_CLI_CHECK_KEYS))
+
+  it('keeps installs off for an owner who switched checks off in an older build', async () => {
+    settings = { ...settings, checkAgentCliUpdates: false }
+    delete settings.agentCliUpdateMode
+    vi.stubEnv('CLAUDECODE', '1')
+    await expect(set('checkAgentCliUpdates', 'true')).rejects.toThrow(NEEDS_A_PERSON)
+    await expect(reset('checkAgentCliUpdates')).rejects.toThrow(NEEDS_A_PERSON)
+    expect(modeAfterRestart()).toBe('off')
+
+    vi.stubEnv('CLAUDECODE', '')
+    await set('checkAgentCliUpdates', 'true')
+    expect(settings.checkAgentCliUpdates).toBe(true)
+    expect(modeAfterRestart()).toBe('auto')
   })
 })

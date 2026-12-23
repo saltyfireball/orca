@@ -38,14 +38,6 @@ export const FORK_REVIEWED_FORK: readonly ReviewedGroup[] = [
     ]
   },
   {
-    // BAD-1629: the update channel, whether an update installs by itself (or at all) and how long a
-    // release waits are person-only (settings-access.ts): dev offers unconfirmed builds of main and
-    // checks every 10 minutes, so these choose the code this host runs next.
-    reason:
-      'whether the app checks installed agent CLIs for updates; it installs nothing, and which app builds this host installs waits for a person',
-    keys: ['checkAgentCliUpdates']
-  },
-  {
     reason:
       'how the babysitter and PR nudges talk to the chat that owns a pull request; which repos are babysat and auto-merge wait for a person',
     keys: [

@@ -1069,11 +1069,20 @@ ones `SLRM-123 `).
     a host with no window, and from a paired computer's agent through `--environment`), and so do the
     stock `automaticUpdateMode` and `automaticUpdates` (whether an update installs by itself, or is
     checked for at all) and `updateDelayDays` (how long a release waits): together they choose the
-    code this host runs next. `checkAgentCliUpdates` stays reviewed (it only looks for agent CLI
-    updates). Upstream's `settings.update` has none of the four in its schema, so it writes them
+    code this host runs next. (`checkAgentCliUpdates` stayed reviewed until BAD-2071, below.)
+    Upstream's `settings.update` has none of the four in its schema, so it writes them
     for no caller. The window and a person's plain shell change them as before. Tests:
     `owner-settings-person.test.ts` (set, reset, apply, `--environment`, the channel kept on
     `release` until Allow), `settings-rpc-person.test.ts`, `settings-access.test.ts`.
+  - **The agent CLI update check (BAD-2071).** `checkAgentCliUpdates` was reviewed-writable because
+    it installed nothing. Since upstream v1.4.319 a host with no saved `agentCliUpdateMode` reads
+    checks on as `auto` from its next start, so for an owner who had switched checks off in an older
+    build (the switch false, no mode) an agent's `orca settings set checkAgentCliUpdates true`, or a
+    reset of it, led to automatic Claude Code installs. It now waits for a person like the mode
+    (`settings-needs-person-more.ts`), in both directions, refused on a host with no window and from
+    a paired computer's agent. The window and a person's plain shell change it as before. Test:
+    `owner-settings-person.test.ts` (set, reset, apply, `--environment`, and the mode such a profile
+    has after the next start).
   - **Who gets asked and background compaction (BAD-1998).** The v1.4.314 merge filed
     `experimentalSlackQuestionCards` (a choice pressed in a Slack thread answers a bot item's
     question) and `nativeChatBackgroundCompaction` (the harness prepares a compaction while a turn
@@ -15527,6 +15536,7 @@ Apply these in this order. Each one is a single commit.
 733. `BAD-2073 Deleting a shared bot from a paired window or phone leaves its Blackfish Cloud sign-in invites to the owner and says so: the revoke moved from the runtime's delete into the bots.delete handler under BAD-2049's caller rule; the owner's own window revokes as before`
 734. `BAD-2075 orca slack, and orca bot reply with a file, card, buttons or a reaction (connector.act through the cloud: Slack, Linear, GitHub, Discord), act only as the bot of the chat the dispatcher verified, a paired computer's write waits for a person (bot-chat-act), and Pause all refuses every write but the window's and the phone's; reads still go`
 735. `BAD-2083 The remaining deletes look for mounted disks: worktree reclaim leaves a folder that is or holds a mount and names it, the rollback of a failed multi-repo create or snapshot restore and the discard of a prepared checkout keep a checkout with a mount inside, and the orphaned-folder cleanup's refusal names the mount`
+736. `BAD-2071 checkAgentCliUpdates waits for a person when an agent sets or resets it: with no saved update mode upstream v1.4.319 reads checks back on as auto, so an agent could start automatic Claude Code installs for an owner who had switched checks off in an older build`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

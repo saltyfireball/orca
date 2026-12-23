@@ -18,5 +18,9 @@ export const FORK_SETTINGS_NEEDS_PERSON_MORE: readonly (keyof GlobalSettings)[] 
   'editorKeybindings',
   // BAD-2016: how many builds and test suites run at once through `orca gate run`, a cap on agents
   // like the agent limit's keys: an agent raising it would let every agent's build run at once.
-  'forkGateSlots'
+  'forkGateSlots',
+  // BAD-2071: whether the host checks agent CLIs for updates. Since upstream v1.4.319 an owner who
+  // never saved agentCliUpdateMode gets auto once this is not false, so turning it on (or resetting
+  // it) can start automatic Claude Code installs, which the mode itself asks a person for.
+  'checkAgentCliUpdates'
 ]
