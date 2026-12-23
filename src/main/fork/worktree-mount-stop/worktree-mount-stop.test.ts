@@ -22,13 +22,13 @@ import {
 } from './worktree-mount-stop'
 
 // BAD-2082: the deletes below read this machine's table unless a test sets a made-up one.
-const fake = vi.hoisted(() => ({ io: undefined as unknown }))
+const fake = vi.hoisted((): { io?: ForkMountIo } => ({}))
 vi.mock('./worktree-mount-stop', async (importOriginal) => {
   const real = await importOriginal<typeof MountStop>()
   return {
     ...real,
     forkRefuseMountsBelow: (root: string, io?: ForkMountIo, wslDistro?: string) =>
-      real.forkRefuseMountsBelow(root, io ?? (fake.io as ForkMountIo | undefined), wslDistro)
+      real.forkRefuseMountsBelow(root, io ?? fake.io, wslDistro)
   }
 })
 
