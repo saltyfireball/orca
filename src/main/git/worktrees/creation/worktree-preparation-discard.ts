@@ -33,6 +33,7 @@ import { invalidateWslLinkedWorktreeGitRouting } from '../../command-runner/host
 import { unlinkPreparationOwnershipMarker } from './worktree-preparation-ownership-marker'
 import { gitCleanupOptions } from './worktree-preparation-cleanup-options'
 import { preparationPathAbsent } from './worktree-preparation-path-state'
+import { forkRefuseMountsBelow } from '../../../fork/worktree-mount-stop/worktree-mount-stop'
 
 export { gitCleanupOptions } from './worktree-preparation-cleanup-options'
 
@@ -205,6 +206,7 @@ export async function performDiscardPreparedWorktree(
         return 'removed'
       }
     }
+    await forkRefuseMountsBelow(worktreePath, undefined, options.wslDistro)
     if (cleanupGitOptions.canStart?.() === false) {
       return 'skipped'
     }

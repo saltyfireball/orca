@@ -3,6 +3,7 @@
 // so the worktree's own index is not touched, stored under refs/orca/snapshots/<workspace>/<ms>.
 // refs/orca is no default push or fetch refspec, so snapshots stay on this host. Every call goes
 // through an injected runner: the app uses its admitted git runner, tests use throwaway repos.
+import { forkRefuseMountsBelow } from '../worktree-mount-stop/worktree-mount-stop'
 import { rm } from 'node:fs/promises'
 import { basename, isAbsolute, join } from 'node:path'
 import {
@@ -288,9 +289,10 @@ export async function restoreWorktreeSnapshot(
         : null
     }
   } catch (error) {
-    await git(['worktree', 'remove', '--force', targetPath], { cwd: repoPath }).catch(
-      () => undefined
-    )
+    // BAD-2083: the checkout ran the repository's post-checkout hook, which may have mounted something.
+    await forkRefuseMountsBelow(targetPath)
+      .then(() => git(['worktree', 'remove', '--force', targetPath], { cwd: repoPath }))
+      .catch(() => undefined)
     throw error
   }
 }

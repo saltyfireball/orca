@@ -105,8 +105,12 @@ const HOST_MOUNT_IO: ForkMountIo = {
     parseLinuxMountInfo(await runWslExe(buildWslExecArgs(distro, ['cat', '/proc/self/mountinfo'])))
 }
 
+/** A delete stopped by a mount inside, or by a table that could not be read (BAD-2083: callers that
+ *  hide other delete errors let this one through). */
+export class ForkMountRefusal extends Error {}
+
 function refuseUnread(root: string, error: unknown): Error {
-  return new Error(
+  return new ForkMountRefusal(
     `Refusing to delete ${root}: could not read the mount table to check for mounted disks inside it (${error instanceof Error ? error.message : String(error)}).`
   )
 }
@@ -117,12 +121,13 @@ function refuseUnread(root: string, error: unknown): Error {
 export async function forkMountsBelow(
   root: string,
   io: ForkMountIo = HOST_MOUNT_IO,
-  wslDistro?: string
+  wslDistro?: string,
+  orAt = false
 ): Promise<string[]> {
   const wsl = io.platform === 'win32' ? parseWslUncPath(root) : null
   const distro = io.platform === 'win32' ? (wsl?.distro ?? wslDistro) : undefined
-  const guest = distro ? await guestMountsBelow(root, wsl?.linuxPath ?? root, distro, io) : []
-  return wsl ? guest : [...guest, ...(await hostMountsBelow(root, io))]
+  const guest = distro ? await guestMountsBelow(root, wsl?.linuxPath ?? root, distro, io, orAt) : []
+  return wsl ? guest : [...guest, ...(await hostMountsBelow(root, io, orAt))]
 }
 
 /** The guest's own tree, read inside the guest; a guest that cannot answer refuses. */
@@ -130,18 +135,19 @@ async function guestMountsBelow(
   root: string,
   path: string,
   distro: string,
-  io: ForkMountIo
+  io: ForkMountIo,
+  orAt: boolean
 ): Promise<string[]> {
   try {
     const real = await io.wslRealpath(distro, path)
     // Windows drives fold case in the guest too.
-    return below(real, await io.wslMounts(distro), '/', /^[A-Za-z]:[\\/]/.test(path))
+    return below(real, await io.wslMounts(distro), '/', /^[A-Za-z]:[\\/]/.test(path), orAt)
   } catch (error) {
     throw refuseUnread(root, error)
   }
 }
 
-async function hostMountsBelow(root: string, io: ForkMountIo): Promise<string[]> {
+async function hostMountsBelow(root: string, io: ForkMountIo, orAt: boolean): Promise<string[]> {
   if (io.platform !== 'darwin' && io.platform !== 'linux' && io.platform !== 'win32') {
     return []
   }
@@ -156,14 +162,22 @@ async function hostMountsBelow(root: string, io: ForkMountIo): Promise<string[]>
     throw refuseUnread(root, error)
   }
   return io.platform === 'win32'
-    ? below(real.replace(/\//g, '\\'), points, '\\', true)
-    : below(real, points, '/', io.platform === 'darwin')
+    ? below(real.replace(/\//g, '\\'), points, '\\', true, orAt)
+    : below(real, points, '/', io.platform === 'darwin', orAt)
 }
 
-function below(real: string, points: string[], separator: string, foldCase: boolean): string[] {
+function below(
+  real: string,
+  points: string[],
+  separator: string,
+  foldCase: boolean,
+  orAt: boolean
+): string[] {
   const fold = (path: string) => (foldCase ? path.toLowerCase() : path)
   const prefix = fold(real.endsWith(separator) ? real : `${real}${separator}`)
-  return points.filter((point) => fold(point).startsWith(prefix)).sort()
+  return points
+    .filter((point) => fold(point).startsWith(prefix) || (orAt && fold(point) === fold(real)))
+    .sort()
 }
 
 export async function forkRefuseMountsBelow(
@@ -173,8 +187,27 @@ export async function forkRefuseMountsBelow(
 ): Promise<void> {
   const mounts = await forkMountsBelow(root, io, wslDistro)
   if (mounts.length > 0) {
-    throw new Error(
+    throw new ForkMountRefusal(
       `Refusing to delete ${root}: something is mounted inside it (${mounts.join(', ')}). Its files live on another disk or folder and would be deleted with the workspace. Unmount it, then delete again.`
     )
   }
+}
+
+/** Mounts at or below each folder asked about (BAD-2083), over one read of the mount table: the
+ *  folder itself may be the mount, since a reclaim deletes it from inside a workspace that stays. */
+export function forkMountReader(
+  io: ForkMountIo = HOST_MOUNT_IO
+): (folder: string) => Promise<string[]> {
+  let host: Promise<string[]> | undefined
+  const guests = new Map<string, Promise<string[]>>()
+  const once: ForkMountIo = {
+    ...io,
+    hostMounts: () => (host ??= io.hostMounts()),
+    wslMounts: (distro) => {
+      const read = guests.get(distro) ?? io.wslMounts(distro)
+      guests.set(distro, read)
+      return read
+    }
+  }
+  return (folder) => forkMountsBelow(folder, once, undefined, true)
 }

@@ -80,7 +80,16 @@ export type ForkWorktreeReclaimEntry = {
   path: string
   bytes: number
   /** Set when the path was left alone, with why. */
-  skipped?: 'symlink' | 'holds-env-file' | 'holds-git-folder' | 'outside-worktree' | 'error'
+  skipped?:
+    | 'symlink'
+    | 'holds-env-file'
+    | 'holds-git-folder'
+    | 'outside-worktree'
+    | 'holds-mount'
+    | 'mounts-unread'
+    | 'error'
+  /** BAD-2083: the mount points of a `holds-mount` path. */
+  mounts?: string[]
   removed?: boolean
 }
 

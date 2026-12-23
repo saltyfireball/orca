@@ -55,7 +55,8 @@ export function formatWorktreeReclaim(result: ForkWorktreeReclaimResult): string
       `${row.repoName}  ${row.branch ?? '(detached)'}  ${row.path}  ${verb} ${formatBytes(row.bytes)}`
     )
     for (const entry of row.entries) {
-      const state = entry.skipped ? `left alone (${entry.skipped})` : formatBytes(entry.bytes)
+      const why = [entry.skipped, entry.mounts?.join(', ')].filter(Boolean).join(': ')
+      const state = entry.skipped ? `left alone (${why})` : formatBytes(entry.bytes)
       lines.push(`  ${entry.path}  ${state}`)
     }
   }

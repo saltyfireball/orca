@@ -23,6 +23,7 @@ import {
 import { CLIENT_REMOVAL_HOME } from './worktree-removal-home-guard'
 import { renameDirectoryToWorktreeTrash } from './worktree-trash-rename'
 import { throwIfSignalAborted } from '../../../shared/concurrency/abort-signal-reason'
+import { ForkMountRefusal } from '../../fork/worktree-mount-stop/worktree-mount-stop'
 
 export async function cleanupLocalOrphanedWorktreeDirectory(
   repoPath: string,
@@ -79,7 +80,7 @@ export async function cleanupLocalOrphanedWorktreeDirectory(
           expectedMarker: guard.expectedMarker
         }).catch((error: unknown) => {
           throwIfSignalAborted(signal)
-          if (error instanceof CheckoutIdentityRefusal) {
+          if (error instanceof CheckoutIdentityRefusal || error instanceof ForkMountRefusal) {
             throw error
           }
           return null
@@ -93,7 +94,7 @@ export async function cleanupLocalOrphanedWorktreeDirectory(
     } else {
       await removeLocalWorktreePath(path, options, signal, guard).catch((error: unknown) => {
         throwIfSignalAborted(signal)
-        if (error instanceof CheckoutIdentityRefusal) {
+        if (error instanceof CheckoutIdentityRefusal || error instanceof ForkMountRefusal) {
           throw error
         }
       })

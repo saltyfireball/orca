@@ -5,6 +5,7 @@
 // BAD-1392: every read and delete goes through the archive-safe fs. Inside Electron node:fs sees a
 // file named *.asar as a folder, so a build folder holding one was half deleted and reported as
 // an error, and measuring walked into the archive.
+// BAD-2083: a path that is a mounted disk or bind mount, or holds one, is left alone and named.
 import { lstat, readdirWithFileTypes, realpath, rm } from '../../filesystem/asar-transparent-fs'
 import { dirname, isAbsolute, join, sep } from 'node:path'
 import type { ForkWorktreeReclaimEntry } from '../../../shared/fork/worktree-reclaim'
@@ -12,6 +13,7 @@ import {
   compileReclaimMatcher,
   isProtectedReclaimName
 } from '../../../shared/fork/worktree-reclaim-glob'
+import { forkMountReader } from '../worktree-mount-stop/worktree-mount-stop'
 
 export type ReclaimGit = (
   args: string[],
@@ -77,6 +79,24 @@ async function measure(path: string, signal?: AbortSignal): Promise<Measured> {
   return { ok: true, bytes }
 }
 
+/** The entry left alone when a mount is at or below it, or when the mount table cannot be read. */
+async function heldByMount(
+  mountsAt: ReturnType<typeof forkMountReader>,
+  target: string,
+  path: string
+): Promise<ForkWorktreeReclaimEntry | null> {
+  // A link is left alone as one, wherever it leads.
+  if ((await lstat(target).catch(() => null))?.isSymbolicLink()) {
+    return null
+  }
+  try {
+    const mounts = await mountsAt(target)
+    return mounts.length > 0 ? { path, bytes: 0, skipped: 'holds-mount', mounts } : null
+  } catch {
+    return { path, bytes: 0, skipped: 'mounts-unread' }
+  }
+}
+
 /** The ignored paths the globs name, each measured, in path order. Reads only; deletes nothing. */
 export async function planWorktreeReclaim(options: {
   git: ReclaimGit
@@ -89,8 +109,14 @@ export async function planWorktreeReclaim(options: {
     .filter((entry) => isInsideWorktree(entry) && matches(entry))
     .sort()
   const entries: ForkWorktreeReclaimEntry[] = []
+  const mountsAt = forkMountReader()
   for (const entry of wanted) {
     const path = entry.replace(/\/+$/, '')
+    const held = await heldByMount(mountsAt, join(options.root, path), path)
+    if (held) {
+      entries.push(held)
+      continue
+    }
     try {
       const measured = await measure(join(options.root, path), options.signal)
       entries.push(
@@ -115,6 +141,7 @@ export async function applyWorktreeReclaim(
 ): Promise<ForkWorktreeReclaimEntry[]> {
   const realRoot = await realpath(root)
   const result: ForkWorktreeReclaimEntry[] = []
+  const mountsAt = forkMountReader()
   for (const entry of planned) {
     if (entry.skipped) {
       result.push(entry)
@@ -123,7 +150,7 @@ export async function applyWorktreeReclaim(
     if (signal?.aborted) {
       throw signal.reason ?? new Error('aborted')
     }
-    result.push(await removeEntry(root, realRoot, entry))
+    result.push(await removeEntry(root, realRoot, entry, mountsAt))
   }
   return result
 }
@@ -131,7 +158,8 @@ export async function applyWorktreeReclaim(
 async function removeEntry(
   root: string,
   realRoot: string,
-  entry: ForkWorktreeReclaimEntry
+  entry: ForkWorktreeReclaimEntry,
+  mountsAt: ReturnType<typeof forkMountReader>
 ): Promise<ForkWorktreeReclaimEntry> {
   if (!isInsideWorktree(entry.path)) {
     return { ...entry, bytes: 0, skipped: 'outside-worktree' }
@@ -145,6 +173,10 @@ async function removeEntry(
     }
     if ((await lstat(target)).isSymbolicLink()) {
       return { ...entry, bytes: 0, skipped: 'symlink' }
+    }
+    const held = await heldByMount(mountsAt, target, entry.path)
+    if (held) {
+      return held
     }
     // rm never follows a symlink it meets inside the folder; it removes the link.
     await rm(target, { recursive: true, force: false })

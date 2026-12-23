@@ -6,6 +6,7 @@ import { resolveRemoteTrackingBase } from '../../repositories/remote-tracking-ba
 import { runRemoteTrackingBaseFetch } from '../../repositories/runtime-remote-tracking-base-fetch'
 import { trackSameNameRemoteBase } from '../../../git/worktrees/creation/worktree-add'
 import { removeSymlinkOrJunction } from './task-folder-symlink'
+import { forkRefuseMountsBelow } from '../../../fork/worktree-mount-stop/worktree-mount-stop'
 import { refuseWslHostWindowsDrivePath } from '../../terminal/launch/wsl-host-windows-drive-guard'
 
 export type TaskFolderRollbackItem = {
@@ -25,6 +26,11 @@ export async function rollbackTaskFolderItems(
       if (item.kind === 'folder') {
         await removeSymlinkOrJunction(item.checkoutPath)
       } else {
+        await forkRefuseMountsBelow(
+          item.checkoutPath,
+          undefined,
+          parseWslUncPath(item.sourcePath)?.distro
+        )
         await runTaskFolderGit(item.sourcePath, [
           'worktree',
           'remove',
