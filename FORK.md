@@ -18394,12 +18394,15 @@ runs in a fork, never in the upstream repository (`stablyai/orca`). Every third-
        `worktree-removal-real-git`) are in `fork-test-extras.txt`, so the Fork tests step runs
        them and a failure fails the sync. Before the tests, `fork-tests.mjs needs` fails the step,
        by name, when the runner's git is older than a recorded file it runs needs
-       (`worktree-removal-real-git` needs 2.48 for `worktree.useRelativePaths`).
+       (`worktree-removal-real-git` needs 2.48 for `worktree.useRelativePaths`; since BAD-2066 it
+       also passes on an older git, where the test lists the worktree and then writes the relative
+       backlink itself, but the runner keeps the need so the case runs on links git wrote).
      - the host-recorded tests (BAD-1726): the recorded `host` files whose need is a host
        condition (`HOST_LANE_NEEDS` in `fork-tests.mjs`: `display`, `macos-or-windows`,
        `fine-mtime`; the three real-Electron grab tests, the two Codex account-copy tests and the
-       two mtime tests) run in the **fork-host-tests** job on `macos-15`, which has a display for
-       Electron, the macOS file rules and APFS's nanosecond mtimes. It starts after the sync job
+       browser download-copy mtime test) run in the **fork-host-tests** job on `macos-15`, which
+       has a display for Electron, the macOS file rules and APFS's nanosecond mtimes. It starts
+       after the sync job
        when the Fork tests step passed (the sync job's `fork_tested` output) and checks out that
        commit, installs as `unit-tests.yml` does (Node runtime, the Electron package binary), and
        runs `pnpm test` over `fork-tests.mjs list-host`. A failure there fails the run. A record
@@ -20529,8 +20532,12 @@ The ones that needed more than keeping both sides:
     check, the phone restart test loads the install wait from its own module, the cloud host test
     knows `forkStablyCloudGate`, and the maker test moves a run out of its room seat before an
     agent edits it (upstream refuses that edit).
-  - `worktree-removal-real-git.test.ts` "relative backlink" fails on a host with git older than
-    2.48 (no `worktree.useRelativePaths`); it is unchanged by this merge.
+  - `worktree-removal-real-git.test.ts` "relative backlink" failed on a host with git older than
+    2.48 (no `worktree.useRelativePaths`), unchanged by this merge; fixed in BAD-2066.
+  - `structured-agent-session-agent-read-live-text.test.ts` (BAD-2066): each message it reads
+    carries its journal row `id` (BAD-1587, `forkAgentReadRowId`).
+  - `claude-account-folder.test.ts` (BAD-2066): the in-place same-size rewrite gets a later mtime,
+    so it no longer needs a fine-mtime file system and runs in the Fork tests step.
 - Main chunk budget (BAD-1581): the `orca-profiles/profile-index-store` worker is a CLI entry, so its
   closure holds the whole CLI and daemon startup chunks. With v1.4.309 it came to 3,094,984 bytes
   against 3,072,000 (upstream alone: 3,052,796). Three fork edges that pulled code into those chunks

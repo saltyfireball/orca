@@ -30,6 +30,8 @@ const body = (value: string): AgentJournalItemBody => ({
   blocks: [{ type: 'text', text: value }]
 })
 const identity = { provider: 'claude', sessionId: THREAD, uuid: 'streamed-reply' } as const
+/** BAD-1587: each message an agent reads carries its journal row's id. */
+const replyId = `claude:${THREAD}:streamed-reply`
 
 /** A running turn whose reply is saved with `saved` and streams on from the returned setter. */
 async function streamingReply(
@@ -86,7 +88,7 @@ it('reads a working reply between saves with no viewer attached, without flushin
   stream(text)
   expect(chat.host.collaboratorsForTests().subscribers.subscriberCount(SESSION)).toBe(0)
   expect(await chat.host.reads.agentReadPage(SESSION, 1)).toEqual({
-    entries: [{ kind: 'message', role: 'assistant', text }],
+    entries: [{ kind: 'message', role: 'assistant', text, id: replyId }],
     limited: true,
     state: 'working'
   })
@@ -99,7 +101,7 @@ it('reads a working reply between saves with no viewer attached, without flushin
   live?.dispose()
   live = undefined
   expect((await chat.host.reads.agentReadPage(SESSION, 1)).entries).toEqual([
-    { kind: 'message', role: 'assistant', text }
+    { kind: 'message', role: 'assistant', text, id: replyId }
   ])
 })
 
@@ -110,6 +112,6 @@ it('reads live growth when the history window is nearly full of earlier output',
   const text = `Opening. ${'n'.repeat(200 * 1024)}`
   stream(text)
   expect((await chat.host.reads.agentReadPage(SESSION, 1)).entries).toEqual([
-    { kind: 'message', role: 'assistant', text }
+    { kind: 'message', role: 'assistant', text, id: replyId }
   ])
 })

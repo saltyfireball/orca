@@ -465,7 +465,7 @@ describe('the Fork host tests job', () => {
         expect(forkTestFilters(root)).toContain(file)
       }
     }
-    expect(lane.length).toBeGreaterThanOrEqual(7)
+    expect(lane.length).toBeGreaterThanOrEqual(6)
     expect(checkRepo(root).unrun).toEqual([])
   })
 })

@@ -91,6 +91,11 @@ src/main/antigravity/antigravity-swarm-members.test.ts
 src/main/antigravity/antigravity-child-session-backpressure.test.ts
 src/main/providers/accounts/automatic-antigravity-account-switch.test.ts
 
+# BAD-2066: upstream tests that failed on fork main: agent reads carry the fork's row id (BAD-1587),
+# and a login state file rewritten within one file-system clock tick.
+src/main/native-chat/agent-session-wire/host/testing/structured-agent-session-agent-read-live-text.test.ts
+src/main/claude-accounts/sign-in/claude-account-folder.test.ts
+
 # BAD-1995: upstream test that finds the cmd.exe attempt by name after the plain PowerShell retries.
 src/main/providers/shell-launch/windows/shell-fallback-chain.test.ts
 

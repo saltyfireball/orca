@@ -102,6 +102,9 @@ it('replaces an older synchronous observation with a newer async login', async (
   writeFileSync(state, JSON.stringify({ oauthAccount: { emailAddress: 'a@example.test' } }))
   expect(readClaudeFolderLogin(state)?.email).toBe('a@example.test')
   writeFileSync(state, JSON.stringify({ oauthAccount: { emailAddress: 'b@example.test' } }))
+  // A same-size rewrite in one file-system clock tick keeps every stat field, so date it later.
+  const later = new Date(Date.now() + 1_000)
+  utimesSync(state, later, later)
   expect((await readClaudeFolderLoginAsync(state))?.email).toBe('b@example.test')
   expect(readClaudeFolderLogin(state, 5_000)?.email).toBe('b@example.test')
 })

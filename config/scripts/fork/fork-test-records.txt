@@ -14,10 +14,9 @@
 src/main/browser/element-grab/grab-capture-clean.electron.test.ts | host | display | launches real Electron; Linux needs xvfb-run
 src/main/browser/element-grab/grab-offscreen-page.electron.test.ts | host | display | launches real Electron; Linux needs xvfb-run
 src/main/browser/element-grab/grab-page-keys.electron.test.ts | host | display | launches real Electron; Linux needs xvfb-run
-src/main/git/worktrees/removal/worktree-removal-real-git.test.ts | host | git>=2.48 | the relative backlink case sets worktree.useRelativePaths, new in git 2.48
+src/main/git/worktrees/removal/worktree-removal-real-git.test.ts | host | git>=2.48 | passes on any git since BAD-2066; the Fork tests runner needs 2.48 so the relative backlink case runs on links git wrote and listed itself (worktree.useRelativePaths)
 src/main/codex/history/shared-store/codex-account-copies.test.ts | host | macos-or-windows | the copy moves follow the macOS and Windows file rules
 src/main/codex/history/shared-store/codex-account-copies-limits.test.ts | host | macos-or-windows | the copy moves follow the macOS and Windows file rules
-src/main/claude-accounts/sign-in/claude-account-folder.test.ts | host | fine-mtime | two writes inside one mtime tick of the file system look unchanged (ext4 on Linux)
 src/main/browser/guest-lifecycle/manager/downloads/browser-download-copy-offers.test.ts | host | fine-mtime | a file swapped in within one mtime tick looks unchanged (ext4 on Linux)
 
 # Flaky.

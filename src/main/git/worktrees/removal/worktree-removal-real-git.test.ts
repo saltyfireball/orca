@@ -38,6 +38,7 @@ import {
   removePrunableWorktreeRegistration,
   removeWorktree
 } from './worktree-removal'
+import { addRelativeBacklinkWorktree } from './relative-backlink-worktree.test-fixture'
 import { tryRecoverMissingGitLinkRemovalError } from './prunable-worktree-registration-removal'
 import {
   _queuedWorktreeDeletesForTests,
@@ -736,26 +737,24 @@ describe('worktree removal against the real Git binary', () => {
     'unregisters a dead worktree whose admin gitdir uses a relative backlink path',
     async () => {
       const relativeWorktree = join(workspaceRoot, 'repo', 'relative-feature')
-      await git(['config', 'worktree.useRelativePaths', 'true'], repoPath)
-      await git(['worktree', 'add', '-q', relativeWorktree, '-b', 'relative-feature'], repoPath)
-      const adminPath = (await readFile(join(relativeWorktree, '.git'), 'utf8'))
-        .trim()
-        .replace(/^gitdir: /, '')
-      const resolvedAdmin = join(relativeWorktree, adminPath)
-      const rawBacklink = (await readFile(join(resolvedAdmin, 'gitdir'), 'utf8')).trim()
-      expect(rawBacklink.startsWith('..')).toBe(true)
+      const { adminPath, backlink, ...known } = await addRelativeBacklinkWorktree(
+        repoPath,
+        relativeWorktree,
+        'relative-feature'
+      )
+      expect(backlink.startsWith('..')).toBe(true)
 
       await unlink(join(relativeWorktree, '.git'))
       await writeFile(join(relativeWorktree, 'keep.txt'), 'relative keep\n')
 
       await expect(
-        removeWorktree(repoPath, relativeWorktree, false, { forbidAnyMarker: true })
+        removeWorktree(repoPath, relativeWorktree, false, { forbidAnyMarker: true, ...known })
       ).resolves.toEqual({
         branchDeleted: true,
         branchDeleteOutcome: 'deleted'
       })
       expect(await isRegistered(relativeWorktree)).toBe(false)
-      expect(existsSync(resolvedAdmin)).toBe(false)
+      expect(existsSync(adminPath)).toBe(false)
       expect(await readFile(join(relativeWorktree, 'keep.txt'), 'utf8')).toBe('relative keep\n')
     }
   )
