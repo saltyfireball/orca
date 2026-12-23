@@ -1,5 +1,6 @@
 // Every listed host's bots, read from its runtime; the catalog-change bridge refreshes the host that changed.
 import { useContext, useMemo, useSyncExternalStore } from 'react'
+import { toast } from 'sonner'
 import type { Bot } from '../../../shared/bot-types'
 import type { BotMemoryHistoryView } from '../../../shared/bots/bot-memory-history'
 import type { BotListWait } from '../../../shared/bots/bot-list-waits'
@@ -304,6 +305,13 @@ export const deleteBot = async (
   bot: BotRef,
   params: Omit<BotDeleteParams, 'botId'> = {}
 ): Promise<void> => {
-  await callBotRpc(bot, 'bots.delete', { ...params, botId: bot.id })
+  const answer = await callBotRpc<{ forkInviteNote?: string }>(bot, 'bots.delete', {
+    ...params,
+    botId: bot.id
+  })
+  // Fork (BAD-2073): a delete from a paired window leaves its Blackfish Cloud invites to the owner.
+  if (answer?.forkInviteNote) {
+    toast.info(answer.forkInviteNote)
+  }
   await refreshBotHost(bot.hostId)
 }

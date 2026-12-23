@@ -213,6 +213,7 @@ export const BOT_METHODS = [
     ...notShared('workspace'),
     params: BotDelete,
     // Fork (BAD-1505): deleting a bot, its home and its chats is the owner's own, even for a deputy.
+    // BAD-2073: its Cloud invites go only on the owner's own call.
     handler: forkOwnerDeletesBot((params, { runtime }) => deleteBotHandler(params, runtime))
   }),
   ...BOT_KICKOFF_METHODS,

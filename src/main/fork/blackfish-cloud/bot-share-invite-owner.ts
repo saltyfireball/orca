@@ -1,5 +1,5 @@
-// BAD-2049 (FORK.md "Only the owner manages invites"): bots.teamShares.add and remove make the bot's
-// Blackfish Cloud sign-in invites follow its share list, which admits a person or signs one out
+// BAD-2049 (FORK.md "Only the owner manages invites"): bots.teamShares.add and remove, and bots.delete
+// (BAD-2073), make the bot's Blackfish Cloud sign-in invites follow its share list, which admits a person or signs one out
 // everywhere. BAD-1999 keeps fork.cloudInvites to this computer's own window and a person's orca CLI
 // here; the share methods also take a paired window or phone. So the invite sync runs only for the
 // callers fork.cloudInvites accepts; any other caller's share is saved and its invite is left for
@@ -16,14 +16,22 @@ export function forkLocalOwnerCaller(ctx: Pick<RpcContext, 'caller' | 'callerSco
   return local && ctx.callerScope?.kind !== 'bot-share'
 }
 
+const LEFT_FOR_OWNER = {
+  add: 'Shared. No Blackfish Cloud sign-in invite was sent: the owner invites them.',
+  remove:
+    'Removed from the share list. Their Blackfish Cloud sign-in invite was not revoked: the owner revokes it.',
+  delete:
+    'Bot deleted. The Blackfish Cloud sign-in invites of the people it was shared with were not revoked: the owner revokes them.'
+} as const
+
 /**
- * After a share list change: the owner's own call syncs the bot's sign-in invites; anyone else's
+ * After a share list change or the bot's delete: the owner's own call syncs the bot's sign-in invites; anyone else's
  * changes no invite. Returns the line for a caller whose invite was left alone, else undefined.
  */
 export async function forkSyncBotShareInvitesAsOwner(
   ctx: RpcContext,
   botId: string,
-  change: 'add' | 'remove'
+  change: keyof typeof LEFT_FOR_OWNER
 ): Promise<string | undefined> {
   if (forkSignInService().kind !== 'blackfish') {
     return undefined
@@ -37,7 +45,5 @@ export async function forkSyncBotShareInvitesAsOwner(
     change,
     deviceId: ctx.pairedDeviceId ?? null
   })
-  return change === 'add'
-    ? `Shared. No Blackfish Cloud sign-in invite was sent: the owner invites them. ${FORK_CLOUD_INVITES_OWNER_ONLY}`
-    : `Removed from the share list. Their Blackfish Cloud sign-in invite was not revoked: the owner revokes it. ${FORK_CLOUD_INVITES_OWNER_ONLY}`
+  return `${LEFT_FOR_OWNER[change]} ${FORK_CLOUD_INVITES_OWNER_ONLY}`
 }

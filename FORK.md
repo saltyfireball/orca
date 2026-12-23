@@ -5170,8 +5170,9 @@ ones `SLRM-123 `).
     bot's teammate (`teammate-method-classes.json`).
   - **Upstream hooks.** `bots-team-shares.ts` (one `forkSyncBotShareInvitesAsOwner` line after add
     and after remove, BAD-2049, and its `forkInviteNote` in the answer),
-    `bot-team-share-rpc.ts` (the renderer shows `forkInviteNote`), `orca-runtime-bot-team-share.ts` (`forgetSharedBot` revokes a deleted bot's
-    invites), `src/cli/specs/index.ts` (`FORK_CLOUD_INVITE_COMMAND_SPECS`). The CLI keys ride in the
+    `bot-team-share-rpc.ts` (the renderer shows `forkInviteNote`), `bots.ts` (`bots.delete` is wrapped in
+    `forkOwnerDeletesBot`, which revokes a deleted bot's invites by the owner rule, BAD-2073), `bot-catalog.ts` and
+    the phone's `MobileBotSettingsTab.tsx` (they show the delete's `forkInviteNote`), `src/cli/specs/index.ts` (`FORK_CLOUD_INVITE_COMMAND_SPECS`). The CLI keys ride in the
     `fork-account-move` group (`account-cloud-handlers.ts`) for `fork-handler-groups.ts`'s line
     budget. A conflict keeps upstream's change and the one fork line in each.
   - **Tests.** `cloud/apps/blackfish-login/test/invites.test.ts` (workerd: by login, id and verified
@@ -5211,6 +5212,19 @@ ones `SLRM-123 `).
     login Worker: a paired window's share adds no invite and says so, its removal of a share the
     owner's window made leaves that invite live and says so, the owner's window still invites); it
     fails with the gate undone.
+  - **So does deleting a shared bot (BAD-2073).** The runtime's own delete (`forgetSharedBot`) revoked
+    the bot's sign-in invites whoever asked, so a paired window or phone could sign people out by
+    deleting the bot they were shared. The revoke now runs in the `bots.delete` handler, which knows
+    its caller, through the same `forkSyncBotShareInvitesAsOwner`: the owner's own window revokes as
+    before; from a paired window or phone the bot goes, its invites stay live, and the answer's
+    `forkInviteNote` ("Bot deleted. ... were not revoked: the owner revokes them.", then the
+    owner-only line) shows as a notice on the desktop and an alert on the phone. A bot shared with
+    nobody gets no line. The owner finds the invites in Settings > Account and cloud (or `orca cloud
+    invite list`) and revokes them there. Code: `src/main/fork/deputy/bot-delete-owner-only.ts`
+    (`forkOwnerDeletesBot`). Tests: cases in `blackfish-login-invites.test.ts` (the real share and
+    delete methods over the dispatcher, a real runtime and store, against the real login Worker: the
+    window's delete revokes and leaves a manual invite; a paired window's and a phone's revoke
+    nothing and say so); the paired cases fail with the revoke back in `forgetSharedBot`.
 - **Share a bot by GitHub username (BAD-1987).** On Blackfish Cloud an account is a GitHub account,
   so the Share dialog's Add field (and Settings > Sharing) takes a GitHub username as well as an
   email: typing `login` or `@login` offers "Share with GitHub user <login>", and the placeholder
@@ -15473,6 +15487,7 @@ Apply these in this order. Each one is a single commit.
 730. `BAD-2070 With Device approval on, a waiting phone opened by sign-in may renew its pass, so a new-phone email report that failed goes again before the phone is approved; every other call still waits`
 731. `BAD-2077 A multi-repo workspace's companion checkouts and a Lost work delete of an untracked worktree are checked for a mounted disk before their git worktree remove, forced or not: a companion with a mount inside is kept and named with the mount, the others are removed`
 732. `BAD-2082 The delete of a WSL project's workspace checks for mounts inside the distro first: removeWorktree with a distro set and the guest rm -rf of a leftover folder read the guest's mount table (and Windows' volume list for a drive checkout), and an unreadable list refuses`
+733. `BAD-2073 Deleting a shared bot from a paired window or phone leaves its Blackfish Cloud sign-in invites to the owner and says so: the revoke moved from the runtime's delete into the bots.delete handler under BAD-2049's caller rule; the owner's own window revokes as before`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

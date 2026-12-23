@@ -152,7 +152,8 @@ type SharesOf = () => readonly BotShare[] | undefined
 
 const syncing = new Map<string, Promise<void>>()
 
-/** After a share list change: the bot's login invites follow its list. Never throws. */
+/** After a share list change: the bot's login invites follow its list; a deleted bot has none, so
+ *  every invite made for it is revoked. Never throws. */
 export function forkSyncBotShareLoginInvites(
   runtime: {
     botCloudAuth: BotInviteCloudCall | null
@@ -165,14 +166,6 @@ export function forkSyncBotShareLoginInvites(
     botId,
     () => runtime.bots.list().find((entry) => entry.id === botId)?.shares
   )
-}
-
-/** A deleted bot: every login invite made for it is revoked. Never throws. */
-export function forkRevokeDeletedBotLoginInvites(
-  cloudCall: BotInviteCloudCall | null,
-  botId: string
-): Promise<void> {
-  return syncBotShareLoginInvites(cloudCall, botId, () => undefined)
 }
 
 /**

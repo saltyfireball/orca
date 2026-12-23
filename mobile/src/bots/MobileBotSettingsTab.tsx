@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { Alert } from 'react-native'
 import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
 import {
   BOTS_AVATAR_COLOR_RUNTIME_CAPABILITY,
@@ -200,10 +201,14 @@ export function MobileBotSettingsTab(props: {
     // The destructive confirm press is also the send's start: one buzz, the confirm kind.
     triggerMediumImpact()
     try {
-      botDelete.interpret(
+      const { forkInviteNote } = botDelete.interpret(
         await botDelete.request(client, { botId: bot.id }, { failWhenDisconnected: true })
       )
       props.home.onDeleted()
+      // Fork (BAD-2073): an alert, since the panel and its toast are gone by now.
+      if (forkInviteNote) {
+        Alert.alert(forkInviteNote)
+      }
     } catch (error) {
       triggerError()
       props.showToast(

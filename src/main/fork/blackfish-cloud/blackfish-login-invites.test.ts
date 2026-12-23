@@ -18,7 +18,8 @@ const routed = (input: string): string =>
     ? route.worker + input.slice('https://login.blackfish.example'.length)
     : input
 vi.mock('electron', () => ({
-  app: { isPackaged: false, getVersion: () => '1.0.0' },
+  app: { isPackaged: false, getVersion: () => '1.0.0', getPath: () => testState.dir },
+  safeStorage: { isEncryptionAvailable: () => false },
   net: {
     fetch: (input: string, init?: RequestInit) => realFetch(routed(String(input)), init)
   }
@@ -30,11 +31,16 @@ import { connectCurrentOrcaProfile } from '../../orca-profiles/cloud-auth/profil
 import { connectorAccountCloudCall } from '../../connector-cloud/connector-token-mint'
 import { installForkStablyCloudSource } from '../stably-cloud/stably-cloud-source'
 import { BOT_TEAM_SHARES_METHODS } from '../../runtime/rpc/methods/bots-team-shares'
+import { BOT_METHODS } from '../../runtime/rpc/methods/bots'
+import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
+import type { RpcDispatchStreamingOptions } from '../../runtime/rpc/dispatch/dispatcher-stream-options'
+import { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { closeTestStores, createStore, testState } from '../../persistence/persistence-test-harness'
+import { seedBot } from '../../automations/bot-automation.test-fixture'
 import { FORK_CLOUD_INVITES_METHODS } from '../../runtime/rpc/methods/fork/fork-cloud-invites'
 import { withTeamSharingOn } from '../../bots/team-share/team-sharing-switch.test-fixture'
 import type { Bot } from '../../../shared/bot-types'
 import type { BotInviteCloudCall } from '../../bots/team-share/bot-invite-email'
-import { forkRevokeDeletedBotLoginInvites } from './login-invites'
 import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
 
 const APP_DIR = resolve(import.meta.dirname, '../../../../cloud/apps/blackfish-login')
@@ -112,6 +118,41 @@ function runtimeWith(botCloudAuth: BotInviteCloudCall | null) {
   return { context, bot: () => bot }
 }
 
+const WINDOW: RpcDispatchStreamingOptions = { caller: { kind: 'desktop' } }
+const PAIRED_WINDOW: RpcDispatchStreamingOptions = {
+  pairedDeviceId: 'desk-1',
+  clientCapabilities: [ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY]
+}
+const PHONE: RpcDispatchStreamingOptions = { pairedDeviceId: 'phone-1', clientKind: 'mobile' }
+
+/** The real runtime and store with one bot, and the real share and delete methods over the dispatcher. */
+function hostWithBot(botCloudAuth: BotInviteCloudCall) {
+  testState.dir = userDataPath
+  vi.stubEnv('HOME', userDataPath) // the delete's cleanup files
+  vi.stubEnv('USERPROFILE', userDataPath)
+  const store = createStore()
+  const bot = seedBot(store, { id: 'bot-share-1', name: 'Ada' })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the real Store is what the runtime is built on.
+  const runtime = new OrcaRuntimeService(store as never)
+  runtime.botCloudAuth = botCloudAuth
+  const dispatcher = new RpcDispatcher({
+    runtime,
+    methods: [
+      ...BOT_TEAM_SHARES_METHODS,
+      ...FORK_CLOUD_INVITES_METHODS,
+      ...BOT_METHODS.filter((method) => method.name === 'bots.delete')
+    ]
+  })
+  const call = async (method: string, params: object, from: RpcDispatchStreamingOptions) => {
+    const reply = await dispatcher.dispatch({ id: method, authToken: 'tok', method, params }, from)
+    if (!reply.ok) {
+      throw new Error(reply.error.message)
+    }
+    return reply.result
+  }
+  return { call, bot, bots: () => store.getBots() }
+}
+
 function handler(name: string) {
   const method = [...BOT_TEAM_SHARES_METHODS, ...FORK_CLOUD_INVITES_METHODS].find(
     (entry) => entry.name === name
@@ -148,7 +189,8 @@ describe.skipIf(!CLOUD_INSTALLED)('sharing a bot invites the person to Blackfish
     userDataPath = mkdtempSync(join(tmpdir(), 'blackfish-invites-'))
   })
 
-  afterEach(() => {
+  afterEach(async () => {
+    await closeTestStores()
     vi.unstubAllGlobals()
     vi.unstubAllEnvs()
     installForkStablyCloudSource(() => ({}))
@@ -209,15 +251,54 @@ describe.skipIf(!CLOUD_INSTALLED)('sharing a bot invites the person to Blackfish
   })
 
   it('a deleted bot revokes the invites it made; a manual invite of the same person stays', async () => {
-    const cloudCall = await ownerCloudCall()
-    const { context } = runtimeWith(cloudCall)
+    const { call, bot, bots } = hostWithBot(await ownerCloudCall())
     const email = 'kept@example.com'
-    await handler('bots.teamShares.add')({ botId: 'bot-share-1', emails: [email] }, context)
-    await handler('fork.cloudInvites.add')({ invitee: email }, context)
-    await forkRevokeDeletedBotLoginInvites(cloudCall, 'bot-share-1')
+    await call('bots.teamShares.add', { botId: bot.id, emails: [email] }, WINDOW)
+    await call('fork.cloudInvites.add', { invitee: email }, WINDOW)
+    expect(await call('bots.delete', { botId: bot.id }, WINDOW)).toEqual({ deleted: true })
+    expect(bots()).toEqual([])
     const rows = await invitesFor(email)
     expect(rows.find((entry) => entry.source === 'bot-share')?.revoked_at).not.toBeNull()
     expect(rows.find((entry) => entry.source === 'manual')?.revoked_at).toBeNull()
+  })
+
+  // BAD-2073: deleting the bot from a paired window or phone follows the same owner rule.
+  it.each([
+    ['paired-window', PAIRED_WINDOW],
+    ['phone', PHONE]
+  ])(
+    "a %s's delete removes the bot, revokes no invite and says the owner does it",
+    async (name, from) => {
+      const ownerCall = await ownerCloudCall()
+      let cloudCalls = 0
+      const cloudCall: BotInviteCloudCall = (request) => {
+        cloudCalls += 1
+        return ownerCall(request)
+      }
+      const { call, bot, bots } = hostWithBot(cloudCall)
+      const email = `delete-from-${name}@example.com`
+      await call('bots.teamShares.add', { botId: bot.id, emails: [email] }, WINDOW)
+      cloudCalls = 0
+      expect(await call('bots.delete', { botId: bot.id }, from)).toEqual({
+        deleted: true,
+        forkInviteNote: expect.stringContaining('were not revoked: the owner revokes them')
+      })
+      expect(bots()).toEqual([])
+      // A revoke nobody waits for would have started its call by now.
+      expect(cloudCalls).toBe(0)
+      const [invite] = await invitesFor(email)
+      expect(invite).toMatchObject({ source_ref: bot.id, revoked_at: null })
+      // The owner still finds it in Settings and revokes it there.
+      const { invites } = (await call('fork.cloudInvites.list', {}, WINDOW)) as {
+        invites: { invitee: string; status: string }[]
+      }
+      expect(invites).toContainEqual(expect.objectContaining({ invitee: email, status: 'pending' }))
+    }
+  )
+
+  it('a bot shared with nobody is deleted from a paired window with no line about invites', async () => {
+    const { call, bot } = hostWithBot(await ownerCloudCall())
+    expect(await call('bots.delete', { botId: bot.id }, PAIRED_WINDOW)).toEqual({ deleted: true })
   })
 
   // BAD-2049: a share from a paired window or phone admits nobody and signs nobody out.
