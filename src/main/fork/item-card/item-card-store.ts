@@ -63,11 +63,22 @@ export class ForkItemCardItems extends BotItemsOwner {
     }
   }
 
-  /** The item's work cards, as linked, each card once. */
-  forkItemCards(uid: string): string[] {
+  /** Each item's work cards, as linked, each card once; an item with none is left out. */
+  forkItemCards(uids: readonly string[]): Record<string, string[]> {
     if (!this.forkCardsTable()) {
-      return []
+      return {}
     }
+    const cards: Record<string, string[]> = {}
+    for (const uid of uids) {
+      const urls = this.forkCardsOfItem(uid)
+      if (urls.length > 0) {
+        cards[uid] = urls
+      }
+    }
+    return cards
+  }
+
+  private forkCardsOfItem(uid: string): string[] {
     const rows = this.db
       .prepare(
         `SELECT c.url AS url FROM fork_item_cards c

@@ -300,7 +300,7 @@ describe('passive ORCA:ITEMS wake suppression', () => {
     expect(owedUids).toEqual([activeDispatchUid, activeAutoUid])
   })
 
-  it('bots.items.owner.status closes items with no work links in one resolve + one write without viewRows or live-link lookup', async () => {
+  it('bots.items.owner.status closes items with no work links in one resolve + one write + one card read without viewRows or live-link lookup', async () => {
     const store = openStore()
     const bigDescription = 'x'.repeat(20_000)
     const uids = Array.from(
@@ -367,7 +367,8 @@ describe('passive ORCA:ITEMS wake suppression', () => {
       } as never
     )
 
-    expect(calledOps).toEqual(['ownerStatusTargets', 'ownerStatus'])
+    // Fork BAD-2034: a done close also reads the items' Linear cards, all in one call.
+    expect(calledOps).toEqual(['ownerStatusTargets', 'ownerStatus', 'forkItemCards'])
     expect(closeGuardSpy).not.toHaveBeenCalled()
     expect(result.items.every((entry) => entry.woke === false)).toBe(true)
     expect(store.owedMail(0).mails).toEqual([])
@@ -499,7 +500,7 @@ describe('passive ORCA:ITEMS wake suppression', () => {
         { botId: BOT.botId, items: [errorUid], status: 'done' },
         ctx
       )
-      expect(calledOps).toEqual(['ownerStatusTargets', 'ownerStatus'])
+      expect(calledOps).toEqual(['ownerStatusTargets', 'ownerStatus', 'forkItemCards'])
       expect(errorResult.items).toEqual([
         { uid: errorUid, eventId: expect.any(String), woke: true }
       ])
@@ -514,7 +515,7 @@ describe('passive ORCA:ITEMS wake suppression', () => {
       { botId: BOT.botId, items: [commentedUid], status: 'done', comment: 'Wrapping up' },
       ctx
     )
-    expect(calledOps).toEqual(['ownerStatusTargets', 'ownerStatus'])
+    expect(calledOps).toEqual(['ownerStatusTargets', 'ownerStatus', 'forkItemCards'])
     expect(closeGuardSpy).not.toHaveBeenCalled()
     expect(commentedResult.items).toEqual([
       { uid: commentedUid, eventId: expect.any(String), woke: true }

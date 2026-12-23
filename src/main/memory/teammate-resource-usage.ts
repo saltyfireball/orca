@@ -22,7 +22,7 @@ const ptyByHandle = new Map<string, string>()
 let nextHandle = 0
 
 /** The opaque id a teammate's terminal goes out as, the same for as long as it is registered. */
-function terminalHandle(ptyId: string): string {
+export function terminalHandle(ptyId: string): string {
   let handle = handleByPty.get(ptyId)
   if (!handle) {
     handle = `${HANDLE_PREFIX}${++nextHandle}`

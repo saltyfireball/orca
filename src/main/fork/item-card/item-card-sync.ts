@@ -73,12 +73,15 @@ export async function forkItemCardsAfterWrite(
     note: string | undefined
     unchanged?: boolean
   },
-  readTurn: ReadTurn = async () => null
+  readTurn: ReadTurn = async () => null,
+  /** The item's cards, when the caller read them for several items at once. */
+  urls?: readonly string[]
 ): Promise<{ forkCards?: string[] }> {
   if (write.unchanged || (write.status !== 'done' && write.status !== 'waiting')) {
     return {}
   }
-  const keys = (await store.forkItemCards(item.uid)).flatMap((url): Card[] => {
+  const linked = urls ?? (await store.forkItemCards([item.uid]))[item.uid] ?? []
+  const keys = linked.flatMap((url): Card[] => {
     const key = botItemLinearKeyOfUrl(url)
     return key ? [{ key, url }] : []
   })

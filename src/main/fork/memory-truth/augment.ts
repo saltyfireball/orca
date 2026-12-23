@@ -14,7 +14,7 @@ import {
 } from '../../../shared/fork/memory-truth'
 import type { ProcIndex } from '../../memory/process-index'
 import type { PtyRegistration } from '../../memory/pty-registry'
-import { isTeammateChat } from '../../memory/teammate-resource-usage'
+import { isTeammateChat, terminalHandle } from '../../memory/teammate-resource-usage'
 import { getLocalDaemonPid } from '../../memory/local-daemon-pid'
 import {
   resolveWorktreeMemoryNames,
@@ -201,7 +201,10 @@ export async function forkAugmentMemorySnapshot(
 ): Promise<MemorySnapshot> {
   const systemSample = (deps.sampleSystem ?? sampleForkSystemMemory)().catch(() => null)
   const windows = index.hasPrivateMemory
-  const teammateTerminals = terminalRootsFromPtys(ptys.teammates)
+  // BAD-2069: a teammate's PTY id holds their `person:` key, so it leaves main as upstream's opaque id.
+  const teammateTerminals = ptys.teammates.flatMap((pty) =>
+    terminalRootsFromPtys([pty]).map((root) => ({ ...root, sessionId: terminalHandle(pty.ptyId) }))
+  )
   const chatRoots = (deps.chatRoots ?? readForkChatRoots)()
   const teammateKeys = new Set([
     ...teammateTerminals.map((root) => root.key),

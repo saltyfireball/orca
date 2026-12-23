@@ -48,7 +48,8 @@ export function forkBotShareRowName(row: BotShareDevice): string {
   return nameOf(row)
 }
 
-/** What lets a row in: a swapped key, grant, parent or Relay binding is not the row the app wrote. */
+/** What lets a row in: a swapped key, grant, parent or Relay binding is not the row the app wrote.
+ *  BAD-2069: nor is a signed-in phone's row without its sign-in, which would have a computer's rights. */
 function fieldsOf(row: BotShareDevice): unknown[] {
   return [
     row.deviceId,
@@ -58,7 +59,11 @@ function fieldsOf(row: BotShareDevice): unknown[] {
     row.devicePublicKeyB64,
     row.parentDeviceId ?? null,
     row.shareId ?? null,
-    row.relayBinding ?? null
+    row.relayBinding ?? null,
+    // Only when there, so every other row keeps the fingerprint it was recorded with.
+    ...(row.accountPhone
+      ? [[row.accountPhone.accountId, row.accountPhone.sessionId, row.accountPhone.phoneKey]]
+      : [])
   ]
 }
 

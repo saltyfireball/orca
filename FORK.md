@@ -98,6 +98,8 @@ ones `SLRM-123 `).
     reason; Waiting posts what it waits on, once. The answer's `forkCards` lines show as a toast on the
     desktop (a warning when a card was not moved or written on) and after the phone's move toast.
     Only the owner: a teammate's close on a shared bot leaves the cards as they are and says so.
+    The cards of all the items in one call come from one store read (BAD-2069), so a bulk close stays
+    at three store calls (`bot-items-passive-wakes.test.ts`).
     Tests: `item-card.test.ts` through the real owner status handler (Done moves the card with the
     bot's proof; Waiting posts once; another open item keeps the card; a refused move and a
     teammate's close are told), `item-card-lines.test.ts` (the panel's status call shows the lines)
@@ -831,6 +833,11 @@ ones `SLRM-123 `).
   - **Limits.** BAD-1579's: the record is an unkeyed file in the same data folder, so a script that
     is not a guarded command can write both, and deleting the record makes the next start take every
     row as the app's own (until BAD-1676, below: the record is keyed and a missing one holds).
+  - **A signed-in phone's mark counts (BAD-2069).** Upstream's phone that accepted with its own
+    sign-in (v1.4.320) reaches chat only, by the row's `accountPhone`. The fingerprint left that out,
+    so the row with it taken off on disk still matched and signed in with a computer's rights. It is
+    in the fingerprint now, only on rows that have it: a computer's row keeps its fingerprint, and a
+    phone's row recorded before this waits once for a person's approval.
   - **Test.** `bot-share-rows-outside.test.ts`: the real share device store in a temporary data
     folder, the real keyed sign-in (`MobileSocketWiring`, E2EE v2) and the Device approval actions.
     A row written from outside is refused after a restart, listed waiting with the teammate and the
@@ -7074,7 +7081,11 @@ ones `SLRM-123 `).
   workspaces, no workspace and teammates add up to the total. With no teammate the report is as
   before. Tests: `augment.test.ts` (a teammate's chat and terminal with a detached server: the
   lines sum to the total, upstream's rows agree), `memory-truth-format.test.ts` and
-  `ForkMemoryTruthSection.test.tsx`. Code is in
+  `ForkMemoryTruthSection.test.tsx`. Since BAD-2069 a teammate's terminal goes out in
+  `forkTruth.teammates` under upstream's opaque id (`teammate-terminal:N`), not its PTY id: that id
+  holds the teammate's `person:` key, which reached the owner's window, `orca diagnostics memory
+  --json` and the owner's paired devices from BAD-1678 on. Test: `teammate-resource-usage.test.ts`
+  (no `person:` in the whole snapshot, team sharing on or off). Code is in
   `src/main/fork/memory-truth/`, `src/renderer/src/fork/memory-truth/`,
   `src/shared/fork/memory-truth.ts` and `src/cli/fork/memory-truth-format.ts`.
 - **Agent launch queue (SLRM-2098).** A limit on how many agents run at once, with a queue for
@@ -15430,6 +15441,7 @@ Apply these in this order. Each one is a single commit.
 726. `BAD-2055 The release preflight combines only the role statuses its own account set: a blackfish/preflight/linux or /mac success posted with another token is ignored, and the Linux lane does not skip its run over one`
 727. `BAD-2065 The Windows release notes say whether the installers are signed, never by whom: each build records its signing mode and the publish step words the section from it, instead of always saying unsigned`
 728. `BAD-2067 A start on a data folder whose orchestration database was never made logs no fork tables errors, and a paired computer's bot homes announce makes the database instead of being refused; one that was made and is gone still logs`
+729. `BAD-2069 A teammate's person: key no longer leaves main in the memory truth's teammates rows; a signed-in phone's share row whose sign-in was taken off on disk is held instead of signing in with a computer's rights; an owner's bulk close reads the items' Linear cards in one call; and the phone, teammate memory and passive wake tests run in the fork test set`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -15933,6 +15945,8 @@ Upstream files only get short hooks, which keeps merges small:
     bucket and are left out of the app's "other". The collector stays electron-free: chat roots and settings are injected
     by `installForkMemoryWatch`, called in `src/main/index.ts` after `installForkRestartGuard()`
     (one line; it waits for app ready before its first sample).
+  - `teammate-resource-usage.ts` exports `terminalHandle`, the opaque id `augment.ts` puts on a
+    teammate's terminal (BAD-2069).
   - `forkTruth?` on `MemorySnapshot` (`process-stats-types.ts`), `ForkMemoryGlobalSettings` in
     `fork-global-settings.ts`.
   - The structured chat create handler calls `assertForkAgentLaunchAllowed()`, and
@@ -20137,6 +20151,13 @@ Upstream tests merged after the fork's features failed on fork main. The fork's 
 - Memory truth (`teammate-resource-usage.test.ts`): the test mocks the fork's
   `forkEnumerateProcesses`, which the collector reads, and teammates' sessions stay out of the fork's
   workspaces with the grand total counting upstream's teammates section (BAD-1656, see Truthful memory).
+  Its chats' processes are also named by their records' leases, which the fork reads since BAD-1678, and
+  Linux's PSS read is stood in, since the rows' pids are made up (BAD-2069).
+- Signed-in phone (`phone-chat-device.test.ts`, upstream v1.4.320): after its restart the test waits for
+  `forkBotShareRowsRead`; until then every saved row is held (BAD-1652) and each call answers
+  `unauthorized`, the allowed ones too. The list of allowed calls is upstream's, unchanged (BAD-2069).
+- Passive item wakes (`bot-items-passive-wakes.test.ts`): a done close names the fork's one card read,
+  `forkItemCards`, after upstream's resolve and write (BAD-2034, BAD-2069).
 - Device registry durability (`device-registry-durability.test.ts`, upstream #69190 in v1.4.311):
   the post-rename dir sync case failed the second `fsyncSync` call and expected it to be the
   registry's directory sync. The fork's `save()` writes the device rows record (BAD-1579) before

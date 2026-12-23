@@ -168,7 +168,7 @@ describe('forkAugmentMemorySnapshot', () => {
         {
           ptyId: 'p2',
           worktreeId: 'person:f1:bot-1:usr_mate',
-          sessionId: 's2',
+          sessionId: 'person:f1:bot-1:usr_mate@@serve-2',
           paneKey: null,
           pid: 300
         }
@@ -193,7 +193,13 @@ describe('forkAugmentMemorySnapshot', () => {
           memory: 1205 * MB,
           sessions: [
             { kind: 'chat', sessionId: 'c1', memory: 1000 * MB },
-            { kind: 'terminal', pid: 300, memory: 205 * MB, orphanCount: 1 }
+            {
+              kind: 'terminal',
+              sessionId: expect.stringMatching(/^teammate-terminal:\d+$/),
+              pid: 300,
+              memory: 205 * MB,
+              orphanCount: 1
+            }
           ]
         }
       ])

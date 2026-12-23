@@ -113,26 +113,34 @@ export async function forkOwnerItemCards(
   }
   const { runtime } = context
   const store = runtime.botItems.store()
+  const changed = items.filter((_, index) => written[index]?.eventId != null)
+  if (changed.length === 0) {
+    return {}
+  }
+  // BAD-2069: one read however many items the owner closes at once.
+  const cards = await store.forkItemCards(changed.map((item) => item.uid))
   const lines: string[] = []
-  for (const [index, item] of items.entries()) {
-    if (written[index]?.eventId == null) {
+  for (const item of changed) {
+    const urls = cards[item.uid]
+    if (!urls) {
       continue
     }
     if (actor.person) {
-      const cards = await store.forkItemCards(item.uid)
-      if (cards.length > 0) {
-        lines.push(
-          `Item ${item.number}'s card was left as it is: only the bot's owner moves it from here.`
-        )
-      }
+      lines.push(
+        `Item ${item.number}'s card was left as it is: only the bot's owner moves it from here.`
+      )
       continue
     }
     const named = { ...item, owner: { botId: item.ownerBotId } }
     const note = params.status === 'waiting' ? params.note : undefined
-    const done = await forkItemCardsAfterWrite(runtime, store, named, {
-      status: params.status,
-      note
-    })
+    const done = await forkItemCardsAfterWrite(
+      runtime,
+      store,
+      named,
+      { status: params.status, note },
+      undefined,
+      urls
+    )
     lines.push(...(done.forkCards ?? []))
   }
   return lines.length > 0 ? { forkCards: lines } : {}

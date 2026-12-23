@@ -13,6 +13,7 @@ import { SHARE_SELF } from '../../../shared/bots/bot-share-rpc-methods'
 import { ShareAcceptDelivery } from '../../../shared/connector-share-contract'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import { remoteRuntimeClientCapabilities } from '../../../shared/remote-runtime/remote-runtime-client-capabilities'
+import { forkBotShareRowsRead } from '../../fork/device-approval/bot-share-rows-record'
 import { denyRpcMethodForCaller } from '../../runtime/rpc/callers/rpc-caller-scope'
 import { ALL_RPC_METHODS } from '../../runtime/rpc/methods/rpc-method-registry'
 import type { AuthenticatedMobileSocket } from '../../runtime/rpc/mobile/mobile-socket-wiring'
@@ -198,6 +199,8 @@ it('keeps the phone to the listed calls, whatever it claims, also after a reconn
 
   // The host started again, from what it saved.
   const { server, store, connect } = startHost(runtime, userDataPath)
+  // Fork BAD-1652: a start holds every saved row until its record is read.
+  await forkBotShareRowsRead(store)
   server['teammatePhones'].extend({ sessionId: 'rtf_phone', until: Infinity })
   for (const call of [connect(phone.deviceId), connect(phone.deviceId)]) {
     const reached: string[] = []

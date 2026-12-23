@@ -16,6 +16,9 @@ import { buildProcessIndex, type ProcRow } from '../../memory/process-index'
 import { partitionRegisteredPtys, registerPty, unregisterPty } from '../../memory/pty-registry'
 import { hydrateLocalPtyRegistryAtBoot } from '../../memory/hydrate-local-pty-registry'
 import { noteAgentProcessChat, registerAgentProcess } from '../../memory/agent-process-registry'
+import { installForkChatRecordSource } from '../../fork/memory-truth/chat-roots'
+import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import type * as SystemMemory from '../../fork/memory-truth/system-memory'
 import { ptyIdOfKillTarget } from '../../memory/teammate-resource-usage'
 import { toPairedMemoryReply } from '../../memory/memory-snapshot-paired-reply'
 import {
@@ -42,6 +45,11 @@ const rows: ProcRow[] = []
 vi.mock('../../fork/memory-truth/process-source', () => ({
   forkEnumerateProcesses: async () => buildProcessIndex([...rows], null, 'rss')
 }))
+// The rows' pids are made up, so never this computer's own processes under those numbers.
+vi.mock('../../fork/memory-truth/system-memory', async (importOriginal) => ({
+  ...(await importOriginal<typeof SystemMemory>()),
+  readLinuxPss: async () => new Map<number, number>()
+}))
 vi.mock('../../memory/host-memory', () => ({
   collectHostMemory: async () => ({
     totalMemory: 64e9,
@@ -60,6 +68,8 @@ const releases: (() => void)[] = []
 afterEach(async () => {
   releases.splice(0).forEach((release) => release())
   rows.length = 0
+  chatPids.clear()
+  installForkChatRecordSource(null)
   await disconnectDaemon()
   setLocalPtyProvider(priorProvider)
   setPtyHostBindings({})
@@ -74,7 +84,28 @@ function terminal(ptyId: string, worktreeId: string, pid: number): void {
   releases.push(() => unregisterPty(ptyId))
 }
 
+const chatPids = new Map<string, number>()
+
+/** A chat's provider process as a started chat leaves it: registered, and named by its record's lease,
+ *  which the fork's memory truth reads as `installForkMemoryWatch` wires it. */
 function chatProcess(pid: number, sessionId: string): void {
+  chatPids.set(sessionId, pid)
+  installForkChatRecordSource(() => {
+    const { store } = getStructuredAgentSessionHost()!.deps
+    const records = store.listRecords().map((record) => {
+      const owner = chatPids.get(record.sessionId)
+      return owner === undefined
+        ? record
+        : {
+            ...record,
+            lease: {
+              claimStatus: 'live' as const,
+              ownerProcess: { hostId: store.hostId, pid: owner }
+            }
+          }
+    })
+    return { hostId: store.hostId, records }
+  })
   releases.push(registerAgentProcess(pid))
   noteAgentProcessChat(pid, sessionId)
 }
@@ -288,4 +319,6 @@ it('counts surviving teammate terminals after a host restart without changing th
   const offSnapshot = await collectMemorySnapshot(r.profile)
   expect(offSnapshot.teammates).toBeUndefined()
   expect(toPairedMemoryReply(offSnapshot).teammates).toBeUndefined()
+  expect(offSnapshot.totalMemory).toBe(afterSnapshot.totalMemory)
+  expect(JSON.stringify(offSnapshot)).not.toContain('person:')
 })

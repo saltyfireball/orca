@@ -259,6 +259,36 @@ describe('bot-share-devices.json written from outside the app (BAD-1619)', () =>
     expect((JSON.parse(readFileSync(file(), 'utf8')) as { devices: unknown[] }).devices).toEqual([])
   })
 
+  // BAD-2069: a phone that accepted with its own sign-in reaches chat only; without that mark its row
+  // reads as a computer's.
+  it("holds a signed-in phone's row whose sign-in was taken off on disk", async () => {
+    const first = start()
+    await forkBotShareRowsRead(first.shares)
+    const key = nacl.sign.keyPair()
+    const device = await first.shares.add({
+      botId: 'bot-1',
+      accountId: 'acct-alice',
+      scope: 'mobile',
+      devicePublicKeyB64: Buffer.from(key.publicKey).toString('base64'),
+      accountPhone: { accountId: 'acct-alice', sessionId: 'session-1', phoneKey: 'phone-key-1' }
+    })
+    const again = start()
+    await forkBotShareRowsRead(again.shares)
+    expect(signIn(again, device.deviceId, key).type).toBe('e2ee_authenticated')
+
+    const onDisk = JSON.parse(readFileSync(file(), 'utf8')) as {
+      devices: { scope: string; accountPhone?: unknown }[]
+    }
+    onDisk.devices[0].scope = 'mobile'
+    delete onDisk.devices[0].accountPhone
+    writeFileSync(file(), JSON.stringify(onDisk))
+
+    const app = start()
+    await forkBotShareRowsRead(app.shares)
+    expect(app.shares.get(device.deviceId)?.accountPhone).toBeUndefined()
+    expect(signIn(app, device.deviceId, key).type).toBe('e2ee_error')
+  })
+
   it('the command guard names the share rows record', () => {
     expect(PAIRING_FILES).toContain(BOT_SHARE_ROWS_RECORD_FILE)
     expect(PAIRING_FILES).toContain(BOT_SHARE_DEVICES_FILENAME)

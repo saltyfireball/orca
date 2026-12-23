@@ -178,3 +178,7 @@ src/main/native-chat/agent-session-wire/recovery/structured-agent-session-usage-
 src/shared/agent-launch/permissions/agent-chat-permission-support.test.ts
 src/main/runtime/rpc/methods/source-control/bitbucket/bitbucket.test.ts
 src/main/runtime/rpc/methods/host-management/agent-cli-consent.test.ts
+# BAD-2069: upstream tests of a teammate phone's calls, a teammate's memory rows and passive item wakes, set to the fork's row hold (BAD-1652), memory truth (BAD-1678) and item cards (BAD-2034).
+src/main/bots/team-share/phone-chat-device.test.ts
+src/main/bots/team-share/teammate-resource-usage.test.ts
+src/main/bots/bot-items-passive-wakes.test.ts
