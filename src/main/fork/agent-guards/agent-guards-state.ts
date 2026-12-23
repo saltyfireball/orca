@@ -3,6 +3,7 @@
 // and the spend a resume set aside. The loop watch itself is not kept: a restart starts a new
 // episode. A malformed entry is dropped. BAD-1476: the file is kept with a latch
 // (`guarded-state-file.ts`), so a moved, deleted or damaged file restores the last saved records.
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   agentGuardLabel,
@@ -195,6 +196,31 @@ export function mergeAgentGuardRecords(
     }
   }
   return merged
+}
+
+/** The ids the saved files have paused, read only, for a start whose guards are not running yet
+ *  (BAD-2080). A pause in either copy counts; null when a copy is there and none can be read. */
+export async function readSavedAgentGuardPauses(
+  stateDirectory: string
+): Promise<ReadonlySet<string> | null> {
+  const paused = new Set<string>()
+  let found = false
+  let parsed = false
+  for (const name of [AGENT_GUARDS_FILE, AGENT_GUARDS_LATCH_FILE]) {
+    try {
+      const text = await readFile(join(stateDirectory, name), 'utf8')
+      found = true
+      for (const [id, record] of parseAgentGuardRecords(text)) {
+        if (record.paused) {
+          paused.add(id)
+        }
+      }
+      parsed = true
+    } catch (error) {
+      found ||= !(error instanceof Error && 'code' in error && error.code === 'ENOENT')
+    }
+  }
+  return found && !parsed ? null : paused
 }
 
 /** The records file in a data folder, with its latch beside it. */

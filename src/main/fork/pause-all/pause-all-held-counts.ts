@@ -1,6 +1,6 @@
 // Pause all (BAD-818, FORK.md "Pause all"): what this host holds for resume-all, for
 // `orca pause-status`: unread bot mail, room hand-offs, waiting worker launches, queued letters and
-// held account-switch restarts (BAD-1670).
+// held account-switch restarts (BAD-1670) and terminal agents a reboot cut (BAD-2080).
 // Null where they cannot be read (no database or bots yet).
 import type { Bot } from '../../../shared/bot-types'
 import type { ForkPauseAllHeld } from '../../../shared/fork/pause-all'
@@ -13,6 +13,7 @@ import { forkPauseAllHeldLaunchSessions } from './pause-all-held-notes'
 import { countForkPauseAllHeldMail } from './pause-all-bot-mail'
 import { countPauseAllRoomHolds } from './pause-all-room-hold-store'
 import { forkPauseAllHeldAccountSwitchRestarts } from './pause-all-account-switch-restart'
+import { forkPauseAllHeldRebootedTurns } from './pause-all-reboot-holds'
 
 type CountRuntime = {
   bots?: { list: () => readonly Bot[] }
@@ -50,7 +51,8 @@ export async function forkPauseAllHeldCounts(
       handOffs: countPauseAllRoomHolds(),
       launches: pausedLaunches(),
       letters: await queuedLetters(),
-      restarts: forkPauseAllHeldAccountSwitchRestarts()
+      restarts: forkPauseAllHeldAccountSwitchRestarts(),
+      reboots: forkPauseAllHeldRebootedTurns()
     }
   } catch (error) {
     console.warn('[fork-pause-all] could not count what is held', error)

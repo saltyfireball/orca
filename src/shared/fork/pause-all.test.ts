@@ -92,6 +92,10 @@ describe('messages and params', () => {
     expect(after({ state: paused, hosts: [], held: { ...held, restarts: 2 } })).toEqual([
       'Held for resume-all: 0 bot mail, 0 room hand-offs, 0 worker launches (orca agent queue list), 1 letter (orca letter list), 2 account-switch restarts.'
     ])
+    // So do terminal agents a reboot cut (BAD-2080).
+    expect(after({ state: paused, hosts: [], held: { ...held, reboots: 1 } })).toEqual([
+      'Held for resume-all: 0 bot mail, 0 room hand-offs, 0 worker launches (orca agent queue list), 1 letter (orca letter list), 1 terminal agent cut by a reboot.'
+    ])
     // An older host counts no letters.
     expect(after({ state: paused, hosts: [], held: { mail: 0, handOffs: 0 } })).toEqual([
       'Held for resume-all: 0 bot mail, 0 room hand-offs, 0 worker launches (orca agent queue list).'

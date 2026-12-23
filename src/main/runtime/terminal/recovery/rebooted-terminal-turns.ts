@@ -11,7 +11,11 @@ import { parseAppSshPtyId } from '../../../../shared/remote-runtime/ssh/ssh-pty-
 import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { resolveAgentWorkspaceExecutionHostId } from '../../../agent-hooks/observations/restored-status-dead-terminal-sweep'
-import type { EnrichedAgentHookEventPayload } from '../../../agent-hooks/server/server-types'
+import {
+  forkClaimRebootedTurn,
+  forkPauseAllHoldsRebootedTurn,
+  type RebootedTurn
+} from '../../../fork/pause-all/pause-all-reboot-holds'
 import { sendRestartContinuePrompt } from '../../construction/orca-runtime-terminal-worker-restart-resume'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { findPaneSleepingRecord } from '../../session-lifecycle/projection/pane-sleeping-record'
@@ -29,7 +33,7 @@ type RecoveryHost = {
 
 export async function recoverRebootedTerminalTurns(
   host: RecoveryHost,
-  turns: readonly EnrichedAgentHookEventPayload[]
+  turns: readonly RebootedTurn[]
 ): Promise<void> {
   const { runtime, store } = host
   if (!store.getSettings().nativeChatResumeWorkOnRestart) {
@@ -41,6 +45,7 @@ export async function recoverRebootedTerminalTurns(
   }
   await forEachWithConcurrency(turns, 3, async (row) => {
     try {
+      await forkClaimRebootedTurn(row.paneKey)
       await recoverTurn(host, row)
     } catch (error) {
       console.warn('[terminal] could not recover a turn after reboot', row.paneKey, error)
@@ -48,10 +53,8 @@ export async function recoverRebootedTerminalTurns(
   })
 }
 
-async function recoverTurn(
-  { runtime, store, probe }: RecoveryHost,
-  row: EnrichedAgentHookEventPayload
-): Promise<void> {
+async function recoverTurn(host: RecoveryHost, row: RebootedTurn): Promise<void> {
+  const { runtime, store, probe } = host
   const { paneKey, worktreeId, providerSession, payload } = row
   const agent = payload.agentType
   const key = parsePaneKey(paneKey)
@@ -98,6 +101,7 @@ async function recoverTurn(
   const old = binding()
   if (
     !old ||
+    (row.heldPtyId && row.heldPtyId !== old) ||
     isRemoteRuntimePtyId(old) ||
     parseAppSshPtyId(old) ||
     isPtyIdMintedForAnotherWorkspace(old, worktreeId) ||
@@ -106,6 +110,12 @@ async function recoverTurn(
     binding() !== old ||
     !allowed()
   ) {
+    return
+  }
+
+  // Fork (BAD-2080): under Pause all or a guard's pause the pane stays an offer.
+  const held = { ...row, heldPtyId: old }
+  if (forkPauseAllHoldsRebootedTurn(held, () => recoverTurn(host, held))) {
     return
   }
 
@@ -146,30 +156,40 @@ async function recoverTurn(
     creation: created,
     timeoutMs: ORCHESTRATION_READINESS_TIMEOUT_MS
   })
-  if (!ready.satisfied || !allowed() || runtime.getTerminalPaneKey(handle) !== paneKey) {
+  if (!ready.satisfied) {
     return
   }
-  // A new turn, a permission request, or a different conversation supersedes the cut turn.
-  if (
-    runtime
-      .getAgentStatusRowsForPane(paneKey)
-      .some(
-        (now) =>
-          !now.restoredUnconfirmed &&
-          !now.providerSessionOnly &&
-          (now.paneSleep ||
-            now.agentType !== agent ||
-            !now.sessionBoundary ||
-            !agentProviderSessionsEqual(agent, now.providerSession, providerSession))
-      )
-  ) {
-    return
+  const continueTurn = async (): Promise<void> => {
+    if (!allowed() || runtime.getTerminalPaneKey(handle) !== paneKey) {
+      return
+    }
+    // A new turn, a permission request, or a different conversation supersedes the cut turn.
+    if (
+      runtime
+        .getAgentStatusRowsForPane(paneKey)
+        .some(
+          (now) =>
+            !now.restoredUnconfirmed &&
+            !now.providerSessionOnly &&
+            (now.paneSleep ||
+              now.agentType !== agent ||
+              !now.sessionBoundary ||
+              !agentProviderSessionsEqual(agent, now.providerSession, providerSession))
+        )
+    ) {
+      return
+    }
+    // Fork (BAD-2080): the switch or a guard may have stopped the pane while its agent started.
+    if (forkPauseAllHoldsRebootedTurn({ ...row, heldPtyId: started.id }, continueTurn)) {
+      return
+    }
+    await sendRestartContinuePrompt(
+      runtime,
+      handle,
+      AGENT_SESSION_RESTART_CONTINUATION_MESSAGE,
+      `reboot:${paneKey}:${row.receivedAt}`,
+      expectedBinding
+    )
   }
-  await sendRestartContinuePrompt(
-    runtime,
-    handle,
-    AGENT_SESSION_RESTART_CONTINUATION_MESSAGE,
-    `reboot:${paneKey}:${row.receivedAt}`,
-    expectedBinding
-  )
+  await continueTurn()
 }

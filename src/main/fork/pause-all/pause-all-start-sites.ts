@@ -5,6 +5,9 @@ import type { PauseAllStartPrimitive } from './pause-all-start-primitives'
 import { PAUSE_ALL_PERSON_STARTER as PERSON } from './pause-all-starters'
 
 const M = 'src/main/'
+const RESTORED_PANES = `${M}runtime/session-lifecycle/projection/restored-pane-materialize.ts`
+const REPLACED_PANE = `${M}runtime/terminal/lifecycle/replaced-pane-stop.ts`
+const REBOOTED = `${M}runtime/terminal/recovery/rebooted-terminal-turns.ts`
 const SITES: readonly [file: string, primitive: PauseAllStartPrimitive, starter: string][] = [
   [`${M}agent-launch/startup-agent-worktree-create.ts`, 'executeAgentLaunch', PERSON],
   [`${M}automations/automation-chain-start.ts`, 'runForEvent', 'automations'],
@@ -65,6 +68,11 @@ const SITES: readonly [file: string, primitive: PauseAllStartPrimitive, starter:
     'automations'
   ],
   [
+    `${M}runtime/construction/orca-runtime-terminal-worker-restart-resume.ts`,
+    'sendRestartContinuePrompt',
+    'terminal-worker-restart-resume'
+  ],
+  [
     `${M}runtime/orchestration/legacy-remote/federated-worker-agent-launch.ts`,
     'executeAgentLaunch',
     'legacy-attach'
@@ -74,6 +82,11 @@ const SITES: readonly [file: string, primitive: PauseAllStartPrimitive, starter:
     'launchFederatedWorkerAgent',
     'legacy-attach'
   ],
+  [
+    `${M}runtime/orchestration/mailbox/routing/slept-pane-resume.ts`,
+    'ensureRestoredPaneStarted',
+    'slept-mail-wake'
+  ],
   [`${M}runtime/rpc/methods/agent-launch/agent-launch.ts`, 'executeAgentLaunch', PERSON],
   [`${M}runtime/rpc/methods/fork/fork-chat-handoff.ts`, 'forkChatHandoffService', PERSON],
   [
@@ -82,9 +95,32 @@ const SITES: readonly [file: string, primitive: PauseAllStartPrimitive, starter:
     'terminal-worker-start'
   ],
   [
+    `${M}runtime/session-lifecycle/projection/perform-mobile-session-pty-records-refresh.ts`,
+    'ensureRestoredPaneStarted',
+    'restored-pane-open'
+  ],
+  // The workspace wake, the phone's and a paired desktop's Reopen, and Start on a held WSL pane.
+  [RESTORED_PANES, 'ensureRestoredPaneStarted', 'restored-pane-open'],
+  [RESTORED_PANES, 'ensureRestoredPaneStarted', 'restored-pane-open'],
+  [RESTORED_PANES, 'ensureRestoredPaneStarted', 'restored-pane-open'],
+  [REPLACED_PANE, 'ensureRestoredPaneStarted', 'restored-pane-open'],
+  [REPLACED_PANE, 'ensureRestoredPaneStarted', 'restored-pane-open'],
+  [REBOOTED, 'ensureRestoredPaneStarted', 'reboot-recovery'],
+  [REBOOTED, 'sendRestartContinuePrompt', 'reboot-recovery'],
+  [
+    `${M}runtime/terminal/surface/restored-handle-pane-start.ts`,
+    'ensureRestoredPaneStarted',
+    'restored-pane-open'
+  ],
+  [
     `${M}runtime/workspaces/persisted-surfaces/automation-api-operations.ts`,
     'runForEvent',
     'automations'
+  ],
+  [
+    `${M}runtime/workspaces/sleep/workspace-sleep-runtime.ts`,
+    'ensureRestoredPaneStarted',
+    'restored-pane-open'
   ],
   [`${M}webhooks/webhook-call-runs.ts`, 'runForEvent', 'automations']
 ]

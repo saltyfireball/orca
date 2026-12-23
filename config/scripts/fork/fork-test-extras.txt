@@ -186,3 +186,6 @@ src/main/bots/bot-items-passive-wakes.test.ts
 
 # BAD-2070: upstream's signed-in phone over a real connection, behind the fork's device approval gate.
 src/main/phone-account-access/phone-stays-connected.test.ts
+
+# BAD-2080: Pause all and agent guards over upstream's recovery of terminal agents a host reboot cut.
+src/main/runtime/terminal/recovery/rebooted-terminal-turns-holds.fork.test.ts

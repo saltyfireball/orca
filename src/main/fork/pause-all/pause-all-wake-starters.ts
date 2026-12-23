@@ -4,7 +4,8 @@
 // continue` and `orca limits resume-now` (BAD-1439), upstream's idle compaction (BAD-1546) and
 // upstream's automatic account-switch restart (BAD-1670), and upstream's worker auto-continue and the
 // reviewer gate's rerun at start (BAD-1687), and `orca bot post --to owner` (BAD-1971), and the
-// connector writes as a bot (BAD-2051, BAD-2075). Part of `PAUSE_ALL_STARTERS`.
+// connector writes as a bot (BAD-2051, BAD-2075), and upstream's recovery of terminal agents a host
+// reboot cut (BAD-2080). Part of `PAUSE_ALL_STARTERS`.
 import type { PauseAllStarter } from './pause-all-starters'
 
 export const PAUSE_ALL_WAKE_STARTERS: readonly PauseAllStarter[] = [
@@ -156,6 +157,19 @@ export const PAUSE_ALL_WAKE_STARTERS: readonly PauseAllStarter[] = [
     }
   },
   {
+    id: 'reboot-recovery',
+    starter:
+      "Upstream's recovery after a host reboot: a terminal agent with no Dispatch whose turn the reboot cut, started again in its pane and sent the restart continue prompt (BAD-2080)",
+    answer: 'held',
+    reason:
+      'Asked before the start and again before the prompt; the pane is noted on disk, shown by orca pause-status and recovered once at resume-all, also after a restart. A pane an agent guard paused waits for a person to resume it.',
+    gates: [{ file: 'src/main/runtime/terminal/recovery/rebooted-terminal-turns.ts', calls: 2 }],
+    orcad: {
+      from: 'src/main/backend/core-runtime-activation.ts',
+      call: 'scheduleRebootRecovery'
+    }
+  },
+  {
     id: 'worker-auto-continue',
     starter:
       "Upstream's worker auto-continue: the one continue turn (trusted-local:worker-auto-continue) an Antigravity worker gets when its turn fails with the NOT_FOUND warning (BAD-1687)",
@@ -238,6 +252,15 @@ export const PAUSE_ALL_WAKE_STARTERS: readonly PauseAllStarter[] = [
     answer: 'allowed',
     reason:
       'A report only reads to the coordinator, and a report into a bot chat waits there with the rest of its mail (bot-mail).',
+    gates: []
+  },
+  {
+    id: 'restored-pane-open',
+    starter:
+      'A restored terminal pane started because someone opened, restarted, woke or wrote to it (a tab open, a phone, Restart, a workspace wake, a terminal send that names it)',
+    answer: 'allowed',
+    reason:
+      'It brings the agent back at rest in its own conversation and gives it no turn; the recovery that adds a prompt is reboot-recovery.',
     gates: []
   },
   {

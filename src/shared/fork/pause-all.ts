@@ -141,6 +141,8 @@ export type ForkPauseAllHeld = {
   letters?: number
   /** Terminal agents whose automatic account-switch restart waits for resume-all (BAD-1670). */
   restarts?: number
+  /** Terminal agents a host reboot cut, whose start and continue wait for resume-all (BAD-2080). */
+  reboots?: number
 }
 
 /** The state a server answered with, or null when the answer is not a pause-all result. */
@@ -172,6 +174,11 @@ export function formatPauseAllHeld(held: ForkPauseAllHeld): string {
   if (held.restarts) {
     parts.push(plural(held.restarts, 'account-switch restart', 'account-switch restarts'))
   }
+  if (held.reboots) {
+    parts.push(
+      plural(held.reboots, 'terminal agent cut by a reboot', 'terminal agents cut by a reboot')
+    )
+  }
   return `Held for resume-all: ${parts.join(', ')}.`
 }
 
@@ -180,7 +187,7 @@ export function formatPauseAll(result: ForkPauseAllResult): string {
   const { state } = result
   const lines = [
     state.engaged
-      ? `Paused${state.corrupt ? ' (switch unreadable, counts as engaged)' : ''}: schedulers, automations, event triggers, idle-recovery wakes, babysitter and nudge sends, unattended resume, goal steps, worker retries, worker launches, bot looks and tidy-ups, bot room hand-offs, bot mail, connector messages to bots, automatic limit handoffs, automatic account-switch restarts, worker auto-continues and reviewer reruns at start start nothing. Running turns finish.${state.since ? ` Since ${new Date(state.since).toISOString()}.` : ''}`
+      ? `Paused${state.corrupt ? ' (switch unreadable, counts as engaged)' : ''}: schedulers, automations, event triggers, idle-recovery wakes, babysitter and nudge sends, unattended resume, goal steps, worker retries, worker launches, bot looks and tidy-ups, bot room hand-offs, bot mail, connector messages to bots, automatic limit handoffs, automatic account-switch restarts, terminal agents cut by a reboot, worker auto-continues and reviewer reruns at start start nothing. Running turns finish.${state.since ? ` Since ${new Date(state.since).toISOString()}.` : ''}`
       : 'Not paused.'
   ]
   // Only the switch holds anything: with it off, unread bot mail is not held. While it is on the

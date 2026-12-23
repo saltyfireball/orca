@@ -12247,6 +12247,31 @@ ones `SLRM-123 `).
       the pane `movePane` moves and wraps the `restartAgentPaneInPlace` dep with the gate (a hold
       answers with the gate's reason; a restart the gate allows no continue goes without the
       follow-up prompt), `runtime-structured-agent-host.ts` (makes the fork's mover with the gate), `terminal-usage-limit.ts` (one `forkAccountSwitchStreakEnd` call).
+  - **Terminal agents a host reboot cut (BAD-2080).** Upstream v1.4.320 starts each terminal agent
+    with no Dispatch whose turn a host reboot cut and types the restart continue prompt into it (on
+    with Resume work on restart, the default). The switch is still engaged after a reboot, and
+    nothing on that path read it or an agent guard. Now each pane asks
+    `forkPauseAllHoldsRebootedTurn` (`pause-all-reboot-holds.ts`) before its agent starts and again
+    before the prompt:
+    - **Pause all.** The pane is not started and gets no prompt. It is kept as an offer, noted in
+      `fork-pause-all-reboot-holds.json` (mode 0600, no prompt text, at most 500), counted by `orca
+      pause-status` ("N terminal agent(s) cut by a reboot") and recovered once at resume-all through
+      upstream's own checks, also when the app restarted meanwhile or the switch was released while
+      it was down. The note is cleared before a recovery runs, so a crash in between never continues
+      a turn twice.
+    - **Agent guards.** A pane a loop or spend-cap guard paused waits until a person resumes it;
+      resume-all does not start it and does not count it. The recovery runs before the guards'
+      service starts, so until then the saved pauses are read from the guards' file, and an
+      unreadable file holds every pane.
+    - **Nothing holds it.** The recovery runs as upstream has it.
+    - **Left to the person.** A held pane someone opens meanwhile, or whose conversation took a
+      newer turn, gets no prompt (upstream prompts only a process it started itself). So does a
+      pane held after its agent started when the app restarts and that terminal survives. With
+      Resume work on restart turned off meanwhile the note is dropped and the panes stay as they are.
+    - Rows `reboot-recovery` and `restored-pane-open` (a pane a person opens, allowed) of the starter
+      table; `ensureRestoredPaneStarted` and `sendRestartContinuePrompt` are start primitives. Test:
+      `rebooted-terminal-turns-holds.fork.test.ts` (the real recovery and runtime, the real switch,
+      guards' file and note; the agent process, the composer wait and the typing are stood in for).
   - **Upstream's worker auto-continue and the reviewer gate's rerun at start (BAD-1687).** When an
     Antigravity worker's turn fails with the NOT_FOUND warning, upstream sends its chat one continue
     turn per Dispatch (`runAntigravityNotFoundContinue`, caller `trusted-local:worker-auto-continue`),
@@ -12389,8 +12414,9 @@ ones `SLRM-123 `).
     `pause-all-start-sites.ts` each call of a start primitive (`startConversation`, `executeAgentLaunch`, `deliverTurn`, `runForEvent`,
     `handOffGroupMentions`, `seam.start`, `seam.send`, `forkChatHandoffService`,
     `launchFederatedWorkerAgent`, and idle recovery's guarded send into an idle chat or terminal
-    agent: `idleRecoveryChatPort`, `idleRecoveryTerminalPort`, `idleRecoveryPorts`; listed in
-    `pause-all-start-primitives.ts`) with the starter it belongs to. Its test reads `src/main` and
+    agent: `idleRecoveryChatPort`, `idleRecoveryTerminalPort`, `idleRecoveryPorts`; and a restored
+    terminal pane's start and its continue prompt: `ensureRestoredPaneStarted`,
+    `sendRestartContinuePrompt`; listed in `pause-all-start-primitives.ts`) with the starter it belongs to. Its test reads `src/main` and
     fails when a gate the table names is removed, when a gate call appears in a file it does not
     name, and when a primitive is called somewhere it does not list. It cannot see a starter that
     starts work through a call outside that list, or a gate left on a dead branch. Each gated row
@@ -15623,6 +15649,7 @@ Apply these in this order. Each one is a single commit.
 739. `BAD-2076 When Orca does not answer a Claude terminal's PreToolUse post, the hook script itself refuses a recursive delete outside the workspace and commands that erase a disk, by what the settings allow, and lets the rest run; orca command-guards status shows the last unanswered check`
 740. `BAD-2079 A packaged fork build reads the agent state rules, the WSL hosts policy and the emergency update floor only from the fork's own config/fork-live-policies files on its main branch, cached under its own names, never from upstream's releases; with no fork file the shipped copies are used`
 741. `BAD-2085 The Claude terminal hook takes only Orca's own reply as an answer: a 403 for an old token, another error status, a body that is no decision or another program on Orca's old port leaves the command to the hook's short list instead of letting it run`
+742. `BAD-2080 Pause all and an agent guard's pause hold the terminal agents a host reboot cut: none is started or prompted, orca pause-status counts them, resume-all recovers each once (also after a restart), and a guard's pane waits for a person`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -17309,6 +17336,13 @@ Upstream files only get short hooks, which keeps merges small:
   `forkPauseAllHoldsWorkerAutoContinue` (`src/main/fork/pause-all/pause-all-worker-auto-continue.ts`)
   just before the send and returns `superseded` when it holds, so the escalation reports nothing
   (`chat-worker-error-escalation.ts` is at its line limit and is not touched).
+- Pause all over the recovery after a reboot (BAD-2080), two stock files:
+  `rebooted-terminal-turns.ts` calls `forkClaimRebootedTurn` before each `recoverTurn`, asks
+  `forkPauseAllHoldsRebootedTurn` before `ensureRestoredPaneStarted` and before
+  `sendRestartContinuePrompt` (the checks after readiness moved into a `continueTurn` closure, so a
+  release runs them again), and leaves a held pane whose terminal is not the one it was held with;
+  `reboot-recovery.ts` puts the turns of `loadForkRebootHolds` before upstream's
+  `takeRebootedTurns`. Code is in `src/main/fork/pause-all/pause-all-reboot-holds.ts`.
 - Pause all over idle compaction (BAD-1546), one hook in a stock file:
   `structured-agent-session-idle-compaction.ts` asks `forkPauseAllHoldsIdleCompaction`
   (`src/main/fork/pause-all/pause-all-idle-compaction.ts`) in `fire`, after its own last idle
@@ -21320,6 +21354,9 @@ needed more than keeping both sides:
 - Settings: `experimentalThreadsView` is retired for `showThreadsSection`, beside new
   `showProjectsSection` and `showBotsSection` (writable); `sidebarSectionsIntro` is a marker and
   `skipRemovePhoneConfirm` is a window confirmation like the others.
+- Recovery after a reboot: upstream's new `recoverRebootedTerminalTurns` starts the terminal agents a
+  host reboot cut and prompts them. It read neither Pause all nor an agent guard and this merge
+  missed it; BAD-2080 holds them.
 - Limited agents after a manual account switch: upstream's new offer restarts picked agents through
   the pane mover, so the fork's gate applies (Pause all, an agent guard, a paused account), but the
   tries used do not count against an agent a person picked (`selected`).
