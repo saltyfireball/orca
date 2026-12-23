@@ -6738,7 +6738,7 @@ ones `SLRM-123 `).
       `envSet` and `envUnset` now take the CLI's caller report and, for an agent (BAD-1374's read:
       its marker, its terminal or the processes that started the CLI, and a paired client that is
       not a window or a phone), wait for a person's yes in the app (action `custom-acp-agent`,
-      naming the agent and its program, or the variable names, never a value) and refuse on a host
+      naming the agent and what it runs (below), or the variable names, never a value) and refuse on a host
       with no window (`forkCustomAcpSavePerson`, `custom-acp-save-person.ts`). The three commands take
       `--reason`. A person's own terminal saves at once. `list`, `remove` and starting a chat are
       unchanged, and so is putting a bot on an agent a person saved. Limit: an agent saved before
@@ -6747,6 +6747,16 @@ ones `SLRM-123 `).
       refused with no window and the bot check then refuses its name; its `--replace`, `env set`
       and `env unset` are refused when the person says no and change nothing; an allowed add saves;
       a person's add saves at once. With the host gate undone the two refusal cases fail.
+    - **The question shows all of it (BAD-2078).** The add's question named only the command and
+      arguments, cut at 300 characters, so a variable such as `NODE_OPTIONS`, the working folder or
+      the end of a long command went unseen. It now has the whole command, the working folder and
+      every variable name (never a value) on lines of their own. A word that is not plain is quoted,
+      and a character that would not show or would reorder the text is written as its code, so an
+      argument cannot pass for another line. A detail over 1000 characters, of any person question,
+      is shown in parts (`askPairingPerson`, `pairing-person-dialog.ts`): each box says which part it
+      is and how long the whole is, offers Don't Allow (the default) and Next Part, and only the last
+      offers Allow. The wait of 2 minutes covers all the parts. Test:
+      `custom-acp-save-person.test.ts`, through the CLI handlers, the host method and the real dialog.
   - **One agent id.** Every custom agent runs as the chat-only agent `custom-acp`.
     - It is never detected and never a terminal agent. It is not in the auto-pick order, so the
       generic + menu rows and the new-bot agent picker leave it out.
@@ -15551,6 +15561,7 @@ Apply these in this order. Each one is a single commit.
 735. `BAD-2083 The remaining deletes look for mounted disks: worktree reclaim leaves a folder that is or holds a mount and names it, the rollback of a failed multi-repo create or snapshot restore and the discard of a prepared checkout keep a checkout with a mount inside, and the orphaned-folder cleanup's refusal names the mount`
 736. `BAD-2071 checkAgentCliUpdates waits for a person when an agent sets or resets it: with no saved update mode upstream v1.4.319 reads checks back on as auto, so an agent could start automatic Claude Code installs for an owner who had switched checks off in an older build`
 737. `BAD-2072 Switching an automation on or off no longer changes its maker, and a person who takes over an agent's automation keeps its orca.yaml setup hash only by approving that setup, so a pause and resume or a prompt edit no longer makes the hash the agent saved count as the owner's`
+738. `BAD-2078 The question for an agent's custom ACP agent shows the whole command, the working folder and every env name (never a value), with unseen characters written out; a person question too long for one box is shown in parts and offers Allow only on the last`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

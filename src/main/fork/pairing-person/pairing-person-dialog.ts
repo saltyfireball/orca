@@ -3,6 +3,7 @@
 // touches by name, and the reason the agent gave, with the ids on a secondary line.
 // Don't allow is the default; the wait's end closes the box through its signal. BAD-2045: Don't Allow
 // is button 0, so a box that lost its options (Electron then shows one OK, response 0) refuses.
+// BAD-2078: a detail too long for one box is shown in parts, and only the last part offers Allow.
 import type { MessageBoxOptions, MessageBoxReturnValue } from 'electron'
 import { isPairingAccessAction } from '../../../shared/fork/pairing-person'
 import { forkPersonAskText } from '../../../shared/fork/pairing-person-ask-text'
@@ -12,6 +13,22 @@ type ShowMessageBox = (options: MessageBoxOptions) => Promise<MessageBoxReturnVa
 
 const REFUSE_BUTTON = 0
 const ALLOW_BUTTON = 1
+/** About what a native box shows without running off a small screen, beside its own words. */
+const DETAIL_PART_CHARS = 1000
+
+/** The whole detail, in parts a box can show; one part when it fits. */
+function detailParts(detail: string): string[] {
+  const chars = Array.from(detail)
+  if (chars.length <= DETAIL_PART_CHARS) {
+    return [detail]
+  }
+  const count = Math.ceil(chars.length / DETAIL_PART_CHARS)
+  return Array.from({ length: count }, (_, index) => {
+    const start = index * DETAIL_PART_CHARS
+    const part = chars.slice(start, start + DETAIL_PART_CHARS).join('')
+    return `Part ${index + 1} of ${count} (${chars.length} characters in all):\n${part}`
+  })
+}
 
 /** The dialog's words; the test reads them through the real gate. */
 export function pairingPersonDialogText(
@@ -34,14 +51,20 @@ export async function askPairingPerson(
   ask: PairingPersonAsk,
   signal: AbortSignal
 ): Promise<boolean> {
-  const { response } = await showMessageBox({
-    type: 'warning',
-    buttons: ["Don't Allow", 'Allow'],
-    defaultId: REFUSE_BUTTON,
-    cancelId: REFUSE_BUTTON,
-    noLink: true,
-    signal,
-    ...pairingPersonDialogText(ask)
-  })
-  return !signal.aborted && response === ALLOW_BUTTON
+  const parts = detailParts(ask.detail)
+  for (const [index, detail] of parts.entries()) {
+    const { response } = await showMessageBox({
+      type: 'warning',
+      buttons: ["Don't Allow", index === parts.length - 1 ? 'Allow' : 'Next Part'],
+      defaultId: REFUSE_BUTTON,
+      cancelId: REFUSE_BUTTON,
+      noLink: true,
+      signal,
+      ...pairingPersonDialogText({ ...ask, detail })
+    })
+    if (signal.aborted || response !== ALLOW_BUTTON) {
+      return false
+    }
+  }
+  return true
 }

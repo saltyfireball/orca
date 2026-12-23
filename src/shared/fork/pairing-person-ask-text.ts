@@ -112,7 +112,8 @@ export function forkPersonAskText(ask: PairingPersonAskText): {
     ask.asker ? `Asked by ${ask.askedBy}.` : ''
   ]
     .filter(Boolean)
-    .join(' ')
+    // BAD-2078: a detail of several lines keeps what follows off its last one.
+    .join(ask.detail.includes('\n') ? '\n' : ' ')
   return {
     message: `${capitalized(who)} wants to ${PAIRING_PERSON_ACTION_VERB[ask.action]}${target}.`,
     reasonLine: reason

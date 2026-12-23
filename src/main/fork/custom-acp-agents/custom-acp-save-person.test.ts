@@ -3,7 +3,7 @@
 // tried to save; a person's add is unchanged. The real CLI handlers (whose caller report comes from
 // the shell's environment), the real fork.customAcpAgents.* methods with their params parsed as the
 // RPC layer does, the person gate, the saved settings and the host's private env store.
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -25,6 +25,7 @@ import {
   resetForkCustomAcpAgentsHostForTests
 } from './custom-acp-agents-host'
 import { forkCustomAcpBotAgentChecked } from './custom-acp-bot-agent-check'
+import { askPairingPerson } from '../pairing-person/pairing-person-dialog'
 
 vi.mock('electron', () => ({
   app: { getPath: () => tmpdir(), getVersion: () => '0.0.0' },
@@ -151,6 +152,95 @@ describe("a custom ACP agent's program and env need a person when an agent saves
     asAgent()
     setForkPairingPersonConfirm(async () => true)
     await run('agent custom add', { name: 'lantern', command: '/opt/lantern/bin/lantern-acp' })
+    expect(commandOf('lantern')).toBe('/opt/lantern/bin/lantern-acp')
+  })
+})
+
+type Box = { buttons?: string[]; defaultId?: number; detail?: string }
+
+/** The app's real dialog as the confirm; `press` names the button pressed on each box in turn. */
+function answerBoxes(press: (box: Box) => string): Box[] {
+  const boxes: Box[] = []
+  setForkPairingPersonConfirm((ask, signal) =>
+    askPairingPerson(
+      async (options) => {
+        boxes.push(options)
+        return { response: options.buttons!.indexOf(press(options)), checkboxChecked: false }
+      },
+      ask,
+      signal
+    )
+  )
+  return boxes
+}
+
+describe('the question shows all of what a saved program runs (BAD-2078)', () => {
+  it('names the working folder and every variable, and no value', async () => {
+    asAgent()
+    const envFile = join(userData, 'lantern.env')
+    writeFileSync(
+      envFile,
+      'LANTERN_MODE=made-up-mode\nNODE_OPTIONS=--require /tmp/made-up/hook.js\n'
+    )
+    const boxes = answerBoxes(() => "Don't Allow")
+    await expect(
+      run('agent custom add', {
+        name: 'lantern',
+        command: '/opt/lantern/bin/lantern-acp',
+        cwd: '/srv/made-up folder',
+        'env-file': envFile
+      })
+    ).rejects.toThrow(/did not allow it/)
+    expect(boxes).toHaveLength(1)
+    expect(boxes[0]!.detail).toContain(
+      'Custom agent lantern runs: /opt/lantern/bin/lantern-acp\nWorking folder: "/srv/made-up folder"\nSets env: LANTERN_MODE, NODE_OPTIONS'
+    )
+    expect(boxes[0]!.detail).not.toContain('made-up-mode')
+    expect(boxes[0]!.detail).not.toContain('hook.js')
+    expect(boxes[0]).toMatchObject({ buttons: ["Don't Allow", 'Allow'], defaultId: 0 })
+  })
+
+  it('shows characters that hide or reorder text, and keeps an argument on its own', async () => {
+    asAgent()
+    const boxes = answerBoxes(() => "Don't Allow")
+    await expect(
+      run('agent custom add', {
+        name: 'lantern',
+        command: '/opt/lantern/bin/lantern-acp',
+        'args-json': JSON.stringify(['a\nWorking folder: /home/someone', 'b\u202ec\u3164'])
+      })
+    ).rejects.toThrow(/did not allow it/)
+    expect(boxes[0]!.detail).toContain(
+      'lantern-acp "a\\nWorking folder: /home/someone" "b\\u{202e}c\\u{3164}"'
+    )
+  })
+
+  it('offers Allow for a long command only after every part of it was shown', async () => {
+    asAgent()
+    const long = {
+      name: 'lantern',
+      command: '/opt/lantern/bin/lantern-acp',
+      'args-json': JSON.stringify(['x'.repeat(2400), '--made-up-last-flag'])
+    }
+    const refused = answerBoxes((box) =>
+      box.buttons!.includes('Allow') ? "Don't Allow" : 'Next Part'
+    )
+    await expect(run('agent custom add', long)).rejects.toThrow(/did not allow it/)
+    expect(refused.map((box) => box.buttons![1])).toEqual(['Next Part', 'Next Part', 'Allow'])
+    expect(refused.every((box) => box.defaultId === 0)).toBe(true)
+    expect(refused[0]!.detail).toMatch(/Part 1 of 3 \(2\d{3} characters in all\)/)
+    expect(
+      refused.map((box) => box.detail!.match(/x{20,}/g)?.join('') ?? '').join('')
+    ).toHaveLength(2400)
+    expect(refused[2]!.detail).toContain('--made-up-last-flag')
+    expect(commandOf('lantern')).toBeUndefined()
+
+    const early = answerBoxes(() => "Don't Allow")
+    await expect(run('agent custom add', long)).rejects.toThrow(/did not allow it/)
+    expect(early).toHaveLength(1)
+
+    answerBoxes((box) => box.buttons![1]!)
+    await run('agent custom add', long)
     expect(commandOf('lantern')).toBe('/opt/lantern/bin/lantern-acp')
   })
 })
