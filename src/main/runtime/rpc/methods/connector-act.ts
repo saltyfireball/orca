@@ -47,6 +47,10 @@ import {
   signedOutError
 } from './connector-act-error'
 import { orcaCloudNeedsSignIn } from '../../../../shared/bots/host-orca-sign-in'
+import {
+  forkConnectorActCaller,
+  forkConnectorAppName
+} from '../../../fork/connector-act-caller/connector-act-caller'
 
 export { actFailure, ConnectorActError } from './connector-act-error'
 
@@ -193,6 +197,9 @@ export async function actAsBot(
   const signal = context.signal ?? new AbortController().signal
   const target = runtime.getExternalConversationSeam()?.replyTarget(chatPaneKey(sessionId))
   const conversation = target ? cloudConversation(target.key) : null
+  // Fork (BAD-2075): the local path's rule holds for the cloud's apps too.
+  const app = forkConnectorAppName({ source, ref, args, conversation })
+  await forkConnectorActCaller(context, bot, verb, args, app)
   const staging = args.upload !== undefined || args.stage === true
   const scheduled = verb === 'post' && args.postAt !== undefined
   const acknowledge = slackActionAcknowledgement(sessionId, target, verb, ref, args)

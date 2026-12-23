@@ -111,7 +111,7 @@ export type OwnerControlAction =
   | 'managed-runtime'
   // BAD-1971: a paired computer's `orca bot post --to owner`.
   | 'bot-post-owner'
-  // BAD-2051: a paired computer's `orca telegram` or `orca lark` write (connector.act's local path).
+  // BAD-2051, BAD-2075: a paired computer's write in a connected app (connector.act).
   | 'bot-chat-act'
   // BAD-1959: a chat reply's file outside the chat's workspace and Orca's attachments folder.
   | 'connector-file-out'
@@ -176,7 +176,7 @@ export const PAIRING_PERSON_ACTION_TEXT: Record<PairingPersonAction, string> = {
   'bot-post-owner':
     "posting a message into the owner's Telegram, Feishu or Lark or iMessage DM as a bot",
   'bot-chat-act':
-    'posting, editing, deleting or reacting in Telegram or Feishu or Lark chats as a bot',
+    'posting, editing, deleting or reacting in Slack, Linear, GitHub or another connected app as a bot',
   'connector-file-out':
     "sending a file from outside the chat's workspace to Telegram, Feishu or Lark or iMessage",
   'cloud-invite-revoke':

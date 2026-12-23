@@ -2,6 +2,8 @@
 // registry, the real Pause all switch in a temporary data folder and the real person gate. An agent
 // acts in Telegram or Lark only as the bot whose chat the dispatcher verified; a paired computer's
 // write waits for a person; Pause all refuses a write from all but the person's window and phone.
+// BAD-2075: the same through the cloud path for Slack, Linear and GitHub, over the real action
+// sender and a stand-in cloud that records what reaches it.
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -64,6 +66,7 @@ beforeEach(() => {
   setStructuredAgentSessionHost({
     deps: {
       store: {
+        listConversations: () => [],
         getConversation: (id: string) =>
           HOMES[id] ? { location: { workspaceId: HOMES[id] } } : null
       }
@@ -172,5 +175,112 @@ describe.each(['telegram', 'lark'] as const)(
         { source, verb: 'post', bot: 'Finch' }
       ])
     })
+  }
+)
+
+const CLOUD = {
+  slack: { ref: 'slack:T1:C1', source: 'slack', app: 'Slack' },
+  linear: { ref: 'linear:org-1:ENG-1', app: 'Linear' },
+  github: { ref: 'octo/site#12', app: 'GitHub' }
+} as const
+
+describe.each(['slack', 'linear', 'github'] as const)(
+  'connector.act on %s through the cloud acts only as the caller bot (BAD-2075)',
+  (name) => {
+    const { app, ...place } = CLOUD[name]
+    let reached: { verb: string; bot: string }[]
+
+    beforeEach(() => {
+      reached = []
+    })
+
+    const cloud = {
+      cloudFeatures: () => new Set(['actions', 'actions.source', 'slack.tools']),
+      status: () => 'ok',
+      isIdle: () => false,
+      call: async (_path: string, body: { verb: string; botId: string }) => {
+        reached.push({ verb: body.verb, bot: body.botId })
+        return { ok: true, value: { ok: true, result: {} } }
+      }
+    }
+
+    async function cloudCall(
+      sessionId: string,
+      context: Record<string, unknown>,
+      verb = 'post',
+      args: Record<string, unknown> = verb === 'post' ? { text: 'Deploy is done.' } : {}
+    ) {
+      try {
+        return await act(
+          { sessionId, ...place, verb, args },
+          { runtime: { ...runtime, getConnectorCloud: () => cloud }, ...context }
+        )
+      } catch (error) {
+        return { refused: error instanceof Error ? error.message : String(error) }
+      }
+    }
+
+    it("lets an agent act as its own chat's bot and refuses another bot's session id", async () => {
+      expect(await cloudCall(WREN_CHAT, agentIn(WREN_CHAT))).toMatchObject({ ok: true })
+      expect(await cloudCall(FINCH_CHAT, agentIn(WREN_CHAT))).toEqual({
+        refused: `Refused: an agent acts in ${app} only as its own bot. This chat is bot Wren's, not bot Finch's. Nothing was sent.`
+      })
+      expect(await cloudCall(WREN_CHAT, agentIn(PLAIN_CHAT))).toEqual({
+        refused: expect.stringContaining('This caller is no chat of bot Wren')
+      })
+      expect(reached).toEqual([{ verb: 'post', bot: WREN.id }])
+    })
+
+    it("a paired computer's write waits for a person; its read goes", async () => {
+      expect(await cloudCall(WREN_CHAT, paired)).toEqual({
+        refused: expect.stringContaining('needs a person')
+      })
+      expect(await cloudCall(WREN_CHAT, paired, 'read')).toMatchObject({ ok: true })
+      expect(reached).toEqual([{ verb: 'read', bot: WREN.id }])
+      setForkPairingPersonConfirm(async (ask) => {
+        asks.push(ask)
+        return true
+      })
+      expect(await cloudCall(WREN_CHAT, paired)).toMatchObject({ ok: true })
+      expect(asks.map((ask) => ask.detail)).toEqual([`${app} post as bot Wren (bot-wren).`])
+      expect(reached).toHaveLength(2)
+    })
+
+    it('Pause all refuses a write; a read and the window still go', async () => {
+      await writeForkPauseAll(true, { by: 'test' })
+      for (const verb of ['post', 'edit', 'delete', 'react']) {
+        expect(await cloudCall(WREN_CHAT, agentIn(WREN_CHAT), verb)).toEqual({
+          refused: expect.stringMatching(/pause-all/)
+        })
+      }
+      expect(reached).toEqual([])
+      expect(await cloudCall(WREN_CHAT, agentIn(WREN_CHAT), 'read')).toMatchObject({ ok: true })
+      expect(await cloudCall(FINCH_CHAT, { caller: { kind: 'desktop' } })).toMatchObject({
+        ok: true
+      })
+      expect(reached).toEqual([
+        { verb: 'read', bot: WREN.id },
+        { verb: 'post', bot: FINCH.id }
+      ])
+    })
+
+    it.runIf(name === 'slack')(
+      'reads a verb by what it does: joining a channel or cancelling a post is a write',
+      async () => {
+        await writeForkPauseAll(true, { by: 'test' })
+        const own = agentIn(WREN_CHAT)
+        expect(await cloudCall(WREN_CHAT, own, 'check')).toMatchObject({ ok: true })
+        expect(await cloudCall(WREN_CHAT, own, 'scheduled')).toMatchObject({ ok: true })
+        for (const [verb, args] of [
+          ['check', { join: true }],
+          ['scheduled', { cancel: 'Q1' }]
+        ] as const) {
+          expect(await cloudCall(WREN_CHAT, own, verb, args)).toEqual({
+            refused: expect.stringMatching(/pause-all/)
+          })
+        }
+        expect(reached.map((call) => call.verb)).toEqual(['check', 'scheduled'])
+      }
+    )
   }
 )

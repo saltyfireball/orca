@@ -4,7 +4,7 @@
 // continue` and `orca limits resume-now` (BAD-1439), upstream's idle compaction (BAD-1546) and
 // upstream's automatic account-switch restart (BAD-1670), and upstream's worker auto-continue and the
 // reviewer gate's rerun at start (BAD-1687), and `orca bot post --to owner` (BAD-1971), and the
-// `orca telegram` and `orca lark` writes (BAD-2051). Part of `PAUSE_ALL_STARTERS`.
+// connector writes as a bot (BAD-2051, BAD-2075). Part of `PAUSE_ALL_STARTERS`.
 import type { PauseAllStarter } from './pause-all-starters'
 
 export const PAUSE_ALL_WAKE_STARTERS: readonly PauseAllStarter[] = [
@@ -37,13 +37,13 @@ export const PAUSE_ALL_WAKE_STARTERS: readonly PauseAllStarter[] = [
   {
     id: 'bot-chat-act',
     starter:
-      '`orca telegram post` and `orca lark post|attach|react|edit|delete` (connector.act on a chat app this host delivers) from an agent or a paired computer (BAD-2051)',
+      '`orca slack`, `orca telegram` and `orca lark` writes, and `orca bot reply` with a file, card, buttons or a reaction (connector.act, delivered here or by the cloud), from an agent or a paired computer (BAD-2051, BAD-2075)',
     answer: 'refused',
     reason:
       "Nothing is sent and the caller is told Pause all is on; reads (find, read) still go, and so do the person's window and phone.",
     gates: [{ file: 'src/main/fork/connector-act-caller/connector-act-caller.ts', calls: 1 }],
     orcad: {
-      from: 'src/main/runtime/rpc/methods/connector-act-scope.ts',
+      from: 'src/main/runtime/rpc/methods/connector-act.ts',
       call: 'forkConnectorActCaller'
     }
   },

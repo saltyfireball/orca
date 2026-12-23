@@ -105,6 +105,7 @@ export async function dispatchLocalConnectorAction(
     context,
     input.bot,
     input.verb,
+    input.args,
     CONNECTOR_SOURCE_NAMES[effectiveSource]
   )
   const { runtime } = context

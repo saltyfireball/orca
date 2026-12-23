@@ -1,11 +1,20 @@
-// BAD-2051 (FORK.md "A bot acts in Telegram and Feishu or Lark only as itself"): upstream v1.4.318's
-// `orca telegram` and `orca lark` verbs reach connector.act, whose local path (Telegram, Feishu or
-// Lark, delivered by this host with no Orca Cloud) acts as the bot of the session id in the params.
+// BAD-2051 and BAD-2075 (FORK.md "A bot acts in a connected app only as itself"): `orca slack`,
+// `orca telegram`, `orca lark` and `orca bot reply` with a file, card, buttons or a reaction reach
+// connector.act, which acts as the bot of the session id in the params, here (Telegram, Feishu or
+// Lark) or through the cloud (Slack, Linear, GitHub, Discord).
 // The rule of BAD-1971's connector.postOwner applies here too: an agent acts only as the bot whose
 // chat the dispatcher verified; a paired computer's write waits for a person; while Pause all is
 // engaged every write from a caller but the person's window or phone is refused.
 import type { Bot } from '../../../shared/bot-types'
-import type { ConnectorActionVerb } from '../../../shared/connector-action-contract'
+import type {
+  ConnectorActionArgs,
+  ConnectorActionVerb
+} from '../../../shared/connector-action-contract'
+import { explicitRefSourceOf, refSourceOf } from '../../../shared/connectors/chat-app-registry'
+import {
+  CONNECTOR_SOURCE_NAMES,
+  type ConnectorSource
+} from '../../../shared/connectors/external-conversation-link'
 import { botOfSession } from '../../bots/bot-session-tabs'
 import { sessionCallerOf } from '../../runtime/orchestration/addressing/orchestration-caller-identity'
 import type { RpcContext } from '../../runtime/rpc/core'
@@ -20,26 +29,51 @@ import {
 
 type ConnectorActContext = GateContext & Pick<RpcContext, 'pairedDeviceId'>
 
-/** Verbs that only read; every other verb sends, changes or removes something in the chat app. */
 const READ_VERBS: ReadonlySet<ConnectorActionVerb> = new Set([
   'read',
   'find',
-  'check',
   'places',
   'capabilities'
 ])
 
-/** Returns when this caller may run `verb` as `bot` on a local chat app; throws the refusal otherwise. */
+/** Whether the call only reads; anything else sends, changes or removes something in the app. */
+function onlyReads(verb: ConnectorActionVerb, args: ConnectorActionArgs): boolean {
+  if (verb === 'check') {
+    return args.join !== true
+  }
+  if (verb === 'scheduled') {
+    return args.cancel === undefined
+  }
+  return READ_VERBS.has(verb)
+}
+
+/** The app a call goes to, by name; a call that names none says so. */
+export function forkConnectorAppName(call: {
+  source: ConnectorSource | undefined
+  ref: string | undefined
+  args: ConnectorActionArgs
+  conversation: { source: ConnectorSource } | null
+}): string {
+  const source =
+    call.source ??
+    (call.ref ? refSourceOf(call.ref) : null) ??
+    (call.args.workspace ? explicitRefSourceOf(call.args.workspace) : null) ??
+    call.conversation?.source
+  return source ? CONNECTOR_SOURCE_NAMES[source] : 'a connected app'
+}
+
+/** Returns when this caller may run `verb` as `bot` in a connected app; throws the refusal otherwise. */
 export async function forkConnectorActCaller(
   context: ConnectorActContext,
   bot: Bot,
   verb: ConnectorActionVerb,
+  args: ConnectorActionArgs,
   appName: string
 ): Promise<void> {
   if (isPersonCaller(context) && !context.plugin) {
     return
   }
-  const writes = !READ_VERBS.has(verb)
+  const writes = !onlyReads(verb, args)
   if (writes) {
     const paused = forkPauseAllRefusal()
     if (paused) {

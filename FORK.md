@@ -1222,7 +1222,7 @@ ones `SLRM-123 `).
       tree: Wren's chat posts as Wren with and without `--bot`, naming bot Finch is refused and
       nothing is posted); without the list entries both cases fail with the live check's refusal.
       `session-evidence-methods.test.ts` holds the two lists together.
-  - **A bot acts in Telegram and Feishu or Lark only as itself (BAD-2051).** Upstream v1.4.318's
+  - **A bot acts in a connected app only as itself (BAD-2051, BAD-2075).** Upstream v1.4.318's
     `orca telegram post` and `orca lark post|attach|react|edit|delete` go through `connector.act`,
     whose local path (Telegram and Feishu or Lark, delivered by this host with no Orca Cloud) acted as
     the bot of the session id in the params, with no Pause all check and no person wait, so an agent
@@ -1233,16 +1233,31 @@ ones `SLRM-123 `).
       `CONNECTOR_POST_METHOD_NAMES`); another bot's session id, a chat of no bot, or an agent the
       process walk finds with no verified chat is refused and nothing is sent. A person's own
       terminal goes.
-    - **A paired computer's write** (every verb but read, find, check, places and capabilities) waits
+    - **A paired computer's write** (every verb but read, find, check, places, capabilities and the
+      list of scheduled posts; a `check` that joins a channel and a scheduled post's cancel are writes) waits
       for Allow in the desktop app (`bot-chat-act`, naming the app, verb and bot) and is refused on a
       host with no window; its reads go.
     - **Pause all** refuses every write from all but the person's window and phone before anything
       is sent (starter row `bot-chat-act`); reads still go.
-    - **The window and a phone** go at once. The Slack and other cloud verbs are unchanged (the cloud
-      path already tells Orca Cloud an unverified call acts for no one).
+    - **The window and a phone** go at once.
+    - **Slack, Linear, GitHub and Discord too (BAD-2075).** The cloud path was first left as it was,
+      because it tells the cloud that an unverified call acts for no one (`turnFor` none). That label
+      changes who a post counts as; it does not stop the post, so an agent in one bot's chat could
+      still post, edit or delete as another bot, also under Pause all. The same three rules now run
+      before the cloud is called, and the label stays on the calls that pass. A bot's own chats are not
+      held: its own Chat, a side chat and a scheduled run's chat all run in the bot's home, which is what
+      the rule reads, and a chat on a paired server calls that server's own socket (the chat's
+      environment names no other server), so it is that server's local, verified chat. Pause all also
+      refuses a running turn's `orca bot reply` with a file, card, buttons or a reaction, which are
+      `connector.act` writes; its plain text reply (`connector.reply`) and its final answer still go.
       Code: `src/main/fork/connector-act-caller/connector-act-caller.ts` (`forkConnectorActCaller`);
       upstream hook: `connector-act-scope.ts` (`dispatchLocalConnectorAction` calls it once the local
-      adapter is found, before it acts). Test: `connector-act-caller.test.ts` (the real
+      adapter is found, before it acts) and `connector-act.ts` (`actAsBot` calls it once the cloud can
+      take the call, before anything is sent). Tests: `connector-act-session.test.ts` (BAD-2075, the
+      callers that must go with no person asked, through the CLI's evidence and the real dispatcher: a
+      reply in the bot's Slack, Linear and GitHub thread, a scheduled run's post, a chat on a paired
+      server) and `connector-act-caller.test.ts` (each rule for Slack, Linear and GitHub over a
+      stand-in cloud, which fails with the `connector-act.ts` hook undone; and the real
       `connector.act` handler through the real local adapter registry, Telegram and Lark each: an
       agent as its own bot goes; another bot's session id, a read included, and a chat of no bot are
       refused; a paired computer is refused with no window and goes after Allow; Pause all refuses a
@@ -15488,6 +15503,7 @@ Apply these in this order. Each one is a single commit.
 731. `BAD-2077 A multi-repo workspace's companion checkouts and a Lost work delete of an untracked worktree are checked for a mounted disk before their git worktree remove, forced or not: a companion with a mount inside is kept and named with the mount, the others are removed`
 732. `BAD-2082 The delete of a WSL project's workspace checks for mounts inside the distro first: removeWorktree with a distro set and the guest rm -rf of a leftover folder read the guest's mount table (and Windows' volume list for a drive checkout), and an unreadable list refuses`
 733. `BAD-2073 Deleting a shared bot from a paired window or phone leaves its Blackfish Cloud sign-in invites to the owner and says so: the revoke moved from the runtime's delete into the bots.delete handler under BAD-2049's caller rule; the owner's own window revokes as before`
+734. `BAD-2075 orca slack, and orca bot reply with a file, card, buttons or a reaction (connector.act through the cloud: Slack, Linear, GitHub, Discord), act only as the bot of the chat the dispatcher verified, a paired computer's write waits for a person (bot-chat-act), and Pause all refuses every write but the window's and the phone's; reads still go`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -18091,7 +18107,8 @@ Upstream files only get short hooks, which keeps merges small:
   on the CLI's `SESSION_EVIDENCE_METHODS` and the host's `SESSION_CALLER_METHODS`. A merge that
   drops the call fails `post-owner-caller.test.ts` and the Pause all starter table test; one that
   drops a list entry fails `post-owner-session.test.ts`.
-- Chat-app acts as the caller's own bot (BAD-2051), one call in a stock file:
+- Connector acts as the caller's own bot (BAD-2051, BAD-2075), one call in each of two stock files:
+  `actAsBot` in `connector-act.ts` calls `forkConnectorActCaller` before the cloud, and
   `dispatchLocalConnectorAction` in `connector-act-scope.ts` calls `forkConnectorActCaller` once the
   local adapter is found, before `adapter.act`. A merge that drops it fails
   `connector-act-caller.test.ts` and the Pause all starter table test.
