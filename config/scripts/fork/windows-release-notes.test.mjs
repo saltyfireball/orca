@@ -60,9 +60,10 @@ esac`
     'node',
     `case "$1" in */windows-update-feed.mjs) exit 0 ;; esac\nexec "${process.execPath}" "$@"`
   )
-  const env = { PATH: `${bin}:${process.env.PATH}` }
+  // Set everywhere, so a script that reads it would leak it.
+  const env = { PATH: `${bin}:${process.env.PATH}`, FORK_WIN_PUBLISHER_NAME: PUBLISHER }
 
-  const build = (arch, mode, publisher = '') => {
+  const build = (arch, mode) => {
     const suffix = arch === 'arm64' ? '-arm64' : ''
     writeFileSync(join(dist, `blackfish-windows-setup${suffix}.exe`), 'pe')
     // The step writes to dist under the repository; run its command from this test's own root.
@@ -70,7 +71,7 @@ esac`
     return spawnSync('bash', ['-c', command], {
       cwd: root,
       encoding: 'utf8',
-      env: { ...env, ARCH: arch, SIGNING_MODE: mode, FORK_WIN_PUBLISHER_NAME: publisher }
+      env: { ...env, ARCH: arch, SIGNING_MODE: mode }
     })
   }
   const publish = () =>
@@ -79,13 +80,13 @@ esac`
       encoding: 'utf8',
       env: { ...env, GITHUB_REPOSITORY: 'example/fork', RUNNER_TEMP: root }
     })
-  return { build, publish, body: () => readFileSync(body, 'utf8'), uploads }
+  return { build, publish, dist, body: () => readFileSync(body, 'utf8'), uploads }
 }
 
 describe('Windows release notes', () => {
   it('the build records its own signing mode after the checks and uploads the record', () => {
     expect(recordStep.env.SIGNING_MODE).toBe('${{ steps.signing.outputs.mode }}')
-    expect(recordStep.env.FORK_WIN_PUBLISHER_NAME).toBe('${{ secrets.FORK_WIN_PUBLISHER_NAME }}')
+    expect(JSON.stringify(recordStep)).not.toMatch(/PUBLISHER|secrets\./)
     const names = steps.map((step) => step.name)
     const at = names.indexOf(recordStep.name)
     expect(at).toBeGreaterThan(names.indexOf('Install, start and uninstall the app'))
@@ -93,12 +94,14 @@ describe('Windows release notes', () => {
     expect(steps[at + 1].with.path).toContain('dist/blackfish-windows-signing-*.json')
   })
 
-  it('a signed build is described as signed, by its publisher, once', () => {
-    const { build, publish, body } = publishSetup()
+  it('a signed build is described as signed, once, never naming the publisher', () => {
+    const { build, publish, dist, body } = publishSetup()
     for (const arch of ['x64', 'arm64']) {
-      const recorded = build(arch, 'azure', PUBLISHER)
+      const recorded = build(arch, 'azure')
       expect(recorded.status, recorded.stderr).toBe(0)
-      expect(recorded.stdout).not.toContain('Example Signer')
+      expect(recorded.stdout + recorded.stderr).not.toContain('Example Signer')
+      const record = readFileSync(join(dist, `blackfish-windows-signing-${arch}.json`), 'utf8')
+      expect(record).toBe('{"mode":"azure"}\n')
     }
     const first = publish()
     expect(first.status, first.stderr).toBe(0)
@@ -106,8 +109,9 @@ describe('Windows release notes', () => {
     const notes = body()
     expect(notes).toMatch(/^Card notes\n/)
     expect(notes).toContain(
-      '`blackfish-windows-setup.exe` and `blackfish-windows-setup-arm64.exe` are code-signed by `Example Signer, LLC`'
+      '`blackfish-windows-setup.exe` and `blackfish-windows-setup-arm64.exe` are code-signed (Azure Artifact Signing).\n'
     )
+    expect(notes).not.toContain('Example Signer')
     expect(notes).not.toContain('not code-signed')
     expect(notes).not.toContain(UNSIGNED_WARNING)
     expect(publish().status).toBe(0)
@@ -126,18 +130,20 @@ describe('Windows release notes', () => {
 
   it('describes each installer by its own build when only one is signed', () => {
     const { build, publish, body } = publishSetup()
-    build('x64', 'azure', PUBLISHER)
+    build('x64', 'azure')
     build('arm64', 'unsigned')
     expect(publish().status).toBe(0)
-    expect(body()).toContain('- `blackfish-windows-setup.exe` is code-signed by')
+    expect(body()).toContain(
+      '- `blackfish-windows-setup.exe` is code-signed (Azure Artifact Signing).'
+    )
     expect(body()).toContain('- `blackfish-windows-setup-arm64.exe` is not code-signed.')
   })
 
-  it('refuses a signed build with no publisher, and attaches nothing without a record', () => {
+  it('refuses an unknown signing mode, and attaches nothing without a record', () => {
     const { build, publish, body, uploads } = publishSetup()
-    const refused = build('x64', 'azure', ' ')
+    const refused = build('x64', '')
     expect(refused.status).toBe(1)
-    expect(refused.stderr).toContain('FORK_WIN_PUBLISHER_NAME')
+    expect(refused.stderr).toContain('Unknown Windows signing mode')
     expect(publish().status).not.toBe(0)
     expect(existsSync(uploads)).toBe(false)
     expect(body()).toBe('Card notes\n')

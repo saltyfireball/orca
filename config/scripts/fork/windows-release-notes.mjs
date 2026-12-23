@@ -4,7 +4,7 @@
 // Authenticode check of a signed build), and windows-publish.sh writes the section from the records.
 //
 //   node config/scripts/fork/windows-release-notes.mjs record <azure|unsigned> <x64|arm64> <dir>
-//       writes the arch's record; azure names FORK_WIN_PUBLISHER_NAME
+//       writes the arch's record: the mode only, never who signed (release notes are public)
 //   node config/scripts/fork/windows-release-notes.mjs notes <dir> <x64|arm64>...
 //       prints the section for the arches attached
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -27,41 +27,30 @@ const recordPath = (dir, arch) => {
   return join(dir, `blackfish-windows-signing-${arch}.json`)
 }
 
-function checkRecord({ mode, publisher }) {
-  if (mode === 'unsigned') {
-    return { mode }
-  }
-  if (mode !== 'azure') {
+function checkMode(mode) {
+  if (mode !== 'azure' && mode !== 'unsigned') {
     throw new Error(`Unknown Windows signing mode "${mode}"; expected azure or unsigned`)
   }
-  const name = typeof publisher === 'string' ? publisher.trim() : ''
-  if (!name) {
-    throw new Error('A signed Windows build needs its publisher name (FORK_WIN_PUBLISHER_NAME)')
-  }
-  return { mode, publisher: name }
+  return mode
 }
 
 // One line per bullet: GitHub renders a line break inside a release's bullet as one.
-function signingLine(installers, record) {
+function signingLine(installers, mode) {
   const files = installers.map((entry) => `\`${entry.file}\``).join(' and ')
   const subject = `- ${files} ${installers.length > 1 ? 'are' : 'is'}`
-  return record.mode === 'unsigned'
+  return mode === 'unsigned'
     ? `${subject} not code-signed. Windows SmartScreen says "Windows protected your PC" on the first run: choose More info, then Run anyway. Updates install without asking again.`
-    : `${subject} code-signed by \`${record.publisher}\` (Azure Trusted Signing). If Windows SmartScreen still warns about a new release, choose More info and check that the publisher is that name before you run it. Updates install without asking again.`
+    : `${subject} code-signed (Azure Artifact Signing).`
 }
 
-/** `records` maps each attached arch to its { mode, publisher }. */
-export function windowsReleaseNotes(records) {
+/** `modes` maps each attached arch to its signing mode. */
+export function windowsReleaseNotes(modes) {
   const groups = new Map()
   const attached = []
-  for (const [arch, raw] of Object.entries(records)) {
+  for (const [arch, mode] of Object.entries(modes)) {
     const installer = installerOf(arch)
-    const record = checkRecord(raw)
     attached.push(installer)
-    const key = JSON.stringify(record)
-    const group = groups.get(key) ?? { record, installers: [] }
-    group.installers.push(installer)
-    groups.set(key, group)
+    groups.set(checkMode(mode), [...(groups.get(mode) ?? []), installer])
   }
   if (attached.length === 0) {
     throw new Error('No Windows installer to describe')
@@ -71,7 +60,7 @@ export function windowsReleaseNotes(records) {
     '## Windows',
     '',
     `- ${names} ${attached.length > 1 ? 'install' : 'installs'} Blackfish for the current user, beside any stock Orca install. It updates from these releases.`,
-    ...[...groups.values()].map((group) => signingLine(group.installers, group.record)),
+    ...[...groups].map(([mode, installers]) => signingLine(installers, mode)),
     ''
   ].join('\n')
 }
@@ -79,18 +68,17 @@ export function windowsReleaseNotes(records) {
 function main([command, ...args]) {
   if (command === 'record' && args.length === 3) {
     const [mode, arch, dir] = args
-    const record = checkRecord({ mode, publisher: process.env.FORK_WIN_PUBLISHER_NAME })
-    writeFileSync(recordPath(dir, arch), `${JSON.stringify(record)}\n`)
+    writeFileSync(recordPath(dir, arch), `${JSON.stringify({ mode: checkMode(mode) })}\n`)
     console.log(`Recorded the ${arch} installer as ${mode}`)
     return
   }
   if (command === 'notes' && args.length >= 2) {
     const [dir, ...arches] = args
-    const records = arches.map((arch) => [
+    const modes = arches.map((arch) => [
       arch,
-      JSON.parse(readFileSync(recordPath(dir, arch), 'utf8'))
+      JSON.parse(readFileSync(recordPath(dir, arch), 'utf8')).mode
     ])
-    process.stdout.write(windowsReleaseNotes(Object.fromEntries(records)))
+    process.stdout.write(windowsReleaseNotes(Object.fromEntries(modes)))
     return
   }
   throw new Error(

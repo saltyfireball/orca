@@ -380,12 +380,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: ./config/scripts/fork/windows-heap-update-check.ps1 -Version $env:VERSION -Arch $env:ARCH -Repo '${{ github.repository }}'
 
-      # BAD-2065: the release notes say whether these installers are signed, and by whom.
+      # BAD-2065: the release notes say whether these installers are signed, never by whom.
       - name: Record how the installer was signed
         shell: bash
         env:
           SIGNING_MODE: ${{ steps.signing.outputs.mode }}
-          FORK_WIN_PUBLISHER_NAME: ${{ secrets.FORK_WIN_PUBLISHER_NAME }}
         run: node config/scripts/fork/windows-release-notes.mjs record "$SIGNING_MODE" "$ARCH" dist
 
       - name: Upload the installer

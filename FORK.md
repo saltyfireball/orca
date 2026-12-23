@@ -14192,13 +14192,15 @@ ones `SLRM-123 `).
   - **The release notes say which (BAD-2065).** The Windows section was a fixed text saying the
     installer is not code-signed, so the notes of signed releases (1.4.319003 among them) told people to
     click past a warning. Each build job now records its signing mode beside its installer
-    (`blackfish-windows-signing-<arch>.json`: `azure` with the publisher the Authenticode check
-    matched, or `unsigned`), and `windows-publish.sh` writes the section from the records of the
-    installers it attaches: signed names the publisher, unsigned keeps the SmartScreen steps, and
-    two arches signed differently get a line each. A missing record fails the job before anything
-    is attached. The publisher name is public in the installer's certificate; run logs still never
-    print it. Test: `windows-release-notes.test.mjs` runs the workflow's own record step and
-    `windows-publish.sh` in both modes with a stand-in `gh`.
+    (`blackfish-windows-signing-<arch>.json`: the mode, `azure` or `unsigned`, and nothing else),
+    and `windows-publish.sh` writes the section from the records of the installers it attaches:
+    signed says only that the installer is code-signed (Azure Artifact Signing), unsigned keeps
+    the SmartScreen steps, and two arches signed differently get a line each. A missing record fails the job before anything
+    is attached. The notes never name the publisher: release notes are public text, so neither the
+    record step nor the record gets `FORK_WIN_PUBLISHER_NAME`, whatever the certificate shows.
+    Test: `windows-release-notes.test.mjs` runs the workflow's own record step and
+    `windows-publish.sh` in both modes with a stand-in `gh`, with a publisher set in the
+    environment that must reach neither the notes, the record nor the logs.
   - **File versions.** A Windows file and product version is four 16-bit numbers, so a fork
     version's patch (313001) does not fit. Every numeric Windows version takes `M.m.p.N` of the fork
     version `M.m.(p*1000+N)` (Versions): `1.4.313001` is `1.4.313.1`, which sorts the same way across
@@ -15409,7 +15411,7 @@ Apply these in this order. Each one is a single commit.
 724. `BAD-2063 The heartbeat load test lists its own processes: inside a blackfish-linux runner job the real ps counted the test run as the runner's work, so the busy machine case failed the release run`
 725. `BAD-2055 The release preflight gate fails when BLACKFISH_PREFLIGHT_LOGIN is unset or names the repository owner, naming the setting: only a status from the preflight's own account passes, never one set with the owner's token`
 726. `BAD-2055 The release preflight combines only the role statuses its own account set: a blackfish/preflight/linux or /mac success posted with another token is ignored, and the Linux lane does not skip its run over one`
-727. `BAD-2065 The Windows release notes say whether the installers are signed and by whom: each build records its signing mode and the publish step words the section from it, instead of always saying unsigned`
+727. `BAD-2065 The Windows release notes say whether the installers are signed, never by whom: each build records its signing mode and the publish step words the section from it, instead of always saying unsigned`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
