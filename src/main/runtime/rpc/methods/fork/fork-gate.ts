@@ -25,7 +25,7 @@ export const FORK_GATE_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: ForkGateAcquireParams,
-    handler: async (params) => forkGateAcquire(params)
+    handler: async (params, ctx) => forkGateAcquire(params, ctx.forkSocketPeerPid)
   }),
   defineMethod({
     name: 'fork.gate.renew',
@@ -39,6 +39,6 @@ export const FORK_GATE_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: ForkGateTicketParams,
-    handler: async (params) => forkGateRelease(params.ticket)
+    handler: async (params, ctx) => forkGateRelease(params.ticket, ctx.forkSocketPeerPid)
   })
 ] as const

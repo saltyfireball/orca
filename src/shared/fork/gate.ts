@@ -19,8 +19,8 @@ export function forkGateSlotsOf(settings: { forkGateSlots?: number }): number {
     : FORK_GATE_DEFAULT_SLOTS
 }
 
+/** BAD-2097: carries no ticket. The ticket gives the slot back, so only the caller it went to has it. */
 export type ForkGateEntry = {
-  ticket: string
   /** What the caller runs, as it named it (`--label`, else the command line). */
   label: string
   /** When it took its slot (holders) or joined the queue (waiters). */
