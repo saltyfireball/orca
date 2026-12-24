@@ -26,8 +26,6 @@ const SITES: readonly [file: string, primitive: PauseAllStartPrimitive, starter:
   [`${M}connector-cloud/connector-deliveries.ts`, 'seam.start', 'connector-turns'],
   [`${M}connector-cloud/connector-deliveries.ts`, 'seam.send', 'connector-turns'],
   // v1.4.309: Telegram and iMessage reach the seam through one helper; the connector gate refuses it.
-  // v1.4.313: its second start opens a fresh chat when the linked one is gone; same gate.
-  [`${M}external-conversations/local-connector-admission.ts`, 'seam.start', 'connector-turns'],
   [`${M}external-conversations/local-connector-admission.ts`, 'seam.start', 'connector-turns'],
   [`${M}external-conversations/local-connector-admission.ts`, 'seam.send', 'connector-turns'],
   [`${M}fork/agent-events/agent-event-source.ts`, 'runForEvent', 'automations'],
@@ -86,6 +84,11 @@ const SITES: readonly [file: string, primitive: PauseAllStartPrimitive, starter:
     `${M}runtime/orchestration/mailbox/routing/slept-pane-resume.ts`,
     'ensureRestoredPaneStarted',
     'slept-mail-wake'
+  ],
+  [
+    `${M}native-chat/prompt-suggestions/structured-prompt-suggestion-controller.ts`,
+    'runSidecarPromptSuggestion',
+    'prompt-suggestions'
   ],
   [`${M}runtime/rpc/methods/agent-launch/agent-launch.ts`, 'executeAgentLaunch', PERSON],
   [`${M}runtime/rpc/methods/fork/fork-chat-handoff.ts`, 'forkChatHandoffService', PERSON],

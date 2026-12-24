@@ -5,6 +5,23 @@ import type { PauseAllStarter } from './pause-all-starters'
 
 export const PAUSE_ALL_LIMIT_STARTERS: readonly PauseAllStarter[] = [
   {
+    id: 'prompt-suggestions',
+    starter:
+      "The second agent that guesses the owner's next message after a turn of an open chat, off unless the owner turns it on (upstream v1.4.322, BAD-2102)",
+    answer: 'skipped',
+    reason: 'No agent is started and no suggestion shows; the turn is not caught up.',
+    gates: [
+      {
+        file: 'src/main/runtime/agent-session/launch/structured-agent-setting-gates.ts',
+        calls: 1
+      }
+    ],
+    orcad: {
+      from: 'src/main/runtime/agent-session/installation/runtime-structured-agent-session-bootstrap.ts',
+      call: 'structuredAgentSettingGates'
+    }
+  },
+  {
     id: 'account-switch-restart',
     starter:
       "Upstream's automatic account switching: a terminal agent stopped by its own usage limit, restarted on the next account with a continue prompt (BAD-1670)",

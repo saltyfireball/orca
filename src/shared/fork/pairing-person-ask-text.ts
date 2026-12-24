@@ -54,7 +54,8 @@ export const PAIRING_PERSON_ACTION_VERB: Record<PairingPersonAction, string> = {
   'run-approved-setup': "run a workspace's orca.yaml setup that nobody approved on this computer",
   'custom-acp-agent': "save the program a custom ACP agent's chats and bots run, or its env",
   'continue-limited-agents':
-    'continue the chats and terminals a usage limit stopped on the account now selected'
+    'continue the chats and terminals a usage limit stopped on the account now selected',
+  'github-review': 'review a GitHub pull request with your login'
 }
 
 /** What a question names: the thing by its name, and its id for the secondary line. */

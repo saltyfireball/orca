@@ -9,6 +9,7 @@ import {
   nativeChatShowsPromptSuggestions,
   nativeChatUsesSidecarPromptSuggestions
 } from '../../../../shared/native-chat/settings/native-chat-appearance-settings'
+import { isForkPauseAllEngaged } from '../../../fork/pause-all/pause-all-state'
 import { sharedCodexServersEnabled } from '../../../codex/app-server/shared-servers/codex-shared-server-rollout'
 
 /** Per-agent chat gates read from this host's current settings. */
@@ -50,7 +51,9 @@ export function structuredAgentSettingGates(
     },
     nativeChatPromptSuggestions: () => nativeChatShowsPromptSuggestions(getSettings()),
     sidecarPromptSuggestions: {
-      isEnabled: () => nativeChatUsesSidecarPromptSuggestions(getSettings()),
+      // Fork (BAD-2102): Pause all starts no second agent to guess the owner's next message.
+      isEnabled: () =>
+        nativeChatUsesSidecarPromptSuggestions(getSettings()) && !isForkPauseAllEngaged(),
       getSettings: () => getSettings(),
       ...(options?.onSettingsChanged ? { onSettingsChanged: options.onSettingsChanged } : {}),
       ...(options?.getAgentEnvResolvers

@@ -3,6 +3,7 @@ import type { AgentSessionAwaitedQuestion } from '../../shared/agent-session/age
 import type { PendingPrompt } from '../../shared/agent-status/contracts/agent-pending-prompt'
 import type { ConnectorAnswer } from '../../shared/connectors/connector-cloud-contract'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import { forkShownText } from '../../shared/fork/question-visible-text'
 import { structuredAgentSessionAwaitsAnswer } from '../../shared/agent-session/view/structured-agent-session-async-questions'
 import { formatAskAnswer } from '../../shared/native-chat/input/questions/native-chat-ask-answer'
 import { refusalOf } from './external-conversation-chain'
@@ -90,12 +91,13 @@ export function pendingAsyncQuestionPrompt(
     ? {
         kind: 'question',
         promptId: q.itemId,
-        question: q.text,
-        ...(q.header ? { header: q.header } : {}),
+        // Fork (BAD-1924): hidden and direction characters show as marks.
+        question: forkShownText(q.text),
+        ...(q.header ? { header: forkShownText(q.header) } : {}),
         options: q.options.map(({ label, description }, i) => ({
           id: optionWireId(i),
-          label,
-          ...(description ? { description } : {})
+          label: forkShownText(label),
+          ...(description ? { description: forkShownText(description) } : {})
         })),
         byReply: true,
         outlivesTurn: true
@@ -228,7 +230,12 @@ export async function openAsyncQuestionForConversation(
   ) {
     return null
   }
-  return { itemId: q.itemId, text: q.text, ...(q.header ? { header: q.header } : {}) }
+  // Fork (BAD-1924): the words the chat app was shown, so its prompt text still matches.
+  return {
+    itemId: q.itemId,
+    text: forkShownText(q.text),
+    ...(q.header ? { header: forkShownText(q.header) } : {})
+  }
 }
 
 export async function answerAsyncQuestion(

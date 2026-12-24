@@ -127,6 +127,8 @@ export type OwnerControlAction =
   | 'custom-acp-agent'
   // BAD-2081: accounts.continueLimitedAgents, which no orca command calls, spoken by hand.
   | 'continue-limited-agents'
+  // BAD-2102: upstream's github.submitPRReview, which approves as the owner, spoken by hand.
+  | 'github-review'
 
 export type PairingPersonAction = PairingAccessAction | OwnerControlAction
 
@@ -193,7 +195,9 @@ export const PAIRING_PERSON_ACTION_TEXT: Record<PairingPersonAction, string> = {
   'custom-acp-agent':
     "saving a custom ACP agent's program, arguments or env (what its chats and bots run)",
   'continue-limited-agents':
-    'continuing the chats and terminals a usage limit stopped on the account now selected'
+    'continuing the chats and terminals a usage limit stopped on the account now selected',
+  'github-review':
+    'posting a review on a GitHub pull request with your login (approving it, asking for changes or commenting)'
 }
 
 export function isPairingAccessAction(action: PairingPersonAction): boolean {

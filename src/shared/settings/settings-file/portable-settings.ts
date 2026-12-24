@@ -1,5 +1,6 @@
 import type { GlobalSettings } from '../global-settings-types'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
+import { forkSettingHeldFromFile } from '../../fork/settings-catalog/settings-file-held'
 import { normalizeUiLanguage } from '../../i18n/ui-language'
 
 type ValueCheck = (value: unknown) => boolean
@@ -165,7 +166,8 @@ const PORTABLE_SETTING_CHECKS = {
 export type PortableSettingKey = keyof typeof PORTABLE_SETTING_CHECKS
 
 export function isPortableSettingKey(key: string): key is PortableSettingKey {
-  return Object.hasOwn(PORTABLE_SETTING_CHECKS, key)
+  // Fork (BAD-2102): a key held from agents stays in the profile database alone.
+  return Object.hasOwn(PORTABLE_SETTING_CHECKS, key) && !forkSettingHeldFromFile(key)
 }
 
 export const PORTABLE_SETTING_KEYS: readonly PortableSettingKey[] =

@@ -25,7 +25,8 @@ export const PAUSE_ALL_GATE_FUNCTIONS = [
 /** Calls that start agent work: a conversation, a launch, a room turn, an event run, a hand-off,
  *  a connector turn, a chat handoff or a legacy attach; or that get idle recovery's guarded send
  *  into an idle chat or terminal agent (its ports); or that start a restored terminal pane, which
- *  resumes its agent, or type the restart continue prompt into it (BAD-2080). */
+ *  resumes its agent, or type the restart continue prompt into it (BAD-2080); or that run a second
+ *  agent to guess the owner's next message (BAD-2102). */
 export const PAUSE_ALL_START_PRIMITIVES = [
   'startConversation',
   'executeAgentLaunch',
@@ -40,7 +41,8 @@ export const PAUSE_ALL_START_PRIMITIVES = [
   'idleRecoveryTerminalPort',
   'idleRecoveryPorts',
   'ensureRestoredPaneStarted',
-  'sendRestartContinuePrompt'
+  'sendRestartContinuePrompt',
+  'runSidecarPromptSuggestion'
 ] as const
 
 export type PauseAllStartPrimitive = (typeof PAUSE_ALL_START_PRIMITIVES)[number]
