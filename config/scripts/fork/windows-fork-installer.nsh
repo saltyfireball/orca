@@ -1,0 +1,48 @@
+; Fork (BAD-2112): Blackfish's NSIS include, over upstream's. Stock Orca has the same product file
+; name (Orca), so anything upstream names or finds by it would be stock Orca's (FORK.md, Windows build).
+
+; An assisted installer names the default folder after the product file name; a one-click one used the
+; package name. Before multiUser.nsh reads it, so Programs\blackfish stays the default.
+!define /redef APP_FILENAME "${APP_PACKAGE_NAME}"
+
+; electron-builder's APP_GUID for com.stablyai.orca (windows-registered-install-directories.ts).
+!define FORK_STOCK_ORCA_KEY "Software\2b325ec9-0ed1-575f-ad70-e08307aee879"
+
+; OUT becomes "other" while stock Orca is installed for this user or this PC.
+!macro FORK_STOCK_ORCA_STATE OUT
+  Push $R5
+  ReadRegStr $R5 HKCU "${FORK_STOCK_ORCA_KEY}" InstallLocation
+  ${if} $R5 == ""
+  ${orIfNot} ${FileExists} "$R5\${APP_EXECUTABLE_FILENAME}"
+    ReadRegStr $R5 HKLM "${FORK_STOCK_ORCA_KEY}" InstallLocation
+  ${endIf}
+  ${if} $R5 != ""
+  ${andIf} ${FileExists} "$R5\${APP_EXECUTABLE_FILENAME}"
+    StrCpy ${OUT} "other"
+  ${endIf}
+  ClearErrors
+  Pop $R5
+!macroend
+
+; The uninstaller ends Orca.exe by name; beside stock Orca a filter no process passes spares its app
+; and terminals. The running-app check has already ended what runs from Blackfish's own folder.
+!macro FORK_UNINSTALL_KILL_FILTER FILTER
+  Push $R6
+  StrCpy $R6 "none"
+  !insertmacro FORK_STOCK_ORCA_STATE $R6
+  ${if} $R6 == "other"
+    StrCpy ${FILTER} '/FI "PID eq 0"'
+  ${endIf}
+  Pop $R6
+!macroend
+
+; A folder with an Orca.exe that is not this install's own is another app's: installing there would
+; replace it, and the next update or uninstall would delete it.
+!macro FORK_CHECK_TARGET_DIR
+  ${if} $orcaTargetDir != $orcaTrustedDir
+  ${andIf} ${FileExists} "$orcaTargetDir\${APP_EXECUTABLE_FILENAME}"
+    StrCpy $orcaTargetDirProblem "This folder already holds another Orca install."
+  ${endIf}
+!macroend
+
+!include "${__FILEDIR__}\..\..\nsis\orca-installer-hooks.nsh"

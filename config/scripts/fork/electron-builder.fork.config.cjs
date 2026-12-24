@@ -68,7 +68,12 @@ module.exports = {
     }
     await upstream.afterPack(context)
   },
-  nsis: { ...upstream.nsis, artifactName: forkWindowsInstallerArtifactName(isWindowsArm64Build()) },
+  nsis: {
+    ...upstream.nsis,
+    artifactName: forkWindowsInstallerArtifactName(isWindowsArm64Build()),
+    // BAD-2112: installs to Programs\blackfish and leaves stock Orca alone, then upstream's include.
+    include: resolve(__dirname, 'windows-fork-installer.nsh')
+  },
   linux: {
     ...upstream.linux,
     icon: FORK_ICONS.mac,

@@ -38,6 +38,9 @@
   StrCpy ${OUT} "none"
   !insertmacro ORCA_CHECK_ONE_REGISTRATION ${ORCA_OTHER_INSTALL_HKCU} HKCU ${OUT}
   !insertmacro ORCA_CHECK_ONE_REGISTRATION ${ORCA_OTHER_INSTALL_HKLM} HKLM ${OUT}
+  !ifmacrodef FORK_STOCK_ORCA_STATE
+    !insertmacro FORK_STOCK_ORCA_STATE ${OUT}
+  !endif
   Pop $R7
   Pop $R6
   Pop $R5

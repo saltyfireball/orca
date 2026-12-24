@@ -115,7 +115,7 @@
     ${Loop}
     StrLen $0 $orcaTargetDir
     ${if} $0 <= 2
-      StrCpy $orcaTargetDir "$orcaTargetDir\${PRODUCT_FILENAME}"
+      StrCpy $orcaTargetDir "$orcaTargetDir\${APP_FILENAME}"
     ${endIf}
     ${Do}
       ${if} $orcaTargetDir == $orcaTrustedDir
@@ -125,7 +125,7 @@
       ${if} $orcaIsOrcaDir == "1"
         ${ExitDo}
       ${endIf}
-      StrCpy $orcaTargetDir "$orcaTargetDir\${PRODUCT_FILENAME}"
+      StrCpy $orcaTargetDir "$orcaTargetDir\${APP_FILENAME}"
     ${Loop}
     ClearErrors
     Pop $1
@@ -142,6 +142,9 @@
     ${if} $0 > ${ORCA_MAX_INSTALL_DIR_LENGTH}
       StrCpy $orcaTargetDirProblem "This folder's path is too long for ${PRODUCT_NAME}."
     ${endIf}
+    !ifmacrodef FORK_CHECK_TARGET_DIR
+      !insertmacro FORK_CHECK_TARGET_DIR
+    !endif
     ; A ";" would split the PATH entry of the orca command.
     StrCpy $0 0
     ${Do}

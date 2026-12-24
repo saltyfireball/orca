@@ -14795,7 +14795,24 @@ ones `SLRM-123 `).
   folders. Stock Orca and Blackfish install side by side. Things the two still share on one Windows
   account, as on macOS: `~/.orca` (agent hooks, CLI state), `%LOCALAPPDATA%\Orca\install.lock`,
   the markdown and CSV "Open with" ProgIDs (`Orca.Markdown`, `Orca.Tabular`, which point at the app
-  installed last), and the `orca` command on PATH (the one added last wins).
+  installed last and go when either app is uninstalled), and the `orca` command on PATH (the one
+  added last wins).
+  - **The install folder (BAD-2112).** Upstream v1.4.322 made the installer assisted
+    (`oneClick: false`) for its folder page. electron-builder names an assisted installer's default
+    folder after the product file name (`getWindowsInstallationDirName`), which is `Orca` for both
+    apps, no longer after the package name: 1.4.322001's installers put a new Blackfish install in
+    stock Orca's `Programs\Orca`, failed the smoke test and were not published. The fork's NSIS
+    include, `config/scripts/fork/windows-fork-installer.nsh`, sets `APP_FILENAME` back to the
+    package name and then includes upstream's, so the folder page and a silent install default to
+    `Programs\blackfish`, a chosen folder with other files gets a `blackfish` subfolder, and
+    `--delete-app-data` no longer names stock's `%APPDATA%\Orca`. An update stays in the folder it
+    is registered in. A chosen folder (the page or `/D=`) that holds another `Orca.exe` is refused
+    (silently: exit code 2).
+  - **Uninstalling beside stock Orca (BAD-2112).** Upstream's uninstaller ends every `Orca.exe` by
+    name, removes the agent hook entries and deletes the terminal-host copies under
+    `%LOCALAPPDATA%\Orca`, all of them stock Orca's too. While stock Orca is registered and present
+    (its own `Software\<GUID>` key), Blackfish's uninstaller skips those three. Left behind then:
+    Blackfish's own terminal-host copy, still running if it had terminals open.
   - **Updates.** The app reads `stable.yml` (x64) or `stable-arm64.yml` from
     `releases/latest/download` (upstream's channel names, `getGenericUpdateFeedOptions`), the same
     feed rules as the Mac build. electron-builder writes `latest.yml` / `latest-arm64.yml`; the
@@ -14862,6 +14879,8 @@ ones `SLRM-123 `).
     and the check's place in the workflow. BAD-1974: the signed template paths (only files inside
     the template), the recorder in Azure mode only, the reseal of exactly the signed files (an
     unsigned changed file keeps the build's checksum, a signed file outside the manifest fails).
+    BAD-2112: `windows-install-folder.test.mjs` takes the folder name from electron-builder's own code
+    and the overlay's NSIS include, so the release preflight fails without Windows.
 
 - **Blackfish everywhere the product is named (BAD-1950).** Upstream names the product
   "Orca" in about 2,000 catalog strings (every locale keeps the name untranslated) and in literals
@@ -16072,6 +16091,7 @@ Apply these in this order. Each one is a single commit.
 762. `BAD-2101 Follow-up: forgetting a missing worktree on a detached HEAD puts commits that no branch, tag or remote branch holds on a new branch first and refuses when it cannot, and the scan counts them and no longer lists the row as safe`
 763. `BAD-2107 What an agent left running in a terminal stays its own when another agent types there: its background job keeps its own chat's id, while a program that may run the typed line becomes the second agent's, which still cannot use the first chat's id`
 764. `BAD-2110 Removing a worktree on a detached HEAD keeps its commits after the snapshot expires: a worktree snapshot no longer counts as a ref that holds them, so commits on no branch, tag or remote branch get their detached- branch`
+765. `BAD-2112 A new Windows install goes to Programs\blackfish again, not stock Orca's folder, and installing or uninstalling Blackfish leaves a stock Orca beside it alone`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -19744,7 +19764,10 @@ runners: the repository is public, so the minutes are free. One job per arch:
    `%LOCALAPPDATA%\Programs\blackfish`, its uninstall entry has the version, `resources\bin\orca.exe
    --version` answers with it, the app starts and keeps a window for 10 s with its data in
    `%APPDATA%\Orca Fork` (and nothing in stock's `%APPDATA%\orca`), then the step stops that
-   process tree by its pid and the uninstaller removes the app.
+   process tree by its pid and the uninstaller removes the app. A stand-in stock Orca
+   (`windows-stock-orca-stand-in.ps1`, BAD-2112: a running `Orca.exe` in `Programs\orca`, its
+   registration and a terminal-host copy) must be unchanged after the install, a refused install
+   into its folder and the uninstall, and the installer's folder page must offer `Programs\blackfish`.
    Then an update with the heap terminating on corruption (BAD-2036,
    `windows-heap-update-check.ps1`): the newest published release with this arch's installer is
    installed, updated over itself with heap termination on as a control (reported, not judged: a
@@ -19752,7 +19775,9 @@ runners: the repository is public, so the minutes are free. One job per arch:
    and updated to this build with `--updated /S` as electron-updater starts it, with heap
    termination on for the new installer, `old-uninstaller.exe` and the installed uninstaller; it
    must exit 0 with `Orca.exe` there and this version in the uninstall entry, and this build's
-   uninstaller must then remove the app under the same policy. Heap termination is set per image
+   uninstaller must then remove the app under the same policy. The update must also stay in its
+   folder and keep a file in the data folder and the `orca` command's PATH entry, and the uninstall
+   must remove only that entry, beside the same stand-in (BAD-2112). Heap termination is set per image
    name in Image File Execution Options (`MitigationOptions`, heap terminate always on) and
    removed afterwards, and Windows Error Reporting's dialog is off for the step. Each installer
    run has a timeout (300 s, the control 240 s) after which its process tree is stopped: a build
@@ -20054,6 +20079,22 @@ Three upstream files take the fork's file version mapping (Windows build, File v
   otherwise (cargo clippy and a build outside that script). ProductVersion stays the app version.
 
 An upstream merge that touches these keeps the fork's lines.
+
+### Upstream hook: Windows installer includes (BAD-2112)
+
+The overlay's `nsis.include` is `config/scripts/fork/windows-fork-installer.nsh`, which includes
+upstream's `config/nsis/orca-installer-hooks.nsh` last. Upstream's files carry:
+
+- `orca-install-directory.nsh`: the two subfolder lines of `orcaResolveTargetDir` use
+  `${APP_FILENAME}` in place of `${PRODUCT_FILENAME}` (the same word upstream), and
+  `orcaProbeTargetDir` inserts `FORK_CHECK_TARGET_DIR`.
+- `orca-installer-hooks.nsh`: `customUnInstall` inserts `FORK_UNINSTALL_KILL_FILTER` before its
+  `taskkill` lines.
+- `orca-other-install-check.nsh`: `ORCA_OTHER_INSTALL_STATE` inserts `FORK_STOCK_ORCA_STATE`.
+
+Each insert is under `!ifmacrodef`, so upstream's own config still builds. An upstream merge keeps
+them (`windows-install-folder.test.mjs`); check any new use of `${PRODUCT_FILENAME}`,
+`${APP_EXECUTABLE_FILENAME}` or `%LOCALAPPDATA%\Orca` there against a stock Orca beside Blackfish.
 
 ### Upstream hook: app-builder-lib patch (BAD-2036)
 
