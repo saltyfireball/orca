@@ -14615,11 +14615,16 @@ ones `SLRM-123 `).
     and `windows-publish.sh` writes the section from the records of the installers it attaches:
     signed says only that the installer is code-signed (Azure Artifact Signing), unsigned keeps
     the SmartScreen steps, and two arches signed differently get a line each. A missing record fails the job before anything
-    is attached. The notes never name the publisher: release notes are public text, so neither the
+    is attached. Installers that replace a release's earlier ones replace the section too (BAD-2105):
+    before, the script stopped when the notes already had one, so signed installers kept the unsigned
+    warning, and the other way round. Only the section goes, from `## Windows` to the end of its list;
+    text below it stays. It names the installers of that run, so a rerun without arm64 leaves an arm64
+    installer from an earlier run out. The notes never name the publisher: release notes are public text, so neither the
     record step nor the record gets `FORK_WIN_PUBLISHER_NAME`, whatever the certificate shows.
     Test: `windows-release-notes.test.mjs` runs the workflow's own record step and
     `windows-publish.sh` in both modes with a stand-in `gh`, with a publisher set in the
-    environment that must reach neither the notes, the record nor the logs.
+    environment that must reach neither the notes, the record nor the logs, and twice with different
+    modes over notes with text around the section.
   - **File versions.** A Windows file and product version is four 16-bit numbers, so a fork
     version's patch (313001) does not fit. Every numeric Windows version takes `M.m.p.N` of the fork
     version `M.m.(p*1000+N)` (Versions): `1.4.313001` is `1.4.313.1`, which sorts the same way across
@@ -15856,6 +15861,7 @@ Apply these in this order. Each one is a single commit.
 750. `BAD-2104 The rollback of a failed multi-repo create rooted at a plain folder looks for mounted disks before it removes a checkout or deletes the task folder: what holds a mount stays, the rest is cleaned up, and the error names the mount`
 751. `BAD-2101 Lost work's Forget drops only the chosen worktree's record instead of running git worktree prune, which forgot every worktree whose folder was missing, and asks a second time when the folder's drive is not mounted or Orca cannot tell`
 752. `BAD-2100 A damaged hook endpoint file no longer switches the command guard off: the Claude terminal script reads the port, token and the other values the host writes instead of running the file, keeps what the terminal started with where one is empty, and the guard refuses a command that moves, deletes or overwrites endpoint.env`
+753. `BAD-2105 Replacing a release's Windows installers replaces the Windows section of its notes, so the signing line describes the installers that are there; the rest of the notes stays`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -19533,7 +19539,7 @@ runners: the repository is public, so the minutes are free. One job per arch:
 arch that built (x64 is required, a failed arm64 is left out with a warning), reads the published
 feed with electron-updater as an installed app does (`windows-update-feed.mjs read` on
 `releases/download/v<version>/`), and appends the Windows section (`windows-release-notes.mjs notes`, worded
-from the signing records) to the release notes once.
+from the signing records) to the release notes, in place of an earlier one (BAD-2105).
 The upload, the feed read and the notes are `config/scripts/fork/windows-publish.sh`.
 Nothing waits on these jobs, so a Windows failure leaves only the Windows assets missing; a
 rerun of the failed jobs attaches them when the failure was passing; **Attach to a published
