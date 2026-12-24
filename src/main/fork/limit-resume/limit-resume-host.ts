@@ -21,7 +21,7 @@ export const LIMIT_RESUME_AGENTS: readonly string[] = ['claude', 'codex']
 const SCREEN_ROWS = 60
 
 export type LimitResumeRuntime = IdleRecoveryTerminalRuntime &
-  Pick<OrcaRuntimeService, 'getWorktreePs' | 'sendTerminal'>
+  Pick<OrcaRuntimeService, 'getWorktreePs' | 'sendTerminal' | 'refusesTurnStop'>
 
 export type LimitResumeRows = {
   terminals: LimitResumeTerminalRow[]

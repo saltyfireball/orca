@@ -27,6 +27,7 @@ import {
 import { enforceAgentGuardSpend } from './agent-guards-enforce'
 import { agentGuardWarnings, type AgentGuardWarnings } from './agent-guards-warning'
 import { AgentGuardLimits } from './agent-guards-limits'
+import { AgentGuardOwedStops } from './agent-guards-owed-stops'
 import {
   AgentGuardLanes,
   type AgentGuardAgentMeta,
@@ -55,11 +56,14 @@ export class AgentGuardEngine {
   private readonly meta = new Map<string, AgentGuardAgentMeta>()
   private readonly lanes = new AgentGuardLanes()
   private readonly warnings: AgentGuardWarnings
+  /** BAD-2095: paused terminal agents whose Esc is still to be pressed. */
+  readonly owedStops: AgentGuardOwedStops
   /** The caps that cover each agent: Run caps and automation caps are read and set here. */
   readonly caps: AgentGuardLimits
 
   constructor(private readonly deps: AgentGuardEngineDeps) {
     this.caps = new AgentGuardLimits(deps, (id, meta) => this.record(id, meta ?? this.metaOf(id)))
+    this.owedStops = new AgentGuardOwedStops(deps, this.lanes, this.meta)
     this.warnings = agentGuardWarnings(
       deps,
       this.warned,
@@ -181,6 +185,7 @@ export class AgentGuardEngine {
   ): Promise<void> {
     const record = this.record(id, meta)
     record.paused = pause
+    this.owedStops.note(id, pause)
     record.at = this.deps.now()
     await this.deps.save()
     this.deps.changed()
@@ -298,6 +303,7 @@ export class AgentGuardEngine {
     }
     const scope = record.paused.scope
     delete record.paused
+    this.owedStops.drop(id)
     record.at = this.deps.now()
     const total = this.deps.spend(id).totalUsd
     if (total !== null) {

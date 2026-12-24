@@ -81,7 +81,8 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
   }
 
   // Esc would answer a prompt that ordinary mail can skip.
-  private refusesTurnStop(ptyId: string, requireCaughtUpScreen = true): boolean {
+  // Fork (BAD-2095): public, the agent guard's Esc asks it too.
+  refusesTurnStop(ptyId: string, requireCaughtUpScreen = true): boolean {
     const pty = this.ptysById.get(ptyId)
     if (!pty) {
       return true

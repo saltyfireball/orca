@@ -16,7 +16,8 @@ export async function loopPausedChat(current: QueuedMessageTestRig, chat: string
     warnChat: vi.fn(async () => 'sent' as const),
     stopChat: vi.fn(async () => true),
     warnTerminal: vi.fn(async () => 'sent' as const),
-    stopTerminal: vi.fn(async () => true)
+    stopTerminal: vi.fn(async () => true),
+    retryStopTerminal: vi.fn(async () => 'stopped' as const)
   }
   let now = 1000
   const engine = new AgentGuardEngine({

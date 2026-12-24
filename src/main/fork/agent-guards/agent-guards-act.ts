@@ -4,7 +4,8 @@
 // - A chat is paused through its host's own cancel, the Stop button's path, which also holds its
 //   queued messages as the Stop button does.
 // - A terminal agent's warning is typed like orchestration mail, only when no dialog or draft is
-//   up; it is paused with Esc, only on proof that the agent (not a shell) reads the terminal.
+//   up; it is paused with Esc, only on proof that the agent (not a shell) reads the terminal and
+//   while Orca's own Stop would press it (BAD-2095); a stop held back is tried again.
 // - While Pause all is on (BAD-818) a warning goes only into a running turn: one that would start
 //   a turn (the agent at rest, or its state unknown) is 'held', and the engine sends it at
 //   resume-all. Stops always go.
@@ -21,6 +22,7 @@ import { forkStopChatTurn } from '../chat-host-turn-stop'
 import { readChatJournalTailSettled } from '../chat-journal-tail'
 import { idleRecoveryTerminalPort } from '../idle-recovery/idle-recovery-ports'
 import type { LimitResumeRuntime } from '../limit-resume/limit-resume-host'
+import type { AgentGuardStopRetry } from './agent-guards-owed-stops'
 import { isForkPauseAllEngaged, onForkPauseAllChanged } from '../pause-all/pause-all-state'
 
 const CALLER_KEY = 'trusted-local:fork-agent-guards'
@@ -39,6 +41,8 @@ export type AgentGuardActPorts = {
   warnTerminal: (paneKey: string, agent: string, text: string) => Promise<AgentGuardSendOutcome>
   /** True when Esc went to the agent. */
   stopTerminal: (paneKey: string, agent: string) => Promise<boolean>
+  /** Another try at a stop that was held back, only while the agent is still in its turn. */
+  retryStopTerminal: (paneKey: string, agent: string) => Promise<AgentGuardStopRetry>
   /** Calls `listener` each time Pause all is released; resolves its unsubscribe. */
   onPauseAllReleased?: (listener: () => void) => () => void
 }
@@ -54,6 +58,39 @@ export function liveAgentGuardActPorts(
     }
     const summary = host.readStatusSummary(sessionId)
     return chatStatusInTurn(summary?.status) || summary?.hostExecutionPhase === 'starting'
+  }
+  const stopTerminal = async (paneKey: string, agent: string): Promise<boolean> => {
+    const live = runtime()
+    const bound = terminal.bind(paneKey)
+    if (!live || !bound || !isTuiAgent(agent)) {
+      return false
+    }
+    const guard = createLaunchedAgentWriteGuard(live, agent, { unprovableHost: 'refuse' })
+    try {
+      // Esc on a dialog would answer it: leave an agent that asks something to the person.
+      if (live.refusesTurnStop(bound.binding.ptyId)) {
+        return false
+      }
+      const sent = await live.sendTerminal(
+        bound.handle,
+        { text: '\x1b', enter: false },
+        {
+          inputKind: 'orchestration',
+          beforeWrite: async (ptyId) => {
+            await guard.beforeWrite(ptyId)
+            // A dialog can open while the agent is being proven.
+            if (live.refusesTurnStop(ptyId)) {
+              throw new Error('agent_guard_stop_held')
+            }
+          }
+        }
+      )
+      return sent.accepted
+    } catch {
+      return false
+    } finally {
+      guard.dispose()
+    }
   }
   // Pause all (BAD-818): a chat not seen in a turn would take the warning as a new turn.
   const chatHeld = (sessionId: string): boolean =>
@@ -126,34 +163,25 @@ export function liveAgentGuardActPorts(
       }
       return outcome === 'queued' ? 'sent' : outcome
     },
-    stopTerminal: async (paneKey, agent) => {
+    stopTerminal,
+    retryStopTerminal: async (paneKey, agent) => {
       const live = runtime()
       const bound = terminal.bind(paneKey)
-      if (!live || !bound || !isTuiAgent(agent)) {
-        return false
+      if (!live || !bound) {
+        return 'over'
       }
+      const { handle, binding } = bound
       try {
-        // Esc on a dialog would answer it: leave an agent that asks something to the person.
-        const hold = live.readTerminalMailHold(bound.handle)?.kind
-        if (hold === 'prompt' || hold === 'overlay') {
-          return false
+        if (live.refusesTurnStop(binding.ptyId)) {
+          return 'held'
+        }
+        if (!live.isWorkerAgentInTurn({ pane_key: paneKey, terminal_handle: handle })) {
+          return 'over'
         }
       } catch {
-        return false
+        return 'held'
       }
-      const guard = createLaunchedAgentWriteGuard(live, agent, { unprovableHost: 'refuse' })
-      try {
-        const sent = await live.sendTerminal(
-          bound.handle,
-          { text: '\x1b', enter: false },
-          { inputKind: 'orchestration', beforeWrite: (ptyId) => guard.beforeWrite(ptyId) }
-        )
-        return sent.accepted
-      } catch {
-        return false
-      } finally {
-        guard.dispose()
-      }
+      return (await stopTerminal(paneKey, agent)) ? 'stopped' : 'held'
     },
     onPauseAllReleased: (listener) =>
       onForkPauseAllChanged((state) => {
