@@ -829,9 +829,13 @@ describe('a wait from a paired computer', () => {
     }
     expect(h.store.listAutomationRuns(made.id)).toEqual([])
     // Read again after a restart: the record and runs come from the data folder.
-    resetForkEndedWaitsForTests()
-    const byId = await call(h, 'automation.runs', { automationId: made.id })
-    expect(byId.ok, JSON.stringify(byId)).toBe(true)
+    // The delete does not wait for the archive's write, so read until it is on disk.
+    const byId = await vi.waitFor(async () => {
+      resetForkEndedWaitsForTests()
+      const read = await call(h, 'automation.runs', { automationId: made.id })
+      expect(read.ok, JSON.stringify(read)).toBe(true)
+      return read
+    })
     expect(byId.result.runs.map((entry) => entry.id)).toEqual([runId])
     const paged = await call(h, 'automation.runs', { limit: 25 })
     expect(paged.result.runs.map((entry) => entry.id)).toContain(runId)
