@@ -55,6 +55,7 @@ import { leaseAppImageGenerationForCurrentProcess } from '../cli/appimage/appima
 import { createDaemonShutdownDeadline } from './launch/daemon-shutdown-deadline'
 // Fork (SLRM-2384): naming the daemon also raises its OOM score (FORK.md).
 import { forkNameDaemonAndRaiseOomScore } from '../fork/serve-protect/daemon-oom-score'
+import { startIdleMallocTrim } from '../memory/idle-malloc-trim'
 
 async function main(): Promise<void> {
   withHostProcessBootstrap('daemon-entry', (host) => {
@@ -91,8 +92,7 @@ async function main(): Promise<void> {
   // Log writes are async; every exit, including process.exit below, flushes the queued tail.
   process.once('exit', () => daemonLog.close())
   const daemonScope = ownFreshDaemonScope(freshDaemonScope === true, launchNonce)
-  const log = (event: string, details?: Record<string, unknown>): void =>
-    daemonLog.log(event, details)
+  const log: typeof daemonLog.log = (event, details) => daemonLog.log(event, details)
   const processCeiling = initializeTerminalScopes(daemonScope, log)
   // Relayed chat agents join the terminal slice too, so a heavy one cannot starve the daemon.
   installProviderOwnerScope((file, args, env) => wrapProviderOwnerInTerminalScope(file, args, env))
@@ -311,6 +311,7 @@ async function main(): Promise<void> {
     void warmDetachedRustPtyHost()
   }
   warmWindowsConptyOnce()
+  startIdleMallocTrim()
   // Log native-addon availability without stderr and pay dlopen cost before the first teardown.
   if (process.platform === 'win32') {
     daemonLog.log('windows-process-table', { native: isWindowsProcessTableAvailable() })

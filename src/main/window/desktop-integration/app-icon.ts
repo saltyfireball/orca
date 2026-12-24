@@ -16,6 +16,8 @@ import { fitAppIconToPlatformShape } from './platform-app-icon-shape'
 
 const APP_ICON_PATHS = FORK_APP_ICON_PATHS
 
+const classic = (): string => FORK_APP_ICON_PATHS.classic
+
 const MAC_DOCK_ICON_PATHS = FORK_MAC_DOCK_ICON_PATHS
 
 type ExecFile = (
@@ -70,9 +72,9 @@ export function getAppIconPath(value: unknown): string {
   const iconId = normalizeAppIconId(value)
   if (iconId === CUSTOM_APP_ICON_ID) {
     // A missing import (removed file, copied settings) falls back instead of showing a blank tile.
-    return hasCustomAppIcon() ? getCustomAppIconPath() : APP_ICON_PATHS.classic
+    return hasCustomAppIcon() ? getCustomAppIconPath() : classic()
   }
-  return APP_ICON_PATHS[iconId]
+  return iconId === 'classic' ? classic() : APP_ICON_PATHS[iconId]
 }
 
 let customAppIconImageCache: { revision: number; image: Electron.NativeImage } | null = null

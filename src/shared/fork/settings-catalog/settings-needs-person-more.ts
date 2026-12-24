@@ -22,5 +22,11 @@ export const FORK_SETTINGS_NEEDS_PERSON_MORE: readonly (keyof GlobalSettings)[] 
   // BAD-2071: whether the host checks agent CLIs for updates. Since upstream v1.4.319 an owner who
   // never saved agentCliUpdateMode gets auto once this is not false, so turning it on (or resetting
   // it) can start automatic Claude Code installs, which the mode itself asks a person for.
-  'checkAgentCliUpdates'
+  'checkAgentCliUpdates',
+  // BAD-2102: a second agent, run with the owner's account to suggest their next message, and which
+  // agent and model that is. Both spend quota beside the chat's own turns.
+  'nativeChatPromptSuggestionsFallback',
+  'nativeChatPromptSuggestionPredictor',
+  // BAD-2102: runs terminals under a separate macOS identity, whose privacy grants are its own.
+  'experimentalMacTerminalHostIdentity'
 ]

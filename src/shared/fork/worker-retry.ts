@@ -110,19 +110,24 @@ export type WorkerExitKind =
   | 'restart_dismissed'
   | 'maybe_running'
 
-/** The exit kind a terminal's exit cause stands for. */
-/** pty-exit-worker-observation.ts's short name for it, so its import stays one line. */
-export const forkExitKindOf = (cause: TerminalExitCause): WorkerExitKind =>
-  workerExitKindOfTerminalCause(cause)
+/** The exit kind of a terminal's exit cause, to spread into a worker's end. */
+export const forkExitKind = (cause: TerminalExitCause): { exitKind: WorkerExitKind } => ({
+  exitKind: workerExitKindOfTerminalCause(cause)
+})
 
 /** A pane's agent that ended while its terminal stays open (pty-exit-worker-observation.ts's
- *  `settleEndedAgentSession`): lost when its session could not reconnect, else exited. */
-export function forkGoneExitKind<G extends { reason: string }>(
+ *  `settleEndedAgentSession`): the kind it names itself (closed on purpose), else lost when its
+ *  session could not reconnect, else exited. */
+export function forkGoneExitKind<G extends { reason: string; exitKind?: WorkerExitKind }>(
   gone: G
 ): G & { exitKind: WorkerExitKind } {
-  return { ...gone, exitKind: gone.reason === 'lost' ? 'agent_lost' : 'agent_exited' }
+  return {
+    ...gone,
+    exitKind: gone.exitKind ?? (gone.reason === 'lost' ? 'agent_lost' : 'agent_exited')
+  }
 }
 
+/** The exit kind a terminal's exit cause stands for. */
 export function workerExitKindOfTerminalCause(cause: TerminalExitCause): WorkerExitKind {
   switch (cause.kind) {
     case 'operator_close':

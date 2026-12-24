@@ -16,8 +16,12 @@ import {
   resolveHostFlagEnvironmentId
 } from './hosts/execution-host-flag'
 import { fetchSshTargetSummaries, listSshTargets } from './hosts/host-selector-alternatives'
-import { describeRemoteServerSelection, followUpServerFlag } from './hosts/remote-server-selection'
-import { reportCliError } from './output/cli-error'
+import {
+  describeRemoteServerSelection,
+  environmentFlag,
+  followUpServerFlag
+} from './hosts/remote-server-selection'
+import { cliErrorCode, reportCliError } from './output/cli-error'
 import { RuntimeClientError } from './runtime/connection/types'
 import { cliErrorExitCode } from './output/cli-exit-code'
 import { printHelp } from './discovery/help'
@@ -31,12 +35,7 @@ import {
   tradeSessionToolToken
 } from './runtime/session-tool-caller'
 import { ignoresRemoteSelection } from './dispatch/remote-selection-scope'
-import { forkResolveAutoPlacement } from './fork/auto-placement-resolve'
-import { forkGateCommandHead } from './fork/gate-specs'
-import {
-  isLocalEnvironmentSelector,
-  refuseLocalManagementSelector
-} from './hosts/local-environment-selector'
+import * as fork from './fork/cli-main-hooks'
 import {
   closeAdmittedEnvironmentStore,
   useInlineEnvironmentStoreForCli
@@ -83,7 +82,7 @@ export async function runCliMain(
   const commandArgv =
     argv.length === 1 && /^https?:\/\//i.test(argv[0])
       ? ['open-url', '--url', argv[0]]
-      : forkGateCommandHead(argv)
+      : fork.forkGateCommandHead(argv)
   const parsed = normalizeCommandPositionals(
     COMMAND_SPECS,
     parseArgs(commandArgv, COMMAND_PATHS, COMMAND_SPECS)
@@ -114,6 +113,8 @@ export async function runCliMain(
   }
   const json = parsed.flags.has('json')
   let environmentId: string | undefined
+  const localOnly = ignoresRemoteSelection(parsed.commandPath, parsed.flags)
+  const onCallersOrca = runsOnCallersOrca(parsed.commandPath, parsed.flags)
 
   try {
     // Report invalid commands before runtime lookup can mask them with connection errors.
@@ -139,32 +140,27 @@ export async function runCliMain(
       fence.dropForeignTerminalHandle(process.env)
     }
     refuseConflictingSessionCallerFlags(commandSpec, parsed.flags)
-    await refuseLocalManagementSelector(parsed.commandPath, parsed.flags)
+    await fork.refuseLocalManagementSelector(parsed.commandPath, parsed.flags)
     const RuntimeClientClass = await loadRuntimeClientClass()
     // Fork (SLRM-2266): --on auto / --host auto name a picked machine before routing (FORK.md).
-    await forkResolveAutoPlacement(
-      parsed,
-      () => new RuntimeClientClass(undefined, undefined, null, null)
-    )
+    await fork.forkPlaceAutomatically(parsed, RuntimeClientClass)
     // `--on` runs on the caller's own Orca, which reaches that server; an inherited selection never reroutes it.
-    const onCallersOrca = runsOnCallersOrca(parsed.commandPath, parsed.flags)
     if (
       onCallersOrca &&
       (parsed.flags.has('pairing-code') ||
         (parsed.flags.has('environment') &&
-          !isLocalEnvironmentSelector(parsed.flags.get('environment'))))
+          !fork.isLocalEnvironmentSelector(parsed.flags.get('environment'))))
     ) {
       throw new RuntimeClientError(
         'invalid_argument',
         '--on already names the server; drop --environment. Your own Orca reaches it.'
       )
     }
-    const ignoreRemoteSelection =
-      onCallersOrca || ignoresRemoteSelection(parsed.commandPath, parsed.flags)
+    const ignoreRemoteSelection = onCallersOrca || localOnly
     const pairingCode = ignoreRemoteSelection ? null : parsed.flags.get('pairing-code')
     const environmentSelector = ignoreRemoteSelection ? null : parsed.flags.get('environment')
     // An explicit local route suppresses ambient ORCA_ENVIRONMENT and pairing codes.
-    const explicitLocal = isLocalEnvironmentSelector(environmentSelector)
+    const explicitLocal = fork.isLocalEnvironmentSelector(environmentSelector)
     if (explicitLocal && typeof pairingCode === 'string') {
       throw new RuntimeClientError(
         'invalid_argument',
@@ -205,10 +201,10 @@ export async function runCliMain(
     }
     // null suppresses RuntimeClient's ORCA_PAIRING_CODE / ORCA_ENVIRONMENT default parameters.
     const suppressed = ignoreRemoteSelection || explicitLocal ? null : undefined
-    // An explicit runtime host overrides an ambient pairing code.
-    const remotePairingCode =
-      hostEnvironmentId !== null ? null : typeof pairingCode === 'string' ? pairingCode : suppressed
+    // Explicit hosts and saved environments override inherited pairing codes, never explicit codes.
     const remoteEnvironment = hostEnvironmentId ?? storeEnvironment?.selector ?? suppressed
+    const pairingDefault = remoteEnvironment === undefined ? undefined : null
+    const remotePairingCode = typeof pairingCode === 'string' ? pairingCode : pairingDefault
     let client: RuntimeClient | undefined
     await dispatch(parsed.commandPath, {
       flags: parsed.flags,
@@ -220,7 +216,8 @@ export async function runCliMain(
           remotePairingCode,
           remoteEnvironment,
           resolveOrchestrationCliExecutable(),
-          argv
+          argv,
+          storeEnvironment !== null
         )
         return client
       },
@@ -233,16 +230,29 @@ export async function runCliMain(
     const repoSelector = parsed.flags.get('repo')
     const terminal = parsed.flags.get('terminal')
     const hostFlag = parsed.flags.get('host')
+    const serverFlag = followUpServerFlag(parsed.flags)
+    // open --new-window filters the local catalog by host without routing the command to it.
+    let worktreeServerFlag = localOnly ? environmentFlag(fork.LOCAL_ENVIRONMENT) : serverFlag
+    const on = onCallersOrca ? parsed.flags.get('on') : undefined
+    if (
+      typeof on === 'string' &&
+      typeof worktreeSelector === 'string' &&
+      cliErrorCode(error) === 'selector_not_found'
+    ) {
+      // --on starts here, but the server resolves --worktree. Its saved name may even be "local".
+      const server = await resolveEnvironmentSelectorForStore(on.trim(), async () => []).catch(
+        () => undefined
+      )
+      worktreeServerFlag = server ? environmentFlag(server.id) : '--environment <server-id>'
+    }
     reportCliError(error, json, {
       commandPath: parsed.commandPath,
-      ...(typeof worktreeSelector === 'string' ? { worktreeSelector } : {}),
+      ...(typeof worktreeSelector === 'string' ? { worktreeSelector, worktreeServerFlag } : {}),
       ...(typeof repoSelector === 'string' ? { repoSelector } : {}),
       terminalSelector:
-        typeof terminal === 'string'
-          ? { value: terminal, serverFlag: followUpServerFlag(parsed.flags), environmentId }
-          : undefined,
+        typeof terminal === 'string' ? { value: terminal, serverFlag, environmentId } : undefined,
       remoteServerSelected:
-        !isLocalEnvironmentSelector(parsed.flags.get('environment')) &&
+        !fork.isLocalEnvironmentSelector(parsed.flags.get('environment')) &&
         (parsed.flags.has('environment') ||
           parsed.flags.has('pairing-code') ||
           (typeof hostFlag === 'string' && hostFlag.startsWith('runtime:')) ||

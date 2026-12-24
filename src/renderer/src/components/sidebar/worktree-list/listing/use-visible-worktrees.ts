@@ -32,6 +32,7 @@ import type { SidebarWorktreeFilters } from './use-filters'
 import { useReusedArrayIdentity } from './use-reused-array-identity'
 import { useSleepingSweepRetention } from './use-sleeping-sweep-retention'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { useRelayedWslCopies } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-copies-in-use'
 import { useBotHiddenWorktreeIdentities } from '@/components/bots/use-bot-listed-worktree-identities'
 import {
   canHidePoppedOut,
@@ -84,6 +85,7 @@ export function useVisibleSidebarWorktrees(args: {
   agentSendTargetWorktreeId: string | null
   ignoreBotListed?: boolean
   ignoreHiddenProjects?: boolean
+  ignoreRelayedWslCopies?: boolean
 }) {
   const {
     filterState,
@@ -93,7 +95,8 @@ export function useVisibleSidebarWorktrees(args: {
     worktreeLineageById,
     defaultHostId,
     ignoreBotListed = false,
-    ignoreHiddenProjects = false
+    ignoreHiddenProjects = false,
+    ignoreRelayedWslCopies = false
   } = args
   const {
     showSleepingWorkspaces,
@@ -111,6 +114,8 @@ export function useVisibleSidebarWorktrees(args: {
   const hidePoppedOutWorkspaces = rawHidePoppedOutWorkspaces === true && canHidePoppedOut()
   const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
   const botListedWorktreeIdentities = useBotHiddenWorktreeIdentities()
+  const everyRelayedWslCopy = useRelayedWslCopies()
+  const relayedWslCopies = ignoreRelayedWslCopies ? undefined : everyRelayedWslCopy
   const repos = useAppStoreKey('repos')
   const agentStatusEpoch = useAppStoreKey('agentStatusEpoch', (agentStatusEpoch) =>
     !showSleepingWorkspaces ? agentStatusEpoch : 0
@@ -206,6 +211,7 @@ export function useVisibleSidebarWorktrees(args: {
           thisWindowKey: thisWindowKeyForList,
           hidePoppedOutWorkspaces,
           botListedWorktreeIdentities: ignoreBotListed ? undefined : botListedWorktreeIdentities,
+          relayedWslCopies,
           hideDefaultBranchWorkspace,
           hideAutomationGeneratedWorkspaces,
           hideCliCreatedWorkspaces,
@@ -240,6 +246,7 @@ export function useVisibleSidebarWorktrees(args: {
       hidePoppedOutWorkspaces,
       ignoreBotListed,
       botListedWorktreeIdentities,
+      relayedWslCopies,
       filterRepoIds,
       showSleepingWorkspaces,
       hideDefaultBranchWorkspace,
@@ -281,5 +288,10 @@ export function useVisibleSidebarWorktrees(args: {
   )
   const visibleWorktrees = useReusedArrayIdentity(forkVisible)
 
-  return { visibleWorktrees, pairedDeviceIdsByEnvironment, botListedWorktreeIdentities }
+  return {
+    visibleWorktrees,
+    pairedDeviceIdsByEnvironment,
+    botListedWorktreeIdentities,
+    relayedWslCopies
+  }
 }

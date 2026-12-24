@@ -27,6 +27,8 @@ export const FORK_SETTINGS_ROWS_EXPERIMENTAL = {
     '{"t":{"k":"boolean"},"d":"Legacy persisted key from the Experimental rollout; new writes use compactWorktreeCards.","o":true}',
   experimentalEphemeralVms:
     '{"t":{"k":"boolean"},"d":"Experimental: per-workspace on-demand environment recipes and setup surface.","o":true}',
+  experimentalMacTerminalHostIdentity:
+    '{"t":{"k":"boolean"},"d":"Experimental, macOS: the terminal host answers for its terminals, so they keep Local Network access. Unset means no choice, so a later default can still apply.","o":true}',
   experimentalNewWorktreeCardStyle:
     '{"t":{"k":"boolean"},"d":"Experimental: opt-in preview of the updated worktree-card layout and metadata behavior.","o":true}',
   experimentalOrchestrationPanel:

@@ -1,3 +1,5 @@
+import { allowedAgentPermission } from '../../../../shared/agent-launch/permissions/agent-full-access-policy'
+import { withoutBlockedFullAccessWords } from '../../../../shared/agent-launch/permissions/agent-full-access-args'
 import { checkNamedEnvironment } from '../../../codex-accounts/runtime-home/routing/named-codex-launch-home'
 import type { TargetAccount } from '../../../runtime/agent-session/launch/structured-agent-account-route'
 
@@ -49,7 +51,6 @@ import type { StructuredAgentLaunchPartResolver } from '../../../runtime/agent-s
 import type { CodexStructuredLaunch } from '../session-lifecycle/codex-structured-session-state'
 import { codexStructuredPermissionPolicy } from '../../../../shared/agent-launch/permissions/codex-permission-policy'
 import { codexArgsMcpServerNames, codexStructuredLaunchArgs } from './codex-structured-launch-args'
-import { codexOrcaHooksOffArgs } from './codex-structured-orca-hooks-off'
 import * as fork from '../../../fork/mcp-profiles/mcp-codex-acp-launch'
 import {
   LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
@@ -169,7 +170,11 @@ export function codexStructuredLaunchPart(
   return async (basis) => {
     const { record } = basis
     const recordHome = requireLegacyAgentSessionAccountHome(record.accountHome)
-    const { command, prefixArgs, configuredProgram } = await resolveCodexStructuredInvocation({
+    const {
+      command,
+      prefixArgs: resolvedPrefixArgs,
+      configuredProgram
+    } = await resolveCodexStructuredInvocation({
       ...(deps.resolveCommand ? { resolveCommand: deps.resolveCommand } : {}),
       refreshEnvironmentAfterMiss: basis.refreshAfterMissingProgram,
       resolveWorkingDirectory: basis.launchDirectory,
@@ -272,6 +277,8 @@ export function codexStructuredLaunchPart(
           resumeThreadId,
           head.mintedAtFence
         )))
+    // Again after the waits: a team rule can arrive while the launch resolves.
+    const prefixArgs = withoutBlockedFullAccessWords('codex', resolvedPrefixArgs, configuredProgram)
     return {
       launch: {
         command,
@@ -281,7 +288,7 @@ export function codexStructuredLaunchPart(
         // A token this app's tool relay issued for this run ends with it, so the agent does too.
         ...(tools.appBound ? { appBoundGrants: true as const } : {}),
         // Before the user's args: a later -c table replaces this one, so their hooks.state wins.
-        args: [...prefixArgs, ...codexOrcaHooksOffArgs(codexHome), ...args, 'app-server'],
+        args: [...prefixArgs, ...fork.codexOrcaHooksOffArgs(codexHome), ...args, 'app-server'],
         codexHome: accountHome.path,
         launchAccount,
         ...(checkNamed ? { checkNamed } : {}),
@@ -290,7 +297,11 @@ export function codexStructuredLaunchPart(
         // Own settings leaves a new thread to config and a resumed thread to its saved policy.
         ...(basis.permissionMode === 'own'
           ? {}
-          : { permissionPolicy: codexStructuredPermissionPolicy(basis.permissionMode ?? 'ask') }),
+          : {
+              permissionPolicy: codexStructuredPermissionPolicy(
+                allowedAgentPermission(basis.permissionMode ?? 'ask')
+              )
+            }),
         ...(model ? { model } : {}),
         ...(developerInstructions ? { developerInstructions } : {}),
         ...(visuals ? { visuals } : {}),

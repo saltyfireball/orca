@@ -10,6 +10,7 @@ import {
 } from '../../../hosts/management/managed-server-actions-registry'
 import { defineMethod } from '../../core'
 import { forkHoldManagedServerMethods } from '../../../../fork/server-update/managed-server-person'
+import { readOrcadUpdateConsent } from '../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 
 // Only desktop main registers actions; report absence like an older host's method_not_found.
 function actions(): ManagedServerActions {
@@ -44,12 +45,7 @@ export const MANAGED_SERVER_METHODS = forkHoldManagedServerMethods([
       return actions().update(
         selector,
         force === true,
-        pastLiveTerminals
-          ? {
-              incumbentVersion: pastLiveTerminals.incumbentVersion,
-              ...(pastLiveTerminals.uncounted ? { uncounted: true as const } : {})
-            }
-          : undefined,
+        readOrcadUpdateConsent(pastLiveTerminals),
         endInProcessTerminals === true
       )
     }

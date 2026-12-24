@@ -4,6 +4,9 @@ import { ShieldQuestion, X } from 'lucide-react'
 import { NativeChatApprovalDetail } from './NativeChatApprovalDetail'
 import { NativeChatApprovalOption } from './NativeChatApprovalOption'
 import { cn } from '@/lib/class-names'
+import { getNativeChatSendModifierLabel } from '@/lib/keyboard/native-chat-send-shortcut-label'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { nativeChatSendShortcut } from '../../../../../shared/native-chat/input/composer/native-chat-send-shortcut'
 import { useTranslate } from '@/i18n/use-translate'
 import { NativeChatMarkdown } from '../markdown/NativeChatMarkdown'
 import { approvalBlockedPathToShow } from '../../../../../shared/agent-session/requests/prompts/agent-session-approval-blocked-path'
@@ -61,8 +64,6 @@ export type NativeChatApprovalCardProps = {
   parsedFromTerminal?: boolean
   /** SLRM-2397: fork hook, the risk grade's context (FORK.md "Approval triage"). */
   forkTriage?: ForkApprovalTriage
-  /** Shown as the title, with mention pills; `approval.title` stays its name for assistive tech. */
-  titleContent?: React.ReactNode
   wrapOptions?: boolean
   /** A reply line in the card's footer beside the choices; its words go with the decline. */
   declineWords?: NativeChatApprovalDeclineWords
@@ -84,7 +85,6 @@ export function NativeChatApprovalCard({
   placement = 'composer',
   parsedFromTerminal = false,
   forkTriage,
-  titleContent,
   wrapOptions = false,
   declineWords
 }: NativeChatApprovalCardProps): React.JSX.Element {
@@ -92,6 +92,7 @@ export function NativeChatApprovalCard({
   // BAD-1856: the card draws a marked copy; the choice sends only the option id.
   const fork = useForkApprovalCard(askedApproval, forkTriage)
   const approval = fork.shown
+  const sendShortcut = useAppStoreKey('settings', nativeChatSendShortcut)
   const cardRef = useRef<HTMLDivElement>(null)
   const contentId = useId()
   const contentRef = useRef<HTMLDivElement>(null)
@@ -155,6 +156,7 @@ export function NativeChatApprovalCard({
         primary={look.primary}
         ghost={look.ghost}
         enterHint={declineWords !== undefined && look.primary}
+        enterModifier={sendsWords ? getNativeChatSendModifierLabel(sendShortcut) : undefined}
         describedBy={hasContext ? contentId : undefined}
         quiet={quiet}
         disabled={fork.hold(
@@ -232,7 +234,7 @@ export function NativeChatApprovalCard({
                         : 'font-semibold text-foreground'
                     )}
                   >
-                    {titleContent ?? title}
+                    {title}
                   </p>
                   {fork.line}
                   {worker ? (

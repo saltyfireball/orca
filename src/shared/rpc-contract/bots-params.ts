@@ -183,6 +183,7 @@ export type BotHostUpdates = Omit<BotUpdateParams['updates'], 'setupEdit'> &
   Pick<
     Bot,
     | 'acceptedOffers'
+    | 'codeWorkTip'
     | 'handedPairedWorkspaces'
     | 'itemsSeen'
     | 'itemsCleared'

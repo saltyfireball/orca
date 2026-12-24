@@ -146,6 +146,7 @@ describe('a worker start with --setup run (BAD-2030)', () => {
       target: { repoSelector: `id:${p.repo.id}` },
       params: { name: 'worker-one', from: 'term_sample', setup: 'run' },
       agent: 'claude',
+      terminalTitle: 'worker',
       withAgentTerminal: false,
       effects: []
     })

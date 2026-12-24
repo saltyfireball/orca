@@ -5,6 +5,7 @@ import type { OrcaRuntimeRpcServerOptions } from './runtime-rpc-pairing-types'
 import { attachForkDeviceApproval } from '../../../fork/device-approval/device-approval-service'
 import { attachForkWebhooks } from '../../../fork/webhooks/webhook-service'
 import { peerViewEnded } from '../../../bots/team-share/teammate-peer-view-request'
+import { onSharedHostOneLinkTurnedOff } from '../../../bots/team-share/shared-host-one-link-switch'
 import { onTeamSharingSwitched } from '../../../bots/team-share/team-sharing-switch'
 import {
   ORCAD_IDLE_STOP_CLOSE_CODE,
@@ -21,6 +22,7 @@ export type RuntimeRpcClientActivity = {
 
 export class OrcaRuntimeRpcServer extends RuntimeRpcMobilePairing {
   private readonly stopFollowingSharing: () => void
+  private readonly stopFollowingLanes: () => void
 
   constructor(options: OrcaRuntimeRpcServerOptions) {
     super(options)
@@ -45,6 +47,9 @@ export class OrcaRuntimeRpcServer extends RuntimeRpcMobilePairing {
         )
       }
     })
+    this.stopFollowingLanes = onSharedHostOneLinkTurnedOff(() =>
+      this.mobileSocketWiring?.closeLanes()
+    )
   }
 
   /** Each bot's teammates with a share device on it: who already accepted its share. */
@@ -93,6 +98,7 @@ export class OrcaRuntimeRpcServer extends RuntimeRpcMobilePairing {
 
   async stop(): Promise<void> {
     this.stopFollowingSharing()
+    this.stopFollowingLanes()
     // Fence new exposure and await pending rebind before snapshotting transports, or late wide listeners can leak into cleared arrays (STA-2370).
     this.stopping = true
     const pendingExposure = this.networkExposurePromise

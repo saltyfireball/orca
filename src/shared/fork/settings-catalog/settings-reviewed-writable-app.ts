@@ -68,6 +68,7 @@ export const FORK_REVIEWED_APP: readonly ReviewedGroup[] = [
       'botFollowUps',
       'nativeChatResumeWorkOnRestart',
       'nativeChatScrollToLatestOnSend',
+      'nativeChatSendShortcut',
       'nativeChatSessionOptions',
       'nativeChatTurnDiffSummary',
       'promptCacheTimerEnabled',

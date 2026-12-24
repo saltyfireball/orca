@@ -27,6 +27,8 @@ export const FORK_SETTINGS_ROWS_EDITOR = {
   editorFontWeight:
     '{"t":{"k":"number"},"d":"Opt-in code-editor weight (100-900); unset keeps Monaco\'s regular weight.","o":true}',
   editorFormatOnSave: '{"t":{"k":"boolean"},"d":"Format a file when it is saved.","o":true}',
+  editorHighlightAmbiguousCharacters:
+    '{"t":{"k":"boolean"},"d":"Defaults on for older profiles. Markdown always skips ambiguous character highlighting.","o":true}',
   editorInlineBlame:
     '{"t":{"k":"boolean"},"d":"Inline git blame after the cursor line; the status-bar item is separate."}',
   editorInsertFinalNewline: '{"t":{"k":"boolean"},"d":"End saved files with a newline.","o":true}',

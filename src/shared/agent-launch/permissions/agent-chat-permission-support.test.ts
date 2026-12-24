@@ -36,6 +36,7 @@ const FALLBACKS: Partial<
   cline: { 'accept-edits': 'ask', auto: 'ask' },
   // Fork (BAD-873): a custom ACP agent takes ACP's modes, ask and full-access.
   'custom-acp': { 'accept-edits': 'ask', auto: 'ask' },
+  muse: { 'accept-edits': 'ask', auto: 'ask' },
   dsh: { 'accept-edits': 'ask', auto: 'ask' },
   'qoder-cn': { 'accept-edits': 'ask', auto: 'ask' }
 }
@@ -58,8 +59,8 @@ describe('savedChatPermissionMode', () => {
       }
     }
 
-    // Fork: upstream's 23 and custom-acp.
-    expect(agentsWithModes).toHaveLength(24)
+    // Fork: upstream's 24 and custom-acp.
+    expect(agentsWithModes).toHaveLength(25)
     expect(agentsWithoutModes).toEqual(['pi', 'aug'])
   })
 })

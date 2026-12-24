@@ -29,8 +29,7 @@ import { createProcessHostDevRebuildPlugin } from './config/build-plugins/proces
 import { createViteCacheRetentionPlugin } from './config/build-plugins/vite-cache-retention'
 import { MAIN_BUILD_ENTRY_POINTS } from './config/build-plugins/main-build-entry-points'
 import { createPlainNodeEntryGuardPlugin } from './config/build-plugins/plain-node-entry-guard'
-import { createDevServeConfig } from './config/build-plugins/dev-serve-config'
-import { withForkBuildDefines } from './config/build-plugins/fork-build-defines'
+import * as fork from './config/build-plugins/fork-electron-vite-hooks'
 import {
   ignoreIneffectiveDynamicImport,
   RENDERER_CHUNK_SIZE_WARNING_LIMIT_KB
@@ -61,7 +60,7 @@ const { darkBuildDefines }: { darkBuildDefines: () => Record<string, string> } =
   import.meta.url
 )('./config/dark-build-switches.cjs')
 // Fork (BAD-896): the fork's build defines ride along with the dark build defines.
-const DARK_BUILD_DEFINES = withForkBuildDefines(darkBuildDefines())
+const DARK_BUILD_DEFINES = fork.withForkBuildDefines(darkBuildDefines())
 
 // Pin official skill installs to the bundled commit on every channel; main installs, renderer prints the command.
 const ORCA_BUILD_COMMIT_LITERAL = JSON.stringify(resolveBuildSourceCommit())
@@ -314,6 +313,7 @@ export const electronViteConfig: UserConfig = {
         output: { charset: 'ascii' },
         input: {
           index: resolve('src/renderer/index.html'),
+          'pet-window': resolve('src/renderer/pet-window.html'),
           popout: resolve('src/renderer/popout.html'),
           space: resolve('src/renderer/space.html'),
           // Fork (SLRM-2428): the quick task box window.
@@ -326,5 +326,5 @@ export const electronViteConfig: UserConfig = {
 }
 
 export default defineConfig(({ command }) =>
-  command === 'serve' ? createDevServeConfig(electronViteConfig) : electronViteConfig
+  command === 'serve' ? fork.createDevServeConfig(electronViteConfig) : electronViteConfig
 )

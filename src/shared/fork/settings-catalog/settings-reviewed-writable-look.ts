@@ -27,6 +27,7 @@ export const FORK_REVIEWED_LOOK: readonly ReviewedGroup[] = [
       'editorFontSize',
       'editorFontWeight',
       'editorFormatOnSave',
+      'editorHighlightAmbiguousCharacters',
       'editorInlineBlame',
       'editorInsertFinalNewline',
       'editorLigatures',

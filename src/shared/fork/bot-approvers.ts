@@ -27,3 +27,12 @@ export function forkApprovalRefusal(
   }
   return `Only the owner approves ${bot.name}'s tool requests. It stays open for them.`
 }
+
+/** forkApprovalRefusal for a prompt a chat app is about to answer. */
+export function forkPromptRefusal(
+  bot: { name: string; forkApprovers?: ForkBotApprovers },
+  role: 'owner' | 'member' | null,
+  prompt: { kind: string; personOnly?: boolean }
+): string | null {
+  return forkApprovalRefusal(bot, role, prompt.kind === 'approval', prompt.personOnly === true)
+}

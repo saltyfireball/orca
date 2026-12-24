@@ -1,8 +1,5 @@
 import type { Plugin, Rollup } from 'vite'
-import {
-  FORK_CLI_CLOSURE_HEADROOM,
-  FORK_JOURNAL_READER_CLOSURE_HEADROOM
-} from './fork-chunk-budgets'
+import * as fork from './fork-chunk-budgets'
 import { assertIntegrationsChunkIsolated } from './main-chunk-integrations-guard'
 import {
   assertBrowserHubInLazyBrowserChunk,
@@ -88,6 +85,7 @@ const LIGHTWEIGHT_WORKER_CLOSURE_BUDGETS: Readonly<
   'worker-thread-child-process-entry': 128 * 1024,
   'workspace-space-scan-worker-entry': 264 * 1024,
   'worktree-stat-worker-entry': 256 * 1024,
+  'page-metadata-worker-entry': 256 * 1024,
   'port-scan-command-worker-entry': 256 * 1024,
   'cdp-screenshot-stitch-worker-entry': 256 * 1024
 }
@@ -125,6 +123,7 @@ const SESSION_SCANNER_CLOSURE_BUDGETS: Readonly<
   'wsl-transcript-fs-process-entry': 1024 * 1024,
   // Own packed-worker-stt bucket (~38 KB closure); keep it off the shared zod-free bucket.
   'stt-worker': 128 * 1024,
+  'speech-migration-worker-entry': 128 * 1024,
   'warp-theme-parser-worker': 512 * 1024
 }
 
@@ -140,9 +139,9 @@ const ZOD_ISOLATED_CLOSURE_BUDGETS: Readonly<
   'bots-db-worker-entry': 1700 * 1024,
   'foreign-sqlite-reader-entry': 1850 * 1024,
   'journal-sql-worker-entry': 2850 * 1024,
-  'journal-sql-reader-entry': 2600 * 1024 + FORK_JOURNAL_READER_CLOSURE_HEADROOM,
+  'journal-sql-reader-entry': 2650 * 1024 + fork.FORK_JOURNAL_READER_CLOSURE_HEADROOM,
   // Own node-cli-profile-startup chunk keeps unrelated CLI startup code out (~2,170 KiB closure).
-  'orca-profiles/profile-index-store': 2400 * 1024 + FORK_CLI_CLOSURE_HEADROOM
+  'orca-profiles/profile-index-store': 2400 * 1024 + fork.FORK_CLI_CLOSURE_HEADROOM
 }
 
 const PACKED_WORKER_CLOSURE_BUDGETS: Readonly<Record<string, number>> = {

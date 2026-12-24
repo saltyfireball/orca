@@ -28,7 +28,7 @@ export type MarkdownInlineContext = {
   onOpenLink: (url: string) => void
   /** Fork (BAD-1471): opens a worker or chat the text names; absent where nothing can. */
   onOpenWork?: MobileMarkdownWorkOpen
-  /** Host-confirmed paths are already links in the tree; draw no others. */
+  /** Every file link to draw is already in the tree (authored or host-confirmed); draw no others. */
   filePathsLinkedInTree?: boolean
   tone: MarkdownTone
   styles: MarkdownStyles

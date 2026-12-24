@@ -57,7 +57,9 @@ export const ORCHESTRATION_WORKER_START_METHODS = [
     requires: ['accounts'],
     ...notShared('workspace'),
     params: WorkerStartParams,
-    handler: async (params, ctx) => fork.forkStartWorker(startWorker)(params, ctx) // Fork (BAD-741, BAD-1111)
+    // Fork (BAD-741, BAD-1111)
+    handler: async (params, ctx) =>
+      (await fork.prepareCodeWorkTip(ctx))(await fork.forkStartWorker(startWorker)(params, ctx))
   })
 ]
 
@@ -256,8 +258,7 @@ export async function prepareWorkerStart(
   if (helperCreator && !followUp) {
     assertHelperStartScope(db, helperCreator, {
       task: existingTask,
-      params,
-      ...(followUp ? { followUp } : {})
+      params
     })
   }
   if (existingTask) {

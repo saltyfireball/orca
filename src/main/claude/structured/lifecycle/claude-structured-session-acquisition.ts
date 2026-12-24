@@ -1,7 +1,8 @@
+import { withoutBlockedFullAccessWords } from '../../../../shared/agent-launch/permissions/agent-full-access-args'
 import type { ClaudeLateDispatchOutcome } from '../claude-structured-dispatch-state'
 import type { AgentSessionAcquisition } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 // Fork (FORK.md "Command guards"): the relay opener import comes through the fork hook module.
-import { claudeChatConnectionOpener, forkChatGuardOptions } from '../../../fork/claude-chat-hooks'
+import { claudeChatConnectionOpener, forkChatLaunchOptions } from '../../../fork/claude-chat-hooks'
 // Fork (BAD-1872): Claude's launch permissions, with Plan reading the MCP server's read-only mark.
 import { forkPlanPermissions } from '../../../fork/plan-mode/claude-plan-mcp-read-only'
 import * as replay from '../turns/claude-replay-turn-resolution'
@@ -182,8 +183,15 @@ export async function acquireClaudeSession(
       openChat(
         {
           pathToClaudeCodeExecutable: launch.pathToClaudeCodeExecutable,
-          prefixArgs: launch.prefixArgs,
-          options: forkChatGuardOptions(launch.options, sessionId, launch.cwd),
+          // Again after the waits: a team rule can arrive while the launch resolves.
+          prefixArgs:
+            launch.prefixArgs &&
+            withoutBlockedFullAccessWords(
+              'claude',
+              [...launch.prefixArgs],
+              launch.configuredProgram
+            ),
+          options: forkChatLaunchOptions(launch, sessionId),
           cwd: launch.cwd,
           env: withClaudeConfigDirEnv(launch.env, launch.claudeConfigDir),
           ...(launch.beforeSpawn ? { beforeSpawn: launch.beforeSpawn } : {}),

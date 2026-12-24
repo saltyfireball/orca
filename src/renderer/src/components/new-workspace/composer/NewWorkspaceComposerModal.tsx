@@ -22,13 +22,8 @@ import {
   DirectWorkItemSetupDialog,
   HostedAddRepoDialog
 } from './composer-lazy-dialogs'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle
-} from '@/components/ui/dialog'
+import { DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { NewWorkspaceComposerDialog } from './NewWorkspaceComposerDialog'
 import NewWorkspaceComposerCard from '@/components/new-workspace/composer/NewWorkspaceComposerCard'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { useComposerState } from '@/hooks/useComposerState'
@@ -48,14 +43,17 @@ import { shouldAllowComposerEnterSubmitTarget } from '@/lib/workspace/creation/n
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import { getWorkspaceComposerInitialFocusTarget } from '@/lib/workspace/creation/workspace-composer-initial-focus'
 import '@/components/sidebar/workspace-creation/folder/folder-workspace-source-repos'
 import { useComposerAgentPreferences } from './use-composer-agent-preferences'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import * as Fork from '@/fork/batch-start/composer-modal-hooks'
 import { appStoreActions } from '@/store/actions'
 
-export default function NewWorkspaceComposerModal(): React.JSX.Element | null {
+export default function NewWorkspaceComposerModal({
+  opener
+}: {
+  opener?: HTMLElement | null
+}): React.JSX.Element | null {
   const visible = useAppStoreKey('activeModal', (s) => s === 'new-workspace-composer')
   const modalData: ComposerModalData | undefined = useAppStoreKey('modalData')
 
@@ -70,17 +68,24 @@ export default function NewWorkspaceComposerModal(): React.JSX.Element | null {
     )
   }
 
-  return <ComposerModalBody modalData={modalData ?? {}} onClose={appStoreActions.closeModal} />
+  return (
+    <ComposerModalBody
+      modalData={modalData ?? {}}
+      opener={opener}
+      onClose={appStoreActions.closeModal}
+    />
+  )
 }
 
 function ComposerModalBody({
   modalData,
+  opener,
   onClose
 }: {
   modalData: ComposerModalData
+  opener: HTMLElement | null | undefined
   onClose: () => void
 }): React.JSX.Element {
-  const dialogRef = useRef<HTMLDivElement>(null)
   const submitCancelledRef = useRef(false)
   const handleDismiss = useCallback(() => {
     submitCancelledRef.current = true
@@ -89,29 +94,17 @@ function ComposerModalBody({
   const isSubmissionCancelled = useCallback(() => submitCancelledRef.current, [])
 
   return (
-    <Dialog open onOpenChange={(open) => !open && handleDismiss()}>
-      <DialogContent
-        ref={dialogRef}
-        className="flex max-h-[min(85vh,720px)] flex-col overflow-hidden sm:max-w-lg"
-        onEscapeKeyDown={(event) => {
-          if (Fork.dismissVisibleSparsePresetEditor(dialogRef.current)) {
-            event.preventDefault()
-          }
-        }}
-        onOpenAutoFocus={(event) => {
-          // Override Radix’s first-tabbable close button with the name/source field for immediate typing.
-          event.preventDefault()
-          const content = event.currentTarget as HTMLElement
-          getWorkspaceComposerInitialFocusTarget(content)?.focus({ preventScroll: true })
-        }}
-      >
-        <QuickTabBody
-          modalData={modalData}
-          onClose={onClose}
-          isSubmissionCancelled={isSubmissionCancelled}
-        />
-      </DialogContent>
-    </Dialog>
+    <NewWorkspaceComposerDialog
+      opener={opener}
+      onDismiss={handleDismiss}
+      wasDismissed={isSubmissionCancelled}
+    >
+      <QuickTabBody
+        modalData={modalData}
+        onClose={onClose}
+        isSubmissionCancelled={isSubmissionCancelled}
+      />
+    </NewWorkspaceComposerDialog>
   )
 }
 

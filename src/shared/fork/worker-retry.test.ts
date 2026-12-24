@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { agentExitEnding } from '../../main/runtime/terminal/lifecycle/agent-exit-ending'
 import type { TerminalExitCause } from '../terminal/pty/lifecycle/terminal-exit-cause'
 import {
   decideWorkerRetry,
+  forkGoneExitKind,
   resolveWorkerRetryPolicy,
   workerExitKindOfTerminalCause,
   workerRetryDelayMs,
@@ -153,5 +155,16 @@ describe('decideWorkerRetry', () => {
       const decision = decideWorkerRetry(input({ stop: { reason: 'exited', exitKind } }))
       expect(decision.retry ? 'retry' : decision.why).toBe(expected)
     })
+  })
+})
+
+// BAD-2102: upstream v1.4.322 reports the agent of a terminal being closed as `lost`.
+describe("an agent's end told while its terminal is closed", () => {
+  const retried = (gone: Parameters<typeof forkGoneExitKind>[0]) =>
+    decideWorkerRetry(input({ stop: forkGoneExitKind(gone) as never }))
+
+  it('is not restarted, as a session that could not reconnect is', () => {
+    expect(retried(agentExitEnding(true).gone)).toEqual({ retry: false, why: 'deliberate' })
+    expect(retried({ reason: 'lost' })).toMatchObject({ retry: true })
   })
 })

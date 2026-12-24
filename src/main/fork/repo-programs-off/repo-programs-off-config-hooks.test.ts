@@ -60,6 +60,7 @@ async function workerStart(p: ProgramsProject): Promise<string> {
     target: { repoSelector: `id:${p.repo.id}` },
     params: { name: 'worker-one', from: 'term_sample', setup: 'skip' },
     agent: 'claude',
+    terminalTitle: 'worker',
     withAgentTerminal: false,
     effects: []
   })

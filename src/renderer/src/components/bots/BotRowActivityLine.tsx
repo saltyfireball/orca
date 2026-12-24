@@ -3,7 +3,7 @@ import { useShallow } from '@/store/shallow'
 import { botTarget } from '@/lib/bot-hosts'
 import { buildWorktreeAgentRows } from '@/components/sidebar/workspace-card/activity/worktree-agent-rows'
 import { selectLiveAgentStatusEntriesForWorktree } from '@/components/sidebar/workspace-card/activity/worktree-agent-row-selectors'
-import { useNow } from '@/lib/window-activity/use-now'
+import { useNow, useNowSnapshot } from '@/lib/window-activity/use-now'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import type { BotHostDown } from '@/lib/bot-host-views'
 import {
@@ -54,7 +54,7 @@ export function useBotRowLine(
   bot: Bot,
   home: FolderWorkspace,
   needsYou?: number,
-  options?: { readonly skipHostReads?: boolean }
+  options?: { readonly skipHostReads?: boolean; readonly skipIdleTicks?: boolean }
 ): {
   line: BotRowLine | null
   limit: BotRowLimit | null
@@ -143,7 +143,14 @@ export function useBotRowLine(
   )
   const [stop] = useBotUsageLimitStops(bot, stopWorkspaces)
   const workers = useMemo(() => countLiveBotWorkspaces(workerStatuses.values()), [workerStatuses])
-  const now = useNow(60_000)
+  // Sidebar ages tick separately. The panel also needs the clock for its next scheduled action.
+  const now = useNow(
+    60_000,
+    !options?.skipIdleTicks ||
+      entries.some((entry) => entry.state !== 'done' || entry.subagents?.length) ||
+      waits.length > 0 ||
+      stop !== undefined
+  )
   const rows = useMemo(() => buildWorktreeAgentRows({ tabs: [], entries, now }), [entries, now])
   // Its home's own status also reads terminal pane titles, which `rows` (built without tabs) misses.
   const homeStatus = useBotHomeStatus(bot, homeWorkspaceId, { skipHostReads })
@@ -194,7 +201,7 @@ export function useBotRowLine(
     },
     t
   )
-  const limit = botRowLimit(stop, line, busy, bot.chatSessionId, t)
+  const limit = botRowLimit(stop, line, busy, { chatSessionId: bot.chatSessionId, chats }, t)
   const counts = useMemo(() => {
     const live = bot.paused ? [] : rows.filter((row) => row.rowSource !== 'subagent')
     const asking = live.filter((row) => row.state === 'blocked' || row.state === 'waiting')
@@ -223,6 +230,12 @@ export function botRowLineAge(
   return line?.kind === 'activity' && line.at !== null
     ? formatUiShortTimeAgo(line.at, intlLocale, now)
     : null
+}
+
+export function BotActivityAge({ at }: { at: number }): React.JSX.Element {
+  const intlLocale = useIntlLocale()
+  const age = useNowSnapshot(60_000, (now) => formatUiShortTimeAgo(at, intlLocale, now))
+  return <span className="min-w-0 truncate py-0.5">{age}</span>
 }
 
 /** The second line: its text truncates first, the trailing control stays. */
@@ -258,6 +271,7 @@ export function BotRowLineView({
           fallback={fallback}
           now={now}
           down={down}
+          quietPlace
           onOpenPlace={onOpenPlace}
         />
       </span>
@@ -272,6 +286,7 @@ export function BotRowLineText({
   fallback = null,
   now,
   down = null,
+  quietPlace = false,
   onOpenPlace
 }: {
   line: BotRowLine | null
@@ -280,6 +295,8 @@ export function BotRowLineText({
   fallback?: string | null
   now: number
   down?: BotHostDown
+  /** The place label takes the line's colour, so a read sidebar row has no bright text. */
+  quietPlace?: boolean
   onOpenPlace?: (paneKey: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -302,14 +319,14 @@ export function BotRowLineText({
   if (line?.kind === 'activity' && line.place) {
     return (
       <>
-        <BotRowPlaceLabel place={line.place} onOpen={onOpenPlace} />
+        <BotRowPlaceLabel place={line.place} quiet={quietPlace} onOpen={onOpenPlace} />
         {' · '}
         {line.text}
       </>
     )
   }
   if (line?.kind === 'replying' && line.place) {
-    return <ReplyingAtLabel place={line.place} onOpen={onOpenPlace} />
+    return <ReplyingAtLabel place={line.place} quiet={quietPlace} onOpen={onOpenPlace} />
   }
   return <>{line ? lineText(t, line, now) : (fallback ?? '')}</>
 }
@@ -350,9 +367,11 @@ export function BotHoverLatestLine({
 
 function BotRowPlaceLabel({
   place,
+  quiet,
   onOpen
 }: {
   place: BotRowPlace
+  quiet: boolean
   onOpen?: (paneKey: string) => void
 }): React.JSX.Element {
   const SourceIcon = place.source ? CONNECTOR_SOURCE_ICONS[place.source] : undefined
@@ -360,7 +379,11 @@ function BotRowPlaceLabel({
   const open = onOpen && paneKey ? () => onOpen(paneKey) : null
   return (
     <span
-      className={cn('font-medium text-foreground', open && 'cursor-pointer hover:underline')}
+      className={cn(
+        'font-medium',
+        !quiet && 'text-foreground',
+        open && 'cursor-pointer hover:underline'
+      )}
       // The row's own click opens the bot; the chat's name opens the chat.
       onClick={
         open
@@ -381,9 +404,11 @@ const PLACE_SLOT = '\u0000'
 
 function ReplyingAtLabel({
   place,
+  quiet,
   onOpen
 }: {
   place: BotRowPlace
+  quiet: boolean
   onOpen?: (paneKey: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -391,7 +416,7 @@ function ReplyingAtLabel({
   return (
     <>
       {before}
-      <BotRowPlaceLabel place={place} onOpen={onOpen} />
+      <BotRowPlaceLabel place={place} quiet={quiet} onOpen={onOpen} />
       {after}
     </>
   )
@@ -405,6 +430,9 @@ function lineText(t: Translate, line: BotRowLine, now: number): string {
 
 /** What a bot's line says while its server can't be reached. */
 export function botHostDownText(t: Translate, down: Exclude<BotHostDown, null>): string {
+  if (down === 'full') {
+    return t('bots.row.hostFull', 'Connection limit reached')
+  }
   return down === 'connecting'
     ? t('bots.row.connecting', 'Connecting…')
     : t('bots.row.disconnected', 'Disconnected')

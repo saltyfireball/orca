@@ -57,6 +57,8 @@ export const FORK_SETTINGS_ROWS_GENERAL = {
     '{"t":{"k":"record","of":{"k":"array","of":{"k":"string"}}},"d":"Legacy shortcut overrides; new writes go to ~/.orca/keybindings.json.","o":true}',
   languagePackSuggestionShown:
     '{"t":{"k":"boolean"},"d":"One-time marker that the language pack suggestion was shown.","o":true}',
+  legacyOpencodeGoApiKeySupersededHash:
+    '{"t":{"k":"string"},"d":"Hash of the parked OpenCode Go key, as stored, that lost to the machine-wide one, so clearing that one sticks.","o":true}',
   linuxTilingWindowMode:
     '{"t":{"k":"boolean"},"d":"Linux: disables titlebar dragging and keeps only the close button.","o":true}',
   managedAccountDisplayNames:
@@ -83,6 +85,8 @@ export const FORK_SETTINGS_ROWS_GENERAL = {
     '{"t":{"k":"object","fields":{"name":{"k":"string"},"address":{"k":"string"}},"nullable":true},"d":"Share this computer: interface picked for \\"Another device\\", kept while it is briefly disconnected.","o":true}',
   searchKeybindingSeed:
     '{"t":{"k":"enum","values":["done","legacy","pending"]},"d":"The original Mac search/clear rollout cohort.","o":true}',
+  settingsFileState:
+    '{"t":{"k":"object","fields":{"governed":{"k":"array","of":{"k":"string"}},"pending":{"k":"record","of":{"k":"object","fields":{"base":{"k":"unknown","optional":true},"unknownBase":{"k":"enum","values":[true],"optional":true}}}},"paused":{"k":"enum","values":[true],"optional":true}}},"d":"Main-owned: which settings settings.json decides and which changes it still lacks.","o":true}',
   sidebarSectionsIntro:
     '{"t":{"k":"union","of":[{"k":"object","fields":{"version":{"k":"string"}}},{"k":"object","fields":{"undo":{"k":"object","fields":{"showBotsSection":{"k":"boolean","optional":true},"showProjectsSection":{"k":"boolean","optional":true},"showThreadsSection":{"k":"boolean","optional":true}}}}},{"k":"enum","values":["dismissed","new","preview","ready","restore","restore-without-bots"]}]},"d":"New profiles wait for the first upgrade before showing the sidebar shortcut.","o":true}',
   skillsPageAvailable:

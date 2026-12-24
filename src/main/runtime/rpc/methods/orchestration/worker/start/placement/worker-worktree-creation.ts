@@ -12,14 +12,11 @@ import {
   resolveUnattendedSetupLaunch
 } from '../../../../../../../workspace-hooks/effective-hook-config'
 import * as fork from '../../../../../../../fork/worker-start-hooks/worker-worktree-creation-hooks'
-import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
-import { wasCreatedWorktreeSetupSkipped } from '../../../../../../../workspace-hooks/created-worktree-setup-trust'
 import {
   folderWorkspaceKey,
   parseWorkspaceKey,
   type WorkspaceKey
 } from '../../../../../../../../shared/workspace/identity/workspace-scope'
-import type { WorkerEffect, WorkerSetupReceipt } from './worker-placement-topology'
 import type { CrossStoreParentRef } from '../../../../../../../../shared/worktree/lineage-types'
 import type { WorkspaceBotOwner } from '../../../../../../../../shared/worktree/types'
 import { bindWorkerTerminal } from '../../../../../../orchestration/db/worker-terminal/worker-bound-terminals'
@@ -57,7 +54,7 @@ export async function resolveWorkerWorktreeCreationTarget(args: {
   // Its parent is on another machine, so the destination repo here is explicit.
   if (requestedWorktree === 'new-child' && args.crossStoreParent) {
     if (!repo) {
-      throw new OrchestrationError(
+      throw new fork.OrchestrationError(
         'invalid_argument',
         '--worktree new-child on a paired server needs --repo <selector> naming the repo there.'
       )
@@ -68,7 +65,7 @@ export async function resolveWorkerWorktreeCreationTarget(args: {
   if (caller?.type === 'folder') {
     // A folder has no repo of its own, so it must name the one to create in.
     if (!repo) {
-      throw new OrchestrationError(
+      throw new fork.OrchestrationError(
         'invalid_argument',
         'A worker started from a folder workspace needs --repo to create a worktree.'
       )
@@ -84,7 +81,7 @@ export async function resolveWorkerWorktreeCreationTarget(args: {
     .showManagedWorktree(`id:${args.callerWorktreeId}`)
     .catch((error: unknown) => {
       if (error instanceof Error && error.message === 'selector_not_found') {
-        throw new OrchestrationError(
+        throw new fork.OrchestrationError(
           'invalid_argument',
           `The dispatching terminal's workspace could not be resolved to a git worktree Orca manages, which --worktree ${requestedWorktree} needs; run from one, or pass --worktree new-top-level --repo <selector>.`
         )
@@ -137,6 +134,7 @@ export async function createWorkerWorktree(args: {
   runtime: OrcaRuntimeService
   db: OrchestrationDb
   dispatchId: string
+  terminalTitle: string
   requestedWorktree: string
   target: WorkerWorktreeCreationTarget
   /** Recorded on the new workspace's lineage, so it reads as this worker's. */
@@ -158,12 +156,12 @@ export async function createWorkerWorktree(args: {
   launchPreferences?: AgentLaunchPreferences
   startupPrompt?: string
   onStartupPromptCarry?: (carried: boolean) => void
-  effects: WorkerEffect[]
+  effects: fork.WorkerEffect[]
 }): Promise<{
   worktree: Awaited<ReturnType<OrcaRuntimeService['showManagedWorktree']>>
   terminalHandle: string | undefined
   terminalCreation?: RuntimeTerminalCreate
-  setupReceipt: WorkerSetupReceipt
+  setupReceipt: fork.WorkerSetupReceipt
   warning?: string
 }> {
   const { runtime, db, dispatchId, requestedWorktree, target, params, effects } = args
@@ -208,6 +206,7 @@ export async function createWorkerWorktree(args: {
     ...(args.withAgentTerminal
       ? {
           startupAgent: args.agent,
+          startupTitle: args.terminalTitle,
           startupLaunchSource: 'orchestration',
           startupSuppressUpdatePrompt: true,
           ...(args.startupPrompt ? { startupPrompt: args.startupPrompt } : {}),
@@ -253,7 +252,8 @@ export async function createWorkerWorktree(args: {
     effects,
     residualResources: effects
   })
-  const effectiveDecision = wasCreatedWorktreeSetupSkipped(created) ? 'skip' : setupLaunch.decision
+  const setupSkipped = fork.wasCreatedWorktreeSetupSkipped(created)
+  const effectiveDecision = setupSkipped ? 'skip' : setupLaunch.decision
   const setupReceipt = {
     requested: params.setup ?? 'inherit',
     effective: effectiveDecision,

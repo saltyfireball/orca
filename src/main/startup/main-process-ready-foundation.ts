@@ -31,6 +31,7 @@ import { installPreviewProtocolHandlers } from './preview-protocol-handlers'
 import { registerLazyDocPreviewGrantHandlers } from '../ipc/register-lazy-doc-preview-grant-handlers'
 import { getLoadedBrowserHub } from '../browser/hub/browser-hub-loader'
 import { startDesktopBrowserHub } from './browser-hub-startup'
+import { isTeamBrowserExtensionsBlocked } from '../browser/browser-team-policy'
 import { initializeBrowserExtensionSupportIfEnabled } from '../browser/extensions/browser-extension-support'
 import { logStartupMilestone } from './diagnostics/startup-diagnostics'
 import { writeHttp1CompatibilityMarker } from './network-compatibility/http1-compatibility-marker'
@@ -306,7 +307,9 @@ export async function initializeReadyFoundation(): Promise<void> {
   registerLazyDocPreviewGrantHandlers()
   // Session setup needs the extension support decision before loading profiles.
   await initializeBrowserExtensionSupportIfEnabled({
-    enabled: nativeSettings.getSettings().browserExtensionsEnabled !== false,
+    enabled:
+      nativeSettings.getSettings().browserExtensionsEnabled !== false &&
+      !isTeamBrowserExtensionsBlocked(),
     savedBrowserTabs: store
   })
   await startDesktopBrowserHub({

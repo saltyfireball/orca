@@ -31,6 +31,7 @@ import {
 
 // Upstream's own, re-exported so codex-structured-launch-resolution.ts keeps one fork import line.
 export { codexReadOnlyThreadConfig } from '../../codex/structured/prompts/codex-read-only-thread-config'
+export { codexOrcaHooksOffArgs } from '../../codex/structured/launch/codex-structured-orca-hooks-off'
 
 /** What a Codex chat's launch carries to its session start. Plain data: the launch is kept.
  *  `host`: the host list's servers the profile kept and left out, when the chat had any. */

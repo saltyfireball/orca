@@ -1,7 +1,7 @@
 // Fork (BAD-1135, FORK.md "Bot rooms from the CLI"): Orca's line naming the room and thread a member's
 // turn is in, as `orca bot room read|post` take them, so the member can answer there later. Readers
 // take the first line that starts with the prefix: Orca's, which comes before any quoted text.
-import { BOT_ORCA_CLI } from '../../bots/bot-preamble'
+import { BOT_ORCA_CLI } from '../../bots/bot-orca-cli-command'
 
 export const BOT_ROOM_PLACE_PREFIX = 'Room id:'
 

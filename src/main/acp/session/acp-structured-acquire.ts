@@ -12,7 +12,7 @@ import { providerTimelineSink } from '../../native-chat/agent-session-timeline/p
 import { providerSpawnedProcessIdentity } from '../../provider-process/provider-spawned-process-identity'
 import { restartKeptAccount, spawnAcpStructuredConnection } from './start/acp-structured-spawn'
 import * as childState from './children/acp-structured-child'
-import { acpNotificationEnvelopeSchema, type AcpSessionEvent } from '../protocol/acp-session-events'
+import type { AcpSessionEvent } from '../protocol/acp-session-events'
 import * as fork from '../../fork/agent-restart/acp-acquire-hooks'
 import { acpAgentName } from './acp-structured-agent-definitions'
 import { AcpStructuredLane } from '../journal/acp-structured-lane'
@@ -129,10 +129,7 @@ export async function acquireAcpStructuredSession(input: {
           slot.reattaching
         )
         if (event.kind === 'known') {
-          const isReplay =
-            acpNotificationEnvelopeSchema.safeParse(event.notification).data?._meta?.isReplay ===
-            true
-          slot.observeChildUpdate(event.notification.update, isReplay)
+          const isReplay = slot.observeUpdate(event.notification)
           const providerSessionId = slot.lane.translator.providerSessionId
           if (!session?.ended && event.notification.sessionId === providerSessionId) {
             titleTracker.observeUpdate({
@@ -206,6 +203,8 @@ export async function acquireAcpStructuredSession(input: {
         )
     })
     slot.open({
+      setActivity: acquire.launch?.location.wslDistro ? undefined : sink.setActivity,
+      pid: connection.pid,
       launch: spawnedLaunch,
       lane,
       providerSessionId,

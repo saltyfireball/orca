@@ -774,6 +774,7 @@ import {
   RemovePrReviewers,
   RequestPrReviewers,
   SetPrAutoMerge,
+  SubmitPrReview,
   UpdatePr,
   UpdatePrState,
   UpdatePrTitle
@@ -886,6 +887,7 @@ import {
 import { RecipeVmWakeParams } from './host-management/recipe-vm-wake-params'
 import { ClientCapabilitiesUpdate } from './host-management/runtime-client-capabilities-params'
 import { StatusGetParams } from './host-management/status-params'
+import { WslHostReconnectParams } from './host-management/wsl-host-reconnect-params'
 import { JiraFavouriteFilterParams } from './jira/jira-favourite-filter-params'
 import {
   AssignableUsers,
@@ -1118,9 +1120,11 @@ import {
   ProjectGroupSelector,
   ProjectGroupUpdate,
   ProjectGroupUpdateMany,
+  RepoBaseRefDefault,
   RepoClone,
   RepoCloneCancel,
   RepoCloneCancellable,
+  RepoCloneTarget,
   RepoCreate,
   RepoHooksCheck,
   RepoHooksRead,
@@ -1345,6 +1349,7 @@ import {
 } from './terminal/terminal-daemon-params'
 import {
   TerminalAgentId,
+  TerminalAgentStatus,
   TerminalFocus,
   TerminalHandle,
   TerminalInspectProcess,
@@ -1455,7 +1460,7 @@ import {
   WorktreeListParams,
   WorktreePreviewNestedRemoval,
   WorktreePsParams,
-  WorktreeRemove,
+  WorktreeRemoveRequest,
   WorktreeResolveCallerParent,
   WorktreeResolveMrBase,
   WorktreeResolvePrBase,
@@ -2405,6 +2410,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'github.setPRAutoMerge': SetPrAutoMerge,
   'github.setPRCommentReaction': PRCommentReaction,
   'github.setPRFileViewed': PullRequestFileViewed,
+  'github.submitPRReview': SubmitPrReview,
   'github.updateIssue': UpdateIssue,
   'github.updatePR': UpdatePr,
   'github.updatePRState': UpdatePrState,
@@ -2791,8 +2797,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'reference.list': ReferenceList,
   'repo.add': RepoPath,
   'repo.addRemote': RepoAddRemote,
-  'repo.baseRefDefault': RepoSelector,
-  'repo.checkCloneTarget': RepoClone,
+  'repo.baseRefDefault': RepoBaseRefDefault,
+  'repo.checkCloneTarget': RepoCloneTarget,
   'repo.clone': RepoClone,
   'repo.cloneCancel': RepoCloneCancel,
   'repo.cloneCancellable': RepoCloneCancellable,
@@ -2821,6 +2827,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'runtime.clientEvents.claimLegacyJournalRetirement': ClaimLegacyJournalRetirementParams,
   'runtime.clientEvents.subscribe': ClientEventsSubscribeParams,
   'runtime.clientEvents.unsubscribe': ClientEventsUnsubscribeParams,
+  'runtimeEnvironment.reconnectWslHost': WslHostReconnectParams,
   'runtimeEnvironment.wakeRecipeVm': RecipeVmWakeParams,
   'session.readTerminalScrollback': SessionReadTerminalScrollbackParams,
   'session.tabs.activate': BotLinkActivateTab,
@@ -2907,7 +2914,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'terminal.ackOutput': TerminalAckOutput,
   'terminal.adoptOrphans': TerminalAdoptOrphans,
   'terminal.agentId': TerminalAgentId,
-  'terminal.agentStatus': TerminalHandle,
+  'terminal.agentStatus': TerminalAgentStatus,
   'terminal.clearBuffer': TerminalHandle,
   'terminal.close': TerminalHandle,
   'terminal.closeAll': TerminalCloseAll,
@@ -3034,7 +3041,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'worktree.resolveMrBase': WorktreeResolveMrBase,
   'worktree.resolvePrBase': WorktreeResolvePrBase,
   'worktree.restore': WorktreeRestore,
-  'worktree.rm': WorktreeRemove,
+  'worktree.rm': WorktreeRemoveRequest,
   'worktree.runApprovedSetup': WorktreeRunApprovedSetup,
   'worktree.set': WorktreeSet,
   'worktree.show': WorktreeShow,

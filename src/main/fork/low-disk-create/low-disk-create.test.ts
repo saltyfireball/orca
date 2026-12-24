@@ -77,6 +77,7 @@ describe('a worktree create on a nearly full disk (BAD-1829)', () => {
       target: { repoSelector: `id:${p.repo.id}` },
       params: { name: 'worker-one', from: 'term_sample', setup: 'skip' },
       agent: 'claude',
+      terminalTitle: 'worker',
       withAgentTerminal: false,
       effects: []
     }).catch((e: unknown) => e)

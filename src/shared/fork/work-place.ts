@@ -234,3 +234,11 @@ export function forkSidebarChatTells(
 ): Map<string, string> {
   return forkChatTitleTells(chats.filter((chat) => chat.origin !== 'home'))
 }
+
+/** What tells a chat from another with its title. */
+export type ForkToldChat = { tell: string | undefined }
+
+/** A chat row's line under its title: a shared title's tell leads, unless the line already says it. */
+export function forkToldChatLine(tell: string | undefined, line: string): string {
+  return tell && !line.includes(tell) ? [tell, line].filter(Boolean).join(' \u00b7 ') : line
+}

@@ -49,6 +49,8 @@ type Props = {
   fontFamily?: string
   // File targets call this with relative/absolute path and optional :line(:col); omit on screens without viewer to leave paths plain.
   onOpenFile?: (pathText: string) => void
+  /** Leaves bare file paths and code spans plain; only links the author wrote call `onOpenFile`. */
+  authoredFileLinksOnly?: boolean
   // Enable ::orca-visual directives only in assistant native-chat prose; keep callback identity stable for memoization.
   renderImage?: MarkdownImageRender
   /** A file's own images: HTML images of any source, linked images and rows of them draw as the
@@ -75,7 +77,7 @@ type Props = {
 /** Opt-in auto-loading for GitHub PR/issue text surfaces. */
 function renderRemoteImage(href: string, alt: string, width?: number): ReactNode {
   return /^https:\/\//i.test(href) ? (
-    <MobileMarkdownRemoteImage uri={href} alt={alt} width={width} />
+    <MobileMarkdownRemoteImage key={href} uri={href} alt={alt} width={width} />
   ) : null
 }
 
@@ -104,6 +106,7 @@ function MobileMarkdownContent({
   lineSpacing = 1,
   fontFamily,
   onOpenFile,
+  authoredFileLinksOnly = false,
   renderVisual,
   renderImage,
   autoLoadRemoteImages = false,
@@ -164,7 +167,7 @@ function MobileMarkdownContent({
     onOpenItem: links?.openItem ?? undefined,
     onOpenLink,
     ...(onOpenWork ? { onOpenWork } : {}),
-    filePathsLinkedInTree: fileLinkExists !== undefined,
+    filePathsLinkedInTree: authoredFileLinksOnly || fileLinkExists !== undefined,
     tone,
     styles,
     colors,

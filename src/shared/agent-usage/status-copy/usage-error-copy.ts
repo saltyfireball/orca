@@ -1,15 +1,12 @@
 import type { UsageRateLimitMetadata } from '../rate-limits/rate-limit-types'
 import { getProviderDisplayName } from '../display/usage-provider-windows'
 import { describeOwnerNotSetUp, getOwnerNotSetUpLabel } from './owner-not-set-up-copy'
-import {
-  formatRateLimitUserFacingError,
-  getKnownRateLimitErrorKey
-} from './rate-limit-user-facing-error'
 import * as fork from '../../fork/usage-copy-hooks'
 import type { UsageCopyTranslate } from './usage-copy-translate'
 import {
   getDelegatedCliRefreshLabel,
   getDelegatedCliRefreshProvider,
+  getMuseUsageNotReportedLabel,
   getMistralVibeRefreshMessage
 } from './delegated-cli-refresh-copy'
 import {
@@ -78,9 +75,9 @@ function formatKimiSessionExpired(p: UsageStatusCopySource, t: UsageCopyTranslat
   if (p.provider !== 'kimi') {
     return null
   }
-  const key = getKnownRateLimitErrorKey(p.error)
+  const key = fork.getKnownRateLimitErrorKey(p.error)
   return key && KIMI_SESSION_EXPIRED_KEYS.has(key)
-    ? formatRateLimitUserFacingError(p.error, t)
+    ? fork.formatRateLimitUserFacingError(p.error, t)
     : null
 }
 
@@ -106,6 +103,9 @@ export function getProviderUsageStatusLabel(
   }
   if (isCodexUsageWaitingForCodex(p)) {
     return t('auto.components.status.bar.tooltip.codex.waiting.label', 'Updates when Codex runs')
+  }
+  if (p.usageMetadata?.failureKind === 'usage-not-reported') {
+    return getMuseUsageNotReportedLabel(t)
   }
   if (p.provider === 'claude') {
     switch (p.usageMetadata?.failureKind) {
@@ -187,6 +187,7 @@ export function isUsageStatusNotice(p: UsageStatusCopySource): boolean {
   return (
     Boolean(p.usageMetadata?.ownerNotSetUp || p.usageMetadata?.unverifiableOwner) ||
     kind === 'no-subscription' ||
+    kind === 'usage-not-reported' ||
     fork.isCodexUsageUnavailable(p) ||
     (p.provider === 'claude' && kind !== undefined && CLAUDE_NOTICE_FAILURE_KINDS.has(kind))
   )
@@ -208,7 +209,7 @@ export function getProviderUsageErrorMessage(
     return p.error
   }
   if (p.usageMetadata?.refreshNeedsGhSetup) {
-    return formatRateLimitUserFacingError(p.error, t)
+    return fork.formatRateLimitUserFacingError(p.error, t)
   }
   const delegatedCliProvider = getDelegatedCliRefreshProvider(p)
   if (delegatedCliProvider === 'grok') {
@@ -261,7 +262,7 @@ export function getProviderUsageErrorMessage(
           'Claude sign-in is being refreshed. Agent sessions may still be signed in.'
         )
       case 'missing-scope':
-        return formatRateLimitUserFacingError(p.error, t) || p.error
+        return fork.formatRateLimitUserFacingError(p.error, t) || p.error
       case 'network':
         return t(
           'auto.components.status.bar.tooltip.c06c1d215d',
@@ -298,7 +299,7 @@ export function getProviderUsageErrorMessage(
   }
   // The entitlement verdict names the account state; generic auth copy would bury it.
   if (isUsageRateLimitError(p) || p.usageMetadata?.failureKind === 'no-subscription') {
-    return formatRateLimitUserFacingError(p.error, t) || p.error
+    return fork.formatRateLimitUserFacingError(p.error, t) || p.error
   }
   if (p.provider === 'deepseek' && p.usageMetadata?.failureKind === 'stale-token') {
     return t(
@@ -325,5 +326,5 @@ export function getProviderUsageErrorMessage(
       { value0: name }
     )
   }
-  return formatRateLimitUserFacingError(p.error, t) || p.error
+  return fork.formatRateLimitUserFacingError(p.error, t) || p.error
 }

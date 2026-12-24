@@ -3,7 +3,8 @@ import type { CommandHandler } from '../dispatch/dispatch'
 import { getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { forkAutomationOwnerTokenParam } from '../fork/automation-owner-token'
-import { formatAutomationRuns, type AutomationShowPayload } from './automation-format'
+import type { AutomationShowPayload } from './automation-format'
+import { formatAutomationRuns } from './automation-runs-format'
 
 export const AUTOMATION_RUN_CANCEL_HANDLERS: Record<string, CommandHandler> = {
   'automations cancel-run': async ({ flags, client, cwd, json }) => {

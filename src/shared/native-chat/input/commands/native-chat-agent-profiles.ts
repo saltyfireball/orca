@@ -157,6 +157,7 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
   },
   // Fork: Orca knows no skill folders of a custom ACP agent.
   'custom-acp': null,
+  muse: null,
   // DSH's ACP has no slash protocol, but its own pre-step expands a `/name` from the message text.
   dsh: {
     skillPrefix: '/',

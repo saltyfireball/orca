@@ -17,6 +17,8 @@ export type PendingPrompt =
       options: PendingPromptOption[]
       /** Fork (BAD-1921): an MCP server's form only the owner answers; the cloud never sees it. */
       personOnly?: true
+      byReply?: true
+      outlivesTurn?: true
     }
   /** The agent is waiting on something only Orca's own views can answer. */
   | { kind: 'unsupported'; promptId: string; text?: string; byReply?: true }

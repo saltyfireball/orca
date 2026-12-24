@@ -34,6 +34,8 @@ import {
 import { startPushTokenSync } from '../src/notifications/push-registration'
 import { ensureDesktopNotificationChannel } from '../src/notifications/foreground-delivery/desktop-notification-channel'
 import { loadHostCatalog } from '../src/host-catalog/host-store'
+import { LaunchPlaceRestore } from '../src/navigation/restore/LaunchPlaceRestore'
+import { LAUNCH_PLACE_KEY, launchPlaceReady } from '../src/navigation/restore/launch-place-session'
 import { usePairingLinks } from '../src/navigation/use-pairing-links'
 import { readWorkspaceRouteExecutionHost } from '../src/navigation/route-param-reader'
 import { consumeInitialLaunchIntent } from '../src/navigation/initial-launch-intent'
@@ -84,10 +86,11 @@ const bootPreferences = multiGetAsyncStorage([
   UI_LANGUAGE_STORAGE_KEY,
   FEED_PREVIEW_LAYOUT_KEY,
   HOME_TAB_ORDER_KEY,
+  LAUNCH_PLACE_KEY,
   LAUNCH_CRASH_STREAK_KEY
-]).catch((): readonly (string | null)[] => [null, null, null, null, null])
+]).catch((): readonly (string | null)[] => [])
 // Fork (BAD-1993): repeated crashing launches start this one in safe mode.
-const launchSafeMode = bootPreferences.then(([, , , , streak = null]) =>
+const launchSafeMode = bootPreferences.then(([, , , , , streak = null]) =>
   startsInSafeMode(parseLaunchCrashStreak(streak))
 )
 // Apply the phone's scheme before the first render; the saved choice lands under the splash.
@@ -99,6 +102,7 @@ const languageReady = startMobileUiLanguage(bootPreferences.then(([, language = 
 // Feed's last shape rides the same read, so its first frame keeps each section's room.
 seedFeedPreviewLayout(bootPreferences.then(([, , layout = null]) => layout))
 seedHomeTabOrder(bootPreferences.then(([, , , tabOrder = null]) => tabOrder))
+const storedLaunchPlace = bootPreferences.then(([, , , , place = null]) => place)
 
 // Create orca-desktop channel at boot: background FCM can arrive before socket subscription, and Android drops unknown-channel pushes.
 void ensureDesktopNotificationChannel().catch(() => {})
@@ -295,8 +299,8 @@ function RootLayout() {
       return
     }
     splashHiddenRef.current = true
-    await Promise.all([appearanceReady, languageReady])
-    // Let the language switch commit before revealing the first frame.
+    await Promise.all([appearanceReady, languageReady, launchPlaceReady()])
+    // Let the language switch and the reopened screen commit before revealing the first frame.
     await new Promise((resolve) => requestAnimationFrame(resolve))
     // Kick off native splash-hide immediately so a startDeviceStore() error can never leave the splash stuck.
     const splashHide = SplashScreen.hideAsync().catch(() => {})
@@ -313,6 +317,7 @@ function RootLayout() {
       <OrcaQueryProvider>
         <NotificationViewingTracker />
         <ForkRedactedPushTapResolver open={openNotificationRoute} />
+        <LaunchPlaceRestore stored={storedLaunchPlace} />
         <View style={styles.root} onLayout={onNavigatorLayout}>
           <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
           <NativeScreenErrorBoundary>

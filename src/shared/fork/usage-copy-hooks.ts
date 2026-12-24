@@ -1,8 +1,12 @@
 // Fork hooks for usage-error-copy.ts (BAD-940: Claude token and API key sign-ins). That upstream file
-// sits at max-lines, so its Codex auth-error import comes through here with the fork's copy, and each
+// sits at max-lines, so its Codex auth-error and rate-limit imports come through here with the fork's copy, and each
 // of its two Claude switches gives the fork's two kinds one case group (BAD-1640).
 import type { UsageCopyTranslate } from '../agent-usage/status-copy/usage-copy-translate'
 
+export {
+  formatRateLimitUserFacingError,
+  getKnownRateLimitErrorKey
+} from '../agent-usage/status-copy/rate-limit-user-facing-error'
 export {
   isCodexUsageSignInRequired,
   isCodexUsageUnavailable

@@ -106,6 +106,7 @@ function createWorktreeFor(server: OrchestrationDb, dispatchId: string, n: numbe
     target: { repoSelector: 'id:repo-sandbox' },
     params: { name: `worker-${n}`, from: 'term_coord' },
     agent: 'claude',
+    terminalTitle: 'worker',
     withAgentTerminal: true,
     effects: []
   })

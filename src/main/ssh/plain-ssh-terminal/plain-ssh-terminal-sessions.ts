@@ -6,6 +6,7 @@ import type {
   PlainSshTerminalEvent,
   PlainSshTerminalOpenResult
 } from '../../../shared/terminal/runtime/plain-ssh-terminal'
+import { isInheritedVsCodeGitAskpassDead } from '../../pty/shell-startup/vscode-git-askpass-env'
 import { buildInheritedLocalPtyEnvironment } from '../../providers/local-pty/local-pty-spawn-environment'
 import { spawnPtyExecutable } from '../../providers/local-pty/local-pty-executable-spawn'
 import { destroyPtyProcess } from '../../providers/local-pty/local-pty-termination'
@@ -146,7 +147,10 @@ export async function openPlainSshTerminal(
   )
   let proc: pty.IPty
   try {
-    const ptySpawn = await deps.loadPtySpawn()
+    const [ptySpawn, vsCodeGitAskpassDead] = await Promise.all([
+      deps.loadPtySpawn(),
+      isInheritedVsCodeGitAskpassDead()
+    ])
     // Reload, replacement or quit revoked this claim during await; never spawn.
     if (!stillClaimed()) {
       return { ok: false, reason: 'cancelled' }
@@ -158,7 +162,9 @@ export async function openPlainSshTerminal(
       rows: clampSize(request.rows, 24),
       cwd: deps.homeDir(),
       // Fork (BAD-1230): a pane's OSC 7577 token never reaches ssh, so SendEnv cannot forward it.
-      env: withoutOsc7577Token(buildInheritedLocalPtyEnvironment(undefined)),
+      env: withoutOsc7577Token(
+        buildInheritedLocalPtyEnvironment(undefined, [], vsCodeGitAskpassDead)
+      ),
       ptySpawn
     })
   } catch (error) {

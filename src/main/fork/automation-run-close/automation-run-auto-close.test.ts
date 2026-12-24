@@ -27,7 +27,7 @@ import { runAutomationRunAutoClosePass } from './automation-run-auto-close'
 import { closeAgentChat } from './agent-chat-close'
 import { resetAutomationRunCloseDecisionsForTest } from './automation-run-close-decisions'
 import { AUTOMATION_METHODS } from '../../runtime/rpc/methods/automations/automations'
-import { formatAutomationRuns } from '../../../cli/automations/automation-format'
+import { formatAutomationRuns } from '../../../cli/automations/automation-runs-format'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },

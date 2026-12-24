@@ -775,7 +775,12 @@ describe('TelegramBridge', () => {
       expect.anything(),
       { source: 'telegram', externalId: 'telegram:100001001:500001:dm' },
       'prompt-1',
-      'allow'
+      'allow',
+      expect.objectContaining({
+        deliveryId: 'tg-answer:cb-owner-904',
+        asker: expect.objectContaining({ userId: '500001', role: 'owner' }),
+        reply: expect.objectContaining({ account: 'telegram:100001001' })
+      })
     )
 
     // Invited member can approve an approval prompt in a group thread; stranger is refused.
@@ -822,7 +827,12 @@ describe('TelegramBridge', () => {
       expect.anything(),
       { source: 'telegram', externalId: 'telegram:100001001:-100500:chain:1' },
       'prompt-member',
-      'allow'
+      'allow',
+      expect.objectContaining({
+        deliveryId: 'tg-answer:cb-member',
+        asker: expect.objectContaining({ userId: '600001', role: 'member' }),
+        reply: expect.objectContaining({ account: 'telegram:100001001' })
+      })
     )
     expect(
       fake.recordedCalls.some(

@@ -2,6 +2,7 @@
 // A look is a new conversation in the bot's home whose session the store records before it starts,
 // which is how its launch, its tool calls and Orca's own commands know it may only read.
 import { botFailure, botFailureEnglishTable } from '../../shared/bots/bot-failure-copy'
+import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { OWNER_ACTS_FOR } from '../../shared/bots/bot-acts-for'
 import { randomUUID } from 'node:crypto'
 import { yieldToEventLoop } from '../../shared/concurrency/event-loop-yield'
@@ -9,6 +10,7 @@ import type { Bot } from '../../shared/bot-types'
 import { botLookAround, lookAroundSupported } from '../../shared/bots/bot-look-around'
 import type { BotTurnEnd } from './bot-run-turn-watch'
 import type { LookUsageLimit } from './bot-background-run-history'
+import { botOrcaCliCommand } from './bot-orca-cli-command'
 import {
   beginRun,
   continuable,
@@ -210,15 +212,8 @@ export class BotLookAroundRunner {
       return false
     }
     const state = withoutBackgroundRun(this.deps.store.get(botId), sessionId)
-    return (
-      fork.lookAroundDueAt(
-        bot,
-        state,
-        this.deps.now(),
-        true,
-        this.deps.selectedAccount?.(bot.agent)
-      ) === slot
-    )
+    const account = this.deps.selectedAccount?.(bot.agent)
+    return fork.lookAroundDueAt(bot, state, this.deps.now(), true, account) === slot
   }
 
   /** `slot` is the scheduled slot it takes; Look now has none and is never held back. */
@@ -253,7 +248,8 @@ export class BotLookAroundRunner {
     const startedAt = this.deps.now()
     const text = fork.lookAroundPrompt({
       focus: botLookAround(bot).focus,
-      history: lookHistory(this.deps.store.get(bot.id), startedAt)
+      history: lookHistory(this.deps.store.get(bot.id), startedAt),
+      cliCommand: botOrcaCliCommand(bot.agent, { executionHostId: LOCAL_EXECUTION_HOST_ID })
     })
     // Recorded before the session exists, so its launch already knows it only reads.
     let before: BotLookState | undefined

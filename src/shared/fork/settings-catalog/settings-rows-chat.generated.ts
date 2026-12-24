@@ -79,8 +79,12 @@ export const FORK_SETTINGS_ROWS_CHAT = {
     '{"t":{"k":"boolean"},"d":"A card under a chat turn that opened a pull request; absent means on.","o":true}',
   nativeChatPermissionMode:
     '{"t":{"k":"enum","values":["accept-edits","ask","auto","full-access"]},"d":"Legacy client permission control and host-support marker; kept valid for old peers.","o":true}',
+  nativeChatPromptSuggestionPredictor:
+    '{"t":{"k":"union","of":[{"k":"object","fields":{"mode":{"k":"enum","values":["auto"]}}},{"k":"object","fields":{"mode":{"k":"enum","values":["agent"]},"agentId":{"k":"enum","values":["aider","amp","ante","antigravity","aug","autohand","claude","claude-agent-teams","cline","codebuddy","codebuff","codex","command-code","continue","copilot","crush","cursor","custom-acp","devin","droid","dsh","freebuff","gemini","goose","grok","hermes","jcode","kilo","kimi","kiro","mimo-code","minimax-code","mistral-vibe","muse","omp","openclaude","openclaw","opencode","opencode2","pi","prime-agent","qoder","qoder-cn","qwen-code","reasonix","rovo","trae","zcode"]},"model":{"k":"string","optional":true}}}]},"d":"Which connected CLI predictor generates sidecar next-prompt suggestions (`auto` or explicit agent/model).","o":true}',
   nativeChatPromptSuggestions:
     '{"t":{"k":"boolean"},"d":"The agent\'s suggested next prompt in an empty composer. Absent means on.","o":true}',
+  nativeChatPromptSuggestionsFallback:
+    '{"t":{"k":"boolean"},"d":"Opt-in sidecar next-prompt suggestions for ACP and other agents without native predictions. Absent means off.","o":true}',
   nativeChatProviders:
     '{"t":{"k":"record","of":{"k":"boolean"}},"d":"Explicit per-agent overrides of the default surface.","o":true}',
   nativeChatQueueFollowUps:
@@ -89,6 +93,8 @@ export const FORK_SETTINGS_ROWS_CHAT = {
     '{"t":{"k":"boolean"},"d":"Resume interrupted chats on restart and recover active terminal agents after a host reboot.","o":true}',
   nativeChatScrollToLatestOnSend:
     '{"t":{"k":"boolean"},"d":"Own sends bring the latest into view; off keeps a reader who scrolled up in place. Absent means on.","o":true}',
+  nativeChatSendShortcut:
+    '{"t":{"k":"enum","values":["enter","mod-enter","shift-enter"]},"d":"With `mod-enter` or `shift-enter`, that chord sends and Enter adds a line. Absent means `enter`.","o":true}',
   nativeChatSessionOptions:
     '{"t":{"k":"record","of":{"k":"object","fields":{"model":{"k":"string","optional":true},"valuesByModel":{"k":"record","of":{"k":"record","of":{"k":"union","of":[{"k":"string"},{"k":"boolean"}]}},"optional":true},"interactive":{"k":"object","fields":{"model":{"k":"string","optional":true},"valuesByModel":{"k":"record","of":{"k":"unknown"},"optional":true}},"optional":true}}}},"d":"Last explicit native-chat model + option selections; live panes need an applied/dispatched record before showing a value.","o":true}',
   nativeChatShellEnvironmentVariables:

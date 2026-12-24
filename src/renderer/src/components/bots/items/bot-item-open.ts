@@ -15,16 +15,13 @@ import type { BotItem } from '../../../../../shared/bots/bot-items'
 import { botOfHomeWorkspace } from '../../../../../shared/bots/bot-homes'
 import { findBotByWorkspace } from '../bot-workspace'
 import { botItemPanel } from '../../../../../shared/bots/bot-item-number-panel'
+import { createListenerSet } from '../../../../../shared/collections/listener-set'
 
 // Fork (BAD-759): a null uid asks the panel to leave its open item for the list.
 export type BotItemOpenRequest = { bot: string; uid: string | null; ownerBotId?: string }
 
 let request: BotItemOpenRequest | null = null
-const listeners = new Set<() => void>()
-
-function announce(): void {
-  listeners.forEach((listener) => listener())
-}
+const listeners = createListenerSet()
 
 export function openBotItem(bot: BotRef, uid: string, ownerBotId?: string): void {
   const targetBot = readHostBots(bot.hostId).find((entry) => entry.id === bot.id)
@@ -34,7 +31,7 @@ export function openBotItem(bot: BotRef, uid: string, ownerBotId?: string): void
   request = { bot: botRefKey(bot), uid, ownerBotId }
   useAppStore.getState().setRightSidebarTab('bot-activity')
   useAppStore.getState().setRightSidebarOpen(true)
-  announce()
+  listeners.notify()
 }
 
 /** Fork (BAD-759): shows the bot's Home list; a panel inside an item goes back to it. */
@@ -42,7 +39,7 @@ export function closeBotItem(bot: BotRef): void {
   request = { bot: botRefKey(bot), uid: null }
   useAppStore.getState().setRightSidebarTab('bot-activity')
   useAppStore.getState().setRightSidebarOpen(true)
-  announce()
+  listeners.notify()
 }
 
 /** A chat's item chip: the Items panel of the chat's home, a bot's or a group's, opens the item. */
@@ -146,14 +143,9 @@ export function hasPendingBotItemOpenRequest(bot: BotRef): boolean {
   return request !== null && request.bot === botRefKey(bot)
 }
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-
 /** The ask waiting for `bot`'s panel to take it, or null. */
 export function usePendingBotItemOpenRequest(bot: BotRef): BotItemOpenRequest | null {
-  const pending = useSyncExternalStore(subscribe, () => request)
+  const pending = useSyncExternalStore(listeners.subscribe, () => request)
   return pending?.bot === botRefKey(bot) ? pending : null
 }
 
@@ -161,7 +153,7 @@ export function usePendingBotItemOpenRequest(bot: BotRef): BotItemOpenRequest | 
 export function declineBotItemOpenRequest(ask: BotItemOpenRequest): void {
   if (request === ask) {
     request = null
-    announce()
+    listeners.notify()
   }
 }
 
@@ -175,7 +167,7 @@ export function useBotItemOpenRequest(
   useEffect(() => {
     if (pending && request === pending) {
       request = null
-      announce()
+      listeners.notify()
       if (pending.uid === null) {
         close?.()
       } else {

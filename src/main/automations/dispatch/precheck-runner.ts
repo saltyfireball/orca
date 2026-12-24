@@ -12,8 +12,7 @@ import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quo
 import { admitSelfInitiatedTreeKill } from '../../pty/process-retirement/own-chromium-tree-kill-guard'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { sliceTailAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
-import { resolveHookCommand } from '../../workspace-hooks/windows-hook-command'
-import { forkNoteHostStartedChild } from '../../fork/pairing-person/host-started-programs'
+import * as fork from '../../fork/pairing-person/precheck-runner-hooks'
 import {
   decodeShellOutputTail,
   decodeWindowsShellOutput
@@ -136,7 +135,7 @@ async function runLocalPrecheck(
 ): Promise<AutomationPrecheckResult> {
   const startedAt = Date.now()
   try {
-    const runner = await resolveHookCommand(precheck.command, { failFast: false })
+    const runner = await fork.resolveHookCommand(precheck.command, { failFast: false })
     try {
       return await spawnLocalPrecheck(precheck, target, runner.command, startedAt)
     } finally {
@@ -164,11 +163,13 @@ function spawnLocalPrecheck(
     const child = spawn(command, {
       cwd: target.cwd,
       detached: process.platform !== 'win32',
+      // Nothing writes precheck input; an open stdin pipe hangs commands that read to EOF.
+      stdio: ['ignore', 'pipe', 'pipe'],
       env: process.env,
       shell: true,
       windowsHide: true
     })
-    forkNoteHostStartedChild(child) // BAD-1863: an orca command in it runs for the automation's maker.
+    fork.forkNoteHostStartedChild(child) // BAD-1863: an orca command in it runs for the automation's maker.
 
     const settle = (exitCode: number | null, error: string | null): void => {
       if (settled) {

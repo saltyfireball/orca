@@ -22,9 +22,10 @@ export type ForkPersonForce = {
   forkPersonForce?: boolean
 }
 
-/** Upstream's cleanup options (v1.4.317's one line) with the fork's person force. */
+/** Upstream's cleanup options (v1.4.322) with the fork's person force. */
 export type ForkCompanionCleanupOptions = {
   force?: boolean
+  discardSubmoduleWork?: boolean
   deleteBranch?: boolean
   hostId?: ExecutionHostId
   isRetry?: boolean

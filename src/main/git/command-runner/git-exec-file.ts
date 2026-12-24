@@ -44,8 +44,7 @@ import { trackGitWorktreeMutation } from './git-worktree-mutation-state'
 import { trackGitRefMutation } from './git-ref-mutation-state'
 import { routeLocalGitOptions, runAdmittedWslGit } from './host-routing/local-git-runtime-route'
 import { throwIfWslStopTripped } from '../../wsl/filesystem/wsl-stop-tripwire-scope'
-import { gitRunsIn } from './host-routing/git-runs-in'
-import { forkGitWithRepoProgramsOff } from '../../fork/repo-programs-off/repo-programs-off'
+import * as fork from '../../fork/repo-programs-off/git-exec-file-hooks'
 import { assertWslBridgePathOnline } from '../../wsl/host-lifecycle/wsl-bridge-offline'
 
 async function gitExecFileAsyncUnlocked(
@@ -139,7 +138,7 @@ async function gitExecFileAsyncUnlocked(
           })
       span?.setAttribute('git.queue_wait_ms', grant.queueWaitMs)
       // Which Git ran: a project's runtime can route it into a distro whatever its cwd.
-      span?.setAttribute('git.runs_in', gitRunsIn(resolved))
+      span?.setAttribute('git.runs_in', fork.gitRunsIn(resolved))
       const timeoutMs = gitCommandTimeoutMs(args, options.timeout, options.timeoutMsForTest)
       // ls-remote is network but writes nothing, so like a read it holds no fence past its worker.
       const holdsNoFence = readOnly || args[findGitSubcommandIndex(args)] === 'ls-remote'
@@ -149,7 +148,7 @@ async function gitExecFileAsyncUnlocked(
         command: ResolvedCommand
       ): Promise<{ stdout: string | Buffer; stderr: string | Buffer }> => {
         throwIfWslStopTripped()
-        options.observeGitRuntime?.(gitRunsIn(command).toLowerCase())
+        options.observeGitRuntime?.(fork.gitRunsIn(command).toLowerCase())
         let reportTerminated: () => void = () => {}
         terminationState.current = new Promise<void>((resolve) => {
           reportTerminated = resolve
@@ -175,6 +174,7 @@ async function gitExecFileAsyncUnlocked(
           admissionTier: options.admissionTier,
           spawnOnWorkerThread: options.spawnOnWorkerThread,
           ...(options.canStart && { canStart: options.canStart }),
+          ...(options.canDispatch && { canDispatch: options.canDispatch }),
           onChildTerminated: reportTerminated,
           onWorkerLost: () => {
             workerLost = true
@@ -274,7 +274,7 @@ async function gitExecFileAsyncUnlocked(
 
 export function gitExecFileAsync(args: string[], callerOptions: GitExecOptions) {
   // Fork (BAD-1720): in an untrusted agent create, git runs no hook or filter the repository names.
-  return forkGitWithRepoProgramsOff(args, callerOptions, gitExecFileAsyncRouted)
+  return fork.forkGitWithRepoProgramsOff(args, callerOptions, gitExecFileAsyncRouted)
 }
 
 function gitExecFileAsyncRouted(args: string[], callerOptions: GitExecOptions) {

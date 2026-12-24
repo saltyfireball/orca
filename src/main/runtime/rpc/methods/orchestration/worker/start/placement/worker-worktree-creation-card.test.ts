@@ -21,6 +21,7 @@ async function createdWith(forkCard?: string) {
     target: { repoSelector: 'path:/sandbox' },
     params: { name: 'ranger-hello', from: 'term_bot', ...(forkCard ? { forkCard } : {}) },
     agent: 'claude',
+    terminalTitle: 'worker',
     withAgentTerminal: true,
     effects: []
   })

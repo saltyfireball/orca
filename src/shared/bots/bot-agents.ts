@@ -31,6 +31,7 @@ export const BOT_AGENTS = [
   'codebuddy',
   // Fork (FORK.md "Custom ACP agents"): a bot can run on a custom ACP agent.
   'custom-acp',
+  'muse',
   'dsh',
   'qoder-cn'
 ] as const satisfies readonly Exclude<NativeChatAgent, (typeof BOT_HELD_BACK_AGENTS)[number]>[]

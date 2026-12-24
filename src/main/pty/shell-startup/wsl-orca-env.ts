@@ -67,6 +67,7 @@ function worktreeSetupWslenvEntries(env: Record<string, string | undefined>): st
     // Display names, never paths.
     'ORCA_WORKSPACE_NAME/u',
     'CONDUCTOR_WORKSPACE_NAME/u',
+    'SUPERSET_WORKSPACE_NAME/u',
     // Fork (SLRM-2383): the workspace's port block (FORK.md).
     ...forkWorktreePortWslenvEntries(env)
   ]
