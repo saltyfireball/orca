@@ -201,6 +201,73 @@ describe('runLostWorkAction', { timeout: 30_000 }, () => {
     )
   })
 
+  describe('forgetting a missing detached worktree (BAD-2101)', () => {
+    let path: string
+    let head: string
+
+    beforeEach(async () => {
+      path = join(sandbox.root, 'wt-detached')
+      await sandbox.run(repo.path, 'worktree', 'add', '-q', '--detach', path, 'main')
+      head = await commitFile(sandbox, path, 'only-here.txt', 'work\n', 'on no branch')
+    })
+
+    const forget = async () => {
+      await rm(path, { recursive: true, force: true })
+      return act('prune-worktree', item({ kind: 'missing-folder', path, branch: null, head }))
+    }
+    const collect = async () => {
+      await sandbox.run(repo.path, 'reflog', 'expire', '--expire=now', '--all')
+      await sandbox.run(repo.path, 'gc', '--quiet', '--prune=now')
+    }
+    const branches = async () =>
+      (await sandbox.run(repo.path, 'branch', '--format=%(refname:short)')).split('\n')
+
+    it('keeps commits that are on no branch', async () => {
+      expect(await forget()).toEqual({ ok: true })
+      await collect()
+      expect(await sandbox.run(repo.path, 'show', `${head}:only-here.txt`)).toBe('work')
+      expect(await sandbox.run(repo.path, 'branch', '--contains', head)).toContain('detached-')
+      expect(await sandbox.run(repo.path, 'worktree', 'list')).not.toContain(path)
+    })
+
+    it('keeps them when only a snapshot, which expires, holds them', async () => {
+      await sandbox.run(repo.path, 'update-ref', 'refs/orca/snapshots/1/x', head)
+      expect(await forget()).toEqual({ ok: true })
+      await sandbox.run(repo.path, 'update-ref', '-d', 'refs/orca/snapshots/1/x')
+      await collect()
+      expect(await sandbox.run(repo.path, 'show', `${head}:only-here.txt`)).toBe('work')
+    })
+
+    it.each([
+      ['branch', 'refs/heads/kept'],
+      ['tag', 'refs/tags/kept'],
+      ['remote branch', 'refs/remotes/origin/kept']
+    ])('makes no branch when a %s holds them', async (_name, ref) => {
+      await sandbox.run(repo.path, 'update-ref', ref, head)
+      const before = await branches()
+      expect(await forget()).toEqual({ ok: true })
+      expect(await branches()).toEqual(before)
+      expect(await sandbox.run(repo.path, 'worktree', 'list')).not.toContain(path)
+    })
+
+    it('refuses and keeps the record when the commits cannot be saved', async () => {
+      // Another git holding the new branch's lock makes update-ref fail.
+      const lock = join(
+        repo.path,
+        '.git',
+        'refs',
+        'heads',
+        `detached-wt-detached-${head.slice(0, 7)}.lock`
+      )
+      await writeFile(lock, '')
+      expect(await forget()).toMatchObject({ ok: false, error: expect.stringContaining(head) })
+      expect(await sandbox.run(repo.path, 'worktree', 'list')).toContain(path)
+      await rm(lock)
+      expect(await forget()).toEqual({ ok: true })
+      expect(await sandbox.run(repo.path, 'branch', '--contains', head)).toContain('detached-')
+    })
+  })
+
   it('asks again before forgetting a worktree whose drive is not mounted (BAD-2101)', async () => {
     const path = await addWorktreeOnMissingDrive(sandbox, repo.path, 'away')
     const forget = (hostMounts: () => Promise<string[]>, extra = {}) =>

@@ -168,6 +168,7 @@ export type LostWorkKind = 'worktree' | 'untracked-worktree' | 'missing-folder' 
 export type LostWorkReason =
   | 'unmerged-commits'
   | 'unpushed-commits'
+  | 'unbranched-commits'
   | 'dirty-files'
   | 'merged'
   | 'squash-merged'
@@ -216,6 +217,8 @@ export type LostWorkItem = {
   stash?: { index: number; message: string }
   /** SLRM-2230: set when the workspace is open or running; such a row is never `safe`. */
   inUse?: LostWorkUse
+  /** BAD-2101: only on a detached `missing-folder`: commits no branch, tag or remote branch holds. */
+  unbranchedCommits?: number
   /** BAD-2101: only on `missing-folder`; forgetting such a row takes a second yes. */
   missingDrive?: LostWorkMissingDrive
 }

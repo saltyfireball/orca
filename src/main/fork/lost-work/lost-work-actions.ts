@@ -317,8 +317,8 @@ export async function runLostWorkAction(
         return { ok: true }
       case 'prune-worktree':
         await forgetMissingWorktree(repo.path, await requireListedWorktree(deps, repo, args.item), {
+          ...deps,
           confirmedMissingDrive: args.confirmedMissingDrive === true,
-          mountIo: deps.mountIo,
           gitOptions: deps.worktreeGitOptions?.(repo.id)
         })
         return { ok: true }

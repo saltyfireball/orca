@@ -249,6 +249,27 @@ describe('scanLostWork', { timeout: 30_000 }, () => {
     expect(mounted?.missingDrive).toBeUndefined()
   })
 
+  it('says how many commits of a missing detached worktree are on no branch (BAD-2101)', async () => {
+    const repo = await createLostWorkRepo(sandbox)
+    const path = join(sandbox.root, 'wt-detached')
+    await sandbox.run(repo.path, 'worktree', 'add', '-q', '--detach', path, 'main')
+    await commitFile(sandbox, path, 'one.txt', '1\n', 'one')
+    const head = await commitFile(sandbox, path, 'two.txt', '2\n', 'two')
+    await rm(path, { recursive: true, force: true })
+    const scan = async () =>
+      (await scanLostWork([repo], settings, lostWorkTestDeps(sandbox, new Set()))).items.find(
+        (item) => item.path === path
+      )
+    const row = await scan()
+    expect(row).toMatchObject({ risk: 'needs-look', unbranchedCommits: 2 })
+    expect(row?.reasons).toContain('unbranched-commits')
+
+    await sandbox.run(repo.path, 'tag', 'kept', head)
+    const held = await scan()
+    expect(held?.risk).toBe('safe')
+    expect(held?.reasons).not.toContain('unbranched-commits')
+  })
+
   it('stops when cancelled', async () => {
     const repo = await createLostWorkRepo(sandbox)
     const controller = new AbortController()
