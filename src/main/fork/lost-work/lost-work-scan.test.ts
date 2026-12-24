@@ -6,11 +6,13 @@ import { resolveLostWorkSettings, type LostWorkItem } from '../../../shared/fork
 import { scanLostWork } from './lost-work-scan'
 import {
   commitFile,
+  addWorktreeOnMissingDrive,
   createLostWorkRepo,
   createLostWorkSandbox,
   lostWorkTestDeps,
   type LostWorkSandbox
 } from './lost-work.test-fixture'
+import { FORK_HOST_MOUNT_IO } from '../worktree-mount-stop/worktree-mount-stop'
 import type { LostWorkPullRequestMap } from './lost-work-pull-requests'
 
 let sandbox: LostWorkSandbox
@@ -223,6 +225,28 @@ describe('scanLostWork', { timeout: 30_000 }, () => {
       risk: 'needs-look',
       unmergedCommits: null
     })
+  })
+
+  it('marks a missing folder whose drive is not mounted (BAD-2101)', async () => {
+    const repo = await createLostWorkRepo(sandbox)
+    await addWorktreeOnMissingDrive(sandbox, repo.path, 'away')
+    const scan = async (points: string[]) => {
+      const mountIo = {
+        ...FORK_HOST_MOUNT_IO,
+        platform: 'linux' as const,
+        hostMounts: async () => points
+      }
+      const deps = { ...lostWorkTestDeps(sandbox, new Set()), mountIo }
+      return byBranch((await scanLostWork([repo], settings, deps)).items, 'away')
+    }
+    expect(await scan(['/'])).toMatchObject({
+      kind: 'missing-folder',
+      risk: 'needs-look',
+      missingDrive: { path: '/mnt/orca-test-unplugged', state: 'not-mounted' }
+    })
+    const mounted = await scan(['/', '/mnt/orca-test-unplugged'])
+    expect(mounted).toMatchObject({ kind: 'missing-folder', risk: 'safe' })
+    expect(mounted?.missingDrive).toBeUndefined()
   })
 
   it('stops when cancelled', async () => {

@@ -1,5 +1,5 @@
 // SLRM-2096: lost work actions over throwaway repos. Each test makes its own repo in a temp folder.
-import { mkdir, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -9,10 +9,12 @@ import {
   listWorktreeSnapshots,
   restoreWorktreeSnapshot
 } from '../worktree-snapshots/worktree-snapshot-git'
+import { FORK_HOST_MOUNT_IO } from '../worktree-mount-stop/worktree-mount-stop'
 import { runLostWorkAction } from './lost-work-actions'
 import { pullRequestCompareUrl, remoteWebUrl } from './lost-work-links'
 import type { LostWorkRepo } from './lost-work-scan'
 import {
+  addWorktreeOnMissingDrive,
   commitFile,
   createLostWorkRepo,
   createLostWorkSandbox,
@@ -158,6 +160,70 @@ describe('runLostWorkAction', { timeout: 30_000 }, () => {
     expect(await act('prune-worktree', target)).toEqual({ ok: true })
     expect(await sandbox.run(repo.path, 'worktree', 'list')).not.toContain('wt-gone')
     expect(await sandbox.run(repo.path, 'branch', '--list', 'gone')).toContain('gone')
+  })
+
+  it('forgets only the chosen worktree when others are missing too (BAD-2101)', async () => {
+    const paths: Record<string, string> = {}
+    for (const name of ['chosen', 'other', 'locked', 'present']) {
+      paths[name] = join(sandbox.root, `wt-${name}`)
+      await sandbox.run(repo.path, 'worktree', 'add', '-q', '-b', name, paths[name], 'main')
+    }
+    // Staged work lives in the record prune would drop.
+    await writeFile(join(paths.other, 'staged.txt'), 'staged\n')
+    await sandbox.run(paths.other, 'add', 'staged.txt')
+    await sandbox.run(repo.path, 'worktree', 'lock', '--reason', 'usb disk', paths.locked)
+    const away = join(sandbox.root, 'unplugged')
+    await rename(paths.other, away)
+    await rm(paths.chosen, { recursive: true, force: true })
+    await rm(paths.locked, { recursive: true, force: true })
+    const forget = (name: string) =>
+      act('prune-worktree', item({ kind: 'missing-folder', path: paths[name], branch: name }))
+    const listed = async () =>
+      (await sandbox.run(repo.path, 'worktree', 'list', '--porcelain'))
+        .split('\n')
+        .filter((line) => line.startsWith('branch '))
+        .map((line) => line.replace('branch refs/heads/', ''))
+
+    expect(await forget('present')).toMatchObject({ ok: false })
+    expect(await forget('locked')).toMatchObject({
+      ok: false,
+      error: expect.stringContaining('locked')
+    })
+    expect(await listed()).toEqual(['main', 'chosen', 'locked', 'other', 'present'])
+    expect(await forget('chosen')).toEqual({ ok: true })
+    expect(await listed()).toEqual(['main', 'locked', 'other', 'present'])
+    expect(await sandbox.run(repo.path, 'branch', '--list', 'chosen')).toContain('chosen')
+
+    // The drive returns: the checkout still knows its branch and what was staged.
+    await rename(away, paths.other)
+    expect(await sandbox.run(paths.other, 'status', '--porcelain', '--branch')).toBe(
+      '## other\nA  staged.txt'
+    )
+  })
+
+  it('asks again before forgetting a worktree whose drive is not mounted (BAD-2101)', async () => {
+    const path = await addWorktreeOnMissingDrive(sandbox, repo.path, 'away')
+    const forget = (hostMounts: () => Promise<string[]>, extra = {}) =>
+      runLostWorkAction(
+        { ...deps(), mountIo: { ...FORK_HOST_MOUNT_IO, platform: 'linux', hostMounts } },
+        {
+          action: 'prune-worktree',
+          item: item({ kind: 'missing-folder', path, branch: 'away' }),
+          ...extra
+        }
+      )
+    const list = () => sandbox.run(repo.path, 'worktree', 'list')
+    expect(await forget(async () => ['/'])).toMatchObject({
+      ok: false,
+      error: expect.stringContaining('Nothing is mounted at /mnt/orca-test-unplugged')
+    })
+    expect(await forget(() => Promise.reject(new Error('no table')))).toMatchObject({
+      ok: false,
+      error: expect.stringContaining('could not tell whether a drive is mounted')
+    })
+    expect(await list()).toContain(path)
+    expect(await forget(async () => ['/'], { confirmedMissingDrive: true })).toEqual({ ok: true })
+    expect(await list()).not.toContain(path)
   })
 
   it('removes an untracked worktree, asking first when it has changes', async () => {

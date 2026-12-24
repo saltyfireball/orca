@@ -101,6 +101,21 @@ export function lostWorkTestDeps(
   }
 }
 
+/** BAD-2101: a worktree as git lists it while its drive is unplugged: its record names a folder under
+ *  /mnt that is not there. Returns that path. */
+export async function addWorktreeOnMissingDrive(
+  sandbox: LostWorkSandbox,
+  repoPath: string,
+  branch: string,
+  drive = '/mnt/orca-test-unplugged'
+): Promise<string> {
+  const path = join(sandbox.root, `wt-${branch}`)
+  await sandbox.run(repoPath, 'worktree', 'add', '-q', '-b', branch, path, 'main')
+  const record = join(repoPath, '.git', 'worktrees', `wt-${branch}`, 'gitdir')
+  await writeFile(record, `${drive}/wt-${branch}/.git\n`)
+  return `${drive}/wt-${branch}`
+}
+
 /** BAD-767: the snapshot code's git runner over the sandbox (no global config, so no signing). */
 export function snapshotGitOf(sandbox: LostWorkSandbox): SnapshotGit {
   return (args, options) =>

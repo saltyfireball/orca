@@ -91,6 +91,12 @@ describe('classifyLostWork', () => {
       classifyLostWork({ ...base, kind: 'missing-folder', unmergedCommits: 5, unpushedCommits: 5 })
         .risk
     ).toBe('safe')
+    // BAD-2101: "Delete all safe" must not take a folder whose drive is only unplugged.
+    const missingDrive = { path: '/mnt/usb', state: 'not-mounted' as const }
+    expect(classifyLostWork({ ...base, kind: 'missing-folder', missingDrive })).toMatchObject({
+      risk: 'needs-look',
+      reasons: ['folder-missing', 'drive-not-mounted', 'merged']
+    })
     expect(classifyLostWork({ ...base, kind: 'stash' })).toMatchObject({
       risk: 'would-lose-work',
       reasons: ['stash']

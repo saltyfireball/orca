@@ -65,6 +65,16 @@ function reasonLabel(reason: LostWorkReason, item: LostWorkItem): string | null 
       return translate('fork.lostWork.reason.notTracked', 'Not in Orca')
     case 'folder-missing':
       return translate('fork.lostWork.reason.folderMissing', 'Folder missing')
+    case 'drive-not-mounted':
+      return translate('fork.lostWork.reason.driveNotMounted', 'Nothing mounted at {{path}}', {
+        path: item.missingDrive?.path ?? ''
+      })
+    case 'drive-unknown':
+      return translate(
+        'fork.lostWork.reason.driveUnknown',
+        'Could not tell whether a drive is mounted at {{path}}',
+        { path: item.missingDrive?.path ?? '' }
+      )
     case 'detached-head':
       return translate('fork.lostWork.reason.detached', 'Detached HEAD')
     case 'stash':

@@ -6,6 +6,7 @@ import { access } from 'node:fs/promises'
 import type { Store } from '../../persistence/loading-store/store'
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
 import { listCleanupGitWorktrees } from '../../ipc/workspace-cleanup/workspace-cleanup-worktree-listing'
+import { getLocalProjectWorktreeGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import {
   getRepoExecutionHostId,
@@ -90,6 +91,10 @@ function deps(store: Store): LostWorkScanDeps & LostWorkActionDeps {
     findRepo: (repoId) => {
       const repo = findStoreRepo(repoId)
       return repo && isLocalGitRepo(repo) ? toLostWorkRepo(repo) : null
+    },
+    worktreeGitOptions: (repoId) => {
+      const repo = findStoreRepo(repoId)
+      return repo ? getLocalProjectWorktreeGitOptions(store, repo) : {}
     },
     // BAD-767: a delete of a worktree Orca does not track leaves a snapshot like any other.
     snapshotBeforeRemoval: (repoPath, worktreePath) =>

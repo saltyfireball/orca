@@ -34,6 +34,7 @@ import {
   type RepoScan
 } from './lost-work-scan-refs'
 import { scanWorktrees } from './lost-work-scan-worktrees'
+import type { ForkMountIo } from '../worktree-mount-stop/worktree-mount-stop'
 
 export type LostWorkRepo = {
   id: string
@@ -50,6 +51,8 @@ export type LostWorkScanDeps = {
   pathExists: (path: string) => Promise<boolean>
   lookupPullRequests?: LostWorkPullRequestLookup
   now?: () => number
+  /** BAD-2077, BAD-2101: how mounts are read; tests pass their own. */
+  mountIo?: ForkMountIo
 }
 
 export type LostWorkScanOptions = {

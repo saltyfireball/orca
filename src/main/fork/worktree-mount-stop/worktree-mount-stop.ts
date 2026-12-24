@@ -88,7 +88,7 @@ async function readHostMountPoints(): Promise<string[]> {
   return parseDarwinMountOutput(stdout)
 }
 
-const HOST_MOUNT_IO: ForkMountIo = {
+export const FORK_HOST_MOUNT_IO: ForkMountIo = {
   platform: process.platform,
   realpath: (path) => realpath(path),
   hostMounts: readHostMountPoints,
@@ -120,7 +120,7 @@ function refuseUnread(root: string, error: unknown): Error {
  *  (BAD-2082): a drive path is then read in both, since a delete in the guest walks its mounts. */
 export async function forkMountsBelow(
   root: string,
-  io: ForkMountIo = HOST_MOUNT_IO,
+  io: ForkMountIo = FORK_HOST_MOUNT_IO,
   wslDistro?: string,
   orAt = false
 ): Promise<string[]> {
@@ -182,7 +182,7 @@ function below(
 
 export async function forkRefuseMountsBelow(
   root: string,
-  io: ForkMountIo = HOST_MOUNT_IO,
+  io: ForkMountIo = FORK_HOST_MOUNT_IO,
   wslDistro?: string
 ): Promise<void> {
   const mounts = await forkMountsBelow(root, io, wslDistro)
@@ -196,7 +196,7 @@ export async function forkRefuseMountsBelow(
 /** Mounts at or below each folder asked about (BAD-2083), over one read of the mount table: the
  *  folder itself may be the mount, since a reclaim deletes it from inside a workspace that stays. */
 export function forkMountReader(
-  io: ForkMountIo = HOST_MOUNT_IO
+  io: ForkMountIo = FORK_HOST_MOUNT_IO
 ): (folder: string) => Promise<string[]> {
   let host: Promise<string[]> | undefined
   const guests = new Map<string, Promise<string[]>>()

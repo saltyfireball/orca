@@ -69,6 +69,10 @@ function where(item: LostWorkItem): string {
   }
   const branch = item.branch ?? (item.kind === 'branch' ? '' : '(detached)')
   const place = item.path ? `${branch}  ${item.path}` : branch
+  if (item.missingDrive) {
+    const drive = item.missingDrive
+    return `${place}  [${drive.state === 'not-mounted' ? 'not mounted' : 'mount unknown'}: ${drive.path}]`
+  }
   return item.inUse ? `${place}  [in use: ${lostWorkUseText(item.inUse)}]` : place
 }
 
