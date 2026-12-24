@@ -9,11 +9,22 @@
 import { execFile, execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
+import { forkRunsGivenScript, type PaneAgent } from './pane-held-owners'
 
-export type HeldProcess = { pid: number; started: string }
+/** `by` and `chat`: the agent it is (BAD-2107); a record of an earlier build names none. */
+export type HeldProcess = { pid: number; started: string } & Partial<PaneAgent>
+/** `readsLine`: a line typed in the pane now may be run by it (BAD-2107). */
+export type PaneProcess = { pid: number; started: string; readsLine: boolean }
 /** One row of the process table: its parent and when it started (`started` names the start, `at`
- *  is it in epoch ms where the host can tell, rounded down to `resolutionMs`). */
-export type ProcessRow = { pid: number; ppid: number; started: string; at?: number }
+ *  is it in epoch ms where the host can tell, rounded down to `resolutionMs`), and whether typed
+ *  input may go to it: it is in its terminal's foreground, or stopped (`fg` brings it there). */
+export type ProcessRow = {
+  pid: number
+  ppid: number
+  started: string
+  at?: number
+  foreground?: boolean
+}
 
 export type ProcessTable = {
   rows: () => ProcessRow[]
@@ -34,13 +45,17 @@ function signalRuns(pid: number): boolean {
   }
 }
 
-function linuxStat(stat: string): { ppid: number; started: string } {
-  // The fields after `(comm)`: state, ppid, ... and the start time is the 22nd field overall.
+function linuxStat(stat: string): { ppid: number; started: string; foreground: boolean } {
+  // The fields after `(comm)`: state, ppid, pgrp, session, tty, tpgid; the start time is the 22nd overall.
   const fields = stat
     .slice(stat.lastIndexOf(')') + 1)
     .trim()
     .split(/\s+/)
-  return { ppid: Number(fields[1]), started: fields[19] ?? '' }
+  return {
+    ppid: Number(fields[1]),
+    started: fields[19] ?? '',
+    foreground: fields[2] === fields[5] || fields[0] === 'T'
+  }
 }
 
 let ticksPerSecond: number | null = null
@@ -98,20 +113,21 @@ const PS_ENV = { ...process.env, LC_ALL: 'C' }
 
 const darwin: ProcessTable = {
   rows: () => {
-    const out = execFileSync('/bin/ps', ['-A', '-o', 'pid=,ppid=,lstart='], {
+    const out = execFileSync('/bin/ps', ['-A', '-o', 'pid=,ppid=,pgid=,tpgid=,state=,lstart='], {
       encoding: 'utf8',
       timeout: 3_000,
       env: PS_ENV
     })
     const rows: ProcessRow[] = []
     for (const line of out.split('\n')) {
-      const match = /^\s*(\d+)\s+(\d+)\s+(.+?)\s*$/.exec(line)
+      const match = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(-?\d+)\s+(\S+)\s+(.+?)\s*$/.exec(line)
       if (match) {
-        const at = Date.parse(match[3]!)
+        const at = Date.parse(match[6]!)
         rows.push({
           pid: Number(match[1]),
           ppid: Number(match[2]),
-          started: match[3]!,
+          started: match[6]!,
+          foreground: match[3] === match[4] || match[5]!.startsWith('T'),
           ...(Number.isFinite(at) ? { at } : {})
         })
       }
@@ -228,12 +244,27 @@ export function forkHeldOutsideShell(rootPid: number | null, procs: HeldProcess[
   return procs.filter((proc) => !shell.has(proc.pid) && forkProcessRunsNow(proc.pid))
 }
 
+/** The processes that typed input may reach now or once what they wait for ends: those in the
+ *  foreground (or where the host cannot tell) and all above them. */
+function nearInput(rows: ProcessRow[]): Set<number> {
+  const byPid = new Map(rows.map((row) => [row.pid, row]))
+  const near = new Set<number>()
+  for (const row of rows) {
+    let at = row.foreground === false ? undefined : row
+    while (at && !near.has(at.pid)) {
+      near.add(at.pid)
+      at = byPid.get(at.ppid)
+    }
+  }
+  return near
+}
+
 /** What an agent may have left running below the pane whose registered process is `rootPid`, read
  *  at once (before the person's line reaches the shell): every process below the pane's own shell
  *  that did not surely start before `since` (epoch ms; the agent's mark), and that is not that
  *  shell. A process started before is the person's (their shell, a prompt helper); one whose start
  *  the host cannot tell is kept. */
-export function forkProcessesBelow(rootPid: number | null, since = 0): HeldProcess[] {
+export function forkProcessesBelow(rootPid: number | null, since = 0): PaneProcess[] {
   const read = table()
   const rows = rootPid === null ? null : readRows(read)
   if (!rows || rootPid === null) {
@@ -242,7 +273,8 @@ export function forkProcessesBelow(rootPid: number | null, since = 0): HeldProce
   const children = childrenOf(rows)
   const chain = shellChain(read, rows, children, rootPid)
   const resolution = read?.resolutionMs ?? 0
-  const below: HeldProcess[] = []
+  const near = nearInput(rows)
+  const below: PaneProcess[] = []
   const queue = [rootPid]
   const seen = new Set<number>(queue)
   while (queue.length > 0) {
@@ -254,7 +286,8 @@ export function forkProcessesBelow(rootPid: number | null, since = 0): HeldProce
       queue.push(child.pid)
       const before = child.at !== undefined && child.at + resolution <= since
       if (!chain.has(child.pid) && !before) {
-        below.push({ pid: child.pid, started: child.started })
+        const readsLine = near.has(child.pid) && !forkRunsGivenScript(read?.command?.(child.pid))
+        below.push({ pid: child.pid, started: child.started, readsLine })
       }
     }
   }

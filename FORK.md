@@ -1350,6 +1350,17 @@ ones `SLRM-123 `).
         agent could not be placed (made by an earlier build, by a plugin, or by a detached command). A
         terminal agent that names no chat, as each does by itself, is not checked at all, so its own
         `orca orchestration` calls are unchanged.
+      - **Two agents in one terminal.** The last one that typed there is its agent, for what starts from
+        then on. What the first one left running stays the first one's, so its background job still
+        passes with its own chat's id and the second agent does not. The host reads the processes there
+        just before the second agent's line, and keeps each one's agent over a restart. A program that
+        may run what is typed becomes the second agent's, or it could act as the first chat through it:
+        one in the terminal's foreground or stopped, or above such a one, unless its command line is a
+        shell, node or python given a script or `-c`. So a job the first agent runs in the foreground
+        under another program is refused its own chat's id once a second agent types there. The same
+        goes for all it left there when the second agent sends a lone escape key through the runtime's
+        writer (the tmux shim), for which nothing is read. A foreground script that runs what it reads
+        from the terminal still counts as the first agent's.
     - **The calls that skipped the check (BAD-2107).** Two now have it. `bots.chats.close` refuses a
       `callerSessionId` that is not the caller's chat. `orca agent restart` counts a chat as the agent's
       own only when its process is not known to run elsewhere; otherwise it waits for a person as for
@@ -1368,10 +1379,10 @@ ones `SLRM-123 `).
       (`setsid`, or `nohup` once its shell is gone, or a tmux server) ends at init and is taken on its
       word unless it sends another live chat's token. In a terminal: an agent program Orca does not
       recognise, when no agent opened or typed in that terminal or when it names the chat that did; and
-      what a person's startup files run. When two agents type in one terminal, the last one is its
-      agent. Other calls whose params name the calling chat are not checked (`callerSessionId`, for example on
-      `bots.tools.*`, `bots.import.*`, `bots.composio.*` and the Google and Linear calls, and the
-      sender's name on `orca agent send`); this list did not name them before.
+      what a person's startup files run. Other calls whose params name the calling chat are not checked
+      (`callerSessionId`, for example on `bots.tools.*`, `bots.import.*`, `bots.composio.*` and the
+      Google and Linear calls, and the sender's name on `orca agent send`); this list did not name them
+      before.
     - **A look-around or tidy-up run** that names its bot's own chat in `connector.act`'s params is
       refused; it would act under that chat's rules. Any other chat of the same bot still acts, for no
       one, as upstream has it.
@@ -1391,14 +1402,21 @@ ones `SLRM-123 `).
       spawn commit marks passes for the chat that opened it, before and after a restart, and is refused
       for another; and a terminal opened from a terminal agent, a mark with no known chat, a chat's own
       agent in a terminal, a terminal worker's `send`, `ask` and `worker_done`, `bots.chats.close` and
-      `orca agent restart`. The refusals fail with the checks undone.
+      `orca agent restart`. The refusals fail with the checks undone. A second agent, a chat's or a
+      terminal's, that types through `terminal.send` where a chat left a job: the job passes and the
+      second agent's command is refused, before and after a restart, and so is a command in a shell the
+      chat left reading the terminal. `pane-held-owners.test.ts`: whose each process is, and the
+      foreground read from a real terminal on Linux (on macOS the `ps` columns were read by hand).
     - **Code.** `src/main/fork/session-caller/` (`session-caller-process.ts`, `tool-token-callers.ts`) and
       `src/shared/fork/caller-spawn-token.ts`. Upstream hooks: `orchestration-session-caller.ts` (one
       call after the session check, the peer on its route type), `orchestration-session-caller-codes.ts`
       (the code), `structured-agent-session-tool-caller.ts` (notes the trade) and
       `src/cli/runtime/connection/transport.ts` (sends the token). For BAD-2107: `bots-chats-close.ts`
       (`forkRequireNamedChat`), and `forkCallerSpawnToken` on the handler context
-      (`runtime-rpc-request-admission.ts`, `dispatcher-stream-options.ts`).
+      (`runtime-rpc-request-admission.ts`, `dispatcher-stream-options.ts`); in
+      `src/main/fork/pairing-person/`, `pane-held-owners.ts` (whose each process is),
+      `pane-process-snapshot.ts` (the foreground), `pane-line-keys.ts` and `pane-agent-tabs.ts` (moved
+      out of `terminal-agent-typed.ts`).
   - **Upstream's Discord bot methods (BAD-1742).** Upstream's `bots.discord.*` methods
     (`accounts-admin`) install Orca's Discord app (`install`), join or leave a Discord server
     (`join`, `disconnect`), set the Orca bot that answers there (`setDefaultBot`), unlink a Discord
@@ -15938,6 +15956,7 @@ Apply these in this order. Each one is a single commit.
 753. `BAD-2099 A look-around or tidy-up run cannot send a plain text reply (connector.reply) through another chat of its bot: connector.act and connector.reply share one rule`
 754. `BAD-2107 An agent in an Orca terminal, a worker included, is refused a chat's session id it sets itself: when an agent program runs there, or a pane mark says another agent opened or typed in it (a mark now keeps which chat that agent is); a person's shell, and a terminal nobody can place, are taken as before; bots.chats.close and the own chat of orca agent restart are checked too`
 755. `BAD-2102 Upstream v1.4.322's new paths keep the fork's guards: the settings file an agent can edit neither reads nor writes a held setting, an agent's github.submitPRReview waits for a person, a second agent's prompt suggestion does not start under Pause all, and questions that do not hold the turn show hidden characters as marks`
+756. `BAD-2107 What an agent left running in a terminal stays its own when another agent types there: its background job keeps its own chat's id, while a program that may run the typed line becomes the second agent's, which still cannot use the first chat's id`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
