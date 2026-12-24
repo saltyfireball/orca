@@ -36,6 +36,7 @@ import { structuredApprovalOptionId } from './mobile-structured-agent-prompts'
 import { mobileNativeChatAskStylesSheet } from './MobileNativeChatAsk.styles'
 import { MobileNativeChatPermissionContext } from './MobileNativeChatPermissionContext'
 import { approvalVisibleText } from '../../../../../../src/shared/fork/approval-visible-text'
+import { useForkApprovalArriving } from '../../../../fork/approval-arrival/approval-arrival'
 import { useMobileNativeChatPermissionDeclineWords } from './MobileNativeChatPermissionDeclineWords'
 import {
   MobileNativeChatPromptCardNotNow,
@@ -54,13 +55,14 @@ function MobileNativeChatPermissionImpl({
   permission,
   onRespond,
   onCancel,
-  onCollapse,
+  onCollapse: collapse,
   hideCollapseFooter = false,
   preserveTitle = false,
   onAnswerInTerminal,
   note,
   onOpenWorker,
-  notice
+  notice,
+  forkOpened
 }: {
   permission: MobileChatPermission
   onRespond: (send: string, words?: string) => Promise<boolean>
@@ -72,13 +74,25 @@ function MobileNativeChatPermissionImpl({
   note?: ReactNode
   onOpenWorker?: () => void
   notice?: string | null
+  /** BAD-2096: the person opened this card, so it answers at once. */
+  forkOpened?: boolean
 }): React.JSX.Element {
   const askStyles = useThemedStyles(mobileNativeChatAskStylesSheet)
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   // An accepted answer keeps the card locked until the host retires it (the card remounts).
-  const { pending, run } = useMobilePendingControl<string>({ holdAccepted: true })
+  const { pending, run: send } = useMobilePendingControl<string>({ holdAccepted: true })
+  const arriving = useForkApprovalArriving(forkOpened)
+  const run: typeof send = (control, deliver) =>
+    arriving ? Promise.resolve(false) : send(control, deliver)
+  const onCollapse =
+    collapse &&
+    (() => {
+      if (!arriving) {
+        collapse()
+      }
+    })
   const submitting = pending !== null
   const answersFloor = useAnswersHalfCardFloor()
   const [menuOpen, setMenuOpen] = useState(false)
@@ -178,15 +192,15 @@ function MobileNativeChatPermissionImpl({
         testID="approval-card-more"
         accessibilityRole="button"
         accessibilityLabel={t('chat.message.moreActions', 'More actions')}
-        accessibilityState={{ expanded: menuVisible, disabled: submitting }}
+        accessibilityState={{ expanded: menuVisible, disabled: submitting || arriving }}
         aria-expanded={menuVisible}
         aria-haspopup="menu"
         disabled={submitting}
-        onPress={() => setMenuOpen((open) => !open)}
+        onPress={() => setMenuOpen((open) => !open && !arriving)}
         style={({ pressed }) => [
           styles.moreButton,
           !showFold && styles.moreButtonFlushEnd,
-          submitting && { opacity: feedback.disabledOpacity },
+          (submitting || arriving) && { opacity: feedback.disabledOpacity },
           pressed && pressedStyle
         ]}
       >
@@ -221,6 +235,7 @@ function MobileNativeChatPermissionImpl({
             : colors.textPrimary
       }
       pending={pending === option.send}
+      held={arriving}
       disabled={submitting || newerSubject || (opensUrl && !canOpenUrlRequestPage(url!))}
       onPress={() => respond(option, opensUrl)}
     >

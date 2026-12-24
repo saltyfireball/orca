@@ -16,6 +16,8 @@ type NativeChatApprovalOptionProps = {
   enterModifier?: string
   quiet: boolean
   disabled: boolean
+  /** Just appeared: reads as not yet active, but keeps focus; the card drops its presses. */
+  held?: boolean
   sending: boolean
   onClick: () => void
 }
@@ -29,6 +31,7 @@ export function NativeChatApprovalOption({
   enterModifier,
   quiet,
   disabled,
+  held = false,
   sending,
   onClick
 }: NativeChatApprovalOptionProps): React.JSX.Element {
@@ -38,9 +41,10 @@ export function NativeChatApprovalOption({
       data-native-chat-prompt-card-focus-target={primary || undefined}
       aria-describedby={primary ? describedBy : undefined}
       disabled={disabled}
+      aria-disabled={held || undefined}
       onClick={onClick}
       className={cn(
-        'min-w-0 max-w-full text-balance wrap-anywhere rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50',
+        'min-w-0 max-w-full text-balance wrap-anywhere rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 aria-disabled:opacity-50',
         quiet ? 'min-h-6 px-2.5 py-0.5 text-xs font-medium' : 'px-4 py-1.5 text-sm font-semibold',
         primary
           ? 'bg-primary text-primary-foreground hover:bg-primary/90'

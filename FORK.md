@@ -14346,6 +14346,45 @@ ones `SLRM-123 `).
     (the real row: a right-to-left override in the title and the Waiting line, a zero-width space in
     the question, and plain words unchanged); the marked cases fail with the hook undone.
 
+- **An approval that just appeared takes no answer for half a second (BAD-2096).** An approval card
+  took a click at once, and with an empty message box its default answer took the focus, so a click
+  or Enter meant for what was there before could allow a command nobody had read. Upstream ignores
+  only a key already held down and a card that replaced a draft.
+  - **The hold.** For 500 ms (`FORK_APPROVAL_ARRIVAL_MS`, one constant for desktop and phone) after
+    an approval card appears by itself, a click, tap, Enter or Space on it does nothing and the card
+    stays. Its answers look dimmed and are `aria-disabled`, not disabled, so the focus stays where
+    it landed and a screen reader still finds them. A press begun in that time and let go after it
+    is dropped too. Esc works as before. "Allow low risk" over a coordinator's worker prompts waits
+    the same way.
+  - **Which cards.** Every approval card in a chat on screen: the chat's own prompt, a worker's in
+    its coordinator's chat, a paired server's ask and a bot group's, and the request that takes the
+    place of one just answered. No hold on a card that is there as its chat opens, loads, is shown
+    again or is switched to, nor on one the person brought up: Show on a queued worker request, a
+    folded one opened from its strip, a member picked in a group, an Open in Needs you.
+  - **How it tells.** `ForkApprovalArrivals` sits around each chat (`NativeChatSurface`; the phone's
+    chat view and group dock) and counts the chat as settled once it has been loaded and on screen
+    for the same 500 ms, which leaves time for the prompts that load just after it; a card that
+    mounts in a settled chat came by itself. Limits: a request that really arrives in the first half
+    second of a chat is not held, a worker's request that a slow server sends later than that is,
+    and question cards are as before.
+  - **Older phones.** Nothing on the wire changed; a phone build without this draws the card as
+    before, with no hold.
+  - **Test.** `approval-arrival.test.tsx` (the real chat surface with the prompt card, the worker
+    stack, a paired server's ask and the group dock) and `mobile/src/fork/approval-arrival/approval-arrival.fork.test.tsx`
+    (the real chat view, worker slot and group dock), both on the test clock, refused and allowed.
+  - **Code.** `src/shared/fork/approval-arrival.ts`, `src/renderer/src/fork/approval-arrival/`,
+    `mobile/src/fork/approval-arrival/`. Upstream hooks: `NativeChatSurface.tsx` and
+    `use-native-chat-surface.ts` (`promptsLoaded`, passed by `NativeChatStructuredSession.tsx`,
+    `NativeChatResolvedView.tsx` and `BotGroupChat.tsx`), `NativeChatApprovalCard.tsx`
+    (the held presses; `forkTriage.opened` names a card the person opened), `NativeChatApprovalOption.tsx` (`held`),
+    `NativeChatPairedServerAccessCard.tsx` (the held presses),
+    `NativeChatStructuredPromptCard.tsx`, `NativeChatWorkerApprovals.tsx` and
+    `BotGroupApprovalDock.tsx` (which card the person opened; the group's card is keyed by its
+    request); on the phone `MobileNativeChatView.tsx`, `MobileNativeChatPermission.tsx`,
+    `MobilePendingButton.tsx` (`held`), `use-mobile-prompt-typing-deferral.ts` (`opened`),
+    `MobileNativeChatWorkerApproval.tsx`, `MobilePairedServerAsk.tsx`,
+    `MobileBotGroupApprovalDock.tsx` and `MobileBotGroupRoom.tsx`.
+
 - **File replies to chat apps stay in the workspace (BAD-1959).** Since upstream v1.4.313 `orca
   bot reply --file` on a Telegram, Feishu or Lark or iMessage chat sends the files during
   `connector.reply`: the app process reads each path the reply names and posts it
@@ -15963,7 +16002,7 @@ Apply these in this order. Each one is a single commit.
 754. `BAD-2107 An agent in an Orca terminal, a worker included, is refused a chat's session id it sets itself: when an agent program runs there, or a pane mark says another agent opened or typed in it (a mark now keeps which chat that agent is); a person's shell, and a terminal nobody can place, are taken as before; bots.chats.close and the own chat of orca agent restart are checked too`
 755. `BAD-2102 Upstream v1.4.322's new paths keep the fork's guards: the settings file an agent can edit neither reads nor writes a held setting, an agent's github.submitPRReview waits for a person, a second agent's prompt suggestion does not start under Pause all, and questions that do not hold the turn show hidden characters as marks`
 756. `BAD-2095 The agent guard's stop presses Esc only where Orca's own Stop would: a trust, update or startup menu, a blocked or unsettled terminal gets nothing, the agent stays marked not interrupted, and the stop is tried again while that turn lasts`
-757. `BAD-2097 While the process a build slot was given to runs, no other can give it back, and orca gate list, the RPC and the window no longer carry tickets`
+757. `BAD-2097 Only the process a build slot was given to can give it back, and orca gate list, the RPC and the window no longer carry tickets`
 758. `BAD-2096 An approval card that appears by itself takes no click, tap, Enter or Space for 500 ms, on the desktop and the phone; a card met by opening or switching chats, or opened by the person, answers at once`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):

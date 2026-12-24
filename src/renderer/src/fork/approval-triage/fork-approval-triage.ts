@@ -3,6 +3,7 @@
 // coordinator's worker prompts), and only while `forkApprovalRisk` is on.
 import { useMemo } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
 import { gradeForkApproval, type ForkApprovalGrade } from '../../../../shared/fork/approval-risk'
 import type { ChatApproval } from '../../../../shared/native-chat/input/native-chat-interactive-prompt'
@@ -10,19 +11,22 @@ import type { AgentJournalApprovalItem } from '../../../../shared/agent-session/
 import type { OrchestrationWorkerApprovalEntry } from '../../../../shared/orchestration/orchestration-crew'
 
 export type ForkApprovalTriage = {
-  /** The folder the asking agent works in; null when the window cannot tell. */
-  cwd: string | null
+  /** The folder the asking agent works in; null when the window cannot tell. Left out: not graded. */
+  cwd?: string | null
   /** Options that allow the same call again for the session; held back on a high risk card. */
   sessionSends?: readonly string[]
+  /** BAD-2096: the person opened this card, so it answers at once. */
+  opened?: boolean
 }
 
 export function useForkApprovalRiskOn(): boolean {
-  return useAppStore((s) => s.settings?.forkApprovalRisk === true)
+  return useAppStoreKey('settings', (settings) => settings?.forkApprovalRisk === true)
 }
 
 export function useForkApprovalBulkAllowOn(): boolean {
-  return useAppStore(
-    (s) => s.settings?.forkApprovalRisk === true && s.settings?.forkApprovalBulkAllowLow === true
+  return useAppStoreKey(
+    'settings',
+    (settings) => settings?.forkApprovalRisk === true && settings?.forkApprovalBulkAllowLow === true
   )
 }
 
@@ -34,7 +38,11 @@ export function forkGradeApproval(
   if (approval.subject || approval.startupDialog) {
     return null
   }
-  return gradeForkApproval({ title: approval.title, detail: approval.detail, cwd: triage.cwd })
+  return gradeForkApproval({
+    title: approval.title,
+    detail: approval.detail,
+    cwd: triage.cwd ?? null
+  })
 }
 
 export function useForkApprovalRisk(
@@ -42,7 +50,7 @@ export function useForkApprovalRisk(
   triage: ForkApprovalTriage | undefined
 ): ForkApprovalGrade | null {
   const on = useForkApprovalRiskOn()
-  const hasTriage = triage !== undefined
+  const hasTriage = triage?.cwd !== undefined
   const cwd = triage?.cwd ?? null
   // Grading is a few string checks, so a card redrawn with a new approval object just grades again.
   return useMemo(

@@ -163,6 +163,7 @@ export function NativeChatApprovalCard({
           opt.send,
           newerSubject || isSubmitting || (opensUrl && readApprovalUrl(url) === null)
         )}
+        held={fork.arrival.arriving}
         sending={isSubmitting && opt.send === submittingOption}
         onClick={() => {
           if (sendsWords) {
@@ -180,7 +181,7 @@ export function NativeChatApprovalCard({
 
   return (
     <SecuritySurface>
-      <div className={frame.outer}>
+      <div className={frame.outer} {...fork.arrival.heldPress}>
         <div className={frame.gutter}>
           <div className={frame.column}>
             <div

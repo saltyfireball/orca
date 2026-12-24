@@ -73,7 +73,8 @@ function useWorkerApprovalCard(
       typingDeferral.deferred ? pairedCard.messageId : folded,
       setFoldedOrExpand,
       t,
-      notice
+      notice,
+      typingDeferral.opened
     )
   }
   if (!approvals || !entry) {
@@ -103,6 +104,7 @@ function useWorkerApprovalCard(
     card: (
       <MobileNativeChatPermission
         key={approvalId}
+        forkOpened={typingDeferral.opened}
         preserveTitle
         permission={{
           title,

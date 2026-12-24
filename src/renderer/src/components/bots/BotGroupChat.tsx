@@ -168,6 +168,7 @@ export function BotGroupChat({
     transcriptRef: follow.transcriptRef,
     fileLinkContext: roomLinkContext,
     composerReady: Boolean(group),
+    promptsLoaded: Boolean(data),
     conversationShown: messages.length > 0,
     menu: {
       showTerminalPaneActions: false,

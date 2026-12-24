@@ -11,6 +11,7 @@ import {
   activeMobileNativeChatPrompt,
   useMobilePromptTypingDeferral
 } from '../session/native-chat/input/prompts/use-mobile-prompt-typing-deferral'
+import { ForkApprovalArrivals } from '../fork/approval-arrival/approval-arrival'
 import type { BotGroup } from '../../../src/shared/bots/bot-group'
 import type { PhoneBot } from './host-bots-operations'
 import type { MobileBotGroupSession } from './MobileBotGroupReader'
@@ -19,12 +20,16 @@ import { useThemedStyles } from '../theme/themed-styles'
 
 /** The room's waiting permission or question, one member's at a time, as the desktop's approval dock;
  *  "· N pending" opens the others. */
-export function MobileBotGroupApprovalDock({
-  group,
-  bots,
-  sessions,
-  composer
-}: {
+export function MobileBotGroupApprovalDock(props: DockProps) {
+  const { draftKey, visible = true } = props.composer ?? {}
+  return (
+    <ForkApprovalArrivals scope={draftKey ?? ''} shown={visible}>
+      <ApprovalDock {...props} />
+    </ForkApprovalArrivals>
+  )
+}
+
+type DockProps = {
   group: Pick<BotGroup, 'members'>
   bots: readonly Pick<PhoneBot, 'id' | 'name'>[]
   sessions: ReadonlyMap<
@@ -38,8 +43,12 @@ export function MobileBotGroupApprovalDock({
     draftKey: string | null
     photos: { images: readonly unknown[]; uploading: boolean }
     mic: { micActive?: boolean; micStarting?: boolean; micProcessing?: boolean }
+    /** The room is on screen. */
+    visible?: boolean
   }
-}) {
+}
+
+function ApprovalDock({ group, bots, sessions, composer }: DockProps) {
   const styles = useThemedStyles(groupStylesSheet)
   const t = useMobileTranslation()
   const [approvalBot, setApprovalBot] = useState<string | null>(null)
@@ -97,6 +106,7 @@ export function MobileBotGroupApprovalDock({
         <MobileNativeChatPermission
           // One card per occurrence, as in the chat, so an accepted answer's hold ends with its prompt.
           key={`${requestMember.sessionId}:${JSON.stringify({ ...request.permission, options: undefined })}`}
+          forkOpened={typingDeferral.opened}
           permission={request.permission}
           onRespond={request.respondPermission}
           onCancel={request.cancelPrompt}

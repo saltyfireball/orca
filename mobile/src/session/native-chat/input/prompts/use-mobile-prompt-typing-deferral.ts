@@ -7,26 +7,34 @@ import { mobileChatQuestionKey, type MobileChatQuestion } from './mobile-native-
 export function useMobilePromptTypingDeferral(
   promptId: string | null,
   composerActive: boolean
-): { deferred: boolean; expand: () => void; expandPrompt: (targetId: string) => void } {
+): {
+  deferred: boolean
+  /** The person expanded or picked this prompt. */
+  opened: boolean
+  expand: () => void
+  expandPrompt: (targetId: string) => void
+} {
   const [seen, setSeen] = useState(() => ({
     id: promptId,
-    deferred: promptId !== null && composerActive
+    deferred: promptId !== null && composerActive,
+    opened: false
   }))
   const deferred = promptId === null ? false : promptId === seen.id ? seen.deferred : composerActive
   if (promptId !== seen.id) {
-    setSeen({ id: promptId, deferred })
+    setSeen({ id: promptId, deferred, opened: false })
   }
   return {
     deferred,
+    opened: promptId !== null && promptId === seen.id && seen.opened,
     expand: () => {
       if (promptId !== null) {
         setSeen((current) =>
-          current.id === promptId ? { id: promptId, deferred: false } : current
+          current.id === promptId ? { id: promptId, deferred: false, opened: true } : current
         )
       }
     },
     expandPrompt: (targetId: string) => {
-      setSeen({ id: targetId, deferred: false })
+      setSeen({ id: targetId, deferred: false, opened: true })
     }
   }
 }

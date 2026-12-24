@@ -229,7 +229,10 @@ export function NativeChatWorkerApprovalStack({
             : undefined
         }
         placement="dock"
-        forkTriage={{ cwd: forkWorkerApprovalCwd(entry) }}
+        forkTriage={{
+          cwd: forkWorkerApprovalCwd(entry),
+          opened: selected === approval.approvalId
+        }}
       />
     )
   }
