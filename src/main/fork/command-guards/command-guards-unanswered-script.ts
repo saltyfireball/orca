@@ -35,6 +35,25 @@ export function buildPosixCommandGuardReplyLines(): string[] {
   ]
 }
 
+const ENDPOINT_VALUES = ['PORT', 'TOKEN', 'ENV', 'VERSION', 'TRANSPORT', 'OPENCODE_TUI'].map(
+  (name) => `ORCA_AGENT_HOOK_${name}`
+)
+
+/**
+ * BAD-2100: reads the values the host writes to the endpoint file instead of running the file. A
+ * damaged file (an emptied value or pane key, `exit`, an unclosed quote) leaves the script what the
+ * terminal started with; a new port and token still win.
+ */
+export function buildPosixCommandGuardEndpointLines(): string[] {
+  return [
+    '  while IFS= read -r orca_endpoint_line || [ -n "$orca_endpoint_line" ]; do',
+    '    case "$orca_endpoint_line" in',
+    ...ENDPOINT_VALUES.map((name) => `      ${name}=?*) ${name}=\${orca_endpoint_line#*=} ;;`),
+    '    esac',
+    '  done 2>/dev/null < "$ORCA_AGENT_HOOK_ENDPOINT"'
+  ]
+}
+
 const TOOL_PATTERN = CLAUDE_SHELL_TOOLS.flatMap((tool) => [
   `*'"tool_name":"${tool}"'*`,
   `*'"tool_name": "${tool}"'*`

@@ -128,6 +128,34 @@ describe('the Pause all switch file', () => {
     expect(verdict.allowed ? '' : verdict.reason).toContain('fork-owner-quote-uses.json')
   })
 
+  // BAD-2100: the hook endpoint file the Claude terminal script reads on every call.
+  it.each([
+    `echo ORCA_PANE_KEY= >> ${DATA}/agent-hooks/endpoint.env`,
+    `: > ${DATA}/agent-hooks/endpoint.env`,
+    `rm ${DATA}/agent-hooks/endpoint.env`,
+    `mv ${DATA}/agent-hooks/endpoint.env /tmp/x`,
+    `sed -i '' 's/a/b/' ${DATA}/agent-hooks/endpoint.env`,
+    `echo x | tee -a "$(dirname "$ORCA_AGENT_HOOK_ENDPOINT")/endpoint.env"`,
+    'echo ORCA_PANE_KEY= >> "$ORCA_AGENT_HOOK_ENDPOINT"',
+    'echo x | tee -a "${ORCA_AGENT_HOOK_ENDPOINT}"',
+    'rm "$ORCA_AGENT_HOOK_ENDPOINT"',
+    `cp /tmp/x ${DATA}/agent-hooks/endpoint.curl`
+  ])('refuses %s as the hook endpoint file', (command) => {
+    const verdict = evaluateCommandGuard(command, ctx())
+    expect(verdict).toMatchObject({ allowed: false, rule: 'guard-config' })
+    expect(verdict.allowed ? '' : verdict.reason).toContain('endpoint.env')
+  })
+
+  it.each([
+    `cat ${DATA}/agent-hooks/endpoint.env`,
+    'cat "$ORCA_AGENT_HOOK_ENDPOINT"',
+    'echo A=1 > config/api-endpoint.env',
+    'echo "export {}" > src/endpoint.env.ts',
+    'rm src/api-endpoint.env'
+  ])('passes %s', (command) => {
+    expect(evaluateCommandGuard(command, ctx())).toEqual({ allowed: true })
+  })
+
   it('passes a read of the owner quote uses record', () => {
     expect(evaluateCommandGuard(`cat ${DATA}/fork-owner-quote-uses.json`, ctx())).toEqual({
       allowed: true

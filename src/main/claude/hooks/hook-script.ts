@@ -38,6 +38,7 @@ import {
   buildPosixClaudeBackgroundJobGuardLines
 } from '../../agent-hooks/installation/scripts/claude-background-job-guard'
 import {
+  buildPosixCommandGuardEndpointLines,
   buildPosixCommandGuardReplyLines,
   buildPosixCommandGuardUnansweredLines,
   COMMAND_GUARD_CURL,
@@ -120,7 +121,9 @@ export function getManagedScript(
     // Surviving PTYs need fresh endpoint coordinates; suppress errors and survive outer set -e.
     'if [ -n "$ORCA_AGENT_HOOK_ENDPOINT" ] && [ -r "$ORCA_AGENT_HOOK_ENDPOINT" ]; then',
     '  unset ORCA_AGENT_HOOK_TRANSPORT',
-    '  . "$ORCA_AGENT_HOOK_ENDPOINT" 2>/dev/null || :',
+    ...(onUnanswered
+      ? buildPosixCommandGuardEndpointLines()
+      : ['  . "$ORCA_AGENT_HOOK_ENDPOINT" 2>/dev/null || :']),
     'fi',
     'if [ -z "$ORCA_AGENT_HOOK_PORT" ] || [ -z "$ORCA_AGENT_HOOK_TOKEN" ] || [ -z "$ORCA_PANE_KEY" ]; then',
     '  spool_hook_event',

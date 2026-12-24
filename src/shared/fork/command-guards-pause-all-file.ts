@@ -6,6 +6,7 @@
 // BAD-1476: the agent guards' files (pauses, spend caps and their latches) are refused the same way.
 // BAD-1579: so are the paired devices' files, and `sed -i` or `perl -i` edits of any of them.
 // BAD-1679: so are the owner token and the record of used owner messages.
+// BAD-2100: so are the hook endpoint files the Claude terminal script reads on every call.
 import {
   AGENT_GUARDS_FILE,
   AGENT_GUARDS_LATCH_FILE,
@@ -20,6 +21,7 @@ import { PAUSE_ALL_LATCH_FILE_NAME, PAUSE_ALL_STATE_FILE_NAME } from './pause-al
 import { PAIRING_FILES } from './pairing-files'
 import { COMMAND_GUARD_UNANSWERED_FILES } from './command-guards-unanswered'
 import { OWNER_ANSWER_FILES } from './owner-answer-files'
+import { HOOK_ENDPOINT_FILES, HOOK_ENDPOINT_WORDS } from './hook-endpoint-files'
 
 const PAUSE_ALL_FILES = [PAUSE_ALL_STATE_FILE_NAME, PAUSE_ALL_LATCH_FILE_NAME]
 const GUARD_FILES = [
@@ -60,6 +62,12 @@ const UNANSWERED_REFUSAL: CommandGuardVerdict = {
   reason: `This command would move, delete or overwrite the files the command guard uses while Orca is not answering (${COMMAND_GUARD_UNANSWERED_FILES.join(', ')}). They follow the user's settings.`
 }
 
+const HOOK_ENDPOINT_REFUSAL: CommandGuardVerdict = {
+  allowed: false,
+  rule: 'guard-config',
+  reason: `This command would move, delete or overwrite the hook endpoint file (${HOOK_ENDPOINT_FILES.join(', ')}) that tells this terminal's command guard how to reach Orca. The file is the app's own.`
+}
+
 /** The refusal for the first file group a command names, or null. */
 function fileGroupVerdict(
   names: (files: readonly string[]) => boolean
@@ -75,6 +83,9 @@ function fileGroupVerdict(
   }
   if (names(COMMAND_GUARD_UNANSWERED_FILES)) {
     return UNANSWERED_REFUSAL
+  }
+  if (names(HOOK_ENDPOINT_WORDS)) {
+    return HOOK_ENDPOINT_REFUSAL
   }
   return names(OWNER_ANSWER_FILES) ? OWNER_ANSWER_REFUSAL : null
 }
@@ -134,9 +145,10 @@ export function pauseAllFileVerdict(call: SimpleCommand): CommandGuardVerdict | 
 
 /** The shell reader drops redirections, so `> fork-pause-all.json` is looked for in the text. */
 function redirectsTo(command: string, files: readonly string[]): boolean {
-  const names = files.map((name) => name.replace(/[.]/g, '\\.')).join('|')
-  // From the `>` to the next command separator: a quoted folder may hold spaces.
-  return new RegExp(`>\\|?[^;&|\\n]*(${names})`).test(command)
+  const names = files.map((name) => name.replace(/[.${}]/g, '\\$&')).join('|')
+  // From the `>` to the next command separator: a quoted folder may hold spaces. The name stands
+  // alone, so `> api-endpoint.env` and `> endpoint.env.ts` pass (BAD-2100).
+  return new RegExp(`>\\|?[^;&|\\n]*(?<![\\w.-])(${names})(?![\\w.-])`).test(command)
 }
 
 function pauseAllRedirectVerdict(command: string): CommandGuardVerdict | null {
