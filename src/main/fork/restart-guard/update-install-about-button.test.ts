@@ -31,7 +31,8 @@ vi.mock('electron', () => ({
 }))
 vi.mock('../../updater/updater-service-slot', () => ({
   loadUpdaterService: async () => updater,
-  getLoadedUpdateStatus: () => ({ state: 'downloaded' })
+  getLoadedUpdateStatus: () => ({ state: 'downloaded' }),
+  isQuittingForUpdate: () => false
 }))
 vi.mock('../../updater/updater-service', () => ({
   getUpdateStatus: () => ({ state: 'downloaded' }),

@@ -21825,5 +21825,16 @@ Settings: `nativeChatPromptSuggestionsFallback`, `nativeChatPromptSuggestionPred
 `legacyOpencodeGoApiKeySupersededHash` are markers; `nativeChatSendShortcut` and
 `editorHighlightAmbiguousCharacters` are reviewed writable. The catalog is regenerated.
 
+Main build:
+
+- Upstream groups `sax` (which electron-updater reads its feed with) in one chunk with its new HTML
+  parser, `parse5`. The fork's `restart-guard.ts` imported `updater-service.ts`, so electron-updater,
+  and now the parser with it, loaded before the app was ready. It goes through upstream's
+  `updater-service-slot.ts` now, which loads the updater when it is first needed.
+- Upstream alone loads 25 chunks before ready (two new ones for the plugin host) of its 27, the fork
+  28: `FORK_PRE_WHEN_READY_CHUNK_HEADROOM` is 1. The journal SQL worker's closure is 2,918,981 bytes
+  of 2850 KiB, so `FORK_JOURNAL_WORKER_CLOSURE_HEADROOM` is 16 KiB. Both are in
+  `fork-chunk-budgets.ts`.
+
 New npm packages: `opencc-js`, `parse5` and `sax` (`@types/sax` for development). The third-party
 notices are regenerated.

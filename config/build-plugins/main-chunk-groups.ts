@@ -3,7 +3,11 @@ import type { Plugin, Rollup } from 'vite'
 import { SUPPORTED_UI_LOCALES } from '../../src/shared/i18n/ui-locale'
 import { isDaemonHostEntry } from './built-main-entry-isolation'
 import { CLI_MAIN_ENTRY_NAMES } from './cli-main-entry-names'
-import { FORK_TOTAL_CHUNK_HEADROOM, FORK_UNPACKED_CHUNK_HEADROOM } from './fork-chunk-budgets'
+import {
+  FORK_PRE_WHEN_READY_CHUNK_HEADROOM,
+  FORK_TOTAL_CHUNK_HEADROOM,
+  FORK_UNPACKED_CHUNK_HEADROOM
+} from './fork-chunk-budgets'
 import { maxUnpackedMainChunks } from './main-chunk-budget.json'
 import { MAIN_BUILD_ENTRY_POINTS } from './main-build-entry-points'
 import { classifyMainBuildModule, type MainChunkGraphSets } from './main-chunk-classification'
@@ -60,7 +64,7 @@ export {
 
 // +4 for the daemon/session-scanner/workers-zod/workers `-desktop` halves that keep worker-only code off idle boot, +1 daemon-emulation.
 export const MAX_UNPACKED_MAIN_CHUNKS = maxUnpackedMainChunks + FORK_UNPACKED_CHUNK_HEADROOM
-export const MAX_PRE_WHEN_READY_CHUNKS = 27
+export const MAX_PRE_WHEN_READY_CHUNKS = 27 + FORK_PRE_WHEN_READY_CHUNK_HEADROOM
 // One packed catalog per non-English language. English uses caller fallbacks.
 const LAZY_CATALOG_COUNT = SUPPORTED_UI_LOCALES.filter((locale) => locale !== 'en').length
 // Allow packed lazy domain chunks (main-only + shared backend) alongside the fixed main chunks (+5 `-desktop` halves, +1 orchestration-db, +1 workspace cleanup runner, +1 daemon-emulation, +1 page parser).

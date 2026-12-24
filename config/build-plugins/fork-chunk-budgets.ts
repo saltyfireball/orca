@@ -23,3 +23,12 @@ export const FORK_TOTAL_CHUNK_HEADROOM = FORK_UNPACKED_CHUNK_HEADROOM
 // with v1.4.320, 2,861,536 bytes (about 195 KB over: about 70 KB more, spread over the shared chunks
 // it already had, no new one), so it is 208 KiB.
 export const FORK_JOURNAL_READER_CLOSURE_HEADROOM = 208 * 1024
+
+// The same shared code in the journal SQL worker's closure: with upstream v1.4.322 the fork's main
+// build came to 2,918,981 bytes there against 2850 KiB, 581 over (upstream alone is 2,709,511).
+export const FORK_JOURNAL_WORKER_CLOSURE_HEADROOM = 16 * 1024
+
+// Fork headroom on the main chunks loaded before the app is ready (main-chunk-groups.ts). Fork
+// startup code reaches three chunks upstream loads later (chat survive, yaml, the light worker
+// helpers); v1.4.322 alone loads 25 (two new ones for the plugin host), so the fork loads 28.
+export const FORK_PRE_WHEN_READY_CHUNK_HEADROOM = 1

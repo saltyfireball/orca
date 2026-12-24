@@ -18,7 +18,6 @@ import { mainProcessState } from '../../startup/main-process-state'
 import { mainWindow } from '../../window/app-window-registry'
 import { isProcessQuitRequested } from '../../startup/quit/process-quit-request'
 import { quitTeardownStartGate } from '../../startup/quit/quit-teardown-start-gate'
-import { getUpdateStatus, isQuittingForUpdate, quitAndInstall } from '../../updater/updater-service'
 import { translateMain } from '../../i18n/main-i18n'
 import { safelyRevealWindow } from '../../window/activation/focus-existing-window'
 import { isBackgroundLaunch } from '../../window/activation/foreground-activation-policy'
@@ -45,6 +44,7 @@ import {
   type RestartGuardProgress
 } from './restart-guard-machine'
 import { createUpdateInstallWait, remoteInstallWaitOf } from './update-install-wait'
+import { getLoadedUpdateStatus, isQuittingForUpdate, quitAndInstall } from './updater-slot'
 
 const schedule = (run: () => void, ms: number): (() => void) => {
   const timer = setTimeout(run, ms)
@@ -146,7 +146,7 @@ function buildMenuItems(): Electron.MenuItemConstructorOptions[] {
   if (progress) {
     return [{ label: `${waitingLabel(progress)}...`, click: () => void current.askAboutWaiting() }]
   }
-  if (getUpdateStatus().state !== 'downloaded' || isQuittingForUpdate()) {
+  if (getLoadedUpdateStatus().state !== 'downloaded' || isQuittingForUpdate()) {
     return []
   }
   return [
@@ -165,7 +165,7 @@ function refreshMenu(): void {
     const progress = guard?.getProgress()
     const key = progress
       ? `wait:${progress.kind}:${progress.total}:${progress.remaining.length}`
-      : `update:${getUpdateStatus().state}:${isQuittingForUpdate()}`
+      : `update:${getLoadedUpdateStatus().state}:${isQuittingForUpdate()}`
     if (key !== menuKey) {
       menuKey = key
       rebuildAppMenu()

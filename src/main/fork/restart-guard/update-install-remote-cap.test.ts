@@ -30,10 +30,11 @@ vi.mock('electron', () => ({
   },
   powerMonitor: { on: vi.fn() }
 }))
-vi.mock('../../updater/updater-service', () => ({
-  getUpdateStatus: () => ({ state: 'downloaded', version: '2.0.0' }),
+vi.mock('../../updater/updater-service-slot', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  getLoadedUpdateStatus: () => ({ state: 'downloaded', version: '2.0.0' }),
   isQuittingForUpdate: () => false,
-  quitAndInstall: vi.fn()
+  loadUpdaterService: async () => ({ quitAndInstall: vi.fn() })
 }))
 vi.mock('../../updater/linux-package/linux-update-package-type', async (importOriginal) => ({
   ...(await importOriginal<object>()),
