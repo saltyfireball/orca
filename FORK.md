@@ -9964,6 +9964,11 @@ ones `SLRM-123 `).
       `cleanupStoredWorktreeCompanions`, leaves a snapshot that the list finds and restore brings
       back with the file; a failed snapshot (the repository's objects read-only) stops the removal
       with the reason and keeps the checkout and its file, and the window's force goes on.
+  - Detached worktrees (BAD-2110). Orca puts a detached HEAD's commits on a `detached-<folder>-<sha>`
+    branch when no ref holds them, and it counted the snapshot just taken, so they were gone once the
+    snapshot was pruned. Snapshots no longer count. A commit that a branch, tag or remote branch holds
+    still gets no branch, worker archive and cleanup included; one that landed only as a squash merge
+    does get one, as its own commits are on no base.
 
 - **A workspace delete stops at a mounted disk (BAD-2007).** A disk image, a second volume or a bind
   mount (a container's host folder) mounted inside a worktree was emptied when the workspace was
@@ -16066,6 +16071,7 @@ Apply these in this order. Each one is a single commit.
 761. `BAD-2096 An approval card that appears by itself takes no click, tap, Enter or Space for 500 ms, on the desktop and the phone; a card met by opening or switching chats, or opened by the person, answers at once`
 762. `BAD-2101 Follow-up: forgetting a missing worktree on a detached HEAD puts commits that no branch, tag or remote branch holds on a new branch first and refuses when it cannot, and the scan counts them and no longer lists the row as safe`
 763. `BAD-2107 What an agent left running in a terminal stays its own when another agent types there: its background job keeps its own chat's id, while a program that may run the typed line becomes the second agent's, which still cannot use the first chat's id`
+764. `BAD-2110 Removing a worktree on a detached HEAD keeps its commits after the snapshot expires: a worktree snapshot no longer counts as a ref that holds them, so commits on no branch, tag or remote branch get their detached- branch`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -18789,9 +18795,13 @@ Upstream files only get short hooks, which keeps merges small:
   `task-folder-materializer.ts` (`rollbackCreatedItems`) ask `forkTaskFolderMountStop()` before each
   checkout's removal, delete the task folder through it and throw the create's error through its
   `explain`. A merge that drops one fails `rollback-mount-stop.test.ts`.
+- Detached worktrees and snapshots (BAD-2110): `detached-worktree-head-preservation.ts`
+  (`isHeadHeldByDurableRef`) excludes `refs/orca/snapshots/` beside upstream's checkpoint refs. It is
+  the one check behind the normal removal, a checkout whose folder is gone and a multi-repo
+  workspace's companions. A merge that drops it fails `detached-removal-snapshot.test.ts`.
 - Forgetting a detached worktree (BAD-2101): `detached-worktree-head-preservation.ts`
   (`preserveDetachedHeadAfterWorktreeRemoval`) takes a last argument `forkKnownUnheld`, which skips
-  its own check for a ref that holds the commit, as that one counts the fork's snapshot refs. A merge
+  its own check for a ref that holds the commit, as that one counts a stash and other worktrees. A merge
   that drops it fails `lost-work-actions.test.ts`.
 - A refused automatic continue's retry time (BAD-2021): `agent-session-usage-limit-continue-wire.ts`
   adds `retryAt`; `structured-agent-session-usage-limit-disposition.ts` exports `usageLimitRetryAt`
