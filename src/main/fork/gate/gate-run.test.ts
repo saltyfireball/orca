@@ -8,10 +8,10 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { FORK_GATE_METHODS } from '../../runtime/rpc/methods/fork/fork-gate'
 import {
   forkGateAcquire,
-  forkGateRelease,
   forkGateSnapshot,
   installForkGateSettings,
-  onForkGateChanged
+  onForkGateChanged,
+  resetForkGateForTests
 } from './gate-service'
 import { ForkGateSlots } from './gate-slots'
 import type { ForkGateSnapshot } from '../../../shared/fork/gate'
@@ -55,11 +55,7 @@ function until(test: (snapshot: ForkGateSnapshot) => boolean): Promise<void> {
   })
 }
 
-afterEach(() => {
-  for (const entry of [...forkGateSnapshot().holders, ...forkGateSnapshot().waiting]) {
-    forkGateRelease(entry.ticket)
-  }
-})
+afterEach(resetForkGateForTests)
 
 describe('orca gate run', () => {
   it('holds the second command until the first gives its only slot back', async () => {
@@ -154,7 +150,7 @@ describe('the host', () => {
       installForkGateSettings(() => ({ forkGateSlots: 1 }))
       const pushed: number[] = []
       const off = onForkGateChanged((snapshot) => pushed.push(snapshot.holders.length))
-      forkGateAcquire({ label: 'crashes' })
+      void forkGateAcquire({ label: 'crashes' })
       vi.advanceTimersByTime(14_000)
       expect(forkGateSnapshot().holders).toHaveLength(1)
       vi.advanceTimersByTime(2_000)

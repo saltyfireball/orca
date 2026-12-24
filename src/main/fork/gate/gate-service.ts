@@ -5,7 +5,8 @@ import {
   type ForkGateAcquireResult,
   type ForkGateSnapshot
 } from '../../../shared/fork/gate'
-import { ForkGateSlots } from './gate-slots'
+import { isProcessAlive } from '../../daemon/endpoint/identity/daemon-process-inspection'
+import { ForkGateSlots, type ForkGateCaller } from './gate-slots'
 
 let readSettings: () => { forkGateSlots?: number } | undefined = () => undefined
 const slots = new ForkGateSlots(() => forkGateSlotsOf(readSettings() ?? {}))
@@ -13,16 +14,11 @@ const listeners = new Set<(snapshot: ForkGateSnapshot) => void>()
 let timer: ReturnType<typeof setTimeout> | null = null
 let lastShape = ''
 
-function shapeOf(snapshot: ForkGateSnapshot): string {
-  const ids = (entries: { ticket: string }[]) => entries.map((entry) => entry.ticket).join(',')
-  return `${snapshot.slots}|${ids(snapshot.holders)}|${ids(snapshot.waiting)}`
-}
-
 function changed(): void {
-  const snapshot = slots.snapshot()
-  const shape = shapeOf(snapshot)
+  const shape = slots.shape()
   if (shape !== lastShape) {
     lastShape = shape
+    const snapshot = slots.snapshot()
     for (const listener of listeners) {
       listener(snapshot)
     }
@@ -60,9 +56,14 @@ export function forkGateSnapshot(): ForkGateSnapshot {
   return slots.snapshot()
 }
 
-export function forkGateAcquire(input: { ticket?: string; label: string }): ForkGateAcquireResult {
-  const result = slots.acquire(input)
+export async function forkGateAcquire(
+  input: { ticket?: string; label: string },
+  readCaller?: () => Promise<ForkGateCaller>
+): Promise<ForkGateAcquireResult> {
+  const result = slots.acquire(input, readCaller)
   changed()
+  // Read before the answer goes: the connection it is read from closes after it.
+  await slots.ownerOf(result.ticket)
   return result
 }
 
@@ -72,8 +73,24 @@ export function forkGateRenew(ticket: string): { held: boolean } {
   return { held }
 }
 
-export function forkGateRelease(ticket: string): { released: boolean } {
+/** BAD-2097: false for a ticket another running process holds. Whoever knows the ticket may give it
+ *  back once that process is gone (acquire and release as two commands), and so may a caller the
+ *  host cannot name (a paired computer, a failed read). */
+export async function forkGateRelease(
+  ticket: string,
+  readCaller?: () => Promise<ForkGateCaller>
+): Promise<{ released: boolean }> {
+  const [owner, caller] = await Promise.all([slots.ownerOf(ticket), readCaller?.() ?? null])
+  if (owner !== null && caller !== null && owner !== caller && isProcessAlive(owner)) {
+    return { released: false }
+  }
   const released = slots.release(ticket)
   changed()
   return { released }
+}
+
+/** Tests: every slot and place empty again. */
+export function resetForkGateForTests(): void {
+  slots.clear()
+  changed()
 }

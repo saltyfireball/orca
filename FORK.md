@@ -7399,6 +7399,17 @@ ones `SLRM-123 `).
     The CLI's check-in is the one `setInterval` in `config/recurring-timer-baseline.txt` for
     `gate-run.ts`: a heartbeat that stops when the command exits. A caller whose host restarted
     keeps running its command; its ticket is gone.
+  - **Only its holder gives a slot back (BAD-2097).** `fork.gate.release` took any ticket from
+    anyone, and `fork.gate.list` showed every ticket, so an agent calling the RPC by hand could free
+    another agent's slot and more builds ran at once than the setting allows. A ticket now belongs
+    to the process that asked for it, which the host reads from the local socket itself (BAD-1761's
+    peer read, once at the first `acquire` and once at `release`, not on the check-ins); while that
+    process runs, a release from another one answers `released: false`. `orca gate run` makes every
+    call from one process, also under a wrapper script or when stopped by a signal. A script that
+    asks and gives back in two commands still can: the first has exited by then. No list, in the
+    CLI, the RPC or the window, carries a ticket any more. A caller the host cannot name (a paired
+    computer, Windows, a failed read) may still give back a ticket it knows, and a holder that died
+    still loses its slot at its lease end. Test: `gate-ticket-owner.test.ts` (the real local socket and a second real process).
   - **Where it shows.** The workers panel (the island over a coordinator chat's composer) opens
     with "Build slots: N/M in use, K waiting" while anything holds or waits; the line's tooltip
     names each holder and waiter by its label (`--label`, else the command line).
@@ -15952,6 +15963,8 @@ Apply these in this order. Each one is a single commit.
 754. `BAD-2107 An agent in an Orca terminal, a worker included, is refused a chat's session id it sets itself: when an agent program runs there, or a pane mark says another agent opened or typed in it (a mark now keeps which chat that agent is); a person's shell, and a terminal nobody can place, are taken as before; bots.chats.close and the own chat of orca agent restart are checked too`
 755. `BAD-2102 Upstream v1.4.322's new paths keep the fork's guards: the settings file an agent can edit neither reads nor writes a held setting, an agent's github.submitPRReview waits for a person, a second agent's prompt suggestion does not start under Pause all, and questions that do not hold the turn show hidden characters as marks`
 756. `BAD-2095 The agent guard's stop presses Esc only where Orca's own Stop would: a trust, update or startup menu, a blocked or unsettled terminal gets nothing, the agent stays marked not interrupted, and the stop is tried again while that turn lasts`
+757. `BAD-2097 While the process a build slot was given to runs, no other can give it back, and orca gate list, the RPC and the window no longer carry tickets`
+758. `BAD-2096 An approval card that appears by itself takes no click, tap, Enter or Space for 500 ms, on the desktop and the phone; a card met by opening or switching chats, or opened by the person, answers at once`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
