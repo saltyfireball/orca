@@ -238,6 +238,15 @@ describe('runLostWorkAction', { timeout: 30_000 }, () => {
       expect(await sandbox.run(repo.path, 'show', `${head}:only-here.txt`)).toBe('work')
     })
 
+    it('keeps them when only a stash, which gets dropped, holds them (BAD-2110)', async () => {
+      await writeFile(join(path, 'only-here.txt'), 'edited\n')
+      await sandbox.run(path, 'stash', 'push', '-q')
+      expect(await forget()).toEqual({ ok: true })
+      await sandbox.run(repo.path, 'stash', 'drop', '-q')
+      await collect()
+      expect(await sandbox.run(repo.path, 'show', `${head}:only-here.txt`)).toBe('work')
+    })
+
     it.each([
       ['branch', 'refs/heads/kept'],
       ['tag', 'refs/tags/kept'],

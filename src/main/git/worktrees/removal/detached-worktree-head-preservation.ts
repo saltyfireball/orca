@@ -4,6 +4,7 @@ import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-ty
 import { getRuntimePathBasename } from '../../../../shared/file-access/cross-platform-path'
 import { sanitizeBranchSlug } from '../../../../shared/source-control/ai/naming/branch-name-from-work'
 import { CHECKPOINT_REFS_PREFIX } from '../../../native-chat/checkpoints/git-checkpoint-env'
+import { FORK_WORKTREE_SNAPSHOT_REF_PREFIX } from '../../../../shared/fork/worktree-snapshots'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { resolveGitDir } from '../../source-control/resolve-git-dir'
 import { resolveUniqueBranchName } from '../checkout/branch-rename'
@@ -106,7 +107,7 @@ export async function preserveDetachedHeadAfterWorktreeRemoval(
   worktreePath: string,
   detached: DetachedHead,
   options: RemoveWorktreeOptions,
-  /** BAD-2101: the caller checked already, by refs that never expire. */
+  /** BAD-2101: the caller found it on no branch, tag or remote branch; a stash does not count. */
   forkKnownUnheld = false
 ): Promise<RemoveWorktreeResult> {
   const holders = forkKnownUnheld ? null : ['--all']
@@ -212,6 +213,8 @@ async function isHeadHeldByDurableRef(
         head,
         '--not',
         `--exclude=${CHECKPOINT_REFS_PREFIX}/*`,
+        // BAD-2110: a snapshot expires.
+        `--exclude=${FORK_WORKTREE_SNAPSHOT_REF_PREFIX}*`,
         ...holderRefArgs
       ],
       execOptions
