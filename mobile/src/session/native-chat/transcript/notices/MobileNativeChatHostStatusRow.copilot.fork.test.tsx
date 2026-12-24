@@ -39,6 +39,12 @@ vi.mock(
 vi.mock('../messages/MobileNativeChatEventSheet', () => ({
   MobileNativeChatEventSheet: 'MobileNativeChatEventSheet'
 }))
+// The card's morph and buttons animate through reanimated; plain hosts stand in.
+vi.mock('../../../../components/motion/css-transition', () => ({
+  cssTransition: () => ({}),
+  MotionView: 'MotionView'
+}))
+vi.mock('../../../../components/motion/AutoHeight', () => ({ AutoHeight: 'AutoHeight' }))
 // The button is a native pressable; a host element with its label stands in.
 vi.mock('../../../../components/sheets/SheetPrimaryButton', () => ({
   SheetPrimaryButton: 'SheetPrimaryButton'

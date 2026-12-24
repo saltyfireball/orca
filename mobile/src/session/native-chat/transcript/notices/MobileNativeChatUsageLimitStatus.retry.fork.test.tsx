@@ -47,11 +47,23 @@ vi.mock(
   () => new Proxy({}, { get: (_, name) => String(name), has: () => true })
 )
 // Native controls; host elements with their props stand in.
-vi.mock('../../../../components/list/ListRow', () => ({ ListRow: 'ListRow' }))
-vi.mock('../../../../components/controls/MobileSwitch', () => ({ MobileSwitch: 'MobileSwitch' }))
-vi.mock('./MobileNativeChatNoticePill', () => ({
-  MobileNativeChatNoticePill: 'MobileNativeChatNoticePill'
+vi.mock('../../../../components/list/ListGroup', () => ({
+  ListGroup: 'ListGroup',
+  ListRow: 'ListRow'
 }))
+// The card's morph and buttons animate through reanimated; plain hosts stand in.
+vi.mock('../../../../components/motion/css-transition', () => ({
+  cssTransition: () => ({}),
+  MotionView: 'MotionView'
+}))
+vi.mock('../../../../components/motion/AutoHeight', () => ({ AutoHeight: 'AutoHeight' }))
+// The details sheet's drawer is native (reanimated); its groups draw in place.
+vi.mock('../kit/MobileNativeChatDetailsSheet', () => ({
+  MobileNativeChatDetailsSheet: ({ children }: { children: unknown }) => children,
+  MobileNativeChatSheetGroups: ({ children }: { children: unknown }) => children,
+  useMobileNativeChatDetailsSheet: () => ({ show: () => {}, close: () => {} })
+}))
+vi.mock('../../../../components/controls/MobileSwitch', () => ({ MobileSwitch: 'MobileSwitch' }))
 
 const TURN = 'turn-1'
 const SESSION = 'sess-1'
@@ -174,9 +186,9 @@ function texts(): string[] {
   return out
 }
 
-function switchLabel(): string | undefined {
+function switchTitle(): string | undefined {
   const row = tree!.root.findAllByType('ListRow' as never)[0]
-  return row?.props.accessory?.props.accessibilityLabel
+  return row?.props.title
 }
 
 const published = { turnItemId: TURN, resetsAt: RESET, state: 'scheduled' }
@@ -186,21 +198,21 @@ describe("the phone's usage-limit card after a refused automatic continue", () =
     await render({ ...published, retryAt: RETRY })
     const time = nativeChatUsageLimitClock(RETRY, LOCALE)
     expect(texts()).toContain(`Retries ${time}`)
-    expect(switchLabel()).toBe(`Auto-continue at ${time}`)
+    expect(switchTitle()).toBe(`Continue at ${time}`)
 
     await act(async () => {
       vi.advanceTimersByTime(RETRY - NOW + 1)
     })
     expect(texts()).toContain('Reset')
     expect(texts().some((text) => text.startsWith('Retries'))).toBe(false)
-    expect(switchLabel()).toBe('Auto-continue')
+    expect(switchTitle()).toBe('Auto-continue')
   })
 
   it('shows Reset as before for a host that sends no retry time', async () => {
     await render(published)
     expect(texts()).toContain('Reset')
     expect(texts().some((text) => text.startsWith('Retries'))).toBe(false)
-    expect(switchLabel()).toBe('Auto-continue')
+    expect(switchTitle()).toBe('Auto-continue')
   })
 
   it('shows Reset for a retry time it does not understand', async () => {

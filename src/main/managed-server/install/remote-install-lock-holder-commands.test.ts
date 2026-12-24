@@ -392,7 +392,7 @@ describe.skipIf(!hasFlock)('flock-backed install lock, run for real', () => {
 
 describe('lock fd opens', () => {
   // macOS's /bin/sh (bash 3.2) spins at 100% CPU forever at the next `exit` after `command exec N<file`,
-  // and the spinning shell outlives its parent. The fds are opened by a subshell probe and a plain exec.
+  // and the spinning shell outlives its parent. Upstream's openPosixLockDescriptor opens them on a brace group.
   it('never opens a lock fd with `command exec`', () => {
     const lock = '/tmp/orca-lock-holder-x/.install-lock'
     const steal = posixHolderStealParts(lock, first, { dirKey: '1:2', token: 't-first' })
@@ -404,7 +404,7 @@ describe('lock fd opens', () => {
       steal.claimCheck
     ]) {
       expect(command).not.toContain('command exec')
-      expect(command).toMatch(/\( exec \d[<>]+[^)]* \) 2>\/dev\/null && exec \d/u)
+      expect(command).toMatch(/\{ exec \d[<>]&3; \} 2>\/dev\/null 3[<>]+/u)
     }
   })
 })

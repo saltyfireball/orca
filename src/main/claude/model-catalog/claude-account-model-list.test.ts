@@ -79,9 +79,12 @@ describe('Claude model list per account', () => {
       rows.filter((row) => !row.hidden && !row.isLegacy).map((row) => row.id)
 
     expect(shown(plain)).not.toContain('claude-nimbus-9-2')
-    expect(shown(extra)).toEqual(
-      expect.arrayContaining(['claude-opus-5-5', 'claude-nimbus-9-2', 'claude-nimbus-9-1'])
-    )
+    expect(shown(extra)).toEqual(expect.arrayContaining(['claude-opus-5-5', 'claude-nimbus-9-2']))
+    // Since v1.4.322 an older release of a family is offered under More models.
+    expect(extra.find((row) => row.id === 'claude-nimbus-9-1')).toMatchObject({
+      isLegacy: true,
+      label: 'Nimbus 9.1'
+    })
     expect(extra.find((row) => row.id === 'claude-nimbus-9-2')?.label).toBe('Nimbus 9.2')
 
     // The picker's search offers a typed id only when no listed row matches it.

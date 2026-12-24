@@ -191,7 +191,8 @@ describe('Telegram approvals (BAD-1868)', () => {
       expect.anything(),
       { source: 'telegram', externalId: 'telegram:100001001:-100500:chain:1' },
       'p1',
-      'allow'
+      'allow',
+      expect.anything()
     )
     bridge.stopWatching()
   })
@@ -200,7 +201,13 @@ describe('Telegram approvals (BAD-1868)', () => {
     const { bridge, answered, post, tap, approval } = await harness('askers')
     const data = await post(approval('p2', 'Run migration?'), 'Run migration?')
     await tap(MEMBER, data)
-    expect(answered).toHaveBeenCalledWith(expect.anything(), expect.anything(), 'p2', 'allow')
+    expect(answered).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      'p2',
+      'allow',
+      expect.anything()
+    )
     bridge.stopWatching()
   })
 
@@ -216,7 +223,13 @@ describe('Telegram approvals (BAD-1868)', () => {
       'Which branch?'
     )
     await tap(MEMBER, data)
-    expect(answered).toHaveBeenCalledWith(expect.anything(), expect.anything(), 'q1', 'main')
+    expect(answered).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      'q1',
+      'main',
+      expect.anything()
+    )
     bridge.stopWatching()
   })
 })
@@ -243,10 +256,13 @@ describe("an MCP server's form in Telegram (BAD-1921)", () => {
       })
       expect(answered).not.toHaveBeenCalled()
       await tap(OWNER, data)
-      expect(answered).toHaveBeenCalledWith(expect.anything(), expect.anything(), 'f1', {
-        optionId: '1',
-        byOwner: true
-      })
+      expect(answered).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.anything(),
+        'f1',
+        { optionId: '1', byOwner: true },
+        expect.anything()
+      )
       bridge.stopWatching()
     }
   })

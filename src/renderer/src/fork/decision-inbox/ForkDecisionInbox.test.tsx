@@ -19,7 +19,8 @@ const toast = { message: vi.fn(), success: vi.fn(), error: vi.fn() }
 
 vi.mock('../../store/index', () => ({
   useAppStore: Object.assign(<T,>(select: (s: FakeState) => T): T => select(state.current), {
-    getState: () => state.current
+    getState: () => state.current,
+    subscribe: () => () => {}
   })
 }))
 vi.mock('../../components/sidebar/workspace-card/activity/use-worktree-agent-activation', () => ({

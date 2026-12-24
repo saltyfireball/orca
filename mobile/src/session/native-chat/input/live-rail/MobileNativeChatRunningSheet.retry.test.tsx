@@ -100,17 +100,19 @@ function sheetText(
     tree = create(
       createElement(MobileNativeChatRunningSheet, {
         visible: true,
-        onClose: () => {},
         onAfterClose: () => {},
-        work: { tasks: [], unlisted: false, workers: snapshot.rows, plan: null },
         now: 0,
         hostNow: 0,
-        stoppingTasks: new Set<string>(),
-        stoppingAll: false,
-        onStopTask: () => {},
-        offersStopAll: false,
-        supportsTaskStop: false,
-        onOpenWorker: null
+        content: {
+          onClose: () => {},
+          work: { tasks: [], unlisted: false, workers: snapshot.rows, plan: null },
+          stoppingTasks: new Set<string>(),
+          stoppingAll: false,
+          onStopTask: () => {},
+          offersStopAll: false,
+          supportsTaskStop: false,
+          onOpenWorker: null
+        }
       })
     )
   })
