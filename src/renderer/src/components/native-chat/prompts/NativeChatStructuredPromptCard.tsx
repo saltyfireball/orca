@@ -16,6 +16,7 @@ import {
 } from '../pane/dock/native-chat-dock-joined-card'
 import type { useStructuredPromptResponseHold } from './use-structured-prompt-response-hold'
 import { forkSessionSends } from '@/fork/approval-triage/fork-approval-triage'
+import { useBotLinkItemTarget } from '@/lib/agent-session/open/bot-link-item-target'
 import type { NativeChatQuestionAttachTo } from './use-native-chat-question-attachments'
 import { useNativeChatApprovalDeclineWords } from './use-native-chat-approval-decline-words'
 import type { NativeChatApprovalDeclineReply } from './use-native-chat-approval-decline-words'
@@ -48,6 +49,7 @@ export function NativeChatStructuredPromptCard({
   const joined = useNativeChatDockJoinedCard('prompt')
   const declineWords = useNativeChatApprovalDeclineWords(prompt, promptResponse, declineReply)
   const promptKey = prompt ? `${prompt.itemId}:${prompt.revision}` : undefined
+  const linked = useBotLinkItemTarget((state) => state.prompt?.itemId)
   // Kept with the chat tab: a released chat returns with the question folded if the reader folded it.
   const [collapsed, setCollapsed] = useNativeChatViewState(
     promptKey === undefined ? undefined : `prompt-collapsed:${promptKey}`,
@@ -68,6 +70,7 @@ export function NativeChatStructuredPromptCard({
           isSubmitting={busy}
           onCancel={awaitingAuthority ? () => {} : onCancel}
           shouldFocus={shouldFocus}
+          forkOpened={linked === prompt.itemId}
           // SLRM-2397: fork hook (FORK.md "Approval triage")
           forkTriage={{
             cwd: promptResponse.forkCwd ?? null,

@@ -5,6 +5,7 @@
 import React from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import { useForkApprovalArrival } from '../approval-arrival/approval-arrival'
 import { gradeForkApproval } from '../../../../shared/fork/approval-risk'
 import type { OrchestrationWorkerApprovalEntry } from '../../../../shared/orchestration/orchestration-crew'
 import { forkWorkerApprovalCwd, useForkApprovalBulkAllowOn } from './fork-approval-triage'
@@ -37,7 +38,6 @@ export function ForkApprovalBulkAllow({
   pending: { has: (approvalId: string) => boolean }
   onAllow: (entry: OrchestrationWorkerApprovalEntry) => void
 }): React.JSX.Element | null {
-  const t = useTranslate()
   const on = useForkApprovalBulkAllowOn()
   if (!on) {
     return null
@@ -49,25 +49,44 @@ export function ForkApprovalBulkAllow({
     return null
   }
   return (
+    <BulkAllowRow
+      count={low.length}
+      onAllowAll={() => {
+        // Graded again now: a prompt that changed or closed since the render is left alone.
+        for (const entry of forkLowRiskWorkerApprovals(entries)) {
+          if (!pending.has(entry.approval.approvalId)) {
+            onAllow(entry)
+          }
+        }
+      }}
+    />
+  )
+}
+
+function BulkAllowRow({
+  count,
+  onAllowAll
+}: {
+  count: number
+  onAllowAll: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const { arriving, heldPress } = useForkApprovalArrival()
+  return (
     <div
+      {...heldPress}
       data-fork-approval-bulk=""
       className="mx-auto flex w-full max-w-(--chat-content-max-width) items-center gap-2 px-3 pt-2 text-xs text-muted-foreground sm:px-4"
     >
       <span className="min-w-0 flex-1 truncate">
-        {t('fork.approvalTriage.bulkCount', '{{count}} low risk approvals', { count: low.length })}
+        {t('fork.approvalTriage.bulkCount', '{{count}} low risk approvals', { count })}
       </span>
       <Button
         type="button"
         variant="outline"
         size="xs"
-        onClick={() => {
-          // Graded again now: a prompt that changed or closed since the render is left alone.
-          for (const entry of forkLowRiskWorkerApprovals(entries)) {
-            if (!pending.has(entry.approval.approvalId)) {
-              onAllow(entry)
-            }
-          }
-        }}
+        aria-disabled={arriving || undefined}
+        onClick={onAllowAll}
       >
         {t('fork.approvalTriage.bulkAllow', 'Allow low risk')}
       </Button>

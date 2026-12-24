@@ -65,10 +65,15 @@ export function BotGroupApprovalDock({
     members.some((member) => member.sessionId === state.prompt?.sessionId) ? state.prompt : null
   )
   const [seenLink, setSeenLink] = useState(linked)
+  // BAD-2096: the request a pick here or a Needs you Open brought up, which answers at once.
+  const [opened, setOpened] = useState<string | undefined>(linked?.itemId)
+  const firstPrompt = (sessionId: string | undefined): string | undefined =>
+    sessions.get(sessionId ?? '')?.prompts[0]?.itemId
   if (seenLink !== linked) {
     setSeenLink(linked)
     if (linked) {
       setSelected(null)
+      setOpened(linked.itemId ?? firstPrompt(linked.sessionId))
     }
   }
   const member =
@@ -82,6 +87,10 @@ export function BotGroupApprovalDock({
     return null
   }
   const { asyncQuestion } = session
+  const pick = (botId: string): void => {
+    setSelected(botId)
+    setOpened(firstPrompt(members.find((member) => member.botId === botId)?.sessionId))
+  }
   const cardKeys = asyncQuestion && asyncQuestionCardKeys(asyncQuestion)
   const answer = (promptKey: string, text: string): void => {
     const addressed = botGroupAnswerDraft(member.botId, text, group, bots)
@@ -101,7 +110,7 @@ export function BotGroupApprovalDock({
     >
       {waiting.length > 1 ? (
         <div className="mx-auto w-full max-w-3xl shrink-0 px-4">
-          <Select value={member.botId} onValueChange={setSelected}>
+          <Select value={member.botId} onValueChange={pick}>
             <SelectTrigger className="h-8 w-fit">
               <SelectValue />
             </SelectTrigger>
@@ -120,7 +129,12 @@ export function BotGroupApprovalDock({
         </div>
       )}
       {prompt ? (
-        <Request key={member.sessionId} session={session} prompt={prompt} />
+        <Request
+          key={member.sessionId}
+          session={session}
+          prompt={prompt}
+          opened={prompt.itemId === opened}
+        />
       ) : asyncQuestion && cardKeys ? (
         <NativeChatQuestionCard
           key={cardKeys.promptKey}
@@ -143,10 +157,12 @@ export function BotGroupApprovalDock({
 
 function Request({
   session,
-  prompt
+  prompt,
+  opened
 }: {
   session: BotGroupSession
   prompt: StructuredPromptItem
+  opened: boolean
 }): React.JSX.Element | null {
   const hold = useStructuredPromptResponseHold(session.respond)
   const cancel = () => {
@@ -158,6 +174,8 @@ function Request({
   if (prompt.body.kind === 'approval') {
     return (
       <NativeChatApprovalCard
+        key={`${prompt.itemId}:${prompt.revision}`}
+        forkOpened={opened}
         approval={chatApprovalFromJournal(prompt.body, sayNativeChatApprovalTranslated)}
         onChoose={(optionId) => void hold.respond(prompt, { kind: 'option', optionId })}
         isSubmitting={hold.holds(prompt)}

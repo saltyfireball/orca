@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import {
   ActivityIndicator,
   Pressable,
@@ -12,6 +12,7 @@ import {
 } from 'react-native'
 import { triggerMediumImpact } from '../../platform/haptics/haptics'
 import { feedback } from '../../theme/mobile-theme'
+import { useForkHeldOnPage } from '../../fork/approval-arrival/approval-arrival'
 
 /**
  * A button whose press sends something to the host and waits. The pending rule, shared by every
@@ -26,6 +27,7 @@ export function MobilePendingButton({
   label,
   pending = false,
   disabled = false,
+  held = false,
   onPress,
   onLongPress,
   style,
@@ -46,6 +48,8 @@ export function MobilePendingButton({
   label: string
   pending?: boolean
   disabled?: boolean
+  /** Not yet active (BAD-2096): looks disabled and drops presses, but a screen reader keeps its place. */
+  held?: boolean
   onPress: () => void
   onLongPress?: () => void
   style: StyleProp<ViewStyle>
@@ -66,16 +70,28 @@ export function MobilePendingButton({
   contentStyle?: StyleProp<ViewStyle>
 }): React.JSX.Element {
   const off = disabled || pending
+  const pressBeganHeld = useRef(false)
+  const heldRef = useForkHeldOnPage(held)
   return (
     <Pressable
+      ref={heldRef}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityHint={accessibilityHint}
-      accessibilityState={{ disabled: off, busy: pending }}
+      accessibilityState={{ disabled: off || held, busy: pending }}
       // react-native-web maps aria-busy but not accessibilityState.busy.
       aria-busy={pending}
       disabled={off}
-      onPress={onPress}
+      onPressIn={() => {
+        pressBeganHeld.current = held
+      }}
+      onPress={() => {
+        const dropped = held || pressBeganHeld.current
+        pressBeganHeld.current = false
+        if (!dropped) {
+          onPress()
+        }
+      }}
       onLongPress={
         onLongPress
           ? () => {
@@ -89,7 +105,7 @@ export function MobilePendingButton({
       style={({ pressed }) => [
         style,
         pressed && styles.pressed,
-        disabled && !pending && (disabledStyle ?? styles.disabled)
+        (disabled || held) && !pending && (disabledStyle ?? styles.disabled)
       ]}
     >
       {children ? (

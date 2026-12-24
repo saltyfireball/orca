@@ -61,6 +61,8 @@ export type NativeChatApprovalCardProps = {
   parsedFromTerminal?: boolean
   /** SLRM-2397: fork hook, the risk grade's context (FORK.md "Approval triage"). */
   forkTriage?: ForkApprovalTriage
+  /** BAD-2096: the person opened this card, so it answers at once. */
+  forkOpened?: boolean
   /** Shown as the title, with mention pills; `approval.title` stays its name for assistive tech. */
   titleContent?: React.ReactNode
   wrapOptions?: boolean
@@ -84,13 +86,14 @@ export function NativeChatApprovalCard({
   placement = 'composer',
   parsedFromTerminal = false,
   forkTriage,
+  forkOpened,
   titleContent,
   wrapOptions = false,
   declineWords
 }: NativeChatApprovalCardProps): React.JSX.Element {
   const t = useTranslate()
   // BAD-1856: the card draws a marked copy; the choice sends only the option id.
-  const fork = useForkApprovalCard(askedApproval, forkTriage)
+  const fork = useForkApprovalCard(askedApproval, forkTriage, forkOpened)
   const approval = fork.shown
   const cardRef = useRef<HTMLDivElement>(null)
   const contentId = useId()
@@ -161,6 +164,7 @@ export function NativeChatApprovalCard({
           opt.send,
           newerSubject || isSubmitting || (opensUrl && readApprovalUrl(url) === null)
         )}
+        held={fork.arrival.arriving}
         sending={isSubmitting && opt.send === submittingOption}
         onClick={() => {
           if (sendsWords) {
@@ -183,6 +187,7 @@ export function NativeChatApprovalCard({
           <div className={frame.column}>
             <div
               ref={cardRef}
+              {...fork.arrival.heldPress}
               data-native-chat-prompt-card-focus={(shouldFocus && !stacked) || undefined}
               data-native-chat-approval-card="true"
               role="group"

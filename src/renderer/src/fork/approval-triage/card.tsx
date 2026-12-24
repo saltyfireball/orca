@@ -8,6 +8,7 @@ import {
   useForkApprovalRisk,
   type ForkApprovalTriage
 } from './fork-approval-triage'
+import { useForkApprovalArrival } from '../approval-arrival/approval-arrival'
 import { useForkApprovalShown } from '../approval-hidden-text/ForkApprovalHiddenText'
 import type { ChatApproval } from '../../../../shared/native-chat/input/native-chat-interactive-prompt'
 
@@ -15,15 +16,19 @@ export type { ForkApprovalTriage }
 
 export function useForkApprovalCard(
   approval: ChatApproval,
-  triage: ForkApprovalTriage | undefined
+  triage: ForkApprovalTriage | undefined,
+  opened?: boolean
 ): {
   line: React.JSX.Element
   hold: (send: string, disabled: boolean) => boolean
   /** BAD-1856: the approval as the card draws it, hidden characters marked. */
   shown: ChatApproval
+  /** BAD-2096: the card just appeared by itself, so it takes no answer yet. */
+  arrival: ReturnType<typeof useForkApprovalArrival>
 } {
   const grade = useForkApprovalRisk(approval, triage)
   const shown = useForkApprovalShown(approval)
+  const arrival = useForkApprovalArrival(opened)
   return {
     line: (
       <>
@@ -32,6 +37,7 @@ export function useForkApprovalCard(
       </>
     ),
     shown: shown.approval,
+    arrival,
     hold: (send, disabled) => disabled || forkApprovalOptionHeld(grade, triage, send)
   }
 }
