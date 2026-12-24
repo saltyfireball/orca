@@ -5728,8 +5728,11 @@ ones `SLRM-123 `).
     (`<repo id>:<workflow id>:<branch>`) and, when the work of this automation's previous run on
     that key made the failing commit, `ciAgentCommit`. Made means the commit is in the HEAD
     history of one of that run's worktrees (its workspace and its chat's workers, as BAD-819 finds
-    them) as made there: a commit, amend, rebase, cherry-pick or revert, not a pull, reset or
-    checkout (`commitMadeInWorktrees`, `ci-fix-loop-host.ts`). With `CI_LOOP_STARTS` (3) such
+    them) as made there: a commit, amend, cherry-pick, revert, a rebased commit, or the merge commit
+    or rebased commit of a `git merge`, `git pull` or `git pull --rebase`, so an agent that syncs
+    before each push is counted. A fast-forward, reset or checkout to a commit made elsewhere, or a
+    rebase with nothing of its own to replay, is not, whatever name and email that commit carries
+    (`commitMadeInWorktrees`, `ci-fix-loop-host.ts`, reads git's own words for each). With `CI_LOOP_STARTS` (3) such
     starts in a row in the last 12 hours, the next agent-pushed failure is skipped with
     "CI fix loop limit: ..." and the same Decision inbox row as BAD-2031 ("repeated CI failure
     starts held"). The count starts again on a failure whose commit no run made (a person's), on a
@@ -5744,7 +5747,9 @@ ones `SLRM-123 `).
     deliveries through `createConnectorCloud`'s run hook with a real git worktree: a person's
     failure starts the rule, three failing agent commits start it, the fourth is skipped with the
     reason and one inbox row, a person's commit starts it again; a pass GitHub reports after three
-    lets the next start; each fails with its part undone) and `blackfish-connector-ci-failed.test.ts`
+    lets the next start; an agent that runs git pull, pull --rebase, merge or rebase before each push
+    is held at the fourth, and a person's commit its worktree only moved to starts the count again;
+    each fails with its part undone) and `blackfish-connector-ci-failed.test.ts`
     (the real Worker sends `headBranch`). Needs the connector Worker deployed.
   - Tests: `own-pr-loop.test.ts` hands raw deliveries to the machine `createConnectorCloud` makes
     (through `dispatchDelivery`, as the poll client does) into a real store, `AutomationService`,

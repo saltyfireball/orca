@@ -455,5 +455,100 @@ describe('GitHub rules through the connector run hook', () => {
       expect(runs().at(-1)?.status.startsWith('skipped_')).toBe(false)
       expect(runs().filter((entry) => entry.status.startsWith('skipped_'))).toEqual([])
     })
+
+    describe('and syncs with the branch before each push', () => {
+      let remote = ''
+      let person = ''
+      const inDir = (cwd: string, ...args: string[]) =>
+        execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
+      /** A commit a person pushes to the branch from their own clone. */
+      const personPush = () => {
+        inDir(person, 'pull', '-q', '--ff-only', 'origin', BRANCH)
+        writeFileSync(join(person, 'person.txt'), `change ${++key}\n`)
+        inDir(person, 'add', 'person.txt')
+        inDir(person, 'commit', '-q', '-m', `person change ${key}`)
+        inDir(person, 'push', '-q', 'origin', BRANCH)
+        return inDir(person, 'rev-parse', 'HEAD')
+      }
+      const push = () => {
+        git('push', '-q', 'origin', BRANCH)
+        return git('rev-parse', 'HEAD')
+      }
+
+      beforeEach(() => {
+        remote = mkdtempSync(join(tmpdir(), 'orca-ci-fix-loop-remote-'))
+        person = mkdtempSync(join(tmpdir(), 'orca-ci-fix-loop-person-'))
+        inDir(remote, 'init', '-q', '--bare', '-b', BRANCH)
+        git('remote', 'add', 'origin', remote)
+        push()
+        inDir(person, 'clone', '-q', remote, '.')
+        // The same git identity as the agent's: only where a commit was made tells them apart.
+        inDir(person, 'config', 'user.email', 'agent@example.invalid')
+        inDir(person, 'config', 'user.name', 'Sample Agent')
+        inDir(person, 'config', 'commit.gpgsign', 'false')
+      })
+      afterEach(() => {
+        removeTreeSync(remote)
+        removeTreeSync(person)
+      })
+
+      const pullMerge = () => git('pull', '-q', '--no-rebase', '--no-edit', 'origin', BRANCH)
+      const pullRebase = () => git('pull', '-q', '--rebase', 'origin', BRANCH)
+      const fetchMerge = () => {
+        git('fetch', '-q', 'origin')
+        git('merge', '-q', '--no-edit', `origin/${BRANCH}`)
+      }
+      const fetchRebase = () => {
+        git('fetch', '-q', 'origin')
+        git('rebase', '-q', `origin/${BRANCH}`)
+      }
+      const pullForward = () => git('pull', '-q', '--ff-only', 'origin', BRANCH)
+
+      it.each([
+        ['git pull', pullMerge, pullForward],
+        ['git pull --rebase', pullRebase, pullRebase],
+        ['git merge', fetchMerge, fetchMerge],
+        ['git rebase', fetchRebase, fetchRebase]
+      ])(
+        "holds the rule when its agent runs %s before each push, and a person's commit it only moved to starts it again",
+        async (_name, sync, moveTo) => {
+          const { deliver, runs } = await setup([rule('failed', 'ci_failed')])
+          const statuses = () => runs().map((entry) => entry.status.startsWith('skipped_'))
+          /** The agent fixes and syncs with what landed meanwhile; its tip is one git made there. */
+          const syncedFix = () => {
+            personPush()
+            const fix = agentCommit()
+            sync()
+            const tip = push()
+            expect(tip).not.toBe(fix)
+            return tip
+          }
+          expect(await deliver('failed', pushedFailure(personPush()))).toBe(true)
+          await workInRepo(runs)
+          for (let attempt = 0; attempt < 3; attempt += 1) {
+            expect(await deliver('failed', pushedFailure(syncedFix()))).toBe(true)
+            await workInRepo(runs)
+          }
+          expect(await deliver('failed', pushedFailure(syncedFix()))).toBe(true)
+          expect(statuses()).toEqual([false, false, false, false, true])
+          expect(runs().at(-1)?.status).toBe('skipped_unavailable')
+          expect(runs().at(-1)?.error).toContain('CI fix loop limit:')
+
+          // A person's commit fails, and the agent's worktree only moved to it.
+          const theirs = personPush()
+          moveTo()
+          expect(git('rev-parse', 'HEAD')).toBe(theirs)
+          expect(await deliver('failed', pushedFailure(theirs))).toBe(true)
+          expect(runs().at(-1)?.event?.ciAgentCommit).toBeUndefined()
+          await workInRepo(runs)
+          for (let attempt = 0; attempt < 3; attempt += 1) {
+            expect(await deliver('failed', pushedFailure(syncedFix()))).toBe(true)
+            await workInRepo(runs)
+          }
+          expect(await deliver('failed', pushedFailure(syncedFix()))).toBe(true)
+          expect(statuses().slice(5)).toEqual([false, false, false, false, true])
+        }
+      )
+    })
   })
 })

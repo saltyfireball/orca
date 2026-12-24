@@ -5,9 +5,15 @@ import type { CiBranchFailure } from './ci-fix-loop-guard'
 
 // How far back a worktree's HEAD history is read for the commit.
 const REFLOG_ENTRIES_READ = 300
-// HEAD reflog entries that made a commit there: commit (and amend, merge, initial), a rebase's picks
-// and finish, cherry-pick and revert. A pull, merge, reset or checkout of someone else's commit is not.
-const MADE_HERE = /^(commit|rebase|cherry-pick|revert)\b/
+// HEAD reflog entries git writes only for a commit it made there: commit (and amend, merge, initial),
+// cherry-pick, revert, a step of a rebase or pull --rebase, and a merge or pull that made a merge commit.
+// A move to a commit someone else made reads fast-forward, or a rebase's (start), (reset) or (finish).
+const MADE_HERE = [
+  /^commit\b/,
+  /^(cherry-pick|revert): (?!fast-forward$)/,
+  /^(rebase|pull)\b.*? \((pick|reword|edit|squash|fixup|merge|continue)\): /,
+  /^(merge|pull)\b.*: Merge made by /
+]
 
 /** Whether one of these worktrees made the commit: it is in its HEAD history as made there. */
 export async function commitMadeInWorktrees(
@@ -23,7 +29,7 @@ export async function commitMadeInWorktrees(
       .catch(() => '')
     for (const line of log.split('\n')) {
       const [hash, subject] = line.split('\x1f')
-      if (hash === sha && subject !== undefined && MADE_HERE.test(subject)) {
+      if (hash === sha && subject !== undefined && MADE_HERE.some((made) => made.test(subject))) {
         return true
       }
     }
