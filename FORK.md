@@ -9870,6 +9870,13 @@ ones `SLRM-123 `).
     with `--no-checkout` (no hook runs) and proven empty by an `rmdir` before it is filled, and no one
     is given the path until it is done, so no mount can be inside. Worktree reclaim has its own rule
     (see Worktree reclaim).
+  - The rollbacks that delete the whole task folder (BAD-2104): a multi-repo create rooted at a plain
+    folder has its own (`rollbackMaterialized`), and so has `task-folder-materializer.ts`, which only
+    its own test calls. Each checkout is checked before its `git worktree remove --force`, and the task
+    folder before the recursive delete, since a checkout whose add failed after its hook ran is in no
+    rollback list. What holds a mount stays with its branch, the other checkouts go, and the create
+    fails with its own error followed by the refusal, which names the mount (or says the table could
+    not be read, which keeps everything). Code: `task-folder-rollback-mounts.ts`.
   - Worker archive's nested worktrees (BAD-2060): `removeRegisteredNestedWorktrees` (BAD-1055)
     takes landed nested worktrees out with `git worktree remove` before the workspace's own delete,
     and that removes ignored files, so a disk mounted at an ignored folder of a nested worktree was
@@ -9915,7 +9922,9 @@ ones `SLRM-123 `).
     BAD-2083, `rollback-mount-stop.test.ts`: real git, a post-checkout hook standing in for the mount,
     `made-up-mounts.test-fixture.ts` for the table: each rollback keeps the checkout with a mount
     listed and removes it without, a prepared checkout is discarded once the mount is gone, and the
-    orphaned-folder refusal names the mount for the trash move and the delete in place.
+    orphaned-folder refusal names the mount for the trash move and the delete in place. BAD-2104, same
+    file, through both whole-folder rollbacks: a mount in one checkout, a mount beside the checkouts,
+    an unreadable table, and none (all cleaned up as before).
 
 - **Turn checkpoints (BAD-678).** Rewind in stock Orca is a conversation rollback for Claude and
   Codex chats; no agent got its file edits reverted, so one bad unattended turn meant hand git
@@ -15813,6 +15822,7 @@ Apply these in this order. Each one is a single commit.
 747. `BAD-2087 The host-recorded tests of a release no longer wait for a GitHub Mac: fork-host-tests runs on the runner build-mac picks, after the template lanes, the real Electron files run in a new fork-display-tests job on Linux because the release runners' user has no GUI session, and retry-unacquired dispatches a run that only checks main when a host test job got no runner, on a scheduled run too`
 748. `BAD-2103 An agent's switch back on of its own automation, or its webhook unpause, waits for a person when a person switched it off: the host records who last switched an automation off beside its maker, which a switch still does not change`
 749. `BAD-2098 The CI fix loop limit counts the commits a bot's chat makes in a worktree it made or entered itself, read from its shell calls, and a run whose worktree is not known neither counts nor starts the count again`
+750. `BAD-2104 The rollback of a failed multi-repo create rooted at a plain folder looks for mounted disks before it removes a checkout or deletes the task folder: what holds a mount stays, the rest is cleaned up, and the error names the mount`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -18516,7 +18526,10 @@ Upstream files only get short hooks, which keeps merges small:
   (`rollbackTaskFolderItems`) and `worktree-preparation-discard.ts` (`performDiscardPreparedWorktree`)
   call `forkRefuseMountsBelow` before their `git worktree remove`, and
   `local-orphaned-worktree-cleanup.ts` rethrows `ForkMountRefusal` beside `CheckoutIdentityRefusal` in
-  its two catches. A merge that drops one fails `rollback-mount-stop.test.ts`.
+  its two catches. BAD-2104: `plain-folder-task-folder.ts` (`rollbackMaterialized`) and
+  `task-folder-materializer.ts` (`rollbackCreatedItems`) ask `forkTaskFolderMountStop()` before each
+  checkout's removal, delete the task folder through it and throw the create's error through its
+  `explain`. A merge that drops one fails `rollback-mount-stop.test.ts`.
 - A refused automatic continue's retry time (BAD-2021): `agent-session-usage-limit-continue-wire.ts`
   adds `retryAt`; `structured-agent-session-usage-limit-disposition.ts` exports `usageLimitRetryAt`
   (the sweep's backoff, moved from `structured-agent-session-usage-limit-sweep.ts`) and

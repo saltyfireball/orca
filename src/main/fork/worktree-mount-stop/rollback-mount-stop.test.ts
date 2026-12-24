@@ -8,7 +8,9 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { removeTree } from '../../../shared/file-write/windows-transient-lock-removal'
 import { discardPreparedWorktree } from '../../git/worktrees/creation/worktree-preparation-discard'
+import { materializePlainFolderTaskFolder } from '../../runtime/workspaces/task-folder/plain-folder-task-folder'
 import { materializeCompanionMembersForWorktree } from '../../runtime/workspaces/task-folder/project-worktree-companion-members'
+import { createTaskFolderWorkspace } from '../../runtime/workspaces/task-folder/task-folder-materializer'
 import { cleanupLocalOrphanedWorktreeDirectory } from '../../workspaces/removal/local-orphaned-worktree-cleanup'
 import {
   createWorktreeSnapshot,
@@ -98,6 +100,109 @@ describe.skipIf(process.platform === 'win32')('deletes beside the workspace dele
     ).rejects.toThrow('no-such-branch')
     expect(precious(checkout)).toBe(mounted)
     expect(existsSync(checkout)).toBe(mounted)
+  })
+
+  // BAD-2104: these two also delete the whole task folder.
+  describe.each([
+    {
+      how: 'rooted at a plain folder',
+      create: (taskRootPath: string, web: string, docs: string) => {
+        const member = (id: string, sourcePath: string, kind: 'git' | 'folder' = 'git') => ({
+          memberId: id,
+          displayName: id,
+          kind,
+          sourcePath,
+          segment: id
+        })
+        return materializePlainFolderTaskFolder({
+          plan: {
+            projectId: 'demo',
+            anchor: member('plain', join(root, 'plain'), 'folder'),
+            companions: [member('repo', repo), member('web', web), member('docs', docs)]
+          },
+          taskRootPath,
+          branchName: 'feat/x',
+          memberBaseBranches: { docs: 'no-such-branch' }
+        })
+      }
+    },
+    {
+      how: 'through the materializer',
+      create: (taskRootPath: string, web: string, docs: string) =>
+        createTaskFolderWorkspace({
+          projectId: 'demo',
+          taskRootPath,
+          branchName: 'feat/x',
+          members: [
+            { memberId: 'repo', displayName: 'repo', kind: 'git', sourcePath: repo },
+            { memberId: 'web', displayName: 'web', kind: 'git', sourcePath: web },
+            {
+              memberId: 'docs',
+              displayName: 'docs',
+              kind: 'git',
+              sourcePath: docs,
+              baseRef: 'no-such-branch'
+            }
+          ]
+        })
+    }
+  ])('a failed multi-repo create $how', ({ create }) => {
+    const branches = (path: string) => git(path, 'branch', '--list', 'feat/x').trim()
+    let web: string
+    let docs: string
+    let taskRoot: string
+
+    beforeEach(async () => {
+      await mkdir(join(root, 'plain'))
+      web = await initRepo('web')
+      docs = await initRepo('docs')
+      taskRoot = join(root, 'task')
+    })
+
+    it('keeps a checkout with a mount inside, names the mount and removes the others', async () => {
+      const point = join(taskRoot, 'web', 'data')
+      madeUpMounts.points = ['/', point]
+      const error = await create(taskRoot, web, docs).then(
+        () => '',
+        (thrown: Error) => thrown.message
+      )
+      expect(precious(join(taskRoot, 'web'))).toBe(true)
+      expect(error).toContain('no-such-branch')
+      expect(error).toContain(`something is mounted inside it (${point})`)
+      expect(branches(web)).toContain('feat/x')
+      expect(existsSync(join(taskRoot, 'repo'))).toBe(false)
+      expect(branches(repo)).toBe('')
+    })
+
+    it('keeps the task folder when the mount is outside every checkout', async () => {
+      const point = join(taskRoot, 'cache')
+      madeUpMounts.points = ['/', point]
+      await mkdir(point, { recursive: true })
+      await writeFile(join(point, 'precious.txt'), 'lives on another disk\n')
+      const failed = expect(create(taskRoot, web, docs)).rejects
+      await failed.toThrow('no-such-branch')
+      expect(existsSync(join(point, 'precious.txt'))).toBe(true)
+      await failed.toThrow(`something is mounted inside it (${point})`)
+      expect(existsSync(join(taskRoot, 'web'))).toBe(false)
+    })
+
+    it('deletes nothing when the mount table cannot be read', async () => {
+      madeUpMounts.points = null
+      await expect(create(taskRoot, web, docs)).rejects.toThrow('could not read the mount table')
+      expect(precious(join(taskRoot, 'web'))).toBe(true)
+    })
+
+    it('cleans up as before without a mount', async () => {
+      madeUpMounts.points = ['/', `${taskRoot}-other/data`]
+      const error = await create(taskRoot, web, docs).then(
+        () => '',
+        (thrown: Error) => thrown.message
+      )
+      expect(error).toContain('no-such-branch')
+      expect(error).not.toContain('mounted')
+      expect(existsSync(taskRoot)).toBe(false)
+      expect(branches(web) + branches(repo)).toBe('')
+    })
   })
 
   it.each([true, false])('a failed snapshot restore, mount inside: %s', async (mounted) => {

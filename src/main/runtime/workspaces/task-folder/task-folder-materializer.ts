@@ -10,6 +10,7 @@ import type {
 import { planTaskFolderLayout } from '../../../../shared/project/task-folder/task-folder-layout-plan'
 import { copyWorktreeIncludedFiles } from './task-folder-include-copy'
 import { removeSymlinkOrJunction } from './task-folder-symlink'
+import { forkTaskFolderMountStop } from '../../../fork/worktree-mount-stop/task-folder-rollback-mounts'
 import { isTaskFolderGitDirty, runTaskFolderGit, taskFolderBranchExists } from './task-folder-git'
 
 export type CreateTaskFolderOptions = {
@@ -116,10 +117,14 @@ async function materializeMember(
 
 async function rollbackCreatedItems(
   items: readonly CreatedRollbackItem[],
-  taskRootPath: string
-): Promise<void> {
+  taskRootPath: string,
+  mountStop = forkTaskFolderMountStop()
+): Promise<typeof mountStop> {
   for (const item of items.toReversed()) {
     if (item.kind === 'git') {
+      if (await mountStop.keeps(item.checkoutPath, item.sourcePath)) {
+        continue
+      }
       try {
         await runTaskFolderGit(item.sourcePath, [
           'worktree',
@@ -146,11 +151,8 @@ async function rollbackCreatedItems(
       }
     }
   }
-  try {
-    await fs.rm(taskRootPath, { recursive: true, force: true })
-  } catch {
-    // Best-effort root directory cleanup.
-  }
+  await mountStop.deleteRoot(taskRootPath)
+  return mountStop
 }
 
 /** Create a multi-repo TaskFolder workspace across selected members with atomic rollback on any failure. */
@@ -182,8 +184,8 @@ export async function createTaskFolderWorkspace(
       }
     }
   } catch (error) {
-    await rollbackCreatedItems(rollbackItems, plan.taskRootPath)
-    throw error
+    const mountStop = await rollbackCreatedItems(rollbackItems, plan.taskRootPath)
+    throw mountStop.explain(error)
   }
 
   const now = Date.now()

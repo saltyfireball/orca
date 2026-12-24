@@ -13,6 +13,7 @@ import type {
 } from './project-worktree-companion-members'
 import { linkLooseFiles } from './link-loose-files'
 import { removeSymlinkOrJunction } from './task-folder-symlink'
+import { forkTaskFolderMountStop } from '../../../fork/worktree-mount-stop/task-folder-rollback-mounts'
 
 function pathsOverlap(left: string, right: string): boolean {
   const a = left.toLowerCase()
@@ -56,13 +57,14 @@ type MaterializedRollbackItem =
 
 async function rollbackMaterialized(
   items: readonly MaterializedRollbackItem[],
-  taskRootPath: string
-): Promise<void> {
+  taskRootPath: string,
+  mountStop = forkTaskFolderMountStop()
+): Promise<typeof mountStop> {
   for (const item of items.toReversed()) {
     try {
       if (item.kind === 'symlink') {
         await removeSymlinkOrJunction(item.targetPath)
-      } else {
+      } else if (!(await mountStop.keeps(item.checkoutPath, item.sourcePath))) {
         await runTaskFolderGit(item.sourcePath, [
           'worktree',
           'remove',
@@ -80,7 +82,8 @@ async function rollbackMaterialized(
       // Best-effort rollback for partial failures.
     }
   }
-  await fs.rm(taskRootPath, { recursive: true, force: true }).catch(() => undefined)
+  await mountStop.deleteRoot(taskRootPath)
+  return mountStop
 }
 
 /**
@@ -224,7 +227,7 @@ export async function materializePlainFolderTaskFolder(args: {
       linkedRootEntries
     }
   } catch (error) {
-    await rollbackMaterialized(rollbacks, taskRootPath)
-    throw error
+    const mountStop = await rollbackMaterialized(rollbacks, taskRootPath)
+    throw mountStop.explain(error)
   }
 }
