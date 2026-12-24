@@ -13,6 +13,7 @@ import {
   MAX_BLOCKS,
   MAX_PROMPT_BYTES
 } from '../../../rpc-contract/structured-agent-session/structured-agent-session-message-params'
+import { forkReusedChatRunPrompt } from '../../../fork/reused-chat-run-prompt'
 import {
   imageReferenceInsertion,
   withoutImageReference
@@ -43,12 +44,11 @@ export type QueuedMessageEditResult =
 /** The text an in-place edit starts from, or null when the card is not editable: a command is
  *  not a draft, and a block this edit cannot carry over unchanged refuses rather than drops. */
 export function queuedMessageEditableText(body: AgentJournalMessageItem): string | null {
-  // An automation's run is its saved prompt and Orca's record of the event, not the person's words.
-  if (
-    body.command ||
-    body.origin === 'automation-run' ||
-    body.blocks.some((b) => b.type !== 'text' && b.type !== 'image-ref')
-  ) {
+  // A bot's run is its saved prompt and Orca's record of the event, not the person's words.
+  if (body.origin === 'automation-run') {
+    return body.command ? null : forkReusedChatRunPrompt(body)
+  }
+  if (body.command || body.blocks.some((b) => b.type !== 'text' && b.type !== 'image-ref')) {
     return null
   }
   return body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
@@ -222,6 +222,7 @@ export function queuedMessageWithEdit(
   const {
     skills: _pickedSkills,
     origin: _delivered,
+    automationRun: _automationRun,
     asker: _asker,
     connectorConversation: _conversation,
     leaveEligible: _leaveEligible,

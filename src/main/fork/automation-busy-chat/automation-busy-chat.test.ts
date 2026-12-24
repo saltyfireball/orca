@@ -17,6 +17,10 @@ import {
   createQueuedMessageTestRig,
   type QueuedMessageTestRig
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import {
+  queuedMessageEditableText,
+  queuedMessageWithEdit
+} from '../../../shared/native-chat/input/queued-messages/queued-message-edit'
 import { forkSettleAutomationBusyChat } from './automation-busy-chat-write'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
@@ -233,6 +237,27 @@ describe("a reused chat's automation prompt names its automation (BAD-1859)", ()
       origin: 'automation-run',
       automationRun: { automation: { name: 'Morning check-in' } }
     })
+  })
+
+  it("edits a waiting prompt as the person's own words, and never a bot's run", async () => {
+    const current = await createRig()
+    await startRunningTurn(current)
+    await launch(current)
+    const page = await current.host.history({ sessionId: SESSION, direction: 'tail' })
+    const { body } = (page.ok ? page.page.queuedMessages : undefined)![0]!
+    expect(queuedMessageEditableText(body)).toBe(PROMPT)
+    expect(queuedMessageWithEdit(body, { text: PROMPT })).toEqual({ ok: true, body })
+    expect(queuedMessageWithEdit(body, { text: 'What I want instead' })).toEqual({
+      ok: true,
+      body: {
+        kind: 'message',
+        role: 'user',
+        blocks: [{ type: 'text', text: 'What I want instead' }]
+      }
+    })
+    const run = body.automationRun!
+    const botRun = { ...run, automation: { ...run.automation, bot: { botId: 'bot-heron' } } }
+    expect(queuedMessageEditableText({ ...body, automationRun: botRun })).toBeNull()
   })
 })
 

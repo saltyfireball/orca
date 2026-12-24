@@ -13917,6 +13917,13 @@ ones `SLRM-123 `).
   - **The prompt is unchanged.** It stays first and as saved. A prompt that opens with a slash
     command gets no line: Claude joins a message's text blocks and reads a leading `/` as the
     command, so the line would join the command's arguments. Its row still names the automation.
+  - **Editing a queued prompt.** Upstream never lets a queued bot run be edited
+    (`queuedMessageEditableText`), and the run's record made a reused chat's prompt count as one, so
+    a person could no longer edit it while it waited, as they can on upstream. It is editable again:
+    the edit starts from the saved prompt without Orca's line, and a changed text is saved as the
+    person's own message, with no line, record or automation row. Deleting the automation then
+    leaves that edited message and withdraws the unedited ones (upstream #77047). A bot's run stays
+    not editable.
   - **A reused terminal (BAD-1913).** A terminal agent automation that reuses its session typed
     the prompt bare. It now types the prompt, a blank line and the same Orca line
     (`forkReusedTerminalRunText`); a slash command prompt is typed as saved.
@@ -13935,9 +13942,13 @@ ones `SLRM-123 `).
     write stubbed): a reused session is typed the prompt and the line naming the owner's automation,
     an agent's automation run by an event is named as not the owner's words, and a slash command
     prompt is typed as saved. The first two fail with the hook taken out.
+    Upstream's `runtime-automation-delete.test.ts` (an edited queued prompt survives the delete) runs
+    in the Fork tests step through `fork-test-extras.txt`.
   - **Code.** `src/main/fork/automation-maker/reused-chat-run-body.ts`. Upstream hooks:
     `automation-chat-session-reuse.ts` (`forkReusedChatRunBody` in place of the bare send body),
-    `automation-terminal-launch.ts` (`forkReusedTerminalRunText` around the reused session's text).
+    `automation-terminal-launch.ts` (`forkReusedTerminalRunText` around the reused session's text),
+    `queued-message-edit.ts` (`forkReusedChatRunPrompt`, `src/shared/fork/reused-chat-run-prompt.ts`,
+    gives the text an edit starts from; an edit also drops `automationRun`).
 
 - **`orca agent wait --until settled` (BAD-1828).** Upstream's `orca agent wait` ends with the turn
   that took one `agent send`, so a script that sends a coordinator its job and waits got `done`
@@ -15840,6 +15851,7 @@ Apply these in this order. Each one is a single commit.
 749. `BAD-2098 The CI fix loop limit counts the commits a bot's chat makes in a worktree it made or entered itself, read from its shell calls, and a run whose worktree is not known neither counts nor starts the count again`
 750. `BAD-2104 The rollback of a failed multi-repo create rooted at a plain folder looks for mounted disks before it removes a checkout or deletes the task folder: what holds a mount stays, the rest is cleaned up, and the error names the mount`
 751. `BAD-2101 Lost work's Forget drops only the chosen worktree's record instead of running git worktree prune, which forgot every worktree whose folder was missing, and asks a second time when the folder's drive is not mounted or Orca cannot tell`
+752. `Fix the queued prompt withdraw on automation delete: a reused chat's queued automation prompt can be edited again (BAD-1859 had made it read as a bot's run), starting from the saved prompt and saved as the person's own message`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

@@ -195,3 +195,6 @@ src/main/native-chat/agent-session-wire/recovery/structured-agent-session-usage-
 
 # BAD-2074: Pause all and agent guards over a limited bot group member's queued mail.
 src/main/native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-group-mail-holds.fork.test.ts
+
+# BAD-1859: upstream's withdraw of a deleted automation's queued prompt, over the fork's labelled prompt.
+src/main/runtime/integrations/automations/runtime-automation-delete.test.ts
