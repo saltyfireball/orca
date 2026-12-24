@@ -105,9 +105,12 @@ export async function preserveDetachedHeadAfterWorktreeRemoval(
   repoPath: string,
   worktreePath: string,
   detached: DetachedHead,
-  options: RemoveWorktreeOptions
+  options: RemoveWorktreeOptions,
+  /** BAD-2101: the caller checked already, by refs that never expire. */
+  forkKnownUnheld = false
 ): Promise<RemoveWorktreeResult> {
-  return saveDetachedHead(repoPath, worktreePath, detached, options, ['--all'])
+  const holders = forkKnownUnheld ? null : ['--all']
+  return saveDetachedHead(repoPath, worktreePath, detached, options, holders)
 }
 
 /** While Git still lists the checkout, its own HEAD must not count as a holder. Throws so the caller keeps the checkout. */
@@ -136,10 +139,10 @@ async function saveDetachedHead(
   worktreePath: string,
   { head, ownCommit = head }: DetachedHead,
   options: RemoveWorktreeOptions,
-  holderRefArgs: readonly string[]
+  holderRefArgs: readonly string[] | null
 ): Promise<RemoveWorktreeResult> {
   const execOptions = gitExecOptions(repoPath, options)
-  if (await isHeadHeldByDurableRef(ownCommit, execOptions, holderRefArgs)) {
+  if (holderRefArgs && (await isHeadHeldByDurableRef(ownCommit, execOptions, holderRefArgs))) {
     return { branchDeleted: false, branchDeleteOutcome: 'detached' }
   }
   const folder = sanitizeBranchSlug(getRuntimePathBasename(worktreePath)).slice(0, 40)

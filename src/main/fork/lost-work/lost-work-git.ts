@@ -151,6 +151,20 @@ export async function countUnpushedCommits(
   return Number.isFinite(count) ? count : null
 }
 
+/** Commits on `tip` that no branch, tag or remote branch holds (BAD-2101). Orca's own refs do not
+ *  count: a snapshot expires. */
+export async function countUnbranchedCommits(
+  git: LostWorkGit,
+  cwd: string,
+  tip: string,
+  signal?: AbortSignal
+): Promise<number | null> {
+  const args = ['rev-list', '--count', tip, '--not', '--branches', '--tags', '--remotes']
+  const out = await tryGit(git, args, { cwd, signal })
+  const count = out === null ? Number.NaN : Number.parseInt(out.trim(), 10)
+  return Number.isFinite(count) ? count : null
+}
+
 /** Commits on `tip` past a pull request's head that the base does not have either. */
 export async function countCommitsPast(
   git: LostWorkGit,

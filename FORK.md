@@ -7197,6 +7197,13 @@ ones `SLRM-123 `).
     back that checkout had lost its index and its link to the branch. A locked worktree, a folder that
     exists and one that cannot be read are refused, and so is a record that holds submodule
     repositories (upstream's rule).
+    - A missing worktree on a detached HEAD was listed as safe, and forgetting it dropped the only
+      thing holding its commits. The scan now counts those that no branch, tag or remote branch holds
+      ("2 commits on no branch", `unbranchedCommits` in the JSON) and lists the row as needs a look.
+      Forget puts them on a new branch first, named as Orca's own removals name it
+      (`detached-<folder>-<sha>`, `preserveDetachedHeadAfterWorktreeRemoval`), and refuses when that
+      fails, with the record put back. A commit only a worktree snapshot holds counts as on no
+      branch, since snapshots expire.
     - A missing folder under `/Volumes` (macOS) or `/mnt`, `/media` or `/run/media` (Linux) with no
       mount over it reads "Nothing mounted at <folder>" and needs a look instead of safe, so "Delete
       all safe" leaves it. When the mount table cannot be read, or the mount folder has files in it
@@ -15938,6 +15945,7 @@ Apply these in this order. Each one is a single commit.
 753. `BAD-2099 A look-around or tidy-up run cannot send a plain text reply (connector.reply) through another chat of its bot: connector.act and connector.reply share one rule`
 754. `BAD-2107 An agent in an Orca terminal, a worker included, is refused a chat's session id it sets itself: when an agent program runs there, or a pane mark says another agent opened or typed in it (a mark now keeps which chat that agent is); a person's shell, and a terminal nobody can place, are taken as before; bots.chats.close and the own chat of orca agent restart are checked too`
 755. `BAD-2102 Upstream v1.4.322's new paths keep the fork's guards: the settings file an agent can edit neither reads nor writes a held setting, an agent's github.submitPRReview waits for a person, a second agent's prompt suggestion does not start under Pause all, and questions that do not hold the turn show hidden characters as marks`
+756. `BAD-2101 Follow-up: forgetting a missing worktree on a detached HEAD puts commits that no branch, tag or remote branch holds on a new branch first and refuses when it cannot, and the scan counts them and no longer lists the row as safe`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -18655,6 +18663,10 @@ Upstream files only get short hooks, which keeps merges small:
   `task-folder-materializer.ts` (`rollbackCreatedItems`) ask `forkTaskFolderMountStop()` before each
   checkout's removal, delete the task folder through it and throw the create's error through its
   `explain`. A merge that drops one fails `rollback-mount-stop.test.ts`.
+- Forgetting a detached worktree (BAD-2101): `detached-worktree-head-preservation.ts`
+  (`preserveDetachedHeadAfterWorktreeRemoval`) takes a last argument `forkKnownUnheld`, which skips
+  its own check for a ref that holds the commit, as that one counts the fork's snapshot refs. A merge
+  that drops it fails `lost-work-actions.test.ts`.
 - A refused automatic continue's retry time (BAD-2021): `agent-session-usage-limit-continue-wire.ts`
   adds `retryAt`; `structured-agent-session-usage-limit-disposition.ts` exports `usageLimitRetryAt`
   (the sweep's backoff, moved from `structured-agent-session-usage-limit-sweep.ts`) and

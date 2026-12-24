@@ -68,7 +68,10 @@ function where(item: LostWorkItem): string {
     return `stash@{${item.stash?.index ?? '?'}} ${item.stash?.message ?? ''}`.trim()
   }
   const branch = item.branch ?? (item.kind === 'branch' ? '' : '(detached)')
-  const place = item.path ? `${branch}  ${item.path}` : branch
+  const unbranched = item.unbranchedCommits
+    ? `  [${item.unbranchedCommits} commits on no branch]`
+    : ''
+  const place = `${item.path ? `${branch}  ${item.path}` : branch}${unbranched}`
   if (item.missingDrive) {
     const drive = item.missingDrive
     return `${place}  [${drive.state === 'not-mounted' ? 'not mounted' : 'mount unknown'}: ${drive.path}]`

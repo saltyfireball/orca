@@ -21,6 +21,8 @@ export type LostWorkFacts = {
   /** For a merged pull request: commits made after its head that the base lacks. */
   commitsPastPullRequest?: number | null
   missingDrive?: LostWorkMissingDrive | null
+  /** Of a detached missing folder; null when git could not say. */
+  unbranchedCommits?: number | null
 }
 
 export type LostWorkClassification = {
@@ -110,9 +112,14 @@ export function classifyLostWork(facts: LostWorkFacts): LostWorkClassification {
     risk = atLeast(risk, 'needs-look')
   }
   if (facts.kind === 'missing-folder') {
-    // Forgetting drops only git's record of a folder that is gone; the branch stays. BAD-2101: a
-    // folder on an unplugged drive is not gone, and its files cannot be checked from here.
-    risk = facts.missingDrive ? 'needs-look' : 'safe'
+    // Forgetting drops only git's record of a folder that is gone; the branch stays. BAD-2101:
+    // commits on no branch are put on a new one, which someone should look at, and a folder on an
+    // unplugged drive is not gone.
+    if (facts.unbranchedCommits) {
+      reasons.push('unbranched-commits')
+    }
+    const unbranched = facts.unbranchedCommits !== undefined && facts.unbranchedCommits !== 0
+    risk = facts.missingDrive || unbranched ? 'needs-look' : 'safe'
   }
   const finished = unmerged === 0 || (pr?.state === 'closed' && risk === 'safe')
   return { risk, reasons, unmergedCommits: unmerged, finished }
