@@ -1,4 +1,4 @@
-// BAD-2097: a build slot is given back only by the process it was given to. Through the runtime's
+// BAD-2097: while the process a build slot was given to runs, no other gives it back. Through the runtime's
 // real local socket, with a second real process as the other caller.
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -65,6 +65,15 @@ describe.runIf(process.platform === 'linux' || process.platform === 'darwin')(
       expect(await elsewhere('fork.gate.release', { ticket })).toEqual({ released: false })
       expect(forkGateSnapshot().holders).toHaveLength(1)
       expect(await here('fork.gate.release', { ticket })).toEqual({ released: true })
+      expect(forkGateSnapshot().holders).toHaveLength(0)
+    })
+
+    it('is taken from a second command once the one that got it has exited', async () => {
+      const held = await elsewhere<ForkGateAcquireResult>('fork.gate.acquire', { label: 'split' })
+      expect(held.granted).toBe(true)
+      expect(await elsewhere('fork.gate.release', { ticket: held.ticket })).toEqual({
+        released: true
+      })
       expect(forkGateSnapshot().holders).toHaveLength(0)
     })
 

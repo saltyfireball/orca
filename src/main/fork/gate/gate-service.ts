@@ -5,6 +5,7 @@ import {
   type ForkGateAcquireResult,
   type ForkGateSnapshot
 } from '../../../shared/fork/gate'
+import { isProcessAlive } from '../../daemon/endpoint/identity/daemon-process-inspection'
 import { ForkGateSlots, type ForkGateCaller } from './gate-slots'
 
 let readSettings: () => { forkGateSlots?: number } | undefined = () => undefined
@@ -72,14 +73,15 @@ export function forkGateRenew(ticket: string): { held: boolean } {
   return { held }
 }
 
-/** BAD-2097: false for a ticket another process holds. A caller the host cannot name (a paired
- *  computer, a failed read) may still give back a ticket it knows. */
+/** BAD-2097: false for a ticket another running process holds. Whoever knows the ticket may give it
+ *  back once that process is gone (acquire and release as two commands), and so may a caller the
+ *  host cannot name (a paired computer, a failed read). */
 export async function forkGateRelease(
   ticket: string,
   readCaller?: () => Promise<ForkGateCaller>
 ): Promise<{ released: boolean }> {
   const [owner, caller] = await Promise.all([slots.ownerOf(ticket), readCaller?.() ?? null])
-  if (owner !== null && caller !== null && owner !== caller) {
+  if (owner !== null && caller !== null && owner !== caller && isProcessAlive(owner)) {
     return { released: false }
   }
   const released = slots.release(ticket)
