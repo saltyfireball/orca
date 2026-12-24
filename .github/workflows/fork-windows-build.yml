@@ -301,11 +301,25 @@ jobs:
           if ($installerVersion -ne $env:WINDOWS_VERSION) { throw "The installer has file version $installerVersion, expected $env:WINDOWS_VERSION" }
           $installDir = Join-Path $env:LOCALAPPDATA 'Programs\blackfish'
           $dataDir = Join-Path $env:APPDATA 'Orca Fork'
+          # BAD-2112: the page and a silent install both default to Blackfish's own folder, never stock Orca's.
+          . ./config/scripts/fork/windows-stock-orca-stand-in.ps1
+          Start-StockOrca
+          $offered = Get-OfferedInstallFolder $installer
+          Write-Host "The folder page offers $offered"
           Write-Host "Installing $installer (per user, silent)"
           $setup = Start-Process -FilePath $installer -ArgumentList '/S' -PassThru -Wait
           if ($setup.ExitCode -ne 0) { throw "The installer exited with $($setup.ExitCode)" }
           $exe = Join-Path $installDir 'Orca.exe'
-          if (-not (Test-Path $exe)) { throw "No $exe after install" }
+          if (-not (Test-Path $exe)) {
+            Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' | Get-ItemProperty |
+              Where-Object { $_.DisplayName -like 'Blackfish*' } | ForEach-Object { Write-Host "Installed instead: $($_.UninstallString)" }
+            throw "No $exe after install"
+          }
+          if ($offered -ne $installDir) { throw "The folder page offers $offered, expected $installDir" }
+          Assert-StockOrca 'a new install'
+          $refused = Start-Process -FilePath $installer -ArgumentList '/S', "/D=$stockDir" -PassThru -Wait
+          if ($refused.ExitCode -ne 2) { throw "An install into stock Orca's folder exited with $($refused.ExitCode), expected 2" }
+          Assert-StockOrca 'an install into its folder'
           Get-ChildItem $installDir -File | ForEach-Object { Write-Host "installed: $($_.Name)" }
           $entry = Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' |
             Get-ItemProperty | Where-Object { $_.DisplayName -like 'Blackfish*' }
@@ -369,6 +383,8 @@ jobs:
           while ((Get-Date) -lt $deadline -and (Test-Path $exe)) { Start-Sleep -Seconds 2 }
           if (Test-Path $exe) { throw "$exe is still there after uninstall" }
           Write-Host 'Uninstalled'
+          Assert-StockOrca 'the uninstall'
+          Stop-StockOrca
 
       # BAD-2036: StdUtils argument parsing killed installers and uninstallers at exit where the heap
       # terminates on corruption, leaving the install folder empty after an update.

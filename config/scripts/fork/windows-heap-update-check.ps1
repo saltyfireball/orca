@@ -5,6 +5,8 @@
 # set per image name through Image File Execution Options, so nothing else on the runner changes.
 # The control run updates the old build over itself as before (a build without the fix leaves the
 # folder empty); it is reported, not judged.
+# BAD-2112: that update also stays in its folder and keeps the data and the `orca` command's PATH
+# entry, and neither it nor the uninstall touches a stock Orca beside it.
 param(
   [Parameter(Mandatory)] [string] $Version,
   [Parameter(Mandatory)] [string] $Arch,
@@ -40,6 +42,13 @@ function Clear-HeapTermination {
 function Get-Entry {
   @(Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' |
     Get-ItemProperty | Where-Object { $_.DisplayName -like 'Blackfish*' })
+}
+
+. (Join-Path $PSScriptRoot 'windows-stock-orca-stand-in.ps1')
+
+# Unexpanded, as the installer rewrites it.
+function Get-UserPath {
+  [string](Get-Item 'HKCU:\Environment').GetValue('Path', '', 'DoNotExpandEnvironmentNames')
 }
 
 $setupImages = @('blackfish-previous-setup.exe', 'old-uninstaller.exe', 'Au_.exe', 'Un_A.exe', 'WerFault.exe')
@@ -121,15 +130,31 @@ try {
   if ($entry[0].UninstallString -notmatch '^"([^"]+)"') { throw "Unreadable UninstallString $($entry[0].UninstallString)" }
   $oldUninstaller = Split-Path $Matches[1] -Leaf
 
+  Start-StockOrca
+  $marker = Join-Path $env:APPDATA 'Orca Fork\update-check.txt'
+  New-Item -ItemType Directory -Force -Path (Split-Path $marker) | Out-Null
+  Set-Content -LiteralPath $marker -Value 'kept'
+  $cliDir = Join-Path $installDir 'resources\bin'
+  $pathBefore = Get-UserPath
+  $pathWithCli = (@("$stockDir\resources\bin", $cliDir) + @($pathBefore -split ';' | Where-Object { $_ })) -join ';'
+  Set-ItemProperty -Path 'HKCU:\Environment' -Name Path -Type ExpandString -Value $pathWithCli
+
   Write-Host "Update: $previousVersion to $Version with heap termination on, as electron-updater starts it"
   $since = Get-Date
   Set-HeapTermination @($assetName, 'old-uninstaller.exe', $oldUninstaller)
-  $update = Invoke-Setup $installer @('--updated', '/S')
+  $update = Invoke-Setup $installer @('--updated', '/S', "/D=$installDir")
   Show-HeapCrashes $since
   $entry = Get-Entry
   if ($update -ne 0) { throw ("The update exited with 0x{0:X8}" -f $update) }
   if (-not (Test-Path $exe)) { throw "No $exe after the update" }
   if ($entry.Count -ne 1 -or $entry[0].DisplayVersion -ne $Version) { throw "The update did not leave $Version installed" }
+  $location = (Get-ItemProperty "HKCU:\Software\$($entry[0].PSChildName)").InstallLocation
+  if ($location -ne $installDir) { throw "The update moved the install to $location" }
+  if ((Get-Content -LiteralPath $marker) -ne 'kept') { throw 'The update did not keep the data' }
+  if ((Get-UserPath) -ne $pathWithCli) { throw "The update changed the user PATH to $(Get-UserPath)" }
+  $cliVersion = (& (Join-Path $cliDir 'orca.exe') --version 2>&1 | Out-String).Trim()
+  if ($cliVersion -notmatch [regex]::Escape($Version)) { throw "orca --version answers $cliVersion after the update" }
+  Assert-StockOrca 'the update'
 
   if ($entry[0].UninstallString -notmatch '^"([^"]+)"\s*(.*)$') { throw "Unreadable UninstallString $($entry[0].UninstallString)" }
   $uninstaller = $Matches[1]
@@ -140,9 +165,15 @@ try {
   $deadline = (Get-Date).AddSeconds(60)
   while ((Get-Date) -lt $deadline -and (Test-Path $exe)) { Start-Sleep -Seconds 2 }
   if (Test-Path $exe) { throw "$exe is still there after uninstall" }
+  if (-not (Test-Path -LiteralPath $marker)) { throw 'The uninstall removed the data' }
+  $pathWithoutCli = ($pathWithCli -split ';' | Where-Object { $_ -ne $cliDir }) -join ';'
+  if ((Get-UserPath) -ne $pathWithoutCli) { throw "The uninstall left the user PATH as $(Get-UserPath)" }
+  Assert-StockOrca 'the uninstall'
   Write-Host "Updated over $previousVersion and uninstalled with heap termination on"
 } finally {
   Clear-HeapTermination
+  if ($stockApp) { Stop-StockOrca }
+  if ($null -ne $pathBefore) { Set-ItemProperty -Path 'HKCU:\Environment' -Name Path -Type ExpandString -Value $pathBefore }
   if ($null -eq $werBefore) { Remove-ItemProperty -Path $wer -Name DontShowUI -ErrorAction SilentlyContinue }
   else { Set-ItemProperty -Path $wer -Name DontShowUI -Value $werBefore }
 }
