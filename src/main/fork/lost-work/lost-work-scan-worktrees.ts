@@ -6,7 +6,12 @@ import { composeWorktreeId } from '../../../shared/worktree/id'
 import type { LostWorkItem, LostWorkKind } from '../../../shared/fork/lost-work'
 import { throwIfWorkspaceCleanupScanAborted } from '../../ipc/workspace-cleanup/workspace-cleanup-scan-primitives'
 import { classifyLostWork, type LostWorkClassification } from './lost-work-classify'
-import { countDirtyFiles, readLastCommitAt, shortBranchName } from './lost-work-git'
+import {
+  countDirtyFiles,
+  countUnbranchedCommits,
+  readLastCommitAt,
+  shortBranchName
+} from './lost-work-git'
 import { missingPathDrive } from './lost-work-missing-drive'
 import { readTipFacts, type RepoScan } from './lost-work-scan-refs'
 
@@ -81,6 +86,10 @@ async function readWorktree(scan: RepoScan, wt: GitWorktreeInfo): Promise<LostWo
     kind === 'missing-folder' ? 0 : await countDirtyFiles(deps.git, wt.path, signal)
   const missingDrive =
     kind === 'missing-folder' ? await missingPathDrive(wt.path, deps.mountIo) : null
+  const unbranchedCommits =
+    kind === 'missing-folder' && branch === null && tip
+      ? await countUnbranchedCommits(deps.git, scan.cwd, tip, signal)
+      : undefined
   const classification = classifyLostWork({
     kind,
     detached: branch === null,
@@ -90,7 +99,8 @@ async function readWorktree(scan: RepoScan, wt: GitWorktreeInfo): Promise<LostWo
     squashMerged: facts?.squashMerged ?? null,
     pullRequest: facts?.pullRequest,
     commitsPastPullRequest: facts?.commitsPastPullRequest,
-    missingDrive
+    missingDrive,
+    unbranchedCommits
   })
   if (!wantsWorktree(scan, kind, classification)) {
     return null
@@ -114,7 +124,8 @@ async function readWorktree(scan: RepoScan, wt: GitWorktreeInfo): Promise<LostWo
     lastCommitAt:
       facts?.committedAt ?? (tip ? await readLastCommitAt(deps.git, scan.cwd, tip, signal) : null),
     ...(facts?.pullRequest ? { pullRequest: facts.pullRequest } : {}),
-    ...(missingDrive ? { missingDrive } : {})
+    ...(missingDrive ? { missingDrive } : {}),
+    ...(unbranchedCommits ? { unbranchedCommits } : {})
   }
   return item
 }

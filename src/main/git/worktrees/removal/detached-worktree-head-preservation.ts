@@ -61,10 +61,12 @@ export async function preserveDetachedHeadAfterWorktreeRemoval(
   repoPath: string,
   worktreePath: string,
   head: string,
-  options: RemoveWorktreeOptions
+  options: RemoveWorktreeOptions,
+  /** BAD-2101: the caller checked already, by refs that never expire. */
+  forkKnownUnheld = false
 ): Promise<RemoveWorktreeResult> {
   const execOptions = gitExecOptions(repoPath, options)
-  if (await isHeadHeldByDurableRef(head, execOptions)) {
+  if (!forkKnownUnheld && (await isHeadHeldByDurableRef(head, execOptions))) {
     return { branchDeleted: false, branchDeleteOutcome: 'detached' }
   }
   const folder = sanitizeBranchSlug(getRuntimePathBasename(worktreePath)).slice(0, 40)

@@ -47,6 +47,10 @@ function reasonLabel(reason: LostWorkReason, item: LostWorkItem): string | null 
       return translate('fork.lostWork.reason.unpushed', '{{count}} commits on no remote', {
         count: item.unpushedCommits ?? 0
       })
+    case 'unbranched-commits':
+      return translate('fork.lostWork.reason.unbranched', '{{count}} commits on no branch', {
+        count: item.unbranchedCommits ?? 0
+      })
     case 'dirty-files':
       return translate('fork.lostWork.reason.dirty', '{{count}} uncommitted files', {
         count: item.dirtyFiles ?? 0

@@ -7135,6 +7135,13 @@ ones `SLRM-123 `).
     back that checkout had lost its index and its link to the branch. A locked worktree, a folder that
     exists and one that cannot be read are refused, and so is a record that holds submodule
     repositories (upstream's rule).
+    - A missing worktree on a detached HEAD was listed as safe, and forgetting it dropped the only
+      thing holding its commits. The scan now counts those that no branch, tag or remote branch holds
+      ("2 commits on no branch", `unbranchedCommits` in the JSON) and lists the row as needs a look.
+      Forget puts them on a new branch first, named as Orca's own removals name it
+      (`detached-<folder>-<sha>`, `preserveDetachedHeadAfterWorktreeRemoval`), and refuses when that
+      fails, with the record put back. A commit only a worktree snapshot holds counts as on no
+      branch, since snapshots expire.
     - A missing folder under `/Volumes` (macOS) or `/mnt`, `/media` or `/run/media` (Linux) with no
       mount over it reads "Nothing mounted at <folder>" and needs a look instead of safe, so "Delete
       all safe" leaves it. When the mount table cannot be read, or the mount folder has files in it
@@ -15852,6 +15859,7 @@ Apply these in this order. Each one is a single commit.
 750. `BAD-2104 The rollback of a failed multi-repo create rooted at a plain folder looks for mounted disks before it removes a checkout or deletes the task folder: what holds a mount stays, the rest is cleaned up, and the error names the mount`
 751. `BAD-2101 Lost work's Forget drops only the chosen worktree's record instead of running git worktree prune, which forgot every worktree whose folder was missing, and asks a second time when the folder's drive is not mounted or Orca cannot tell`
 752. `Fix the queued prompt withdraw on automation delete: a reused chat's queued automation prompt can be edited again (BAD-1859 had made it read as a bot's run), starting from the saved prompt and saved as the person's own message`
+753. `BAD-2101 Follow-up: forgetting a missing worktree on a detached HEAD puts commits that no branch, tag or remote branch holds on a new branch first and refuses when it cannot, and the scan counts them and no longer lists the row as safe`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -18559,6 +18567,10 @@ Upstream files only get short hooks, which keeps merges small:
   `task-folder-materializer.ts` (`rollbackCreatedItems`) ask `forkTaskFolderMountStop()` before each
   checkout's removal, delete the task folder through it and throw the create's error through its
   `explain`. A merge that drops one fails `rollback-mount-stop.test.ts`.
+- Forgetting a detached worktree (BAD-2101): `detached-worktree-head-preservation.ts`
+  (`preserveDetachedHeadAfterWorktreeRemoval`) takes a last argument `forkKnownUnheld`, which skips
+  its own check for a ref that holds the commit, as that one counts the fork's snapshot refs. A merge
+  that drops it fails `lost-work-actions.test.ts`.
 - A refused automatic continue's retry time (BAD-2021): `agent-session-usage-limit-continue-wire.ts`
   adds `retryAt`; `structured-agent-session-usage-limit-disposition.ts` exports `usageLimitRetryAt`
   (the sweep's backoff, moved from `structured-agent-session-usage-limit-sweep.ts`) and
