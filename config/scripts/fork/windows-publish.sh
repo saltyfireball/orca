@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Fork (BAD-1943): attaches the Windows installers to a published fork release, reads the published
-# feed with electron-updater as an installed app does, and appends the Windows lines to the notes
-# once. Shared by fork-sync.yml (publish-windows) and fork-windows-attach.yml.
+# feed with electron-updater as an installed app does, and writes the Windows section of the notes,
+# in place of an earlier one. Shared by fork-sync.yml (publish-windows) and fork-windows-attach.yml.
 #   windows-publish.sh VERSION DIR
 # DIR holds the downloaded blackfish-windows-* artifacts. x64 is required; a missing arm64 is left
 # out with a warning. Needs GH_TOKEN (contents: write), GITHUB_REPOSITORY, RUNNER_TEMP, and the
@@ -42,12 +42,8 @@ for arch in "${arches[@]}"; do
   (cd "$feed_dir" && node "$ROOT/config/scripts/fork/windows-update-feed.mjs" read "$url" "$VERSION" "$arch")
 done
 
-# Appended once.
+# BAD-2105: new installers may be signed differently from the ones they replace.
 body="$RUNNER_TEMP/release-body.md"
 gh release view "$TAG" -R "$REPO" --json body --jq .body >"$body"
-if grep -q '^## Windows' "$body"; then
-  echo "The notes already have the Windows lines"
-  exit 0
-fi
-{ printf '\n'; cat "$notes"; } >>"$body"
+node config/scripts/fork/windows-release-notes.mjs merge "$body" "$notes"
 gh release edit "$TAG" -R "$REPO" --notes-file "$body"

@@ -7,6 +7,8 @@
 //       writes the arch's record: the mode only, never who signed (release notes are public)
 //   node config/scripts/fork/windows-release-notes.mjs notes <dir> <x64|arm64>...
 //       prints the section for the arches attached
+//   node config/scripts/fork/windows-release-notes.mjs merge <body.md> <section.md>
+//       puts the section in the body: in place of the one there (BAD-2105), else at the end
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
@@ -65,6 +67,28 @@ export function windowsReleaseNotes(modes) {
   ].join('\n')
 }
 
+/** The section ends with its list, so text someone wrote below the list stays. */
+export function mergeWindowsSection(body, section) {
+  const lines = body.split('\n')
+  const start = lines.findIndex((line) => /^## Windows\s*$/.test(line))
+  if (start === -1) {
+    return `${body}\n${section}`
+  }
+  const blank = (at) => at < lines.length && lines[at].trim() === ''
+  let end = start + 1
+  while (blank(end)) {
+    end += 1
+  }
+  if (lines[end]?.startsWith('- ')) {
+    while (end < lines.length && !blank(end) && !lines[end].startsWith('#')) {
+      end += 1
+    }
+  }
+  return [...lines.slice(0, start), ...section.trimEnd().split('\n'), ...lines.slice(end)].join(
+    '\n'
+  )
+}
+
 function main([command, ...args]) {
   if (command === 'record' && args.length === 3) {
     const [mode, arch, dir] = args
@@ -81,8 +105,13 @@ function main([command, ...args]) {
     process.stdout.write(windowsReleaseNotes(Object.fromEntries(modes)))
     return
   }
+  if (command === 'merge' && args.length === 2) {
+    const [body, section] = args.map((path) => readFileSync(path, 'utf8'))
+    writeFileSync(args[0], mergeWindowsSection(body, section))
+    return
+  }
   throw new Error(
-    'usage: windows-release-notes.mjs record <azure|unsigned> <arch> <dir> | notes <dir> <arch>...'
+    'usage: windows-release-notes.mjs record <azure|unsigned> <arch> <dir> | notes <dir> <arch>... | merge <body.md> <section.md>'
   )
 }
 

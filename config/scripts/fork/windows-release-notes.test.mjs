@@ -80,7 +80,8 @@ esac`
       encoding: 'utf8',
       env: { ...env, GITHUB_REPOSITORY: 'example/fork', RUNNER_TEMP: root }
     })
-  return { build, publish, dist, body: () => readFileSync(body, 'utf8'), uploads }
+  const edit = (change) => writeFileSync(body, change(readFileSync(body, 'utf8')))
+  return { build, publish, dist, body: () => readFileSync(body, 'utf8'), edit, uploads }
 }
 
 describe('Windows release notes', () => {
@@ -137,6 +138,41 @@ describe('Windows release notes', () => {
       '- `blackfish-windows-setup.exe` is code-signed (Azure Artifact Signing).'
     )
     expect(body()).toContain('- `blackfish-windows-setup-arm64.exe` is not code-signed.')
+  })
+
+  // BAD-2105
+  it('replacing the installers replaces their section and nothing else in the notes', () => {
+    const { build, publish, body, edit } = publishSetup()
+    build('x64', 'unsigned')
+    expect(publish().status).toBe(0)
+    edit((text) => `${text}\nA line below the list\n\n## Known issues\n\n- One\n`)
+    const unsigned = body()
+
+    build('x64', 'azure')
+    expect(publish().status).toBe(0)
+    const signed = body()
+    expect(signed).toContain('is code-signed (Azure Artifact Signing).')
+    expect(signed).not.toContain(UNSIGNED_WARNING)
+    expect(signed.match(/^## Windows$/gm)).toHaveLength(1)
+    expect(signed).toMatch(/^Card notes\n\n## Windows\n/)
+    expect(signed).toMatch(/\.\n\nA line below the list\n\n## Known issues\n\n- One\n$/)
+
+    build('x64', 'unsigned')
+    expect(publish().status).toBe(0)
+    expect(body()).toBe(unsigned)
+  })
+
+  it('replaces the wrapped section of a release from before the signing records', () => {
+    const { build, publish, body, edit } = publishSetup()
+    edit(
+      (text) =>
+        `${text}\n## Windows\n\n- The installer\n  is wrapped.\n- It is not code-signed.\n\nAfter\n`
+    )
+    build('x64', 'azure')
+    expect(publish().status).toBe(0)
+    expect(body()).toMatch(/^Card notes\n\n## Windows\n\n- `blackfish-windows-setup\.exe`/)
+    expect(body()).not.toMatch(/wrapped|not code-signed/)
+    expect(body()).toMatch(/\.\n\nAfter\n$/)
   })
 
   it('refuses an unknown signing mode, and attaches nothing without a record', () => {
