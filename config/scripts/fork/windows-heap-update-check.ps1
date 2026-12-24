@@ -164,7 +164,10 @@ try {
   if ((Invoke-Setup $uninstaller $uninstallArgs) -ne 0) { throw "The $Version uninstaller failed with heap termination on" }
   $deadline = (Get-Date).AddSeconds(60)
   while ((Get-Date) -lt $deadline -and (Test-Path $exe)) { Start-Sleep -Seconds 2 }
-  if (Test-Path $exe) { throw "$exe is still there after uninstall" }
+  if (Test-Path $exe) {
+    Show-UninstallLeftovers $installDir
+    throw "$exe is still there after uninstall"
+  }
   if (-not (Test-Path -LiteralPath $marker)) { throw 'The uninstall removed the data' }
   $pathWithoutCli = ($pathWithCli -split ';' | Where-Object { $_ -ne $cliDir }) -join ';'
   if ((Get-UserPath) -ne $pathWithoutCli) { throw "The uninstall left the user PATH as $(Get-UserPath)" }

@@ -381,7 +381,10 @@ jobs:
           # The uninstaller copies itself to temp and finishes there.
           $deadline = (Get-Date).AddSeconds(60)
           while ((Get-Date) -lt $deadline -and (Test-Path $exe)) { Start-Sleep -Seconds 2 }
-          if (Test-Path $exe) { throw "$exe is still there after uninstall" }
+          if (Test-Path $exe) {
+            Show-UninstallLeftovers $installDir
+            throw "$exe is still there after uninstall"
+          }
           Write-Host 'Uninstalled'
           Assert-StockOrca 'the uninstall'
           Stop-StockOrca

@@ -41,6 +41,22 @@ function Stop-StockOrca {
   if (-not $stockApp.HasExited) { Stop-Process -Id $stockApp.Id -Force; $stockApp.WaitForExit() }
 }
 
+# What a failed uninstall left: files, registration, whether Orca.exe is held, and who may hold it.
+function Show-UninstallLeftovers([string] $folder) {
+  $files = @(Get-ChildItem $folder -Recurse -File)
+  Write-Host "Left in ${folder}: $($files.Count) files"
+  $files | Select-Object -First 15 | ForEach-Object { Write-Host "  $($_.FullName)" }
+  $entries = @(Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' | Get-ItemProperty |
+    Where-Object { $_.DisplayName -like 'Blackfish*' })
+  Write-Host "Uninstall entries: $($entries.Count)"
+  try { [IO.File]::Open((Join-Path $folder 'Orca.exe'), 'Open', 'ReadWrite', 'None').Dispose(); Write-Host 'Orca.exe is not held' }
+  catch { Write-Host "Orca.exe: $($_.Exception.InnerException.Message)" }
+  Get-CimInstance Win32_Process |
+    Where-Object { "$($_.Name) $($_.ExecutablePath) $($_.CommandLine)" -match 'orca|blackfish|Au_|Un_|setup' } |
+    ForEach-Object { Write-Host "  $($_.ProcessId) (parent $($_.ParentProcessId), $($_.CreationDate)) $($_.ExecutablePath): $($_.CommandLine)" }
+  Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Orca') -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "  LOCALAPPDATA\Orca: $($_.Name)" }
+}
+
 Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
