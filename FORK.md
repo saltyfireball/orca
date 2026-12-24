@@ -10536,6 +10536,19 @@ ones `SLRM-123 `).
     - **The status.** The script notes each unanswered shell call in `fork-command-guard-unanswered`
       (time, refused or passed) and `orca command-guards status` prints the last one. An agent's
       command may not move, delete or overwrite either file (rule `guard-config`).
+    - **The endpoint file (BAD-2100).** The script reads the hook endpoint file on every call, so a
+      terminal that outlived an app restart finds the new port and token. It used to source the file:
+      one appended `ORCA_PANE_KEY=` (or an emptied port or token, an `exit`, an unclosed quote) ended
+      the script with `{}`, and every command ran unguarded, with Orca up or down, until the host
+      wrote the file again. This host's guarded script now reads only the values the host writes
+      (`ORCA_AGENT_HOOK_PORT`, `_TOKEN`, `_ENV`, `_VERSION`, `_TRANSPORT`, `_OPENCODE_TUI`) and runs
+      nothing in the file: a value in the file wins, a missing or empty one leaves what the terminal
+      started with, and the pane key is never taken from it. An agent's command may not move, delete
+      or overwrite `endpoint.env`, `endpoint.cmd` or `endpoint.curl` (rule `guard-config`), by name or
+      as `$ORCA_AGENT_HOOK_ENDPOINT`. As with the other guarded files, any file of that exact name is
+      refused, a project's own included. Not covered: a script that writes the file, a wrong but
+      non-empty port or token (nothing of Orca's answers there, so the short list decides), and the
+      other agents' scripts and the SSH and WSL ones, which still source it.
     - **Not covered, unchanged.** Claude's Windows script prints `{}` before it posts, so it never
       refuses anything, with Orca up or down. The scripts Orca installs on SSH and WSL hosts print
       `{}` when their post fails (the guards do not answer there either). Every other agent's hook
@@ -10545,7 +10558,9 @@ ones `SLRM-123 `).
       Upstream hooks: `hook-script.ts` (the local decision script only), `wrapPosixClaudeDecisionPost`'s
       `readReply`, `server-lifecycle.ts` (the reply header) and `server-runtime-env.ts` (names the endpoint folder). Test:
       `command-guards-unanswered.test.ts` runs the generated script against a closed port and a port
-      that accepts and never answers, and through the real hook server, settings and status.
+      that accepts and never answers, and through the real hook server, settings and status; and with
+      the endpoint file damaged five ways, the real server running and stopped (BAD-2100).
+      `command-guards-pause-all-file.test.ts` has the refused and allowed commands on the file.
   - **In the agent's info.** Each agent row in the sidebar and the dashboard has a small shield
     (BAD-686): its tooltip is one line, guarded, or unguarded with the reason (a Codex terminal,
     an OpenCode chat, a Claude chat its host started with no guard, a terminal in a workspace with
@@ -15840,6 +15855,7 @@ Apply these in this order. Each one is a single commit.
 749. `BAD-2098 The CI fix loop limit counts the commits a bot's chat makes in a worktree it made or entered itself, read from its shell calls, and a run whose worktree is not known neither counts nor starts the count again`
 750. `BAD-2104 The rollback of a failed multi-repo create rooted at a plain folder looks for mounted disks before it removes a checkout or deletes the task folder: what holds a mount stays, the rest is cleaned up, and the error names the mount`
 751. `BAD-2101 Lost work's Forget drops only the chosen worktree's record instead of running git worktree prune, which forgot every worktree whose folder was missing, and asks a second time when the folder's drive is not mounted or Orca cannot tell`
+752. `BAD-2100 A damaged hook endpoint file no longer switches the command guard off: the Claude terminal script reads the port, token and the other values the host writes instead of running the file, keeps what the terminal started with where one is empty, and the guard refuses a command that moves, deletes or overwrites endpoint.env`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -17695,7 +17711,10 @@ Upstream files only get short hooks, which keeps merges small:
 - Command guards while Orca does not answer (BAD-2076), small edits in stock files:
   `hook-script.ts` (`getManagedScript`) adds `buildPosixCommandGuardUnansweredLines()` to this host's
   own Claude script and calls it where the script has no port and, through
-  `buildPosixCommandGuardReplyLines()` (BAD-2085), where the reply is not Orca's;
+  `buildPosixCommandGuardReplyLines()` (BAD-2085), where the reply is not Orca's; the same script
+  reads the endpoint file through `buildPosixCommandGuardEndpointLines()` in place of upstream's
+  `. "$ORCA_AGENT_HOOK_ENDPOINT"` (BAD-2100; a value upstream adds to the file goes in
+  `ENDPOINT_VALUES`);
   `claude-hook-decision-script.ts` (`wrapPosixClaudeDecisionPost`) takes those lines as
   `readReply`; `server-lifecycle.ts` checks the token through
   `forkMarkHookReplyForToken` (`hook-reply-mark.ts`), which sets `ORCA_HOOK_REPLY_HEADER` (BAD-2085);

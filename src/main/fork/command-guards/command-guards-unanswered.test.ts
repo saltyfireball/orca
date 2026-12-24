@@ -1,7 +1,7 @@
 // BAD-2076: the generated Claude Code hook script against an Orca that does not answer. The script
 // only reads the command and prints a decision; no command here is ever run.
 import { execFile } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer as createHttpServer } from 'node:http'
 import { createServer, type Server } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -242,6 +242,43 @@ describe.skipIf(process.platform === 'win32')('the Claude hook with Orca not ans
       server.stop()
       forkCommandGuardEndpointFolder('')
     }
+  }, 60_000)
+
+  // BAD-2100. Starts sh, curl and awk once per command, beside a real hook server.
+  it('keeps the guard on when the endpoint file is damaged, with Orca running and stopped', async () => {
+    installForkCommandGuards({ getSettings: () => ({}), getRepos: () => [] })
+    const server = new AgentHookServer()
+    await server.start({ env: 'production', userDataPath: folder })
+    const env = server.buildPtyEnv()
+    const file = env.ORCA_AGENT_HOOK_ENDPOINT
+    const good = readFileSync(file, 'utf8')
+    const damaged = [
+      `${good}ORCA_PANE_KEY=\n`,
+      `${good}ORCA_AGENT_HOOK_PORT=\nORCA_AGENT_HOOK_TOKEN=\n`,
+      `${good}exit 0\n`,
+      `${good}ORCA_PANE_KEY='\n`,
+      ''
+    ]
+    try {
+      for (const text of damaged) {
+        writeFileSync(file, text)
+        expect(await ask('rm -rf /opt/data', { env }), text).toMatch(/^Blocked by Orca's/)
+        expect(await ask('ls -la', { env }), text).toBeNull()
+      }
+      // A terminal that outlived a restart: the file's new port and token win over its old ones.
+      writeFileSync(file, good)
+      const survived = { ...env, ORCA_AGENT_HOOK_PORT: '1', ORCA_AGENT_HOOK_TOKEN: 'old' }
+      expect(await ask('rm -rf /opt/data', { env: survived })).toMatch(/^Blocked by Orca's/)
+      expect(await lastUnansweredCommandGuard()).toBeNull()
+    } finally {
+      server.stop()
+    }
+    for (const text of damaged) {
+      writeFileSync(file, text)
+      expect(await ask('rm -rf /opt/data', { env }), text).toContain('Orca did not answer')
+      expect(await ask('ls -la', { env }), text).toBeNull()
+    }
+    forkCommandGuardEndpointFolder('')
   }, 60_000)
 
   it('says nothing outside a terminal, for another event or tool, and in an SSH or WSL script', async () => {
