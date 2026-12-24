@@ -5,18 +5,24 @@
 // offered there, and the skip is a trace row).
 // Keep electron out of this file: orcad loads it.
 import { randomUUID } from 'node:crypto'
-import { basename, join } from 'node:path'
+import { basename, isAbsolute, join } from 'node:path'
 import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { isTuiAgent } from '../../../shared/agent-launch/catalog/tui-agent-config'
+import { isRemoteExecutionHostPtyId } from '../../../shared/execution-host/remote-execution-host-pty-id'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import { layoutContainsLeafId } from '../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
-import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR, splitWorktreeId } from '../../../shared/worktree/id'
+import {
+  FOLDER_WORKSPACE_INSTANCE_SEPARATOR,
+  splitWorktreeId,
+  splitWorktreeIdForFilesystem
+} from '../../../shared/worktree/id'
 import { hasUnsafeShellCharacters } from '../../../shared/fork/shell-fence'
 import { recordDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import { isClosedPaneFenced } from '../../persistence/terminal-topology/pane-ownership/closed-pane-binding-fence'
 import { isForkPauseAllEngaged, onForkPauseAllChanged } from '../pause-all/pause-all-state'
+import { programResumeContent } from './program-resume-content'
 import { PROGRAM_RESUME_FILE_NAME } from './program-resume-file'
 import { OSC7577_TOKEN_ENV } from './osc7577-token-env'
 import { ProgramResumeService } from './program-resume-service'
@@ -26,9 +32,14 @@ const PROMPT_WAIT_MS = 5000
 const PANE_LABEL_MAX = 120
 export const PROGRAM_RESUME_SKIP_TRACE = 'program_resume_skip'
 
-// A token from the terminal this app was started in is never passed on (the protocol's rule): gone
-// at load, before any pane or ssh process starts.
-delete process.env[OSC7577_TOKEN_ENV]
+let workspaceRoots: () => readonly string[] = () => []
+
+/** The login shell's PATH first, as the pane's shell has it; the probe is run once per app start. */
+async function shellSearchPath(): Promise<string> {
+  const { hydrateShellPath } = await import('../../startup/shell-environment/hydrate-shell-path')
+  const { segments } = await hydrateShellPath()
+  return [...segments, process.env.PATH ?? ''].filter(Boolean).join(':')
+}
 
 let service: ProgramResumeService | null = null
 let confirm: ((offer: ProgramResumeOffer) => Promise<boolean>) | null = null
@@ -43,7 +54,12 @@ function live(): ProgramResumeService {
       runId: randomUUID(),
       platform: process.platform,
       elevated: process.getuid?.() === 0,
-      promptWaitMs: PROMPT_WAIT_MS
+      promptWaitMs: PROMPT_WAIT_MS,
+      // A remote pane's file is on its own host: it cannot be read here, so its yes is not kept.
+      content: async (executable, cwd, ptyId) =>
+        isRemoteExecutionHostPtyId(ptyId)
+          ? null
+          : programResumeContent(executable, cwd, { searchPath: shellSearchPath, workspaceRoots })
     })
   }
   return service
@@ -104,6 +120,9 @@ type ProgramResumeStore = {
   getSettings: () => { nativeChatResumeWorkOnRestart?: boolean }
   getWorkspaceSessionHostIds?: () => readonly ExecutionHostId[]
   getWorkspaceSession?: (hostId: ExecutionHostId) => WorkspaceSessionState | null | undefined
+  getRepos?: () => readonly { path: string }[]
+  getAllWorktreeMeta?: () => Record<string, unknown>
+  getFolderWorkspaces?: () => readonly { folderPath: string }[]
   getWorktreeMeta?: (worktreeId: string) => { displayName?: string } | undefined
 }
 
@@ -146,6 +165,22 @@ function workspaceName(store: ProgramResumeStore, worktreeId: string): string {
   return basename(path.split(FOLDER_WORKSPACE_INSTANCE_SEPARATOR)[0]) || worktreeId
 }
 
+/** Every workspace folder this app knows: projects, their worktrees and folder workspaces. */
+function workspaceFolders(store: ProgramResumeStore): string[] {
+  const worktreeIds = [
+    ...Object.keys(store.getAllWorktreeMeta?.() ?? {}),
+    ...(store.getWorkspaceSessionHostIds?.() ?? []).flatMap((hostId) =>
+      Object.keys(store.getWorkspaceSession?.(hostId)?.tabsByWorktree ?? {})
+    )
+  ]
+  const folders = [
+    ...(store.getRepos?.() ?? []).map((repo) => repo.path),
+    ...(store.getFolderWorkspaces?.() ?? []).map((workspace) => workspace.folderPath),
+    ...worktreeIds.flatMap((id) => splitWorktreeIdForFilesystem(id)?.worktreePath ?? [])
+  ]
+  return [...new Set(folders.filter(isAbsolute))]
+}
+
 function paneTab(store: ProgramResumeStore, tabId: string) {
   for (const hostId of store.getWorkspaceSessionHostIds?.() ?? []) {
     const tabsByWorktree = store.getWorkspaceSession?.(hostId)?.tabsByWorktree ?? {}
@@ -179,6 +214,7 @@ function describePane(store: ProgramResumeStore, paneKey: string): string | null
 /** Runtime settle hook (desktop, `orca serve` and orcad). */
 export function startForkProgramResume(runtime: ForkProgramResumeRuntime): void {
   const store = runtime.requireStore()
+  workspaceRoots = () => workspaceFolders(store)
   live().attachHost({
     resumeWorkOnRestart: () => store.getSettings().nativeChatResumeWorkOnRestart === true,
     paused: () => isForkPauseAllEngaged(),

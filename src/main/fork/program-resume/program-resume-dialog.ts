@@ -1,7 +1,7 @@
 // BAD-1230: the confirm before a command's first resume in a pane. It shows the program, the folder
 // and the pane on their own lines, then the exact line that will be typed; Don't run is the default,
 // and the yes is remembered for that executable, the shape of its other arguments (a new session id
-// does not ask again, BAD-1336) and its cwd only. BAD-2056: Don't Run is button 0, as BAD-2045 made
+// does not ask again, BAD-1336), its cwd and its file's content (BAD-2106) only. BAD-2056: Don't Run is button 0, as BAD-2045 made
 // Don't Allow, so a box that lost its options (Electron then shows one OK, response 0) runs nothing.
 import type { MessageBoxOptions, MessageBoxReturnValue } from 'electron'
 import { translateMain } from '../../i18n/main-i18n'
@@ -48,7 +48,7 @@ export function programResumeDetail(offer: ProgramResumeOffer): string {
     : ''
   const note = translateMain(
     'fork.programResume.detail',
-    'The program announced this command itself. Run types exactly this line into the pane, and later restarts run this same command in this folder without asking again, also for another session.'
+    "The program announced this command itself. Run types exactly this line into the pane, and later restarts run this same command in this folder without asking again, also for another session, until the program's file changes."
   )
   return `${program}\n${folder}${pane}\n\n${offer.line}\n\n${note}`
 }

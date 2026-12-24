@@ -176,7 +176,13 @@ export function programResumeLine(argv: readonly string[], cwd: string | null): 
   return Buffer.byteLength(line, 'utf8') > PROGRAM_RESUME_MAX_LINE_BYTES ? null : line
 }
 
-export type ProgramResumeTrust = { executable: string; argsSha256: string; cwd: string | null }
+export type ProgramResumeCommandTrust = {
+  executable: string
+  argsSha256: string
+  cwd: string | null
+}
+/** `content`: the file that ran when the person said yes (program-resume-content.ts, BAD-2106). */
+export type ProgramResumeTrust = ProgramResumeCommandTrust & { content: string }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 /** Flags whose value names a session: a new session must not ask again. */
@@ -204,13 +210,16 @@ export function programResumeArgShape(args: readonly string[]): string[] {
 export function programResumeTrust(
   argv: readonly string[],
   cwd: string | null
-): ProgramResumeTrust {
+): ProgramResumeCommandTrust {
   const argsSha256 = createHash('sha256')
     .update(JSON.stringify(programResumeArgShape(argv.slice(1))))
     .digest('hex')
   return { executable: argv[0], argsSha256, cwd }
 }
 
-export function sameProgramResumeTrust(a: ProgramResumeTrust, b: ProgramResumeTrust): boolean {
+export function sameProgramResumeCommand(
+  a: ProgramResumeCommandTrust,
+  b: ProgramResumeCommandTrust
+): boolean {
   return a.executable === b.executable && a.argsSha256 === b.argsSha256 && a.cwd === b.cwd
 }

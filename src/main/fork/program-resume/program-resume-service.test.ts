@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto'
-import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ProgramResumeService } from './program-resume-service'
+import { programResumeContent } from './program-resume-content'
 import type { ProgramResumeHost } from './program-resume-types'
 import { PROGRAM_RESUME_MAX_LINE_BYTES } from './program-resume-command'
 
@@ -13,15 +14,32 @@ const NOW_MS = 1_795_543_200_000
 
 let dir: string
 let path: string
+let bin: string
 let runs = 0
 
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'program-resume-'))
   path = join(dir, 'fork-program-resume.json')
+  bin = join(dir, 'bin')
+  await mkdir(bin)
+  for (const name of ['pi', 'crush', 'hermes']) {
+    await program(join(bin, name), `#!/bin/sh\necho ${name}\n`)
+  }
 })
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true })
 })
+
+async function program(file: string, text: string | Buffer): Promise<void> {
+  await writeFile(file, text)
+  await chmod(file, 0o755)
+}
+
+const content = (executable: string, cwd: string | null): Promise<string | null> =>
+  programResumeContent(executable, cwd, {
+    searchPath: async () => bin,
+    workspaceRoots: () => [join(dir, 'work')]
+  })
 
 /** One app run: a new service over the same file, as after a restart. */
 function appRun(host: Partial<ProgramResumeHost> = {}) {
@@ -31,7 +49,8 @@ function appRun(host: Partial<ProgramResumeHost> = {}) {
     runId: `run-${++runs}`,
     platform: 'linux',
     elevated: false,
-    promptWaitMs: 50
+    promptWaitMs: 50,
+    content
   })
   const confirm = vi.fn(host.confirm ?? (async () => true))
   const write = vi.fn(() => true)
@@ -305,6 +324,62 @@ describe('Program Resume across an app restart', () => {
     expect(run.write).not.toHaveBeenCalled()
   })
 
+  it('asks again when the file behind the program changed, however it is reached', async () => {
+    const work = join(dir, 'work')
+    await mkdir(work)
+    const elf = (text: string) => Buffer.from(`\x7fELF${text}`, 'latin1')
+    const script = join(work, 'agent.sh')
+    const target = join(dir, 'cli.js')
+    await program(target, '#!/usr/bin/env node\n1\n')
+    await symlink(target, join(bin, 'linked'))
+    const cases: [string[], string, string, string | Buffer, string | Buffer, boolean][] = [
+      [[script], work, script, '#!/bin/sh\n1\n', '#!/bin/sh\n2\n', true],
+      // A symlink on PATH: its target is what runs.
+      [['linked'], work, target, '#!/usr/bin/env node\n1\n', '#!/usr/bin/env node\n2\n', true],
+      [[join(work, 'built')], work, join(work, 'built'), elf('one'), elf('two'), true],
+      // A native binary outside every workspace is not read, until a script takes its place.
+      [['tool'], work, join(bin, 'tool'), elf('one'), elf('two'), false],
+      [['tool', 'x'], work, join(bin, 'tool'), elf('one'), '#!/bin/sh\n', true]
+    ]
+    for (const [argv, cwd, file, before, after, asks] of cases) {
+      const label = argv.join(' ')
+      await program(file, before)
+      await programAnnounced(argv, cwd)
+      expect((await paneRestored()).confirm, label).toHaveBeenCalledTimes(1)
+      await programAnnounced(argv, cwd)
+      expect((await paneRestored()).confirm, label).not.toHaveBeenCalled()
+
+      await program(file, after)
+      await programAnnounced(argv, cwd)
+      const run = await paneRestored({ confirm: vi.fn(async () => !asks) })
+      expect(run.confirm, label).toHaveBeenCalledTimes(asks ? 1 : 0)
+      expect(run.write, label).toHaveBeenCalledTimes(asks ? 0 : 1)
+    }
+  })
+
+  it('asks every time for a program it cannot read', async () => {
+    for (const time of [1, 2]) {
+      await programAnnounced(['nowhere'])
+      expect((await paneRestored()).confirm, String(time)).toHaveBeenCalledTimes(1)
+    }
+  })
+
+  it('asks again when the file changes while the yes or the prompt is waited for', async () => {
+    await programAnnounced(['pi'])
+    let asked = 0
+    const run = await paneRestored({
+      confirm: async () => {
+        asked += 1
+        if (asked === 1) {
+          await program(join(bin, 'pi'), '#!/bin/sh\necho other\n')
+        }
+        return asked === 1
+      }
+    })
+    expect(asked).toBe(2)
+    expect(run.write).not.toHaveBeenCalled()
+  })
+
   it('never offers a shell, an interpreter, a wrapper, a builtin or a keyword', async () => {
     for (const argv of [
       ['bash', '-c', 'echo hi'],
@@ -412,7 +487,8 @@ describe('Program Resume across an app restart', () => {
       runId: 'run-prune',
       platform: 'linux',
       elevated: false,
-      promptWaitMs: 50
+      promptWaitMs: 50,
+      content
     })
     const token = service.mintToken(PANE)
     await service.spawnCommitted({

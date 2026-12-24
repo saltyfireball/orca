@@ -44,6 +44,8 @@ export type ProgramResumeDeps = {
   /** A terminal running as root accepts no report (the protocol's elevated rule). */
   elevated: boolean
   promptWaitMs: number
+  /** What the program's file holds now; null when it cannot be read here (BAD-2106). */
+  content: (executable: string, cwd: string | null, ptyId: string) => Promise<string | null>
 }
 
 export type SpawnCommitted = {

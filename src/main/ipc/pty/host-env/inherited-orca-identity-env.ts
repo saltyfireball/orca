@@ -18,6 +18,7 @@ import {
   ORCHESTRATION_COMPATIBILITY_HOST_INCARNATION_ENV,
   ORCHESTRATION_COMPATIBILITY_HOST_KIND_ENV
 } from '../../../../shared/orchestration/orchestration-compatibility-evidence'
+import { OSC7577_TOKEN_ENV } from '../../../fork/program-resume/osc7577-token-env'
 import { AGENT_PANE_HOOK_ENV_KEYS, ORCA_AGENT_SESSION_CALLER_ENV_KEYS } from './spawn-env-keys'
 
 export { REMOTE_RUNTIME_SELECTOR_ENV_KEYS }
@@ -27,6 +28,8 @@ export const AGENT_TEAMS_TEAM_ID_ENV = 'ORCA_AGENT_TEAMS_TEAM_ID'
 
 export const INHERITED_ORCA_IDENTITY_ENV_KEYS: readonly string[] = [
   'ORCA_TERMINAL_HANDLE',
+  // Fork (BAD-1230): a pane's resume token.
+  OSC7577_TOKEN_ENV,
   ...AGENT_PANE_HOOK_ENV_KEYS,
   ...ORCA_AGENT_SESSION_CALLER_ENV_KEYS,
   ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV,
