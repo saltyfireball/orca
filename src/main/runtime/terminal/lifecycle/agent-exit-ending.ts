@@ -13,6 +13,10 @@ export const CLOSED_WORKER_GONE = {
   exitKind: 'operator_close'
 } as const
 
+/** Fork (BAD-681): an agent whose session could not reconnect, with the kind the retry rule reads. */
+export const lostSessionGone = (cause: string) =>
+  ({ reason: 'lost', cause, exitKind: 'agent_lost' }) as const
+
 /** How a worker's proven agent end settles its Dispatch; `closed`: someone is closing its terminal. */
 export function agentExitEnding(closed: boolean) {
   return closed
@@ -25,7 +29,8 @@ export function agentExitEnding(closed: boolean) {
         error: "The worker's agent exited",
         gone: {
           reason: 'exited' as const,
-          cause: 'its agent exited; its terminal is still open'
+          cause: 'its agent exited; its terminal is still open',
+          exitKind: 'agent_exited' as const // Fork (BAD-681)
         }
       }
 }

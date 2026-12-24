@@ -18,7 +18,7 @@ import {
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import type { WorkerGone } from '../../orchestration/workers/turn-stops/worker-presence-report'
 import { retireCoordinatorPaneRuns } from '../../orchestration/db/runs/retired-coordinator-runs'
-import { agentExitEnding, CLOSED_WORKER_GONE, fork } from './agent-exit-ending'
+import { agentExitEnding, CLOSED_WORKER_GONE, fork, lostSessionGone } from './agent-exit-ending'
 import { matchesProcessIncarnation } from '../../orchestration/terminal-authority/release/worker-terminal-process-liveness'
 import type { TerminalSurfaceCloseTarget } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
 import { collectLeafIds } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
@@ -203,7 +203,7 @@ export abstract class RuntimePtyExitWorkerObservation extends RuntimePtyExitSurf
     this.settleEndedAgentSession(ptyId, {
       error: reason,
       options: { workerStage: 'agent_session_lost' },
-      gone: { reason: 'lost', cause: `${reason}; its terminal is still open for inspection` }
+      gone: lostSessionGone(`${reason}; its terminal is still open for inspection`)
     })
   }
 
@@ -298,8 +298,7 @@ export abstract class RuntimePtyExitWorkerObservation extends RuntimePtyExitSurf
           return
         }
         const processIncarnation = this.getTerminalProcessIncarnation(handle)
-        // Fork (BAD-681): which end it was, for the retry rule.
-        const gone = { ...fork.forkGoneExitKind(ending.gone), lastOutput }
+        const gone = { ...ending.gone, lastOutput }
         const settled = observeTerminalWorkerExit(
           db,
           this.getRuntimeId(),

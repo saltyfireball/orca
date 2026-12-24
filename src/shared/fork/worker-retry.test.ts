@@ -3,7 +3,6 @@ import { agentExitEnding } from '../../main/runtime/terminal/lifecycle/agent-exi
 import type { TerminalExitCause } from '../terminal/pty/lifecycle/terminal-exit-cause'
 import {
   decideWorkerRetry,
-  forkGoneExitKind,
   resolveWorkerRetryPolicy,
   workerExitKindOfTerminalCause,
   workerRetryDelayMs,
@@ -159,12 +158,14 @@ describe('decideWorkerRetry', () => {
 })
 
 // BAD-2102: upstream v1.4.322 reports the agent of a terminal being closed as `lost`.
-describe("an agent's end told while its terminal is closed", () => {
-  const retried = (gone: Parameters<typeof forkGoneExitKind>[0]) =>
-    decideWorkerRetry(input({ stop: forkGoneExitKind(gone) as never }))
-
-  it('is not restarted, as a session that could not reconnect is', () => {
-    expect(retried(agentExitEnding(true).gone)).toEqual({ retry: false, why: 'deliberate' })
-    expect(retried({ reason: 'lost' })).toMatchObject({ retry: true })
+describe("an agent's end told while its terminal stays open", () => {
+  it('is not restarted when someone is closing the terminal, and is otherwise', () => {
+    expect(decideWorkerRetry(input({ stop: agentExitEnding(true).gone }))).toEqual({
+      retry: false,
+      why: 'deliberate'
+    })
+    expect(decideWorkerRetry(input({ stop: agentExitEnding(false).gone }))).toMatchObject({
+      retry: true
+    })
   })
 })
