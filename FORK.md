@@ -7127,8 +7127,24 @@ ones `SLRM-123 `).
     request, save as a git bundle or patch file (uncommitted changes go in a second patch), and
     delete. Delete always asks; anything that would lose work needs a second confirm, and main
     checks again against git before it deletes. Tracked workspaces go through Orca's own removal;
-    untracked worktrees, gone folders (`git worktree prune`), branches and stashes through
+    untracked worktrees, gone folders, branches and stashes through
     `src/main/fork/lost-work/lost-work-actions.ts`.
+  - Forgetting a gone folder (BAD-2101) drops that worktree's record only, through upstream's
+    `removeMissingWorktreeRegistration`. It was `git worktree prune`, which forgets every worktree of
+    the repository whose folder is missing, one on an unplugged drive included: when the drive came
+    back that checkout had lost its index and its link to the branch. A locked worktree, a folder that
+    exists and one that cannot be read are refused, and so is a record that holds submodule
+    repositories (upstream's rule).
+    - A missing folder under `/Volumes` (macOS) or `/mnt`, `/media` or `/run/media` (Linux) with no
+      mount over it reads "Nothing mounted at <folder>" and needs a look instead of safe, so "Delete
+      all safe" leaves it. When the mount table cannot be read, or the mount folder has files in it
+      (it may be a plain folder), the row says Orca could not tell. Forgetting either asks a second
+      time, tracked by Orca or not, and main refuses it without that yes. `orca lost-work` marks the
+      row and its JSON carries `missingDrive`. Not covered: Windows drive letters, and drives mounted
+      anywhere else.
+    - Code: `lost-work-forget.ts`, `lost-work-missing-drive.ts`. Tests: `lost-work-actions.test.ts`
+      (real git: two missing, a locked and a present worktree; the drive returns with its staged file),
+      `lost-work-missing-drive.test.ts`, `lost-work-scan.test.ts`, `lost-work-bulk.test.ts`.
   - CLI: `orca lost-work [--repo <id|name>] [--json]` prints the same scan as a table, over the
     `fork.lostWork.scan` RPC (desktop host only; remote and folder projects are skipped with a
     note).
@@ -15823,6 +15839,7 @@ Apply these in this order. Each one is a single commit.
 748. `BAD-2103 An agent's switch back on of its own automation, or its webhook unpause, waits for a person when a person switched it off: the host records who last switched an automation off beside its maker, which a switch still does not change`
 749. `BAD-2098 The CI fix loop limit counts the commits a bot's chat makes in a worktree it made or entered itself, read from its shell calls, and a run whose worktree is not known neither counts nor starts the count again`
 750. `BAD-2104 The rollback of a failed multi-repo create rooted at a plain folder looks for mounted disks before it removes a checkout or deletes the task folder: what holds a mount stays, the rest is cleaned up, and the error names the mount`
+751. `BAD-2101 Lost work's Forget drops only the chosen worktree's record instead of running git worktree prune, which forgot every worktree whose folder was missing, and asks a second time when the folder's drive is not mounted or Orca cannot tell`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

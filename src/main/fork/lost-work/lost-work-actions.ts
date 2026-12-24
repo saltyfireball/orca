@@ -21,18 +21,20 @@ import {
 import type { LostWorkRepo, LostWorkScanDeps } from './lost-work-scan'
 import { pullRequestCompareUrl, remoteWebUrl } from './lost-work-links'
 import { baseName, fileStamp } from './lost-work-names'
-import { forkRefuseMountsBelow, type ForkMountIo } from '../worktree-mount-stop/worktree-mount-stop'
+import { forgetMissingWorktree } from './lost-work-forget'
+import { forkRefuseMountsBelow } from '../worktree-mount-stop/worktree-mount-stop'
+import type { GitWorktreeExecOptions } from '../../git/worktrees/worktree-operation-options'
 
 export type LostWorkActionDeps = Pick<
   LostWorkScanDeps,
-  'git' | 'listWorktrees' | 'pathExists' | 'isTracked'
+  'git' | 'listWorktrees' | 'pathExists' | 'isTracked' | 'mountIo'
 > & {
   /** Local git repos only; null for an unknown, remote or folder project. */
   findRepo: (repoId: string) => LostWorkRepo | null
   /** BAD-767: snapshots a worktree before its forced removal; a throw stops the removal. */
   snapshotBeforeRemoval?: (repoPath: string, worktreePath: string) => Promise<void>
-  /** BAD-2077: how mounts are read; tests pass their own. */
-  mountIo?: ForkMountIo
+  /** BAD-2101: the project's git runtime (its WSL distro) for reading worktree records. */
+  worktreeGitOptions?: (repoId: string) => GitWorktreeExecOptions
   now?: () => number
 }
 
@@ -236,15 +238,6 @@ async function dropStash(deps: LostWorkActionDeps, repo: LostWorkRepo, args: Los
   await deps.git(['stash', 'drop', '--quiet', `stash@{${index}}`], { cwd: repo.path })
 }
 
-async function pruneWorktree(deps: LostWorkActionDeps, repo: LostWorkRepo, item: LostWorkItem) {
-  const worktree = await requireListedWorktree(deps, repo, item)
-  if (await deps.pathExists(worktree.path)) {
-    refuse('The worktree folder still exists. Delete the worktree instead.')
-  }
-  // Prune only forgets registrations whose folder is gone; branches and commits stay.
-  await deps.git(['worktree', 'prune'], { cwd: repo.path })
-}
-
 /** A worktree Orca keeps no state for: git removes it; its branch and commits stay. */
 async function removeUntrackedWorktree(
   deps: LostWorkActionDeps,
@@ -323,7 +316,11 @@ export async function runLostWorkAction(
         await dropStash(deps, repo, args)
         return { ok: true }
       case 'prune-worktree':
-        await pruneWorktree(deps, repo, args.item)
+        await forgetMissingWorktree(repo.path, await requireListedWorktree(deps, repo, args.item), {
+          confirmedMissingDrive: args.confirmedMissingDrive === true,
+          mountIo: deps.mountIo,
+          gitOptions: deps.worktreeGitOptions?.(repo.id)
+        })
         return { ok: true }
       case 'remove-untracked-worktree':
         await removeUntrackedWorktree(deps, repo, args)

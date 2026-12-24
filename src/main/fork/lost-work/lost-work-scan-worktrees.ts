@@ -7,6 +7,7 @@ import type { LostWorkItem, LostWorkKind } from '../../../shared/fork/lost-work'
 import { throwIfWorkspaceCleanupScanAborted } from '../../ipc/workspace-cleanup/workspace-cleanup-scan-primitives'
 import { classifyLostWork, type LostWorkClassification } from './lost-work-classify'
 import { countDirtyFiles, readLastCommitAt, shortBranchName } from './lost-work-git'
+import { missingPathDrive } from './lost-work-missing-drive'
 import { readTipFacts, type RepoScan } from './lost-work-scan-refs'
 
 async function worktreeKind(
@@ -78,6 +79,8 @@ async function readWorktree(scan: RepoScan, wt: GitWorktreeInfo): Promise<LostWo
   const facts = tip ? await readTipFacts(scan, tip, branch) : null
   const dirtyFiles =
     kind === 'missing-folder' ? 0 : await countDirtyFiles(deps.git, wt.path, signal)
+  const missingDrive =
+    kind === 'missing-folder' ? await missingPathDrive(wt.path, deps.mountIo) : null
   const classification = classifyLostWork({
     kind,
     detached: branch === null,
@@ -86,7 +89,8 @@ async function readWorktree(scan: RepoScan, wt: GitWorktreeInfo): Promise<LostWo
     unpushedCommits: facts?.unpushed ?? null,
     squashMerged: facts?.squashMerged ?? null,
     pullRequest: facts?.pullRequest,
-    commitsPastPullRequest: facts?.commitsPastPullRequest
+    commitsPastPullRequest: facts?.commitsPastPullRequest,
+    missingDrive
   })
   if (!wantsWorktree(scan, kind, classification)) {
     return null
@@ -109,7 +113,8 @@ async function readWorktree(scan: RepoScan, wt: GitWorktreeInfo): Promise<LostWo
     // The ref read already holds the commit date of every branch head.
     lastCommitAt:
       facts?.committedAt ?? (tip ? await readLastCommitAt(deps.git, scan.cwd, tip, signal) : null),
-    ...(facts?.pullRequest ? { pullRequest: facts.pullRequest } : {})
+    ...(facts?.pullRequest ? { pullRequest: facts.pullRequest } : {}),
+    ...(missingDrive ? { missingDrive } : {})
   }
   return item
 }

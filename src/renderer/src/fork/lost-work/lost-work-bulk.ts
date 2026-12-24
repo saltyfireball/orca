@@ -97,8 +97,9 @@ export function lostWorkKindCounts(items: readonly LostWorkItem[]): Record<LostW
   return counts
 }
 
-/** Every delete is confirmed; rows in use and rows that would lose work each ask once more. */
-export type LostWorkDeleteStage = 'confirm' | 'in-use' | 'loss'
+/** Every delete is confirmed; rows in use, rows whose drive may only be unplugged (BAD-2101) and rows
+ *  that would lose work each ask once more. */
+export type LostWorkDeleteStage = 'confirm' | 'in-use' | 'missing-drive' | 'loss'
 
 /** The confirmation after `stage`, or null when the delete may run. */
 export function nextLostWorkDeleteStage(
@@ -108,6 +109,9 @@ export function nextLostWorkDeleteStage(
   const losesWork = items.some((item) => item.risk === 'would-lose-work')
   if (stage === 'confirm' && items.some((item) => item.inUse)) {
     return 'in-use'
+  }
+  if ((stage === 'confirm' || stage === 'in-use') && items.some((item) => item.missingDrive)) {
+    return 'missing-drive'
   }
   return stage !== 'loss' && losesWork ? 'loss' : null
 }

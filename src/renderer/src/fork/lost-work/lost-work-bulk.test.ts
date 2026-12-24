@@ -67,6 +67,19 @@ describe('nextLostWorkDeleteStage', () => {
     expect(nextLostWorkDeleteStage(rows, 'loss')).toBeNull()
   })
 
+  it('asks about folders whose drive may only be unplugged (BAD-2101)', () => {
+    const away = item('away', {
+      kind: 'missing-folder',
+      risk: 'needs-look',
+      missingDrive: { path: '/mnt/usb', state: 'not-mounted' }
+    })
+    const rows = [away, item('busy', { inUse: USE }), item('loss', { risk: 'would-lose-work' })]
+    expect(nextLostWorkDeleteStage([away], 'confirm')).toBe('missing-drive')
+    expect(nextLostWorkDeleteStage([away], 'missing-drive')).toBeNull()
+    expect(nextLostWorkDeleteStage(rows, 'in-use')).toBe('missing-drive')
+    expect(nextLostWorkDeleteStage(rows, 'missing-drive')).toBe('loss')
+  })
+
   it('skips the in-use question when nothing is in use', () => {
     expect(nextLostWorkDeleteStage([item('loss', { risk: 'would-lose-work' })], 'confirm')).toBe(
       'loss'

@@ -176,6 +176,8 @@ export type LostWorkReason =
   | 'pr-open'
   | 'not-tracked'
   | 'folder-missing'
+  | 'drive-not-mounted'
+  | 'drive-unknown'
   | 'detached-head'
   | 'stash'
   | 'unknown-base'
@@ -185,6 +187,9 @@ export type LostWorkPullRequest = {
   state: 'open' | 'merged' | 'closed'
   url: string
 }
+
+/** BAD-2101: the drive a missing folder would be on, when it is not mounted or that is not known. */
+export type LostWorkMissingDrive = { path: string; state: 'not-mounted' | 'unknown' }
 
 export type LostWorkItem = {
   /** Stable within one scan: kind, repo and path, branch or stash commit. */
@@ -211,6 +216,8 @@ export type LostWorkItem = {
   stash?: { index: number; message: string }
   /** SLRM-2230: set when the workspace is open or running; such a row is never `safe`. */
   inUse?: LostWorkUse
+  /** BAD-2101: only on `missing-folder`; forgetting such a row takes a second yes. */
+  missingDrive?: LostWorkMissingDrive
 }
 
 export type LostWorkNoteCode =
@@ -267,6 +274,8 @@ export type LostWorkActionArgs = {
   folder?: string
   /** A would-lose-work item is only deleted with this set, after the second confirm. */
   confirmedLoss?: boolean
+  /** BAD-2101: the second yes to forgetting a folder whose drive may only be unplugged. */
+  confirmedMissingDrive?: boolean
 }
 
 export type LostWorkActionResult =

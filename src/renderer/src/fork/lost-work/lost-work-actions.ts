@@ -8,6 +8,7 @@ import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
 import { toWorktreeRemovalTarget } from '../../../../shared/worktree/removal/removal'
 import type {
   LostWorkAction,
+  LostWorkActionArgs,
   LostWorkActionResult,
   LostWorkItem
 } from '../../../../shared/fork/lost-work'
@@ -42,7 +43,7 @@ function api() {
 export function actOnLostWork(
   item: LostWorkItem,
   action: LostWorkAction,
-  extra: { folder?: string; confirmedLoss?: boolean } = {}
+  extra: Pick<LostWorkActionArgs, 'folder' | 'confirmedLoss' | 'confirmedMissingDrive'> = {}
 ): Promise<LostWorkActionResult> {
   return api().act({ action, item, ...extra })
 }
@@ -64,7 +65,11 @@ export async function deleteLostWork(
   const tracked = findTracked(item)
   const plan = lostWorkDeletePlan(item, tracked !== null)
   if (plan.kind === 'action') {
-    return actOnLostWork(item, plan.action, { confirmedLoss })
+    // A row with a missing drive got here only through the dialog's own question about it.
+    return actOnLostWork(item, plan.action, {
+      confirmedLoss,
+      confirmedMissingDrive: item.missingDrive !== undefined
+    })
   }
   if (!tracked) {
     return {

@@ -61,6 +61,7 @@ export function ForkLostWorkDeleteConfirm({
   const { items, stage } = pending
   const losing = items.filter((item) => item.risk === 'would-lose-work')
   const inUse = items.filter((item) => item.inUse)
+  const offDrive = items.filter((item) => item.missingDrive)
   const name = (item: LostWorkItem) => `${item.repoName}: ${lostWorkTitle(item, t)}`
   return (
     <div className="space-y-2 border-b border-destructive/40 bg-destructive/5 px-4 py-3 text-sm">
@@ -88,6 +89,20 @@ export function ForkLostWorkDeleteConfirm({
           />
         </>
       ) : null}
+      {stage === 'missing-drive' ? (
+        <>
+          <p>
+            {t(
+              'fork.lostWork.confirmMissingDrive',
+              '{{count}} of these may only be on a drive that is not connected. If you forget one, its folder is no longer a worktree when the drive returns, and staged changes are lost.',
+              { count: offDrive.length }
+            )}
+          </p>
+          <Names
+            lines={offDrive.map((item) => `${name(item)} - ${item.missingDrive?.path ?? ''}`)}
+          />
+        </>
+      ) : null}
       {stage === 'loss' ? (
         <>
           <p>
@@ -106,7 +121,9 @@ export function ForkLostWorkDeleteConfirm({
             ? t('fork.lostWork.confirmLossButton', 'Delete and lose the work')
             : stage === 'in-use'
               ? t('fork.lostWork.confirmInUseButton', 'Delete what is in use too')
-              : t('fork.lostWork.confirmDeleteButton', 'Delete')}
+              : stage === 'missing-drive'
+                ? t('fork.lostWork.confirmMissingDriveButton', 'Forget them anyway')
+                : t('fork.lostWork.confirmDeleteButton', 'Delete')}
         </Button>
         <Button variant="ghost" size="sm" onClick={onCancel}>
           {t('fork.lostWork.cancel', 'Cancel')}
