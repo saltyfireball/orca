@@ -34,7 +34,7 @@ import {
 import { isPersonCaller } from '../orchestration/access/worker-approval-access'
 import { noteAgentEventPersonRun } from '../../../../fork/agent-events/agent-event-ledger'
 import { runAsForkAutomationMaker } from '../../../../fork/automation-maker/automation-maker-scope'
-import { forkAutomationChangeAs } from '../../../../fork/automation-maker/automation-change-caller'
+import { forkAutomationEditAs } from '../../../../fork/automation-maker/automation-change-caller'
 import {
   forkManualRunAsker,
   runAsForkManualRunAsker
@@ -196,7 +196,8 @@ export const AUTOMATION_METHODS = [
       )
       // Fork (BAD-1542): an agent edits, enables or disables only its own bot's or chat's.
       // BAD-1592: an edit a person allowed keeps the maker and records the editor.
-      const automation = await forkAutomationChangeAs(context, maker, params.id, 'edit', () =>
+      // BAD-2103: its own that a person switched off waits for a person before it goes back on.
+      const automation = await forkAutomationEditAs(context, maker, params, () =>
         context.runtime.updateAutomation(params.id, params.updates, {
           expectedOwner,
           destination: params.destination,

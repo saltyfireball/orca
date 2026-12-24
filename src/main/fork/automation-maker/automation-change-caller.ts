@@ -7,22 +7,33 @@
 // `webhooks.pause` and `webhooks.delete`) and `automation.cancelRun`; an edit a person allowed keeps
 // the maker and records the editor (`runAsForkAutomationEditor`).
 // BAD-1630: and upstream's webhooks.reveal, rotate, secret and sample (`webhook-key-caller.ts`).
+// BAD-2103: an agent's own automation that a person switched off waits for a person too before the
+// agent switches it back on, by an edit or by unpausing its webhook.
 // The caller is read as BAD-1129's maker is: the transport and the session the dispatcher verified.
-import type { Automation } from '../../../shared/automations/automation-definition'
+import type {
+  Automation,
+  AutomationUpdateInput
+} from '../../../shared/automations/automation-definition'
 import {
   automationMakerMemoryNote,
   automationMakerOf,
   type AutomationMaker
 } from '../../../shared/fork/automation-maker'
+import type { PairingPersonAction } from '../../../shared/fork/pairing-person'
 import type { RpcContext } from '../../runtime/rpc/core'
 import {
   forkRequirePairingPerson,
   PairingNeedsPersonError
 } from '../pairing-person/pairing-person-gate'
-import { runAsForkAutomationEditor, runAsForkAutomationMaker } from './automation-maker-scope'
+import {
+  isPersonSwitchOff,
+  runAsForkAutomationEditor,
+  runAsForkAutomationMaker
+} from './automation-maker-scope'
 
 export type AutomationChangeAction =
   | 'edit'
+  | 'edit-on'
   | 'remove'
   | 'run'
   | 'cancel'
@@ -30,12 +41,14 @@ export type AutomationChangeAction =
   | 'webhook-rotate'
   | 'webhook-remove'
   | 'webhook-pause'
+  | 'webhook-unpause'
   | 'webhook-reveal'
   | 'webhook-secret'
   | 'webhook-sample'
 
 const VERB: Record<AutomationChangeAction, string> = {
   edit: 'Edit',
+  'edit-on': 'Edit',
   remove: 'Remove',
   run: 'Run now of',
   cancel: 'Cancel a run of',
@@ -43,10 +56,14 @@ const VERB: Record<AutomationChangeAction, string> = {
   'webhook-rotate': 'Rotate the secret of a webhook that starts',
   'webhook-remove': 'Remove the webhook of',
   'webhook-pause': 'Pause or resume the webhook of',
+  'webhook-unpause': 'Pause or resume the webhook of',
   'webhook-reveal': 'Read the key and URL of the webhook of',
   'webhook-secret': 'Set the signing secret of the webhook of',
   'webhook-sample': 'Send a sample call to the webhook of'
 }
+
+/** BAD-2103: the changes that leave the automation on. */
+const SWITCHES_ON: ReadonlySet<AutomationChangeAction> = new Set(['edit-on', 'webhook-unpause'])
 
 /** How the change went through: a person allowed it for an agent, or it needed no one. */
 export type AutomationChangeRight = 'person-allowed' | 'free'
@@ -93,6 +110,34 @@ export function automationMakerWords(made: AutomationMaker): string {
   }
 }
 
+/** The question and refusal for an agent's change, or null when it needs no one. */
+function personAsk(
+  caller: AgentMaker,
+  automation: Automation,
+  action: AutomationChangeAction
+): { action: PairingPersonAction; detail: string; why: string } | null {
+  const name = JSON.stringify(automation.name.slice(0, 80))
+  const made = automationMakerOf(automation)
+  if (!ownAutomation(caller, made)) {
+    const maker = automationMakerWords(made)
+    return {
+      action: 'automation-change',
+      detail: `${VERB[action]} automation ${name}, made by ${maker}.`,
+      why: `Automation ${name} was made by ${maker}; an agent changes or runs only the automations its own bot or chat made.`
+    }
+  }
+  const off = automation.forkSwitchedOffBy
+  if (!SWITCHES_ON.has(action) || automation.enabled || !isPersonSwitchOff(off)) {
+    return null
+  }
+  const by = off.kind === 'service' ? 'a person' : automationMakerWords(off)
+  return {
+    action: 'automation-switch-on',
+    detail: `Switch automation ${name} back on, which was switched off by ${by}.`,
+    why: `Automation ${name} was switched off by ${by}; an agent switches back on only what an agent or Orca switched off.`
+  }
+}
+
 /** Returns 'free' for a person, the deputy and the agent's own automation; waits for a person
  *  otherwise ('person-allowed') and throws the refusal, naming the maker. `caller` is the maker
  *  this call would record. */
@@ -115,23 +160,20 @@ export async function forkRequireAutomationChangeRight(
     // No such automation: the method itself says so.
     return 'free'
   }
-  const made = automationMakerOf(automation)
-  if (ownAutomation(caller, made)) {
+  const ask = personAsk(caller, automation, action)
+  if (!ask) {
     return 'free'
   }
-  const maker = automationMakerWords(made)
   try {
     await forkRequirePairingPerson(
       context,
-      'automation-change',
+      ask.action,
       { transportAgent: callerWords(caller) },
-      `${VERB[action]} automation ${JSON.stringify(automation.name.slice(0, 80))}, made by ${maker}.`
+      ask.detail
     )
   } catch (error) {
     if (error instanceof PairingNeedsPersonError) {
-      throw new PairingNeedsPersonError(
-        `${error.message} Automation ${JSON.stringify(automation.name.slice(0, 80))} was made by ${maker}; an agent changes or runs only the automations its own bot or chat made.`
-      )
+      throw new PairingNeedsPersonError(`${error.message} ${ask.why}`)
     }
     throw error
   }
@@ -139,7 +181,7 @@ export async function forkRequireAutomationChangeRight(
     automationId,
     action,
     by: callerWords(caller),
-    madeBy: maker
+    madeBy: automationMakerWords(automationMakerOf(automation))
   })
   return 'person-allowed'
 }
@@ -157,4 +199,15 @@ export async function forkAutomationChangeAs<T>(
   return await (right === 'person-allowed'
     ? runAsForkAutomationEditor(caller, run)
     : runAsForkAutomationMaker(caller, run))
+}
+
+/** `automation.update`: the change right for the edit, told whether it switches the automation on. */
+export function forkAutomationEditAs<T>(
+  context: Parameters<typeof forkRequireAutomationChangeRight>[0],
+  caller: AutomationMaker,
+  edit: { id: string; updates: Pick<AutomationUpdateInput, 'enabled'> },
+  run: () => T
+): Promise<Awaited<T>> {
+  const action = edit.updates.enabled ? 'edit-on' : 'edit'
+  return forkAutomationChangeAs(context, caller, edit.id, action, run)
 }

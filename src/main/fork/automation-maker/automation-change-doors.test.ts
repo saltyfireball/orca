@@ -367,4 +367,88 @@ describe("the maker rule's other doors (BAD-1592)", () => {
       expect(asked).toEqual([])
     })
   })
+
+  // BAD-2103: a person's off switch means off, though the automation stays the agent's (BAD-2072).
+  describe("an agent's own automation a person switched off (BAD-2103)", () => {
+    const HOOK = 'wh_PelicanHookAbCdE'
+    const DAILY_NOON = 'FREQ=DAILY;BYHOUR=12;BYMINUTE=0'
+
+    async function ownHost() {
+      const h = await host()
+      const { id } = await h.create('Pelican job', 'agent')
+      const automation = () => h.store.listAutomations().find((a) => a.id === id)!
+      vi.spyOn(h.runtime, 'getWebhooks').mockReturnValue({
+        automationOf: automation,
+        lifecyclePending: async () => false
+      } as never)
+      const edit = (updates: object, from: 'agent' | 'window' | 'shell' = 'agent') =>
+        h.call('automation.update', { id, updates }, from)
+      const pause = (paused: boolean, from: 'agent' | 'window' = 'agent') =>
+        h.call('webhooks.pause', { hookId: HOOK, paused }, from)
+      return { ...h, id, automation, edit, pause }
+    }
+
+    it('waits for a person before its edit or webhook unpause switches it back on', async () => {
+      const h = await ownHost()
+      const maker = h.automation().forkMaker
+      expect((await h.edit({ enabled: false }, 'window')).ok).toBe(true)
+      expect(h.automation().forkMaker).toEqual(maker)
+
+      const asked = person(false)
+      const refused = await h.edit({ enabled: true })
+      expect(refused.ok).toBe(false)
+      expect(JSON.stringify(refused)).toContain('was switched off by the owner')
+      expect((await h.edit({ enabled: true, rrule: DAILY_NOON })).ok).toBe(false)
+      expect((await h.pause(false)).ok).toBe(false)
+      expect(h.automation().enabled).toBe(false)
+      const question =
+        'Switch automation "Pelican job" back on, which was switched off by the owner.'
+      expect(asked).toEqual([question, question, question])
+
+      // Its other edits need no one, leave it off, and its own off does not replace the owner's.
+      expect((await h.edit({ rrule: DAILY_NOON })).ok).toBe(true)
+      expect((await h.edit({ enabled: false })).ok).toBe(true)
+      expect(h.automation().enabled).toBe(false)
+      expect((await h.edit({ enabled: true })).ok).toBe(false)
+
+      person(true)
+      const allowed = await h.edit({ enabled: true })
+      expect(allowed.ok, JSON.stringify(allowed)).toBe(true)
+      expect(h.automation().enabled).toBe(true)
+      expect(h.automation().forkMaker).toEqual(maker)
+      expect(h.automation()).not.toHaveProperty('forkSwitchedOffBy')
+    })
+
+    it("holds after the owner's webhook pause, and a plain terminal's off", async () => {
+      const h = await ownHost()
+      person(false)
+      expect((await h.pause(true, 'window')).ok).toBe(true)
+      expect((await h.pause(false)).ok).toBe(false)
+      expect((await h.edit({ enabled: true }, 'window')).ok).toBe(true)
+      expect((await h.edit({ enabled: false }, 'shell')).ok).toBe(true)
+      expect(h.automation().forkSwitchedOffBy?.kind).toBe('service')
+      const refused = await h.edit({ enabled: true })
+      expect(JSON.stringify(refused)).toContain('was switched off by a person')
+      expect(h.automation().enabled).toBe(false)
+    })
+
+    it('switches back on with no question what it, or Orca, or nobody recorded switched off', async () => {
+      const h = await ownHost()
+      const asked = person(false)
+      expect((await h.edit({ enabled: false })).ok).toBe(true)
+      expect((await h.edit({ enabled: true })).ok).toBe(true)
+      expect((await h.pause(true)).ok).toBe(true)
+      expect((await h.pause(false)).ok).toBe(true)
+      // Orca's own upkeep writes outside any call.
+      await h.runtime.updateAutomation(h.id, { enabled: false })
+      expect(h.automation().forkSwitchedOffBy).toEqual({ kind: 'orca' })
+      expect((await h.edit({ enabled: true })).ok).toBe(true)
+      // A row switched off before the record existed names nobody.
+      await h.runtime.updateAutomation(h.id, { enabled: false })
+      delete h.automation().forkSwitchedOffBy
+      expect((await h.edit({ enabled: true })).ok).toBe(true)
+      expect(h.automation().enabled).toBe(true)
+      expect(asked).toEqual([])
+    })
+  })
 })

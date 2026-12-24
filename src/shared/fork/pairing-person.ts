@@ -79,6 +79,8 @@ export type OwnerControlAction =
   | 'agent-restart'
   // BAD-1542: an agent's edit, removal or Run now of an automation its own bot or chat did not make.
   | 'automation-change'
+  // BAD-2103: an agent switching its own automation back on after a person switched it off.
+  | 'automation-switch-on'
   // BAD-1577: spending a Claude usage reset or a Codex reset credit.
   | 'spend-usage-reset'
   // BAD-1584: `orca inbox pause --resume` of a chat a person paused in the Decision inbox.
@@ -147,6 +149,7 @@ export const PAIRING_PERSON_ACTION_TEXT: Record<PairingPersonAction, string> = {
   'bot-pause': 'pausing a bot, which drops its unread requests',
   'agent-restart': "restarting another chat's agent",
   'automation-change': "changing or running an automation the agent's own bot or chat did not make",
+  'automation-switch-on': 'switching an automation back on that a person switched off',
   'spend-usage-reset': "spending one of an account's usage resets, which does not come back",
   'inbox-resume': 'resuming a chat a person paused in the Decision inbox',
   'inbox-source':

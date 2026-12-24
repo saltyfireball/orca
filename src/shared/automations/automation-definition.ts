@@ -110,6 +110,8 @@ export type Automation = {
   forkMaker?: AutomationMaker
   /** Fork (BAD-1592): the agent whose edit a person allowed after the maker's; host-set. */
   forkEditedBy?: AutomationMaker
+  /** Fork (BAD-2103): who switched it off; host-set, absent while it is on or from before this. */
+  forkSwitchedOffBy?: AutomationMaker
   /** Fork (BAD-1826): a run into its busy reused chat steers the running turn; absent: it waits. */
   forkBusyChat?: ForkAutomationBusyChat
   /** Fork (BAD-1861): a chat's wait wakes this chat (its Orca session); set only by its create. */

@@ -125,7 +125,7 @@ export const WEBHOOK_METHODS = [
     handler: async ({ hookId, paused }, context) => {
       const { runtime } = context
       const automation = webhooks(runtime).automationOf(hookId)
-      await asCaller(context, automation.id, 'webhook-pause', () =>
+      await asCaller(context, automation.id, paused ? 'webhook-pause' : 'webhook-unpause', () =>
         runtime.updateAutomation(automation.id, { enabled: !paused })
       )
       return { paused, pending: await webhooks(runtime).lifecyclePending(hookId) }

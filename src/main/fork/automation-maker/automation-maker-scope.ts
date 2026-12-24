@@ -70,13 +70,63 @@ function behaviour(automation: Automation): string {
   return stableJson({ ...fields, launchSetup: automationCanonicalLaunchSetup(automation) })
 }
 
+/** BAD-2103: a switch-off that means off for agents: anyone's but an agent's own, a plugin's or
+ *  Orca's. The owner's deputy acts for the owner, and a plain shell (`service`) reads as a person. */
+export function isPersonSwitchOff(by: AutomationMaker | undefined): by is AutomationMaker {
+  return (
+    by !== undefined &&
+    (isPersonAutomationMaker(by) ||
+      by.kind === 'service' ||
+      (by.kind === 'agent' && by.deputy !== undefined))
+  )
+}
+
+/** BAD-2103: who switched it off, kept beside the maker, which a switch does not change. An off by a
+ *  person replaces an agent's; an agent's never replaces a person's. */
+function switchedOffBy(
+  current: Automation,
+  merged: Automation,
+  updates: Pick<AutomationUpdateInput, 'enabled'>
+): AutomationMaker | undefined {
+  const stamp = scope.getStore()
+  if (merged.enabled) {
+    // The change right asked before this write; a person may have switched it off since.
+    if (
+      !current.enabled &&
+      stamp?.maker.kind === 'agent' &&
+      !stamp.maker.deputy &&
+      !stamp.keepMaker &&
+      isPersonSwitchOff(current.forkSwitchedOffBy)
+    ) {
+      throw new Error('A person switched this automation off, so an agent cannot switch it on.')
+    }
+    return undefined
+  }
+  const by = stamp?.maker ?? ORCA
+  if (current.enabled) {
+    return by
+  }
+  return updates.enabled === false && isPersonSwitchOff(by) ? by : current.forkSwitchedOffBy
+}
+
+/** The record an edit writes: who switched it off, then who made it. */
+export function forkStampAutomationMaker(
+  current: Automation,
+  merged: Automation,
+  updates: Pick<AutomationUpdateInput, 'setupTrustHash' | 'enabled'>
+): Automation {
+  const by = switchedOffBy(current, merged, updates)
+  const { forkSwitchedOffBy: _off, ...rest } = merged
+  return stampMaker(current, by ? { ...rest, forkSwitchedOffBy: by } : rest, updates)
+}
+
 /** The merged record with its editor as the maker when the edit changed how it behaves; an edit
  *  outside a call (Orca's own upkeep) keeps the maker. An edit a person allowed for an agent keeps
  *  the maker and records the agent as `forkEditedBy`, whose words the runs then carry (BAD-1592).
  *  BAD-2072: a person who takes over someone else's automation keeps its setup hash only when this
  *  write carries one, which the window and the phone send only for setup they showed or the host
  *  approved; that approval alone, even of the same hash, makes the person the maker. */
-export function forkStampAutomationMaker(
+function stampMaker(
   current: Automation,
   merged: Automation,
   updates: Pick<AutomationUpdateInput, 'setupTrustHash'>

@@ -29,6 +29,7 @@ export const PAIRING_PERSON_ACTION_VERB: Record<PairingPersonAction, string> = {
   'bot-pause': 'pause a bot, which drops its unread requests',
   'agent-restart': 'restart the agent of another chat',
   'automation-change': "change or run an automation the agent's own bot or chat did not make",
+  'automation-switch-on': 'switch an automation back on that a person switched off',
   'spend-usage-reset': "spend one of an account's usage resets, which does not come back",
   'inbox-resume': 'resume a chat a person paused in the Decision inbox',
   'inbox-source': 'answer or take off a Decision inbox row a cap on agents raised',

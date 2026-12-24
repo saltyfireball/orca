@@ -9,6 +9,7 @@ import type { AutomationService } from '../../automations/automation-service'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import { captureLegacyRunTarget } from '../../automations/ownership/run-target-resolution'
 import { botHomeMailSession } from '../../bots/bot-mail-chat'
+import { runAsOrcaAutomationMaker } from '../automation-maker/automation-maker-scope'
 import { automationAccountState } from './automation-account-state'
 import { setForkAutomationLimitHoldPorts } from './automation-limit-hold'
 import {
@@ -79,7 +80,8 @@ export function bindForkAutomationLimitHold(
     fire: (automationId: string, event: AutomationRunEvent | undefined) =>
       fireHeldRun(service, automationId, event),
     switchOff: (automationId) => {
-      store.updateAutomation(automationId, { enabled: false })
+      // BAD-2103: Orca's own switch-off, whatever call this check runs under.
+      runAsOrcaAutomationMaker(() => store.updateAutomation(automationId, { enabled: false }))
       service.publishAutomationsChanged()
     },
     tellOwner: (automation, notice) => {

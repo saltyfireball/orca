@@ -28,11 +28,10 @@ import type * as AutomationChangeCaller from '../../../../fork/automation-maker/
 // maker; it has its own tests (fork/automation-maker), so here it passes, leaving upstream's seat rule.
 vi.mock('../../../../fork/automation-maker/automation-change-caller', async (importOriginal) => ({
   ...(await importOriginal<typeof AutomationChangeCaller>()),
-  forkAutomationChangeAs: async <T>(
+  forkAutomationEditAs: async <T>(
     _context: unknown,
     _caller: unknown,
-    _id: string,
-    _action: string,
+    _edit: unknown,
     run: () => T
   ): Promise<Awaited<T>> => await run()
 }))

@@ -1889,9 +1889,10 @@ ones `SLRM-123 `).
     NAME asked ... Automation "NAME" was made by the owner; an agent changes or runs only the
     automations its own bot or chat made.` A person's calls (the window, a paired window, the
     phone, a plain shell, the owner token) are unchanged.
-  - **Who changed it.** An edit of how it behaves (enable and disable included) records its editor
-    as the maker, as BAD-1129 does, so the automation names the bot, the deputy or the owner who
-    last changed it; an allowed change by an agent is also logged (`[automations] a person allowed
+  - **Who changed it.** An edit of how it behaves records its editor as the maker, as BAD-1129 does,
+    so the automation names the bot, the deputy or the owner who last changed it (an edit a person
+    allowed for an agent keeps the maker, BAD-1592). Switching it on or off does not change the maker
+    (BAD-2072); who switched it off is kept beside it (BAD-2103, below). An allowed change by an agent is also logged (`[automations] a person allowed
     an agent to change an automation`, with who asked and the maker).
   - **Limits.** An agent whose session the host cannot verify and that names no chat
     read as a plain shell until BAD-1858, which reads it by the process walk (below). A person
@@ -1964,6 +1965,33 @@ ones `SLRM-123 `).
     delete spoken by hand from a shell ask and change nothing when refused; the window's go with no
     question). Upstream hook: `webhooks.ts` (`asCaller` passes the caller through
     `forkWebhookCallerOf`).
+  - **A person's off switch holds (BAD-2103).** Since BAD-2072 an automation an agent made stays the
+    agent's after the owner switches it off, so that agent could run `orca automations edit ID
+    --enabled` (or unpause its webhook) and it was on again with no person asked. The host now records
+    who last switched an automation off (`forkSwitchedOffBy`, set in `forkStampAutomationMaker` beside
+    the maker, which does not change, nor does the setup approval). When that was a person (the
+    window, the phone, the owner token, a plain terminal, or the owner's deputy), an agent's switch
+    back on of its own automation waits for Allow (action `automation-switch-on`, "Switch automation
+    NAME back on, which was switched off by the owner."), and a host with no window refuses. It covers
+    `automation.update` with `enabled` true, alone or with a new schedule or trigger, and
+    `webhooks.pause` with `paused` false. A new schedule or trigger alone never switches one on. The
+    store refuses the write too, for an off that lands while the edit is under way. Switching it on
+    clears the record. A person's off replaces an agent's; an agent's off never replaces a person's.
+    What an agent or Orca switched off (signed out three times in a row, an ended plugin, a removed
+    teammate), an agent switches back on with no question.
+    - **Rows from before.** An automation that is off with nobody recorded keeps the maker rule alone:
+      before BAD-2072 the owner's off made the owner its maker, so an agent waits there already; one
+      the owner switched off between BAD-2072 and this change does not tell, and its agent may switch
+      it on. Switch it off again to hold it.
+    - **Limits.** An agent may still remove its own automation and make a new one like it, and may Run
+      now its own while it is off. The copies a WSL move switches off are switched off through the
+      window's own call, so they read as the owner's.
+    - **Test.** `automation-change-doors.test.ts`: over the real dispatcher, methods and store, the
+      agent's edit with `enabled`, one with a new schedule and its webhook unpause ask and change
+      nothing when refused, go when allowed, and the maker stays; its other edits, and an automation
+      it, Orca or nobody recorded switched off, need no one. Upstream hooks: `automations.ts`
+      (`automation.update` through `forkAutomationEditAs`), `webhooks.ts` (`webhooks.pause` names an
+      unpause), `automation-definition.ts` (`forkSwitchedOffBy`).
   - **An agent that clears its environment (BAD-1858).** With no chat named and no session the
     dispatcher verified, the caller was recorded as a service, and the rule lets every service
     through, so `env -i orca automations edit|remove|run ID` from an agent's shell changed the
@@ -15766,6 +15794,7 @@ Apply these in this order. Each one is a single commit.
 745. `BAD-2084 orca bot reply --text (connector.reply) posts only from a chat of the bot it posts as, whether the call names the chat by session id or pane key, and a paired computer's reply waits for a person (bot-chat-act); plain replies still go under Pause all`
 746. `BAD-1132 A local caller is taken as a chat only when its process does not run in another one: the host walks from the socket's peer to the first chat's agent process, and by the chat's spawn token when the command left that tree, and refuses a mismatch with no effect; a caller it cannot place is taken as before and logged; the peer read no longer keeps the CLI waiting for the socket to close`
 747. `BAD-2087 The host-recorded tests of a release no longer wait for a GitHub Mac: fork-host-tests runs on the runner build-mac picks, after the template lanes, the real Electron files run in a new fork-display-tests job on Linux because the release runners' user has no GUI session, and retry-unacquired dispatches a run that only checks main when a host test job got no runner, on a scheduled run too`
+748. `BAD-2103 An agent's switch back on of its own automation, or its webhook unpause, waits for a person when a person switched it off: the host records who last switched an automation off beside its maker, which a switch still does not change`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -18307,6 +18336,9 @@ Upstream files only get short hooks, which keeps merges small:
   `forkStampAutomationMaker`; `automation-setup-review.ts` and the copy in `automation-orca-save.ts`
   read a saved hash through `personAutomationSetupPin`. A merge that drops the first fails
   `automation-setup-takeover.test.ts`, the review's `automation-setup-review.fork.test.ts`.
+  BAD-2103: `automations.ts` runs `automation.update` through `forkAutomationEditAs`, and
+  `webhooks.ts` passes `webhook-unpause` for `paused` false. A merge that drops either fails
+  `automation-change-doors.test.ts`.
   BAD-2058: `worktree.runApprovedSetup` in `worktree.ts` hands its params to `forkRunApprovedSetup`,
   which checks the caller and then calls upstream's `runApprovedCreatedWorktreeSetup` as the handler
   did (kept out of `worktree.ts`, which sits at max-lines). A merge that drops the hook fails
