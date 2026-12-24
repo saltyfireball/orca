@@ -4,7 +4,7 @@
 // branch whose commit the work of the rule's previous run on that branch made is one more in a row;
 // past CI_LOOP_STARTS in a row the next is held. A failure on a commit no run made (a person's), a
 // passing run of the workflow on the branch, running the automation by hand and Dismiss start the
-// count again.
+// count again. BAD-2098: a commit whose maker cannot be told neither counts nor starts it again.
 import { randomUUID } from 'node:crypto'
 import type { AutomationRunEvent } from '../../../shared/automation-event-triggers'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
@@ -15,8 +15,8 @@ import type { EventStartGate } from '../../automations/automation-trigger-runs'
 type TriggerDelivery = Extract<ConnectorDelivery, { kind: 'trigger' }>
 
 export const CI_FIX_LOOP_REASON = 'CI fix loop limit:'
-// A slow worktree or GitHub read never holds the delivery: an unknown maker counts as not the
-// agent's, an unknown pass as none.
+// A slow worktree or GitHub read never holds the delivery: an unknown maker leaves the count as it
+// is, an unknown pass is none.
 const CI_FIX_READ_TIMEOUT_MS = 5_000
 
 export type CiBranchFailure = {
@@ -72,7 +72,8 @@ function startedOnBranch(run: AutomationRun, key: string): boolean {
 }
 
 /** How many of this automation's latest starts on the branch, newest first and since `since`, were
- *  failures of commits the run before made; a person's commit or a run by hand ends the count. */
+ *  failures of commits the run before made; a person's commit or a run by hand ends the count, and
+ *  one whose maker is unknown is passed over. */
 function agentStreak(
   deps: CiFixLoopDeps,
   automationId: string,
@@ -89,6 +90,9 @@ function agentStreak(
       break
     }
     if (!startedOnBranch(run, key)) {
+      continue
+    }
+    if (run.event?.ciCommitUnknown) {
       continue
     }
     if (run.event?.ciAgentCommit !== true) {
@@ -131,7 +135,7 @@ export async function runCiFixLoopGuarded(
           CI_FIX_READ_TIMEOUT_MS,
           null
         )
-      : null
+      : false
   const agentCommit = made === true
   const passedAt =
     agentCommit && deps.lastPassAt
@@ -152,7 +156,12 @@ export async function runCiFixLoopGuarded(
         return { refused: true, skipped }
       }
       return {
-        event: { ...own, ciBranch: key, ...(agentCommit ? { ciAgentCommit: true } : {}) },
+        event: {
+          ...own,
+          ciBranch: key,
+          ...(agentCommit ? { ciAgentCommit: true } : {}),
+          ...(made === null ? { ciCommitUnknown: true } : {})
+        },
         runId: randomUUID()
       }
     },

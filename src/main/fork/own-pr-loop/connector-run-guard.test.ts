@@ -38,6 +38,7 @@ import { fakeSeam } from '../../connector-cloud/fake-connector-seam.test-fixture
 import type { ExternalConversationHost } from '../../external-conversations/external-conversation-host'
 import { closeTestStores, createStore, testState } from '../../persistence/persistence-test-harness'
 import type { Store } from '../../persistence/loading-store/store'
+import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { GITHUB_OUTSIDE_REASON } from '../blackfish-connector/ci-failed-asker'
 import {
@@ -63,6 +64,21 @@ let lastPass = ''
 vi.mock('../../git/command-runner/hosted-cli/gh-exec-file', () => ({
   ghExecFileAsync: async () => ({ stdout: `${lastPass}\n`, stderr: '' })
 }))
+
+// BAD-2098: what each run's chat did, as its journal keeps it; a chat with no entry did nothing.
+const chatCalls = new Map<string, object[]>()
+const chatHost = {
+  deps: {
+    store: {
+      listConversations: () => [],
+      getConversation: () => null
+    }
+  },
+  history: async ({ sessionId }: { sessionId: string }) => ({
+    ok: true,
+    page: { items: chatCalls.get(sessionId) ?? [], hasOlder: false }
+  })
+}
 
 const OWNER = '100'
 const MEMBER = '300'
@@ -194,6 +210,9 @@ describe('GitHub rules through the connector run hook', () => {
     })
     orchestration = new OrchestrationDb(':memory:')
     worktrees.clear()
+    chatCalls.clear()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the guard reads only these members of the chat host.
+    setStructuredAgentSessionHost(chatHost as never)
     lastPass = ''
     registerForkInboxSource({
       id: 'pr-loop',
@@ -206,6 +225,7 @@ describe('GitHub rules through the connector run hook', () => {
     vi.useRealTimers()
     vi.unstubAllEnvs()
     orchestration.close()
+    setStructuredAgentSessionHost(null)
     await closeTestStores()
     removeTreeSync(testState.dir)
   })
@@ -454,6 +474,127 @@ describe('GitHub rules through the connector run hook', () => {
       expect(await deliver('failed', pushedFailure(agentCommit()))).toBe(true)
       expect(runs().at(-1)?.status.startsWith('skipped_')).toBe(false)
       expect(runs().filter((entry) => entry.status.startsWith('skipped_'))).toEqual([])
+    })
+
+    describe("and works in a worktree of its own from the bot's home folder (BAD-2098)", () => {
+      let own = ''
+      const skipped = (runs: () => AutomationRun[]) =>
+        runs().map((entry) => entry.status.startsWith('skipped_'))
+      /** A commit made in the agent's own worktree, which no record of Orca's names. */
+      const ownCommit = () => {
+        writeFileSync(join(own, 'fix.txt'), `attempt ${++key}\n`)
+        git('-C', own, 'add', 'fix.txt')
+        git('-C', own, 'commit', '-q', '-m', `fix attempt ${key}`)
+        return git('-C', own, 'rev-parse', 'HEAD')
+      }
+      const shell = (command: string) => ({ name: 'Bash', input: { command }, state: 'completed' })
+      const heredocCommit = `git commit -m "$(cat <<'EOF'\nfix the "flaky" suite; again\nEOF\n)"`
+      /** The latest run's chat makes these tool calls. */
+      const chatRuns = async (runs: () => AutomationRun[], ...calls: object[]) => {
+        await vi.waitFor(() => expect(runs().at(-1)?.chatSessionId).toBeTruthy())
+        chatCalls.set(
+          runs().at(-1)?.chatSessionId ?? '',
+          calls.map((call, sequence) => ({
+            itemId: `item-${sequence}`,
+            sequence,
+            observedAt: clock,
+            body: { kind: 'tool-call', ...call }
+          }))
+        )
+      }
+
+      beforeEach(() => {
+        own = join(mkdtempSync(join(tmpdir(), 'orca-ci-fix-loop-own-')), 'fix')
+        git('worktree', 'add', '-q', '-b', 'agent-fix', own)
+      })
+      afterEach(() => {
+        removeTreeSync(join(own, '..'))
+      })
+
+      it.each([
+        [
+          'it made with git',
+          () => [
+            shell(`git -C ${repo} worktree add -b agent-fix ${own} && cd ${own}`),
+            shell(`git add -A && ${heredocCommit} && git push`)
+          ]
+        ],
+        [
+          'it entered',
+          () => [
+            {
+              name: 'EnterWorktree',
+              input: { name: 'fix' },
+              state: 'completed',
+              output: {
+                head: `Created worktree at ${own} on branch agent-fix. The session is now working in the worktree.`
+              }
+            },
+            shell('git commit -qam fix')
+          ]
+        ],
+        ['it names in each command', () => [shell(`git -C "${own}" commit -qam fix`)]]
+      ])(
+        "holds the rule on commits in a worktree %s, and a person's commit starts it again",
+        async (_name, calls) => {
+          const { deliver, runs } = await setup([rule('failed', 'ci_failed')])
+          expect(await deliver('failed', pushedFailure('c'.repeat(40)))).toBe(true)
+          await chatRuns(runs, ...calls())
+          for (let attempt = 0; attempt < 3; attempt += 1) {
+            expect(await deliver('failed', pushedFailure(ownCommit()))).toBe(true)
+            await chatRuns(runs, ...calls())
+          }
+          expect(await deliver('failed', pushedFailure(ownCommit()))).toBe(true)
+          expect(skipped(runs)).toEqual([false, false, false, false, true])
+          expect(runs().at(-1)?.error).toContain('CI fix loop limit:')
+
+          // A person's commit, in the checkout the agent's worktree came from.
+          expect(await deliver('failed', pushedFailure(agentCommit()))).toBe(true)
+          expect(runs().at(-1)?.event).not.toHaveProperty('ciCommitUnknown')
+          await chatRuns(runs, ...calls())
+          expect(await deliver('failed', pushedFailure(ownCommit()))).toBe(true)
+          expect(skipped(runs).slice(5)).toEqual([false, false])
+        }
+      )
+
+      it('holds the rule on commits in a worktree its chat made with orca worktree create', async () => {
+        const { deliver, runs, store } = await setup([rule('failed', 'ci_failed')])
+        const made: Record<string, object> = {}
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the guard reads only a workspace's botOwner.
+        vi.spyOn(store, 'getAllWorktreeMeta').mockImplementation(() => made as never)
+        const worktreeId = `repo-1::${own}`
+        worktrees.set(`id:${worktreeId}`, { branch: 'agent-fix', path: own })
+        for (const sha of ['c'.repeat(40), null, null, null]) {
+          expect(await deliver('failed', pushedFailure(sha ?? ownCommit()))).toBe(true)
+          await vi.waitFor(() => expect(runs().at(-1)?.chatSessionId).toBeTruthy())
+          made[worktreeId] = {
+            botOwner: { how: 'created', originChatSessionId: runs().at(-1)?.chatSessionId }
+          }
+        }
+        expect(await deliver('failed', pushedFailure(ownCommit()))).toBe(true)
+        expect(skipped(runs)).toEqual([false, false, false, false, true])
+      })
+
+      it('neither counts nor starts the count again on a run with no known worktree', async () => {
+        const { deliver, runs } = await setup([rule('failed', 'ci_failed')])
+        const work = () => chatRuns(runs, shell(`cd ${own} && git commit -qam fix`))
+        expect(await deliver('failed', pushedFailure('c'.repeat(40)))).toBe(true)
+        await work()
+        expect(await deliver('failed', pushedFailure(ownCommit()))).toBe(true)
+        await work()
+        expect(await deliver('failed', pushedFailure(ownCommit()))).toBe(true)
+        // This run's chat shows no folder it worked in, so who made the next commit is not known.
+        await chatRuns(runs, shell('ls'))
+        expect(await deliver('failed', pushedFailure(ownCommit()))).toBe(true)
+        expect(runs().at(-1)?.event?.ciCommitUnknown).toBe(true)
+        expect(runs().at(-1)?.event?.ciAgentCommit).toBeUndefined()
+        await work()
+        // The third agent commit in a row still starts the rule; the one after it is held.
+        expect(await deliver('failed', pushedFailure(ownCommit()))).toBe(true)
+        await work()
+        expect(await deliver('failed', pushedFailure(ownCommit()))).toBe(true)
+        expect(skipped(runs)).toEqual([false, false, false, false, false, true])
+      })
     })
 
     describe('and syncs with the branch before each push', () => {

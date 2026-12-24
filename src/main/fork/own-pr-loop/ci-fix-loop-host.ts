@@ -15,18 +15,24 @@ const MADE_HERE = [
   /^(merge|pull)\b.*: Merge made by /
 ]
 
-/** Whether one of these worktrees made the commit: it is in its HEAD history as made there. */
+/** Whether one of these worktrees made the commit: it is in its HEAD history as made there. Null when
+ *  none did but one could not be read (BAD-2098). */
 export async function commitMadeInWorktrees(
   paths: readonly string[],
   sha: string
-): Promise<boolean> {
+): Promise<boolean | null> {
+  let unread = false
   for (const path of paths) {
     const log = await gitExecFileAsync(
       ['log', '-g', '-n', String(REFLOG_ENTRIES_READ), '--format=%H%x1f%gs', 'HEAD'],
       { cwd: path }
     )
       .then(({ stdout }) => String(stdout))
-      .catch(() => '')
+      .catch(() => null)
+    if (log === null) {
+      unread = true
+      continue
+    }
     for (const line of log.split('\n')) {
       const [hash, subject] = line.split('\x1f')
       if (hash === sha && subject !== undefined && MADE_HERE.some((made) => made.test(subject))) {
@@ -34,7 +40,7 @@ export async function commitMadeInWorktrees(
       }
     }
   }
-  return false
+  return unread ? null : false
 }
 
 /** When the workflow last passed on the branch, from GitHub (ms); 0 when never or unreadable. */

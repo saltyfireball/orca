@@ -216,6 +216,8 @@ export type AutomationRunEvent = {
    *  guard, and whether the run before it on that branch made its commit (the rule's own agent). */
   ciBranch?: string
   ciAgentCommit?: true
+  /** Fork (BAD-2098): the guard could not tell who made it, so it neither counts nor ends the count. */
+  ciCommitUnknown?: true
   webhook?: AutomationRunWebhookCall
   /** A Gmail or Calendar event: the account it came on and Orca's ref for the mail or event. */
   google?: { account: string; ref: string }

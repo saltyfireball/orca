@@ -5756,7 +5756,7 @@ ones `SLRM-123 `).
     (`<repo id>:<workflow id>:<branch>`) and, when the work of this automation's previous run on
     that key made the failing commit, `ciAgentCommit`. Made means the commit is in the HEAD
     history of one of that run's worktrees (its workspace and its chat's workers, as BAD-819 finds
-    them) as made there: a commit, amend, cherry-pick, revert, a rebased commit, or the merge commit
+    them, and its chat's own, BAD-2098 below) as made there: a commit, amend, cherry-pick, revert, a rebased commit, or the merge commit
     or rebased commit of a `git merge`, `git pull` or `git pull --rebase`, so an agent that syncs
     before each push is counted. A fast-forward, reset or checkout to a commit made elsewhere, or a
     rebase with nothing of its own to replay, is not, whatever name and email that commit carries
@@ -5767,9 +5767,8 @@ ones `SLRM-123 `).
     run by hand, on Dismiss, and when the workflow passed on the branch after the counted runs:
     the rule hears only failures, so the guard asks GitHub through `gh` for the newest successful
     run of the workflow on the branch (`repositories/<id>/actions/workflows/<id>/runs?branch=...`,
-    `ghLastCiPassAt`). Reads that fail or take over 5 s count as not the agent's commit and no
-    pass. Limits: a worker on a paired server, or a commit made in a folder that is not one of the
-    run's worktrees, reads as not the agent's, so only the spend caps hold it; a gh that is not
+    `ghLastCiPassAt`). A worktree read that fails or takes over 5 s leaves the
+    commit's maker unknown (BAD-2098), and a GitHub read that does finds no pass. Limits: a gh that is not
     signed in finds no pass, so the count then ends only by the other resets. An older Worker sends
     no branch, and the rule is then not counted. Tests: `connector-run-guard.test.ts` (fake
     deliveries through `createConnectorCloud`'s run hook with a real git worktree: a person's
@@ -5779,6 +5778,24 @@ ones `SLRM-123 `).
     is held at the fourth, and a person's commit its worktree only moved to starts the count again;
     each fails with its part undone) and `blackfish-connector-ci-failed.test.ts`
     (the real Worker sends `headBranch`). Needs the connector Worker deployed.
+  - **A bot that commits in a worktree of its own (BAD-2098).** A bot's run works from the bot's home
+    folder, so when its chat made or entered a worktree itself no record named it, every commit there
+    read as a person's and the limit never tripped. A run's worktrees now also take the ones its chat
+    made with `orca worktree create` (the workspace's `originChatSessionId`) and the folders its chat
+    made commits in, read from the shell calls in the chat's journal since the run began
+    (`readChatCommitDirs`, `run-chat-commit-dirs.ts`: `cd`, `git -C`, a call's own folder, Claude's
+    EnterWorktree; the verbs are commit, merge, rebase, cherry-pick, revert and am, not a plain pull).
+    The commit still has to be in that folder's HEAD history as made there. When no worktree of the
+    run is known, or one could not be read (removed, a paired server's worker, a chat that cannot be
+    read, a commit in a folder its words do not tell), the maker is unknown: the failure starts the
+    rule, stamped `ciCommitUnknown`, and neither counts nor starts the count again. A person's commit
+    starts it again as before. Limits: a rule whose runs all read as unknown is never held here (the
+    spend caps hold it); while a run's work is unknown a person's commit does not start the count
+    again (a pass, a run by hand or Dismiss does); a commit a person makes in the very checkout the
+    run's chat committed in reads as the agent's. Tests: `connector-run-guard.test.ts` (a bot whose
+    chat made a worktree with git, entered one, names it with `git -C`, or made it with Orca is held
+    at the fourth failure and a person's commit starts it again; an unknown run is passed over; each
+    fails with the fix undone) and `run-chat-commit-dirs.test.ts` (the folders in the calls' words).
   - Tests: `own-pr-loop.test.ts` hands raw deliveries to the machine `createConnectorCloud` makes
     (through `dispatchDelivery`, as the poll client does) into a real store, `AutomationService`,
     bot dispatcher and orchestration database with real Dispatches: a loop of five stops at the
@@ -15795,6 +15812,7 @@ Apply these in this order. Each one is a single commit.
 746. `BAD-1132 A local caller is taken as a chat only when its process does not run in another one: the host walks from the socket's peer to the first chat's agent process, and by the chat's spawn token when the command left that tree, and refuses a mismatch with no effect; a caller it cannot place is taken as before and logged; the peer read no longer keeps the CLI waiting for the socket to close`
 747. `BAD-2087 The host-recorded tests of a release no longer wait for a GitHub Mac: fork-host-tests runs on the runner build-mac picks, after the template lanes, the real Electron files run in a new fork-display-tests job on Linux because the release runners' user has no GUI session, and retry-unacquired dispatches a run that only checks main when a host test job got no runner, on a scheduled run too`
 748. `BAD-2103 An agent's switch back on of its own automation, or its webhook unpause, waits for a person when a person switched it off: the host records who last switched an automation off beside its maker, which a switch still does not change`
+749. `BAD-2098 The CI fix loop limit counts the commits a bot's chat makes in a worktree it made or entered itself, read from its shell calls, and a run whose worktree is not known neither counts nor starts the count again`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -17849,7 +17867,7 @@ Upstream files only get short hooks, which keeps merges small:
   `connector-trigger-event-contract.ts` and `connector-webhook-contract.ts` (absent on a hook's
   call) take `ci`, and `connector-triggers.ts` keeps it out of the run's event beside `pr`.
   BAD-2052: `AutomationRunEvent` also takes `ciBranch` and `ciAgentCommit`, and the contract's
-  `ci` takes `headBranch`.
+  `ci` takes `headBranch`. BAD-2098: and `ciCommitUnknown`.
 - A service mails a worker (BAD-1222), small edits in stock files: `send-methods.ts` records the
   reply route after a point-to-point send (`forkRecordServiceMailRoute`); `reply-method.ts` routes a
   worker's reply by it (`readServiceMailRoute`, `resolveReplyRecipient` with the bot chat);
