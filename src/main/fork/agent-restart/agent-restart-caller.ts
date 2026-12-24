@@ -3,10 +3,11 @@
 // agent) restarts its own chat's agent; another chat's waits for a person's yes in the app (refused
 // on a host with no window). While Pause all is on an agent's restart stops and starts nothing. The
 // chat menu, a phone and a person's own terminal restart as before. The fields are the caller's own
-// report, as for BAD-1390.
-import type {
-  ForkAgentRestartParams,
-  ForkAgentRestartResult
+// report, as for BAD-1390; since BAD-2107 the chat it names is checked against where its process runs.
+import {
+  FORK_AGENT_RESTART_METHOD,
+  type ForkAgentRestartParams,
+  type ForkAgentRestartResult
 } from '../../../shared/fork/agent-restart'
 import type { RpcContext } from '../../runtime/rpc/core'
 import { resolveAgentConversation } from '../../runtime/agent-conversations/agent-conversation-address'
@@ -14,32 +15,34 @@ import { forkAgentCaller } from '../agent-send-caller/agent-send-caller'
 import { forkRequirePairingPerson } from '../pairing-person/pairing-person-gate'
 import { forkChatLabel } from '../pairing-person/person-ask-names'
 import { forkPauseAllRefusal } from '../pause-all/pause-all-state'
+import { forkNamedChatMayCall } from '../session-caller/session-caller-process'
 
 const COMMAND = 'orca agent restart'
 
 type CallerContext = Pick<
   RpcContext,
-  'caller' | 'orchestrationCaller' | 'clientKind' | 'clientCapabilities' | 'runtime'
+  | 'caller'
+  | 'orchestrationCaller'
+  | 'clientKind'
+  | 'clientCapabilities'
+  | 'runtime'
+  | 'forkSocketCallerPid'
+  | 'forkSocketPeerPid'
+  | 'forkCallerSpawnToken'
 >
 
-/** Whether the agent's own Orca session is this chat; a paired computer's session names none here. */
-async function ownChat(
+/** The chat the agent says it runs in (a paired computer's names none here), by its session id when
+ *  this host has it; null when its process is known to run elsewhere. */
+async function callingChat(
   ctx: CallerContext,
-  callerSessionId: string | undefined,
-  sessionId: string
-): Promise<boolean> {
+  callerSessionId: string | undefined
+): Promise<string | null> {
   if (!callerSessionId || ctx.caller?.kind === 'paired-device') {
-    return false
+    return null
   }
-  if (callerSessionId === sessionId) {
-    return true
-  }
-  try {
-    const resolved = await resolveAgentConversation(ctx.runtime, callerSessionId)
-    return resolved.kind === 'chat' && resolved.record.sessionId === sessionId
-  } catch {
-    return false
-  }
+  const resolved = await resolveAgentConversation(ctx.runtime, callerSessionId).catch(() => null)
+  const sessionId = resolved?.kind === 'chat' ? resolved.record.sessionId : callerSessionId
+  return (await forkNamedChatMayCall(ctx, sessionId, FORK_AGENT_RESTART_METHOD)) ? sessionId : null
 }
 
 /** Null lets the restart go; a result refuses it before anything stops. Throws a person's refusal. */
@@ -61,7 +64,8 @@ export async function forkAgentRestartAdmit(
       message: `Pause all is on, and ${agent} ran \`${COMMAND}\`: an agent's restart starts no agent while everything is paused. ${paused} Nothing was stopped or started.`
     }
   }
-  if (await ownChat(ctx, params.callerAgentSessionId, sessionId)) {
+  const asking = await callingChat(ctx, params.callerAgentSessionId)
+  if (asking === sessionId) {
     return null
   }
   await forkRequirePairingPerson(
@@ -71,7 +75,7 @@ export async function forkAgentRestartAdmit(
       agentMarker: params.callerAgentMarker,
       terminalHandle: params.callerTerminalHandle,
       transportAgent: agent,
-      agentSessionId: params.callerAgentSessionId,
+      agentSessionId: asking ?? undefined,
       reason: params.callerReason
     },
     '',

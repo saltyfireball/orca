@@ -8,6 +8,7 @@ import { RuntimeRpcBinaryRouting } from './runtime-rpc-binary-routing'
 import { classifyRuntimeLongPoll, type RuntimeLongPollClass } from './runtime-rpc-long-poll'
 import { OWNER_RPC_CALLER_SCOPE, type RpcCallerScope } from '../callers/rpc-caller-scope'
 import { LOCAL_CLI_RPC_CALLER } from '../callers/rpc-caller-identity'
+import { forkCallerSpawnTokenIn } from '../../../../shared/fork/caller-spawn-token'
 import { forkSocketCallerPid } from '../../../fork/pairing-person/socket-caller-pid'
 
 // Short calls that stop on disconnect without long-poll keepalives or admission slots.
@@ -65,6 +66,7 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
         caller: LOCAL_CLI_RPC_CALLER,
         forkSocketCallerPid: forkSocketCallerPid(request),
         forkSocketPeerPid: context?.forkSocketPeerPid,
+        forkCallerSpawnToken: forkCallerSpawnTokenIn(request),
         callerScope,
         pairingAdmin:
           callerScope.kind === 'owner' && request.method.startsWith('pairing.')

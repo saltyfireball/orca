@@ -4,6 +4,7 @@
 // itself since BAD-1862 (pane-starter-judge.ts). Nothing is refused here: the walk reads the mark.
 // Keep electron out of this file: orcad loads it.
 import type { RpcContext } from '../../runtime/rpc/core'
+import { forkChatOfCaller } from '../session-caller/session-caller-process'
 import { forkPaneTypist } from './pane-starter-judge'
 import {
   forkClearPaneAgentTyped,
@@ -36,7 +37,8 @@ const send: Watch = async (params, ctx, run) => {
   if (ptyId) {
     const agent = await forkPaneTypist(ctx)
     if (agent) {
-      forkMarkPaneAgentTyped(ptyId, agent)
+      const chat = await forkChatOfCaller(ctx).catch(() => undefined)
+      forkMarkPaneAgentTyped(ptyId, agent, Date.now(), chat)
     } else if (forkSubmitsLine(p.text, p.enter) || forkSubmitsLine(draft)) {
       forkClearPaneAgentTyped(ptyId)
     }

@@ -11,11 +11,13 @@ export const PANE_AGENT_MARKS_FILE = 'fork-pane-agent-marks.json'
 
 /** One pane: the agent whose line is the last there (`by`, marked `since` epoch ms; 0 or absent:
  *  all of the pane), and the processes an agent left running below its shell when a person's line
- *  cleared that mark (`held`). */
+ *  cleared that mark (`held`). `chat` (BAD-2107): the chat that agent is, null when it is none, absent
+ *  when that is not known (a record of an earlier build). */
 export type PaneMarkRecord = {
   by?: string
+  chat?: string | null
   since?: number
-  held?: { by: string; procs: HeldProcess[] }
+  held?: { by: string; chat?: string | null; procs: HeldProcess[] }
 }
 export type PaneMarkRecords = Record<string, PaneMarkRecord>
 
@@ -37,17 +39,22 @@ function marksFile(): string | null {
   }
 }
 
+const isChat = (value: unknown): boolean =>
+  value === undefined || value === null || typeof value === 'string'
+
 function isRecord(value: unknown): value is PaneMarkRecord {
   if (typeof value !== 'object' || value === null) {
     return false
   }
-  const { by, since, held } = value as PaneMarkRecord
+  const { by, chat, since, held } = value as PaneMarkRecord
   const procs = held?.procs
   return (
     (by === undefined || typeof by === 'string') &&
+    isChat(chat) &&
     (since === undefined || (typeof since === 'number' && Number.isFinite(since))) &&
     (held === undefined ||
       (typeof held.by === 'string' &&
+        isChat(held.chat) &&
         Array.isArray(procs) &&
         procs.every((p) => Number.isInteger(p?.pid) && typeof p?.started === 'string')))
   )

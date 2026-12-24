@@ -1326,15 +1326,52 @@ ones `SLRM-123 `).
         is gone or unreadable.
       - A process detached from its agent (`setsid`, `nohup`, a finished turn, a chat that sleeps or was
         restarted since) that sends no token of another live chat.
-      - A command in an Orca terminal, or started by this host itself.
+      - A command in a person's shell in an Orca terminal, or started by this host itself. An agent's
+        there is refused since BAD-2107, below.
       - Another chat's agent whose recorded process id is now some other process.
     - **What it does not stop.** An agent that means to get round it can: detach the command and also
-      clear or copy the spawn token, start it from a process outside its own tree (a terminal it opens,
-      a tmux server), or speak the socket by hand and hang up. Two chats on one shared Codex server are
+      clear or copy the spawn token, start it from a process outside its own tree (a tmux server), or
+      speak the socket by hand and hang up. Two chats on one shared Codex server are
       told apart by the token alone. A program that a chat's process keeps running and that runs
-      commands for another chat is that first chat's. Calls that read the id without the session check
-      are as before: `agent.launch`, `browser.*`, `bots.update`, `bots.chats.close` and the chat
-      `orca agent restart` calls its own.
+      commands for another chat is that first chat's.
+    - **An agent in an Orca terminal (BAD-2107).** The walk stopped at a terminal's shell and took the id
+      there, so a terminal agent, a worker included, that set `ORCA_AGENT_SESSION_ID` was that chat: the
+      deputy, or any bot. Now the id is refused there (`This command runs in an Orca terminal where
+      another agent works but names chat B`) when the host knows an agent runs in that terminal and the
+      chat is not that agent:
+      - An agent program is between the command and the terminal's shell, or is the terminal's program.
+        This holds for the chat that opened the terminal too: the worker the deputy started is not the
+        deputy. A chat's own agent is found first, so it passes wherever it runs.
+      - No agent program is there, but an agent opened the terminal or typed the last line in it (the
+        pane marks of BAD-1825 to BAD-1871). A mark now keeps which chat that agent is: that chat
+        passes, another chat's id is refused, and so is any id where the agent is known to be no chat
+        (it runs in a terminal, or on a paired computer). It is kept over a restart with the mark.
+      - Everything else is taken as before with the log line: a person's plain shell, and a mark whose
+        agent could not be placed (made by an earlier build, by a plugin, or by a detached command). A
+        terminal agent that names no chat, as each does by itself, is not checked at all, so its own
+        `orca orchestration` calls are unchanged.
+    - **The calls that skipped the check (BAD-2107).** Two now have it. `bots.chats.close` refuses a
+      `callerSessionId` that is not the caller's chat. `orca agent restart` counts a chat as the agent's
+      own only when its process is not known to run elsewhere; otherwise it waits for a person as for
+      any other chat's, and the question does not name the borrowed chat as the one that asks. The
+      others keep the id as it is sent, because it decides nothing:
+      - `agent.launch` and `agent.launchReplay`: it says in which chat the "started an agent" card shows,
+        and which connected desktop's browser is tried first. The launch itself has the rights of any
+        local command, and a refusal would fail it over a label.
+      - `browser.*`: it labels the page with the chat that drives it and picks which connected desktop is
+        tried first. Any local command may drive any page by its id. A check would also walk the
+        process tree on every click.
+      - `bots.update`: it is the name on the change record. What may change is decided by the caller's
+        scope, not by this id.
+    - **What still gets through (BAD-2107).** On Windows nothing is read, so a terminal agent there is
+      still taken as the chat it names, on every call above. A command detached from its terminal
+      (`setsid`, or `nohup` once its shell is gone, or a tmux server) ends at init and is taken on its
+      word unless it sends another live chat's token. In a terminal: an agent program Orca does not
+      recognise, when no agent opened or typed in that terminal or when it names the chat that did; and
+      what a person's startup files run. When two agents type in one terminal, the last one is its
+      agent. Other calls whose params name the calling chat are not checked (`callerSessionId`, for example on
+      `bots.tools.*`, `bots.import.*`, `bots.composio.*` and the Google and Linear calls, and the
+      sender's name on `orca agent send`); this list did not name them before.
     - **A look-around or tidy-up run** that names its bot's own chat in `connector.act`'s params is
       refused; it would act under that chat's rules. Any other chat of the same bot still acts, for no
       one, as upstream has it.
@@ -1348,12 +1385,20 @@ ones `SLRM-123 `).
       `automation.create` and the deputy grant and does nothing, while the chat's own process does each;
       the callers above that must go, go; and once over the real socket with real processes. The
       refusals fail with the call undone. `socket-peer-close.test.ts`: the client's hang-up is seen
-      after a peer read. macOS uses the same walk (`ps`), run by hand only on Linux.
+      after a peer read. macOS uses the same walk (`ps`), run by hand only on Linux. For BAD-2107, in the
+      same file: a claude in a terminal is refused each of those calls and `fork.deputy.status`, by a
+      process table and over the real socket, while a person's shell there goes; a terminal the real
+      spawn commit marks passes for the chat that opened it, before and after a restart, and is refused
+      for another; and a terminal opened from a terminal agent, a mark with no known chat, a chat's own
+      agent in a terminal, a terminal worker's `send`, `ask` and `worker_done`, `bots.chats.close` and
+      `orca agent restart`. The refusals fail with the checks undone.
     - **Code.** `src/main/fork/session-caller/` (`session-caller-process.ts`, `tool-token-callers.ts`) and
       `src/shared/fork/caller-spawn-token.ts`. Upstream hooks: `orchestration-session-caller.ts` (one
       call after the session check, the peer on its route type), `orchestration-session-caller-codes.ts`
       (the code), `structured-agent-session-tool-caller.ts` (notes the trade) and
-      `src/cli/runtime/connection/transport.ts` (sends the token).
+      `src/cli/runtime/connection/transport.ts` (sends the token). For BAD-2107: `bots-chats-close.ts`
+      (`forkRequireNamedChat`), and `forkCallerSpawnToken` on the handler context
+      (`runtime-rpc-request-admission.ts`, `dispatcher-stream-options.ts`).
   - **Upstream's Discord bot methods (BAD-1742).** Upstream's `bots.discord.*` methods
     (`accounts-admin`) install Orca's Discord app (`install`), join or leave a Discord server
     (`join`, `disconnect`), set the Orca bot that answers there (`setDefaultBot`), unlink a Discord
@@ -3642,7 +3687,8 @@ ones `SLRM-123 `).
     ran orca agent restart ... Nothing was stopped or started.` (the CLI exits 1, code
     `chat_paused`); row `agent-restart` of the starter table (`pause-all-wake-starters.ts`). The
     chat menu, a phone and a person's own terminal restart as before, paused or not. Limits:
-    BAD-1390's, the fields are the caller's own report. Test: `agent-restart.test.ts` (the real
+    BAD-1390's, the fields are the caller's own report; the chat it names is checked against where its
+    process runs since BAD-2107 ("A chat is named only from its own process"). Test: `agent-restart.test.ts` (the real
     handler, chat host and agent program): an agent is refused another chat's restart with no
     window and nothing starts; under Pause all its own chat's restart starts nothing and a person's
     goes; its own chat restarts; another chat's restarts after Allow. Upstream hooks: none (the
@@ -15860,6 +15906,7 @@ Apply these in this order. Each one is a single commit.
 751. `BAD-2101 Lost work's Forget drops only the chosen worktree's record instead of running git worktree prune, which forgot every worktree whose folder was missing, and asks a second time when the folder's drive is not mounted or Orca cannot tell`
 752. `Fix the queued prompt withdraw on automation delete: a reused chat's queued automation prompt can be edited again (BAD-1859 had made it read as a bot's run), starting from the saved prompt and saved as the person's own message`
 753. `BAD-2099 A look-around or tidy-up run cannot send a plain text reply (connector.reply) through another chat of its bot: connector.act and connector.reply share one rule`
+754. `BAD-2107 An agent in an Orca terminal, a worker included, is refused a chat's session id it sets itself: when an agent program runs there, or a pane mark says another agent opened or typed in it (a mark now keeps which chat that agent is); a person's shell, and a terminal nobody can place, are taken as before; bots.chats.close and the own chat of orca agent restart are checked too`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -18508,7 +18555,10 @@ Upstream files only get short hooks, which keeps merges small:
   `structured-agent-session-tool-caller.ts` calls `forkNoteToolTokenTraded` before it answers. A merge
   that drops either fails `session-caller-process.test.ts`. `transport.ts` sends `callerSpawnToken`
   beside `callerProcessId` (no test: without it a detached command is taken on its word), and
-  `orchestration-session-caller-codes.ts` holds `otherChat`.
+  `orchestration-session-caller-codes.ts` holds `otherChat`. BAD-2107: `bots-chats-close.ts` calls
+  `forkRequireNamedChat` before `callsForOwner` (the same test fails without it), and
+  `runtime-rpc-request-admission.ts` and `dispatcher-stream-options.ts` carry `forkCallerSpawnToken` to
+  handlers (no test of that wiring: without it a detached restart is taken on its word).
 - Screen share mode (BAD-1969), one line each in stock files: `terminal-pane-created-handler.ts`
   stores `forkWithScreenShareMask(pane.terminal, osc52Disposable)` for the pane's OSC 52 disposable,
   `quick-actions.ts` spreads `getForkScreenShareQuickActions()`, `ForkRootHosts.tsx` (fork file)

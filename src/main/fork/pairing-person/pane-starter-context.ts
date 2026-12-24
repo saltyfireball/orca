@@ -6,8 +6,10 @@
 // Keep electron out of this file: orcad loads it.
 import { AsyncLocalStorage } from 'node:async_hooks'
 
-/** Who the RPC caller is, in words when an agent; null for a person. Memoized per call. */
-export type PaneStarterJudge = () => Promise<string | null>
+/** Who the RPC caller is, in words when an agent; null for a person. Memoized per call. `chat` is set
+ *  once it has answered an agent (BAD-2107): the chat of this host the agent is, null when it is none,
+ *  absent when that is not known. */
+export type PaneStarterJudge = (() => Promise<string | null>) & { chat?: string | null }
 
 const starter = new AsyncLocalStorage<PaneStarterJudge>()
 

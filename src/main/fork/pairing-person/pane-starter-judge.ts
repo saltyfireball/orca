@@ -4,8 +4,9 @@
 // Keep electron out of this file: orcad loads it.
 import type { RpcContext } from '../../runtime/rpc/core'
 import { isPersonCaller } from '../../runtime/rpc/methods/orchestration/access/worker-approval-access'
+import { forkChatOfCaller } from '../session-caller/session-caller-process'
 import { forkPairingAgentCaller } from './pairing-person-gate'
-import { forkRunAsPaneStarter } from './terminal-agent-typed'
+import { forkRunAsPaneStarter, type PaneStarterJudge } from './terminal-agent-typed'
 
 /** The agent behind a call, in words; null for a person (the window, a phone, a paired window, or
  *  the orca CLI in a person's own shell by its process tree). */
@@ -28,7 +29,14 @@ export function forkPaneStarterCall<P, C extends RpcContext, R>(
   ...rest: unknown[]
 ): R {
   let judged: Promise<string | null> | null = null
-  const judge = (): Promise<string | null> => (judged ??= forkPaneTypist(ctx))
+  const read = async (): Promise<string | null> => {
+    const by = await forkPaneTypist(ctx)
+    if (by !== null) {
+      judge.chat = await forkChatOfCaller(ctx).catch(() => undefined)
+    }
+    return by
+  }
+  const judge: PaneStarterJudge = () => (judged ??= read())
   // BAD-1870: a stream's frames arrive from the socket, outside the call; they run as its caller.
   const register = ctx.registerBinaryStreamHandler
   if (register) {
