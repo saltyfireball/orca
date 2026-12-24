@@ -2,7 +2,7 @@
 // confirm), the live service's hooks and the Pause all switch file. A restart under Pause all keeps
 // the command and offers it once the switch is released, naming the pane; under `orca serve` no
 // dialog opens and the skip is a trace row. Electron and the trace sink are stand-ins.
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -33,6 +33,10 @@ vi.mock('electron', () => ({
   dialog: { showMessageBox: fakes.showMessageBox },
   ipcMain: { handle: vi.fn(), removeHandler: vi.fn() },
   powerMonitor: { on: vi.fn() }
+}))
+// The login shell of whoever runs the test is not started; its PATH holds the stand-in program.
+vi.mock('../../startup/shell-environment/hydrate-shell-path', () => ({
+  hydrateShellPath: async () => ({ ok: true, segments: [join(dir, 'bin')], failureReason: 'none' })
 }))
 vi.mock('../../menu/register-app-menu', () => ({ rebuildAppMenu: vi.fn() }))
 vi.mock('../../crash-reporting/breadcrumbs/durable-crash-breadcrumb', () => ({
@@ -65,7 +69,21 @@ beforeEach(async () => {
     return { response: Math.max(0, buttons.indexOf(fakes.press)), checkboxChecked: false }
   })
   fakes.trace.mockReset()
-  // The pane's program announced itself in an earlier app run, which then went down.
+  await mkdir(join(dir, 'bin'))
+  await writeProgram('#!/bin/sh\necho one\n')
+  await announcedEarlier([])
+})
+afterEach(async () => {
+  await rm(dir, { recursive: true, force: true })
+})
+
+async function writeProgram(text: string): Promise<void> {
+  await writeFile(join(dir, 'bin', 'pi'), text)
+  await chmod(join(dir, 'bin', 'pi'), 0o755)
+}
+
+/** The pane's program announced itself in an earlier app run, which then went down. */
+async function announcedEarlier(trusted: unknown[]): Promise<void> {
   await writeFile(
     join(dir, 'fork-program-resume.json'),
     JSON.stringify({
@@ -81,13 +99,10 @@ beforeEach(async () => {
         }
       },
       bindings: {},
-      trusted: []
+      trusted
     })
   )
-})
-afterEach(async () => {
-  await rm(dir, { recursive: true, force: true })
-})
+}
 
 const session: WorkspaceSessionState = {
   activeRepoId: null,
@@ -180,6 +195,33 @@ describe('Program Resume through its wiring', () => {
     run.prompt()
     await vi.waitFor(() => expect(run.write).toHaveBeenCalledWith('pty-2', `${LINE}\r`))
     await vi.waitFor(async () => expect(await savedRecord()).toBeUndefined())
+  })
+
+  // BAD-2106
+  it('asks once for a yes from before the file was remembered, then only when the script changed', async () => {
+    const restart = async (
+      asks: number,
+      trusted: Record<string, unknown>[]
+    ): Promise<Record<string, unknown>[]> => {
+      await announcedEarlier(trusted)
+      fakes.showMessageBox.mockClear()
+      const run = await appStart(false)
+      await vi.waitFor(() => expect(fakes.showMessageBox).toHaveBeenCalledTimes(asks))
+      await vi.waitFor(() => {
+        run.prompt()
+        expect(run.write).toHaveBeenCalledWith('pty-2', `${LINE}\r`)
+      })
+      expect(fakes.showMessageBox).toHaveBeenCalledTimes(asks)
+      const saved = await readFile(join(dir, 'fork-program-resume.json'), 'utf8')
+      return JSON.parse(saved).trusted
+    }
+    const [{ content: _content, ...before }] = await restart(1, [])
+    const kept = await restart(1, [before])
+    expect(await restart(0, kept)).toEqual(kept)
+    await writeProgram('#!/bin/sh\necho two\n')
+    const changed = await restart(1, kept)
+    expect(changed).toHaveLength(1)
+    await restart(0, changed)
   })
 
   it('opens no dialog under orca serve and leaves a trace row instead', async () => {

@@ -2,10 +2,11 @@
 // as the protocol asks: a saved command is as sensitive as a shell startup file). Per pane, the
 // command its program last announced; per PTY, the token its first process got, so a pane the
 // terminal host kept alive over a restart still verifies; and the commands a person said yes to
-// (executable, a hash of the shape of its other arguments, and cwd).
+// (executable, a hash of the shape of its other arguments, cwd, and the file's content).
 import { randomUUID } from 'node:crypto'
 import { chmod, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { z } from 'zod'
+import { PROGRAM_RESUME_CONTENT_PATTERN } from './program-resume-content'
 import { OSC7577_MAX_ARGV, OSC7577_TOKEN_PATTERN } from './osc7577-report'
 
 export const PROGRAM_RESUME_FILE_NAME = 'fork-program-resume.json'
@@ -30,7 +31,8 @@ function trustSchema() {
   return z.object({
     executable: z.string().min(1).max(4096),
     argsSha256: z.string().regex(/^[0-9a-f]{64}$/),
-    cwd: z.string().max(4096).nullable()
+    cwd: z.string().max(4096).nullable(),
+    content: z.string().regex(PROGRAM_RESUME_CONTENT_PATTERN).optional()
   })
 }
 
@@ -49,8 +51,15 @@ function fileSchema() {
     trusted: z
       .array(z.union([trustSchema(), z.string().max(4096)]))
       .max(MAX_ENTRIES)
-      // A yes remembered by executable alone (the first release) asks again.
-      .transform((entries) => entries.filter((entry) => typeof entry !== 'string'))
+      // A yes remembered by executable alone (the first release), or without the file's content
+      // (before BAD-2106), asks again.
+      .transform((entries) =>
+        entries.flatMap((entry) =>
+          typeof entry !== 'string' && entry.content !== undefined
+            ? [{ ...entry, content: entry.content }]
+            : []
+        )
+      )
   })
 }
 export type ProgramResumeState = z.infer<ReturnType<typeof fileSchema>>

@@ -4,7 +4,17 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { findSystemSsh } from '../../ssh/system-transport/system-ssh-binary'
 import { spawnSystemSshCommand } from '../../ssh/system-transport/system-ssh-command'
+import {
+  withHostProcessBootstrap,
+  dropInheritedOrcaIdentityEnv
+} from '../../ipc/pty/host-env/host-process-bootstrap'
 import { OSC7577_TOKEN_ENV } from './osc7577-token-env'
+
+it('is dropped from the environment orcad and the terminal daemon start with', () => {
+  const env = { PATH: '/usr/bin', OSC7577_TOKEN: 'inherited-token-aaaaaaaaaaaaaaaaaaaa' }
+  withHostProcessBootstrap('orcad-main', dropInheritedOrcaIdentityEnv, env)
+  expect(env).toEqual({ PATH: '/usr/bin' })
+})
 
 describe.skipIf(process.platform === 'win32' || !findSystemSsh())(
   'the OSC 7577 token and ssh',

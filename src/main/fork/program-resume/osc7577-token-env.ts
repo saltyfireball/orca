@@ -10,3 +10,10 @@ export function withoutOsc7577Token<T extends Record<string, string | undefined>
   delete copy[OSC7577_TOKEN_ENV]
   return copy
 }
+
+/** The token of the terminal this app was started in is never passed on (the protocol's rule). Called
+ *  as the desktop app starts, before any child; orcad and the daemons drop it with the inherited
+ *  identity keys (inherited-orca-identity-env.ts). */
+export function dropInheritedOsc7577Token(): void {
+  delete process.env[OSC7577_TOKEN_ENV]
+}

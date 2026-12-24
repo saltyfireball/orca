@@ -8,11 +8,13 @@ import { randomBytes } from 'node:crypto'
 import { createOsc7577Scanner, mayHoldOsc7577, type Osc7577Scanner } from './osc7577-scanner'
 import { readOsc7577Report } from './osc7577-report'
 import { Osc7577ReportTimes } from './osc7577-report-times'
+import { ProgramResumePromptWait } from './program-resume-prompt-wait'
 import { ProgramResumePauseHold, type HeldOffer } from './program-resume-pause-hold'
 import {
   programResumeLine,
   programResumeTrust,
-  sameProgramResumeTrust
+  sameProgramResumeCommand,
+  type ProgramResumeTrust
 } from './program-resume-command'
 import {
   emptyProgramResumeState,
@@ -21,8 +23,6 @@ import {
   type ProgramResumeRecord,
   type ProgramResumeState
 } from './program-resume-file'
-
-const PROMPT_START = '\x1b]133;A'
 
 import type {
   ProgramResumeDeps,
@@ -40,12 +40,13 @@ export class ProgramResumeService {
   private readonly waitingForHost: (() => void)[] = []
   private readonly pendingTokens = new Map<string, string>()
   private readonly scanners = new Map<string, Osc7577Scanner>()
-  private readonly promptWaiters = new Map<string, () => void>()
+  private readonly prompts: ProgramResumePromptWait
   private readonly reportTimes = new Osc7577ReportTimes()
   private readonly pauseHold = new ProgramResumePauseHold()
   private stopPauseAllListener: (() => void) | null = null
 
   constructor(private readonly deps: ProgramResumeDeps) {
+    this.prompts = new ProgramResumePromptWait(deps.promptWaitMs)
     this.loaded = deps.path
       ? readProgramResumeState(deps.path).then((state) => {
           this.state = state
@@ -117,9 +118,7 @@ export class ProgramResumeService {
 
   /** Every PTY chunk, in order. Cheap unless the chunk holds a report or a waited-for prompt. */
   ingest(ptyId: string, data: string): void {
-    if (this.promptWaiters.size > 0 && data.includes(PROMPT_START)) {
-      this.promptWaiters.get(ptyId)?.()
-    }
+    this.prompts.ingest(ptyId, data)
     let scanner = this.scanners.get(ptyId)
     if (!scanner) {
       if (!mayHoldOsc7577(data)) {
@@ -257,8 +256,13 @@ export class ProgramResumeService {
       console.info('[fork-program-resume] a pane resume is not offered', { paneKey, skip })
       return this.skipped(skip, held)
     }
-    const trust = programResumeTrust(record.argv, record.cwd)
-    const trusted = this.state.trusted.some((entry) => sameProgramResumeTrust(entry, trust))
+    const prompt = this.prompts.wait(ptyId)
+    const readContent = () => this.deps.content(record.argv[0], record.cwd, ptyId)
+    const content = await readContent()
+    const command = programResumeTrust(record.argv, record.cwd)
+    const trusted = this.state.trusted.some(
+      (entry) => sameProgramResumeCommand(entry, command) && entry.content === content
+    )
     const pane = host.describePane?.(paneKey) ?? null
     const offer = { paneKey, ptyId, argv: record.argv, cwd: record.cwd, pane, line: line! }
     if (!trusted && !(await host.confirm!(offer))) {
@@ -271,11 +275,15 @@ export class ProgramResumeService {
       console.info('[fork-program-resume] a confirmed pane resume is not run', { paneKey, late })
       return this.skipped(late, held)
     }
-    if (!trusted) {
-      this.state.trusted.push(trust)
-      this.save()
+    if (!trusted && content !== null) {
+      this.rememberYes({ ...command, content })
     }
-    await this.waitForPrompt(ptyId)
+    await prompt
+    // The yes was for the file as it was read above.
+    if ((await readContent()) !== content) {
+      console.info('[fork-program-resume] the program changed while its resume waited', { paneKey })
+      return this.offer(paneKey, ptyId, record, launches)
+    }
     // So may the wait for the prompt: checked again right before the line is typed.
     const atPrompt = this.skipReason(host, paneKey, launches)
     if (atPrompt) {
@@ -287,17 +295,13 @@ export class ProgramResumeService {
     return 'ran'
   }
 
-  /** The shell's first prompt mark, or the wait's end for a shell that sends none. */
-  private waitForPrompt(ptyId: string): Promise<void> {
-    return new Promise((resolve) => {
-      const done = (): void => {
-        clearTimeout(timer)
-        this.promptWaiters.delete(ptyId)
-        resolve()
-      }
-      const timer = setTimeout(done, this.deps.promptWaitMs)
-      this.promptWaiters.set(ptyId, done)
-    })
+  /** One yes a command: a file put back to an earlier content asks again. */
+  private rememberYes(trust: ProgramResumeTrust): void {
+    this.state.trusted = [
+      ...this.state.trusted.filter((entry) => !sameProgramResumeCommand(entry, trust)),
+      trust
+    ]
+    this.save()
   }
 
   private pruneClosedPanes(host: ProgramResumeHost): void {

@@ -2345,7 +2345,8 @@ ones `SLRM-123 `).
     integration does not unset it; any program in the pane can sign a report for that pane, and the
     confirm and the never-offered list below are what stand between it and a run. Orca's own ssh
     processes (the system ssh transport and the plain ssh terminal) get an env without it, and
-    `OSC7577_TOKEN` inherited by the app itself is removed when the module loads, so no `SendEnv` or
+    `OSC7577_TOKEN` inherited by the app itself is removed as it starts (`installForkMainApp`; orcad and
+    the terminal daemon drop it with the inherited identity keys), so no `SendEnv` or
     `SetEnv` in an ssh config can forward it from Orca. An `ssh` a person types in a pane is that
     person's program: it forwards the token only if their ssh config says `SendEnv OSC7577_TOKEN`
     (or a pattern matching it) and the server's `AcceptEnv` takes it, which neither does by default.
@@ -2374,7 +2375,16 @@ ones `SLRM-123 `).
     or a plain id (letters, digits, `._:-`, not starting with `-`) after `--session`,
     `--session-id` or `--resume` (or `=` joined), so a new session does not ask again (BAD-1336);
     another executable, another folder, an extra or other argument, or a session value that is a
-    path asks again (a yes from the first release, kept by executable alone, asks again too). A no
+    path asks again (a yes from the first release, kept by executable alone, asks again too).
+    The yes also covers what the program's file held (BAD-2106), so a script changed since asks again
+    and the new yes replaces the old one. The file is found as the pane's shell finds it (an absolute
+    path, or the login shell's PATH and then the app's), symlinks are followed and its sha256 is kept;
+    a native binary (ELF or Mach-O) outside every workspace is only noted as native, so an updated tool
+    does not ask, but a script put in its place does. It is read when the resume is offered and again
+    right before the line is typed: a file that changed in between is asked about again. A file that
+    cannot be found or read, and a program in an SSH pane (its file is on that host), ask at every
+    restart. A yes saved before BAD-2106 asks once. Not covered: other files a script loads, and a
+    PATH set only inside the pane (its program may be another file of the same name). A no
     runs nothing, and the record is gone, so the next restart does not run it either.
   - **Pause all holds it (BAD-1336).** An offer Pause all stops (before the confirm, after it, or
     at the prompt) keeps its record, marked held for the pane's fresh shell, and is made once the
@@ -2412,7 +2422,9 @@ ones `SLRM-123 `).
     times go with a replaced or pruned binding; Pause all holds the offer (before or during the
     confirm) and it is made at release, over a restart and a reattached shell, and a newer report
     replaces it; a new session id does not ask again, an extra argument, a path session value or
-    another executable does; the offer names the pane. `program-resume-dialog.test.ts`: program,
+    another executable does; the offer names the pane; a changed script (by path, through a symlink on
+    PATH, or a binary in a workspace) asks again, also when it changes during the confirm, and an
+    unreadable one always asks (BAD-2106). `program-resume-dialog.test.ts`: program,
     folder and pane lines before the line; Don't Run is button 0, default and cancel, and an answer
     of 0, Don't Run or an options-less OK refuses while Run runs (BAD-2056). `program-resume-live.test.ts` (the real restart guard
     install, live hooks and Pause all file): two restarts under Pause all keep the command, release
@@ -15960,6 +15972,7 @@ Apply these in this order. Each one is a single commit.
 755. `BAD-2102 Upstream v1.4.322's new paths keep the fork's guards: the settings file an agent can edit neither reads nor writes a held setting, an agent's github.submitPRReview waits for a person, a second agent's prompt suggestion does not start under Pause all, and questions that do not hold the turn show hidden characters as marks`
 756. `BAD-2100 A damaged hook endpoint file no longer switches the command guard off: the Claude terminal script reads the port, token and the other values the host writes instead of running the file, keeps what the terminal started with where one is empty, and the guard refuses a command that moves, deletes or overwrites endpoint.env`
 757. `BAD-2105 Replacing a release's Windows installers replaces the Windows section of its notes, so the signing line describes the installers that are there; the rest of the notes stays`
+758. `BAD-2106 A saved Program Resume yes also covers the content of the file that runs: a changed script, or a changed binary in a workspace, asks again at the next resume, a file that cannot be read asks every time, and a yes saved before this asks once`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -16988,6 +17001,8 @@ Upstream files only get short hooks, which keeps merges small:
 
 - Program Resume (BAD-1230), from `src/main/fork/program-resume/`:
   - `spawn-pane-env.ts` (`stampPtySpawnPaneEnv`) calls `stampForkProgramResumeToken(env, paneKey)`.
+  - `inherited-orca-identity-env.ts` lists `OSC7577_TOKEN_ENV` in `INHERITED_ORCA_IDENTITY_ENV_KEYS`
+    (BAD-2106; the host-env lint refuses the old `delete` at module load).
   - `spawn-operation.ts` calls `forkProgramResumeSpawnCommitted(...)` after a committed spawn, and
     `pty-output-ingestion.ts` calls `forkProgramResumeIngest` in `onPtyData`.
   - `system-ssh-command.ts` (`spawnSystemSsh`, `spawnSystemSshCommand`) passes
