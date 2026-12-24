@@ -4,13 +4,11 @@
 // and a real agent-session host that holds both chats; processes come from a table, and in the last
 // block from real processes over the real runtime socket.
 // BAD-2107: the same from an Orca terminal, whose pane the real spawn commit registers and marks.
-import { spawn, type ChildProcess } from 'node:child_process'
+import type { ChildProcess } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createInterface } from 'node:readline'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { z } from 'zod'
 
 const paths = vi.hoisted(() => ({ userData: '' }))
 vi.mock('electron', () => ({
@@ -33,7 +31,6 @@ vi.mock('../../../shared/app-lifecycle/app-environment', async (importOriginal) 
 }))
 
 import { OrchestrationRequestEvidence } from '../../../cli/orchestration/identity/orchestration-compatibility-envelope'
-import { testOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { chatPaneKey } from '../../../shared/agent-session/view/chat-pane-address'
 import { forkAgentSendCallerParams } from '../../../shared/fork/agent-send-caller'
 import { forkCallerSpawnTokenOf } from '../../../shared/fork/caller-spawn-token'
@@ -55,8 +52,6 @@ import { closeTestStores, createStore, testState } from '../../persistence/persi
 import { SharedToolProcessSession } from '../../runtime/agent-session/environment/shared-tool-process-callers'
 import { sealStructuredSessionChild } from '../../runtime/agent-session/environment/structured-session-child-env'
 import { readProcessStartTimeMs } from '../../runtime/agent-session/ownership/agent-session-process-identity-probe'
-import { publishCommittedPtySpawn } from '../../ipc/pty/spawn/spawn-commit-publication'
-import { defineMethod } from '../../runtime/rpc/core'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
 import { AUTOMATION_METHODS } from '../../runtime/rpc/methods/automations/automations'
 import { BOT_CHATS_CLOSE_METHOD } from '../../runtime/rpc/methods/bots-chats-close'
@@ -72,6 +67,7 @@ import { readRuntimeMetadata } from '../../runtime/rpc/server/runtime-metadata'
 import { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
 import { setForkCallerProcessRead } from '../pairing-person/caller-process-tree'
 import { forkLoadPaneMarks } from '../pairing-person/pane-agent-marks-file'
+import { setForkPaneProcessTable, type ProcessRow } from '../pairing-person/pane-process-snapshot'
 import {
   setForkPairingPersonConfirm,
   type PairingPersonAsk
@@ -82,42 +78,13 @@ import {
   forkNoteRendererPaneInput,
   forkRestorePaneMarks
 } from '../pairing-person/terminal-agent-typed'
-import { standInCliEnv } from '../pairing-person/socket-cli-stand-in.test-fixture'
 import { resetForkPauseAllCacheForTests } from '../pause-all/pause-all-state'
+import { agentShell, OPEN_PANE, paneWithJob, TYPE_LINE } from './session-caller-panes.test-fixture'
+import { FINCH, post, WREN, WRITES } from './session-caller-writes.test-fixture'
 
-const WREN = testOrcaSessionId('8b3c4d5e-6f70-4b8c-9dae-1f2a3b4c5d6e')
-const FINCH = testOrcaSessionId('7e3b9d15-2c4a-4f86-a0b1-5c9e2d7f3b64')
-const LEAF = '11111111-1111-4111-8111-111111111111'
-/** Every pane start ends at this commit; the shell it registers is process `pid`. */
-const OPEN_PANE = defineMethod({
-  name: 'test.openPane',
-  permission: 'workspace',
-  share: 'not-shared',
-  params: z.object({ pane: z.string(), pid: z.number() }),
-  handler: async ({ pane, pid }) => {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the commit reads only these fields of a plain shell spawn with no runtime.
-    publishCommittedPtySpawn({
-      state: {
-        deps: { sendPtySpawnedToRenderer: () => {} },
-        args: { cols: 80, rows: 24 },
-        result: { id: pane, pid }
-      },
-      nativeWindowsConptySpawn: false,
-      seedPaneKey: null,
-      registration: { store: undefined, worktreeId: null, freshSpawn: true },
-      preAllocatedHandle: null,
-      paneKey: `tab-${pane}:${LEAF}`,
-      resumeArgvDropped: false,
-      codexLaunchEnv: undefined,
-      initiallyHidden: false,
-      hiddenDelivery: 'runtime-owned',
-      response: { id: pane }
-    } as never)
-    return { pane }
-  }
-})
 const METHODS = [
   OPEN_PANE,
+  ...TYPE_LINE,
   BOT_CHATS_CLOSE_METHOD,
   ...FORK_AGENT_RESTART_METHODS,
   ...CONNECTOR_METHODS,
@@ -147,6 +114,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   setForkCallerProcessRead(null)
+  setForkPaneProcessTable(null)
   setForkPairingPersonConfirm(null)
   for (const pane of ['pane-1', 'pane-2']) {
     unregisterPty(pane)
@@ -321,53 +289,6 @@ async function send(
   return reply.ok ? { ok: true } : { ok: false, code: reply.error.code, why: reply.error.message }
 }
 
-const post = {
-  source: 'slack',
-  verb: 'post',
-  ref: 'slack:T1:C1',
-  args: { text: 'Hi.', postId: 'p1' }
-}
-
-/** Each write as Finch, and what it does when it is taken. */
-const WRITES = {
-  'connector.act': { params: { sessionId: FINCH, ...post }, effect: 'post as bot-finch' },
-  'connector.reply': {
-    params: { sessionId: FINCH, replyId: 'r1', text: 'Done.' },
-    effect: 'reply: Done.'
-  },
-  'connector.postOwner': {
-    params: { callerSessionId: FINCH, postId: 'p2', text: 'Done.' },
-    effect: 'owner post as bot-finch'
-  },
-  'automation.create': {
-    params: {
-      name: 'Garden',
-      prompt: 'Water the plants.',
-      agentId: 'codex',
-      bot: { botId: 'bot-finch', runsIn: 'new', resultsTo: 'chat' },
-      workspaceMode: 'existing',
-      rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
-      dtstart: 1
-    },
-    effect: 'automation Garden'
-  },
-  // The owner's deputy is Finch: the grant is what the caller would borrow.
-  'fork.deputy.act': {
-    params: {
-      action: 'automation.create',
-      params: {
-        name: 'Orchard',
-        prompt: 'Water the trees.',
-        agentId: 'codex',
-        bot: { botId: 'bot-wren', runsIn: 'new', resultsTo: 'chat' },
-        workspaceMode: 'existing',
-        rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
-        dtstart: 1
-      }
-    },
-    effect: 'automation Orchard'
-  }
-} as const
 const effectsOf = (two: Two) => [
   ...two.effects,
   ...two.store.listAutomations().map(({ name }) => `automation ${name}`)
@@ -690,6 +611,83 @@ describe('an agent in an Orca terminal (BAD-2107)', () => {
     expect(two.effects).toEqual([])
   })
 
+  // Wren opened the terminal and left JOB running there; then another agent types a line.
+  const JOB = 900_043
+  const NEW_COMMAND = 900_044
+  const second = {
+    'another chat': (two: Two, line: object) => {
+      under(AGENT[FINCH])
+      return send(two, requestFrom(FINCH, FINCH, 'terminal.send', { ...line }))
+    },
+    'an agent in a terminal': (two: Two, line: object) => {
+      const pane = { ptyId: 'pane-2', worktreeId: null, sessionId: null, paneKey: null }
+      registerPty({ ...pane, pid: SECOND_PANE })
+      processes(
+        { [CLI]: TERMINAL_AGENT, [TERMINAL_AGENT]: SECOND_PANE, [SECOND_PANE]: process.pid },
+        { [TERMINAL_AGENT]: 'claude' }
+      )
+      const env = { ...IN_TERMINAL, ORCA_AGENT_SESSION_ID: undefined }
+      return send(two, requestFrom(FINCH, FINCH, 'terminal.send', { ...line }, env))
+    }
+  }
+  async function wrenLeft(job: Partial<ProcessRow>, command: string) {
+    const two = await twoBots()
+    vi.spyOn(two.runtime, 'resolveLiveLeafForHandle').mockImplementation(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the watch reads ptyId only.
+      (handle: string) => ({ ptyId: handle }) as never
+    )
+    paneWithJob(PANE, { pid: JOB, ...job }, command)
+    under(AGENT[WREN])
+    expect(await openPane(two)).toEqual({ ok: true })
+    /** The CLI below `parent` in the terminal names Wren's chat. */
+    const namesWren = (parent: number) => {
+      processes({ [CLI]: parent, [parent]: PANE, [PANE]: process.pid })
+      return send(two, naming(WREN, ...actAs(WREN)))
+    }
+    return { two, namesWren }
+  }
+  const restart = async () => {
+    await vi.waitFor(async () =>
+      expect((await forkLoadPaneMarks())['pane-1']?.held?.procs).toMatchObject([
+        { pid: JOB, chat: WREN }
+      ])
+    )
+    forkDropPaneMarksInMemory()
+    await forkRestorePaneMarks(['pane-1'], true)
+  }
+
+  it.each(Object.entries(second))(
+    "still takes a chat's own job there after %s typed, and not that agent's new command, also after a restart",
+    async (_who, types) => {
+      const { two, namesWren } = await wrenLeft({}, 'bash')
+      expect(await types(two, { terminal: 'pane-1', text: 'ls\r' })).toEqual({ ok: true })
+      const check = async () => {
+        two.effects.length = 0
+        expect(await namesWren(NEW_COMMAND)).toMatchObject({ code: OTHER_CHAT })
+        expect(two.effects).toEqual([])
+        expect(await namesWren(JOB)).toEqual({ ok: true })
+        expect(two.effects).toEqual(['post as bot-wren'])
+      }
+      await check()
+      await restart()
+      await check()
+    }
+  )
+
+  it.each([
+    ['a shell that reads the terminal', { foreground: true }, 'bash', 'ls\r', false],
+    ['a script in the foreground', { foreground: true }, 'bash ./watch.sh', 'ls\r', true],
+    ['a job in the background, on Ctrl-C', {}, 'bash', '\x03', true]
+  ] as const)(
+    "keeps the second agent out of the chat through %s that the chat's agent left",
+    async (_what, job, command, text, stays) => {
+      const { two, namesWren } = await wrenLeft(job, command)
+      expect(await second['another chat'](two, { terminal: 'pane-1', text })).toEqual({ ok: true })
+      expect(await namesWren(JOB)).toMatchObject(stays ? { ok: true } : { code: OTHER_CHAT })
+      expect(two.effects).toEqual(stays ? ['post as bot-wren'] : [])
+    }
+  )
+
   it('is not guessed: a mark with no known chat takes the id as before and says so', async () => {
     const two = await twoBots()
     personsPane()
@@ -792,27 +790,6 @@ describe('calls whose params name the calling chat (BAD-2107)', () => {
     expect(asked).toHaveLength(3)
   })
 })
-
-/** A plain shell standing in for a chat's agent: each call runs a node stand-in CLI as its child. */
-function agentShell(children: ChildProcess[], argv0 = 'bash') {
-  const shell = spawn(
-    'bash',
-    [
-      '-c',
-      'while read -r at; do read -r body; STAND_IN_ENDPOINT="$at" STAND_IN_REQUEST="$body" "$STAND_IN_NODE" -e "$STAND_IN_CLIENT"; echo; done'
-    ],
-    { argv0, stdio: ['pipe', 'pipe', 'ignore'], env: { ...process.env, ...standInCliEnv('', {}) } }
-  )
-  children.push(shell)
-  const replies = createInterface({ input: shell.stdout })[Symbol.asyncIterator]()
-  return {
-    pid: shell.pid!,
-    call: async (endpoint: string, request: object): Promise<unknown> => {
-      shell.stdin.write(`${endpoint}\n${JSON.stringify(request)}\n`)
-      return JSON.parse((await replies.next()).value ?? 'null')
-    }
-  }
-}
 
 describe.runIf(process.platform === 'linux' || process.platform === 'darwin')(
   'real processes over the real runtime socket',

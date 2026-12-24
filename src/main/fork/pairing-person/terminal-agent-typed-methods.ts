@@ -6,12 +6,8 @@
 import type { RpcContext } from '../../runtime/rpc/core'
 import { forkChatOfCaller } from '../session-caller/session-caller-process'
 import { forkPaneTypist } from './pane-starter-judge'
-import {
-  forkClearPaneAgentTyped,
-  forkMarkPaneAgentTyped,
-  forkMaySubmitLine,
-  forkSubmitsLine
-} from './terminal-agent-typed'
+import { forkMaySubmitLine, forkSubmitsLine } from './pane-line-keys'
+import { forkClearPaneAgentTyped, forkMarkPaneAgentTyped } from './terminal-agent-typed'
 
 type Run = () => Promise<unknown>
 type Watch = (params: unknown, ctx: RpcContext, run: Run) => Promise<unknown>

@@ -11,7 +11,8 @@ export const PANE_AGENT_MARKS_FILE = 'fork-pane-agent-marks.json'
 
 /** One pane: the agent whose line is the last there (`by`, marked `since` epoch ms; 0 or absent:
  *  all of the pane), and the processes an agent left running below its shell when a person's line
- *  cleared that mark (`held`). `chat` (BAD-2107): the chat that agent is, null when it is none, absent
+ *  cleared that mark or another agent typed there (`held`; each names its own agent, and `by`
+ *  and `chat` beside them are of a build that kept one for all). `chat` (BAD-2107): the chat that agent is, null when it is none, absent
  *  when that is not known (a record of an earlier build). */
 export type PaneMarkRecord = {
   by?: string
@@ -56,7 +57,13 @@ function isRecord(value: unknown): value is PaneMarkRecord {
       (typeof held.by === 'string' &&
         isChat(held.chat) &&
         Array.isArray(procs) &&
-        procs.every((p) => Number.isInteger(p?.pid) && typeof p?.started === 'string')))
+        procs.every(
+          (p) =>
+            Number.isInteger(p?.pid) &&
+            typeof p?.started === 'string' &&
+            (p.by === undefined || typeof p.by === 'string') &&
+            isChat(p.chat)
+        )))
   )
 }
 
