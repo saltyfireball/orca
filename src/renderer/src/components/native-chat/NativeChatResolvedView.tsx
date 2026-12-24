@@ -279,6 +279,7 @@ export function NativeChatResolvedView({
     fileLinkContext,
     composerReady,
     surfaceReady: shownPromptCard !== null,
+    promptsLoaded: viewState.kind !== 'loading',
     conversationShown: isConversation,
     menu: { onSwitchToTerminal, actions: contextMenuActions },
     onSplit,

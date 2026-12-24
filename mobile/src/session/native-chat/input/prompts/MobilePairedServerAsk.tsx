@@ -12,7 +12,8 @@ export function pairedServerAskSlot(
   folded: string | null,
   setFolded: (key: string | null) => void,
   t: ReturnType<typeof useMobileTranslation>,
-  notice?: string | null
+  notice?: string | null,
+  forkOpened?: boolean
 ): { card: React.JSX.Element | null; strip: MobileNativeChatCollapsedPrompt | null } {
   const prompt = pairedServerAskPrompt(card, t)
   if (folded === card.messageId) {
@@ -25,6 +26,7 @@ export function pairedServerAskSlot(
         key={card.messageId}
         permission={prompt}
         notice={notice}
+        forkOpened={forkOpened}
         hideCollapseFooter={card.kind === 'server_access'}
         onRespond={async (send) => {
           const option = prompt.options.find((candidate) => candidate.send === send)

@@ -177,6 +177,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     fileLinkContext,
     composerReady: composerShown && install.unavailableHint === undefined,
     surfaceReady: !composerShown || install.unavailableHint !== undefined,
+    promptsLoaded: viewState.kind !== 'loading' && !controller.awaitingPromptAuthority,
     conversationShown: viewState.kind === 'ready',
     ...paneCommands
   })

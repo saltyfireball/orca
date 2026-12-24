@@ -59,6 +59,8 @@ export type NativeChatSurfaceArgs = {
   fileLinkContext: NativeChatFileLinkContext | null
   composerReady: boolean
   surfaceReady?: boolean
+  /** BAD-2096: the chat's history and prompts have loaded, so a new approval card came by itself. */
+  promptsLoaded?: boolean
   /** Chat zoom keys apply only while a conversation is drawn. */
   conversationShown: boolean
   menu?: NativeChatSurfaceMenu
@@ -85,6 +87,7 @@ export function useNativeChatSurface({
   composerReady,
   surfaceReady,
   conversationShown,
+  promptsLoaded = conversationShown,
   menu: { actions: screenActions, ...screenMenu } = {},
   onSplit,
   onPointerDownCapture: screenPointerDownCapture,
@@ -166,6 +169,7 @@ export function useNativeChatSurface({
     linkActionRequest,
     closeLinkActions,
     menu: contextMenu.menu,
+    approvalArrivals: { scope: findKey, shown: isVisible && promptsLoaded },
     sessionHistory
   }
 }

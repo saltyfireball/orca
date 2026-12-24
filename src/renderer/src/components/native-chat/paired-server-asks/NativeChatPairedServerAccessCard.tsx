@@ -6,6 +6,7 @@ import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/compon
 import { SecuritySurface } from '@/components/ui/security-surface'
 import { useApprovalCardFrameClasses } from '../prompts/native-chat-approval-card-frame'
 import { useNativeChatPromptCardFocus } from '../prompts/use-native-chat-prompt-card-focus'
+import { useForkApprovalArrival } from '@/fork/approval-arrival/approval-arrival'
 import type { PairedServerAskDecision } from './use-paired-server-ask-decisions'
 
 /** One prompt for a whole paired server, raised off the pane, with nothing the server wrote. */
@@ -22,6 +23,7 @@ export function NativeChatPairedServerAccessCard({
   const cardRef = useRef<HTMLDivElement>(null)
   // Never takes focus; keeps a held Enter or Space from answering.
   useNativeChatPromptCardFocus(cardRef, false)
+  const { arriving, heldPress } = useForkApprovalArrival()
   const frame = useApprovalCardFrameClasses({ stacked: true, joined: false, quiet: true })
   const server = serverName || t('bots.needs.pairedAskThisServer', 'this server')
   const title = t(
@@ -63,6 +65,7 @@ export function NativeChatPairedServerAccessCard({
               <PopoverAnchor asChild>
                 <div
                   ref={cardRef}
+                  {...heldPress}
                   role="group"
                   aria-label={title}
                   data-native-chat-approval-card="true"
@@ -92,6 +95,7 @@ export function NativeChatPairedServerAccessCard({
                         variant={variant}
                         size="toolbar"
                         disabled={submitting !== undefined}
+                        aria-disabled={arriving || undefined}
                         onClick={() => onDecide(decision)}
                       >
                         {submitting === decision ? (
