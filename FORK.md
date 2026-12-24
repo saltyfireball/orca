@@ -1520,6 +1520,15 @@ ones `SLRM-123 `).
     each, and reaching it after Allow; Stop Waiting at once; refused from a paired computer's
     agent; at once from the window, a paired window and a phone; `bots.links.unlink` listed held
     and `bots.links.list` open).
+  - **A pull request review (BAD-2102).** Upstream v1.4.322's `github.submitPRReview` posts a
+    review with the owner's GitHub login, an approval among them, which can be what a protected
+    branch waits for. No orca command sends it (the app's pull request page does), so the orca CLI
+    calling it is an agent speaking the RPC by hand: it waits for Allow (`github-review`, naming the
+    verdict, the pull request and the start of the text) and is refused on a host with no window.
+    The window, a paired window and a phone go at once. `gh pr review` from a terminal is outside
+    this. Code: `src/main/fork/pairing-person/github-review-person.ts`; upstream hook:
+    `rpc/methods/source-control/github/github.ts` (`GITHUB_PULL_REQUEST_UPDATE_METHODS` is wrapped
+    in `forkHoldGithubReview`). Test: `github-review-person.test.ts` (over the runtime socket).
   - **Workspace cleanup rules and old chats (BAD-1782).** Upstream v1.4.307's
     `workspaceCleanup.applyRules` (`settings-write`) saves new cleanup rules
     (`workspaceCleanupPolicy`) and runs a removal pass over the workspaces the caller names, and
@@ -9321,6 +9330,14 @@ ones `SLRM-123 `).
   - `orca settings list [--changed] [--filter TEXT]` prints every key with its value, default,
     type and a one-line description, grouped by area, and marks a value that differs from its
     default. `orca settings get KEY` shows one in full.
+  - **Upstream's settings file (BAD-2102).** Upstream v1.4.322 can keep its portable settings in
+    `~/.orca/settings.json` (behind a rollout flag), and an edit of that file changes the app. Any
+    agent can edit it, so a key `orca settings` writes for no one, or for an agent only after a
+    person's yes, is neither read from it nor written to it (`forkSettingHeldFromFile` in
+    `src/shared/fork/settings-catalog/settings-file-held.ts`; upstream hook:
+    `isPortableSettingKey` in `portable-settings.ts`). Of the keys upstream lists today that is
+    `terminalScopeHistoryByWorktree` and `nativeChatPromptSuggestionsFallback`. Test:
+    `src/main/fork/settings-cli/settings-file-held.test.ts`.
   - `orca settings set KEY VALUE` reads VALUE as JSON, or as plain text when it is not JSON.
     `orca settings reset KEY...` puts keys back to their default.
   - `orca settings export [--file F] [--changed-only]` writes every setting as one JSON file
@@ -12123,7 +12140,10 @@ ones `SLRM-123 `).
     provider error, and a worker an app update or crash cut off. Never retried: a terminal the user
     closed or Orca stopped (`operator_close`), a worker cut off by a quit the user chose or whose
     restart offer was dismissed, and an agent that may still be running (an unconfirmed stop, a
-    cut whose exit is unproven), since a restart could start a second one beside it. A chat worker's
+    cut whose exit is unproven), since a restart could start a second one beside it. Since upstream
+    v1.4.322 the end of an agent whose terminal stays open is built in `agent-exit-ending.ts`, which
+    names the kind itself (`agent_exited`, `agent_lost`, or `operator_close` while someone is closing
+    the terminal). A chat worker's
     Dispatch stays open on a provider error, so just before the restart Orca settles it as failed
     (unless the worker is working again, which cancels the restart) and plans the follow-up on the
     settled Dispatch. A Run a native chat coordinates has no terminal handle: the restart is started
@@ -12659,6 +12679,13 @@ ones `SLRM-123 `).
     that the starter does not run on orcad (idle recovery, a desktop service). The test follows
     orcad's imports from its start-up and fails when a row's install is only in desktop code, when
     the call is gone, or when a gate file is not loaded.
+  - **Prompt suggestions by a second agent (BAD-2102).** Upstream v1.4.322 can have a second agent
+    guess the owner's next message after a turn (`nativeChatPromptSuggestionsFallback`, off; it and
+    `nativeChatPromptSuggestionPredictor` need a person to change). While the switch is engaged none
+    starts and none is caught up: the `prompt-suggestions` row, gated in
+    `structured-agent-setting-gates.ts` (`sidecarPromptSuggestions.isEnabled`), with
+    `runSidecarPromptSuggestion` as its start primitive. Its spend is not counted by the agent spend
+    caps. Test: `pause-all-prompt-suggestions.test.ts`.
   - **On a server (BAD-818).** orcad installs the agent launch queue from `installForkHeadlessHost`
     with its own settings and runtime (the window IPC stays desktop-only, so this is safe: the
     queue's limits now follow the server's settings, which were ignored before). A chat worker
@@ -14198,6 +14225,8 @@ ones `SLRM-123 `).
     the text of one only Orca answers, marked before its byte cut). Display only: an answer goes by
     option index or id, a field's initial value is not touched, and plain text (right-to-left words
     and emoji sequences included) is the same object. No warning line is added on a question card.
+    Upstream v1.4.322's cards for questions that do not hold the turn are marked the same way
+    (`external-conversation-async-questions.ts`, BAD-2102).
     Upstream hooks: `structured-agent-question-card.ts` (the prompt and placeholders),
     `NativeChatQuestionCard.tsx` and `NativeChatTerminalQuestionCard.tsx`,
     `MobileNativeChatPromptCard.tsx`, `MobileNativeChatTerminalAsk.tsx` and
@@ -14440,8 +14469,9 @@ ones `SLRM-123 `).
   - **Code.** `src/shared/fork/bot-approvers.ts`, `src/main/fork/bot-approvers/`,
     `src/main/fork/pairing-person/bot-approvers-person.ts`, `src/renderer/src/fork/bot-approvers/`.
     Upstream hooks: `telegram-bridge-delivery.ts` (`forkTelegramTap` in place of the
-    `canActOnLocalConversation` call, and its refusal in the answer check), `lark-router.ts` (the
-    refusal after the card is found), `bot-record-schemas.ts` and `bots-lifecycle-params.ts` (the
+    `canActOnLocalConversation` call, and its refusal in the answer check; the prompt's text and
+    buttons, with `personOnly`, are in `telegram-prompt-format.ts` since v1.4.322), `lark-router.ts`
+    (the refusal after the card is found, `forkPromptRefusal` since v1.4.322), `bot-record-schemas.ts` and `bots-lifecycle-params.ts` (the
     field), `BotWhoCanAskInsetList.tsx` (the switch for Telegram and Lark). Fork hooks:
     `bot-pause-person.ts` (calls the approvers gate), `pairing-person.ts` and
     `pairing-person-ask-text.ts` (the action), `bot-set-*.ts`.
@@ -15907,6 +15937,7 @@ Apply these in this order. Each one is a single commit.
 752. `Fix the queued prompt withdraw on automation delete: a reused chat's queued automation prompt can be edited again (BAD-1859 had made it read as a bot's run), starting from the saved prompt and saved as the person's own message`
 753. `BAD-2099 A look-around or tidy-up run cannot send a plain text reply (connector.reply) through another chat of its bot: connector.act and connector.reply share one rule`
 754. `BAD-2107 An agent in an Orca terminal, a worker included, is refused a chat's session id it sets itself: when an agent program runs there, or a pane mark says another agent opened or typed in it (a mark now keeps which chat that agent is); a person's shell, and a terminal nobody can place, are taken as before; bots.chats.close and the own chat of orca agent restart are checked too`
+755. `BAD-2102 Upstream v1.4.322's new paths keep the fork's guards: the settings file an agent can edit neither reads nor writes a held setting, an agent's github.submitPRReview waits for a person, a second agent's prompt suggestion does not start under Pause all, and questions that do not hold the turn show hidden characters as marks`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -16823,7 +16854,8 @@ Upstream files only get short hooks, which keeps merges small:
     (`src/main/runtime/rpc/methods/fork/fork-auto-placement.ts`): `fork.placement.load` and
     `fork.placement.pick`; `rpc-params-catalog.generated.ts` is regenerated with it.
   - `src/cli/cli-main.ts` (`runCliMain`; `src/cli/index.ts` before v1.4.290) calls
-    `forkResolveAutoPlacement(parsed, ...)` once the runtime client class is loaded, before any routing.
+    `forkResolveAutoPlacement(parsed, ...)` once the runtime client class is loaded, before any routing
+    (since v1.4.322 as `forkPlaceAutomatically` in `src/cli/fork/cli-main-hooks.ts`).
   - `src/cli/specs/index.ts` adds `FORK_AUTO_PLACEMENT_COMMAND_SPECS` and wraps the list in
     `withForkAutoPlacementNotes`; `fork-handler-groups.ts` adds the `fork-auto-placement` group
     and `cli-command-names.ts` lists `placement`.
@@ -17007,7 +17039,8 @@ Upstream files only get short hooks, which keeps merges small:
   - `rpc-method-registry.ts` spreads `FORK_BATCH_START_METHODS`
     (`src/main/runtime/rpc/methods/fork/fork-batch-start.ts`); `rpc-params-catalog.generated.ts` is
     regenerated with it. `fork-auto-placement.ts` exports `forkPlacementDeps` for its pick.
-  - `NewWorkspaceComposerModal.tsx` calls `useForkBatchStartMode`, renders
+  - `NewWorkspaceComposerModal.tsx` (its dialog is `NewWorkspaceComposerDialog.tsx` since v1.4.322)
+    calls `useForkBatchStartMode`, renders
     `ForkBatchStartModeSwitch` under the title and `ForkBatchStartBox` while it is on (the stock
     card stays mounted, hidden), and skips its Cmd+Enter handler then. Since BAD-1640 these come
     through one namespace import, `src/renderer/src/fork/batch-start/composer-modal-hooks.ts`
@@ -17207,7 +17240,8 @@ Upstream files only get short hooks, which keeps merges small:
   - `remote-owned-import.ts`: `importWorkerState` calls `forkRemoteFollowUps.imported` after
     `adoptRemoteAttempt`.
   - `bot-work-server-owned-worker.ts`: `readServerOwnedWorker` reads `newestRemoteFollowUp` and
-    titles a Task-less follow-up by `remoteFollowUpTitle`.
+    titles a Task-less follow-up by `remoteFollowUpTitle`. Since v1.4.322 the rows are read off the
+    main thread in `bot-work-server-owned-worker-rows.ts`, which keeps a follow-up with no Task.
   - `bot-item-dispatch-facts.ts`: `lineageAncestors` falls back to `remoteFollowUpOf`.
 
 - Bot connect from the CLI (BAD-640), from `src/cli/fork/bot-connect-*`: `src/cli/specs/index.ts`
@@ -17336,7 +17370,8 @@ Upstream files only get short hooks, which keeps merges small:
 - Memory launch hold limits (BAD-1523), small edits in stock files: `AutomationRun`
   (`automation-run.ts`) gains an optional `forkLaunchQueued`, which
   `withAutomationRunCloseDecisions` (already on every `automation.runs` reply) fills;
-  `automation-format.ts` prints it in `formatAutomationRun` and `formatAutomationRuns`; and
+  `automation-format.ts` prints it in `formatAutomationRun` and `formatAutomationRuns` (the latter in
+  `automation-runs-format.ts` since v1.4.322); and
   `bot-request-send.ts` passes a new chat's receipt line through `withForkNewChatWait`.
 - Auto-close finished bot chats (BAD-734), small edits in stock files:
   - BAD-1591: `bot-finished-chat-close.ts` asks `forkHoldsFinishedChatClose` before
@@ -17450,7 +17485,8 @@ Upstream files only get short hooks, which keeps merges small:
   BAD-765 adds an optional `exitKind` to `WorkerTurnStop` and `WorkerGone`
   (`worker-turn-stop-report.ts`, `worker-presence-report.ts`) that `mailWorkerReport` hands to the
   hook, and one line each at the places that build a stop of a worker that went away:
-  `pty-exit-worker-observation.ts`, `chat-worker-provider-death.ts`, `restart-worker-stop-report.ts`,
+  `pty-exit-worker-observation.ts` (since v1.4.322 also `agent-exit-ending.ts`),
+  `chat-worker-provider-death.ts`, `restart-worker-stop-report.ts`,
   `failed-worker-start-report.ts` and `runtime-legacy-worker-terminal-recovery-persistence.ts`.
   BAD-1226 adds the same one line to `reportChatWorkerClosedByUser` in `chat-worker-provider-death.ts`
   (`exitKind: 'operator_close'`), which upstream v1.4.282 added without one.
@@ -18210,7 +18246,7 @@ Upstream files only get short hooks, which keeps merges small:
       `custom-acp`.
     - `custom-acp-launch-spec.ts` sets upstream's `processCwd` (a function since v1.4.290, which
       `acp-structured-spawn.ts` resolves before the relay launch) to the agent's saved folder.
-    - `structured-chat-automatic-generation.ts` (`CHAT_AGENT_NAMING_HISTORY_PROVIDERS`, upstream moved the list out of `structured-chat-naming-runtime.ts` in v1.4.313) excludes the agent from naming.
+    - `structured-chat-automatic-generation.ts` (`CHAT_AGENT_NAMING_HISTORY_PROVIDERS`, upstream moved the list out of `structured-chat-naming-runtime.ts` in v1.4.313 and into `src/shared/source-control/ai/generation/chat-agent-naming-path.ts` in v1.4.322) excludes the agent from naming.
   - **Turn author (BAD-1146).** `acp-turn-dispatch-contract.ts` adds an optional `meta` to
     `AcpTurnSend`; `acp-structured-turn-settlement.ts` (`sendAcpTurnPrompt`; `acp-structured-turns.ts`
     `run` before v1.4.290) merges it into the prompt's `_meta` after the
@@ -18418,7 +18454,8 @@ Upstream files only get short hooks, which keeps merges small:
   BAD-1628 adds `--no-recurse-submodules` to the background fetch in
   `runtime-remote-fetch-controller.ts`; the filter overrides are in fork files only.
 - Agent creates with repository programs off (BAD-1720), small edits in stock files:
-  `gitExecFileAsync` in `git-exec-file.ts` runs through `forkGitWithRepoProgramsOff`;
+  `gitExecFileAsync` in `git-exec-file.ts` runs through `forkGitWithRepoProgramsOff` (since
+  v1.4.322 from `repo-programs-off/git-exec-file-hooks.ts`);
   `performManagedWorktreeCreate` in `workspace-creation.ts` calls `forkCreateWithRepoProgramsOff`
   around `withProjectWorktreeCreate`; `runtime-local-git-worktree-create.ts` skips the prepared
   checkout while `forkRepoProgramsOffActive()`; `forkRepoProgramsOff` is a field of
@@ -18456,7 +18493,8 @@ Upstream files only get short hooks, which keeps merges small:
   did (kept out of `worktree.ts`, which sits at max-lines). A merge that drops the hook fails
   `agent-create-setup-approval.test.ts`.
 - Programs the host starts (BAD-1863), small edits in stock files: `spawnLocalPrecheck` in
-  `precheck-runner.ts` calls `forkNoteHostStartedChild(child)` after the spawn, and
+  `precheck-runner.ts` calls `forkNoteHostStartedChild(child)` after the spawn (since v1.4.322
+  from `pairing-person/precheck-runner-hooks.ts`), and
   `runAutomationRequestPrecheck` in `automation-dispatch-request.ts` runs the precheck inside
   `forkRunAsHostStarter(forkPrecheckStarter(automation), ...)`. A merge that drops either fails
   `host-started-programs.test.ts`.
@@ -21729,3 +21767,63 @@ others:
   tag chips now come from `ForkCardTitleExtras` in
   `src/renderer/src/fork/workspace-card/card-identity-hooks.tsx`, one namespace import that also
   carries upstream's `WorktreeCardLineAgent`.
+
+## Merge notes: upstream v1.4.322 (BAD-2102)
+
+91 files conflicted (`git merge --no-ff v1.4.322` on `main`). v1.4.321 sits on its own release
+branch; with it as the merge base (`git merge-tree --merge-base=v1.4.321`) 8 of them had no conflict
+and take that result, `package.json` at the tag's version among them.
+
+Guard checks (the card's six, then the rest of v1.4.321..v1.4.322):
+
+- Portable settings in `~/.orca/settings.json` (#78932): fixed here. A held or person-only setting is
+  neither read from the file nor written to it (see Settings from the CLI).
+- Muse Code chats and bots over ACP (#48076): covered. The command guards list Muse as not guarded
+  (`muse: true` in `src/shared/fork/command-guards.ts`), since it has no hook Orca can hold a
+  command with; in Ask mode its own permission requests go to the person.
+- Prompt suggestions by a second agent (#79253): fixed here. Skipped under Pause all, and its two
+  settings need a person. Its warm process pool (#79252) starts only for such a suggestion.
+- The restart of limited Antigravity terminals (#80330): not in v1.4.322 (merged upstream later).
+  Check it against `pane-mover-gate.ts`, Pause all and limit resume at the next merge.
+- `github.submitPRReview` (#79805): fixed here. An agent waits for a person (see Owner-only actions).
+- A bot precheck with the bot's identity (#73339): not in v1.4.322 (merged upstream later); a
+  precheck still runs with no bot identity, as the host's starter (BAD-1863). Check at the next merge
+  that it gets no more than the bot has.
+- New surfaces: the desktop pet window only draws and opens a menu; reopening a closed chat opens it
+  as Session History does and sends nothing; a drag between windows moves a tab or row. None starts
+  an agent.
+- Connector posts: asking a Slack admin to approve a bot (#79526) is a parameter of
+  `bots.slack.setUpApp`, which already waits for a person when an agent calls it (BAD-1760).
+  `github.submitPRReview` is the only new RPC method.
+- Restarts: a server update that resumes chats (#78223), and a Bun server that updates itself (#78627)
+  or goes back to Node (#78999), use the restart continuation the fork already filters.
+
+Hooks that moved:
+
+- `formatAutomationRuns` to `automation-runs-format.ts`; the Telegram prompt to
+  `telegram-prompt-format.ts`; the server-owned worker query to
+  `bot-work-server-owned-worker-rows.ts` (a follow-up with no Task still listed, BAD-1210); the
+  naming provider list to `chat-agent-naming-path.ts` (`custom-acp` stays out); `BOT_ORCA_CLI` to
+  `bot-orca-cli-command.ts`; the workspace composer's dialog to `NewWorkspaceComposerDialog.tsx`.
+- Install lock fds (BAD-781): upstream's `openPosixLockDescriptor` now does what the fork's `openFd`
+  did (#51126), so the fork takes upstream's.
+- Worker retry (BAD-681): the exit kind is named in `agent-exit-ending.ts`; `forkGoneExitKind` is gone.
+- Phone usage-limit card: upstream's new card, with the fork's carry-on time and early retry.
+- Tests: the answer seam's calls name who asked; the running sheet takes its content as a prop.
+
+Line limits (the BAD-1640 pattern, one namespace import that also carries an upstream import):
+`git-exec-file.ts` (`repo-programs-off/git-exec-file-hooks.ts`), `precheck-runner.ts`
+(`pairing-person/precheck-runner-hooks.ts`), `bot-automation-sessions.ts` (`bot-rooms/bot-room-run.ts`),
+`worker-worktree-creation.ts` and `codex-structured-launch-resolution.ts` (their existing hook
+modules), `cli-main.ts` (`src/cli/fork/cli-main-hooks.ts`), the CLI's `worktree.ts`
+(`src/cli/fork/worktree-create-caller.ts`), `electron.vite.config.ts`
+(`config/build-plugins/fork-electron-vite-hooks.ts`) and the phone's `MobileBotGroupItems.tsx`
+(`mobile/src/fork/work-place/group-item-row.ts`).
+
+Settings: `nativeChatPromptSuggestionsFallback`, `nativeChatPromptSuggestionPredictor` and
+`experimentalMacTerminalHostIdentity` need a person; `settingsFileState` and
+`legacyOpencodeGoApiKeySupersededHash` are markers; `nativeChatSendShortcut` and
+`editorHighlightAmbiguousCharacters` are reviewed writable. The catalog is regenerated.
+
+New npm packages: `opencc-js`, `parse5` and `sax` (`@types/sax` for development). The third-party
+notices are regenerated.
