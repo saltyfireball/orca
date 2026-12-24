@@ -1,5 +1,6 @@
 // BAD-2016 (FORK.md "Build slots"): the slots and their queue. First in, first out; a holder or
 // waiter that stops checking in for a lease frees its place, so a crashed caller never keeps one.
+// BAD-2097: a ticket belongs to the process that asked for it, and no list shows it.
 import { randomUUID } from 'node:crypto'
 import {
   FORK_GATE_LEASE_MS,
@@ -8,7 +9,12 @@ import {
   type ForkGateSnapshot
 } from '../../../shared/fork/gate'
 
-type Lease = ForkGateEntry & { seenAt: number }
+/** The process that asked, as the host read it from the connection; null when it could not. */
+export type ForkGateCaller = number | null
+
+type Lease = ForkGateEntry & { ticket: string; seenAt: number; owner: Promise<ForkGateCaller> }
+
+const UNKNOWN_CALLER: Promise<ForkGateCaller> = Promise.resolve(null)
 
 export class ForkGateSlots {
   private readonly holders = new Map<string, Lease>()
@@ -20,8 +26,12 @@ export class ForkGateSlots {
     private readonly leaseMs = FORK_GATE_LEASE_MS
   ) {}
 
-  /** Joins the queue, or checks in a ticket already in it; grants a free slot in queue order. */
-  acquire(input: { ticket?: string; label: string }): ForkGateAcquireResult {
+  /** Joins the queue, or checks in a ticket already in it; grants a free slot in queue order.
+   *  `readCaller` runs only for a new ticket, and its place is taken before it answers. */
+  acquire(
+    input: { ticket?: string; label: string },
+    readCaller: () => Promise<ForkGateCaller> = () => UNKNOWN_CALLER
+  ): ForkGateAcquireResult {
     const at = this.now()
     this.sweep()
     const known = input.ticket
@@ -34,7 +44,8 @@ export class ForkGateSlots {
     } else {
       // An unknown ticket expired (or the host restarted): it queues again at the back.
       ticket = randomUUID()
-      this.waiting.set(ticket, { ticket, label: input.label, since: at, seenAt: at })
+      const owner = readCaller()
+      this.waiting.set(ticket, { ticket, label: input.label, since: at, seenAt: at, owner })
     }
     this.promote()
     const granted = this.holders.has(ticket)
@@ -56,6 +67,11 @@ export class ForkGateSlots {
       lease.seenAt = this.now()
     }
     return Boolean(lease)
+  }
+
+  /** The process a ticket went to; null when it is unknown or there is no such ticket. */
+  ownerOf(ticket: string): Promise<ForkGateCaller> {
+    return (this.holders.get(ticket) ?? this.waiting.get(ticket))?.owner ?? UNKNOWN_CALLER
   }
 
   release(ticket: string): boolean {
@@ -85,17 +101,27 @@ export class ForkGateSlots {
     return seen.length > 0 ? Math.min(...seen) + this.leaseMs : null
   }
 
+  clear(): void {
+    this.holders.clear()
+    this.waiting.clear()
+  }
+
   get busy(): boolean {
     return this.holders.size + this.waiting.size > 0
   }
 
   snapshot(): ForkGateSnapshot {
-    const entry = ({ ticket, label, since }: Lease): ForkGateEntry => ({ ticket, label, since })
+    const entry = ({ label, since }: Lease): ForkGateEntry => ({ label, since })
     return {
       slots: this.readSlots(),
       holders: [...this.holders.values()].map(entry),
       waiting: [...this.waiting.values()].map(entry)
     }
+  }
+
+  /** Changes whenever a slot or place moves; for this process only, since it names the tickets. */
+  shape(): string {
+    return [this.readSlots(), [...this.holders.keys()], [...this.waiting.keys()]].join('|')
   }
 
   private promote(): boolean {
