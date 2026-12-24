@@ -10169,6 +10169,19 @@ ones `SLRM-123 `).
     history. While Pause all is on (BAD-818) a note goes only into a running turn; one that would
     start a turn (the agent at rest or not seen in a turn, also when it comes to rest during the
     send) waits and goes once at resume-all, unless its loop ended meanwhile. Stops always go.
+  - **The stop never answers a dialog (BAD-2095).** The Esc for a terminal agent was held back only
+    for the mail hold's `prompt` and `overlay`; a trust, update or startup menu read off the screen,
+    a hook's blocked state and an unsettled screen went on to the write, so a guard could answer a
+    question meant for a person. It now asks what Orca's own Stop asks (`refusesTurnStop`: any
+    delivery refusal, or blocked text on screen), before the write and again right after the agent
+    is proven to read the terminal. A stop held back leaves the agent paused and marked "not
+    interrupted", and is tried again at its next finished tool call and on each 15 s sweep
+    (`agent-guards-owed-stops.ts`) until Esc goes in, which clears the mark. It is given up, with
+    the mark kept, when the turn ends, a new prompt goes in, the terminal closes or the pause is
+    lifted, so a later turn is never stopped by it. Limits: a draft in the composer holds the stop
+    too, as it does Orca's Stop; an answered dialog can still count while its text is in the last
+    lines of output; the retry is in memory, so a restart drops it. Test:
+    `agent-guards-stop-dialog.test.ts` (the real runtime, write guard and engine).
   - **Spend cap** (`forkAgentGuardSpendCapUsd`, 0 = off). The estimate is the usage ledger's
     (SLRM-2103): the chat's tokens per model priced like the usage report (`forkUsagePrices`, else
     the built-in Claude prices), subscription chats at the same per-token prices, a model with
@@ -15938,6 +15951,7 @@ Apply these in this order. Each one is a single commit.
 753. `BAD-2099 A look-around or tidy-up run cannot send a plain text reply (connector.reply) through another chat of its bot: connector.act and connector.reply share one rule`
 754. `BAD-2107 An agent in an Orca terminal, a worker included, is refused a chat's session id it sets itself: when an agent program runs there, or a pane mark says another agent opened or typed in it (a mark now keeps which chat that agent is); a person's shell, and a terminal nobody can place, are taken as before; bots.chats.close and the own chat of orca agent restart are checked too`
 755. `BAD-2102 Upstream v1.4.322's new paths keep the fork's guards: the settings file an agent can edit neither reads nor writes a held setting, an agent's github.submitPRReview waits for a person, a second agent's prompt suggestion does not start under Pause all, and questions that do not hold the turn show hidden characters as marks`
+756. `BAD-2095 The agent guard's stop presses Esc only where Orca's own Stop would: a trust, update or startup menu, a blocked or unsettled terminal gets nothing, the agent stays marked not interrupted, and the stop is tried again while that turn lasts`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -16689,6 +16703,7 @@ Upstream files only get short hooks, which keeps merges small:
     `forkAgentGuards` (`src/preload/fork/agent-guards-bridge.ts`) and `api-types.ts` types it.
   - `rpc-method-registry.ts` spreads `FORK_AGENT_GUARDS_METHODS`, `src/cli/specs/index.ts` spreads
     `FORK_GUARDS_COMMAND_SPECS` and `cli-command-names.ts` lists `guards`.
+  - `terminal-turn-stop-request.ts`: `refusesTurnStop` is public, for the guard's Esc (BAD-2095).
   - Fork files only: the usage ledger tells turn starts and ends (`onForkUsageLedgerTurn`) and
     its chat names moved to `usage-ledger-meta.ts`; `installForkHeadlessHost` starts the ledger
     on a server; the Decision inbox lists, answers and resumes guard rows (idle recovery's

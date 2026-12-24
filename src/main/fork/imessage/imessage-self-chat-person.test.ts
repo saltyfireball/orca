@@ -297,7 +297,8 @@ describe('iMessage turns and a spend cap (BAD-1789)', () => {
       warnChat: vi.fn(async () => 'sent' as const),
       stopChat: vi.fn(async () => true),
       warnTerminal: vi.fn(async () => 'sent' as const),
-      stopTerminal: vi.fn(async () => true)
+      stopTerminal: vi.fn(async () => true),
+      retryStopTerminal: vi.fn(async () => 'stopped' as const)
     }
     const engine = new AgentGuardEngine({
       ports,

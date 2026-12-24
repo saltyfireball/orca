@@ -175,6 +175,9 @@ async function pass(): Promise<boolean> {
     await engine.sweepChat(row)
   }
   await terminals.sweep(engine, rows.live, anySpendCapOn())
+  for (const id of engine.owedStops.ids()) {
+    await engine.owedStops.retry(id)
+  }
   engine.forgetMissing(rows.live)
   publish()
   return busy || forkAgentGuardEntries().length > 0
@@ -259,6 +262,9 @@ export function forkAgentGuardsObserveHook(
   owner: AgentToolCallOwner | null
 ): void {
   try {
+    if (owner) {
+      engine?.owedStops.noteHook(owner.paneKey, owner.hookEventName)
+    }
     const loop = guardSettings().loop
     if (!engine || !owner || !(loop || anySpendCapOn()) || sleeperChatSessionId(owner.paneKey)) {
       return
@@ -268,6 +274,9 @@ export function forkAgentGuardsObserveHook(
       return
     }
     terminals.note(read)
+    if (engine.owedStops.has(read.paneKey)) {
+      void engine.owedStops.retry(read.paneKey).then(publish)
+    }
     terminals.noteHandle(read.paneKey, runtime?.getTerminalHandleForPaneKey(read.paneKey))
     if (anySpendCapOn()) {
       // BAD-679: the agent's transcript is where its spend is; read it and stop it past a cap.
