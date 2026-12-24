@@ -174,8 +174,8 @@
     ${else}
       StrCpy $2 '/FI "USERNAME eq $1"'
     ${endIf}
-    !ifmacrodef FORK_UNINSTALL_KILL_FILTER
-      !insertmacro FORK_UNINSTALL_KILL_FILTER $2
+    !ifmacrodef FORK_UNINSTALL_BESIDE_STOCK_ORCA
+      !insertmacro FORK_UNINSTALL_BESIDE_STOCK_ORCA $2
     !endif
     nsExec::Exec 'taskkill /F /IM "${APP_EXECUTABLE_FILENAME}" $2'
     Pop $0

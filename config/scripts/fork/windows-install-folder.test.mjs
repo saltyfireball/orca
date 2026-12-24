@@ -91,7 +91,7 @@ describe('Windows install folder', () => {
     expect(defines.FORK_STOCK_ORCA_KEY).toBe(`Software\\${installer.stockGuid}`)
     expect(nsis('orca-install-directory.nsh')).toContain('!insertmacro FORK_CHECK_TARGET_DIR')
     expect(nsis('orca-installer-hooks.nsh')).toMatch(
-      /!insertmacro FORK_UNINSTALL_KILL_FILTER \$2\s+!endif\s+nsExec::Exec 'taskkill/
+      /!insertmacro FORK_UNINSTALL_BESIDE_STOCK_ORCA \$2\s+!endif\s+nsExec::Exec 'taskkill/
     )
     expect(nsis('orca-other-install-check.nsh')).toContain(
       '!insertmacro FORK_STOCK_ORCA_STATE ${OUT}'

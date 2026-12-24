@@ -14811,7 +14811,9 @@ ones `SLRM-123 `).
   - **Uninstalling beside stock Orca (BAD-2112).** Upstream's uninstaller ends every `Orca.exe` by
     name, removes the agent hook entries and deletes the terminal-host copies under
     `%LOCALAPPDATA%\Orca`, all of them stock Orca's too. While stock Orca is registered and present
-    (its own `Software\<GUID>` key), Blackfish's uninstaller skips those three. Left behind then:
+    (its own `Software\<GUID>` key), Blackfish's uninstaller skips those three, and deletes its own
+    `Orca.exe` with retries first (Windows can hold it for a moment after its last process ends, which
+    left it behind in two of five x64 test uninstalls). Left behind then:
     Blackfish's own terminal-host copy, still running if it had terminals open.
   - **Updates.** The app reads `stable.yml` (x64) or `stable-arm64.yml` from
     `releases/latest/download` (upstream's channel names, `getGenericUpdateFeedOptions`), the same
@@ -20088,7 +20090,7 @@ upstream's `config/nsis/orca-installer-hooks.nsh` last. Upstream's files carry:
 - `orca-install-directory.nsh`: the two subfolder lines of `orcaResolveTargetDir` use
   `${APP_FILENAME}` in place of `${PRODUCT_FILENAME}` (the same word upstream), and
   `orcaProbeTargetDir` inserts `FORK_CHECK_TARGET_DIR`.
-- `orca-installer-hooks.nsh`: `customUnInstall` inserts `FORK_UNINSTALL_KILL_FILTER` before its
+- `orca-installer-hooks.nsh`: `customUnInstall` inserts `FORK_UNINSTALL_BESIDE_STOCK_ORCA` before its
   `taskkill` lines.
 - `orca-other-install-check.nsh`: `ORCA_OTHER_INSTALL_STATE` inserts `FORK_STOCK_ORCA_STATE`.
 

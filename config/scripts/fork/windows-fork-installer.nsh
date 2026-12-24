@@ -26,12 +26,22 @@
 
 ; The uninstaller ends Orca.exe by name; beside stock Orca a filter no process passes spares its app
 ; and terminals. The running-app check has already ended what runs from Blackfish's own folder.
-!macro FORK_UNINSTALL_KILL_FILTER FILTER
+; Upstream's pause for Windows to release the exe goes with the steps stock Orca's presence skips, and
+; RMDir then leaves it behind, so delete it here, trying for up to 10 s. Nothing runs it after this.
+!macro FORK_UNINSTALL_BESIDE_STOCK_ORCA FILTER
   Push $R6
   StrCpy $R6 "none"
   !insertmacro FORK_STOCK_ORCA_STATE $R6
   ${if} $R6 == "other"
     StrCpy ${FILTER} '/FI "PID eq 0"'
+    ${For} $R6 1 40
+      Delete "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+      ${ifNot} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+        ${ExitFor}
+      ${endIf}
+      Sleep 250
+    ${Next}
+    ClearErrors
   ${endIf}
   Pop $R6
 !macroend
