@@ -6,6 +6,7 @@
 // The rule of BAD-1971's connector.postOwner applies here too: an agent acts only as the bot whose
 // chat the dispatcher verified; a paired computer's write waits for a person; while Pause all is
 // engaged every write from a caller but the person's window or phone is refused.
+import { chatPaneKeySessionId } from '../../../shared/agent-session/view/chat-pane-address'
 import type { Bot } from '../../../shared/bot-types'
 import type {
   ConnectorActionArgs,
@@ -87,35 +88,45 @@ export async function forkConnectorActCaller(
     }
   }
   await requireOwnBot(context, context.runtime.bots, bot, writes ? verb : null, appName)
-  // BAD-1132: a look-around or tidy-up run naming its bot's other chat would act under that chat's
-  // rules. Any other chat of the bot acts as before, for no one (`turnFor` none).
+  requireOwnChatOnBackgroundRun(context, sessionId, appName)
+}
+
+/** BAD-1132, BAD-2099: a look-around or tidy-up run naming another chat would act under that chat's
+ *  rules. Any other chat of the bot acts as before, for no one (`turnFor` none). */
+function requireOwnChatOnBackgroundRun(
+  context: ConnectorActContext,
+  sessionId: string | null,
+  appName: string
+): void {
   const verified = sessionCallerOf(context.orchestrationCaller)?.sessionId
+  if (!verified || verified === sessionId) {
+    return
+  }
   const { lookAround } = context.runtime
-  if (
-    verified &&
-    verified !== sessionId &&
-    (lookAround.botOfLook(verified) || lookAround.botOfTidyUp(verified))
-  ) {
+  if (lookAround.botOfLook(verified) || lookAround.botOfTidyUp(verified)) {
     throw new ConnectorActError(
       'connector_refused',
-      `Refused: an agent acts in ${appName} only from its own chat during a look-around or tidy-up run. This chat is ${verified}, not ${sessionId}. Nothing was sent.`
+      `Refused: an agent acts in ${appName} only from its own chat during a look-around or tidy-up run. This chat is ${verified}, not ${sessionId ?? 'the one named'}. Nothing was sent.`
     )
   }
 }
 
-/** Refuses a plain text reply into the chat of a bot this caller is not; a chat in no bot's home is
- *  not this rule's. Pause all does not stop a running turn's own reply. Answers at once (no promise)
- *  where nothing is asked, so a bot's own reply still takes its place before its turn can end. */
+/** Refuses a plain text reply into the chat of a bot this caller is not, and one a look-around or
+ *  tidy-up run sends through another chat (`paneKey`); a chat in no bot's home is not this rule's.
+ *  Pause all does not stop a running turn's own reply. Answers at once (no promise) where nothing
+ *  is asked, so a bot's own reply still takes its place before its turn can end. */
 export function forkConnectorReplyCaller(
   context: ConnectorActContext,
   bots: readonly Bot[],
-  target: { worktreeId: string; key: { source: ConnectorSource } }
+  target: { worktreeId: string; key: { source: ConnectorSource } },
+  paneKey: string
 ): Promise<void> | undefined {
   const bot = botOfHomeWorkspace(bots, target.worktreeId)
   if (!bot || (isPersonCaller(context) && !context.plugin)) {
     return undefined
   }
   const appName = CONNECTOR_SOURCE_NAMES[target.key.source]
+  requireOwnChatOnBackgroundRun(context, chatPaneKeySessionId(paneKey), appName)
   return requireOwnBot(context, { list: () => [...bots] }, bot, 'reply', appName)
 }
 

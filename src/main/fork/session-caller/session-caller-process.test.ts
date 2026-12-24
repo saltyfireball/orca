@@ -32,6 +32,7 @@ vi.mock('../../../shared/app-lifecycle/app-environment', async (importOriginal) 
 
 import { OrchestrationRequestEvidence } from '../../../cli/orchestration/identity/orchestration-compatibility-envelope'
 import { testOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import { chatPaneKey } from '../../../shared/agent-session/view/chat-pane-address'
 import { forkCallerSpawnTokenOf } from '../../../shared/fork/caller-spawn-token'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { seedBot } from '../../automations/bot-automation.test-fixture'
@@ -495,6 +496,45 @@ describe('other ways to name another chat', () => {
     })
     expect(two.effects).toEqual([])
   })
+
+  // BAD-2099: the plain reply follows the look-around rule of connector.act.
+  it.each([
+    ['look-around', 'by session id', 'botOfLook', 'only from its own chat'],
+    ['look-around', 'by pane key', 'botOfLook', 'only from its own chat'],
+    // The dispatcher refuses a tidy-up run every call before the handler.
+    ['tidy-up', 'by session id', 'botOfTidyUp', 'A tidy-up only replies'],
+    ['tidy-up', 'by pane key', 'botOfTidyUp', 'A tidy-up only replies']
+  ] as const)(
+    "refuses a %s run's connector.reply that names its bot's own chat %s",
+    async (_run, how, run, why) => {
+      const two = await twoBots({}, { oneHome: true })
+      under(AGENT[WREN])
+      const words = { replyId: 'r1', text: 'Done.' }
+      const params =
+        how === 'by pane key'
+          ? { paneKey: chatPaneKey(FINCH), ...words }
+          : { sessionId: FINCH, ...words }
+      const reply = requestFrom(WREN, WREN, 'connector.reply', params)
+      // Another ordinary chat of the bot still replies.
+      expect(await send(two, reply)).toEqual({ ok: true })
+      expect(two.effects).toEqual(['reply: Done.'])
+      two.effects.length = 0
+      vi.spyOn(two.runtime.lookAround, run).mockImplementation((id) =>
+        id === WREN ? 'bot-finch' : null
+      )
+      expect(await send(two, reply)).toMatchObject({
+        ok: false,
+        why: expect.stringContaining(why)
+      })
+      expect(two.effects).toEqual([])
+      // The chat that owns the thread still replies while the run is on.
+      under(AGENT[FINCH])
+      expect(await send(two, requestFrom(FINCH, FINCH, 'connector.reply', params))).toEqual({
+        ok: true
+      })
+      expect(two.effects).toEqual(['reply: Done.'])
+    }
+  )
 })
 
 /** A plain shell standing in for a chat's agent: each call runs a node stand-in CLI as its child. */

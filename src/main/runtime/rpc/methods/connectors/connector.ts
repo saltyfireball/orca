@@ -90,7 +90,7 @@ export const CONNECTOR_METHODS = [
         throw new Error('no_current_turn')
       }
       // Fork (BAD-2084): only as the caller's own bot; awaited only when it has to ask.
-      const forkAsking = forkConnectorReplyCaller(context, bots, target)
+      const forkAsking = forkConnectorReplyCaller(context, bots, target, paneKey)
       if (forkAsking) {
         await forkAsking
       }

@@ -1276,6 +1276,13 @@ ones `SLRM-123 `).
       handler calls it before either delivery). Tests: `connector-act-caller.test.ts` (refusals by
       session id and pane key; they fail with the hook undone) and `connector-act-session.test.ts`
       (the bot's thread, scheduled run, side chat and paired server still reply).
+    - **A look-around or tidy-up run replies through no other chat (BAD-2099).** `connector.act`
+      refused such a run that named its bot's other chat (BAD-1132); `connector.reply` did not, so a
+      run that may only read could put words into a thread another chat of the bot was answering. Both
+      now call one rule (`requireOwnChatOnBackgroundRun`, same file), by session id or pane key. An
+      ordinary chat's reply is unchanged. Test: `session-caller-process.test.ts` (both runs, both ways
+      to name the chat; the look-around cases fail with the call undone, and a tidy-up run is also
+      refused every call by the dispatcher).
     - **Where `connector.act`'s rule lives.**
       Code: `src/main/fork/connector-act-caller/connector-act-caller.ts` (`forkConnectorActCaller`);
       upstream hook: `connector-act-scope.ts` (`dispatchLocalConnectorAction` calls it once the local
@@ -15852,6 +15859,7 @@ Apply these in this order. Each one is a single commit.
 750. `BAD-2104 The rollback of a failed multi-repo create rooted at a plain folder looks for mounted disks before it removes a checkout or deletes the task folder: what holds a mount stays, the rest is cleaned up, and the error names the mount`
 751. `BAD-2101 Lost work's Forget drops only the chosen worktree's record instead of running git worktree prune, which forgot every worktree whose folder was missing, and asks a second time when the folder's drive is not mounted or Orca cannot tell`
 752. `Fix the queued prompt withdraw on automation delete: a reused chat's queued automation prompt can be edited again (BAD-1859 had made it read as a bot's run), starting from the saved prompt and saved as the person's own message`
+753. `BAD-2099 A look-around or tidy-up run cannot send a plain text reply (connector.reply) through another chat of its bot: connector.act and connector.reply share one rule`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
