@@ -138,7 +138,10 @@ export class LimitResumeSweep {
         this.dismissed.get(row.paneKey) !== row.updatedAt
       ) {
         this.dismissed.set(row.paneKey, row.updatedAt)
-        await this.deps.ports.dismissSwitchPrompt(row.paneKey, row.agent)
+        if ((await this.deps.ports.dismissSwitchPrompt(row.paneKey, row.agent)) === 'refused') {
+          // No key went in, so this menu is still to be answered on a later pass.
+          this.dismissed.delete(row.paneKey)
+        }
       }
       return
     }

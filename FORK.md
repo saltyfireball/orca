@@ -8776,7 +8776,12 @@ ones `SLRM-123 `).
   - **Codex model-switch menu** (`forkLimitResumeCodexSwitchPrompt`, `dismiss`). Between turns
     Codex may hold its pane on "Approaching rate limits ... Keep current model"; Blackfish presses
     Esc once per appearance, which keeps the model, so the pane does not freeze overnight.
-    `leave` turns that off.
+    `leave` turns that off. The screen is read again right before the key, after the agent is proven
+    to read the terminal, and Esc goes in only while that menu still shows (BAD-2122): an approval
+    that opened in its place, or a screen that cannot be read, gets nothing, and the menu is tried
+    again on a later pass. The agent guard's check (`refusesTurnStop`, BAD-2095) refuses this menu
+    too, so it cannot be the one asked here. Test: `limit-resume-switch-prompt.test.ts` (the real
+    sweep, write guard and runtime).
   - **Shown.** A parked chat or terminal agent shows "resumes at HH:MM" after its tab title and
     on its sidebar agent row, in the row's muted text; the native chat also keeps stock's line.
   - **Servers.** It runs wherever the agents run: the desktop app and `orca serve` / orcad, each
@@ -16350,6 +16355,7 @@ Apply these in this order. Each one is a single commit.
 774. `BAD-2125 Program Resume never remembers a yes for a program that runs other files (uv, npx, tsx, make, go, java and the rest of the list), so a changed script or Makefile is asked about at every restart, and a yes saved for one no longer counts`
 775. `BAD-2128 A bot's look-around starts no hook and no MCP server of the project or the user, on Claude and Codex, while Orca's own read-only rule and command guards still check every call`
 776. `BAD-2126 A skill the safety list names is refused at install and update with the reason, and one already installed is switched off by renaming its SKILL.md, or kept from bots when the file is a project's or tracked by git, with the owner told once`
+777. `BAD-2122 Limit resume reads the screen again right before it presses Esc on Codex's switch-model menu, so an approval that opened in its place is never answered`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

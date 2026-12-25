@@ -4,6 +4,7 @@
 // asked there. Keep electron out of this file: the headless server bundles it too.
 import { isForkAgentGuardHeld } from '../agent-guards/agent-guards-holds'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import { readLimitScreen } from '../../../shared/fork/limit-resume-parse'
 import { sleeperChatSessionId, sleeperTitle } from '../../../shared/fork/sleepers-ps-sources'
 import { isTuiAgent } from '../../../shared/agent-launch/catalog/tui-agent-config'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -71,21 +72,22 @@ export function liveLimitResumePorts(
   rows: () => Promise<readonly LimitResumeTerminalRow[]>
 ): LimitResumePorts {
   const port = idleRecoveryTerminalPort(runtime)
+  const screen: LimitResumePorts['screen'] = async (paneKey) => {
+    const bound = port.bind(paneKey)
+    const live = runtime()
+    if (!bound || !live) {
+      return null
+    }
+    try {
+      const read = await live.readTerminal(bound.handle, { screen: true, limit: SCREEN_ROWS })
+      return read.source === 'screen' ? read.tail : null
+    } catch {
+      return null
+    }
+  }
   return {
     rows,
-    screen: async (paneKey) => {
-      const bound = port.bind(paneKey)
-      const live = runtime()
-      if (!bound || !live) {
-        return null
-      }
-      try {
-        const read = await live.readTerminal(bound.handle, { screen: true, limit: SCREEN_ROWS })
-        return read.source === 'screen' ? read.tail : null
-      } catch {
-        return null
-      }
-    },
+    screen,
     refusal: async (paneKey, untouchedSince) => {
       const bound = port.bind(paneKey)
       return bound ? port.refusal(paneKey, bound.handle, untouchedSince) : 'no-terminal'
@@ -120,6 +122,12 @@ export function liveLimitResumePorts(
             inputKind: 'orchestration',
             beforeWrite: async (ptyId) => {
               await guard.beforeWrite(ptyId)
+              // BAD-2122: an approval can take the question's place while the agent is being proven.
+              // `refusesTurnStop` refuses this menu too, so only the menu itself is asked for.
+              const now = await screen(paneKey)
+              if (!now || readLimitScreen(now, Date.now()).kind !== 'codex-switch-prompt') {
+                throw new Error('limit_resume_switch_prompt_gone')
+              }
               admitted = true
             }
           }
