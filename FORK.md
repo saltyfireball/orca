@@ -22491,7 +22491,7 @@ imports to the `#shared/*` alias, and about 5,700 test files removed (#81904). A
 also had and removed stays here, in `fork-test-extras.txt`.
 
 Hook counts, before and after: files with fork hooks 1083 and 1093, fork imports 1230 and 1233, uses 2265
-and 2260, distinct names 1236 and 1238. No hook was lost. The changes: Rerun calls the three Run now
+and 2260, distinct names 1236 and 1238. No hook was lost. The changes: Rerun goes through the Run now
 hooks; `forkHoldsLeftBehindRestart` and `forkPrecheckMayBeBot` are new; the window's and the runtime's
 workspace creates share one checkout, so `forkCloneIgnoredFolders` is called once; upstream removed its
 second ssh spawn, so `withoutOsc7577Token` is called twice instead of three times.
@@ -22524,6 +22524,21 @@ and `NativeChatApprovalHeader.tsx`; the theme setting to `AppearanceThemeSlotSet
 changed-lines base to `pr-diff-base/changed-sources.mjs`; the paired rosters to `bots/hosts/`; the
 restart's continuation to `runtime-restart-recovery.ts`. The settings search entries use
 `searchKeywords([...], t)`, and a fork RPC method name is typed `RpcMethodName`.
+
+Line limits (the BAD-1640 pattern: one fork import that also carries upstream imports, or a fork hook in
+place of several lines): `automation-dispatch-request.ts`
+(`automation-run-caller/dispatch-request-hooks.ts`, whose `forkAutomationRunHeld` asks the agent Run now,
+spend cap and Pause all checks in the order they had), `automations.ts` (`fork-automations-method-hooks.ts`,
+whose `forkManualRun` serves Run now and Rerun), `orchestration-session-caller.ts`
+(`session-caller-hooks.ts`), `src/preload/index.ts` (one spread of `src/preload/fork/fork-preload-api.ts`; a
+new bridge is added there), `BotRowActivityLine.tsx` (`bot-row-badges/bot-row-line-hooks.ts`),
+`NativeChatQuestionCard.tsx` and `activity-inbox-entries.tsx` (`src/renderer/src/fork/question-visible-text/`),
+`claude-structured-session-startup.ts` (`claude-launch/session-startup-hooks.ts`), `dispatcher.ts` (the
+launch scope hands the call to its callback) and, through the hook modules they had,
+`runtime-orchestration-database-access.ts`, `runtime-rpc-mobile-devices.ts`,
+`runtime-rpc-mobile-method-routing.ts`, `journal-domain-consumer-reads.ts`, `worker-presence-report.ts`,
+`acp-dialect.ts`, `claude-structured-launch-resolution.ts`, `automation-scoped-list-client.ts` and the
+phone's `MobileBotGroupItems.tsx`.
 
 Settings: `mobileEmulatorIosClipboardSync` and `nativeChatResumeWorkOnRestart` (now the host's, and it
 starts turns) need a person; `nativeChatLinkBareGitHubReferences` and `mobileEmulatorAndroidGpu` are
