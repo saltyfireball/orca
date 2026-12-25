@@ -2146,20 +2146,24 @@ ones `SLRM-123 `).
       in the app's data folder, mode 0600: 90 days, the newest 200). The same maker's
       `automation.create` or chat wait (`fork.chatWaits.create`) that does the same work waits for
       Allow: the same prompt with white space ignored, or the same trigger and a prompt that shares 80%
-      of its words and every number (a number names the pull request or item it is about). A copy made
+      of its words and every number (a number names the pull request or item it is about). It is
+      compared with the prompt and trigger as they were when the person switched it off (saved with
+      the off mark, `forkSwitchedOffWork`, and kept over later edits) and as they were at removal, so
+      an edit in between does not get round it; editing one that is off stays free. A copy made
       beside the one still off waits the same way, and so does an agent the host cannot name. Allow
       makes it and forgets the removed one, as does a person's own removal of the same work. A
       different automation, one the agent or Orca switched off, and a create by a person, the owner
       token or the deputy need no one. The same holds when `webhooks.delete` removes the automation.
-    - **Limits.** An agent that changes the prompt of the one that is off before it removes it, or
-      edits another of its automations into the same work, is not asked. An agent of no bot is known
+    - **Limits.** An agent that edits another of its automations, one that is on, into the same work is
+      not asked: only a create is compared. One switched off before the off mark kept its prompt is
+      known as it was before its next edit. An agent of no bot is known
       by its chat, so another chat may make the same one. The copies a WSL move switches off are
       switched off through the window's own call, so they read as the owner's.
     - **Test.** `automation-change-doors.test.ts`: over the real dispatcher, methods and store, the
       agent's edit with `enabled`, one with a new schedule and its webhook unpause ask and change
       nothing when refused, go when allowed, and the maker stays; its other edits, and an automation
       it, Orca or nobody recorded switched off, need no one. BAD-2114, in the same file: the removed
-      one made again (over a reopened file), a near copy, a copy beside the one still off and one
+      one made again (over a reopened file), also after the agent edited it while it was off, a near copy, a copy beside the one still off and one
       after a webhook delete ask; another task, another trigger, a yes, the owner's removal and 91 days
       do not; Run now asks only for a person's off. Upstream hooks: `automations.ts`
       (`automation.update` through `forkAutomationEditAs`, `automation.delete` through
@@ -16210,7 +16214,7 @@ Apply these in this order. Each one is a single commit.
 764. `BAD-2110 Removing a worktree on a detached HEAD keeps its commits after the snapshot expires: a worktree snapshot no longer counts as a ref that holds them, so commits on no branch, tag or remote branch get their detached- branch`
 765. `BAD-2112 A new Windows install goes to Programs\blackfish again, not stock Orca's folder, and installing or uninstalling Blackfish leaves a stock Orca beside it alone`
 766. `BAD-2123 An agent that calls github.mergePR, github.setPRAutoMerge or gitlab.mergeMR by hand waits for a person, as for a review, and a host with no window refuses`
-767. `BAD-2114 An agent's Run now of its own automation that a person switched off waits for a person, and so does making it again after removing it: the removal is remembered for 90 days, matched by maker and prompt or trigger, and cleared by the owner's own removal`
+767. `BAD-2114 An agent's Run now of its own automation that a person switched off waits for a person, and so does making it again after removing it: the removal is remembered for 90 days, matched by maker and prompt or trigger as they were when it was switched off or removed, and cleared by the owner's own removal`
 768. `BAD-2118 The CI fix loop limit counts a run that removed its worktree and a worker's commits in a worktree of its own: the host notes a CI run's commits while it works, and nine starts in a row whose commits nobody can be told to have made hold the next one`
 769. `BAD-2115 An agent outside Orca's terminals (tmux, setsid, another terminal program, an ssh login) is refused a chat's session id it sets itself; a person's shell there, and what a chat left running, go as before`
 770. `BAD-2116 Bot calls take the asking chat from the calling process, not from what the call says: a look-around run or a teammate's chat that leaves its id out or names another chat keeps its limits on the bot tools, chat close, import, Composio and Google setup calls`

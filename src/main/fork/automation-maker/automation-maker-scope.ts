@@ -4,7 +4,8 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type {
   Automation,
-  AutomationUpdateInput
+  AutomationUpdateInput,
+  ForkAutomationWork
 } from '../../../shared/automations/automation-definition'
 import { automationCanonicalLaunchSetup } from '../../../shared/automations/launch/automation-canonical-launch-setup'
 import type { AutomationMaker } from '../../../shared/fork/automation-maker'
@@ -13,6 +14,7 @@ import {
   isPersonAutomationMaker
 } from '../../../shared/fork/automation-setup-pin'
 import { stableJson } from '../../../shared/workspace-layout/persistence/workspace-layout-load-report'
+import { automationWorkOf } from './automation-work'
 
 /** `keepMaker`: a person allowed this agent's change of another maker's automation (BAD-1592). */
 type MakerScope = { maker: AutomationMaker; keepMaker?: true }
@@ -109,6 +111,15 @@ function switchedOffBy(
   return updates.enabled === false && isPersonSwitchOff(by) ? by : current.forkSwitchedOffBy
 }
 
+/** BAD-2114: what it did when a person's off began; an edit while it stays off keeps that. */
+function workWhenOff(current: Automation, merged: Automation): ForkAutomationWork {
+  const stillOff = !current.enabled && isPersonSwitchOff(current.forkSwitchedOffBy)
+  // One switched off before this was saved is known only as it was before this edit.
+  return stillOff
+    ? (current.forkSwitchedOffWork ?? automationWorkOf(current))
+    : automationWorkOf(merged)
+}
+
 /** The record an edit writes: who switched it off, then who made it. */
 export function forkStampAutomationMaker(
   current: Automation,
@@ -116,8 +127,13 @@ export function forkStampAutomationMaker(
   updates: Pick<AutomationUpdateInput, 'setupTrustHash' | 'enabled'>
 ): Automation {
   const by = switchedOffBy(current, merged, updates)
-  const { forkSwitchedOffBy: _off, ...rest } = merged
-  return stampMaker(current, by ? { ...rest, forkSwitchedOffBy: by } : rest, updates)
+  const { forkSwitchedOffBy: _off, forkSwitchedOffWork: _work, ...rest } = merged
+  const off = by && {
+    ...rest,
+    forkSwitchedOffBy: by,
+    ...(isPersonSwitchOff(by) ? { forkSwitchedOffWork: workWhenOff(current, merged) } : {})
+  }
+  return stampMaker(current, off ?? rest, updates)
 }
 
 /** The merged record with its editor as the maker when the edit changed how it behaves; an edit
