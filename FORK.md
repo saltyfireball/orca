@@ -8568,7 +8568,12 @@ ones `SLRM-123 `).
   - **Codex model-switch menu** (`forkLimitResumeCodexSwitchPrompt`, `dismiss`). Between turns
     Codex may hold its pane on "Approaching rate limits ... Keep current model"; Blackfish presses
     Esc once per appearance, which keeps the model, so the pane does not freeze overnight.
-    `leave` turns that off.
+    `leave` turns that off. The screen is read again right before the key, after the agent is proven
+    to read the terminal, and Esc goes in only while that menu still shows (BAD-2122): an approval
+    that opened in its place, or a screen that cannot be read, gets nothing, and the menu is tried
+    again on a later pass. The agent guard's check (`refusesTurnStop`, BAD-2095) refuses this menu
+    too, so it cannot be the one asked here. Test: `limit-resume-switch-prompt.test.ts` (the real
+    sweep, write guard and runtime).
   - **Shown.** A parked chat or terminal agent shows "resumes at HH:MM" after its tab title and
     on its sidebar agent row, in the row's muted text; the native chat also keeps stock's line.
   - **Servers.** It runs wherever the agents run: the desktop app and `orca serve` / orcad, each
@@ -16094,6 +16099,7 @@ Apply these in this order. Each one is a single commit.
 763. `BAD-2107 What an agent left running in a terminal stays its own when another agent types there: its background job keeps its own chat's id, while a program that may run the typed line becomes the second agent's, which still cannot use the first chat's id`
 764. `BAD-2110 Removing a worktree on a detached HEAD keeps its commits after the snapshot expires: a worktree snapshot no longer counts as a ref that holds them, so commits on no branch, tag or remote branch get their detached- branch`
 765. `BAD-2112 A new Windows install goes to Programs\blackfish again, not stock Orca's folder, and installing or uninstalling Blackfish leaves a stock Orca beside it alone`
+766. `BAD-2122 Limit resume reads the screen again right before it presses Esc on Codex's switch-model menu, so an approval that opened in its place is never answered`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
