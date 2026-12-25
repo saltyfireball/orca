@@ -7,7 +7,12 @@ import {
 } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { describeGoalUntil, goalBudgetCounted, goalStopTitle } from '../../shared/fork/goal-loop'
+import {
+  describeGoalUntil,
+  describeGoalWait,
+  goalBudgetCounted,
+  goalStopTitle
+} from '../../shared/fork/goal-loop'
 import type {
   ForkGoalClearResult,
   ForkGoalListResult,
@@ -43,7 +48,11 @@ export function parseGoalBudget(raw: string | undefined): number | undefined {
 }
 
 function rowLine(goal: ForkGoalRow): string {
-  const state = goal.stop ? goalStopTitle(goal.stop.reason) : 'running'
+  const state = goal.stop
+    ? goalStopTitle(goal.stop.reason)
+    : goal.waiting
+      ? describeGoalWait(goal.waiting)
+      : 'running'
   const budget =
     goal.budgetUsd > 0
       ? `${money(goal.spentUsd)}/${money(goal.budgetUsd)}${goalBudgetCounted(goal.agent) ? '' : ' (spend of this agent is not counted: the budget never stops it)'}`
@@ -52,6 +61,11 @@ function rowLine(goal: ForkGoalRow): string {
     `${goal.id.slice(0, 8)}  ${state}  round ${goal.rounds}/${goal.roundLimit}  ${budget}  ${goal.title}`.trimEnd(),
     `  ${describeGoalUntil(goal.until)}`
   ]
+  if (goal.waiting) {
+    lines.push(
+      `  no message until then, ${new Date(goal.waiting.until).toLocaleString()} at the latest${goal.waiting.prUrl ? `: ${goal.waiting.prUrl}` : ''}`
+    )
+  }
   if (goal.stop) {
     lines.push(`  ${goal.stop.text}`)
   }

@@ -119,6 +119,7 @@ import { forkReviewGuideApi } from './fork/review-guide-bridge'
 import { forkLettersApi } from './fork/letters-bridge'
 import { forkQuickTaskApi } from './fork/quick-task-bridge'
 import { forkChatStallApi } from './fork/chat-stall-bridge'
+import { forkGoalWaitsApi } from './fork/goal-wait-bridge'
 import { forkLimitResumeApi } from './fork/limit-resume-bridge'
 import { forkAgentGuardsApi } from './fork/agent-guards-bridge'
 import { forkWorkerCleanupApi } from './fork/worker-cleanup-bridge'
@@ -227,6 +228,7 @@ const api = {
   forkGate: forkGateApi,
   forkChatStall: forkChatStallApi,
   forkLimitResume: forkLimitResumeApi,
+  forkGoalWaits: forkGoalWaitsApi,
   forkAgentGuards: forkAgentGuardsApi,
   forkWorkerCleanup: forkWorkerCleanupApi,
   forkMcpProfiles: forkMcpProfilesApi,

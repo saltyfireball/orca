@@ -12263,6 +12263,34 @@ ones `SLRM-123 `).
     restart). After 15 minutes of it the goal stops as `unreachable` with that reason. An agent
     that is really gone still ends through the missing window. `goal-restart-orcad.test.ts` runs
     it on the release orcad, with its daemon and a PTY that outlive the restart.
+  - **Waiting for a pull request (BAD-2121).** A goal such as "until CI is green" spent its rounds, or
+    stopped as no progress, while CI was only running. An unmet goal now waits, with no message, no
+    round and no stall counted, in two cases. (1) The agent committed and pushed everything, and the
+    open GitHub pull request of the workspace's branch has checks running with none failed yet, or
+    has no check left to run and needs a review (`REVIEW_REQUIRED`, not a draft). A failed check or a
+    conflict is the agent's to fix, so the goal goes on at once. (2) The `--until-cmd` command exits
+    75, the one way a check says "not yet"; it runs again once a minute. The check runs again when
+    the pull request changes state, not before.
+    - **Limit.** `forkGoalLoopWaitMinutes` (120, 0 never waits) after the wait began the goal goes
+      on, and the same commit is not waited on again. The start is kept in `fork-goal-loop.json`, so a
+      restart does not begin it anew. The budget still stops a waiting goal, Pause all holds it, and
+      the wait comes before the round and stall limits, since a last push may still meet the goal.
+    - **Reads.** It listens to the stock pull request reads (`addPRRefreshOutcomeObserver`, as PR
+      nudges do) and, only for a goal whose branch has a known open pull request, queues a watch read
+      in the stock queue (its cadence, budget and rate limit). A read older than the turn end is
+      asked again first. Until a read confirms the wait it lasts at most 2 minutes, which also covers
+      GitHub's delay in showing a pushed head and its first checks; a repository with no checks
+      therefore waits up to 2 minutes at each pushed turn end.
+    - **Shown.** `orca goal list` says what it waits for, the pull request and the latest time. On the
+      desktop the agent's tab title and sidebar row say "goal waits for PR #12". The phone is sent
+      nothing new.
+    - **Limits.** GitHub only, and only a pull request Orca already knows (one a chat opened or
+      pushed to, or a workspace card shows); an agent in a terminal on a server with no window may
+      need the exit code. A goal whose check has nothing to do with the pull request waits too.
+    - Also fixed: a goal set while the saved goals were still loading was lost (two loads raced).
+    - Code: `goal-wait.ts`, `goal-pull-request.ts`, `goal-rows.ts`, `goal-wait-bridge.ts`,
+      `src/preload/fork/goal-wait-bridge.ts` and `src/renderer/src/fork/goal-loop/`. Test:
+      `goal-pr-wait.test.ts` (the live loop, a real checkout and the stock read feed).
   - **Judge.** `--until-judge` runs the command in `forkGoalJudgeCommand` (none by default, and
     the flag is refused without it; set in Settings > Blackfish, `orca settings` refuses it,
     BAD-1443). It is one shell line that reads a JSON object on stdin
@@ -12313,7 +12341,7 @@ ones `SLRM-123 `).
   - **Settings** (Settings > Blackfish, `orca settings`): `forkGoalLoop` (on; off pauses every
     goal), `forkGoalLoopIdleSeconds` (15), `forkGoalLoopMaxRounds` (10), `forkGoalLoopStallLimit`
     (2), `forkGoalLoopTimeoutSeconds` (600), `forkGoalLoopOutputLines` (40),
-    `forkGoalLoopPostToChat` (on) and `forkGoalJudgeCommand` (none).
+    `forkGoalLoopPostToChat` (on), `forkGoalLoopWaitMinutes` (120) and `forkGoalJudgeCommand` (none).
   - **Not done.** It does not detect a harness's own /goal and defer to it; and goals are not yet
     drawn as a row in the chat or in the Sleepers and crew views.
   - Code is in `src/main/fork/goal-loop/` (`goal-engine.ts` the turn-end step, `goal-service.ts`
@@ -16227,6 +16255,7 @@ Apply these in this order. Each one is a single commit.
 770. `BAD-2116 Bot calls take the asking chat from the calling process, not from what the call says: a look-around run or a teammate's chat that leaves its id out or names another chat keeps its limits on the bot tools, chat close, import, Composio and Google setup calls`
 771. `BAD-2122 Limit resume reads the screen again right before it presses Esc on Codex's switch-model menu, so an approval that opened in its place is never answered`
 772. `BAD-2124 The Pause all start-site test also finds starts called with a non-null or an optional mark, and lists the one it had missed`
+773. `BAD-2121 A goal waits, with no message or round used, while its pushed pull request has checks running or needs a review, or while its check exits 75; two hours at most, kept over a restart, shown on the tab and in orca goal list`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -17749,8 +17778,9 @@ Upstream files only get short hooks, which keeps merges small:
   `FORK_GOAL_LOOP_COMMAND_SPECS`; `fork-handler-groups.ts` adds the `fork-goal-loop` group and
   `cli-command-names.ts` lists `goal`. `fork.goal.set`, `.clear` and `.list` are spread into
   `FORK_BRANCH_CLASHES_METHODS`, so `rpc-method-registry.ts` is untouched;
-  `rpc-params-catalog.generated.ts` is regenerated. The eight settings are intersected in
+  `rpc-params-catalog.generated.ts` is regenerated. The nine settings are intersected in
   `fork-global-settings.ts`; `settings-rows-fork.generated.ts` is regenerated.
+  BAD-2121 adds `forkGoalWaits` to `src/preload/index.ts` and `api-types.ts`; no other stock file.
   BAD-822 adds one-line `noteForkGoalAgentsClosed` calls (`goal-close-notes.ts`, which imports
   nothing) in `pty-exit-lifecycle.ts` (a deliberate exit beside the coordinator Run retirement,
   through `noteForkGoalPanesExited` in `goal-pty-exit-hook.ts`, BAD-1640),

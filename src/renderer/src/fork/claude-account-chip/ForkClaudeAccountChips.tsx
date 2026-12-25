@@ -22,6 +22,7 @@ import {
   ForkWorkerCleanupTabMark
 } from '../worker-cleanup/ForkWorkerCleanup'
 import { ForkCacheColdMark, ForkCacheColdRowMark } from '../cache-cold/ForkCacheColdCue'
+import { ForkGoalWaitRowMark, ForkGoalWaitTabMark } from '../goal-loop/ForkGoalWait'
 import { ForkLimitResumeRowMark, ForkLimitResumeTabMark } from '../limit-resume/ForkLimitResume'
 import { ForkAgentGuardRowMark, ForkAgentGuardTabMark } from '../agent-guards/ForkAgentGuardMark'
 import { ForkBranchClashWorktreeChip } from '../branch-clashes/ForkBranchClashChip'
@@ -72,6 +73,8 @@ export function ForkTabTitle({
       <ForkChatStallTabMark sessionId={chip.chat?.sessionId} />
       {/* SLRM-2309: parked on a usage limit. */}
       <ForkLimitResumeTabMark tabId={chip.tab.id} sessionId={chip.chat?.sessionId} />
+      {/* BAD-2121: its goal waits for a pull request. */}
+      <ForkGoalWaitTabMark tabId={chip.tab.id} sessionId={chip.chat?.sessionId} />
       {/* SLRM-2385: warned or paused by an agent guard. */}
       <ForkAgentGuardTabMark tabId={chip.tab.id} sessionId={chip.chat?.sessionId} />
       <ForkWorkerCleanupTabMark sessionId={chip.chat?.sessionId} />
@@ -110,6 +113,7 @@ export function ForkClaudeAccountAgentRowChip({
       <ForkChatSleepRowMark agent={agent} />
       <ForkChatStallRowMark agent={agent} />
       <ForkLimitResumeRowMark agent={agent} />
+      <ForkGoalWaitRowMark agent={agent} />
       <ForkAgentGuardRowMark agent={agent} />
       <ForkWorkerCleanupRowMark agent={agent} />
       <ForkCacheColdRowMark agent={agent} />
