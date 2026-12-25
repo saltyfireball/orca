@@ -2,6 +2,7 @@
 // noted while its chats work, since a run that removes its worktree leaves nothing to read when its
 // push fails. Each committed journal row of a chat is seen here; only a shell call that names a git
 // or worktree verb is handed on, and own-pr-loop-run.ts reads that run's worktrees.
+import { isObjectValue } from '../../../shared/fork/unknown-field'
 import { nativeChatToolCallScript } from '../../../shared/native-chat/tools/native-chat-tool-call-script'
 import type { StructuredAgentSessionHostDeps } from '../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import { KeptRecords } from '../kept-records/kept-records'
@@ -27,18 +28,17 @@ export type CiRunCommits = {
 }
 
 function isCiRunCommits(value: unknown): value is CiRunCommits {
-  if (typeof value !== 'object' || value === null) {
+  if (!isObjectValue(value)) {
     return false
   }
-  const row = value as Record<string, unknown>
   return (
-    typeof row.runId === 'string' &&
-    typeof row.at === 'number' &&
-    Array.isArray(row.commits) &&
-    row.commits.every((sha) => typeof sha === 'string') &&
-    typeof row.repos === 'object' &&
-    row.repos !== null &&
-    Object.values(row.repos).every((dir) => typeof dir === 'string')
+    typeof value.runId === 'string' &&
+    typeof value.at === 'number' &&
+    Array.isArray(value.commits) &&
+    value.commits.every((sha) => typeof sha === 'string') &&
+    typeof value.repos === 'object' &&
+    value.repos !== null &&
+    Object.values(value.repos).every((dir) => typeof dir === 'string')
   )
 }
 
