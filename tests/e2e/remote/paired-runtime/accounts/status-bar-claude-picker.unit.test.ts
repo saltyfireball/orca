@@ -113,7 +113,9 @@ function thisComputer() {
         userConfigDir: () => join(root, 'personal'),
         systemDefaultHome: () => join(root, 'personal'),
         copiedLoginIntoSystemDefault: () => false,
-        coveredBySystemDefault: () => false
+        coveredBySystemDefault: () => false,
+        systemDefaultLoginAsync: async () => null,
+        userHome: root
       },
       syncForCurrentSelection: vi.fn(async () => {}),
       publishAll: vi.fn(async () => {}),

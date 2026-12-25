@@ -94,7 +94,8 @@ function claudeAccountService(root: string): InstanceType<typeof ClaudeAccountSe
         systemDefaultHome: () => join(root, 'personal'),
         copiedLoginIntoSystemDefault: () => false,
         coveredBySystemDefault: () => false,
-        systemDefaultLoginAsync: async () => null
+        systemDefaultLoginAsync: async () => null,
+        userHome: root
       },
       syncForCurrentSelection: vi.fn(async () => {}),
       publishAll: vi.fn(async () => {}),
