@@ -9,6 +9,8 @@ export type ProgramResumeOffer = {
   pane: string | null
   /** Exactly what is typed into the pane. */
   line: string
+  /** Whether a yes is kept for later restarts (BAD-2125). */
+  remembers: boolean
 }
 
 export type ProgramResumeSkip =
@@ -44,7 +46,8 @@ export type ProgramResumeDeps = {
   /** A terminal running as root accepts no report (the protocol's elevated rule). */
   elevated: boolean
   promptWaitMs: number
-  /** What the program's file holds now; null when it cannot be read here (BAD-2106). */
+  /** What the program's file holds now; null when it cannot be read here (BAD-2106) or
+   *  runs other files (BAD-2125). */
   content: (executable: string, cwd: string | null, ptyId: string) => Promise<string | null>
 }
 

@@ -6,6 +6,8 @@ import { constants } from 'node:fs'
 import { access, open, realpath, stat, type FileHandle } from 'node:fs/promises'
 import { isAbsolute, resolve } from 'node:path'
 import { isPathInsideOrEqual } from '../../../shared/file-access/cross-platform-path'
+import { isProgramResumeRefusedExecutable } from './program-resume-command'
+import { isProgramResumeRunner } from './program-resume-runners'
 
 const NATIVE = 'native'
 export const PROGRAM_RESUME_CONTENT_PATTERN = /^(?:native|sha256:[0-9a-f]{64})$/
@@ -65,7 +67,8 @@ async function isNative(file: FileHandle): Promise<boolean> {
   return NATIVE_MAGIC.has(buffer.subarray(0, bytesRead).toString('hex'))
 }
 
-/** Null when the file cannot be found or read: such a yes is never remembered. */
+/** Null when the file cannot be found or read, or when it is a program that runs other files (by the
+ *  name announced or the file a symlink leads to, BAD-2125): such a yes is never remembered. */
 export async function programResumeContent(
   executable: string,
   cwd: string | null,
@@ -78,6 +81,12 @@ export async function programResumeContent(
       return null
     }
     const real = await realpath(path)
+    if (
+      [executable, real].some((name) => isProgramResumeRunner(name)) ||
+      isProgramResumeRefusedExecutable(real)
+    ) {
+      return null
+    }
     file = await open(real, 'r')
     if ((await isNative(file)) && !(await insideWorkspace([path, real], host.workspaceRoots()))) {
       return NATIVE

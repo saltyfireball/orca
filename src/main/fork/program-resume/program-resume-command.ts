@@ -2,8 +2,8 @@
 // argv element is one single-quoted word, so the shell expands nothing in it; `command` skips shell
 // functions and aliases, so the program found on PATH (or the absolute path) is what runs.
 import { createHash } from 'node:crypto'
-import { basename } from 'node:path'
 import { hasUnsafeShellCharacters } from '../../../shared/fork/shell-fence'
+import { programResumeNames } from './program-resume-runners'
 
 const PLAIN_WORD = /^[A-Za-z0-9_./-]+$/
 /** The whole typed line, cd included. */
@@ -155,8 +155,9 @@ export function isProgramResumeRefusedExecutable(executable: string): boolean {
   if (SHELL_WORDS.has(executable)) {
     return true
   }
-  const name = basename(executable)
-  return RUNS_ANYTHING.has(name) || RUNS_ANYTHING_PREFIX.test(name)
+  return programResumeNames(executable).some(
+    (name) => RUNS_ANYTHING.has(name) || RUNS_ANYTHING_PREFIX.test(name)
+  )
 }
 
 /** Null for a command this line cannot carry exactly: a backslash (fish reads it inside single

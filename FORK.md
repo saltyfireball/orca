@@ -2499,7 +2499,19 @@ ones `SLRM-123 `).
     does not ask, but a script put in its place does. It is read when the resume is offered and again
     right before the line is typed: a file that changed in between is asked about again. A file that
     cannot be found or read, and a program in an SSH pane (its file is on that host), ask at every
-    restart. A yes saved before BAD-2106 asks once. Not covered: other files a script loads, and a
+    restart. A yes saved before BAD-2106 asks once.
+    A program that runs other files asks at every restart (BAD-2125), since a yes would cover the
+    program and its arguments but not a changed `agent.py` or Makefile: Python runners (uv, uvx,
+    pipx, poetry, pdm, hatch, tox, pytest and the like), JavaScript ones (npm, npx, pnpm, yarn, bunx,
+    tsx, ts-node, zx, turbo, nx, gulp), make, just, task, rake, ninja, cmake and bazel, awk and sed,
+    java, kotlin, scala, gradle, mvn, dotnet and pwsh, go, cargo, swift, dart and zig, bundle,
+    composer, mix, Rscript, julia and other interpreters, docker and podman, nix, direnv and process
+    runners, and every program the command guards read through (`RUNNERS` in
+    `program-resume-runners.ts` is the whole list). The name is matched in any folder and case,
+    without a version (`go1.22`, `make-4.4`) or a Windows extension (`.exe`, `.cmd`), and also by the
+    file a symlink leads to. The dialog then says the next restart asks again, and a yes an earlier
+    version saved for one no longer counts. Not covered: other files a script loads, a
+    program outside the list that reads one (an editor's session file), and a
     PATH set only inside the pane (its program may be another file of the same name). A no
     runs nothing, and the record is gone, so the next restart does not run it either.
   - **Pause all holds it (BAD-1336).** An offer Pause all stops (before the confirm, after it, or
@@ -2540,7 +2552,9 @@ ones `SLRM-123 `).
     replaces it; a new session id does not ask again, an extra argument, a path session value or
     another executable does; the offer names the pane; a changed script (by path, through a symlink on
     PATH, or a binary in a workspace) asks again, also when it changes during the confirm, and an
-    unreadable one always asks (BAD-2106). `program-resume-dialog.test.ts`: program,
+    unreadable one always asks (BAD-2106); a runner (uv, make, npx, tsx, a versioned go, a
+    symlink to make) asks each time and an earlier saved yes for one is ignored, while a native
+    program's is kept (BAD-2125). `program-resume-dialog.test.ts`: program,
     folder and pane lines before the line; Don't Run is button 0, default and cancel, and an answer
     of 0, Don't Run or an options-less OK refuses while Run runs (BAD-2056). `program-resume-live.test.ts` (the real restart guard
     install, live hooks and Pause all file): two restarts under Pause all keep the command, release
@@ -16257,6 +16271,7 @@ Apply these in this order. Each one is a single commit.
 771. `BAD-2130 Uninstalling Blackfish on Windows ends the WSL processes it left running, also beside stock Orca, whose own are left alone`
 772. `BAD-2109 A prompt suggestion made by a second agent counts toward its chat's spend caps, and a chat at a cap or paused by a guard gets none`
 773. `BAD-2129 The usage report and the spend caps count GitHub Copilot chats from the tokens Copilot reports, and an agent whose spend is not known shows as not counted, never $0`
+774. `BAD-2125 Program Resume never remembers a yes for a program that runs other files (uv, npx, tsx, make, go, java and the rest of the list), so a changed script or Makefile is asked about at every restart, and a yes saved for one no longer counts`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

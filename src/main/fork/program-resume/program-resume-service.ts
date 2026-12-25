@@ -265,7 +265,7 @@ export class ProgramResumeService {
     )
     const pane = host.describePane?.(paneKey) ?? null
     const offer = { paneKey, ptyId, argv: record.argv, cwd: record.cwd, pane, line: line! }
-    if (!trusted && !(await host.confirm!(offer))) {
+    if (!trusted && !(await host.confirm!({ ...offer, remembers: content !== null }))) {
       console.info('[fork-program-resume] a person declined a pane resume', { paneKey })
       return 'declined'
     }

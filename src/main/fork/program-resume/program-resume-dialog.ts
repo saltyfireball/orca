@@ -46,9 +46,14 @@ export function programResumeDetail(offer: ProgramResumeOffer): string {
   const pane = offer.pane
     ? `\n${translateMain('fork.programResume.pane', 'Pane: {{pane}}', { pane: offer.pane })}`
     : ''
-  const note = translateMain(
-    'fork.programResume.detail',
-    "The program announced this command itself. Run types exactly this line into the pane, and later restarts run this same command in this folder without asking again, also for another session, until the program's file changes."
-  )
+  const note = offer.remembers
+    ? translateMain(
+        'fork.programResume.detail',
+        "The program announced this command itself. Run types exactly this line into the pane, and later restarts run this same command in this folder without asking again, also for another session, until the program's file changes."
+      )
+    : translateMain(
+        'fork.programResume.detailOnce',
+        'The program announced this command itself. Run types exactly this line into the pane this one time. The next restart asks again, because Orca cannot tell whether the files this command runs have changed.'
+      )
   return `${program}\n${folder}${pane}\n\n${offer.line}\n\n${note}`
 }

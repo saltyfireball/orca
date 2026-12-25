@@ -14,7 +14,15 @@ describe('the Program Resume confirm', () => {
         shown = options
         return { response: 0, checkboxChecked: false }
       },
-      { paneKey: 'tab-1:leaf-1', ptyId: 'pty-1', argv, cwd, pane: 'demo-shop - Terminal 2', line }
+      {
+        paneKey: 'tab-1:leaf-1',
+        ptyId: 'pty-1',
+        argv,
+        cwd,
+        pane: 'demo-shop - Terminal 2',
+        line,
+        remembers: true
+      }
     )
     expect(answer).toBe(false)
     expect(shown?.defaultId).toBe(0)
@@ -37,15 +45,16 @@ describe('the Program Resume confirm', () => {
       argv: ['pi'],
       cwd: '/work/demo',
       pane: null,
-      line: programResumeLine(['pi'], '/work/demo')!
+      line: programResumeLine(['pi'], '/work/demo')!,
+      remembers: true
     }
     const press = (label: string) => async (options: MessageBoxOptions) => ({
       response: Math.max(0, (options.buttons ?? ['OK']).indexOf(label)),
       checkboxChecked: false
     })
-    expect(await askProgramResume(async () => ({ response: 0, checkboxChecked: false }), offer)).toBe(
-      false
-    )
+    expect(
+      await askProgramResume(async () => ({ response: 0, checkboxChecked: false }), offer)
+    ).toBe(false)
     expect(await askProgramResume(press('OK'), offer)).toBe(false)
     expect(await askProgramResume(press("Don't Run"), offer)).toBe(false)
     expect(await askProgramResume(press('Run'), offer)).toBe(true)

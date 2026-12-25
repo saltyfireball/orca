@@ -357,6 +357,57 @@ describe('Program Resume across an app restart', () => {
     }
   })
 
+  // BAD-2125
+  it('never remembers a yes for a program that runs a file named in its arguments', async () => {
+    const work = join(dir, 'work')
+    await mkdir(work)
+    const elf = Buffer.from('\x7fELF', 'latin1')
+    const runners: [string[], string][] = [
+      [['uv', 'run', 'x.py'], 'x.py'],
+      [['make', 'resume'], 'Makefile'],
+      [['npx', 'agent'], 'package.json'],
+      [['tsx', 'agent.ts'], 'agent.ts'],
+      [['go1.22', 'run', 'main.go'], 'main.go'],
+      [['just.exe', 'resume'], 'justfile'],
+      [[join(bin, 'gmake-4.4'), 'resume'], 'Makefile']
+    ]
+    for (const [argv, file] of runners) {
+      const label = argv.join(' ')
+      await program(argv[0].startsWith('/') ? argv[0] : join(bin, argv[0]), elf)
+      for (const text of ['one', 'two']) {
+        await writeFile(join(work, file), text)
+        await programAnnounced(argv, work)
+        const run = await paneRestored()
+        expect(run.confirm, label).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ remembers: false })
+        )
+        expect(run.write, label).toHaveBeenCalledTimes(1)
+      }
+    }
+    // Another name for the same runner.
+    await symlink(join(bin, 'make'), join(bin, 'agent'))
+    for (const _ of [1, 2]) {
+      await programAnnounced(['agent', 'resume'], work)
+      expect((await paneRestored()).confirm).toHaveBeenCalledTimes(1)
+    }
+  })
+
+  it('no longer counts a yes an earlier version saved for a runner', async () => {
+    await program(join(bin, 'uv'), Buffer.from('\x7fELF', 'latin1'))
+    await program(join(bin, 'crush'), Buffer.from('\x7fELF', 'latin1'))
+    for (const [name, asks] of [
+      ['crush', 0],
+      ['uv', 1]
+    ] as const) {
+      await programAnnounced([name])
+      const saved = JSON.parse(await readFile(path, 'utf8'))
+      const argsSha256 = createHash('sha256').update('[]').digest('hex')
+      const yes = { executable: name, argsSha256, cwd: null, content: 'native' }
+      await writeFile(path, JSON.stringify({ ...saved, trusted: [yes] }))
+      expect((await paneRestored()).confirm, name).toHaveBeenCalledTimes(asks)
+    }
+  })
+
   it('asks every time for a program it cannot read', async () => {
     for (const time of [1, 2]) {
       await programAnnounced(['nowhere'])
@@ -386,6 +437,8 @@ describe('Program Resume across an app restart', () => {
       ['/bin/zsh'],
       ['/usr/bin/python3', 'agent.py'],
       ['python3.12', '-m', 'agent'],
+      ['Python3.13t', 'agent.py'],
+      ['node.exe', 'agent.js'],
       ['node', 'agent.js'],
       ['env', 'pi'],
       ['sudo', 'pi'],
