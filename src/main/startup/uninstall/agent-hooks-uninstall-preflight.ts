@@ -3,6 +3,7 @@ import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener
 import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { ElectronAppEnvironment } from '../../host/electron-app-environment'
 import { ensureWindowsAppDataPath } from '../windows-startup/windows-app-data-path'
+import { pinForkDataDir } from '../../fork/shared-stock-data'
 
 /** The NSIS uninstaller's flag (config/nsis/orca-installer-hooks.nsh); keep the two in sync. */
 export const AGENT_HOOKS_UNINSTALL_FLAG = '--orca-uninstall-remove-agent-hooks'
@@ -57,6 +58,8 @@ export function runAgentHooksUninstallPreflight(argv: readonly string[] = proces
     process.env.ORCA_BACKGROUND_LAUNCH = '1'
     // The same userData the app's managed runtime homes live under.
     ensureWindowsAppDataPath(app)
+    // Fork (BAD-2130): the preflight that pins Blackfish's "Orca Fork" folder has not run here.
+    pinForkDataDir(app)
     // Removers read userData through this port (Claude's profile homes); the app's own preflight is skipped.
     setAppEnvironment(new ElectronAppEnvironment())
   } catch (error) {
