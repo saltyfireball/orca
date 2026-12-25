@@ -4,6 +4,10 @@ import {
   isPathInsideOrEqual,
   normalizeRuntimePathForComparison
 } from '../../shared/file-access/cross-platform-path'
+import {
+  ForkBotHomeMountRefusal,
+  forkRefuseBotHomeMounts
+} from '../fork/worktree-mount-stop/bot-home-mounts'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import type { BotControllerDependencies } from './bot-controller'
 import { botsRootFolder, localBotHomeFilesystem } from './bot-home'
@@ -46,6 +50,7 @@ export async function removeBotGroupHomeFolder(
   if (referenced) {
     return false
   }
+  await forkRefuseBotHomeMounts(target) // Fork (BAD-2117)
   await deps.filesystem.removeTree(target).catch((error: unknown) => {
     if (errnoCodeOrUnknown(error) !== 'ENOENT') {
       throw error
@@ -85,7 +90,24 @@ export async function removeBotGroupHome(
     filesystem: d?.filesystem ?? localBotHomeFilesystem,
     getStore
   }
-  await removeBotGroupHomeFolder(deps, home.folder, home.folderWorkspaceId).catch((err: unknown) =>
-    console.warn('[bot-groups] could not remove group home folder', err)
+  await removeBotGroupHomeFolder(deps, home.folder, home.folderWorkspaceId).catch(
+    (err: unknown) => {
+      if (err instanceof ForkBotHomeMountRefusal) {
+        throw err
+      }
+      console.warn('[bot-groups] could not remove group home folder', err)
+    }
   )
+}
+
+/** Fork (BAD-2117): asked before a group's rows go, so a refusal leaves the group whole. */
+export async function refuseMountedBotGroupHome(
+  runtime: Parameters<typeof removeBotGroupHome>[0],
+  home: { folder?: string }
+): Promise<void> {
+  const root = (runtime.botHomeDeps?.botsRoot ?? botsRootFolder)()
+  const target = home.folder ? resolveBotGroupHomeFolder(root, home.folder) : null
+  if (target) {
+    await forkRefuseBotHomeMounts(target)
+  }
 }

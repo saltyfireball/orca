@@ -10304,6 +10304,13 @@ ones `SLRM-123 `).
     the other companions go, and the removal ends with `Failed to remove companion checkouts: <name>
     (Refusing to delete ...)`, naming the mount. The main checkout has gone by then, as with a failed
     companion snapshot (BAD-1544). Lost work answers with the refusal and removes nothing.
+  - A bot's and a bot group's home folder (BAD-2117). A bot delete that takes the folder, and a group
+    delete, ended in a recursive `rm` with no check. It ran after the automations and the workspace were
+    gone, so a disk mounted in the home left the bot half deleted. The home is now asked first, before
+    the bot's tools, automations and workspace or the group's rows go, and again right before the
+    folder does. A mount in it, or at it, or a table that cannot be read, keeps the folder and the
+    whole bot or group, and the error names the mount. A bot delete that leaves the folder does not
+    ask. Test: `bot-home-mounts.test.ts`, a real `BotController` and group delete over a made-up table.
   - Not covered: a workspace on an SSH host or paired server (its own host deletes it; a paired
     server running this build checks its own table), and a Windows directory junction (a link to a
     folder, not a volume; `mountvol` does not list it, so it is not read). `mountvol` prints in the console code page,
@@ -16453,6 +16460,7 @@ Apply these in this order. Each one is a single commit.
 780. `BAD-2127 Workspace cleanup keeps a workspace whose drive is only unplugged, or where Orca cannot tell, and names the drive, and removing a multi-repo workspace refuses while a companion checkout is on such a drive`
 781. `BAD-2120 Deleting a workspace refuses while a separate repository inside it holds uncommitted files or commits on no remote, and names it; only a person's Force Delete in the window goes on`
 782. `BAD-2119 Removing a worktree on a detached HEAD no longer counts a stash as holding its commits, so they get their detached- branch and stay when the stash is dropped`
+783. `BAD-2117 Deleting a bot with its folder, or a bot group, first looks for a disk mounted in its home, and keeps the folder and the whole bot or group with an error naming the mount`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -19201,6 +19209,11 @@ Upstream files only get short hooks, which keeps merges small:
   `task-folder-materializer.ts` (`rollbackCreatedItems`) ask `forkTaskFolderMountStop()` before each
   checkout's removal, delete the task folder through it and throw the create's error through its
   `explain`. A merge that drops one fails `rollback-mount-stop.test.ts`.
+  BAD-2117: `bot-controller.ts` (`delete`) calls `forkAssertBotHomeDeletable` in place of
+  `assertBotOwnsHome` and `forkRemoveBotHome` in place of `removeTree`; `bots-delete-cleanup.ts`
+  (`deleteBotHandler`), `bot-group-membership.ts` (`deleteBotGroup`, through
+  `refuseMountedBotGroupHome`) and `bot-home-workspace.ts` (`removeBotGroupHomeFolder`) call
+  `forkRefuseBotHomeMounts`. A merge that drops one of the first asks fails `bot-home-mounts.test.ts`.
 - Detached worktrees and snapshots (BAD-2110): `detached-worktree-head-preservation.ts`
   (`isHeadHeldByDurableRef`) excludes `refs/orca/snapshots/` beside upstream's checkpoint refs. It is
   the one check behind the normal removal, a checkout whose folder is gone and a multi-repo

@@ -1,3 +1,4 @@
+import * as forkHome from '../fork/worktree-mount-stop/bot-home-mounts'
 import { notifyLocalBotOwnershipGone } from '../persistence/window-ownership-item-gone'
 import { BotShareNameChanges } from './bot-share-name-changes'
 import {
@@ -31,7 +32,6 @@ import {
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { botOfferCreation } from './bot-offer-creation'
 import {
-  assertBotOwnsHome,
   type BotHomeFilesystem,
   type BotSpecialty,
   botHomeFolder,
@@ -333,7 +333,7 @@ export class BotController {
       const bot = requireStoredBot(store, botId, includePending)
       const folderPath = botHomeFolder(bot, this.deps.botsRoot())
       if (deleteFolder) {
-        await assertBotOwnsHome(this.deps.filesystem, folderPath, botId)
+        await forkHome.forkAssertBotHomeDeletable(this.deps.filesystem, folderPath, botId)
       }
       // First, so none starts a run in a workspace being torn down; a failure leaves the bot to retry.
       await this.deps.deleteBotAutomations(botId)
@@ -348,7 +348,7 @@ export class BotController {
       await suspendBotOwnSkillsSync(botId, folderPath, async () => {
         if (deleteFolder) {
           // Before the record goes, so a failed removal can be retried.
-          await this.deps.filesystem.removeTree(folderPath)
+          await forkHome.forkRemoveBotHome(this.deps.filesystem, folderPath, botId)
         }
         store.removeBot(bot)
       })

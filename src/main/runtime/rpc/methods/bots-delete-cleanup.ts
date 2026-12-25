@@ -4,6 +4,8 @@ import type { Bot } from '../../../../shared/bot-types'
 import { forEachWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import type { BotDeleteParams } from '../../../../shared/rpc-contract/bots-params'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { botHomeFolder } from '../../../bots/bot-home'
+import { forkRefuseBotHomeMounts } from '../../../fork/worktree-mount-stop/bot-home-mounts'
 import { teammateTabListKey } from '../../../bots/team-share/teammate-rules'
 import { composioSetupHomes } from '../../../composio/composio-setup-homes'
 import { googleSetupRuns } from '../../../google/google-setup-runs'
@@ -138,6 +140,10 @@ export async function deleteBotHandler(
   const sessionIds = bot ? collectBotSessionIds(bot) : []
   if (bot) {
     refuseUnsavedFolderDrafts(runtime.requireStore(), bot.folderWorkspaceId)
+    // Fork (BAD-2117): before its tools and connections go.
+    if (params.deleteFolder) {
+      await forkRefuseBotHomeMounts(botHomeFolder(bot))
+    }
     await composioBotsOf(runtime).willDelete(bot.id)
     await forgetDeletedBotTools(runtime, bot)
   }
