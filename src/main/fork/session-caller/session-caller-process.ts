@@ -240,7 +240,7 @@ export async function forkNamedChatMayCall(
 }
 
 /** `forkNamedChatMayCall`, throwing the refusal. */
-export async function forkRequireNamedChat(
+async function forkRequireNamedChat(
   ctx: Pick<RpcContext, 'caller'> & Transport,
   sessionId: string,
   method: string
@@ -256,11 +256,34 @@ async function elsewhereOfNamed(
   sessionId: string,
   method: string
 ): Promise<string | null> {
-  const store = getStructuredAgentSessionHost()?.deps.store
-  if (!store || ctx.caller?.kind !== 'local-cli') {
-    return null
-  }
-  const found = lookupOrcaAgentSession(conversationRecordReader(store), sessionId)
-  const record = found.kind === 'found' ? store.getRecord(found.record.sessionId) : null
+  const record = ctx.caller?.kind === 'local-cli' ? recordOfNamed(sessionId) : null
   return record ? namedFromElsewhere(record, method, ctx.forkCallerSpawnToken ?? null, ctx) : null
+}
+
+function recordOfNamed(sessionId: string): AgentSessionRecord | null {
+  const store = getStructuredAgentSessionHost()?.deps.store
+  const found = store && lookupOrcaAgentSession(conversationRecordReader(store), sessionId)
+  return found?.kind === 'found' ? store!.getRecord(found.record.sessionId) : null
+}
+
+/** BAD-2116: the chat a call is from, whatever it says: the one its process runs in, or whose spawn
+ *  token it holds. `named` counts where that cannot be told, and naming a different chat throws. */
+export async function forkAskingChat(
+  ctx: Pick<RpcContext, 'caller'> & Transport,
+  named: string | undefined,
+  method: string
+): Promise<string | undefined> {
+  if (ctx.caller?.kind !== 'local-cli') {
+    return named
+  }
+  if (named && recordOfNamed(named)) {
+    await forkRequireNamedChat(ctx, named, method)
+    return named
+  }
+  const chat =
+    (await forkChatOfCaller(ctx)) ?? holderOf(ctx.forkCallerSpawnToken, leaseHolders())?.sessionId
+  if (named && chat) {
+    throw otherChat(`chat ${chat}`, named)
+  }
+  return named ?? chat
 }

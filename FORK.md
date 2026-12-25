@@ -1382,7 +1382,7 @@ ones `SLRM-123 `).
       agent; one Orca does not recognise by its command line; one that speaks the socket by hand and
       hangs up. Windows: everything, as nothing is read there.
     - **The calls that skipped the check (BAD-2107).** Two now have it. `bots.chats.close` refuses a
-      `callerSessionId` that is not the caller's chat. `orca agent restart` counts a chat as the agent's
+      `callerSessionId` that is not the caller's chat (since BAD-2116 with the other bot calls, below). `orca agent restart` counts a chat as the agent's
       own only when its process is not known to run elsewhere; otherwise it waits for a person as for
       any other chat's, and the question does not name the borrowed chat as the one that asks. The
       others keep the id as it is sent, because it decides nothing:
@@ -1399,10 +1399,48 @@ ones `SLRM-123 `).
       (`setsid`, or `nohup` once its shell is gone, or a tmux server) ends at init and is taken on its
       word unless it sends another live chat's token or runs below an agent (BAD-2115). In a terminal: an agent program Orca does not
       recognise, when no agent opened or typed in that terminal or when it names the chat that did; and
-      what a person's startup files run. Other calls whose params name the calling chat are not checked
-      (`callerSessionId`, for example on `bots.tools.*`, `bots.import.*`, `bots.composio.*` and the
-      Google and Linear calls, and the sender's name on `orca agent send`); this list did not name them
-      before.
+      what a person's startup files run. The bot calls are checked since BAD-2116, below; the sender's
+      name on `orca agent send` is not.
+    - **Bot calls ask the process which chat calls (BAD-2116).** `callerSessionId` on a bot call was the
+      caller's own word. A look-around run was refused only when it named itself, and
+      `bots.chats.close` took a call that named no chat for the owner's, so a run or a teammate's chat
+      that cleared `ORCA_AGENT_SESSION_ID` or named another chat escaped its own limits. (The
+      look-around shell rule already refuses such commands in Claude's and Codex's own shell tools;
+      the host relied on that alone.) For the local orca CLI these calls now take the chat its process
+      runs in, or whose live spawn token it holds, for the look-around rule, the owner rule and the
+      default bot, and a call that names a different chat is refused (`session_caller_other_chat`):
+      - `bots.tools.add`, `update`, `remove`, `connect`, `finishSignIn` and `signIn.*`;
+        `bots.chats.close` and `open`; `bots.chat.reset`; `bots.lookAround.set`; `bots.suggest`;
+        `bots.work.forget`; `bots.import.plan` and `done`; `bots.createOffer`; `bots.connector.offer`;
+        `bots.googleSetup.read` and `write`; `bots.composio.setup` and `events`.
+      - `bots.composio.connect`, `cancelConnect`, `disconnect`, `add` and `remove` carry no chat id and
+        no orca command calls them. They only refuse a look-around run.
+      - A caller the host cannot place goes as before: by the id it names, or as the owner's with none.
+        That is a person's shell, an agent in a terminal or outside Orca that names no chat, Windows, a
+        detached command with no token, and a chat on a Codex server it shares with another once it has
+        cleared both its id and its token. The Orca window, a phone and a paired computer are not asked,
+        and their processes are not read.
+      - A command in a terminal that a chat opened or typed in last is that chat's, though the terminal
+        has no chat id in its environment. A person's typed line makes the terminal theirs again.
+    - **Bot calls left unchecked, and why (BAD-2116).**
+      - Reads (`bots.tools.list`, `problems`, `cancelProblems`, `context`, `details` and
+        `signInStatus`, `bots.roster`, `bots.chats`, `bots.connectors`, `bots.work.list`,
+        `bots.items.list` and `show`, `bots.import.sources`, and Composio's status, key, apps and
+        connections): they change nothing, and any local command may read any bot with `--bot`. The id
+        picks the default bot and marks the asking chat's row.
+      - `bots.items.*` writes: they already take the chat the host verified (BAD-1132) and refuse another
+        id.
+      - `bots.memory.*` and `bots.update`: no rule there depends on the calling chat. The id is only the
+        name on the change record, and any local command may make the change.
+      - `bots.googleSetup.answer`, `start` and `importHostKey`, `bots.composio.setKey`, `removeKey`,
+        `startSetup`, `declineKey`, `setUpEvents` and `eventsByHand`, and `bots.tools.setHostMcpServers`:
+        they refuse every orca CLI.
+      - `bots.composio.checkLimit` only tries the saved key again.
+      - The Google calls (`google.*`): the bot's token decides what may be reached, not this id, which
+        names who asked in the text written. The Linear comment: the id names who asked, and keeps a run
+        from commenting on the issue that woke it, where `orca bot reply` answers; not a rule on rights.
+      - A bot call with no `callerSessionId` and no look-around rule of its own has none after this
+        either (`bots.create`, `bots.session.start` and the like), the five Composio calls aside.
     - **A look-around or tidy-up run** that names its bot's own chat in `connector.act`'s params is
       refused; it would act under that chat's rules. Any other chat of the same bot still acts, for no
       one, as upstream has it.
@@ -1430,14 +1468,20 @@ ones `SLRM-123 `).
       BAD-2115: `session-caller-outside.test.ts`, each write from an agent and from a person in tmux,
       under `setsid`, in another terminal program and in an ssh login by a process table, and once in a
       real tmux over the real socket (Linux; not run on macOS); then what a chat started, live, asleep
-      and before its lease is taken over. The refusals fail with the rule undone.
+      and before its lease is taken over. The refusals fail with the rule undone. BAD-2116:
+      `bot-calls-asking-chat.test.ts`, through the registered bot methods: a look-around run on each
+      call it may not make (with no id, its own, another chat's, an unknown one, detached, and through a
+      terminal it opened), a teammate's chat closing chats, a bot's chat signing in, and the callers
+      that go as before. It fails with the hook undone.
     - **Code.** `src/main/fork/session-caller/` (`session-caller-process.ts`, `caller-walk.ts`,
       `tool-token-callers.ts`) and
       `src/shared/fork/caller-spawn-token.ts`. Upstream hooks: `orchestration-session-caller.ts` (one
       call after the session check, the peer on its route type), `orchestration-session-caller-codes.ts`
       (the code), `structured-agent-session-tool-caller.ts` (notes the trade) and
-      `src/cli/runtime/connection/transport.ts` (sends the token). For BAD-2107: `bots-chats-close.ts`
-      (`forkRequireNamedChat`), and `forkCallerSpawnToken` on the handler context
+      `src/cli/runtime/connection/transport.ts` (sends the token). For BAD-2116:
+      `bot-calls-asking-chat.ts` holds the list of calls, and `bot-rpc-methods.ts` wraps
+      `BOT_RPC_METHODS` in `forkBotCallsByProcess` (this replaced BAD-2107's call in
+      `bots-chats-close.ts`). For BAD-2107: `forkCallerSpawnToken` on the handler context
       (`runtime-rpc-request-admission.ts`, `dispatcher-stream-options.ts`); in
       `src/main/fork/pairing-person/`, `pane-held-owners.ts` (whose each process is),
       `pane-process-snapshot.ts` (the foreground), `pane-line-keys.ts` and `pane-agent-tabs.ts` (moved
@@ -16169,6 +16213,7 @@ Apply these in this order. Each one is a single commit.
 767. `BAD-2114 An agent's Run now of its own automation that a person switched off waits for a person, and so does making it again after removing it: the removal is remembered for 90 days, matched by maker and prompt or trigger, and cleared by the owner's own removal`
 768. `BAD-2118 The CI fix loop limit counts a run that removed its worktree and a worker's commits in a worktree of its own: the host notes a CI run's commits while it works, and nine starts in a row whose commits nobody can be told to have made hold the next one`
 769. `BAD-2115 An agent outside Orca's terminals (tmux, setsid, another terminal program, an ssh login) is refused a chat's session id it sets itself; a person's shell there, and what a chat left running, go as before`
+770. `BAD-2116 Bot calls take the asking chat from the calling process, not from what the call says: a look-around run or a teammate's chat that leaves its id out or names another chat keeps its limits on the bot tools, chat close, import, Composio and Google setup calls`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -18832,8 +18877,9 @@ Upstream files only get short hooks, which keeps merges small:
   `structured-agent-session-tool-caller.ts` calls `forkNoteToolTokenTraded` before it answers. A merge
   that drops either fails `session-caller-process.test.ts`. `transport.ts` sends `callerSpawnToken`
   beside `callerProcessId` (no test: without it a detached command is taken on its word), and
-  `orchestration-session-caller-codes.ts` holds `otherChat`. BAD-2107: `bots-chats-close.ts` calls
-  `forkRequireNamedChat` before `callsForOwner` (the same test fails without it), and
+  `orchestration-session-caller-codes.ts` holds `otherChat`. BAD-2116: `bot-rpc-methods.ts`
+  wraps `BOT_RPC_METHODS` in `forkBotCallsByProcess` (`bot-calls-asking-chat.test.ts` fails without
+  it; a bot call upstream adds that reads `callerSessionId` belongs in its list). BAD-2107:
   `runtime-rpc-request-admission.ts` and `dispatcher-stream-options.ts` carry `forkCallerSpawnToken` to
   handlers (no test of that wiring: without it a detached restart is taken on its word).
 - Screen share mode (BAD-1969), one line each in stock files: `terminal-pane-created-handler.ts`

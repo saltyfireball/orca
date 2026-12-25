@@ -24,7 +24,7 @@ import { closeTestStores, createStore, testState } from '../../persistence/persi
 import { sealStructuredSessionChild } from '../../runtime/agent-session/environment/structured-session-child-env'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
 import { AUTOMATION_METHODS } from '../../runtime/rpc/methods/automations/automations'
-import { BOT_CHATS_CLOSE_METHOD } from '../../runtime/rpc/methods/bots-chats-close'
+import { BOT_RPC_METHODS } from '../../runtime/rpc/methods/bot-rpc-methods'
 import { CONNECTOR_METHODS } from '../../runtime/rpc/methods/connectors/connector'
 import { FORK_DEPUTY_METHODS } from '../../runtime/rpc/methods/fork/fork-deputy'
 import { FORK_AGENT_RESTART_METHODS } from '../../runtime/rpc/methods/fork/fork-agent-restart'
@@ -41,7 +41,7 @@ import { FINCH, post, WREN } from './session-caller-writes.test-fixture'
 export const METHODS = [
   OPEN_PANE,
   ...TYPE_LINE,
-  BOT_CHATS_CLOSE_METHOD,
+  ...BOT_RPC_METHODS.filter(({ name }) => name.startsWith('bots.')),
   ...FORK_AGENT_RESTART_METHODS,
   ...CONNECTOR_METHODS,
   ...AUTOMATION_METHODS,
@@ -170,6 +170,7 @@ export async function twoBots(
   vi.spyOn(runtime, 'getConnectorCloud').mockReturnValue(cloud as never)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as above.
   vi.spyOn(runtime, 'getExternalConversationSeam').mockReturnValue({
+    linkForSession: () => undefined,
     replyTarget: () => ({
       key: { source: 'slack', externalId: 'T1:C1:1712.1:UBOT' },
       turnId: 2,

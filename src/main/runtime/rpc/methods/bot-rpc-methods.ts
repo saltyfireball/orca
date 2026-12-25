@@ -40,8 +40,10 @@ import { MCP_SERVER_PASTE_METHODS } from './mcp-servers-paste'
 import { BOT_COMPOSIO_METHODS } from './bots-composio'
 import { BOT_COMPOSIO_EVENTS_METHODS } from './bots-composio-events'
 import { WEBHOOK_METHODS } from './webhooks'
+import { forkBotCallsByProcess } from '../../../fork/session-caller/bot-calls-asking-chat'
 
-export const BOT_RPC_METHODS = [
+// Fork (BAD-2116): the asking chat is read from the calling process, not from what the call says.
+export const BOT_RPC_METHODS = forkBotCallsByProcess([
   ...BOT_METHODS,
   BOT_TAKE_OVER_METHOD,
   BOT_RUN_SEND_AGAIN_METHOD,
@@ -84,4 +86,4 @@ export const BOT_RPC_METHODS = [
   ...BOT_COMPOSIO_METHODS,
   ...BOT_COMPOSIO_EVENTS_METHODS,
   ...WEBHOOK_METHODS
-] as const
+] as const)

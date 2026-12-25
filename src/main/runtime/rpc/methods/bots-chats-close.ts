@@ -7,7 +7,6 @@ import { LOOK_AROUND_REFUSAL } from '../../../bots/bot-look-around-policy'
 import { chatPersonOf } from '../../../bots/team-share/chat-tab-person'
 import { dispatchStarterOf } from '../../../bots/team-share/dispatch-starter'
 import { ensurePersistedStructuredAgentSessionHostUnlessRefused } from '../../agent-session/installation/structured-agent-session-host-refusal'
-import { forkRequireNamedChat } from '../../../fork/session-caller/session-caller-process'
 import { defineMethod, InvalidArgumentError, notShared, type RpcContext } from '../core'
 import { botNamed, namedOrCallerBot } from './bots-caller-bot'
 
@@ -44,10 +43,6 @@ export const BOT_CHATS_CLOSE_METHOD = defineMethod({
     await ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
       runtime.ensureStructuredAgentSessionHost()
     )
-    // Fork (BAD-2107): the asking chat is the caller's own word; the process it runs under is not.
-    if (asking) {
-      await forkRequireNamedChat(context, asking, 'bots.chats.close')
-    }
     if (!callsForOwner(context, asking)) {
       throw new InvalidArgumentError("Only the owner's own bots and terminals close chats.")
     }
