@@ -59,8 +59,9 @@ export function createGoalPullRequests(deps: GoalPullRequestDeps) {
     const entry = seen.get(key) ?? { outcome: null, fetchedAt: 0, erroredAt: 0, askedAt: 0 }
     seen.delete(key)
     seen.set(key, entry)
-    if (seen.size > MAX_CHECKOUTS) {
-      seen.delete(seen.keys().next().value as string)
+    const oldest = seen.keys().next().value
+    if (seen.size > MAX_CHECKOUTS && oldest !== undefined) {
+      seen.delete(oldest)
     }
     return entry
   }

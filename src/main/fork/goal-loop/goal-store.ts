@@ -52,17 +52,19 @@ function readUntil(value: unknown): GoalUntil | null {
   return null
 }
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null
+
 /** BAD-2121: a wait keeps its start over a restart, so its limit does not begin again. */
-function readWait(value: unknown): GoalWait | null {
-  if (typeof value !== 'object' || value === null) {
+function readWait(raw: unknown): GoalWait | null {
+  if (!isRecord(raw)) {
     return null
   }
-  const raw = value as Record<string, unknown>
   const kind = (['checks', 'review', 'command'] as const).find((entry) => entry === raw.kind)
   if (!kind || typeof raw.since !== 'number' || typeof raw.key !== 'string') {
     return null
   }
-  const pr = raw.pr as Record<string, unknown> | undefined
+  const pr = isRecord(raw.pr) ? raw.pr : undefined
   const hasPr = typeof pr?.key === 'string' && typeof pr.number === 'number'
   if (kind !== 'command' && !hasPr) {
     return null
