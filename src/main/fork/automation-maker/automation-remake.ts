@@ -4,34 +4,31 @@
 // beside the one still off. A person's own removal, or their yes to the new one, clears the record.
 import type {
   Automation,
-  AutomationCreateInput
+  AutomationCreateInput,
+  ForkAutomationWork
 } from '../../../shared/automations/automation-definition'
-import { canonicalAutomationSchedule } from '../../../shared/automations/scheduling/automation-schedule-canonical-form'
 import {
   automationMakerOf,
   AutomationMakerSchema,
   type AutomationMaker
 } from '../../../shared/fork/automation-maker'
-import { isObjectValue } from '../../../shared/fork/unknown-field'
-import { stableJson } from '../../../shared/workspace-layout/persistence/workspace-layout-load-report'
+import { isObjectValue, unknownField } from '../../../shared/fork/unknown-field'
 import { KeptRecords } from '../kept-records/kept-records'
 import { isPersonSwitchOff } from './automation-maker-scope'
+import { automationWorkOf, sameAutomationWork } from './automation-work'
 
 export const REMOVED_WHILE_OFF_FILE_NAME = 'fork-removed-switched-off-automations.json'
 export const REMOVED_WHILE_OFF_KEEP_MS = 90 * 24 * 60 * 60 * 1000
 const MAX_REMOVED_WHILE_OFF = 200
-// Long enough to tell two prompts apart; it bounds the file.
-const PROMPT_KEPT = 8_000
-/** Shared words, as a share of both prompts' words, from which two prompts read as one task. */
-const NEAR_EQUAL = 0.8
 
 type AgentMaker = Extract<AutomationMaker, { kind: 'agent' }>
-type Trigger = Pick<Automation, 'on' | 'rrule'> & { once?: unknown }
 type RemovedWhileOff = {
   id: string
   name: string
   prompt: string
   trigger: string
+  /** What it did when the person switched it off: its agent may have edited it since. */
+  whenOff?: ForkAutomationWork
   maker: AutomationMaker
   offBy: AutomationMaker
   at: number
@@ -48,6 +45,9 @@ function isRemovedWhileOff(value: unknown): value is RemovedWhileOff {
     [value.id, value.name, value.prompt, value.trigger].every(
       (field) => typeof field === 'string'
     ) &&
+    (value.whenOff === undefined ||
+      (typeof unknownField(value.whenOff, 'prompt') === 'string' &&
+        typeof unknownField(value.whenOff, 'trigger') === 'string')) &&
     AutomationMakerSchema.safeParse(value.maker).success &&
     AutomationMakerSchema.safeParse(value.offBy).success
   )
@@ -71,56 +71,11 @@ export function ownAutomation(caller: AgentMaker, made: AutomationMaker): boolea
   return !made.botId && made.session !== undefined && made.session === caller.session
 }
 
-function promptOf(prompt: string): string {
-  return prompt.replace(/\s+/gu, ' ').trim().slice(0, PROMPT_KEPT)
-}
-
-/** What starts it, without what the host mints or only shows (rule ids, names, a wait's deadline). */
-function triggerOf({ on, rrule, once }: Trigger): string {
-  const rules = (on ?? []).map((rule) =>
-    stableJson({ ...rule, id: undefined, rev: undefined, names: undefined })
-  )
-  return stableJson({
-    on: rules.toSorted(),
-    rrule: canonicalAutomationSchedule(rrule),
-    once: Boolean(once)
-  })
-}
-
-function wordCounts(prompt: string): Map<string, number> {
-  const counts = new Map<string, number>()
-  for (const word of prompt.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []) {
-    counts.set(word, (counts.get(word) ?? 0) + 1)
-  }
-  return counts
-}
-
-/** Most words the same, and every number: a number names the pull request, item or day it is about. */
-function nearEqualPrompts(left: string, right: string): boolean {
-  const [a, b] = [wordCounts(left), wordCounts(right)]
-  let shared = 0
-  let total = 0
-  for (const word of new Set([...a.keys(), ...b.keys()])) {
-    const [inA, inB] = [a.get(word) ?? 0, b.get(word) ?? 0]
-    if (inA !== inB && /\p{N}/u.test(word)) {
-      return false
-    }
-    shared += 2 * Math.min(inA, inB)
-    total += inA + inB
-  }
-  return total > 0 && shared / total >= NEAR_EQUAL
-}
-
-type Work = Pick<RemovedWhileOff, 'prompt' | 'trigger'>
-
-function workOf(automation: Trigger & { prompt: string }): Work {
-  return { prompt: promptOf(automation.prompt), trigger: triggerOf(automation) }
-}
-
-function sameWork(a: Work, b: Work): boolean {
+/** Whether the entry does this work now, or did when it was switched off. */
+function didWork(entry: RemovedWhileOff, work: ForkAutomationWork): boolean {
   return (
-    (a.prompt !== '' && a.prompt === b.prompt) ||
-    (a.trigger === b.trigger && nearEqualPrompts(a.prompt, b.prompt))
+    sameAutomationWork(entry, work) ||
+    (entry.whenOff !== undefined && sameAutomationWork(entry.whenOff, work))
   )
 }
 
@@ -130,7 +85,8 @@ function whileOff(automation: Automation): RemovedWhileOff | null {
     ? {
         id: automation.id,
         name: automation.name.slice(0, 200),
-        ...workOf(automation),
+        ...automationWorkOf(automation),
+        ...(automation.forkSwitchedOffWork ? { whenOff: automation.forkSwitchedOffWork } : {}),
         maker: automationMakerOf(automation),
         offBy,
         at: Date.now()
@@ -145,7 +101,7 @@ export async function forkAutomationRemakeOf(
   input: Pick<AutomationCreateInput, 'prompt' | 'on' | 'rrule' | 'once'>,
   listed: () => readonly Automation[]
 ): Promise<AutomationRemakeOf | null> {
-  const work = workOf(input)
+  const work = automationWorkOf(input)
   const unnamed = !caller.botId && !caller.session
   // The list is read after the records: a removal under way is in one or the other.
   const removed = await removedWhileOff.list()
@@ -155,7 +111,7 @@ export async function forkAutomationRemakeOf(
       (entry) =>
         entry.maker.kind === 'agent' &&
         (unnamed || ownAutomation(caller, entry.maker)) &&
-        sameWork(entry, work)
+        didWork(entry, work)
     ) ?? null
   )
 }
@@ -187,12 +143,12 @@ export async function forkRemoveAutomationAs<T>(
     if (off && !gone) {
       await forkForgetRemovedWhileOff(off.id)
     } else if (by === 'person' && automation && gone) {
-      const work = workOf(automation)
+      const work = automationWorkOf(automation)
       const maker = automationMakerOf(automation)
       await removedWhileOff.update((records) =>
         records.filter(
           (entry) =>
-            !(maker.kind === 'agent' && ownAutomation(maker, entry.maker) && sameWork(entry, work))
+            !(maker.kind === 'agent' && ownAutomation(maker, entry.maker) && didWork(entry, work))
         )
       )
     }

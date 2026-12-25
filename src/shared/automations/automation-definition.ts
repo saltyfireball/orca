@@ -44,6 +44,9 @@ export type AutomationCreator = {
   endedAt?: number
 }
 
+/** Fork (BAD-2114): an automation's prompt and trigger, reduced for comparing. */
+export type ForkAutomationWork = { prompt: string; trigger: string }
+
 export type Automation = {
   id: string
   /** Optional client request key used to make cross-authority creates retry-safe. */
@@ -112,6 +115,8 @@ export type Automation = {
   forkEditedBy?: AutomationMaker
   /** Fork (BAD-2103): who switched it off; host-set, absent while it is on or from before this. */
   forkSwitchedOffBy?: AutomationMaker
+  /** Fork (BAD-2114): what it did when a person switched it off; host-set, kept over later edits. */
+  forkSwitchedOffWork?: ForkAutomationWork
   /** Fork (BAD-1826): a run into its busy reused chat steers the running turn; absent: it waits. */
   forkBusyChat?: ForkAutomationBusyChat
   /** Fork (BAD-1861): a chat's wait wakes this chat (its Orca session); set only by its create. */

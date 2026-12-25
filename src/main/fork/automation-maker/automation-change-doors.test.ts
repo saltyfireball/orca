@@ -537,6 +537,36 @@ describe("the maker rule's other doors (BAD-1592)", () => {
       expect(later).toEqual([])
     })
 
+    it('compares with the prompt and trigger it had when switched off, whatever the agent edits since', async () => {
+      const h = await remakeHost()
+      const OTHER = 'Count the open windows on each floor.'
+      const edit = async (id: string, updates: object) => {
+        const reply = await h.call('automation.update', { id, updates })
+        expect(reply.ok, JSON.stringify(reply)).toBe(true)
+      }
+      const id = await h.made({})
+      await h.switchOff(id)
+      const asked = person(false)
+      await edit(id, { prompt: 'Water the plants in the lobby.' })
+      await edit(id, { prompt: OTHER, rrule: DAILY_NOON })
+      expect(asked).toEqual([])
+      const on = await h.call('automation.update', { id, updates: { enabled: true } })
+      expect(on.ok).toBe(false)
+      // The original beside the edited one that is still off.
+      expect((await h.make({})).ok).toBe(false)
+      expect(asked).toHaveLength(2)
+
+      await h.remove(id)
+      removedWhileOff.reopenForTests()
+      expect((await h.make({})).ok).toBe(false)
+      expect((await h.make({ prompt: NEAR })).ok).toBe(false)
+      expect((await h.make({ prompt: OTHER })).ok).toBe(false)
+      expect(asked).toHaveLength(5)
+      expect(h.ids()).toEqual([])
+      await h.made({ prompt: 'Post the weekly build times.' })
+      expect(asked).toHaveLength(5)
+    })
+
     it('waits for a person before a copy beside the one still off, and after a webhook delete', async () => {
       const h = await remakeHost()
       const id = await h.made({})
