@@ -140,6 +140,8 @@ export type WorktreeApi = {
     allowFailedArchiveHook?: boolean
     snapshotPruneBatchId?: string
     requireMissingCheckout?: boolean
+    // Fork (BAD-2120): Force Delete after the refusal named the repositories inside.
+    forkDeleteNestedRepos?: boolean
   }) => Promise<RemoveWorktreeResult | WorktreeRemovalRefusedReply>
   // Forget local metadata without remote Git/FS work, even when the SSH host is unavailable.
   forgetLocal: (args: {

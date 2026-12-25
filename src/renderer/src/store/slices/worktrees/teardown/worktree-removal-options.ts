@@ -24,4 +24,6 @@ export type RemoveWorktreeOptions = {
   confirmedDiscards?: ConfirmedUnsavedDiscards
   /** Only unregister a freshly verified absent prunable checkout; keep if a directory reappeared. */
   requireMissingCheckout?: boolean
+  /** Fork (BAD-2120): set by withNestedReposSeen only. */
+  forkDeleteNestedRepos?: boolean
 }

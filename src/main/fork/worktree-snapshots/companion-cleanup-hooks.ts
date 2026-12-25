@@ -4,6 +4,7 @@
 // imports come through here. BAD-2077: the same call first refuses a companion with a mount inside.
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { forkRefuseCompanionNestedRepoWork } from '../nested-repo-work/companion-nested-repo-work'
 import { forkRefuseMountsBelow } from '../worktree-mount-stop/worktree-mount-stop'
 import {
   forkCompanionSnapshotStopReason,
@@ -45,6 +46,9 @@ export function forkCompanionSnapshots(
     before: async (member) => {
       const distro = parseWslUncPath(member.sourcePath)?.distro
       await forkRefuseMountsBelow(member.checkoutPath, undefined, distro)
+      if (!args.forceBranchDelete) {
+        await forkRefuseCompanionNestedRepoWork(member)
+      }
       await forkSnapshotBeforeCompanionRemoval(member.sourcePath, member.checkoutPath, {
         force: args.force === true,
         personForce: args.forkPersonForce === true,

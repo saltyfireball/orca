@@ -11,6 +11,7 @@ import { getLocalWorktreeCatalogVersion } from '../../../../workspaces/catalog/l
 import { buildCliWorkspaceProvenance } from '../../../../../shared/worktree/creation/cli-workspace-provenance'
 import { createWorktreeWithStartupAgent } from '../../../../agent-launch/startup-agent-worktree-create'
 import { notShared, defineMethod } from '../../core'
+import { forkWithCallerNestedRepoWaiver } from '../../../../fork/nested-repo-work/nested-repo-waiver'
 import { withForkLeftoverForce } from '../../../../fork/worker-archive/worker-archive-rm-leftovers'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
 import { buildManagedWorktreeCreateArgs, worktreeCreateRepoSelector } from './worktree-create-args'
@@ -250,13 +251,12 @@ export const WORKTREE_METHODS = [
               waitForBackgroundRemoval: waitsForWorktreeRemoval(context, params),
               ...(beforeCallerStop ? { beforeCallerStop } : {})
             }
-            return params.approvedNestedWorktrees
-              ? runtime.removeManagedWorktreeWithNested(
-                  `id:${target.id}`,
-                  params.approvedNestedWorktrees,
-                  options
-                )
-              : runtime.removeManagedWorktree(`id:${target.id}`, options)
+            const nested = params.approvedNestedWorktrees
+            return forkWithCallerNestedRepoWaiver(context, params, () =>
+              nested
+                ? runtime.removeManagedWorktreeWithNested(`id:${target.id}`, nested, options)
+                : runtime.removeManagedWorktree(`id:${target.id}`, options)
+            )
           }
         )
       const outcome = removeAnsweringCallerFirst(params, selector, remove)

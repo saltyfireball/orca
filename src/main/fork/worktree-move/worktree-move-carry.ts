@@ -36,6 +36,31 @@ export function worktreeMoveTreeDeps(
   }
 }
 
+/** One repository inside the tree and what it holds; null without files of its own. */
+export async function readWorktreeMoveNestedRepo(
+  deps: NestedDeps,
+  cwd: string,
+  path: string,
+  kind: WorktreeMoveNestedRepo['kind']
+): Promise<WorktreeMoveNestedRepo | null> {
+  const dir = join(cwd, path)
+  // A submodule that was never initialised has no files to leave behind.
+  if (!(await deps.exists(join(dir, '.git')))) {
+    return null
+  }
+  const work: string[] = []
+  const status = await deps.git(['status', '--porcelain'], dir)
+  if (status === null) {
+    work.push('unreadable')
+  } else if (status.trim()) {
+    work.push('uncommitted changes')
+  }
+  if ((await deps.git(['rev-list', '-n', '1', 'HEAD', '--not', '--remotes'], dir))?.trim()) {
+    work.push('commits on no remote')
+  }
+  return { path, kind, work }
+}
+
 /** Submodules (gitlinks in the index) and repositories nested untracked in the tree. */
 export async function readWorktreeMoveNestedRepos(
   deps: NestedDeps,
@@ -54,22 +79,10 @@ export async function readWorktreeMoveNestedRepos(
   ]
   const repos: WorktreeMoveNestedRepo[] = []
   for (const { path, kind } of found) {
-    const dir = join(cwd, path)
-    // A submodule that was never initialised has no files to leave behind.
-    if (!(await deps.exists(join(dir, '.git')))) {
-      continue
+    const repo = await readWorktreeMoveNestedRepo(deps, cwd, path, kind)
+    if (repo) {
+      repos.push(repo)
     }
-    const work: string[] = []
-    const status = await deps.git(['status', '--porcelain'], dir)
-    if (status === null) {
-      work.push('unreadable')
-    } else if (status.trim()) {
-      work.push('uncommitted changes')
-    }
-    if ((await deps.git(['rev-list', '-n', '1', 'HEAD', '--not', '--remotes'], dir))?.trim()) {
-      work.push('commits on no remote')
-    }
-    repos.push({ path, kind, work })
   }
   return repos
 }

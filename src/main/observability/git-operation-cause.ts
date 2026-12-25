@@ -30,6 +30,7 @@ export type GitOperationCause = {
     | 'command-guard'
     | 'main-sync'
     | 'turn-checkpoint'
+    | 'nested-repo-work'
     | 'worktree-snapshot'
     | 'worktree-reclaim'
   cache: 'miss' | 'expired' | 'refresh' | 'bypass-signal' | 'uncached'

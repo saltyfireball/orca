@@ -26,7 +26,8 @@ export function createWebWorktreeRemovalCalls(): Pick<
       allowUnverifiedPtyStop,
       allowFailedArchiveHook,
       skipArchive,
-      requireMissingCheckout
+      requireMissingCheckout,
+      forkDeleteNestedRepos
     }) => {
       invalidateRuntimeWorktreeCaches()
       return callRuntimeResult<RemoveWorktreeResult>(
@@ -40,6 +41,7 @@ export function createWebWorktreeRemovalCalls(): Pick<
           allowUnverifiedPtyStop,
           ...(allowFailedArchiveHook === true ? { allowFailedArchiveHook: true } : {}),
           ...(requireMissingCheckout === true ? { requireMissingCheckout: true } : {}),
+          ...(forkDeleteNestedRepos === true ? { forkDeleteNestedRepos: true } : {}),
           runHooks: skipArchive !== true
         },
         // Why: the host replies once Git has deleted the checkout, past the default 30 s budget.

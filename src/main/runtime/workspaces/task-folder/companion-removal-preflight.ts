@@ -13,6 +13,7 @@ import { assertRemovableSubmodules } from '../../../git/worktrees/removal/worktr
 import { rethrowWslBridgeOfflineRefusal } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { assertTaskFolderMembersOnlineForRemoval } from './task-folder-offline-member-refusal'
 import { forkRefuseUnpluggedCompanion } from '../../../fork/lost-work/unplugged-drive'
+import { forkRefuseCompanionNestedRepoWork } from '../../../fork/nested-repo-work/companion-nested-repo-work'
 import { isTaskFolderGitDirty } from './task-folder-git'
 
 async function pathExists(file: string): Promise<boolean> {
@@ -88,6 +89,7 @@ export async function assertCompanionMembersCleanForRemoval(args: {
     }
     try {
       await assertCompanionSubmodulesSafe(member, args)
+      await forkRefuseCompanionNestedRepoWork(member) // Fork (BAD-2120)
     } catch (error) {
       if (error instanceof Error && error.message === SUBMODULE_REMOVAL_REFUSAL) {
         throw new Error(`${member.displayName}: ${SUBMODULE_REMOVAL_REFUSAL}`, { cause: error })

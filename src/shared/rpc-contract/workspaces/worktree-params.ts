@@ -143,6 +143,8 @@ export const WorktreeRemove = lazyZodSchema(() =>
     destroyHost: z.literal(true).optional(),
     // Only unregister a freshly verified absent prunable checkout; keep if a directory reappeared. Older hosts strip it.
     requireMissingCheckout: OptionalBoolean,
+    // Fork (BAD-2120): a person's Force Delete over repositories inside; ignored from an agent.
+    forkDeleteNestedRepos: OptionalBoolean,
     // The caller runs inside the target: reply once every refusal passed, then stop it and delete.
     replyBeforeCallerStop: OptionalBoolean
   })

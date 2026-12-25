@@ -46,6 +46,9 @@ function getForceDeleteSummary(
             'Contains submodules. Force delete permanently removes their unpushed commits, local branches, and stashes.'
           )
         : t('worktree.delete.reason.submodulesNoForce', 'This workspace has submodules.')
+    // Fork (BAD-2120): the refusal itself names the repositories.
+    case 'nested-repos':
+      return null
     case 'orphan-directory':
       return t(
         'worktree.delete.forceReason.orphanDirectory',

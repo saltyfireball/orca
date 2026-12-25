@@ -31,6 +31,8 @@ export type RemoveWorktreeArgs = {
   snapshotPruneBatchId?: string
   /** Only unregister a freshly verified absent prunable checkout; keep if a directory reappeared. */
   requireMissingCheckout?: boolean
+  /** Fork (BAD-2120): Force Delete after the refusal named the repositories inside. */
+  forkDeleteNestedRepos?: boolean
 }
 
 export type DetectedWorktreeRequestArgs = { repoId: string } | ListDetectedWorktreesArgs

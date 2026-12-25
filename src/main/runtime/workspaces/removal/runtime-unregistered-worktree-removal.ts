@@ -1,4 +1,5 @@
 import { removeWorktree } from '../../../git/worktrees/removal/worktree-removal'
+import { forkRefuseNestedRepoWork } from '../../../fork/nested-repo-work/nested-repo-work'
 import { invalidateSparseCheckoutState } from '../../../git/worktrees/sparse-checkout/worktree-sparse-checkout-cache'
 import { tryRemoveEmptyHostDirectory } from '../../../git/worktrees/removal/prunable-worktree-registration-removal'
 import { cleanupCompanionMembersForWorktree } from '../task-folder/project-worktree-companion-cleanup'
@@ -86,6 +87,7 @@ export async function removeRuntimeUnregisteredWorktree(args: {
     if (canCleanOrphanedDirectory && !args.force) {
       throw new Error(ORPHANED_WORKTREE_DIRECTORY_MESSAGE)
     }
+    await forkRefuseNestedRepoWork(target.path, args.localOptions) // Fork (BAD-2120)
     const deletionGuard: ProvenOrphanCheckoutGuard = orphanGuard ?? {
       markerLast: true,
       ...(await captureAcceptedCheckoutGuard(target.path, args.localOptions, target.checkoutGuard))

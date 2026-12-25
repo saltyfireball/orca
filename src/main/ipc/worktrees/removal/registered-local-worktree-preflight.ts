@@ -42,6 +42,7 @@ import {
 } from '../../../workspaces/removal/worktree-removal-safety'
 import { formatWorktreeRemovalError } from '../paths/worktree-logic'
 import { staleExistingWorktreeGuidance } from '../../../workspaces/removal/local-worktree-removal-recovery'
+import { forkRefuseNestedRepoWork } from '../../../fork/nested-repo-work/nested-repo-work'
 import { isAlreadyRemovedWorktreePath } from './worktree-removal-filesystem'
 
 export function assertPreflightUnlocked(
@@ -232,6 +233,7 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
     }
     throw new Error(formatWorktreeRemovalError(error, canonicalWorktreePath, force))
   }
+  await forkRefuseNestedRepoWork(canonicalWorktreePath, localOptions) // Fork (BAD-2120)
   return {
     refreshed,
     guard,
@@ -259,6 +261,7 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
         await preflight(current.markerOptions)
       }
       await assertNoNestedRegisteredWorktree(repo.path, canonicalWorktreePath, localOptions)
+      await forkRefuseNestedRepoWork(canonicalWorktreePath, localOptions) // Fork (BAD-2120)
     },
     removeLinkedPaths: () =>
       removeVerifiedWorktreeLinkedPaths(

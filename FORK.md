@@ -10208,6 +10208,40 @@ ones `SLRM-123 `).
     still gets no branch, worker archive and cleanup included; one that landed only as a squash merge
     does get one, as its own commits are on no base.
 
+- **A workspace delete stops at a separate repository inside it (BAD-2120).** A repository cloned into
+  a workspace is not in the snapshot above: `git add -A` records it as one link. A forced delete took
+  the clone with its uncommitted files and unpushed commits, and an unforced one did the same to a
+  clone in an ignored folder.
+  - What the snapshot leaves out: ignored files, and every file, commit, branch and stash of a
+    repository inside the workspace (a clone, a submodule, a linked worktree of another repository).
+  - Now a delete, forced or not, refuses while such a repository holds uncommitted or untracked files,
+    or a commit or stash on no remote, and names each one with what it holds: `Separate Git repositories
+    inside this workspace hold work a delete would lose: tools/clone (uncommitted changes).` One that
+    is clean and pushed does not block. A check that fails or takes over 60 seconds refuses with why.
+  - Only a person goes ahead: the window's delete shows the refusal with the names, and Force Delete
+    after it deletes ("always force" shows the names too). An agent's or a terminal's
+    `orca worktree rm --force`, worker cleanup and archive, cleanup rules and a phone are refused. The
+    host reads who asks (`forkAgentCreateProgramsOff`), so an agent that sends the window's
+    `forkDeleteNestedRepos` is refused too. An older window shows the refusal as a plain error and
+    cannot go past it; an older host does no check.
+  - Submodules: a person's Force Delete already gives them up in upstream's own dialog, so it is not
+    asked twice. An agent's `--force` no longer deletes unpushed submodule work.
+  - What counts: every folder with a `.git` below the workspace, ignored folders included, links not
+    followed. Folders a tool fills (`regenerable-local-paths.ts`: `node_modules`, `vendor`, `build`,
+    `target`, ...) are searched one level deep, so `vendor/lib` is found and `node_modules/@scope/lib`
+    or `build/_deps/lib` is not. A linked worktree whose repository is elsewhere counts for its files
+    and for a detached commit on no branch there. Not seen: a bare repository, a nested repository's
+    own ignored files, and a commit only a local tag holds.
+  - Cost: it reads folders, not files. A checkout of 55,000 files and 5,100 folders with its
+    `node_modules` takes 50 to 80 ms (425 ms cold), plus a few git reads for each repository found. It
+    runs before terminals stop and again just before the delete.
+  - Companions of a multi-repo workspace are checked the same way before anything is deleted, and
+    named. A Lost work delete is refused too, with no way past it there. A creation rollback is not
+    checked. Test: `nested-repo-removal.test.ts`, real git.
+  - Code: `src/main/fork/nested-repo-work/` (the state of one repository is the workspace move's read,
+    `readWorktreeMoveNestedRepo`), `src/shared/fork/nested-repo-removal.ts`,
+    `src/renderer/src/fork/nested-repo-removal/`.
+
 - **A workspace delete stops at a mounted disk (BAD-2007).** A disk image, a second volume or a bind
   mount (a container's host folder) mounted inside a worktree was emptied when the workspace was
   deleted: `git worktree remove` walks into every directory it finds, so the files on the other disk
@@ -16414,6 +16448,7 @@ Apply these in this order. Each one is a single commit.
 778. `BAD-2124 The Pause all start-site test also finds starts called with a non-null or an optional mark, and lists the one it had missed`
 779. `BAD-2121 A goal waits, with no message or round used, while its pushed pull request has checks running or needs a review, or while its check exits 75; two hours at most, kept over a restart, shown on the tab and in orca goal list`
 780. `BAD-2127 Workspace cleanup keeps a workspace whose drive is only unplugged, or where Orca cannot tell, and names the drive, and removing a multi-repo workspace refuses while a companion checkout is on such a drive`
+781. `BAD-2120 Deleting a workspace refuses while a separate repository inside it holds uncommitted files or commits on no remote, and names it; only a person's Force Delete in the window goes on`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -19182,6 +19217,17 @@ Upstream files only get short hooks, which keeps merges small:
   `workspace-cleanup-preflight-failures.ts`. `workspace-cleanup-removal-scenario.test-fixture.ts` takes
   `beforeCleanup`. A merge that drops the reads fails `unplugged-drive-cleanup.test.ts` or
   `companion-snapshot.test.ts`.
+- Separate repositories inside a deleted workspace (BAD-2120): `forkRefuseNestedRepoWork` is called in
+  `registered-local-worktree-preflight.ts` (after the preflight and at the end of `verifyBeforeDelete`),
+  `remove-unregistered-worktree.ts` and `runtime-unregistered-worktree-removal.ts` (before terminals
+  stop), and `forkRefuseCompanionNestedRepoWork` in `companion-removal-preflight.ts`. The person's
+  waiver wraps the removal in `register-worktree-removal-handlers.ts` and the `worktree.rm` handler
+  (`worktree.ts`). `forkDeleteNestedRepos` is in `RemoveWorktreeArgs`, `WorktreeRemove`,
+  `worktree-api.ts`, `worktree-removal-options.ts`, `dispatch-worktree-removal.ts` and
+  `web-worktree-removal-calls.ts`; `remove-worktree.ts` sets it through `withNestedReposSeen`.
+  `removal.ts` adds the reason `nested-repos`, which `DeleteWorktreeError.tsx` and
+  `delete-worktree-toast.ts` show in the refusal's own words. `git-operation-cause.ts` adds
+  `nested-repo-work`. A merge that drops the preflight call fails `nested-repo-removal.test.ts`.
 - A refused automatic continue's retry time (BAD-2021): `agent-session-usage-limit-continue-wire.ts`
   adds `retryAt`; `structured-agent-session-usage-limit-disposition.ts` exports `usageLimitRetryAt`
   (the sweep's backoff, moved from `structured-agent-session-usage-limit-sweep.ts`) and

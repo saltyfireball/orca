@@ -1,6 +1,7 @@
 import type { ExecutionHostId } from '../../execution-host/execution-host'
 import type { GitWorktreeInfo, Worktree } from '../types'
 import { isArchiveHookRemovalError } from './archive-hook-removal-gate'
+import { isNestedRepoRemovalRefusal } from '../../fork/nested-repo-removal'
 import type { StructuredSessionTeardownRefusal } from './structured-session-teardown-refusal'
 
 export function unregisteredFolderRefusal(worktreePath: string): Error {
@@ -41,6 +42,7 @@ export type WorktreeForceDeleteReason =
   | 'running-agent-session'
   | 'running-agent-session-live'
   | 'submodules'
+  | 'nested-repos'
 
 // Only text after this boundary is Orca’s verdict; the worktree ID is a user-chosen path.
 export const UNSTOPPED_PTY_DETAIL_SEPARATOR = ' — '
@@ -159,6 +161,10 @@ export function classifyWorktreeForceDeleteReason(
   if (isLockedWorktreeRemovalError(error)) {
     // A Git lock may encode an external safety contract; require explicit unlock.
     return null
+  }
+  // Fork (BAD-2120): stays offered after a forced attempt, whose flags do not waive it.
+  if (isNestedRepoRemovalRefusal(error)) {
+    return 'nested-repos'
   }
   // Ordinary desktop delete already sets force for dirty files; only allowUnverifiedPtyStop waives stop proof, so classify first (#11960).
   if (isUnstoppedPtyRemovalError(error)) {

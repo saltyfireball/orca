@@ -8,6 +8,10 @@ import {
 import { wslBridgeOfflineRefusalDistro } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { StructuredSessionTeardownRefusedError } from '../../../../../../shared/worktree/removal/structured-session-teardown-refusal'
 import { preservedBranchCleanupScopeKey } from '../../../../../../shared/git/branches/preserved-branch-cleanup'
+import {
+  noteNestedReposShown,
+  withNestedReposSeen
+} from '@/fork/nested-repo-removal/nested-repo-force-delete'
 import { getWorktreeDeleteStateKey } from './worktree-delete-state'
 import { resolveWorktreeRemovalPreference } from './worktree-removal-preference'
 import type { WorktreeSlice } from '../worktree-slice-contract'
@@ -23,7 +27,15 @@ export function createRemoveWorktree(
   const admitted = new Map<string, object>()
   return async (removalTarget, force, options) => {
     const worktreeId = removalTarget.id
-    const policy = resolveWorktreeRemovalPreference(get(), removalTarget, force, options)
+    const policy = resolveWorktreeRemovalPreference(
+      get(),
+      removalTarget,
+      force,
+      withNestedReposSeen(
+        getWorktreeDeleteStateKey(get(), worktreeId, removalTarget.executionHostId),
+        options
+      )
+    )
     // Enforce confirmed-host routing at this shared delete boundary so sidebar and cleanup cannot diverge onto same-ID twins (STA-4343).
     const requiredExecutionHostId = removalTarget.executionHostId
     const start = beginHostQualifiedRemoval(
@@ -104,6 +116,7 @@ export function createRemoveWorktree(
       if (get().deleteStateByWorktreeId[deleteStateKey] !== deleteMark) {
         return { ok: false, error, ...failureReason, superseded: true }
       }
+      noteNestedReposShown(deleteStateKey, forceDeleteReason)
       set((s) => ({
         deleteStateByWorktreeId: {
           ...s.deleteStateByWorktreeId,

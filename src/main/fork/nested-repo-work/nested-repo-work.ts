@@ -1,0 +1,186 @@
+// BAD-2120 (FORK.md "A workspace delete stops at a separate repository inside it"): `git add -A`
+// records a repository inside the workspace as one link, so the snapshot before a delete (BAD-677)
+// holds none of its files. A delete refuses while such a repository holds work found nowhere else.
+import { lstat, readdir, realpath } from 'node:fs/promises'
+import { join } from 'node:path'
+import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
+import { isPathInsideOrEqual } from '../../../shared/file-access/cross-platform-path'
+import {
+  nestedRepoRemovalMessage,
+  nestedRepoUncheckedMessage,
+  type NestedRepoWork
+} from '../../../shared/fork/nested-repo-removal'
+import {
+  resolveGitMetadataPath,
+  resolveWorktreeHostPath
+} from '../../../shared/git/metadata/git-metadata-path'
+import { CheckoutIdentityRefusal } from '../../../shared/worktree/removal/removal'
+import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
+import { readGitlinkPaths } from '../../git/worktrees/removal/worktree-submodule-repositories'
+import { gitRunnerWithCause } from '../../git/repository-git-cause'
+import { readWorktreeMoveNestedRepo } from '../worktree-move/worktree-move-carry'
+import { findNestedCheckouts } from './nested-repo-scan'
+import { forkNestedRepoWaiver } from './nested-repo-waiver'
+
+const CHECK_TIMEOUT_MS = 60_000
+const REPO_CONCURRENCY = 4
+
+/** Extends upstream's refusal class, which every removal path rethrows without its recovery delete. */
+export class ForkNestedRepoRefusal extends CheckoutIdentityRefusal {}
+
+type Git = (args: string[], cwd: string) => Promise<string | null>
+
+function quietGit(wslDistro: string | undefined, signal: AbortSignal): Git {
+  const run = gitRunnerWithCause(
+    { family: 'status', reason: 'nested-repo-work', cache: 'uncached' },
+    async (args: string[], options: { cwd: string }) =>
+      (
+        await gitExecFileAsync(args, {
+          cwd: options.cwd,
+          signal,
+          ...(wslDistro ? { wslDistro } : {})
+        })
+      ).stdout
+  )
+  // The repository's own config must start no monitor and hide no untracked file.
+  const config = ['-c', 'core.fsmonitor=false', '-c', 'status.showUntrackedFiles=normal']
+  return (args, cwd) =>
+    run([...config, ...args], { cwd }).catch(() => {
+      signal.throwIfAborted()
+      return null
+    })
+}
+
+/** The commit a clone started at: its remote had it, also when only a tag or shallow history did. */
+async function clonedCommit(git: Git, dir: string): Promise<string[]> {
+  const log = await git(['log', '-g', '--format=%H %gs', 'HEAD', '--'], dir)
+  const first = log?.trim().split('\n').at(-1) ?? ''
+  return / clone: from /.test(first) ? [first.slice(0, first.indexOf(' '))] : []
+}
+
+async function readNestedWork(
+  git: Git,
+  root: string,
+  path: string,
+  wslDistro: string | undefined
+): Promise<string[]> {
+  const dir = join(root, path)
+  const [gitDir, commonDir, prefix] =
+    (await git(['rev-parse', '--git-dir', '--git-common-dir', '--show-prefix'], dir))?.split(
+      '\n'
+    ) ?? []
+  if (!gitDir || !commonDir || prefix) {
+    // Git read past this `.git` to the workspace's own, or could not read it. Empty, it is no repository.
+    const entries = await readdir(join(dir, '.git')).catch(() => null)
+    return entries?.length === 0 ? [] : ['unreadable']
+  }
+  const repo = await readWorktreeMoveNestedRepo(
+    { git, exists: async () => true },
+    root,
+    path,
+    'nested'
+  )
+  const work = (repo?.work ?? []).filter((entry) => entry !== 'commits on no remote')
+  if (work.includes('unreadable')) {
+    return work
+  }
+  const common = resolveGitMetadataPath(dir, commonDir, { wslDistro })
+  const commonPath = common && (await realpath(common).catch(() => null))
+  // A linked worktree of a repository elsewhere leaves its commits there; a loose HEAD may be pruned.
+  if (gitDir !== commonDir && commonPath && !isPathInsideOrEqual(root, commonPath)) {
+    const loose = await git(
+      ['rev-list', '-n', '1', 'HEAD', '--not', '--branches', '--tags', '--remotes'],
+      dir
+    )
+    return loose?.trim() ? [...work, 'commits on no branch'] : work
+  }
+  // The move reads HEAD only; a delete also loses the other branches and the stash.
+  const unpushed = await git(
+    [
+      'rev-list',
+      '-n',
+      '1',
+      '--exclude=refs/tags/*',
+      '--all',
+      '--not',
+      '--remotes',
+      ...(await clonedCommit(git, dir))
+    ],
+    dir
+  )
+  if (unpushed === null) {
+    return [...work, 'unreadable']
+  }
+  return unpushed.trim() ? [...work, 'commits or a stash on no remote'] : work
+}
+
+/** Each checkout below `worktreePath` holding work a delete would lose. Throws when it cannot tell. */
+export async function readNestedRepoWork(
+  worktreePath: string,
+  options: { wslDistro?: string; signal: AbortSignal; skipSubmodules?: boolean }
+): Promise<NestedRepoWork[]> {
+  const host = resolveWorktreeHostPath(worktreePath, options) ?? worktreePath
+  const root = await realpath(host)
+  const found = await findNestedCheckouts(root, options.signal)
+  if (found.length === 0) {
+    return []
+  }
+  const git = quietGit(options.wslDistro, options.signal)
+  const skipped = new Set(
+    options.skipSubmodules
+      ? await readGitlinkPaths({
+          cwd: host,
+          signal: options.signal,
+          ...(options.wslDistro ? { wslDistro: options.wslDistro } : {})
+        })
+      : []
+  )
+  const repos = await mapWithConcurrency(
+    found.filter((path) => !skipped.has(path)),
+    REPO_CONCURRENCY,
+    async (path) => ({ path, work: await readNestedWork(git, root, path, options.wslDistro) })
+  )
+  return repos.filter(({ work }) => work.length > 0)
+}
+
+/** Refuses a delete of `worktreePath` over a repository inside it, unless a person waived it. */
+export async function forkRefuseNestedRepoWork(
+  worktreePath: string,
+  options: { wslDistro?: string; signal?: AbortSignal } = {},
+  name?: string
+): Promise<void> {
+  const waiver = forkNestedRepoWaiver()
+  if (waiver.nested) {
+    return
+  }
+  const timeout = AbortSignal.timeout(CHECK_TIMEOUT_MS)
+  let found: NestedRepoWork[]
+  try {
+    await lstat(resolveWorktreeHostPath(worktreePath, options) ?? worktreePath)
+    found = await readNestedRepoWork(worktreePath, {
+      wslDistro: options.wslDistro,
+      signal: options.signal ? AbortSignal.any([options.signal, timeout]) : timeout,
+      skipSubmodules: waiver.submodules
+    })
+  } catch (error) {
+    options.signal?.throwIfAborted()
+    // Nothing on disk: the paths for a missing checkout decide.
+    if (isDefinitiveAbsence(error)) {
+      return
+    }
+    const reason = timeout.aborted
+      ? `it took over ${CHECK_TIMEOUT_MS / 1000} seconds`
+      : error instanceof Error
+        ? error.message
+        : String(error)
+    throw new ForkNestedRepoRefusal(nestedRepoUncheckedMessage(reason), { cause: error })
+  }
+  if (found.length > 0) {
+    throw new ForkNestedRepoRefusal(
+      nestedRepoRemovalMessage(
+        name ? found.map((repo) => ({ ...repo, path: `${name}: ${repo.path}` })) : found
+      )
+    )
+  }
+}

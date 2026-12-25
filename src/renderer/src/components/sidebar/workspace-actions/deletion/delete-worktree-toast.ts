@@ -114,6 +114,18 @@ export function getDeleteWorktreeToastCopy(
         isDestructive: false
       }
     }
+    // Fork (BAD-2120): the refusal itself names the repositories.
+    if (forceDeleteReason === 'nested-repos') {
+      return {
+        title: translate(
+          'auto.components.sidebar.delete.worktree.toast.1d0fa5c0a5',
+          'Failed to delete workspace {{value0}}',
+          { value0: worktreeName }
+        ),
+        description: error,
+        isDestructive: false
+      }
+    }
     if (forceDeleteReason === 'missing-registration') {
       return {
         title: translate(

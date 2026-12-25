@@ -22,6 +22,7 @@ import type { LostWorkRepo, LostWorkScanDeps } from './lost-work-scan'
 import { pullRequestCompareUrl, remoteWebUrl } from './lost-work-links'
 import { baseName, fileStamp } from './lost-work-names'
 import { forgetMissingWorktree } from './lost-work-forget'
+import { forkRefuseNestedRepoWork } from '../nested-repo-work/nested-repo-work'
 import { forkRefuseMountsBelow } from '../worktree-mount-stop/worktree-mount-stop'
 import type { GitWorktreeExecOptions } from '../../git/worktrees/worktree-operation-options'
 
@@ -265,6 +266,7 @@ async function removeUntrackedWorktree(
     refuse('This worktree has changes or commits that exist nowhere else. Confirm the loss.')
   }
   await forkRefuseMountsBelow(worktree.path, deps.mountIo)
+  await forkRefuseNestedRepoWork(worktree.path) // BAD-2120
   // BAD-767: a snapshot (`orca worktree restore`) first; one that fails stops the removal.
   await (losesWork && deps.snapshotBeforeRemoval?.(repo.path, worktree.path))
   await deps.git(['worktree', 'remove', ...(losesWork ? ['--force'] : []), worktree.path], {

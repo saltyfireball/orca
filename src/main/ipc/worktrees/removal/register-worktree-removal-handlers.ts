@@ -1,3 +1,4 @@
+import { forkWithPersonNestedRepoWaiver } from '../../../fork/nested-repo-work/nested-repo-waiver'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { getLocalWorktreeCatalogVersion } from '../../../workspaces/catalog/local-worktree-scan-generation'
 import {
@@ -174,7 +175,7 @@ export function registerWorktreeRemovalHandlers(
               workspaceLifecycleKey(getRepoExecutionHostId(repo), args.worktreeId),
               {
                 kind: 'delete',
-                run: () => remove(args),
+                run: () => forkWithPersonNestedRepoWaiver(args, () => remove(args)),
                 lostContact: deleteLostContact,
                 observe: observeTerminals(context.runtime, `id:${args.worktreeId}`),
                 delete: {
@@ -184,7 +185,7 @@ export function registerWorktreeRemovalHandlers(
                 }
               }
             )
-          : remove(args))
+          : forkWithPersonNestedRepoWaiver(args, () => remove(args)))
       } catch (error) {
         // Electron forwards only the message; the refusal's proof must cross as data.
         if (error instanceof StructuredSessionTeardownRefusedError) {
