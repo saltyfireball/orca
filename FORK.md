@@ -12758,7 +12758,9 @@ ones `SLRM-123 `).
     terminal pane's start and its continue prompt: `ensureRestoredPaneStarted`,
     `sendRestartContinuePrompt`; listed in `pause-all-start-primitives.ts`) with the starter it belongs to. Its test reads `src/main` and
     fails when a gate the table names is removed, when a gate call appears in a file it does not
-    name, and when a primitive is called somewhere it does not list. It cannot see a starter that
+    name, and when a primitive is called somewhere it does not list; a call written `name!(` or
+    `name?.(` counts too (BAD-2124: `seam.send!(`, a typed answer to a bot's open question, refused by
+    the same connector gate as any message to a bot). It cannot see a starter that
     starts work through a call outside that list, or a gate left on a dead branch. Each gated row
     also says where the server (orcad, no desktop app) reaches it (`orcad`): a file orcad loads
     from `core-runtime-activation.ts` and the call there that installs or reaches the starter, or
@@ -16100,6 +16102,7 @@ Apply these in this order. Each one is a single commit.
 764. `BAD-2110 Removing a worktree on a detached HEAD keeps its commits after the snapshot expires: a worktree snapshot no longer counts as a ref that holds them, so commits on no branch, tag or remote branch get their detached- branch`
 765. `BAD-2112 A new Windows install goes to Programs\blackfish again, not stock Orca's folder, and installing or uninstalling Blackfish leaves a stock Orca beside it alone`
 766. `BAD-2122 Limit resume reads the screen again right before it presses Esc on Codex's switch-model menu, so an approval that opened in its place is never answered`
+767. `BAD-2124 The Pause all start-site test also finds starts called with a non-null or an optional mark, and lists the one it had missed`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

@@ -122,18 +122,18 @@ function isDefinition(code: string, at: number, name: string): boolean {
 }
 
 /** The callee of each call in `text`, as `name`, and as `object.name` when the object is a plain
- *  name. Comments, strings, imports and definitions never count. */
+ *  name; `name!(` and `name?.(` are calls too (BAD-2124). Comments, strings, imports and definitions never count. */
 function callees(text: string): string[] {
   const code = codeOnly(text)
   const found: string[] = []
-  for (const match of code.matchAll(/(?<![\w$])([A-Za-z_$][\w$]*)\s*\(/g)) {
+  for (const match of code.matchAll(/(?<![\w$])([A-Za-z_$][\w$]*)\s*(?:!\s*|\?\.\s*)?\(/g)) {
     const name = match[1]!
     const at = match.index
     if (isDefinition(code, at, name)) {
       continue
     }
     found.push(name)
-    const owner = /(?<![\w$.])([A-Za-z_$][\w$]*)\s*\.\s*$/.exec(
+    const owner = /(?<![\w$.])([A-Za-z_$][\w$]*)\s*[!?]?\.\s*$/.exec(
       code.slice(Math.max(0, at - 80), at)
     )
     if (owner) {
@@ -266,6 +266,21 @@ describe('Pause all starters', () => {
         `${site.file}: ${site.starter} neither gates it nor allows it`
       ).toBe(true)
     }
+  })
+
+  it('finds calls written with a non-null or an optional mark (BAD-2124)', () => {
+    const code = ['seam.send!(a)', 'seam.start?.(b)', 'seam?.send(c)', 'deliverTurn! (d)'].join(
+      '\n'
+    )
+    expect(callees(code).filter((name) => /[.]|deliverTurn/.test(name))).toEqual([
+      'seam.send',
+      'seam.start',
+      'seam.send',
+      'deliverTurn'
+    ])
+    expect(callees('if (!(await ready())) {}\nconst open = seam.send ? (a) : b')).not.toContain(
+      'seam.send'
+    )
   })
 
   it('says for each gated row where orcad reaches it, from the files orcad loads', () => {
