@@ -12,6 +12,7 @@ import {
   AutomationMakerSchema,
   type AutomationMaker
 } from '../../../shared/fork/automation-maker'
+import { isObjectValue } from '../../../shared/fork/unknown-field'
 import { stableJson } from '../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 import { KeptRecords } from '../kept-records/kept-records'
 import { isPersonSwitchOff } from './automation-maker-scope'
@@ -39,15 +40,16 @@ type RemovedWhileOff = {
 export type AutomationRemakeOf = Pick<RemovedWhileOff, 'id' | 'name' | 'offBy'>
 
 function isRemovedWhileOff(value: unknown): value is RemovedWhileOff {
-  if (typeof value !== 'object' || value === null) {
+  if (!isObjectValue(value)) {
     return false
   }
-  const row = value as Record<string, unknown>
   return (
-    typeof row.at === 'number' &&
-    [row.id, row.name, row.prompt, row.trigger].every((field) => typeof field === 'string') &&
-    AutomationMakerSchema.safeParse(row.maker).success &&
-    AutomationMakerSchema.safeParse(row.offBy).success
+    typeof value.at === 'number' &&
+    [value.id, value.name, value.prompt, value.trigger].every(
+      (field) => typeof field === 'string'
+    ) &&
+    AutomationMakerSchema.safeParse(value.maker).success &&
+    AutomationMakerSchema.safeParse(value.offBy).success
   )
 }
 

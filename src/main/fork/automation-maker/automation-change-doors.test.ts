@@ -551,6 +551,7 @@ describe("the maker rule's other doors (BAD-1592)", () => {
         ...EVENT_ONLY_SCHEDULE,
         on: [{ id: webhookRuleId('wh_PelicanHookAbCdE'), source: 'webhook', event: 'call', rev: 0 }]
       }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: webhooks.delete reads only these members.
       vi.spyOn(h.runtime, 'getWebhooks').mockReturnValue({
         automationOf: () => automation,
         lifecyclePending: async () => false
@@ -590,6 +591,7 @@ describe("the maker rule's other doors (BAD-1592)", () => {
       const h = await remakeHost()
       const run = vi
         .spyOn(h.runtime, 'runAutomationNow')
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler only returns the run.
         .mockImplementation(async () => ({ id: 'run-1' }) as never)
       const id = await h.made({})
       const runNow = (from: 'agent' | 'window' = 'agent') =>

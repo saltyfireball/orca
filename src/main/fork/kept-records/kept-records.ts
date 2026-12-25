@@ -4,6 +4,7 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { unknownField } from '../../../shared/fork/unknown-field'
 import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 
 type Opened<T> = { path: string | null; records: T[] }
@@ -81,7 +82,7 @@ export class KeptRecords<T extends { at: number }> {
         parsed && typeof parsed === 'object' && 'records' in parsed ? parsed.records : undefined
       return Array.isArray(records) ? records.filter(this.options.valid) : []
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      if (unknownField(error, 'code') !== 'ENOENT') {
         console.warn(`[fork] could not read ${this.options.fileName}:`, error)
       }
       return []
