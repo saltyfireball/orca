@@ -109,6 +109,7 @@ import type { ForkMemoryApi } from '../shared/fork/memory-truth'
 import type { ForkAgentQueueApi } from '../shared/fork/agent-queue'
 import type { ForkGateApi } from '../shared/fork/gate'
 import type { ForkChatStallApi } from '../shared/fork/chat-stall'
+import type { ForkGoalWaitsApi } from '../shared/fork/goal-loop-wire'
 import type { ForkLimitResumeApi } from '../shared/fork/limit-resume-wire'
 import type { ForkAgentGuardsApi } from '../shared/fork/agent-guards-wire'
 import type { ForkIdleRecoveryApi } from '../shared/fork/idle-recovery-wire'
@@ -213,6 +214,8 @@ export type PreloadApi = {
   /** Fork chat stall; desktop only. */
   forkChatStall?: ForkChatStallApi
   forkLimitResume?: ForkLimitResumeApi
+  /** Fork goals that wait for a pull request (BAD-2121); desktop only. */
+  forkGoalWaits?: ForkGoalWaitsApi
   forkAgentGuards?: ForkAgentGuardsApi
   forkWorkerCleanup?: ForkWorkerCleanupApi
   forkMcpProfiles?: ForkMcpProfilesApi

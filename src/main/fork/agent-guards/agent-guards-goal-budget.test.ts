@@ -128,6 +128,7 @@ async function boot() {
     send: async () => true,
     runCheck: async () => ({ ok: false, output: 'not yet' }),
     judge: async () => ({ met: false, reason: 'no' }),
+    pullRequest: async () => null,
     notifyStopped: () => undefined,
     changed: () => undefined
   })

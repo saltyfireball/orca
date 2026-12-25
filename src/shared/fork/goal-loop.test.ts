@@ -162,6 +162,7 @@ describe('readGoalLoopSettings', () => {
       timeoutMs: 600_000,
       outputLines: 40,
       postToChat: true,
+      waitMs: 2 * 60 * 60_000,
       judgeCommand: null
     })
   })

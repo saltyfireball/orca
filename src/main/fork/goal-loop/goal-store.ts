@@ -4,7 +4,12 @@
 import { randomUUID } from 'node:crypto'
 import { readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { GoalRecord, GoalStopReason, GoalUntil } from '../../../shared/fork/goal-loop'
+import type {
+  GoalRecord,
+  GoalStopReason,
+  GoalUntil,
+  GoalWait
+} from '../../../shared/fork/goal-loop'
 
 export const GOAL_LOOP_FILE = 'fork-goal-loop.json'
 const MAX_GOALS = 500
@@ -47,6 +52,34 @@ function readUntil(value: unknown): GoalUntil | null {
   return null
 }
 
+/** BAD-2121: a wait keeps its start over a restart, so its limit does not begin again. */
+function readWait(value: unknown): GoalWait | null {
+  if (typeof value !== 'object' || value === null) {
+    return null
+  }
+  const raw = value as Record<string, unknown>
+  const kind = (['checks', 'review', 'command'] as const).find((entry) => entry === raw.kind)
+  if (!kind || typeof raw.since !== 'number' || typeof raw.key !== 'string') {
+    return null
+  }
+  const pr = raw.pr as Record<string, unknown> | undefined
+  const hasPr = typeof pr?.key === 'string' && typeof pr.number === 'number'
+  if (kind !== 'command' && !hasPr) {
+    return null
+  }
+  return {
+    kind,
+    since: raw.since,
+    key: str(raw.key, 200),
+    idleSince: num(raw.idleSince),
+    ...(hasPr
+      ? { pr: { key: str(pr.key, 500), number: num(pr.number), url: str(pr.url, 1000) } }
+      : {}),
+    ...(raw.confirmed === true ? { confirmed: true } : {}),
+    ...(raw.over === true ? { over: true } : {})
+  }
+}
+
 function readGoal(value: unknown): GoalRecord | null {
   if (typeof value !== 'object' || value === null) {
     return null
@@ -59,6 +92,7 @@ function readGoal(value: unknown): GoalRecord | null {
   }
   const stop = raw.stop as { reason?: unknown; text?: unknown; at?: unknown } | undefined
   const reason = REASONS.find((entry) => entry === stop?.reason)
+  const wait = readWait(raw.wait)
   return {
     id,
     kind: raw.kind === 'terminal' ? 'terminal' : 'chat',
@@ -78,6 +112,7 @@ function readGoal(value: unknown): GoalRecord | null {
     sendFailures: num(raw.sendFailures),
     missing: 0,
     ...(typeof raw.closedAt === 'number' ? { closedAt: raw.closedAt } : {}),
+    ...(wait ? { wait } : {}),
     lastFailure: str(raw.lastFailure, 4000),
     ...(reason ? { stop: { reason, text: str(stop?.text, 2000), at: num(stop?.at) } } : {})
   }

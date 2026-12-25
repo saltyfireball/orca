@@ -229,6 +229,8 @@ export const FORK_SETTINGS_ROWS_FORK = {
     '{"t":{"k":"number"},"d":"Goal loop: identical failures in a row that count as no progress (2 to 10); unset is 2.","o":true}',
   forkGoalLoopTimeoutSeconds:
     '{"t":{"k":"number"},"d":"Goal loop: seconds a check or the judge may run before it counts as failed (10 to 3600); unset is 600.","o":true}',
+  forkGoalLoopWaitMinutes:
+    '{"t":{"k":"number"},"d":"Goal loop: minutes a goal may wait for its pull request\'s checks or review, or for a check that exits 75, before it goes on (0 to 1440); unset is 120, 0 never waits.","o":true}',
   forkIdleSweepClassifierCommand:
     '{"t":{"k":"string"},"d":"Idle recovery: the command that judges an ending (JSON on stdin, a JSON verdict on stdout); unset uses the built-in check. Set it in the Settings screen.","o":true}',
   forkIdleSweepClassifierTimeoutSeconds:

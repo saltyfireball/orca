@@ -5,7 +5,8 @@ import {
   GOAL_LOOP_MAX_BUDGET_USD,
   GOAL_LOOP_MAX_COMMAND_CHARS,
   GOAL_LOOP_MAX_CRITERIA_CHARS,
-  type GoalRecord
+  type GoalRecord,
+  type GoalWait
 } from './goal-loop'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
@@ -48,6 +49,30 @@ export type ForkGoalRow = Pick<
   spentUsd: number
   /** BAD-2129: what the agent spends is not known, so the budget never stops it. */
   uncounted?: boolean
+  /** BAD-2121: set while the goal waits instead of sending; an older host never sends it. */
+  waiting?: ForkGoalWaiting
+}
+
+export type ForkGoalWaiting = {
+  kind: GoalWait['kind']
+  since: number
+  /** When the wait ends by its limit. */
+  until: number
+  prNumber?: number
+  prUrl?: string
+}
+
+/** BAD-2121: the desktop window's bridge: the goals of this computer that wait now. */
+export type ForkWaitingGoal = Pick<GoalRecord, 'id' | 'kind'> & { waiting: ForkGoalWaiting }
+
+export const FORK_GOAL_WAIT_CHANNELS = {
+  list: 'fork-goal-waits:list',
+  changed: 'fork-goal-waits:changed'
+} as const
+
+export type ForkGoalWaitsApi = {
+  list: () => Promise<ForkWaitingGoal[]>
+  onChanged: (callback: (goals: ForkWaitingGoal[]) => void) => () => void
 }
 
 export type ForkGoalListResult = { goals: ForkGoalRow[]; enabled: boolean }

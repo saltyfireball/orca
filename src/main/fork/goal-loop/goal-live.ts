@@ -4,7 +4,10 @@
 // Keep electron out of this file.
 import { createHash } from 'node:crypto'
 import type { ForkGlobalSettings } from '../../../shared/fork/fork-global-settings'
+import type { ForkWaitingGoal } from '../../../shared/fork/goal-loop-wire'
+import { readWorkspaceReviewPR } from '../../../shared/sidebar-list/feed-facts/workspace-review-facts'
 import {
+  GOAL_CHECK_WAITING_EXIT,
   goalStopTitle,
   readGoalLoopSettings,
   type ForkGoalLoopSettings,
@@ -31,6 +34,12 @@ import {
   type GoalService,
   type GoalServiceDeps
 } from './goal-service'
+import { prWatchWorkspaceSources } from '../../runtime/agent-session/lifecycle/pr-watch-workspace-sources'
+import {
+  addPRRefreshOutcomeObserver,
+  schedulePRWatchRead
+} from '../../github/pull-requests/refresh/pr-refresh-coordinator'
+import { createGoalPullRequests } from './goal-pull-request'
 import { runGoalJudge } from './goal-judge'
 import { sendGoalText } from './goal-send'
 import { setForkGoalBudgetWatch } from './goal-budget-watch'
@@ -46,6 +55,39 @@ async function workspaceFingerprint(cwd: string): Promise<string> {
   const raw = await localCheckRunner({ cwd, connectionId: null }, FINGERPRINT_COMMAND, 30_000)
   return createHash('sha1').update(raw.output).digest('hex').slice(0, 12)
 }
+
+/** BAD-2121: the pull request of a goal's workspace, from the stock reads and Orca's cache. */
+const pullRequests = createGoalPullRequests({
+  now: Date.now,
+  checkout: async (worktreeId) => {
+    const runtime = liveRuntime
+    if (!runtime) {
+      return null
+    }
+    const store = runtime.requireStore()
+    const target = await runtime.resolveRuntimeFileTarget(`id:${worktreeId}`)
+    const workspace = await prWatchWorkspaceSources({
+      resolveRuntimeFileTarget: async () => target,
+      store: () => runtime.requireStore()
+    }).resolveWorkspace(worktreeId)
+    if (!workspace || workspace === 'not-git') {
+      return null
+    }
+    const cached = readWorkspaceReviewPR(
+      target.worktree,
+      store.getRepo(workspace.repoId),
+      store.getGitHubCache().pr
+    )
+    return { workspace, cached }
+  },
+  git: async ({ checkoutPath, wslDistro }, args) => {
+    const { gitExecFileAsync } = await import('../../git/command-runner/git-exec-file')
+    const wsl = wslDistro ? { wslDistro } : {}
+    return (await gitExecFileAsync(args, { cwd: checkoutPath, ...wsl })).stdout
+  },
+  read: (job, candidate) => schedulePRWatchRead(job, candidate, Date.now())
+})
+let observingReads = false
 
 let service: GoalService | null = null
 let stopTimer: (() => void) | null = null
@@ -119,6 +161,7 @@ function liveDeps(runtime: GoalLoopRuntime): GoalServiceDeps {
       })
       return {
         ok: result.ok,
+        waiting: result.exitCode === GOAL_CHECK_WAITING_EXIT,
         output: result.timedOut
           ? `The check timed out.\n${result.output}`
           : result.exitCode === null && !result.output
@@ -128,6 +171,7 @@ function liveDeps(runtime: GoalLoopRuntime): GoalServiceDeps {
     },
     judge: (command, criteria, agentOutput, settings) =>
       runGoalJudge(command, criteria, agentOutput, settings),
+    pullRequest: pullRequests.waitsFor,
     notifyStopped: (goal) => {
       void import('../idle-recovery/idle-recovery-notify').then(({ sendForkNotifyTargets }) => {
         const targets = readIdleRecoverySettings(
@@ -152,8 +196,29 @@ function liveDeps(runtime: GoalLoopRuntime): GoalServiceDeps {
         })
       })
     },
-    changed: notifyForkInboxSourceChanged
+    changed: () => {
+      notifyForkInboxSourceChanged()
+      void publishWaiting()
+    }
   }
+}
+
+const waitListeners = new Set<(goals: ForkWaitingGoal[]) => void>()
+
+async function publishWaiting(): Promise<void> {
+  if (service && waitListeners.size > 0) {
+    const goals = await service.waitingGoals()
+    waitListeners.forEach((listener) => listener(goals))
+  }
+}
+
+/** BAD-2121: the goals of this process that wait now, for the desktop window's marks. */
+export async function forkWaitingGoals(): Promise<ForkWaitingGoal[]> {
+  return service ? service.waitingGoals() : []
+}
+
+export function onForkWaitingGoalsChanged(listener: (goals: ForkWaitingGoal[]) => void): void {
+  waitListeners.add(listener)
 }
 
 /** The service for this process; created on first use (the RPC may arrive before start-up). */
@@ -190,6 +255,10 @@ export function startForkGoalLoop(runtime: GoalLoopRuntime): void {
       console.warn('[fork goal loop] could not note a close', error)
     })
   })
+  if (!observingReads) {
+    observingReads = true
+    addPRRefreshOutcomeObserver(pullRequests.observe)
+  }
   setIdleRecoveryTerminalRuntime(() => liveRuntime)
   registerForkInboxSource({
     id: 'goal',
