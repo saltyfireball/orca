@@ -19,6 +19,8 @@ export type AgentGuardChatRow = AgentGuardAgentMeta & {
 export type AgentGuardSpend = {
   /** Estimated USD of everything the ledger kept for the chat, or null when it has no record. */
   totalUsd: number | null
+  /** BAD-2129: the agent's own spend is not known: it reports no tokens, or no model it used has a price. */
+  uncounted?: boolean
   /** An orchestration worker: the default cap's 'workers' scope covers it. */
   isWorker: boolean
 }

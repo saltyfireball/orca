@@ -87,7 +87,7 @@ export function ForkUsageReportSettings({ settings, updateSettings }: Props): Re
         title={t('fork.usageReport.setting.title', 'Usage report')}
         description={t(
           'fork.usageReport.setting.description',
-          'Tokens and estimated cost of native Claude chats per chat, coordinator, workspace, day or card. Also `orca usage-report`. Counted on this computer only.'
+          'Tokens and estimated cost of the Claude, Codex and GitHub Copilot agents Orca counts, per chat, coordinator, workspace, day or card. Also `orca usage-report`. Counted on this computer only.'
         )}
       />
       <SettingsRow

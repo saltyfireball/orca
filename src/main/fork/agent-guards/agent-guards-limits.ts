@@ -3,6 +3,7 @@
 // `orca guards cap --run` change. Split from the engine; it acts on the engine's records.
 import {
   agentGuardCapFor,
+  agentSpendCounted,
   type AgentGuardCapScope,
   type AgentGuardLimit
 } from '../../../shared/fork/agent-guards'
@@ -23,12 +24,14 @@ export class AgentGuardLimits {
   constructor(
     private readonly deps: AgentGuardEngineDeps,
     /** The record of an agent, made when it has none. */
-    private readonly recordOf: (id: string, meta?: AgentGuardAgentMeta) => AgentGuardRecord
+    private readonly recordOf: (id: string, meta?: AgentGuardAgentMeta) => AgentGuardRecord,
+    private readonly metaOf: (id: string) => AgentGuardAgentMeta
   ) {}
 
   /**
    * Every cap that covers an agent with its spend: its own or the default cap, its Run's and its
-   * automation's. Empty when none does. Each counts from its last resume.
+   * automation's. Empty when none does. Each counts from its last resume. An agent whose own spend
+   * is not known has its own caps marked so; one that is only yet to spend has none.
    */
   of(id: string): { limits: AgentGuardLimit[]; run: AgentGuardRun | null } {
     const limits: AgentGuardLimit[] = []
@@ -36,8 +39,12 @@ export class AgentGuardLimits {
     const settings = this.deps.settings()
     const spend = this.deps.spend(id)
     const own = agentGuardCapFor(record?.capUsd, spend.isWorker, settings)
-    if (own !== null && spend.totalUsd !== null) {
-      limits.push({ scope: 'chat', capUsd: own, spentUsd: roundUsd(spentSince(record, spend)) })
+    const uncounted = this.uncounted(id)
+    const mark = uncounted ? { uncounted } : {}
+    const pending = spend.totalUsd === null && !uncounted
+    if (own !== null && !pending) {
+      const spentUsd = roundUsd(spentSince(record, spend))
+      limits.push({ scope: 'chat', capUsd: own, spentUsd, ...mark })
     }
     const run = this.deps.run?.(id) ?? null
     const runCap = run ? this.runCapOf(run.rootId) : null
@@ -50,15 +57,29 @@ export class AgentGuardLimits {
     }
     if (record?.automationId) {
       for (const limit of this.deps.automationLimits?.(id, record.automationId) ?? []) {
+        const isOwn = limit.scope === 'automation-run'
+        if (isOwn && pending) {
+          continue
+        }
         const baseline = record.limitBaselines?.[limit.scope] ?? 0
         limits.push({
           scope: limit.scope,
           capUsd: limit.capUsd,
-          spentUsd: roundUsd(Math.max(0, limit.spentUsd - baseline))
+          spentUsd: roundUsd(Math.max(0, limit.spentUsd - baseline)),
+          ...(isOwn ? mark : {})
         })
       }
     }
     return { limits, run }
+  }
+
+  /** BAD-2129: whether an agent's own spend is not known, so its own caps cannot stop it. */
+  uncounted(
+    id: string,
+    meta: Pick<AgentGuardAgentMeta, 'agent' | 'kind'> = this.metaOf(id)
+  ): boolean {
+    const spend = this.deps.spend(id)
+    return spend.uncounted ?? (spend.totalUsd === null && !agentSpendCounted(meta.agent, meta.kind))
   }
 
   /** Whether any cap covers an agent, one with no spend yet included (BAD-2109). */

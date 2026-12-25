@@ -56,7 +56,9 @@ function line(row: ForkUsageReportRow, labelWidth: number): string {
 
 export function formatUsageReport(report: ForkUsageReport): string {
   const scope = report.days === null ? 'all kept history' : `the last ${report.days} days`
-  const lines = [`Usage of native Claude chats over ${scope}.`]
+  const lines = [
+    `Usage of the agents Orca counts (Claude, Codex and GitHub Copilot) over ${scope}.`
+  ]
   if (report.cardPatternError) {
     lines.push(`The card pattern is not a valid regular expression: ${report.cardPatternError}`)
   }
@@ -75,7 +77,8 @@ export function formatUsageReport(report: ForkUsageReport): string {
   lines.push(
     'Costs are estimates from the price table (Settings > Blackfish > Usage report).',
     '"subscription": tokens of chats on a subscription, which is not billed per token.',
-    '"+?": some tokens are of a model with no price in the table.'
+    '"+?": some tokens are of a model with no price in the table. "-": nothing there has a price.',
+    'GitHub Copilot costs are its reported tokens at list prices, not its bill.'
   )
   return lines.join('\n')
 }

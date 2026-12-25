@@ -10768,6 +10768,19 @@ ones `SLRM-123 `).
     chat's model comes from its saved model. Priced with the Codex table (`gpt-*`, cached input
     at the cached rate, long-context rates not applied) when the Claude table has no price for
     the model; `forkUsagePrices` overrides apply to both. A model with no price adds nothing.
+  - **GitHub Copilot chats (BAD-2129).** Copilot's answer to a prompt over ACP names the session's
+    tokens (`usage`: input, output, cached reads and writes; Copilot CLI 1.0.78 and later). They are
+    running totals since its process loaded the session, with cached tokens inside input, so only the
+    growth is added, from zero for a new process and from the saved totals when Orca reattached to one
+    it left running. The dialect flag `promptUsageTotals` turns this on, for Copilot only. The cost is
+    an estimate at list prices for the chat's model, not Copilot's bill: it bills in its own units and
+    names no USD amount. Its `auto` model says no model name, so it has no price. Not counted: Copilot
+    in a terminal, whose session file has no totals until it ends. Checked with the real CLI (1.0.129)
+    on a stand-in model with no sign-in; not checked against a signed-in session or Copilot's bill.
+  - **Not counted, never $0 (BAD-2129).** An agent whose own spend is not known (it reports no tokens,
+    or no model it used has a price) shows `chat not counted/$5.00` in `orca guards list`, counts in its
+    Run's `(1 not counted)`, and `orca guards cap` and `orca goal list` say that the cap or budget cannot
+    stop it. `fork.guards.list`, `fork.guards.cap` and `fork.goal.list` carry it as `uncounted`.
   - **Terminal agents.** A Claude Code or Codex terminal names its transcript file in every hook
     post (`transcript_path`, only an absolute `.jsonl` path is read). While a spend cap may cover
     it, Orca reads what the file gained (up to 4 MB a pass, every hook post and each 15 s sweep)
@@ -10785,7 +10798,7 @@ ones `SLRM-123 `).
     notes who started it, the guards service learns a terminal's orchestration handle from its
     hook posts, and the Run index links them, so their ledger spend is in the Run's total and
     the Run cap pauses them with the rest. Agents in a Run that have no usage record (OpenCode,
-    ACP, Pi, and Claude or Codex before their first counted call) are members that count $0:
+    other ACP agents, Pi, and Claude or Codex before their first counted call) are members that count $0:
     `orca guards list` shows `3 (1 not counted)` in the Run's AGENTS column and, under any cap,
     a line naming what no cap counts: agents with no usage record, terminals on SSH or WSL
     hosts and agents on paired servers (each server counts its own agents; ask it with
@@ -16119,6 +16132,7 @@ Apply these in this order. Each one is a single commit.
 765. `BAD-2112 A new Windows install goes to Programs\blackfish again, not stock Orca's folder, and installing or uninstalling Blackfish leaves a stock Orca beside it alone`
 766. `BAD-2130 Uninstalling Blackfish on Windows ends the WSL processes it left running, also beside stock Orca, whose own are left alone`
 767. `BAD-2109 A prompt suggestion made by a second agent counts toward its chat's spend caps, and a chat at a cap or paused by a guard gets none`
+768. `BAD-2129 The usage report and the spend caps count GitHub Copilot chats from the tokens Copilot reports, and an agent whose spend is not known shows as not counted, never $0`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -16204,8 +16218,9 @@ Fork-only code lives in `fork/` folders:
     stays unlinked.
   - **Settings** (Settings > Blackfish): `forkUsageCardPattern` (empty), `forkUsagePrices`
     (empty: built-in prices), `forkUsageRetentionDays` (90, shared with SLRM-2103).
-  - **Not covered.** Only native Claude chats counted on this computer. `apiKeySource` `none`
-    can also be a cloud provider account rather than a subscription.
+  - **Not covered.** Only agents the ledger of this computer counts: Claude and Codex, and GitHub
+    Copilot chats (BAD-679, BAD-2129). `apiKeySource` `none` can also be a cloud provider account
+    rather than a subscription.
 
 - **Row status: spend, context, pull request checks and a fix button on agent rows (SLRM-2390).**
   Sidebar agent rows, compact and full, show small chips after the title, in the child count's
@@ -18581,6 +18596,10 @@ Upstream files only get short hooks, which keeps merges small:
   `structured-prompt-suggestion-wiring.ts` and `structured-prompt-suggestion-host-factory.ts`,
   `structured-prompt-suggestion-controller.ts` (passes the chat in three places) and `prompt-suggestion-sidecar-runner.ts` (the predictor check, the usage arguments and
   the count of a finished run). A merge that drops one fails `suggestion-spend.test.ts`.
+- Copilot usage (BAD-2129), small edits in stock files: `copilot-dialect.ts` (one `promptUsageTotals`
+  line), `acp-turns-dialect-deps.ts` (spreads `forkAcpPromptUsage`), `acp-turn-dispatch-contract.ts` (the
+  optional `onPromptResult`) and `acp-turn-flight-context.ts` (`settleAcpAnsweredPrompt` calls it first).
+  A merge that drops one fails `acp-prompt-usage.test.ts`.
 - Copilot outdated floor (BAD-1481), small edits in stock files: `copilot-dialect.ts` (one
   `outdatedBelow` line, 1.0.121), the `copilot-outdated` entry in
   `agent-session-host-status-rows.ts`, a `case` in `NativeChatHostStatusLine.tsx`'s

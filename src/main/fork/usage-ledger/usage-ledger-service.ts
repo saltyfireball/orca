@@ -270,8 +270,27 @@ export function forkUsageLedgerObserveCodexChatUsage(sessionId: string, params: 
   if (!total || !ledger) {
     return
   }
+  forkUsageLedgerObserveTotals(sessionId, 'codex', total)
+}
+
+/** A chat's running totals; only their growth is added, priced with the chat's model. */
+export function forkUsageLedgerObserveTotals(
+  sessionId: string,
+  agent: string,
+  total: ForkUsageTokens
+): void {
   const model = getStructuredAgentSessionHost()?.readStatusSummary(sessionId)?.model ?? null
-  if (recordExternal(() => ledger?.observeCumulative(sessionId, 'codex', model, total) ?? false)) {
+  if (recordExternal(() => ledger?.observeCumulative(sessionId, agent, model, total) ?? false)) {
+    refreshMeta(sessionId)
+  }
+}
+
+/** BAD-2129: a new agent process counts its totals from zero again. */
+export const forkUsageLedgerNewTotals = (sessionId: string): void => ledger?.forgetTotals(sessionId)
+
+/** BAD-2129: an agent answered and named no tokens, so its spend shows as not counted. */
+export function forkUsageLedgerObserveUncounted(sessionId: string, agent: string): void {
+  if (recordExternal(() => ledger?.noteUncounted(sessionId, agent) ?? false)) {
     refreshMeta(sessionId)
   }
 }
