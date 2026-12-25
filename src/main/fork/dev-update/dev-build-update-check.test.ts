@@ -22,6 +22,8 @@ const DEV_VERSION = '1.4.500002-dev.4000'
 /** What each URL answers: a status, or null for no answer (a timed-out or dropped request). */
 let answers: Record<string, { status: number; body?: string; location?: string } | null> = {}
 const requested: string[] = []
+/** Holds electron's fetch of a URL until it settles. */
+let beforeFetch: (url: string) => Promise<void> | void = () => {}
 let appVersion = DEV_VERSION
 
 vi.mock('electron', async () => {
@@ -34,7 +36,10 @@ vi.mock('electron', async () => {
     autoUpdater: new EventEmitter(),
     powerMonitor: new EventEmitter(),
     net: {
-      fetch: async (url: string) => answer(url),
+      fetch: async (url: string) => {
+        await beforeFetch(url)
+        return answer(url)
+      },
       // HEAD probes (latest-release redirect, asset readiness) go through net.request.
       request: ({ url, redirect }: { url: string; redirect: string }) => {
         const request = Object.assign(new EventEmitter(), {
@@ -142,6 +147,7 @@ beforeEach(() => {
 afterEach(() => {
   setActiveSink(null)
   setMainHttpClient(null)
+  beforeFetch = () => {}
   rmSync(traceDir, { recursive: true, force: true })
   autoUpdater.removeAllListeners()
   app.removeAllListeners()
@@ -180,9 +186,12 @@ async function traceBreadcrumbs(name?: string): Promise<TraceBreadcrumb[]> {
   return readBreadcrumbs()
 }
 
+// No check starts by itself.
+const checkedJustNow = () => Date.now()
+
 async function check(): Promise<UpdaterSetup> {
   const updater = new UpdaterSetup()
-  updater.setupAutoUpdater(null, { getLastUpdateCheckAt: () => Date.now() })
+  updater.setupAutoUpdater(null, { getLastUpdateCheckAt: checkedJustNow })
   updater.checkForUpdatesFromMenu()
   await vi.waitFor(
     () => expect(['checking', 'idle']).not.toContain(updater.getUpdateStatus().state),
@@ -243,4 +252,36 @@ it('a dev list GitHub refuses is traced with its HTTP status, and the release ch
     url: 'https://api.github.com/repos/saltyfireball/orca/releases?per_page=30',
     http_status: 403
   })
+})
+
+it('a dev build found after updates were switched off is not pinned', async () => {
+  githubWithNewestDevBuildInstalled()
+  appVersion = '1.4.500002-dev.1'
+  answers[`${REPO}/releases/download/${DEV_TAG}/app.zip`] = { status: 200 }
+  const list = Promise.withResolvers<void>()
+  const asked = Promise.withResolvers<void>()
+  beforeFetch = (url) => {
+    if (!url.includes('api.github.com')) {
+      return
+    }
+    asked.resolve()
+    return list.promise
+  }
+  let mode: 'notify' | 'off' = 'notify'
+  const updater = new UpdaterSetup()
+  updater.setupAutoUpdater(null, {
+    getLastUpdateCheckAt: checkedJustNow,
+    getAutomaticUpdateMode: () => mode
+  })
+  updater.checkForUpdates()
+  await asked.promise
+  mode = 'off'
+  updater.applyAutomaticUpdatesSetting()
+  list.resolve()
+  await vi.waitFor(() =>
+    expect(requested).toContain(`GET ${REPO}/releases/download/${DEV_TAG}/latest-mac.yml`)
+  )
+  // ast-grep-ignore: test-no-real-time-wait -- a pin would follow the manifest read; nothing signals none.
+  await new Promise((resolve) => setTimeout(resolve, 100))
+  expect(feedUrls.filter((url) => url.includes(DEV_TAG))).toEqual([])
 })

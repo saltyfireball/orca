@@ -30,10 +30,7 @@ import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '../../../../shared/nat
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
 import { setForkAgentGuardHeld } from '../../../fork/agent-guards/agent-guards-holds'
 import { resetForkAccountSwitchStreaksForTests } from '../../../fork/limit-resume/account-switch-restart'
-import {
-  ForkAutomaticPaneMover,
-  forkAutomaticPaneMoveGate
-} from '../../../fork/limit-resume/fork-automatic-pane-mover'
+import { forkPaneMover } from '../../../fork/limit-resume/structured-agent-host-hooks'
 import {
   forkPauseAllHeldAccountSwitchRestarts,
   resetForkPauseAllAccountSwitchRestartsForTests
@@ -147,7 +144,11 @@ function harness() {
     getAgentStatusRowsForPane: () => [row],
     agyTerminalOf: () => null
   } as unknown as AutomaticTerminalRuntime
-  const mover = new ForkAutomaticPaneMover(
+  // BAD-2132: made as the runtime makes it, so a mover left without the fork's gate fails here.
+  const mover = forkPaneMover(
+    () => settings,
+    { composerHoldsUnsentText: () => false, readUnsentText: async () => false },
+    () => null,
     {
       isSwitchingEnabled: () => true,
       continuesAfterUsageLimit: () => true,
@@ -161,8 +162,7 @@ function harness() {
         pty = makePty(`${ptyId}+`)
         return { ok: true, ptyId: pty.ptyId }
       }
-    },
-    forkAutomaticPaneMoveGate(() => settings)
+    }
   )
   const terminal = {
     ...createClaudeAutomaticTerminalAdapter(runtime),

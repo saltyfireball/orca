@@ -519,6 +519,20 @@ describe('an item and the Linear card it links', () => {
     store.dispose()
   })
 
+  // BAD-2069: an owner closing many items at once must not read the bots database once an item.
+  it('reads the cards of all the items the owner closes in one store call', async () => {
+    const { store, add, call, status } = setup()
+    add('First')
+    add('Second')
+    await call('bots.items.link', { item: '1', refs: ['ABC-54'] })
+    await call('bots.items.link', { item: '2', refs: ['ABC-55'] })
+    const read = vi.spyOn(store, 'forkItemCards')
+    await status(['1', '2'], 'done')
+    expect(linear.updates.map(({ issueId }) => issueId)).toEqual(['uuid-ABC-54', 'uuid-ABC-55'])
+    expect(read).toHaveBeenCalledTimes(1)
+    store.dispose()
+  })
+
   it("posts the owner's Waiting reason once, and keeps a card another open item has", async () => {
     const { store, add, call, status } = setup()
     add('Backend half')

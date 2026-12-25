@@ -10,7 +10,12 @@ import { POSIX_PROVIDER_SUPERVISOR_SCRIPT } from '../../provider-process/provide
 import { chatSurviveLaunchPrint } from '../chat-survive/chat-survive-launch-hash'
 import { forkPinnedClaudeAccountHome, forkPinnedClaudeLaunchAccount } from './claude-pinned-launch'
 import type { PinnedClaudeRouter } from './claude-pinned-route'
-import type { ClaudeSessionPin } from './claude-session-account-pins'
+import {
+  ClaudeSessionAccountPins,
+  setClaudeSessionAccountPinsForTests,
+  type ClaudeSessionPin
+} from './claude-session-account-pins'
+import { prepareClaudeLaunchAccount } from '../../claude/structured/launch/claude-launch-account'
 
 const SAVED = new Set(['acct-a', 'acct-b'])
 
@@ -83,6 +88,30 @@ describe('pinned Claude launch', () => {
     expect(env.CLAUDE_CONFIG_DIR).toBe('/fake/orca/claude-accounts/acct-b')
     expect(env[CLAUDE_INJECTED_CONFIG_DIR_ENV]).toBe('/fake/orca/claude-accounts/acct-b')
     expect(chatSurviveLaunchPrint(SPEC, env, () => null)).not.toEqual(before)
+  })
+
+  // BAD-2132: upstream's own launch account call, which must ask for the pin before the selection.
+  it('starts a moved chat on its account, not the selected one, and any other chat as selected', async () => {
+    const saved = new ClaudeSessionAccountPins('/fake/unused')
+    vi.spyOn(saved, 'get').mockImplementation(pins({ s1: 'acct-b' }).get)
+    setClaudeSessionAccountPinsForTests(saved)
+    const home = '/fake/orca/claude-accounts/acct-a'
+    const router = {
+      ...fakeRouter(),
+      prepareLaunch: async () => ({
+        configDir: home,
+        provenance: 'profile:acct-a',
+        envPatch: { CLAUDE_CONFIG_DIR: home }
+      })
+    }
+    try {
+      const start = async (sessionId: string) =>
+        (await prepareClaudeLaunchAccount(router, launchedOnA(), '/saved', sessionId)).home
+      expect(await start('s1')).toBe('/fake/orca/claude-accounts/acct-b')
+      expect(await start('s2')).toBe('/fake/orca/claude-accounts/acct-a')
+    } finally {
+      setClaudeSessionAccountPinsForTests(null)
+    }
   })
 
   it('moves a chat to System default by dropping only Orca injected folder', async () => {
