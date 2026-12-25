@@ -22,7 +22,11 @@ const repos = [
 // The Linear from a command card lists paired servers (BAD-1387); none here.
 const storeState = { repos, runtimeEnvironments: [] as { id: string; name: string }[] }
 vi.mock('../../store/index', () => ({
-  useAppStore: <T,>(select: (state: typeof storeState) => T): T => select(storeState)
+  useAppStore: Object.assign(<T,>(select: (s: typeof storeState) => T): T => select(storeState), {
+    getState: () => storeState,
+    getInitialState: () => storeState,
+    subscribe: () => () => {}
+  })
 }))
 
 const { ForkSettingsPane } = await import('./ForkSettingsPane')

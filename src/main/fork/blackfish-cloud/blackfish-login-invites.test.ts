@@ -104,7 +104,7 @@ function runtimeWith(botCloudAuth: BotInviteCloudCall | null) {
         return bot
       }
     },
-    endUnsharedTeammateWorkspaces: async () => {},
+    teammateWorkspaceEnding: { endUnshared: async () => {} },
     listAutomationsForScope: () => ({ automations: [] }),
     updateAutomations: async () => []
   }
