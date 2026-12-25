@@ -12991,7 +12991,9 @@ ones `SLRM-123 `).
     terminal pane's start and its continue prompt: `ensureRestoredPaneStarted`,
     `sendRestartContinuePrompt`; listed in `pause-all-start-primitives.ts`) with the starter it belongs to. Its test reads `src/main` and
     fails when a gate the table names is removed, when a gate call appears in a file it does not
-    name, and when a primitive is called somewhere it does not list. It cannot see a starter that
+    name, and when a primitive is called somewhere it does not list; a call written `name!(` or
+    `name?.(` counts too (BAD-2124: `seam.send!(`, a typed answer to a bot's open question, refused by
+    the same connector gate as any message to a bot). It cannot see a starter that
     starts work through a call outside that list, or a gate left on a dead branch. Each gated row
     also says where the server (orcad, no desktop app) reaches it (`orcad`): a file orcad loads
     from `core-runtime-activation.ts` and the call there that installs or reaches the starter, or
@@ -16356,6 +16358,7 @@ Apply these in this order. Each one is a single commit.
 775. `BAD-2128 A bot's look-around starts no hook and no MCP server of the project or the user, on Claude and Codex, while Orca's own read-only rule and command guards still check every call`
 776. `BAD-2126 A skill the safety list names is refused at install and update with the reason, and one already installed is switched off by renaming its SKILL.md, or kept from bots when the file is a project's or tracked by git, with the owner told once`
 777. `BAD-2122 Limit resume reads the screen again right before it presses Esc on Codex's switch-model menu, so an approval that opened in its place is never answered`
+778. `BAD-2124 The Pause all start-site test also finds starts called with a non-null or an optional mark, and lists the one it had missed`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

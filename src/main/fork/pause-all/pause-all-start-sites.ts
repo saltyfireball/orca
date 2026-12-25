@@ -25,6 +25,8 @@ const SITES: readonly [file: string, primitive: PauseAllStartPrimitive, starter:
   [`${M}connector-cloud/connector-cloud-install.ts`, 'seam.send', 'pr-waker'],
   [`${M}connector-cloud/connector-deliveries.ts`, 'seam.start', 'connector-turns'],
   [`${M}connector-cloud/connector-deliveries.ts`, 'seam.send', 'connector-turns'],
+  // v1.4.322: a typed answer to a bot's open question; `seam.send` asks the same connector gate.
+  [`${M}external-conversations/external-conversation-answer.ts`, 'seam.send', 'connector-turns'],
   // v1.4.309: Telegram and iMessage reach the seam through one helper; the connector gate refuses it.
   [`${M}external-conversations/local-connector-admission.ts`, 'seam.start', 'connector-turns'],
   [`${M}external-conversations/local-connector-admission.ts`, 'seam.send', 'connector-turns'],
