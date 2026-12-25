@@ -47,7 +47,12 @@ ones `SLRM-123 `).
      the fork's content). `git commit`, SSH-signed like any fork commit.
   4. Run the checks the sync job runs (`pnpm typecheck`, the fork tests, mobile typecheck, the
      mobile fork tests).
-     Fix a failing fork test in its own commit on the same branch.
+     Fix a failing fork test in its own commit on the same branch. Then
+     `node config/scripts/fork/merge-lost-fork-tests.mjs <main before the merge>` (BAD-2132) names
+     each fork line the merge dropped from a test file, removed or kept, with upstream's tags
+     fetched. For each, undo the hook it covered and run its tests; when none fails, write one in a
+     fork test folder. It exits 1 while it lists anything, reviewed lines too, so it is a list to go
+     through and not a gate.
   5. Fast-forward `main` to the branch: `git push origin fork-sync-<tag>:refs/heads/main`. No
      force push. The dev lane builds it for the owner's Mac; a release is a dispatch with
      `release=true` once that dev build is confirmed.
@@ -1288,7 +1293,8 @@ ones `SLRM-123 `).
       now call one rule (`requireOwnChatOnBackgroundRun`, same file), by session id or pane key. An
       ordinary chat's reply is unchanged. Test: `session-caller-process.test.ts` (both runs, both ways
       to name the chat; the look-around cases fail with the call undone, and a tidy-up run is also
-      refused every call by the dispatcher).
+      refused every call by the dispatcher; and a look-around run's `connector.act` read, which
+      upstream lets through).
     - **Where `connector.act`'s rule lives.**
       Code: `src/main/fork/connector-act-caller/connector-act-caller.ts` (`forkConnectorActCaller`);
       upstream hook: `connector-act-scope.ts` (`dispatchLocalConnectorAction` calls it once the local
@@ -1473,7 +1479,8 @@ ones `SLRM-123 `).
       foreground read from a real terminal on Linux (on macOS the `ps` columns were read by hand).
       BAD-2115: `session-caller-outside.test.ts`, each write from an agent and from a person in tmux,
       under `setsid`, in another terminal program and in an ssh login by a process table, and once in a
-      real tmux over the real socket (Linux; not run on macOS); then what a chat started, live, asleep
+      real tmux over the real socket (Linux; not run on macOS; its windows run in `/bin/sh`, since a
+      service account's own shell is nologin, BAD-2132); then what a chat started, live, asleep
       and before its lease is taken over. The refusals fail with the rule undone. BAD-2116:
       `bot-calls-asking-chat.test.ts`, through the registered bot methods: a look-around run on each
       call it may not make (with no id, its own, another chat's, an unknown one, detached, and through a
@@ -4345,7 +4352,8 @@ ones `SLRM-123 `).
     build that is the newest dev build ends not available when the latest-release lookup gets no
     answer, and makes no such request; a release build whose feed answers 503 and whose
     latest-release lookup gets no answer fails with one `updater_check_failed` span naming both
-    requests; a dev list answered 403 writes `updater_dev_lookup_failed` with the status. Each
+    requests; a dev list answered 403 writes `updater_dev_lookup_failed` with the status; updates
+    switched off while the dev list is read pin no dev build (BAD-2132). Each
     fails with its part undone. `SidebarUpdatePill.test.tsx` checks the pill's labels and
     tooltips.
 
@@ -7258,7 +7266,10 @@ ones `SLRM-123 `).
     - **Otherwise.** The whole bot preamble goes in `_meta.orca.systemPrompt`, but only when the
       agent's initialize advertises `agentCapabilities._meta.orca.systemPrompt: true`. Without
       that, the chat refuses to start, and its failure Details say what to change.
-    - Both are sent on `session/new` and again on every reopen. A plain chat sends no `_meta`.
+    - Both are sent on `session/new` and again on every reopen, as `sessionMeta` and
+      `resumeSessionMeta` of the launch spec. A plain chat sends no `_meta`. BAD-2132: upstream
+      #53195 dropped the reader of the field the fork used for a reopen (`sessionMetaOnReopen`), so
+      until this fix a reopened chat got no instructions and never saw an edited SOUL.md.
   - **Turn author (BAD-1146).** Every `session/prompt` and `_session/steering` call to a custom agent
     carries `_meta.orca.author`, who authored the turn, so the agent need not read it from the text:
     `{ kind, maker?, makerName?, from?, roomId?, threadId?, poster?, device?, typed?, carried?, commentBy? }`.
@@ -7416,7 +7427,10 @@ ones `SLRM-123 `).
       - `custom-acp-bot.test.ts`: owned rules without SOUL.md; the system prompt with the
         capability; the refusal without it; mail held by Pause all and delivered at resume-all; a
         question and a handoff answered by the turn's final message, and a held question answered
-        when the reconciler decides before the turn-end hook.
+        when the reconciler decides before the turn-end hook; and a SOUL.md edited while the host
+        was down, on the reopen's `session/load` and not again in the next message.
+      - `custom-acp-steering-author.test.ts`: the author on a steering call (no agent of this kind
+        steers today).
     - CLI and rules: `custom-acp-agent-handlers.test.ts` and `custom-acp-agent-types.test.ts`.
     - Polling a chat in these tests (BAD-936): `chatRows` in `custom-acp.test-fixture.ts` reads as
       empty, so `waitForRow` asks again, when the host refuses a history read as retryable
@@ -9509,7 +9523,7 @@ ones `SLRM-123 `).
     call is refused with the error code `device_approval_pending` and a message that shows an
     approval code (`XXXX-XXXX`). Clients keep their pairing and retry.
   - **A signed-in phone's pass (BAD-2070).** A waiting phone opened by sign-in (upstream v1.4.320)
-    may also renew its pass (`pairing.renewPhonePass`). Upstream emails the owner of a new phone when
+    may also renew its pass (`pairing.renewPhonePass`; test: `device-approval-service.test.ts`). Upstream emails the owner of a new phone when
     it is let in, and a report that failed goes again on a renewal; held, it never went while the
     phone waited, and the phone was cut off once its first pass ran out. A renewal gives no access:
     the pass must be this phone's own, and every other call still waits for approval. Test:
@@ -16507,6 +16521,7 @@ Apply these in this order. Each one is a single commit.
 784. `BAD-2126 A question nobody's click opened (a listed skill, a program's resume, an agent's ask) waits for a visible window on macOS instead of stopping the whole app until someone answers`
 785. `BAD-2108 Merge upstream v1.4.323: a Rerun of an automation passes the same maker, Pause all and spend cap checks as Run now, a bot automation's precheck runs as the bot only when that bot's own side made it, and an Antigravity terminal the limit recovery left behind is not restarted under Pause all`
 786. `BAD-2131 The page-keeps-failing and app-was-updated questions wait for a visible window on macOS instead of stopping the whole app until someone answers`
+787. `BAD-2132 A reopened bot chat on a custom ACP agent gets its bot's instructions again, fork hooks whose tests went with upstream's v1.4.323 test cut have tests, merge-lost-fork-tests.mjs names such lines at the next merge, and the release preflight runs with the Linux runner account's shell and umask in its sync steps`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -20135,11 +20150,13 @@ release is built only for a commit that passed.
     `BLACKFISH_PREFLIGHT_TOOLS` (a colon list of folders with tools the runners have newer than the
     machine, such as a git of 2.48 or later for the fork tests' records), Node's folder, `pnpm` of
     `packageManager`'s version, cargo when there is one, and the system folders. The env is a
-    runner's (`CI=true`, `TZ=UTC`, an empty global git config), not the session's, and so is the
-    account (BAD-2132): `SHELL=/usr/sbin/nologin` and umask 077, as `linux-runner/` sets up our own
-    Linux runner. A test that started a real tmux passed here and failed every release there, since
-    tmux opens its windows in the account's shell. Not copied: the account's own shell entry (a test
-    that asks the user database still sees the owner's), its home, and the service's sandbox. The release's
+    runner's (`CI=true`, `TZ=UTC`, an empty global git config), not the session's. The
+    sync steps also get the account of our own Linux runner (BAD-2132), where that job may run:
+    umask 077 and no `$SHELL`, as its login shell is nologin (`linux-runner/`), with a `tmux` stub that
+    gives nologin where tmux would read it from the user database. A test that let tmux pick the shell
+    passed here and failed each release there. The server lane keeps bash: the release runs its smoke on
+    GitHub's runners only. Not copied: the account's own shell entry for anything but tmux, its home,
+    and the service's sandbox. The release's
     secrets (the Blackfish domain and maker) come from the env or `secret get`, as the dev builds
     take them. The dev builds put the same stubs in front of their PATH.
   - _Logs_: `<state>/logs/<sha12>-linux.log` (each step, passed or failed, and its length) and
@@ -20205,7 +20222,7 @@ release is built only for a commit that passed.
   when its own account (`gh api user`; `BLACKFISH_PREFLIGHT_LOGIN` in its env for an app's token,
   which cannot read that) set the linux success.
 - **Tests.** `release-preflight.test.mjs` (the sync steps read from the real workflow, refusals by
-  name, builder files, the runner env, the gate's place in fork-sync), `preflight-status.test.mjs`
+  name, builder files, the runner env, account shell and umask, the gate's place in fork-sync), `preflight-status.test.mjs`
   (combining, the gate, a report over a fake `gh`, the gate run as fork-sync runs it refusing a
   success another login set, an unset login and the owner's, a skip naming its actor, a combine and
   a lane skip that ignore another account's role status), `fork-unacquired-retry.test.mjs` (the retry
@@ -21776,7 +21793,8 @@ The ones that needed more than keeping both sides:
   its layout (BAD-1139 run prompts after Orca's frame, BAD-1140 fenced posts) and finds the spans in
   it (`fork/bot-rooms/bot-room-quoted-spans.ts`): the history, the run's text after its prompt (or
   from it, for another maker's quoted prompt), and a fenced post whole. `botMessageBody`'s run span
-  starts where `forkInstructionsSpan` says and its spans are merged in order.
+  starts where `forkInstructionsSpan` says and its spans are merged in order. Test:
+  `bot-room-quoted-spans.test.ts`.
 - Peer mail sender snapshot: upstream's new `botId`, `botHostId` and `teammate` (with the self-claim
   check) ride the fork's `carriedSenderSnapshot` as an identity argument. The sender label's saved
   bot name (fork) is read only after upstream's cross-host bot, and never for teammate mail.
@@ -22519,6 +22537,15 @@ into feature folders (#81271, #81277), the runtime's inheritance chain into coll
 read `this.x` now often reads `this.host.x` or a named part such as `runtime.structuredSessionMail`),
 imports to the `#shared/*` alias, and about 5,700 test files removed (#81904). A fork test that upstream
 also had and removed stays here, in `fork-test-extras.txt`.
+
+The fork's edits inside upstream's own test files went with them (BAD-2132): 16 removed files and 15 kept
+ones lost fork lines, some of them only reworded or a fake's answer. Each hook behind them was undone to
+see whether a test still fails.
+Twelve had none and have one now: `custom-acp-steering-author.test.ts`, `custom-acp-bot.test.ts`,
+`bot-room-quoted-spans.test.ts` (three), `automation-run-framing.test.ts` (the 7-day notice),
+`item-card.test.ts` (one card read for each close), `claude-pinned-launch.test.ts`,
+`automatic-pane-move-holds.fork.test.ts` (now over `forkPaneMover`), `dev-build-update-check.test.ts`,
+`device-approval-service.test.ts` and `session-caller-process.test.ts`.
 
 Hook counts, before and after: files with fork hooks 1083 and 1093, fork imports 1230 and 1233, uses 2265
 and 2260, distinct names 1236 and 1238. No hook was lost. The changes: Rerun goes through the Run now
