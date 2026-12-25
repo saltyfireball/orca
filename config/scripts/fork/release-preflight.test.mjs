@@ -1,6 +1,7 @@
 // BAD-1981: the release preflight runs fork-sync's own sync steps, and fork-sync's release run is
 // gated on its status.
-import { readFileSync } from 'node:fs'
+import { closeSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import YAML from 'yaml'
@@ -8,6 +9,7 @@ import {
   SERVER_CHECKS,
   SYNC_FIRST_STEP,
   SYNC_LAST_STEP,
+  asRunnerAccount,
   builderFileProblems,
   builderRepoPaths,
   homeRelative,
@@ -15,11 +17,13 @@ import {
   parseArgs,
   phoneChecks,
   preflightWorkers,
+  runShell,
   runnerEnv,
   suppliedEnv,
   syncCheckSteps,
   withWorkers
 } from './release-preflight.mjs'
+import { writeRunnerShims } from './runner-path.mjs'
 
 const ROOT = join(import.meta.dirname, '..', '..', '..')
 const read = (file) => YAML.parse(readFileSync(join(ROOT, file), 'utf8'))
@@ -147,6 +151,34 @@ describe('release preflight', () => {
       'resources/skills: missing'
     ])
   })
+
+  // BAD-2132: a test that let tmux pick the shell passed here and failed each release on that runner.
+  it.skipIf(process.platform === 'win32')(
+    "runs a sync step with the Linux runner account's shell and umask",
+    async () => {
+      const dir = mkdtempSync(join(tmpdir(), 'preflight-account-'))
+      const fd = openSync(join(dir, 'log'), 'w')
+      try {
+        const real = join(dir, 'real-tmux')
+        writeFileSync(real, '#!/bin/sh\necho "tmux: $(printenv SHELL)"\n', { mode: 0o755 })
+        const shims = writeRunnerShims(join(dir, 'shims'), { tools: [], tmux: real })
+        const path = `${shims}:${process.env.PATH}`
+        const env = runnerEnv({ home: dir, user: 'u', path, gitConfig: '' })
+        const run = 'echo "account: [$(printenv SHELL || true)] $(umask)"; tmux; SHELL=/bin/sh tmux'
+        const step = { name: 'account', run, cwd: dir, env: {} }
+        expect(await runShell(asRunnerAccount(step), env, fd)).toBe(0)
+      } finally {
+        closeSync(fd)
+      }
+      const log = readFileSync(join(dir, 'log'), 'utf8')
+      rmSync(dir, { recursive: true, force: true })
+      expect(log).toContain('account: [] 0077\ntmux: /usr/sbin/nologin\ntmux: /bin/sh\n')
+      const setup = (file) =>
+        readFileSync(join(ROOT, 'config/scripts/fork/linux-runner', file), 'utf8')
+      expect(setup('setup-runner-user.sh')).toContain('--shell /usr/sbin/nologin "$user"')
+      expect(setup('system/blackfish-runner@.service')).toContain('\nUMask=0077\n')
+    }
+  )
 
   it('gives each step a runner env, not the session one', () => {
     const env = runnerEnv({ home: '/h', user: 'u', path: '/s:/usr/bin', gitConfig: '/h/empty' })

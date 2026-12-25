@@ -20135,7 +20135,11 @@ release is built only for a commit that passed.
     `BLACKFISH_PREFLIGHT_TOOLS` (a colon list of folders with tools the runners have newer than the
     machine, such as a git of 2.48 or later for the fork tests' records), Node's folder, `pnpm` of
     `packageManager`'s version, cargo when there is one, and the system folders. The env is a
-    runner's (`CI=true`, `TZ=UTC`, an empty global git config), not the session's. The release's
+    runner's (`CI=true`, `TZ=UTC`, an empty global git config), not the session's, and so is the
+    account (BAD-2132): `SHELL=/usr/sbin/nologin` and umask 077, as `linux-runner/` sets up our own
+    Linux runner. A test that started a real tmux passed here and failed every release there, since
+    tmux opens its windows in the account's shell. Not copied: the account's own shell entry (a test
+    that asks the user database still sees the owner's), its home, and the service's sandbox. The release's
     secrets (the Blackfish domain and maker) come from the env or `secret get`, as the dev builds
     take them. The dev builds put the same stubs in front of their PATH.
   - _Logs_: `<state>/logs/<sha12>-linux.log` (each step, passed or failed, and its length) and

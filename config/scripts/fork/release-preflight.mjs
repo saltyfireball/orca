@@ -28,7 +28,8 @@
 // cores (preflightWorkers); nothing else in a step's text changes. Every step runs with a
 // GitHub runner's PATH (runner-path.mjs: no rg, fd and the like; BLACKFISH_PREFLIGHT_TOOLS, a
 // colon list of folders, puts tools the runners have newer, such as git, in front of the system's),
-// CI=true, TZ=UTC and an empty global git config. Logs: STATE/logs/<sha12>-linux.log (summary) and
+// CI=true, TZ=UTC and an empty global git config; the sync steps also with our own Linux runner's
+// account (asRunnerAccount). Logs: STATE/logs/<sha12>-linux.log (summary) and
 // -sync.log, -server.log, -phone.log.
 // With --report the result is set as the commit status blackfish/preflight/linux
 // (preflight-status.mjs), pending at the start. Exits 1 when a step failed.
@@ -231,6 +232,15 @@ export function literalEnv(...maps) {
   return out
 }
 
+/**
+ * BAD-2132: a sync step as our own Linux runner's account runs it: umask 077 and no $SHELL, since its
+ * login shell is nologin (linux-runner/; runner-path.mjs's tmux stub does the rest). The sync job may
+ * run there; the server package and its smoke always run on GitHub's runners.
+ */
+export function asRunnerAccount(step) {
+  return { ...step, run: `umask 077\n${step.run}`, env: { ...step.env, SHELL: undefined } }
+}
+
 /** The env every step starts from: a runner's, not the user's session. */
 export function runnerEnv({ home, user, path, gitConfig, extra = {} }) {
   return {
@@ -317,7 +327,7 @@ function clock(ms) {
 }
 
 /** Runs one shell step (bash -eo pipefail, as a workflow's `shell: bash`) with its output in fd. */
-function runShell(step, env, fd) {
+export function runShell(step, env, fd) {
   return new Promise((resolveStep) => {
     writeSync(fd, `\n=== ${new Date().toISOString()} ${step.name}\n$ ${step.run}\n`)
     const child = spawn('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', step.run], {
@@ -453,7 +463,8 @@ async function runLinux(options) {
   const nodeDir = dirname(process.execPath)
   const home = process.env.HOME ?? homedir()
   const shimDir = writeRunnerShims(join(options.stateDir, 'runner-path'), {
-    pnpm: { npx: join(nodeDir, 'npx'), version: packageManagerPnpm(packageJson) }
+    pnpm: { npx: join(nodeDir, 'npx'), version: packageManagerPnpm(packageJson) },
+    tmux: existsSync('/usr/bin/tmux') ? '/usr/bin/tmux' : null
   })
   const gitConfig = join(options.stateDir, 'empty.gitconfig')
   writeFileSync(gitConfig, '')
@@ -517,7 +528,7 @@ async function runLinux(options) {
       env: { ...jobEnv, ...step.env }
     }))
     // The install above is the job's first step when it reads the same.
-    return steps[0].run.trim() === bootstrap.run ? steps.slice(1) : steps
+    return (steps[0].run.trim() === bootstrap.run ? steps.slice(1) : steps).map(asRunnerAccount)
   }
   const serverSteps = async () => {
     log('server: dev-build.mjs server (checkout, install, template, pack, smoke)')
