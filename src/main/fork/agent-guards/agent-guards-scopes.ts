@@ -14,7 +14,8 @@ import type {
 import { forkAgentQueueWorkerParent } from '../agent-queue/agent-queue-service'
 import { buildRunIndex, type RunIndex } from './agent-guards-run-index'
 import { forkUsageLedgerData, forkUsageLedgerSettings } from '../usage-ledger/usage-ledger-service'
-import { cleanUsagePrices, estimateChatCostUsd, usagePricer } from '../usage-ledger/usage-report'
+import { chatSpend, chatSpendUncounted } from '../usage-ledger/row-spend'
+import { cleanUsagePrices, usagePricer } from '../usage-ledger/usage-report'
 import {
   anyAutomationCap,
   automationCapRefusal,
@@ -80,8 +81,10 @@ function pricer() {
 export function agentGuardSpendOf(sessionId: string): AgentGuardSpend {
   const chat = forkUsageLedgerData()?.chats[sessionId]
   const isWorker = Boolean(chat?.parentSessionId ?? forkAgentQueueWorkerParent(sessionId))
+  const spend = chat && chatSpend(chat, pricer())
   return {
-    totalUsd: chat ? estimateChatCostUsd(chat, pricer()) : null,
+    totalUsd: spend ? (spend.costUsd ?? 0) : null,
+    ...(chat && spend && chatSpendUncounted(chat, spend) ? { uncounted: true } : {}),
     isWorker
   }
 }
@@ -168,11 +171,11 @@ export function agentGuardAutomationLimits(
   }
   const limits: AgentGuardAutomationSpend[] = []
   const own = agentGuardSpendOf(id).totalUsd
-  if (caps.runUsd > 0 && own !== null) {
+  if (caps.runUsd > 0) {
     limits.push({
       scope: 'automation-run',
       capUsd: caps.runUsd,
-      spentUsd: own
+      spentUsd: own ?? 0
     })
   }
   if (caps.dayUsd > 0 || caps.weekUsd > 0) {

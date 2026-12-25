@@ -8,4 +8,6 @@ export type ForkAcpDialectFields = {
   /** BAD-1470: attached files from the chat attachment store go as embedded resources too, when
    *  the agent advertises `embeddedContext`; its program may work on another computer. */
   embedsAttachments?: true
+  /** BAD-2129: a prompt's answer carries the session's token totals since its process loaded it. */
+  promptUsageTotals?: true
 }

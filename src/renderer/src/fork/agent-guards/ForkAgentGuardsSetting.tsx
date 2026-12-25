@@ -130,7 +130,7 @@ export function ForkAgentGuardsSetting({ settings, updateSettings }: Props): Rea
         label={capLabel}
         description={t(
           'fork.agentGuards.capHelp',
-          '0 is off. Estimated from the usage ledger at per-token prices; a chat past it is paused when its turn ends, and a Claude Code or Codex terminal agent is stopped after its next tool call. Claude and Codex chats and terminals are counted. orca guards cap sets one chat its own.'
+          '0 is off. Estimated from the usage ledger at per-token prices; a chat past it is paused when its turn ends, and a Claude Code or Codex terminal agent is stopped after its next tool call. Claude and Codex chats and terminals and GitHub Copilot chats are counted; an agent that reports no usage is not, and its cap says so. orca guards cap sets one chat its own.'
         )}
         control={
           <ForkNumberInput

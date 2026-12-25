@@ -129,6 +129,20 @@ export function agentGuardCapFor(
   return settings.capScope === 'all' || isWorker ? settings.capUsd : null
 }
 
+/**
+ * Whether the usage ledger can count what this agent spends (BAD-766, BAD-2129): Claude and Codex
+ * chats and terminals, and GitHub Copilot chats. An agent whose kind is not known yet counts as seen.
+ */
+export function agentSpendCounted(agent: string, kind: 'chat' | 'terminal'): boolean {
+  const name = agent.trim().toLowerCase()
+  return (
+    name === '' ||
+    name.includes('claude') ||
+    name.includes('codex') ||
+    (kind === 'chat' && name.includes('copilot'))
+  )
+}
+
 // --- Entries ---
 
 export type AgentGuardReason = 'loop' | 'spend'
@@ -167,7 +181,13 @@ const SCOPE_WORDS: Record<AgentGuardCapScope, string> = {
 }
 
 /** One cap that covers an agent and what has been spent against it. */
-export type AgentGuardLimit = { scope: AgentGuardCapScope; capUsd: number; spentUsd: number }
+export type AgentGuardLimit = {
+  scope: AgentGuardCapScope
+  capUsd: number
+  spentUsd: number
+  /** BAD-2129: what the agent spends is not known: `spentUsd` is none of it. */
+  uncounted?: boolean
+}
 
 /** The limit closest to (or past) its cap, by share used. */
 export function tightestAgentGuardLimit(
@@ -211,6 +231,8 @@ export type AgentGuardEntry = {
   /** Which cap spentUsd and capUsd are, and every cap that covers the agent with its spend (BAD-679). */
   scope?: AgentGuardCapScope
   limits?: AgentGuardLimit[]
+  /** BAD-2129: the tightest cap cannot stop the agent, as what it spends is not known. */
+  uncounted?: boolean
   /** True when a pause could not interrupt the agent (a terminal agent with no key to stop it). */
   notInterrupted?: boolean
 }
@@ -235,7 +257,9 @@ export function agentGuardReasonText(entry: AgentGuardEntry): string {
       ? `Warned: the same tool call${tool} failed ${entry.repeats ?? 0} times with the same error.`
       : `Paused: the same tool call${tool} kept failing after a warning (${entry.repeats ?? 0} times).`
   }
-  return `Spend cap ${money(entry.capUsd)}, ${money(entry.spentUsd)} spent.`
+  return entry.uncounted
+    ? `Spend cap ${money(entry.capUsd)}, but the spend of this agent is not counted.`
+    : `Spend cap ${money(entry.capUsd)}, ${money(entry.spentUsd)} spent.`
 }
 
 const STATES = new Set<unknown>(['warned', 'paused', 'capped'])

@@ -2,6 +2,7 @@ import type { AcpStructuredChild } from '../children/acp-structured-child'
 import { acpProcessEnvironment } from '../../launch/acp-launch-invocation'
 import type { AcpStructuredLaunch } from '../../launch/acp-structured-launch-resolution'
 import { askAcpContextReport } from '../../turns/acp-context-report'
+import { forkAcpPromptUsage } from '../../../fork/usage-ledger/acp-prompt-usage'
 import type { AcpStructuredTurnsDeps } from '../../turns/acp-turn-dispatch-contract'
 
 /** The spec's dialect, how its turns compact (a slash command, or the spec's own side channel) and
@@ -13,12 +14,18 @@ export function acpTurnsDialectDeps(
   now: () => number
 ): Pick<
   AcpStructuredTurnsDeps,
-  'dialect' | 'compactCommand' | 'compactSession' | 'onPromptsDone' | 'onQueueBoundary'
+  | 'dialect'
+  | 'compactCommand'
+  | 'compactSession'
+  | 'onPromptsDone'
+  | 'onQueueBoundary'
+  | 'onPromptResult'
 > {
   const { spec } = launch
   const compactSession = spec.compactSession
   return {
     dialect: spec.dialect,
+    ...forkAcpPromptUsage(spec, child),
     compactCommand: spec.dialect.compactCommand,
     onPromptsDone: () => {
       if (child.lane) {

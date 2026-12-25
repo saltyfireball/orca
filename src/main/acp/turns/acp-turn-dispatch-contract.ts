@@ -5,6 +5,7 @@ import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import type { AcpSessionSteering } from '../acp-dialects/acp-steering-dialect'
 import type { AcpAgentError } from '../transport/acp-errors'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
+import type { PromptResponse } from '../generated/acp-protocol.generated'
 import type { AcpStructuredLane } from '../journal/acp-structured-lane'
 import type {
   AgentJournalAnsweredTurnIdentity,
@@ -53,6 +54,8 @@ export type AcpStructuredTurnsDeps = {
   /** Compacts outside the prompt when the agent's ACP cannot; an abort stops it. */
   compactSession?: (signal: AbortSignal) => Promise<void>
   now: () => number
+  /** Fork (BAD-2129): the usage ledger reads the token totals in a prompt's answer. */
+  onPromptResult?: (result: PromptResponse) => void
   /** The last prompt ended and nothing waits behind it. */
   onPromptsDone?: () => void
   settle: (settlement: AcpDispatchSettlement) => void

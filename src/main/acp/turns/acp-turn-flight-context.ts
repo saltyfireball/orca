@@ -61,6 +61,7 @@ export function settleAcpAnsweredPrompt(
 ): void {
   const { lane, now, keepSessionAfterLoss, withdrawPromptRequests } = ctx.deps
   const { clientMessageId } = send
+  ctx.deps.onPromptResult?.(result)
   const retire = !!lost && !keepSessionAfterLoss?.(lost)
   const stopCancel = lost ? 'stop' : ctx.stopCancel()
   const cancel =

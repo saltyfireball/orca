@@ -1,6 +1,7 @@
 // Goal loop (BAD-682, FORK.md "Goal loop"): keep an agent going until a check or a judge says its
 // goal is met, under a round limit, a budget and a stall limit. The pure parts, shared by the CLI,
 // the host and the tests. Nothing here runs a command or reads a chat.
+import { agentSpendCounted } from './agent-guards'
 import { fenceUntrusted } from './completion-contract'
 
 export type ForkGoalLoopSettings = {
@@ -305,12 +306,11 @@ export function parseJudgeVerdict(stdout: string): GoalJudgeVerdict {
   }
 }
 
-/**
- * BAD-766: whether a goal's --budget can see this agent's spend. Claude and Codex are in the usage
- * ledger; OpenCode, ACP, Pi and other agents read $0, so their budget never stops the loop. A
- * terminal agent whose kind is not known yet counts as seen.
- */
-export function goalBudgetCounted(agent: string): boolean {
-  const kind = agent.trim().toLowerCase()
-  return kind === '' || kind.includes('claude') || kind.includes('codex')
+/** BAD-766: whether a goal's --budget can see this agent's spend; an older host sends no `uncounted`. */
+export function goalBudgetCounted(goal: {
+  agent: string
+  kind: 'chat' | 'terminal'
+  uncounted?: boolean
+}): boolean {
+  return !goal.uncounted && agentSpendCounted(goal.agent, goal.kind)
 }

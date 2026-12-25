@@ -212,13 +212,22 @@ export class UsageLedger {
     model: string | null,
     delta: ForkUsageTokens
   ): boolean {
-    const known = this.has(sessionId)
-    const chat = this.chat(sessionId)
-    if (!known) {
-      chat.agent = agent
-      chat.uncounted = true
+    this.noteUncounted(sessionId, agent)
+    return this.addToDay(this.chat(sessionId), model, delta, true)
+  }
+
+  /** BAD-2129: a chat whose agent reports no tokens; one already counted stays counted. */
+  noteUncounted(sessionId: string, agent: string): boolean {
+    if (this.has(sessionId)) {
+      return false
     }
-    return this.addToDay(chat, model, delta, true)
+    Object.assign(this.chat(sessionId), { agent, uncounted: true })
+    return true
+  }
+
+  /** BAD-2129: the next totals of this chat are of a new process, and all of them are new. */
+  forgetTotals(sessionId: string): void {
+    delete this.data.chats[sessionId]?.cumulative
   }
 
   /** A turn opened (the user sent, or a queued send started). */

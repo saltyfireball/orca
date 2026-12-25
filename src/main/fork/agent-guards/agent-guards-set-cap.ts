@@ -2,6 +2,7 @@
 import type { ForkGuardsCapResult } from '../../../shared/fork/agent-guards-wire'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { AgentGuardEngine } from './agent-guards-engine'
+import { agentGuardRunOf } from './agent-guards-scopes'
 
 export async function setAgentGuardCap(
   engine: AgentGuardEngine,
@@ -17,12 +18,16 @@ export async function setAgentGuardCap(
         (entry.id === query || (query.length >= 4 && entry.id.startsWith(query)))
     )
   const sessionId = listed.length === 1 ? listed[0].id : query
-  if (!getStructuredAgentSessionHost()?.deps.store.getRecord(sessionId)) {
+  const chat = getStructuredAgentSessionHost()?.deps.store.getRecord(sessionId)
+  if (!chat) {
     throw new Error(`No chat "${query.slice(0, 80)}" on this host. Name a chat by its session id.`)
   }
+  const own = engine.caps.uncounted(sessionId, { agent: chat.provider, kind: 'chat' }) ? 1 : 0
+  const uncounted = run ? (agentGuardRunOf(sessionId)?.uncounted ?? own) : own
+  const mark = usd > 0 && uncounted > 0 ? { uncounted } : {}
   if (run) {
     const { rootId, capUsd, spentUsd } = await engine.caps.setRunCap(sessionId, usd)
-    return { id: rootId, scope: 'run', capUsd, spentUsd }
+    return { id: rootId, scope: 'run', capUsd, spentUsd, ...mark }
   }
-  return { id: sessionId, scope: 'chat', ...(await engine.setCap(sessionId, usd)) }
+  return { id: sessionId, scope: 'chat', ...(await engine.setCap(sessionId, usd)), ...mark }
 }

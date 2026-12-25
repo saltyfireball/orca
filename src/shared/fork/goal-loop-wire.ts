@@ -46,6 +46,8 @@ export type ForkGoalRow = Pick<
   roundLimit: number
   /** USD spent since the goal was set, from the usage ledger. */
   spentUsd: number
+  /** BAD-2129: what the agent spends is not known, so the budget never stops it. */
+  uncounted?: boolean
 }
 
 export type ForkGoalListResult = { goals: ForkGoalRow[]; enabled: boolean }
