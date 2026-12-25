@@ -13,6 +13,7 @@ import { createCanonicalOrcaSessionResolver } from '../../runtime/orchestration/
 import { botOfSession } from '../../bots/bot-session-tabs'
 import { recordAutomationSavedCard } from '../../runtime/automation-saved-card'
 import { forkAutomationMakerOfCaller } from '../automation-maker/automation-maker-caller'
+import { forkRequireAutomationRemakeRight } from '../automation-maker/automation-change-caller'
 import { runAsForkAutomationMaker } from '../automation-maker/automation-maker-scope'
 import type { OwnerTokenStore } from '../owner-token/owner-token-store'
 import { runAsForkChatWaitCreate } from './chat-wait-scope'
@@ -47,18 +48,19 @@ export async function forkCreateChatWait(
     throw new InvalidArgumentError(NO_CHAT)
   }
   const maker = await forkAutomationMakerOfCaller(context, session, undefined, tokens)
+  const once = { by: params.by }
+  const wait = { name: params.name, prompt: params.prompt, once, ...EVENT_ONLY_SCHEDULE }
+  // BAD-2114: a wait of its own that a person switched off is not made again unasked.
+  await forkRequireAutomationRemakeRight(context, maker, wait)
   const automation = await runAsForkAutomationMaker(maker, () =>
     runAsForkChatWaitCreate(chat, () =>
       context.runtime.createAutomation({
-        name: params.name,
-        prompt: params.prompt,
+        ...wait,
         agentId,
         launchSetupPatch: { surface: 'chat' },
         workspace: `id:${record.location.workspaceId}`,
         workspaceMode: 'existing',
-        reuseSession: true,
-        once: { by: params.by },
-        ...EVENT_ONLY_SCHEDULE
+        reuseSession: true
       })
     )
   )

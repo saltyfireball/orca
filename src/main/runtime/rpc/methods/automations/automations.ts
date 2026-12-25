@@ -6,6 +6,7 @@ import { defineMethod, type RpcContext, InvalidArgumentError } from '../../core'
 import { previewAutomationRunsPage } from './automation-runs-preview-page'
 import {
   forkAutomationChangeGate,
+  forkAutomationRemoval,
   forkAutomationRunsHandler,
   forkAutomationSaveMaker
 } from '../fork/fork-automations-method-hooks'
@@ -217,15 +218,12 @@ export const AUTOMATION_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: AutomationId,
-    handler: async (params, context) => {
-      // Fork (BAD-1542): an agent removes only an automation its own bot or chat made.
-      await forkAutomationChangeGate(context, params, 'remove')
-      return deleteAutomationRecordingCancelledWait(
-        context.runtime,
-        params.id,
-        mutationOwner(params.id, params.expectedOwner, context)
-      )
-    }
+    // Fork (BAD-1542, BAD-2114): an agent removes only its own; one a person switched off is remembered.
+    handler: async (params, context) =>
+      forkAutomationRemoval(context, params, () => {
+        const owner = mutationOwner(params.id, params.expectedOwner, context)
+        return deleteAutomationRecordingCancelledWait(context.runtime, params.id, owner)
+      })
   }),
   defineMethod({
     name: 'automation.runNow',

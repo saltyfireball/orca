@@ -83,6 +83,7 @@ it('saves a caller-bound wait by the stable chat ID using only keyed record read
         conversationTurn: (_host: unknown, id: string) => id === CLEARED_THREAD
       }),
       lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
+      listAutomations: () => [],
       createAutomation: async (input: { bot: AutomationBotTarget }) => ({ ...input, id: 'wait-1' })
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The RPC saves through createAutomation and reads the chat host above.

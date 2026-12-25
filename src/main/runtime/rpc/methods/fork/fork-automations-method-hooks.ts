@@ -3,6 +3,7 @@
 // `automation.runs` handler that reads an ended wait's runs, kept 7 days after the store dropped
 // them (BAD-1499), and puts the chat tab auto-close sweep's last decision on each run (BAD-848).
 import { remoteRpcContentBudget } from '../../../../../shared/remote-runtime/rpc/remote-rpc-content-budget'
+import type { Automation } from '../../../../../shared/automations/automation-definition'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RpcContext } from '../../core'
 import { previewAutomationRunsPage } from '../automations/automation-runs-preview-page'
@@ -10,36 +11,59 @@ import { forkEndedWaitRunsRead } from '../../../../fork/ended-waits/ended-wait-r
 import { withAutomationRunCloseDecisions } from '../../../../fork/automation-run-close/automation-run-close-decisions'
 import { forkAutomationMakerOfCaller } from '../../../../fork/automation-maker/automation-maker-caller'
 import {
+  forkAutomationChangeAs,
   forkRequireAutomationChangeRight,
+  forkRequireAutomationRemakeRight,
   type AutomationChangeAction
 } from '../../../../fork/automation-maker/automation-change-caller'
 import { ownerTokenStore } from './fork-owner-token'
 import { forkAutomationPermissionPerson } from '../../../../fork/pairing-person/automation-permission-person'
 
-/** Fork (BAD-1542): the caller as an edit would record it, checked against the automation's maker. */
-export async function forkAutomationChangeGate(
-  context: RpcContext,
-  params: { id: string; callerSessionId?: string; ownerToken?: string },
-  action: AutomationChangeAction
-): Promise<void> {
-  // BAD-1858: the owner token lets an owner's launchd, systemd or cron job through.
-  const caller = await forkAutomationMakerOfCaller(
+type ChangeParams = { id: string; callerSessionId?: string; ownerToken?: string }
+
+// BAD-1858: the owner token lets an owner's launchd, systemd or cron job through.
+function changeCaller(context: RpcContext, params: ChangeParams) {
+  return forkAutomationMakerOfCaller(
     context,
     params.callerSessionId,
     params.ownerToken,
     ownerTokenStore
   )
+}
+
+/** Fork (BAD-1542): the caller as an edit would record it, checked against the automation's maker. */
+export async function forkAutomationChangeGate(
+  context: RpcContext,
+  params: ChangeParams,
+  action: AutomationChangeAction
+): Promise<void> {
+  const caller = await changeCaller(context, params)
   await forkRequireAutomationChangeRight(context, caller, params.id, action)
 }
 
+/** Fork (BAD-1542, BAD-2114): a removal the caller may make; an agent's of its own automation that a
+ *  person switched off is remembered. */
+export async function forkAutomationRemoval<T>(
+  context: RpcContext,
+  params: ChangeParams,
+  remove: () => T
+): Promise<Awaited<T>> {
+  const caller = await changeCaller(context, params)
+  return forkAutomationChangeAs(context, caller, params.id, 'remove', remove)
+}
+
+type PermissionInput = Parameters<typeof forkAutomationPermissionPerson>[2]
+
 /** Fork (BAD-1129, BAD-1894): who saves the automation, once an agent's permission mode wider than
- *  the owner's default has a person's yes. Throws the refusal; nothing is saved. */
+ *  the owner's default has a person's yes, and (BAD-2114) an agent's create that makes again what a
+ *  person switched off. Throws the refusal; nothing is saved. */
 export async function forkAutomationSaveMaker(
   context: RpcContext,
   callerSessionId: string | undefined,
   ownerToken: string | undefined,
-  input: Parameters<typeof forkAutomationPermissionPerson>[2],
-  current?: Parameters<typeof forkAutomationPermissionPerson>[3]
+  ...saved:
+    | [create: Parameters<typeof forkRequireAutomationRemakeRight>[2] & PermissionInput]
+    | [edit: PermissionInput, current: Automation]
 ) {
   const maker = await forkAutomationMakerOfCaller(
     context,
@@ -47,7 +71,10 @@ export async function forkAutomationSaveMaker(
     ownerToken,
     ownerTokenStore
   )
-  await forkAutomationPermissionPerson(context, maker, input, current)
+  await forkAutomationPermissionPerson(context, maker, saved[0], saved[1])
+  if (saved.length === 1) {
+    await forkRequireAutomationRemakeRight(context, maker, saved[0])
+  }
   return maker
 }
 

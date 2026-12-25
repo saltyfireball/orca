@@ -2070,14 +2070,31 @@ ones `SLRM-123 `).
       before BAD-2072 the owner's off made the owner its maker, so an agent waits there already; one
       the owner switched off between BAD-2072 and this change does not tell, and its agent may switch
       it on. Switch it off again to hold it.
-    - **Limits.** An agent may still remove its own automation and make a new one like it, and may Run
-      now its own while it is off. The copies a WSL move switches off are switched off through the
-      window's own call, so they read as the owner's.
+    - **Run now, and remove then create (BAD-2114).** An agent's Run now of its own automation that a
+      person switched off waits for Allow too (action `automation-switched-off`, "Run automation NAME
+      now, which was switched off by the owner."). An agent may still remove it at once, and the
+      host then remembers it (`automation-remake.ts`, in `fork-removed-switched-off-automations.json`
+      in the app's data folder, mode 0600: 90 days, the newest 200). The same maker's
+      `automation.create` or chat wait (`fork.chatWaits.create`) that does the same work waits for
+      Allow: the same prompt with white space ignored, or the same trigger and a prompt that shares 80%
+      of its words and every number (a number names the pull request or item it is about). A copy made
+      beside the one still off waits the same way, and so does an agent the host cannot name. Allow
+      makes it and forgets the removed one, as does a person's own removal of the same work. A
+      different automation, one the agent or Orca switched off, and a create by a person, the owner
+      token or the deputy need no one. The same holds when `webhooks.delete` removes the automation.
+    - **Limits.** An agent that changes the prompt of the one that is off before it removes it, or
+      edits another of its automations into the same work, is not asked. An agent of no bot is known
+      by its chat, so another chat may make the same one. The copies a WSL move switches off are
+      switched off through the window's own call, so they read as the owner's.
     - **Test.** `automation-change-doors.test.ts`: over the real dispatcher, methods and store, the
       agent's edit with `enabled`, one with a new schedule and its webhook unpause ask and change
       nothing when refused, go when allowed, and the maker stays; its other edits, and an automation
-      it, Orca or nobody recorded switched off, need no one. Upstream hooks: `automations.ts`
-      (`automation.update` through `forkAutomationEditAs`), `webhooks.ts` (`webhooks.pause` names an
+      it, Orca or nobody recorded switched off, need no one. BAD-2114, in the same file: the removed
+      one made again (over a reopened file), a near copy, a copy beside the one still off and one
+      after a webhook delete ask; another task, another trigger, a yes, the owner's removal and 91 days
+      do not; Run now asks only for a person's off. Upstream hooks: `automations.ts`
+      (`automation.update` through `forkAutomationEditAs`, `automation.delete` through
+      `forkAutomationRemoval`), `webhooks.ts` (`webhooks.pause` names an
       unpause), `automation-definition.ts` (`forkSwitchedOffBy`).
   - **An agent that clears its environment (BAD-1858).** With no chat named and no session the
     dispatcher verified, the caller was recorded as a service, and the rule lets every service
@@ -16103,6 +16120,7 @@ Apply these in this order. Each one is a single commit.
 764. `BAD-2110 Removing a worktree on a detached HEAD keeps its commits after the snapshot expires: a worktree snapshot no longer counts as a ref that holds them, so commits on no branch, tag or remote branch get their detached- branch`
 765. `BAD-2112 A new Windows install goes to Programs\blackfish again, not stock Orca's folder, and installing or uninstalling Blackfish leaves a stock Orca beside it alone`
 766. `BAD-2123 An agent that calls github.mergePR, github.setPRAutoMerge or gitlab.mergeMR by hand waits for a person, as for a review, and a host with no window refuses`
+767. `BAD-2114 An agent's Run now of its own automation that a person switched off waits for a person, and so does making it again after removing it: the removal is remembered for 90 days, matched by maker and prompt or trigger, and cleared by the owner's own removal`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -18657,7 +18675,8 @@ Upstream files only get short hooks, which keeps merges small:
   read a saved hash through `personAutomationSetupPin`. A merge that drops the first fails
   `automation-setup-takeover.test.ts`, the review's `automation-setup-review.fork.test.ts`.
   BAD-2103: `automations.ts` runs `automation.update` through `forkAutomationEditAs`, and
-  `webhooks.ts` passes `webhook-unpause` for `paused` false. A merge that drops either fails
+  `webhooks.ts` passes `webhook-unpause` for `paused` false. BAD-2114: `automation.delete` runs
+  through `forkAutomationRemoval`. A merge that drops any of them fails
   `automation-change-doors.test.ts`.
   BAD-2058: `worktree.runApprovedSetup` in `worktree.ts` hands its params to `forkRunApprovedSetup`,
   which checks the caller and then calls upstream's `runApprovedCreatedWorktreeSetup` as the handler

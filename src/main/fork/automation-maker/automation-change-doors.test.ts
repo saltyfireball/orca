@@ -18,8 +18,11 @@ import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RpcCallerIdentity } from '../../runtime/rpc/callers/rpc-caller-identity'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { setForkPairingPersonConfirm } from '../pairing-person/pairing-person-gate'
+import { removedWhileOff } from './automation-remake'
 import { attachForkWebhooks } from '../webhooks/webhook-service'
 import { runAsForkDeputy } from '../deputy/deputy-grant'
+import { EVENT_ONLY_SCHEDULE } from '../../../shared/automation-event-triggers'
+import { webhookRuleId } from '../../../shared/connector-webhook-contract'
 import { unknownField } from '../../../shared/fork/unknown-field'
 
 // Only Date is fixed, so the wall clock cannot change a result; timers stay real.
@@ -449,6 +452,178 @@ describe("the maker rule's other doors (BAD-1592)", () => {
       expect((await h.edit({ enabled: true })).ok).toBe(true)
       expect(h.automation().enabled).toBe(true)
       expect(asked).toEqual([])
+    })
+  })
+
+  // BAD-2114: neither Run now nor removing it and making it again gets round the person's off.
+  describe('Run now, and remove then create, after a person switched it off (BAD-2114)', () => {
+    const PROMPT = 'Read the new mail in the shared inbox and sort each message into its folder.'
+    const NEAR = 'Read new mail in the shared inbox, and sort each message into its folder.'
+    const DAILY_NINE = 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0'
+    const DAILY_NOON = 'FREQ=DAILY;BYHOUR=12;BYMINUTE=0'
+
+    async function remakeHost() {
+      const h = await host()
+      const make = (
+        fields: { name?: string; prompt?: string; rrule?: string },
+        from: 'agent' | 'window' = 'agent'
+      ) =>
+        h.call(
+          'automation.create',
+          {
+            name: 'Sort mail',
+            prompt: PROMPT,
+            agentId: h.bot.agent,
+            bot: { botId: h.bot.id, runsIn: 'new', resultsTo: 'chat' },
+            workspaceMode: 'existing',
+            rrule: DAILY_NINE,
+            dtstart: Date.now() - 3_600_000,
+            ...fields
+          },
+          from
+        )
+      const ids = () => h.store.listAutomations().map(({ id }) => id)
+      const made = async (...args: Parameters<typeof make>) => {
+        const before = ids()
+        const reply = await make(...args)
+        expect(reply.ok, JSON.stringify(reply)).toBe(true)
+        return ids().find((id) => !before.includes(id))!
+      }
+      const switchOff = async (id: string, from: 'agent' | 'window' = 'window') =>
+        expect(
+          (await h.call('automation.update', { id, updates: { enabled: false } }, from)).ok
+        ).toBe(true)
+      const remove = async (id: string, from: 'agent' | 'window' = 'agent') => {
+        const reply = await h.call('automation.delete', { id }, from)
+        expect(reply.ok, JSON.stringify(reply)).toBe(true)
+        expect(ids()).not.toContain(id)
+      }
+      return { ...h, make, made, ids, switchOff, remove }
+    }
+
+    it('waits for a person before the agent makes a removed one again, over a restart', async () => {
+      const h = await remakeHost()
+      const id = await h.made({})
+      await h.switchOff(id)
+      const asked = person(false)
+      await h.remove(id)
+      expect(asked).toEqual([])
+
+      removedWhileOff.reopenForTests()
+      const again = await h.make({
+        prompt: `  ${PROMPT.replaceAll(' ', '\n ')}`,
+        rrule: DAILY_NOON
+      })
+      expect(again.ok).toBe(false)
+      expect(JSON.stringify(again)).toContain('was switched off by the owner')
+      expect((await h.make({ name: 'Mail helper', prompt: NEAR })).ok).toBe(false)
+      expect(h.ids()).toEqual([])
+      expect(asked).toEqual([
+        'Make automation "Sort mail", which does what "Sort mail" did; that one was switched off by the owner.',
+        'Make automation "Mail helper", which does what "Sort mail" did; that one was switched off by the owner.'
+      ])
+
+      // A different one needs no one: another task, or one like it on another trigger.
+      await h.made({ prompt: 'Post the weekly build times.' })
+      await h.made({ prompt: NEAR, rrule: DAILY_NOON })
+      expect(asked).toHaveLength(2)
+
+      // The person's yes makes it, and clears the record.
+      person(true)
+      const allowed = await h.made({})
+      const later = person(false)
+      await h.remove(allowed)
+      await h.made({})
+      expect(later).toEqual([])
+    })
+
+    it('waits for a person before a copy beside the one still off, and after a webhook delete', async () => {
+      const h = await remakeHost()
+      const id = await h.made({})
+      await h.switchOff(id)
+      const asked = person(false)
+      expect((await h.make({})).ok).toBe(false)
+      expect(asked).toHaveLength(1)
+
+      // The hook is all that starts it, so its delete removes the automation.
+      const automation: Automation = {
+        ...h.store.listAutomations()[0]!,
+        ...EVENT_ONLY_SCHEDULE,
+        on: [{ id: webhookRuleId('wh_PelicanHookAbCdE'), source: 'webhook', event: 'call', rev: 0 }]
+      }
+      vi.spyOn(h.runtime, 'getWebhooks').mockReturnValue({
+        automationOf: () => automation,
+        lifecyclePending: async () => false
+      } as never)
+      const dropped = await h.call('webhooks.delete', { hookId: 'wh_PelicanHookAbCdE' })
+      expect(dropped.ok, JSON.stringify(dropped)).toBe(true)
+      expect(h.ids()).toEqual([])
+      expect((await h.make({})).ok).toBe(false)
+      expect(asked).toHaveLength(2)
+    })
+
+    it("asks nothing after the owner's own removal, for the owner, or past the age limit", async () => {
+      const h = await remakeHost()
+      const asked = person(false)
+      const first = await h.made({})
+      await h.switchOff(first)
+      await h.remove(first)
+      // The owner makes it, the owner removes it: only a removal of the agent's own clears the record.
+      const owners = await h.made({}, 'window')
+      await h.remove(owners, 'window')
+      expect((await h.make({})).ok).toBe(false)
+      expect(asked).toHaveLength(1)
+      person(true)
+      const second = await h.made({})
+      const later = person(false)
+      await h.switchOff(second)
+      await h.remove(second, 'window')
+      const third = await h.made({})
+      await h.switchOff(third)
+      await h.remove(third)
+      vi.setSystemTime(Date.now() + 91 * 24 * 60 * 60 * 1000)
+      await h.made({})
+      expect(later).toEqual([])
+    })
+
+    it('waits for a person before Run now by its agent, and only for what a person switched off', async () => {
+      const h = await remakeHost()
+      const run = vi
+        .spyOn(h.runtime, 'runAutomationNow')
+        .mockImplementation(async () => ({ id: 'run-1' }) as never)
+      const id = await h.made({})
+      const runNow = (from: 'agent' | 'window' = 'agent') =>
+        h.call('automation.runNow', { id }, from)
+      const asked = person(false)
+      await h.switchOff(id, 'agent')
+      expect((await runNow()).ok).toBe(true)
+      // Orca's own off, written outside any call.
+      await h.runtime.updateAutomation(id, { enabled: true })
+      await h.runtime.updateAutomation(id, { enabled: false })
+      expect((await runNow()).ok).toBe(true)
+      expect(asked).toEqual([])
+      expect(run).toHaveBeenCalledTimes(2)
+
+      await h.switchOff(id)
+      const refused = await runNow()
+      expect(refused.ok).toBe(false)
+      expect(JSON.stringify(refused)).toContain('was switched off by the owner')
+      expect(run).toHaveBeenCalledTimes(2)
+      expect(asked).toEqual([
+        'Run automation "Sort mail" now, which was switched off by the owner.'
+      ])
+      expect((await runNow('window')).ok).toBe(true)
+      person(true)
+      expect((await runNow()).ok).toBe(true)
+      expect(run).toHaveBeenCalledTimes(4)
+
+      // What the agent switched off itself it may also remove and make again.
+      const own = person(false)
+      const other = await h.made({ prompt: 'Post the weekly build times.' })
+      await h.switchOff(other, 'agent')
+      await h.remove(other)
+      await h.made({ prompt: 'Post the weekly build times.' })
+      expect(own).toEqual([])
     })
   })
 })

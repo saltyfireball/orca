@@ -8,10 +8,12 @@
 // the maker and records the editor (`runAsForkAutomationEditor`).
 // BAD-1630: and upstream's webhooks.reveal, rotate, secret and sample (`webhook-key-caller.ts`).
 // BAD-2103: an agent's own automation that a person switched off waits for a person too before the
-// agent switches it back on, by an edit or by unpausing its webhook.
+// agent switches it back on, by an edit or by unpausing its webhook. BAD-2114: and before the agent
+// runs it by hand, or makes it again after removing it (`automation-remake.ts`).
 // The caller is read as BAD-1129's maker is: the transport and the session the dispatcher verified.
 import type {
   Automation,
+  AutomationCreateInput,
   AutomationUpdateInput
 } from '../../../shared/automations/automation-definition'
 import {
@@ -30,6 +32,12 @@ import {
   runAsForkAutomationEditor,
   runAsForkAutomationMaker
 } from './automation-maker-scope'
+import {
+  forkAutomationRemakeOf,
+  forkForgetRemovedWhileOff,
+  forkRemoveAutomationAs,
+  ownAutomation
+} from './automation-remake'
 
 export type AutomationChangeAction =
   | 'edit'
@@ -64,22 +72,13 @@ const VERB: Record<AutomationChangeAction, string> = {
 
 /** BAD-2103: the changes that leave the automation on. */
 const SWITCHES_ON: ReadonlySet<AutomationChangeAction> = new Set(['edit-on', 'webhook-unpause'])
+/** BAD-2114: the changes that can remove the automation. */
+const REMOVES: ReadonlySet<AutomationChangeAction> = new Set(['remove', 'webhook-remove'])
 
 /** How the change went through: a person allowed it for an agent, or it needed no one. */
 export type AutomationChangeRight = 'person-allowed' | 'free'
 
 type AgentMaker = Extract<AutomationMaker, { kind: 'agent' }>
-
-/** The calling agent's own: its bot made it, or (no bot) its own chat did. */
-function ownAutomation(caller: AgentMaker, made: AutomationMaker): boolean {
-  if (made.kind !== 'agent') {
-    return false
-  }
-  if (caller.botId) {
-    return made.botId === caller.botId
-  }
-  return !made.botId && made.session !== undefined && made.session === caller.session
-}
 
 function callerWords(caller: AgentMaker): string {
   if (caller.bot) {
@@ -110,6 +109,11 @@ export function automationMakerWords(made: AutomationMaker): string {
   }
 }
 
+/** Who switched it off, in a few words: a plain shell reads as a person. */
+function offByWords(off: AutomationMaker): string {
+  return off.kind === 'service' ? 'a person' : automationMakerWords(off)
+}
+
 /** The question and refusal for an agent's change, or null when it needs no one. */
 function personAsk(
   caller: AgentMaker,
@@ -127,10 +131,20 @@ function personAsk(
     }
   }
   const off = automation.forkSwitchedOffBy
-  if (!SWITCHES_ON.has(action) || automation.enabled || !isPersonSwitchOff(off)) {
+  if (automation.enabled || !isPersonSwitchOff(off)) {
     return null
   }
-  const by = off.kind === 'service' ? 'a person' : automationMakerWords(off)
+  const by = offByWords(off)
+  if (action === 'run') {
+    return {
+      action: 'automation-switched-off',
+      detail: `Run automation ${name} now, which was switched off by ${by}.`,
+      why: `Automation ${name} was switched off by ${by}; an agent runs it only once a person allows it or switches it back on.`
+    }
+  }
+  if (!SWITCHES_ON.has(action)) {
+    return null
+  }
   return {
     action: 'automation-switch-on',
     detail: `Switch automation ${name} back on, which was switched off by ${by}.`,
@@ -138,14 +152,62 @@ function personAsk(
   }
 }
 
+type ChangeContext = Pick<
+  RpcContext,
+  'caller' | 'orchestrationCaller' | 'clientKind' | 'clientCapabilities' | 'runtime'
+>
+
+/** Returns once a person allowed it; throws the refusal, saying why it was asked. */
+async function askPersonFor(
+  context: ChangeContext,
+  caller: AgentMaker,
+  ask: { action: PairingPersonAction; detail: string; why: string }
+): Promise<void> {
+  try {
+    await forkRequirePairingPerson(
+      context,
+      ask.action,
+      { transportAgent: callerWords(caller) },
+      ask.detail
+    )
+  } catch (error) {
+    if (error instanceof PairingNeedsPersonError) {
+      throw new PairingNeedsPersonError(`${error.message} ${ask.why}`)
+    }
+    throw error
+  }
+}
+
+/** BAD-2114: before an agent's create saves: one that makes again an automation of its own that a
+ *  person switched off waits for a person. Throws the refusal; nothing is saved. */
+export async function forkRequireAutomationRemakeRight(
+  context: ChangeContext,
+  caller: AutomationMaker,
+  input: Pick<AutomationCreateInput, 'name' | 'prompt' | 'on' | 'rrule' | 'once'>
+): Promise<void> {
+  if (caller.kind !== 'agent' || caller.deputy) {
+    return
+  }
+  const off = await forkAutomationRemakeOf(caller, input, () => context.runtime.listAutomations())
+  if (!off) {
+    return
+  }
+  const name = JSON.stringify(input.name.slice(0, 80))
+  const was = JSON.stringify(off.name.slice(0, 80))
+  const by = offByWords(off.offBy)
+  await askPersonFor(context, caller, {
+    action: 'automation-switched-off',
+    detail: `Make automation ${name}, which does what ${was} did; that one was switched off by ${by}.`,
+    why: `It does what automation ${was} did, which was switched off by ${by}; an agent makes it again only once a person allows it.`
+  })
+  await forkForgetRemovedWhileOff(off.id)
+}
+
 /** Returns 'free' for a person, the deputy and the agent's own automation; waits for a person
  *  otherwise ('person-allowed') and throws the refusal, naming the maker. `caller` is the maker
  *  this call would record. */
 export async function forkRequireAutomationChangeRight(
-  context: Pick<
-    RpcContext,
-    'caller' | 'orchestrationCaller' | 'clientKind' | 'clientCapabilities' | 'runtime'
-  >,
+  context: ChangeContext,
   caller: AutomationMaker,
   automationId: string,
   action: AutomationChangeAction
@@ -164,19 +226,7 @@ export async function forkRequireAutomationChangeRight(
   if (!ask) {
     return 'free'
   }
-  try {
-    await forkRequirePairingPerson(
-      context,
-      ask.action,
-      { transportAgent: callerWords(caller) },
-      ask.detail
-    )
-  } catch (error) {
-    if (error instanceof PairingNeedsPersonError) {
-      throw new PairingNeedsPersonError(`${error.message} ${ask.why}`)
-    }
-    throw error
-  }
+  await askPersonFor(context, caller, ask)
   console.info('[automations] a person allowed an agent to change an automation', {
     automationId,
     action,
@@ -196,9 +246,20 @@ export async function forkAutomationChangeAs<T>(
   run: () => T
 ): Promise<Awaited<T>> {
   const right = await forkRequireAutomationChangeRight(context, caller, automationId, action)
-  return await (right === 'person-allowed'
-    ? runAsForkAutomationEditor(caller, run)
-    : runAsForkAutomationMaker(caller, run))
+  const write = () =>
+    right === 'person-allowed'
+      ? runAsForkAutomationEditor(caller, run)
+      : runAsForkAutomationMaker(caller, run)
+  if (!REMOVES.has(action)) {
+    return await write()
+  }
+  // Free for an agent that is not the deputy: it is the agent's own.
+  const byItsAgent = right === 'free' && caller.kind === 'agent' && !caller.deputy
+  return forkRemoveAutomationAs(
+    byItsAgent ? 'its-agent' : 'person',
+    () => context.runtime.listAutomations().find((entry) => entry.id === automationId) ?? null,
+    write
+  )
 }
 
 /** `automation.update`: the change right for the edit, told whether it switches the automation on. */
