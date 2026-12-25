@@ -43,6 +43,8 @@ type Seen = {
   fetchedAt: number
   erroredAt: number
   askedAt: number
+  /** The pushed commit as found for this turn end, so a long wait does not run git each sweep. */
+  pushed?: { idleSince: number; prHead: string; head: string }
 }
 
 const checkoutKey = (at: { repoId: string; branch: string }): string =>
@@ -126,10 +128,16 @@ export function createGoalPullRequests(deps: GoalPullRequestDeps) {
     if (!pr || (info && !isOpen(info))) {
       return null
     }
-    const head = await pushedHead(workspace, info?.headSha ?? '')
+    const prHead = info?.headSha ?? ''
+    const known = entry.pushed
+    const head =
+      prior?.idleSince === idleSince && known?.idleSince === idleSince && known.prHead === prHead
+        ? known.head
+        : await pushedHead(workspace, prHead)
     if (head === null) {
       return null
     }
+    entry.pushed = { idleSince, prHead, head }
     const settling = deps.now() - since < GOAL_PR_SETTLE_MS
     if (entry.fetchedAt < idleSince || !info || !entry.outcome) {
       askAt(0, entry, pr, workspace)
