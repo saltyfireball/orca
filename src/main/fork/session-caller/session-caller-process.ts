@@ -6,108 +6,36 @@
 // BAD-2107: a walk that ends at an Orca terminal also refuses when an agent runs there and the named
 // chat is not that agent: an agent program below the pane's shell, or a pane mark (BAD-1862) made by
 // an agent known to be another chat or none.
+// BAD-2115: so does one that ends anywhere else (tmux, setsid, another terminal program, an ssh login)
+// below an agent program that is not the named chat's and holds no spawn token.
 // Keep electron out of this file: orcad loads it.
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
-import {
-  isOrcaSessionId,
-  type OrcaSessionId
-} from '../../../shared/agent-session/identity/orca-session-address'
+import type { OrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
 import { forkCallerSpawnTokenIn } from '../../../shared/fork/caller-spawn-token'
 import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '../../../shared/orchestration/orchestration-session-caller-codes'
-import { recognizeAgentProcessFromCommandLine } from '../../../shared/agent-status/process/agent-process-recognition'
-import { listRegisteredPtys } from '../../memory/pty-registry'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import {
-  PROCESS_START_TIME_TOLERANCE_MS,
-  readProcessStartTimeMs
-} from '../../runtime/agent-session/ownership/agent-session-process-identity-probe'
 import { conversationRecordReader } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { lookupOrcaAgentSession } from '../../runtime/orchestration/mailbox/routing/structured-session-mail-address'
-import { canonicalOrcaSessionId } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { OrchestrationError } from '../../runtime/orchestration/orchestration-error'
 import type { RpcContext, RpcRequest } from '../../runtime/rpc/core'
 import type { RpcDispatchStreamingOptions } from '../../runtime/rpc/dispatch/dispatcher-stream-options'
 import { forkCallerProcessReader } from '../pairing-person/caller-process-tree'
 import { forkPaneAgentMark } from '../pairing-person/terminal-agent-typed'
+import {
+  agentPid,
+  holderOf,
+  leaseHolders,
+  metOwnAgent,
+  sameChat,
+  stillThatProcess,
+  walkUp,
+  type Walk
+} from './caller-walk'
 import { forkToolTokenChatOf } from './tool-token-callers'
 
 type Transport = Pick<RpcDispatchStreamingOptions, 'forkSocketPeerPid' | 'forkCallerSpawnToken'>
 
-const MAX_HOPS = 64
 const MAX_LOGGED = 1000
-
-/** /clear gives a conversation a new record; its commands may still name the one before. */
-function sameChat(a: string, b: string): boolean {
-  const root = (id: string) => (isOrcaSessionId(id) ? canonicalOrcaSessionId(id) : id)
-  return a === b || root(a) === root(b)
-}
-
-function leaseHolders(): AgentSessionRecord[] {
-  return getStructuredAgentSessionHost()?.deps.store.listLeaseHolders() ?? []
-}
-
-/** The process a live chat's agent runs as; a lease left by an earlier run proves nothing yet. */
-function agentPid({ lease }: AgentSessionRecord): number | null {
-  return lease.ownerProcess && lease.claimStatus === 'live' && !lease.unreconciled
-    ? lease.ownerProcess.pid
-    : null
-}
-
-/** False when the recorded process is gone and its id now names another one, or that is unknown. */
-async function stillThatProcess({ lease }: AgentSessionRecord): Promise<boolean> {
-  const owner = lease.ownerProcess
-  if (!owner || owner.processStartTimeMs === null) {
-    // A shared Codex server records no start time; its live lease is what vouches for it.
-    return owner !== null
-  }
-  const now = await readProcessStartTimeMs(owner.pid)
-  return now !== null && Math.abs(now - owner.processStartTimeMs) <= PROCESS_START_TIME_TOLERANCE_MS
-}
-
-/** The terminal pane a walk ended at, and the agent program found between it and the caller. */
-type WalkedPane = { ptyId: string; agent: string | null }
-type Walk = { path: number[]; ended: string; pane?: WalkedPane }
-
-/** The processes from `pid` up to a terminal pane's shell, this host or the top, nearest first. */
-async function walkUp(pid: number, stopAt: number | null): Promise<Walk> {
-  const read = forkCallerProcessReader()
-  const path: number[] = []
-  if (!read) {
-    return { path, ended: 'this host cannot read process trees' }
-  }
-  const panes = new Map(listRegisteredPtys().map((pty) => [pty.pid, pty.ptyId]))
-  let agent: string | null = null
-  let current = pid
-  while (path.length < MAX_HOPS && !path.includes(current)) {
-    if (current <= 1) {
-      return { path, ended: 'it was detached from what started it' }
-    }
-    if (current === process.pid) {
-      return { path, ended: 'this host itself started it' }
-    }
-    path.push(current)
-    if (current === stopAt) {
-      break
-    }
-    const row = await read(current).catch(() => undefined)
-    const program = recognizeAgentProcessFromCommandLine(row?.command, {
-      includeHeadlessOneShot: true
-    })
-    agent ??= program && `${program.processName}, process ${current}`
-    const ptyId = panes.get(current)
-    if (ptyId !== undefined) {
-      return { path, ended: 'it runs in an Orca terminal', pane: { ptyId, agent } }
-    }
-    if (!row) {
-      return {
-        path,
-        ended: row === null ? 'a process above it is gone' : 'its process could not be read'
-      }
-    }
-    current = row.ppid
-  }
-  return { path, ended: 'no chat was found above it' }
-}
 
 /** `other`: where the caller runs instead, in words. */
 type Elsewhere = { other: string; how: string }
@@ -117,20 +45,14 @@ type Ownership = Elsewhere | { unknown: string } | 'own'
  *  is known to run there. */
 async function paneOwnership(
   claimed: AgentSessionRecord,
-  pane: WalkedPane,
-  path: number[],
-  ended: string
+  { path, ended, agent }: Walk,
+  ptyId: string
 ): Promise<Ownership> {
-  const owner = claimed.lease.ownerProcess?.pid
-  if (owner !== undefined && path.includes(owner)) {
-    // Its own agent, whose lease this run has not taken over yet.
-    return { unknown: ended }
-  }
   const other = 'an Orca terminal where another agent works'
-  if (pane.agent) {
-    return { other, how: `it runs under ${pane.agent}, in terminal ${pane.ptyId}` }
+  if (agent) {
+    return { other, how: `it runs under ${agent}, in terminal ${ptyId}` }
   }
-  const mark = await forkPaneAgentMark(pane.ptyId, path.slice(0, -1))
+  const mark = await forkPaneAgentMark(ptyId, path.slice(0, -1))
   if (!mark) {
     return { unknown: ended }
   }
@@ -139,7 +61,18 @@ async function paneOwnership(
   }
   return mark.chat !== null && sameChat(mark.chat, claimed.sessionId)
     ? 'own'
-    : { other, how: `${mark.by} started or typed in terminal ${pane.ptyId}` }
+    : { other, how: `${mark.by} started or typed in terminal ${ptyId}` }
+}
+
+/** The same outside Orca's terminals. All that a chat starts holds a spawn token, and the caller of
+ *  this has ruled out another live chat's: it is the chat's own, or from an earlier start of a chat. */
+function outsideOwnership({ ended, agent }: Walk, token: string | null): Ownership {
+  if (!agent) {
+    return { unknown: ended }
+  }
+  return token
+    ? { unknown: `${ended}, below an agent that holds a token of no other live chat` }
+    : { other: "an agent outside Orca's chats", how: `it runs under ${agent}, and ${ended}` }
 }
 
 async function ownershipOf(
@@ -162,18 +95,14 @@ async function ownershipOf(
     return 'own'
   }
   const own = agentPid(claimed)
-  const { path, ended, pane } = await walkUp(peer, own)
+  const walk = await walkUp(peer, own)
+  const { path } = walk
   const reached = own !== null && path.at(-1) === own
   if (reached && (!token || token === claimed.lease.ownerProcess?.spawnToken)) {
     return 'own'
   }
   const others = leaseHolders().filter((record) => !sameChat(record.sessionId, claimed.sessionId))
-  const holderOfToken = token
-    ? others.find(
-        ({ lease }) =>
-          lease.ownerProcess?.spawnToken === token || lease.reservedSpawnToken === token
-      )
-    : undefined
+  const holderOfToken = holderOf(token, others)
   if (reached) {
     // One server process runs several chats: only the token tells its chats' commands apart.
     return holderOfToken && agentPid(holderOfToken) === own
@@ -193,11 +122,16 @@ async function ownershipOf(
   if (holderOfToken && token !== claimed.lease.ownerProcess?.spawnToken) {
     return { other: `chat ${holderOfToken.sessionId}`, how: `process ${peer} was started by it` }
   }
-  return pane ? paneOwnership(claimed, pane, path, ended) : { unknown: ended }
+  if (metOwnAgent(claimed, path)) {
+    return { unknown: walk.ended }
+  }
+  return walk.ptyId === undefined
+    ? outsideOwnership(walk, token)
+    : paneOwnership(claimed, walk, walk.ptyId)
 }
 
-/** The chat of this host an agent caller is: null when it is known to be none (an agent in a terminal
- *  or on a paired computer), undefined when that cannot be told. */
+/** The chat of this host an agent caller is: null when it is known to be none (an agent in a terminal,
+ *  outside Orca or on a paired computer), undefined when that cannot be told. */
 export async function forkChatOfCaller(
   ctx: Pick<RpcContext, 'caller'> & Transport
 ): Promise<string | null | undefined> {
@@ -212,7 +146,7 @@ export async function forkChatOfCaller(
   if (traded) {
     return traded
   }
-  const { path, pane } = await walkUp(peer, null)
+  const { path, agent, ptyId } = await walkUp(peer, null)
   const token = ctx.forkCallerSpawnToken
   for (const pid of path) {
     const here = leaseHolders().filter((record) => agentPid(record) === pid)
@@ -228,10 +162,10 @@ export async function forkChatOfCaller(
       return undefined
     }
   }
-  if (!pane) {
-    return undefined
+  if (ptyId === undefined) {
+    return agent && !token ? null : undefined
   }
-  return pane.agent ? null : (await forkPaneAgentMark(pane.ptyId, path.slice(0, -1)))?.chat
+  return agent ? null : (await forkPaneAgentMark(ptyId, path.slice(0, -1)))?.chat
 }
 
 const logged = new Set<string>()

@@ -1325,7 +1325,8 @@ ones `SLRM-123 `).
       - The peer cannot be read (no `/usr/bin/perl`, or the caller hung up first), or a process above it
         is gone or unreadable.
       - A process detached from its agent (`setsid`, `nohup`, a finished turn, a chat that sleeps or was
-        restarted since) that sends no token of another live chat.
+        restarted since) that sends no token of another live chat. Below an agent program it must hold
+        some token since BAD-2115, below.
       - A command in a person's shell in an Orca terminal, or started by this host itself. An agent's
         there is refused since BAD-2107, below.
       - Another chat's agent whose recorded process id is now some other process.
@@ -1361,6 +1362,25 @@ ones `SLRM-123 `).
         goes for all it left there when the second agent sends a lone escape key through the runtime's
         writer (the tmux shim), for which nothing is read. A foreground script that runs what it reads
         from the terminal still counts as the first agent's.
+    - **An agent outside Orca's terminals (BAD-2115).** The walk saw an agent program above such a caller
+      and dropped it, so a Claude or Codex in tmux, under `setsid`, in another terminal program or in an
+      ssh login on this host was any chat it named. It is refused now (`This command runs in an agent
+      outside Orca's chats but names chat B`) when an agent program was seen on the way up, no live
+      chat's agent was, and the command holds no spawn token. Taken as before, with the log line:
+      - No agent program was seen: a person's shell in tmux, another terminal program or an ssh login,
+        and a job a chat left running, whether the chat is live, asleep or restarted since.
+      - An agent program was seen and the command holds a token that is no other live chat's: an agent
+        the chat itself left running (`setsid codex exec ... &`). The token of an earlier start is not
+        kept anywhere, so any token this host does not know passes here.
+      - The chat's own agent is on the way up, with a lease this run has not taken over yet, or one a
+        `/clear` moved to the conversation's new record.
+      - The walk ends at this host: an agent it started that is no live chat's may be one still starting.
+        A terminal such an agent opens or types in is marked as no chat's, so its id is refused there too.
+    - **What still gets through (BAD-2115).** Linux and macOS: an outside agent that also sends a token
+      (made up, copied, or left in the environment of a tmux server that a now sleeping chat started);
+      one that detaches its command (`setsid`, `nohup`, `tmux new-window`), since the walk then meets no
+      agent; one Orca does not recognise by its command line; one that speaks the socket by hand and
+      hangs up. Windows: everything, as nothing is read there.
     - **The calls that skipped the check (BAD-2107).** Two now have it. `bots.chats.close` refuses a
       `callerSessionId` that is not the caller's chat. `orca agent restart` counts a chat as the agent's
       own only when its process is not known to run elsewhere; otherwise it waits for a person as for
@@ -1377,7 +1397,7 @@ ones `SLRM-123 `).
     - **What still gets through (BAD-2107).** On Windows nothing is read, so a terminal agent there is
       still taken as the chat it names, on every call above. A command detached from its terminal
       (`setsid`, or `nohup` once its shell is gone, or a tmux server) ends at init and is taken on its
-      word unless it sends another live chat's token. In a terminal: an agent program Orca does not
+      word unless it sends another live chat's token or runs below an agent (BAD-2115). In a terminal: an agent program Orca does not
       recognise, when no agent opened or typed in that terminal or when it names the chat that did; and
       what a person's startup files run. Other calls whose params name the calling chat are not checked
       (`callerSessionId`, for example on `bots.tools.*`, `bots.import.*`, `bots.composio.*` and the
@@ -1407,7 +1427,12 @@ ones `SLRM-123 `).
       second agent's command is refused, before and after a restart, and so is a command in a shell the
       chat left reading the terminal. `pane-held-owners.test.ts`: whose each process is, and the
       foreground read from a real terminal on Linux (on macOS the `ps` columns were read by hand).
-    - **Code.** `src/main/fork/session-caller/` (`session-caller-process.ts`, `tool-token-callers.ts`) and
+      BAD-2115: `session-caller-outside.test.ts`, each write from an agent and from a person in tmux,
+      under `setsid`, in another terminal program and in an ssh login by a process table, and once in a
+      real tmux over the real socket (Linux; not run on macOS); then what a chat started, live, asleep
+      and before its lease is taken over. The refusals fail with the rule undone.
+    - **Code.** `src/main/fork/session-caller/` (`session-caller-process.ts`, `caller-walk.ts`,
+      `tool-token-callers.ts`) and
       `src/shared/fork/caller-spawn-token.ts`. Upstream hooks: `orchestration-session-caller.ts` (one
       call after the session check, the peer on its route type), `orchestration-session-caller-codes.ts`
       (the code), `structured-agent-session-tool-caller.ts` (notes the trade) and
@@ -16143,6 +16168,7 @@ Apply these in this order. Each one is a single commit.
 766. `BAD-2123 An agent that calls github.mergePR, github.setPRAutoMerge or gitlab.mergeMR by hand waits for a person, as for a review, and a host with no window refuses`
 767. `BAD-2114 An agent's Run now of its own automation that a person switched off waits for a person, and so does making it again after removing it: the removal is remembered for 90 days, matched by maker and prompt or trigger, and cleared by the owner's own removal`
 768. `BAD-2118 The CI fix loop limit counts a run that removed its worktree and a worker's commits in a worktree of its own: the host notes a CI run's commits while it works, and nine starts in a row whose commits nobody can be told to have made hold the next one`
+769. `BAD-2115 An agent outside Orca's terminals (tmux, setsid, another terminal program, an ssh login) is refused a chat's session id it sets itself; a person's shell there, and what a chat left running, go as before`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
