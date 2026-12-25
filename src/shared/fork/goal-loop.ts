@@ -18,6 +18,8 @@ export type ForkGoalLoopSettings = {
   forkGoalLoopOutputLines?: number
   /** Fork goal loop: tell the agent in its chat why a goal stopped (it is told once, and its reply costs one turn); unset is on. */
   forkGoalLoopPostToChat?: boolean
+  /** Fork goal loop: minutes a goal may wait for its pull request's checks or review, or for a check that exits 75, before it goes on (0 to 1440); unset is 120, 0 never waits. */
+  forkGoalLoopWaitMinutes?: number
   /** Fork goal loop: the judge command for `--until-judge`. It is one shell line that reads a JSON object (criteria, agent_output) on stdin and prints met or not met with a reason. Unset is none, and `--until-judge` is refused. Set it in the Settings screen. */
   forkGoalJudgeCommand?: string
 }
@@ -27,6 +29,9 @@ export const GOAL_LOOP_DEFAULT_MAX_ROUNDS = 10
 export const GOAL_LOOP_DEFAULT_STALL_LIMIT = 2
 export const GOAL_LOOP_DEFAULT_TIMEOUT_SECONDS = 600
 export const GOAL_LOOP_DEFAULT_OUTPUT_LINES = 40
+export const GOAL_LOOP_DEFAULT_WAIT_MINUTES = 120
+/** BAD-2121: a check that exits with this code says "not yet" (EX_TEMPFAIL): the goal waits. */
+export const GOAL_CHECK_WAITING_EXIT = 75
 export const GOAL_LOOP_MAX_COMMAND_CHARS = 2000
 export const GOAL_LOOP_MAX_CRITERIA_CHARS = 4000
 export const GOAL_LOOP_MAX_BUDGET_USD = 10_000
@@ -41,6 +46,8 @@ export type GoalLoopSettings = {
   timeoutMs: number
   outputLines: number
   postToChat: boolean
+  /** 0 never waits. */
+  waitMs: number
   judgeCommand: string | null
 }
 
@@ -64,6 +71,7 @@ export function readGoalLoopSettings(
       whole(s.forkGoalLoopTimeoutSeconds, 10, 3600, GOAL_LOOP_DEFAULT_TIMEOUT_SECONDS) * 1000,
     outputLines: whole(s.forkGoalLoopOutputLines, 5, 200, GOAL_LOOP_DEFAULT_OUTPUT_LINES),
     postToChat: s.forkGoalLoopPostToChat !== false,
+    waitMs: whole(s.forkGoalLoopWaitMinutes, 0, 1440, GOAL_LOOP_DEFAULT_WAIT_MINUTES) * 60_000,
     judgeCommand: judge && judge.length <= GOAL_LOOP_MAX_COMMAND_CHARS ? judge : null
   }
 }
@@ -80,6 +88,28 @@ export type GoalStopReason =
   | 'cleared'
   | 'gone'
   | 'agent-lost'
+
+/** BAD-2121: the pull request a goal waits for, by the watcher's key (host/owner/repo#number). */
+export type GoalPullRequest = { key: string; number: number; url: string }
+
+/**
+ * BAD-2121: what an unmet goal waits for instead of sending a message: its pull request's checks,
+ * that pull request's review, or its own check command, which said so (`GOAL_CHECK_WAITING_EXIT`).
+ */
+export type GoalWait = {
+  kind: 'checks' | 'review' | 'command'
+  /** When this wait began; its limit counts from here, over a restart too. */
+  since: number
+  /** The workspace fingerprint it began on: the same one never gets a second wait. */
+  key: string
+  /** The turn end it belongs to. */
+  idleSince: number
+  pr?: GoalPullRequest
+  /** A read made after the turn end showed it; until then the wait is short. */
+  confirmed?: true
+  /** The limit ended it, so the goal went on. */
+  over?: true
+}
 
 export type GoalRecord = {
   /** A native chat session id or a terminal agent pane key. */
@@ -107,6 +137,8 @@ export type GoalRecord = {
   sendFailures: number
   /** BAD-833: since when the agent's state could not be told; not kept over a restart. */
   waitingSince?: number
+  /** BAD-2121: the wait for a pull request or the check itself, kept over a restart. */
+  wait?: GoalWait
   /** Sweeps that did not find the agent. */
   missing: number
   /** BAD-822: when a person (or the CLI) closed the agent's chat or terminal; cleared when it is seen again. */
@@ -205,6 +237,18 @@ export function decideGoalStep(input: GoalDecisionInput): GoalDecision {
     }
   }
   return { action: 'continue', repeats }
+}
+
+/** What a waiting goal waits for, as `orca goal list` says it. */
+export function describeGoalWait(wait: { kind: GoalWait['kind']; prNumber?: number }): string {
+  switch (wait.kind) {
+    case 'checks':
+      return `waiting for the checks of pull request #${wait.prNumber}`
+    case 'review':
+      return `waiting for a review of pull request #${wait.prNumber}`
+    case 'command':
+      return 'waiting: its check says not yet'
+  }
 }
 
 export function describeGoalUntil(until: GoalUntil): string {

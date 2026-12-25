@@ -16,6 +16,7 @@ export const FORK_REVIEWED_FORK: readonly ReviewedGroup[] = [
       'forkGoalLoopPostToChat',
       'forkGoalLoopStallLimit',
       'forkGoalLoopTimeoutSeconds',
+      'forkGoalLoopWaitMinutes',
       'forkReviewerGateMaxConcurrent',
       'forkReviewerGateModel',
       'forkReviewerGateOutputLines',

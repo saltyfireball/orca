@@ -13,7 +13,8 @@ import {
   type GoalStopReason
 } from '../../../shared/fork/goal-loop'
 
-export type GoalCheckRun = { ok: boolean; output: string }
+/** `waiting`: the command exited with `GOAL_CHECK_WAITING_EXIT`, its way to say "not yet". */
+export type GoalCheckRun = { ok: boolean; output: string; waiting?: boolean }
 
 export type GoalEngineDeps = {
   now: () => number
@@ -38,6 +39,8 @@ export type GoalEngineDeps = {
   spentTotalUsd: () => number | null
   /** True when the agent took the message; 'wait' when its state cannot be told yet. */
   send: (text: string) => Promise<boolean | 'wait'>
+  /** BAD-2121: whether an unmet goal waits now for its pull request or its own check. */
+  holds: (goal: GoalRecord, fingerprint: string, saysWaiting: boolean) => Promise<boolean>
 }
 
 /** BAD-833: how long a goal waits for an agent whose state cannot be told before it stops. */
@@ -49,6 +52,8 @@ export type GoalStepResult =
   | { kind: 'sent' }
   | { kind: 'retry' }
   | { kind: 'wait' }
+  /** BAD-2121: nothing was sent, and nothing counts toward the rounds or the stall limit. */
+  | { kind: 'held' }
   | { kind: 'stopped'; reason: GoalStopReason; text: string }
 
 function stop(goal: GoalRecord, reason: GoalStopReason, text: string, now: number): GoalStepResult {
@@ -65,6 +70,8 @@ export async function runGoalStep(goal: GoalRecord, deps: GoalEngineDeps): Promi
   let passed: boolean | null = null
   let output = ''
   let signature: string | null = null
+  let fingerprint = ''
+  let saysWaiting = false
   const overBudget =
     goal.budgetUsd > 0 && Math.max(0, (spent ?? 0) - goal.baselineUsd) >= goal.budgetUsd
   if (goal.until.kind === 'cmd') {
@@ -72,6 +79,7 @@ export async function runGoalStep(goal: GoalRecord, deps: GoalEngineDeps): Promi
     const run = await deps.runCheck(goal.until.command, settings)
     passed = run.ok
     output = run.output
+    saysWaiting = run.waiting === true
   } else if (!overBudget) {
     if (!settings.judgeCommand) {
       return stop(goal, 'unreachable', 'No judge command is set (forkGoalJudgeCommand).', now)
@@ -87,7 +95,8 @@ export async function runGoalStep(goal: GoalRecord, deps: GoalEngineDeps): Promi
     output = verdict.reason
   }
   if (passed === false) {
-    signature = `${failureSignature(goal.until.kind, output)}|${await deps.fingerprint()}`
+    fingerprint = await deps.fingerprint()
+    signature = `${failureSignature(goal.until.kind, output)}|${fingerprint}`
   }
   const decision = decideGoalStep({
     goal,
@@ -100,6 +109,10 @@ export async function runGoalStep(goal: GoalRecord, deps: GoalEngineDeps): Promi
     return stop(goal, 'met', 'The goal was met.', now)
   }
   goal.lastFailure = output.slice(-4000)
+  // Before the round and stall limits: a last push whose checks still run may meet the goal.
+  if (passed === false && !overBudget && (await deps.holds(goal, fingerprint, saysWaiting))) {
+    return { kind: 'held' }
+  }
   if (decision.action === 'stop') {
     return stop(goal, decision.reason, decision.text, now)
   }

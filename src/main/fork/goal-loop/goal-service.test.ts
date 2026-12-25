@@ -102,6 +102,7 @@ function fakeAgent(options: {
       return { ok: result.ok, output: result.output }
     },
     judge: options.judge ?? (async () => ({ met: false, reason: 'no judge' })),
+    pullRequest: async () => null,
     notifyStopped: vi.fn(),
     changed: vi.fn()
   }
@@ -254,6 +255,21 @@ describe('goal loop with a fake terminal agent', () => {
     expect(agent.service.watchesSpend()).toBe(true)
     await agent.service.clear('agent-1234')
     expect(agent.service.watchesSpend()).toBe(false)
+  })
+
+  it('keeps a goal set while the saved goals still load (BAD-2121)', async () => {
+    const agent = fakeAgent({ work: () => undefined })
+    const loads: ((goals: Map<string, GoalRecord>) => void)[] = []
+    agent.deps.loadGoals = () => new Promise((resolve) => loads.push(resolve))
+    const service = createGoalService(agent.deps)
+    const warming = service.warm()
+    const setting = service.set({ id: 'agent-1', untilCmd: 'false' })
+    loads.shift()?.(new Map())
+    await warming
+    await new Promise((resolve) => setImmediate(resolve))
+    loads.forEach((resolve) => resolve(new Map()))
+    await setting
+    expect((await service.list()).goals).toHaveLength(1)
   })
 
   it('stops on the budget before asking the judge', async () => {

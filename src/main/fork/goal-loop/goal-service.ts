@@ -15,9 +15,9 @@ import {
 import type {
   ForkGoalClearResult,
   ForkGoalListResult,
-  ForkGoalRow,
   ForkGoalSetRequest,
-  ForkGoalSetResult
+  ForkGoalSetResult,
+  ForkWaitingGoal
 } from '../../../shared/fork/goal-loop-wire'
 import type { IdleRecoveryTerminalRuntime } from '../idle-recovery/idle-recovery-ports'
 import type { IdleRecoveryCandidate } from '../idle-recovery/idle-recovery-types'
@@ -31,6 +31,8 @@ import {
 import { endMissingGoal } from './goal-ending'
 import { pruneGoals } from './goal-store'
 import { goalInboxItems } from './goal-inbox'
+import { goalRow, matchGoalAgent, waitingRows, type GoalAgent } from './goal-rows'
+import { holdGoal, stillHeld, type GoalPullRequestRead } from './goal-wait'
 
 export const GOAL_LOOP_SWEEP_MS = 10_000
 export const GOAL_LOOP_IDLE_SWEEP_MS = 2 * 60_000
@@ -42,6 +44,7 @@ export type GoalLoopRuntime = IdleRecoveryTerminalRuntime &
     OrcaRuntimeService,
     | 'getWorktreePs'
     | 'requireStore'
+    | 'resolveRuntimeFileTarget'
     | 'getExistingOrchestrationDb'
     | 'getAgentStatusSnapshotFn'
     | 'startupWorkerAuthority'
@@ -56,7 +59,7 @@ export type GoalServiceDeps = {
   /** Agents whose turn has ended and that rested `idleSeconds`. */
   candidates: (idleSeconds: number) => Promise<IdleRecoveryCandidate[]>
   /** The agents running on this host: id, kind, agent, title, worktree. */
-  liveAgents: () => Promise<Pick<GoalRecord, 'id' | 'kind' | 'agent' | 'title' | 'worktreeId'>[]>
+  liveAgents: () => Promise<GoalAgent[]>
   /** False until this start's restored terminals and chats are placed: nobody is missing before then. */
   restored: () => boolean
   /** BAD-822: the agent is an orchestration worker that reported worker_done. */
@@ -71,31 +74,14 @@ export type GoalServiceDeps = {
   ) => Promise<boolean | 'wait'>
   runCheck: (cwd: string, command: string, settings: GoalLoopSettings) => Promise<GoalCheckRun>
   judge: GoalEngineDeps['judge']
+  /** BAD-2121: whether the pull request of the agent's workspace is what an unmet goal waits for. */
+  pullRequest: GoalPullRequestRead
   /** Tells the notify targets of a stop. */
   notifyStopped: (goal: GoalRecord) => void
   changed: () => void
 }
 
 export type GoalService = ReturnType<typeof createGoalService>
-
-function rowOf(goal: GoalRecord, settings: GoalLoopSettings, spent: number | null): ForkGoalRow {
-  return {
-    id: goal.id,
-    kind: goal.kind,
-    agent: goal.agent,
-    title: goal.title,
-    until: goal.until,
-    status: goal.status,
-    rounds: goal.rounds,
-    maxRounds: goal.maxRounds,
-    roundLimit: goal.maxRounds > 0 ? goal.maxRounds : settings.maxRounds,
-    budgetUsd: goal.budgetUsd,
-    spentUsd: goalSpentUsd(goal, spent),
-    createdAt: goal.createdAt,
-    lastFailure: goal.lastFailure,
-    ...(goal.stop ? { stop: goal.stop } : {})
-  }
-}
 
 export function createGoalService(deps: GoalServiceDeps) {
   let goals: Map<string, GoalRecord> | null = null
@@ -104,34 +90,24 @@ export function createGoalService(deps: GoalServiceDeps) {
   let sweepCount = 0
   /** BAD-833: when a goal that waits for its agent's state is looked at again. */
   const waitUntil = new Map<string, number>()
+  /** BAD-2121: goals whose agent was not at rest at the last sweep: a kept wait is not shown. */
+  const atWork = new Set<string>()
 
-  const loaded = async (): Promise<Map<string, GoalRecord>> => (goals ??= await deps.loadGoals())
+  // One load for every caller: a second one finishing later would drop a goal set meanwhile.
+  let loading: Promise<Map<string, GoalRecord>> | null = null
+  const loaded = (): Promise<Map<string, GoalRecord>> =>
+    (loading ??= deps.loadGoals().then(
+      (read) => (goals = read),
+      (error: unknown) => {
+        loading = null
+        throw error
+      }
+    ))
   const save = (): Promise<void> => {
     saving = saving
       .then(() => (goals ? deps.saveGoals(goals) : undefined))
       .catch((error: unknown) => console.warn('[fork goal loop] could not save', error))
     return saving
-  }
-
-  function match(
-    live: Awaited<ReturnType<GoalServiceDeps['liveAgents']>>,
-    query: string
-  ): Awaited<ReturnType<GoalServiceDeps['liveAgents']>>[number] {
-    const exact = live.filter((agent) => agent.id === query)
-    const matches =
-      exact.length > 0
-        ? exact
-        : query.length >= 4
-          ? live.filter((agent) => agent.id.startsWith(query))
-          : []
-    if (matches.length !== 1) {
-      throw new Error(
-        matches.length === 0
-          ? `No running agent matches "${query}". Use a chat session id or a terminal pane key.`
-          : `"${query}" matches more than one agent; use more of its id.`
-      )
-    }
-    return matches[0]
   }
 
   async function sweep(): Promise<boolean> {
@@ -157,8 +133,13 @@ export function createGoalService(deps: GoalServiceDeps) {
         if (!candidate) {
           // Not at rest now: a later wait counts from its own start.
           delete goal.waitingSince
+          if (goal.wait && deps.restored() && !atWork.has(goal.id)) {
+            atWork.add(goal.id)
+            changed = true
+          }
           continue
         }
+        changed = atWork.delete(goal.id) || changed
         goal.missing = 0
         changed ||= goal.closedAt !== undefined
         delete goal.closedAt
@@ -170,6 +151,14 @@ export function createGoalService(deps: GoalServiceDeps) {
           continue
         }
         waitUntil.delete(goal.id)
+        const spent = deps.spentTotalUsd(goal.id)
+        const overBudget = goal.budgetUsd > 0 && goalSpentUsd(goal, spent) >= goal.budgetUsd
+        const waitInput = { now: deps.now(), waitMs: settings.waitMs, overBudget }
+        const confirmed = goal.wait?.confirmed
+        if (await stillHeld(goal, candidate, waitInput, deps.pullRequest)) {
+          changed ||= goal.wait?.confirmed !== confirmed
+          continue
+        }
         const result = await runGoalStep(goal, {
           now: deps.now,
           settings: () => settings,
@@ -178,11 +167,25 @@ export function createGoalService(deps: GoalServiceDeps) {
           fingerprint: () => deps.fingerprint(candidate.cwd),
           readAgentOutput: () => deps.agentOutput(candidate),
           spentTotalUsd: () => deps.spentTotalUsd(goal.id),
-          send: (text) => deps.send(candidate, text)
+          send: (text) => deps.send(candidate, text),
+          holds: (held, fingerprint, saysWaiting) =>
+            holdGoal(
+              held,
+              candidate,
+              { fingerprint, saysWaiting, now: deps.now(), waitMs: settings.waitMs },
+              deps.pullRequest
+            )
         })
         changed = true
         if (result.kind === 'wait') {
           waitUntil.set(goal.id, deps.now() + GOAL_LOOP_WAIT_RECHECK_MS)
+          continue
+        }
+        if (result.kind === 'held') {
+          // A pull request's reads tell when it changed; only a check that says so runs again.
+          if (goal.wait?.kind === 'command') {
+            waitUntil.set(goal.id, deps.now() + GOAL_LOOP_WAIT_RECHECK_MS)
+          }
           continue
         }
         if (result.kind === 'retry') {
@@ -265,7 +268,7 @@ export function createGoalService(deps: GoalServiceDeps) {
           'No judge is set: put a judge command in Settings > Blackfish (forkGoalJudgeCommand), or use --until-cmd.'
         )
       }
-      const target = match(await deps.liveAgents(), request.id)
+      const target = matchGoalAgent(await deps.liveAgents(), request.id)
       const all = await loaded()
       const goal: GoalRecord = {
         id: target.id,
@@ -292,7 +295,7 @@ export function createGoalService(deps: GoalServiceDeps) {
       all.set(goal.id, goal)
       await save()
       deps.changed()
-      return { goal: rowOf(goal, settings, deps.spentTotalUsd(goal.id)) }
+      return { goal: goalRow(goal, settings, deps.spentTotalUsd(goal.id)) }
     },
 
     async clear(query: string): Promise<ForkGoalClearResult> {
@@ -314,9 +317,14 @@ export function createGoalService(deps: GoalServiceDeps) {
       return {
         enabled: settings.enabled,
         goals: [...(await loaded()).values()].map((goal) =>
-          rowOf(goal, settings, deps.spentTotalUsd(goal.id))
+          goalRow(goal, settings, deps.spentTotalUsd(goal.id), atWork.has(goal.id))
         )
       }
+    },
+
+    /** BAD-2121: the goals that wait now for a pull request or their own check. */
+    async waitingGoals(): Promise<ForkWaitingGoal[]> {
+      return waitingRows([...(await loaded()).values()], deps.settings(), atWork)
     },
 
     /** Decision inbox rows: goals that stopped without being met. */

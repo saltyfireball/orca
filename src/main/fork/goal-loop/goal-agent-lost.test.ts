@@ -65,6 +65,7 @@ function host(options: { restored?: () => boolean } = {}) {
     send: vi.fn(async () => true),
     runCheck: async () => ({ ok: false, output: 'still red' }),
     judge: async () => ({ met: false, reason: '' }),
+    pullRequest: async () => null,
     notifyStopped,
     changed: () => {}
   })

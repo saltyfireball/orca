@@ -78,6 +78,7 @@ function goalHost() {
     send: vi.fn(async () => true),
     runCheck: async () => ({ ok: false, output: 'still red' }),
     judge: async () => ({ met: false, reason: '' }),
+    pullRequest: async () => null,
     notifyStopped,
     changed: () => {}
   })
