@@ -146,6 +146,10 @@ describe('read-only sessions with the command guards on (BAD-795)', () => {
     )
     expect(reasons(run.results[4])).toContain('command guard (force-push)')
     expect(listCommandGuardAudit(1)[0]).toMatchObject({ rule: 'force-push' })
+    // BAD-2128: no hook and no MCP server from any config, and every built-in tool still there.
+    expect(run.argv).toContain('--strict-mcp-config')
+    expect(run.argv.join(' ')).toContain('"disableAllHooks":true')
+    expect(run.argv.filter((arg) => arg.startsWith('--tools'))).toEqual([])
   })
 
   // Upstream refuses a read-only session's ask itself, with its own wording (v1.4.291).
@@ -169,7 +173,7 @@ describe('read-only sessions with the command guards on (BAD-795)', () => {
     expect(run.prompt).toMatchObject({ behavior: 'deny', message: REPLY_ONLY_REFUSAL })
   })
 
-  it('an MCP profile narrows a normal chat and brings no server back into a tidy-up', async () => {
+  it('an MCP profile narrows a normal chat and brings no server back into a read-only run', async () => {
     await installForkMcpProfiles({
       readSettings: () => ({
         forkMcpProfiles: [{ name: 'web', mode: 'allow', servers: ['browser'] }],
@@ -181,10 +185,12 @@ describe('read-only sessions with the command guards on (BAD-795)', () => {
     const mcpConfigs = (run: Run) => run.argv.filter((arg) => arg.startsWith('--mcp-config'))
     try {
       expect(mcpConfigs(await runChat(null, true))).toHaveLength(1)
-      await stopStructuredAgentSessionRuntime()
-      const tidyUp = await runChat('reply-only', true)
-      expect(mcpConfigs(tidyUp)).toEqual([])
-      expect(tidyUp.argv).toContain('--strict-mcp-config')
+      for (const mode of ['reply-only', 'look-around'] as const) {
+        await stopStructuredAgentSessionRuntime()
+        const run = await runChat(mode, true)
+        expect(mcpConfigs(run)).toEqual([])
+        expect(run.argv).toContain('--strict-mcp-config')
+      }
     } finally {
       uninstallForkMcpProfilesForTests()
     }

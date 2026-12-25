@@ -187,6 +187,7 @@ export function claudeStructuredLaunchPart(
       },
       linkedRoot: linked.root
     })
+    const userArgs = discovery.extraArgs
     const permission = claudeStructuredPermissionOptions(basis.permissionMode ?? 'ask')
     // --resume fails without a transcript; --session-id collides with an existing one.
     const leafUuid = head && continuesChain ? claudeProviderHandleLeafUuid(head) : null
@@ -261,7 +262,7 @@ export function claudeStructuredLaunchPart(
       })
     }
     // Fork (FORK.md "MCP profiles"): the chat's MCP profile, which also narrows the host list (BAD-1377).
-    const forkMcp = await Fork.mcpArgs(basis, cwd, launchHome, baseEnv, discovery.extraArgs, tools)
+    const forkMcp = await Fork.mcpArgs(basis, cwd, launchHome, baseEnv, userArgs, tools)
     // Refused, no host server reaches Claude, so none is recorded as Orca's or leaks its token.
     const offered = refused.mcpConfig ? tools.beside(tools.hostNames).tools : forkMcp.tools
     // The host list's servers the launch account's own Claude config doesn't already name.
@@ -285,7 +286,7 @@ export function claudeStructuredLaunchPart(
           ...permission,
           ...discovery,
           // Fork (BAD-818): upstream's bot session options, with Pause all's Claude hooks.
-          ...(await Fork.botOptions(record.sessionId, basis, linked.projects, delivered, flags)),
+          ...(await Fork.botOptions(basis, cwd, userArgs, linked.projects, delivered, flags)),
           ...(promptSuggestions ? { promptSuggestions } : {}),
           extraArgs: {
             ...discovery.extraArgs,

@@ -44,22 +44,19 @@ export type ClaudeReadOnlyOptions = Pick<
   'hooks' | 'disallowedTools' | 'tools' | 'strictMcpConfig' | 'settings' | 'persistSession'
 >
 
-/** Read-only runs never save a transcript on disk; a reply-only run also gets no built-in tools,
- *  no MCP servers from any config, and none of the hooks the user's settings or plugins configure. */
+/** Read-only runs never save a transcript on disk, and get no MCP servers from any config and none
+ *  of the hooks the project's or the user's settings or plugins configure (BAD-2128: those are
+ *  programs). The hooks here are in-process callbacks, which Claude Code still asks. A reply-only
+ *  run also gets no built-in tools. */
 export function claudeReadOnlyOptions(
   mode: ReadOnlySessionMode = 'look-around'
 ): ClaudeReadOnlyOptions {
   const guarded = {
     hooks: { PreToolUse: [{ hooks: [preToolUse(mode)] }] },
     disallowedTools: [...LOOK_AROUND_DISALLOWED_TOOLS],
-    persistSession: false
+    persistSession: false,
+    strictMcpConfig: true,
+    settings: { disableAllHooks: true }
   }
-  return mode === 'look-around'
-    ? guarded
-    : {
-        ...guarded,
-        tools: [],
-        strictMcpConfig: true,
-        settings: { disableAllHooks: true }
-      }
+  return mode === 'look-around' ? guarded : { ...guarded, tools: [] }
 }

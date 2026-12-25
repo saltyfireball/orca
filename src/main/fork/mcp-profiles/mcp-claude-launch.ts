@@ -60,8 +60,8 @@ async function skipReason(input: ForkMcpClaudeLaunch): Promise<string | null> {
 }
 
 /** The hook's call: a chat's launch basis, what the launch resolved and its session's servers.
- *  A reply-only run has no MCP servers from any config (BAD-795), so a profile's `--mcp-config`
- *  must not bring some back. BAD-1377: `tools` comes back without the host list's servers the
+ *  A read-only run has no MCP servers from any config (BAD-795, BAD-2128), so a profile's
+ *  `--mcp-config` must not bring some back, nor may the user's own `--mcp-config` argument. BAD-1377: `tools` comes back without the host list's servers the
  *  profile leaves out. */
 export function forkMcpClaudeExtraArgs(
   basis: {
@@ -75,8 +75,9 @@ export function forkMcpClaudeExtraArgs(
   tools: SessionMcpTools
 ): Promise<ForkMcpClaudeLaunched> {
   const { record } = basis
-  if (basis.readOnly === 'reply-only') {
-    return Promise.resolve({ args: {}, tools })
+  if (basis.readOnly) {
+    const args: ExtraArgs = Object.hasOwn(userArgs, CONFIG) ? { [CONFIG]: '{"mcpServers":{}}' } : {}
+    return Promise.resolve({ args, tools })
   }
   const wsl = !!record.location.wslDistro
   return forkMcpClaudeLaunch(

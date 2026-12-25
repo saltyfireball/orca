@@ -2,6 +2,7 @@
 // (v1.4.311 merge): its fork imports come through this one module.
 import { noteClaudeLaunchAuth } from '../claude-launch-auth/claude-stray-auth'
 import { restoreShellClaudeAuthOnSystemDefault } from '../claude-launch-auth/claude-system-shell-auth'
+import { forkReadOnlyClaudeOptions } from '../background-runs/read-only-claude-options'
 import { forkPauseAllClaudeHooks } from '../pause-all/pause-all-claude-self-wake'
 import { prepareClaudeLaunchAccount } from '../../claude/structured/launch/claude-launch-account'
 import { claudeBotSessionOptions } from '../../claude/structured/launch/claude-bot-session-options'
@@ -36,11 +37,21 @@ export async function launchAuth(
   )
 }
 
+type BotOptionsArgs = Parameters<typeof claudeBotSessionOptions>
+
 /** BAD-818: upstream's bot session options (its import moved here in the v1.4.314 merge, for
- *  max-lines), with Pause all's Claude self-wake hooks. */
+ *  max-lines), with Pause all's Claude self-wake hooks. BAD-2128: a read-only run's are fitted to
+ *  the user's own launch arguments and an enterprise MCP policy. */
 export async function botOptions(
-  sessionId: string,
-  ...args: Parameters<typeof claudeBotSessionOptions>
+  basis: BotOptionsArgs[0] & { record: { sessionId: string } },
+  cwd: string,
+  userArgs: Readonly<Record<string, string | null>>,
+  ...rest: BotOptionsArgs extends [unknown, ...infer Rest] ? Rest : never
 ): Promise<Awaited<ReturnType<typeof claudeBotSessionOptions>>> {
-  return forkPauseAllClaudeHooks(sessionId, await claudeBotSessionOptions(...args))
+  const { sessionId } = basis.record
+  const options = await claudeBotSessionOptions(basis, ...rest)
+  const fitted = basis.readOnly
+    ? await forkReadOnlyClaudeOptions(options, { sessionId, cwd, userSettings: userArgs.settings })
+    : options
+  return forkPauseAllClaudeHooks(sessionId, fitted)
 }

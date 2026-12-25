@@ -189,6 +189,11 @@ function configRead(layer: Record<string, unknown>) {
   }
 }
 
+// BAD-2128: a hook is a program of the project or the user.
+it.each(['look-around', 'reply-only'] as const)('turns configured hooks off for a %s', (mode) => {
+  expect(codexReadOnlyThreadConfig(mode)).toMatchObject({ 'features.hooks': false })
+})
+
 describe("a read-only Codex run's MCP servers", () => {
   it("refuses the run when a managed layer over the thread's config turns a server on", async () => {
     const connection = configRead({ type: 'legacyManagedConfigTomlFromMdm' })

@@ -35,13 +35,22 @@ export async function writeLaunchMcpConfig(
   sessionId: string,
   servers: ReadonlyMap<string, Record<string, unknown>>
 ): Promise<string> {
-  if (!SAFE_ID.test(sessionId)) {
+  return writePrivateLaunchFile(folder, sessionId, { mcpServers: Object.fromEntries(servers) })
+}
+
+/** Writes `value` as `<folder>/<fileId>.json`, readable by the user only, and returns its path. */
+export async function writePrivateLaunchFile(
+  folder: string,
+  fileId: string,
+  value: Record<string, unknown>
+): Promise<string> {
+  if (!SAFE_ID.test(fileId)) {
     throw new Error('Unexpected chat id for an MCP config file.')
   }
   await ensurePrivateFolder(folder)
-  const target = join(folder, `${sessionId}.json`)
-  const temp = join(folder, `${sessionId}.${randomBytes(6).toString('hex')}.tmp`)
-  const body = JSON.stringify({ mcpServers: Object.fromEntries(servers) }, null, 2)
+  const target = join(folder, `${fileId}.json`)
+  const temp = join(folder, `${fileId}.${randomBytes(6).toString('hex')}.tmp`)
+  const body = JSON.stringify(value, null, 2)
   // wx: never follow or reuse a file someone else put there.
   await writeFile(temp, body, { mode: 0o600, flag: 'wx' })
   try {

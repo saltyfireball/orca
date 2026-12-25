@@ -5874,6 +5874,36 @@ ones `SLRM-123 `).
     `fullAccessAnswersRequests` set on agy's spec, the handler answering every request, or the
     check opening a session, prompting, or listing sessions in the compatibility check.
 
+- **A look-around starts no project program (BAD-2128).** A bot's look-around may only read, but on
+  Claude only its tools were held: every hook and MCP server of the project (`.claude/settings.json`,
+  `.mcp.json`) and of the user still started, and on Codex every hook did. A hook is a program, so a
+  read-only run ran programs a repository names. A look-around now starts with the switches a tidy-up
+  already had.
+  - **Claude:** `--strict-mcp-config` and `disableAllHooks` (`claudeReadOnlyOptions`). Orca's own
+    checks are callbacks inside Orca, which Claude Code (2.1.356) still asks with every configured
+    hook off: the look-around's read-only rule, the command guards and Pause all's hold. A look-around
+    takes no MCP profile, and the user's own `--mcp-config` launch argument is emptied.
+  - **Codex:** `features.hooks` is off in the thread's config (codex-cli 0.169.1). Its commands are
+    decided by approvals, not by a hook, so that check is unchanged.
+  - **The user's `--settings` launch argument** can hold a sign-in, and Claude Code takes one
+    `--settings`, so both go in one file only the user can read, in the MCP profiles' launch folder;
+    this is also new for a tidy-up. One that cannot be read is left out, as is any on a host without
+    that folder.
+  - **What a look-around loses.** Text a SessionStart or UserPromptSubmit hook adds (a memory or
+    context tool), and refusals by the user's own PreToolUse hooks; the look-around's allow-list is
+    narrower than those. No MCP tool: the read-only rule already refused every one, and a bot's own
+    tools were never given to a look-around. Connectors are read through `orca`, as before.
+  - **Limits.** Hooks and MCP servers an administrator's managed settings name still run. Claude Code
+    does not start with `--strict-mcp-config` beside an enterprise `managed-mcp.json`, which already
+    loads only its own servers, so the flag is left out there; a policy inside WSL is not looked for.
+  - **Tests.** `look-around-real-claude.test.ts` (the real Claude Code with the options Orca's launch
+    resolves, a loopback stand-in for the model; runs with `ORCA_COMMAND_GUARDS_E2E=1`): nothing of
+    the project, the user, their launch arguments or a plugin starts, while the guard refuses a force
+    push, the read-only rule a `touch`, and `git status` runs; the same things do start in an
+    ordinary chat. `read-only-claude-options.test.ts`: the `--settings` argument is kept with hooks
+    off, and strict MCP is left out beside a policy. `command-guards-read-only.test.ts`: a
+    look-around's launch arguments, and no server from a profile.
+  - **Code.** `src/main/fork/background-runs/read-only-claude-options.ts`.
 - **A failed look or tidy-up says why (BAD-838).** A bot's Look around and Tidy-up recorded only
   "The last look didn't finish." (or "The last tidy-up didn't finish.") when their turn failed,
   though the run already held the reason: when the bots' Claude account was signed out, every look
@@ -10751,8 +10781,9 @@ ones `SLRM-123 `).
     - **Read-only runs never wait on a prompt (BAD-795).** Nobody sees a look-around's or a
       tidy-up's chat, so a permission prompt there (an ask rule in the owner's Claude settings
       outranks the hook's allow, say) is refused at once with the run's own refusal text, as
-      upstream already does for Codex, instead of leaving the run blocked. A tidy-up also takes no
-      MCP profile: its `--mcp-config` would bring servers back into a run that has none.
+      upstream already does for Codex, instead of leaving the run blocked. A tidy-up and
+      (BAD-2128) a look-around also take no MCP profile: its `--mcp-config` would bring servers back
+      into a run that has none.
     - **Every tool that takes a shell command (BAD-764).** Both surfaces read one list,
       `CLAUDE_SHELL_TOOLS` (`command-guards-shell-tools.ts`): Bash (also in the background), Monitor
       and PowerShell, each with its command in `input.command`. Before, a terminal's Monitor call was
@@ -16272,6 +16303,7 @@ Apply these in this order. Each one is a single commit.
 772. `BAD-2109 A prompt suggestion made by a second agent counts toward its chat's spend caps, and a chat at a cap or paused by a guard gets none`
 773. `BAD-2129 The usage report and the spend caps count GitHub Copilot chats from the tokens Copilot reports, and an agent whose spend is not known shows as not counted, never $0`
 774. `BAD-2125 Program Resume never remembers a yes for a program that runs other files (uv, npx, tsx, make, go, java and the rest of the list), so a changed script or Makefile is asked about at every restart, and a yes saved for one no longer counts`
+775. `BAD-2128 A bot's look-around starts no hook and no MCP server of the project or the user, on Claude and Codex, while Orca's own read-only rule and command guards still check every call`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -18451,6 +18483,10 @@ Upstream files only get short hooks, which keeps merges small:
   `agent` (`antigravity`: `agyRefusesModel`), not as a spec field (BAD-1640: the contract and
   `acp-structured-launch-resolution.ts` are at max-lines). A sync that
   brings back upstream's `zed` identity must keep Orca's.
+- A look-around starts no project program (BAD-2128): `claude-structured-read-only-options.ts` gives
+  both read-only modes `strictMcpConfig` and `disableAllHooks`, `codex-read-only-thread-config.ts`
+  turns `features.hooks` off for both, and `claude-structured-launch-resolution.ts` passes
+  `Fork.botOptions` the launch folder and the user's arguments.
 - A failed look or tidy-up says why (BAD-838), one hook per stock file: `bot-look-around-runner.ts`
   sets `failure` through `forkLookFailure(ended, bot.agent, failureOf)` (`look-around-hooks.ts`,
   BAD-1640), which wraps upstream's `LOOK_FAILURES.unfinished` in `forkBackgroundRunFailure`;

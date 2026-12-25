@@ -85,7 +85,7 @@ it('keeps look-around runs ephemeral in Claude without stripping tools and still
   const ephemeralLook = await resolve('look-around', false)
   expect(ephemeralLook.launch.options.persistSession).toBe(false)
   expect(ephemeralLook.launch.options.tools).toBeUndefined()
-  expect(ephemeralLook.launch.options.strictMcpConfig).toBeUndefined()
+  expect(ephemeralLook.launch.options.strictMcpConfig).toBe(true)
   expect(ephemeralLook.launch.resumesTranscript).toBe(false)
   expect(ephemeralLook.launch.options.resume).toBeUndefined()
   expect(ephemeralLook.launch.options.sessionId).toBe(savedSessionId)
