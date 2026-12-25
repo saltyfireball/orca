@@ -16,15 +16,11 @@ const AGENT = 'tab-1:leaf-1'
 const WORKTREE = 'repo-1::/checkout'
 const MINUTE = 60_000
 
-const lab = vi.hoisted(() => ({
-  data: '',
-  work: '',
-  idleSince: 0,
-  paused: false,
-  spendUsd: 0,
-  sent: [] as string[],
-  reads: [] as { prKey: string; candidate: unknown }[]
-}))
+const lab = vi.hoisted(() => {
+  const sent: string[] = []
+  const reads: { prKey: string; candidate: unknown }[] = []
+  return { data: '', work: '', idleSince: 0, paused: false, spendUsd: 0, sent, reads }
+})
 
 vi.mock('../../orca-profiles/profile-storage-paths', async (importOriginal) => ({
   ...(await importOriginal<object>()),
