@@ -32,6 +32,7 @@ import {
   evaluateWithCleanupBlocker,
   withCleanupHostBlockers
 } from './workspace-cleanup-host-evidence'
+import { forkUnpluggedDrive } from '../../fork/lost-work/unplugged-drive'
 import { readCleanupSessions } from './workspace-cleanup-session-evidence'
 
 export function describeRemovalError(error: unknown): string {
@@ -40,11 +41,21 @@ export function describeRemovalError(error: unknown): string {
 
 export type RemovalOutcome = Pick<
   WorkspaceCleanupRunRow,
-  'outcome' | 'reason' | 'keepCause' | 'waiting' | 'keptOnRecheck' | 'branchKept' | 'error'
+  | 'outcome'
+  | 'reason'
+  | 'keepCause'
+  | 'waiting'
+  | 'missingDrive'
+  | 'keptOnRecheck'
+  | 'branchKept'
+  | 'error'
 >
 
 class WorkspaceCleanupHold extends Error {
-  constructor(readonly keepCause: NonNullable<RemovalOutcome['keepCause']>) {
+  constructor(
+    readonly keepCause: NonNullable<RemovalOutcome['keepCause']>,
+    readonly missingDrive?: RemovalOutcome['missingDrive']
+  ) {
     super(keepCause)
   }
 }
@@ -117,6 +128,11 @@ export async function deleteCheckedWorkspace(args: {
   const hostId = executionHostId ?? LOCAL_EXECUTION_HOST_ID
   const run = async (): Promise<RemovalOutcome> => {
     assertCleanupRunning(signal)
+    // Fork (BAD-2127): the removal may have waited its turn while the drive was unplugged.
+    const missingDrive = await forkUnpluggedDrive(path)
+    if (missingDrive) {
+      throw new WorkspaceCleanupHold('git-unknown', missingDrive)
+    }
     const readOrchestration = () =>
       readBotOrchestrationSnapshot({
         getOrchestrationDb: () => runtime.getExistingOrchestrationDb(),
@@ -248,7 +264,13 @@ export async function deleteCheckedWorkspace(args: {
       return { outcome: 'kept', keepCause: 'locked-by-git', keptOnRecheck: true }
     }
     if (error instanceof WorkspaceCleanupHold) {
-      return { outcome: 'kept', keepCause: error.keepCause, keptOnRecheck: true }
+      const { keepCause, missingDrive } = error
+      return {
+        outcome: 'kept',
+        keepCause,
+        ...(missingDrive ? { missingDrive } : {}),
+        keptOnRecheck: true
+      }
     }
     return { outcome: 'failed', error: describeRemovalError(error) }
   }

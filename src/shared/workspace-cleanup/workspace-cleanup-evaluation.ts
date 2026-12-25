@@ -1,4 +1,5 @@
 import type { WorkspaceCleanupBlocker, WorkspaceCleanupCandidate } from './workspace-cleanup'
+import type { LostWorkMissingDrive } from '../fork/lost-work'
 import {
   hasEnabledWorkspaceCleanupRule,
   type ResolvedWorkspaceCleanupPolicy
@@ -56,6 +57,8 @@ export type WorkspaceCleanupEvaluation =
       reason?: WorkspaceCleanupRuleReason
       /** Set for 'waiting': the time rule closest to firing. */
       waiting?: WorkspaceCleanupWaiting
+      /** Fork (BAD-2127): set for 'git-unknown' when the checkout's drive is not connected. */
+      missingDrive?: LostWorkMissingDrive
     }
 
 export type WorkspaceCleanupEvaluationInput = Pick<
@@ -195,6 +198,10 @@ export function evaluateWorkspaceCleanup(
   }
   if (input.blockers.includes('pinned')) {
     return { action: 'keep', cause: 'pinned' }
+  }
+  // Fork (BAD-2127): said before any rule, since a bot workspace with unread Git matches none.
+  if (input.git.missingDrive) {
+    return { action: 'keep', cause: 'git-unknown', missingDrive: input.git.missingDrive }
   }
   const elapsedMs = now - input.lastActivityAt
   const matches = matchRules(input, policy, elapsedMs)

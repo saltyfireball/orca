@@ -157,6 +157,8 @@ export async function runCleanupScenario(args: {
   pr: PRInfo | null
   lastActivityAt?: number
   worktreeBaseRef?: string
+  /** Runs once the checkout exists, before cleanup first looks at it. */
+  beforeCleanup?: (checkout: { repoPath: string; worktreePath: string }) => void
   beforeRemove?: (removal: {
     worktreeId: string
     worktreePath: string
@@ -181,6 +183,7 @@ export async function runCleanupScenario(args: {
   const repo: Repo = args.worktreeBaseRef
     ? { ...baseRepo, worktreeBaseRef: args.worktreeBaseRef }
     : baseRepo
+  args.beforeCleanup?.({ repoPath: repo.path, worktreePath })
   const db = new OrchestrationDb(':memory:')
   openDbs.push({ close: () => db.close() })
   seedSettledBotWorker(db, `disp-${args.branch}`, worktreeId, args.releasedChat)

@@ -54,15 +54,21 @@ function workspaceCells(ref: WorkspaceCleanupWorkspaceRef): string[] {
 function formatKeepWhy(
   cause: WorkspaceCleanupKeepCause,
   reason?: WorkspaceCleanupRuleReason,
-  waiting?: WorkspaceCleanupWaiting
+  waiting?: WorkspaceCleanupWaiting,
+  missingDrive?: WorkspaceCleanupRunRow['missingDrive']
 ): string {
-  const label = formatWorkspaceCleanupKeepCause(cause, waiting)
+  const label = formatWorkspaceCleanupKeepCause(cause, waiting, missingDrive)
   return reason ? `${label} (${formatWorkspaceCleanupRuleReason(reason)})` : label
 }
 
 function formatWhy(evaluation: WorkspaceCleanupEvaluation): string {
   return evaluation.action === 'keep'
-    ? formatKeepWhy(evaluation.cause, evaluation.reason, evaluation.waiting)
+    ? formatKeepWhy(
+        evaluation.cause,
+        evaluation.reason,
+        evaluation.waiting,
+        evaluation.missingDrive
+      )
     : formatWorkspaceCleanupRuleReason(evaluation.reason)
 }
 
@@ -71,7 +77,7 @@ function formatRunRowWhy(row: WorkspaceCleanupRunRow): string {
   if (row.outcome === 'failed') {
     parts.push(row.error ?? 'failed')
   } else if (row.keepCause) {
-    parts.push(formatKeepWhy(row.keepCause, row.reason, row.waiting))
+    parts.push(formatKeepWhy(row.keepCause, row.reason, row.waiting, row.missingDrive))
   } else if (row.reason) {
     parts.push(formatWorkspaceCleanupRuleReason(row.reason))
   }

@@ -4,7 +4,7 @@ import {
   type WorkspaceCleanupMergeEvidence
 } from '../../../shared/workspace-cleanup/workspace-cleanup'
 import type { WorktreeAtRiskLocalFiles } from '../../../shared/worktree/removal/at-risk-local-files'
-import type { WorkspaceCleanupGitEvidence } from './workspace-cleanup-git-evidence'
+import type { WorkspaceCleanupGitEvidence } from '../../fork/lost-work/cleanup-missing-drive' // Fork (BAD-2127)
 
 const UNCHECKED_LOCAL_FILES: WorktreeAtRiskLocalFiles = {
   count: 0,
@@ -32,6 +32,7 @@ export function combineCompanionEvidence(
     dirtyFileCount: sumKnown(row.dirtyFileCount, companion.dirtyFileCount),
     headOnRemote: isPublished(row) && isPublished(companion),
     atRiskLocalFiles: combineLocalFiles(row.atRiskLocalFiles, companion.atRiskLocalFiles, folder),
+    missingDrive: row.missingDrive ?? companion.missingDrive,
     blockers: [...row.blockers, ...companion.blockers]
   }
 }

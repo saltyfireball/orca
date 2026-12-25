@@ -19,7 +19,7 @@ import { companionEvidenceId } from './workspace-cleanup-evidence-entry'
 import {
   readWorkspaceCleanupGitEvidence,
   type WorkspaceCleanupGitEvidence
-} from './workspace-cleanup-git-evidence'
+} from '../../fork/lost-work/cleanup-missing-drive' // Fork (BAD-2127)
 import type {
   WorkspaceCleanupGitEvidencePass,
   WorkspaceCleanupRepoEvidenceReuse

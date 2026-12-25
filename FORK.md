@@ -7456,6 +7456,27 @@ ones `SLRM-123 `).
     - Code: `lost-work-forget.ts`, `lost-work-missing-drive.ts`. Tests: `lost-work-actions.test.ts`
       (real git: two missing, a locked and a present worktree; the drive returns with its staged file),
       `lost-work-missing-drive.test.ts`, `lost-work-scan.test.ts`, `lost-work-bulk.test.ts`.
+  - Workspace cleanup and an unplugged drive (BAD-2127). A cleanup pass read a checkout whose folder is
+    gone as clean and dropped its Git record, so a workspace on a disk that was only unplugged lost its
+    index and its link to the branch, with no question (the bot workspace rule is on by default).
+    - Cleanup now asks the same drive question (`missingPathDrive`). A checkout with nothing mounted at
+      its drive's folder, or where Orca cannot tell, counts as unread instead of clean and is kept: the
+      pass's report, `orca workspace cleanup` and the review dialog name the folder ("Drive not
+      connected: /Volumes/Work"). It is asked again right before a removal. A folder that was really
+      deleted (its drive is mounted, or it is under no mount folder) is cleaned up as before. A person
+      can still delete the workspace from the dialog after the message that names the drive.
+    - Removing a multi-repo workspace, forced or not, from the window or not, refuses while a companion
+      checkout is on such a drive, before anything is stopped or deleted. The error names the drive. Once
+      the companion's own record is forgotten (Lost work), the workspace can be deleted.
+    - An older window or phone shows such a row as "Couldn't check for changes" with no drive name, since
+      the host sends the kinds it already knows (`git-status-error`, `git-unknown`) and the drive beside
+      them.
+    - Not covered: as for Forget, Windows drive letters and drives mounted elsewhere; and a delete a
+      person or `orca worktree rm` asks for by name of a workspace whose own checkout is on such a drive.
+    - Code: `unplugged-drive.ts`, `cleanup-missing-drive.ts`, `src/shared/fork/missing-drive-words.ts`,
+      `src/renderer/src/fork/cleanup-drive/`. Tests, real git with a moved folder standing for the drive:
+      `unplugged-drive-cleanup.test.ts` (kept and named, then the drive returns with its staged file; a
+      deleted one is removed) and `companion-snapshot.test.ts` (forced, and forced from the window).
   - CLI: `orca lost-work [--repo <id|name>] [--json]` prints the same scan as a table, over the
     `fork.lostWork.scan` RPC (desktop host only; remote and folder projects are skipped with a
     note).
@@ -16392,6 +16413,7 @@ Apply these in this order. Each one is a single commit.
 777. `BAD-2122 Limit resume reads the screen again right before it presses Esc on Codex's switch-model menu, so an approval that opened in its place is never answered`
 778. `BAD-2124 The Pause all start-site test also finds starts called with a non-null or an optional mark, and lists the one it had missed`
 779. `BAD-2121 A goal waits, with no message or round used, while its pushed pull request has checks running or needs a review, or while its check exits 75; two hours at most, kept over a restart, shown on the tab and in orca goal list`
+780. `BAD-2127 Workspace cleanup keeps a workspace whose drive is only unplugged, or where Orca cannot tell, and names the drive, and removing a multi-repo workspace refuses while a companion checkout is on such a drive`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -19148,6 +19170,18 @@ Upstream files only get short hooks, which keeps merges small:
   (`preserveDetachedHeadAfterWorktreeRemoval`) takes a last argument `forkKnownUnheld`, which skips
   its own check for a ref that holds the commit, as that one counts a stash and other worktrees. A merge
   that drops it fails `lost-work-actions.test.ts`.
+- Cleanup and an unplugged drive (BAD-2127): `workspace-cleanup-candidate.ts` and
+  `workspace-cleanup-companion-evidence.ts` import `readWorkspaceCleanupGitEvidence` from
+  `src/main/fork/lost-work/cleanup-missing-drive.ts`, which wraps upstream's;
+  `workspace-cleanup-companion-evidence-merge.ts` and the candidate carry its `missingDrive`,
+  `evaluateWorkspaceCleanup` keeps on it before any rule, `workspace-cleanup-run-summary.ts` puts it on
+  the row, and `deleteCheckedWorkspace` asks once more. `companion-removal-preflight.ts`
+  (`assertCompanionSubmodulesSafe`) calls `forkRefuseUnpluggedCompanion` for a missing checkout. The
+  labels: `workspace-cleanup-verdict-labels.ts`, `workspace-cleanup-format.ts`,
+  `workspace-cleanup-activity-rows.tsx`, `workspace-cleanup-row-notice.ts`,
+  `workspace-cleanup-preflight-failures.ts`. `workspace-cleanup-removal-scenario.test-fixture.ts` takes
+  `beforeCleanup`. A merge that drops the reads fails `unplugged-drive-cleanup.test.ts` or
+  `companion-snapshot.test.ts`.
 - A refused automatic continue's retry time (BAD-2021): `agent-session-usage-limit-continue-wire.ts`
   adds `retryAt`; `structured-agent-session-usage-limit-disposition.ts` exports `usageLimitRetryAt`
   (the sweep's backoff, moved from `structured-agent-session-usage-limit-sweep.ts`) and

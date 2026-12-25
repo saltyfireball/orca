@@ -18,7 +18,7 @@ import {
 import {
   createEmptyWorkspaceCleanupGitEvidence,
   readWorkspaceCleanupGitEvidence
-} from './workspace-cleanup-git-evidence'
+} from '../../fork/lost-work/cleanup-missing-drive' // Fork (BAD-2127)
 import { appendWorkspaceCleanupItems } from './workspace-cleanup-scan-primitives'
 import {
   getNewestWorkspaceCleanupDiffCommentAt,
@@ -149,6 +149,7 @@ export async function buildWorkspaceCleanupCandidate(args: {
       ...(gitEvidence.merge ? { merge: gitEvidence.merge } : {}),
       atRiskLocalFiles: gitEvidence.atRiskLocalFiles,
       ...(gitEvidence.missingCheckout ? { missingCheckout: true } : {}),
+      ...(gitEvidence.missingDrive ? { missingDrive: gitEvidence.missingDrive } : {}),
       ...(gitEvidence.blockersByRepo ? { blockersByRepo: gitEvidence.blockersByRepo } : {})
     },
     fingerprint: ''

@@ -1,3 +1,4 @@
+import type { LostWorkMissingDrive } from '../fork/lost-work'
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import type { HostedReviewProvider } from '../source-control/hosted-review/hosted-review-contracts'
 import { getWorkspaceCleanupCandidateHostId } from './workspace-cleanup-host-identity'
@@ -127,6 +128,8 @@ export type WorkspaceCleanupCandidate = {
     atRiskLocalFiles?: WorktreeAtRiskLocalFiles | null
     /** Verified absent unlocked prunable checkout directory on the owning host; absent from older hosts. */
     missingCheckout?: boolean
+    /** Fork (BAD-2127): the folder is gone and its drive is not connected, or that cannot be told. */
+    missingDrive?: LostWorkMissingDrive
     /** Multi-repo workspaces only, keyed by repo folder: approving one repo's risk does not cover another's. */
     blockersByRepo?: Record<string, WorkspaceCleanupBlocker[]>
   }

@@ -1,3 +1,5 @@
+import type { LostWorkMissingDrive } from '../fork/lost-work'
+import { forkMissingDriveWords } from '../fork/missing-drive-words'
 import type {
   WorkspaceCleanupKeepCause,
   WorkspaceCleanupRuleReason,
@@ -50,8 +52,12 @@ export function formatWorkspaceCleanupRuleReason(reason: WorkspaceCleanupRuleRea
 
 export function formatWorkspaceCleanupKeepCause(
   cause: WorkspaceCleanupKeepCause,
-  waiting?: WorkspaceCleanupWaiting
+  waiting?: WorkspaceCleanupWaiting,
+  missingDrive?: LostWorkMissingDrive
 ): string {
+  if (missingDrive) {
+    return forkMissingDriveWords(missingDrive)
+  }
   return cause === 'waiting' && waiting
     ? `waiting ${waiting.elapsedDays} of ${waiting.afterDays} ${waiting.afterDays === 1 ? 'day' : 'days'}`
     : (WORKSPACE_CLEANUP_KEEP_CAUSE_LABELS[cause] ?? cause)

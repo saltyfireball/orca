@@ -9,6 +9,7 @@ import {
   getUnpushedCommitsLabel,
   getWorkspaceCleanupBlockerLabel
 } from './workspace-cleanup-candidate-labels'
+import { forkCleanupDriveLabel } from '@/fork/cleanup-drive/cleanup-drive-label'
 import { getWorkspaceCleanupCandidateHostLabel } from './workspace-cleanup-host-label'
 import { canForgetWorkspaceCleanupCandidateLocally } from '../removal/workspace-cleanup-forget-eligibility'
 
@@ -92,7 +93,9 @@ function getLocalFileParts(candidate: WorkspaceCleanupCandidate, t: Translate): 
         : getUnpushedCommitsLabel(t)
     )
   }
-  if (gitUnreadable) {
+  if (git.missingDrive) {
+    parts.push(forkCleanupDriveLabel(git.missingDrive))
+  } else if (gitUnreadable) {
     parts.push(t('components.workspace.cleanup.row.couldntCheck', "Couldn't check for changes"))
   }
   return parts

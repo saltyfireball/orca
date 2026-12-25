@@ -12,6 +12,7 @@ import { getErrorCode } from '../../../git/worktrees/worktree-operation-options'
 import { assertRemovableSubmodules } from '../../../git/worktrees/removal/worktree-removal-preflight'
 import { rethrowWslBridgeOfflineRefusal } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { assertTaskFolderMembersOnlineForRemoval } from './task-folder-offline-member-refusal'
+import { forkRefuseUnpluggedCompanion } from '../../../fork/lost-work/unplugged-drive'
 import { isTaskFolderGitDirty } from './task-folder-git'
 
 async function pathExists(file: string): Promise<boolean> {
@@ -35,6 +36,7 @@ export async function assertCompanionSubmodulesSafe(
   const wslDistro = parseWslUncPath(checkoutPath)?.distro
   const gitOptions = wslDistro ? { wslDistro } : {}
   if (!(await pathExists(checkoutPath))) {
+    await forkRefuseUnpluggedCompanion(member) // Fork (BAD-2127)
     if (
       !discard &&
       (await pathExists(sourcePath)) &&

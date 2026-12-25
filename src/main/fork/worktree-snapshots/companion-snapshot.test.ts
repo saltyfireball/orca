@@ -1,7 +1,18 @@
 // BAD-1544: removing a multi-repo workspace snapshots each companion checkout before git deletes it.
 // BAD-2077: a companion with a disk mounted inside is kept.
+// BAD-2127: so is one whose drive is not connected.
 import { execFileSync } from 'node:child_process'
-import { chmod, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  stat,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -10,6 +21,8 @@ import type { TaskFolderMemberCheckout } from '../../../shared/project/task-fold
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import { cleanupStoredWorktreeCompanions } from '../../runtime/workspaces/task-folder/project-worktree-companion-cleanup'
 import { materializePlainFolderTaskFolder } from '../../runtime/workspaces/task-folder/plain-folder-task-folder'
+import { assertCompanionMembersCleanForRemoval } from '../../runtime/workspaces/task-folder/companion-removal-preflight'
+import type * as MissingDrive from '../lost-work/lost-work-missing-drive'
 import type * as MountStop from '../worktree-mount-stop/worktree-mount-stop'
 import {
   installForkWorktreeSnapshots,
@@ -31,6 +44,22 @@ vi.mock('../worktree-mount-stop/worktree-mount-stop', async (importOriginal) => 
         wslRealpath: async (_distro, path) => path,
         wslMounts: async () => []
       })
+  }
+})
+
+// BAD-2127: the real drive check, with one test folder standing for a drive under /mnt.
+const drive = vi.hoisted(() => ({ folder: '' }))
+vi.mock('../lost-work/lost-work-missing-drive', async (importOriginal) => {
+  const real = await importOriginal<typeof MissingDrive>()
+  return {
+    ...real,
+    missingPathDrive: (path: string) =>
+      drive.folder && path.startsWith(drive.folder)
+        ? real.missingPathDrive(path.replace(drive.folder, '/mnt/made-up-drive/checkout'), {
+            platform: 'linux',
+            hostMounts: async () => ['/']
+          })
+        : real.missingPathDrive(path)
   }
 })
 
@@ -89,6 +118,7 @@ async function exists(path: string): Promise<boolean> {
 
 beforeEach(async () => {
   mountTable.read = async () => []
+  drive.folder = ''
   root = await realpath(await mkdtemp(join(tmpdir(), 'orca-companion-snapshot-')))
   const parent = join(root, 'platform')
   const apiRepo = join(parent, 'api')
@@ -233,6 +263,48 @@ describe.skipIf(!posix)('companion checkouts on removal', () => {
       expect(await exists(join(taskRoot, 'web'))).toBe(false)
     }
   )
+
+  it.each([
+    { how: 'forced', options: { force: true } },
+    { how: 'forced from the window', options: { force: true, forkPersonForce: true } }
+  ])('a $how removal keeps a companion whose drive is not connected', async ({ options }) => {
+    const web = join(taskRoot, 'web')
+    git(web, ['add', 'draft.txt'])
+    await rename(web, join(root, 'unplugged'))
+    drive.folder = web
+    const remove = () =>
+      cleanupStoredWorktreeCompanions(metaStore, 'repo-platform::feat-billing', '', {
+        deleteBranch: true,
+        ...options
+      })
+    // The check callers run before they stop or delete anything.
+    await expect(
+      assertCompanionMembersCleanForRemoval({ members, anchorCheckoutPath: '', force: true })
+    ).rejects.toThrow('nothing is mounted at /mnt/made-up-drive')
+    await expect(remove()).rejects.toThrow(
+      /Failed to remove companion checkouts: web .*nothing is mounted at \/mnt\/made-up-drive/
+    )
+    expect(git(webRepo, ['worktree', 'list'])).toContain(web)
+    expect(members.map((member) => member.displayName)).toEqual(['web'])
+
+    await rename(join(root, 'unplugged'), web)
+    expect(git(web, ['status', '--porcelain'])).toBe('A  draft.txt')
+    await remove()
+    expect(await exists(web)).toBe(false)
+  })
+
+  it('a forced removal drops a companion that was really deleted, or whose record was forgotten', async () => {
+    const web = join(taskRoot, 'web')
+    await rm(web, { recursive: true })
+    await cleanupStoredWorktreeCompanions(metaStore, 'repo-platform::feat-billing', '', {
+      force: true
+    })
+    expect(git(webRepo, ['worktree', 'list'])).not.toContain(web)
+
+    // Its drive is gone for good and Lost work forgot the record: the workspace can be deleted.
+    drive.folder = web
+    await assertCompanionMembersCleanForRemoval({ members, anchorCheckoutPath: '', force: true })
+  })
 
   it('a forced removal keeps every companion when the mount table cannot be read', async () => {
     mountTable.read = async () => {

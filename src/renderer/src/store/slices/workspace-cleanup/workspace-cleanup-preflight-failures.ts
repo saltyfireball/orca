@@ -9,6 +9,7 @@ import {
 } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
 import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
 import { translate } from '@/i18n/i18n'
+import { forkCleanupDriveFailure } from '@/fork/cleanup-drive/cleanup-drive-label'
 import type { WorkspaceCleanupFailure } from './workspace-cleanup-removal'
 
 type PreflightFailureTarget = {
@@ -127,10 +128,12 @@ export function getWorkspaceCleanupGitUnavailableFailure(
     displayName: candidate.displayName,
     ...(candidate.branch ? { branch: candidate.branch } : {}),
     reasonCode: 'git-status-unavailable',
-    message: translate(
-      'auto.store.slices.workspace.cleanup.gitStatusUnavailable',
-      "Orca couldn't check this workspace's git status. Try again, or delete it from its host-specific sidebar or project list."
-    ),
+    message: candidate.git.missingDrive
+      ? forkCleanupDriveFailure(candidate.git.missingDrive)
+      : translate(
+          'auto.store.slices.workspace.cleanup.gitStatusUnavailable',
+          "Orca couldn't check this workspace's git status. Try again, or delete it from its host-specific sidebar or project list."
+        ),
     canDeleteAnyway: true
   }
 }
