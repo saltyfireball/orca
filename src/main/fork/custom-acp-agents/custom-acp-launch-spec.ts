@@ -72,12 +72,12 @@ function customAcpInstructions(name: string, ownsPrompt: boolean): AcpInstructio
       ownsPrompt
         ? {
             sessionMeta: { orca: { context: text } },
-            sessionMetaOnReopen: true,
+            resumeSessionMeta: { orca: { context: text } },
             sessionMetaOptional: true
           }
         : {
             sessionMeta: { orca: { systemPrompt: text } },
-            sessionMetaOnReopen: true,
+            resumeSessionMeta: { orca: { systemPrompt: text } },
             // The handshake reports a refusal only by name; this one says what to change, in the
             // chat's failure Details.
             takesSessionMeta: (initialized) => {

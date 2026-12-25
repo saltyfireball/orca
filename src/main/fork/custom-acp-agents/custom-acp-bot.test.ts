@@ -30,9 +30,11 @@ import {
   buildProviderSupervisor,
   callCustomAcp,
   customAcpRuntime,
+  openJournalSlot,
   reportEntries,
   requireHost,
   savePebble,
+  sendChat,
   until,
   waitForRow
 } from './custom-acp.test-fixture'
@@ -173,6 +175,23 @@ describe('a bot on a custom ACP agent', () => {
     const prompt = requests('session/new')[0]?.params?._meta?.orca?.systemPrompt
     expect(prompt).toContain('lighthouse keeper')
     expect(prompt).toContain(botRulesBlock('custom-acp').split('\n')[0])
+  }, 60_000)
+
+  // Starts the real agent program twice (before and after a host restart): seconds, not ms.
+  it('sends the edited SOUL.md on a reopen, and does not repeat it in the next message', async () => {
+    const { runtime, sessionId } = await botOnPebble({ env: { PEBBLE_TAKES_SYSTEM_PROMPT: '1' } })
+    await waitForRow(sessionId, 'Pebble heard you.')
+    await stopStructuredAgentSessionRuntime()
+    writeFileSync(
+      join(botHomeFolder(runtime.bots.list()[0]!), 'SOUL.md'),
+      '# Lantern\n\nNow a tide clerk.\n'
+    )
+    await openJournalSlot()
+    await runtime.ensureStructuredAgentSessionHost()
+    await sendChat(sessionId, 'are you still there')
+    await until(() => (requests('session/prompt').length === 2 ? true : null), 'the resumed turn')
+    expect(requests('session/load')[0]?.params?._meta?.orca?.systemPrompt).toContain('tide clerk')
+    expect(JSON.stringify(requests('session/prompt')[1]?.params)).not.toContain('tide clerk')
   }, 60_000)
 
   // Starts the real agent program under Orca's supervisor and the real chat host: seconds, not ms.

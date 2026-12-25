@@ -268,6 +268,24 @@ describe('other ways to name another chat', () => {
     expect(two.effects).toEqual([])
   })
 
+  // BAD-2132: upstream lets a look-around run read through another chat; only the fork's rule stops it.
+  it("refuses a look-around run's connector.act that reads through its bot's own chat", async () => {
+    const two = await twoBots({}, { oneHome: true })
+    under(AGENT[WREN])
+    vi.spyOn(two.runtime.lookAround, 'botOfLook').mockImplementation((id) =>
+      id === WREN ? 'bot-finch' : null
+    )
+    const read = requestFrom(WREN, WREN, 'connector.act', {
+      ...WRITES['connector.act'].params,
+      verb: 'read',
+      args: {}
+    })
+    expect(await send(two, read)).toMatchObject({
+      code: 'connector_refused',
+      why: expect.stringContaining('only from its own chat')
+    })
+  })
+
   // BAD-2099: the plain reply follows the look-around rule of connector.act.
   it.each([
     ['look-around', 'by session id', 'botOfLook', 'Looking around can only read'],

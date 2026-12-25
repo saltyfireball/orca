@@ -62,6 +62,8 @@ describe('device approval', () => {
     // The leaked link's holder signs in: it may finish pairing but nothing else.
     offer.lastSeenAt = 5
     expect(forkDeviceApprovalWait(server, offer, 'status.get')).toBeNull()
+    // BAD-2070: its pass renewal sends its owner the new-phone email that failed the first time.
+    expect(forkDeviceApprovalWait(server, offer, 'pairing.renewPhonePass')).toBeNull()
     const refusal = forkDeviceApprovalWait(server, offer, 'terminal.create')
     const code = /approval code is ([A-Z0-9]{4}-[A-Z0-9]{4})/.exec(refusal ?? '')?.[1]
     expect(code).toBeDefined()
