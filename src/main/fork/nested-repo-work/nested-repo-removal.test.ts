@@ -102,6 +102,7 @@ describe('a delete of a workspace holding a separate repository', () => {
     await writeFile(join(nested, 'edit.txt'), 'made-up work\n')
     const { runtime, run } = await remove(FORCE)
     // An agent that sends the person's flag itself.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an orchestration caller is read as an agent before any other field.
     const agent = { runtime, orchestrationCaller: { kind: 'made-up' } } as unknown as Parameters<
       typeof forkWithCallerNestedRepoWaiver
     >[0]
