@@ -16521,7 +16521,7 @@ Apply these in this order. Each one is a single commit.
 784. `BAD-2126 A question nobody's click opened (a listed skill, a program's resume, an agent's ask) waits for a visible window on macOS instead of stopping the whole app until someone answers`
 785. `BAD-2108 Merge upstream v1.4.323: a Rerun of an automation passes the same maker, Pause all and spend cap checks as Run now, a bot automation's precheck runs as the bot only when that bot's own side made it, and an Antigravity terminal the limit recovery left behind is not restarted under Pause all`
 786. `BAD-2131 The page-keeps-failing and app-was-updated questions wait for a visible window on macOS instead of stopping the whole app until someone answers`
-787. `BAD-2132 A reopened bot chat on a custom ACP agent gets its bot's instructions again, fork hooks whose tests went with upstream's v1.4.323 test cut have tests, merge-lost-fork-tests.mjs names such lines at the next merge, and the release preflight runs with the Linux runner account's shell and umask in its sync steps`
+787. `BAD-2132 A reopened bot chat on a custom ACP agent gets its bot's instructions again, Pause all engaged during an account switch stops the Antigravity terminals still waiting to restart, fork hooks whose tests went with upstream's v1.4.323 test cut have tests, merge-lost-fork-tests.mjs names such lines at the next merge, and the release preflight runs with the Linux runner account's shell and umask in its sync steps`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -22559,6 +22559,10 @@ Guard checks (the card's, then the rest of v1.4.322..v1.4.323):
   the fork's gated mover, but a terminal it leaves behind was restarted directly. That restart now asks
   `forkHoldsLeftBehindRestart` (`account-switch-restart.ts`): none under Pause all, and none for a pane
   limit resume already holds.
+  BAD-2132: it asks once more just before each terminal stops. Asked only when the terminals were picked,
+  a Pause all engaged while one stopped still let the rest restart. Test:
+  `limit-resume/antigravity-left-behind-restart.test.ts`, which also checks that limit recovery of an
+  Antigravity pane goes through the fork's gate and that resume-all restarts the pane once.
 - A bot precheck with the bot's identity (#73339): fixed here, `forkPrecheckMayBeBot` (see the host's
   programs above). Pause all skips a scheduled run before its precheck.
 - `automation.rerun` (#80530): fixed here. It goes through `forkAutomationChangeGate`,

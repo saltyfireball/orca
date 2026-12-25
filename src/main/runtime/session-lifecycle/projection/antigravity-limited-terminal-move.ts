@@ -55,12 +55,19 @@ export class LimitedAgyTerminalMove {
     const owed = new Set(terminals.map(({ pty }) => pty.ptyId))
     this.owed = owed
     const wanted = () => this.owed === owed
+    // Fork (BAD-2108, BAD-2132): Pause all and agent guards, asked again just before each stop.
+    const mayRestart = (t: AgyTerminal) => wanted() && !forkHoldsLeftBehindRestart(t.limitedPaneKey)
     const left = (t: AgyTerminal) =>
-      this.deps.isStillRunning(t.pty.ptyId) &&
-      this.canRestart(t) &&
-      !forkHoldsLeftBehindRestart(t.limitedPaneKey) // Fork (BAD-2108): Pause all and agent guards.
+      mayRestart(t) && this.deps.isStillRunning(t.pty.ptyId) && this.canRestart(t)
     const restartLeftBehind = () =>
-      this.deps.restart(() => (wanted() ? terminals.filter(left) : []), wanted)
+      Promise.all(
+        terminals.map((t) =>
+          this.deps.restart(
+            () => (left(t) ? [t] : []),
+            () => mayRestart(t)
+          )
+        )
+      )
     void done.then(restartLeftBehind, restartLeftBehind)
     const restarting = terminals.filter(this.canRestart).length
     return {
