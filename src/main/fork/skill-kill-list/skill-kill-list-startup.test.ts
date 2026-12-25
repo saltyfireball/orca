@@ -34,7 +34,14 @@ beforeEach(async () => {
   vi.stubEnv('CLAUDE_CONFIG_DIR', '')
   vi.stubEnv('ORCA_BACKGROUND_LAUNCH', '1')
   vi.spyOn(console, 'warn').mockImplementation(() => {})
-  setAppEnvironment({ getPath: () => userData.path } as never)
+  // Startup's background probes ask more of it than the data folder.
+  setAppEnvironment({
+    getPath: () => userData.path,
+    getAppPath: () => userData.path,
+    getVersion: () => '1.4.311001',
+    isPackaged: () => false,
+    getAppMetrics: () => []
+  } as never)
   initOrcaProfilePaths()
 })
 

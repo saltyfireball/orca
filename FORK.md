@@ -5130,6 +5130,10 @@ ones `SLRM-123 `).
     a taken name, Use Anyway, the 30 days, the empty, broken, lost and unreachable list, a project's
     skill with a bot that links it, a tracked file behind a home link, and a project's lock that names
     a skill outside it. `skill-kill-list-startup.test.ts` runs the app's own plugin startup.
+    `fork-main-chunk-budget.test.mjs` follows the boot code's static imports: bots read the records at
+    boot, so `skill-block-records.ts` must not import the plugin discovery, which the main build refuses.
+    The install check loads the kill list store when a skill is installed (`skill-listed-reason.ts`);
+    only the main build catches a static import there.
     `kill-list-feed.test.ts` checks that the Worker carries `skills`. Each fails with its change undone.
   - **Code.** `src/main/fork/skill-kill-list/`, `src/shared/fork/skill-kill-list.ts`.
 - **Blackfish Cloud sign-in Worker (BAD-1888).** The fork's own copy of upstream's sign-in service

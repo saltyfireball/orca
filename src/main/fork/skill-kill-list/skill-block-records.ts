@@ -6,7 +6,6 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
-import { getPluginsDataDir } from '../../plugins/discovery/plugin-discovery'
 import { writePluginFileAtomically } from '../../plugins/installation/plugin-atomic-file-write'
 
 export const SKILL_BLOCKS_FILE = 'fork-skill-kill-list.json'
@@ -59,10 +58,11 @@ export async function writeSkillBlockState(dataDir: string, state: SkillBlockSta
   )
 }
 
-/** This process's plugin data folder; null in a process that has no app environment. */
+/** This process's plugin data folder, getPluginsDataDir's (a test compares them): bot code runs this
+ *  at boot, where the build refuses the plugin discovery that function sits in. Null in a process that has no app environment. */
 export function skillKillListDataDir(): string | null {
   try {
-    return getPluginsDataDir(getProfileUserDataPath())
+    return join(getProfileUserDataPath(), 'plugins-data')
   } catch {
     return null
   }

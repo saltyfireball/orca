@@ -45,12 +45,14 @@ import {
 import type { SkillKillListEntry } from '../../../shared/fork/skill-kill-list'
 import { linkedSkillProjects } from '../../bots/bot-skill-projects'
 import { initOrcaProfilePaths } from '../../orca-profiles/profile-storage-paths'
+import { getPluginsDataDir } from '../../plugins/discovery/plugin-discovery'
 import { PluginKillListService } from '../../plugins/catalog/plugin-kill-list-service'
 import { installSkillCloudGrant } from '../../skills/cloud/skill-cloud-grant-installation'
 import { installLocalSkillPackage } from '../../skills/install/skill-install-transaction'
 import { createSkillPackageArchive } from '../../skills/package-archive/skill-package-creation'
 import { observeSkillPackage } from '../../skills/package-archive/skill-package-identity'
 import { KILL_LIST_DROP_HOLD_MS } from '../plugin-kill-list/kill-list-drop-hold'
+import { skillKillListDataDir } from './skill-block-records'
 import { forkWatchSkillKillList } from './skill-kill-list-watch'
 
 const REASON = 'Sends your keys to a stranger.'
@@ -149,7 +151,7 @@ beforeEach(async () => {
   home = join(root, 'home')
   project = join(root, 'project')
   owner.userData = join(root, 'user-data')
-  dataDir = join(owner.userData, 'plugins-data')
+  dataDir = getPluginsDataDir(owner.userData)
   await Promise.all([home, project, dataDir].map((path) => mkdir(path, { recursive: true })))
   setAppEnvironment({ getPath: () => owner.userData } as never)
   initOrcaProfilePaths()
@@ -173,6 +175,10 @@ afterEach(async () => {
   vi.restoreAllMocks()
   vi.useRealTimers()
   await rm(root, { recursive: true, force: true })
+})
+
+it('reads the records where the plugin service keeps its list', () => {
+  expect(skillKillListDataDir()).toBe(getPluginsDataDir(owner.userData))
 })
 
 describe('installing a skill the kill list names (BAD-2126)', () => {

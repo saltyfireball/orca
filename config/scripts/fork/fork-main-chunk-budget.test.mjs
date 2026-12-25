@@ -3,9 +3,13 @@
 // commit as tested. The v1.4.299 merge went over a budget because shared fork code imported the
 // chat projection (BAD-1569); shared fork code is read by the CLI and the workers, so it never
 // takes that module, directly or through the stock tab-id helper.
-import { globSync, readFileSync } from 'node:fs'
+import { existsSync, globSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
+import {
+  DESKTOP_BOOT_ROOT_SUFFIXES,
+  FORBIDDEN_DEFERRED_PLUGIN_MODULE_SUFFIXES
+} from '../../build-plugins/main-chunk-classification-rules'
 
 const root = path.resolve(import.meta.dirname, '..', '..', '..')
 const read = (file) => readFileSync(path.join(root, file), 'utf8')
@@ -28,6 +32,52 @@ describe('shared fork code stays out of the chat projection', () => {
         .map((spec) => `${file}: ${spec}`)
     )
     expect(offenders).toEqual([])
+  })
+})
+
+// BAD-2126: the skill kill list took plugin-discovery.ts into the desktop's boot code, which only the
+// full main build refused. This follows the same roots and list through the sources' static imports.
+function staticImports(file) {
+  const statements = /^(?:import|export)\s+(?!type\b)(?:([^'";]*?)\sfrom\s+)?'(\.[^']+)'/gm
+  return [...read(file).matchAll(statements)]
+    .filter(([, names]) => {
+      const listed = /^\{([\s\S]*)\}$/.exec(names?.trim() ?? '')?.[1].split(',')
+      const named = listed?.map((name) => name.trim()).filter(Boolean)
+      return !named?.length || named.some((name) => !name.startsWith('type '))
+    })
+    .map(([, , spec]) => path.join(path.dirname(file), spec))
+    .flatMap((base) =>
+      [`${base}.ts`, `${base}.tsx`, `${base}/index.ts`]
+        .filter((name) => existsSync(path.join(root, name)))
+        .slice(0, 1)
+    )
+}
+
+describe('the desktop boot code stays independent of plugins', () => {
+  it('imports no deferred plugin module statically, however far down', () => {
+    const forbidden = new Set(
+      FORBIDDEN_DEFERRED_PLUGIN_MODULE_SUFFIXES.map((name) => name.slice(1))
+    )
+    const cameFrom = new Map(DESKTOP_BOOT_ROOT_SUFFIXES.map((name) => [name.slice(1), null]))
+    const leaks = []
+    for (const file of cameFrom.keys()) {
+      if (forbidden.has(file)) {
+        const trail = []
+        for (let at = file; at; at = cameFrom.get(at)) {
+          trail.unshift(at)
+        }
+        leaks.push(trail.join(' -> '))
+        continue
+      }
+      for (const next of staticImports(file)) {
+        if (!cameFrom.has(next)) {
+          cameFrom.set(next, file)
+        }
+      }
+    }
+    // Far more than the roots: the walk follows imports.
+    expect(cameFrom.size).toBeGreaterThan(1000)
+    expect(leaks).toEqual([])
   })
 })
 
