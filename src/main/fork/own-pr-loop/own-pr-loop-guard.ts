@@ -36,6 +36,8 @@ export const OWN_PR_CAP_REASON = 'Own pull request cap:'
 // a new failure starts the rule again. This many starts of one automation on one repository,
 // workflow and commit, each from a dispatched run, hold the next one.
 export const CI_LOOP_STARTS = 3
+// BAD-2118: this many in a row that Orca cannot call a person's hold the next one too.
+export const CI_LOOP_UNKNOWN_STARTS = 3 * CI_LOOP_STARTS
 export const CI_LOOP_WINDOW_MS = 12 * 60 * 60_000
 export const CI_LOOP_REASON = 'CI dispatch loop limit:'
 
@@ -222,14 +224,10 @@ export async function runOwnPrLoopGuarded(
   }
   const ciBranch = ciBranchFailureOf(event, delivery)
   if (ciBranch) {
-    return await runCiFixLoopGuarded(
-      deps,
-      automationId,
-      event,
-      ciBranch,
-      CI_LOOP_WINDOW_MS,
-      CI_LOOP_STARTS
-    )
+    return await runCiFixLoopGuarded(deps, automationId, event, ciBranch, CI_LOOP_WINDOW_MS, {
+      agent: CI_LOOP_STARTS,
+      unknown: CI_LOOP_UNKNOWN_STARTS
+    })
   }
   if (!isOwnPrStart(event)) {
     return await deps.runForEvent(automationId, event)

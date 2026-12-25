@@ -46,6 +46,8 @@ import {
   pauseFromInboxSource,
   registerForkInboxSource
 } from '../idle-recovery/idle-recovery-sources'
+import { structuredWorkerProcessIncarnation } from '../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-incarnation'
+import { ciRunCommits, ciRunCommitsOf, forkObserveCiRunCalls } from './ci-run-commits'
 import { CI_LOOP_REASON, CI_LOOP_STARTS } from './own-pr-loop-guard'
 import { CI_FIX_LOOP_REASON } from './ci-fix-loop-guard'
 
@@ -392,8 +394,8 @@ describe('GitHub rules through the connector run hook', () => {
       text: 'Tests: failure',
       ci: { repoId: '777', workflowId: '55', headSha, headBranch: BRANCH }
     })
-    /** The latest run's chat starts a worker in the agent's worktree. */
-    const workInRepo = async (runs: () => AutomationRun[]) => {
+    /** The latest run's chat starts a worker in the agent's worktree, on a chat of its own if named. */
+    const workInRepo = async (runs: () => AutomationRun[], workerChat?: string) => {
       await vi.waitFor(() => expect(runs().at(-1)?.chatSessionId).toBeTruthy())
       const chat = runs().at(-1)?.chatSessionId
       if (!chat || !isOrcaSessionId(chat)) {
@@ -407,6 +409,20 @@ describe('GitHub rules through the connector run hook', () => {
         taskId: task.id,
         startOptions: { agent: 'claude' }
       })
+      if (workerChat && isOrcaSessionId(workerChat)) {
+        orchestration.prepareStartingWorkerAuthority({
+          dispatchId: dispatch.id,
+          handle: `chat-worker:${workerChat}`,
+          paneKey: null,
+          processIncarnation: structuredWorkerProcessIncarnation(workerChat),
+          worktreeId,
+          effects: [],
+          setupState: 'none'
+        })
+        expect(orchestration.getDispatchContextById(dispatch.id)?.assignee_orca_session_id).toBe(
+          workerChat
+        )
+      }
       orchestration.recordWorkerStage({ dispatchId: dispatch.id, stage: 'ready', worktreeId })
       worktrees.set(`id:${worktreeId}`, { branch: BRANCH, path: repo })
     }
@@ -489,18 +505,17 @@ describe('GitHub rules through the connector run hook', () => {
       }
       const shell = (command: string) => ({ name: 'Bash', input: { command }, state: 'completed' })
       const heredocCommit = `git commit -m "$(cat <<'EOF'\nfix the "flaky" suite; again\nEOF\n)"`
+      const itemsOf = (calls: object[]) =>
+        calls.map((call, sequence) => ({
+          itemId: `item-${sequence}`,
+          sequence,
+          observedAt: clock,
+          body: { kind: 'tool-call', ...call }
+        }))
       /** The latest run's chat makes these tool calls. */
       const chatRuns = async (runs: () => AutomationRun[], ...calls: object[]) => {
         await vi.waitFor(() => expect(runs().at(-1)?.chatSessionId).toBeTruthy())
-        chatCalls.set(
-          runs().at(-1)?.chatSessionId ?? '',
-          calls.map((call, sequence) => ({
-            itemId: `item-${sequence}`,
-            sequence,
-            observedAt: clock,
-            body: { kind: 'tool-call', ...call }
-          }))
-        )
+        chatCalls.set(runs().at(-1)?.chatSessionId ?? '', itemsOf(calls))
       }
 
       beforeEach(() => {
@@ -594,6 +609,94 @@ describe('GitHub rules through the connector run hook', () => {
         await work()
         expect(await deliver('failed', pushedFailure(ownCommit()))).toBe(true)
         expect(skipped(runs)).toEqual([false, false, false, false, false, true])
+      })
+
+      // BAD-2118: the commits are noted as the chat's calls are journalled, before it cleans up.
+      describe('and its worktree is gone, or is a worker of its own (BAD-2118)', () => {
+        const chatOf = (runs: () => AutomationRun[]) => runs().at(-1)!.chatSessionId!
+        /** The host journals the chat's calls, as the assembly's committed row hook sees them. */
+        const journalled = async (runs: () => AutomationRun[], chat: string, sha: string) => {
+          const observe = forkObserveCiRunCalls(() => {})
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hook reads only the published items.
+          observe(chat, {} as never, { publication: { items: chatCalls.get(chat) } } as never)
+          const run = runs().at(-1)!.id
+          await vi.waitFor(async () => expect((await ciRunCommitsOf(run))?.commits).toContain(sha))
+        }
+        const newWorktree = () => git('worktree', 'add', '-q', '-B', 'agent-fix', own)
+        const removeWorktree = () => git('worktree', 'remove', '--force', own)
+
+        it("holds a rule whose runs remove their worktree, over a restart, and a person's commit starts it again", async () => {
+          const { deliver, runs } = await setup([rule('failed', 'ci_failed')])
+          /** The run commits in its worktree, pushes and removes it; the commit it pushed. */
+          const commitAndCleanUp = async () => {
+            await chatRuns(runs, shell(`cd ${own} && git commit -qam fix && git push`))
+            const sha = ownCommit()
+            await journalled(runs, chatOf(runs), sha)
+            removeWorktree()
+            ciRunCommits.reopenForTests()
+            return sha
+          }
+          expect(await deliver('failed', pushedFailure('c'.repeat(40)))).toBe(true)
+          for (let attempt = 0; attempt < 3; attempt += 1) {
+            expect(await deliver('failed', pushedFailure(await commitAndCleanUp()))).toBe(true)
+            expect(runs().at(-1)?.event?.ciAgentCommit).toBe(true)
+            newWorktree()
+          }
+          expect(await deliver('failed', pushedFailure(await commitAndCleanUp()))).toBe(true)
+          expect(skipped(runs)).toEqual([false, false, false, false, true])
+
+          // A person's commit, which the repository the worktree belonged to does not hold.
+          expect(await deliver('failed', pushedFailure('d'.repeat(40)))).toBe(true)
+          expect(runs().at(-1)?.event).not.toHaveProperty('ciCommitUnknown')
+          expect(skipped(runs).at(-1)).toBe(false)
+          newWorktree()
+          expect(await deliver('failed', pushedFailure(await commitAndCleanUp()))).toBe(true)
+          expect(skipped(runs).at(-1)).toBe(false)
+        })
+
+        it('holds a rule whose worker commits in a worktree it made itself', async () => {
+          const { deliver, runs } = await setup([rule('failed', 'ci_failed')])
+          const work = async () => {
+            const worker = randomUUID()
+            await workInRepo(runs, worker)
+            chatCalls.set(
+              worker,
+              itemsOf([shell(`git worktree add ${own} && cd ${own}`), shell('git commit -qam fix')])
+            )
+          }
+          expect(await deliver('failed', pushedFailure('c'.repeat(40)))).toBe(true)
+          for (let attempt = 0; attempt < 3; attempt += 1) {
+            await work()
+            expect(await deliver('failed', pushedFailure(ownCommit()))).toBe(true)
+            expect(runs().at(-1)?.event?.ciAgentCommit).toBe(true)
+          }
+          await work()
+          expect(await deliver('failed', pushedFailure(ownCommit()))).toBe(true)
+          expect(skipped(runs)).toEqual([false, false, false, false, true])
+          // A person's commit starts it again.
+          expect(await deliver('failed', pushedFailure('d'.repeat(40)))).toBe(true)
+          expect(skipped(runs).at(-1)).toBe(false)
+        })
+
+        it('holds a rule whose runs stay unknown after nine starts, says so, and a pass starts it again', async () => {
+          const { deliver, runs } = await setup([rule('failed', 'ci_failed')])
+          expect(await deliver('failed', pushedFailure('c'.repeat(40)))).toBe(true)
+          for (let attempt = 0; attempt < 10; attempt += 1) {
+            await chatRuns(runs, shell('ls'))
+            expect(await deliver('failed', pushedFailure(ownCommit()))).toBe(true)
+          }
+          expect(skipped(runs)).toEqual([...Array.from({ length: 10 }, () => false), true])
+          expect(runs().at(-2)?.event?.ciCommitUnknown).toBe(true)
+          expect(runs().at(-1)?.error).toContain('CI fix loop limit: 9 failed runs')
+          expect(runs().at(-1)?.error).toContain('could not tell who made this commit')
+          const rows = (await inboxSourceItems()).filter((row) => row.source === 'pr-loop')
+          expect(rows).toHaveLength(1)
+
+          clock += 60_000
+          lastPass = new Date(clock).toISOString()
+          expect(await deliver('failed', pushedFailure(ownCommit()))).toBe(true)
+          expect(skipped(runs).at(-1)).toBe(false)
+        })
       })
     })
 

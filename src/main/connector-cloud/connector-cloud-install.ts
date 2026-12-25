@@ -32,7 +32,7 @@ import {
 import { installRuntimeBotItemSlackDrain } from '../bots/bot-item-question-origin-runtime'
 import { cancelConnectorConnectsForAccountChange } from './connector-connect'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { forkOwnPrLoopRun, installOwnPrLoopInbox } from '../fork/own-pr-loop/own-pr-loop-run' // Fork BAD-819 (FORK.md)
+import { forkOwnPrLoopRun, installOwnPrLoop } from '../fork/own-pr-loop/own-pr-loop-run' // Fork BAD-819 (FORK.md)
 import { handleThreadMute, type ThreadMuteDeps } from './connector-thread-mute'
 import { threadMuteSaves, threadMuteSaving } from './connector-thread-mute-saves'
 import { readThreadMute } from '../external-conversations/external-conversation-link-writes'
@@ -76,7 +76,7 @@ export function createConnectorCloud({
   google,
   onHelloAnswered
 }: ConnectorCloudHost): ConnectorCloud | null {
-  installOwnPrLoopInbox(store, userDataPath) // Fork BAD-819 (FORK.md)
+  installOwnPrLoop({ runtime, store, userDataPath }) // Fork BAD-819 (FORK.md)
   const environment = getAppEnvironment()
   // Fork BAD-1889 (FORK.md): a Blackfish host key, else this host's own sign-in, else no connector.
   const auth = getOrcaCloudAuthConfig()

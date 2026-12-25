@@ -5,6 +5,8 @@
 // past CI_LOOP_STARTS in a row the next is held. A failure on a commit no run made (a person's), a
 // passing run of the workflow on the branch, running the automation by hand and Dismiss start the
 // count again. BAD-2098: a commit whose maker cannot be told neither counts nor starts it again.
+// BAD-2118: past CI_LOOP_UNKNOWN_STARTS in a row with no person's commit among them, one whose maker
+// cannot be told is held too, so a rule Orca can never read still stops.
 import { randomUUID } from 'node:crypto'
 import type { AutomationRunEvent } from '../../../shared/automation-event-triggers'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
@@ -71,6 +73,13 @@ function startedOnBranch(run: AutomationRun, key: string): boolean {
   )
 }
 
+function newestRuns(deps: CiFixLoopDeps, automationId: string, since: number): AutomationRun[] {
+  return deps.store
+    .listAutomationRuns(automationId)
+    .filter((run) => run.createdAt >= since)
+    .toSorted((a, b) => b.createdAt - a.createdAt)
+}
+
 /** How many of this automation's latest starts on the branch, newest first and since `since`, were
  *  failures of commits the run before made; a person's commit or a run by hand ends the count, and
  *  one whose maker is unknown is passed over. */
@@ -81,11 +90,7 @@ function agentStreak(
   since: number
 ): number {
   let streak = 0
-  const runs = deps.store
-    .listAutomationRuns(automationId)
-    .filter((run) => run.createdAt >= since)
-    .toSorted((a, b) => b.createdAt - a.createdAt)
-  for (const run of runs) {
+  for (const run of newestRuns(deps, automationId, since)) {
     if (run.trigger === 'manual') {
       break
     }
@@ -103,6 +108,42 @@ function agentStreak(
   return streak
 }
 
+/** BAD-2118: how many of this automation's latest starts on the branch, newest first and since
+ *  `since`, were on no commit known to be a person's: its agent's or one whose maker is unknown. */
+function unprovenStreak(
+  deps: CiFixLoopDeps,
+  automationId: string,
+  key: string,
+  since: number
+): number {
+  let streak = 0
+  for (const run of newestRuns(deps, automationId, since)) {
+    if (run.trigger === 'manual') {
+      break
+    }
+    if (!startedOnBranch(run, key)) {
+      continue
+    }
+    if (!run.event?.ciAgentCommit && !run.event?.ciCommitUnknown) {
+      break
+    }
+    streak++
+  }
+  return streak
+}
+
+/** The newest start on each branch: the run whose commits the next failure there is compared with. */
+export function latestCiStarts(runs: readonly AutomationRun[]): AutomationRun[] {
+  const latest = new Map<string, AutomationRun>()
+  for (const run of runs) {
+    const key = run.event?.ciBranch
+    if (key && startedOnBranch(run, key) && run.createdAt > (latest.get(key)?.createdAt ?? -1)) {
+      latest.set(key, run)
+    }
+  }
+  return [...latest.values()]
+}
+
 /** The latest start of this automation on the branch: the run whose agent would have pushed. */
 function previousStart(
   deps: CiFixLoopDeps,
@@ -110,11 +151,22 @@ function previousStart(
   key: string
 ): AutomationRun | null {
   return (
-    deps.store
-      .listAutomationRuns(automationId)
-      .filter((run) => startedOnBranch(run, key))
-      .toSorted((a, b) => b.createdAt - a.createdAt)[0] ?? null
+    latestCiStarts(deps.store.listAutomationRuns(automationId)).find(
+      (run) => run.event?.ciBranch === key
+    ) ?? null
   )
+}
+
+function agentRefusal(streak: number, limit: number, branch: string): string | null {
+  return streak >= limit
+    ? `${CI_FIX_LOOP_REASON} ${streak} failed runs of this workflow on ${branch}, each on a commit this automation's previous run pushed, started it in a row, the most it takes, so this one started nothing. A commit someone else pushes, a run of the workflow that passes, running the automation yourself, or Dismiss on its inbox row starts the count again.`
+    : null
+}
+
+function unknownRefusal(streak: number, limit: number, branch: string): string | null {
+  return streak >= limit
+    ? `${CI_FIX_LOOP_REASON} ${streak} failed runs of this workflow on ${branch} started this automation in a row and Orca could not tell who made this commit (the run's worktree is gone or could not be read), the most it takes, so this one started nothing. A commit Orca can tell someone else pushed, a run of the workflow that passes, running the automation yourself, or Dismiss on its inbox row starts the count again.`
+    : null
 }
 
 export async function runCiFixLoopGuarded(
@@ -123,7 +175,7 @@ export async function runCiFixLoopGuarded(
   event: AutomationRunEvent,
   failure: CiBranchFailure,
   windowMs: number,
-  limit: number
+  limits: { agent: number; unknown: number }
 ): Promise<AutomationRun | null> {
   const key = ciBranchKey(failure)
   const releasedAt = (await deps.releasedAt?.(automationId).catch(() => 0)) ?? 0
@@ -138,7 +190,7 @@ export async function runCiFixLoopGuarded(
       : false
   const agentCommit = made === true
   const passedAt =
-    agentCommit && deps.lastPassAt
+    made !== false && deps.lastPassAt
       ? await withTimeout(
           deps.lastPassAt(failure).catch(() => 0),
           CI_FIX_READ_TIMEOUT_MS,
@@ -149,9 +201,21 @@ export async function runCiFixLoopGuarded(
   const gate: EventStartGate = {
     reserve: async (automation) => {
       const since = Math.max((deps.now?.() ?? Date.now()) - windowMs, releasedAt + 1, passedAt + 1)
-      const streak = agentCommit ? agentStreak(deps, automation.id, key, since) : 0
-      if (streak >= limit) {
-        const skipped = `${CI_FIX_LOOP_REASON} ${streak} failed runs of this workflow on ${failure.headBranch}, each on a commit this automation's previous run pushed, started it in a row, the most it takes, so this one started nothing. A commit someone else pushes, a run of the workflow that passes, running the automation yourself, or Dismiss on its inbox row starts the count again.`
+      const skipped =
+        made === null
+          ? unknownRefusal(
+              unprovenStreak(deps, automation.id, key, since),
+              limits.unknown,
+              failure.headBranch
+            )
+          : agentCommit
+            ? agentRefusal(
+                agentStreak(deps, automation.id, key, since),
+                limits.agent,
+                failure.headBranch
+              )
+            : null
+      if (skipped) {
         console.info(`[fork ci loop] a pushed CI failure started nothing: ${skipped}`)
         return { refused: true, skipped }
       }

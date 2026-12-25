@@ -1,6 +1,7 @@
 // Own pull request loop limit (BAD-819, FORK.md "Own pull request loop limit"): the run hook
 // connector-cloud-install.ts calls for each trigger delivery, bound to this host's runtime and store.
 import type { AutomationRunEvent } from '../../../shared/automation-event-triggers'
+import type { Automation } from '../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import type { ConnectorDelivery } from '../../../shared/connectors/connector-cloud-contract'
 import { splitWorktreeId } from '../../../shared/worktree/id'
@@ -12,12 +13,17 @@ import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestrati
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { notifyForkInboxSourceChanged } from '../idle-recovery/idle-recovery-sources'
 import { runOwnPrLoopGuarded, skipOutsideStart, type OwnPrLoopDeps } from './own-pr-loop-guard'
-import { ownPrLoopReleasedAt, type OwnPrLoopInboxStore } from './own-pr-loop-inbox'
-import { commitMadeInWorktrees, ghLastCiPassAt } from './ci-fix-loop-host'
+import { installOwnPrLoopInbox, ownPrLoopReleasedAt } from './own-pr-loop-inbox'
+import { latestCiStarts } from './ci-fix-loop-guard'
+import {
+  commitMadeInWorktrees,
+  commitsMadeIn,
+  ghLastCiPassAt,
+  gitFolderLacks,
+  gitFolderOf
+} from './ci-fix-loop-host'
+import { ciRunCommitsOf, noteCiRunCommits, setCiRunCallWatcher } from './ci-run-commits'
 import { readChatCommitDirs, type ChatCommitDirs } from './run-chat-commit-dirs'
-
-// One import line in connector-cloud-install.ts, which sits at max-lines (v1.4.314 merge).
-export { installOwnPrLoopInbox } from './own-pr-loop-inbox'
 
 type TriggerDelivery = Extract<ConnectorDelivery, { kind: 'trigger' }>
 // A run's newest workers; the one that opened the pull request is among them.
@@ -29,11 +35,11 @@ export type OwnPrLoopHost = {
       worktreeSelector: string
     ): Promise<{ branch?: string | null; path?: string }>
   }
-  store: OwnPrLoopInboxStore &
-    OwnPrLoopDeps['store'] & {
-      getAllWorktreeMeta(): Readonly<Record<string, object>>
-      getFolderWorkspace?(id: string): object | undefined
-    }
+  store: OwnPrLoopDeps['store'] & {
+    listAutomations(): readonly Pick<Automation, 'id' | 'name' | 'on'>[]
+    getAllWorktreeMeta(): Readonly<Record<string, object>>
+    getFolderWorkspace?(id: string): object | undefined
+  }
   userDataPath: string
 }
 
@@ -80,26 +86,185 @@ function chatMadeWorktrees(host: OwnPrLoopHost, run: Pick<AutomationRun, 'chatSe
   })
 }
 
-/** BAD-2098: the folders the run's chat made commits in itself; unknown when it cannot be read. */
+/** BAD-2098: the folders a chat of the run made commits in since the run began; null when the chat
+ *  cannot be read. `home` is where its shell began. */
+async function commitDirsOfChat(
+  run: AutomationRun,
+  sessionId: string,
+  home: string | null
+): Promise<ChatCommitDirs | null> {
+  const sessions = getStructuredAgentSessionHost()
+  return sessions
+    ? await readChatCommitDirs(sessions, sessionId, run.createdAt, home).catch(() => null)
+    : null
+}
+
 async function chatCommitDirs(host: OwnPrLoopHost, run: AutomationRun): Promise<ChatCommitDirs> {
   if (!run.chatSessionId) {
     return { dirs: new Set(), unknown: false }
   }
-  const sessions = getStructuredAgentSessionHost()
   const place = run.workspaceId ? parseWorkspaceKey(run.workspaceId) : null
   const home =
     place?.type === 'folder'
       ? unknownField(host.store.getFolderWorkspace?.(place.folderWorkspaceId), 'folderPath')
       : run.workspaceId && splitWorktreeId(run.workspaceId)?.worktreePath
-  const read = sessions
-    ? await readChatCommitDirs(
-        sessions,
-        run.chatSessionId,
-        run.createdAt,
-        typeof home === 'string' && home ? home : null
-      ).catch(() => null)
-    : null
+  const read = await commitDirsOfChat(
+    run,
+    run.chatSessionId,
+    typeof home === 'string' && home ? home : null
+  )
   return read ?? { dirs: new Set(), unknown: true }
+}
+
+/** BAD-2118: the chats on this host of the workers the run's chat started, and each one's worktree. */
+function workerChats(db: OrchestrationDb, run: Pick<AutomationRun, 'chatSessionId'>) {
+  const ids = run.chatSessionId
+    ? db.listDispatchIdsCreatedBySession(run.chatSessionId, RUN_WORKERS_READ)
+    : []
+  return (ids.length > 0 ? db.listWorkerTerminalResources({ dispatchIds: ids }) : []).flatMap(
+    ({ dispatchId, worktreeId }) => {
+      const sessionId = db.getFederatedDispatch(dispatchId)
+        ? null
+        : db.getDispatchContextById(dispatchId)?.assignee_orca_session_id
+      const home = (worktreeId && splitWorktreeId(worktreeId)?.worktreePath) || null
+      return sessionId ? [{ sessionId, home }] : []
+    }
+  )
+}
+
+type RunFolders = {
+  paths: Set<string>
+  /** Worktrees of the run this host no longer lists. */
+  gone: string[]
+  /** Some of its work is in a folder nothing names. */
+  unknown: boolean
+}
+
+/** Every folder on this host the run's work is in: its worktrees and its workers', its chat's own
+ *  (BAD-2098), and those a worker's chat made commits in (BAD-2118). */
+async function runFolders(host: OwnPrLoopHost, run: AutomationRun): Promise<RunFolders> {
+  const db = host.runtime.getOrchestrationDb()
+  const { worktrees, unknown } = runWorktrees(db, run)
+  const chat = await chatCommitDirs(host, run)
+  const folders: RunFolders = {
+    paths: new Set(chat.dirs),
+    gone: [],
+    unknown: unknown || chat.unknown
+  }
+  for (const worktreeId of new Set([...worktrees, ...chatMadeWorktrees(host, run)])) {
+    const workspace = await host.runtime
+      .showManagedTerminalWorkspace(`id:${worktreeId}`)
+      .catch(() => null)
+    if (workspace?.path) {
+      folders.paths.add(workspace.path)
+    } else {
+      folders.gone.push(splitWorktreeId(worktreeId)?.worktreePath ?? worktreeId)
+    }
+  }
+  // A worker's chat that cannot be read adds nothing: its worktree above is still read.
+  const workers = await Promise.all(
+    workerChats(db, run).map(({ sessionId, home }) => commitDirsOfChat(run, sessionId, home))
+  )
+  for (const worker of workers) {
+    for (const dir of worker?.dirs ?? []) {
+      folders.paths.add(dir)
+    }
+    folders.unknown ||= worker?.unknown === true
+  }
+  return folders
+}
+
+/** BAD-2052: whether the run's work made the commit; null when it cannot be told. BAD-2118: a
+ *  worktree that is gone is answered by what was noted of it while the run worked. */
+async function runMadeCommit(
+  host: OwnPrLoopHost,
+  run: AutomationRun,
+  sha: string
+): Promise<boolean | null> {
+  const noted = await ciRunCommitsOf(run.id)
+  if (noted?.commits.includes(sha)) {
+    return true
+  }
+  const { paths, gone, unknown } = await runFolders(host, run)
+  const read = new Set([...paths, ...Object.keys(noted?.repos ?? {})])
+  const { made, unread } = await commitMadeInWorktrees(read, sha)
+  if (made) {
+    return true
+  }
+  if (unknown || read.size + gone.length === 0) {
+    return null
+  }
+  for (const path of new Set([...gone, ...unread])) {
+    const gitFolder = noted?.repos[path]
+    if (!gitFolder || !(await gitFolderLacks(gitFolder, sha))) {
+      return null
+    }
+  }
+  return false
+}
+
+/** BAD-2118: notes the commits of the CI run this chat works for, if it does: the newest start of a
+ *  `github.ci_failed` rule on a branch, whose commit the next failure there is compared with. */
+async function noteCommitsOfChat(host: OwnPrLoopHost, sessionId: string): Promise<void> {
+  const rules = host.store
+    .listAutomations()
+    .filter(({ on }) => on?.some((rule) => rule.source === 'github' && rule.event === 'ci_failed'))
+  const runs = rules.flatMap(({ id }) => latestCiStarts(host.store.listAutomationRuns(id)))
+  if (runs.length === 0) {
+    return
+  }
+  const db = host.runtime.getOrchestrationDb()
+  const rootOf = createChatOrcaSessionIdResolver()
+  const chat = rootOf(sessionId)
+  for (const run of runs) {
+    const chats = [run.chatSessionId, ...workerChats(db, run).map((worker) => worker.sessionId)]
+    if (!chats.some((id) => id && rootOf(id) === chat)) {
+      continue
+    }
+    const commits: string[] = []
+    const repos: Record<string, string> = {}
+    for (const path of (await runFolders(host, run)).paths) {
+      const gitFolder = await gitFolderOf(path)
+      if (gitFolder) {
+        repos[path] = gitFolder
+        commits.push(...((await commitsMadeIn(path)) ?? []))
+      }
+    }
+    await noteCiRunCommits(run.id, { commits, repos })
+  }
+}
+
+let installedFor: object | null = null
+
+/** Lists this host's stopped automations in the Decision inbox, and notes the commits CI runs make
+ *  (once per store). */
+export function installOwnPrLoop(host: OwnPrLoopHost): void {
+  installOwnPrLoopInbox(host.store, host.userDataPath)
+  if (installedFor === host.store) {
+    return
+  }
+  installedFor = host.store
+  // One read at a time for each chat, and one more when it made calls meanwhile.
+  const reading = new Map<string, { again: boolean }>()
+  setCiRunCallWatcher((sessionId) => {
+    const current = reading.get(sessionId)
+    if (current) {
+      current.again = true
+      return
+    }
+    const state = { again: true }
+    reading.set(sessionId, state)
+    void (async () => {
+      while (state.again) {
+        state.again = false
+        await noteCommitsOfChat(host, sessionId)
+      }
+    })()
+      .catch((error: unknown) =>
+        console.warn("[fork ci loop] could not note a run's commits", error)
+      )
+      .finally(() => reading.delete(sessionId))
+  })
 }
 
 function hostDeps(host: OwnPrLoopHost): OwnPrLoopDeps {
@@ -123,27 +288,7 @@ function hostDeps(host: OwnPrLoopHost): OwnPrLoopDeps {
       // Cannot tell which run opened it: only the window cap holds.
       return branches.length === 0 && unread ? null : branches
     },
-    // BAD-2052: the run's worktrees, read for the commit. BAD-2098: its chat's own among them, and
-    // null (cannot tell) when none is known or any could not be read.
-    runMadeCommit: async (run, failure) => {
-      const { worktrees, unknown } = runWorktrees(runtime.getOrchestrationDb(), run)
-      const chat = await chatCommitDirs(host, run)
-      const paths = new Set(chat.dirs)
-      let unread = unknown || chat.unknown
-      const made = chatMadeWorktrees(host, run)
-      for (const worktreeId of new Set([...worktrees, ...made])) {
-        const workspace = await runtime
-          .showManagedTerminalWorkspace(`id:${worktreeId}`)
-          .catch(() => null)
-        if (workspace?.path) {
-          paths.add(workspace.path)
-        } else {
-          unread = true
-        }
-      }
-      const found = await commitMadeInWorktrees([...paths], failure.headSha)
-      return found || (paths.size > 0 && !unread ? found : null)
-    },
+    runMadeCommit: (run, failure) => runMadeCommit(host, run, failure.headSha),
     lastPassAt: ghLastCiPassAt,
     runForEvent: (id, event, gate) => runtime.runAutomationForEvent(id, event, gate),
     stopped: notifyForkInboxSourceChanged,

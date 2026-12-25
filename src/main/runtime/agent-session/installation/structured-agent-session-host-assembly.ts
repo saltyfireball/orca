@@ -42,6 +42,7 @@ import { createStructuredAgentSessionDispatchFollowUps } from '../lifecycle/stru
 import type { CatalogOwner } from '../model-catalog/structured-agent-model-catalog-wiring'
 import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-session-runtime-contract'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { forkObserveCiRunCalls } from '../../../fork/own-pr-loop/ci-run-commits'
 import { observePRWatchCommittedRows } from '../lifecycle/pr-watch-runtime'
 import { createHostSidecarPromptSuggestions } from '../../../native-chat/prompt-suggestions/structured-prompt-suggestion-host-factory'
 
@@ -142,7 +143,7 @@ export async function installOnJournal(
       const record = store.getRecord(sessionId)
       return record && chatFileCleanup ? chatFileCleanup.chatAgentEnded(record) : Promise.resolve()
     },
-    observeCommittedRows: observePRWatchCommittedRows,
+    observeCommittedRows: forkObserveCiRunCalls(observePRWatchCommittedRows), // Fork BAD-2118
     onSessionStatusChanged: structuredQuestionStatusObserver(deps, store),
     onSessionAtRest: deps.onSessionAtRest,
     bindWorkerRuntime: deps.bindWorkerRuntime,

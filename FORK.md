@@ -5906,13 +5906,34 @@ ones `SLRM-123 `).
     run is known, or one could not be read (removed, a paired server's worker, a chat that cannot be
     read, a commit in a folder its words do not tell), the maker is unknown: the failure starts the
     rule, stamped `ciCommitUnknown`, and neither counts nor starts the count again. A person's commit
-    starts it again as before. Limits: a rule whose runs all read as unknown is never held here (the
-    spend caps hold it); while a run's work is unknown a person's commit does not start the count
+    starts it again as before. Limits: a rule whose runs all read as unknown is held only after nine
+    (BAD-2118, below); while a run's work is unknown a person's commit does not start the count
     again (a pass, a run by hand or Dismiss does); a commit a person makes in the very checkout the
     run's chat committed in reads as the agent's. Tests: `connector-run-guard.test.ts` (a bot whose
     chat made a worktree with git, entered one, names it with `git -C`, or made it with Orca is held
     at the fourth failure and a person's commit starts it again; an unknown run is passed over; each
     fails with the fix undone) and `run-chat-commit-dirs.test.ts` (the folders in the calls' words).
+  - **A run that cleans up, a worker's own worktree, and unknown runs (BAD-2118).** A run that ends
+    with `git worktree remove` left nothing to read when its push failed, so the limit never tripped.
+    The host now notes a CI run's commits while it works: when a shell call of the run's chat, or of
+    a worker's chat it started, names a git verb that moves commits or a worktree, the commits its
+    worktrees made and each one's git folder are kept in `fork-ci-run-commits.json` in the app's data
+    folder (mode 0600: the newest 100 runs, 200 commits each, 3 days; `ci-run-commits.ts`). Only the
+    newest start of a `github.ci_failed` rule on a branch is noted. A failing commit in that record is the
+    agent's. For a worktree that is gone, a commit its git folder does not hold was made elsewhere (a
+    person's) and starts the count again; one it holds that was not noted stays unknown. The folders
+    a dispatched worker's own chat made commits in are read as the run's chat's are. And
+    `CI_LOOP_UNKNOWN_STARTS` (9, three times the limit) starts in a row in the 12 hours, none on a
+    commit known to be a person's, hold the next failure whose maker is unknown, with "CI fix loop
+    limit: ... could not tell who made this commit" and the same inbox row; the same resets apply.
+    Limits: a commit made and its worktree removed in one shell call is usually not noted, so that
+    run is unknown; so is a terminal agent's with no chat, and a paired server's worker. Upstream
+    hooks: `structured-agent-session-host-assembly.ts` (`observeCommittedRows` goes through
+    `forkObserveCiRunCalls`) and `connector-cloud-install.ts` (`installOwnPrLoop`). Tests:
+    `connector-run-guard.test.ts` (a run that removes its worktree, over a reopened file, and a worker
+    in a worktree of its own are held at the fourth failure and a person's commit starts them again;
+    ten unknown starts, then held until a pass) and `ci-run-commits.test.ts` (a real chat host tells
+    the watcher of a commit call and no other); each fails with its part undone.
   - Tests: `own-pr-loop.test.ts` hands raw deliveries to the machine `createConnectorCloud` makes
     (through `dispatchDelivery`, as the poll client does) into a real store, `AutomationService`,
     bot dispatcher and orchestration database with real Dispatches: a loop of five stops at the
@@ -16121,6 +16142,7 @@ Apply these in this order. Each one is a single commit.
 765. `BAD-2112 A new Windows install goes to Programs\blackfish again, not stock Orca's folder, and installing or uninstalling Blackfish leaves a stock Orca beside it alone`
 766. `BAD-2123 An agent that calls github.mergePR, github.setPRAutoMerge or gitlab.mergeMR by hand waits for a person, as for a review, and a host with no window refuses`
 767. `BAD-2114 An agent's Run now of its own automation that a person switched off waits for a person, and so does making it again after removing it: the removal is remembered for 90 days, matched by maker and prompt or trigger, and cleared by the owner's own removal`
+768. `BAD-2118 The CI fix loop limit counts a run that removed its worktree and a worker's commits in a worktree of its own: the host notes a CI run's commits while it works, and nine starts in a row whose commits nobody can be told to have made hold the next one`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -18174,7 +18196,8 @@ Upstream files only get short hooks, which keeps merges small:
   `reviewer-gate-live.ts`, so no upstream hook.
 - Own pull request loop limit (BAD-819), small edits in stock files: `connector-cloud-install.ts`
   imports `forkOwnPrLoopRun` and passes it as `runTriggerDelivery`'s `run`, and calls
-  `installOwnPrLoopInbox` first thing in `createConnectorCloud`;
+  `installOwnPrLoop` (the inbox rows and, since BAD-2118, the commit notes) first thing in
+  `createConnectorCloud`;
   `automation-trigger-runs.ts` lets an `EventStartGate` refusal carry `skipped` (its reason), which
   `admitEvent` records as a skipped run through `recordSkippedEventRun`, and `runForEvent` drops
   `chain` from an event whose source is not `automation`. The Decision inbox wire

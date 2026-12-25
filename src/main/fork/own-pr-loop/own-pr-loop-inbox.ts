@@ -103,7 +103,7 @@ export function ownPrLoopInbox(
               last.error ?? '',
               '',
               ci
-                ? 'The automation stays on: a failure on a commit its own agent did not push still starts it. Find out why the workflow keeps failing before you let it run again. Dismiss takes this off and lets the next failure start it.'
+                ? 'The automation stays on: a failure on a commit Orca can tell its own agent did not push still starts it. Find out why the workflow keeps failing before you let it run again. Dismiss takes this off and lets the next failure start it.'
                 : 'The automation stays on: a pull request you open later still starts it. Pause or edit it if its runs keep opening pull requests. Dismiss takes this off.'
             ].join('\n'),
             reason: '',

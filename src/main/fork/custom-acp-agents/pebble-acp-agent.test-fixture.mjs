@@ -47,6 +47,13 @@ async function prompt(frame) {
     send({ id: frame.id, result: { stopReason: 'cancelled' } })
     return
   }
+  // BAD-2118: a shell call that commits, as a coding agent reports one.
+  if (text.includes('please commit')) {
+    const call = { toolCallId: 'pebble-commit', title: 'git commit', kind: 'execute' }
+    const rawInput = { command: 'git commit -qam fix' }
+    update({ sessionUpdate: 'tool_call', ...call, status: 'in_progress', rawInput })
+    update({ sessionUpdate: 'tool_call_update', ...call, status: 'completed', rawInput })
+  }
   update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Pebble ' } })
   update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'heard you.' } })
   send({ id: frame.id, result: { stopReason: 'end_turn' } })
