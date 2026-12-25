@@ -8687,7 +8687,12 @@ ones `SLRM-123 `).
   - **Codex model-switch menu** (`forkLimitResumeCodexSwitchPrompt`, `dismiss`). Between turns
     Codex may hold its pane on "Approaching rate limits ... Keep current model"; Blackfish presses
     Esc once per appearance, which keeps the model, so the pane does not freeze overnight.
-    `leave` turns that off.
+    `leave` turns that off. The screen is read again right before the key, after the agent is proven
+    to read the terminal, and Esc goes in only while that menu still shows (BAD-2122): an approval
+    that opened in its place, or a screen that cannot be read, gets nothing, and the menu is tried
+    again on a later pass. The agent guard's check (`refusesTurnStop`, BAD-2095) refuses this menu
+    too, so it cannot be the one asked here. Test: `limit-resume-switch-prompt.test.ts` (the real
+    sweep, write guard and runtime).
   - **Shown.** A parked chat or terminal agent shows "resumes at HH:MM" after its tab title and
     on its sidebar agent row, in the row's muted text; the native chat also keeps stock's line.
   - **Servers.** It runs wherever the agents run: the desktop app and `orca serve` / orcad, each
@@ -16218,6 +16223,7 @@ Apply these in this order. Each one is a single commit.
 768. `BAD-2118 The CI fix loop limit counts a run that removed its worktree and a worker's commits in a worktree of its own: the host notes a CI run's commits while it works, and nine starts in a row whose commits nobody can be told to have made hold the next one`
 769. `BAD-2115 An agent outside Orca's terminals (tmux, setsid, another terminal program, an ssh login) is refused a chat's session id it sets itself; a person's shell there, and what a chat left running, go as before`
 770. `BAD-2116 Bot calls take the asking chat from the calling process, not from what the call says: a look-around run or a teammate's chat that leaves its id out or names another chat keeps its limits on the bot tools, chat close, import, Composio and Google setup calls`
+771. `BAD-2122 Limit resume reads the screen again right before it presses Esc on Codex's switch-model menu, so an approval that opened in its place is never answered`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
