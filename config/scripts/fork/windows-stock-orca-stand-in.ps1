@@ -41,6 +41,52 @@ function Stop-StockOrca {
   if (-not $stockApp.HasExited) { Stop-Process -Id $stockApp.Id -Force; $stockApp.WaitForExit() }
 }
 
+# BAD-2130: a background wsl.exe as each app leaves one running (a copy of Node.js with the holder's
+# argv; the runner has no distro), recorded in Blackfish's data folder and in stock Orca's.
+$holderDir = Join-Path ([IO.Path]::GetTempPath()) 'blackfish-wsl-stand-in'
+
+function Start-WslHolder([string] $dataFolder, [string] $distro) {
+  New-Item -ItemType Directory -Force -Path $holderDir | Out-Null
+  $exe = Join-Path $holderDir 'wsl.exe'
+  if (-not (Test-Path $exe)) { Copy-Item (Get-Command node.exe).Source $exe }
+  $process = Start-Process -FilePath $exe -PassThru -WindowStyle Hidden `
+    -ArgumentList '-e', '"setInterval(()=>{},1000)"', '--', '-d', $distro, 'orca-wsl-distro-holder'
+  $record = Join-Path $env:APPDATA "$dataFolder\wsl-distro-holders\$distro.json"
+  New-Item -ItemType Directory -Force -Path (Split-Path $record) | Out-Null
+  @{ version = 1; distro = $distro; pid = $process.Id; creationTimeMs = $null; startedAtMs = 1 } |
+    ConvertTo-Json -Compress | Set-Content -LiteralPath $record
+  Start-Sleep -Seconds 1
+  if ($process.HasExited) { throw "The stand-in $distro holder did not start" }
+  @{ Process = $process; Record = $record }
+}
+
+function Start-WslHolders {
+  $script:ownHolder = Start-WslHolder 'Orca Fork' 'blackfish-stand-in'
+  $script:stockHolder = Start-WslHolder 'orca' 'stock-stand-in'
+}
+
+# Blackfish's uninstall ends what its own record names, and nothing of stock Orca's.
+function Assert-WslHolders([string] $after) {
+  try {
+    if (-not $ownHolder.Process.WaitForExit(5000)) { throw "Blackfish's WSL process still runs after $after" }
+    if (Test-Path -LiteralPath $ownHolder.Record) { throw "Blackfish's WSL record is still there after $after" }
+    if ($stockHolder.Process.HasExited) { throw "Stock Orca's WSL process was stopped by $after" }
+    if (-not (Test-Path -LiteralPath $stockHolder.Record)) { throw "Stock Orca lost its WSL record after $after" }
+    Write-Host "Blackfish's WSL process ended, stock Orca's untouched after $after"
+  } finally { Stop-WslHolders }
+}
+
+function Stop-WslHolders {
+  foreach ($holder in @($ownHolder, $stockHolder)) {
+    if (-not $holder) { continue }
+    if (-not $holder.Process.HasExited) { Stop-Process -Id $holder.Process.Id -Force; $holder.Process.WaitForExit() }
+    Remove-Item -LiteralPath $holder.Record -Force -ErrorAction SilentlyContinue
+  }
+  $script:ownHolder = $script:stockHolder = $null
+  # The app must not find a stock data folder it did not have.
+  Remove-Item -LiteralPath (Join-Path $env:APPDATA 'orca') -Recurse -Force -ErrorAction SilentlyContinue
+}
+
 # What a failed uninstall left: files, registration, whether Orca.exe is held, and who may hold it.
 function Show-UninstallLeftovers([string] $folder) {
   $files = @(Get-ChildItem $folder -Recurse -File)
