@@ -1,0 +1,115 @@
+// BAD-2126: runs the skill pass on the kill list the plugin service holds, at start and after each
+// refresh, and tells the owner once of each skill it stopped.
+import { dialog } from 'electron'
+import type { PluginKillListService } from '../../plugins/catalog/plugin-kill-list-service'
+import {
+  getBotProjectDisabledSkills,
+  mergeBotEffectiveSkillRepoIds
+} from '../../bots/bot-project-runtime-env'
+import { botHomeFolder } from '../../bots/bot-home'
+import { relinkBotSkills } from '../../bots/bot-skill-projects'
+import type { Store } from '../../persistence/loading-store/store'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../shared/execution-host/execution-host'
+import { isBackgroundLaunch } from '../../window/activation/foreground-activation-policy'
+import type { SkillBlock } from './skill-block-records'
+import { askAboutSkillBlock } from './skill-kill-list-notice'
+import { answerSkillBlock, runSkillKillListPass } from './skill-kill-list-pass'
+
+type WatchedStore = Pick<
+  Store,
+  'getBots' | 'getRepos' | 'getRepo' | 'getProjects' | 'getProjectHostSetups'
+>
+
+type WatchOptions = {
+  killList: Pick<PluginKillListService, 'snapshot' | 'onChanged'>
+  dataDir: string
+  store: WatchedStore
+}
+
+/** True to use the skill anyway; null when nobody can be asked now. A window opened behind the owner's back would steal focus, so a background launch only logs. */
+async function askOwner(block: SkillBlock): Promise<boolean | null> {
+  return isBackgroundLaunch()
+    ? null
+    : askAboutSkillBlock((options) => dialog.showMessageBox(options), block)
+}
+
+async function relinkBots(store: WatchedStore): Promise<void> {
+  const { clearSkillDiscoveryCaches } =
+    await import('../../skills/discovery/skill-discovery-target')
+  clearSkillDiscoveryCaches()
+  for (const bot of store.getBots()) {
+    const skillProjects = mergeBotEffectiveSkillRepoIds(bot, store)
+    if (skillProjects.length > 0) {
+      const disabled = getBotProjectDisabledSkills(bot, store)
+      await relinkBotSkills({ ...bot, skillProjects }, store.getRepos(), disabled)
+    }
+  }
+}
+
+/** Returns the stop, and `settled` for a caller that waits for the work and the answers so far. */
+export function forkWatchSkillKillList(options: WatchOptions): {
+  stop: () => void
+  settled: () => Promise<void>
+} {
+  const { killList, dataDir, store } = options
+  let hadList = killList.snapshot() !== null
+  let work = Promise.resolve()
+  let telling = Promise.resolve()
+  const asking = new Set<string>()
+  // One at a time: a pass and an answer both rewrite the same record.
+  const queue = (run: () => Promise<void>): void => {
+    work = work
+      .then(run)
+      .catch((error: unknown) => console.warn('[skills] applying the safety list failed:', error))
+  }
+  const tell = async (blocks: readonly SkillBlock[]): Promise<void> => {
+    for (const block of blocks) {
+      const use = await askOwner(block)
+      if (use !== null) {
+        queue(async () => {
+          await answerSkillBlock(dataDir, block.folder, use)
+          if (use) {
+            await relinkBots(store)
+          }
+        })
+      }
+      asking.delete(block.folder)
+    }
+  }
+  const pass = async (): Promise<void> => {
+    const list = killList.snapshot()
+    if (!list) {
+      return
+    }
+    const repos = store
+      .getRepos()
+      .filter((repo) => getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID)
+    const places = {
+      repos,
+      botHomes: list.skills?.length ? store.getBots().map((bot) => botHomeFolder(bot)) : []
+    }
+    const { untold, changed } = await runSkillKillListPass({ dataDir, list, hadList, places })
+    hadList = true
+    if (changed) {
+      await relinkBots(store)
+    }
+    const news = untold.filter((block) => !asking.has(block.folder))
+    news.forEach((block) => asking.add(block.folder))
+    // Not waited for: the owner may leave the question open.
+    telling = tell(news).catch((error: unknown) => {
+      news.forEach((block) => asking.delete(block.folder))
+      console.warn('[skills] telling the owner of a blocked skill failed:', error)
+    })
+  }
+  queue(pass)
+  const stop = killList.onChanged(() => queue(pass))
+  const settled = async (): Promise<void> => {
+    await work
+    await telling
+    await work
+  }
+  return { stop, settled }
+}

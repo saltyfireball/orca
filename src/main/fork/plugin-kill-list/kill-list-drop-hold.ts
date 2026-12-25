@@ -3,7 +3,8 @@
 // list, a feed that lost upstream's entries) let a revoked plugin run again with no word. Now an
 // entry the cached list had and the fetched one lacks stays in force for 30 days from the first
 // list that dropped it, with a log line each refresh, and is let go after that with a log line. An
-// entry that comes back clears its hold. The first-dropped dates live beside the cache.
+// entry that comes back clears its hold. The first-dropped dates live beside the cache. The list's
+// skills (BAD-2126) are held the same way.
 import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
@@ -11,6 +12,10 @@ import {
   type PluginKillList,
   type PluginKillListEntry
 } from '../../../shared/plugins/catalog/plugin-kill-list'
+import {
+  skillKillListEntryKey,
+  uniqueSkillKillListEntries
+} from '../../../shared/fork/skill-kill-list'
 import { writePluginFileAtomically } from '../../plugins/installation/plugin-atomic-file-write'
 
 export const KILL_LIST_DROP_HOLD_MS = 30 * 24 * 60 * 60 * 1000
@@ -36,6 +41,15 @@ async function readHeld(pluginsDataDir: string): Promise<HeldSince> {
   }
 }
 
+function droppedEntries<T>(
+  cached: readonly T[] | undefined,
+  fetched: readonly T[] | undefined,
+  keyOf: (entry: T) => string
+): T[] {
+  const named = new Set((fetched ?? []).map(keyOf))
+  return (cached ?? []).filter((entry) => !named.has(keyOf(entry)))
+}
+
 /** The list to keep: `fetched`, plus each entry of `cached` it drops while that entry's hold runs. */
 export async function forkHoldDroppedKillListEntries(
   pluginsDataDir: string,
@@ -43,28 +57,30 @@ export async function forkHoldDroppedKillListEntries(
   fetched: PluginKillList,
   now = Date.now()
 ): Promise<PluginKillList> {
-  const named = new Set(fetched.plugins.map((entry) => entry.pluginKey))
-  const dropped = (cached?.plugins ?? []).filter((entry) => !named.has(entry.pluginKey))
+  const pluginKey = (entry: PluginKillListEntry): string => entry.pluginKey
+  const droppedPlugins = droppedEntries(cached?.plugins, fetched.plugins, pluginKey)
+  const droppedSkills = droppedEntries(cached?.skills, fetched.skills, skillKillListEntryKey)
   const held = await readHeld(pluginsDataDir)
-  if (dropped.length === 0 && Object.keys(held).length === 0) {
+  if (droppedPlugins.length === 0 && droppedSkills.length === 0 && Object.keys(held).length === 0) {
     return fetched
   }
   const nextHeld: HeldSince = {}
-  const kept: PluginKillListEntry[] = []
-  for (const entry of dropped) {
-    const since = held[entry.pluginKey] ?? new Date(now).toISOString()
+  const stillHeld = (key: string): boolean => {
+    const since = held[key] ?? new Date(now).toISOString()
     if (now - Date.parse(since) < KILL_LIST_DROP_HOLD_MS) {
-      nextHeld[entry.pluginKey] = since
-      kept.push(entry)
-    } else {
-      console.warn(
-        `[plugins] the plugin safety list has not named ${entry.pluginKey} since ${since}; it is no longer blocked`
-      )
+      nextHeld[key] = since
+      return true
     }
-  }
-  if (kept.length > 0) {
     console.warn(
-      `[plugins] the fetched plugin safety list drops ${kept.map((entry) => entry.pluginKey).join(', ')}; they stay blocked for 30 days from the first such list`
+      `[plugins] the plugin safety list has not named ${key} since ${since}; it is no longer blocked`
+    )
+    return false
+  }
+  const plugins = droppedPlugins.filter((entry) => stillHeld(pluginKey(entry)))
+  const skills = droppedSkills.filter((entry) => stillHeld(skillKillListEntryKey(entry)))
+  if (Object.keys(nextHeld).length > 0) {
+    console.warn(
+      `[plugins] the fetched plugin safety list drops ${Object.keys(nextHeld).join(', ')}; they stay blocked for 30 days from the first such list`
     )
   }
   await mkdir(pluginsDataDir, { recursive: true })
@@ -74,6 +90,14 @@ export async function forkHoldDroppedKillListEntries(
   )
   return {
     ...fetched,
-    plugins: [...fetched.plugins, ...kept].slice(0, PLUGIN_KILL_LIST_ENTRY_LIMIT)
+    plugins: [...fetched.plugins, ...plugins].slice(0, PLUGIN_KILL_LIST_ENTRY_LIMIT),
+    ...(skills.length > 0
+      ? {
+          skills: uniqueSkillKillListEntries([...(fetched.skills ?? []), ...skills]).slice(
+            0,
+            PLUGIN_KILL_LIST_ENTRY_LIMIT
+          )
+        }
+      : {})
   }
 }

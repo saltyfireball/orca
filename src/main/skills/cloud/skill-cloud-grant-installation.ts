@@ -16,6 +16,7 @@ import type {
 import type { SkillCloudDownloadGrant } from '../../../shared/skills/sharing/skill-cloud-contract'
 import { getRuntimeEnvironmentStatus } from '../../ipc/runtime-environments/status/runtime-environment-status-probe'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { forkRefuseListedSkills } from '../../fork/skill-kill-list/skill-install-gate'
 import { skillInstallFailureFromError } from '../install/skill-install-operation-error'
 import { recordSkillCapabilityAbsence } from '../observability/skill-operation-observability'
 import {
@@ -117,6 +118,10 @@ export async function installSkillBundleCloudGrant(
       }
       return { status: 'unsupported' as const, message: SKILL_INSTALL_UPDATE_REQUIRED_MESSAGE }
     }
+    // Fork (BAD-2126): a server has no kill list of its own.
+    await forkRefuseListedSkills(
+      manifest.skills.filter((skill) => input.selectedSkillIds.includes(skill.id))
+    )
     return {
       status: 'ok' as const,
       value: await installSkillBundleOnRemoteRuntime({
@@ -183,6 +188,9 @@ export async function installSkillCloudGrant(
       }
       return { status: 'unsupported' as const, message: SKILL_INSTALL_UPDATE_REQUIRED_MESSAGE }
     }
+    await forkRefuseListedSkills([
+      { name: grant.version.name, digest: grant.version.packageDigest }
+    ])
     return {
       status: 'ok' as const,
       value: await installSkillOnRemoteRuntime({

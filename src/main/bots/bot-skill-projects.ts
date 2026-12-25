@@ -11,6 +11,7 @@ import {
 } from '../../shared/execution-host/execution-host'
 import { skillDirectoryMaxDepth } from '../../shared/skills/discovery/skill-discovery-depth'
 import { declaredSkillMetadata } from '../../shared/skills/discovery/skill-metadata'
+import { forkWithoutBlockedSkills } from '../fork/skill-kill-list/skill-block-records'
 import { findSkillFiles } from '../skills/discovery/skill-root-file-walk'
 import type {
   LinkedProjectSkill,
@@ -213,10 +214,12 @@ async function scanLinkedProjects(
       if (!project) {
         return []
       }
+      // Fork (BAD-2126): a project's skill the kill list names is kept from bots.
+      const allowed = await forkWithoutBlockedSkills(project.skills)
       const skills =
         disabledSkills && disabledSkills.size > 0
-          ? project.skills.filter((skill) => !disabledSkills.has(skill.name))
-          : project.skills
+          ? allowed.filter((skill) => !disabledSkills.has(skill.name))
+          : allowed
       return skills.length > 0 ? [{ repo, skills }] : []
     })
   )

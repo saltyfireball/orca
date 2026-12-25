@@ -113,7 +113,7 @@ export function SkillInstallOutcome({ result }: { result: SkillInstallResult }):
       ) : null}
       {result.failure ? (
         <p className="text-xs text-muted-foreground">
-          {result.failure.code}
+          {result.failure.reason ?? result.failure.code}
           {result.failure.retryable
             ? t(
                 'auto.components.skills.SkillInstallReviewContent.66270286ac',

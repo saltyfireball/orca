@@ -12,7 +12,19 @@ const MAX_ENTRIES = 4_096
 const FUTURE_SKEW_MS = 24 * 60 * 60 * 1000
 
 export type KillListEntry = { pluginKey: string; reason: string; advisoryUrl?: string }
-export type KillList = { version: 1; generatedAt: string; plugins: KillListEntry[] }
+/** BAD-2126: a skill, by its source repository, its package digest, or both. */
+export type SkillKillListEntry = {
+  repository?: string
+  digest?: string
+  reason: string
+  advisoryUrl?: string
+}
+export type KillList = {
+  version: 1
+  generatedAt: string
+  plugins: KillListEntry[]
+  skills?: SkillKillListEntry[]
+}
 
 let cached: { url: string; list: KillList; at: number } | null = null
 
@@ -28,6 +40,26 @@ function isEntry(value: unknown): value is KillListEntry {
     entry.reason.length > 0 &&
     (entry.advisoryUrl === undefined || typeof entry.advisoryUrl === 'string')
   )
+}
+
+function isSkillEntry(value: unknown): value is SkillKillListEntry {
+  if (typeof value !== 'object' || value === null) {
+    return false
+  }
+  const entry = value as Record<string, unknown>
+  const named = [entry.repository, entry.digest]
+  return (
+    named.some((name) => typeof name === 'string' && name.length > 0) &&
+    named.every((name) => name === undefined || typeof name === 'string') &&
+    typeof entry.reason === 'string' &&
+    entry.reason.length > 0 &&
+    (entry.advisoryUrl === undefined || typeof entry.advisoryUrl === 'string')
+  )
+}
+
+/** The `skills` field, left out when it names none: a client that knows no such field sees no change. */
+function skillsField(entries: SkillKillListEntry[]): Pick<KillList, 'skills'> {
+  return entries.length > 0 ? { skills: entries.slice(0, MAX_ENTRIES) } : {}
 }
 
 /** Upstream's list when it has the shape the desktop reads; entries it cannot read are dropped one by one. */
@@ -48,7 +80,15 @@ export function readKillList(value: unknown, now = Date.now()): KillList | null 
     reason: entry.reason,
     ...(entry.advisoryUrl ? { advisoryUrl: entry.advisoryUrl } : {})
   }))
-  return { version: 1, generatedAt: list.generatedAt as string, plugins }
+  const skills = (Array.isArray(list.skills) ? list.skills : [])
+    .filter(isSkillEntry)
+    .map((entry) => ({
+      ...(entry.repository ? { repository: entry.repository } : {}),
+      ...(entry.digest ? { digest: entry.digest } : {}),
+      reason: entry.reason,
+      ...(entry.advisoryUrl ? { advisoryUrl: entry.advisoryUrl } : {})
+    }))
+  return { version: 1, generatedAt: list.generatedAt as string, plugins, ...skillsField(skills) }
 }
 
 /** Every entry of both lists (Blackfish's first where both name a plugin), dated by the newer. */
@@ -66,7 +106,13 @@ export function mergeKillLists(own: KillList, upstream: KillList | null): KillLi
     Date.parse(upstream.generatedAt) > Date.parse(own.generatedAt)
       ? upstream.generatedAt
       : own.generatedAt
-  return { version: 1, generatedAt, plugins: [...byKey.values()].slice(0, MAX_ENTRIES) }
+  return {
+    version: 1,
+    generatedAt,
+    plugins: [...byKey.values()].slice(0, MAX_ENTRIES),
+    // The desktop drops repeats; Blackfish's entries come first.
+    ...skillsField([...(own.skills ?? []), ...(upstream.skills ?? [])])
+  }
 }
 
 async function fetchUpstream(url: string): Promise<KillList | null> {

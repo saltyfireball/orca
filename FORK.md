@@ -5042,8 +5042,8 @@ ones `SLRM-123 `).
     needs before it shows an entry). `nudge.json` names no campaign. `plugins/stats.json` has no
     counts (Blackfish collects none). `plugins/kill-list.json` is Blackfish's own part of the plugin
     safety list: to revoke a plugin, add its entry, move `generatedAt` forward (a client keeps the
-    newest list it has seen) and deploy. Since BAD-1914 the Worker serves it merged with upstream's
-    live list (below).
+    newest list it has seen) and deploy; a skill goes in the same file (BAD-2126, below). Since
+    BAD-1914 the Worker serves it merged with upstream's live list (below).
   - **Tests.** In the package (`pnpm test`, workerd through `wrangler dev` with local D1 and R2):
     sign-in refusals, the artifact lifecycle and rate limit, skill publish/share/install/revoke and
     ownership, the one-name-per-account rule, bot canonical links and moves, the feeds, and the
@@ -5087,6 +5087,51 @@ ones `SLRM-123 `).
   - **Code.** `cloud/apps/blackfish-share/src/kill-list-upstream.ts` (served from `feeds.ts`),
     `src/main/fork/plugin-kill-list/`. Upstream hook: `plugin-kill-list-service.ts`
     (`forkHoldDroppedKillListEntries` before the cache write).
+- **A skill known to be malicious is refused (BAD-2126).** Skill installs checked only that a package
+  was the one its publisher made. Nothing said "this one is harmful", so a skill known to be malicious
+  installed, updated and loaded like any other. The plugin kill list now names skills too: the same
+  file, fetch, cache, 30-day hold and setting, no second list.
+  - **The list.** An optional `skills` array beside `plugins`. An entry has a `reason`, an optional
+    `advisoryUrl`, and a `repository` (`owner/name` or any Git address), a `digest`, or both; either
+    one matching is enough. It lives in `cloud/apps/blackfish-share/feeds/plugins/kill-list.json`. To
+    list a skill, add its entry, move `generatedAt` forward and deploy the Worker, which merges it
+    with upstream's list. `node_modules/.bin/tsx config/scripts/fork/skill-digest.ts FOLDER` prints a
+    folder's digest, the package digest Orca's installs check. An entry this build cannot read is
+    skipped, a broken `skills` field counts as absent, and the feed leaves the field out when no skill
+    is listed. No skill is listed today.
+  - **Installing.** `installLocalExtractedSkillPackage`, which every single, bundle and update install
+    goes through, refuses a listed digest before anything is placed, and the result says the reason.
+    An install on a server is refused on the desktop, since a server has no list.
+  - **Installed skills.** At start and after each refresh the listed skills in the home folders,
+    plugin folders, projects and bot homes of this computer are found. A digest matches anywhere. A
+    repository matches only what the skills CLI recorded in its lock file (`~/.agents/.skill-lock.json`,
+    or a project's `skills-lock.json` for that project's own files), and copies of it with the same
+    name and content; so a skill the owner wrote is affected only when its digest is listed.
+  - **Switched off, never deleted.** The skill's `SKILL.md` is renamed to `SKILL.md.blocked` (`-2` and
+    on when that is taken; no file is replaced), so no agent finds it. Where the file really is
+    decides: one in a project, or that git tracks (a home folder linked into a dotfiles repository),
+    is not touched. That one is kept from bots that link the project, and **agents started in that
+    project, or that read that folder, still load it** until it is removed there.
+  - **The owner is told once** for each skill, with its path and the reason. Keep Off is the default;
+    Use Anyway gives the name back and keeps the skill on until its content changes. A background
+    launch opens no window: it logs, and the next normal start asks.
+  - **Coming back.** The name comes back when no entry names the skill any more, which is 30 days
+    after the list drops it (BAD-1914), unless a new `SKILL.md` is there. An empty, broken or
+    unreachable list lifts nothing; when the cached list itself was lost, what is in force is held for
+    30 days. The records are in `fork-skill-kill-list.json` beside the cached list.
+  - **Limits.** Hosts with the plugin system off, `orca serve` and SSH or WSL homes fetch no list. A
+    skill another tool installs is found at the next start or refresh (6 hours). A skill holding
+    links, or over the package limits, has no digest. A plugin marketplace's repository, a Git clone's
+    remote and a dotfiles repository kept outside its work tree (a bare one) are not recognised. A
+    session already running keeps what it has loaded.
+  - **Tests.** `src/main/fork/skill-kill-list/skill-kill-list.test.ts` (the real kill list service,
+    cached files, skill folders and a git repository; Electron's message box and the fetch are stood
+    in) covers the refused and allowed install, a server install, switching off, telling once, copies,
+    a taken name, Use Anyway, the 30 days, the empty, broken, lost and unreachable list, a project's
+    skill with a bot that links it, a tracked file behind a home link, and a project's lock that names
+    a skill outside it. `skill-kill-list-startup.test.ts` runs the app's own plugin startup.
+    `kill-list-feed.test.ts` checks that the Worker carries `skills`. Each fails with its change undone.
+  - **Code.** `src/main/fork/skill-kill-list/`, `src/shared/fork/skill-kill-list.ts`.
 - **Blackfish Cloud sign-in Worker (BAD-1888).** The fork's own copy of upstream's sign-in service
   (`login.onorca.dev`): a Cloudflare Worker, `cloud/apps/blackfish-login`, served at
   `login.<domain>` (the domain is deploy configuration, never written in this repo). It answers every
@@ -16304,6 +16349,7 @@ Apply these in this order. Each one is a single commit.
 773. `BAD-2129 The usage report and the spend caps count GitHub Copilot chats from the tokens Copilot reports, and an agent whose spend is not known shows as not counted, never $0`
 774. `BAD-2125 Program Resume never remembers a yes for a program that runs other files (uv, npx, tsx, make, go, java and the rest of the list), so a changed script or Makefile is asked about at every restart, and a yes saved for one no longer counts`
 775. `BAD-2128 A bot's look-around starts no hook and no MCP server of the project or the user, on Claude and Codex, while Orca's own read-only rule and command guards still check every call`
+776. `BAD-2126 A skill the safety list names is refused at install and update with the reason, and one already installed is switched off by renaming its SKILL.md, or kept from bots when the file is a project's or tracked by git, with the owner told once`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -18483,6 +18529,13 @@ Upstream files only get short hooks, which keeps merges small:
   `agent` (`antigravity`: `agyRefusesModel`), not as a spec field (BAD-1640: the contract and
   `acp-structured-launch-resolution.ts` are at max-lines). A sync that
   brings back upstream's `zed` identity must keep Orca's.
+- A skill known to be malicious is refused (BAD-2126), one call or field in each stock file:
+  `plugin-kill-list.ts` (the `skills` field), `skill-install-transaction.ts` and
+  `skill-cloud-grant-installation.ts` (`forkRefuseListedSkills`), `skill-install-transaction-result.ts`
+  (a failure with a `reason` is a result), `skill-install-failure.ts` (`reason`),
+  `SkillInstallReviewContent.tsx` and `SkillBundleInstallOutcome.tsx` (they show it),
+  `bot-skill-projects.ts` (`forkWithoutBlockedSkills`) and `main-process-plugins.ts`, which takes the
+  kill list service and `watchSkillKillList` from `skill-kill-list/plugin-startup-hooks.ts`.
 - A look-around starts no project program (BAD-2128): `claude-structured-read-only-options.ts` gives
   both read-only modes `strictMcpConfig` and `disableAllHooks`, `codex-read-only-thread-config.ts`
   turns `features.hooks` off for both, and `claude-structured-launch-resolution.ts` passes

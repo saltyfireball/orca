@@ -5,7 +5,7 @@ import { pluginHostVersion } from '../../../shared/plugins/installation/plugin-h
 import { app, BrowserWindow, net } from 'electron'
 import { performance } from 'node:perf_hooks'
 import { PluginService } from '../../plugins/plugin-service'
-import { PluginKillListService } from '../../plugins/catalog/plugin-kill-list-service'
+import * as fork from '../../fork/skill-kill-list/plugin-startup-hooks'
 import { PluginInstallStatsService } from '../../plugins/catalog/plugin-install-stats-service'
 import { getCatalogManagingTeams } from '../../plugins/catalog/plugin-marketplace-team-policy'
 import { createLazyPluginMarketplaceServicesLoader } from './lazy-plugin-marketplace-services'
@@ -79,7 +79,7 @@ export async function initializeMainProcessPlugins(
   }
   const pluginSystemStartupStartedAt = performance.now()
   const pluginsDataDir = getPluginsDataDir(app.getPath('userData'))
-  const killListService = new PluginKillListService({ pluginsDataDir })
+  const killListService = new fork.PluginKillListService({ pluginsDataDir })
   core.pluginKillListService = killListService
   await killListService.initialize()
   if (options?.isDisposed?.()) {
@@ -196,6 +196,8 @@ export async function initializeMainProcessPlugins(
           )
       })
     )
+    // Fork (BAD-2126): the list's skills are switched off where they are installed.
+    rollbacks.push(fork.watchSkillKillList(killListService, pluginsDataDir, store))
     const autoUpdateStartup = createPluginAutoUpdateStartupController({
       core,
       pluginService,

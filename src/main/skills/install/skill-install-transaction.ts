@@ -48,6 +48,7 @@ import {
   skillInstallUnchangedResult
 } from './skill-install-transaction-result'
 import { settleObservedSkillTransactionRecovery } from '../transaction-state/skill-transaction-recovery-observability'
+import { forkRefuseListedSkills } from '../../fork/skill-kill-list/skill-install-gate'
 import { recoverSkillPlacementTransaction } from '../provider-placement/skill-placement-transaction'
 import { historicalSuccessfulProviderRoots } from '../provider-placement/skill-install-historical-provider-roots'
 
@@ -155,6 +156,9 @@ export async function installLocalExtractedSkillPackage(
   let journal: SkillInstallJournalV1 | null = null
   try {
     throwIfCancelled(input.signal)
+    // Fork (BAD-2126): installs, bundles and updates all come through here.
+    const { name, packageDigest } = extracted.manifest
+    await forkRefuseListedSkills([{ name, digest: packageDigest }])
     releaseLock = await acquireSkillInstallLock({
       path: skillInstallLockPath(input.stateDirectory, canonicalPath),
       timeoutMs: input.lockTimeoutMs

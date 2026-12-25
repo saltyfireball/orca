@@ -40,7 +40,11 @@ export function skillInstallFailureResult(
   error: unknown
 ): SkillInstallResult | null {
   const failure = skillInstallFailureFromError(error)
-  if (!failure || !['filesystem', 'recovery', 'cancelled'].includes(failure.category)) {
+  // Fork (BAD-2126): a refusal with a reason is a result, so the person reads it.
+  if (
+    !failure ||
+    (!failure.reason && !['filesystem', 'recovery', 'cancelled'].includes(failure.category))
+  ) {
     return null
   }
   return {

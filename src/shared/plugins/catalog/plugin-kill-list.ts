@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isQualifiedPluginKey } from '../manifest/plugin-manifest'
+import { skillKillListEntrySchema, uniqueSkillKillListEntries } from '../../fork/skill-kill-list'
 
 export const PLUGIN_KILL_LIST_ENTRY_LIMIT = 4_096
 /** Publisher clocks and client clocks disagree by minutes, never by days. */
@@ -42,7 +43,14 @@ export const pluginKillListSchema = lazyZodSchema(() =>
           }
         }
         return [...byKey.values()]
-      })
+      }),
+    // Fork (BAD-2126): skills; a field this client cannot read must not discard the plugins.
+    skills: z
+      .array(skillKillListEntrySchema.optional().catch(undefined))
+      .max(PLUGIN_KILL_LIST_ENTRY_LIMIT)
+      .transform(uniqueSkillKillListEntries)
+      .optional()
+      .catch(undefined)
   })
 )
 

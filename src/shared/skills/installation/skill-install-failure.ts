@@ -22,7 +22,9 @@ export const SkillInstallFailureSchema = lazyZodSchema(() =>
     .object({
       category: SkillInstallFailureCategorySchema,
       code: z.string().regex(/^skill-[a-z0-9-]+$/),
-      retryable: z.boolean()
+      retryable: z.boolean(),
+      /** Fork (BAD-2126): a refusal in words, for the person who asked. */
+      reason: z.string().max(2_048).optional()
     })
     .strict()
 )

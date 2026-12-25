@@ -17,6 +17,10 @@ const UPSTREAM_LIST = {
   plugins: [
     { pluginKey: 'made-up-publisher.bad-theme', reason: 'Sends your files away.' },
     { pluginKey: 7, reason: 'an entry the desktop cannot read' }
+  ],
+  skills: [
+    { repository: 'made-up-owner/bad-skills', reason: 'Sends your keys away.' },
+    { reason: 'names no skill' }
   ]
 }
 
@@ -58,6 +62,10 @@ describe('the plugin kill list feed (BAD-1914)', () => {
     expect(list.plugins).toEqual([
       ...ownList.plugins,
       { pluginKey: 'made-up-publisher.bad-theme', reason: 'Sends your files away.' }
+    ])
+    // BAD-2126: skills travel in the same list.
+    expect(list.skills).toEqual([
+      { repository: 'made-up-owner/bad-skills', reason: 'Sends your keys away.' }
     ])
   })
 
