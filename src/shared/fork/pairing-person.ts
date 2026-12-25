@@ -129,6 +129,8 @@ export type OwnerControlAction =
   | 'continue-limited-agents'
   // BAD-2102: upstream's github.submitPRReview, which approves as the owner, spoken by hand.
   | 'github-review'
+  // BAD-2123: upstream's github.mergePR, github.setPRAutoMerge and gitlab.mergeMR, spoken by hand.
+  | 'pr-merge'
 
 export type PairingPersonAction = PairingAccessAction | OwnerControlAction
 
@@ -197,7 +199,9 @@ export const PAIRING_PERSON_ACTION_TEXT: Record<PairingPersonAction, string> = {
   'continue-limited-agents':
     'continuing the chats and terminals a usage limit stopped on the account now selected',
   'github-review':
-    'posting a review on a GitHub pull request with your login (approving it, asking for changes or commenting)'
+    'posting a review on a GitHub pull request with your login (approving it, asking for changes or commenting)',
+  'pr-merge':
+    'merging a GitHub pull request or a GitLab merge request with your login, or changing its auto-merge'
 }
 
 export function isPairingAccessAction(action: PairingPersonAction): boolean {

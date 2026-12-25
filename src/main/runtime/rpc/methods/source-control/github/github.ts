@@ -11,7 +11,7 @@ export const GITHUB_METHODS = [
   ...GITHUB_ACCOUNT_BINDING_METHODS,
   ...GITHUB_ISSUE_METHODS,
   ...GITHUB_PULL_REQUEST_METHODS,
-  // Fork (BAD-2102): an agent's review with the owner's login waits for a person.
+  // Fork (BAD-2102): an agent's review or merge (BAD-2123) with the owner's login waits for a person.
   ...forkHoldGithubReview(GITHUB_PULL_REQUEST_UPDATE_METHODS),
   ...GITHUB_PROJECT_METHODS
 ]

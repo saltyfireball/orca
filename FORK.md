@@ -1547,6 +1547,14 @@ ones `SLRM-123 `).
     this. Code: `src/main/fork/pairing-person/github-review-person.ts`; upstream hook:
     `rpc/methods/source-control/github/github.ts` (`GITHUB_PULL_REQUEST_UPDATE_METHODS` is wrapped
     in `forkHoldGithubReview`). Test: `github-review-person.test.ts` (over the runtime socket).
+  - **A merge (BAD-2123).** Upstream's `github.mergePR`, `github.setPRAutoMerge` (on and off) and
+    `gitlab.mergeMR` merge with the owner's login and no orca command calls them, so the orca CLI
+    calling one waits for Allow the same way (action `pr-merge`, naming the pull request or merge
+    request and the merge method) and is refused on a host with no window. The window, a paired
+    window and a phone merge at once. `gh pr merge` and `glab mr merge` from a terminal are outside
+    this. Code: `github-review-person.ts` beside the review; upstream hooks: `github.ts` (above) and
+    `rpc/methods/source-control/gitlab/gitlab.ts` (`GITLAB_METHODS` is wrapped in
+    `forkHoldGitlabMerge`). Test: `github-review-person.test.ts`.
   - **Workspace cleanup rules and old chats (BAD-1782).** Upstream v1.4.307's
     `workspaceCleanup.applyRules` (`settings-write`) saves new cleanup rules
     (`workspaceCleanupPolicy`) and runs a removal pass over the workspaces the caller names, and
@@ -16094,6 +16102,7 @@ Apply these in this order. Each one is a single commit.
 763. `BAD-2107 What an agent left running in a terminal stays its own when another agent types there: its background job keeps its own chat's id, while a program that may run the typed line becomes the second agent's, which still cannot use the first chat's id`
 764. `BAD-2110 Removing a worktree on a detached HEAD keeps its commits after the snapshot expires: a worktree snapshot no longer counts as a ref that holds them, so commits on no branch, tag or remote branch get their detached- branch`
 765. `BAD-2112 A new Windows install goes to Programs\blackfish again, not stock Orca's folder, and installing or uninstalling Blackfish leaves a stock Orca beside it alone`
+766. `BAD-2123 An agent that calls github.mergePR, github.setPRAutoMerge or gitlab.mergeMR by hand waits for a person, as for a review, and a host with no window refuses`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

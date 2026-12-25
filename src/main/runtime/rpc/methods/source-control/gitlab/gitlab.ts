@@ -23,8 +23,10 @@ import {
   WorkItemDetails,
   WorkItemsList
 } from '../../../../../../shared/rpc-contract/source-control/gitlab-params'
+import { forkHoldGitlabMerge } from '../../../../../fork/pairing-person/github-review-person'
 
-export const GITLAB_METHODS = [
+// Fork (BAD-2123): an agent's merge with the owner's login waits for a person.
+export const GITLAB_METHODS = forkHoldGitlabMerge([
   defineMethod({
     name: 'gitlab.listMRs',
     permission: 'workspace',
@@ -255,4 +257,4 @@ export const GITLAB_METHODS = [
         params.type
       )
   })
-]
+])

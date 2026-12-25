@@ -55,7 +55,8 @@ export const PAIRING_PERSON_ACTION_VERB: Record<PairingPersonAction, string> = {
   'custom-acp-agent': "save the program a custom ACP agent's chats and bots run, or its env",
   'continue-limited-agents':
     'continue the chats and terminals a usage limit stopped on the account now selected',
-  'github-review': 'review a GitHub pull request with your login'
+  'github-review': 'review a GitHub pull request with your login',
+  'pr-merge': 'merge a pull request or merge request, or change its auto-merge, with your login'
 }
 
 /** What a question names: the thing by its name, and its id for the secondary line. */
