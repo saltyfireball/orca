@@ -17,10 +17,16 @@ export class StandInWindow extends EventEmitter {
   isVisible = (): boolean => this.visible
   isDestroyed = (): boolean => false
   isFocused = (): boolean => false
+  isMinimized = (): boolean => false
+  focus = (): void => {}
 
   show(): void {
     this.visible = true
     this.emit('show')
+  }
+
+  showInactive(): void {
+    this.show()
   }
 
   asWindow(): BrowserWindow {

@@ -5157,6 +5157,27 @@ ones `SLRM-123 `).
     `kill-list-feed.test.ts` checks that the Worker carries `skills`. Each fails with its change undone.
   - **Code.** `src/main/fork/skill-kill-list/`, `src/main/fork/unprompted-question/`,
     `src/shared/fork/skill-kill-list.ts`.
+- **Recovery questions never freeze the Mac app (BAD-2131).** Two of upstream's own questions could open
+  on macOS with no window to sit on, which stops agents, automations, phones and the CLI until someone
+  clicks (BAD-2126): "Orca keeps failing to load", and "Orca was updated on disk".
+  - **What happens now.** On macOS both wait for a visible window and open as a sheet on it; the main
+    process keeps running meanwhile. Linux and Windows keep upstream's box.
+  - **The page keeps failing to load.** The window outlives its page, so the question waits for it: a
+    Dock click shows the window and the question. A launch window normally shows on first paint, which
+    a dead page never reaches on macOS, so it is shown without taking focus (never in a background
+    launch). If the window closes while the question waits, the question is dropped, since a new window
+    loads its own page. If the page loads again first, the question counts as Reload, which lets a
+    later crash ask again.
+  - **Not the graphics restart question.** Only Windows counts graphics crashes toward it
+    (`isGpuFallbackCrashCandidate`), and there a box with no parent blocks nothing. A test fails if
+    macOS is ever let in; that box then needs the same wait.
+  - **Limits.** Nothing reloads the dead page while its window stays hidden. What needs the page waits
+    until someone opens the window.
+  - **Tests.** `recovery-question.test.ts` runs upstream's prompt and the app's own startup with
+    Electron and the windows stood in; undoing either hook fails it. Not seen on a real Mac.
+  - **Code.** `src/main/fork/unprompted-question/recovery-question.ts`. Upstream hooks:
+    `main-window-renderer-recovery-prompt.ts` (`forkAskRendererRecovery`) and
+    `main-process-ready-runtime.ts` (`forkAskWhenVisible`).
 - **Blackfish Cloud sign-in Worker (BAD-1888).** The fork's own copy of upstream's sign-in service
   (`login.onorca.dev`): a Cloudflare Worker, `cloud/apps/blackfish-login`, served at
   `login.<domain>` (the domain is deploy configuration, never written in this repo). It answers every
@@ -16485,6 +16506,7 @@ Apply these in this order. Each one is a single commit.
 783. `BAD-2117 Deleting a bot with its folder, or a bot group, first looks for a disk mounted in its home, and keeps the folder and the whole bot or group with an error naming the mount`
 784. `BAD-2126 A question nobody's click opened (a listed skill, a program's resume, an agent's ask) waits for a visible window on macOS instead of stopping the whole app until someone answers`
 785. `BAD-2108 Merge upstream v1.4.323: a Rerun of an automation passes the same maker, Pause all and spend cap checks as Run now, a bot automation's precheck runs as the bot only when that bot's own side made it, and an Antigravity terminal the limit recovery left behind is not restarted under Pause all`
+786. `BAD-2131 The page-keeps-failing and app-was-updated questions wait for a visible window on macOS instead of stopping the whole app until someone answers`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -18672,6 +18694,10 @@ Upstream files only get short hooks, which keeps merges small:
   `SkillInstallReviewContent.tsx` and `SkillBundleInstallOutcome.tsx` (they show it),
   `bot-skill-projects.ts` (`forkWithoutBlockedSkills`) and `main-process-plugins.ts`, which takes the
   kill list service and `watchSkillKillList` from `skill-kill-list/plugin-startup-hooks.ts`.
+- Recovery questions never freeze the Mac app (BAD-2131), one import and one call in each stock file:
+  `main-window-renderer-recovery-prompt.ts` (`forkAskRendererRecovery`) and
+  `main-process-ready-runtime.ts` (`forkAskWhenVisible`), each handed `showMessageBoxOnMainWindow` for
+  Linux and Windows.
 - A look-around starts no project program (BAD-2128): `claude-structured-read-only-options.ts` gives
   both read-only modes `strictMcpConfig` and `disableAllHooks`, `codex-read-only-thread-config.ts`
   turns `features.hooks` off for both, and `claude-structured-launch-resolution.ts` passes

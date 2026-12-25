@@ -10,6 +10,7 @@ import { mainProcessState as state } from '../main-process-state'
 import { mainWindow } from '../../window/app-window-registry'
 import { describeInstallDirAclPoison } from '../windows-install-permissions/windows-install-dir-acl-recovery'
 import { quitFromUserCommand, showMessageBoxOnMainWindow } from './main-window-actions'
+import { forkAskRendererRecovery } from '../../fork/unprompted-question/recovery-question'
 
 // After automatic recovery stops, only main-process dialogs can offer retry/quit on a blank window.
 export async function showRendererRecoveryPrompt(
@@ -25,7 +26,8 @@ export async function showRendererRecoveryPrompt(
     isQuitting: () => state.isQuitting,
     diagnose: describeInstallDirAclPoison,
     probeLaunchCapacity: () => probeRendererLaunchCapacity(),
-    showMessageBox: showMessageBoxOnMainWindow,
+    // Fork (BAD-2131): with no visible window this box would stop the whole app on macOS.
+    showMessageBox: (options) => forkAskRendererRecovery(options, showMessageBoxOnMainWindow),
     copyToClipboard: (text) => clipboard.writeText(text),
     reload: () => {
       const window = mainWindow()

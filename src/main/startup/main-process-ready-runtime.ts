@@ -37,6 +37,7 @@ import {
   showMainWindowFromTray,
   showMessageBoxOnMainWindow
 } from './main-window/main-window-actions'
+import { forkAskWhenVisible } from '../fork/unprompted-question/recovery-question'
 import { readInstalledBundleChange } from './quit/installed-bundle-replacement'
 import { installedBundleRestart, isQuittingOrUpdating } from './quit/installed-bundle-restart'
 import { createElectronRuntimeDesktopHostPorts } from '../host/electron-runtime-host-ports'
@@ -213,7 +214,8 @@ function startInstalledBundleReplacedWatch(fallbackMs: number): void {
             if (win && !win.isDestroyed()) {
               showMainWindowFromTray()
             }
-            return showMessageBoxOnMainWindow(options)
+            // Fork (BAD-2131): the window can still be hidden or gone here.
+            return forkAskWhenVisible(options, showMessageBoxOnMainWindow)
           },
           restart: () => {
             // Shares the renderer-exit relaunch guard so accepting during its quit cannot register twice.
