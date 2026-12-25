@@ -76,6 +76,7 @@ describe('a delete of a workspace holding a separate repository', () => {
     await mkdir(recordsDir, { recursive: true })
     await loadWorktreeRemovalRecords(recordsDir)
     const store = partialRuntimeStore({
+      getProjects: () => [],
       getRepos: () => [repo],
       getRepo: (id) => (id === repo.id ? repo : undefined),
       removeWorktreeMeta: () => {},
