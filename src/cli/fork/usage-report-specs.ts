@@ -5,13 +5,14 @@ import type { CommandSpec } from '../discovery/command-spec'
 export const FORK_USAGE_REPORT_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['usage-report'],
-    summary: 'Show tokens and estimated cost of native Claude chats',
+    summary:
+      'Show tokens and estimated cost of the Claude, Codex and GitHub Copilot agents Orca counts',
     usage: 'orca usage-report [--by chat|coordinator|workspace|day|card] [--days <n>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'by', 'days'],
     notes: [
       'Rolled up per chat (the default), per coordinator (a chat plus the workers it dispatched), per workspace, per day, or per card. A chat includes its sub-agents.',
       'Cards come from the card pattern in Settings > Blackfish > Usage report, a regular expression over the workspace name; group 1 (or the whole match) is the card. Empty by default.',
-      'Costs are estimates from the price table in the same settings. Chats signed in with a subscription show tokens only: they are not billed per token.',
+      'Costs are estimates from the price table in the same settings. Chats signed in with a subscription show tokens only: they are not billed per token. GitHub Copilot costs are its reported tokens at list prices, not its bill.',
       '--days N keeps the last N days, today included. Without it, everything the ledger keeps.'
     ],
     examples: [

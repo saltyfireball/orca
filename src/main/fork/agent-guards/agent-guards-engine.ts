@@ -62,7 +62,11 @@ export class AgentGuardEngine {
   readonly caps: AgentGuardLimits
 
   constructor(private readonly deps: AgentGuardEngineDeps) {
-    this.caps = new AgentGuardLimits(deps, (id, meta) => this.record(id, meta ?? this.metaOf(id)))
+    this.caps = new AgentGuardLimits(
+      deps,
+      (id, meta) => this.record(id, meta ?? this.metaOf(id)),
+      (id) => this.metaOf(id)
+    )
     this.owedStops = new AgentGuardOwedStops(deps, this.lanes, this.meta)
     this.warnings = agentGuardWarnings(
       deps,

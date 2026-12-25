@@ -105,6 +105,8 @@ export type ForkGuardsCapResult = {
   /** The chat's own cap now, or null when it follows the default again. */
   capUsd: number | null
   spentUsd: number
+  /** BAD-2129: agents under this cap whose spend is not known, so the cap does not see it. */
+  uncounted?: number
 }
 
 export const FORK_AGENT_GUARDS_CHANNELS = {

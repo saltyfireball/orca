@@ -65,6 +65,8 @@ export type GoalServiceDeps = {
   fingerprint: (cwd: string) => Promise<string>
   agentOutput: (candidate: IdleRecoveryCandidate) => Promise<string | null>
   spentTotalUsd: (id: string) => number | null
+  /** BAD-2129: what this agent spends is not known. */
+  spendUncounted?: (id: string) => boolean
   send: (
     candidate: Pick<IdleRecoveryCandidate, 'chatId' | 'kind' | 'agent' | 'idleSince'>,
     text: string
@@ -78,7 +80,7 @@ export type GoalServiceDeps = {
 
 export type GoalService = ReturnType<typeof createGoalService>
 
-function rowOf(goal: GoalRecord, settings: GoalLoopSettings, spent: number | null): ForkGoalRow {
+function rowOf(goal: GoalRecord, settings: GoalLoopSettings, deps: GoalServiceDeps): ForkGoalRow {
   return {
     id: goal.id,
     kind: goal.kind,
@@ -90,7 +92,8 @@ function rowOf(goal: GoalRecord, settings: GoalLoopSettings, spent: number | nul
     maxRounds: goal.maxRounds,
     roundLimit: goal.maxRounds > 0 ? goal.maxRounds : settings.maxRounds,
     budgetUsd: goal.budgetUsd,
-    spentUsd: goalSpentUsd(goal, spent),
+    spentUsd: goalSpentUsd(goal, deps.spentTotalUsd(goal.id)),
+    ...(deps.spendUncounted?.(goal.id) ? { uncounted: true } : {}),
     createdAt: goal.createdAt,
     lastFailure: goal.lastFailure,
     ...(goal.stop ? { stop: goal.stop } : {})
@@ -292,7 +295,7 @@ export function createGoalService(deps: GoalServiceDeps) {
       all.set(goal.id, goal)
       await save()
       deps.changed()
-      return { goal: rowOf(goal, settings, deps.spentTotalUsd(goal.id)) }
+      return { goal: rowOf(goal, settings, deps) }
     },
 
     async clear(query: string): Promise<ForkGoalClearResult> {
@@ -313,9 +316,7 @@ export function createGoalService(deps: GoalServiceDeps) {
       const settings = deps.settings()
       return {
         enabled: settings.enabled,
-        goals: [...(await loaded()).values()].map((goal) =>
-          rowOf(goal, settings, deps.spentTotalUsd(goal.id))
-        )
+        goals: [...(await loaded()).values()].map((goal) => rowOf(goal, settings, deps))
       }
     },
 

@@ -1,7 +1,8 @@
 // Agent guards (FORK.md, BAD-679, BAD-766): a Run (a coordinator and its workers) as the usage
 // ledger and the worker start notes see it. Keep electron out of this file.
 import type { UsageLedgerData } from '../usage-ledger/usage-ledger-model'
-import { cleanUsagePrices, estimateChatCostUsd, usagePricer } from '../usage-ledger/usage-report'
+import { chatSpend, chatSpendUncounted } from '../usage-ledger/row-spend'
+import { cleanUsagePrices, usagePricer } from '../usage-ledger/usage-report'
 import { forkUsageLedgerData, forkUsageLedgerSettings } from '../usage-ledger/usage-ledger-service'
 import { forkAgentQueueRunParent } from '../agent-queue/agent-queue-service'
 import { isEquivalentPaneKey } from '../../runtime/orchestration/db/pane-key-match'
@@ -110,9 +111,10 @@ export function buildRunIndex(
   }
   for (const chat of Object.values(data.chats)) {
     const group = groupOf(rootOf(chat.sessionId))
-    group.total += estimateChatCostUsd(chat, price)
+    const spend = chatSpend(chat, price)
+    group.total += spend.costUsd ?? 0
     group.members.add(chat.sessionId)
-    if (chat.uncounted && live.has(chat.sessionId)) {
+    if (chatSpendUncounted(chat, spend) && live.has(chat.sessionId)) {
       group.uncounted += 1
     }
   }

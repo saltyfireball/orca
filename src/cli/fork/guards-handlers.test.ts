@@ -9,7 +9,7 @@ describe('orca guards', () => {
       runs: [{ rootId: 'lead', title: 'Plan', agents: 3, uncounted: 1, spentUsd: 1, capUsd: 5 }]
     })
     expect(text).toContain('3 (1 not counted)')
-    expect(text).toContain('Not counted: agents with no usage record')
+    expect(text).toContain('Not counted: agents that report no usage')
     expect(text).toContain('paired servers')
     expect(formatGuardsList({ now: 0, entries: [] })).not.toContain('Not counted')
   })

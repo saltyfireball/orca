@@ -125,7 +125,7 @@ function DialogBody(): React.JSX.Element {
         <DialogDescription>
           {t(
             'fork.usageReport.description',
-            'Tokens of native Claude chats, sub-agents included. Costs are estimates from the price table in Settings > Blackfish > Usage report; chats on a subscription are not billed per token.'
+            'Tokens of the Claude, Codex and GitHub Copilot agents Orca counts, sub-agents included. Costs are estimates from the price table in Settings > Blackfish > Usage report; chats on a subscription are not billed per token, and Copilot bills in its own way.'
           )}
         </DialogDescription>
       </DialogHeader>

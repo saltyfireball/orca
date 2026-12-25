@@ -194,7 +194,7 @@ export function getForkSettingsSections(t: Translate = translate): ForkSettingsS
           title: t('fork.usageReport.setting.title', 'Usage report'),
           description: t(
             'fork.settingsPane.search.usageReport',
-            'Tokens and estimated cost of native Claude chats.'
+            'Tokens and estimated cost of the Claude, Codex and GitHub Copilot agents Orca counts.'
           ),
           keywords: words('tokens', 'cost', 'prices', 'card pattern', 'forkUsagePrices')
         },

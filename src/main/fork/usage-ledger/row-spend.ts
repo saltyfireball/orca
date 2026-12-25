@@ -26,3 +26,8 @@ export function chatSpend(chat: UsageChatRecord, pricer: UsagePricer): ChatSpend
     ...(unpriced ? { unpriced: true } : {})
   }
 }
+
+/** BAD-2129: true when no price can be put on what the agent itself spent, so $0 would be wrong. */
+export function chatSpendUncounted(chat: UsageChatRecord, spend: ChatSpend): boolean {
+  return chat.uncounted === true || (spend.costUsd === undefined && spend.unpriced === true)
+}

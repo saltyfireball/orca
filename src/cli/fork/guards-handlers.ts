@@ -29,14 +29,16 @@ function ago(ms: number): string {
 
 const money = (usd: number): string => `$${usd.toFixed(2)}`
 
+/** BAD-2129: never $0 for an agent whose spend is not known. */
+const spentText = (limit: { spentUsd: number; uncounted?: boolean }): string =>
+  limit.uncounted ? 'not counted' : money(limit.spentUsd)
+
 /** `chat $1.00/$5.00, run $12.00/$20.00`: every cap that covers the agent with its spend. */
 function limitsText(entry: AgentGuardEntry): string {
   const limits = entry.limits ?? []
   return limits.length > 0
-    ? limits
-        .map((limit) => `${limit.scope} ${money(limit.spentUsd)}/${money(limit.capUsd)}`)
-        .join(', ')
-    : `chat ${money(entry.spentUsd ?? 0)}/${money(entry.capUsd ?? 0)}`
+    ? limits.map((limit) => `${limit.scope} ${spentText(limit)}/${money(limit.capUsd)}`).join(', ')
+    : `chat ${spentText({ spentUsd: entry.spentUsd ?? 0, uncounted: entry.uncounted })}/${money(entry.capUsd ?? 0)}`
 }
 
 function state(entry: AgentGuardEntry, now: number): string {
@@ -105,7 +107,7 @@ function formatCapSections(result: ForkGuardsListResult): string[] {
 
 /** BAD-766: what no cap can see, said under every list that shows a cap. */
 export const NOT_COUNTED_NOTE =
-  'Not counted: agents with no usage record (OpenCode, ACP, Pi and other agents), terminals on SSH or WSL hosts, workers whose start Orca has no record of (they belong to no Run), and agents on paired servers (ask a server with --environment). A Run lists how many of its agents are not counted.'
+  'Not counted: agents that report no usage (OpenCode, Pi and other agents, GitHub Copilot terminals), models with no price, terminals on SSH or WSL hosts, workers whose start Orca has no record of (they belong to no Run), and agents on paired servers (ask a server with --environment). A Run lists how many of its agents are not counted.'
 
 function hasSpendCap(result: ForkGuardsListResult): boolean {
   return result.entries.some((entry) => entry.state === 'capped')
@@ -129,6 +131,16 @@ export function formatGuardsList(result: ForkGuardsListResult): string {
     .filter((entry) => entry.state !== 'capped')
     .map((entry) => `  ${entry.id}: ${agentGuardReasonText(entry)}`)
   return [...table(rows), ...(reasons.length > 0 ? ['', ...reasons] : []), ...sections].join('\n')
+}
+
+/** What a new cap sees of the spend it is to stop. */
+function capSeen({ scope, spentUsd, uncounted }: ForkGuardsCapResult): string {
+  if (!uncounted) {
+    return `${money(spentUsd)} spent since`
+  }
+  return scope === 'run'
+    ? `${money(spentUsd)} spent since; the spend of ${uncounted} of its agents is not counted`
+    : 'not counted: the spend of this agent is not known, so the cap cannot stop it'
 }
 
 function requireId(ctx: HandlerContext): string {
@@ -204,7 +216,7 @@ export const FORK_GUARDS_HANDLERS: Record<string, CommandHandler> = {
       const what = r.scope === 'run' ? `Run ${r.id}` : r.id
       return r.capUsd === null
         ? `${what}: follows the default cap again`
-        : `${what}: capped at $${r.capUsd.toFixed(2)} ($${r.spentUsd.toFixed(2)} spent since)`
+        : `${what}: capped at ${money(r.capUsd)} (${capSeen(r)})`
     })
   },
   'guards automation-cap': async (ctx) => {

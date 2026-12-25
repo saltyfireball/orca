@@ -109,6 +109,7 @@ function liveDeps(runtime: GoalLoopRuntime): GoalServiceDeps {
       (await readIdleRecoveryEndingWith(liveIdleRecoveryHost(), candidate))?.lastAssistantMessage ??
       null,
     spentTotalUsd: (id) => agentGuardSpendOf(id).totalUsd,
+    spendUncounted: (id) => agentGuardSpendOf(id).uncounted === true,
     send: (candidate, text) => sendGoalText(candidate, text),
     runCheck: async (cwd, command, settings) => {
       const target = { cwd, connectionId: null }

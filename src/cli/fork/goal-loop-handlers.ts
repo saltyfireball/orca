@@ -46,7 +46,9 @@ function rowLine(goal: ForkGoalRow): string {
   const state = goal.stop ? goalStopTitle(goal.stop.reason) : 'running'
   const budget =
     goal.budgetUsd > 0
-      ? `${money(goal.spentUsd)}/${money(goal.budgetUsd)}${goalBudgetCounted(goal.agent) ? '' : ' (spend of this agent is not counted: the budget never stops it)'}`
+      ? goalBudgetCounted(goal)
+        ? `${money(goal.spentUsd)}/${money(goal.budgetUsd)}`
+        : `not counted/${money(goal.budgetUsd)} (spend of this agent is not counted: the budget never stops it)`
       : 'no budget'
   const lines = [
     `${goal.id.slice(0, 8)}  ${state}  round ${goal.rounds}/${goal.roundLimit}  ${budget}  ${goal.title}`.trimEnd(),
