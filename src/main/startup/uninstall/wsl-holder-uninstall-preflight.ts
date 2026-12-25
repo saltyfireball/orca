@@ -2,6 +2,7 @@ import { app } from 'electron'
 import { createWslDistroHolder } from '../../wsl/discovery/wsl-distro-holder'
 import type { WslDistroHolder } from '../../wsl/discovery/wsl-distro-holder-types'
 import { ensureWindowsAppDataPath } from '../windows-startup/windows-app-data-path'
+import { configureForkSharedStockData } from '../../fork/shared-stock-data'
 
 /** The NSIS uninstaller's flag (config/nsis/orca-installer-hooks.nsh); keep the two in sync. */
 export const WSL_HOLDER_UNINSTALL_FLAG = '--orca-uninstall-release-wsl-holders'
@@ -54,6 +55,8 @@ export function runWslHolderUninstallPreflight(argv: readonly string[] = process
     process.env.ORCA_BACKGROUND_LAUNCH = '1'
     // The same userData the app records holders under; before any other preflight step.
     ensureWindowsAppDataPath(app)
+    // Fork (BAD-2130): the preflight that pins Blackfish's "Orca Fork" folder has not run here.
+    configureForkSharedStockData(app)
     userDataPath = app.getPath('userData')
     holder = createWslDistroHolder({ userDataPath })
   } catch (error) {

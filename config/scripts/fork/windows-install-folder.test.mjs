@@ -41,6 +41,32 @@ function readDefines(file, found) {
   return found
 }
 
+// A macro's lines in the order makensis emits them, nested macros and their arguments filled in.
+function expandMacro(name, args = []) {
+  const source = [readFileSync(installer.include, 'utf8')]
+    .concat(['orca-installer-hooks.nsh', 'orca-other-install-check.nsh'].map(nsis))
+    .join('\n')
+  const [, params, body] = new RegExp(
+    `^!macro ${name}\\b([^\\n]*)\\n([\\s\\S]*?)^!macroend`,
+    'm'
+  ).exec(source) ?? [null, '', '']
+  const values = new Map(
+    params
+      .trim()
+      .split(/\s+/)
+      .map((param, index) => [param, args[index]])
+  )
+  return body.split('\n').flatMap((raw) => {
+    const line = raw.trim().replace(/\$\{(\w+)\}/g, (all, key) => values.get(key) ?? all)
+    const insert = /^!insertmacro (\w+)\s*(.*)$/.exec(line)
+    return insert
+      ? expandMacro(insert[1], insert[2].split(/\s+/))
+      : line.startsWith(';')
+        ? []
+        : line
+  })
+}
+
 beforeAll(() => {
   dir = mkdtempSync(join(tmpdir(), 'fork-win-folder-'))
   const probe = join(dir, 'probe.cjs')
@@ -96,5 +122,23 @@ describe('Windows install folder', () => {
     expect(nsis('orca-other-install-check.nsh')).toContain(
       '!insertmacro FORK_STOCK_ORCA_STATE ${OUT}'
     )
+  })
+
+  it("ends WSL processes from Blackfish's own records before Orca.exe is deleted (BAD-2130)", () => {
+    const steps = expandMacro('customUnInstall')
+    const at = (pattern) => steps.findIndex((line) => pattern.test(line))
+    const release = at(/nsExec::Exec .*--orca-uninstall-release-wsl-holders/)
+    const reset = steps.lastIndexOf('StrCpy $1 ""', release)
+    const looked = steps
+      .slice(reset, release)
+      .join('\n')
+      .match(/\$APPDATA\\[^"]+/g)
+    expect(looked).toEqual([
+      '$APPDATA\\Orca Fork\\wsl-distro-holders\\*.json',
+      '$APPDATA\\Orca Fork\\orca-wsl-host-deployments.json'
+    ])
+    const deleted = at(/^Delete "\$INSTDIR\\\$\{APP_EXECUTABLE_FILENAME\}"/)
+    expect(deleted).toBeGreaterThan(release)
+    expect(deleted).toBeGreaterThan(at(/--orca-uninstall-remove-agent-hooks/))
   })
 })
