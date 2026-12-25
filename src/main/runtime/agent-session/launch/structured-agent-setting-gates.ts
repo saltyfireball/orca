@@ -10,6 +10,7 @@ import {
   nativeChatUsesSidecarPromptSuggestions
 } from '../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { isForkPauseAllEngaged } from '../../../fork/pause-all/pause-all-state'
+import { forkSuggestionAllowed } from '../../../fork/suggestion-spend/suggestion-spend'
 import { sharedCodexServersEnabled } from '../../../codex/app-server/shared-servers/codex-shared-server-rollout'
 
 /** Per-agent chat gates read from this host's current settings. */
@@ -52,8 +53,11 @@ export function structuredAgentSettingGates(
     nativeChatPromptSuggestions: () => nativeChatShowsPromptSuggestions(getSettings()),
     sidecarPromptSuggestions: {
       // Fork (BAD-2102): Pause all starts no second agent to guess the owner's next message.
-      isEnabled: () =>
-        nativeChatUsesSidecarPromptSuggestions(getSettings()) && !isForkPauseAllEngaged(),
+      // BAD-2109: nor for a chat a guard paused or one at a spend cap.
+      isEnabled: (sessionId) =>
+        nativeChatUsesSidecarPromptSuggestions(getSettings()) &&
+        !isForkPauseAllEngaged() &&
+        (sessionId === undefined || forkSuggestionAllowed(sessionId)),
       getSettings: () => getSettings(),
       ...(options?.onSettingsChanged ? { onSettingsChanged: options.onSettingsChanged } : {}),
       ...(options?.getAgentEnvResolvers

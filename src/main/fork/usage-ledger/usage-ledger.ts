@@ -151,6 +151,7 @@ export class UsageLedger {
   private externalChat(sessionId: string, agent: string, terminal: boolean): UsageChatRecord {
     const chat = this.chat(sessionId)
     chat.agent = agent
+    delete chat.uncounted
     if (terminal) {
       chat.terminal = true
     }
@@ -204,6 +205,22 @@ export class UsageLedger {
     return this.addToDay(chat, model, delta, true)
   }
 
+  /** BAD-2109: what a prompt suggestion's own agent run spent, as the chat's it was made for. */
+  observeSuggestion(
+    sessionId: string,
+    agent: string,
+    model: string | null,
+    delta: ForkUsageTokens
+  ): boolean {
+    const known = this.has(sessionId)
+    const chat = this.chat(sessionId)
+    if (!known) {
+      chat.agent = agent
+      chat.uncounted = true
+    }
+    return this.addToDay(chat, model, delta, true)
+  }
+
   /** A turn opened (the user sent, or a queued send started). */
   noteTurnStart(sessionId: string): void {
     if (this.data.chats[sessionId]) {
@@ -237,7 +254,10 @@ export class UsageLedger {
       Object.values(this.data.chats)
         // A compacted chat stays listed (context 0) so its row keeps its spend (SLRM-2390).
         .filter(
-          (chat) => !chat.terminal && (chat.contextTokens > 0 || Object.keys(chat.days).length > 0)
+          (chat) =>
+            !chat.terminal &&
+            !chat.uncounted &&
+            (chat.contextTokens > 0 || Object.keys(chat.days).length > 0)
         )
         .map((chat) => ({
           sessionId: chat.sessionId,

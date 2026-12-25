@@ -10918,6 +10918,17 @@ ones `SLRM-123 `).
     `getExistingOrchestrationDb`), so a live worker stays in its Run's total and is listed as not
     counted when it has no usage record. A worker with no Dispatch row at all (started by hand)
     belongs to no Run, and the list says so under the caps.
+  - **Prompt suggestions (BAD-2109).** A suggestion of the owner's next message can be made by a second
+    agent run (upstream v1.4.322, off by default, for chats other than Claude and Codex). A chat a guard
+    paused, or one at a cap that covers it (its own, its Run's, its automation's), gets none. What a
+    suggestion costs is counted as its chat's, so it counts toward the same caps and shows in the usage
+    report: Claude Code and Codex are asked for JSON output (`--output-format json`, `--json`), which
+    names the tokens. A suggestion that takes the chat to its cap is counted and not shown. The other
+    predictors (OpenCode, Antigravity, Grok) report no tokens, so they are not used for a chat a cap
+    covers. Not counted: a suggestion stopped before its run ended, whose tokens nothing reports. A chat
+    with only suggestions in the ledger is still an agent whose own spend is not counted
+    (`uncounted`). Code: `src/main/fork/suggestion-spend/`; its test runs the real gates,
+    controller, runner, guards and ledger on a stand-in CLI.
   - **Caps by scope.** An agent can be covered by several caps at once, each counting its own
     spend from its last resume: its own (`forkAgentGuardSpendCapUsd` or `orca guards cap`), its
     Run's and its automation's. The first one reached pauses it; the pause says which.
@@ -12884,8 +12895,8 @@ ones `SLRM-123 `).
     `nativeChatPromptSuggestionPredictor` need a person to change). While the switch is engaged none
     starts and none is caught up: the `prompt-suggestions` row, gated in
     `structured-agent-setting-gates.ts` (`sidecarPromptSuggestions.isEnabled`), with
-    `runSidecarPromptSuggestion` as its start primitive. Its spend is not counted by the agent spend
-    caps. Test: `pause-all-prompt-suggestions.test.ts`.
+    `runSidecarPromptSuggestion` as its start primitive. Its spend counts toward the agent spend caps
+    (BAD-2109). Test: `pause-all-prompt-suggestions.test.ts`.
   - **On a server (BAD-818).** orcad installs the agent launch queue from `installForkHeadlessHost`
     with its own settings and runtime (the window IPC stays desktop-only, so this is safe: the
     queue's limits now follow the server's settings, which were ignored before). A chat worker
@@ -16231,6 +16242,7 @@ Apply these in this order. Each one is a single commit.
 769. `BAD-2115 An agent outside Orca's terminals (tmux, setsid, another terminal program, an ssh login) is refused a chat's session id it sets itself; a person's shell there, and what a chat left running, go as before`
 770. `BAD-2116 Bot calls take the asking chat from the calling process, not from what the call says: a look-around run or a teammate's chat that leaves its id out or names another chat keeps its limits on the bot tools, chat close, import, Composio and Google setup calls`
 771. `BAD-2130 Uninstalling Blackfish on Windows ends the WSL processes it left running, also beside stock Orca, whose own are left alone`
+772. `BAD-2109 A prompt suggestion made by a second agent counts toward its chat's spend caps, and a chat at a cap or paused by a guard gets none`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -18689,6 +18701,11 @@ Upstream files only get short hooks, which keeps merges small:
   `antigravityOutdatedOnHostText` with the chat's host). A merge that brings back a lower floor or
   upstream's copy fails `antigravity-outdated-floor.fork.test.ts`; a later upstream floor above
   1.5.26 wins (update the test and copy).
+- Suggestion spend (BAD-2109), small edits in stock files: `structured-agent-setting-gates.ts`
+  (`isEnabled` takes a chat), its type in `structured-agent-session-runtime-contract.ts`,
+  `structured-prompt-suggestion-wiring.ts` and `structured-prompt-suggestion-host-factory.ts`,
+  `structured-prompt-suggestion-controller.ts` (passes the chat in three places) and `prompt-suggestion-sidecar-runner.ts` (the predictor check, the usage arguments and
+  the count of a finished run). A merge that drops one fails `suggestion-spend.test.ts`.
 - Copilot outdated floor (BAD-1481), small edits in stock files: `copilot-dialect.ts` (one
   `outdatedBelow` line, 1.0.121), the `copilot-outdated` entry in
   `agent-session-host-status-rows.ts`, a `case` in `NativeChatHostStatusLine.tsx`'s

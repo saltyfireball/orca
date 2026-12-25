@@ -24,7 +24,6 @@ import type { IdleRecoverySettingsSource } from '../../../shared/fork/idle-recov
 import { sleeperChatSessionId } from '../../../shared/fork/sleepers-ps-sources'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { AgentToolCallOwner } from '../../agent-hooks/tool-events/agent-tool-call-reader'
-import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { startForkBackoffTimer } from '../fork-backoff-timer'
 import { forkGoalBudgetWatched } from '../goal-loop/goal-budget-watch'
 import type { LimitResumeRuntime } from '../limit-resume/limit-resume-host'
@@ -46,6 +45,7 @@ import { AgentGuardTerminals } from './agent-guards-terminals'
 import { readAgentGuardHookCall } from './agent-guards-hook-call'
 import { setForkAgentGuardHeld } from './agent-guards-holds'
 import { notifyAgentGuardPaused, readAgentGuardRows } from './agent-guards-host'
+import { setAgentGuardCap } from './agent-guards-set-cap'
 import { openAgentGuardFiles, type AgentGuardFiles } from './agent-guards-files-live'
 
 export const FORK_AGENT_GUARDS_SWEEP_MS = 15_000
@@ -294,6 +294,9 @@ export function forkAgentGuardIsPaused(id: string): boolean {
   return engine?.isPaused(id) ?? false
 }
 
+/** BAD-2109: the engine once it is up, for a caller that asks about one agent's caps. */
+export const forkAgentGuardEngine = (): AgentGuardEngine | null => engine
+
 /** Lift a pause of this exact id; false when it was not paused. */
 export async function forkAgentGuardResumeIfPaused(id: string): Promise<boolean> {
   if (!engine?.isPaused(id)) {
@@ -329,28 +332,9 @@ export async function forkAgentGuardSetCap(
   if (!engine) {
     throw new Error('Agent guards are not running on this host yet; try again in a moment.')
   }
-  const listed = forkAgentGuardEntries().filter(
-    (entry) =>
-      entry.kind === 'chat' &&
-      (entry.id === query || (query.length >= 4 && entry.id.startsWith(query)))
-  )
-  const sessionId = listed.length === 1 ? listed[0].id : query
-  if (!getStructuredAgentSessionHost()?.deps.store.getRecord(sessionId)) {
-    throw new Error(`No chat "${query.slice(0, 80)}" on this host. Name a chat by its session id.`)
-  }
-  if (run) {
-    const result = await engine.caps.setRunCap(sessionId, usd)
-    publish()
-    return {
-      id: result.rootId,
-      scope: 'run',
-      capUsd: result.capUsd,
-      spentUsd: result.spentUsd
-    }
-  }
-  const result = await engine.setCap(sessionId, usd)
+  const result = await setAgentGuardCap(engine, query, usd, run)
   publish()
-  return { id: sessionId, scope: 'chat', ...result }
+  return result
 }
 
 /** `orca guards automation-cap <automation id> ...`: one automation's own caps. */

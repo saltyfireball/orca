@@ -80,8 +80,8 @@ export function agentRunParentOf(id: string): string | undefined {
 
 /**
  * The coordinator at the top of each agent's dispatch chain, and the agents under each. An agent
- * with no usage record (OpenCode, ACP, Pi, a terminal on an SSH host) is a member too but counts
- * $0: `uncounted` says how many, so the cap's view is honest about what it cannot see.
+ * with no usage record (OpenCode, ACP, Pi, a terminal on an SSH host), or one of its suggestions
+ * only (BAD-2109), is a member too but what it spends itself counts $0: `uncounted` says how many, so the cap's view is honest about what it cannot see.
  */
 export function buildRunIndex(
   data: UsageLedgerData,
@@ -112,6 +112,9 @@ export function buildRunIndex(
     const group = groupOf(rootOf(chat.sessionId))
     group.total += estimateChatCostUsd(chat, price)
     group.members.add(chat.sessionId)
+    if (chat.uncounted && live.has(chat.sessionId)) {
+      group.uncounted += 1
+    }
   }
   for (const id of live) {
     const root = rootOf(id)

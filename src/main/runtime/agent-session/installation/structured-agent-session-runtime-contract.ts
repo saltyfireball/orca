@@ -72,7 +72,7 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   nativeChatPromptSuggestions?: () => boolean
   /** Opt-in sidecar prompt suggestions for ACP and other non-native structured agents. */
   sidecarPromptSuggestions?: {
-    isEnabled: () => boolean
+    isEnabled: (sessionId?: string) => boolean
     getSettings: () => SidecarPromptSuggestionRunInput['settings']
     onSettingsChanged?: (listener: () => void) => (() => void) | void
     getAgentEnvResolvers?: () => SidecarPromptSuggestionRunInput['agentEnvResolvers']

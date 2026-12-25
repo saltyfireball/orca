@@ -61,6 +61,18 @@ export class AgentGuardLimits {
     return { limits, run }
   }
 
+  /** Whether any cap covers an agent, one with no spend yet included (BAD-2109). */
+  covers(id: string): boolean {
+    const record = this.deps.records.get(id)
+    const own = agentGuardCapFor(record?.capUsd, this.deps.spend(id).isWorker, this.deps.settings())
+    return own !== null || this.of(id).limits.length > 0
+  }
+
+  /** Whether a cap that covers an agent is reached (BAD-2109). */
+  reached(id: string): boolean {
+    return this.of(id).limits.some((limit) => limit.spentUsd >= limit.capUsd)
+  }
+
   /** A Run's cap on its coordinator, or the setting's default, or null for none. */
   runCapOf(rootId: string): number | null {
     const own = this.deps.records.get(rootId)?.runCapUsd
