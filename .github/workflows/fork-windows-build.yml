@@ -376,6 +376,7 @@ jobs:
           # Any process still in the install folder (a relocated daemon runs outside it).
           Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like "$installDir\*" } |
             ForEach-Object { Write-Host "Stopping leftover $($_.Name) $($_.ProcessId)"; Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+          Start-WslHolders
           $remove = Start-Process -FilePath $uninstaller -ArgumentList $uninstallArgs -PassThru -Wait
           if ($remove.ExitCode -ne 0) { throw "The uninstaller exited with $($remove.ExitCode)" }
           # The uninstaller copies itself to temp and finishes there.
@@ -388,6 +389,19 @@ jobs:
           Write-Host 'Uninstalled'
           Assert-StockOrca 'the uninstall'
           Stop-StockOrca
+          Assert-WslHolders 'the uninstall beside stock Orca'
+
+          # BAD-2130: the same with no stock Orca installed.
+          Remove-Item -Path $stockKey -Recurse -Force
+          $setup = Start-Process -FilePath $installer -ArgumentList '/S' -PassThru -Wait
+          if ($setup.ExitCode -ne 0 -or -not (Test-Path $exe)) { throw "The second install exited with $($setup.ExitCode)" }
+          Start-WslHolders
+          $remove = Start-Process -FilePath $uninstaller -ArgumentList $uninstallArgs -PassThru -Wait
+          if ($remove.ExitCode -ne 0) { throw "The second uninstall exited with $($remove.ExitCode)" }
+          $deadline = (Get-Date).AddSeconds(90)
+          while ((Get-Date) -lt $deadline -and (Test-Path $exe)) { Start-Sleep -Seconds 2 }
+          if (Test-Path $exe) { Show-UninstallLeftovers $installDir; throw "$exe is still there after the second uninstall" }
+          Assert-WslHolders 'the uninstall with no stock Orca'
 
       # BAD-2036: StdUtils argument parsing killed installers and uninstallers at exit where the heap
       # terminates on corruption, leaving the install folder empty after an update.
