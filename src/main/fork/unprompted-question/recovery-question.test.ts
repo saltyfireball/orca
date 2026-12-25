@@ -1,12 +1,12 @@
 // BAD-2131: upstream's recovery and app-was-replaced questions, through the app's own prompt and
 // startup code. Electron, the windows and the slow parts of startup are stood in.
-import type { EventEmitter } from 'node:events'
+import { app } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const electron = vi.hoisted(() => ({ showMessageBox: vi.fn(), app: null as unknown }))
+const electron = vi.hoisted(() => ({ showMessageBox: vi.fn() }))
 vi.mock('electron', async () => {
   const { EventEmitter: Emitter } = await import('node:events')
-  const app = Object.assign(new Emitter(), {
+  const standInApp = Object.assign(new Emitter(), {
     isPackaged: true,
     getPath: () => '/made-up',
     getAppPath: () => '/made-up',
@@ -15,9 +15,8 @@ vi.mock('electron', async () => {
     isReady: () => true,
     quit: () => {}
   })
-  electron.app = app
   return {
-    app,
+    app: standInApp,
     BrowserWindow: { getAllWindows: () => [] },
     BaseWindow: {},
     clipboard: {},
@@ -152,7 +151,6 @@ describe('the page keeps failing to load', () => {
 describe('the app was replaced on disk', () => {
   /** Runs the app's own startup, then the focus that makes it look at the bundle. */
   async function noticeReplacedApp(window: StandInWindow): Promise<void> {
-    const app = electron.app as EventEmitter
     app.removeAllListeners()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: startup reads only the settings here.
     state.store = { getSettings: () => ({}) } as unknown as typeof state.store
