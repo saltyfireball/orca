@@ -10,7 +10,7 @@ import {
 } from '../pty/process-retirement/pty-descendant-exit-verification'
 import { terminateWindowsProcessTree } from '../pty/process-retirement/windows-process-tree-kill'
 import { recordSelfInitiatedTreeKill } from '../crash-reporting/process-exits/self-initiated-tree-kill-log'
-import { hasErrorCode } from '../daemon/endpoint/identity/daemon-process-inspection'
+import { hasErrorCode } from '../../shared/errors/errno-code'
 import { forkProviderWriterParents } from '../fork/chat-survive/chat-survive-writer'
 
 /** What the teardown observed of the descendants; null when it signalled but observed nothing. */

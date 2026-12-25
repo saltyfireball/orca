@@ -1,5 +1,5 @@
+import { botAutomationPrecheckEnv, type BotPrecheckHomeOf } from './bot-automation-precheck-env'
 import { failedPrecheckResult, runAutomationPrecheck } from './precheck-runner'
-import { forkRunPrecheckAsMaker } from '../../fork/pairing-person/host-started-programs'
 import { isDeepStrictEqual } from 'node:util'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type {
@@ -7,6 +7,7 @@ import type {
   AutomationPrecheckResult
 } from '../../../shared/automations/history/automation-run'
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
 import type { Store } from '../../persistence/loading-store/store'
 import type { CancellableRunWriter } from '../run-history/run-writer'
 import type {
@@ -21,6 +22,7 @@ import type {
   AutomationRunTargetResult
 } from '../ownership/run-target-resolution'
 import type { AutomationBotRunTarget } from '../bot-run-target'
+import { withAutomationRerunContext } from '../automation-rerun'
 import {
   canDispatchTo,
   describeScheduledRefusal,
@@ -35,15 +37,7 @@ import {
   ORCAD_FENCED_AUTOMATION
 } from '../ownership/orcad-fenced-automation'
 import { AutomationDispatchCancelledError } from './automation-dispatch-cancelled-error'
-import { forkPauseAllRefusal } from '../../fork/pause-all/pause-all-state'
-import { forkAutomationCapRefusal } from '../../fork/agent-guards/agent-guards-scopes'
-import { forkAgentManualRunRefusal } from '../../fork/automation-run-caller/manual-run-caller'
-import { forkWebhookRunRefusal, forkWebhookRunRefused } from '../../fork/webhooks/webhook-run-hold'
-import {
-  forkAutomationAccountRecorded,
-  forkAutomationAccountRefusal
-} from '../../fork/automation-limit-hold/automation-limit-hold'
-import { withForkWebhookPayload } from '../../fork/webhooks/webhook-payload'
+import * as fork from '../../fork/automation-run-caller/dispatch-request-hooks'
 
 export { AutomationDispatchCancelledError }
 
@@ -127,7 +121,7 @@ export async function requestAutomationDispatch(
   }
   const refuse = (failure: AutomationRunFailure) => {
     ctx.onRunRefused?.(automation, failure.error)
-    forkWebhookRunRefused(automation.id) // Fork BAD-1627: a refused delivery drops its payload.
+    fork.forkWebhookRunRefused(automation.id) // Fork BAD-1627: a refused delivery drops its payload.
     return ctx.runs.updateRun({
       runId: run.id,
       status: 'skipped_unavailable',
@@ -169,30 +163,18 @@ export async function requestAutomationDispatch(
   // Fork (BAD-1543): an agent's Run now is held by the cap and Pause all as a scheduled run is.
   // Fork (BAD-1592): a webhook delivery's run is held by them too; BAD-1685: and by the
   // automation's own switch, which a person's Run now ignores.
-  const agentRun =
-    run.trigger === 'manual'
-      ? (forkWebhookRunRefusal(automation.id, automation.enabled) ??
-        forkAgentManualRunRefusal(automation.id))
-      : null
-  if (agentRun) {
-    return refuse({ error: agentRun })
-  }
-  const capped = forkAutomationCapRefusal(automation.id, run.trigger)
-  if (capped) {
-    return refuse({ error: capped })
-  }
-  // Fork (BAD-685, FORK.md "Pause all"): while the switch is engaged a scheduled or event run
-  // starts nothing and says so in run history. A person's own Run now is never refused.
-  const paused = run.trigger === 'manual' ? null : forkPauseAllRefusal()
-  if (paused) {
-    return refuse({ error: paused })
+  // BAD-685 (FORK.md "Pause all"): while the switch is engaged a scheduled or event run starts
+  // nothing and says so in run history. A person's own Run now is never refused.
+  const held = fork.forkAutomationRunHeld(automation, run.trigger)
+  if (held) {
+    return refuse({ error: held })
   }
   // Fork (BAD-1332, FORK.md "Automation limit hold"): the account the run would start on is at a
   // known usage limit (held, fired once at the reset) or signed out (skipped, counted to switch off).
-  const account = await forkAutomationAccountRefusal(automation, run.trigger)
+  const account = await fork.forkAutomationAccountRefusal(automation, run.trigger)
   if (account) {
     const refused = await refuse(account)
-    forkAutomationAccountRecorded(automation, refused)
+    fork.forkAutomationAccountRecorded(automation, refused)
     return refused
   }
   await ctx.runs.updateRun({
@@ -220,7 +202,7 @@ export async function requestAutomationDispatch(
   ) =>
     runAutomationLaunch({
       ...ctx,
-      automation: withForkWebhookPayload(automation, run), // Fork SLRM-2271: webhook payload (FORK.md).
+      automation: fork.withForkWebhookPayload(automation, run), // Fork SLRM-2271: webhook payload (FORK.md).
       run,
       target: launchTarget,
       trackCompletion: ctx.runs.trackCompletion,
@@ -272,7 +254,13 @@ export async function requestAutomationDispatch(
             'The automation destination changed before this run could launch.'
           )
         }
-        return dispatcher({ ...request, target: latestTarget })
+        const prompt = withAutomationRerunContext(automation.prompt, run)
+        return dispatcher({
+          ...request,
+          // A bot's launcher adds this itself, after the run's event.
+          ...('bot' in launchTarget ? {} : { automation: { ...automation, prompt } }),
+          target: latestTarget
+        })
       }
     })
   if ('bot' in target) {
@@ -299,7 +287,8 @@ export async function runAutomationRequestPrecheck(
   automationId: string,
   runId: string,
   resolveTarget: (automation: Automation) => AutomationRunTargetResult,
-  signal: AbortSignal
+  signal: AbortSignal,
+  botPrecheckHomeOf?: BotPrecheckHomeOf
 ): Promise<AutomationPrecheckResult | null> {
   const automation = store.listAutomations().find((entry) => entry.id === automationId)
   if (!automation) {
@@ -317,15 +306,29 @@ export async function runAutomationRequestPrecheck(
     return failedPrecheckResult(automation.precheck, Date.now(), target.error)
   }
   const precheck = automation.precheck
+  // cmd.exe cannot start in a UNC folder and silently runs in C:\Windows instead.
+  const localCwd =
+    'repo' in target && isWslUncPath(target.cwd) && !isWslUncPath(target.repo.path)
+      ? target.repo.path
+      : target.cwd
+  const botEnv =
+    automation.bot &&
+    'bot' in target &&
+    botPrecheckHomeOf &&
+    // Fork (BAD-2108): only when the bot itself or its owner made the automation.
+    fork.forkPrecheckMayBeBot(automation, automation.bot.botId)
+      ? botAutomationPrecheckEnv(target.bot, automation.bot, botPrecheckHomeOf)
+      : undefined
   // BAD-1863: an orca owner command in the precheck runs for whoever made the automation.
-  return await forkRunPrecheckAsMaker(automation, () =>
+  return await fork.forkRunPrecheckAsMaker(automation, () =>
     runAutomationPrecheck({
       precheck,
       signal,
       target:
         automation.executionTargetType === 'ssh'
           ? { type: 'ssh', cwd: target.cwd, connectionId: automation.executionTargetId }
-          : { type: 'local', cwd: target.cwd }
+          : { type: 'local', cwd: localCwd },
+      ...(botEnv && automation.executionTargetType !== 'ssh' ? { env: botEnv } : {})
     })
   )
 }

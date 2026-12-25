@@ -2,13 +2,13 @@ import { waitForTerminalOutputParsed } from '@/lib/pane-manager/terminal-output/
 import { CLIENT_PLATFORM } from '@/lib/workspace/creation/new-workspace'
 import { executeTerminalStartupCommandPaste } from '../../input/paste/terminal-startup-command-paste'
 import { resolveTerminalPasteRuntime } from '../../input/paste/terminal-paste-runtime'
-import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { DeferredColdRestoreSession } from '../deferred-cold-restore-and-snapshot-session'
 
 // Fork BAD-925: live output (the echo of the paste itself) re-arms the delivery timer while a paste is
 // still in flight; each startup is typed once, however often the timer fires.
 const startedStartups = new WeakSet<object>()
 
-export function bindStartupCommandDelivery(session: ConnectPanePtySession): void {
+export function bindStartupCommandDelivery(session: DeferredColdRestoreSession): void {
   const isStartupPasteTargetCurrent = (ptyId: string | null): boolean =>
     !session.disposed &&
     session.deps.paneTransportsRef.current.get(session.pane.id) === session.transport &&

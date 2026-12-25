@@ -6,7 +6,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import type { NewTabAgentMenuModel } from '@/components/agent/launch-menu/new-tab-agent-menu-model'
+import type { NewTabAgentMenuModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import { ForkAgentProfileMenuItems } from './ForkAgentProfileMenuItems'
 import { ForkAgentProfileAutomationField } from './ForkAgentProfileAutomationField'
 

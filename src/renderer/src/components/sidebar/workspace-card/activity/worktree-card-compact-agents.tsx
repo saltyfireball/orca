@@ -3,7 +3,7 @@ import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/pres
 import React, { useCallback, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
-import type { DashboardAgentRow as DashboardAgentRowData } from '@/components/dashboard/rows/dashboard-agent-row'
+import type { DashboardAgentRow as DashboardAgentRowData } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { cn } from '@/lib/class-names'
 import {
@@ -19,8 +19,6 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { ForkAgentIconTabRing } from '@/fork/agent-row-tab-tint/ForkAgentIconTabRing'
 import { ForkAgentStripChildTally } from '@/fork/agent-child-tally/ForkAgentChildTallyBadge'
-
-import './worktree-card-compact-agent-row'
 
 function stopActivationKeyPropagation(e: React.KeyboardEvent): void {
   // Keep nested button Enter/Space local instead of activating the surrounding workspace row.

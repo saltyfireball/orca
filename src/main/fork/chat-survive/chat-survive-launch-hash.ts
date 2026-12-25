@@ -17,7 +17,7 @@ import {
   MCP_TOKEN_ENV,
   ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV
 } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import { AGENT_HOOK_RUNTIME_ENV_KEYS } from '../../ipc/pty/host-env/spawn-env-keys'
+import { AGENT_HOOK_RUNTIME_ENV_KEYS } from '../../pty/host-env/spawn-env-keys'
 import { isProviderSupervisorSpawn } from './chat-survive-launch'
 import { isRecord } from './chat-survive-protocol'
 

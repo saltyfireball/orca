@@ -1,5 +1,6 @@
 // BAD-1550 (FORK.md "Worktree move"): what a workspace move carried, from the source's own index,
 // as the CLI and the desktop report it.
+import type { RpcMethodName } from '../../rpc-contract/rpc-params-catalog.generated'
 import { stripWorktreeMoveControlChars as clean } from './worktree-move-ref'
 import {
   WORKTREE_MOVE_LISTED_FILES,
@@ -94,7 +95,11 @@ export function carriedBaseParam(
 /** BAD-1620: the target's ticket for this move, asked before its create so the ticket is older
  * than the workspace; null from an older target, which keeps no ticket. */
 export async function beginMoveOnTarget(
-  call: (side: 'target', method: string, params: Record<string, unknown>) => Promise<unknown>,
+  call: (
+    side: 'target',
+    method: RpcMethodName,
+    params: Record<string, unknown>
+  ) => Promise<unknown>,
   repo: string,
   branch: string
 ): Promise<string | null> {

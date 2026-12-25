@@ -7,6 +7,7 @@ import { forkPauseAllClaudeHooks } from '../pause-all/pause-all-claude-self-wake
 import { prepareClaudeLaunchAccount } from '../../claude/structured/launch/claude-launch-account'
 import { claudeBotSessionOptions } from '../../claude/structured/launch/claude-bot-session-options'
 
+export { withSessionMcpToolsEnv } from '../../mcp-servers/session-mcp-tools'
 export { forkMcpClaudeExtraArgs as mcpArgs } from '../mcp-profiles/mcp-claude-launch'
 export { forkClaudeAllowAccountSwitchArgs as allowSwitchArgs } from '../claude-account-move/claude-account-switch-resume'
 

@@ -160,6 +160,11 @@ export function automationRunEventBlock(
   ].join('\n')
 }
 
+/** Text added to a leading slash command would become its arguments. */
+export function isSlashCommandPrompt(prompt: string): boolean {
+  return /^\/[^\s/]+(?:\s|$)/.test(prompt)
+}
+
 /** What a wait's run adds after its prompt at its deadline or 7-day expiry: no event came, and the
  *  bot is told so in Orca's words. */
 export function automationDeadlineBlock(
@@ -168,8 +173,8 @@ export function automationDeadlineBlock(
   waitedForEvent: boolean,
   expired = false
 ): string {
-  // A time reminder becomes a slash command argument. Missed events still need their notice.
-  if (!waitedForEvent && !expired && /^\/[^\s/]+(?:\s|$)/.test(prompt)) {
+  // Missed events still need their notice.
+  if (!waitedForEvent && !expired && isSlashCommandPrompt(prompt)) {
     return ''
   }
   const line = expired

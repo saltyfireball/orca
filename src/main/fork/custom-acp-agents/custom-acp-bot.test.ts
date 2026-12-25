@@ -25,7 +25,7 @@ import { resetForkPauseAllCacheForTests, writeForkPauseAll } from '../pause-all/
 import { resetForkCustomAcpEnvStoreForTests } from './custom-acp-agent-env-store'
 import { resetForkCustomAcpAgentsHostForTests } from './custom-acp-agents-host'
 import { testOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address-test-fixture'
-import type { BotRequestRecord } from '../../bots/bot-request-view'
+import type { BotRequestRecord } from '../../bots/requests/bot-request-view'
 import {
   buildProviderSupervisor,
   callCustomAcp,

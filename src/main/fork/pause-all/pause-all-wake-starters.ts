@@ -83,7 +83,7 @@ export const PAUSE_ALL_WAKE_STARTERS: readonly PauseAllStarter[] = [
       "Recorded as a skipped run in run history, naming Pause all (or the automation's spend cap) and who asked; a person's Run now (the Orca window, a paired window, the phone) starts as before.",
     gates: [{ file: 'src/main/fork/automation-run-caller/manual-run-caller.ts', calls: 1 }],
     orcad: {
-      from: 'src/main/automations/dispatch/automation-dispatch-request.ts',
+      from: 'src/main/fork/automation-run-caller/dispatch-request-hooks.ts',
       call: 'forkAgentManualRunRefusal'
     }
   },
@@ -96,7 +96,7 @@ export const PAUSE_ALL_WAKE_STARTERS: readonly PauseAllStarter[] = [
       "Recorded as a skipped run in run history, naming Pause all (or the automation's spend cap) and the hook; the sender is answered skipped with why, and its payload is dropped, so nothing is caught up after resume-all (BAD-1627).",
     gates: [{ file: 'src/main/fork/webhooks/webhook-run-hold.ts', calls: 2 }],
     orcad: {
-      from: 'src/main/automations/dispatch/automation-dispatch-request.ts',
+      from: 'src/main/fork/automation-run-caller/dispatch-request-hooks.ts',
       call: 'forkWebhookRunRefusal'
     }
   },

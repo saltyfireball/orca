@@ -283,10 +283,11 @@ describe.skipIf(!CLOUD_INSTALLED)('the desktop signs in to the Blackfish login W
     expect(teamSharingForcedForRigs()).toBe(false)
     expect(teamSharingOn()).toBe(true)
 
-    const current = readCloudSession(
-      (await signOutCurrentOrcaProfile(userDataPath)).activeProfileId,
-      userDataPath
-    )
+    const signedOut = await signOutCurrentOrcaProfile(userDataPath)
+    if (signedOut.status !== 'signed-out') {
+      throw new Error(signedOut.status)
+    }
+    const current = readCloudSession(signedOut.activeProfileId, userDataPath)
     expect(current.status).not.toBe('found')
     const after = await realFetch(routed(authConfig.refreshEndpoint), {
       method: 'POST',

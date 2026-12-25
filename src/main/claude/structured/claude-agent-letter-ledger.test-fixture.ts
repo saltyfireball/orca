@@ -7,6 +7,7 @@ import { ClaudeChildWorkDecoder } from '../child-work/claude-child-work-decoder'
 import { ClaudeSlashCommandCatalog } from '../command-catalog/claude-slash-command-catalog'
 import type { ClaudeSession } from './claude-structured-session-state'
 import { ClaudeJournalBoundDelivery } from './journal/claude-journal-bound-delivery'
+import { ClaudeLiveSchedules } from '../child-work/claude-live-schedules'
 import { claudeProviderHandleLink } from './lifecycle/claude-structured-owner-identity'
 import { createClaudeInitProof } from './startup/claude-structured-init-proof'
 import { createClaudeStartupOutcome } from './startup/claude-structured-startup-outcome'
@@ -26,6 +27,7 @@ export function sessionFor(send: Mock = vi.fn().mockResolvedValue(undefined)): C
     delivery: new ClaudeJournalBoundDelivery(),
     backgroundTasks: new ClaudeBackgroundTaskTracker(),
     childWork: new ClaudeChildWorkDecoder(),
+    schedules: new ClaudeLiveSchedules(),
     commands: new ClaudeSlashCommandCatalog(),
     dispatchSequence: 0,
     latestReadDispatchSequence: 0,

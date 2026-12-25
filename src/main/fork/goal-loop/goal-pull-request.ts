@@ -15,7 +15,8 @@ import {
   type PRWatchWorkspace
 } from '../../github/pr-watch/pr-watch-types'
 import {
-  prWatchNextDueAt,
+  prWatchPlanDueAt,
+  prWatchReadPlan,
   type PRWatchJob
 } from '../../github/pull-requests/refresh/pr-refresh-watch-jobs'
 import type { GoalPullRequestRead, GoalPullRequestWait } from './goal-wait'
@@ -154,7 +155,8 @@ export function createGoalPullRequests(deps: GoalPullRequestDeps) {
     }
     const wait = pullRequestWait(info, head, settling)
     if (wait) {
-      const cadence = prWatchNextDueAt(entry.outcome) ?? 0
+      const plan = prWatchReadPlan(entry.outcome)
+      const cadence = (plan && prWatchPlanDueAt(plan)) ?? 0
       const dueAt = wait.confirmed ? cadence : Math.min(cadence, entry.fetchedAt + SETTLE_READ_MS)
       askAt(dueAt, entry, pr, workspace)
     }

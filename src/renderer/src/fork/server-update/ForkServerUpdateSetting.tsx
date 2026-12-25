@@ -1,5 +1,6 @@
 // Server updates (SLRM-2310, FORK.md): the paired servers with their versions, Update and Roll
 // back for each, Update all that are behind, and the auto-update switch. Also `orca servers`.
+import type { RpcMethodName } from '../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -149,7 +150,7 @@ export function ForkServerUpdateSetting({ settings, updateSettings }: Props): Re
     }
   }
 
-  const start = async (method: string, params: Record<string, unknown>): Promise<void> => {
+  const start = async (method: RpcMethodName, params: Record<string, unknown>): Promise<void> => {
     try {
       setError(null)
       await follow(

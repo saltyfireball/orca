@@ -7,9 +7,9 @@ import type * as WriteSupport from '../../runtime/rpc/methods/bots-items-write-s
 import type * as TeamQueries from '../../linear/teams/linear-team-queries'
 import type * as IssueMutations from '../../linear/issues/linear-issue-mutations'
 import type * as IssueComments from '../../linear/issues/linear-issue-comments'
-import { RuntimeLinearCommands } from '../../runtime/integrations/linear/runtime-linear-connection-commands'
+import { createRuntimeLinearCommands } from '../../runtime/integrations/linear/runtime-linear-commands'
 import { forkItemCardStart } from '../worker-start-hooks/worker-start-method-hooks'
-import type { BotWriteTurn } from '../../bots/bot-owner-writes'
+import type { BotWriteTurn } from '../../bots/access/bot-owner-writes'
 import { BOT_ITEMS_OWNER_METHODS } from '../../runtime/rpc/methods/bots-items-owner-methods'
 import type * as OwnerPerson from '../../runtime/rpc/methods/bots-items-owner-person'
 import { itemCardLinesOf } from '../../../shared/fork/item-card'
@@ -164,7 +164,7 @@ function setup(options: { linear?: boolean } = {}) {
         : value
     }
   })
-  const commands = new RuntimeLinearCommands({
+  const commands = createRuntimeLinearCommands({
     runtimeAvailable: () => true,
     showTerminal: async () => {
       throw new Error('not used')

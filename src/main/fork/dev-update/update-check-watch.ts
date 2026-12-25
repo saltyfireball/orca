@@ -34,6 +34,16 @@ export const UPDATE_CHECK_OVERDUE_TRACE = 'updater_check_overdue'
 /** The same skip reason, or an overdue check, is traced at most this often. */
 const REPEAT_TRACE_MS = 60 * 60 * 1000
 
+const CHECK_RESULTS: ReadonlySet<UpdateStatus['state']> = new Set([
+  'idle',
+  'not-available',
+  'available',
+  'error',
+  'downloading',
+  'downloaded'
+])
+const isCheckResult = (state: UpdateStatus['state']): boolean => CHECK_RESULTS.has(state)
+
 type Snapshot = Record<string, string | number | boolean | null>
 
 export abstract class ForkUpdateCheckWatch extends UpdaterNudge {
@@ -70,9 +80,9 @@ export abstract class ForkUpdateCheckWatch extends UpdaterNudge {
   }
 
   protected override checkForUpdatesFromMenu(options?: UpdateCheckOptions): void {
-    const before = this.activeUpdateCheckAttemptId
+    const before = this.checkAttempts.activeId
     super.checkForUpdatesFromMenu(options)
-    const after = this.activeUpdateCheckAttemptId
+    const after = this.checkAttempts.activeId
     if (after !== null && after !== before) {
       this.forkNoteCheckStart('manual')
     }
@@ -80,7 +90,7 @@ export abstract class ForkUpdateCheckWatch extends UpdaterNudge {
 
   protected override sendStatus(status: UpdateStatus, options?: { force?: boolean }): void {
     const open = this.forkOpenCheck
-    if (open && this.isUpdateCheckResultState(status.state)) {
+    if (open && isCheckResult(status.state)) {
       this.forkOpenCheck = null
       traceUpdateCheckEvent(UPDATE_CHECK_RESULT_TRACE, {
         outcome: status.state,
@@ -97,7 +107,7 @@ export abstract class ForkUpdateCheckWatch extends UpdaterNudge {
     }
     super.sendStatus(status, options)
     // Download progress repeats many times a second and arms nothing.
-    if (status.state !== 'downloading' && this.isUpdateCheckResultState(status.state)) {
+    if (status.state !== 'downloading' && isCheckResult(status.state)) {
       this.forkKeepScheduleSoon()
     }
   }
@@ -127,7 +137,7 @@ export abstract class ForkUpdateCheckWatch extends UpdaterNudge {
       trigger,
       channel: forkUpdateChannelSetting(),
       app_version: app.getVersion(),
-      attempt: this.activeUpdateCheckAttemptId
+      attempt: this.checkAttempts.activeId
     })
   }
 
@@ -149,7 +159,7 @@ export abstract class ForkUpdateCheckWatch extends UpdaterNudge {
       enabled: this.areBackgroundUpdateChecksEnabled(),
       channel: forkUpdateChannelSetting(),
       timer_armed: this.autoUpdateCheckTimer !== null,
-      attempt: this.activeUpdateCheckAttemptId,
+      attempt: this.checkAttempts.activeId,
       launch_pending: this.backgroundCheckLaunchPending,
       download_in_flight: this.downloadInFlight,
       mac_staging: this.macInstallerStagingVersion,
@@ -174,7 +184,7 @@ export abstract class ForkUpdateCheckWatch extends UpdaterNudge {
     }
     const repaired: string[] = []
     const snapshot = this.forkSnapshot()
-    if (this.backgroundCheckLaunchPending && this.activeUpdateCheckAttemptId === null) {
+    if (this.backgroundCheckLaunchPending && this.checkAttempts.activeId === null) {
       // Its attempt was ended by another path before it launched: nothing will clear the flag,
       // and every later check (automatic, wake, Check for Updates) would wait on it.
       this.backgroundCheckLaunchPending = false
@@ -183,7 +193,7 @@ export abstract class ForkUpdateCheckWatch extends UpdaterNudge {
     }
     const staleChecking =
       this.currentStatus.state === 'checking' &&
-      this.activeUpdateCheckAttemptId === null &&
+      this.checkAttempts.activeId === null &&
       !this.backgroundCheckLaunchPending &&
       !this.localBuildSelectionInProgress &&
       !this.pinnedBuildSelectionInProgress
@@ -200,7 +210,7 @@ export abstract class ForkUpdateCheckWatch extends UpdaterNudge {
       repaired.push('stale-checking')
     }
     const inFlight =
-      this.activeUpdateCheckAttemptId !== null ||
+      this.checkAttempts.activeId !== null ||
       this.backgroundCheckLaunchPending ||
       this.currentStatus.state === 'checking'
     if (this.autoUpdateCheckTimer === null && !inFlight) {

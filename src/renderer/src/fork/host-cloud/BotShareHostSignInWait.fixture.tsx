@@ -2,7 +2,7 @@
 // footer's layout; Sign in on the server leaves the button's place while it waits).
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { Button } from '../../components/ui/button'
-import { SignInWaiting } from '../../components/bots/BotConnectorsHostNotice'
+import { SignInWaiting } from '../../components/bots/connectors/BotConnectorsHostNotice'
 import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 
 const WAITING = {

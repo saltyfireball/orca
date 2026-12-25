@@ -113,16 +113,15 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     }
     const session = this.live(input.sessionId)
     const mail = orchestrationMailNotice(input.body.from) !== null
-    return this.dispatchGates.track(session, mail, () =>
-      this.dispatchTo(session, forkAcpInput(session.spec.agent, input), mail)
-    )
+    return this.dispatchGates.track(session, mail, () => this.dispatchTo(session, input, mail))
   }
 
   private async dispatchTo(
     session: AcpStructuredSession,
-    input: Parameters<SessionAdapter['dispatch']>[0],
+    given: Parameters<SessionAdapter['dispatch']>[0],
     mail: boolean
   ): Promise<DispatchOutcome> {
+    const input = forkAcpInput(session.spec.agent, given)
     const prompt = await acpDispatchPrompt(input.body, session, input.prependedContext)
     if (!Array.isArray(prompt)) {
       return { state: 'rejected', ...prompt }
@@ -151,7 +150,8 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
         msgOptions.mailModelCommand(command, steersMail, session.turns),
         input.admitFreshInput
           ? this.children.staleModels.forSend(input, fallback, this.deps.freshlyListsModel)
-          : undefined
+          : undefined,
+        input.body.origin === 'connector'
       )
       if (!prepared.applied) {
         return rejectedAcpDispatch(session)

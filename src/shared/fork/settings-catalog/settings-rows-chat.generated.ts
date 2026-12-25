@@ -62,7 +62,7 @@ export const FORK_SETTINGS_ROWS_CHAT = {
   nativeChatComposerSpellcheck:
     '{"t":{"k":"boolean"},"d":"Spellcheck and autocorrect (system text replacement) in the chat composer; absent means on.","o":true}',
   nativeChatContinueInTerminalButton:
-    '{"t":{"k":"boolean"},"d":"The chat header\'s Continue in terminal button; off for new profiles, on for older ones.","o":true}',
+    '{"t":{"k":"boolean"},"d":"The chat header\'s Open a copy in terminal button; off for new profiles, on for older ones.","o":true}',
   nativeChatIdleCompaction:
     '{"t":{"k":"boolean"},"d":"On by default: compact a long idle Claude chat before its prompt cache expires.","o":true}',
   nativeChatIdleStopMinutes:
@@ -71,6 +71,8 @@ export const FORK_SETTINGS_ROWS_CHAT = {
     '{"t":{"k":"boolean"},"d":"Structured Codex/Claude chats inherit the login-shell env; off limits it to nativeChatShellEnvironmentVariables plus PATH/locale.","o":true}',
   nativeChatInlineVisuals:
     '{"t":{"k":"boolean"},"d":"Teach newly started native chats to create inline visuals; absent means on.","o":true}',
+  nativeChatLinkBareGitHubReferences:
+    '{"t":{"k":"boolean"},"d":"Bare `#123` in chat text links to the project\'s GitHub repo. Absent means on.","o":true}',
   nativeChatLinkPreviews:
     '{"t":{"k":"boolean"},"d":"Hovering a web link in chat or a terminal fetches the page to preview it; absent means on. GitHub cards ignore this.","o":true}',
   nativeChatMarkNewMessages:

@@ -7,6 +7,11 @@ export const FORK_SETTINGS_NEEDS_PERSON_MORE: readonly (keyof GlobalSettings)[] 
   // BAD-1912: whether text copied on an Android device in a pane lands on the host clipboard the
   // person pastes from.
   'mobileEmulatorAndroidClipboardSync',
+  // BAD-2108: the same for the iOS Simulator, off until the person turns it on.
+  'mobileEmulatorIosClipboardSync',
+  // BAD-2108: whether a restart carries on the turns it cut off, unasked. Upstream v1.4.323 keeps it on
+  // the host that restarts, and each turn it starts there spends quota.
+  'nativeChatResumeWorkOnRestart',
   // BAD-1998: who a bot item's question is put to (Slack question cards let a choice pressed in the
   // Slack thread answer it), and a harness compaction prepared alongside a running turn (a helper
   // Pi process for Pi), model work the harness starts on its own. Upstream keeps both on the host.

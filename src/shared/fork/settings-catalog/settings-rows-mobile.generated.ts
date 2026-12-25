@@ -5,13 +5,17 @@ export const FORK_SETTINGS_ROWS_MOBILE = {
     '{"t":{"k":"string","nullable":true},"d":"Explicit Android SDK root for when auto-discovery (ANDROID_HOME / default path) fails; null (default) auto-discovers.","o":true}',
   experimentalMobile: '{"t":{"k":"boolean"},"d":"Turn on the mobile companion features."}',
   mobileAutoRestoreFitMs:
-    '{"t":{"k":"number","nullable":true},"d":"Phone-fit PTY restore delay after the last mobile subscriber: null holds indefinitely; finite values clamp to 5s-60min. See docs/mobile-fit-hold.md."}',
+    '{"t":{"k":"number","nullable":true},"d":"Phone-fit PTY restore delay after the last mobile subscriber: null holds indefinitely; finite values clamp to 5s-60min."}',
   mobileEmulatorAndroidClipboardSync:
     '{"t":{"k":"boolean"},"d":"Text copied on an Android device shown in a pane is written to this computer\'s clipboard; absent means on.","o":true}',
+  mobileEmulatorAndroidGpu:
+    '{"t":{"k":"enum","values":["auto","avd","host"]},"d":"Renderer for AVDs Orca boots on this computer; absent means `auto`.","o":true}',
   mobileEmulatorDefaultDeviceUdid:
     '{"t":{"k":"string","nullable":true},"d":"Preferred iOS Simulator UDID for UI auto-attach and agent CLI attach.","o":true}',
   mobileEmulatorEnabled:
     '{"t":{"k":"boolean"},"d":"IOS Simulator is default-on for capable macOS hosts; this is the durable off switch (hides UI, blocks CLI attach).","o":true}',
+  mobileEmulatorIosClipboardSync:
+    '{"t":{"k":"boolean"},"d":"The same for an iOS simulator shown in a pane on this Mac; opt-in, so absent means off.","o":true}',
   mobileEmulatorOpeningMode:
     '{"t":{"k":"enum","values":["ask","last-used","specific"]},"d":"Where a mobile emulator opens.","o":true}',
   mobileEmulatorRecentDevices:

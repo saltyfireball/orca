@@ -37,9 +37,9 @@ vi.mock('@/lib/bot-host-orca-account', () => ({
   }),
   useBotHostOnOwnAccount: () => true
 }))
-vi.mock('../bot-connector-entries', () => ({ useBotConnectorEntries: () => [] }))
+vi.mock('../connectors/bot-connector-entries', () => ({ useBotConnectorEntries: () => [] }))
 vi.mock('../use-bot-host-label', () => ({ useBotHostLabel: () => 'Jo’s computer' }))
-vi.mock('../orca-cloud-signed-out', () => ({ useOrcaCloudSignedOut: () => false }))
+vi.mock('../connectors/orca-cloud-signed-out', () => ({ useOrcaCloudSignedOut: () => false }))
 vi.mock('../sharing/use-shared-bot-request-answer', () => ({
   useSharedBotRequestAnswer: () => ({ answering: false, answer: async () => {} })
 }))

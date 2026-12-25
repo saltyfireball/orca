@@ -26,6 +26,7 @@ import {
   ipcOrRuntimeTargetForHostId
 } from '@/runtime/rpc/targets/runtime-client-target'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { workItemsCacheKey, workItemsInflightRequestKey } from '../cache/cache-identity'
 import type { Attempt } from '../sources/source-preference-ownership'
 import { findRepoForGitHubOwner, getRuntimeRepoTarget } from '../repositories/repository-routing'
@@ -240,7 +241,7 @@ export function listGitHubWorkItemsForRepo(
   if (context.target.kind === 'environment') {
     // The owning host honors the same user-act wake; older hosts drop it.
     return withGitHubSourceDeadline(
-      callRuntimeRpc<ListWorkItemsResult<Omit<GitHubWorkItem, 'repoId'>>>(
+      callRuntimeRpc(
         { kind: 'environment', environmentId: context.target.environmentId },
         'github.listWorkItems',
         {
@@ -266,7 +267,7 @@ export function countGitHubWorkItemsForRepo(
 ): Promise<number> {
   if (context.target.kind === 'environment') {
     return withGitHubSourceDeadline(
-      callRuntimeRpc<number>(
+      callRuntimeRpc(
         { kind: 'environment', environmentId: context.target.environmentId },
         'github.countWorkItems',
         {
@@ -291,6 +292,6 @@ export function isGitHubUnavailableWorkItemsError(error: unknown): boolean {
   if (error instanceof RuntimeRpcCallError && error.code !== 'runtime_error') {
     return false
   }
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   return classifyGitHubUnavailable(message) !== null
 }

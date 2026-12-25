@@ -168,6 +168,9 @@ export const BotGroupMessageSchema = lazyZodSchema(() =>
     /** Fork (BAD-1150): where the owner's post was typed (this computer's window, or a paired device
      *  by its id), from the send's transport. Set only by the host; absent on older posts. */
     forkTypedBy: BotRoomPostTypedBySchema.optional().catch(undefined),
+    /** A member's line for its own bot's request from another of its chats (its Home Chat, a run):
+     *  a request of its own, as `fromItems` is, authored by the bot, never the owner. */
+    fromChat: z.literal(true).optional(),
     /** This mail wake can post its finished reply separately from the wake line. */
     mailFollowUp: z.literal(true).optional(),
     /** On a post an automation's run made, served as its owner's: the run, shown as its run row. */
@@ -199,14 +202,16 @@ export type BotGroupMessageImage = z.infer<typeof BotGroupMessageImageSchema>
 export type BotGroupMessage = z.infer<typeof BotGroupMessageSchema>
 
 /** Whether a line starts a request of its own: a person's post, an item change made outside the
- *  room, a worker report that landed after a Stop, or (fork, BAD-1092) a member bot's post. */
+ *  room, a worker report that landed after a Stop, a member's request from its other chats, or
+ *  (fork, BAD-1092) a member bot's post. */
 export function startsBotGroupRequest(
-  message: Pick<BotGroupMessage, 'author' | 'fromItems' | 'fromReports' | 'fromPost'>
+  message: Pick<BotGroupMessage, 'author' | 'fromItems' | 'fromReports' | 'fromChat' | 'fromPost'>
 ): boolean {
   return (
     message.author.kind === 'owner' ||
     message.fromItems === true ||
     message.fromReports === true ||
+    message.fromChat === true ||
     message.fromPost === true
   )
 }

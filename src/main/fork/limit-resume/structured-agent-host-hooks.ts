@@ -3,14 +3,18 @@
 // - forkPaneMover (BAD-1670): the fork's gate in front of each automatic pane restart.
 // - forkUsageLimitAutoContinueOn (SLRM-2309, BAD-1580): auto-continue is on with the stock
 //   toggle, account switching or forkLimitResume.
+import { unsentTextPaneMoveDeps } from '../../runtime/session-lifecycle/projection/unsent-text-pane-mover'
 import { ForkAutomaticPaneMover, forkAutomaticPaneMoveGate } from './fork-automatic-pane-mover'
 
 export { forkUsageLimitAutoContinueOn } from './limit-resume-native'
 
-/** The automatic pane mover with the fork's gate (BAD-1670), in one call (v1.4.309 merge). */
+/** Upstream's mover (it leaves a pane with unsent text alone) with the fork's gate (BAD-1670). */
 export function forkPaneMover(
   settings: Parameters<typeof forkAutomaticPaneMoveGate>[0],
-  deps: ConstructorParameters<typeof ForkAutomaticPaneMover>[0]
+  ...mover: Parameters<typeof unsentTextPaneMoveDeps>
 ): ForkAutomaticPaneMover {
-  return new ForkAutomaticPaneMover(deps, forkAutomaticPaneMoveGate(settings))
+  return new ForkAutomaticPaneMover(
+    unsentTextPaneMoveDeps(...mover),
+    forkAutomaticPaneMoveGate(settings)
+  )
 }

@@ -15,7 +15,7 @@ fn main() {
         return;
     }
 
-    // Set by config/scripts/build-windows-agent-hook.mjs from package.json.
+    // Set by config/scripts/native-build/windows/build-windows-agent-hook.mjs from package.json.
     let version = env::var("ORCA_HOOK_BUILD_VERSION")
         .expect("ORCA_HOOK_BUILD_VERSION must be set; build through build-windows-agent-hook.mjs");
     // Fork (BAD-1943): the numeric fields come mapped (1.4.313001 is 1.4.313.1) when set.

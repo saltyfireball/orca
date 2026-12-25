@@ -11,12 +11,14 @@ export type PendingStartupCommand = {
   resumeSource?: SavedResumeStartupSource
   isCurrent?: () => boolean
   env?: Record<string, string>
+  /** Fork BAD-747: typed at the prompt, left for the person to press Enter. */
+  typeOnly?: true
 }
 
 export type FreshSpawnOptions = {
   forceBlankRestoredViewport?: boolean
   /**
-   * A restored pane's unasked start, which main holds while its WSL distro is stopped (E9).
+   * A restored pane's unasked start, which main holds while its WSL distro is stopped.
    * Returns whether `message` was that hold, which it then shows.
    */
   onPassiveWslHold?: (message: string) => boolean

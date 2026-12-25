@@ -1,6 +1,8 @@
 // SLRM-2265: run a workspace move between two hosts' runtimes. The CLI and the desktop each give
 // it a `call` that reaches the source and the target; every step runs on the host that owns it.
 // The source is never deleted or reset: at most its turns stop (when agreed) and it gets marked.
+import { errorMessage } from '../../errors/error-message'
+import type { RpcMethodName } from '../../rpc-contract/rpc-params-catalog.generated'
 import type { ProjectHostSetup } from '../../project/project-types'
 import type { RuntimeWorktreeCreateResult } from '../../worktree/catalog/runtime-worktree-contracts'
 import { structuredAgentSessionCreateParams } from '../../agent-session/lifecycle/operations/structured-agent-session-create'
@@ -26,7 +28,7 @@ import {
 export type WorktreeMoveSide = 'source' | 'target'
 export type WorktreeMoveCall = (
   side: WorktreeMoveSide,
-  method: string,
+  method: RpcMethodName,
   params: Record<string, unknown>
 ) => Promise<unknown>
 
@@ -84,7 +86,7 @@ export class WorktreeMoveStepError extends Error {
     readonly cause: unknown,
     readonly done: readonly string[]
   ) {
-    const reason = clean(cause instanceof Error ? cause.message : String(cause))
+    const reason = clean(errorMessage(cause))
     const progress = done.length > 0 ? ` Done before it: ${done.join('; ')}.` : ''
     super(`Move stopped at ${step}: ${reason}${progress}`)
     this.name = 'WorktreeMoveStepError'
@@ -307,7 +309,7 @@ async function reopenChats(
         outcomes.push({ sessionId: entry.sessionId, name, targetSessionId: sessionId })
       } catch (error) {
         // One chat that will not reopen leaves its transcript there to resume by hand.
-        const reason = clean(error instanceof Error ? error.message : String(error))
+        const reason = clean(errorMessage(error))
         outcomes.push({ sessionId: entry.sessionId, name, targetSessionId: null, reason })
       }
     }

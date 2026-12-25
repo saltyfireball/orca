@@ -1,7 +1,7 @@
 import { agentSessionConversationView } from '../../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { AgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { JournalSqlDatabase } from '../../../agent-session-journal/database/journal-sql-database'
-import type { AgentSessionJournal } from '../../../agent-session-journal/journal-store'
+import type { AgentSessionJournal } from '../../../agent-session-journal/store/journal-store'
 import { openStructuredAgentSessionConversationJournal } from '../structured-agent-session-conversation-open'
 import { recordingStructuredAgentSessionLogger } from './structured-agent-session-logger.test-fixture'
 

@@ -19,6 +19,7 @@ import { readPausedAccountIds, type PausedAccounts } from '../../../shared/setti
 import { USAGE_LIMIT_CONTINUE_CHAIN_LIMIT } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import { isForkAgentGuardHeld } from '../agent-guards/agent-guards-holds'
 import { forkPauseAllHoldsAccountSwitchRestart } from '../pause-all/pause-all-account-switch-restart'
+import { forkPauseAllRefusal } from '../pause-all/pause-all-state'
 
 export type ForkPaneMoveGateInput = {
   provider: AutomaticSwitchProvider
@@ -109,6 +110,13 @@ export function forkAutomaticPaneMoveGate(settings: () => GateSettings): ForkPan
     streaks.set(paneKey, given + 1)
     return { restart: true, continueAfterLimit: true }
   }
+}
+
+/** Hook (BAD-2108): `antigravity-limited-terminal-move.ts` asks before it restarts, without a Continue,
+ *  a limited terminal its recovery left behind. One the gate above held is restarted by resume-all or
+ *  resumed by a person; a plain restart here would drop the Continue it still owes. */
+export function forkHoldsLeftBehindRestart(paneKey: string | undefined): boolean {
+  return paneKey !== undefined && (forkPauseAllRefusal() !== null || isForkAgentGuardHeld(paneKey))
 }
 
 /** Hook: `terminal-usage-limit.ts` calls this for a terminal turn that ended without a limit. */

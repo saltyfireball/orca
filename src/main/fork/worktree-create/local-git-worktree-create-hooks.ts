@@ -1,5 +1,5 @@
-// Fork hooks for upstream's runtime-local-git-worktree-create.ts, which sits at max-lines, so its
-// fork lines come through one import (v1.4.309 merge):
+// Fork hooks for upstream's worktree-create-checkout.ts, the one local `git worktree add` of the
+// desktop and the runtime since v1.4.323, through one import:
 // - BAD-1720: a create with the repository's programs off skips the prepared checkout;
 // - SLRM-2270: on macOS, ignored folders (node_modules) are cloned from the project before setup.
 import { forkCloneIgnoredFolders } from '../apfs-clone/apfs-clone-folders'
@@ -10,7 +10,7 @@ export { forkRepoProgramsOffActive } from '../repo-programs-off/repo-programs-of
 export function cloneIgnoredFolders(args: {
   repo: { path: string }
   worktreePath: string
-  localWorktreeGitOptions: Parameters<typeof forkCloneIgnoredFolders>[2]
+  gitOptions: Parameters<typeof forkCloneIgnoredFolders>[2]
 }): ReturnType<typeof forkCloneIgnoredFolders> {
-  return forkCloneIgnoredFolders(args.repo.path, args.worktreePath, args.localWorktreeGitOptions)
+  return forkCloneIgnoredFolders(args.repo.path, args.worktreePath, args.gitOptions)
 }

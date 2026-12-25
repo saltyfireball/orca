@@ -54,14 +54,21 @@ export type BotAutomationSessions = {
   sendToSession(bot: Bot, sessionId: string, text: string, run?: BotRunFields): Promise<BotRunSend>
   /** Stops the agent of a finished run's own conversation now, unless someone watches it or it owes
    *  work; replying later resumes it. Never rejects. */
-  release(
-    sessionId: string,
-    reconcile?: { automationId: string; bot: Bot; scheduledFor: number; succeeded: boolean }
-  ): Promise<void>
+  release(sessionId: string, reconcile?: BotRunReconcile): Promise<void>
   /** That person's Home Chat, created on first use. */
   sendToChat(bot: Bot, home: BotHomeOf, text: string, run?: BotRunFields): Promise<BotRunSend>
   /** Whose Home an automation's "chat" runs use. */
   homeOf(bot: Bot, target: Automation['bot']): BotHomeOf
+}
+
+/** Closes the usage-limited chats of the automation's runs that this finished run supersedes. */
+export type BotRunReconcile = {
+  automationId: string
+  bot: Bot
+  scheduledFor: number
+  /** A Rerun also supersedes the chats of its own occurrence. */
+  rerun: boolean
+  succeeded: boolean
 }
 
 /** How a bot run ends: watch its turn from before the prompt is sent, then deliver its result. */
@@ -167,7 +174,6 @@ export function createBotAutomationDispatcher(
   threads?: BotRunThreads
 ): AutomationBotLauncher {
   return async ({ automation, run, target, gate }) => {
-    const turns = await results.watch()
     const asker = run.event ? automationEventAsker(run.event, target.bot.members) : null
     const { runsIn } = target
     const chosenChat = automation.bot?.chat?.sessionId
@@ -242,8 +248,13 @@ export function createBotAutomationDispatcher(
       beforeDelivery: gate.open,
       admitted: (send) => gate.accept(launchFor(send))
     }
+    // Listens on the whole chat host, so nothing that can stall or reject runs before the try below.
+    const turns = await results.watch()
+    // A stalled send may never return, so withdrawal itself lets go of a watch no run took.
+    gate.signal.addEventListener('abort', () => handedOff || turns.dispose(), { once: true })
     let send: BotRunSend
     try {
+      gate.check()
       send =
         destination.kind === 'session'
           ? await sessions.sendToSession(target.bot, destination.sessionId, text, fields)

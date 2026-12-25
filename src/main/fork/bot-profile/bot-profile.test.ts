@@ -21,7 +21,7 @@ import { FORK_BOT_PROFILE_METHODS } from '../../runtime/rpc/methods/fork/fork-bo
 import { FORK_BOT_SET_HANDLERS } from '../../../cli/fork/bot-set-handlers'
 import type { HandlerContext } from '../../../cli/dispatch/dispatch'
 import { RuntimeClientError } from '../../../cli/runtime/connection/types'
-import type { BotRequestRecord } from '../../bots/bot-request-view'
+import type { BotRequestRecord } from '../../bots/requests/bot-request-view'
 import { testOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import type { Bot } from '../../../shared/bot-types'
 

@@ -19,7 +19,7 @@ import '../../runtime/orchestration/db/messages/mailbox-routing-page'
 import '../../runtime/orchestration/db/dispatch-row-writer'
 import '../../runtime/orchestration/db/attempt-outcome-projection'
 import { makeTestBot } from '../../bots/bot.test-fixture'
-import { readBotChatTree, type BotChatTreeHost } from '../../bots/bot-chat-tree-host'
+import { readBotChatTree, type BotChatTreeHost } from '../../bots/chat-tree/bot-chat-tree-host'
 import { recordRetry, recordSkippedRetry, settleRetry } from './retry-store'
 
 const CHAT = testOrcaSessionId('parent-chat')

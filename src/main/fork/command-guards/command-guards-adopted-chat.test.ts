@@ -12,7 +12,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   journalSqlReaderPath,
   journalSqlWorkerPath
-} from '../../native-chat/agent-session-journal/journal-sql-worker-bundle.test-fixture'
+} from '../../native-chat/agent-session-journal/sql-writer/journal-sql-worker-bundle.test-fixture'
 import {
   endGuardApps,
   guardSurfaceRow as row,

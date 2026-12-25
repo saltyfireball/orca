@@ -43,7 +43,7 @@ import { ForkBotCleanupButton } from '@/fork/worker-archive/ForkWorkerCleanupAct
 import { useForkClosedBotChats } from '@/fork/bot-chat-closed/use-fork-closed-bot-chats'
 import { ForkClosedBotChatsToggle } from '@/fork/bot-chat-closed/ForkClosedBotChatsToggle'
 import { BotChatsPersonFilter } from './BotChatsPersonFilter'
-import { botPersonPickName, useBotPeoplePick } from './BotPersonPickItems'
+import { botPersonPickName, useBotPeoplePick } from './access/BotPersonPickItems'
 import {
   botChatPickParam,
   botPersonPick,

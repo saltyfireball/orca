@@ -280,7 +280,7 @@ export class LarkRouter {
       this.promptCards.markSettled(mapKey)
       return open
         ? openLarkQuestionCard(externalId, open)
-        : staleLarkCard(prompt?.title ?? bot.name, 'This prompt is no longer pending.')
+        : staleLarkCard(prompt?.title ?? bot.name)
     }
     // Fork (BAD-1868): a member's approval is refused unless the owner lets everyone who asks approve.
     const forkRefusal = forkPromptRefusal(bot, role, prompt)
@@ -299,7 +299,7 @@ export class LarkRouter {
       return toast('info', 'This prompt is no longer pending.')
     }
     this.promptCards.markSettled(mapKey)
-    return staleLarkCard(prompt.title, 'This prompt is no longer pending.')
+    return staleLarkCard(prompt.title)
   }
 
   private async tryManualOwnerPairing(

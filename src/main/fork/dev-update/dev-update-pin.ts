@@ -13,13 +13,13 @@ export abstract class ForkDevUpdatePin extends UpdaterInstallExecution {
     currentVersion: string
   ): Promise<'ready' | 'not-available' | null> {
     const devBuild = await pickForkDevBuild(currentVersion)
-    if (attemptId === null || !this.isActiveUpdateCheckAttempt(attemptId)) {
+    if (attemptId === null || !this.checkAttempts.isActive(attemptId)) {
       return 'not-available'
     }
     if (!devBuild) {
       return null
     }
-    this.clearPrereleaseFallbackContext()
+    this.prereleaseFallback.clear()
     this.clearPublishingWindowLastGoodCheck()
     const url = devBuildDownloadUrl(devBuild.tag)
     console.info(`[updater] dev build pinned: current=${currentVersion} → ${url}`)

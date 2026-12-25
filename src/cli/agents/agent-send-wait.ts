@@ -11,8 +11,8 @@ import {
   AGENT_WAIT_MAX_MS,
   type AgentSendResult,
   type AgentWaitResult
-} from '../../shared/agent-conversations/agent-conversation-contracts'
-import { ORCA_SESSION_ADDRESS_PREFIX } from '../../shared/agent-session/identity/orca-session-address-prefix'
+} from '#shared/agent-conversations/agent-conversation-contracts'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
 import { forkAgentSendCallerParams } from '../../shared/fork/agent-send-caller'
 import {
   forkAgentWaitSettledOutput,

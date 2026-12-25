@@ -106,28 +106,7 @@ import { e2eApi } from './api/diagnostics/e2e-bridge'
 import { mobileApi } from './api/mobile/mobile-bridge'
 import { agentStatusApi } from './api/agent-status/agent-status-bridge'
 import { speechApi } from './api/speech/speech-bridge'
-import { forkUpdateInstallWaitApi } from './fork/update-install-wait-bridge'
-import { forkLostWorkApi } from './fork/lost-work-bridge'
-import { forkChatSleepApi } from './fork/chat-sleep-bridge'
-import { forkBoundaryCompactionApi } from './fork/boundary-compaction-bridge'
-import { forkMemoryApi } from './fork/memory-truth-bridge'
-import { forkAgentQueueApi } from './fork/agent-queue-bridge'
-import { forkGateApi } from './fork/gate-bridge'
-import { forkSnoozeApi } from './fork/snooze-bridge'
-import { forkClashesApi } from './fork/branch-clashes-bridge'
-import { forkReviewGuideApi } from './fork/review-guide-bridge'
-import { forkLettersApi } from './fork/letters-bridge'
-import { forkQuickTaskApi } from './fork/quick-task-bridge'
-import { forkChatStallApi } from './fork/chat-stall-bridge'
-import { forkGoalWaitsApi } from './fork/goal-wait-bridge'
-import { forkLimitResumeApi } from './fork/limit-resume-bridge'
-import { forkAgentGuardsApi } from './fork/agent-guards-bridge'
-import { forkWorkerCleanupApi } from './fork/worker-cleanup-bridge'
-import { forkMcpProfilesApi } from './fork/mcp-profiles-bridge'
-import { forkUsageLedgerApi } from './fork/usage-ledger-bridge'
-import { forkSyncStatusApi } from './fork/sync-status-bridge'
-import { forkThirdPartyNoticesApi } from './fork/third-party-notices-bridge'
-import { forkIdleRecoveryApi } from './fork/idle-recovery-bridge'
+import { forkPreloadApi } from './fork/fork-preload-api'
 
 installBrowserFindListener()
 
@@ -141,6 +120,10 @@ const telemetryAssignBrowserExtensionsBannerApi: PreloadApi['telemetryAssignBrow
   () => ipcRenderer.invoke('telemetry:assignBrowserExtensionsBanner')
 const telemetryGetConsentStateApi: PreloadApi['telemetryGetConsentState'] = () =>
   ipcRenderer.invoke('telemetry:getConsentState')
+const healthSampled = process.argv.includes('--orca-health-sample')
+const telemetryCountOpenApi: NonNullable<PreloadApi['telemetryCountOpen']> = (count) => {
+  void ipcRenderer.invoke('telemetry:countOpen', count).catch(() => {})
+}
 
 const api = {
   app: appApi,
@@ -179,6 +162,7 @@ const api = {
   telemetryAcknowledgeBanner: telemetryAcknowledgeBannerApi,
   telemetryGetConsentState: telemetryGetConsentStateApi,
   telemetryAssignBrowserExtensionsBanner: telemetryAssignBrowserExtensionsBannerApi,
+  ...(healthSampled ? { telemetryCountOpen: telemetryCountOpenApi } : {}),
   diagnostics: diagnosticsApi,
   agentCliAutoUpdate: agentCliAutoUpdateApi,
   settings: settingsApi,
@@ -219,28 +203,7 @@ const api = {
   cache: cacheApi,
   session: sessionApi,
   updater: updaterApi,
-  forkUpdateInstallWait: forkUpdateInstallWaitApi,
-  forkLostWork: forkLostWorkApi,
-  forkChatSleep: forkChatSleepApi,
-  forkBoundaryCompaction: forkBoundaryCompactionApi,
-  forkMemory: forkMemoryApi,
-  forkAgentQueue: forkAgentQueueApi,
-  forkGate: forkGateApi,
-  forkChatStall: forkChatStallApi,
-  forkLimitResume: forkLimitResumeApi,
-  forkGoalWaits: forkGoalWaitsApi,
-  forkAgentGuards: forkAgentGuardsApi,
-  forkWorkerCleanup: forkWorkerCleanupApi,
-  forkMcpProfiles: forkMcpProfilesApi,
-  forkUsageLedger: forkUsageLedgerApi,
-  forkSyncStatus: forkSyncStatusApi,
-  forkThirdPartyNotices: forkThirdPartyNoticesApi,
-  forkIdleRecovery: forkIdleRecoveryApi,
-  forkSnooze: forkSnoozeApi,
-  forkClashes: forkClashesApi,
-  forkReviewGuide: forkReviewGuideApi,
-  forkLetters: forkLettersApi,
-  forkQuickTask: forkQuickTaskApi,
+  ...forkPreloadApi,
   docPreview: docPreviewApi,
   notebook: notebookApi,
   fs: fsApi,

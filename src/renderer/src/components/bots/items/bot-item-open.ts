@@ -11,11 +11,13 @@ import { routeBotOpen, runFromOwnerRouting } from '@/lib/workspace/ownership/rou
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItem } from '../../../../../shared/bots/bot-items'
+import type { BotGroup } from '../../../../../shared/bots/bot-group'
 import { botOfHomeWorkspace } from '../../../../../shared/bots/bot-homes'
 import { findBotByWorkspace } from '../bot-workspace'
 import { botItemPanel } from '../../../../../shared/bots/bot-item-number-panel'
 import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import type { BotItemShow } from './use-bot-items'
+import { seedBotItemView } from './use-bot-item-view'
 
 // Fork (BAD-759): a null uid asks the panel to leave its open item for the list.
 export type BotItemOpenRequest = { bot: string; uid: string | null; ownerBotId?: string }
@@ -56,13 +58,16 @@ export function openBotItemInHome(uid: string, ownerBotId?: string): void {
  *  answering that it has no such item; `cancelled` when a newer navigation took over meanwhile. */
 export type BotItemNumberOpen = 'opened' | 'missing' | 'unreachable' | 'cancelled'
 
+/** The chat an item link is in: a bot's, or a group's room. */
+export type BotItemLinkHome = { bot: BotRef; group: false } | { bot: BotGroup; group: true }
+
 /**
  * An agent's link to its tracked work (`item:<n>`): the item with that number on `home`'s computer,
  * shown in the panel botItemPanel picks. `openPage` shows a bot's page first where that panel is
  * another bot's (`always`: every time, as a link opened from outside does).
  */
 export async function openBotItemNumber(
-  home: { bot: BotRef; group: boolean },
+  home: BotItemLinkHome,
   number: number,
   openPage: (bot: Bot) => boolean,
   options: { always?: Bot; signal?: AbortSignal; fromOwnerRouting?: boolean } = {}
@@ -73,7 +78,7 @@ export async function openBotItemNumber(
       return 'opened'
     }
   }
-  const shown = await callBotRpc<{ item: BotItem }>(home.bot, 'bots.items.owner.show', {
+  const shown = await callBotRpc<BotItemShow>(home.bot, 'bots.items.owner.show', {
     item: String(number),
     newest: true
   }).catch((error: unknown) =>
@@ -88,13 +93,19 @@ export async function openBotItemNumber(
   if (!shown) {
     return 'missing'
   }
-  let target = botItemPanel(home, shown.item.owner.botId, readHostBots(home.bot.hostId))
+  const ownerId = shown.item.owner.botId
+  const place = {
+    bot: home.bot,
+    memberIds: home.group ? home.bot.members.map((member) => member.botId) : null
+  }
+  const pickPanel = () => botItemPanel(place, ownerId, readHostBots(home.bot.hostId))
+  let target = pickPanel()
   if (!target) {
     await refreshBotHost(home.bot.hostId)
     if (options.signal?.aborted) {
       return 'cancelled'
     }
-    target = botItemPanel(home, shown.item.owner.botId, readHostBots(home.bot.hostId))
+    target = pickPanel()
   }
   if (!target) {
     return 'missing'
@@ -113,7 +124,8 @@ export async function openBotItemNumber(
     if (page && !openPage(page)) {
       return 'missing'
     }
-    openBotItem(target.panel, shown.item.uid, shown.item.owner.botId)
+    seedBotItemView({ hostId: home.bot.hostId, id: ownerId }, shown)
+    openBotItem(target.panel, shown.item.uid, ownerId)
     return 'opened'
   }
   return options.fromOwnerRouting && isSameHomeBot

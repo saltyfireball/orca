@@ -22,20 +22,19 @@ import {
   wakingLinearIssue,
   withAskedBy,
   type BotWriteTurn
-} from '../../bots/bot-owner-writes'
+} from '../../bots/access/bot-owner-writes'
 import type { BotItemsRemote } from '../../bots/bot-items-ops'
-import type { RuntimeLinearCommands } from '../../runtime/integrations/linear/runtime-linear-connection-commands'
+import type { RuntimeLinearCommands } from '../../runtime/integrations/linear/runtime-linear-commands'
+import { getLinearTeamStatesForWrite } from '../../runtime/integrations/linear/linear-state-resolution'
 
 const CARD_CALL_MS = 30_000
 const HISTORY = 200
 
-type CardLinear = Pick<
-  RuntimeLinearCommands,
-  | 'resolveLinearAgentWriteTarget'
-  | 'getLinearTeamStatesForWrite'
-  | 'linearIssueSetState'
-  | 'linearIssueAddComment'
->
+type CardLinear = {
+  read: Pick<RuntimeLinearCommands['read'], 'resolveLinearAgentWriteTarget'>
+  state: Pick<RuntimeLinearCommands['state'], 'linearIssueSetState'>
+  comments: Pick<RuntimeLinearCommands['comments'], 'linearIssueAddComment'>
+}
 
 export type ItemCardRuntime = { loadLinearCommands: () => Promise<CardLinear> }
 type CardStore = Pick<BotItemsRemote, 'forkItemCards' | 'eventsBefore' | 'forkItemsOnCard'>
@@ -128,7 +127,7 @@ async function doneOnCard(
   try {
     const linear = await runtime.loadLinearCommands()
     const signal = AbortSignal.timeout(CARD_CALL_MS)
-    const target = await linear.resolveLinearAgentWriteTarget({ input: url }, signal)
+    const target = await linear.read.resolveLinearAgentWriteTarget({ input: url }, signal)
     const state = target.issue.state
     if (isClosedCardState(state?.type)) {
       return `Card ${key} is already ${state?.name ?? 'closed'}; left as it is.`
@@ -139,14 +138,12 @@ async function doneOnCard(
     const workspaceId = target.workspaceId
     if (stillOpen.length === 0) {
       const teamId = target.issue.team?.id
-      const states = teamId
-        ? await linear.getLinearTeamStatesForWrite(teamId, workspaceId, signal)
-        : []
+      const states = teamId ? await getLinearTeamStatesForWrite(teamId, workspaceId, signal) : []
       const done = completedCardState(states)
       if (!done) {
         throw new Error('its team has no completed state')
       }
-      await linear.linearIssueSetState({ input: url, workspaceId, to: done.id }, signal)
+      await linear.state.linearIssueSetState({ input: url, workspaceId, to: done.id }, signal)
       moved = done.name
     }
     const body = itemCardDoneComment(item, proof, stillOpen)
@@ -188,7 +185,7 @@ async function waitingOnCards(
     try {
       const linear = await runtime.loadLinearCommands()
       const signal = AbortSignal.timeout(CARD_CALL_MS)
-      const target = await linear.resolveLinearAgentWriteTarget({ input: url }, signal)
+      const target = await linear.read.resolveLinearAgentWriteTarget({ input: url }, signal)
       if (isClosedCardState(target.issue.state?.type)) {
         lines.push(
           `Card ${key} is already ${target.issue.state?.name ?? 'closed'}; the wait was not posted.`
@@ -221,7 +218,7 @@ async function commentOnCard(
   if (waking && isSameLinearIssue(waking, target.issue.identifier)) {
     return false
   }
-  await linear.linearIssueAddComment(
+  await linear.comments.linearIssueAddComment(
     {
       input: url,
       workspaceId: target.workspaceId,

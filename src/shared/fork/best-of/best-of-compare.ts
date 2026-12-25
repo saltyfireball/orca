@@ -1,6 +1,8 @@
 // Best of N (FORK.md, SLRM-2393): the diff of each attempt and the pick, run from the CLI or the
 // window over the stock RPC of the host that owns each worktree (git.branchCompare, git.status,
 // worktree.archive, worktree.rm). Nothing here reaches a host by itself: `call` does.
+import { errorMessage } from '../../errors/error-message'
+import type { RpcMethodName } from '../../rpc-contract/rpc-params-catalog.generated'
 import type {
   GitBranchChangeEntry,
   GitBranchCompareResult,
@@ -12,7 +14,7 @@ import type { ForkBestOfAttemptFacts, ForkBestOfShowResult } from './best-of-wir
 /** One RPC call: environmentId null is this machine's Orca, else that paired server. */
 export type ForkBestOfCall = (
   environmentId: string | null,
-  method: string,
+  method: RpcMethodName,
   params: Record<string, unknown>
 ) => Promise<unknown>
 
@@ -28,10 +30,6 @@ export type ForkBestOfDiff = {
 }
 
 export type ForkBestOfDiffResult = { diff: ForkBestOfDiff } | { error: string } | { pending: true }
-
-function message(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
 
 function worktreeSelector(worktreeId: string): string {
   return `id:${worktreeId}`
@@ -97,7 +95,7 @@ export async function readForkBestOfDiff(
       }
     }
   } catch (error) {
-    return { error: message(error) }
+    return { error: errorMessage(error) }
   }
 }
 
@@ -126,7 +124,7 @@ async function settleLoser(
     await call(facts.environmentId, 'worktree.rm', { worktree, deleteBranch: false })
     return { kind: 'removed' }
   } catch (error) {
-    return { kind: 'failed', message: message(error) }
+    return { kind: 'failed', message: errorMessage(error) }
   }
 }
 

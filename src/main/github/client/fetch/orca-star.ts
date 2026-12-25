@@ -2,6 +2,7 @@ import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-
 import { acquire, release } from '../../execution/github-operation-slots'
 import { runAsDefaultWslCliUserAct } from '../../../git/command-runner/hosted-cli/default-wsl-cli-fallback'
 import { noteRateLimitSpend, rateLimitGuard } from '../../api/rate-limit'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { FORK_REPO } from '../../../../shared/fork/brand/fork-links'
 // Fork (BAD-1953): the star prompts check and star Blackfish's repository, not upstream's.
 export const ORCA_REPO = FORK_REPO
@@ -57,7 +58,7 @@ async function runOrcaStarredCheck(): Promise<boolean | null> {
     }
     return null
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err)
+    const message = errorMessage(err)
     // Only a confirmed 404 establishes that the user has not starred.
     if (message.includes('HTTP 404')) {
       noteRateLimitSpend('core', 1)
@@ -72,7 +73,7 @@ async function runOrcaStarredCheck(): Promise<boolean | null> {
 export async function starOrca(): Promise<boolean> {
   await acquire()
   try {
-    // Starring is always a click, so it may start the stopped distro its gh lives in (E9).
+    // Starring is always a click, so it may start the stopped distro its gh lives in.
     await runAsDefaultWslCliUserAct(() =>
       ghExecFileAsync(['api', '-X', 'PUT', `user/starred/${ORCA_REPO}`], {
         encoding: 'utf-8',

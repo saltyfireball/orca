@@ -14,6 +14,7 @@ import {
 } from '../../automations/automation-event-prompt'
 import type { BotRunChat } from '../../automations/bot-automation-launch'
 import { captureAutomationRunMessage } from '../../automations/automation-run-message-capture'
+import { withAutomationRerunContext } from '../../automations/automation-rerun'
 import type { AutomationBotLauncher } from '../../automations/launch/automation-launch'
 import { automationRunMemoryLabel } from '../../bots/bot-turn-source'
 import { automationVoiceOf } from './automation-maker-scope'
@@ -55,7 +56,8 @@ export function runMessage(
     room
   )
   return {
-    text: framed.text,
+    // A Rerun's own time (upstream), after the framed text so the prompt's span holds.
+    text: withAutomationRerunContext(framed.text, run),
     automationRun: captureAutomationRunMessage(automation, run, asker, framed.span),
     memorySource: automationRunMemoryLabel(automation.name, run.event, maker)
   }

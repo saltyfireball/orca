@@ -36,7 +36,7 @@ export async function forkResolveItemCardRefs(
       const key = ref.trim()
       try {
         const linear = await loaded
-        const target = await linear.resolveLinearAgentWriteTarget(
+        const target = await linear.read.resolveLinearAgentWriteTarget(
           { input: key },
           AbortSignal.timeout(CARD_CALL_MS)
         )

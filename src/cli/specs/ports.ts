@@ -6,6 +6,7 @@ export const PORTS_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['ports'],
     summary: 'List the listening ports Orca detected for a workspace',
+    rootHelp: { section: 'Worktrees' },
     usage: 'orca ports [--worktree <selector>] [--all] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'worktree', 'all'],
     notes: [

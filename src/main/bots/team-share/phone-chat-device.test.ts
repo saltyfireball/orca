@@ -9,24 +9,21 @@ import nacl from 'tweetnacl'
 import { afterEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '../../../shared/bot-runtime-capabilities'
-import { SHARE_SELF } from '../../../shared/bots/bot-share-rpc-methods'
 import { ShareAcceptDelivery } from '../../../shared/connector-share-contract'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import { remoteRuntimeClientCapabilities } from '../../../shared/remote-runtime/remote-runtime-client-capabilities'
+import { loadAllRpcMethods } from '../../runtime/rpc/methods/rpc-method-registry'
 import { forkBotShareRowsRead } from '../../fork/device-approval/bot-share-rows-record'
-import { denyRpcMethodForCaller } from '../../runtime/rpc/callers/rpc-caller-scope'
-import { ALL_RPC_METHODS } from '../../runtime/rpc/methods/rpc-method-registry'
 import type { AuthenticatedMobileSocket } from '../../runtime/rpc/mobile/mobile-socket-wiring'
 import { BotShareDeviceStore } from '../../runtime/rpc/server/pairing/bot-share-device-store'
 import { mintBotShareOffer } from '../../runtime/rpc/server/pairing/bot-share-offer'
-import {
-  botShareCallerScopeOf,
-  botSharePrincipalOf
-} from '../../runtime/rpc/server/pairing/device-principal'
+import { botSharePrincipalOf } from '../../runtime/rpc/server/pairing/device-principal'
 import { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
-import { acceptBotShare } from '../bot-team-share-deliveries'
+import { acceptBotShare } from '../sharing/bot-team-share-deliveries'
 import { O, OTHER, rig, settleTeammateRig, SHARED, TEAMMATE } from './teammate-tabs.test-support'
 import { withTeamSharingOn } from './team-sharing-switch.test-fixture'
+
+const ALL_RPC_METHODS = await loadAllRpcMethods()
 
 withTeamSharingOn()
 afterEach(settleTeammateRig)
@@ -201,7 +198,7 @@ it('keeps the phone to the listed calls, whatever it claims, also after a reconn
   const { server, store, connect } = startHost(runtime, userDataPath)
   // Fork BAD-1652: a start holds every saved row until its record is read.
   await forkBotShareRowsRead(store)
-  server['teammatePhones'].extend({ sessionId: 'rtf_phone', until: Infinity })
+  server['teammateDevices'].phones.extend({ sessionId: 'rtf_phone', until: Infinity })
   for (const call of [connect(phone.deviceId), connect(phone.deviceId)]) {
     const reached: string[] = []
     for (const { name } of ALL_RPC_METHODS) {
@@ -241,21 +238,6 @@ it('keeps the phone to the listed calls, whatever it claims, also after a reconn
   expect(
     await chat('agentSession.history', { sessionId: 'chat-elsewhere', direction: 'tail' })
   ).toMatchObject({ ok: false, error: { code: 'not_found' } })
-})
-
-it('allows exactly the listed calls; one added later is refused until it is listed', async () => {
-  const phone = await accept(new BotShareDeviceStore(tempDir(), () => true), { phone: true })
-  const scope = botShareCallerScopeOf(phone, EVERY_CLAIM)
-  expect(
-    ALL_RPC_METHODS.filter(
-      ({ name, permission, share }) => !denyRpcMethodForCaller(scope, name, permission, share)
-    )
-      .map(({ name }) => name)
-      .toSorted()
-  ).toEqual(ALLOWED)
-  expect(
-    denyRpcMethodForCaller(scope, 'agentSession.addedLater', 'workspace', SHARE_SELF)
-  ).not.toBeNull()
 })
 
 it('saves the phone in a form older builds refuse, and a computer as before', async () => {

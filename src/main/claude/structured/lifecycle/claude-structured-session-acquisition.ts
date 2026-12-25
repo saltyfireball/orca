@@ -8,6 +8,7 @@ import { forkPlanPermissions } from '../../../fork/plan-mode/claude-plan-mcp-rea
 import * as replay from '../turns/claude-replay-turn-resolution'
 import { claudeFrameSendFacts } from '../turns/claude-command-lifecycle'
 import { claudeSessionStateEndsTurn } from '../turns/claude-session-state-turn-over'
+import { reportClaudeHeldSends } from '../dispatch/claude-held-send-reports'
 import { settleClaudeTurnEndWaiters } from '../turns/claude-request-end-wait'
 import * as proof from '../startup/claude-structured-init-proof'
 import { withClaudeConfigDirEnv } from '../launch/claude-config-dir-pin'
@@ -269,6 +270,7 @@ export async function acquireClaudeSession(
     })
     session.reportedOptions = observedOptions
     liveSession = session
+    reportClaudeHeldSends(session, () => deps.onHeldSendsChanged?.({ sessionId }))
     session.firstRootInit = firstRootInit
     session.orderedPermissionMode = permissions.orderedMode
     session.liveFullAccess = permissions.liveFullAccess

@@ -19,7 +19,7 @@ import {
   readJournalConnectorReplies,
   readOwedJournalConnectorReplies
 } from '../../native-chat/agent-session-journal/connector-replies/journal-connector-replies-read'
-import { migrateJournalDomainSchema } from '../../native-chat/agent-session-journal/journal-domain-schema'
+import { migrateJournalDomainSchema } from '../../native-chat/agent-session-journal/database/journal-domain-schema'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { setAgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { AgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store'

@@ -40,7 +40,7 @@ export const PAUSE_ALL_STARTERS: readonly PauseAllStarter[] = [
     answer: 'skipped',
     reason:
       "Recorded as a skipped run with the reason in run history; a person's Run now goes, an agent's is skipped (row agent-manual-run, BAD-1543).",
-    gates: [{ file: 'src/main/automations/dispatch/automation-dispatch-request.ts', calls: 1 }],
+    gates: [{ file: 'src/main/fork/automation-run-caller/dispatch-request-hooks.ts', calls: 1 }],
     orcad: {
       from: 'src/main/orcad/host-runtime/orcad-automations.ts',
       call: 'createRuntimeAutomationService'

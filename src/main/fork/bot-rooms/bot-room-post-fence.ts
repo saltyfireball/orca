@@ -15,6 +15,7 @@ type Post = Pick<
   | 'automationRun'
   | 'fromItems'
   | 'fromReports'
+  | 'fromChat'
   | 'fromPost'
   | 'viaOwnerToken'
 >
@@ -27,6 +28,7 @@ export function ownerTyped(post: Post): boolean {
     !post.fromPost &&
     !post.fromItems &&
     !post.fromReports &&
+    !post.fromChat &&
     !post.automationRun
   )
 }

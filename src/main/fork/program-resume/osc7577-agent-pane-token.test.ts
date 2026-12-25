@@ -54,7 +54,10 @@ async function spawnPaneEnv(launchAgent?: string): Promise<Record<string, string
     ...(launchAgent ? { launchAgent, command: launchAgent } : {})
   } as unknown as PtySpawnIpcArgs
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: no runtime, as a plain window spawn.
-  const deps = { store: {}, getLocalPtyStartupPromise: () => undefined } as unknown as PtySpawnIpcDeps
+  const deps = {
+    store: {},
+    getLocalPtyStartupPromise: () => undefined
+  } as unknown as PtySpawnIpcDeps
   const ctx = createPtyIpcSpawnState(deps, args)
   await assemblePtyIpcSpawnEnv(ctx)
   expect(ctx.baseEnv?.ORCA_PANE_KEY).toBe(PANE)

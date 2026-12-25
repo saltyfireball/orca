@@ -23,6 +23,7 @@ import { runHook } from '../../workspace-hooks/hooks'
 import { makeHookTestRepo } from '../../workspace-hooks/hooks-test-fixtures'
 import { pairingCallerReportParams } from '../../../shared/fork/pairing-caller-report-params'
 import { PAIRING_AGENT_ENV_MARKERS } from '../../../shared/fork/pairing-person'
+import { forkPrecheckMayBeBot } from './host-started-programs'
 import { forkRequireOwnerPerson } from './pairing-person-rpc'
 import { setForkPairingPersonConfirm, type PairingPersonAsk } from './pairing-person-gate'
 import { forkCallerProcessAgent, setForkCallerProcessRead } from './caller-process-tree'
@@ -205,6 +206,22 @@ describe.runIf(posix)('an orca owner command in a program this host starts', () 
     expect(result.output).toMatch(
       /"ok":false.*the orca CLI run by a program this host started itself/
     )
+  })
+})
+
+// BAD-2108: upstream v1.4.323 runs a bot automation's precheck with the bot's chat as its session.
+describe("a bot automation's precheck", () => {
+  const made = (forkMaker: AutomationMaker | undefined, forkEditedBy?: AutomationMaker) =>
+    forkPrecheckMayBeBot({ name: 'Nightly tidy', forkMaker, forkEditedBy }, 'bot-1')
+
+  it('runs as the bot only when the bot itself or its owner made the automation', () => {
+    expect(made({ kind: 'owner' })).toBe(true)
+    expect(made({ kind: 'agent', botId: 'bot-1' })).toBe(true)
+    expect(made({ kind: 'agent', botId: 'bot-2' })).toBe(false)
+    expect(made({ kind: 'agent', session: 'chat-1' })).toBe(false)
+    expect(made({ kind: 'plugin', name: 'Sample' })).toBe(false)
+    expect(made(undefined)).toBe(false)
+    expect(made({ kind: 'owner' }, { kind: 'agent', botId: 'bot-2' })).toBe(false)
   })
 })
 

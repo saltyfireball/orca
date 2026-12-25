@@ -23,6 +23,7 @@ import {
 } from '../../../shared/automations/history/automation-run-failure-copy'
 import { forkAutomationNoteLaunch } from '../../fork/agent-guards/agent-guards-service'
 import { parseWslDistroHold } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { AwakeDeadlineError, withinAwakeDeadline } from '../../power/awake-deadline'
 import { dispatchStep, precheckStep, type AutomationLaunchStep } from './automation-launch-steps'
 import { createAutomationLaunchGate } from '../launch/automation-launch-gate'
@@ -58,13 +59,9 @@ export class AutomationDispatchRefusedError extends Error {
   }
 }
 
-function describeDispatchError(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
-/** A launch the runtime held for a stopped WSL distro is a retryable skip, not a crash (E9). */
+/** A launch the runtime held for a stopped WSL distro is a retryable skip, not a crash. */
 function heldForStoppedWslDistro(error: unknown): AutomationRunFailure | null {
-  const hold = parseWslDistroHold(describeDispatchError(error))
+  const hold = parseWslDistroHold(errorMessage(error))
   return hold ? automationRunFailure('wslDistroStopped', { distro: hold.distro }) : null
 }
 
@@ -147,7 +144,7 @@ export async function runAutomationLaunch<Target extends RunTarget>(
           ? { notStarted: true as const, retryableStartFailure: true as const }
           : {}),
         ...(automation.surface === 'chat' ? { dispatchedAt, precheckResult } : {}),
-        ...(refusal ?? (expired ? handOff.failure : { error: describeDispatchError(error) }))
+        ...(refusal ?? (expired ? handOff.failure : { error: errorMessage(error) }))
       })
       return expired ? timedOut(ctx, failed) : failed.run
     }
@@ -179,18 +176,26 @@ export async function runAutomationLaunch<Target extends RunTarget>(
       }).run
     }
   }
-  const updated = ctx.transition({
-    status: 'dispatched',
-    dispatchedAt,
-    launchedAt: dispatchedAt,
-    ...launchRunTarget,
-    // Watched completions omit the precheck result.
-    ...(precheckResult ? { precheckResult } : {}),
-    ...(launch.setupSkippedReason ? { setupSkippedReason: launch.setupSkippedReason } : {}),
-    ...(launch.setupSkippedContent ? { setupSkippedContent: launch.setupSkippedContent } : {}),
-    ...(launch.forkChatDelivery ? { forkChatDelivery: launch.forkChatDelivery } : {}),
-    error: null
-  })
+  let updated: ReturnType<typeof ctx.transition> | undefined
+  try {
+    updated = ctx.transition({
+      status: 'dispatched',
+      dispatchedAt,
+      launchedAt: dispatchedAt,
+      ...launchRunTarget,
+      // Watched completions omit the precheck result.
+      ...(precheckResult ? { precheckResult } : {}),
+      ...(launch.setupSkippedReason ? { setupSkippedReason: launch.setupSkippedReason } : {}),
+      ...(launch.setupSkippedContent ? { setupSkippedContent: launch.setupSkippedContent } : {}),
+      ...(launch.forkChatDelivery ? { forkChatDelivery: launch.forkChatDelivery } : {}),
+      error: null
+    })
+  } finally {
+    // The run was cancelled or removed first, so nothing will read this launch's completion.
+    if (!updated?.applied) {
+      gate.withdraw()
+    }
+  }
   if (!updated.applied) {
     return updated.run
   }
@@ -229,7 +234,7 @@ export async function runAutomationLaunch<Target extends RunTarget>(
             runId: run.id,
             status: 'dispatch_failed',
             ...completionTarget,
-            error: describeDispatchError(error)
+            error: errorMessage(error)
           })
       )
       .finally(untrack)

@@ -4,28 +4,30 @@ import type { SettingsSearchEntry } from '@/components/settings/search/settings-
 import { bestOfSearchEntry } from '../best-of/best-of-search-entry'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { searchKeywordTranslator } from '@/components/settings/search/settings-search-keywords'
+import { searchKeywords } from '@/components/settings/search/settings-search-keywords'
 
 export function computerOwnWindowSearchEntry(t: Translate = translate): SettingsSearchEntry {
-  const translateSearchKeyword = searchKeywordTranslator(t)
   return {
     title: t('fork.computerOwnWindow.title', 'Computer use in Orca windows'),
     description: t(
       'fork.settingsPane.search.computerOwnWindow',
       "Let `orca computer` click and type in Orca's own windows. Off: agents can look at them but not act."
     ),
-    keywords: [
-      ...translateSearchKeyword('fork.computerOwnWindow.keyword.computerUse', 'computer use'),
-      ...translateSearchKeyword('fork.computerOwnWindow.keyword.desktop', 'desktop'),
-      ...translateSearchKeyword('fork.computerOwnWindow.keyword.click', 'click'),
-      ...translateSearchKeyword('fork.computerOwnWindow.keyword.type', 'type'),
-      ...translateSearchKeyword('fork.computerOwnWindow.keyword.approval', 'approval'),
-      ...translateSearchKeyword(
-        'fork.computerOwnWindow.keyword.forkComputerUseAllowOrcaWindows',
-        'forkComputerUseAllowOrcaWindows',
-        { englishOnly: true }
-      )
-    ]
+    keywords: searchKeywords(
+      [
+        ['fork.computerOwnWindow.keyword.computerUse', 'computer use'],
+        ['fork.computerOwnWindow.keyword.desktop', 'desktop'],
+        ['fork.computerOwnWindow.keyword.click', 'click'],
+        ['fork.computerOwnWindow.keyword.type', 'type'],
+        ['fork.computerOwnWindow.keyword.approval', 'approval'],
+        [
+          'fork.computerOwnWindow.keyword.forkComputerUseAllowOrcaWindows',
+          'forkComputerUseAllowOrcaWindows',
+          { englishOnly: true }
+        ]
+      ],
+      t
+    )
   }
 }
 

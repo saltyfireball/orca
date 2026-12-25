@@ -9,6 +9,7 @@ const QUEUE_BATCH_COPY = path.join(
   'requests',
   'agent-session-queued-message-wire.ts'
 )
+const GOOGLE_HOST_COPY = path.join('src', 'shared', 'host-copy', 'google-host-copy-text.ts')
 const REPORTED_SKILL_COPY = path.join(
   'src',
   'shared',
@@ -109,8 +110,10 @@ export const LOCALIZATION_SURFACES = {
       ),
       USAGE_STATUS_COPY_ROOT,
       QUEUE_BATCH_COPY,
+      GOOGLE_HOST_COPY,
       ...NATIVE_CHAT_SHARED_FORMATTERS,
       path.join('src', 'shared', 'source-control', 'review-comments', 'pr-comment-time.ts'),
+      path.join('src', 'shared', 'github', 'comments', 'hidden-comment-label.ts'),
       path.join('src', 'shared', 'remote-runtime', 'relay', 'relayed-wsl-hosts.ts'),
       path.join('src', 'shared', 'agent-usage', 'rate-limits', 'cursor-usage-buckets.ts'),
       path.join('src', 'shared', 'native-chat', 'tools', 'native-chat-tool-identity.ts')
@@ -155,6 +158,7 @@ export const LOCALIZATION_SURFACES = {
         'host-updates',
         'remote-server-install-waiting-line.ts'
       ),
+      path.join('src', 'shared', 'github', 'comments', 'hidden-comment-label.ts'),
       path.join('src', 'shared', 'automations', 'automation-wait-label.ts'),
       path.join('src', 'shared', 'automations', 'item-wait-copy.ts'),
       path.join('src', 'shared', 'bots', 'bot-look-around-every-label.ts'),
@@ -195,6 +199,7 @@ export const LOCALIZATION_SURFACES = {
       ),
       USAGE_STATUS_COPY_ROOT,
       QUEUE_BATCH_COPY,
+      GOOGLE_HOST_COPY,
       ...NATIVE_CHAT_SHARED_FORMATTERS
     ],
     runtimeRequiredPath: path.join('mobile', 'src', 'i18n', 'en-runtime-required.json'),

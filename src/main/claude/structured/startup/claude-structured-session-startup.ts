@@ -42,7 +42,7 @@ import {
   type ClaudeExternalAuthSettingsSnapshot
 } from './claude-external-auth'
 import type { ClaudeSession } from '../claude-structured-session-state'
-import { noteCommandGuardChatInitialized } from '../../../fork/command-guards/command-guards-chat-registry'
+import * as fork from '../../../fork/claude-launch/session-startup-hooks'
 import {
   readClaudeSettingsAutoDisabled,
   readClaudeSettingsBypassDisabled
@@ -133,7 +133,7 @@ export async function readClaudeStartupFacts(input: {
     )
   }
   // Fork (BAD-764): whether Claude Code took the command guard's hook.
-  noteCommandGuardChatInitialized(input.sessionId, initialization)
+  fork.noteCommandGuardChatInitialized(input.sessionId, initialization)
   input.emit({
     type: 'options',
     sessionId: input.sessionId,
@@ -284,6 +284,7 @@ async function settleClaudeStartupSettings(
     session.bypassDisabled ??= readClaudeSettingsBypassDisabled(settings)
     session.autoDisabled ??= readClaudeSettingsAutoDisabled(settings)
     syncClaudeExternalAuth(session, initialized, settings)
+    session.accountOverrideNotice = fork.claudeAccountOverrideNotice(session, initialized, settings)
     void syncClaudeBackgroundCompaction({
       session,
       backgroundCompaction: input.backgroundCompaction,

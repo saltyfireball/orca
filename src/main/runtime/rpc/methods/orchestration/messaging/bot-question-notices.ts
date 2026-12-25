@@ -11,7 +11,7 @@ import {
 import {
   BOT_REQUEST_DROP_REASONS,
   type BotRequestNoticeWhy
-} from '../../../../../bots/bot-request-view'
+} from '../../../../../bots/requests/bot-request-view'
 import { forkCustomAcpAnswerBeforeNotice } from '../../../../../fork/custom-acp-agents/custom-acp-final-answer'
 import { ensureSenderRecords, tellSender, tellSenderHeld } from './bot-request-sender-notice'
 

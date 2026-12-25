@@ -1,7 +1,7 @@
 // Fork test (BAD-694): another bot's card handoff is titled with the card alone, so a search for the
 // card key finds the chat. Kept apart from upstream's title tests.
 import { expect, it } from 'vitest'
-import { botRequestChatTitle } from './bot-request-view'
+import { botRequestChatTitle } from './requests/bot-request-view'
 
 it("titles another bot's card handoff with the card alone", () => {
   expect(

@@ -13,7 +13,9 @@ vi.mock('@/store', () => ({
     getState: () => state
   })
 }))
-vi.mock('@/components/bots/BotAvatar', () => ({ BotAvatar: () => <span data-avatar="bot" /> }))
+vi.mock('@/components/bots/avatars/BotAvatar', () => ({
+  BotAvatar: () => <span data-avatar="bot" />
+}))
 vi.mock('@/components/agent/icons/AgentIcon', () => ({
   AgentIcon: () => <span data-avatar="agent" />
 }))

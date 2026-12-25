@@ -6,6 +6,7 @@
 import { startTransition, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/class-names'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotItemViewFileContext, useBotItemWebLinkSource } from './bot-item-link-context'
@@ -48,6 +49,7 @@ import { useBotItemView, type BotItemViewRead } from './use-bot-item-view'
 import { useBotItemCommentAttachments } from './use-bot-item-comment-attachments'
 import { useBotItemPendingComments } from './use-bot-item-pending-comments'
 import * as Steps from '../../../fork/bot-owner-steps/item-view-hooks'
+import { BotItemActivityLoading, BotItemUnread } from './BotItemLoading'
 import {
   BotItemAssigneeRow,
   BotItemBotNamesContext,
@@ -121,34 +123,6 @@ export function BotItemView(
   )
 }
 
-/** No item to show yet (reading, or the read failed): the arrows still sit at the bottom, and it holds
- *  focus a removed control (Retry) dropped. */
-function BotItemUnread(p: {
-  takeFocus?: () => boolean
-  failed: boolean
-  deleted: boolean
-  nav?: React.ReactNode
-  children: React.ReactNode
-}): React.JSX.Element {
-  const { takeFocus, failed, deleted, nav, children } = p
-  const pane = useRef<HTMLDivElement | null>(null)
-  useEffect(
-    () => void (takeFocus?.() && pane.current?.focus({ preventScroll: true })),
-    [takeFocus, failed, deleted]
-  )
-  return (
-    <div
-      ref={pane}
-      tabIndex={-1}
-      data-bot-item-focus-home=""
-      className="flex min-h-0 flex-1 flex-col outline-none"
-    >
-      {children}
-      {nav ? <Steps.BotItemNavRow nav={nav} /> : null}
-    </div>
-  )
-}
-
 export function BotItemDeletedNotice(): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -212,6 +186,9 @@ export function BotItemBody(
   const [activityMounted, setActivityMounted] = useState(false)
   // Queue one interruptible mount so store updates cannot keep Activity waiting in a new lane.
   useEffect(() => void startTransition(() => setActivityMounted(true)), [])
+  const activityShown = view.eventsRead && activityMounted
+  // The skeleton takes only the room left in the pane, so it never makes the page scroll.
+  const activityLoading = !activityShown && !view.failed && !deleted
   const follow = useBotTranscriptFollow({
     itemCount: view.events.length + pending.shown.length,
     isWorking: false,
@@ -313,7 +290,10 @@ export function BotItemBody(
                           scrollerProps.onWheel?.(event)
                         }
                         // Chromium's selection autoscroll jumps to the top while the sticky title is dragged over.
-                        className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto scroll-pb-[var(--native-chat-dock-fade)] [overflow-anchor:none] has-[[data-bot-item-title]:active]:overflow-y-hidden has-[[data-bot-item-title]:active]:[scrollbar-gutter:stable]"
+                        className={cn(
+                          'scrollbar-sleek min-h-0 flex-1 overflow-y-auto scroll-pb-[var(--native-chat-dock-fade)] [overflow-anchor:none] has-[[data-bot-item-title]:active]:overflow-y-hidden has-[[data-bot-item-title]:active]:[scrollbar-gutter:stable]',
+                          activityLoading && 'flex flex-col'
+                        )}
                       >
                         <BotItemHeader
                           bot={bot}
@@ -325,7 +305,14 @@ export function BotItemBody(
                           headerRef={headerRef}
                           stepsLine={place.line}
                         />
-                        <div ref={contentRef} className={`flex flex-col gap-4 pt-2 ${GUTTER}`}>
+                        <div
+                          ref={contentRef}
+                          className={cn(
+                            'flex flex-col gap-4 pt-2',
+                            GUTTER,
+                            activityLoading && 'min-h-0 flex-1'
+                          )}
+                        >
                           {item.description ? (
                             <BotItemClampedText
                               text={item.description}
@@ -344,7 +331,12 @@ export function BotItemBody(
                                 {t('bots.items.field.chat', 'Chat')}
                               </dt>
                               <dd className="flex h-6 items-center">
-                                <Steps.BotItemChatLink bot={bot} chat={chat} title={chatTitle} />
+                                <Steps.BotItemChatLink
+                                  bot={bot}
+                                  item={item}
+                                  chat={chat}
+                                  title={chatTitle}
+                                />
                               </dd>
                               {item.doneMeans ? (
                                 <>
@@ -361,7 +353,9 @@ export function BotItemBody(
                           <fieldset disabled={offline} className="contents">
                             {place.above}
                           </fieldset>
-                          <section className="pb-6">
+                          <section
+                            className={cn('pb-6', activityLoading && 'min-h-0 overflow-clip')}
+                          >
                             <h3 className="mb-1.5 text-xs text-muted-foreground">
                               {t('bots.items.view.activity', 'Activity')}
                             </h3>
@@ -376,7 +370,7 @@ export function BotItemBody(
                               </Button>
                             ) : null}
                             {/* From the list's row, the Activity shows once read: never a false "No comments". */}
-                            {view.eventsRead && activityMounted ? (
+                            {activityShown ? (
                               <BotItemBotNamesContext value={botNames}>
                                 <BotItemActivityList
                                   bot={bot}
@@ -388,6 +382,8 @@ export function BotItemBody(
                                   onWindowDrawn={follow.repinIfFollowing}
                                 />
                               </BotItemBotNamesContext>
+                            ) : activityLoading ? (
+                              <BotItemActivityLoading />
                             ) : null}
                           </section>
                         </div>

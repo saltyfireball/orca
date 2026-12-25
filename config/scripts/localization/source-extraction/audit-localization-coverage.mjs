@@ -15,6 +15,7 @@ import {
   hasAncestorObjectPropertyName,
   isDeferredScopeBoundary,
   isInsideConditionalConditionOrElementKey,
+  isSearchKeywordTupleText,
   nearestAncestorObjectPropertyName,
   nearestObjectPropertyName,
   propertyNameText
@@ -373,7 +374,11 @@ export function collectLocalizationCandidates(
 
   function pushReport(node, kind, text, dynamic = false) {
     const value = compactText(text)
-    if (!hasHumanLanguageText(value) || isInsideLocalizationCall(node)) {
+    if (
+      !hasHumanLanguageText(value) ||
+      isInsideLocalizationCall(node) ||
+      isSearchKeywordTupleText(node)
+    ) {
       return
     }
     if (kind.startsWith('catalog-data:') && options.catalogEnglish?.has(value)) {

@@ -206,6 +206,7 @@ export async function runCleanupScenario(args: {
   } as unknown as RuntimeWorktreePsSummary
   const prData = args.pr && { ...args.pr, headSha: args.pr.headSha ?? prHead }
   const store = partialRuntimeStore({
+    getProjects: () => [],
     getRepos: () => [repo],
     getWorktreeMeta: () => undefined,
     getWorkspaceSession: () => ({

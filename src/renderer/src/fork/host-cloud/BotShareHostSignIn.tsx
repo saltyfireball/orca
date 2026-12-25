@@ -7,7 +7,10 @@ import React, { useEffect, useRef } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useBotHostOrcaAccount, useBotHostSignIn } from '@/lib/bot-host-orca-account'
-import { BotHostSignInControl, SignInWaiting } from '@/components/bots/BotConnectorsHostNotice'
+import {
+  BotHostSignInControl,
+  SignInWaiting
+} from '@/components/bots/connectors/BotConnectorsHostNotice'
 import {
   BotHostSignInBlocked,
   useBotHostSignInFromHere

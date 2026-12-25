@@ -1,5 +1,5 @@
 const sanitizeDirectoryMock: Mock = vi.hoisted(() => vi.fn())
-vi.mock('../../worktrees/floating-workspace-directory', () => ({
+vi.mock('../../../workspaces/paths/floating-workspace-directory', () => ({
   sanitizeFloatingWorkspaceDirectorySetting: sanitizeDirectoryMock
 }))
 const confirmBrowserPasswordOwnerMock: Mock = vi.hoisted(() => vi.fn())

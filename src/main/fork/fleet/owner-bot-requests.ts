@@ -9,7 +9,7 @@ import {
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { BotRequestRow } from '../../runtime/orchestration/db/bot-requests/bot-request-store'
 import { fleetText, sqliteTime } from './owner-run-asks'
-import { botRequestSenderName, type BotRequestRecord } from '../../bots/bot-request-view'
+import { botRequestSenderName, type BotRequestRecord } from '../../bots/requests/bot-request-view'
 
 function recordOf(row: BotRequestRow): BotRequestRecord | null {
   try {

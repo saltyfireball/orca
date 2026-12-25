@@ -1,6 +1,7 @@
 /** Pin runtime pairing revisions and SSH registration generations to captured owners. Validate responses: an old host may ignore selectors and return other hosts’ rows. */
 
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   Automation,
@@ -36,12 +37,10 @@ import {
   assertOwnerFencingSupported,
   assertAutomationCreateIdempotencySupported,
   AutomationHostScopeUnsupportedError,
+  rethrowRerunError,
   REQUEST_TIMEOUT_MS
 } from './automation-capability-probe'
-import {
-  assertForkAutomationMcpProfileCreated,
-  assertForkAutomationMcpProfileSupported
-} from '@/fork/agent-profiles/automation-mcp-profile-move'
+import * as fork from '@/fork/agent-profiles/automation-mcp-profile-move'
 import {
   AUTOMATION_LIST_HOST_SCOPE_RUNTIME_CAPABILITY,
   AUTOMATION_LIST_HOST_SCOPE_UPDATE_REQUIRED_MESSAGE
@@ -97,7 +96,7 @@ export function ownerPrecondition(owner: AutomationOwnerRef): AutomationOwnerPre
 
 async function callAuthority<TResult>(
   authority: AutomationAuthorityRef,
-  method: string,
+  method: RpcMethodName,
   params: unknown
 ): Promise<TResult> {
   return await callRuntimeRpc<TResult>(runtimeTarget(authority), method, params, {
@@ -312,6 +311,20 @@ export async function runAutomationNowForOwner(
   return result.run
 }
 
+export async function rerunAutomationForOwner(
+  owner: AutomationOwnerRef,
+  automationId: string,
+  runId: string
+): Promise<AutomationRun> {
+  await assertOwnerFencingSupported(owner.authority)
+  const result = await callAuthority<{ run: AutomationRun }>(owner.authority, 'automation.rerun', {
+    automationId,
+    runId,
+    expectedOwner: ownerPrecondition(owner)
+  }).catch(rethrowRerunError)
+  return result.run
+}
+
 export async function createAutomationForDestination(
   authority: AutomationAuthorityRef,
   input: AutomationCreateInput,
@@ -321,15 +334,14 @@ export async function createAutomationForDestination(
     await assertAutomationCreateIdempotencySupported(authority)
   }
   const status = await assertOwnerFencingSupported(authority)
-  await assertForkAutomationMcpProfileSupported(authority, input)
+  await fork.assertForkAutomationMcpProfileSupported(authority, input)
   // Why before create: a move is create-then-delete and must refuse before mutating anything.
   const prepared = await prepareAutomationLaunchSetup(authority, input, status)
   const result = await callAuthority<{ automation: Automation }>(authority, 'automation.create', {
     ...toRuntimeAutomationCreateInput(prepared),
     destination
   })
-  await assertForkAutomationMcpProfileCreated(input, result.automation, (id) =>
-    callAuthority(authority, 'automation.delete', { id })
-  )
+  const remove = (id: string) => callAuthority(authority, 'automation.delete', { id })
+  await fork.assertForkAutomationMcpProfileCreated(input, result.automation, remove)
   return result.automation
 }

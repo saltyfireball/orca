@@ -725,7 +725,7 @@ describe('Feishu/Lark connector end-to-end (fake WS + REST + QR registration)', 
     expect(approvalCard.content).toContain('Write test string to a temp file and print it')
     expect(approvalCard.content).toContain('python3 -c \\"print(\'hello_world\')\\"')
 
-    // Clicking Allow without ownerName patches the card with generic owner wording (never raw open_id).
+    // Clicking Allow without ownerName patches the card with the choice (never raw open_id).
     await server.pushEvent(APP_SCOUT, 'card.action.trigger', {
       operator: { open_id: 'ou_owner_maya' },
       action: {
@@ -744,9 +744,9 @@ describe('Feishu/Lark connector end-to-end (fake WS + REST + QR registration)', 
       (op) => op.kind === 'patch' && op.messageId === approvalCard.messageId
     )!
     expect(patched.content).not.toContain('ou_owner_maya')
-    expect(patched.content).toContain('Answered by the owner: **Allow**')
+    expect(patched.content).toContain('\u2713 **Allow**')
 
-    // When ownerName is already known (e.g. QR registration), resolved card uses it without extra scopes.
+    // When ownerName is already known (e.g. QR registration), the resolved card still names only the choice.
     server.registerApp({
       appId: APP_PIP,
       appSecret: 'sec_pip_named',
@@ -822,7 +822,7 @@ describe('Feishu/Lark connector end-to-end (fake WS + REST + QR registration)', 
       (op) => op.kind === 'patch' && op.messageId === secondCard.messageId
     )!
     expect(secondPatched.content).not.toContain('ou_owner_named')
-    expect(secondPatched.content).toContain('Answered by Maya Lin: **Deny**')
+    expect(secondPatched.content).toContain('\u2713 **Deny**')
 
     // If posting an interactive prompt card fails, log a warning and fall back to a short text prompt.
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)

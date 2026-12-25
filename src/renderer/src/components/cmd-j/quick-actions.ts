@@ -9,7 +9,7 @@ import {
   FileText,
   FolderPlus,
   Globe,
-  PanelRightClose,
+  Columns2,
   Play,
   SquareTerminal,
   Trash2
@@ -23,6 +23,7 @@ import {
 } from './quick-action-context'
 import { translate } from '@/i18n/i18n'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
+import { getAppQuickActions } from './app-quick-actions'
 import { getNativeChatSplitQuickActions } from './native-chat-split-quick-actions'
 import { getForkClaudeMoveQuickActions } from '@/fork/claude-account-move/fork-claude-move-quick-actions'
 import { getForkLostWorkQuickActions } from '@/fork/lost-work/fork-lost-work-quick-actions'
@@ -162,7 +163,7 @@ export const getCmdJQuickActions = createLocalizedCatalog((): CmdJQuickAction[] 
       'auto.components.cmd.j.quick.actions.newBrowserTabSplitRightDescription',
       'Open a browser tab in a new split to the right.'
     ),
-    icon: PanelRightClose,
+    icon: Columns2,
     verbKeywords: [
       translate('auto.components.cmd.j.quick.actions.verbs.browserRight', 'browser right'),
       translate('auto.components.cmd.j.quick.actions.verbs.splitBrowser', 'split browser'),
@@ -290,5 +291,6 @@ export const getCmdJQuickActions = createLocalizedCatalog((): CmdJQuickAction[] 
       ctx.openAddQuickCommand()
       return { status: 'ok' }
     }
-  }
+  },
+  ...getAppQuickActions()
 ])

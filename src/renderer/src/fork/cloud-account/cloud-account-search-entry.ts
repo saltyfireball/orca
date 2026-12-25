@@ -3,7 +3,7 @@
 // so a person finds which cloud they sign in to where they sign in. The entry title is the row's own
 // label (ForkCloudProviderRow), which is how a search jump finds it.
 import type { SettingsSearchEntry } from '@/components/settings/search/settings-search'
-import { searchKeywordTranslator } from '@/components/settings/search/settings-search-keywords'
+import { searchKeywords } from '@/components/settings/search/settings-search-keywords'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
@@ -16,23 +16,29 @@ export function forkCloudProviderRowLabel(t: Translate = translate): string {
 }
 
 export function forkCloudProviderSearchEntry(t: Translate = translate): SettingsSearchEntry {
-  const keyword = searchKeywordTranslator(t)
   return {
     title: forkCloudProviderRowLabel(t),
     description: t(
       'fork.cloudAccount.searchDescription',
       'Sign in to Blackfish Cloud or Orca Cloud, and choose which one this computer uses.'
     ),
-    keywords: [
-      ...keyword('fork.cloudAccount.keyword.blackfish', 'Blackfish', { englishOnly: true }),
-      ...keyword('fork.cloudAccount.keyword.orca', 'Orca', { englishOnly: true }),
-      ...keyword('fork.cloudAccount.keyword.cloud', 'cloud'),
-      ...keyword('fork.cloudAccount.keyword.signIn', 'sign in'),
-      ...keyword('fork.cloudAccount.keyword.account', 'account'),
-      ...keyword('fork.cloudAccount.keyword.provider', 'provider'),
-      ...keyword('fork.cloudAccount.keyword.forkCloudProvider', 'forkCloudProvider', {
-        englishOnly: true
-      })
-    ]
+    keywords: searchKeywords(
+      [
+        ['fork.cloudAccount.keyword.blackfish', 'Blackfish', { englishOnly: true }],
+        ['fork.cloudAccount.keyword.orca', 'Orca', { englishOnly: true }],
+        ['fork.cloudAccount.keyword.cloud', 'cloud'],
+        ['fork.cloudAccount.keyword.signIn', 'sign in'],
+        ['fork.cloudAccount.keyword.account', 'account'],
+        ['fork.cloudAccount.keyword.provider', 'provider'],
+        [
+          'fork.cloudAccount.keyword.forkCloudProvider',
+          'forkCloudProvider',
+          {
+            englishOnly: true
+          }
+        ]
+      ],
+      t
+    )
   }
 }

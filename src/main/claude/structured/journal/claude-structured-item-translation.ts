@@ -3,7 +3,10 @@ import type {
   AgentJournalToolCallItem
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { NativeChatBlock } from '../../../../shared/native-chat/native-chat-types'
+import type {
+  NativeChatBlock,
+  NativeChatEditPatch
+} from '../../../../shared/native-chat/native-chat-types'
 import { isClaudeHookReconnectResult } from '../../../fork/chat-survive/claude-hook-reconnect-result'
 import { journalPayload } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import { isClaudeInjectedUserMessage } from './claude-internal-message-content'
@@ -186,6 +189,7 @@ export function claudeThinkingText(envelope: ClaudeMessageEnvelope): string | nu
 export function claudeToolBody(input: {
   tool: ClaudeToolUse
   result?: ClaudeToolResult
+  editPatch?: NativeChatEditPatch | null
 }): AgentJournalToolCallItem {
   return {
     kind: 'tool-call',
@@ -197,7 +201,8 @@ export function claudeToolBody(input: {
     ...(input.result?.failed && isClaudeHookReconnectResult(input.result.output)
       ? { endedAs: 'interrupted' as const }
       : {}),
-    ...(input.result ? { output: journalPayload(input.result.output) } : {})
+    ...(input.result ? { output: journalPayload(input.result.output) } : {}),
+    ...(input.editPatch ? { editPatch: input.editPatch } : {})
   }
 }
 

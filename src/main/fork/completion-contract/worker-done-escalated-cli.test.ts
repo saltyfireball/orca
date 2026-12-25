@@ -13,7 +13,7 @@ import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db
 import { createRootDispatch } from '../../runtime/orchestration/db/root-dispatch-test-fixture'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../../shared/orchestration/orchestration-runtime-capabilities'
-import { ALL_RPC_METHODS } from '../../runtime/rpc/methods/rpc-method-registry'
+import { loadAllRpcMethods } from '../../runtime/rpc/methods/rpc-method-registry'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { RuntimeClientError } from '../../../cli/runtime/connection/types'
 import { ORCHESTRATION_HANDLERS } from '../../../cli/orchestration/orchestration-handlers'
@@ -89,7 +89,7 @@ async function workerDone(
   value: string,
   retryRequest?: string
 ): Promise<{ error: RuntimeClientError | null; requestId: string | undefined }> {
-  const dispatcher = new RpcDispatcher({ runtime: s.runtime, methods: ALL_RPC_METHODS })
+  const dispatcher = new RpcDispatcher({ runtime: s.runtime, methods: await loadAllRpcMethods() })
   let requestId: string | undefined
   const client = {
     call: async (

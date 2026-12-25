@@ -39,6 +39,26 @@ export function forkRunPrecheckAsMaker<T>(
   return forkRunAsHostStarter(forkPrecheckStarter(automation), run)
 }
 
+/** Upstream hook (automation-dispatch-request.ts, BAD-2108): whether a bot automation's precheck runs
+ *  as that bot. One that another bot's agent, a plugin or an unnamed caller made or last changed keeps
+ *  running as no chat, or its maker would act in a connected app as a bot it is not. */
+export function forkPrecheckMayBeBot(
+  automation: Parameters<typeof forkPrecheckStarter>[0],
+  botId: string
+): boolean {
+  const maker = automationVoiceOf(automation)
+  switch (maker.kind) {
+    case 'owner':
+    case 'owner-token':
+    case 'orca':
+      return true
+    case 'agent':
+      return maker.deputy !== undefined || maker.botId === botId
+    default:
+      return false
+  }
+}
+
 /** Upstream hook: names a child the host just started under the current starter, until it exits. */
 export function forkNoteHostStartedChild(child: ChildProcess): void {
   const starter = scope.getStore()

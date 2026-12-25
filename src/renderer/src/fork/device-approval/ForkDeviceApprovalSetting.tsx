@@ -1,9 +1,10 @@
 // SLRM-2271 (FORK.md "Device approval"): the switch for this computer, and the paired devices of
 // this computer or of a paired server, to approve, deny or remove. Also `orca devices`. BAD-1150:
 // this computer's own devices can be marked as the owner's (FORK.md "Owner's own devices").
+import type { RpcMethodName } from '../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import React, { useCallback, useEffect, useId, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
@@ -46,7 +47,7 @@ function DeviceRow({
 }: {
   device: ForkPairedDevice
   busy: boolean
-  onAction: (method: string, target: string) => void
+  onAction: (method: RpcMethodName, target: string) => void
   onMarkOwn: (deviceId: string, own: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -125,7 +126,7 @@ function DeviceRow({
 export function ForkDeviceApprovalSetting({ settings, updateSettings }: Props): React.JSX.Element {
   const t = useTranslate()
   const labelId = useId()
-  const environments = useAppStore((s) => s.runtimeEnvironments) ?? []
+  const environments = useAppStoreKey('runtimeEnvironments') ?? []
   const enabled = forkDeviceApprovalEnabled(settings)
   const [hostId, setHostId] = useState(LOCAL)
   const [list, setList] = useState<ForkDeviceListResult | null>(null)
@@ -156,7 +157,7 @@ export function ForkDeviceApprovalSetting({ settings, updateSettings }: Props): 
     void refresh()
   }, [refresh, enabled])
 
-  const act = async (method: string, params: Record<string, unknown>): Promise<void> => {
+  const act = async (method: RpcMethodName, params: Record<string, unknown>): Promise<void> => {
     setBusy(true)
     try {
       await callRuntimeRpc(targetOf(hostId), method, params, { timeoutMs: CALL_TIMEOUT_MS })

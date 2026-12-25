@@ -4,7 +4,7 @@
 // for its next slot instead of catching up the moment the switch is released. Look now and Tidy now
 // are a person's and still run.
 import { randomUUID } from 'node:crypto'
-import type { BackgroundRuns } from '../../bots/bot-background-run-history'
+import type { BackgroundRuns } from '../../bots/automations/bot-background-run-history'
 import { forkPauseAllRefusal } from './pause-all-state'
 
 export const PAUSE_ALL_SKIPPED_RUN_PREFIX = 'pause-all-skip:'

@@ -29,7 +29,7 @@ export type BotGroupTurnBodyInput = {
 }
 
 /** Where a post's words came from when they are not the owner's: an automation's run, an item
- *  update, or a worker report after a Stop. */
+ *  update, a worker report after a Stop, or a member's request from another of its chats. */
 export function botGroupPostSource(
   original: BotGroupMessage,
   roomName: string
@@ -53,6 +53,9 @@ export function botGroupPostSource(
   const posted = forkBotRoomPostMemoryLabel(original, roomName)
   if (posted) {
     return { memorySource: posted }
+  }
+  if (original.fromChat) {
+    return { memorySource: cleanBotMemoryLabel(`Member's other chat in ${roomName}`) }
   }
   return original.fromItems
     ? { memorySource: cleanBotMemoryLabel(`Item update in ${roomName}`) }

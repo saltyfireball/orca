@@ -6,10 +6,15 @@
 // `orca agent send`), no Orca origin (a connector delivery, an automation run, the bot's first turn,
 // a take-over), not Orca's own idle compact and not typed by an agent.
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { JournalSqlScope } from '../../native-chat/agent-session-journal/journal-sql-scope'
+import type { JournalSqlScope } from '../../native-chat/agent-session-journal/chat-reads/journal-sql-scope'
 
-// journal-domain-consumer-reads.ts (at max-lines) takes upstream's own journalDomainQueueRow through
-// this import.
+// journal-domain-consumer-reads.ts (at max-lines) takes seven of its upstream imports through this one.
+export { readJournalDomainLatestTaskList } from '../../native-chat/agent-session-journal/journal-domain-latest-task-list'
+export { readJournalDomainBotMemorySources } from '../../native-chat/agent-session-journal/chat-reads/journal-domain-bot-memory-sources'
+export { firstStructuredChatNamingPrompt } from '../../../shared/native-chat/transcript/structured-chat-naming-eligibility'
+export { automationResultNoteOf } from '../../../shared/bots/bot-automation-result-note'
+export { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+export { journalDomainContextHead } from '../../native-chat/agent-session-journal/continuation/journal-sql-continuation-context'
 export { journalDomainQueueRow } from '../../native-chat/agent-session-journal/journal-domain-queue-rows'
 
 /** User messages read before giving up: older than this many, the owner's line is long past. */

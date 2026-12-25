@@ -4,9 +4,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { AccessibilityInfo, Pressable, Text, View } from 'react-native'
 import { CircleCheck } from 'lucide-react-native'
+import { errorMessage } from '../../../../../src/shared/errors/error-message'
 import { QUICK_TASK_TEXT_MAX } from '../../../../../src/shared/fork/quick-task-contract'
 import type { QuickTaskSubmitResult } from '../../../../../src/shared/fork/quick-task-contract'
-import { useMobileDictation } from '../../../hooks/use-mobile-dictation'
+import { useMobileDictation } from '../../../dictation/recording/use-mobile-dictation'
 import { dictationFailureMessage } from '../../../dictation/mobile-dictation-setup'
 import { useMobileDictationHaptics } from '../../../dictation/use-mobile-dictation-haptics'
 import { dictationControlsCopy } from '../../../dictation/mobile-dictation-controls-copy'
@@ -107,7 +108,7 @@ function QuickTaskBody({ hostName, client, onClose }: SheetProps): React.JSX.Ele
       (err: unknown) => {
         setSending(false)
         triggerError()
-        setError(err instanceof Error ? err.message : String(err))
+        setError(errorMessage(err))
       }
     )
   }, [client, t, text])

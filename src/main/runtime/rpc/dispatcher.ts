@@ -21,12 +21,13 @@ import { createDispatcherStreamingFeatureEmitter } from './dispatch/dispatcher-s
 import { recordRuntimeFeatureInteraction } from './dispatch/runtime-feature-interaction'
 import type { RpcCallerScope } from './callers/rpc-caller-scope'
 import { runWithActiveRpcCaller, withForkMcpLaunchScope } from './callers/active-call'
+import { forkPaneStarterCall } from '../../fork/pairing-person/pane-starter-judge'
 import { activeRpcDesktopBridgeRequester } from '../desktop-browser-bridge/desktop-browser-bridge-requester'
 import { admitRpcRequest } from './dispatch/rpc-request-admission-prologue'
 import { resolveOrcadFeatureRequirement, rpcMethodFeatureWait } from './startup/orcad-readiness'
 import { LazyRpcMethodLoader, type LazyRpcMethodGroup } from './lazy-rpc-method-group'
+import { trackOrchestrationRequest } from '../orchestration/pending-orchestration-requests'
 import { traceTrackedRpcCall } from '../../observability/slow-rpc-trace'
-import { forkPaneStarterCall } from '../../fork/pairing-person/pane-starter-judge'
 
 export type DispatcherOptions = {
   runtime: OrcaRuntimeService
@@ -101,8 +102,9 @@ export class RpcDispatcher {
       }
       options?.beforeInvoke?.()
       // Fork (FORK.md "MCP profiles"): launch methods run in their launch scope.
-      const invoke = () => this.invokeUnary(admission, options)
-      return successResponse(request.id, meta, await withForkMcpLaunchScope(admission, invoke))
+      const invocation = withForkMcpLaunchScope(admission, (c) => this.invokeUnary(c, options))
+      const result = await trackOrchestrationRequest(request.method, invocation)
+      return successResponse(request.id, meta, result)
     } catch (error) {
       options?.onHandlerError?.(error)
       if (probeEmulator) {
@@ -157,8 +159,10 @@ export class RpcDispatcher {
     if (!isStreamingMethod(method)) {
       try {
         // Fork (FORK.md "MCP profiles"): a launch over the WebSocket or ipc runs in its scope too.
-        const invoke = () => this.invokeUnary({ method, request, params, caller }, options)
-        reply(successResponse(request.id, meta, await withForkMcpLaunchScope(admission, invoke)))
+        const call = { method, request, params, caller }
+        const invocation = withForkMcpLaunchScope(call, (c) => this.invokeUnary(c, options))
+        const result = await trackOrchestrationRequest(request.method, invocation)
+        reply(successResponse(request.id, meta, result))
       } catch (error) {
         reply(mapDispatcherError(request, meta, error))
       }
@@ -173,12 +177,9 @@ export class RpcDispatcher {
     )
     try {
       // Fork BAD-1862: a pane any handler starts or types into is judged by this call's caller.
-      const result = await forkPaneStarterCall(
-        method.handler,
-        params,
-        rpcCallContext(this.runtime, request, options, this.pinnedCallerScope, caller, params),
-        emit
-      )
+      const { runtime, pinnedCallerScope: scope } = this
+      const context = rpcCallContext(runtime, request, options, scope, caller, params)
+      const result = await forkPaneStarterCall(method.handler, params, context, emit)
       recordRuntimeFeatureInteraction(
         this.runtime,
         request.method,
@@ -220,7 +221,7 @@ export class RpcDispatcher {
     const { runtime, pinnedCallerScope: scope } = this
     const context = guardedRpcCallContext(runtime, request, options, scope, caller, params)
     // Runtime test fakes may omit client-hosted browser routing.
-    const clientHostedBrowser = await (runtime.routeClientHostedBrowserRpc?.(
+    const clientHostedBrowser = await (runtime.browserRpcRouting?.routeToClientPages(
       request.method,
       params,
       context.caller
@@ -230,7 +231,7 @@ export class RpcDispatcher {
       recordRuntimeFeatureInteraction(runtime, request.method, result, undefined, request.params)
       return result
     }
-    const desktopBrowser = await (runtime.routeDesktopBrowserBridgeRpc?.(
+    const desktopBrowser = await (runtime.browserRpcRouting?.routeToDesktopBridge(
       request.method,
       params,
       request.orchestrationCompatibilityEvidence

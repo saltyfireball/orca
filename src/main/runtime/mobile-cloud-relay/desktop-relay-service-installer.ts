@@ -1,5 +1,6 @@
 import type { MobileRelayPairingProvider } from '../rpc/server/runtime-rpc-pairing-types'
 import type { DesktopRelayService } from './desktop-relay-service'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { forkMintAfterRelayEntitlementRefresh } from '../../fork/relay-entitlement-refresh/relay-entitlement-refresh'
 
 type RelayProviderHost = {
@@ -66,10 +67,7 @@ export function createDesktopRelayServiceInstaller(
       service.start()
       return true
     } catch (error) {
-      console.warn(
-        '[relay] Desktop relay startup unavailable:',
-        error instanceof Error ? error.message : String(error)
-      )
+      console.warn('[relay] Desktop relay startup unavailable:', errorMessage(error))
       return false
     }
   }

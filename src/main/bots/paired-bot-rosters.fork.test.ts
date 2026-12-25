@@ -1,7 +1,7 @@
 // Fork test (SLRM-2428): a paired server whose call never settles is marked unreachable. Kept apart
 // from upstream's paired-bot-rosters tests, which upstream cut from its suite.
 import { expect, it, vi } from 'vitest'
-import { readPairedBotRosters } from './paired-bot-rosters'
+import { readPairedBotRosters } from './hosts/paired-bot-rosters'
 
 it('marks a server whose call never settles unreachable after the per-server timeout (SLRM-2428)', async () => {
   vi.useFakeTimers()

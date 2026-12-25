@@ -2,7 +2,7 @@
 // is sent, and the answer to it is routed into that bot's chat when it comes.
 import { botOfAddress, parseBotAddress } from '../../../shared/bot-roster'
 import { parseOrcaSessionAddress } from '../../../shared/agent-session/identity/orca-session-address'
-import { botNotFound } from '../../bots/bot-request-policy'
+import { botNotFound } from '../../bots/requests/bot-request-policy'
 import { botOfSession } from '../../bots/bot-session-tabs'
 import { runtimeBotChats } from '../../bots/bot-chat-session'
 import type { MessageRow } from '../../runtime/orchestration/db/orchestration-records'

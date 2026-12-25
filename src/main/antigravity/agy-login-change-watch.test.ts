@@ -325,6 +325,7 @@ it('treats an external file-store account switch as a direct login change, but i
 it('on macOS keychain, ignores mdat-only token refreshes, uncertain same-cdat reads, and inactive fallback files, but detects cdat changes across transient unreadable reads', async () => {
   vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
   state.forceFileStore = false
+  state.keyringBypassed = false
   const stores = agyLoginStores(tempHome)
   const fileStore = stores.find((s) => !s.keychain)!
   const keychainStore = stores.find((s) => s.keychain)!

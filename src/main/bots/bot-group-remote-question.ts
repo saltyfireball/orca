@@ -24,7 +24,7 @@ export type BotGroupRemotePost = Pick<
   Partial<
     Pick<
       BotGroupMessage,
-      'automationRun' | 'fromItems' | 'fromReports' | 'fromPost' | 'viaOwnerToken'
+      'automationRun' | 'fromItems' | 'fromReports' | 'fromChat' | 'fromPost' | 'viaOwnerToken'
     >
   >
 

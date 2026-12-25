@@ -4,7 +4,7 @@
 import { isQuietBotResult } from '../../../shared/bot-quiet-result'
 import { CUSTOM_ACP_AGENT } from '../../../shared/fork/custom-acp-agents/custom-acp-agent-types'
 import { structuredAgentSessionTurnReply } from '../../../shared/agent-session/requests/structured-agent-session-turn-reply'
-import { awaitsAnswer } from '../../bots/bot-request-policy'
+import { awaitsAnswer } from '../../bots/requests/bot-request-policy'
 import { requireStructuredHost } from '../../bots/bot-chat-session'
 import { endedChatTurnRow } from '../../external-conversations/external-conversation-turn-opener'
 import {

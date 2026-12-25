@@ -1,7 +1,7 @@
 // SLRM-1966: the row's tab color as an overlay, so CompactAgentRow's hook is one element.
 import React from 'react'
-import { useAppStore } from '@/store'
-import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import { agentRowTintStyle, resolveAgentRowTabColor } from './agent-row-tab-tint'
 import { ForkChatSleepRowDim } from '../chat-sleep/ForkChatSleep'
 import { ForkRowStateColor } from '../agent-state-color/ForkAgentStateColor'
@@ -15,7 +15,7 @@ export type AgentRowTabColorSubject = Pick<DashboardAgentRow, 'paneKey' | 'tab' 
 export function useAgentRowTabColor(agent: AgentRowTabColorSubject): string | null {
   const isSubagent = agent.rowSource === 'subagent'
   // Select the color string only, so unrelated tab writes do not repaint every row.
-  return useAppStore((s) =>
+  return useAppStoreFields(['tabsByWorktree', 'unifiedTabsByWorktree'], (s) =>
     isSubagent
       ? null
       : resolveAgentRowTabColor({

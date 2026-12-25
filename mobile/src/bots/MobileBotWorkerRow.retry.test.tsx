@@ -8,7 +8,7 @@ import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'rea
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BotChatTreeReadSchema } from '../../../src/shared/bots/bot-chat-tree-schema'
 import type { BotChatTreeWorker } from '../../../src/shared/bots/bot-chat-tree'
-import { MobileBotWorkerRow } from './MobileBotWorkerRow'
+import { MobileBotWorkerRow } from './chat-tree/MobileBotWorkerRow'
 
 vi.mock('react-native', () => ({
   Pressable: 'Pressable',

@@ -25,7 +25,7 @@ import {
   listHostAccessRequests,
   redeemHostAccessRequest,
   type BotAccessHostDeps
-} from '../../bots/bot-access-host'
+} from '../../bots/access/bot-access-host'
 import { webhookCloudCalls } from '../../webhooks/webhook-cloud-routes'
 import { CONNECTOR_PATHS } from '../../../shared/connectors/connector-cloud-paths'
 import {

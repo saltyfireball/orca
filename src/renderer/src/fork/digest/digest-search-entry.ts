@@ -3,10 +3,9 @@
 import type { SettingsSearchEntry } from '@/components/settings/search/settings-search'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { searchKeywordTranslator } from '@/components/settings/search/settings-search-keywords'
+import { searchKeywords } from '@/components/settings/search/settings-search-keywords'
 
 export function digestSearchEntry(t: Translate = translate): SettingsSearchEntry {
-  const translateSearchKeyword = searchKeywordTranslator(t)
   return {
     title: t('fork.digest.settings.title', 'Digest'),
     description: t(
@@ -14,21 +13,36 @@ export function digestSearchEntry(t: Translate = translate): SettingsSearchEntry
       'A daily summary of finished, failed, merged and cost, and what waits on you, across your servers.'
     ),
     // Setting keys and plain English terms, the same in every language.
-    keywords: [
-      ...translateSearchKeyword('fork.digest.keyword.digest', 'digest'),
-      ...translateSearchKeyword('fork.digest.keyword.overnight', 'overnight'),
-      ...translateSearchKeyword('fork.digest.keyword.morning', 'morning'),
-      ...translateSearchKeyword('fork.digest.keyword.summary', 'summary'),
-      ...translateSearchKeyword('fork.digest.keyword.daily', 'daily'),
-      ...translateSearchKeyword('fork.digest.keyword.forkDigest', 'forkDigest', {
-        englishOnly: true
-      }),
-      ...translateSearchKeyword('fork.digest.keyword.forkDigestHour', 'forkDigestHour', {
-        englishOnly: true
-      }),
-      ...translateSearchKeyword('fork.digest.keyword.forkDigestCommand', 'forkDigestCommand', {
-        englishOnly: true
-      })
-    ]
+    keywords: searchKeywords(
+      [
+        ['fork.digest.keyword.digest', 'digest'],
+        ['fork.digest.keyword.overnight', 'overnight'],
+        ['fork.digest.keyword.morning', 'morning'],
+        ['fork.digest.keyword.summary', 'summary'],
+        ['fork.digest.keyword.daily', 'daily'],
+        [
+          'fork.digest.keyword.forkDigest',
+          'forkDigest',
+          {
+            englishOnly: true
+          }
+        ],
+        [
+          'fork.digest.keyword.forkDigestHour',
+          'forkDigestHour',
+          {
+            englishOnly: true
+          }
+        ],
+        [
+          'fork.digest.keyword.forkDigestCommand',
+          'forkDigestCommand',
+          {
+            englishOnly: true
+          }
+        ]
+      ],
+      t
+    )
   }
 }

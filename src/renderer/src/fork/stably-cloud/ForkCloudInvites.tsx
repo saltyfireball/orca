@@ -2,6 +2,7 @@
 // invites a person to sign in by GitHub name or email, sees their invites and revokes one. Sharing a
 // bot makes an invite too; those are listed here with the rest. BAD-2048: the owner releases an
 // install's claim (another account holds its id) so the install claims it again.
+import type { RpcMethodName } from '../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import React, { useCallback, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -53,7 +54,7 @@ export function ForkCloudInvites(): React.JSX.Element {
     void refresh()
   }, [refresh])
 
-  const act = async (method: string, params: unknown): Promise<void> => {
+  const act = async (method: RpcMethodName, params: unknown): Promise<void> => {
     setBusy(true)
     try {
       await callRuntimeRpc(LOCAL, method, params, { timeoutMs: CALL_TIMEOUT_MS })

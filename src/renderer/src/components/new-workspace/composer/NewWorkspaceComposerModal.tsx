@@ -1,4 +1,7 @@
 import { hasComposerModalUnsavedDraft, type ComposerModalData } from './composer-modal-data'
+import { reopenedBaseBranch } from './reopened-base-branch'
+import { useComposerSubmitShortcut } from './use-composer-submit-shortcut'
+import { useCreateAfterEmojiShortcodes } from './use-create-after-emoji-shortcodes'
 import { toast } from 'sonner'
 import {
   formatWorkspaceCreateError,
@@ -10,7 +13,7 @@ import type {
 } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
 import { agentChoicePending } from '@/lib/agent-session/launch/inventory/host-chat-program'
 import type { AgentLaunchSurface } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
-import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import React, { Suspense, useCallback, useRef, useState } from 'react'
 import {
   useManageHostsSettingsAction,
   useManageProjectsSettingsAction
@@ -39,13 +42,10 @@ import {
   resolveQuickWorkspaceAgentSelection
 } from '../../../../../shared/agent-launch/catalog/quick-workspace-agent-selection'
 import { useAgentsOfferedForLaunch } from '@/lib/agent-session/launch/inventory/host-chat-program-acquisition'
-import { shouldAllowComposerEnterSubmitTarget } from '@/lib/workspace/creation/new-workspace-enter-guard'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import '@/components/sidebar/workspace-creation/folder/folder-workspace-source-repos'
 import { useComposerAgentPreferences } from './use-composer-agent-preferences'
-import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import * as Fork from '@/fork/batch-start/composer-modal-hooks'
 import { appStoreActions } from '@/store/actions'
 
@@ -128,6 +128,7 @@ function QuickTabBody({
     nameInputRef,
     submitQuick,
     createDisabled: formDisabled,
+    parentBranchPrefill,
     selectAddedProjectRepo,
     selectAddedProjectGroup
   } = useComposerState({
@@ -145,6 +146,7 @@ function QuickTabBody({
     initialWorkspaceStatus: modalData.initialWorkspaceStatus,
     initialParentWorktreeId: modalData.initialParentWorktreeId,
     ...(modalData.initialBaseBranch ? { initialBaseBranch: modalData.initialBaseBranch } : {}),
+    initialBaseBranchStartPoint: modalData.initialBaseBranchStartPoint,
     persistDraft: false,
     onCreated: onClose,
     isSubmissionCancelled,
@@ -181,26 +183,27 @@ function QuickTabBody({
     offeredAgentIds,
     choicePending
   )
-  // An explicit pick stays valid where it opens as a chat without its CLI.
-  const { quickAgent, quickAgentOverride: override } = resolveQuickWorkspaceAgentSelection({
+  // Why keyed by agent: a fallback agent must not carry the pick's surface.
+  const [quickAgentPick, setQuickAgentPick] = useState<
+    Omit<NonNullable<ComposerModalData['recovery']>, 'note'>
+  >(modalData.recovery ?? { agent: null })
+  // Detection can briefly omit the picked CLI; selectionFor blocks Create until it returns.
+  const pickedForTarget =
+    quickAgentPick.agent === quickAgentOverride &&
+    quickAgentPick.contextKey === observation.contextKey
+  // Derived, never stored: a fallback must not erase the pick.
+  const { quickAgent } = resolveQuickWorkspaceAgentSelection({
     quickAgentOverride,
     preferredQuickAgent,
     detectedAgentIds: cardProps.detectedAgentIds,
     offeredAgentIds,
-    selectedChoiceUnresolved: Boolean(quickAgentOverride && choicePending(quickAgentOverride)),
+    keepUnavailableOverride:
+      pickedForTarget || Boolean(quickAgentOverride && choicePending(quickAgentOverride)),
     disabledTuiAgents: hostDisabled
   })
-  if (override !== quickAgentOverride) {
-    // Repair invalid picks before children render an unavailable option.
-    setQuickAgentOverride(override)
-  }
   const chipAgentIds =
     offeredAgentIds &&
     new Set([...offeredAgentIds, ...(quickAgent && choicePending(quickAgent) ? [quickAgent] : [])])
-  // Why keyed by agent: a pick repaired to another agent must not carry the old one's surface.
-  const [quickAgentPick, setQuickAgentPick] = useState<
-    Omit<NonNullable<ComposerModalData['recovery']>, 'note'>
-  >(modalData.recovery ?? { agent: null })
   const pickerDraft =
     quickAgentPick.agent === quickAgent && quickAgentPick.contextKey === observation.contextKey
       ? quickAgentPick.draft
@@ -222,8 +225,9 @@ function QuickTabBody({
     [observation.contextKey]
   )
 
-  const handleCreate = useCallback(async (): Promise<void> => {
-    if (createDisabled) {
+  const createNow = useCallback(async (): Promise<void> => {
+    // A preset edit can start while Create waits for emoji shortcodes.
+    if (createDisabled || composerRef.current?.hasAttribute('data-sparse-preset-editing')) {
       return
     }
     await submitQuick(quickAgent, {
@@ -238,7 +242,7 @@ function QuickTabBody({
           ...modalData,
           prefilledName: cardProps.name,
           initialRepoId: cardProps.repoId,
-          initialBaseBranch: cardProps.baseBranch,
+          ...reopenedBaseBranch(modalData, parentBranchPrefill, cardProps),
           initialWorkspaceTarget:
             cardProps.selectedProjectId && cardProps.selectedRepoExecutionHostId
               ? {
@@ -268,6 +272,7 @@ function QuickTabBody({
       )
     })
   }, [
+    composerRef,
     createDisabled,
     quickAgent,
     launchSelection.choice,
@@ -276,8 +281,15 @@ function QuickTabBody({
     quickAgentPick,
     isSubmissionCancelled,
     modalData,
-    cardProps
+    cardProps,
+    parentBranchPrefill
   ])
+  const { createBlocked, handleCreate, pendingEmojiShortcodes } = useCreateAfterEmojiShortcodes(
+    cardProps,
+    createDisabled,
+    createNow,
+    modalData.prefilledNameShortcodes
+  )
   const addProject = Fork.useComposerHostedAddProject({
     nameInputRef,
     selectAddedProjectRepo,
@@ -296,28 +308,13 @@ function QuickTabBody({
   // Let Radix own Escape for the topmost layer. This dialog auto-focuses input, so page-style blur-first handling swallowed its first Escape.
   const nestedDialogOpen =
     agentSettingsOpen || addProject.addProjectOpen || addProject.nestedDialogCount > 0
-  useEffect(() => {
-    if (nestedDialogOpen || forkBatchOn) {
-      // Nested dialogs own input; never submit the underlying composer through this capture handler.
-      return
-    }
-    const onKeyDown = (event: KeyboardEvent): void => {
-      // Creation uses the screen submit chord, outside configurable app commands.
-      if (
-        !Fork.isScreenSubmitShortcut(event) ||
-        !(event.target instanceof HTMLElement) ||
-        !shouldAllowComposerEnterSubmitTarget(event.target, composerRef.current) ||
-        createDisabled ||
-        composerRef.current?.hasAttribute('data-sparse-preset-editing')
-      ) {
-        return
-      }
-      event.preventDefault()
-      void handleCreate()
-    }
-    addAppKeyListener('keydown', onKeyDown)
-    return () => removeAppKeyListener('keydown', onKeyDown)
-  }, [composerRef, createDisabled, handleCreate, nestedDialogOpen, forkBatchOn])
+  // Fork (SLRM-2395): batch start has its own submit.
+  useComposerSubmitShortcut({
+    composerRef,
+    createBlocked,
+    handleCreate,
+    nestedDialogOpen: nestedDialogOpen || forkBatchOn
+  })
 
   const hasUnsavedDraft = hasComposerModalUnsavedDraft(cardProps, modalData, pickerDraft)
   const handleManageProjects = useManageProjectsSettingsAction(hasUnsavedDraft)
@@ -369,10 +366,11 @@ function QuickTabBody({
         }
         onQuickAgentChange={handleQuickAgentChange}
         {...cardProps}
+        pendingEmojiShortcodes={pendingEmojiShortcodes}
         projectLocked={modalData.lockProject === true}
         // Chips list offered agents, keeping a pick whose chat is still being learned.
         detectedAgentIds={chipAgentIds}
-        createDisabled={createDisabled}
+        createDisabled={createBlocked}
         agentSurfaceRows={
           cardProps.agentRows
             ? {
@@ -389,7 +387,7 @@ function QuickTabBody({
           agentSettingsInvoker.current = invoker
           setAgentSettingsOpen(true)
         }}
-        onCreate={() => void handleCreate()}
+        onCreate={handleCreate}
         onAddProjectOverride={addProject.handleOpenAddProject}
         onAddProjectEntryRequest={addProject.handleOpenAddProjectEntryRequest}
         onNestedDialogOpenChange={addProject.handleNestedDialogOpenChange}

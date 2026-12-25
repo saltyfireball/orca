@@ -1,6 +1,7 @@
 import type { AcpStructuredChild } from '../children/acp-structured-child'
 import { acpProcessEnvironment } from '../../launch/acp-launch-invocation'
 import type { AcpStructuredLaunch } from '../../launch/acp-structured-launch-resolution'
+import type { AcpSessionSteering } from '../../acp-dialects/acp-steering-dialect'
 import { askAcpContextReport } from '../../turns/acp-context-report'
 import { forkAcpPromptUsage } from '../../../fork/usage-ledger/acp-prompt-usage'
 import type { AcpStructuredTurnsDeps } from '../../turns/acp-turn-dispatch-contract'
@@ -11,10 +12,13 @@ export function acpTurnsDialectDeps(
   launch: AcpStructuredLaunch,
   child: AcpStructuredChild,
   sessionId: string,
+  steering: AcpSessionSteering | undefined,
   now: () => number
 ): Pick<
   AcpStructuredTurnsDeps,
   | 'dialect'
+  | 'steering'
+  | 'steeringUnconfirmed'
   | 'compactCommand'
   | 'compactSession'
   | 'onPromptsDone'
@@ -26,6 +30,8 @@ export function acpTurnsDialectDeps(
   return {
     dialect: spec.dialect,
     ...forkAcpPromptUsage(spec, child),
+    steering: steering && { sessionId, protocol: steering },
+    steeringUnconfirmed: spec.dialect.sessionSteering && 'probe' in spec.dialect.sessionSteering,
     compactCommand: spec.dialect.compactCommand,
     onPromptsDone: () => {
       if (child.lane) {

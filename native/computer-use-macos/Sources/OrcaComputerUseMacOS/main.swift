@@ -860,7 +860,7 @@ final class Provider {
                 "observation": [
                     "screenshot": true,
                     "annotatedScreenshot": false,
-                    "elementFrames": true,
+                    "elementFrames": false,
                     "ocr": false,
                     "disabledState": true,
                 ],

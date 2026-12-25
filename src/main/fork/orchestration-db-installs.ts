@@ -10,8 +10,9 @@ import { installForkReviewResume } from './reviewer-gate/reviewer-resume'
 import { noteForkTablesDatabaseOpen } from './fork-tables/fork-tables-client'
 import { installForkSetAsideNotice } from './orchestration-db-set-aside/set-aside-notice'
 
-// One of that file's own imports comes through here too (v1.4.313 merge: max-lines).
+// Two of that file's own imports come through here too (max-lines).
 export { existsSync } from 'node:fs'
+export { isHostShuttingDown } from '../startup/quit/host-shutdown-state'
 
 /** `host` is the runtime service (the database access mixin passes itself). */
 export function installForkOrchestrationDb(host: object, db: OrchestrationDb): void {

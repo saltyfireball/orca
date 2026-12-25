@@ -58,6 +58,7 @@ export const FORK_REVIEWED_APP: readonly ReviewedGroup[] = [
       'nativeChatContinueInTerminalButton',
       'nativeChatIdleCompaction',
       'nativeChatIdleStopMinutes',
+      'nativeChatLinkBareGitHubReferences',
       'nativeChatInlineVisuals',
       'nativeChatLinkPreviews',
       'nativeChatMarkNewMessages',
@@ -66,7 +67,6 @@ export const FORK_REVIEWED_APP: readonly ReviewedGroup[] = [
       'nativeChatProviders',
       'nativeChatQueueFollowUps',
       'botFollowUps',
-      'nativeChatResumeWorkOnRestart',
       'nativeChatScrollToLatestOnSend',
       'nativeChatSendShortcut',
       'nativeChatSessionOptions',
@@ -149,6 +149,7 @@ export const FORK_REVIEWED_APP: readonly ReviewedGroup[] = [
     keys: [
       'experimentalMobile',
       'mobileAutoRestoreFitMs',
+      'mobileEmulatorAndroidGpu',
       'mobileEmulatorDefaultDeviceUdid',
       'mobileEmulatorEnabled',
       'mobileEmulatorOpeningMode',

@@ -35,7 +35,6 @@ import type {
 } from '../host/structured-agent-session-host-types'
 // Fork: the sweep with Sleepers' sleep now and the chat stall's tick (FORK.md "Sleepers").
 import { ForkStructuredAgentSessionIdleSweep } from '../../../fork/sleepers/fork-idle-sweep'
-import '../operations/structured-agent-session-mutation-admission'
 import { AGENT_SESSION_NOT_ATTACHED } from '../operations/structured-agent-session-mutation-refusals'
 import { deferredStructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'

@@ -24,10 +24,11 @@ const AGENT_FIELDS: Readonly<Record<string, string>> = {
  * Dispatcher hook: runs a launch method inside its launch scope. An unknown profile name
  * refuses the launch before anything starts. Other methods run untouched.
  */
-export function withForkMcpLaunchScope<T>(
-  call: { request: { method: string; params?: unknown }; params?: unknown },
-  run: () => T
-): T {
+export function withForkMcpLaunchScope<
+  C extends { request: { method: string; params?: unknown }; params?: unknown },
+  T
+>(call: C, launch: (call: C) => T): T {
+  const run = (): T => launch(call)
   if (call.request.method === 'automation.create') {
     // BAD-800: an automation keeps a --profile's MCP profile on its record for every run. Its
     // result is the handler's promise either way, which the dispatcher awaits.

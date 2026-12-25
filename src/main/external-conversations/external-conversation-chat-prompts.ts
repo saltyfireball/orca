@@ -11,6 +11,7 @@ import {
 } from '../../shared/connectors/connector-cloud-contract'
 import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { agentSessionPromptQuestions } from '../../shared/agent-session/requests/prompts/agent-session-question-answer'
+import { approvalJournalOwnOption } from '../../shared/native-chat/input/approvals/native-chat-approval-journal-copy'
 import { formatConnectorApprovalSummary } from './external-conversation-approval-summary'
 import { approvalVisibleText } from '../../shared/fork/approval-visible-text'
 import { forkShownText } from '../../shared/fork/question-visible-text'
@@ -27,7 +28,8 @@ import {
   envelope,
   type ConversationChat,
   type ConversationChatHost,
-  currentChat
+  currentChat,
+  liveLinkAgent
 } from './external-conversation-chat'
 import { refused, type Delivery } from './external-conversation-types'
 import { connectorWireId } from './external-conversation-wire-id'
@@ -97,6 +99,9 @@ function questionText(item: AgentJournalRenderItem): string | undefined {
   return result || undefined
 }
 
+// Orca words these agents' approval options itself; any other agent words its own, even as "Allow".
+const ORCA_WORDED_AGENTS = new Set(['claude', 'codex', 'pi'])
+
 // Options travel by position: a journal option id can be longer than the wire's ids allow.
 const optionWireId = (index: number): string => String(index + 1)
 
@@ -136,6 +141,10 @@ export function pendingChatPrompt(
         : {})
     }
   }
+  const agent = liveLinkAgent(
+    (sessionId) => chat?.deps?.store?.getConversation(sessionId)?.provider,
+    link
+  )
   const summary = formatConnectorApprovalSummary(body, tool, {
     markdown: link.source !== 'telegram' && link.source !== 'imessage'
   })
@@ -144,11 +153,11 @@ export function pendingChatPrompt(
     promptId,
     tool: approvalVisibleText(tool).text,
     ...(summary ? { summary } : {}),
-    options: body.options.map(({ id, label, description }) => ({
-      id,
-      label,
-      ...(description ? { description } : {})
-    }))
+    options: body.options.map((option) => {
+      const { id, label, description } = option
+      const own = ORCA_WORDED_AGENTS.has(agent) ? approvalJournalOwnOption(option) : undefined
+      return { id, label, ...(description ? { description } : {}), ...(own ? { own } : {}) }
+    })
   }
 }
 

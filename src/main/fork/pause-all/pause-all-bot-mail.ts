@@ -11,10 +11,11 @@ import {
 } from '../../../shared/agent-session/identity/orca-session-address'
 import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
 import { botOfHomeWorkspace } from '../../../shared/bots/bot-homes'
+import type { StructuredSessionMail } from '../../runtime/orchestration/mailbox/routing/structured-session-mail'
 import type { Bot } from '../../../shared/bot-types'
 import { writeInChat } from '../../bots/bot-chat-status-line'
 import { heldChatSentNext, type HeldChat } from '../../bots/bot-held-chat-request'
-import type { BotRequestRecord } from '../../bots/bot-request-view'
+import type { BotRequestRecord } from '../../bots/requests/bot-request-view'
 import { isBotOwnChat } from '../../bots/bot-own-chat'
 import {
   getStructuredAgentSessionHost,
@@ -41,7 +42,7 @@ export { PAUSE_ALL_HELD_MAIL_FILE_NAME } from './pause-all-held-mail-marker'
 export type PauseAllBotMailRuntime = {
   bots: { list: () => readonly Bot[] }
   getOrchestrationDb: () => OrchestrationDb
-  redriveStructuredSessionMail: (sessionId: string) => void
+  structuredSessionMail: Pick<StructuredSessionMail, 'redrive'>
 }
 
 /** The chats this switch holds mail for: a bot's own chats and its room member chats. */
@@ -175,7 +176,7 @@ export function releaseForkPauseAllBotMail(runtime: PauseAllBotMailRuntime): num
   void clearForkPauseAllHeldMailMarker()
   const chats = heldChats(runtime)
   for (const sessionId of chats) {
-    runtime.redriveStructuredSessionMail(sessionId)
+    runtime.structuredSessionMail.redrive(sessionId)
     getStructuredAgentSessionHost()?.wakeQueuedMessages(sessionId)
   }
   return chats.length

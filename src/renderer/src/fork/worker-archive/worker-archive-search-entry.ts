@@ -3,38 +3,40 @@
 import type { SettingsSearchEntry } from '@/components/settings/search/settings-search'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { searchKeywordTranslator } from '@/components/settings/search/settings-search-keywords'
+import { searchKeywords } from '@/components/settings/search/settings-search-keywords'
 
 export function workerArchiveSearchEntry(t: Translate = translate): SettingsSearchEntry {
-  const translateSearchKeyword = searchKeywordTranslator(t)
   return {
     title: t('fork.workerArchive.title', 'Finished worker workspaces'),
     description: t(
       'fork.settingsPane.search.workerArchive',
       'Archive the workspaces of finished workers and stop their idle terminals.'
     ),
-    keywords: [
-      ...translateSearchKeyword('fork.workerArchive.keyword.orchestration', 'orchestration'),
-      ...translateSearchKeyword('fork.workerArchive.keyword.workers', 'workers'),
-      ...translateSearchKeyword('fork.workerArchive.keyword.workspace', 'workspace'),
-      ...translateSearchKeyword('fork.workerArchive.keyword.archive', 'archive'),
-      ...translateSearchKeyword('fork.workerArchive.keyword.remove', 'remove'),
-      ...translateSearchKeyword('fork.workerArchive.keyword.terminal', 'terminal'),
-      ...translateSearchKeyword(
-        'fork.workerArchive.keyword.forkWorkerArchive',
-        'forkWorkerArchive',
-        { englishOnly: true }
-      ),
-      ...translateSearchKeyword(
-        'fork.workerArchive.keyword.forkWorkerArchiveDelayMinutes',
-        'forkWorkerArchiveDelayMinutes',
-        { englishOnly: true }
-      ),
-      ...translateSearchKeyword(
-        'fork.workerArchive.keyword.forkWorkerTerminalStopMinutes',
-        'forkWorkerTerminalStopMinutes',
-        { englishOnly: true }
-      )
-    ]
+    keywords: searchKeywords(
+      [
+        ['fork.workerArchive.keyword.orchestration', 'orchestration'],
+        ['fork.workerArchive.keyword.workers', 'workers'],
+        ['fork.workerArchive.keyword.workspace', 'workspace'],
+        ['fork.workerArchive.keyword.archive', 'archive'],
+        ['fork.workerArchive.keyword.remove', 'remove'],
+        ['fork.workerArchive.keyword.terminal', 'terminal'],
+        [
+          'fork.workerArchive.keyword.forkWorkerArchive',
+          'forkWorkerArchive',
+          { englishOnly: true }
+        ],
+        [
+          'fork.workerArchive.keyword.forkWorkerArchiveDelayMinutes',
+          'forkWorkerArchiveDelayMinutes',
+          { englishOnly: true }
+        ],
+        [
+          'fork.workerArchive.keyword.forkWorkerTerminalStopMinutes',
+          'forkWorkerTerminalStopMinutes',
+          { englishOnly: true }
+        ]
+      ],
+      t
+    )
   }
 }

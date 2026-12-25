@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AgentSessionCancelResult } from '../../../../../shared/agent-session/agent-session-wire'
 import type { StructuredAgentSubagentRoster } from '../../../../../shared/agent-session/view/structured-agent-session-subagent-roster'
@@ -47,6 +48,7 @@ export function useStructuredNativeChatSubagents({
     background.workerDock?.open ||
     background.tasks.length ||
     background.children?.length ||
+    background.finishedRuns?.length ||
     background.incomplete
   )
   const strip = (
@@ -59,6 +61,11 @@ export function useStructuredNativeChatSubagents({
       stop={stop}
       currentAgentId={openId}
     />
+  )
+  const { children, finishedRuns } = background
+  const views = useMemo(
+    () => [...(children ?? []), ...(finishedRuns ?? [])],
+    [children, finishedRuns]
   )
   const party = nativeChatWorkerApprovalParty({ sessionId })
   const chip = isVisible ? (
@@ -101,6 +108,8 @@ export function useStructuredNativeChatSubagents({
         ),
       waiting: prompt === undefined ? undefined : (prompt.agentId ?? null)
     },
+    /** Where an opened workflow agent is read from. */
+    workflowAgents: { sessionId, target, views },
     /** Draws the chat's prompt card in the open subagent's sheet when that subagent is the one waiting. */
     promptSlot: (card: React.ReactNode) => (
       <NativeChatSubagentSheetPromptSlot agentId={prompt?.agentId}>

@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SpawnOptions as SdkSpawnOptions } from '@anthropic-ai/claude-agent-sdk'
 import { spawnProcess } from '@orca/process-host'
 import type { ProviderChild } from '../../provider-process/provider-child'
-import { proveClaudeChildExit } from '../../claude/child-process/claude-agent-sdk-exit-proof'
+import { claudeChildCloseProven } from '../../claude/child-process/claude-child-exit-proof-ladder'
 import { createClaudeCodeProcessSpawn } from '../../claude/child-process/claude-agent-sdk-process-spawn'
 import { connectChatSurviveBroker } from './chat-survive-client'
 import {
@@ -202,7 +202,7 @@ describe.runIf(process.platform === 'darwin')('chat-survive quit hook', () => {
     await expect(detachChatSurvive('sess', 3)).resolves.toBe(false)
     // The app's whole close ladder now leaves the provider alone.
     expect(child.kill('SIGKILL')).toBe(false)
-    await expect(proveClaudeChildExit({ managed })).resolves.toBe(false)
+    await expect(managed.close().then(claudeChildCloseProven)).resolves.toBe(false)
     await expect(managed.terminateTree()).resolves.toBe('live')
     expect(alive(child.pid ?? -1)).toBe(true)
     expect(alive(claude)).toBe(true)
@@ -249,7 +249,7 @@ describe.runIf(process.platform === 'darwin')('chat-survive quit hook', () => {
     enabled = false
     expect(chatSurviveWillSurvive('sess')).toBe(false)
     await expect(detachChatSurvive('sess', 1)).resolves.toBe(false)
-    await expect(proveClaudeChildExit({ managed })).resolves.toBe(true)
+    await expect(managed.close().then(claudeChildCloseProven)).resolves.toBe(true)
     expect(alive(child.pid ?? -1)).toBe(false)
   }, 30_000)
 

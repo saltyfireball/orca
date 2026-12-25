@@ -133,7 +133,7 @@ src/main/imessage/imessage-outbound-files.test.ts
 # BAD-1781: a paired client that declares nothing is an agent; upstream tests with window fixtures that send the person claim, and the fork's own caller tests.
 src/main/runtime/rpc/callers/rpc-caller-identity.test.ts
 src/main/runtime/rpc/methods/browser/browser-cookie-import-paired-callers.test.ts
-src/main/native-chat/agent-session-journal/journal-legacy-retirement-relay.test.ts
+src/main/native-chat/agent-session-journal/legacy-retirement/journal-legacy-retirement-relay.test.ts
 src/main/runtime/desktop-browser-bridge/wsl-browser-routing.test.ts
 src/main/runtime/rpc/methods/bots-remote-offers.test.ts
 src/main/runtime/rpc/methods/integrations/jira/jira-access-change-caller.test.ts

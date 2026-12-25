@@ -37,6 +37,7 @@ import {
   isOrcaSessionId
 } from '../../../../../shared/agent-session/identity/orca-session-address'
 import type { WorkerApprovalAnswerDecision } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { ForkApprovalBulkAllow } from '@/fork/approval-triage/ForkApprovalBulkAllow'
 import { forkWorkerApprovalCwd } from '@/fork/approval-triage/fork-approval-triage'
 
@@ -169,7 +170,7 @@ export function NativeChatWorkerApprovalStack({
         toast.error(
           t('components.native-chat.approval.answerFailed', '{{name}}: {{detail}}', {
             name,
-            detail: error instanceof Error ? error.message : String(error)
+            detail: errorMessage(error)
           })
         )
       })

@@ -1,5 +1,6 @@
 // BAD-737 (FORK.md "Owner token"): mint, rotate and revoke the token that lets a tool outside Orca,
 // such as an MCP server, answer a bot's items as you. The token shows here once, after a mint.
+import type { RpcMethodName } from '../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import React, { useCallback, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { getIntlLocale } from '@/i18n/i18n'
@@ -29,7 +30,7 @@ export function ForkOwnerTokenSetting(): React.JSX.Element {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
-  const call = useCallback(async <T,>(method: string): Promise<T> => {
+  const call = useCallback(async <T,>(method: RpcMethodName): Promise<T> => {
     return callRuntimeRpc<T>(LOCAL, method, {}, { timeoutMs: CALL_TIMEOUT_MS })
   }, [])
 
@@ -46,7 +47,7 @@ export function ForkOwnerTokenSetting(): React.JSX.Element {
     void refresh()
   }, [refresh])
 
-  const act = async (method: string): Promise<void> => {
+  const act = async (method: RpcMethodName): Promise<void> => {
     setBusy(true)
     setCopied(false)
     try {

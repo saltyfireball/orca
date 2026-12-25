@@ -26,7 +26,7 @@ import {
   seedBot,
   seedBotAutomation
 } from '../../automations/bot-automation.test-fixture'
-import { storedAutomationRun } from '../../native-chat/agent-session-journal/journal-storage-bot-schema'
+import { storedAutomationRun } from '../../native-chat/agent-session-journal/durable-rows/journal-storage-bot-schema'
 import { sendBotGroupAutomationRun } from '../../bots/bot-group-automation-run'
 import { botGroupTurnBody } from '../../bots/bot-group-turn-body'
 import { remoteAsksFor } from '../../bots/bot-group-remote-question'

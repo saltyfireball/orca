@@ -169,7 +169,7 @@ export const BOT_TEAM_SHARES_METHODS = [
         botId,
         shareId
       )
-      await context.runtime.endUnsharedTeammateWorkspaces()
+      await context.runtime.teammateWorkspaceEnding.endUnshared()
       // BAD-1957: revokes their invite; BAD-2049: only from the owner's own window or terminal.
       const forkInviteNote = await forkSyncBotShareInvitesAsOwner(context, botId, 'remove')
       console.info('[bots] person removed from the share list', {

@@ -20,7 +20,7 @@ let runtime: OrcaRuntimeService
 
 beforeEach(() => {
   runtime = new OrcaRuntimeService()
-  vi.spyOn(runtime, 'updateClientSettings').mockResolvedValue({} as never)
+  vi.spyOn(runtime.clientSettings, 'update').mockResolvedValue({} as never)
   // The fork's own person question says yes, so only upstream's refusals remain.
   setForkPairingPersonConfirm(async () => true)
 })

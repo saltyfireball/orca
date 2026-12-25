@@ -38,7 +38,7 @@ export function ForkGateLine(): React.JSX.Element | null {
  *  which is at its line limit, so this replaces its body div and keeps its classes). */
 export function ForkGatePanelBody({ children }: { children: React.ReactNode }): React.JSX.Element {
   return (
-    <div className="flex flex-col p-1.5">
+    <div className="@container/dock-list flex flex-col p-1.5">
       <ForkGateLine />
       {children}
     </div>

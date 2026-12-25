@@ -6,7 +6,7 @@
 import type Database from '../../sqlite/sync-database'
 import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import { isQueuedAgentJournalSubmission } from '../../../shared/agent-session/requests/agent-session-queued-submission'
-import { recoverableSubmissions } from '../../native-chat/agent-session-journal/journal-domain-input-recovery'
+import { recoverableSubmissions } from '../../native-chat/agent-session-journal/input-order/journal-domain-input-recovery'
 
 export function forkOpenBeforeUnsent(
   db: Database.Database,

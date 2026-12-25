@@ -11,7 +11,7 @@ import {
   useBotWaits,
   useListedBotItemsNeedingOwner
 } from '@/lib/bot-catalog'
-import { usePublishedBotNeedsYou } from './bot-needs-you-published'
+import { botAttentionCount, usePublishedBotNeedsYou } from './bot-needs-you-published'
 import { useStructuredAgentSessionsStarting } from '@/components/native-chat/session/status/structured-agent-session-status-hooks'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
@@ -25,7 +25,12 @@ import { folderWorkspaceKey } from '../../../../shared/workspace/identity/worksp
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { formatWaitTime } from './bot-wait-copy'
 import { CONNECTOR_SOURCE_ICONS } from '../native-chat/NativeChatConnectorAskerTag'
-import { selectBotRowLine, type BotRowLine, type BotRowPlace } from './bot-row-activity-line'
+import {
+  selectBotRowLine,
+  type BotRowLine,
+  type BotRowPlace,
+  type BotRowLineInput
+} from './bot-row-activity-line'
 import { foldBotStatus, type BotRowStatus } from '../../../../shared/bots/bot-row-status'
 import { botRowLineText, botRowReplyingAt } from '../../../../shared/bots/bot-row-line'
 import { countLiveBotWorkspaces } from '../../../../shared/bots/bot-sidebar-workspaces'
@@ -43,7 +48,7 @@ import {
   type BotRowLimit
 } from '../../../../shared/bots/bot-usage-limit-stop'
 import { useBotUsageLimitStops } from './use-bot-usage-limit-stops'
-import { forkBotRowCounts, type ForkBotRowCounts } from '../../../../shared/fork/bot-row-badges'
+import * as fork from '@/fork/bot-row-badges/bot-row-line-hooks'
 
 const NO_LINKS: NonNullable<FolderWorkspace['externalConversations']> = []
 const NO_ENTRIES: AgentStatusEntry[] = []
@@ -54,15 +59,21 @@ export function useBotRowLine(
   bot: Bot,
   home: FolderWorkspace,
   needsYou?: number,
-  options?: { readonly skipHostReads?: boolean; readonly skipIdleTicks?: boolean }
+  options?: {
+    readonly skipHostReads?: boolean
+    readonly skipIdleTicks?: boolean
+    readonly asks?: number
+  }
 ): {
   line: BotRowLine | null
+  quietLine: BotRowLine | null
+  attentionCount: number
   limit: BotRowLimit | null
   now: number
   needsYou: boolean
   status: BotRowStatus
   /** Fork (BAD-658): the counts the row's badges show. */
-  counts: ForkBotRowCounts
+  counts: fork.ForkBotRowCounts
 } {
   const skipHostReads = options?.skipHostReads === true
   const t = useTranslate()
@@ -183,42 +194,46 @@ export function useBotRowLine(
         )),
     [bot.paused, pairedServerAsk, rows, workers.permission]
   )
-  const line = selectBotRowLine(
-    {
-      paused: bot.paused,
-      pairedServerAsk,
-      startingSessionIds,
-      rows,
-      chatSessionId: bot.chatSessionId,
-      chatStartedAt: bot.chatStartedAt,
-      links,
-      chats,
-      waits,
-      workers,
-      needsYou: needsYou ?? published ?? undefined,
-      itemsNeedingYou: listedItems ?? undefined,
-      now
-    },
-    t
-  )
+  const input: BotRowLineInput = {
+    paused: bot.paused,
+    pairedServerAsk,
+    startingSessionIds,
+    rows,
+    chatSessionId: bot.chatSessionId,
+    chatStartedAt: bot.chatStartedAt,
+    links,
+    chats,
+    waits,
+    workers,
+    needsYou: needsYou ?? published ?? undefined,
+    itemsNeedingYou: listedItems ?? undefined,
+    now
+  }
+  const line = selectBotRowLine(input, t)
+  // What the line says where a badge already counts who needs the owner.
+  const quietLine =
+    line?.kind === 'needYouElsewhere'
+      ? selectBotRowLine({ ...input, needsYou: 0, workers: { ...workers, permission: 0 } }, t)
+      : line
   const limit = botRowLimit(stop, line, busy, { chatSessionId: bot.chatSessionId, chats }, t)
-  const counts = useMemo(() => {
-    const live = bot.paused ? [] : rows.filter((row) => row.rowSource !== 'subagent')
-    const asking = live.filter((row) => row.state === 'blocked' || row.state === 'waiting')
-    return forkBotRowCounts({
-      rowsAsking: asking.length,
-      rowsWorking: live.filter((row) => row.state === 'working').length,
-      workerPermission: workers.permission,
-      workerWorking: workers.working,
-      published: published ?? null,
-      listedItems: listedItems ?? null,
-      homeWorking: homeStatus === 'working'
-    })
-  }, [bot.paused, rows, workers, published, listedItems, homeStatus])
+  const counts = fork.useForkBotRowCounts(bot, rows, {
+    workers,
+    published,
+    listedItems,
+    homeStatus
+  })
   // A paired server's prompt waits in its Home chat: the row's dot says it needs the owner.
   const status =
     pairedServerAsk && !bot.paused ? 'permission' : foldBotStatus(homeStatus, bot.paused)
-  return { line, limit, now, needsYou: hasNeedsYou, status, counts }
+  const attentionCount = bot.paused
+    ? 0
+    : botAttentionCount(
+        published,
+        listedItems,
+        pairedServerAsk,
+        options?.asks ?? Number(homeStatus === 'permission')
+      )
+  return { line, quietLine, attentionCount, limit, now, needsYou: hasNeedsYou, status, counts }
 }
 
 /** How long ago the line's activity was, shown on the row's first line. */
@@ -375,24 +390,11 @@ function BotRowPlaceLabel({
   onOpen?: (paneKey: string) => void
 }): React.JSX.Element {
   const SourceIcon = place.source ? CONNECTOR_SOURCE_ICONS[place.source] : undefined
-  const paneKey = place.paneKey
-  const open = onOpen && paneKey ? () => onOpen(paneKey) : null
+  const open = fork.forkOpenPlace(place, onOpen)
   return (
     <span
-      className={cn(
-        'font-medium',
-        !quiet && 'text-foreground',
-        open && 'cursor-pointer hover:underline'
-      )}
-      // The row's own click opens the bot; the chat's name opens the chat.
-      onClick={
-        open
-          ? (event) => {
-              event.stopPropagation()
-              open()
-            }
-          : undefined
-      }
+      className={cn('font-medium', !quiet && 'text-foreground', open.className)}
+      onClick={open.onClick}
     >
       {SourceIcon ? <SourceIcon className="mr-1 inline-block size-3 align-[-2px]" /> : null}
       {place.label}

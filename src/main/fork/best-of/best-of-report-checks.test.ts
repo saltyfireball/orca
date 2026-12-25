@@ -27,7 +27,7 @@ import { closeTestStores, createStore, testState } from '../../persistence/persi
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { createRootDispatch } from '../../runtime/orchestration/db/root-dispatch-test-fixture'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
-import { ALL_RPC_METHODS } from '../../runtime/rpc/methods/rpc-method-registry'
+import { loadAllRpcMethods } from '../../runtime/rpc/methods/rpc-method-registry'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { ForkBestOfShowResult } from '../../../shared/fork/best-of/best-of-wire'
@@ -71,7 +71,7 @@ beforeEach(async () => {
   runtime = new OrcaRuntimeService(createStore() as never)
   db = new OrchestrationDb(':memory:')
   runtime.setOrchestrationDb(db)
-  dispatcher = new RpcDispatcher({ runtime, methods: ALL_RPC_METHODS })
+  dispatcher = new RpcDispatcher({ runtime, methods: await loadAllRpcMethods() })
 })
 
 afterEach(async () => {

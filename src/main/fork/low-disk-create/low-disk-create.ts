@@ -13,7 +13,7 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import {
   computeWorkspaceRoot,
   getWorktreePathSettings
-} from '../../ipc/worktrees/paths/worktree-logic'
+} from '../../workspaces/paths/worktree-logic'
 import { getWorktreeMirrorDistro } from '../../workspaces/execution-host/project-runtime-git-options'
 import { resolveWorktreeCreateRoute } from '../../workspaces/creation/worktree-create-execution-host-route'
 import { readVolumeFreeSpace } from './free-space-read'

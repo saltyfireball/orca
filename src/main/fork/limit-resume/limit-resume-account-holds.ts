@@ -7,15 +7,10 @@ import { forkUsageLimitHeld } from './limit-resume-native'
 
 export class ForkUsageLimitAccountHolds extends UsageLimitAccountHolds {
   /** A draft holds the send only for a while past the reset the cut waits for; it is asked again each pass. */
-  override ready(
-    id: string,
-    cut: Parameters<UsageLimitAccountHolds['ready']>[1],
-    now: number,
-    notBefore = 0
-  ): boolean {
-    return (
-      !forkUsageLimitHeld(id, now - this.verdict(id, cut, now).resetsAt) &&
-      super.ready(id, cut, now, notBefore)
-    )
+  override readiness(...args: Parameters<UsageLimitAccountHolds['readiness']>) {
+    const [id, cut, now] = args
+    return forkUsageLimitHeld(id, now - this.verdict(id, cut, now).resetsAt)
+      ? 'send_refused'
+      : super.readiness(...args)
   }
 }

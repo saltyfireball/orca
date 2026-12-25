@@ -75,7 +75,7 @@ beforeEach(async () => {
   }
   forkCaptureSettingsSet((_event, update) => write(update))
   // Upstream's settings.update, which this command called before BAD-1475, writes the same store.
-  vi.spyOn(runtime, 'updateClientSettings').mockImplementation(
+  vi.spyOn(runtime.clientSettings, 'update').mockImplementation(
     async (update) => (await write(update)) as never
   )
   server = new OrcaRuntimeRpcServer({

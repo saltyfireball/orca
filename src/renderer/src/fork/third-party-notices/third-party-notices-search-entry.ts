@@ -4,25 +4,27 @@ import type { SettingsSearchEntry } from '@/components/settings/search/settings-
 import { translate } from '@/i18n/i18n'
 import { updateChannelSearchEntry } from '../dev-update/update-channel-search-entry'
 import type { Translate } from '@/i18n/use-translate'
-import { searchKeywordTranslator } from '@/components/settings/search/settings-search-keywords'
+import { searchKeywords } from '@/components/settings/search/settings-search-keywords'
 
 export function thirdPartyNoticesSearchEntry(t: Translate = translate): SettingsSearchEntry {
-  const translateSearchKeyword = searchKeywordTranslator(t)
   return {
     title: t('fork.thirdPartyNotices.title', 'Third-party notices'),
     description: t(
       'fork.settingsPane.search.thirdPartyNotices',
       'The licenses of the open-source software this app includes.'
     ),
-    keywords: [
-      ...translateSearchKeyword('fork.thirdPartyNotices.keyword.about', 'about'),
-      ...translateSearchKeyword('fork.thirdPartyNotices.keyword.license', 'license'),
-      ...translateSearchKeyword('fork.thirdPartyNotices.keyword.licenses', 'licenses'),
-      ...translateSearchKeyword('fork.thirdPartyNotices.keyword.notices', 'notices'),
-      ...translateSearchKeyword('fork.thirdPartyNotices.keyword.openSource', 'open source'),
-      ...translateSearchKeyword('fork.thirdPartyNotices.keyword.copyright', 'copyright'),
-      ...translateSearchKeyword('fork.thirdPartyNotices.keyword.mit', 'mit')
-    ]
+    keywords: searchKeywords(
+      [
+        ['fork.thirdPartyNotices.keyword.about', 'about'],
+        ['fork.thirdPartyNotices.keyword.license', 'license'],
+        ['fork.thirdPartyNotices.keyword.licenses', 'licenses'],
+        ['fork.thirdPartyNotices.keyword.notices', 'notices'],
+        ['fork.thirdPartyNotices.keyword.openSource', 'open source'],
+        ['fork.thirdPartyNotices.keyword.copyright', 'copyright'],
+        ['fork.thirdPartyNotices.keyword.mit', 'mit']
+      ],
+      t
+    )
   }
 }
 

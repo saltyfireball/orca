@@ -743,6 +743,12 @@ ones `SLRM-123 `).
       in `src/main/fork/pairing-person/`. Upstream hooks: `precheck-runner.ts`
       (`forkNoteHostStartedChild` after the spawn), `automation-dispatch-request.ts` (the precheck runs
       in `forkRunPrecheckAsMaker(automation, ...)`, which wraps `forkRunAsHostStarter(forkPrecheckStarter(automation), ...)` since v1.4.315).
+      Since v1.4.323 upstream runs a bot automation's precheck with the bot's own chat identity
+      (#73339). `forkPrecheckMayBeBot` (BAD-2108, same hook file) keeps that for an automation the
+      owner, the owner's token, Orca, the deputy or an agent of that same bot made; one another
+      bot's agent, a plugin or an unnamed caller made runs with no chat, as before, or its maker
+      would post in a connected app as a bot it is not. With the identity, an owner command in the
+      precheck is the bot's agent's, so a person is asked for it.
   - **Limits.** The marker and the terminal handle are the caller's own report; since BAD-1731 the
     host also reads the CLI's process tree on Linux and macOS, so clearing the environment no longer
     hides an agent there, and since BAD-1761 the tree starts at the process the kernel names as the
@@ -5427,8 +5433,8 @@ ones `SLRM-123 `).
     Blackfish when packaged and the app's own name in a dev run; hooks in `window-title-status.ts`
     (both base titles), `createMainWindow.ts` (the initial title) and
     `secondary-full-window-opener.ts`. `window-title-name.test.ts` runs upstream's title sync over
-    the real window registry. An Electron stand-in whose `app` has no `getName` (upstream's
-    `secondary-window-quit-close.test.ts` mock) gets the product name too (BAD-1950), so upstream's
+    the real window registry. An Electron stand-in whose `app` has no `getName` (as in
+    upstream's window test mocks) gets the product name too (BAD-1950), so upstream's
     quit tests over the secondary opener keep passing. The remote-host pane, the download step's QR line and the rail's
     Mobile label followed in BAD-1935 (next item).
     `menu.windowTitleFormat` stays in upstream's catalogs with no call site left, so it is in
@@ -10047,7 +10053,8 @@ ones `SLRM-123 `).
     setup script runs. Skipped when the worktree already has the path, Git does not ignore it
     there, the source leaves the project, or relative links in it would point elsewhere from
     the worktree (pnpm's store links when the worktree sits at another depth). Hooked after the
-    worktree add in `runtime-local-git-worktree-create.ts` and `ipc/worktrees/worktree-remote.ts`.
+    worktree add in `src/main/workspaces/creation/worktree-create-checkout.ts`, the one checkout the
+    window's and the runtime's create share since v1.4.323.
   - `forkApfsCloneCheckout` (off by default): `addWorktree` adds with `--no-checkout`, a cached
     checkout in `<git common dir>/blackfish-clone-cache` is moved to the new commit with a
     two-tree `read-tree -m -u`, cloned whole and moved in, and its index copied. The index is
@@ -12176,7 +12183,7 @@ ones `SLRM-123 `).
     columns), `src/main/fork/completion-contract/gate-workspace.ts` (reading the record) and
     `src/cli/fork/completion-contract-handlers.ts` (the show line). Upstream hooks: `meta-types.ts`
     (the `forkCreationBase` field), `runtime-local-worktree-materialization.ts` and
-    `worktree-remote.ts` (one `forkCreationBaseAtCreate` call and spread each where the new
+    `ipc/worktrees/create/local/local-create-metadata.ts` (one `forkCreationBaseAtCreate` call and spread each where the new
     workspace's metadata is written, BAD-1589), `worktree-removal-safety.ts` (`forkCreationBase` in
     the provenance keys an update drops).
 
@@ -14539,7 +14546,7 @@ ones `SLRM-123 `).
     `create-worktree.ts` (`forkAskCreateAnyway` in the attempt loop's catch),
     `worktree-create-payload.ts`, `create-types.ts`, `worktree-create-params.ts`,
     `worktree-create-args.ts` and `runtime-managed-worktree-create-types.ts` (the
-    `forkCreateAnyway` field); `workspace-creation.ts` already calls the fork's
+    `forkCreateAnyway` field); `managed-worktree-creation.ts` already calls the fork's
     `forkProjectWorktreeCreate`, which now runs the check first. BAD-1857:
     `workspace-archive-checkout.ts` (`forkRefuseLowDiskRestore` before `addWorktree` in
     `recreateArchivedCheckout`, which takes a `restoreAnyway` option),
@@ -14640,7 +14647,7 @@ ones `SLRM-123 `).
     `src/renderer/src/fork/approval-hidden-text/`, `src/main/fork/approval-hidden-text/`,
     `mobile/src/fork/approval-hidden-text/`. Upstream hooks: `NativeChatApprovalCard.tsx` (the
     approval prop read as `askedApproval`, the fork hook moved first and its `shown` copy drawn,
-    the size note), `NativeChatApprovalDetail.tsx` (the cut note), `approval-triage/card.tsx`
+    the size note, in `NativeChatApprovalContext.tsx` since v1.4.323), `NativeChatApprovalDetail.tsx` (the cut note), `approval-triage/card.tsx`
     (`shown` and the warning in `line`), `MobileNativeChatPermissionContext.tsx` (the marked copy,
     the warning, the Show all label), `MobileNativeChatPermission.tsx` (the title),
     `external-conversation-approval-summary.ts` (`formatConnectorApprovalSummary` wraps the
@@ -16477,6 +16484,7 @@ Apply these in this order. Each one is a single commit.
 782. `BAD-2119 Removing a worktree on a detached HEAD no longer counts a stash as holding its commits, so they get their detached- branch and stay when the stash is dropped`
 783. `BAD-2117 Deleting a bot with its folder, or a bot group, first looks for a disk mounted in its home, and keeps the folder and the whole bot or group with an error naming the mount`
 784. `BAD-2126 A question nobody's click opened (a listed skill, a program's resume, an agent's ask) waits for a visible window on macOS instead of stopping the whole app until someone answers`
+785. `BAD-2108 Merge upstream v1.4.323: a Rerun of an automation passes the same maker, Pause all and spend cap checks as Run now, a bot automation's precheck runs as the bot only when that bot's own side made it, and an Antigravity terminal the limit recovery left behind is not restarted under Pause all`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -16927,7 +16935,7 @@ Upstream files only get short hooks, which keeps merges small:
   `useForkCustomAppThemeExtras` last for the radius and UI font.
   `usePluginAppThemeSync` (`plugin-themes.ts`) prefers `activeCustomAppThemePaintId`, so the
   startup cache of a custom theme is not cleared before the plugin list loads.
-  `AppearanceInterfaceSection.tsx` renders `ForkCustomAppThemeSetting` after the theme slots.
+  `AppearanceThemeSlotSettings.tsx` renders `ForkCustomAppThemeSetting` after the theme slots.
   The settings `forkCustomAppThemes`, `forkCustomAppThemeDark`, `forkCustomAppThemeLight` and
   `forkCustomAppThemeTerminalBefore` join `ForkGlobalSettings` in
   `src/shared/fork/fork-global-settings.ts`.
@@ -17111,7 +17119,7 @@ Upstream files only get short hooks, which keeps merges small:
   - `structured-agent-session-launch-continuation.ts`: the deps take an optional
     `chatsToContinue`, and the automatic `continueAfterRestart` passes its answer as the chat
     list (`await deps.chatsToContinue?.()`; undefined is every chat, as upstream).
-  - `legacy-worker-runtime-recovery.ts` passes its runtime (`this`) as the third argument, and
+  - `runtime-restart-recovery.ts` passes its runtime (`this`) as the third argument, and
     `structuredAgentSessionLaunchContinuationDeps` makes it `() => forkAutoContinueForRuntime(runtime)`
     (BAD-1640: the recovery file is at max-lines).
   - The card is in the fork's Settings pane; the setting is in
@@ -17627,7 +17635,7 @@ Upstream files only get short hooks, which keeps merges small:
   `prompt-stash.ts`, `saved-prompts.ts` and `src/renderer/src/fork/{approval-triage,workspace-tags,prompt-stash,saved-prompts}/`:
   - `NativeChatApprovalCard.tsx` takes `forkTriage` and calls `useForkApprovalCard`
     (`src/renderer/src/fork/approval-triage/card.tsx`): `fork.line` renders `ForkApprovalRiskLine`
-    under the title and `fork.hold` disables an option `forkApprovalOptionHeld` names. BAD-804 moved
+    under the title (in `NativeChatApprovalHeader.tsx`, as `forkLine`, since v1.4.323) and `fork.hold` disables an option `forkApprovalOptionHeld` names. BAD-804 moved
     the card's Details toggle into `NativeChatApprovalDetailsToggle.tsx` to keep the card under its line limit.
     `NativeChatStructuredPromptCard.tsx` passes the chat's folder and session options;
     `use-structured-prompt-response-hold.ts` carries the folder (`NativeChatStructuredSession.tsx`
@@ -17738,7 +17746,7 @@ Upstream files only get short hooks, which keeps merges small:
     `runs-command` key and `forkQuickTaskRouterBot` an `agent-limit` key in `settings-access.ts`,
     and the card is in the fork's Settings pane (Chats); its search entry is in
     `fork-settings-pane-catalog-chats.ts`.
-  - Upstream fix (upstream has the same bug in 1.4.266): `src/main/bots/paired-bot-rosters.ts`
+  - Upstream fix (upstream has the same bug in 1.4.266): `src/main/bots/hosts/paired-bot-rosters.ts`
     bounds each paired server's `bots.roster` read with its own 4 s deadline. The transport's
     `timeoutMs` covers only the send, not the SSH tunnel preparation before it, so a server whose
     SSH target sat in "connecting" held `bot list` (and the router) until the CLI's 60 s timeout.
@@ -18796,7 +18804,7 @@ Upstream files only get short hooks, which keeps merges small:
     modes, BAD-2038),
     `skills-cli-agent-keys.ts`, `native-chat-agent-profiles.ts`, `telemetry-property-schemas.ts`
     and `BOT_AGENTS` in `bot-agents.ts` (in `bot-record-schemas.ts` before v1.4.305). These are one entry each in exhaustive maps, and
-    `bot-session-instructions-each-start.test.ts` lists it as sent on every start. It is not in
+    it is sent on every start. It is not in
     `TUI_AGENT_AUTO_PICK_ORDER`, which keeps it out of every agent menu row, so
     `orderAgentLaunchPickerAgents` (`agent-launch-picker-rows.ts`) types its list as `TuiAgent[]`.
   - **Launch.**
@@ -19006,8 +19014,8 @@ Upstream files only get short hooks, which keeps merges small:
   Upstream's `worker-approval-access.test.ts` passes this host's setting on for its peer flag case,
   and `remote-owned-approval.test.ts` expects the fork's rule. A merge that drops the hook fails
   `coordinator-approvals-peer.test.ts`.
-- Changed-lines base (BAD-1638), a small edit in a stock file: `resolveBase` in
-  `check-changed-code-quality.mjs` spreads `FORK_CODE_QUALITY_BASES` before `'origin/main'`. A merge
+- Changed-lines base (BAD-1638), a small edit in a stock file: `resolveComparisonBase` in
+  `config/scripts/git/pr-diff-base/changed-sources.mjs` spreads `FORK_CODE_QUALITY_BASES` before `'origin/main'`. A merge
   that drops it fails `fork-code-quality-base.test.mjs`.
 - Repository-local programs (BAD-1477), small edits in stock files: `spawnGitArgs` in
   `git-command-resolution.ts` and `gitExecFileSync` in `git-exec-file-sync.ts` wrap their arguments
@@ -19024,8 +19032,8 @@ Upstream files only get short hooks, which keeps merges small:
 - Agent creates with repository programs off (BAD-1720), small edits in stock files:
   `gitExecFileAsync` in `git-exec-file.ts` runs through `forkGitWithRepoProgramsOff` (since
   v1.4.322 from `repo-programs-off/git-exec-file-hooks.ts`);
-  `performManagedWorktreeCreate` in `workspace-creation.ts` calls `forkCreateWithRepoProgramsOff`
-  around `withProjectWorktreeCreate`; `runtime-local-git-worktree-create.ts` skips the prepared
+  `managed-worktree-creation.ts` calls `forkCreateWithRepoProgramsOff`
+  around `withProjectWorktreeCreate`; `worktree-create-checkout.ts` skips the prepared
   checkout while `forkRepoProgramsOffActive()`; `forkRepoProgramsOff` is a field of
   `RuntimeManagedWorktreeCreateArgs` and `WorktreeCreate` (mapped in `worktree-create-args.ts`), set
   by `worker-worktree-creation.ts` and `federated-worker-agent-launch.ts`. A merge that drops one
@@ -19037,7 +19045,7 @@ Upstream files only get short hooks, which keeps merges small:
   BAD-1819: `buildAutomationWorktreeCreateArgs` in `automation-workspace-create.ts` and the chat
   run's `create-worktree` target in `automation-chat-agent-launch.ts` set `forkRepoProgramsOff: true`.
   A merge that drops either fails `repo-programs-off-automation.test.ts`.
-  BAD-2030: `workspace-creation.ts` passes `forkCreate.forkAgentSetupRequest(args, this, repo)` as
+  BAD-2030: `managed-worktree-creation.ts` passes `forkCreate.forkAgentSetupRequest(args, this.host.forkRuntime, repo)` as
   the setup request (the hooks module is imported as `forkCreate`, to stay under max-lines);
   `runtime-local-worktree-setup.ts` adds `forkAgentSetupSkipWarning` to the warning after the
   mismatch check; `forkAgentCreateProgramsOff` also unsets `approvedSetupHash` and
@@ -19581,7 +19589,7 @@ runs in a fork, never in the upstream repository (`stablyai/orca`). Every third-
        backlink itself, but the runner keeps the need so the case runs on links git wrote).
      - the host-recorded tests (BAD-1726): the recorded `host` files whose need is a host
        condition (`HOST_LANE_NEEDS` in `fork-tests.mjs`: `display`, `macos-or-windows`,
-       `fine-mtime`; the three real-Electron grab tests, the two Codex account-copy tests and the
+       `fine-mtime`; no file needs `display` since upstream v1.4.323 removed the three real-Electron grab tests; the two Codex account-copy tests and the
        browser download-copy mtime test) run in the **fork-host-tests** job on a Mac (the runner
        build-mac picks, BAD-2087, see Host tests below), which
        has the macOS file rules, APFS's nanosecond mtimes and, on `macos-15`, a display for
@@ -20590,9 +20598,10 @@ from the mirrors of Docker's official images (`mirror.gcr.io/library`,
 `AutomationService` imports `dispatch/automation-dispatch-request.ts` lazily, on a run's first
 dispatch. Its fork hooks (spend caps, Pause all, the agent's Run now, webhook holds, the limit hold)
 bring in a large part of main, so in a test that first import takes about 5 s, and upstream's
-`automation-wake-settle.test.ts` and `automation-once-retry-dispatch.performance.test.ts` give a
+`automation-wake-settle.test.ts` (removed in v1.4.323) and `automation-once-retry-dispatch.performance.test.ts` give a
 dispatched run 1 s (`vi.waitFor`) under fake timers: the run stayed pending and both failed on every
-machine. Each file now loads the module in a `beforeAll` (one import and its comment), so the waits
+machine. Each file now loads the module up front (one import and its comment; since v1.4.323 also
+`automation-run-hang-recovery.test.ts`), so the waits
 time the scheduler again; nothing they check changed. In a built app the chunk loads from disk.
 
 ### Upstream hook: compile cache on a Mac build user with no GUI session (BAD-2043)
@@ -22471,3 +22480,54 @@ Main build:
 
 New npm packages: `opencc-js`, `parse5` and `sax` (`@types/sax` for development). The third-party
 notices are regenerated.
+
+## Merge notes: upstream v1.4.323 (BAD-2108)
+
+238 files conflicted (`git merge --no-ff v1.4.323` on `main`); `package.json` takes the tag's version.
+Upstream moved a large part of the tree in this tag: the session journal and other native chat files
+into feature folders (#81271, #81277), the runtime's inheritance chain into collaborators (a hook that
+read `this.x` now often reads `this.host.x` or a named part such as `runtime.structuredSessionMail`),
+imports to the `#shared/*` alias, and about 5,700 test files removed (#81904). A fork test that upstream
+also had and removed stays here, in `fork-test-extras.txt`.
+
+Hook counts, before and after: files with fork hooks 1083 and 1093, fork imports 1230 and 1233, uses 2265
+and 2260, distinct names 1236 and 1238. No hook was lost. The changes: Rerun calls the three Run now
+hooks; `forkHoldsLeftBehindRestart` and `forkPrecheckMayBeBot` are new; the window's and the runtime's
+workspace creates share one checkout, so `forkCloneIgnoredFolders` is called once; upstream removed its
+second ssh spawn, so `withoutOsc7577Token` is called twice instead of three times.
+
+Guard checks (the card's, then the rest of v1.4.322..v1.4.323):
+
+- The restart of limited Antigravity terminals (#80330): fixed here. The recovery moves a pane through
+  the fork's gated mover, but a terminal it leaves behind was restarted directly. That restart now asks
+  `forkHoldsLeftBehindRestart` (`account-switch-restart.ts`): none under Pause all, and none for a pane
+  limit resume already holds.
+- A bot precheck with the bot's identity (#73339): fixed here, `forkPrecheckMayBeBot` (see the host's
+  programs above). Pause all skips a scheduled run before its precheck.
+- `automation.rerun` (#80530): fixed here. It goes through `forkAutomationChangeGate`,
+  `runAsForkManualRunAsker` and `noteAgentEventPersonRun` like Run now, and is a session caller method.
+- `~/.orca/settings.json` (#81129): covered. The new names, the lookup by name and the old names all come
+  from `PORTABLE_SETTING_KEYS`, which leaves out held keys; `settings-file-held.test.ts` checks the names.
+- Look-around and tidy-up posts (#78662): covered. Upstream refuses `connector.reply` there before the
+  fork's `forkConnectorReplyCaller` is asked.
+- Automatic account moves (#81100) and the earlier continue (#80822): covered. Moves use the fork's
+  mover, and `ForkUsageLimitAccountHolds.readiness` (upstream's `ready` before) answers `send_refused`.
+- Claude auto update after an explicit choice (#78599): covered. `agentCliUpdateMode` needs a person, so
+  an agent's write is never the choice.
+- Approvals shown again after a restart (#79803): covered. They pass the same card, tap and approver rules.
+- No other new starter, settings writer or connector post in the range needs a hook.
+
+Hooks that moved: the automation API to `runtime-automation-commands.ts`; the workspace create to
+`managed-worktree-creation.ts` and `worktree-create-checkout.ts`; the creation base to
+`local-create-metadata.ts`; the approval card's size note and risk line to `NativeChatApprovalContext.tsx`
+and `NativeChatApprovalHeader.tsx`; the theme setting to `AppearanceThemeSlotSettings.tsx`; the
+changed-lines base to `pr-diff-base/changed-sources.mjs`; the paired rosters to `bots/hosts/`; the
+restart's continuation to `runtime-restart-recovery.ts`. The settings search entries use
+`searchKeywords([...], t)`, and a fork RPC method name is typed `RpcMethodName`.
+
+Settings: `mobileEmulatorIosClipboardSync` and `nativeChatResumeWorkOnRestart` (now the host's, and it
+starts turns) need a person; `nativeChatLinkBareGitHubReferences` and `mobileEmulatorAndroidGpu` are
+reviewed writable. The catalog is regenerated.
+
+New npm packages: `rolldown` (development) and `expo-web-browser` (phone). The third-party notices are
+regenerated.

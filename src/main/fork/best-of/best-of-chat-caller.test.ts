@@ -51,7 +51,7 @@ import { ORCA_AGENT_SESSION_ID_ENV } from '../../../shared/agent-session/lifecyc
 import { RuntimeClient } from '../../../cli/runtime/client'
 import { FORK_BEST_OF_HANDLERS } from '../../../cli/fork/best-of-handlers'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
-import { ALL_RPC_METHODS } from '../../runtime/rpc/methods/rpc-method-registry'
+import { loadAllRpcMethods } from '../../runtime/rpc/methods/rpc-method-registry'
 import {
   createSessionCallerHarness,
   SESSION_X,
@@ -74,7 +74,7 @@ const methods: { method: string; agentSessionId?: string; from?: unknown }[] = [
 
 /** This machine's Orca: each request line goes to the real dispatcher, as the runtime socket does. */
 async function serve(): Promise<void> {
-  const dispatcher = new RpcDispatcher({ runtime: h.runtime, methods: ALL_RPC_METHODS })
+  const dispatcher = new RpcDispatcher({ runtime: h.runtime, methods: await loadAllRpcMethods() })
   const endpoint = join(profile, 'runtime.sock')
   server = createServer((socket) => {
     socket.setEncoding('utf8')

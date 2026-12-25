@@ -18,6 +18,8 @@ import {
   subscribeHostStructuredAgents
 } from '../agent-catalogs/host-structured-agents'
 import { runtimeEnvironmentContinuityStamp } from '../../rpc/environment-revisions/runtime-environment-revision'
+import { structuredAgentSessionHostKey } from '../host-capabilities/structured-agent-session-host-capability'
+import { subscribeHostModelCatalogForgotten } from './host-model-catalog-snapshots'
 // BAD-1189 (FORK.md): a server's answers follow the account selected there.
 import {
   serverAccountModelCatalogEpoch,
@@ -90,10 +92,17 @@ export function subscribeModelMenuInvalidation(
       invalidate()
     }
   })
+  const hostKey = structuredAgentSessionHostKey(target)
+  const stopForgotten = subscribeHostModelCatalogForgotten((forgottenHostKey, _agents, options) => {
+    if (forgottenHostKey === hostKey && options?.invalidateMenus === true) {
+      invalidate()
+    }
+  })
   return () => {
     stopAgents()
     stopHost()
     stopAccount()
     stopStore()
+    stopForgotten()
   }
 }

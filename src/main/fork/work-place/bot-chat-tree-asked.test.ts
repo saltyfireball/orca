@@ -14,7 +14,7 @@ import { forkSidebarChatTells } from '../../../shared/fork/work-place'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import '../../runtime/orchestration/db/contract-constants'
 import { makeTestBot } from '../../bots/bot.test-fixture'
-import { createBotChatTreeIndex } from '../../bots/bot-chat-tree-index'
+import { createBotChatTreeIndex } from '../../bots/chat-tree/bot-chat-tree-index'
 
 let dir: string | undefined
 let db: OrchestrationDb | undefined

@@ -20,8 +20,8 @@ import type {
 import type { ProviderTimelineRequestBody } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { AcpAgentError, ForkAcpDialectFields } from '../../fork/acp-dialect-hooks'
 import type { AcpProtocolDialect } from '../protocol/acp-session-runtime-options'
-import type { AcpHiddenCommands } from './acp-context-report-dialect'
 import type { AcpSessionSteering } from './acp-steering-dialect'
+import type { AcpUpdateNormalization } from './acp-update-normalization-dialect'
 import type { AcpAgentTaskKill, AcpBackgroundTaskStop } from './acp-background-task-kill-dialect'
 import type {
   StructuredAgentListedSelection,
@@ -232,8 +232,8 @@ export type AcpListedChatModel = {
   thinking: 'true' | 'false'
 }
 
-// Fork: ForkAcpDialectFields (modelListNote, embedsAttachments), beside upstream's.
-type AcpDialectBase = ForkAcpDialectFields & AcpHiddenCommands & AcpProtocolDialect
+// Fork: ForkAcpDialectFields is upstream's AcpHiddenCommands and the fork's fields.
+type AcpDialectBase = ForkAcpDialectFields & AcpProtocolDialect & AcpUpdateNormalization
 
 /** Hooks interpret extensions; lifecycle and row identity stay shared. */
 export type AcpDialect = AcpDialectBase & {
@@ -243,7 +243,7 @@ export type AcpDialect = AcpDialectBase & {
   permissionConfig?: { readonly category: string; readonly defaultId: string }
   /** Effort replaces part of the native composite model selection. */
   effortChangesModel?: true
-  /** A new session reports a suggested model until its first model write. */
+  /** Until its first model write, a new or loaded session can report another chat's last pick. */
   pinInitialModel?: true
   /** The reported model can differ from execution until a native setter confirms it. */
   requiresModelWrite?: true
@@ -294,8 +294,6 @@ export type AcpDialect = AcpDialectBase & {
   wakesOnBackgroundExit?: true
   /** Older releases than `version` run, but the chat warns with `notice`. */
   outdatedBelow?: { version: string; notice: AgentSessionHostStatusPresentation }
-  /** Normalize before reading tools: rawOutput.stdout and rawOutput.exitCode. */
-  normalizeToolUpdate?(update: ToolCallUpdate): ToolCallUpdate
   /** A diff with no old text is a file the call created; others also omit it for edits. */
   diffNullOldTextIsNewFile?: true
   /** The call's own input already shows its edits, so its `diffCount` diff items would show each file twice. */

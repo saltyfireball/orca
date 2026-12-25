@@ -80,7 +80,8 @@ export function reportChatWorkerClosedByUser(
             reason: 'lost',
             // Fork (BAD-1226): a person's close is deliberate, so worker retry leaves it alone.
             exitKind: 'operator_close',
-            cause: 'it was closed in Orca',
+            closedBy: 'user',
+            cause: 'the user closed its chat',
             lastOutput: undefined
           }
         },

@@ -15,7 +15,7 @@ import { upNextState } from '../../bots/bot-look-around-up-next'
 import { tidyUpState } from '../../bots/bot-memory-tidy-up'
 import { BotTidyUpRunner } from '../../bots/bot-memory-tidy-up-runner'
 import { watchBotTurnEnds } from '../../bots/bot-run-turn-watch'
-import { readTestHostJournal } from '../../native-chat/agent-session-journal/journal-observation.test-support'
+import { readTestHostJournal } from '../../native-chat/agent-session-journal/chat-reads/journal-observation.test-support'
 import { createTestParams } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-create.test-fixture'
 import {
   createRestTestRig,

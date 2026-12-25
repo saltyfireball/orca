@@ -11,10 +11,7 @@ export { reusedWorkerLaunchReceipt } from '../runtime/rpc/methods/orchestration/
 
 /** BAD-818: a start that would launch a terminal agent is refused while paused, before any effect;
  *  `--terminal` reusing a running agent is a message, not a launch. Returns `createsWorktree`. */
-export function forkPausedAttach(
-  createsWorktree: boolean,
-  params: { terminal?: string }
-): boolean {
+export function forkPausedAttach(createsWorktree: boolean, params: { terminal?: string }): boolean {
   if (createsWorktree || !params.terminal) {
     forkRefuseTerminalWorkerWhilePaused(false)
   }

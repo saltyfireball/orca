@@ -113,6 +113,7 @@ export async function openCodexTestChat(): Promise<CodexTestChat> {
     journalDatabase,
     now: () => clock,
     claimKeyId: 'test-key-mcp-down',
+    checkpointFolder: (_location, folder) => folder,
     probeOwner: createStructuredAgentSessionOwnerProbe('local', async () => ({
       outcome: 'pid-absent'
     }))

@@ -83,7 +83,7 @@ const SITES: readonly [file: string, primitive: PauseAllStartPrimitive, starter:
     'legacy-attach'
   ],
   [
-    `${M}runtime/orchestration/mailbox/routing/slept-pane-resume.ts`,
+    `${M}runtime/orchestration/mailbox/routing/slept-mailbox-runtime.ts`,
     'ensureRestoredPaneStarted',
     'slept-mail-wake'
   ],
@@ -100,7 +100,7 @@ const SITES: readonly [file: string, primitive: PauseAllStartPrimitive, starter:
     'terminal-worker-start'
   ],
   [
-    `${M}runtime/session-lifecycle/projection/perform-mobile-session-pty-records-refresh.ts`,
+    `${M}runtime/session-lifecycle/projection/mobile-session-tab-activation.ts`,
     'ensureRestoredPaneStarted',
     'restored-pane-open'
   ],
@@ -113,12 +113,12 @@ const SITES: readonly [file: string, primitive: PauseAllStartPrimitive, starter:
   [REBOOTED, 'ensureRestoredPaneStarted', 'reboot-recovery'],
   [REBOOTED, 'sendRestartContinuePrompt', 'reboot-recovery'],
   [
-    `${M}runtime/terminal/surface/restored-handle-pane-start.ts`,
+    `${M}runtime/terminal/recovery/resolve-terminal-pane.ts`,
     'ensureRestoredPaneStarted',
     'restored-pane-open'
   ],
   [
-    `${M}runtime/workspaces/persisted-surfaces/automation-api-operations.ts`,
+    `${M}runtime/integrations/automations/runtime-automation-commands.ts`,
     'runForEvent',
     'automations'
   ],

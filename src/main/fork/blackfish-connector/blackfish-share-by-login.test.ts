@@ -36,7 +36,7 @@ import {
   desktopConnectorTokenMint
 } from '../../connector-cloud/connector-token-mint'
 import { connectorBots } from '../../connector-cloud/connector-places'
-import { resolveBotShareInvite } from '../../bots/bot-team-share-deliveries'
+import { resolveBotShareInvite } from '../../bots/sharing/bot-team-share-deliveries'
 import { installForkStablyCloudSource } from '../stably-cloud/stably-cloud-source'
 import { forkSyncBotShareLoginInvites } from '../blackfish-cloud/login-invites'
 import { BOT_TEAM_SHARES_METHODS } from '../../runtime/rpc/methods/bots-team-shares'

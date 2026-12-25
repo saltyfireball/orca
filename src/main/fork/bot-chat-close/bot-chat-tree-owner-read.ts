@@ -4,8 +4,8 @@
 import type { BotChatTreeRead } from '../../../shared/bots/bot-chat-tree'
 import type { BotChatTreeParams } from '../../../shared/rpc-contract/bots-params'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { readSharedBotChatTreeParts } from '../../bots/bot-chat-tree-host'
-import { botChatTreeForViewer } from '../../bots/bot-chat-tree-viewer'
+import { readSharedBotChatTreeParts } from '../../bots/chat-tree/bot-chat-tree-host'
+import { botChatTreeForViewer } from '../../bots/chat-tree/bot-chat-tree-viewer'
 
 export async function readSharedBotChatTree(
   runtime: OrcaRuntimeService,

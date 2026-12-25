@@ -1,3 +1,4 @@
+import { bindClaudeRefreshWait } from '../claude-accounts/runtime-auth/claude-refresh-lock'
 import {
   assertProviderSpawnAllowed,
   getHostDaemonLaunchSignal,
@@ -88,6 +89,17 @@ export function spawnProviderProcess(
   // Fork (SLRM-2316): a chat-survive broker runs the Node supervisor, never the native launcher.
   const bootId =
     spec.supervised && !forkLegacyProviderLaunch(spawnImpl) ? providerOwnershipBootId() : null
+  const child = spawnChild(spec, spawnImpl, allowHost, bootId)
+  bindClaudeRefreshWait(child, spec)
+  return child
+}
+
+function spawnChild(
+  spec: ProviderSpawnSpec,
+  spawnImpl: ProviderProcessSpawner,
+  allowHost: boolean,
+  bootId: string | null
+): ProviderChild {
   if (bootId !== null) {
     const spawnScoped = (ownerSpec: ProviderSpawnSpec): ChildProcess =>
       spawnImpl({

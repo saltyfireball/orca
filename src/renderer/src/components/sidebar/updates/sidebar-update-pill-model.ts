@@ -96,10 +96,13 @@ export function deriveSidebarUpdatePillView(st: PillState, o: PillOpts = {}) {
         : t('sidebarPill.prep', 'Preparing…')
   } else if (appKind === 'fail') {
     phase = 'failed'
-    label = t('sidebarPill.orcaFail', 'Orca failed')
-    // Fork (BAD-1854): what failed (the check or the update) and, in the tooltip, why.
-    ;({ label, title } = updateFailurePill(s, t))
-    ak = 'retry'
+    if (s.state === 'error' && s.messageCode === 'teamUpdatePolicy') {
+      label = t('settings.about.status.installBlocked', 'Install blocked')
+    } else {
+      // Fork (BAD-1854): what failed (the check or the update) and, in the tooltip, why.
+      ;({ label, title } = updateFailurePill(s, t))
+      ak = 'retry'
+    }
   } else {
     phase = 'offer'
     if (appKind === 'ready' || appKind === 'ready-man') {

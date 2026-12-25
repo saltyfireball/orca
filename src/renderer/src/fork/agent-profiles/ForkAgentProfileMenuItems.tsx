@@ -9,12 +9,10 @@ import {
   DropdownMenuSeparator
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
-import {
-  agentMenuRowReady,
-  type NewTabAgentMenuRow
-} from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
-import type { NewTabAgentMenuModel } from '@/components/agent/launch-menu/new-tab-agent-menu-model'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { isAgentMenuZeroReady } from '../../../../shared/agent-launch/picker/agent-launch-picker-listing'
+import type { NewTabAgentMenuRow } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
+import type { NewTabAgentMenuModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import type { TabAgentLaunchOption } from '@/components/tab-bar/create-entry/tab-agent-launch-options'
 import {
   forkAgentProfileLaunchDraft,
@@ -31,7 +29,8 @@ export function forkAgentProfileRow(
     return undefined
   }
   const rows = model.rows.filter(
-    (row) => row.agent === pick.profile.agent && agentMenuRowReady(row)
+    (row) =>
+      row.agent === pick.profile.agent && !isAgentMenuZeroReady({ state: 'settled', rows: [row] })
   )
   return rows.find((row) => row.kind === 'chat') ?? rows[0]
 }
@@ -44,7 +43,7 @@ export function ForkAgentProfileMenuItems({
   onLaunch: (option: TabAgentLaunchOption) => unknown
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const settings = useAppStore((state) => state.settings)
+  const settings = useAppStoreKey('settings')
   const picks = forkAgentProfilePicks(settings)
   if (picks.length === 0) {
     return null

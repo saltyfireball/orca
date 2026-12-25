@@ -10,6 +10,7 @@ import {
   type PairedDeviceTypist
 } from './pairing/device-entry'
 import { AccountPhoneSessions } from './pairing/account-phone-sessions'
+import type { RemovedPhoneSignOut } from '../../../phone-account-access/signed-in-phones'
 import type { PairedDevicesChange } from './pairing/device-registry-store'
 import type { DeviceSelfRpcContext } from '../core'
 import { pairedDeviceTypistOf } from './pairing/paired-device-typist'
@@ -25,9 +26,8 @@ import type {
 } from '../../../../shared/remote-runtime/pairing/pairing-device-admin-contract'
 import { RuntimeRpcRequestAdmission } from './runtime-rpc-request-admission'
 import { droppedDelegatedPhones, mayMintDelegatedDevices } from './pairing/delegated-mobile-devices'
-import { hostsRuntimeChildren } from './pairing/wsl-orcad-runtime-children'
 import * as fork from '../../../fork/worker-archive/removed-device-hooks'
-import { sharedHostPhoneGrants } from '../../../ipc/runtime-environments/requests/runtime-environment-shared-hosts'
+import { hostsRuntimeChildren } from './pairing/wsl-orcad-runtime-children'
 import { forgetPairedDeviceBrowserTabs } from '../../browser/client-pages/client-hosted-browser-tab-records'
 import { forgetDesktopBrowserBridgeDevice } from '../../desktop-browser-bridge/desktop-browser-bridge-routing-state'
 
@@ -80,14 +80,14 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
     return registry.listDevices({ fresh: true })
   }
 
-  /** `stillSignedIn`: gone from this computer, but Orca has yet to sign the phone out. */
-  async revokeMobileDevice(deviceId: string): Promise<{ revoked: boolean; stillSignedIn?: true }> {
+  /** Resolves once the phone's sign-out was tried too. */
+  async revokeMobileDevice(deviceId: string): Promise<{ revoked: boolean } & RemovedPhoneSignOut> {
     const device = this.deviceRegistry?.getDevice(deviceId)
     if (device?.scope !== 'mobile') {
       return { revoked: false }
     }
-    const { revoked, signedOut } = this.accountPhones.remove(device)
-    return { revoked, ...((await signedOut) === false ? { stillSignedIn: true } : {}) }
+    const { revoked, signOut } = this.accountPhones.remove(device)
+    return { revoked, ...(await signOut) }
   }
 
   /** Every removal counts, a cascade or a disk edit too, so relayed servers drop that phone. */
@@ -178,7 +178,7 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
         const { deviceId } = device
         this.queuePushUnregister(deviceId, device.pushRegistration?.registrationId)
         // Its keys to agents shared with this computer's account end on their hosts too.
-        void sharedHostPhoneGrants().then((phones) => phones?.forgetPhone(deviceId))
+        void fork.sharedHostPhoneGrants().then((phones) => phones?.forgetPhone(deviceId))
       }
     }
     registry.removeDevices(revokedIds)

@@ -61,6 +61,43 @@ function ExternalMenuItem({
   )
 }
 
+/** External docs and community links shared between Help and the rail's Resources submenu. */
+export function HelpExternalMenuItems({
+  showInnerSeparator = false
+}: {
+  showInnerSeparator?: boolean
+} = {}): React.JSX.Element {
+  const t = useTranslate()
+  const makerUrl = forkBrandCompanyUrl()
+  return (
+    <>
+      <ExternalMenuItem
+        label={t('fork.help.docs', '{{product}} Docs', { product: FORK_BRAND_NAME })}
+        url={DOCS_URL}
+        icon={<BookOpen className="size-3.5" />}
+      />
+      <ExternalMenuItem
+        label={t('auto.components.sidebar.SidebarSettingsHelpMenu.5f83d86d92', 'Changelog')}
+        url={CHANGELOG_URL}
+        icon={<ScrollText className="size-3.5" />}
+      />
+      {showInnerSeparator ? <DropdownMenuSeparator /> : null}
+      <ExternalMenuItem
+        label={t('auto.components.sidebar.SidebarSettingsHelpMenu.5687ab246a', 'GitHub')}
+        url={GITHUB_URL}
+        icon={<Github className="size-3.5" />}
+      />
+      {makerUrl ? (
+        <ExternalMenuItem
+          label={t('fork.help.website', '{{product}} Website', { product: FORK_BRAND_NAME })}
+          url={makerUrl}
+          icon={<Globe className="size-3.5" />}
+        />
+      ) : null}
+    </>
+  )
+}
+
 /** Help's Milestones row (opens the setup guide). `badge` shows done/total as text (the rail's account menu). */
 export function MilestonesMenuItemContent({
   milestones,
@@ -122,7 +159,6 @@ export function HelpMenuItems({
     'settings',
     (settings) => forkFeedbackEndpoint(settings) !== null
   )
-  const makerUrl = forkBrandCompanyUrl()
   const updateCheckModifiersRef = React.useRef(NO_UPDATE_CHECK_MODIFIERS)
   const updateCheckHint = getUpdateCheckHint()
 
@@ -180,29 +216,7 @@ export function HelpMenuItems({
         <School className="size-3.5" />
         {t('auto.components.sidebar.SidebarSettingsHelpMenu.b7e4d2a19c', 'Onboarding')}
       </DropdownMenuItem>
-      <ExternalMenuItem
-        label={t('fork.help.docs', '{{product}} Docs', { product: FORK_BRAND_NAME })}
-        url={DOCS_URL}
-        icon={<BookOpen className="size-3.5" />}
-      />
-      <ExternalMenuItem
-        label={t('auto.components.sidebar.SidebarSettingsHelpMenu.5f83d86d92', 'Changelog')}
-        url={CHANGELOG_URL}
-        icon={<ScrollText className="size-3.5" />}
-      />
-      {innerSeparator}
-      <ExternalMenuItem
-        label={t('auto.components.sidebar.SidebarSettingsHelpMenu.5687ab246a', 'GitHub')}
-        url={GITHUB_URL}
-        icon={<Github className="size-3.5" />}
-      />
-      {makerUrl ? (
-        <ExternalMenuItem
-          label={t('fork.help.website', '{{product}} Website', { product: FORK_BRAND_NAME })}
-          url={makerUrl}
-          icon={<Globe className="size-3.5" />}
-        />
-      ) : null}
+      <HelpExternalMenuItems showInnerSeparator={dividers === 'default'} />
       <DropdownMenuSeparator />
       <DropdownMenuItem
         disabled={updateStatus.state === 'checking' || updateStatus.state === 'downloading'}

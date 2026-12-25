@@ -37,12 +37,11 @@ import {
   BOT_ITEM_WRITE_METHOD_NAMES
 } from '../../../../../shared/bots/bot-items'
 import { CONNECTOR_POST_METHOD_NAMES } from '../../../../../shared/connector-action-contract'
-import { FORK_DEPUTY_SESSION_METHODS } from '../../../../../shared/fork/deputy-methods'
 import type { RpcRequest } from '../../core'
 import { BACKGROUND_WAKE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
 import { isOwnBackgroundWakeSend } from '../../../orchestration/mailbox/senders/own-background-wake'
 import type { OrchestrationCallerField } from '../../methods/orchestration/access/orchestration-method-access'
-import { forkRequireSessionCallerProcess } from '../../../../fork/session-caller/session-caller-process'
+import * as fork from '../../../../fork/session-caller/session-caller-hooks'
 import type { RpcDispatchStreamingOptions } from '../../dispatch/dispatcher-stream-options'
 import { orchestrationDbClassLoading } from '../../../orchestration/db/orchestration-db-class'
 
@@ -76,6 +75,7 @@ export const SESSION_CALLER_METHODS: ReadonlySet<string> = new Set([
   // Fork (BAD-1542): an agent removes or runs only the automations its own bot or chat made.
   'automation.delete',
   'automation.runNow',
+  'automation.rerun',
   // Fork (BAD-1592): the maker rule's other doors.
   'automation.cancelRun',
   'fork.webhooks.add',
@@ -94,7 +94,7 @@ export const SESSION_CALLER_METHODS: ReadonlySet<string> = new Set([
   // Fork (BAD-1971): an agent posts to the owner only as the bot of the chat verified here.
   'connector.postOwner',
   // Fork (BAD-1505): the owner's deputy is the bot of the session verified here.
-  ...FORK_DEPUTY_SESSION_METHODS,
+  ...fork.FORK_DEPUTY_SESSION_METHODS,
   ...BOT_ITEM_WRITE_METHOD_NAMES,
   ...BOT_ITEM_READ_METHOD_NAMES,
   ...CONNECTOR_POST_METHOD_NAMES
@@ -162,7 +162,7 @@ export async function resolveOrchestrationSessionCaller(
   }
   const { sessionId, record } = await readActingSessionRecord(runtime, claimed, request.method)
   // Fork (BAD-1132): the id is the caller's own word; the process it runs under is not.
-  await forkRequireSessionCallerProcess(sessionId, record, request, route)
+  await fork.forkRequireSessionCallerProcess(sessionId, record, request, route)
   const db = runtime.getOrchestrationDb()
   const caller: OrchestrationSessionCaller = Object.freeze({
     ...resolveOrcaSessionParty(sessionId, db),

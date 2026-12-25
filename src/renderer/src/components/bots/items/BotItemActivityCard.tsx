@@ -9,9 +9,9 @@ import type { BotItemActor } from '../../../../../shared/bots/bot-items'
 import { botFallback, botInitial } from '../../../../../shared/bots/bot-avatar-fallback'
 import { showsBotItemSenderHeader } from '../../../../../shared/bots/bot-item-actor-name'
 import { NativeChatMessageTimestamp } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
-import { BotAvatar, BotAvatarTile } from '../BotAvatar'
-import { useBotAvatarLook } from '../bot-avatar-image'
-import { useBotPictureGenerating } from '../avatar-generation-requests'
+import { BotAvatar, BotAvatarTile } from '../avatars/BotAvatar'
+import { useBotAvatarLook } from '../avatars/bot-avatar-image'
+import { useBotPictureGenerating } from '../avatars/avatar-generation-requests'
 import { BOT_ITEM_RAIL_CARD } from './bot-item-activity-rail'
 import {
   FORK_SELECTABLE_CARD_CLASS,

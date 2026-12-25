@@ -16,8 +16,19 @@ import {
   forkRequireAutomationRemakeRight,
   type AutomationChangeAction
 } from '../../../../fork/automation-maker/automation-change-caller'
+import {
+  forkManualRunAsker,
+  runAsForkManualRunAsker
+} from '../../../../fork/automation-run-caller/manual-run-caller'
+import { noteAgentEventPersonRun } from '../../../../fork/agent-events/agent-event-ledger'
+import { isPersonCaller } from '../orchestration/access/worker-approval-access'
 import { ownerTokenStore } from './fork-owner-token'
 import { forkAutomationPermissionPerson } from '../../../../fork/pairing-person/automation-permission-person'
+
+// The rest of automations.ts's fork hooks, so it has one import (BAD-1640).
+export { forkEndedWaitShow } from '../../../../fork/ended-waits/ended-wait-reads'
+export { runAsForkAutomationMaker } from '../../../../fork/automation-maker/automation-maker-scope'
+export { forkAutomationEditAs } from '../../../../fork/automation-maker/automation-change-caller'
 
 type ChangeParams = { id: string; callerSessionId?: string; ownerToken?: string }
 
@@ -39,6 +50,20 @@ export async function forkAutomationChangeGate(
 ): Promise<void> {
   const caller = await changeCaller(context, params)
   await forkRequireAutomationChangeRight(context, caller, params.id, action)
+}
+
+/** Run now and Rerun: an agent's is held by Pause all and the caps, a person's is not (BAD-1543), and
+ *  only a person's resets the agent event streak (BAD-1097). */
+export async function forkManualRun<T>(
+  context: RpcContext,
+  automationId: string,
+  run: () => T
+): Promise<Awaited<T>> {
+  const started = await runAsForkManualRunAsker(forkManualRunAsker(context), run)
+  if (isPersonCaller(context)) {
+    noteAgentEventPersonRun(automationId)
+  }
+  return started
 }
 
 /** Fork (BAD-1542, BAD-2114): a removal the caller may make; an agent's of its own automation that a

@@ -49,7 +49,7 @@ import type { RpcCallerIdentity } from '../../runtime/rpc/callers/rpc-caller-ide
 import type { RpcDispatchStreamingOptions } from '../../runtime/rpc/dispatch/dispatcher-stream-options'
 import { CLI_AGENT_CALLER_CLIENT_CAPABILITY } from '../../../shared/remote-runtime/cli-agent-caller-capability'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
-import { waitEndEffects } from '../../bots/bot-waits'
+import { waitEndEffects } from '../../bots/automations/bot-waits'
 import { setForkPairingPersonConfirm } from '../pairing-person/pairing-person-gate'
 import { ENDED_WAIT_KEEP_MS, resetForkEndedWaitsForTests } from '../ended-waits/ended-wait-archive'
 import { unknownField } from '../../../shared/fork/unknown-field'
@@ -839,7 +839,7 @@ describe('a wait from a paired computer', () => {
     expect(byId.result.runs.map((entry) => entry.id)).toEqual([runId])
     const paged = await call(h, 'automation.runs', { limit: 25 })
     expect(paged.result.runs.map((entry) => entry.id)).toContain(runId)
-    const one = await call(h, 'automation.runs', { automationId: made.id, runId: runId })
+    const one = await call(h, 'automation.runs', { automationId: made.id, runId })
     expect(one.result.run.status).toBe('completed')
     const shown = await call(h, 'automation.show', { id: made.id })
     expect(shown.result.automation).toMatchObject({

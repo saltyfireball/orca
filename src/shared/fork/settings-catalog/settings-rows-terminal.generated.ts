@@ -77,13 +77,13 @@ export const FORK_SETTINGS_ROWS_TERMINAL = {
   terminalGpuAcceleration:
     '{"t":{"k":"enum","values":["auto","off","on"]},"d":"Auto tries WebGL with DOM fallback for risk/unsupported hosts; on always tries WebGL; off uses DOM."}',
   terminalHiddenDeliveryGate:
-    '{"t":{"k":"boolean"},"d":"Kill switch for main\'s hidden-delivery gate (Phase 4): drops PTY bytes to hidden views after model ingestion; requires terminalMainSideEffectAuthority.","o":true}',
+    '{"t":{"k":"boolean"},"d":"Kill switch for main\'s hidden-delivery gate: drops PTY bytes to hidden views after model ingestion; requires terminalMainSideEffectAuthority.","o":true}',
   terminalHiddenOutputTailReplay:
     '{"t":{"k":"boolean"},"d":"Kill switch for hidden-output tail replay on reveal; active only when terminalHiddenDeliveryGate is also on.","o":true}',
   terminalHiddenViewParking:
     '{"t":{"k":"boolean"},"d":"Kill switch for hidden terminal view parking: unmount long-hidden panes while a pane-less watcher keeps PTY side effects alive.","o":true}',
   terminalHiddenWorktreeRetentionBudget:
-    '{"t":{"k":"boolean"},"d":"Kill switch for the hidden-worktree retention budget (C1): force-parks the least-recently-hidden un-parkable worktrees beyond a count budget or TTL.","o":true}',
+    '{"t":{"k":"boolean"},"d":"Kill switch for the hidden-worktree retention budget: force-parks the least-recently-hidden un-parkable worktrees beyond a count budget or TTL.","o":true}',
   terminalInactivePaneOpacity:
     '{"t":{"k":"number"},"d":"Opacity of terminal panes that are not focused, from 0 to 1."}',
   terminalInlineImages: '{"t":{"k":"boolean"},"d":"Enable SIXEL/iTerm2/Kitty via lazy"}',
@@ -97,7 +97,7 @@ export const FORK_SETTINGS_ROWS_TERMINAL = {
   terminalLinkClickBehavior:
     '{"t":{"k":"enum","values":["actions","none","open"]},"d":"Plain-click behavior for terminal links; optional for profiles saved before this setting existed.","o":true}',
   terminalMacOptionAsAlt:
-    '{"t":{"k":"enum","values":["auto","false","left","right","true"]},"d":"MacOS Option: auto uses keyboard layout (US -> Meta, others compose); false composes; true sends Meta on both keys; left/right select one. See docs/terminal-option-key-layout-aware-default.md."}',
+    '{"t":{"k":"enum","values":["auto","false","left","right","true"]},"d":"MacOS Option: auto uses keyboard layout (US -> Meta, others compose); false composes; true sends Meta on both keys; left/right select one."}',
   terminalMacOptionAsAltMigrated:
     '{"t":{"k":"boolean"},"d":"First upgrade resets ambiguous old true defaults to auto, restoring non-US input; guarded so later choices persist."}',
   terminalMainSideEffectAuthority:
@@ -105,7 +105,7 @@ export const FORK_SETTINGS_ROWS_TERMINAL = {
   terminalMinimumContrastRatio:
     '{"t":{"k":"number"},"d":"Xterm minimumContrastRatio floor for terminal panes. Undefined keeps the automatic, background-luminance-gated floor (3 dark / 4.5 light); 1 disables contrast correction so TUIs that rely on deliberately low contrast (Powerline seams, dimmed secondary text) render as sent.","o":true}',
   terminalModelQueryAuthority:
-    '{"t":{"k":"boolean"},"d":"Kill switch for main\'s model query responder (Phase 5); active only when both Phase-4 gates are also on.","o":true}',
+    '{"t":{"k":"boolean"},"d":"Kill switch for main\'s model query responder; active only when terminalMainSideEffectAuthority and terminalHiddenDeliveryGate are also on.","o":true}',
   terminalMouseHideWhileTyping:
     '{"t":{"k":"boolean"},"d":"Hide the pointer over a terminal while you type.","o":true}',
   terminalPaddingX:
@@ -135,7 +135,7 @@ export const FORK_SETTINGS_ROWS_TERMINAL = {
   terminalShortcutPolicy:
     '{"t":{"k":"enum","values":["orca-first","terminal-first"]},"d":"Orca-first keeps app shortcuts from TUIs; terminal-first is opt-in to let shell/TUI bindings win.","o":true}',
   terminalSshViewParking:
-    '{"t":{"k":"boolean"},"d":"Kill switch for SSH terminal parking (C1): SSH panes park like local ones; reveal restores from main\'s headless model, falling back to relay replay.","o":true}',
+    '{"t":{"k":"boolean"},"d":"Kill switch for SSH terminal parking: SSH panes park like local ones; reveal restores from main\'s headless model, falling back to relay replay.","o":true}',
   terminalThemeDark: '{"t":{"k":"string"},"d":"Terminal color theme in dark mode."}',
   terminalThemeLight: '{"t":{"k":"string"},"d":"Terminal color theme in light mode."}',
   terminalTuiScrollSensitivity:

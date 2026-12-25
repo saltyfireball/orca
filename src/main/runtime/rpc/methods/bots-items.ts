@@ -11,10 +11,12 @@ import {
 } from '../../../../shared/bots/bot-items'
 import type { Bot } from '../../../../shared/bot-types'
 import {
+  BotItemChatOpenTarget,
   BotItemsList,
   BotItemsOwnerReassign,
   BotItemsReassign,
-  BotItemsShow
+  BotItemsShow,
+  type BotItemChatOpenTargetResult
 } from '../../../../shared/rpc-contract/bots-items-params'
 import { noteBotItemWrite } from '../../../bots/bot-item-chat-notes'
 import { BotItemError } from '../../../bots/bot-item-error'
@@ -23,7 +25,7 @@ import { botHomeFolder } from '../../../bots/bot-home'
 import { assertBotItemVersion } from '../../../bots/bot-items-edits'
 import type { BotItemReassignTarget, BotItemRecord } from '../../../bots/bot-items-schema'
 import { assertBotItemOwnerWrite } from '../../../bots/bot-items-tables'
-import { botHomeMailSession } from '../../../bots/bot-mail-chat'
+import { botHomeMailSession, botItemChatOpenTarget } from '../../../bots/bot-mail-chat'
 import { isBotOwnChat } from '../../../bots/bot-own-chat'
 import { actingTeammateOf } from '../../../bots/team-share/bot-share-chats'
 import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
@@ -286,6 +288,19 @@ const OWNER_REASSIGN = defineMethod({
   }
 })
 
+const CHAT_OPEN_TARGET = defineMethod({
+  name: 'bots.items.chatOpenTarget',
+  permission: 'workspace',
+  share: 'not-shared',
+  params: BotItemChatOpenTarget,
+  handler: async (params, { runtime }): Promise<BotItemChatOpenTargetResult> => {
+    runtime.bots.assertEnabled()
+    const item = await resolveItem(runtime.botItems.store(), params.item)
+    const bot = runtime.bots.list().find((entry) => entry.id === item.ownerBotId)
+    return { sessionId: bot ? await botItemChatOpenTarget(runtime, bot, item) : item.chatId }
+  }
+})
+
 export const BOT_ITEMS_METHODS = [
   ...BOT_ITEMS_WRITE_METHODS,
   REASSIGN,
@@ -293,5 +308,6 @@ export const BOT_ITEMS_METHODS = [
   STEP,
   OWNER_REASSIGN,
   LIST,
-  SHOW
+  SHOW,
+  CHAT_OPEN_TARGET
 ]
