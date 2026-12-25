@@ -91,6 +91,8 @@ function serverStore() {
     getBots: () => [],
     getRepos: () => [{ id: 'repo1', path: repo.main, displayName: 'repo', kind: 'git' }],
     getSettings: () => ({}),
+    getProjectGroups: () => [],
+    getFolderWorkspaces: () => [],
     getAllWorktreeMeta: () => ({}),
     getAllWorkspaceLineage: () => ({}),
     getAllCrossStoreWorkspaceLineage: () => ({

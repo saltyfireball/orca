@@ -19,7 +19,7 @@ import {
   SCREEN_SHARE_TERMINAL_COVER_CLASS,
   screenShareTerminalRuns
 } from './screen-share-terminal'
-import { ConnectorQrFrame } from '../../components/bots/ConnectorQrStep'
+import { ConnectorQrFrame } from '../../components/bots/connectors/ConnectorQrStep'
 
 const KEY = `sk-ant-api03-${'Xy9_'.repeat(11)}`
 const PAIRING = 'orca://pair?code=eyJ2IjoxLCJrIjoiYWJjIn0'
@@ -208,7 +208,7 @@ describe('screen share mode hooks in stock files', () => {
     for (const file of [
       'src/renderer/src/components/settings/mobile/pairing/MobilePairingQrSection.tsx',
       'src/renderer/src/components/mobile/MobileHeroPairingStep.tsx',
-      'src/renderer/src/components/bots/ConnectorQrStep.tsx'
+      'src/renderer/src/components/bots/connectors/ConnectorQrStep.tsx'
     ]) {
       expect(read(file), file).toContain('data-fork-screen-share-hide')
     }

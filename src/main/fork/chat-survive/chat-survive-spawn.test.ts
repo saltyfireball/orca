@@ -17,7 +17,7 @@ import type { SpawnOptions as SdkSpawnOptions } from '@anthropic-ai/claude-agent
 import { spawnProcess } from '@orca/process-host'
 import type { ChildProcess, ChildProcessWithoutNullStreams } from 'node:child_process'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
-import { proveClaudeChildExit } from '../../claude/child-process/claude-agent-sdk-exit-proof'
+import { claudeChildCloseProven } from '../../claude/child-process/claude-child-exit-proof-ladder'
 import { createClaudeCodeProcessSpawn } from '../../claude/child-process/claude-agent-sdk-process-spawn'
 import { PassThrough } from 'node:stream'
 import { CHAT_SURVIVE_SPEC_ENV } from './chat-survive-broker-spec'
@@ -602,7 +602,8 @@ describe.runIf(process.platform !== 'win32')('Claude under a chat-survive broker
     expect(claude).not.toBe(child.pid)
     expect(readdirSync(recordDir)).toEqual([`sess.${child.pid}.json`])
 
-    await expect(proveClaudeChildExit({ managed })).resolves.toBe(true)
+    const tree = spawner.treeReaper(() => managed.rootVerdict === 'exited')
+    await expect(managed.close(tree).then(claudeChildCloseProven)).resolves.toBe(true)
     expect(managed.lastCloseResult).toEqual({ root: 'exited', tree: 'exited' })
     expect(alive(claude)).toBe(false)
     await vi.waitFor(() => expect(readdirSync(recordDir)).toEqual([]), {

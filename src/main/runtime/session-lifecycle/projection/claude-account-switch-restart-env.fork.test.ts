@@ -4,7 +4,7 @@
 // AutomaticPaneMover) and the host's move of running Claude terminals (moveRunningClaudePanes), both
 // through the real runtime's restartAgentPaneInPlace; the relaunch itself is the terminal service's,
 // so it is recorded.
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -27,6 +27,10 @@ const WORKSPACE = 'folder:ws'
 const TAB = 'tab-1'
 const LEAF = '11111111-1111-4111-8111-111111111111'
 const PTY = 'pty-claude'
+const EMPTY_PROMPT = readFileSync(
+  join(__dirname, '../../__fixtures__/claude-2-1-316-default-unlabelled-empty.txt'),
+  'utf8'
+)
 const DIALOG_OFF = 'CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG'
 const providerSession: AgentProviderSessionMetadata = {
   key: 'session_id',
@@ -96,6 +100,8 @@ async function runtimeWithClaudeTerminal() {
   const workspace = storeFolderWorkspace({ id: 'ws', projectGroupId: 'group', folderPath: folder })
   const store = withDurableRuntimeStore(
     partialRuntimeStore({
+      getProjectGroups: () => [],
+      getProjects: () => [],
       getFolderWorkspaces: () => [workspace],
       getFolderWorkspace: () => workspace,
       getWorkspaceSession: () => session,
@@ -110,7 +116,16 @@ async function runtimeWithClaudeTerminal() {
     write: () => true,
     kill: () => true,
     stopAndWait: async () => true,
-    getForegroundProcess: async () => 'claude'
+    getForegroundProcess: async () => 'claude',
+    // v1.4.323: a host move leaves a terminal whose prompt it can't read as empty.
+    serializeProviderBuffer: async () => ({
+      data: EMPTY_PROMPT,
+      cols: 100,
+      rows: 30,
+      seq: 1,
+      source: 'headless'
+    }),
+    getSize: () => ({ cols: 100, rows: 30 })
   })
   const launches: Launch[] = []
   const relaunch: { createRuntimeOwnedMobileSessionTerminal: CreateTerminal } =

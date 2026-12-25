@@ -52,6 +52,7 @@ function memoryStore(repo: Repo) {
     getRepo: (id: string) => (id === repo.id ? repo : undefined),
     getRepos: () => [repo],
     getProjects: () => [],
+    getProjectHostSetups: () => [],
     getWorktreeMetaForHost: (id: string, hostId: string) =>
       hostId === 'local' ? metas.get(id) : undefined,
     setWorktreeMeta: (target: { id: string }, meta: Partial<WorktreeMeta>) => {

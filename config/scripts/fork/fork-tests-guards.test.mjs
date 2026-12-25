@@ -337,7 +337,7 @@ describe('the recorded host and flaky tests', () => {
   it('are each listed with a reason and a need, and none is gone', () => {
     const { records, bad } = parseRecords(readFileSync(path.join(root, RECORDS_FILE), 'utf8'))
     expect(bad).toEqual([])
-    expect(records.length).toBeGreaterThanOrEqual(12)
+    expect(records.length).toBeGreaterThanOrEqual(9)
     const result = checkRepo(root)
     expect(result.goneRecords).toEqual([])
     expect(result.badRecords).toEqual([])
@@ -479,8 +479,9 @@ describe('the Fork host tests job', () => {
       return out.join('').trim().split('\n')
     }
     const display = displayLaneFilters(root)
-    expect(display.length).toBeGreaterThan(0)
-    expect(list('list-host-display')).toEqual(display)
+    // Upstream v1.4.323 removed the three real-Electron grab tests, so none may be recorded; the job
+    // then says so and runs nothing (it never passes an empty filter to pnpm test).
+    expect(list('list-host-display')).toEqual(display.length > 0 ? display : [''])
     expect(list('list-host', () => null)).toEqual(hostLaneFilters(root))
     if (process.platform === 'darwin') {
       const files = list('list-host', () => 'no GUI session')
@@ -504,7 +505,7 @@ describe('the Fork host tests job', () => {
         expect(forkTestFilters(root)).toContain(file)
       }
     }
-    expect(lane.length).toBeGreaterThanOrEqual(6)
+    expect(lane.length).toBeGreaterThanOrEqual(3)
     expect(checkRepo(root).unrun).toEqual([])
   })
 })

@@ -62,7 +62,10 @@ it('leaves a held setting as it is when the file changes it, and applies the res
     JSON.stringify({
       theme: 'dark',
       terminalScopeHistoryByWorktree: false,
-      nativeChatPromptSuggestionsFallback: true
+      nativeChatPromptSuggestionsFallback: true,
+      // Upstream v1.4.323 (BAD-2108) names each setting in the file; a held one's new name is held too.
+      'terminal.shellHistoryPerWorkspace': false,
+      'chat.promptSuggestionsForOtherAgents': true
     })
   )
   const service = new SettingsFileService(store, path)
@@ -74,13 +77,17 @@ it('leaves a held setting as it is when the file changes it, and applies the res
   })
   expect(service.getStatus().ignoredKeys).toEqual([
     'terminalScopeHistoryByWorktree',
-    'nativeChatPromptSuggestionsFallback'
+    'nativeChatPromptSuggestionsFallback',
+    'terminal.shellHistoryPerWorkspace',
+    'chat.promptSuggestionsForOtherAgents'
   ])
   store.updateSettings({ terminalScopeHistoryByWorktree: false, theme: 'system' })
   await service.close()
   expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual({
-    theme: 'system',
+    'appearance.theme': 'system',
     terminalScopeHistoryByWorktree: false,
-    nativeChatPromptSuggestionsFallback: true
+    nativeChatPromptSuggestionsFallback: true,
+    'terminal.shellHistoryPerWorkspace': false,
+    'chat.promptSuggestionsForOtherAgents': true
   })
 })

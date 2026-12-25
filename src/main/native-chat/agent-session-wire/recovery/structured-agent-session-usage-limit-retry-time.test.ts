@@ -93,8 +93,8 @@ function rig(accept: () => boolean) {
       unknownReset: false,
       awaitingRoom: false
     }),
-    ready: (_id: string, c: { resetsAt: number }, at: number, notBefore = 0) =>
-      at >= c.resetsAt && at >= notBefore
+    readiness: (_id: string, c: { resetsAt: number }, at: number, notBefore = 0) =>
+      at >= c.resetsAt && at >= notBefore ? 'ready' : 'reading_spent'
   } as unknown as UsageLimitAccountHolds
   const attempts = new Map<string, UsageLimitTrackedAttempt>()
   const restarts = new Map<string, UsageLimitRestart>()

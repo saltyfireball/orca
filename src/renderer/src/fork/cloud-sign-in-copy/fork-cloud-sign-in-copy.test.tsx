@@ -118,7 +118,7 @@ function renderMenu(): void {
     <DropdownMenu open>
       <AppRailAccountMenuContent
         account={null}
-        help={{ items: null } as never}
+        help={{ itemProps: { onOpenFeedback: () => {} } } as never}
         milestones={null}
         settingsActive={false}
         settingsLabel="Settings"

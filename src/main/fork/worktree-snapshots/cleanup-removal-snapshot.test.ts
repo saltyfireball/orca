@@ -46,6 +46,8 @@ it('snapshots a checkout a cleanup pass removes, before Git deletes it', async (
     await loadWorktreeRemovalRecords(recordsDir)
     const store = partialRuntimeStore({
       getRepos: () => [repo],
+      getProjects: () => [],
+      getProjectHostSetups: () => [],
       getRepo: (id) => (id === repo.id ? repo : undefined),
       removeWorktreeMeta: () => {},
       setWorktreeMeta: (_target, meta) => mergeWorktreeMetaForWrite(undefined, meta)

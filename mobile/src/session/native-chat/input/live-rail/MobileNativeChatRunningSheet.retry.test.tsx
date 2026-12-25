@@ -105,7 +105,14 @@ function sheetText(
         hostNow: 0,
         content: {
           onClose: () => {},
-          work: { tasks: [], unlisted: false, workers: snapshot.rows, plan: null },
+          work: {
+            workflows: [],
+            tasks: [],
+            finished: [],
+            unlisted: false,
+            workers: snapshot.rows,
+            plan: null
+          },
           stoppingTasks: new Set<string>(),
           stoppingAll: false,
           onStopTask: () => {},

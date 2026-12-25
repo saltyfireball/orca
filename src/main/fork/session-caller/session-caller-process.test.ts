@@ -261,16 +261,17 @@ describe('other ways to name another chat', () => {
     expect(look).toBeFalsy()
     vi.spyOn(lookAround, 'botOfLook').mockImplementation((id) => (id === WREN ? 'bot-finch' : look))
     expect(await send(two, requestFrom(WREN, WREN, ...ACT))).toMatchObject({
-      code: 'connector_refused',
-      why: expect.stringContaining('only from its own chat')
+      // Upstream's own rule (v1.4.323) refuses a look-around run's write before the fork's does.
+      code: 'look_around_reads_only',
+      why: expect.stringContaining('Looking around can only read')
     })
     expect(two.effects).toEqual([])
   })
 
   // BAD-2099: the plain reply follows the look-around rule of connector.act.
   it.each([
-    ['look-around', 'by session id', 'botOfLook', 'only from its own chat'],
-    ['look-around', 'by pane key', 'botOfLook', 'only from its own chat'],
+    ['look-around', 'by session id', 'botOfLook', 'Looking around can only read'],
+    ['look-around', 'by pane key', 'botOfLook', 'Looking around can only read'],
     // The dispatcher refuses a tidy-up run every call before the handler.
     ['tidy-up', 'by session id', 'botOfTidyUp', 'A tidy-up only replies'],
     ['tidy-up', 'by pane key', 'botOfTidyUp', 'A tidy-up only replies']

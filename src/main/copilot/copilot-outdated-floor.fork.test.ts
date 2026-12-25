@@ -40,6 +40,7 @@ async function startRows(version: string): Promise<ProviderTimelineEvent[]> {
     dispose: () => {},
     apply: (events: ProviderTimelineEvent[]) => applied.push(...events),
     retry: () => {},
+    onTurnOpened: () => {},
     translator: { finishLoad: () => {}, contextModels: () => [] }
   }
   const start = {

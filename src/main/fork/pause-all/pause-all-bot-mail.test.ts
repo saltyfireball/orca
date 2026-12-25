@@ -109,7 +109,7 @@ function runtime() {
     notifyBotGroupsChanged: () => {},
     notifyMessageArrived: () => {},
     ensureStructuredAgentSessionHost: async () => undefined,
-    redriveStructuredSessionMail: redrive
+    structuredSessionMail: { redrive }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mail owner's hold reads only these.
   const runtimeService = service as unknown as OrcaRuntimeService
@@ -142,10 +142,14 @@ function mail(subject: string) {
   })
 }
 
-function selected(service: OrcaRuntimeService): string[] {
+async function selected(service: OrcaRuntimeService): Promise<string[]> {
   const owner = botMailOwner(service)
-  return selectOwnedMail(
-    { host: { mailHeld: owner.mailHeld }, getMessageWaiters: () => undefined },
+  const mail = await selectOwnedMail(
+    {
+      host: { mailHeld: owner.mailHeld },
+      resolveStructuredTarget: () => ({ sessionId: MEMBER }),
+      getMessageWaiters: () => undefined
+    },
     {
       db,
       mailboxHandle: MAILBOX,
@@ -153,7 +157,8 @@ function selected(service: OrcaRuntimeService): string[] {
       sessionId: MEMBER,
       offerable: () => true
     }
-  ).map((message) => message.subject)
+  )
+  return (mail ?? []).map((message) => message.subject)
 }
 
 describe('pause all over bot mail', () => {
@@ -162,7 +167,7 @@ describe('pause all over bot mail', () => {
     await writeForkPauseAll(true, { by: 'cli' })
     mail('first')
     mail('second')
-    expect(selected(service)).toEqual([])
+    expect(await selected(service)).toEqual([])
     expect(countForkPauseAllHeldMail(service)).toBe(2)
     await forkPauseAllHeldMailMarkerSaved()
     expect(existsSync(join(paths.userData, PAUSE_ALL_HELD_MAIL_FILE_NAME))).toBe(true)
@@ -171,7 +176,7 @@ describe('pause all over bot mail', () => {
     expect(redrive).toHaveBeenCalledTimes(1)
     expect(redrive).toHaveBeenCalledWith(MEMBER)
     expect(wakeQueuedMessages).toHaveBeenCalledWith(MEMBER)
-    expect(selected(service)).toEqual(['first', 'second'])
+    expect(await selected(service)).toEqual(['first', 'second'])
     await forkPauseAllHeldMailMarkerSaved()
     expect(existsSync(join(paths.userData, PAUSE_ALL_HELD_MAIL_FILE_NAME))).toBe(false)
   })
@@ -179,18 +184,18 @@ describe('pause all over bot mail', () => {
   it('holds with an unreadable switch, and passes mail when not paused', async () => {
     const { service } = runtime()
     mail('only')
-    expect(selected(service)).toEqual(['only'])
+    expect(await selected(service)).toEqual(['only'])
     writeFileSync(join(paths.userData, PAUSE_ALL_STATE_FILE_NAME), 'garbage')
     resetForkPauseAllCacheForTests()
     await refreshForkPauseAll()
-    expect(selected(service)).toEqual([])
+    expect(await selected(service)).toEqual([])
   })
 
   it('redrives at start when the switch was released while the app was down', async () => {
     const before = runtime()
     await writeForkPauseAll(true, { by: 'cli' })
     mail('kept')
-    expect(selected(before.service)).toEqual([])
+    expect(await selected(before.service)).toEqual([])
 
     // The app stops, the switch is released meanwhile, and a new process starts.
     rmSync(join(paths.userData, PAUSE_ALL_STATE_FILE_NAME))
@@ -204,7 +209,7 @@ describe('pause all over bot mail', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake runtime carries every member the mail owner reads.
     installForkPauseAllBotMail(after.service as never, true)
     await vi.waitFor(() => expect(after.redrive).toHaveBeenCalledWith(MEMBER))
-    expect(selected(after.service)).toEqual(['kept'])
+    expect(await selected(after.service)).toEqual(['kept'])
     // Nothing held, nothing to redrive at the next start.
     const later = runtime()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake runtime carries every member the mail owner reads.
@@ -217,7 +222,7 @@ describe('pause all over bot mail', () => {
   it('redrives through the real start, and waits for a chat host installed after it', async () => {
     await writeForkPauseAll(true, { by: 'cli' })
     mail('kept')
-    expect(selected(runtime().service)).toEqual([])
+    expect(await selected(runtime().service)).toEqual([])
     rmSync(join(paths.userData, PAUSE_ALL_STATE_FILE_NAME))
     // Released by hand while the app was down: both files go (BAD-1445).
     rmSync(join(paths.userData, PAUSE_ALL_LATCH_FILE_NAME), { force: true })
@@ -245,7 +250,7 @@ describe('pause all over bot mail', () => {
   it('redrives through the real start where the chat host is there already', async () => {
     await writeForkPauseAll(true, { by: 'cli' })
     mail('kept')
-    expect(selected(runtime().service)).toEqual([])
+    expect(await selected(runtime().service)).toEqual([])
     rmSync(join(paths.userData, PAUSE_ALL_STATE_FILE_NAME))
     // Released by hand while the app was down: both files go (BAD-1445).
     rmSync(join(paths.userData, PAUSE_ALL_LATCH_FILE_NAME), { force: true })
