@@ -187,8 +187,19 @@ it.runIf(hasTmux())('is told from a person in a real tmux over the real socket',
   const socket = join(paths.userData, 'tmux.sock')
   const tmux = (args: string[], env = {}) =>
     execFileSync('tmux', ['-S', socket, '-f', '/dev/null', ...args], {
-      env: { ...process.env, TMUX: '', ...env }
+      // tmux runs its windows in $SHELL or the account's own, which is nologin on a service account.
+      env: { ...process.env, TMUX: '', SHELL: '/bin/sh', ...env }
     })
+  const closeTmux = () => {
+    try {
+      tmux(['kill-server'])
+    } catch (error) {
+      // Already gone. Any other failure still fails the test.
+      if (!/\n(no server running on |error connecting to .*\(No such file)/.test(String(error))) {
+        throw error
+      }
+    }
+  }
   try {
     const { transports, authToken } = readRuntimeMetadata(paths.userData)!
     const ask = { ...naming(FINCH, 'fork.deputy.status', {}), authToken }
@@ -209,7 +220,7 @@ it.runIf(hasTmux())('is told from a person in a real tmux over the real socket',
       expect(JSON.parse(readFileSync(out, 'utf8'))).toMatchObject(reply)
     }
   } finally {
-    tmux(['kill-server'])
+    closeTmux()
     await server.stop()
   }
 })
