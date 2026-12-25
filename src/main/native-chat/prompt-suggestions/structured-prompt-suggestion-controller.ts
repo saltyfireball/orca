@@ -66,7 +66,7 @@ export class StructuredPromptSuggestionController implements StructuredSidecarPr
     if (this.disposed) {
       return
     }
-    const enabled = this.deps.isEnabled()
+    const enabled = this.deps.isEnabled(sessionId)
     const existingState = this.states.get(sessionId)
     if (!enabled && !existingState) {
       return
@@ -116,7 +116,7 @@ export class StructuredPromptSuggestionController implements StructuredSidecarPr
       return
     }
     this.readers.add(sessionId)
-    if (!this.deps.isEnabled()) {
+    if (!this.deps.isEnabled(sessionId)) {
       return
     }
     const state = this.states.get(sessionId)
@@ -217,7 +217,7 @@ export class StructuredPromptSuggestionController implements StructuredSidecarPr
     const stillCurrent = (): boolean =>
       !this.disposed &&
       !abort.signal.aborted &&
-      this.deps.isEnabled() &&
+      this.deps.isEnabled(sessionId) &&
       this.readers.has(sessionId) &&
       state.sourceTurnId === turnId
 

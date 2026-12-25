@@ -27,7 +27,8 @@ export type StructuredPromptSuggestionControllerSettings =
   }
 
 export type StructuredPromptSuggestionControllerDeps = {
-  isEnabled: () => boolean
+  /** Fork (BAD-2109): with a chat, false also when a guard paused it or it is at a spend cap. */
+  isEnabled: (sessionId?: string) => boolean
   getSettings: () => StructuredPromptSuggestionControllerSettings
   onSettingsChanged?: (listener: () => void) => (() => void) | void
   getRecord: (sessionId: string) => AgentSessionRecord | null | undefined
