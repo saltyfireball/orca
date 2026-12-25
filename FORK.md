@@ -2003,6 +2003,7 @@ ones `SLRM-123 `).
     (`dispatchOwnerNotice`), this desktop's notification and the Decision inbox's webhook and
     command (event `person-question`). The answer is still the window's: no phone approval card
     answers these questions, and none was added.
+    On macOS with no visible window the question itself opens when one shows (BAD-2126).
   - **Limits.** Names come from this host's records: a paired computer's session or terminal names
     nothing here, so its question keeps the marker. Raw RPC callers held by
     `forkHoldByHandMethods` send no reason.
@@ -5115,6 +5116,15 @@ ones `SLRM-123 `).
   - **The owner is told once** for each skill, with its path and the reason. Keep Off is the default;
     Use Anyway gives the name back and keeps the skill on until its content changes. A background
     launch opens no window: it logs, and the next normal start asks.
+  - **The question never stops the app.** On macOS a message box with no parent window is app-modal:
+    agents, automations, phones and paired servers all waited until someone clicked. There the
+    question now waits for a visible window and opens as a sheet on it; the skill is off meanwhile.
+    A window that closes under it, or a quit, leaves it untold, so the next refresh or start asks
+    again. On Linux and Windows a box with no parent blocks nothing, so it still opens at once.
+    `showUnpromptedMessageBox` (`src/main/fork/unprompted-question/`) does this, also for Program
+    Resume's confirm (BAD-1230) and the Allow / Don't Allow question (BAD-1374), whose wait still
+    ends in a refusal after two minutes. The quit and restart questions, which answer a person's own
+    action, keep the restart guard's box. A new question nobody's click opens must use the helper.
   - **Coming back.** The name comes back when no entry names the skill any more, which is 30 days
     after the list drops it (BAD-1914), unless a new `SKILL.md` is there. An empty, broken or
     unreachable list lifts nothing; when the cached list itself was lost, what is in force is held for
@@ -5129,13 +5139,18 @@ ones `SLRM-123 `).
     in) covers the refused and allowed install, a server install, switching off, telling once, copies,
     a taken name, Use Anyway, the 30 days, the empty, broken, lost and unreachable list, a project's
     skill with a bot that links it, a tracked file behind a home link, and a project's lock that names
-    a skill outside it. `skill-kill-list-startup.test.ts` runs the app's own plugin startup.
+    a skill outside it. On macOS with a hidden window it is switched off and asked about once a window
+    shows, over a restart too. `unprompted-question.test.ts` fails when a question opens with no
+    parent window on macOS, and `program-resume-live.test.ts` checks the resume and pairing
+    questions through the restart guard's wiring.
+    `skill-kill-list-startup.test.ts` runs the app's own plugin startup.
     `fork-main-chunk-budget.test.mjs` follows the boot code's static imports: bots read the records at
     boot, so `skill-block-records.ts` must not import the plugin discovery, which the main build refuses.
     The install check loads the kill list store when a skill is installed (`skill-listed-reason.ts`);
     only the main build catches a static import there.
     `kill-list-feed.test.ts` checks that the Worker carries `skills`. Each fails with its change undone.
-  - **Code.** `src/main/fork/skill-kill-list/`, `src/shared/fork/skill-kill-list.ts`.
+  - **Code.** `src/main/fork/skill-kill-list/`, `src/main/fork/unprompted-question/`,
+    `src/shared/fork/skill-kill-list.ts`.
 - **Blackfish Cloud sign-in Worker (BAD-1888).** The fork's own copy of upstream's sign-in service
   (`login.onorca.dev`): a Cloudflare Worker, `cloud/apps/blackfish-login`, served at
   `login.<domain>` (the domain is deploy configuration, never written in this repo). It answers every
@@ -16461,6 +16476,7 @@ Apply these in this order. Each one is a single commit.
 781. `BAD-2120 Deleting a workspace refuses while a separate repository inside it holds uncommitted files or commits on no remote, and names it; only a person's Force Delete in the window goes on`
 782. `BAD-2119 Removing a worktree on a detached HEAD no longer counts a stash as holding its commits, so they get their detached- branch and stay when the stash is dropped`
 783. `BAD-2117 Deleting a bot with its folder, or a bot group, first looks for a disk mounted in its home, and keeps the folder and the whole bot or group with an error naming the mount`
+784. `BAD-2126 A question nobody's click opened (a listed skill, a program's resume, an agent's ask) waits for a visible window on macOS instead of stopping the whole app until someone answers`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

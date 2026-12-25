@@ -1,6 +1,5 @@
 // BAD-2126: runs the skill pass on the kill list the plugin service holds, at start and after each
 // refresh, and tells the owner once of each skill it stopped.
-import { dialog } from 'electron'
 import type { PluginKillListService } from '../../plugins/catalog/plugin-kill-list-service'
 import {
   getBotProjectDisabledSkills,
@@ -30,10 +29,8 @@ type WatchOptions = {
 }
 
 /** True to use the skill anyway; null when nobody can be asked now. A window opened behind the owner's back would steal focus, so a background launch only logs. */
-async function askOwner(block: SkillBlock): Promise<boolean | null> {
-  return isBackgroundLaunch()
-    ? null
-    : askAboutSkillBlock((options) => dialog.showMessageBox(options), block)
+async function askOwner(block: SkillBlock, signal: AbortSignal): Promise<boolean | null> {
+  return isBackgroundLaunch() ? null : askAboutSkillBlock(block, signal)
 }
 
 async function relinkBots(store: WatchedStore): Promise<void> {
@@ -59,6 +56,7 @@ export function forkWatchSkillKillList(options: WatchOptions): {
   let work = Promise.resolve()
   let telling = Promise.resolve()
   const asking = new Set<string>()
+  const stopped = new AbortController()
   // One at a time: a pass and an answer both rewrite the same record.
   const queue = (run: () => Promise<void>): void => {
     work = work
@@ -67,15 +65,18 @@ export function forkWatchSkillKillList(options: WatchOptions): {
   }
   const tell = async (blocks: readonly SkillBlock[]): Promise<void> => {
     for (const block of blocks) {
-      const use = await askOwner(block)
-      if (use !== null) {
-        queue(async () => {
-          await answerSkillBlock(dataDir, block.folder, use)
-          if (use) {
-            await relinkBots(store)
-          }
-        })
+      const use = await askOwner(block, stopped.signal)
+      if (use === null) {
+        // Still untold: the next pass or start asks.
+        blocks.forEach(({ folder }) => asking.delete(folder))
+        return
       }
+      queue(async () => {
+        await answerSkillBlock(dataDir, block.folder, use)
+        if (use) {
+          await relinkBots(store)
+        }
+      })
       asking.delete(block.folder)
     }
   }
@@ -105,7 +106,11 @@ export function forkWatchSkillKillList(options: WatchOptions): {
     })
   }
   queue(pass)
-  const stop = killList.onChanged(() => queue(pass))
+  const stopListening = killList.onChanged(() => queue(pass))
+  const stop = (): void => {
+    stopListening()
+    stopped.abort()
+  }
   const settled = async (): Promise<void> => {
     await work
     await telling

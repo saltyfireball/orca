@@ -11,6 +11,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
+import { StandInWindow } from '../unprompted-question/app-window.test-fixture'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 
 const fakes = vi.hoisted(() => ({
@@ -30,6 +31,7 @@ vi.mock('electron', () => ({
     getVersion: () => '1.0.0',
     isPackaged: true
   },
+  BrowserWindow: { getFocusedWindow: () => null },
   dialog: { showMessageBox: fakes.showMessageBox },
   ipcMain: { handle: vi.fn(), removeHandler: vi.fn() },
   powerMonitor: { on: vi.fn() }
@@ -135,12 +137,14 @@ const store = {
 }
 
 /** One app start: the restart guard installs, the runtime settles, the pane gets a fresh shell. */
-async function appStart(serve: boolean) {
+async function appStart(serve: boolean, window = new StandInWindow(true)) {
   vi.resetModules()
   const { mainProcessState } = await import('../../startup/main-process-state')
   mainProcessState.isServeMode = serve
   const { installForkRestartGuard } = await import('../restart-guard/restart-guard')
   installForkRestartGuard()
+  const { registerAppWindow } = await import('../../window/app-window-registry')
+  registerAppWindow(window.asWindow(), { kind: 'main', restore: 'own' })
   const live = await import('./program-resume-live')
   const pauseAll = await import('../pause-all/pause-all-state')
   // A start loads the switch before anything gated runs (BAD-1643).
@@ -184,7 +188,7 @@ describe('Program Resume through its wiring', () => {
 
     run.pauseAll.writeForkPauseAll(false, { by: 'test' })
     await vi.waitFor(() => expect(fakes.showMessageBox).toHaveBeenCalledTimes(1))
-    const { detail } = fakes.showMessageBox.mock.calls[0][0]
+    const { detail } = fakes.showMessageBox.mock.calls[0][1]
     expect(detail.split('\n').slice(0, 5)).toEqual([
       'Program: pi',
       'Folder: /work/demo',
@@ -222,6 +226,35 @@ describe('Program Resume through its wiring', () => {
     const changed = await restart(1, kept)
     expect(changed).toHaveLength(1)
     await restart(0, changed)
+  })
+
+  // BAD-2126: with no parent window macOS would stop the whole app until someone answers.
+  it('asks nothing on macOS until a window is visible, nor does the pairing question', async () => {
+    const realPlatform = process.platform
+    Object.defineProperty(process, 'platform', { value: 'darwin' })
+    try {
+      const window = new StandInWindow(false)
+      await appStart(false, window)
+      const { forkRequirePairingPerson } = await import('../pairing-person/pairing-person-gate')
+      const pairing = forkRequirePairingPerson(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a marked agent's ask reads only the caller and, for its notice, the store.
+        { caller: { kind: 'local-cli' }, runtime: { requireStore: () => store } } as never,
+        'pair-link',
+        { agentMarker: 'CLAUDECODE' },
+        'Made-up device'
+      )
+      // Both questions wait on the window.
+      await vi.waitFor(() => expect(window.listenerCount('show')).toBe(2))
+      expect(fakes.showMessageBox).not.toHaveBeenCalled()
+
+      fakes.press = 'Allow'
+      window.show()
+      expect(await pairing).toMatchObject({ confirmedByPerson: true })
+      await vi.waitFor(() => expect(fakes.showMessageBox).toHaveBeenCalledTimes(2))
+      expect(fakes.showMessageBox.mock.calls.map(([parent]) => parent)).toEqual([window, window])
+    } finally {
+      Object.defineProperty(process, 'platform', { value: realPlatform })
+    }
   })
 
   it('opens no dialog under orca serve and leaves a trace row instead', async () => {

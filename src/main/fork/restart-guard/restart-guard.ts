@@ -36,6 +36,7 @@ import { askProgramResume } from '../program-resume/program-resume-dialog'
 import { setForkProgramResumeConfirm } from '../program-resume/program-resume-live'
 import { setForkPairingPersonConfirm } from '../pairing-person/pairing-person-gate'
 import { askPairingPerson } from '../pairing-person/pairing-person-dialog'
+import { showUnpromptedMessageBox } from '../unprompted-question/unprompted-question'
 import { setForkRestartGuardHooks } from './restart-guard-hooks'
 import { createSystemShutdownLatch } from './system-shutdown-latch'
 import {
@@ -59,6 +60,8 @@ function liveMainWindow(): BrowserWindow | null {
   return window && !window.isDestroyed() ? window : null
 }
 
+/** For a quit or restart a person asked for; BAD-2126: with no visible window it blocks the app on
+ *  macOS, so a question nobody's click opened uses showUnpromptedMessageBox. */
 function showMessageBox(options: MessageBoxOptions): Promise<MessageBoxReturnValue> {
   const window = liveMainWindow()
   // A sheet on a hidden window never shows, which would leave the quit held forever.
@@ -211,12 +214,13 @@ export function installForkRestartGuard(): void {
   // BAD-1230: a restored pane's resume command is confirmed here, the desktop app's own dialog.
   // BAD-1336: never under `orca serve`, which has no window: the offer is skipped and traced.
   if (!mainProcessState.isServeMode) {
-    setForkProgramResumeConfirm((offer) => askProgramResume(showMessageBox, offer))
+    setForkProgramResumeConfirm((offer) => askProgramResume(showUnpromptedMessageBox, offer))
     // BAD-1374: an agent's pairing link or device approval waits for the person here.
     // BAD-1746: with no focused window the question also goes to the phones as a notice.
-    setForkPairingPersonConfirm((ask, signal) => askPairingPerson(showMessageBox, ask, signal), {
-      windowFocused: () => ElectronBrowserWindow.getFocusedWindow() !== null
-    })
+    setForkPairingPersonConfirm(
+      (ask, signal) => askPairingPerson(showUnpromptedMessageBox, ask, signal),
+      { windowFocused: () => ElectronBrowserWindow.getFocusedWindow() !== null }
+    )
   }
   app.prependListener('before-quit', (event: Event) => {
     try {

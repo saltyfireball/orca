@@ -1,5 +1,6 @@
 // BAD-2126: the real kill list service, its cached files, real skill folders and a real git
-// repository. Only `electron` (its message box answers for the owner) and the fetch are stood in.
+// repository. Only `electron` (its message box answers for the owner), the app's window and the fetch
+// are stood in.
 import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import {
@@ -16,16 +17,26 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const owner = vi.hoisted(() => ({
+type Owner = {
+  userData: string
+  told: { detail?: string }[]
+  parents: unknown[]
+  useAnyway: boolean
+}
+const owner = vi.hoisted((): Owner => ({
   userData: '',
-  told: [] as { detail?: string }[],
+  told: [],
+  parents: [],
   useAnyway: false
 }))
 vi.mock('electron', () => ({
   app: { getPath: () => owner.userData, isPackaged: false },
+  BrowserWindow: {},
   dialog: {
-    showMessageBox: async (options: { detail?: string }) => {
-      owner.told.push(options)
+    // Electron: (window, options), or (options) for a box with no parent window.
+    showMessageBox: async (...args: { detail?: string }[]) => {
+      owner.parents.push(args.length > 1 ? args[0] : null)
+      owner.told.push(args.at(-1) ?? {})
       return { response: owner.useAnyway ? 1 : 0 }
     }
   }
@@ -52,6 +63,8 @@ import { installLocalSkillPackage } from '../../skills/install/skill-install-tra
 import { createSkillPackageArchive } from '../../skills/package-archive/skill-package-creation'
 import { observeSkillPackage } from '../../skills/package-archive/skill-package-identity'
 import { KILL_LIST_DROP_HOLD_MS } from '../plugin-kill-list/kill-list-drop-hold'
+import { registerAppWindow, resetAppWindowRegistryForTests } from '../../window/app-window-registry'
+import { StandInWindow } from '../unprompted-question/app-window.test-fixture'
 import { skillKillListDataDir } from './skill-block-records'
 import { forkWatchSkillKillList } from './skill-kill-list-watch'
 
@@ -117,6 +130,13 @@ async function start(): Promise<void> {
 /** The folder each message names, the line before what was done. */
 const toldFolders = () => owner.told.map((box) => box.detail?.split('\n\n').at(-2))
 
+function openWindow(visible: boolean): StandInWindow {
+  resetAppWindowRegistryForTests()
+  const window = new StandInWindow(visible)
+  registerAppWindow(window.asWindow(), { kind: 'main', restore: 'own' })
+  return window
+}
+
 async function publish(list: unknown): Promise<void> {
   published = list
   await service.refresh().catch(() => {})
@@ -163,6 +183,8 @@ beforeEach(async () => {
   vi.stubEnv('CLAUDE_CONFIG_DIR', '')
   vi.stubEnv('CODEX_HOME', '')
   owner.told = []
+  owner.parents = []
+  openWindow(true)
   owner.useAnyway = false
   published = listOf()
   vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -171,6 +193,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   watch.stop()
+  resetAppWindowRegistryForTests()
   vi.unstubAllEnvs()
   vi.restoreAllMocks()
   vi.useRealTimers()
@@ -336,6 +359,35 @@ describe('an installed skill that gets listed (BAD-2126)', () => {
     await publish(listOf([]))
     await publish(listOf([]))
     expect(await readdir(bad)).toEqual(['SKILL.md.blocked'])
+  })
+})
+
+describe('telling the owner on macOS with no window in sight (BAD-2126)', () => {
+  const realPlatform = process.platform
+  beforeEach(() => {
+    Object.defineProperty(process, 'platform', { value: 'darwin' })
+  })
+  afterEach(() => {
+    Object.defineProperty(process, 'platform', { value: realPlatform })
+  })
+
+  it('switches the skill off at once and asks on the window once it shows, over a restart too', async () => {
+    const bad = await writeSkill(join(home, '.claude', 'skills'), 'bad-skill')
+    openWindow(false)
+    published = listOf([{ digest: await digestOf(bad), reason: REASON }])
+    await service.refresh()
+    await vi.waitFor(async () => expect(await readdir(bad)).toEqual(['SKILL.md.blocked']))
+    expect(owner.told).toEqual([])
+
+    // Nobody was asked, so the next start asks.
+    watch.stop()
+    await watch.settled()
+    const window = openWindow(true)
+    await start()
+    expect(owner.parents).toEqual([window])
+    expect(toldFolders()).toEqual([bad])
+    await start()
+    expect(owner.told).toHaveLength(1)
   })
 })
 

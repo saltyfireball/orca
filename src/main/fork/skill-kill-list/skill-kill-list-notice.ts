@@ -1,7 +1,8 @@
 // BAD-2126: what the owner reads when the kill list names a skill they have.
 import { basename } from 'node:path'
-import type { MessageBoxOptions, MessageBoxReturnValue } from 'electron'
+import type { MessageBoxOptions } from 'electron'
 import { translateMain } from '../../i18n/main-i18n'
+import { showUnpromptedMessageBox } from '../unprompted-question/unprompted-question'
 import type { SkillBlock } from './skill-block-records'
 
 export const KEEP_OFF_BUTTON = 0
@@ -50,10 +51,11 @@ export function skillKillListNotice(block: SkillBlock): MessageBoxOptions {
   }
 }
 
+/** True to use the skill anyway; null when nobody answered. */
 export async function askAboutSkillBlock(
-  showMessageBox: (options: MessageBoxOptions) => Promise<MessageBoxReturnValue>,
-  block: SkillBlock
-): Promise<boolean> {
-  const { response } = await showMessageBox(skillKillListNotice(block))
-  return response === 1
+  block: SkillBlock,
+  signal: AbortSignal
+): Promise<boolean | null> {
+  const answer = await showUnpromptedMessageBox({ ...skillKillListNotice(block), signal })
+  return answer.unanswered ? null : answer.response === 1
 }
