@@ -52,7 +52,9 @@ export type SharedDataResult =
  * Packaged only: Electron derives userData from productName ("Blackfish"), so point it back at the
  * fork's folder from before the rename. Returns that folder, or null when this is not the fork's.
  */
-function pinForkDataDir(forkApp: ForkApp): string | null {
+export function pinForkDataDir(
+  forkApp: Pick<ForkApp, 'isPackaged' | 'getPath' | 'setPath'>
+): string | null {
   if (!forkApp.isPackaged) {
     return null
   }

@@ -217,6 +217,9 @@
         StrCpy $2 "1"
       ${endIf}
     !endif
+    !ifmacrodef FORK_WSL_RELEASE_RECORDS
+      !insertmacro FORK_WSL_RELEASE_RECORDS $1 $2
+    !endif
     ${if} $installMode == "all"
       SetShellVarContext all
     ${endIf}
@@ -257,6 +260,9 @@
         SetShellVarContext all
       ${endIf}
     ${endIf}
+    !ifmacrodef FORK_DELETE_APP_BESIDE_STOCK_ORCA
+      !insertmacro FORK_DELETE_APP_BESIDE_STOCK_ORCA
+    !endif
     Pop $2
     Pop $1
     Pop $0
