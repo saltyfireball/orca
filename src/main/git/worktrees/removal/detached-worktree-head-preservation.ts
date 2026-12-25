@@ -215,6 +215,8 @@ async function isHeadHeldByDurableRef(
         `--exclude=${CHECKPOINT_REFS_PREFIX}/*`,
         // BAD-2110: a snapshot expires.
         `--exclude=${FORK_WORKTREE_SNAPSHOT_REF_PREFIX}*`,
+        // BAD-2119: a stash is dropped or popped.
+        '--exclude=refs/stash',
         ...holderRefArgs
       ],
       execOptions

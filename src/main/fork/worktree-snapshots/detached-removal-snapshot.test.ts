@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { removeTree } from '../../../shared/file-write/windows-transient-lock-removal'
 import { readWorkerArchiveLanding } from '../worker-archive/worker-archive-git'
+import { preserveDetachedHeadBeforeWorktreeRemoval } from '../../git/worktrees/removal/detached-worktree-head-preservation'
 import { removeWorktree } from '../../git/worktrees/removal/worktree-removal'
 import {
   preserveStagedWorktreeDetachedHead,
@@ -111,6 +112,43 @@ describe('removing a detached worktree that was snapshotted', { timeout: 30_000 
     })
     await expireSnapshots()
     expect(git(repo, 'show', `${head}:work.txt`)).toBe('work')
+  })
+
+  it.each([
+    ['a removal', false],
+    ['a removal of a checkout whose folder is gone', true]
+  ])('keeps them after %s when only a stash held them and it was dropped', async (_name, gone) => {
+    const head = git(checkout, 'rev-parse', 'HEAD')
+    await writeFile(join(checkout, 'work.txt'), 'edited\n')
+    git(checkout, 'stash', 'push', '-q')
+    if (gone) {
+      await removeTree(checkout)
+      await removeMissingWorktreeRegistration(repo, checkout, {
+        beforeDisposeStaged: async (stagedDir) => {
+          await preserveStagedWorktreeDetachedHead(
+            stagedDir,
+            repo,
+            checkout,
+            { branch: '', head },
+            {}
+          )
+        }
+      })
+    } else {
+      await removeWorktree(repo, checkout, true)
+    }
+    git(repo, 'stash', 'drop', '-q')
+    await expireSnapshots()
+    expect(git(repo, 'show', `${head}:work.txt`)).toBe('work')
+    expect(branches()).toEqual([expect.stringMatching(/^detached-scratch-/), 'main'])
+  })
+
+  it('keeps them for a multi-repo companion, asked while git still lists its checkout', async () => {
+    const head = git(checkout, 'rev-parse', 'HEAD')
+    await writeFile(join(checkout, 'work.txt'), 'edited\n')
+    git(checkout, 'stash', 'push', '-q')
+    await preserveDetachedHeadBeforeWorktreeRemoval(repo, checkout, { head }, {})
+    expect(branches()).toContain(`detached-scratch-${head.slice(0, 7)}`)
   })
 
   it('leaves no branch when worker archive removes one whose commit is on the remote base', async () => {

@@ -10207,6 +10207,9 @@ ones `SLRM-123 `).
     snapshot was pruned. Snapshots no longer count. A commit that a branch, tag or remote branch holds
     still gets no branch, worker archive and cleanup included; one that landed only as a squash merge
     does get one, as its own commits are on no base.
+  - A stash holds no commits either (BAD-2119). A stash sits on the commit it was made on, so a detached
+    HEAD's commits looked held by it, got no `detached-` branch and were lost once the stash was popped
+    or dropped. It no longer counts, for a removal, a checkout whose folder is gone and a companion.
 
 - **A workspace delete stops at a separate repository inside it (BAD-2120).** A repository cloned into
   a workspace is not in the snapshot above: `git add -A` records it as one link. A forced delete took
@@ -16449,6 +16452,7 @@ Apply these in this order. Each one is a single commit.
 779. `BAD-2121 A goal waits, with no message or round used, while its pushed pull request has checks running or needs a review, or while its check exits 75; two hours at most, kept over a restart, shown on the tab and in orca goal list`
 780. `BAD-2127 Workspace cleanup keeps a workspace whose drive is only unplugged, or where Orca cannot tell, and names the drive, and removing a multi-repo workspace refuses while a companion checkout is on such a drive`
 781. `BAD-2120 Deleting a workspace refuses while a separate repository inside it holds uncommitted files or commits on no remote, and names it; only a person's Force Delete in the window goes on`
+782. `BAD-2119 Removing a worktree on a detached HEAD no longer counts a stash as holding its commits, so they get their detached- branch and stay when the stash is dropped`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -19201,6 +19205,7 @@ Upstream files only get short hooks, which keeps merges small:
   (`isHeadHeldByDurableRef`) excludes `refs/orca/snapshots/` beside upstream's checkpoint refs. It is
   the one check behind the normal removal, a checkout whose folder is gone and a multi-repo
   workspace's companions. A merge that drops it fails `detached-removal-snapshot.test.ts`.
+  BAD-2119: it excludes `refs/stash` too; a merge that drops that fails the same test.
 - Forgetting a detached worktree (BAD-2101): `detached-worktree-head-preservation.ts`
   (`preserveDetachedHeadAfterWorktreeRemoval`) takes a last argument `forkKnownUnheld`, which skips
   its own check for a ref that holds the commit, as that one counts a stash and other worktrees. A merge
