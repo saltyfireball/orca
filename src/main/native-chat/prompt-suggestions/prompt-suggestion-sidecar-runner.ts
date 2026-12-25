@@ -21,6 +21,11 @@ import {
   spawnSourceControlAgent
 } from '../../text-generation/execution/source-control-agent-launch'
 import { cancelLocalGeneration } from '../../text-generation/execution/source-control-generation-lanes'
+import {
+  forkSuggestionPredictorAllowed,
+  forkSuggestionRunArgs,
+  forkSuggestionSettled
+} from '../../fork/suggestion-spend/suggestion-spend'
 import { acpLaunchSpecFor } from '../../acp/launch/acp-launch-registry'
 import type { StructuredAgentSessionAdapter } from '../agent-session-wire/providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/structured-agent-session-logger'
@@ -86,6 +91,10 @@ export async function runSidecarPromptSuggestion(
   for (const candidate of candidates) {
     if (input.signal?.aborted || input.shouldExecute?.() === false) {
       return null
+    }
+    // Fork (BAD-2109): a predictor whose cost cannot be counted never serves a capped chat.
+    if (!forkSuggestionPredictorAllowed(input.record.sessionId, candidate.agentId)) {
+      continue
     }
     const breakerKey = `${hostTag}:${candidate.agentId}`
     if (isAuto) {
@@ -260,6 +269,7 @@ async function runSingleCandidate(
       params: {
         agentId,
         model,
+        ...forkSuggestionRunArgs(agentId),
         ...(thinkingLevel ? { thinkingLevel } : {}),
         ...(binaryOverride ? { agentCommandOverride: binaryOverride } : {})
       },
@@ -278,13 +288,19 @@ async function runSingleCandidate(
       spawnAgent: spawnSourceControlAgent,
       shouldExecute: () => !isCancelled()
     })
+    // Fork (BAD-2109): counted before the cancel check, as a finished run is paid for either way.
+    const text = forkSuggestionSettled(input.record, {
+      agentId,
+      model,
+      output: result.success ? result.rawOutput : (result.failureOutput?.stdout ?? '')
+    })
     if (isCancelled()) {
       return { kind: 'cancelled' }
     }
     if (!result.success) {
       return result.canceled ? { kind: 'cancelled' } : { kind: 'failed' }
     }
-    return { kind: 'ok', output: result.rawOutput }
+    return text === null ? { kind: 'failed' } : { kind: 'ok', output: text }
   } finally {
     input.signal?.removeEventListener('abort', cancelOnAbort)
   }

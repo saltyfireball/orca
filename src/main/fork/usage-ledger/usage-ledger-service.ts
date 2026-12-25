@@ -248,6 +248,19 @@ function recordExternal(add: () => boolean): boolean {
   }
 }
 
+/** BAD-2109: counts what a prompt suggestion made for a chat spent as the chat's. */
+export function forkUsageLedgerObserveSuggestion(
+  sessionId: string,
+  agent: string,
+  model: string | null,
+  delta: ForkUsageTokens
+): void {
+  if (recordExternal(() => ledger?.observeSuggestion(sessionId, agent, model, delta) ?? false)) {
+    refreshMeta(sessionId)
+    notifyCacheChanged()
+  }
+}
+
 /**
  * BAD-679 hook (Codex chat journal): the thread's token usage frame. Its `total` is the running
  * total of the thread; the ledger adds only the growth, priced with the chat's model.

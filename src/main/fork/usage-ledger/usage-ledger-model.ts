@@ -35,6 +35,8 @@ export type UsageChatRecord = {
   terminal?: true
   /** BAD-679: the running totals a provider reported last (Codex), so a replay adds nothing. */
   cumulative?: ForkUsageTokens
+  /** BAD-2109: what the agent itself spends is not counted, at most its prompt suggestions are. */
+  uncounted?: true
 }
 
 export type UsageLedgerData = { version: 1; chats: Record<string, UsageChatRecord> }
@@ -135,6 +137,7 @@ function readChat(sessionId: string, value: unknown): UsageChatRecord | null {
     billing,
     ttl,
     terminal: raw.terminal === true ? true : undefined,
+    uncounted: raw.uncounted === true ? true : undefined,
     cumulative: raw.cumulative === undefined ? undefined : readTokens(raw.cumulative)
   }
   return {

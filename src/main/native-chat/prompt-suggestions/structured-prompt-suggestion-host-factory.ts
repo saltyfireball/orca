@@ -9,7 +9,7 @@ import type {
 export function createHostSidecarPromptSuggestions(
   deps: {
     sidecarPromptSuggestions?: {
-      isEnabled: () => boolean
+      isEnabled: StructuredPromptSuggestionControllerDeps['isEnabled']
       getSettings: () => StructuredPromptSuggestionControllerSettings
       onSettingsChanged?: StructuredPromptSuggestionControllerDeps['onSettingsChanged']
       getAgentEnvResolvers?: StructuredPromptSuggestionControllerDeps['getAgentEnvResolvers']
