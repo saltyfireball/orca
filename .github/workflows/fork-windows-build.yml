@@ -317,6 +317,7 @@ jobs:
           }
           if ($offered -ne $installDir) { throw "The folder page offers $offered, expected $installDir" }
           Assert-StockOrca 'a new install'
+          Assert-OpenWith 'Blackfish' $exe 'a new install'
           $refused = Start-Process -FilePath $installer -ArgumentList '/S', "/D=$stockDir" -PassThru -Wait
           if ($refused.ExitCode -ne 2) { throw "An install into stock Orca's folder exited with $($refused.ExitCode), expected 2" }
           Assert-StockOrca 'an install into its folder'
@@ -388,13 +389,16 @@ jobs:
           }
           Write-Host 'Uninstalled'
           Assert-StockOrca 'the uninstall'
+          Assert-NoBlackfishOpenWith $exe 'the uninstall beside stock Orca'
           Stop-StockOrca
           Assert-WslHolders 'the uninstall beside stock Orca'
 
           # BAD-2130: the same with no stock Orca installed.
           Remove-Item -Path $stockKey -Recurse -Force
+          Remove-SharedOpenWith
           $setup = Start-Process -FilePath $installer -ArgumentList '/S' -PassThru -Wait
           if ($setup.ExitCode -ne 0 -or -not (Test-Path $exe)) { throw "The second install exited with $($setup.ExitCode)" }
+          Assert-OpenWith 'Blackfish' $exe 'the install with no stock Orca'
           Start-WslHolders
           $remove = Start-Process -FilePath $uninstaller -ArgumentList $uninstallArgs -PassThru -Wait
           if ($remove.ExitCode -ne 0) { throw "The second uninstall exited with $($remove.ExitCode)" }
@@ -402,6 +406,7 @@ jobs:
           while ((Get-Date) -lt $deadline -and (Test-Path $exe)) { Start-Sleep -Seconds 2 }
           if (Test-Path $exe) { Show-UninstallLeftovers $installDir; throw "$exe is still there after the second uninstall" }
           Assert-WslHolders 'the uninstall with no stock Orca'
+          Assert-NoBlackfishOpenWith $exe 'the uninstall with no stock Orca'
 
       # BAD-2036: StdUtils argument parsing killed installers and uninstallers at exit where the heap
       # terminates on corruption, leaving the install folder empty after an update.

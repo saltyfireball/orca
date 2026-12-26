@@ -47,7 +47,7 @@ function expandMacro(name, args = []) {
     .concat(['orca-installer-hooks.nsh', 'orca-other-install-check.nsh'].map(nsis))
     .join('\n')
   const [, params, body] = new RegExp(
-    `^!macro ${name}\\b([^\\n]*)\\n([\\s\\S]*?)^!macroend`,
+    `^ *!macro ${name}\\b([^\\n]*)\\n([\\s\\S]*?)^ *!macroend`,
     'm'
   ).exec(source) ?? [null, '', '']
   const values = new Map(
@@ -60,7 +60,10 @@ function expandMacro(name, args = []) {
     const line = raw.trim().replace(/\$\{(\w+)\}/g, (all, key) => values.get(key) ?? all)
     const insert = /^!insertmacro (\w+)\s*(.*)$/.exec(line)
     return insert
-      ? expandMacro(insert[1], insert[2].split(/\s+/))
+      ? expandMacro(
+          insert[1],
+          (insert[2].match(/"[^"]*"|\S+/g) ?? []).map((arg) => arg.replace(/^"(.*)"$/, '$1'))
+        )
       : line.startsWith(';')
         ? []
         : line
@@ -122,6 +125,28 @@ describe('Windows install folder', () => {
     expect(nsis('orca-other-install-check.nsh')).toContain(
       '!insertmacro FORK_STOCK_ORCA_STATE ${OUT}'
     )
+  })
+
+  it("registers and removes its own Open with names, never stock Orca's (BAD-2133)", () => {
+    expect(defines.MARKDOWN_PROGID).toBe('Blackfish.Markdown')
+    expect(defines.TABULAR_PROGID).toBe('Blackfish.Tabular')
+    const init = expandMacro('customInit')
+    const install = expandMacro('customInstall')
+    const uninstall = expandMacro('customUnInstall')
+    // Read before the old uninstaller deletes them, settled after it.
+    expect(init.some((line) => line.startsWith('ReadRegStr $forkSharedOpenWith'))).toBe(true)
+    const settled = install.indexOf('${if} $forkSharedOpenWith != ""')
+    expect(settled).toBeGreaterThan(-1)
+    const shared = /Orca\.(Markdown|Tabular)|Applications\\/
+    expect(install.slice(0, settled).filter((line) => shared.test(line))).toEqual([])
+    const removed = uninstall.filter((line) => line.startsWith('DeleteReg') && shared.test(line))
+    expect(removed).toEqual([
+      'DeleteRegKey HKCU "Software\\Classes\\Orca.Markdown"',
+      'DeleteRegKey HKCU "Software\\Classes\\Orca.Tabular"'
+    ])
+    for (const line of removed) {
+      expect(uninstall[uninstall.indexOf(line) - 1]).toBe('${if} $R5 == $R6')
+    }
   })
 
   it("ends WSL processes from Blackfish's own records before Orca.exe is deleted (BAD-2130)", () => {

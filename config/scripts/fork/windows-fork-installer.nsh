@@ -79,3 +79,97 @@
 !macroend
 
 !include "${__FILEDIR__}\..\..\nsis\orca-installer-hooks.nsh"
+
+; "Open with" entries (BAD-2133). Upstream's names are stock Orca's, so Blackfish registers its own.
+!define /redef MARKDOWN_PROGID "Blackfish.Markdown"
+!define /redef TABULAR_PROGID "Blackfish.Tabular"
+
+; Upstream's also list the extension under Applications\Orca.exe, a key both apps would share.
+!macroundef ORCA_REGISTER_DOCUMENT_OPEN_WITH
+!macro ORCA_REGISTER_DOCUMENT_OPEN_WITH EXT PROGID
+  WriteRegNone SHELL_CONTEXT "Software\Classes\${EXT}\OpenWithProgids" "${PROGID}"
+!macroend
+!macroundef ORCA_UNREGISTER_DOCUMENT_OPEN_WITH
+!macro ORCA_UNREGISTER_DOCUMENT_OPEN_WITH EXT PROGID
+  DeleteRegValue SHELL_CONTEXT "Software\Classes\${EXT}\OpenWithProgids" "${PROGID}"
+!macroend
+
+; Blackfish up to 1.4.323002 registered stock Orca's names, and its uninstaller, which an update runs,
+; deletes them whoever they open. So read them before it runs and settle them after. Both apps install
+; per user, so these are all in HKCU.
+!ifndef BUILD_UNINSTALLER
+  Var /GLOBAL forkSharedOpenWith
+
+  !macro FORK_READ_SHARED_OPEN_WITH
+    StrCpy $forkSharedOpenWith ""
+    ${if} $orcaPreviousInstallDir != ""
+      ReadRegStr $forkSharedOpenWith HKCU "Software\Classes\Orca.Markdown\shell\open\command" ""
+    ${endIf}
+    ClearErrors
+  !macroend
+
+  !macro FORK_RESTORE_STOCK_PROGID PROGID NAME EXE
+    WriteRegStr HKCU "Software\Classes\${PROGID}" "" "${NAME}"
+    WriteRegStr HKCU "Software\Classes\${PROGID}\DefaultIcon" "" "${EXE},0"
+    WriteRegStr HKCU "Software\Classes\${PROGID}\shell\open" "" "Open with Orca"
+    WriteRegStr HKCU "Software\Classes\${PROGID}\shell\open\command" "" '"${EXE}" "%1"'
+  !macroend
+
+  !macro FORK_RESTORE_STOCK_OPEN_WITH EXT PROGID
+    WriteRegNone HKCU "Software\Classes\${EXT}\OpenWithProgids" "${PROGID}"
+    WriteRegStr HKCU "Software\Classes\Applications\${APP_EXECUTABLE_FILENAME}\SupportedTypes" "${EXT}" ""
+  !macroend
+
+  ; Beside stock Orca the shared names are its again. Without it they stay Blackfish's, unlisted: a
+  ; person's default app for .md may be stored under the old name, which only Windows can change.
+  !macro FORK_SETTLE_SHARED_OPEN_WITH
+    ${if} $forkSharedOpenWith != ""
+      Push $R5
+      Push $R6
+      Push $R7
+      StrCpy $R7 '"$orcaPreviousInstallDir\${APP_EXECUTABLE_FILENAME}" "%1"'
+      ReadRegStr $R5 HKCU "${FORK_STOCK_ORCA_KEY}" InstallLocation
+      ${if} $R5 != ""
+      ${andIf} ${FileExists} "$R5\${APP_EXECUTABLE_FILENAME}"
+        ReadRegStr $R6 HKCU "Software\Classes\Orca.Markdown\shell\open\command" ""
+        ${if} $R6 == ""
+        ${orIf} $R6 == $R7
+          StrCpy $R5 "$R5\${APP_EXECUTABLE_FILENAME}"
+          !insertmacro FORK_RESTORE_STOCK_PROGID "Orca.Markdown" "Markdown Document" $R5
+          !insertmacro FORK_RESTORE_STOCK_PROGID "Orca.Tabular" "Tabular Document" $R5
+          !insertmacro FORK_RESTORE_STOCK_OPEN_WITH ".md" "Orca.Markdown"
+          !insertmacro FORK_RESTORE_STOCK_OPEN_WITH ".markdown" "Orca.Markdown"
+          !insertmacro FORK_RESTORE_STOCK_OPEN_WITH ".mdx" "Orca.Markdown"
+          !insertmacro FORK_RESTORE_STOCK_OPEN_WITH ".csv" "Orca.Tabular"
+          !insertmacro FORK_RESTORE_STOCK_OPEN_WITH ".tsv" "Orca.Tabular"
+        ${endIf}
+      ${else}
+        StrCpy $R6 "none"
+        !insertmacro FORK_STOCK_ORCA_STATE $R6
+        ${if} $R6 == "none"
+        ${andIf} $forkSharedOpenWith == $R7
+          !insertmacro ORCA_REGISTER_DOCUMENT_PROGID "Orca.Markdown" "Markdown Document"
+          !insertmacro ORCA_REGISTER_DOCUMENT_PROGID "Orca.Tabular" "Tabular Document"
+        ${endIf}
+      ${endIf}
+      ClearErrors
+      Pop $R7
+      Pop $R6
+      Pop $R5
+    ${endIf}
+  !macroend
+!endif
+
+; A kept old name goes with Blackfish only while it opens this install.
+!macro FORK_REMOVE_KEPT_PROGID PROGID
+  Push $R5
+  Push $R6
+  StrCpy $R6 '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" "%1"'
+  ReadRegStr $R5 HKCU "Software\Classes\${PROGID}\shell\open\command" ""
+  ${if} $R5 == $R6
+    DeleteRegKey HKCU "Software\Classes\${PROGID}"
+  ${endIf}
+  ClearErrors
+  Pop $R6
+  Pop $R5
+!macroend

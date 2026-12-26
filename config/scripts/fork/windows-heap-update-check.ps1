@@ -7,6 +7,8 @@
 # folder empty); it is reported, not judged.
 # BAD-2112: that update also stays in its folder and keeps the data and the `orca` command's PATH
 # entry, and neither it nor the uninstall touches a stock Orca beside it.
+# BAD-2133: older releases share stock Orca's "Open with" names. The update gives them back to a stock
+# Orca beside it, and with none keeps them opening Blackfish until its uninstall.
 param(
   [Parameter(Mandatory)] [string] $Version,
   [Parameter(Mandatory)] [string] $Arch,
@@ -42,6 +44,16 @@ function Clear-HeapTermination {
 function Get-Entry {
   @(Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' |
     Get-ItemProperty | Where-Object { $_.DisplayName -like 'Blackfish*' })
+}
+
+# The uninstaller relaunches from a temp copy, whose last step removes the uninstall entry.
+function Wait-Uninstalled([string] $after) {
+  $deadline = (Get-Date).AddSeconds(60)
+  while ((Get-Date) -lt $deadline -and ((Test-Path $exe) -or (Get-Entry).Count -ne 0)) { Start-Sleep -Seconds 2 }
+  if ((Test-Path $exe) -or (Get-Entry).Count -ne 0) {
+    Show-UninstallLeftovers $installDir
+    throw "$exe or its uninstall entry is still there after $after"
+  }
 }
 
 . (Join-Path $PSScriptRoot 'windows-stock-orca-stand-in.ps1')
@@ -131,6 +143,8 @@ try {
   $oldUninstaller = Split-Path $Matches[1] -Leaf
 
   Start-StockOrca
+  # Blackfish installed last: the shared names open it.
+  Set-SharedOpenWith $exe
   $marker = Join-Path $env:APPDATA 'Orca Fork\update-check.txt'
   New-Item -ItemType Directory -Force -Path (Split-Path $marker) | Out-Null
   Set-Content -LiteralPath $marker -Value 'kept'
@@ -155,6 +169,7 @@ try {
   $cliVersion = (& (Join-Path $cliDir 'orca.exe') --version 2>&1 | Out-String).Trim()
   if ($cliVersion -notmatch [regex]::Escape($Version)) { throw "orca --version answers $cliVersion after the update" }
   Assert-StockOrca 'the update'
+  Assert-OpenWith 'Blackfish' $exe 'the update'
 
   if ($entry[0].UninstallString -notmatch '^"([^"]+)"\s*(.*)$') { throw "Unreadable UninstallString $($entry[0].UninstallString)" }
   $uninstaller = $Matches[1]
@@ -162,16 +177,28 @@ try {
   # Without _?= the uninstaller relaunches from a temp copy (Au_.exe) and waits for it.
   Set-HeapTermination @((Split-Path $uninstaller -Leaf), 'Au_.exe', 'Un_A.exe')
   if ((Invoke-Setup $uninstaller $uninstallArgs) -ne 0) { throw "The $Version uninstaller failed with heap termination on" }
-  $deadline = (Get-Date).AddSeconds(60)
-  while ((Get-Date) -lt $deadline -and (Test-Path $exe)) { Start-Sleep -Seconds 2 }
-  if (Test-Path $exe) {
-    Show-UninstallLeftovers $installDir
-    throw "$exe is still there after uninstall"
-  }
+  Wait-Uninstalled 'the uninstall'
   if (-not (Test-Path -LiteralPath $marker)) { throw 'The uninstall removed the data' }
   $pathWithoutCli = ($pathWithCli -split ';' | Where-Object { $_ -ne $cliDir }) -join ';'
   if ((Get-UserPath) -ne $pathWithoutCli) { throw "The uninstall left the user PATH as $(Get-UserPath)" }
   Assert-StockOrca 'the uninstall'
+  Assert-NoBlackfishOpenWith $exe 'the uninstall'
+  Clear-HeapTermination
+
+  Stop-StockOrca
+  Remove-Item -Path $stockKey -Recurse -Force
+  Remove-SharedOpenWith
+  if ((Invoke-Setup $previousSetup @('/S')) -ne 0) { throw "The $previousVersion installer failed before the update with no stock Orca" }
+  Set-SharedOpenWith $exe
+  if ((Invoke-Setup $installer @('--updated', '/S', "/D=$installDir")) -ne 0) { throw 'The update with no stock Orca failed' }
+  Assert-OpenWith 'Blackfish' $exe 'the update with no stock Orca'
+  foreach ($kind in $openWithTypes.Keys) {
+    $command = [OpenWithEntry]::Command("Orca.$kind")
+    if ($command -ne "`"$exe`" `"%1`"") { throw "A default app stored as Orca.$kind opens '$command' after the update" }
+  }
+  if ((Invoke-Setup $uninstaller $uninstallArgs) -ne 0) { throw 'The uninstall after the update with no stock Orca failed' }
+  Wait-Uninstalled 'the last uninstall'
+  Assert-NoBlackfishOpenWith $exe 'the uninstall with no stock Orca'
   Write-Host "Updated over $previousVersion and uninstalled with heap termination on"
 } finally {
   Clear-HeapTermination

@@ -12,8 +12,89 @@ $stockFiles = @(
   (Join-Path $stockMirror 'host.txt')
 )
 
+# BAD-2133: the "Open with" entries, by ProgID. Blackfish up to 1.4.323002 used stock Orca's names.
+$classes = 'Software\Classes'
+$openWithTypes = @{ Markdown = '.md', '.markdown', '.mdx'; Tabular = '.csv', '.tsv' }
+$supportedTypes = "$classes\Applications\Orca.exe\SupportedTypes"
+
+function Get-UserClassValue([string] $path, [string] $name) {
+  $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($path)
+  if (-not $key) { return $null }
+  try { $key.GetValue($name) } finally { $key.Dispose() }
+}
+
+function Test-UserClassValue([string] $path, [string] $name) {
+  $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($path)
+  if (-not $key) { return $false }
+  try { $key.GetValueNames() -contains $name } finally { $key.Dispose() }
+}
+
+# Writes the shared names as upstream's installer does, opening $exe.
+function Set-SharedOpenWith([string] $exe) {
+  $root = "HKEY_CURRENT_USER\$classes"
+  foreach ($kind in $openWithTypes.Keys) {
+    [Microsoft.Win32.Registry]::SetValue("$root\Orca.$kind", '', "$kind Document")
+    [Microsoft.Win32.Registry]::SetValue("$root\Orca.$kind\DefaultIcon", '', "$exe,0")
+    [Microsoft.Win32.Registry]::SetValue("$root\Orca.$kind\shell\open", '', 'Open with Orca')
+    [Microsoft.Win32.Registry]::SetValue("$root\Orca.$kind\shell\open\command", '', "`"$exe`" `"%1`"")
+    foreach ($type in $openWithTypes[$kind]) {
+      [Microsoft.Win32.Registry]::SetValue("$root\$type\OpenWithProgids", "Orca.$kind", [byte[]]::new(0), 'None')
+      [Microsoft.Win32.Registry]::SetValue("HKEY_CURRENT_USER\$supportedTypes", $type, '')
+    }
+  }
+}
+
+function Remove-SharedOpenWith {
+  $user = [Microsoft.Win32.Registry]::CurrentUser
+  foreach ($kind in $openWithTypes.Keys) {
+    $user.DeleteSubKeyTree("$classes\Orca.$kind", $false)
+    foreach ($type in $openWithTypes[$kind]) {
+      foreach ($value in @(@("$classes\$type\OpenWithProgids", "Orca.$kind"), @($supportedTypes, $type))) {
+        $key = $user.OpenSubKey($value[0], $true)
+        if ($key) { $key.DeleteValue($value[1], $false); $key.Dispose() }
+      }
+    }
+  }
+}
+
+# The app's ProgIDs open $exe, as Windows itself resolves them, and each file type lists them.
+function Assert-OpenWith([string] $app, [string] $exe, [string] $after) {
+  foreach ($kind in $openWithTypes.Keys) {
+    $command = [OpenWithEntry]::Command("$app.$kind")
+    if ($command -ne "`"$exe`" `"%1`"") { throw "$app.$kind opens '$command' after $after, expected $exe" }
+    foreach ($type in $openWithTypes[$kind]) {
+      if (-not (Test-UserClassValue "$classes\$type\OpenWithProgids" "$app.$kind")) { throw "$type lost $app.$kind after $after" }
+    }
+  }
+  Write-Host "$app.Markdown and $app.Tabular open $exe after $after"
+}
+
+function Assert-StockOpenWith([string] $after) {
+  Assert-OpenWith 'Orca' $stockExe $after
+  foreach ($kind in $openWithTypes.Keys) {
+    if ((Get-UserClassValue "$classes\Orca.$kind\shell\open" '') -ne 'Open with Orca') { throw "Stock Orca's $kind entry has another name after $after" }
+    if ((Get-UserClassValue "$classes\Orca.$kind\DefaultIcon" '') -ne "$stockExe,0") { throw "Stock Orca's $kind entry has another icon after $after" }
+    foreach ($type in $openWithTypes[$kind]) {
+      if (-not (Test-UserClassValue $supportedTypes $type)) { throw "Orca.exe no longer supports $type after $after" }
+    }
+  }
+}
+
+# No entry of Blackfish's own is left, and no shared one that opens it.
+function Assert-NoBlackfishOpenWith([string] $exe, [string] $after) {
+  foreach ($kind in $openWithTypes.Keys) {
+    if ($null -ne (Get-UserClassValue "$classes\Blackfish.$kind" '')) { throw "Blackfish.$kind is still there after $after" }
+    if ((Get-UserClassValue "$classes\Orca.$kind\shell\open\command" '') -eq "`"$exe`" `"%1`"") { throw "Orca.$kind still opens $exe after $after" }
+    foreach ($type in $openWithTypes[$kind]) {
+      if (Test-UserClassValue "$classes\$type\OpenWithProgids" "Blackfish.$kind") { throw "$type still lists Blackfish.$kind after $after" }
+    }
+  }
+  Write-Host "No Blackfish Open with entry after $after"
+}
+
 # A running Orca.exe (a copy of Node.js), its install and registration, and a terminal-host copy.
 function Start-StockOrca {
+  Set-SharedOpenWith $stockExe
   New-Item -ItemType Directory -Force -Path (Join-Path $stockDir 'resources'), $stockMirror | Out-Null
   Copy-Item (Get-Command node.exe).Source $stockExe -Force
   $stockFiles | Select-Object -Skip 1 | ForEach-Object { Set-Content -LiteralPath $_ -Value 'stock Orca' }
@@ -34,6 +115,7 @@ function Assert-StockOrca([string] $after) {
   if (@(Get-ChildItem $stockDir -Recurse).Count -ne $stockCount) { throw "Stock Orca's folder has other files after $after" }
   if ((Get-ItemProperty $stockKey).InstallLocation -ne $stockDir) { throw "Stock Orca's registration changed after $after" }
   if ($stockApp.HasExited) { throw "The running stock Orca was stopped by $after" }
+  Assert-StockOpenWith $after
   Write-Host "Stock Orca untouched after $after"
 }
 
@@ -107,6 +189,15 @@ Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
 using System.Text;
+public static class OpenWithEntry {
+  [DllImport("shlwapi.dll", CharSet = CharSet.Unicode)] static extern int AssocQueryStringW(uint flags, int kind, string progId, string verb, StringBuilder text, ref uint size);
+  // The open command Windows resolves for a ProgID, or "" (ASSOCF_INIT_IGNOREUNKNOWN, ASSOCSTR_COMMAND).
+  public static string Command(string progId) {
+    uint size = 2048;
+    var text = new StringBuilder((int)size);
+    return AssocQueryStringW(0x400, 1, progId, "open", text, ref size) == 0 ? text.ToString() : "";
+  }
+}
 public static class InstallerPage {
   delegate bool EnumProc(IntPtr window, IntPtr data);
   [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, EnumProc visit, IntPtr data);

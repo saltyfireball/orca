@@ -12,6 +12,9 @@
   ; build can detect first launch right after updating from a pre-bridge release (< 1.4.307).
   !macro customInit
     !insertmacro ORCA_INIT_INSTALL_DIRECTORY
+    !ifmacrodef FORK_READ_SHARED_OPEN_WITH
+      !insertmacro FORK_READ_SHARED_OPEN_WITH
+    !endif
     StrCpy $orcaPreviousDisplayVersion ""
     ReadRegStr $orcaPreviousDisplayVersion SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}" "DisplayVersion"
     !ifdef UNINSTALL_REGISTRY_KEY_2
@@ -130,6 +133,9 @@
   !insertmacro ORCA_REGISTER_DOCUMENT_OPEN_WITH ".mdx" "${MARKDOWN_PROGID}"
   !insertmacro ORCA_REGISTER_DOCUMENT_OPEN_WITH ".csv" "${TABULAR_PROGID}"
   !insertmacro ORCA_REGISTER_DOCUMENT_OPEN_WITH ".tsv" "${TABULAR_PROGID}"
+  !ifmacrodef FORK_SETTLE_SHARED_OPEN_WITH
+    !insertmacro FORK_SETTLE_SHARED_OPEN_WITH
+  !endif
   !insertmacro ORCA_REPAIR_MOVED_SHORTCUT "$newStartMenuLink"
   !insertmacro ORCA_REPAIR_MOVED_SHORTCUT "$newDesktopLink"
   !insertmacro ORCA_REPAIR_MOVED_SHORTCUT "$QUICKLAUNCH\User Pinned\TaskBar\${SHORTCUT_NAME}.lnk"
@@ -275,5 +281,9 @@
   !insertmacro ORCA_UNREGISTER_DOCUMENT_OPEN_WITH ".mdx" "${MARKDOWN_PROGID}"
   !insertmacro ORCA_UNREGISTER_DOCUMENT_OPEN_WITH ".csv" "${TABULAR_PROGID}"
   !insertmacro ORCA_UNREGISTER_DOCUMENT_OPEN_WITH ".tsv" "${TABULAR_PROGID}"
+  !ifmacrodef FORK_REMOVE_KEPT_PROGID
+    !insertmacro FORK_REMOVE_KEPT_PROGID "Orca.Markdown"
+    !insertmacro FORK_REMOVE_KEPT_PROGID "Orca.Tabular"
+  !endif
   System::Call "shell32::SHChangeNotify(i,i,i,i) (0x08000000, 0x1000, 0, 0)"
 !macroend

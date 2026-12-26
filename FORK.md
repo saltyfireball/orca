@@ -15187,10 +15187,8 @@ ones `SLRM-123 `).
   under `%LOCALAPPDATA%\Programs\<package name>` and keeps its update cache in
   `%LOCALAPPDATA%\<package name>-updater`, which with upstream's name `orca` are stock Orca's own
   folders. Stock Orca and Blackfish install side by side. Things the two still share on one Windows
-  account, as on macOS: `~/.orca` (agent hooks, CLI state), `%LOCALAPPDATA%\Orca\install.lock`,
-  the markdown and CSV "Open with" ProgIDs (`Orca.Markdown`, `Orca.Tabular`, which point at the app
-  installed last and go when either app is uninstalled), and the `orca` command on PATH (the one
-  added last wins).
+  account, as on macOS: `~/.orca` (agent hooks, CLI state), `%LOCALAPPDATA%\Orca\install.lock`
+  and the `orca` command on PATH (the one added last wins).
   - **The install folder (BAD-2112).** Upstream v1.4.322 made the installer assisted
     (`oneClick: false`) for its folder page. electron-builder names an assisted installer's default
     folder after the product file name (`getWindowsInstallationDirName`), which is `Orca` for both
@@ -15218,6 +15216,17 @@ ones `SLRM-123 `).
     uninstall steps of the app (this one and the agent hook removal, which missed Blackfish's own Claude
     profiles) pin the folder first, and `Orca.exe` goes last. Beside stock Orca the servers inside the
     distros stay, as both apps use them.
+  - **"Open with" entries (BAD-2133).** Up to 1.4.323002 Blackfish registered its markdown and CSV
+    entries under stock Orca's names (`Orca.Markdown`, `Orca.Tabular`, and the file types under
+    `Applications\Orca.exe`), so they opened the app installed last and went when either was uninstalled.
+    Now it registers `Blackfish.Markdown` and `Blackfish.Tabular`, nothing under `Applications\Orca.exe`,
+    and its uninstaller removes only those. An update from an older release runs that release's
+    uninstaller, which still deletes the shared names, so the new installer settles them after it:
+    beside stock Orca they are written again for stock Orca; without it `Orca.Markdown` and
+    `Orca.Tabular` keep opening Blackfish, unlisted, because a person's default app for `.md` may be
+    stored under that name and only Windows can change it. Blackfish's uninstall removes a kept name only
+    while it opens that install. Entries lost to an older Blackfish's uninstall come back with stock
+    Orca's next update or install.
   - **Updates.** The app reads `stable.yml` (x64) or `stable-arm64.yml` from
     `releases/latest/download` (upstream's channel names, `getGenericUpdateFeedOptions`), the same
     feed rules as the Mac build. electron-builder writes `latest.yml` / `latest-arm64.yml`; the
@@ -15288,7 +15297,7 @@ ones `SLRM-123 `).
     and the overlay's NSIS include, so the release preflight fails without Windows. BAD-2130: the same
     file expands the uninstaller's steps and checks the folder and the order, and
     `src/main/fork/windows-uninstall/uninstall-data-folder.test.ts` runs both app steps on a made-up
-    data folder.
+    data folder. BAD-2133: the same expanded steps name no entry of stock Orca's outside the guarded ones.
 
 - **Blackfish everywhere the product is named (BAD-1950).** Upstream names the product
   "Orca" in about 2,000 catalog strings (every locale keeps the name untranslated) and in literals
@@ -16522,6 +16531,7 @@ Apply these in this order. Each one is a single commit.
 785. `BAD-2108 Merge upstream v1.4.323: a Rerun of an automation passes the same maker, Pause all and spend cap checks as Run now, a bot automation's precheck runs as the bot only when that bot's own side made it, and an Antigravity terminal the limit recovery left behind is not restarted under Pause all`
 786. `BAD-2131 The page-keeps-failing and app-was-updated questions wait for a visible window on macOS instead of stopping the whole app until someone answers`
 787. `BAD-2132 A reopened bot chat on a custom ACP agent gets its bot's instructions again, Pause all engaged during an account switch stops the Antigravity terminals still waiting to restart, fork hooks whose tests went with upstream's v1.4.323 test cut have tests, merge-lost-fork-tests.mjs names such lines at the next merge, and the release preflight runs with the Linux runner account's shell and umask in its sync steps`
+788. `BAD-2133 Blackfish on Windows has its own Open with entries for markdown and CSV files: installing, updating or uninstalling it leaves stock Orca's working, and an update from a release that shared them gives them back`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -20264,6 +20274,8 @@ runners: the repository is public, so the minutes are free. One job per arch:
    into its folder and the uninstall, and the installer's folder page must offer `Programs\blackfish`.
    Before the uninstall each app gets a stand-in background WSL process and its record: Blackfish's must
    be ended, stock Orca's must not. Then the same install and uninstall with no stock Orca (BAD-2130).
+   The stand-in has stock Orca's "Open with" entries, which must open it after each of these steps, as
+   Windows resolves them; Blackfish's own must open Blackfish and be gone after its uninstall (BAD-2133).
    Then an update with the heap terminating on corruption (BAD-2036,
    `windows-heap-update-check.ps1`): the newest published release with this arch's installer is
    installed, updated over itself with heap termination on as a control (reported, not judged: a
@@ -20273,7 +20285,10 @@ runners: the repository is public, so the minutes are free. One job per arch:
    must exit 0 with `Orca.exe` there and this version in the uninstall entry, and this build's
    uninstaller must then remove the app under the same policy. The update must also stay in its
    folder and keep a file in the data folder and the `orca` command's PATH entry, and the uninstall
-   must remove only that entry, beside the same stand-in (BAD-2112). Heap termination is set per image
+   must remove only that entry, beside the same stand-in (BAD-2112). Before the update the shared
+   "Open with" names open Blackfish; after it they must open stock Orca. A second update from the same
+   release, with no stock Orca, must keep them opening Blackfish until its uninstall (BAD-2133).
+   Heap termination is set per image
    name in Image File Execution Options (`MitigationOptions`, heap terminate always on) and
    removed afterwards, and Windows Error Reporting's dialog is off for the step. Each installer
    run has a timeout (300 s, the control 240 s) after which its process tree is stopped: a build
@@ -20586,7 +20601,13 @@ upstream's `config/nsis/orca-installer-hooks.nsh` last. Upstream's files carry:
   `orcaProbeTargetDir` inserts `FORK_CHECK_TARGET_DIR`.
 - `orca-installer-hooks.nsh`: `customUnInstall` inserts `FORK_UNINSTALL_BESIDE_STOCK_ORCA` before its
   `taskkill` lines, `FORK_WSL_RELEASE_RECORDS` after upstream's three data folder checks and
-  `FORK_DELETE_APP_BESIDE_STOCK_ORCA` as its last step for a real uninstall (BAD-2130).
+  `FORK_DELETE_APP_BESIDE_STOCK_ORCA` as its last step for a real uninstall (BAD-2130). For the "Open
+  with" entries (BAD-2133) `customInit` inserts `FORK_READ_SHARED_OPEN_WITH` after
+  `ORCA_INIT_INSTALL_DIRECTORY`, `customInstall` `FORK_SETTLE_SHARED_OPEN_WITH` after its register lines
+  and `customUnInstall` `FORK_REMOVE_KEPT_PROGID` after its unregister lines. After the include the fork's
+  file redefines `MARKDOWN_PROGID`, `TABULAR_PROGID`, `ORCA_REGISTER_DOCUMENT_OPEN_WITH` and
+  `ORCA_UNREGISTER_DOCUMENT_OPEN_WITH`; a rename upstream fails the installer build. A file type
+  upstream adds needs nothing, as the shared ones settled are those of older Blackfish releases.
 - `wsl-holder-uninstall-preflight.ts` and `agent-hooks-uninstall-preflight.ts` (`src/main/startup/uninstall/`)
   call `pinForkDataDir` after `ensureWindowsAppDataPath` (BAD-2130).
 - `orca-other-install-check.nsh`: `ORCA_OTHER_INSTALL_STATE` inserts `FORK_STOCK_ORCA_STATE`.
