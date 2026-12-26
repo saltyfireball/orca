@@ -16532,6 +16532,7 @@ Apply these in this order. Each one is a single commit.
 786. `BAD-2131 The page-keeps-failing and app-was-updated questions wait for a visible window on macOS instead of stopping the whole app until someone answers`
 787. `BAD-2132 A reopened bot chat on a custom ACP agent gets its bot's instructions again, Pause all engaged during an account switch stops the Antigravity terminals still waiting to restart, fork hooks whose tests went with upstream's v1.4.323 test cut have tests, merge-lost-fork-tests.mjs names such lines at the next merge, and the release preflight runs with the Linux runner account's shell and umask in its sync steps`
 788. `BAD-2133 Blackfish on Windows has its own Open with entries for markdown and CSV files: installing, updating or uninstalling it leaves stock Orca's working, and an update from a release that shared them gives them back`
+789. `BAD-2150 Fork sync's runner retry starts when a job GitHub gave no runner is the run's only trouble, on a scheduled run too: needs reads that job as abandoned, not cancelled, and the sync status counts it as a failed build; pinned by fork-unacquired-retry.test.mjs`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -19797,8 +19798,8 @@ runs in a fork, never in the upstream repository (`stablyai/orca`). Every third-
    `force_build` and `skip_upstream` and `unacquired_retry=true`. A run with that input dispatches
    nothing, so there is at most one retry. The red first run stays red; the retry queues behind it
    (the `fork-sync` concurrency group) and releases `main` when it has no release yet.
-   BAD-1623: a needed job GitHub cancelled for want of a runner ends `cancelled`, not `failure`,
-   so the job runs when any need is failed or cancelled (`!cancelled()` stays false only for a run
+   BAD-1623: a needed job with no runner is not a `failure`, so the job runs when any need is
+   failed, cancelled or abandoned (`!cancelled()` stays false only for a run
    that was itself cancelled, as by a person, which dispatches nothing), and it also needs
    orca-server-linux and publish-orca-server-linux so a Linux lane with no runner is seen. A
    retry run rebuilds only what has no release yet, so when build-mac published and only Linux
@@ -19807,11 +19808,18 @@ runs in a fork, never in the upstream repository (`stablyai/orca`). Every third-
    The summary always names the lanes that got no runner and whether a retry was dispatched; a
    retry run's job still runs, to write that summary, and dispatches nothing.
    BAD-2087: it also needs fork-host-tests and fork-display-tests, and runs on a scheduled run when
-   one of them ends `cancelled`. When only those are left (build-mac published, or the run releases
+   one of them got no runner. When only those are left (build-mac published, or the run releases
    nothing) it dispatches a run that only checks main (`release=false`, `skip_upstream=true`,
    `fork_tests=true`, `unacquired_retry=true`). It dispatches none while another fork-sync run is
    waiting, since GitHub keeps one waiting run per concurrency group and would cancel that one; the
    summary then gives the command.
+   BAD-2150: for a job that never got a runner, `needs.<job>.result` is `abandoned`, a value GitHub
+   does not document, while the jobs API says `cancelled` for the same job. Run 49848517523 shows
+   both for build-mac. The `if` of this job looked only for `failure` and `cancelled`, so it started
+   when some other needed job had failed and was skipped when the job with no runner was the only
+   trouble (runs 49866064621 and 51969996334). It now names `abandoned` too, and so does
+   `fork-sync-status.mjs`, which had published `in-sync` for a release whose build-mac got no
+   runner. The script itself reads the jobs API, where `cancelled` is right.
 
 ### Host tests (BAD-2087)
 

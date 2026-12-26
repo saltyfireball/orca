@@ -1298,13 +1298,15 @@ jobs:
   # about 15 minutes, with no runner and no steps, and that fails the release. One retry run, with
   # the same inputs, replaces the manual rerun. A run that is itself the retry dispatches no more,
   # but still says in its summary which lanes got no runner.
-  # BAD-1623: a needed job with no runner ends cancelled, not failed, so a cancelled need counts too
+  # BAD-1623: a needed job with no runner is not failed, so a cancelled need counts too
   # (`!cancelled()` is false only when the run itself was cancelled, as by a person), and the Linux
   # server lanes are needed so their no-runner cancel is seen. The script dispatches no retry when
   # build-mac published and only Linux lanes got no runner (the retry would build nothing); the
   # summary then says the tarballs are missing.
   # BAD-2087: a host test job with no runner is seen too, on a scheduled run as well (its Mac job asks
   # for a hosted runner). The retry for those alone is a dispatch that only checks main.
+  # BAD-2150: `needs` reads such a job as `abandoned`, which GitHub does not document; its jobs API says
+  # cancelled for the same job.
   retry-unacquired:
     needs:
       [
@@ -1321,9 +1323,11 @@ jobs:
       ]
     if: >-
       ${{ !cancelled() && github.repository != 'stablyai/orca' &&
-      (inputs.release || needs.fork-host-tests.result == 'cancelled' ||
-      needs.fork-display-tests.result == 'cancelled') &&
-      (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
+      (inputs.release ||
+      needs.fork-host-tests.result == 'abandoned' || needs.fork-host-tests.result == 'cancelled' ||
+      needs.fork-display-tests.result == 'abandoned' || needs.fork-display-tests.result == 'cancelled') &&
+      (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') ||
+      contains(needs.*.result, 'abandoned')) }}
     runs-on: ${{ fromJSON(needs.runner.outputs.linux || '"ubuntu-latest"') }}
     timeout-minutes: 5
     permissions:

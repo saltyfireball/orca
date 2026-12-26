@@ -201,6 +201,14 @@ describe('the script as fork-sync runs it', () => {
     }
   )
 
+  it('dispatches nothing on a scheduled run whose host tests really failed', () => {
+    const { calls } = run([...releaseJobs(), ran('fork-host-tests', 'failure')], {
+      RELEASE: 'false',
+      BUILD_MAC_RESULT: 'skipped'
+    })
+    expect(calls.filter((call) => call.startsWith('workflow run'))).toEqual([])
+  })
+
   it('never dispatches the checks over a waiting run, which GitHub would cancel', () => {
     const { calls, summary } = run(
       [...releaseJobs(), noRunner('fork-host-tests')],
@@ -236,13 +244,39 @@ describe('fork-sync.yml retry-unacquired', () => {
     )
   })
 
-  it('runs on a cancelled need as well as a failed one, but not in a run a person cancelled', () => {
-    expect(job.if).toContain('!cancelled()')
-    expect(job.if).toContain("contains(needs.*.result, 'failure')")
-    expect(job.if).toContain("contains(needs.*.result, 'cancelled')")
-    expect(job.if).toContain(
-      "(inputs.release || needs.fork-host-tests.result == 'cancelled' || needs.fork-display-tests.result == 'cancelled')"
+  // The job's own `if`, evaluated as GitHub would for these needs results.
+  const starts = (results, { release = false, runCancelled = false } = {}) => {
+    const needs = Object.fromEntries(job.needs.map((name) => [name, 'success']))
+    Object.assign(needs, results)
+    const source = job.if
+      .replace(/^\$\{\{|\}\}$/g, '')
+      .replaceAll('needs.*.result', 'Object.values(needs)')
+      .replace(/needs\.([\w-]+)\.result/g, "needs['$1']")
+    return new Function('needs', 'inputs', 'github', 'cancelled', 'contains', `return ${source}`)(
+      needs,
+      { release },
+      { repository: 'owner/repo' },
+      () => runCancelled,
+      (list, value) => list.includes(value)
     )
+  }
+
+  // BAD-2150: `abandoned` is what `needs` held for build-mac in run 49848517523, a job with no runner.
+  it.each(['fork-host-tests', 'fork-display-tests'])(
+    'starts on a scheduled run whose %s got no runner, and not for a failed test',
+    (name) => {
+      const scheduled = { 'build-mac': 'skipped', 'orcad-template': 'skipped' }
+      expect(starts({ ...scheduled, [name]: 'abandoned' })).toBe(true)
+      expect(starts({ ...scheduled, [name]: 'failure' })).toBe(false)
+      expect(starts(scheduled)).toBe(false)
+    }
+  )
+
+  it('starts on a release whose only trouble is a build-mac with no runner, but not in a run a person cancelled', () => {
+    expect(starts({ 'build-mac': 'abandoned' }, { release: true })).toBe(true)
+    expect(starts({ 'build-mac': 'failure' }, { release: true })).toBe(true)
+    expect(starts({}, { release: true })).toBe(false)
+    expect(starts({ 'build-mac': 'cancelled' }, { release: true, runCancelled: true })).toBe(false)
   })
 
   it('hands the script what it decides with', () => {

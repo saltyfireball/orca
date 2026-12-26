@@ -11,7 +11,8 @@ import { pathToFileURL } from 'node:url'
 
 export const FORK_SYNC_STATUS_SCHEMA = 1
 
-const FAILED = new Set(['failure', 'cancelled'])
+// BAD-2150: `needs` reads a job GitHub never gave a runner as `abandoned`.
+const FAILED = new Set(['failure', 'cancelled', 'abandoned'])
 
 function versionOfTag(tag) {
   return tag ? tag.replace(/^v/, '') : null

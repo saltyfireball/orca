@@ -116,6 +116,9 @@ describe('composeStatus', () => {
     )
     expect(build).toMatchObject({ state: 'error', forkBaseVersion: '1.4.260' })
     expect(build.reason).toMatch(/release build failed/)
+    // BAD-2150: a build that never got a runner.
+    const noRunner = input({ SYNC_RESULT: 'success', BUILD_RESULTS: 'success success abandoned' })
+    expect(composeStatus(noRunner, null, NOW).state).toBe('error')
   })
 
   it('passes on a detect error', () => {
