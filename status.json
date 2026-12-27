@@ -1,13 +1,13 @@
 {
   "schema": 1,
-  "state": "error",
-  "reason": "The run was cancelled.",
-  "upstreamVersion": null,
-  "upstreamSha": null,
-  "forkBaseVersion": null,
-  "forkBaseSha": null,
+  "state": "in-sync",
+  "reason": null,
+  "upstreamVersion": "1.4.324",
+  "upstreamSha": "d785a30f152398afcc3be6f59f7c3c41b3a38d4c",
+  "forkBaseVersion": "1.4.324",
+  "forkBaseSha": "d785a30f152398afcc3be6f59f7c3c41b3a38d4c",
   "conflicts": [],
-  "since": "2026-12-27T16:37:53.588Z",
+  "since": null,
   "runUrl": "https://github.com/saltyfireball/orca/actions/runs/52136209054",
-  "checkedAt": "2026-12-27T16:37:53.588Z"
+  "checkedAt": "2026-12-27T16:49:05.592Z"
 }
