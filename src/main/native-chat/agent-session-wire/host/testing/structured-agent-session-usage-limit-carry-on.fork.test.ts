@@ -16,10 +16,8 @@ import {
 import { RestartContinuationSupersededError } from '../../recovery/structured-agent-session-restart-continuation'
 import { recordingStructuredAgentSessionLogger } from './structured-agent-session-logger.test-fixture'
 import { StructuredAgentSessionUsageLimitContinue } from '../../recovery/structured-agent-session-usage-limit-continue'
-import {
-  HOST_TEST_NOW,
-  hostTestRestingOptionsRecord
-} from './structured-agent-session-host-test-data.test-fixture'
+import { HOST_TEST_NOW } from './structured-agent-session-host-test-data.test-fixture'
+import { hostTestRestingOptionsRecord } from './resting-codex-session.fork.test-fixture'
 
 afterEach(() => {
   setForkLimitCutObserver(null)

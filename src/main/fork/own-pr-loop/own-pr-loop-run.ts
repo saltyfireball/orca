@@ -56,9 +56,11 @@ export function runWorktrees(
     worktrees.add(run.workspaceId)
   }
   if (run.chatSessionId) {
-    const ids = db.listDispatchIdsCreatedBySession(run.chatSessionId, RUN_WORKERS_READ)
-    for (const row of ids.length > 0 ? db.listWorkerTerminalResources({ dispatchIds: ids }) : []) {
-      if (db.getFederatedDispatch(row.dispatchId)) {
+    const ids = db.dispatches.listDispatchIdsCreatedBySession(run.chatSessionId, RUN_WORKERS_READ)
+    for (const row of ids.length > 0
+      ? db.terminalListing.listWorkerTerminalResources({ dispatchIds: ids })
+      : []) {
+      if (db.federatedDispatches.getFederatedDispatch(row.dispatchId)) {
         unknown = true
       } else if (row.worktreeId) {
         worktrees.add(row.worktreeId)
@@ -119,17 +121,17 @@ async function chatCommitDirs(host: OwnPrLoopHost, run: AutomationRun): Promise<
 /** BAD-2118: the chats on this host of the workers the run's chat started, and each one's worktree. */
 function workerChats(db: OrchestrationDb, run: Pick<AutomationRun, 'chatSessionId'>) {
   const ids = run.chatSessionId
-    ? db.listDispatchIdsCreatedBySession(run.chatSessionId, RUN_WORKERS_READ)
+    ? db.dispatches.listDispatchIdsCreatedBySession(run.chatSessionId, RUN_WORKERS_READ)
     : []
-  return (ids.length > 0 ? db.listWorkerTerminalResources({ dispatchIds: ids }) : []).flatMap(
-    ({ dispatchId, worktreeId }) => {
-      const sessionId = db.getFederatedDispatch(dispatchId)
-        ? null
-        : db.getDispatchContextById(dispatchId)?.assignee_orca_session_id
-      const home = (worktreeId && splitWorktreeId(worktreeId)?.worktreePath) || null
-      return sessionId ? [{ sessionId, home }] : []
-    }
-  )
+  return (
+    ids.length > 0 ? db.terminalListing.listWorkerTerminalResources({ dispatchIds: ids }) : []
+  ).flatMap(({ dispatchId, worktreeId }) => {
+    const sessionId = db.federatedDispatches.getFederatedDispatch(dispatchId)
+      ? null
+      : db.dispatches.getDispatchContextById(dispatchId)?.assignee_orca_session_id
+    const home = (worktreeId && splitWorktreeId(worktreeId)?.worktreePath) || null
+    return sessionId ? [{ sessionId, home }] : []
+  })
 }
 
 type RunFolders = {

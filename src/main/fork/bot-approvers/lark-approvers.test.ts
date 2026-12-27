@@ -2,7 +2,7 @@
 // short reason and the card stays open while only the owner approves; the owner approves; with
 // everyone chosen the member approves; a member still answers a question and stops a turn.
 import { afterEach, describe, expect, it } from 'vitest'
-import { makeTestBot } from '../../bots/bot.test-fixture'
+import { makeTestBot } from '../../bots/core/bot.test-fixture'
 import type { LarkAppCredential } from '../../lark/lark-credential-store'
 import { larkConversationExternalId, LarkRouter } from '../../lark/lark-router'
 import type { LarkPendingPrompt } from '../../lark/lark-router-types'

@@ -85,7 +85,7 @@ it('starts nothing on an error a usage limit or a sign-in caused, and does on an
   })
   const host: AgentEventChatHost = {
     subscribeTurnCompletions: (subscriber) => feed.subscribe(subscriber),
-    approvalPrompt: async () => null as never,
+    reads: { approvalPrompt: async () => null as never },
     readStatusSummary: () => ({ lastAssistantMessage: 'Working on it.' }) as never,
     deps: {
       store: {

@@ -26,16 +26,18 @@ export function restartBlocker(
   const lineage = resolveWorkerLineage(db, dispatchId)
   if (
     !lineage ||
-    db.getFederatedDispatch(lineage.latest.id) ||
-    !db.getWorkerDispatch(lineage.resource?.origin_dispatch_id ?? lineage.latest.id)
+    db.federatedDispatches.getFederatedDispatch(lineage.latest.id) ||
+    !db.workerDispatches.getWorkerDispatch(
+      lineage.resource?.origin_dispatch_id ?? lineage.latest.id
+    )
   ) {
     return 'cannot-resume'
   }
-  const run = db.getRun(runId)
+  const run = db.runs.getRun(runId)
   const hasCoordinator =
     run?.coordinator_handle ||
     (run && currentRunCoordinatorOrcaSessionId(run)) ||
-    db.getActiveCoordinatorRun?.()?.coordinator_handle
+    db.coordinatorRuns.getActiveCoordinatorRun?.()?.coordinator_handle
   return hasCoordinator ? null : 'no-coordinator'
 }
 
@@ -65,6 +67,6 @@ export async function resolveRetryCoordinator(
       }
     }
   }
-  const legacy = db.getActiveCoordinatorRun?.()?.coordinator_handle
+  const legacy = db.coordinatorRuns.getActiveCoordinatorRun?.()?.coordinator_handle
   return legacy ? { from: legacy } : { refused: 'no coordinator' }
 }

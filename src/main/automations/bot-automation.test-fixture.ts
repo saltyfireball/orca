@@ -6,9 +6,9 @@ import type {
 import type { Bot } from '../../shared/bot-types'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { Store } from '../persistence/loading-store/store'
-import { makeTestBot } from '../bots/bot.test-fixture'
+import { makeTestBot } from '../bots/core/bot.test-fixture'
 import type { BotAutomationSessions, BotRunResults } from './bot-automation-launch'
-import type { BotTurnEnd } from '../bots/bot-run-turn-watch'
+import type { BotTurnEnd } from '../bots/runs/bot-run-turn-watch'
 
 // These tests write times on the host's clock, so the automation lives in the host's zone.
 const HOST_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone

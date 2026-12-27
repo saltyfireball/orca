@@ -2,7 +2,7 @@
 // work and of every step ticked. That upstream file sits at max-lines, so each place is one call
 // (BAD-1640).
 import { fenceQuotedText, inlineUntrusted } from '../../shared/quoted-text-fence'
-import type { BotItemEventRecord } from '../bots/bot-items-schema'
+import type { BotItemEventRecord } from '../bots/items/bot-items-schema'
 
 function str(value: unknown): string | null {
   return typeof value === 'string' ? value : null

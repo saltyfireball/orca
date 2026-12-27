@@ -184,7 +184,7 @@ export function installForkContractInboxSource(db: OrchestrationDb): void {
   forkResultSchemaUseDb(db)
   const reader: TaskReader = {
     db: db.db,
-    taskStatus: (id) => db.getTask(id)?.status ?? null,
+    taskStatus: (id) => db.tasks.getTask(id)?.status ?? null,
     taskHeld: (id) =>
       getActiveDispatchForTask(db, id) !== undefined || remoteHoldOnTask(db, id)?.active === true
   }

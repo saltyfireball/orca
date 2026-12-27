@@ -18,7 +18,7 @@ vi.mock('../../../system/system-boot', async (importOriginal) => ({
   readSystemBootId: async () => 'boot-2'
 }))
 
-import type { EnrichedAgentHookEventPayload } from '../../../agent-hooks/server/server-types'
+import type { EnrichedAgentHookEventPayload } from '../../../agent-hooks/server/rows/status-row-types'
 import {
   resetForkAgentGuardHoldsForTests,
   setForkAgentGuardHeld
@@ -78,7 +78,7 @@ function rebootedHost(tabIds: readonly string[]) {
     const { paneKey, providerSession, payload } = cutRow(tabId)
     const bound = { worktreeId: WORKTREE_ID, tabId, leafId: LEAVES[tabId]!, ptyId: `old-${tabId}` }
     const next = withBoundPane(session(), bound)
-    store.setWorkspaceSession({
+    store.parts.sessionSnapshots.setWorkspaceSession({
       ...next,
       sleepingAgentSessionsByPaneKey: {
         ...next.sleepingAgentSessionsByPaneKey,

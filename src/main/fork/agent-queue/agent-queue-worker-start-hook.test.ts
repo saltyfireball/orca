@@ -1,6 +1,7 @@
 // BAD-766: the worker start hook passes the terminal handle, so a terminal worker (no chat
 // session) is noted for its coordinator's Run. This runs the real deliverAndSettleWorkerStartReadiness
 // as far as its first fork line; the delivery after it is stopped on purpose.
+import { withFlatParts, withFlatStores } from '../flat-runtime.test-fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // Only Date is fixed, so the wall clock cannot change a result; timers stay real.
@@ -22,9 +23,9 @@ import { deliverAndSettleWorkerStartReadiness } from '../../runtime/rpc/methods/
 import { forkAgentQueueRunParent } from './agent-queue-service'
 
 function start(over: { terminalHandle: string; coordinatorHandle: string; dispatchId: string }) {
-  const db = { recordWorkerStage: vi.fn() }
+  const db = withFlatStores({ recordWorkerStage: vi.fn() })
   return deliverAndSettleWorkerStartReadiness({
-    runtime: {},
+    runtime: withFlatParts({}),
     db,
     run: { id: 'run' },
     task: { id: 'task', spec: 'work' },

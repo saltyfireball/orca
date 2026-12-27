@@ -5,7 +5,7 @@ import { mkdirSync, appendFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import SyncDatabase from '../../sqlite/sync-database'
-import { migrateBotItems } from '../../bots/bot-items-schema'
+import { migrateBotItems } from '../../bots/items/bot-items-schema'
 import { STARTED_BY_BOT_SQL } from '../worker-archive/worker-started-by-bot-sql'
 
 export const NOW = Date.parse('2026-06-10T12:00:00Z')

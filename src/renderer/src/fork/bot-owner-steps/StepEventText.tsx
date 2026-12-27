@@ -2,7 +2,7 @@
 // a bot set, each tick, and the last one. Drawn by BotItemEventCard.tsx's EventBody.
 import type React from 'react'
 import type { Translate } from '@/i18n/use-translate'
-import type { BotItem, BotItemEvent } from '../../../../shared/bots/bot-items'
+import type { BotItem, BotItemEvent } from '../../../../shared/bots/items/bot-items'
 
 export function ForkStepEventText({
   by,

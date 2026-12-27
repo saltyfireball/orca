@@ -3,7 +3,7 @@
 import React, { useState } from 'react'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { FORK_BOT_STARTING_RULES_MAX } from '../../../../shared/fork/bot-starting-rules'
-import { READ_ONLY_START } from '../../../../shared/bots/bot-proposal'
+import { READ_ONLY_START } from '../../../../shared/bots/create/bot-proposal'
 import {
   SettingsRow,
   SettingsSubsectionHeader

@@ -61,8 +61,8 @@ describe("a worker's coordinator on the server that runs it", () => {
       `  worker: dispatch:${dispatchId} · coordinated from home · bot Pilot`
     ])
 
-    const runId = r.serverDb.getDispatchContextById(dispatchId)!.run_id
-    expect(r.serverDb.getRun(runId)?.coordinator_handle).toMatch(/^peer:peerconv_/)
+    const runId = r.serverDb.dispatches.getDispatchContextById(dispatchId)!.run_id
+    expect(r.serverDb.runs.getRun(runId)?.coordinator_handle).toMatch(/^peer:peerconv_/)
     const shown = runShow(r.serverRuntime, runId)
     expect(shown.forkCoordinator).toEqual({ coordinatedFrom: 'home', bot: 'Pilot' })
     expect(forkRunCoordinatorLine(shown)).toBe('\ncoordinator: coordinated from home · bot Pilot')
@@ -78,12 +78,12 @@ describe("a worker's coordinator on the server that runs it", () => {
     const params = WorkerStartParams.parse({ from: 'run:peer', spec: 'x', ...carry })
     const db = new OrchestrationDb(':memory:')
     try {
-      const run = db.admitPeerRun({
+      const run = db.peerRuns.admitPeerRun({
         peerFingerprint: 'home-peer',
         peerRun: { runId: 'run_home', conversationId: 'peerconv_0123456789ab', label: 'Front Desk' }
       })
-      const task = db.createTask({ spec: 'x', runId: run.run_id })
-      const dispatch = db.createDispatchContext({
+      const task = db.tasks.createTask({ spec: 'x', runId: run.run_id })
+      const dispatch = db.dispatches.createDispatchContext({
         taskId: task.id,
         assigneeHandle: 'term_w',
         creator: { kind: 'system' },

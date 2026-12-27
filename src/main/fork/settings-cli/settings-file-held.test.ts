@@ -33,9 +33,13 @@ function memoryStore(settings: GlobalSettings): SettingsFileStore {
       listeners.forEach((listener) => listener(before, current))
       return current
     },
-    onSettingsApplied: (listener) => {
-      listeners.add(listener)
-      return () => listeners.delete(listener)
+    parts: {
+      preferences: {
+        onSettingsApplied: (listener) => {
+          listeners.add(listener)
+          return () => listeners.delete(listener)
+        }
+      }
     }
   }
 }

@@ -1,5 +1,6 @@
 // Best of N (FORK.md, SLRM-2393): `orca best-of`, over this machine's fork.bestOf.* RPC, the stock
 // orchestration worker start, and each worktree's own host for the diff and the pick.
+import { errorMessage } from '../../shared/errors/error-message'
 import { randomBytes } from 'node:crypto'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
@@ -55,10 +56,7 @@ function cliError(error: unknown): never {
   if (error instanceof RuntimeClientError) {
     throw error
   }
-  throw new RuntimeClientError(
-    'invalid_argument',
-    error instanceof Error ? error.message : String(error)
-  )
+  throw new RuntimeClientError('invalid_argument', errorMessage(error))
 }
 
 /** Runs are kept by this machine's Orca: refuse a client routed to a paired server. */
@@ -108,7 +106,7 @@ async function start(ctx: HandlerContext): Promise<void> {
   const count = Number(getRequiredStringFlag(flags, 'count'))
   const prompt = (await readTextOrFileFlag(flags, cwd, 'prompt', true)) ?? ''
   // As worker-start: undefined in a chat with no pane, whose session the host names as the caller.
-  const from = await resolveCoordinatorTerminalHandle(flags, cwd, local)
+  const from = await resolveCoordinatorTerminalHandle(flags, local)
   const run = await startForkBestOf(
     {
       count,

@@ -79,7 +79,11 @@ async function guardedPane(title = WORKING) {
   await runtime.listTerminals()
   let sequence = 0
   const paint = async (lines: readonly string[]): Promise<void> => {
-    runtime.onPtyData(PTY_ID, `\x1b[H\x1b[2J${title}${lines.join('\r\n')}`, ++sequence)
+    runtime.parts.ingestion.onPtyData(
+      PTY_ID,
+      `\x1b[H\x1b[2J${title}${lines.join('\r\n')}`,
+      ++sequence
+    )
     await runtime.serializeMainTerminalBuffer(PTY_ID)
   }
   const engine = new AgentGuardEngine({
@@ -141,7 +145,7 @@ it('writes nothing on a trust dialog, stays marked, and stops the agent once it 
 it('writes nothing while the terminal is unsettled', async () => {
   const pane = await guardedPane('')
   await pane.paint(['Loading'])
-  expect(pane.runtime['deliveryRefusal'](PTY_ID)).toEqual({ kind: 'unsettled' })
+  expect(pane.runtime.parts.mail['admission'].refusal(PTY_ID)).toEqual({ kind: 'unsettled' })
   await pane.engine.observeTerminalSpend(PANE_KEY, META)
   expect(pane.writes()).toBe(0)
   expect(pane.engine.owedStops.has(PANE_KEY)).toBe(true)

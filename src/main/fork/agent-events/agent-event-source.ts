@@ -11,7 +11,7 @@ import type { AutomationRunEvent } from '../../../shared/automation-event-trigge
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import type { Bot } from '../../../shared/bot-types'
-import { botOfHomeWorkspace } from '../../../shared/bots/bot-homes'
+import { botOfHomeWorkspace } from '../../../shared/bots/workspaces/bot-homes'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../shared/agent-session/identity/orca-session-address-prefix'
 import type { AgentSessionTurnCompletionEvent } from '../../../shared/agent-session/view/agent-session-turn-completion-wire'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
@@ -45,8 +45,9 @@ const MAX_SEEN_KEYS = 512
 
 export type AgentEventChatHost = Pick<
   StructuredAgentSessionHost,
-  'subscribeTurnCompletions' | 'approvalPrompt' | 'readStatusSummary'
+  'subscribeTurnCompletions' | 'readStatusSummary'
 > & {
+  reads: Pick<StructuredAgentSessionHost['reads'], 'approvalPrompt'>
   deps?: { store: Pick<StructuredAgentSessionHost['deps']['store'], 'getConversation'> }
 }
 
@@ -244,7 +245,9 @@ export class AgentEventSource {
       event.type === 'completion' ? (event.completion.failure?.detail?.text ?? null) : null
     const detail =
       edge.kind === 'question'
-        ? promptText((await host.approvalPrompt(edge.sessionId, edge.id).catch(() => null))?.body)
+        ? promptText(
+            (await host.reads.approvalPrompt(edge.sessionId, edge.id).catch(() => null))?.body
+          )
         : edge.kind === 'error'
           ? (failure ?? summary?.lastAssistantMessage ?? null)
           : (summary?.lastAssistantMessage ?? null)

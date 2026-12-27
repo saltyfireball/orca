@@ -14,6 +14,7 @@ export const FORK_CHAT_WAIT_METHODS = [
     name: FORK_CHAT_WAIT_CREATE_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkChatWaitCreateParams,
     handler: async (params, context) => ({
       automation: automationForClient(

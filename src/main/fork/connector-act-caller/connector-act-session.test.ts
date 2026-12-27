@@ -30,7 +30,7 @@ import type { Bot } from '../../../shared/bot-types'
 import type { WorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { resolveBotAutomationRunTarget } from '../../automations/bot-run-target'
-import { botWorkspaceSelector } from '../../bots/bot-chat-replacement'
+import { botWorkspaceSelector } from '../../bots/chats/bot-chat-replacement'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   createQueuedMessageTestRig,

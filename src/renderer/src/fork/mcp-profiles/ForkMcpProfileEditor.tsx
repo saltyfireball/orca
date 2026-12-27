@@ -52,10 +52,13 @@ function ProfileRow(props: {
   const commitName = (): void => {
     const next = (name ?? profile.name).trim()
     setName(null)
-    if (next !== profile.name && isForkMcpProfileName(next) && !isForkMcpBuiltInProfile(next)) {
-      if (!props.taken(next)) {
-        props.onChange({ ...profile, name: next })
-      }
+    if (
+      next !== profile.name &&
+      isForkMcpProfileName(next) &&
+      !isForkMcpBuiltInProfile(next) &&
+      !props.taken(next)
+    ) {
+      props.onChange({ ...profile, name: next })
     }
   }
   const commitServers = (): void => {

@@ -1,6 +1,7 @@
 // Letters and the board (FORK.md, SLRM-2389): what the service asks of this process, in one
 // object, so every rule is tested with fakes and nothing here starts a process. `liveForkLetters`
 // is the one wired to the running app or server. Keep electron out of this file.
+import type { ForkRuntimeParts } from '../runtime-parts'
 import { randomBytes } from 'node:crypto'
 import { hostname } from 'node:os'
 import { listEnvironments } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
@@ -27,7 +28,8 @@ import { forkLettersStore, type ForkLettersStore } from './letters-store'
 import { boundedForkPairedCall } from '../paired-server-call/paired-server-call'
 
 export type ForkLettersRuntime = IdleRecoveryTerminalRuntime &
-  Pick<OrcaRuntimeService, 'getWorktreePs' | 'requireStore' | 'callOrchestrationWorkerServer'>
+  Pick<OrcaRuntimeService, 'requireStore' | 'callOrchestrationWorkerServer'> &
+  ForkRuntimeParts<{ overview: 'getWorktreePs' }>
 
 export type ForkLettersDeps = {
   store: ForkLettersStore
@@ -101,7 +103,7 @@ export function liveForkLetters(): ForkLettersDeps {
       if (!runtimeSlot) {
         return []
       }
-      const ps = await runtimeSlot.getWorktreePs()
+      const ps = await runtimeSlot.parts.overview.getWorktreePs()
       return forkLetterChatsFromSources(sleeperSourcesFromPs(ps.worktrees, forkSleeperChatFacts()))
     },
     hasChatRecord: (sessionId) =>

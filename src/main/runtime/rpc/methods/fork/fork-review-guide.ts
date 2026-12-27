@@ -64,6 +64,7 @@ export const FORK_REVIEW_GUIDE_METHODS = [
     name: 'fork.reviewGuide.get',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: ForkReviewGuideGetParams,
     handler: async (params, ctx): Promise<ForkReviewGuideState> => {
       const { host, checkout } = await resolve(ctx, params)
@@ -74,6 +75,7 @@ export const FORK_REVIEW_GUIDE_METHODS = [
     name: 'fork.reviewGuide.write',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: ForkReviewGuideWriteParams,
     handler: async (params, ctx): Promise<ForkReviewGuideState> => {
       const { host, checkout } = await resolve(ctx, params)
@@ -84,6 +86,7 @@ export const FORK_REVIEW_GUIDE_METHODS = [
     name: 'fork.reviewGuide.cancel',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: ForkReviewGuideCancelParams,
     handler: async (params, ctx): Promise<ForkReviewGuideState> => {
       const { host, checkout } = await resolve(ctx, params)

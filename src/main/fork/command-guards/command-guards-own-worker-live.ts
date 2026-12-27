@@ -1,6 +1,7 @@
 // Command guards (FORK.md, BAD-1031): the worker facts of a bot's own removal, read from this
 // runtime's orchestration records and, for a workspace on a paired server, from that server. Filled
 // in once the runtime settles; each read fails closed (no facts, so the removal stays refused).
+import type { ForkRuntimeParts } from '../runtime-parts'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
@@ -35,8 +36,9 @@ const commandGuardGit = appLostWorkGit('command-guard')
 
 type FactsRuntime = Pick<
   OrcaRuntimeService,
-  'getOrchestrationDb' | 'isWorkerAgentInTurn' | 'callOrchestrationWorkerServer' | 'bots'
+  'getOrchestrationDb' | 'callOrchestrationWorkerServer' | 'bots'
 > &
+  ForkRuntimeParts<{ workers: 'isWorkerAgentInTurn' }> &
   Parameters<typeof makeBotOf>[0]
 
 export function ownIdleWorkerPanes(
@@ -57,7 +59,7 @@ export function ownIdleWorkerPanes(
       FINISHED.has(dispatch.state) &&
       !dispatch.keptOpen &&
       !dispatch.takenOver &&
-      !runtime.isWorkerAgentInTurn({
+      !runtime.parts.workers.isWorkerAgentInTurn({
         pane_key: dispatch.paneKey,
         terminal_handle: dispatch.terminalHandle ?? ''
       })

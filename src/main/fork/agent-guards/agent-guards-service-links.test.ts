@@ -31,8 +31,8 @@ describe('guards service after a restart', () => {
   it('puts a terminal worker back in its coordinator Run from the orchestration database', async () => {
     const { OrchestrationDb } = await import('../../runtime/orchestration/db/orchestration-db')
     const db = new OrchestrationDb(join(dir, 'orchestration.db'))
-    const task = db.createTask({ runId: 'run_legacy_local', spec: 'work' })
-    db.createDispatchContext({
+    const task = db.tasks.createTask({ runId: 'run_legacy_local', spec: 'work' })
+    db.dispatches.createDispatchContext({
       taskId: task.id,
       assigneeHandle: 'term-w',
       assigneePaneKey: 'tab-w:worker-pane',

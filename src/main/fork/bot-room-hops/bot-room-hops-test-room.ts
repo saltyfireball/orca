@@ -2,11 +2,12 @@
 // real BotGroupRuntime, hand-off and Decision inbox registry. Faked: the bot list and settings the
 // runtime reads, and the member chats (a reply is written on its turn, or ended through a journal).
 import { expect, vi } from 'vitest'
-import type { BotGroup, BotGroupMessage, BotGroupTurn } from '../../../shared/bots/bot-group'
+import type { BotGroup, BotGroupMessage, BotGroupTurn } from '../../../shared/bots/groups/bot-group'
 import SyncDatabase from '../../sqlite/sync-database'
-import { handOffGroupMentions } from '../../bots/bot-group-mention-handoffs'
-import { runtimeBotGroups } from '../../bots/bot-group-runtime'
+import { handOffGroupMentions } from '../../bots/groups/bot-group-mention-handoffs'
+import { runtimeBotGroups } from '../../bots/groups/bot-group-runtime'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { withFlatParts, withFlatStores } from '../flat-runtime.test-fixture'
 import { inboxSourceItems } from '../idle-recovery/idle-recovery-sources'
 
 export const BOTS = [
@@ -36,7 +37,7 @@ const GROUP: BotGroup = {
 export function room(settings: Record<string, unknown>, db = new SyncDatabase(':memory:')) {
   // v1.4.314: one orchestration db object, as the host's: a room runtime owns its database only
   // while the runtime still gives that same object (BotGroupRuntime.ownsDatabase).
-  const orchestrationDb = {
+  const orchestrationDb = withFlatStores({
     db,
     isClosed: false,
     // v1.4.314: bots.groups.list reads whether the database holds any room first.
@@ -46,8 +47,8 @@ export function room(settings: Record<string, unknown>, db = new SyncDatabase(':
           ? 'populated'
           : 'empty'
         : 'absent'
-  }
-  const runtime = {
+  })
+  const runtime = withFlatParts({
     getRuntimeId: () => 'test-runtime',
     getOrchestrationDb: () => orchestrationDb,
     // v1.4.313: bots.groups.list lists rooms only with an orchestration db already open.
@@ -56,7 +57,7 @@ export function room(settings: Record<string, unknown>, db = new SyncDatabase(':
     requireStore: () => ({ getSettings: () => settings }),
     notifyBotGroupsChanged: () => {},
     ensureStructuredAgentSessionHost: async () => undefined
-  }
+  })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the room reads only these runtime members.
   const service = runtime as unknown as OrcaRuntimeService
   // Registered as the runtime's own, so RPC methods given `runtime` reach this room (BAD-1092).

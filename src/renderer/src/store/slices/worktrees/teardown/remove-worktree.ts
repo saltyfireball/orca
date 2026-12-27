@@ -17,6 +17,7 @@ import {
   withNestedReposSeen
 } from '@/fork/nested-repo-removal/nested-repo-force-delete'
 import { getWorktreeDeleteStateKey } from './worktree-delete-state'
+import { holdConfirmedDiscards } from './removed-workspace-unsaved-files'
 import { resolveWorktreeRemovalPreference } from './worktree-removal-preference'
 import type * as wo from '@/diagnostics/telemetry/workflow-outcomes'
 import type * as branches from './preserved-branch-cleanup-target'
@@ -119,6 +120,7 @@ export function createRemoveWorktree(
       deleteStateByWorktreeId: { ...s.deleteStateByWorktreeId, [deleteStateKey]: deleteMark }
     }))
     const outcome: wo.RemovalOutcome = { archive: 'none_reported', phase: 'archive_preparation' }
+    const releaseDiscards = holdConfirmedDiscards(options?.confirmedDiscards)
 
     try {
       const result = await completeRemoval({
@@ -193,6 +195,7 @@ export function createRemoveWorktree(
       }))
       return { ok: false as const, error, ...failureReason }
     } finally {
+      releaseDiscards()
       if (admitted.get(scope) === deleteMark) {
         admitted.delete(scope)
       }

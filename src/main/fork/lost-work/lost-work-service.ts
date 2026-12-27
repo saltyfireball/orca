@@ -5,7 +5,7 @@ import { appLostWorkGit } from './lost-work-app-git'
 import { access } from 'node:fs/promises'
 import type { Store } from '../../persistence/loading-store/store'
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
-import { listCleanupGitWorktrees } from '../../ipc/workspace-cleanup/workspace-cleanup-worktree-listing'
+import { listCleanupGitWorktrees } from '../../workspaces/cleanup/scan/workspace-cleanup-worktree-listing'
 import { getLocalProjectWorktreeGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import {

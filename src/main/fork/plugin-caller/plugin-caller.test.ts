@@ -36,6 +36,7 @@ const JUDGE_METHOD = defineMethod({
   name: 'test.judgeCaller',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: z.looseObject({}),
   handler: async (_params, context: RpcContext) => ({
     paneTypist: await forkPaneTypist(context),

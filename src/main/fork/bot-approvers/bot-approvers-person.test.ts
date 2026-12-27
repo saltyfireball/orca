@@ -17,7 +17,7 @@ import { FORK_BOT_SET_HANDLERS } from '../../../cli/fork/bot-set-handlers'
 import { PAIRING_AGENT_ENV_MARKERS } from '../../../shared/fork/pairing-person'
 import { applyBotUpdates } from '../../../shared/rpc-contract/bots-params'
 import type { Bot } from '../../../shared/bot-types'
-import { makeTestBot } from '../../bots/bot.test-fixture'
+import { makeTestBot } from '../../bots/core/bot.test-fixture'
 import {
   setForkPairingPersonConfirm,
   type PairingPersonAsk
@@ -28,6 +28,7 @@ const LISTED = defineMethod({
   name: 'bots.list',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: null,
   handler: () => ({ bots, botsEnabled: true })
 })

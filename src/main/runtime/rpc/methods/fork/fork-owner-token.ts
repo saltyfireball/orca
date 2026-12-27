@@ -16,7 +16,7 @@ import {
   ownerTokenStoreFor,
   type OwnerTokenStore
 } from '../../../../fork/owner-token/owner-token-store'
-import { BotItemError } from '../../../../bots/bot-item-error'
+import { BotItemError } from '../../../../bots/items/bot-item-error'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../core'
 import {
   FORK_OWNER_RELAY_ANSWER_METHOD,
@@ -36,10 +36,10 @@ import {
   readOwnerQuote,
   type OwnerQuote
 } from '../../../../fork/owner-token/owner-quote-check'
-import { ownerOnly } from '../bots-caller-gates'
-import { ownerItemComment } from '../bots-items-owner-comment'
-import { resolveItem } from '../bots-items-write-support'
-import { botItemEventId, parseBotItemEventId } from '../../../../../shared/bots/bot-items'
+import { ownerOnly } from '../bots/access/caller-gates'
+import { ownerItemComment } from '../bots/items/owner-comment'
+import { resolveItem } from '../bots/items/write-support'
+import { botItemEventId, parseBotItemEventId } from '../../../../../shared/bots/items/bot-items'
 
 const REFUSAL = 'Only your owner mints or revokes the owner token, in Settings > Blackfish.'
 const BAD_TOKEN = 'The owner token is missing, wrong or revoked. Nothing was posted.'
@@ -54,6 +54,7 @@ export const forkOwnerTokenMethods = (tokens: () => OwnerTokenStore = ownerToken
     name: FORK_OWNER_TOKEN_STATUS_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkOwnerTokenEmptyParams,
     handler: async (_params, context) => {
       ownerOnly(context, REFUSAL)
@@ -64,6 +65,7 @@ export const forkOwnerTokenMethods = (tokens: () => OwnerTokenStore = ownerToken
     name: FORK_OWNER_TOKEN_MINT_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkOwnerTokenEmptyParams,
     handler: async (_params, context) => {
       ownerOnly(context, REFUSAL)
@@ -76,6 +78,7 @@ export const forkOwnerTokenMethods = (tokens: () => OwnerTokenStore = ownerToken
     name: FORK_OWNER_TOKEN_REVOKE_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkOwnerTokenEmptyParams,
     handler: async (_params, context) => {
       ownerOnly(context, REFUSAL)
@@ -88,6 +91,7 @@ export const forkOwnerTokenMethods = (tokens: () => OwnerTokenStore = ownerToken
     name: FORK_OWNER_ITEM_ANSWER_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkOwnerItemAnswerParams,
     handler: async (params, context): Promise<ForkOwnerItemAnswerResult> => {
       const { result } = await answerByOwnerToken(tokens(), params, context, {
@@ -103,6 +107,7 @@ export const forkOwnerTokenMethods = (tokens: () => OwnerTokenStore = ownerToken
     name: FORK_OWNER_RELAY_ANSWER_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkOwnerRelayAnswerParams,
     handler: async (params, context): Promise<ForkOwnerRelayAnswerResult> => {
       const quoted = (quote: OwnerQuote | null) => quote !== null || params.ownerQuote === true

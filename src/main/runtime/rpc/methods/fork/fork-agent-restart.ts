@@ -42,6 +42,7 @@ export const FORK_AGENT_RESTART_METHODS = [
     name: FORK_AGENT_RESTART_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkAgentRestartParams,
     handler: async (params, ctx): Promise<ForkAgentRestartResult> => {
       const chat = await chatSessionId(ctx, params.id)
@@ -58,6 +59,7 @@ export const FORK_AGENT_RESTART_METHODS = [
     name: FORK_AGENT_PROGRAM_CHECK_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkAgentProgramCheckParams,
     handler: async (params, ctx): Promise<ForkAgentProgramCheckResult> => {
       const host = requireStructuredSessionHost(ctx, params.sessionId, true)

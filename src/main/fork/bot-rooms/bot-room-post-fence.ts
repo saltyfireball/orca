@@ -2,10 +2,10 @@
 // and not typed by the owner in the app (a member bot's post from outside the room, an item update,
 // a worker report after a Stop, the owner token's post): Orca's label line, then the text fenced
 // with lines that read like Orca's frame marked. The owner's own post stays as typed.
-import type { BotGroupMessage } from '../../../shared/bots/bot-group'
+import type { BotGroupMessage } from '../../../shared/bots/groups/bot-group'
 import { quoteBotRoomFrameLookalikes } from '../../../shared/fork/bot-room-frame-lookalikes'
 import { fenceQuotedText } from '../../../shared/quoted-text-fence'
-import { botGroupPostLabel } from '../../bots/bot-group-post-label'
+import { botGroupPostLabel } from '../../bots/groups/bot-group-post-label'
 
 type Post = Pick<
   BotGroupMessage,

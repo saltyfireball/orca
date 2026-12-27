@@ -31,7 +31,8 @@ export function withPlainPowerShellRetries(
     effectiveCwd: attempt.effectiveCwd,
     validationCwd: attempt.validationCwd,
     // The startup line no longer rides in argv; the spawner types it in as for any shell.
-    startupCommandDeliveredInShellArgs: false
+    startupCommandDeliveredInShellArgs: false,
+    ...(attempt.startupCommand === undefined ? {} : { startupCommand: attempt.startupCommand })
   }))
   const lastPowerShell = attempts.findLastIndex(isPowerShellAttempt)
   return [...attempts.slice(0, lastPowerShell + 1), ...plain, ...attempts.slice(lastPowerShell + 1)]

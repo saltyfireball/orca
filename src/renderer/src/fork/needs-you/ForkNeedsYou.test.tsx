@@ -47,8 +47,8 @@ vi.mock('@/runtime/rpc/targets/runtime-client-target', () => ({
 vi.mock('@/runtime/rpc/compatibility/runtime-compatibility-cache', () => ({
   readCachedRuntimeEnvironmentCapability: () => true
 }))
-vi.mock('@/components/bots/items/use-bot-items', () => ({ commentOnBotItem: vi.fn() }))
-vi.mock('@/components/bots/bot-presentation', () => ({ botErrorMessage: String }))
+vi.mock('@/components/bots/items/list/use-bot-items', () => ({ commentOnBotItem: vi.fn() }))
+vi.mock('@/components/bots/core/bot-presentation', () => ({ botErrorMessage: String }))
 vi.mock('../bot-asks/bot-asks-store', () => ({ refreshForkBotAsks: vi.fn() }))
 vi.mock('../decision-inbox/decision-inbox-actions', () => ({ answerDecisionInboxChat: vi.fn() }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), message: vi.fn() } }))

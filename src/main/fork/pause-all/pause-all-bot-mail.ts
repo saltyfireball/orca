@@ -9,14 +9,14 @@ import {
   isOrcaSessionId,
   parseOrcaSessionAddress
 } from '../../../shared/agent-session/identity/orca-session-address'
-import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
-import { botOfHomeWorkspace } from '../../../shared/bots/bot-homes'
+import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
+import { botOfHomeWorkspace } from '../../../shared/bots/workspaces/bot-homes'
 import type { StructuredSessionMail } from '../../runtime/orchestration/mailbox/routing/structured-session-mail'
 import type { Bot } from '../../../shared/bot-types'
-import { writeInChat } from '../../bots/bot-chat-status-line'
-import { heldChatSentNext, type HeldChat } from '../../bots/bot-held-chat-request'
+import { writeInChat } from '../../bots/chats/bot-chat-status-line'
+import { heldChatSentNext, type HeldChat } from '../../bots/chats/bot-held-chat-request'
 import type { BotRequestRecord } from '../../bots/requests/bot-request-view'
-import { isBotOwnChat } from '../../bots/bot-own-chat'
+import { isBotOwnChat } from '../../bots/chats/bot-own-chat'
 import {
   getStructuredAgentSessionHost,
   onStructuredAgentSessionHostChanged
@@ -151,7 +151,7 @@ export function countForkPauseAllHeldMail(
     const handles = [
       `orca_session_id:${sessionId}`,
       ...(isOrcaSessionId(sessionId)
-        ? db
+        ? db.runs
             .runsBoundToCoordinator({
               orcaSessionId: sessionId,
               paneKey: null,
@@ -161,7 +161,7 @@ export function countForkPauseAllHeldMail(
         : [])
     ]
     for (const handle of handles) {
-      count += db.getUndeliveredUnreadMessages(handle).length
+      count += db.inbox.getUndeliveredUnreadMessages(handle).length
     }
   }
   return count
@@ -177,7 +177,7 @@ export function releaseForkPauseAllBotMail(runtime: PauseAllBotMailRuntime): num
   const chats = heldChats(runtime)
   for (const sessionId of chats) {
     runtime.structuredSessionMail.redrive(sessionId)
-    getStructuredAgentSessionHost()?.wakeQueuedMessages(sessionId)
+    getStructuredAgentSessionHost()?.queued.refresh(sessionId)
   }
   return chats.length
 }

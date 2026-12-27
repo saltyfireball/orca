@@ -50,7 +50,7 @@ export async function mailAgentEventNotice(
     return
   }
   const to = `orca_session_id:${sessionId}`
-  target.db.insertMessage({
+  target.db.messages.insertMessage({
     from: AGENT_EVENT_NOTICE_SENDER,
     to,
     type: 'status',

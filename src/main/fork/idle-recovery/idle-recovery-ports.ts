@@ -1,6 +1,7 @@
 // Idle recovery (FORK.md), item D: how the wake rules read and reach this host's chats. The rules
 // in `idle-recovery-wake.ts` see only these two ports, so they are tested without a chat host or
 // a runtime. Every send goes through `sendAgentTurn`, the app's normal send.
+import type { ForkRuntimeParts } from '../runtime-parts'
 import { randomUUID } from 'node:crypto'
 import { isTuiAgent } from '../../../shared/agent-launch/catalog/tui-agent-config'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
@@ -148,9 +149,9 @@ export type IdleRecoveryTerminalRuntime = Pick<
   | 'sendTerminalAgentPrompt'
   | 'readTerminalMailHold'
   | 'readTerminal'
-  | 'isWorkerAgentInTurn'
   | 'terminalRunFacts'
 > &
+  ForkRuntimeParts<{ workers: 'isWorkerAgentInTurn' }> &
   LaunchedAgentWriteGuardRuntime
 
 let terminalRuntime: () => IdleRecoveryTerminalRuntime | null = () => null
@@ -185,7 +186,9 @@ export function idleRecoveryTerminalPort(
         return 'no-runtime'
       }
       try {
-        if (runtime.isWorkerAgentInTurn({ pane_key: paneKey, terminal_handle: handle })) {
+        if (
+          runtime.parts.workers.isWorkerAgentInTurn({ pane_key: paneKey, terminal_handle: handle })
+        ) {
           return 'in-turn'
         }
         if (untouchedSince !== undefined) {

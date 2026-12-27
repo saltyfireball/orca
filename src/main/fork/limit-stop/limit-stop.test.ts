@@ -10,7 +10,7 @@ import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { structuredAgentSessionTabId } from '../../../shared/agent-session/view/structured-agent-session-projection'
 import type { AgentConversationRow } from '../../../shared/agent-conversations/agent-conversation-contracts'
-import type { BotChatRow } from '../../../shared/bots/bot-chat-row'
+import type { BotChatRow } from '../../../shared/bots/chats/bot-chat-row'
 import { forkLimitStopLines } from '../../../shared/fork/limit-stop'
 import { readLimitSwitchSettings } from '../../../shared/fork/limit-carry-on'
 import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'

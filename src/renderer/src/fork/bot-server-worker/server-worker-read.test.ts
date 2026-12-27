@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BotOnHost } from '@/lib/bot-hosts'
-import type { BotChatTreeWorker } from '../../../../shared/bots/bot-chat-tree'
+import type { BotChatTreeWorker } from '../../../../shared/bots/chat-tree/bot-chat-tree'
 import { readForkServerWorker, type ForkServerCall } from './server-worker-read'
 import { forkServerWorkerOpen } from './fork-server-worker-open'
 

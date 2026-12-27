@@ -6,9 +6,9 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
-import { runtimeBotChats, startBotSession } from '../../bots/bot-chat-session'
-import { runtimeBotAutomationSessions } from '../../bots/bot-automation-sessions'
-import { botGroupTurnBody } from '../../bots/bot-group-turn-body'
+import { runtimeBotChats, startBotSession } from '../../bots/chats/bot-chat-session'
+import { runtimeBotAutomationSessions } from '../../bots/runs/bot-automation-sessions'
+import { botGroupTurnBody } from '../../bots/groups/bot-group-turn-body'
 import { AutomationService } from '../../automations/automation-service'
 import { createBotAutomationDispatcher } from '../../automations/bot-automation-launch'
 import { fakeResults, seedBotAutomation } from '../../automations/bot-automation.test-fixture'
@@ -27,10 +27,10 @@ import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment
 import {
   automationResultNoteBody,
   makeAutomationResultNote
-} from '../../../shared/bots/bot-automation-result-note'
+} from '../../../shared/bots/automations/bot-automation-result-note'
 import { writeStructuredAgentSessionOrcaNote } from '../../native-chat/agent-session-wire/structured-agent-session-orca-note'
-import { botGroupRemoteKey } from '../../../shared/bots/bot-group'
-import { remoteAsksFor } from '../../bots/bot-group-remote-question'
+import { botGroupRemoteKey } from '../../../shared/bots/groups/bot-group'
+import { remoteAsksFor } from '../../bots/groups/bot-group-remote-question'
 import { peerMailSenderSnapshot } from '../../runtime/orchestration/federation/peer-mail/peer-mail-sender-snapshot'
 import type { RpcCallerIdentity } from '../../runtime/rpc/callers/rpc-caller-identity'
 import { DeviceRegistry } from '../../runtime/rpc/server/pairing/device-registry'
@@ -48,7 +48,7 @@ import {
   until,
   waitForRow
 } from './custom-acp.test-fixture'
-import { OWNER_ACTS_FOR } from '../../../shared/bots/bot-acts-for'
+import { OWNER_ACTS_FOR } from '../../../shared/bots/access/bot-acts-for'
 import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 
 vi.mock('electron', () => ({

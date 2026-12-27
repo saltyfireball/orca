@@ -39,6 +39,7 @@ import { forkWithTaskProfileLaunch } from './agent-profile-task-launch'
 import { forkReadTaskLaunch } from './agent-profile-task-store'
 import { resetForkTablesForTests } from '../fork-tables/fork-tables-client'
 import { ORCHESTRATION_WORKER_START_METHODS } from '../../runtime/rpc/methods/orchestration/worker/worker-start-method'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 import {
   planWorkerFollowUp,
   startWorkerFollowUp
@@ -101,7 +102,7 @@ let pinFolder: string
 let pins: ClaudeSessionAccountPins
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the start reads only these runtime members.
-const runtime = {
+const runtime = withFlatParts({
   getOrchestrationDb: () => activeDb,
   bots: { list: () => [] },
   // Upstream's worker-start checks the agent is installed before any launch.
@@ -116,7 +117,7 @@ const runtime = {
   requireStore: () => ({ getSettings: () => settings }),
   notifyMessageArrived: vi.fn(),
   getExternalConversationSeam: () => null
-} as unknown as OrcaRuntimeService
+}) as unknown as OrcaRuntimeService
 
 const workspace: {
   id: string
@@ -149,7 +150,12 @@ async function launchInScope(): Promise<Seen> {
       hostIdentity: 'host-1',
       toSessionOptions: (preferences) =>
         preferences
-          ? Object.fromEntries(Object.entries(preferences).filter(([, v]) => v))
+          ? Object.fromEntries(
+              Object.entries(preferences).filter(
+                (entry): entry is [string, string] =>
+                  typeof entry[1] === 'string' && entry[1] !== ''
+              )
+            )
           : undefined
     }).catch((error: Error) => ({ refused: error.message }))
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: createStructuredAgentSession is mocked, so the context is never read.
@@ -180,13 +186,13 @@ async function launchInScope(): Promise<Seen> {
 function rig(withMcp = false, withProfile = true) {
   const db = new OrchestrationDb(':memory:')
   activeDb = db
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'retry',
     coordinatorHandle: 'term_coordinator',
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a well-formed pane key; the brand only marks it as parsed.
     coordinatorPaneKey: 'tab-c::22222222-2222-4222-8222-222222222222' as never
   })
-  const task = db.createTask({ spec: 'Review the parser.', runId: run.id })
+  const task = db.tasks.createTask({ spec: 'Review the parser.', runId: run.id })
   // The first start, under --profile reviewer: what it stores for the Task.
   withForkMcpLaunchScope(
     {
@@ -356,7 +362,7 @@ describe('an automatic retry of a worker started with --profile', () => {
     expect(entry?.detail).toMatch(
       /first started with profile "reviewer".*signed out on this computer/
     )
-    const [escalation] = db.getUnreadRunMailbox(run.id, 100, ['escalation'])
+    const [escalation] = db.runDeliveries.getUnreadRunMailbox(run.id, 100, ['escalation'])
     expect(escalation?.body).toMatch(/signed out on this computer/)
   })
 
@@ -373,7 +379,7 @@ describe('an automatic retry of a worker started with --profile', () => {
 describe('a follow-up and --retry-of without --profile', () => {
   it('a follow-up through the real startWorkerFollowUp keeps the mode and account', async () => {
     const { db, dispatch } = rig()
-    db.failDispatch(dispatch.id, 'exited', { workerProcessExited: true })
+    db.dispatchCompletion.failDispatch(dispatch.id, 'exited', { workerProcessExited: true })
     const plan = planWorkerFollowUp(db, dispatch.id, 'dispatch')
     expect(plan?.kind).toBe('start')
     await startWorkerFollowUp({
@@ -584,7 +590,7 @@ describe('an MCP profile where it cannot apply', () => {
 describe('worker-start --task --retry-of through the real method', () => {
   it('starts under the Task profile when it names none of its own', async () => {
     const { db, task, dispatch } = rig()
-    db.failDispatch(dispatch.id, 'exited', { workerProcessExited: true })
+    db.dispatchCompletion.failDispatch(dispatch.id, 'exited', { workerProcessExited: true })
     db.db.prepare("UPDATE tasks SET status = 'failed' WHERE id = ?").run(task.id)
     const method = ORCHESTRATION_WORKER_START_METHODS.find(
       (entry) => entry.name === 'orchestration.workerStart'

@@ -31,6 +31,7 @@ import type { OwnRemovalPsAgent } from './command-guards-own-removal'
 import { forkOwnRemovalWorkerFactsOf } from './command-guards-own-worker-live'
 import { setForkOwnRemovalWorkerFacts } from './command-guards-own-worker-slot'
 import { installForkWorkspaceFolders } from '../workspace-folder/workspace-folder-path'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 import {
   addTestWorktree,
   makeOwnershipRuntime,
@@ -58,13 +59,13 @@ function openDb(): OrchestrationDb {
 
 /** A dispatch the bot's sweep chat started on this machine. */
 function botDispatch(db: OrchestrationDb): string {
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'sweep',
     coordinatorHandle: 'term_coordinator',
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a well-formed pane key; the run only stores it.
     coordinatorPaneKey: 'tab-c::22222222-2222-4222-8222-222222222222' as never
   })
-  const task = db.createTask({ spec: 'one card', runId: run.id })
+  const task = db.tasks.createTask({ spec: 'one card', runId: run.id })
   const dispatch = createRootDispatch(db, task.id, 'term_worker')
   db.db
     .prepare('UPDATE dispatch_contexts SET creator_orca_session_id = ? WHERE id = ?')
@@ -88,7 +89,7 @@ function terminal(db: OrchestrationDb, dispatchId: string, worktreeId: string, h
 
 function homeRuntime(): OrcaRuntimeService {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fact readers call only the members given here.
-  return {
+  return withFlatParts({
     getOrchestrationDb: () => homeDb,
     isWorkerAgentInTurn: () => inTurn,
     callOrchestrationWorkerServer: (id: string, method: string, params: unknown) =>
@@ -101,7 +102,7 @@ function homeRuntime(): OrcaRuntimeService {
       botOfPane: () => null
     },
     requireStore: () => ({ getWorkspaceLineage: () => null })
-  } as unknown as OrcaRuntimeService
+  }) as unknown as OrcaRuntimeService
 }
 
 function start(state: TestOwnership): void {

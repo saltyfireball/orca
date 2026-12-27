@@ -1,8 +1,8 @@
 // Bot rooms from the CLI (BAD-1092, FORK.md): how a member bot's post from outside the room is named
 // to the members it wakes, so no turn reads it as the owner's words; and (BAD-1123) how the owner's
 // post through the owner token is told from one typed in the app.
-import type { BotGroupMessage } from '../../../shared/bots/bot-group'
-import { cleanBotMemoryLabel } from '../../../shared/bots/bot-memory-source'
+import type { BotGroupMessage } from '../../../shared/bots/groups/bot-group'
+import { cleanBotMemoryLabel } from '../../../shared/bots/turns/bot-memory-source'
 
 type Posted = Pick<BotGroupMessage, 'author' | 'fromPost' | 'viaOwnerToken'>
 

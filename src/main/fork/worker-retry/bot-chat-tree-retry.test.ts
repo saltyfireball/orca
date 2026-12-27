@@ -10,15 +10,15 @@ import { formatOrcaSessionAddress } from '../../../shared/agent-session/identity
 import { testOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { chatPaneKey } from '../../../shared/agent-session/view/structured-agent-session-projection'
 import type { ExternalConversationLink } from '../../../shared/connectors/external-conversation-link'
-import { BotChatTreeReadSchema } from '../../../shared/bots/bot-chat-tree-schema'
-import type { BotChatTreeWorker } from '../../../shared/bots/bot-chat-tree'
+import { BotChatTreeReadSchema } from '../../../shared/bots/chat-tree/bot-chat-tree-schema'
+import type { BotChatTreeWorker } from '../../../shared/bots/chat-tree/bot-chat-tree'
 import { WORKER_RETRY_HOLD_TEXT } from '../../../shared/fork/worker-retry'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import '../../runtime/orchestration/db/contract-constants'
 import '../../runtime/orchestration/db/messages/mailbox-routing-page'
 import '../../runtime/orchestration/db/dispatch-row-writer'
 import '../../runtime/orchestration/db/attempt-outcome-projection'
-import { makeTestBot } from '../../bots/bot.test-fixture'
+import { makeTestBot } from '../../bots/core/bot.test-fixture'
 import { readBotChatTree, type BotChatTreeHost } from '../../bots/chat-tree/bot-chat-tree-host'
 import { recordRetry, recordSkippedRetry, settleRetry } from './retry-store'
 
@@ -38,8 +38,8 @@ afterEach(() => {
 
 /** A settled, failed Dispatch the bot's chat started; its worker ran in `worktreeId`. */
 function endedWorker(name: string): { dispatchId: string; taskId: string } {
-  const task = db.createTask({ runId: 'run_legacy_local', spec: name })
-  const dispatch = db.createDispatchContext({
+  const task = db.tasks.createTask({ runId: 'run_legacy_local', spec: name })
+  const dispatch = db.dispatches.createDispatchContext({
     taskId: task.id,
     assigneeHandle: formatOrcaSessionAddress(testOrcaSessionId(name)),
     creator: { kind: 'session', orcaSessionId: CHAT },
@@ -50,7 +50,7 @@ function endedWorker(name: string): { dispatchId: string; taskId: string } {
       "INSERT INTO worker_dispatches (dispatch_id, state, worktree_id) VALUES (?, 'stopped', ?)"
     )
     .run(dispatch.id, `wt-${name}`)
-  db.failDispatch(dispatch.id, 'stopped')
+  db.dispatchCompletion.failDispatch(dispatch.id, 'stopped')
   return { dispatchId: dispatch.id, taskId: task.id }
 }
 

@@ -3,7 +3,7 @@
 import { expect, it } from 'vitest'
 import enRuntimeRequired from '../../renderer/src/i18n/en-runtime-required.json'
 import { createOrcaI18n } from '../i18n/orca-i18n-instance'
-import { usageLimitStopOf, usageLimitStopText } from './bot-usage-limit-stop'
+import { usageLimitStopOf, usageLimitStopText } from './core/bot-usage-limit-stop'
 
 const RESET = 2_000_000
 

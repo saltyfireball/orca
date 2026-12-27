@@ -5,6 +5,7 @@
 // here, gets a receipt the host words, saying pause-all holds it; pause-status counts the queued
 // letters and prints its held line while paused, also when nothing is held. Faked: the runtime's
 // agent rows (two terminal agents) and its empty bot list.
+import { withFlatParts } from '../flat-runtime.test-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -47,7 +48,7 @@ function runtime() {
     stateStartedAt: 0,
     updatedAt: 0
   })
-  return {
+  return withFlatParts({
     bots: { list: () => [] },
     getOrchestrationDb: () => db,
     requireStore: () => ({ getSettings: () => ({}) }),
@@ -57,7 +58,7 @@ function runtime() {
         { worktreeId: 'wt-1', displayName: 'repo', agents: [agent('tab-1:1'), agent('tab-2:1')] }
       ]
     })
-  }
+  })
 }
 
 /** The CLI's client: each call goes to the real method, and what comes back crosses as JSON. */

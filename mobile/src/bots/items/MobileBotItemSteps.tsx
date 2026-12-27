@@ -12,7 +12,7 @@ import {
   type BotItemStepState,
   type BotItemStepsView
 } from '../../../../src/shared/bots/bot-item-steps'
-import type { BotItem } from '../../../../src/shared/bots/bot-items'
+import type { BotItem } from '../../../../src/shared/bots/items/bot-items'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { markBotItemStep } from '../../components/fork/bot-items/bot-item-step-operation'
 import { MobileSourceCopyButton } from '../../components/code-presentation/MobileSourceCopyButton'

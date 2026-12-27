@@ -2,6 +2,7 @@
 // with "database is locked" while the fork tables worker's own connection wrote to the
 // orchestration database. These run the real database file, the real stage writes and a real
 // second thread that holds the write lock as that worker's write does.
+import { withFlatParts } from '../flat-runtime.test-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -71,14 +72,14 @@ function openServer(): { path: string; db: OrchestrationDb; startDispatch: () =>
   const path = join(dir, 'orchestration.db')
   const opened = new OrchestrationDb(path)
   db = opened
-  const runId = opened.createRun({
+  const runId = opened.runs.createRun({
     objective: 'work',
     coordinatorHandle: 'term_coord',
     coordinatorPaneKey: null
   }).id
   const startDispatch = () => {
-    const task = opened.createTask({ runId, spec: 'work' })
-    return opened.createStartingWorkerDispatch({
+    const task = opened.tasks.createTask({ runId, spec: 'work' })
+    return opened.workerStarts.createStartingWorkerDispatch({
       creator: { kind: 'system' },
       maxDepth: Number.MAX_SAFE_INTEGER,
       taskId: task.id,
@@ -92,14 +93,14 @@ function openServer(): { path: string; db: OrchestrationDb; startDispatch: () =>
 function createWorktreeFor(server: OrchestrationDb, dispatchId: string, n: number) {
   return createWorkerWorktree({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: creation calls only the methods faked here.
-    runtime: {
+    runtime: withFlatParts({
       showRepo: async () => ({ id: 'repo-sandbox', kind: 'git' }),
       createManagedWorktree: async () => ({
         worktree: { id: `repo-sandbox::/worker-${n}`, repoId: 'repo-sandbox' },
         startupTerminal: { spawned: true, handle: `term_worker_${n}` }
       }),
       listTerminals: async () => ({ terminals: [], totalCount: 0, truncated: false })
-    } as never,
+    }) as never,
     db: server,
     dispatchId,
     requestedWorktree: 'new-top-level',
@@ -131,7 +132,9 @@ describe('orchestration writes beside the fork tables worker (BAD-1691)', () => 
     await holder.released
 
     for (const dispatchId of [first, second, third]) {
-      expect(server.db.getWorkerDispatch(dispatchId)?.stage).toBe('worktree_created')
+      expect(server.db.workerDispatches.getWorkerDispatch(dispatchId)?.stage).toBe(
+        'worktree_created'
+      )
     }
   })
 
@@ -150,7 +153,7 @@ describe('orchestration writes beside the fork tables worker (BAD-1691)', () => 
     const holder = holdWriteLock(server.path, 1_000)
     let failure: unknown
     try {
-      server.db.recordWorkerStage({ dispatchId, stage: 'worktree_creating' })
+      server.db.workerStages.recordWorkerStage({ dispatchId, stage: 'worktree_creating' })
     } catch (error) {
       failure = error
     }
@@ -161,17 +164,19 @@ describe('orchestration writes beside the fork tables worker (BAD-1691)', () => 
     expect(String(failure)).toContain('coordinatorChat.record')
     // The failed write left no transaction open behind it.
     expect(server.db.db.isTransaction).toBe(false)
-    server.db.recordWorkerStage({ dispatchId, stage: 'worktree_creating' })
-    expect(server.db.getWorkerDispatch(dispatchId)?.stage).toBe('worktree_creating')
+    server.db.workerStages.recordWorkerStage({ dispatchId, stage: 'worktree_creating' })
+    expect(server.db.workerDispatches.getWorkerDispatch(dispatchId)?.stage).toBe(
+      'worktree_creating'
+    )
   })
 
   it('fails a start on a locked database without spending its retries', () => {
     const server = openServer()
     const dispatchId = server.startDispatch()
 
-    server.db.failWorkerStart(dispatchId, 'worktree_create', 'database is locked')
+    server.db.workerDispatches.failWorkerStart(dispatchId, 'worktree_create', 'database is locked')
 
-    const dispatch = server.db.getDispatchContextById(dispatchId)
+    const dispatch = server.db.dispatches.getDispatchContextById(dispatchId)
     expect(dispatch).toMatchObject({ status: 'failed', failure_count: 0 })
   })
 
@@ -179,9 +184,13 @@ describe('orchestration writes beside the fork tables worker (BAD-1691)', () => 
     const server = openServer()
     const dispatchId = server.startDispatch()
 
-    server.db.failWorkerStart(dispatchId, 'worktree_create', 'git worktree add failed')
+    server.db.workerDispatches.failWorkerStart(
+      dispatchId,
+      'worktree_create',
+      'git worktree add failed'
+    )
 
-    expect(server.db.getDispatchContextById(dispatchId)?.failure_count).toBe(1)
+    expect(server.db.dispatches.getDispatchContextById(dispatchId)?.failure_count).toBe(1)
   })
 })
 

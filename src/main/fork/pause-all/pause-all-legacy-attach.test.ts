@@ -28,6 +28,7 @@ import { ORCHESTRATION_FEDERATION_ATTACH_METHODS } from '../../runtime/orchestra
 import { startFederatedWorker } from '../../runtime/orchestration/legacy-remote-home/federated-worker-start'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { PAUSE_ALL_WORKER_START_CODE } from './pause-all-terminal-worker-start'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 import {
   PAUSE_ALL_STATE_FILE_NAME,
   refreshForkPauseAll,
@@ -46,7 +47,7 @@ afterEach(() => {
 /** The attach request a home sends for a start in an existing server workspace. */
 async function attachRequest(): Promise<Record<string, unknown>> {
   const db = new OrchestrationDb(':memory:')
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'carry',
     coordinatorHandle: 'term_coordinator',
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a pane key in the shape the run stores.
@@ -54,7 +55,7 @@ async function attachRequest(): Promise<Record<string, unknown>> {
   })
   const sent: Record<string, unknown>[] = []
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the home start reads only these.
-  const runtime = {
+  const runtime = withFlatParts({
     getOrchestrationDb: () => db,
     bots: { list: () => [] },
     // Upstream's worker-start checks the agent is installed before any launch.
@@ -86,7 +87,7 @@ async function attachRequest(): Promise<Record<string, unknown>> {
     getTerminalPaneKey: () => 'tab-c::22222222-2222-4222-8222-222222222222',
     getTerminalProcessIncarnation: () => 'pid-c',
     getExternalConversationSeam: () => null
-  } as unknown as OrcaRuntimeService
+  }) as unknown as OrcaRuntimeService
   await startFederatedWorker({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the start reads only these fields of the worker-start params.
     params: {
@@ -120,7 +121,7 @@ async function attachOnServer(sent: Record<string, unknown>) {
     throw new Error('placing the worker is not part of this test')
   })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the attach handler reads only these before placement.
-  const runtime = {
+  const runtime = withFlatParts({
     getOrchestrationDb: () => serverDb,
     bots: { list: () => [] },
     // Upstream's worker-start checks the agent is installed before any launch.
@@ -129,7 +130,7 @@ async function attachOnServer(sent: Record<string, unknown>) {
     validateOrchestrationAgentLauncher: () => undefined,
     showManagedTerminalWorkspace: placed,
     getExternalConversationSeam: () => null
-  } as unknown as OrcaRuntimeService
+  }) as unknown as OrcaRuntimeService
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the registered handler takes params and a context like every RPC handler.
   const handler = ORCHESTRATION_FEDERATION_ATTACH_METHODS[0]!.handler as (
     params: unknown,

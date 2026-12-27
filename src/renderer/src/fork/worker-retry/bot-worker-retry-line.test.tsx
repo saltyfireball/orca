@@ -6,10 +6,10 @@
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { BotChatTreeWorkerRow } from '@/components/bots/BotChatTreeWorkerRow'
-import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
-import { BotChatTreeReadSchema } from '../../../../shared/bots/bot-chat-tree-schema'
-import type { BotChatTreeWorker } from '../../../../shared/bots/bot-chat-tree'
+import { BotChatTreeWorkerRow } from '@/components/bots/chat-tree/BotChatTreeWorkerRow'
+import { makeTestBot } from '../../../../shared/bots/core/bot.test-fixture'
+import { BotChatTreeReadSchema } from '../../../../shared/bots/chat-tree/bot-chat-tree-schema'
+import type { BotChatTreeWorker } from '../../../../shared/bots/chat-tree/bot-chat-tree'
 
 afterEach(cleanup)
 

@@ -132,7 +132,7 @@ beforeEach(async () => {
   vi.spyOn(h.runtime, 'detectProjectLaunchContext').mockResolvedValue({
     agents: ['claude']
   } as never)
-  vi.spyOn(h.runtime, 'validateOrchestrationAgentLauncher').mockReturnValue(undefined)
+  vi.spyOn(h.runtime.parts.workers, 'validateOrchestrationAgentLauncher').mockReturnValue(undefined)
   await serve()
 })
 
@@ -190,7 +190,7 @@ describe.skipIf(process.platform === 'win32')('orca best-of from a chat with no 
     expect(coordinator?.session).toBe(SESSION_X)
     // Each attempt's worker is recorded on this host.
     for (const attempt of run.attempts) {
-      expect(h.db.getWorkerDispatch(attempt.dispatchId!)).toBeDefined()
+      expect(h.db.workerDispatches.getWorkerDispatch(attempt.dispatchId!)).toBeDefined()
     }
   })
 })

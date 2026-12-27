@@ -240,12 +240,12 @@ const pinnedNextDev = (): boolean => feedUrls.includes(`${REPO}/releases/downloa
 class TestUpdater extends UpdaterSetup {
   /** Another path settles the updater's status (any result state ends the active attempt). */
   settleStatusElsewhere(): void {
-    this.sendStatus({ state: 'idle' })
+    this['updater'].status.send({ state: 'idle' })
   }
 
   /** What a wake or focus check runs. */
   runWakeCheck(): boolean {
-    return this.runBackgroundUpdateCheck()
+    return this['updater'].checks.runInBackground()
   }
 }
 

@@ -49,7 +49,7 @@ export async function forkReopenAutoClosedChat(recipient: string): Promise<boole
     {
       rootOf: (id) => (isOrcaSessionId(id) ? root(id) : id),
       isAutoClosed: isAutoClosedChat,
-      show: (chatId) => host.setSessionTabVisibility(chatId, true),
+      show: (chatId) => host.tabs.setSessionTabVisibility(chatId, true),
       forget: forgetAutoClosedChat
     },
     recipient

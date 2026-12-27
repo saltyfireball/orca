@@ -2,10 +2,10 @@
 // every kind of post, so an as-bot post, the owner token's post, an item update, a worker report or
 // an automation run never reaches another computer as "Original human instruction".
 import { describe, expect, it } from 'vitest'
-import { botGroupRemoteKey, type BotGroupMessage } from '../../../shared/bots/bot-group'
+import { botGroupRemoteKey, type BotGroupMessage } from '../../../shared/bots/groups/bot-group'
 import type { AutomationRunMessage } from '../../../shared/automations/automation-run-message'
-import { botGroupTurnBody } from '../../bots/bot-group-turn-body'
-import { remoteAsksFor } from '../../bots/bot-group-remote-question'
+import { botGroupTurnBody } from '../../bots/groups/bot-group-turn-body'
+import { remoteAsksFor } from '../../bots/groups/bot-group-remote-question'
 
 const MEMBER = {
   environmentId: 'env-1',

@@ -22,7 +22,9 @@ const NOT_A_WORKER_STOP: Record<string, string> = {}
 /** The producers known when this was written; the scan must still find each of them. */
 const KNOWN_PRODUCERS = [
   'src/main/runtime/orchestration/workers/turn-stops/chat-worker-provider-death.ts',
-  'src/main/runtime/terminal/lifecycle/pty-exit-worker-observation.ts',
+  'src/main/runtime/orchestration/workers/turn-stops/worker-background-waits.ts',
+  'src/main/runtime/orchestration/workers/lifecycle/worker-exit-settlement.ts',
+  'src/main/runtime/terminal/lifecycle/agent-exit-ending.ts',
   'src/main/runtime/orchestration/workers/turn-stops/restart-worker-stop-report.ts',
   'src/main/runtime/orchestration/terminal-authority/runtime-legacy-worker-terminal-recovery-persistence.ts',
   // Its reason is `stop.reason`, typed WorkerTurnStopReason: found only because types are read.

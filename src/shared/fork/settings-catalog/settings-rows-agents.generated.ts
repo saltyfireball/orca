@@ -4,11 +4,11 @@ export const FORK_SETTINGS_ROWS_AGENTS = {
   activeClaudeManagedAccountId:
     '{"t":{"k":"string","nullable":true},"d":"The managed Claude account in use; null means the system login."}',
   activeClaudeManagedAccountIdsByRuntime:
-    '{"t":{"k":"object","fields":{"host":{"k":"string","nullable":true},"wsl":{"k":"record","of":{"k":"string","nullable":true}}}},"d":"The managed Claude account in use for each local runtime (host and WSL).","o":true}',
+    '{"t":{"k":"object","fields":{"host":{"k":"string","nullable":true},"wsl":{"k":"record","of":{"k":"string","nullable":true}},"hostPick":{"k":"object","fields":{"id":{"k":"string","nullable":true},"by":{"k":"enum","values":["automatic","person"]},"keep":{"k":"enum","values":[true],"optional":true}},"optional":true}}},"d":"The managed Claude account in use for each local runtime (host and WSL).","o":true}',
   activeCodexManagedAccountId:
     '{"t":{"k":"string","nullable":true},"d":"The managed Codex account in use; null means the system login."}',
   activeCodexManagedAccountIdsByRuntime:
-    '{"t":{"k":"object","fields":{"host":{"k":"string","nullable":true},"wsl":{"k":"record","of":{"k":"string","nullable":true}}}},"d":"The managed Codex account in use for each local runtime (host and WSL).","o":true}',
+    '{"t":{"k":"object","fields":{"host":{"k":"string","nullable":true},"wsl":{"k":"record","of":{"k":"string","nullable":true}},"hostPick":{"k":"object","fields":{"id":{"k":"string","nullable":true},"by":{"k":"enum","values":["automatic","person"]},"keep":{"k":"enum","values":[true],"optional":true}},"optional":true}}},"d":"The managed Codex account in use for each local runtime (host and WSL).","o":true}',
   agentBrowserUseEnabled:
     '{"t":{"k":"boolean"},"d":"Settings > Browser > Agent Browser Use; default-on so existing CLI users keep access until explicitly disabled.","o":true}',
   agentCliAutoUpdateDefault:
@@ -82,7 +82,7 @@ export const FORK_SETTINGS_ROWS_AGENTS = {
   claudeCopiedSystemDefaultNoticeDismissed:
     '{"t":{"k":"boolean"},"d":"Dismissed the \\"System default may hold a copied login\\" notice in Settings > Accounts.","o":true}',
   claudeManagedAccounts:
-    '{"t":{"k":"array","of":{"k":"object","fields":{"id":{"k":"string"},"email":{"k":"string"},"managedAuthPath":{"k":"string"},"managedAuthRuntime":{"k":"enum","values":["host","wsl"],"optional":true},"wslDistro":{"k":"string","nullable":true,"optional":true},"wslLinuxAuthPath":{"k":"string","nullable":true,"optional":true},"authMethod":{"k":"enum","values":["subscription-oauth","unknown"]},"organizationUuid":{"k":"string","nullable":true,"optional":true},"organizationName":{"k":"string","nullable":true,"optional":true},"tokenAuth":{"k":"object","fields":{"kind":{"k":"enum","values":["api-key","oauth-token"]},"command":{"k":"string"}},"optional":true},"createdAt":{"k":"number"},"updatedAt":{"k":"number"},"lastAuthenticatedAt":{"k":"number"},"signedOutAt":{"k":"number","optional":true}}}},"d":"Persist only per-account auth (not a CLAUDE_CONFIG_DIR swap) so switching accounts doesn\'t fork Claude\'s shared chat/session context."}',
+    '{"t":{"k":"array","of":{"k":"object","fields":{"id":{"k":"string"},"email":{"k":"string"},"managedAuthPath":{"k":"string"},"managedAuthRuntime":{"k":"enum","values":["host","wsl"],"optional":true},"wslDistro":{"k":"string","nullable":true,"optional":true},"wslLinuxAuthPath":{"k":"string","nullable":true,"optional":true},"authMethod":{"k":"enum","values":["subscription-oauth","unknown"]},"organizationUuid":{"k":"string","nullable":true,"optional":true},"organizationName":{"k":"string","nullable":true,"optional":true},"tokenAuth":{"k":"object","fields":{"kind":{"k":"enum","values":["api-key","oauth-token"]},"command":{"k":"string"}},"optional":true},"claudeUser":{"k":"object","fields":{"id":{"k":"string"},"organizationUuid":{"k":"string"}},"optional":true},"createdAt":{"k":"number"},"updatedAt":{"k":"number"},"lastAuthenticatedAt":{"k":"number"},"signedOutAt":{"k":"number","optional":true}}}},"d":"Persist only per-account auth (not a CLAUDE_CONFIG_DIR swap) so switching accounts doesn\'t fork Claude\'s shared chat/session context."}',
   claudeOAuthUsageEnabled:
     '{"t":{"k":"boolean"},"d":"Poll Claude usage with existing CLI credentials. Off uses live terminal readings only."}',
   claudeSubagentNavigationEnabled:

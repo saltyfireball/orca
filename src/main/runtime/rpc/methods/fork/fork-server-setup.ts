@@ -75,6 +75,7 @@ export const FORK_SERVER_SETUP_METHODS = [
     name: FORK_SERVER_SETUP_PLAN_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkServerSetupPlanParams,
     handler: async (params): Promise<ForkServerSetupPlan> => planForkServerSetup(params, hostDeps())
   }),
@@ -82,6 +83,7 @@ export const FORK_SERVER_SETUP_METHODS = [
     name: FORK_SERVER_SETUP_READINESS_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkServerSetupReadinessParams,
     handler: async (params): Promise<ForkServerSetupReadinessResult> =>
       readForkServerSetupReadiness(params.path, hostDeps())
@@ -90,6 +92,7 @@ export const FORK_SERVER_SETUP_METHODS = [
     name: FORK_SERVER_SETUP_RUN_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkServerSetupRunParams,
     handler: async (params, ctx): Promise<ForkServerSetupRunResult> =>
       runForkServerSetupOnEnvironment(forkServerSetupRunDeps(ctx), params)

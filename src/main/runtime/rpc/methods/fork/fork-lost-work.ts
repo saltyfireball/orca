@@ -25,7 +25,7 @@ import {
  */
 async function withUse(result: LostWorkScanResult, ctx: RpcContext): Promise<LostWorkScanResult> {
   try {
-    const { worktrees } = await ctx.runtime.getWorktreePs()
+    const { worktrees } = await ctx.runtime.parts.overview.getWorktreePs()
     const uses = lostWorkUseFromPs(
       worktrees,
       sleeperSourcesFromPs(worktrees, forkSleeperChatFacts(), {
@@ -53,6 +53,7 @@ export const FORK_LOST_WORK_METHODS = [
     name: 'fork.lostWork.scan',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkLostWorkScanParams,
     handler: async (params, ctx) => {
       const store = forkLostWorkStore()

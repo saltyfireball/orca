@@ -25,8 +25,8 @@ export async function forkCloseSettledWorkerAgent(
   state: string
 ): Promise<WorkerStopReceipt | null> {
   try {
-    const resource = db.getWorkerTerminalResourceByOwner(dispatchId)
-    if (!FINISHED.has(state) || !resource || runtime.isWorkerAgentInTurn(resource)) {
+    const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)
+    if (!FINISHED.has(state) || !resource || runtime.parts.workers.isWorkerAgentInTurn(resource)) {
       return null
     }
     if (
@@ -68,7 +68,7 @@ async function closeOpenChat(
 ): Promise<WorkerStopReceipt | null> {
   const sessionId = chatSessionOf(handle, db)
   // An idle chat with no provider child attached (after a restart) is still an open tab.
-  if (!sessionId || !getStructuredAgentSessionHost()?.sessionAgent(sessionId)) {
+  if (!sessionId || !getStructuredAgentSessionHost()?.reads.sessionAgent(sessionId)) {
     return null
   }
   const closed = await closeStructuredAgentSessionChild(sessionId, {

@@ -2,7 +2,7 @@
 // a fork table, so a membership edit, a rollback to a build without colors, or a stock write of the
 // record never drops or rewrites it. A deleted group's color goes with it (a trigger on the table).
 // The table lives in memory and is written through the fork tables queue (BAD-1645).
-import type { BotGroup } from '../../../shared/bots/bot-group'
+import type { BotGroup } from '../../../shared/bots/groups/bot-group'
 import { normalizeForkBotRowColor } from '../../../shared/fork/bot-row-badges'
 import { ForkKeyedTable, loadedRows } from '../fork-tables/fork-keyed-table'
 import { forkTableWrite } from '../fork-tables/fork-tables-client'

@@ -13,6 +13,7 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { installForkWorkerRetry } from './worker-retry-live'
 import { listRetries } from './retry-store'
 import { readContract, saveContract } from '../completion-contract/contract-store'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 import { readReviewGate, saveReviewGate } from '../reviewer-gate/reviewer-store'
 
 vi.mock('../pause-all/pause-all-state', () => ({ isForkPauseAllEngaged: () => false }))
@@ -29,7 +30,7 @@ vi.mock(
 )
 
 let activeDb: OrchestrationDb
-const runtime = {
+const runtime = withFlatParts({
   getOrchestrationDb: () => activeDb,
   bots: { list: () => [] },
   // Upstream's worker-start checks the agent is installed before any launch.
@@ -44,7 +45,7 @@ const runtime = {
   requireStore: () => ({ getSettings: () => ({ forkWorkerRetry: true }) }),
   notifyMessageArrived: vi.fn(),
   getExternalConversationSeam: () => null
-} as unknown as OrcaRuntimeService
+}) as unknown as OrcaRuntimeService
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -57,12 +58,12 @@ afterEach(() => {
 describe('a retry through the real follow-up start', () => {
   it('gives the restarted worker a Task with the same checks and review request', async () => {
     const db = new OrchestrationDb(':memory:')
-    const run = db.createRun({
+    const run = db.runs.createRun({
       objective: 'retry',
       coordinatorHandle: 'term_coordinator',
       coordinatorPaneKey: 'tab-c::22222222-2222-4222-8222-222222222222' as never
     })
-    const task = db.createTask({ spec: 'build the thing', runId: run.id })
+    const task = db.tasks.createTask({ spec: 'build the thing', runId: run.id })
     const dispatch = createRootDispatch(db, task.id, 'term_worker')
     db.db
       .prepare(

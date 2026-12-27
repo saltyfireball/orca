@@ -67,6 +67,7 @@ const route = (name: string) =>
     name,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: paneParams,
     handler: async (params) => {
       await new Promise((resolve) => setTimeout(resolve, 5))
@@ -90,6 +91,7 @@ const METHODS = [
     name: 'test.ownerOnly',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: z.object(pairingCallerReportParams()),
     handler: async (params, ctx) => {
       await forkRequireOwnerPerson(ctx, 'resume-all', params, 'Test.')
@@ -102,6 +104,7 @@ const METHODS = [
     name: 'agentTeams.tmuxCompat',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: z.object({ pane: z.string(), keys: z.string() }),
     handler: async (params) => ({
       written: writePtyFromRuntimeController({}, params.pane, params.keys, 'driving')
@@ -112,6 +115,7 @@ const METHODS = [
     name: 'test.windowTab',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: paneParams,
     handler: async (params) =>
       getRuntimeDesktopSurface().requestRenderer(1, {

@@ -1,6 +1,6 @@
 // Fork (BAD-1112, FORK.md "Bot rooms" hardening): a room member's session takes turns only through
 // the room's framed delivery (bot-group-delivery.ts, its own send), never a direct, unframed one.
-import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
 
 export const BOT_ROOM_MEMBER_SEND_REFUSED =
   "That chat is a bot's seat in a room; it takes messages only through the room."

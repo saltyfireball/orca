@@ -23,7 +23,8 @@ import {
 /** How long a restart waits for the new agent before answering; a slower start goes on. */
 const START_WAIT_MS = 45_000
 
-type RestartHost = Pick<StructuredAgentSessionHost, 'agentRunning' | 'readStatusSummary'>
+type RunningHost = { reads: Pick<StructuredAgentSessionHost['reads'], 'agentRunning'> }
+type RestartHost = Pick<StructuredAgentSessionHost, 'readStatusSummary'> & RunningHost
 
 function busy(host: RestartHost, sessionId: string): boolean {
   const summary = host.readStatusSummary(sessionId)
@@ -42,10 +43,10 @@ export async function restartForkChatAgent(
   if (busy(host, sessionId)) {
     return { restarted: false, sessionId, reason: 'working' }
   }
-  const wasRunning = host.agentRunning(sessionId)
+  const wasRunning = host.reads.agentRunning(sessionId)
   if (wasRunning) {
     await sweep.sweepNow(sessionId).catch(() => undefined)
-    if (host.agentRunning(sessionId)) {
+    if (host.reads.agentRunning(sessionId)) {
       return { restarted: false, sessionId, reason: 'working' }
     }
   }
@@ -75,13 +76,13 @@ const programPaths = new WeakMap<object, Promise<AgentProgramPaths>>()
  *  definition changed, or a program file is newer than the process. A file scan is reused for a
  *  minute per process, so a chat asking on every focus costs one scan a minute. */
 export async function checkForkChatAgentProgram(
-  host: Pick<StructuredAgentSessionHost, 'agentRunning'>,
+  host: RunningHost,
   sessionId: string,
   now = Date.now()
 ): Promise<ForkAgentProgramStale | null> {
   const note = forkAgentLaunchNote(sessionId)
   const agent = note ? forkCustomAcpAgentNamed(note.agentName) : null
-  if (!note || !agent || !host.agentRunning(sessionId)) {
+  if (!note || !agent || !host.reads.agentRunning(sessionId)) {
     return null
   }
   const commandChanged =

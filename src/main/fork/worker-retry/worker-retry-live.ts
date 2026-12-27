@@ -29,7 +29,7 @@ const NOT_RETRIED: Record<WorkerRetryHold | 'steered', string> = {
 
 /** The coordinator hears when a retry did not happen, as a normal escalation that needs it. */
 function escalateFailedRetry(db: OrchestrationDb, dispatchId: string, why: string): void {
-  const dispatch = db.getDispatchContextById(dispatchId)
+  const dispatch = db.dispatches.getDispatchContextById(dispatchId)
   const runtime = forkWorkerRetryRuntime(db)
   if (!dispatch || !runtime) {
     return
@@ -58,11 +58,11 @@ async function runRetry(
 ): Promise<void> {
   try {
     const entry = readRetryOf(db, dispatchId)
-    const dispatch = db.getDispatchContextById(dispatchId)
+    const dispatch = db.dispatches.getDispatchContextById(dispatchId)
     if (!entry || entry.status !== 'scheduled' || !dispatch) {
       return
     }
-    const task = db.getTask(dispatch.task_id, dispatch.run_id)
+    const task = db.tasks.getTask(dispatch.task_id, dispatch.run_id)
     if (task?.status === 'completed' || task?.status === 'failed') {
       settleRetry(db, dispatchId, 'cancelled', {
         detail: NOT_RETRIED['task-settled']
@@ -79,11 +79,11 @@ async function runRetry(
         })
         return
       }
-      db.failDispatch(dispatchId, `${entry.reason}; Orca is restarting it`, {
+      db.dispatchCompletion.failDispatch(dispatchId, `${entry.reason}; Orca is restarting it`, {
         workerProcessExited: true,
         workerStage: 'retry_restart'
       })
-      if (db.getTask(dispatch.task_id, dispatch.run_id)?.status === 'failed') {
+      if (db.tasks.getTask(dispatch.task_id, dispatch.run_id)?.status === 'failed') {
         settleRetry(db, dispatchId, 'cancelled', {
           detail: NOT_RETRIED['task-settled']
         })
@@ -95,7 +95,11 @@ async function runRetry(
       settleRetry(db, dispatchId, 'cancelled', { detail: NOT_RETRIED.steered })
       return
     }
-    const coordinator = await resolveRetryCoordinator(runtime, db, db.getRun?.(dispatch.run_id))
+    const coordinator = await resolveRetryCoordinator(
+      runtime,
+      db,
+      db.runs.getRun?.(dispatch.run_id)
+    )
     if (plan?.kind !== 'start' || 'refused' in coordinator) {
       const why =
         plan?.kind !== 'start'

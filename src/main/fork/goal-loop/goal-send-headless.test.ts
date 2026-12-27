@@ -89,7 +89,7 @@ async function openTerminal(
   )) as unknown as Created
   started.push(made.processId)
   // The agent runs a Run's coordinator, so its terminal is a mailbox terminal, as a launched one is.
-  runtime.getOrchestrationDb().createRun({
+  runtime.getOrchestrationDb().runs.createRun({
     objective: 'goal',
     coordinatorHandle: made.handle,
     coordinatorPaneKey: made.paneKey as never

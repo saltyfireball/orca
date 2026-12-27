@@ -93,6 +93,8 @@ export function attachForkDeviceApproval(
     }
   }
   hosts.set(server, host)
+  // The request path holds the runtime, not the server.
+  hosts.set(options.runtime, host)
   activeHost = host
   const notice = forkDeviceFileNotice(options.runtime)
   setForkDeviceFileNotice(notice) // BAD-1579

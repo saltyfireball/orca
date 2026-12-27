@@ -18,7 +18,7 @@ export type ForkMainSyncRuntime = {
     getRepos: () => Repo[]
     onSettingsChanged?: (listener: (updates: Partial<ForkGlobalSettings>) => void) => unknown
   }
-  getWorktreePs: () => Promise<{ worktrees: RuntimeWorktreePsSummary[] }>
+  parts: { overview: { getWorktreePs: () => Promise<{ worktrees: RuntimeWorktreePsSummary[] }> } }
 }
 
 let service: MainSyncService | null = null
@@ -38,7 +38,7 @@ const git: MainSyncGit = gitRunnerWithCause(
 
 /** Checkouts with live terminals or a working agent, from the runtime's own workspace rows. */
 async function inUsePaths(runtime: ForkMainSyncRuntime): Promise<Set<string>> {
-  const { worktrees } = await runtime.getWorktreePs()
+  const { worktrees } = await runtime.parts.overview.getWorktreePs()
   const uses = lostWorkUseFromPs(
     worktrees,
     sleeperSourcesFromPs(worktrees, forkSleeperChatFacts(), {

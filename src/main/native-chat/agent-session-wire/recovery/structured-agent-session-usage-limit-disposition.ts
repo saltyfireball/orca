@@ -7,7 +7,7 @@ import {
   isEligibleSwitchChain,
   switchFreeIdentity
 } from './structured-agent-session-usage-limit-chain'
-import { forkUsageLimitChainLimit } from '../../../fork/limit-resume/limit-resume-native'
+import { forkUsageLimitChainLimit } from '../../../fork/limit-resume/limit-resume-settings-reader'
 import { withRetryAt } from '../../../fork/limit-resume/usage-limit-retry-at'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import type { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
@@ -84,7 +84,7 @@ export function usageLimitAsleep(
 
 // A manual pick does not grant consent to run the independent reset timer early.
 export function waitingForManualContinue(
-  deps: UsageLimitContinueDeps,
+  deps: Pick<UsageLimitContinueDeps, 'host' | 'now'>,
   holds: UsageLimitAccountHolds,
   id: string,
   cut: HostUsageLimitCut & SwitchReset

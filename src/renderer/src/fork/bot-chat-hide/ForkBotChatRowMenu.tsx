@@ -21,7 +21,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../shared/bot-types'
-import type { BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
+import type { BotChatTreeChat } from '../../../../shared/bots/chat-tree/bot-chat-tree'
 import { forkBotChatCanDismiss } from '../../../../shared/fork/bot-chat-hide'
 import { botChatNeedsCloseConfirm, closeBotChat, hideBotChats } from './bot-chat-hide-actions'
 

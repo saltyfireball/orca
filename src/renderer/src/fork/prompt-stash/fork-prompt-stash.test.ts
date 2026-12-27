@@ -17,10 +17,10 @@ vi.mock('@/store', () => ({
     getState: () => ({ settings: { forkPromptStash: settingOn ? undefined : false } })
   }
 }))
-vi.mock('@/components/native-chat/pane/routing/native-chat-shortcut', () => ({
+vi.mock('@/lib/keyboard/native-chat-shortcut', () => ({
   isMacPlatform: () => true
 }))
-vi.mock('@/components/native-chat/drafts/native-chat-composer-draft-store', () => ({
+vi.mock('@/store/native-chat/drafts/native-chat-composer-draft-store', () => ({
   readNativeChatComposerDraft: (scope: string) => drafts.get(scope) ?? empty,
   updateNativeChatComposerDraft: (scope: string, change: Partial<Draft>) => {
     drafts.set(scope, { ...(drafts.get(scope) ?? empty), ...change } as Draft)

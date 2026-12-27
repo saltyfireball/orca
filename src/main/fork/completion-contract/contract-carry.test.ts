@@ -27,7 +27,7 @@ afterEach(() => {
 
 function home() {
   const db = new OrchestrationDb(':memory:')
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'carry',
     coordinatorHandle: 'term_coordinator',
     coordinatorPaneKey: 'tab-c::22222222-2222-4222-8222-222222222222' as never
@@ -38,11 +38,11 @@ function home() {
 describe('a retry or follow-up continues the contract of the Task it continues', () => {
   it('copies the checks and the review request to the new Task, rounds at zero', () => {
     const { db, run } = home()
-    const first = db.createTask({ spec: 'build it', runId: run.id })
+    const first = db.tasks.createTask({ spec: 'build it', runId: run.id })
     const dispatch = createRootDispatch(db, first.id, 'term_worker')
     saveContract(db, first.id, { checks: ['pnpm test'], requirePrChecks: true, maxRounds: 3 })
     saveReviewGate(db, first.id, { focus: 'security', agent: 'codex', maxRounds: 1 })
-    const next = db.createTask({ spec: 'build it again', runId: run.id })
+    const next = db.tasks.createTask({ spec: 'build it again', runId: run.id })
 
     forkStoreDoneContract(db, next.id, {}, dispatch.id)
 
@@ -60,10 +60,10 @@ describe('a retry or follow-up continues the contract of the Task it continues',
 
   it('leaves a contract the new start declared for itself alone', () => {
     const { db, run } = home()
-    const first = db.createTask({ spec: 'a', runId: run.id })
+    const first = db.tasks.createTask({ spec: 'a', runId: run.id })
     const dispatch = createRootDispatch(db, first.id, 'term_worker')
     saveContract(db, first.id, { checks: ['old'], requirePrChecks: false, maxRounds: null })
-    const next = db.createTask({ spec: 'b', runId: run.id })
+    const next = db.tasks.createTask({ spec: 'b', runId: run.id })
 
     forkStoreDoneContract(db, next.id, { forkDoneChecks: ['new'] }, dispatch.id)
 
@@ -72,9 +72,9 @@ describe('a retry or follow-up continues the contract of the Task it continues',
 
   it('carries nothing from a Task that declared nothing', () => {
     const { db, run } = home()
-    const first = db.createTask({ spec: 'a', runId: run.id })
+    const first = db.tasks.createTask({ spec: 'a', runId: run.id })
     const dispatch = createRootDispatch(db, first.id, 'term_worker')
-    const next = db.createTask({ spec: 'b', runId: run.id })
+    const next = db.tasks.createTask({ spec: 'b', runId: run.id })
     forkStoreDoneContract(db, next.id, {}, dispatch.id)
     expect(forkTaskContractWire(db, next.id)).toBeNull()
   })
@@ -83,7 +83,7 @@ describe('a retry or follow-up continues the contract of the Task it continues',
 describe('forkStartCarriesContract', () => {
   it('sees a declared, a stored and an inherited contract, and none', () => {
     const { db, run } = home()
-    const task = db.createTask({ spec: 'a', runId: run.id })
+    const task = db.tasks.createTask({ spec: 'a', runId: run.id })
     const dispatch = createRootDispatch(db, task.id, 'term_worker')
     expect(forkStartCarriesContract(db, { params: {} })).toBe(false)
     expect(forkStartCarriesContract(db, { params: { forkDoneChecks: ['x'] } })).toBe(true)
@@ -103,7 +103,7 @@ describe('a Task started on a paired server is checked there', () => {
     dirs.push(folder)
     const homeRig = home()
     // Declared at home with task-create, started on the server with worker-start --on.
-    const task = homeRig.db.createTask({ spec: 'do the work', runId: homeRig.run.id })
+    const task = homeRig.db.tasks.createTask({ spec: 'do the work', runId: homeRig.run.id })
     saveContract(homeRig.db, task.id, { checks: [check], requirePrChecks: false, maxRounds: 2 })
     const dispatch = createRootDispatch(homeRig.db, task.id, 'term_worker')
     homeRig.db.db
@@ -117,7 +117,7 @@ describe('a Task started on a paired server is checked there', () => {
     const wire = forkTaskContractWire(homeRig.db, task.id)
     expect(wire).toEqual({ forkDoneChecks: [check], forkDoneMaxRounds: 2 })
     const server = new OrchestrationDb(':memory:')
-    server.createRemoteDispatchAttachment({
+    server.remoteAttachments.createRemoteDispatchAttachment({
       runId: homeRig.run.id,
       dispatchId: dispatch.id,
       taskId: task.id,
@@ -153,7 +153,7 @@ describe('a Task started on a paired server is checked there', () => {
         executionHostId: 'local'
       })
     } as unknown as OrcaRuntimeService
-    const attachment = server.getRemoteDispatchAttachment(dispatch.id)!
+    const attachment = server.remoteAttachments.getRemoteDispatchAttachment(dispatch.id)!
     const report = () =>
       sendRemoteMessage({
         params: {
@@ -189,7 +189,7 @@ describe('a Task started on a paired server is checked there', () => {
     expect(answer.lifecycle).toMatchObject({ action: 'rejected', code: 'done_checks_failed' })
     expect(answer.lifecycle.reason).toContain('broken')
     expect(relayed()).toHaveLength(0)
-    expect(homeRig.db.getTask(task.id)?.status).not.toBe('completed')
+    expect(homeRig.db.tasks.getTask(task.id)?.status).not.toBe('completed')
 
     // `orca contract show` at home reads the evidence from the server that ran the check.
     const shown = await showWithServerEvidence(homeRig.db, task.id, callServer(server))

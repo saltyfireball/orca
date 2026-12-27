@@ -130,6 +130,8 @@ export type WorkspaceCleanupCandidate = {
     missingCheckout?: boolean
     /** Fork (BAD-2127): the folder is gone and its drive is not connected, or that cannot be told. */
     missingDrive?: LostWorkMissingDrive
+    /** With 'wsl-stopped': the distro WSL said is not running; absent when unconfirmed or from older hosts. */
+    stoppedWslDistro?: string
     /** Multi-repo workspaces only, keyed by repo folder: approving one repo's risk does not cover another's. */
     blockersByRepo?: Record<string, WorkspaceCleanupBlocker[]>
   }

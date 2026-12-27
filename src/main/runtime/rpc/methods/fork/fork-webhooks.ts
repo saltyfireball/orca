@@ -39,6 +39,7 @@ export const FORK_WEBHOOK_METHODS = [
     name: 'fork.webhooks.list',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkWebhookListParams,
     handler: async () => listForkWebhooks()
   }),
@@ -46,6 +47,7 @@ export const FORK_WEBHOOK_METHODS = [
     name: 'fork.webhooks.add',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkWebhookAddParams,
     handler: async (params, context) => {
       await makerRule(context, params.automationId, 'webhook-add')
@@ -56,6 +58,7 @@ export const FORK_WEBHOOK_METHODS = [
     name: 'fork.webhooks.rotate',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkWebhookTargetParams,
     handler: async (params, context) => {
       await makerRule(context, forkWebhookAutomationId(params.target), 'webhook-rotate')
@@ -66,6 +69,7 @@ export const FORK_WEBHOOK_METHODS = [
     name: 'fork.webhooks.remove',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkWebhookTargetParams,
     handler: async (params, context) => {
       await makerRule(context, forkWebhookAutomationId(params.target), 'webhook-remove')

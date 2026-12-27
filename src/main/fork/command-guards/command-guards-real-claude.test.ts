@@ -22,6 +22,7 @@ import { listCommandGuardAudit } from './command-guards-audit'
 import { resetCommandGuardChats } from './command-guards-chat-registry'
 import { startForkCommandGuards, stopForkCommandGuards } from './command-guards-live'
 import { forkChatGuardOptions } from './command-guards-native-chat'
+import { NO_LINKED_SKILLS } from '../../native-chat/native-chat-skill-roots'
 import {
   askForTool,
   BYPASS,
@@ -58,7 +59,7 @@ const guarded = (options: RealOptions): RealOptions =>
 async function readOnly(mode: 'look-around' | 'reply-only'): Promise<RealOptions> {
   return claudeBotSessionOptions(
     { instructions: async () => null, readOnly: mode },
-    [],
+    NO_LINKED_SKILLS,
     SessionMcpTools.none,
     { refused: { envToDelete: [], mcpConfig: false }, mcpServersDelivery: 'argv' }
   )

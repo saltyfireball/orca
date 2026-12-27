@@ -13,6 +13,7 @@ export const FORK_SERVER_HEALTH_METHODS = [
     name: FORK_SERVER_HEALTH_LIST_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkServerHealthListParams,
     handler: async () => listForkServerHealth()
   })

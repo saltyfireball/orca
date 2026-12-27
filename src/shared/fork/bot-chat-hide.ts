@@ -2,7 +2,7 @@
 // the bot's Chats tab; it lists again when it needs the owner after it was hidden (a question, a
 // worker waiting on them, or a reply they have not read). Pure: the rule and the stored map.
 import { z } from 'zod'
-import type { BotChatTreeChat } from '../bots/bot-chat-tree'
+import type { BotChatTreeChat } from '../bots/chat-tree/bot-chat-tree'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 /** Most hidden chats kept; the oldest are dropped past it. */

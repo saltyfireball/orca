@@ -3,7 +3,7 @@
 // MobileBotItemPage so that file stays under its line limit.
 import type { ReactNode } from 'react'
 import { botItemStepsPlace } from '../../../../src/shared/bots/bot-item-steps'
-import type { BotItem, BotItemEvent } from '../../../../src/shared/bots/bot-items'
+import type { BotItem, BotItemEvent } from '../../../../src/shared/bots/items/bot-items'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { MobileBotItemStepsPanel } from './MobileBotItemSteps'
 import { MobileBotItemStepsLine } from './MobileBotItemStepsLine'

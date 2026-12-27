@@ -27,6 +27,7 @@ import type {
   MobileStructuredAgentSessionArgs,
   StructuredMobileSession
 } from '../agent-session/mobile-structured-agent-session-contract'
+import { subscribeToNothing } from '../../../../../src/shared/collections/subscribe-to-nothing'
 
 /** The usage-limit row the person can act on: the latest cut while nothing is running or sending. */
 export type MobileNativeChatUsageLimit = {
@@ -55,7 +56,6 @@ export type MobileNativeChatUsageLimit = {
   continueNow: () => void
 }
 
-const noSubscription = (): (() => void) => () => {}
 const PENDING_PUBLISH_MS = 5_000
 
 export function useMobileNativeChatUsageLimit(
@@ -94,7 +94,7 @@ export function useMobileNativeChatUsageLimit(
       ? mobileStructuredSessionStatusFeed(client)
       : null
   const subscribe = useCallback(
-    (listener: () => void) => (feed ? feed.subscribe(listener) : noSubscription()),
+    (listener: () => void) => (feed ? feed.subscribe(listener) : subscribeToNothing()),
     [feed]
   )
   const readReset = useCallback(

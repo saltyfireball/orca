@@ -4,7 +4,7 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
-import { activateWorktreeAgentPane } from '@/components/sidebar/workspace-card/activity/use-worktree-agent-activation'
+import { activateWorktreeAgentPane } from '@/lib/agent-session/open/use-worktree-agent-activation'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type {
   ForkIdleRecoveryAnswerOutcome,

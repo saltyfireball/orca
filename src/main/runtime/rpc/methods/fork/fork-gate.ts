@@ -17,6 +17,7 @@ export const FORK_GATE_METHODS = [
     name: 'fork.gate.list',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkGateListParams,
     handler: async () => forkGateSnapshot()
   }),
@@ -24,6 +25,7 @@ export const FORK_GATE_METHODS = [
     name: 'fork.gate.acquire',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkGateAcquireParams,
     handler: async (params, ctx) => forkGateAcquire(params, ctx.forkSocketPeerPid)
   }),
@@ -31,6 +33,7 @@ export const FORK_GATE_METHODS = [
     name: 'fork.gate.renew',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkGateTicketParams,
     handler: async (params) => forkGateRenew(params.ticket)
   }),
@@ -38,6 +41,7 @@ export const FORK_GATE_METHODS = [
     name: 'fork.gate.release',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkGateTicketParams,
     handler: async (params, ctx) => forkGateRelease(params.ticket, ctx.forkSocketPeerPid)
   })

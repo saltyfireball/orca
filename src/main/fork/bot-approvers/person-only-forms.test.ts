@@ -106,9 +106,11 @@ function rig(prompts: AgentJournalRenderItem[]) {
     deps: { store: { getConversation: () => ({ currentFence: 1 }) } },
     publishedWork: () => ({ working: false, activeTurnOpener: null, actionablePrompts: prompts }),
     currentWork: async () => ({ actionablePrompts: () => prompts }),
-    respondToPrompt: async (_caller: unknown, input: { itemId: string }) => {
-      heard.push(input.itemId)
-      return { ok: true as const, value: {} }
+    mutations: {
+      respondToPrompt: async (_caller: unknown, input: { itemId: string }) => {
+        heard.push(input.itemId)
+        return { ok: true as const, value: {} }
+      }
     },
     subscribeTurnCompletions: () => () => {},
     journalReads: async () => ({ item: async () => null })

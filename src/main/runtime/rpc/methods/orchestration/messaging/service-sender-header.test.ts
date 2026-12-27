@@ -12,19 +12,19 @@ import { structuredMailMessage } from '../../../../orchestration/mailbox/structu
 import { formatMessageBanner } from '../../../../orchestration/mailbox/formatting/message-formatting'
 
 vi.mock(
-  '../../../../../bots/bot-session-tabs',
+  '../../../../../bots/chats/bot-session-tabs',
   async () => (await import('./bot-recipient.test-fixture')).botSessionTabsMock
 )
 vi.mock(
-  '../../../../../bots/bot-chat-session',
+  '../../../../../bots/chats/bot-chat-session',
   async () => (await import('./bot-recipient.test-fixture')).botChatSessionMock
 )
 vi.mock(
-  '../../../../../bots/bot-chat-mail-hold',
+  '../../../../../bots/chats/bot-chat-mail-hold',
   async () => (await import('./bot-recipient.test-fixture')).botChatMailHoldMock
 )
 vi.mock(
-  '../../../../../bots/bot-chat-status-line',
+  '../../../../../bots/chats/bot-chat-status-line',
   async () => (await import('./bot-recipient.test-fixture')).botChatStatusLineMock
 )
 vi.mock('./recipient-routing', async (importOriginal) =>
@@ -42,7 +42,7 @@ describe('the bot a service mails reads who sent it', () => {
   beforeEach(() => {
     ;({ db, runtime } = setupBotMail(h))
     vi.spyOn(runtime, 'readMachineName').mockReturnValue('Home Desk')
-    vi.spyOn(runtime, 'readPairedDeviceName').mockImplementation((id) =>
+    vi.spyOn(runtime, 'pairedDeviceName').mockImplementation((id) =>
       id === 'device_build' ? 'Build Box' : null
     )
   })
@@ -73,7 +73,7 @@ describe('the bot a service mails reads who sent it', () => {
         : {}
     )
     expect(response, JSON.stringify(response)).toMatchObject({ ok: true })
-    const [message] = db.getAllMessagesForHandle(`orca_session_id:${DOCS_CHAT}`)
+    const [message] = db.inbox.getAllMessagesForHandle(`orca_session_id:${DOCS_CHAT}`)
     // The chat's turn text, as the receiving bot is given it.
     const { body } = structuredMailMessage({
       db,

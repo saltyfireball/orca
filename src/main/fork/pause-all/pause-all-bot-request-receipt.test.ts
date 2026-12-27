@@ -26,14 +26,20 @@ vi.mock('../../../shared/app-lifecycle/app-environment', () => ({
   getAppEnvironment: () => ({ getPath: () => paths.userData, isPackaged: () => false }),
   hasAppEnvironment: () => true
 }))
-vi.mock('../../bots/bot-session-tabs', async () => (await import(paths.fixture)).botSessionTabsMock)
-vi.mock('../../bots/bot-chat-session', async () => (await import(paths.fixture)).botChatSessionMock)
 vi.mock(
-  '../../bots/bot-chat-mail-hold',
+  '../../bots/chats/bot-session-tabs',
+  async () => (await import(paths.fixture)).botSessionTabsMock
+)
+vi.mock(
+  '../../bots/chats/bot-chat-session',
+  async () => (await import(paths.fixture)).botChatSessionMock
+)
+vi.mock(
+  '../../bots/chats/bot-chat-mail-hold',
   async () => (await import(paths.fixture)).botChatMailHoldMock
 )
 vi.mock(
-  '../../bots/bot-chat-status-line',
+  '../../bots/chats/bot-chat-status-line',
   async () => (await import(paths.fixture)).botChatStatusLineMock
 )
 vi.mock(

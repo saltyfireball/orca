@@ -2,11 +2,11 @@
 // click on its name opens that chat. Kept apart from upstream's row-line tests, which upstream cut
 // from its suite.
 import { expect, it } from 'vitest'
-import { buildWorktreeAgentRows } from '@/components/sidebar/workspace-card/activity/worktree-agent-rows'
+import { buildWorktreeAgentRows } from '@/store/slices/agent-status/projection/worktree-agent-rows'
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type { ExternalConversationLink } from '../../../../shared/connectors/external-conversation-link'
-import { selectBotRowLine } from './bot-row-activity-line'
+import { selectBotRowLine } from './sidebar/rows/bot-row-activity-line'
 
 const NOW = 1_000_000_000_000
 const MIN = 60_000

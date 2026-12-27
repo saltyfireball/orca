@@ -8,7 +8,7 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { AutomationService } from '../../automations/automation-service'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import { captureLegacyRunTarget } from '../../automations/ownership/run-target-resolution'
-import { botHomeMailSession } from '../../bots/bot-mail-chat'
+import { botHomeMailSession } from '../../bots/chats/bot-mail-chat'
 import { runAsOrcaAutomationMaker } from '../automation-maker/automation-maker-scope'
 import { automationAccountState } from './automation-account-state'
 import { setForkAutomationLimitHoldPorts } from './automation-limit-hold'
@@ -30,7 +30,7 @@ async function tellOwner(
     : undefined
   if (bot) {
     const to = `orca_session_id:${await botHomeMailSession(runtime, bot)}`
-    runtime.getOrchestrationDb().insertMessage({
+    runtime.getOrchestrationDb().messages.insertMessage({
       from: AUTOMATION_LIMIT_HOLD_SENDER,
       to,
       type: 'status',

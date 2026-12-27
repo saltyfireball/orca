@@ -60,6 +60,7 @@ export function programsProject(
     getUI: () => ui,
     getWorktreeMeta: () => undefined,
     getAllWorktreeMeta: () => ({}),
+    getAllWorktreeLineage: () => ({}),
     setWorktreeMeta: (_id: string, meta: object) => ({ ...meta }),
     ...storeExtras
   }

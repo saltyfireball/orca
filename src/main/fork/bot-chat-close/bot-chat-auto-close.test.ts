@@ -1,6 +1,6 @@
 // BAD-734: the pass over a host's bots: the sweep of existing chats, the dry run, the Home Chat row.
 import { describe, expect, it, vi } from 'vitest'
-import type { BotChatTreeChat } from '../../../shared/bots/bot-chat-tree'
+import type { BotChatTreeChat } from '../../../shared/bots/chat-tree/bot-chat-tree'
 import type { ForkBotChatCardState } from '../../../shared/fork/bot-chat-auto-close'
 import { formatBotChatCleanup } from '../../../cli/fork/bot-chat-cleanup-handlers'
 import {

@@ -21,7 +21,7 @@ import { resolveAgentConversation } from '../../runtime/agent-conversations/agen
 import { AgentConversationRefusal } from '../../runtime/agent-conversations/agent-conversation-refusal'
 import { forkPairingAgentCaller, type GateContext } from '../pairing-person/pairing-person-gate'
 import { forkPauseAllRefusal } from '../pause-all/pause-all-state'
-import { pausedBotOfOwnChat } from '../../bots/bot-paused-mail'
+import { pausedBotOfOwnChat } from '../../bots/chats/bot-paused-mail'
 
 type CallerContext = GateContext
 

@@ -7,13 +7,13 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { botMemberSource, type Bot, type BotMember } from '../../../../../shared/bot-types'
+import { BOT_ACCESS_COPY } from '../../../../../shared/bots/access/bot-access-copy'
+import { accessRequestPerson } from '../../../../../shared/bots/access/bot-access-request'
+import { AttentionDot } from '../needs-you/AttentionDot'
 import {
   FORK_APPROVER_SOURCES,
   ForkBotApproversSwitch
 } from '@/fork/bot-approvers/ForkBotApproversSwitch'
-import { BOT_ACCESS_COPY } from '../../../../../shared/bots/bot-access-copy'
-import { accessRequestPerson } from '../../../../../shared/bots/bot-access-request'
-import { AttentionDot } from '../AttentionDot'
 import {
   BotConnectorCaption,
   BotMemberAvatar,
@@ -26,7 +26,7 @@ import { BotWhoCanAskPicker } from './BotWhoCanAskPicker'
 import { OrcaCloudSignInLine } from '../connectors/orca-cloud-sign-in'
 import { refreshAccessRequests } from '@/lib/bot-access-requests'
 import { SettingsInsetGroup } from '../settings-view/BotSettingsRows'
-import { useBotConnectorPaged } from '../connectors/bot-connector-page'
+import { useBotConnectorPaged } from '@/lib/bots/settings/bot-connector-page'
 
 const ROW = 'flex min-h-11 w-full min-w-0 items-center gap-2.5 px-3 py-2 text-[13px]'
 

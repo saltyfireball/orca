@@ -25,6 +25,7 @@ export const FORK_CLAUDE_ACCOUNT_MOVE_METHODS = [
     name: 'fork.claudeAccount.which',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkClaudeAccountWhichParams,
     requires,
     handler: async (params, ctx) => (await service(ctx)).which(params)
@@ -33,6 +34,7 @@ export const FORK_CLAUDE_ACCOUNT_MOVE_METHODS = [
     name: 'fork.claudeAccount.move',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkClaudeAccountMoveParams,
     requires,
     handler: async (params, ctx) => (await service(ctx)).move(params)
@@ -41,6 +43,7 @@ export const FORK_CLAUDE_ACCOUNT_MOVE_METHODS = [
     name: 'fork.claudeAccount.cancel',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkClaudeAccountCancelParams,
     requires,
     handler: async (params, ctx) => (await service(ctx)).cancel(params.sessionId)

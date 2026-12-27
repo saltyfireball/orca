@@ -35,10 +35,10 @@ afterEach(() => {
 function dispatch(
   assigneeHandle: string,
   assigneePaneKey: string | undefined,
-  creator: Parameters<OrchestrationDb['createDispatchContext']>[0]['creator']
+  creator: Parameters<OrchestrationDb['dispatches']['createDispatchContext']>[0]['creator']
 ): void {
-  const task = db.createTask({ runId: 'run_legacy_local', spec: 'work' })
-  db.createDispatchContext({
+  const task = db.tasks.createTask({ runId: 'run_legacy_local', spec: 'work' })
+  db.dispatches.createDispatchContext({
     taskId: task.id,
     assigneeHandle,
     assigneePaneKey,

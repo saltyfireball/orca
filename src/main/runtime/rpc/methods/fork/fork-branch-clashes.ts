@@ -43,6 +43,7 @@ export const FORK_BRANCH_CLASHES_METHODS = [
     name: 'fork.clashes.local',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkClashesLocalParams,
     handler: async (params, ctx): Promise<ForkClashHostReport> =>
       scanForkClashesHere(
@@ -55,6 +56,7 @@ export const FORK_BRANCH_CLASHES_METHODS = [
     name: 'fork.clashes.scan',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkClashesScanParams,
     handler: async (params, ctx): Promise<ForkClashResult> => {
       const deps = forkClashFleetDeps(ctx.runtime)

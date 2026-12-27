@@ -61,6 +61,7 @@ import {
   installForkTablesForTest,
   type ForkTablesTestHost
 } from '../fork-tables/fork-tables.test-fixture'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 import { forkTableWritesSettled } from '../fork-tables/fork-tables-client'
 
 const BOTS = [
@@ -80,6 +81,8 @@ let callerWorkspace: string
 
 function serverStore() {
   return {
+    getWorktreeMeta: () => undefined,
+    getGitHubCache: () => ({ pr: {}, issue: {} }),
     getBots: () => [],
     getSettings: () => ({}),
     getRepos: () => [{ id: 'repo1', path: repo.main, displayName: 'repo', kind: 'git' }],
@@ -106,7 +109,7 @@ function attemptRecord() {
 }
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the start, ps and cleanup read only these members.
-const serverRuntime = {
+const serverRuntime = withFlatParts({
   getOrchestrationDb: () => serverDb,
   bots: { list: () => [] },
   botChatTreeIndex: null,
@@ -128,7 +131,7 @@ const serverRuntime = {
     worktrees: [{ worktreeId: attempt.id, agents: agentsInAttempt, bot: serverPsBot() }]
   }),
   getExternalConversationSeam: () => null
-} as unknown as OrcaRuntimeService
+}) as unknown as OrcaRuntimeService
 
 /** The bot's own worker on the server, started from the home with the bot named (BAD-1038). */
 async function botWorkerInParent(): Promise<void> {
@@ -242,7 +245,7 @@ async function callServer(environmentId: string, name: string, params: unknown):
     }
   }
   if (name === 'worktree.ps') {
-    return serverRuntime.getWorktreePs()
+    return serverRuntime.parts.overview.getWorktreePs()
   }
   const target = method(name)
   const parsed = target.params ? target.params.parse(params) : params
@@ -257,13 +260,13 @@ async function callServer(environmentId: string, name: string, params: unknown):
   return target.handler(parsed as never, pairedHome as never)
 }
 
-const homeRuntime = {
+const homeRuntime = withFlatParts({
   requireStore: () => ({ getBots: () => BOTS }),
   bots: { list: () => BOTS },
   getOrchestrationDb: () => homeDb,
   isWorkerAgentInTurn: () => false,
   callOrchestrationWorkerServer: vi.fn(callServer)
-}
+})
 
 async function homeCleanup(bot: string): Promise<ForkWorkerCleanupResult> {
   const run = method('fork.workerCleanup.run')

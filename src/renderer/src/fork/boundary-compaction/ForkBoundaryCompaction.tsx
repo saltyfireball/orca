@@ -3,25 +3,25 @@
 // the transcript row of a compaction the app asked for, so it does not read as the user's own.
 // The reporter does nothing while the mode is off and limit resume does not hold for drafts.
 import React, { useEffect } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   boundaryCompactionEnabled,
   isForkBoundaryCompactionMessageId
 } from '../../../../shared/fork/boundary-compaction'
 import { limitResumeWatchesDrafts } from '../../../../shared/fork/limit-resume'
-import { hydrateNativeChatComposerDrafts } from '@/components/native-chat/drafts/native-chat-composer-draft-load'
+import { hydrateNativeChatComposerDrafts } from '@/store/native-chat/drafts/native-chat-composer-draft-load'
 import {
   readNativeChatComposerDraft,
   subscribeToNativeChatComposerDraft
-} from '@/components/native-chat/drafts/native-chat-composer-draft-store'
-import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { nativeChatSessionIds, typedChatSessionIds } from './boundary-compaction-view'
 
 /** Mounted once at the app root. Sends the list of chats with a draft whenever it changes. */
 export function ForkBoundaryCompactionReporter(): null {
   // A joined string, so only a real change in the chat list re-subscribes. Null while off.
-  const joined = useAppStore((s) =>
+  const joined = useAppStoreFields(['settings', 'unifiedTabsByWorktree'], (s) =>
     // SLRM-2309: limit resume holds a chat whose message box has text, from the same report.
     boundaryCompactionEnabled(s.settings) || limitResumeWatchesDrafts(s.settings)
       ? nativeChatSessionIds(s.unifiedTabsByWorktree).join('\n')

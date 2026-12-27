@@ -14,7 +14,7 @@ vi.mock('../../../shared/app-lifecycle/app-environment', () => ({
 }))
 
 import SyncDatabase from '../../sqlite/sync-database'
-import { startBotGroupsSoon } from '../../bots/bot-group-runtime'
+import { startBotGroupsSoon } from '../../bots/groups/bot-group-runtime'
 import {
   installForkTablesForTest,
   type ForkTablesTestHost

@@ -8,7 +8,7 @@ import {
   ownerHardGates,
   readRelayedAnswer
 } from '../../../shared/fork/owner-relay'
-import type { BotController } from '../../bots/bot-controller'
+import type { BotController } from '../../bots/core/bot-controller'
 import type { MessageRow } from '../../runtime/orchestration/db/orchestration-records'
 import { OrchestrationError } from '../../runtime/orchestration/orchestration-error'
 import { sqliteTime } from '../fleet/owner-run-asks'

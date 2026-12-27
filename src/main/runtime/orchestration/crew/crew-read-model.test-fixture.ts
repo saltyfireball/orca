@@ -42,15 +42,15 @@ export function fixture() {
       (assignment && (assignment.taskTitle || workerIdentity(db, assignment.dispatchId)?.title)) ||
       'Duplicate name'
   }
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'Crew',
     coordinatorHandle: 'term_coord',
     coordinatorPaneKey: handles.get('term_coord')!
   })
   const assign = (handle: string, creator = 'term_coord', title = 'Implement crew') => {
-    const task = db.createTask({ runId: run.id, spec: title, taskTitle: title })
-    db.updateTaskStatus(task.id, 'ready')
-    return db.createDispatchContext({
+    const task = db.tasks.createTask({ runId: run.id, spec: title, taskTitle: title })
+    db.taskStatus.updateTaskStatus(task.id, 'ready')
+    return db.dispatches.createDispatchContext({
       taskId: task.id,
       assigneeHandle: handle,
       assigneePaneKey: handles.get(handle),

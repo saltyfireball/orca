@@ -154,7 +154,7 @@ it('groups a teammateâ€™s terminal and chat under their name, leaving the ownerâ
 
   const mates = await openTerminal(r, 'mate-desk')
   await chatTabCommandsSettled()
-  const matesRecord = r.runtime['ptysById'].get(mates.ptyId)!
+  const matesRecord = r.runtime.parts.records.ptysById.get(mates.ptyId)!
   matesRecord.title = 'zsh'
   const matesWorkspace = matesRecord.worktreeId
   rows.push(proc(201, 300 * MB, 5), proc(202, 400 * MB, 7))

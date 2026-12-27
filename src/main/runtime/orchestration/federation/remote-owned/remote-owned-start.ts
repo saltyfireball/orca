@@ -1,5 +1,5 @@
 import { coordinatorKeepOpenByDefault } from '../../../rpc/methods/orchestration/worker/start/worker-keep-open-default'
-import { botOfSession } from '../../../../bots/bot-session-tabs'
+import { botOfSession } from '../../../../bots/chats/bot-session-tabs'
 import { createHash, randomUUID } from 'node:crypto'
 import type { z } from 'zod'
 import type { WorkerStartParams } from '../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
@@ -32,6 +32,7 @@ import {
 import { attemptHereRetriedOnServer, withQuestionLeftHere } from './remote-owned-local-retry'
 import { serverSupports } from './remote-owned-capabilities'
 import { callRemoteOwnedServer } from './remote-owned-calls'
+import { resendLostStart } from './resend-lost-start'
 import { resolveRemoteOwnedWorktreeLinkage } from '../cross-machine-child-parent'
 import { remoteForwardKey } from './remote-forward-caller'
 import * as fork from '../../../../fork/remote-owned-start-hooks'
@@ -126,6 +127,7 @@ export async function startRemoteOwnedWorker(
   // Carries cross-store parent (`new-child`) and durable `botOwner` (`new-child` / `new-top-level`).
   const remoteLinkage = await resolveRemoteOwnedWorktreeLinkage(
     runtime,
+    runtime.parts.projects,
     params.worktree,
     params.from,
     ctx.orchestrationCaller
@@ -205,13 +207,15 @@ export async function startRemoteOwnedWorker(
       model: options.model,
       effort: options.effort,
       send: ({ model, effort }) =>
-        callRemoteOwnedServer(runtime, link, {
-          method: 'orchestration.workerStart',
-          params: { ...baseParams, model, effort },
-          timeoutMs: budgets.attachDeadlineMs,
-          requestId: forward.key,
-          whileLink: ['open']
-        })
+        resendLostStart(budgets.attachDeadlineMs, (timeoutMs) =>
+          callRemoteOwnedServer(runtime, link, {
+            method: 'orchestration.workerStart',
+            params: { ...baseParams, model, effort },
+            timeoutMs,
+            requestId: forward.key,
+            whileLink: ['open']
+          })
+        )
     })
     receipt = called.result
     retryWarning = called.droppedWarning ?? retryWarning

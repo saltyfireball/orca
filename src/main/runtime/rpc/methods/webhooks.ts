@@ -1,4 +1,4 @@
-import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
+import { SHARE_BY_BOT } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
 import {
   WebhookCallShow,
   WebhookCalls,
@@ -75,6 +75,7 @@ export const WEBHOOK_METHODS = [
     name: 'webhooks.list',
     permission: 'workspace',
     share: SHARE_BY_BOT,
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WebhooksList,
     handler: async ({ botId }, { runtime }) => ({ hooks: await webhooks(runtime).list(botId) })
   }),
@@ -82,6 +83,7 @@ export const WEBHOOK_METHODS = [
     name: 'webhooks.card',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WebhookCard,
     handler: async ({ hookId }, { runtime }) => webhooks(runtime).card(hookId)
   }),
@@ -89,6 +91,7 @@ export const WEBHOOK_METHODS = [
     name: 'webhooks.calls',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WebhookCalls,
     handler: async ({ hookId }, { runtime }) => ({ calls: await webhooks(runtime).calls(hookId) })
   }),
@@ -96,6 +99,7 @@ export const WEBHOOK_METHODS = [
     name: 'webhooks.call',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WebhookCallShow,
     handler: async ({ hookId, callId }, { runtime }) => webhooks(runtime).callText(hookId, callId)
   }),
@@ -103,6 +107,7 @@ export const WEBHOOK_METHODS = [
     name: 'webhooks.check',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WebhookCheck,
     handler: async ({ hookId, filters }, { runtime }) => webhooks(runtime).check(hookId, filters)
   }),
@@ -110,6 +115,7 @@ export const WEBHOOK_METHODS = [
     name: 'webhooks.sample',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WebhookSample,
     handler: async ({ hookId, operationId }, context) => {
       await keyRight(context, hookId, 'webhook-sample')
@@ -120,6 +126,7 @@ export const WEBHOOK_METHODS = [
     name: 'webhooks.pause',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WebhookPause,
     // One hook per automation, so pausing either is the same. pending: the cloud hasn't confirmed yet.
     handler: async ({ hookId, paused }, context) => {
@@ -135,6 +142,7 @@ export const WEBHOOK_METHODS = [
     name: 'webhooks.delete',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WebhookDelete,
     handler: async ({ hookId }, context) => {
       const { runtime } = context
@@ -153,6 +161,7 @@ export const WEBHOOK_METHODS = [
     name: 'webhooks.reveal',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WebhookReveal,
     handler: async ({ hookId }, context) => {
       await keyRight(context, hookId, 'webhook-reveal')
@@ -163,6 +172,7 @@ export const WEBHOOK_METHODS = [
     name: 'webhooks.rotate',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WebhookRotate,
     handler: async ({ hookId, ...body }, context) => {
       await keyRight(context, hookId, 'webhook-rotate')
@@ -173,6 +183,7 @@ export const WEBHOOK_METHODS = [
     name: 'webhooks.secret',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WebhookSecret,
     handler: async (params, context) => {
       await keyRight(context, params.hookId, 'webhook-secret')

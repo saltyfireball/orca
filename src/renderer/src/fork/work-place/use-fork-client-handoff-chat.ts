@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { botHostTarget } from '@/lib/bot-hosts'
-import type { BotRequestCardReading } from '../../../../shared/bots/bot-request-card'
+import type { BotRequestCardReading } from '../../../../shared/bots/requests/bot-request-card'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 
 /** The chat on `hostId` the handoff went to; null until it is admitted there, or with no host. */

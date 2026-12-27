@@ -46,6 +46,7 @@ export const FORK_TURN_CHECKPOINT_METHODS = [
     name: 'fork.turnCheckpoints.list',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkTurnCheckpointsListParams,
     handler: async (params, ctx) => {
       const { path, service } = await localWorkspacePath(ctx, params.worktree)
@@ -56,6 +57,7 @@ export const FORK_TURN_CHECKPOINT_METHODS = [
     name: 'fork.turnCheckpoints.diff',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkTurnCheckpointsDiffParams,
     handler: async (params, ctx) => {
       const { path, service } = await localWorkspacePath(ctx, params.worktree)
@@ -66,6 +68,7 @@ export const FORK_TURN_CHECKPOINT_METHODS = [
     name: 'fork.turnCheckpoints.restore',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkTurnCheckpointsRestoreParams,
     handler: async (params, ctx) => {
       const { path, service } = await localWorkspacePath(ctx, params.worktree)
@@ -76,6 +79,7 @@ export const FORK_TURN_CHECKPOINT_METHODS = [
     name: 'fork.turnCheckpoints.undo',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkTurnCheckpointsUndoParams,
     handler: async (params, ctx) => {
       const { path, service } = await localWorkspacePath(ctx, params.worktree)

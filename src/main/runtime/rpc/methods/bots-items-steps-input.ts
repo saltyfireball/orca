@@ -9,7 +9,7 @@ import {
   readForkBotOwnerSteps,
   type ForkBotOwnerStepsSettings
 } from '../../../../shared/fork/bot-owner-steps'
-import { BotItemError } from '../../../bots/bot-item-error'
+import { BotItemError } from '../../../bots/items/bot-item-error'
 import {
   BOT_ITEM_COMMAND_TIP,
   botItemCommentHoldsCommands

@@ -6,19 +6,19 @@ import { act, cleanup, render } from '@testing-library/react'
 import { createRef } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { makeTestBot } from '../../../../../shared/bots/bot.test-fixture'
-import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
-import type { BotItem } from '../../../../../shared/bots/bot-items'
-import type { BotItemNoteView } from '../../../../../shared/bots/bot-item-note'
+import { makeTestBot } from '../../../../../shared/bots/core/bot.test-fixture'
+import { makeTestBotItem } from '../../../../../shared/bots/items/bot-item.test-fixture'
+import type { BotItem } from '../../../../../shared/bots/items/bot-items'
+import type { BotItemNoteView } from '../../../../../shared/bots/items/bot-item-note'
 import { NativeChatBotItemStatusRow } from '../../native-chat/bot-items/NativeChatBotItemStatusRow'
 import { ItemChip } from '../../native-chat/bot-items/NativeChatBotItemChip'
 import { BotItemHeader } from './BotItemHeader'
 import { BotItemPaneFrame, type BotItemPaneSlots } from './BotItemPane'
-import { BotItemRow } from './BotItemRow'
-import { BotItemHoverCard } from './BotItemHoverCard'
+import { BotItemRow } from './list/BotItemRow'
+import { BotItemHoverCard } from './list/BotItemHoverCard'
 import type { BotItemWalkState } from './use-bot-item-walk'
 
-vi.mock('@/components/bots/items/bot-item-open', () => ({ openBotItemInHome: vi.fn() }))
+vi.mock('@/components/bots/items/opening/bot-item-open', () => ({ openBotItemInHome: vi.fn() }))
 
 afterEach(cleanup)
 

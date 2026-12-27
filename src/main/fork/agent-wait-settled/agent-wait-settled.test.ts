@@ -99,15 +99,15 @@ async function start() {
 
 /** A Run the chat coordinates, with one started worker per title. */
 function startWorkers(db: OrchestrationDb, titles: string[]) {
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'two workers',
     coordinatorHandle: ADDRESS,
     coordinatorPaneKey: null,
     coordinatorOrcaSessionId: CHAT
   })
   return titles.map((title) => {
-    const task = db.createTask({ runId: run.id, spec: title, taskTitle: title })
-    const dispatch = db.createDispatchContext({
+    const task = db.tasks.createTask({ runId: run.id, spec: title, taskTitle: title })
+    const dispatch = db.dispatches.createDispatchContext({
       taskId: task.id,
       assigneeHandle: `worker-${title}`,
       creator: { kind: 'session', orcaSessionId: CHAT },
@@ -140,10 +140,10 @@ it('returns settled only after both workers reported and the turn their reports 
   const settled = wait(30_000, 'settled')
   expect(await stillPending(settled, PAST_QUIET)).toBe(true)
 
-  db.settleWorkerReport({ ...first, outcome: 'succeeded', result: 'alpha done' })
+  db.workerReports.settleWorkerReport({ ...first, outcome: 'succeeded', result: 'alpha done' })
   expect(await stillPending(settled, PAST_QUIET)).toBe(true)
-  db.settleWorkerReport({ ...second, outcome: 'succeeded', result: 'beta done' })
-  const mail = db.insertMessage({
+  db.workerReports.settleWorkerReport({ ...second, outcome: 'succeeded', result: 'beta done' })
+  const mail = db.messages.insertMessage({
     from: `worker-beta`,
     to: ADDRESS,
     subject: 'beta done',
@@ -156,7 +156,7 @@ it('returns settled only after both workers reported and the turn their reports 
 
   // The chat takes the mail into a follow-up turn.
   const followUp = await liveTurn(current, 'follow-up-turn')
-  db.markAsRead([mail.id], { kind: 'session', sessionId: CHAT })
+  db.inbox.markAsRead([mail.id], { kind: 'session', sessionId: CHAT })
   expect(await stillPending(settled, PAST_QUIET)).toBe(true)
   await writeTurn(current, followUp, 'follow-up-turn', 'completed', 'success')
 
@@ -169,8 +169,10 @@ it('names a worker that died without a report', async () => {
   const [alive, dead] = startWorkers(db, ['alive', 'dead'])
   await endTurn()
   const settled = wait(30_000, 'settled')
-  db.settleWorkerReport({ ...alive, outcome: 'succeeded', result: 'done' })
-  db.failDispatch(dead.dispatchId, 'worker process exited', { workerProcessExited: true })
+  db.workerReports.settleWorkerReport({ ...alive, outcome: 'succeeded', result: 'done' })
+  db.dispatchCompletion.failDispatch(dead.dispatchId, 'worker process exited', {
+    workerProcessExited: true
+  })
 
   expect(await settled).toMatchObject({
     status: 'worker_lost',
@@ -181,13 +183,13 @@ it('names a worker that died without a report', async () => {
 it('holds on a worker on a paired server and names it when it dies there', async () => {
   const { db, wait, sendAndRun, endTurn } = await start()
   await sendAndRun()
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'paired',
     coordinatorHandle: ADDRESS,
     coordinatorPaneKey: null,
     coordinatorOrcaSessionId: CHAT
   })
-  const task = db.createTask({ runId: run.id, spec: 'remote', taskTitle: 'remote' })
+  const task = db.tasks.createTask({ runId: run.id, spec: 'remote', taskTitle: 'remote' })
   db.db
     .prepare(
       `INSERT INTO remote_placements (task_id, run_id, environment_id, conversation_id, state,

@@ -70,8 +70,8 @@ function runInto(
   runAt = RUN_AT
 ) {
   vi.setSystemTime(runAt)
-  const run = store.createAutomationRun(automation, runAt, 'manual')
-  store.updateAutomationRun({
+  const run = store.parts.automations.createAutomationRun(automation, runAt, 'manual')
+  store.parts.automations.updateAutomationRun({
     runId: run.id,
     status: 'dispatched',
     sessionKind: 'chat',
@@ -79,7 +79,7 @@ function runInto(
     workspaceId: 'r1::wt1'
   })
   if (ended === 'completed') {
-    store.updateAutomationRun({
+    store.parts.automations.updateAutomationRun({
       runId: run.id,
       status: 'completed',
       outputSnapshot: {
@@ -128,7 +128,7 @@ describe('auto-close of finished automation run chats', () => {
     resetAutomationRunCloseDecisionsForTest()
     rig = await createQueuedMessageTestRig({ sessionId: CHAT })
     setStructuredAgentSessionHost(rig.host)
-    await rig.host.setSessionTabVisibility(CHAT, true)
+    await rig.host.tabs.setSessionTabVisibility(CHAT, true)
     await turnSettledAt(ENDED_AT - 5_000)
   })
 
@@ -157,7 +157,7 @@ describe('auto-close of finished automation run chats', () => {
     // Opened again (mail, or from the run): the sweep leaves it open from then on.
     expect(await forkReopenAutoClosedChat(`orca_session_id:${CHAT}`)).toBe(true)
     expect(tabOpen()).toBe(true)
-    await rig.host.setSessionTabVisibility(CHAT, true)
+    await rig.host.tabs.setSessionTabVisibility(CHAT, true)
     expect(
       await runAutomationRunAutoClosePass(deps(ENDED_AT + 90 * MIN), { dryRun: false })
     ).toEqual([])
@@ -188,7 +188,7 @@ describe('auto-close of finished automation run chats', () => {
       'has a pinned tab',
       () => {
         runInto(research())
-        store.setWorkspaceSession({
+        store.parts.sessionSnapshots.setWorkspaceSession({
           ...store.getWorkspaceSession(),
           unifiedTabs: {
             'r1::wt1': [
@@ -277,7 +277,7 @@ describe('auto-close of finished automation run chats', () => {
     expect(formatAutomationRuns({ runs: [...listed.runs] })).toContain('tab kept: typed')
     expect(tabOpen()).toBe(true)
     // The person's chat closes by hand; the next sweep says so.
-    await rig.host.setSessionTabVisibility(CHAT, false)
+    await rig.host.tabs.setSessionTabVisibility(CHAT, false)
     await sweepAutomationRunAutoCloseWith(value)
     const after = (await method.handler({}, { runtime } as never)) as typeof listed
     expect(formatAutomationRuns({ runs: [...after.runs] })).toContain('tab closed')

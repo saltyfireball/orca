@@ -23,7 +23,7 @@ vi.mock('../../store/index', () => ({
     subscribe: () => () => {}
   })
 }))
-vi.mock('../../components/sidebar/workspace-card/activity/use-worktree-agent-activation', () => ({
+vi.mock('../../lib/agent-session/open/use-worktree-agent-activation', () => ({
   activateWorktreeAgentPane: activate
 }))
 vi.mock('sonner', () => ({ toast }))

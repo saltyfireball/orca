@@ -103,7 +103,7 @@ async function plainDispatchDone(options: Plain = {}) {
   const runtime = new OrcaRuntimeService(partialRuntimeStore({}))
   runtime.setOrchestrationDb(db)
   const ctx = { runtime } satisfies RpcContext
-  const runId = db.createRun({
+  const runId = db.runs.createRun({
     objective: 'review a plain dispatch',
     coordinatorHandle: 'term_coord',
     coordinatorPaneKey: COORDINATOR_PANE_KEY
@@ -161,7 +161,7 @@ async function plainDispatchDone(options: Plain = {}) {
     ctx
   )) as { dispatch: { id: string } }
   const dispatchId = sent.dispatch.id
-  expect(db.getWorkerDispatch(dispatchId)).toBeFalsy()
+  expect(db.workerDispatches.getWorkerDispatch(dispatchId)).toBeFalsy()
 
   const settings = { ...CLEAN_REVIEWER_SETTINGS }
   vi.spyOn(runtime, 'requireStore').mockReturnValue({

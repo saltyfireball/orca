@@ -17,7 +17,7 @@ const SENT = new Set(['continued', 'already-continued-this-turn'])
 
 function noteRow(db: OrchestrationDb, dispatchId: string, note: string): void {
   try {
-    db.recordWorkerProgress({ dispatchId, note })
+    db.workerProgress.recordWorkerProgress({ dispatchId, note })
   } catch {
     // The Dispatch is no longer active: no row shows it.
   }

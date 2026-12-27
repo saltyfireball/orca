@@ -9,13 +9,13 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { makeTestBot } from '../../bots/bot.test-fixture'
-import { BotItemsHost, type BotItemsHostDeps } from '../../bots/bot-items-runtime'
+import { makeTestBot } from '../../bots/core/bot.test-fixture'
+import { BotItemsHost, type BotItemsHostDeps } from '../../bots/items/bot-items-runtime'
 import { BotsDbWorkerClient } from '../../bots/db-worker/bots-db-worker-client'
 import { closeBotsDbStores } from '../../bots/db-worker/bots-db-worker-entry'
 import { inProcessBotsDbWorker } from '../../bots/db-worker/bots-db-worker.test-fixture'
 import { OwnerTokenStore } from '../owner-token/owner-token-store'
-import { BOT_ITEMS_METHODS } from '../../runtime/rpc/methods/bots-items'
+import { BOT_ITEMS_METHODS } from '../../runtime/rpc/methods/bots/items/bots-items'
 import { forkOwnerTokenMethods } from '../../runtime/rpc/methods/fork/fork-owner-token'
 import { FORK_QUICK_TASK_METHODS } from '../../runtime/rpc/methods/fork/fork-quick-task'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
@@ -33,7 +33,7 @@ vi.mock('../../orca-profiles/profile-storage-paths', () => ({
   getProfileUserDataPath: () => paths.userData
 }))
 // This computer's bot homes, where `fork.cardRoute.claims` reads each SOUL.md.
-vi.mock(import('../../bots/bot-home'), async (importOriginal) => {
+vi.mock(import('../../bots/workspaces/bot-home'), async (importOriginal) => {
   const { join: joinPath } = await import('node:path')
   return {
     ...(await importOriginal()),
@@ -120,7 +120,7 @@ function request(
   subject: string,
   askedBy: BotRequestRecord['askers']
 ): string {
-  const runId = orchestration.createRun({
+  const runId = orchestration.runs.createRun({
     objective: 'concierge',
     coordinatorHandle: null,
     coordinatorPaneKey: null,
@@ -138,7 +138,7 @@ function request(
     request: null,
     conversation: null
   }
-  const admitted = orchestration.admitBotRequest({
+  const admitted = orchestration.botRequests.admitBotRequest({
     rootKey: subject,
     fromBotId: 'concierge',
     toBotId: 'ranger',
@@ -198,24 +198,24 @@ function workerAsk(
   question: string,
   coordinator: { chat?: string; bot?: string; answered?: true }
 ): string {
-  const run = orchestration.createRun({
+  const run = orchestration.runs.createRun({
     objective: question,
     coordinatorHandle: null,
     coordinatorPaneKey: null,
     coordinatorOrcaSessionId: (coordinator.chat ?? null) as never
   })
-  const task = orchestration.createTask({ runId: run.id, spec: question })
+  const task = orchestration.tasks.createTask({ runId: run.id, spec: question })
   const worker = `term_${run.id}`
   const dispatch = createRootDispatch(orchestration, task.id, worker)
   forkRecordStartedByBot(dispatch.id, { forkStartedByBot: coordinator.bot })
-  const { message } = orchestration.createQuestion({
+  const { message } = orchestration.questions.createQuestion({
     runId: run.id,
     dispatchId: dispatch.id,
     askerHandle: worker,
     question
   })
   if (coordinator.answered) {
-    orchestration.answerQuestion({
+    orchestration.questions.answerQuestion({
       messageId: message.id,
       runId: run.id,
       body: 'Main',
@@ -366,7 +366,7 @@ describe('orca fleet across this computer and a paired server', () => {
     const forOwner = request(local.db, 'Ask Ranger when the build lands', [{ kind: 'owner' }])
     request(local.db, 'Not for the owner', [])
     const answered = request(local.db, 'Already answered', [{ kind: 'owner' }])
-    local.db.recordBotAnswer(answered)
+    local.db.botRequestOutcomes.recordBotAnswer(answered)
     const personRun = workerAsk(local.db, 'Base it on main or the release branch?', {})
     const goneChat = workerAsk(local.db, 'Which port?', { chat: GONE_CHAT })
     workerAsk(local.db, 'Which theme?', { chat: LIVE_CHAT })

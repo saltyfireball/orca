@@ -2,6 +2,7 @@
 // process. Everything is a read of state Orca already holds (the runtime's agent rows, the chat
 // host's loaded sessions, the orchestration database), so tests pass a fake and nothing here
 // starts a process. `liveIdleRecoveryHost` is the one wired to the running app.
+import type { ForkRuntimeParts } from '../runtime-parts'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { SleeperOverlay } from '../../../shared/fork/sleepers'
 import type { SleeperChatHostFact } from '../../../shared/fork/sleepers-ps-sources'
@@ -54,8 +55,9 @@ export type IdleRecoveryHost = {
 
 type IdleRecoveryRuntime = Pick<
   OrcaRuntimeService,
-  'getWorktreePs' | 'getExistingOrchestrationDb' | 'getAgentStatusSnapshotFn'
->
+  'getExistingOrchestrationDb' | 'getAgentStatusSnapshotFn'
+> &
+  ForkRuntimeParts<{ overview: 'getWorktreePs' }>
 
 let runtimeSlot: IdleRecoveryRuntime | null = null
 
@@ -77,7 +79,7 @@ export function liveIdleRecoveryHost(): IdleRecoveryHost {
   return {
     worktreePs: async () => {
       const runtime = await currentRuntime()
-      return runtime ? (await runtime.getWorktreePs()).worktrees : []
+      return runtime ? (await runtime.parts.overview.getWorktreePs()).worktrees : []
     },
     chatFacts: forkSleeperChatFacts,
     lifecycle: forkSleeperLifecycleOverlay,

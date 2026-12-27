@@ -44,7 +44,7 @@ function rig(opts: Opts = {}) {
     childWorkOpen: () => false,
     hasOpenDispatch: () => false,
     providerHoldsDispatch: () => false,
-    confirmIdle: () => undefined,
+    confirmIdle: async () => 'idle' as const,
     drainProviderEvidence: async () => undefined,
     store: {
       getConversation: () => undefined

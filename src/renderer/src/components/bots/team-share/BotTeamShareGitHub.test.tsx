@@ -9,7 +9,7 @@ import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/co
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../shared/bot-types'
-import { BotSharesSchema } from '../../../../../shared/bots/bot-team-shares'
+import { BotSharesSchema } from '../../../../../shared/bots/sharing/bot-team-shares'
 import { BotTeamSharesAdd } from '../../../../../shared/rpc-contract/bots-team-shares-params'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { BotTeamShareDialogHost } from './BotTeamShareDialogHost'
@@ -38,7 +38,7 @@ vi.mock('@/lib/bot-host-orca-account', () => ({
   useBotHostOnOwnAccount: () => true
 }))
 vi.mock('../connectors/bot-connector-entries', () => ({ useBotConnectorEntries: () => [] }))
-vi.mock('../use-bot-host-label', () => ({ useBotHostLabel: () => 'Jo’s computer' }))
+vi.mock('../hosts/use-bot-host-label', () => ({ useBotHostLabel: () => 'Jo’s computer' }))
 vi.mock('../connectors/orca-cloud-signed-out', () => ({ useOrcaCloudSignedOut: () => false }))
 vi.mock('../sharing/use-shared-bot-request-answer', () => ({
   useSharedBotRequestAnswer: () => ({ answering: false, answer: async () => {} })

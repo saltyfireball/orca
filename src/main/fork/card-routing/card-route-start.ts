@@ -6,9 +6,9 @@ import { randomUUID } from 'node:crypto'
 import { hostname } from 'node:os'
 import type * as z from 'zod'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { requireStructuredHost, startBotSession } from '../../bots/bot-chat-session'
+import { requireStructuredHost, startBotSession } from '../../bots/chats/bot-chat-session'
 import type { Bot } from '../../../shared/bot-types'
-import { OWNER_ACTS_FOR } from '../../../shared/bots/bot-acts-for'
+import { OWNER_ACTS_FOR } from '../../../shared/bots/access/bot-acts-for'
 import { botOfAddress } from '../../../shared/bot-roster'
 import type {
   ForkCardRouteStartParams,
@@ -73,7 +73,7 @@ export function runtimeCardChatStart(runtime: OrcaRuntimeService) {
         nameChat: async (chatId, title) => {
           await (
             await requireStructuredHost(runtime)
-          ).setUserConversationName(chatId, title, 'rename')
+          ).mutations.setUserConversationName(chatId, title, 'rename')
         },
         machine: () => shortHostName()
       },

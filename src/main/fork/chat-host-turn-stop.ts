@@ -36,6 +36,6 @@ export async function forkStopChatTurn(
   if (!params) {
     return false
   }
-  const result = await host.cancel({ callerKey }, params).catch(() => null)
+  const result = await host.mutations.cancel({ callerKey }, params).catch(() => null)
   return result?.ok === true
 }

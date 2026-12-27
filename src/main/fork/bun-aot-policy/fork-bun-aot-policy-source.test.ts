@@ -20,7 +20,7 @@ vi.mock('../../network/http-client', () => ({
 import {
   getActiveBunAotRolloutPolicy,
   startBunAotPolicyLiveUpdates
-} from '../../runtime/bun-aot-rollout-policy-live-update'
+} from '../../bun-runtime/bun-aot-rollout-policy-live-update'
 import { FORK_BUN_AOT_POLICY_DIR } from './fork-bun-aot-policy-source'
 
 const VERSION = '1.4.319001'

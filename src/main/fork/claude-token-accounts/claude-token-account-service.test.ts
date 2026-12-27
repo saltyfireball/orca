@@ -34,6 +34,7 @@ function build() {
       userConfigDir: () => join(root, 'personal'),
       systemDefaultHome: () => join(root, 'personal'),
       copiedLoginIntoSystemDefault: () => false,
+      copiedLoginIntoSystemDefaultAsync: async () => false,
       coveredBySystemDefault: () => false,
       userHome: join(root, 'user'),
       systemDefaultLoginAsync: async () => null

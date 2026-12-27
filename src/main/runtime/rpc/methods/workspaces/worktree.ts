@@ -72,9 +72,10 @@ export const WORKTREE_METHODS = [
   defineMethod({
     name: 'worktree.teardownMissingTerminals',
     ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorktreeTeardownMissingTerminalsParams,
     handler: async (params, { runtime }) =>
-      runtime.teardownMissingManagedWorktreeTerminals(
+      runtime.parts.workspaceRemoval.teardownMissingManagedWorktreeTerminals(
         params.repo,
         params.worktreeIds,
         params.connectionId
@@ -83,6 +84,7 @@ export const WORKTREE_METHODS = [
   defineMethod({
     name: 'worktree.runApprovedSetup',
     ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorktreeRunApprovedSetup,
     // Fork (BAD-2058): runApprovedCreatedWorktreeSetup once a person or the host's approval allows it.
     handler: async (params, ctx) => forkRunApprovedSetup(ctx, params)
@@ -90,10 +92,12 @@ export const WORKTREE_METHODS = [
   defineMethod({
     name: 'worktree.lineageList',
     ...notShared('workspace'),
+    // The Bots section lists the workspaces a bot's workers made from its home.
+    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
     params: null,
     handler: async (_params, { runtime }) => ({
-      lineage: await runtime.listWorktreeLineage(),
-      workspaceLineage: await runtime.listWorkspaceLineage(),
+      lineage: await runtime.parts.projects.listWorktreeLineage(),
+      workspaceLineage: await runtime.parts.projects.listWorkspaceLineage(),
       // Older desktops ignore it, so these children stay standalone there.
       crossStoreLineage: runtime.listCrossStoreLineage(),
       // Paired clients name this store by it when linking a child on another machine.
@@ -103,9 +107,10 @@ export const WORKTREE_METHODS = [
   defineMethod({
     name: 'worktree.resolveCallerParent',
     ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WorktreeResolveCallerParent,
     handler: async (params, { runtime }) =>
-      await runtime.resolveCallerParentForAnotherStore(
+      await runtime.parts.projects.resolveCallerParentForAnotherStore(
         params,
         await readCallerStoreInstallationId(runtime.getRuntimeId(), getCanonicalUserDataPath())
       )
@@ -116,10 +121,14 @@ export const WORKTREE_METHODS = [
   defineLayoutWriteMethod({
     name: 'worktree.create',
     ...notShared('workspace'),
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'activatesOnlyForCaller' }
+    },
     params: WorktreeCreate,
     handler: async (params, context) =>
       // Mobile and CLI retries share clientMutationId; return the same pending/created worktree. Callers without keys run plainly.
-      context.runtime.dedupeWorktreeCreate(
+      context.runtime.parts.workspaceCreation.dedupeWorktreeCreate(
         worktreeCreateDedupeOptions(params, context.pairedDeviceId),
         async () => {
           const { runtime } = context
@@ -165,13 +174,15 @@ export const WORKTREE_METHODS = [
             releaseAutomationWorkspaceProvenanceRequest(params.automationProvenanceRequest)
             throw error
           }
-        }
+        },
+        (result) => result.worktree.id
       )
   }),
   WORKTREE_PROVISIONED_ROOT_METHOD,
   defineMethod({
     name: 'worktree.prefetchCreateBase',
     ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorktreePrefetchCreateBase,
     handler: async (params, { runtime }) => {
       await runtime.prefetchManagedWorktreeCreateBase({
@@ -185,6 +196,7 @@ export const WORKTREE_METHODS = [
   defineMethod({
     name: 'worktree.persistSortOrder',
     ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WorktreeSortOrder,
     handler: async (params, { runtime }) =>
       runtime.persistManagedWorktreeSortOrder(params.orderedIds, params.hostIds)
@@ -192,6 +204,7 @@ export const WORKTREE_METHODS = [
   defineMethod({
     name: 'worktree.resolvePrBase',
     ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorktreeResolvePrBase,
     handler: async (params, { runtime }) =>
       runtime.resolveManagedPrBase({
@@ -206,6 +219,7 @@ export const WORKTREE_METHODS = [
   defineMethod({
     name: 'worktree.resolveMrBase',
     ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorktreeResolveMrBase,
     handler: async (params, { runtime }) =>
       runtime.resolveManagedMrBase({
@@ -220,6 +234,7 @@ export const WORKTREE_METHODS = [
   defineMethod({
     name: 'worktree.rm',
     ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorktreeRemoveRequest,
     handler: async ({ worktree, ...request }, context) => {
       const { runtime } = context
@@ -254,7 +269,11 @@ export const WORKTREE_METHODS = [
             const nested = params.approvedNestedWorktrees
             return forkWithCallerNestedRepoWaiver(context, params, () =>
               nested
-                ? runtime.removeManagedWorktreeWithNested(`id:${target.id}`, nested, options)
+                ? runtime.parts.workspaceRemoval.nestedWorktreeRemoval.remove(
+                    `id:${target.id}`,
+                    nested,
+                    options
+                  )
                 : runtime.removeManagedWorktree(`id:${target.id}`, options)
             )
           }
@@ -266,9 +285,10 @@ export const WORKTREE_METHODS = [
   defineMethod({
     name: 'worktree.previewNestedRemoval',
     ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorktreePreviewNestedRemoval,
     handler: async (params, { runtime }) =>
-      runtime.previewNestedManagedWorktreeRemoval(
+      runtime.parts.workspaceRemoval.nestedWorktreeRemoval.preview(
         params.worktree,
         resolvePairedCallerHostId(() => runtime.listRepos(), params.worktree, params.hostId)
       )
@@ -276,11 +296,12 @@ export const WORKTREE_METHODS = [
   defineMethod({
     name: 'worktree.forceDeleteBranch',
     ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorktreeForceDeleteBranch,
     handler: async ({ worktree, branchName, expectedHead, hostId }, { runtime }) => {
       const selector = removalSelector(worktree, runtime, branchName)
       const owner = resolvePairedCallerHostId(() => runtime.listRepos(), selector, hostId)
-      return runtime.forceDeletePreservedBranch(
+      return runtime.parts.workspaceRemoval.preservedBranchCleanup.forceDelete(
         selector,
         branchName,
         expectedHead,

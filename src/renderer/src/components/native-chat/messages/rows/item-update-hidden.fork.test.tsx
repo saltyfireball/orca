@@ -6,7 +6,7 @@ import { afterEach, expect, it } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import type { AgentMessageSource } from '../../../../../../shared/agent-session/journal/agent-session-message-source'
-import { BOT_ITEM_MAIL_SENDER } from '../../../../../../shared/bots/bot-item-mail-sender'
+import { BOT_ITEM_MAIL_SENDER } from '../../../../../../shared/bots/items/bot-item-mail-sender'
 import { NativeChatAgentMessageCard } from './NativeChatAgentMessageCard'
 
 afterEach(cleanup)

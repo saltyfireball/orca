@@ -73,11 +73,12 @@ import {
   resetForkPauseAllCacheForTests,
   writeForkPauseAll
 } from './pause-all-state'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 import { PAUSE_ALL_WORKER_START_CODE } from './pause-all-terminal-worker-start'
 
 let db: OrchestrationDb
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the start reads only these runtime members.
-const runtime = {
+const runtime = withFlatParts({
   getOrchestrationDb: () => db,
   bots: { list: () => [] },
   // Upstream's worker-start checks the agent is installed before any launch.
@@ -94,7 +95,7 @@ const runtime = {
   notifyMessageArrived: vi.fn(),
   cancelMessageWaiters: vi.fn(),
   getExternalConversationSeam: () => null
-} as unknown as OrcaRuntimeService
+}) as unknown as OrcaRuntimeService
 
 beforeEach(() => {
   paths.userData = mkdtempSync(join(tmpdir(), 'pause-all-start-'))
@@ -123,8 +124,8 @@ const start = (worktree?: string) =>
 
 /** The switch engages after the early check passed, as the Dispatch is written. */
 function engageAsTheDispatchIsWritten(): void {
-  const write = db.createStartingWorkerDispatch.bind(db)
-  vi.spyOn(db, 'createStartingWorkerDispatch').mockImplementation((...args) => {
+  const write = db.workerStarts.createStartingWorkerDispatch.bind(db.workerStarts)
+  vi.spyOn(db.workerStarts, 'createStartingWorkerDispatch').mockImplementation((...args) => {
     // Engaged in memory at once; the test may end before the file write lands.
     void writeForkPauseAll(true, { by: 'cli' }).catch(() => undefined)
     return write(...args)

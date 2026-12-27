@@ -52,13 +52,13 @@ export async function forkRunApprovedSetupPerson(ctx: RpcContext, params: Params
   const ownerId = hookOwnerId(ctx, worktree.repoId)
   const trust = readUnattendedSetupTrustContext(ctx.runtime)
   const hooks = trust?.trustedOrcaHooks
-  if (ownerId && hooks) {
-    if (
-      canUseRepoWideTrust(hooks, trust?.repos ?? [{ id: ownerId }], ownerId) ||
-      approvedOrcaHookContentHashes(hooks, ownerId, 'setup').includes(params.approvedSetupHash)
-    ) {
-      return
-    }
+  if (
+    ownerId &&
+    hooks &&
+    (canUseRepoWideTrust(hooks, trust?.repos ?? [{ id: ownerId }], ownerId) ||
+      approvedOrcaHookContentHashes(hooks, ownerId, 'setup').includes(params.approvedSetupHash))
+  ) {
+    return
   }
   const name = (worktree.displayName || worktree.id).slice(0, 120)
   await forkRequirePairingPerson(
@@ -72,7 +72,11 @@ export async function forkRunApprovedSetupPerson(ctx: RpcContext, params: Params
 /** worktree.runApprovedSetup's handler: upstream's run, after the check above. */
 export async function forkRunApprovedSetup(ctx: RpcContext, params: Params) {
   await forkRunApprovedSetupPerson(ctx, params)
-  return runApprovedCreatedWorktreeSetup(ctx.runtime, params.worktree, params.approvedSetupHash, {
-    wslUserAct: true
-  })
+  return runApprovedCreatedWorktreeSetup(
+    ctx.runtime,
+    ctx.runtime.parts.workspaceCreation,
+    params.worktree,
+    params.approvedSetupHash,
+    { wslUserAct: true }
+  )
 }

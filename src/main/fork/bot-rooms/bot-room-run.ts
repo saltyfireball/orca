@@ -1,11 +1,11 @@
 // Fork (BAD-1140): an automation run named a session. A room member session takes a run only through
 // the room's framed delivery. bot-automation-sessions.ts sits at its line cap, so its member check
 // comes through here with the hook.
-import type { BotAutomationSessionDependencies } from '../../bots/bot-automation-sessions'
-import type { BotRunFields } from '../../bots/bot-run-message-body'
-import type { BotRunSend } from '../../bots/bot-run-turn-watch'
+import type { BotAutomationSessionDependencies } from '../../bots/runs/bot-automation-sessions'
+import type { BotRunFields } from '../../bots/runs/bot-run-message-body'
+import type { BotRunSend } from '../../bots/runs/bot-run-turn-watch'
 import type { Bot } from '../../../shared/bot-types'
-import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
 
 export { isBotGroupMemberSession }
 

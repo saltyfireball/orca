@@ -24,14 +24,14 @@ afterEach(() => {
 })
 
 function worker(spec: string): { dispatchId: string; taskId: string } {
-  const task = db.createTask({ runId: 'run_legacy_local', spec })
-  const { dispatch } = db.createStartingWorkerDispatch({
+  const task = db.tasks.createTask({ runId: 'run_legacy_local', spec })
+  const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
     creator: { kind: 'session', orcaSessionId: SESSION as never },
     maxDepth: 10,
     taskId: task.id,
     startOptions: { agent: 'claude' }
   })
-  db.markWorkerDispatchReady(dispatch.id)
+  db.workerDispatches.markWorkerDispatchReady(dispatch.id)
   return { dispatchId: dispatch.id, taskId: task.id }
 }
 
@@ -39,7 +39,7 @@ function worker(spec: string): { dispatchId: string; taskId: string } {
 function ended(dispatchId: string): void {
   observeWorker(
     db,
-    { kind: 'local', dispatch: db.getDispatchContextById(dispatchId)! },
+    { kind: 'local', dispatch: db.dispatches.getDispatchContextById(dispatchId)! },
     {
       presence: 'gone',
       fence: `pid-${dispatchId}`,

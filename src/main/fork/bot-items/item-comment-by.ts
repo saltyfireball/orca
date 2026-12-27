@@ -1,8 +1,8 @@
 // Fork (BAD-1152, FORK.md "Custom ACP agents"): who wrote the item comments an item mail carries,
 // from the host's record of each comment event, for a custom ACP agent's
 // `_meta.orca.author.commentBy`. Kept in the mail's host-written payload; never from text.
-import type { BotItemActor } from '../../../shared/bots/bot-items'
-import { BOT_ITEM_MAIL_SENDER } from '../../../shared/bots/bot-item-mail-sender'
+import type { BotItemActor } from '../../../shared/bots/items/bot-items'
+import { BOT_ITEM_MAIL_SENDER } from '../../../shared/bots/items/bot-item-mail-sender'
 import { FORK_OWNER_TOKEN_DEVICE } from '../../../shared/fork/owner-token'
 import { forkOwnerMarkedDeviceName } from '../device-approval/owner-device-marks'
 import type { MessageRow } from '../../runtime/orchestration/db/orchestration-records'

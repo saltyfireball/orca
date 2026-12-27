@@ -114,7 +114,9 @@ async function buildDeps(
   const byId = new Map(listed.worktrees.map((entry) => [entry.id, entry]))
   const db = runtime.getOrchestrationDb()
   const records = listWorkerWorkspaceRecords(db)
-  const ps = await runtime.getWorktreePs(Number.MAX_SAFE_INTEGER, true, false).catch(() => null)
+  const ps = await runtime.parts.overview
+    .getWorktreePs(Number.MAX_SAFE_INTEGER, true, false)
+    .catch(() => null)
   return {
     settings,
     nowMs: Date.now(),
@@ -159,11 +161,16 @@ async function buildDeps(
         () => runtime.resolveWorktreeRemovalTarget(selector, removalHostId),
         (target, removal) =>
           nested.length > 0
-            ? removeWithLandedNested(runtime, selector, nested, {
-                ...removal,
-                resolvedTarget: target,
-                waitForBackgroundRemoval: true
-              })
+            ? removeWithLandedNested(
+                runtime.parts.workspaceRemoval.nestedWorktreeRemoval,
+                selector,
+                nested,
+                {
+                  ...removal,
+                  resolvedTarget: target,
+                  waitForBackgroundRemoval: true
+                }
+              )
             : runtime.removeManagedWorktree(selector, {
                 ...removal,
                 resolvedTarget: target,
@@ -177,7 +184,7 @@ async function buildDeps(
 /** BAD-1055, BAD-1184: read once per pass; a workspace whose rows cannot be read keeps the activity rule. */
 function ownIdleChatWorkspaces(
   runtime: ArchiveRuntime,
-  ps: Awaited<ReturnType<ArchiveRuntime['getWorktreePs']>> | null,
+  ps: Awaited<ReturnType<ArchiveRuntime['parts']['overview']['getWorktreePs']>> | null,
   records: Parameters<typeof workspacesWithOnlyOwnIdleChats>[1],
   stampOf: (worktreeId: string) => number | undefined
 ): Set<string> {
@@ -317,7 +324,7 @@ async function stopIdleTerminals(runtime: ArchiveRuntime, settings: unknown): Pr
     stopAfterMs: forkWorkerTerminalStopMinutes(settings) * 60_000,
     candidates: listWorkerCleanupCandidates(db, 0),
     inTurn: (candidate) =>
-      runtime.isWorkerAgentInTurn({
+      runtime.parts.workers.isWorkerAgentInTurn({
         pane_key: candidate.paneKey,
         terminal_handle: candidate.terminalHandle
       }),

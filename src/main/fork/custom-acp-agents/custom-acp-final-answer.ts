@@ -4,8 +4,9 @@
 import { isQuietBotResult } from '../../../shared/bot-quiet-result'
 import { CUSTOM_ACP_AGENT } from '../../../shared/fork/custom-acp-agents/custom-acp-agent-types'
 import { structuredAgentSessionTurnReply } from '../../../shared/agent-session/requests/structured-agent-session-turn-reply'
+import { runtimeBotGroups } from '../../bots/groups/bot-group-runtime'
 import { awaitsAnswer } from '../../bots/requests/bot-request-policy'
-import { requireStructuredHost } from '../../bots/bot-chat-session'
+import { requireStructuredHost } from '../../bots/chats/bot-chat-session'
 import { endedChatTurnRow } from '../../external-conversations/external-conversation-turn-opener'
 import {
   chatTurnRunning,
@@ -32,16 +33,16 @@ async function replyWriter() {
 function openRequests(runtime: OrcaRuntimeService, requestIds: readonly string[]): string[] {
   const db = runtime.getOrchestrationDb()
   return requestIds.filter((id) => {
-    const request = db.getBotRequest(id)
-    const outcome = db.getBotRequestOutcome(id)
-    const original = db.getMessageById(id)
+    const request = db.botRequests.getBotRequest(id)
+    const outcome = db.botRequestOutcomes.getBotRequestOutcome(id)
+    const original = db.inbox.getMessageById(id)
     return (
       request &&
       original &&
       awaitsAnswer(request.purpose) &&
       (outcome === null || outcome === 'unanswered') &&
-      !db.getPeerMailMessage(id) &&
-      db.getRun(original.run_id)?.home_database !== 'remote'
+      !db.peerMail.getPeerMailMessage(id) &&
+      db.runs.getRun(original.run_id)?.home_database !== 'remote'
     )
   })
 }
@@ -88,7 +89,7 @@ export async function forkCustomAcpAnswerFromFinal(
     const db = runtime.getOrchestrationDb()
     const { groupAnswerTurn, storeMailReply } = await replyWriter()
     for (const id of openRequests(runtime, open)) {
-      const original = db.getMessageById(id)
+      const original = db.inbox.getMessageById(id)
       if (!original) {
         continue
       }
@@ -112,7 +113,12 @@ export async function forkCustomAcpAnswerFromFinal(
         recipient,
         original.to_handle,
         body,
-        answerTurn
+        answerTurn,
+        (messageId) => {
+          if (answerTurn) {
+            runtimeBotGroups(runtime).store.bindPeerMail(messageId, answerTurn.operationId)
+          }
+        }
       )
       runtime.notifyMessageArrived(reply.to_handle, reply.type)
     }

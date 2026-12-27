@@ -25,7 +25,7 @@ import { getDefaultWorkspaceSession } from '../../../shared/orca-profiles/consta
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
-import { AGY_HOST_SELECTION } from '../../antigravity/agy-account-selection'
+import { AGY_HOST_SELECTION } from '../../antigravity/accounts/agy-account-selection'
 import {
   partialRuntimeStore,
   storeFolderWorkspace
@@ -123,8 +123,12 @@ async function limitedTerminals(panes: readonly Pane[], onStop?: () => Promise<u
         getFolderWorkspaces: () => [workspace],
         getFolderWorkspace: () => workspace,
         getWorkspaceSession: () => session,
-        setWorkspaceSession: (next: WorkspaceSessionState) => {
-          session = next
+        parts: {
+          sessionSnapshots: {
+            setWorkspaceSession: (next: WorkspaceSessionState) => {
+              session = next
+            }
+          }
         },
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the switch reads only its own settings.
         getSettings: () => ({ automaticAccountSwitching: true }) as GlobalSettings
@@ -146,7 +150,9 @@ async function limitedTerminals(panes: readonly Pane[], onStop?: () => Promise<u
   })
   const relaunch: { createRuntimeOwnedMobileSessionTerminal: CreateTerminal } =
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the protected method exists on every runtime; the spy replaces it.
-    runtime as unknown as { createRuntimeOwnedMobileSessionTerminal: CreateTerminal }
+    runtime.parts.mobileTerminals as unknown as {
+      createRuntimeOwnedMobileSessionTerminal: CreateTerminal
+    }
   vi.spyOn(relaunch, 'createRuntimeOwnedMobileSessionTerminal').mockImplementation(
     async (_workspace, _active, _origin, { identity }) => {
       const ptyId = `${stopped.at(-1)}-next`
@@ -155,7 +161,7 @@ async function limitedTerminals(panes: readonly Pane[], onStop?: () => Promise<u
     }
   )
   vi.spyOn(runtime.agentTransitions, 'phaseOf').mockReturnValue('done')
-  vi.spyOn(runtime, 'getAgentStatusRowsForPane').mockImplementation((paneKey) =>
+  vi.spyOn(runtime.parts.agents, 'getAgentStatusRowsForPane').mockImplementation((paneKey) =>
     panes
       .filter((pane) => keyOf(pane) === paneKey)
       .map(({ conversation }) =>
@@ -172,21 +178,21 @@ async function limitedTerminals(panes: readonly Pane[], onStop?: () => Promise<u
         })
       )
   )
-  await runtime.syncWindowGraph(HEADLESS_RUNTIME_WINDOW_ID, { tabs: [], leaves: [] })
+  await runtime.parts.graph.syncWindowGraph(HEADLESS_RUNTIME_WINDOW_ID, { tabs: [], leaves: [] })
   for (const { ptyId, tabId, leafId, conversation } of panes) {
     registerBoundPty(runtime, ptyId, WORKSPACE, null, { tabId, leafId })
-    runtime['ptysById'].get(ptyId)!.launchAgent = 'antigravity'
-    runtime.noteAntigravityTerminalLaunched(ptyId, 'prev', conversation)
+    runtime.parts.records.ptysById.get(ptyId)!.launchAgent = 'antigravity'
+    runtime.parts.usageLimits.noteAntigravityTerminalLaunched(ptyId, 'prev', conversation)
   }
-  const moves = runtime['antigravityPaneMoves']
+  const moves = runtime.parts.usageLimits.antigravityPaneMoves
   /** Every restart the switch planned has been tried. */
   const settled = async () => {
     await new Promise((resolve) => setImmediate(resolve))
     await moves.plans
     await moves['restartQueue']
   }
-  const restarts = vi.spyOn(runtime, 'restartAgentPaneInPlace')
-  const { adapters, paneMover } = runtime.getAutomaticSwitchRuntime()
+  const restarts = vi.spyOn(runtime.parts.restarts, 'restartAgentPaneInPlace')
+  const { adapters, paneMover } = runtime.parts.usageLimits.getAutomaticSwitchRuntime()
   const terminal = adapters.get('antigravity')!.terminal!
   return {
     stopped,
@@ -195,7 +201,7 @@ async function limitedTerminals(panes: readonly Pane[], onStop?: () => Promise<u
     async switchAccount(recover: () => Promise<unknown>) {
       AGY_HOST_SELECTION.note({ selectedAccountId: 'next', accounts: [] })
       const recovery = Promise.withResolvers<void>()
-      await runtime.onAntigravityAccountSwitched({
+      await runtime.parts.usageLimits.onAntigravityAccountSwitched({
         from: 'prev',
         to: 'next',
         runningSessions: 'restart',

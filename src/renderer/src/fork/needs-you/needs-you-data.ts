@@ -2,7 +2,7 @@
 // control, the list and Next. It reads what the Decision inbox already reads (its live copies, so
 // nothing is read twice) and nothing while the feature is off.
 import { useMemo } from 'react'
-import { useBotHostLabels } from '@/components/bots/use-bot-host-label'
+import { useBotHostLabels } from '@/components/bots/hosts/use-bot-host-label'
 import {
   forkIdleRecoveryBridge,
   useForkDecisionInbox,

@@ -1,6 +1,6 @@
 // BAD-2117 (FORK.md "A workspace delete stops at a mounted disk"): a bot's or group's home folder is
 // asked for mounted disks before any part of the bot goes, and again right before the folder does.
-import { assertBotOwnsHome, type BotHomeFilesystem } from '../../bots/bot-home'
+import { assertBotOwnsHome, type BotHomeFilesystem } from '../../bots/workspaces/bot-home'
 import { InvalidArgumentError } from '../../runtime/rpc/rpc-argument-errors'
 import { forkMountReader } from './worktree-mount-stop'
 

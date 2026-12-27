@@ -29,7 +29,7 @@ import { ensureStructuredHostInstalled } from '../structured-sessions/creation/s
 
 async function listSleepers(ctx: RpcContext): Promise<ForkSleepersListResult> {
   await ensureStructuredHostInstalled(ctx)
-  const ps = await ctx.runtime.getWorktreePs()
+  const ps = await ctx.runtime.parts.overview.getWorktreePs()
   const sources = sleeperSourcesFromPs(ps.worktrees, forkSleeperChatFacts())
   const now = Date.now()
   // Main hears which chats are on screen only while chat sleep is on; the dialog fills the rest.
@@ -47,6 +47,7 @@ export const FORK_SLEEPERS_METHODS = [
     name: 'fork.sleepers.list',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkSleepersListParams,
     handler: async (_params, ctx) => listSleepers(ctx)
   }),
@@ -54,6 +55,7 @@ export const FORK_SLEEPERS_METHODS = [
     name: 'fork.sleepers.sleep',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkSleepersSleepParams,
     handler: async (params, ctx): Promise<ForkSleepersSleepResult> => {
       await ensureStructuredHostInstalled(ctx)
@@ -72,6 +74,7 @@ export const FORK_SLEEPERS_METHODS = [
     name: 'fork.sleepers.pin',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkSleepersPinParams,
     handler: async (params, ctx): Promise<ForkSleepersPinResult> => {
       const store = ctx.runtime.requireStore()

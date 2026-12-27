@@ -154,6 +154,7 @@ const METHODS = forkWatchAgentTyping([
     name: 'test.ownerOnly',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: z.object(pairingCallerReportParams()),
     handler: async (params, ctx) => {
       await forkRequireOwnerPerson(ctx, 'resume-all', params, 'Test.')
@@ -164,6 +165,7 @@ const METHODS = forkWatchAgentTyping([
     name: 'terminal.send',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: z.object({ terminal: z.string(), text: z.string().optional() }),
     handler: async (params) => ({ send: { handle: params.terminal, accepted: true } })
   })

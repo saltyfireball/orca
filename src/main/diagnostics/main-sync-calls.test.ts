@@ -1,15 +1,17 @@
 import { afterEach, expect, it } from 'vitest'
 import SyncDatabase from '../sqlite/sync-database'
-import { createEventLoopStallSummary, type EventLoopStallWindow } from './event-loop-delay-probe'
+import { createEventLoopStallSummary, type EventLoopStallWindow } from './event-loop-stall-summary'
 import {
   longestSyncCall,
   recordSyncCall,
   recordSyncCallsOnThisThread,
-  resetSyncCalls,
-  resetSyncCallsForTests
+  resetSyncCalls
 } from './main-sync-calls'
 
-afterEach(() => resetSyncCallsForTests())
+afterEach(() => {
+  resetSyncCalls()
+  recordSyncCallsOnThisThread(false)
+})
 
 it('names the slowest SQLite statement main ran during a gap of a second or more', () => {
   recordSyncCallsOnThisThread(true)

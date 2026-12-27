@@ -24,13 +24,13 @@ export type ForkClashRuntime = {
 }
 
 /**
- * The runtime's terminals, for telling an idle workspace from a busy one (BAD-1418). Protected on
- * the runtime; bracket access keeps the name type-checked against upstream renames (as the agent
- * queue reads it). A runtime without them (a test stand-in) reads `status` every check.
+ * The runtime's terminals, for telling an idle workspace from a busy one (BAD-1418). A runtime
+ * without them (a test stand-in) reads `status` every check.
  */
 export function forkClashRuntimeTerminals(runtime: ForkClashRuntime): ClashTerminals | undefined {
-  const ptys = (runtime as unknown as OrcaRuntimeService)['ptysById'] as unknown
-  return ptys instanceof Map ? () => (ptys as OrcaRuntimeService['ptysById']).values() : undefined
+  const { parts }: ForkClashRuntime & Partial<Pick<OrcaRuntimeService, 'parts'>> = runtime
+  const records = parts?.records
+  return records ? () => records.ptysById.values() : undefined
 }
 
 export function forkClashFleetDeps(runtime: ForkClashRuntime): ForkClashFleetDeps {

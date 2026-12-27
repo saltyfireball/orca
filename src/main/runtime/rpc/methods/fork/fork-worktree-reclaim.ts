@@ -20,7 +20,7 @@ async function workspaceUseCheck(
   ctx: RpcContext,
   lostWorkSettings: LostWorkSettings | undefined
 ): Promise<(worktreeId: string) => boolean> {
-  const { worktrees } = await ctx.runtime.getWorktreePs()
+  const { worktrees } = await ctx.runtime.parts.overview.getWorktreePs()
   const uses = lostWorkUseFromPs(
     worktrees,
     sleeperSourcesFromPs(worktrees, forkSleeperChatFacts(), { includeWorkers: true })
@@ -39,6 +39,7 @@ export const FORK_WORKTREE_RECLAIM_METHODS = [
     name: 'fork.worktreeReclaim.run',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkWorktreeReclaimRunParams,
     handler: async (params, ctx) => {
       const store = ctx.runtime.requireStore()

@@ -1,9 +1,13 @@
 // BAD-642 (FORK.md "Bot items: workers on a paired server"): a bot item's worker that a paired
 // server runs as its own (`orchestration worker-start --on`). The bot's host knows it only by its own
 // record, so the item marks it with the server, and the desktop reads it live from that server.
-import type { BotChatTreeWorker } from '../bots/bot-chat-tree'
-import type { BotItemLinkView, BotItemPullRequest, BotItemWorkerState } from '../bots/bot-items'
-import { botItemPrRefOfUrl } from '../bots/bot-items'
+import type { BotChatTreeWorker } from '../bots/chat-tree/bot-chat-tree'
+import type {
+  BotItemLinkView,
+  BotItemPullRequest,
+  BotItemWorkerState
+} from '../bots/items/bot-items'
+import { botItemPrRefOfUrl } from '../bots/items/bot-items'
 
 /** The paired server running a bot item's worker, as the bot's host names it. */
 export type ForkBotItemServerWorker = {

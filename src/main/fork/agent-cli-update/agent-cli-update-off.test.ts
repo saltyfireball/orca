@@ -27,6 +27,7 @@ vi.mock('./agent-cli-release-wait', () => ({
   forkAgentCliConsentWaiting: async <T>(consent: T) => consent
 }))
 vi.mock('../../agent-cli-update/agent-cli-own-install', () => ({
+  claudeMacBundleVersion: () => undefined,
   findOwnAgentCli: async () => ({
     ...cli,
     command: 'claude',
@@ -40,6 +41,8 @@ vi.mock('../../claude/managed-runtime/claude-managed-runtime', () => ({
   CLAUDE_MANAGED_RUNTIME: {
     pinWithFreshness: () => ({ fresh: true, value: { version: '2.1.8' } })
   },
+  claudePinChannel: () => 'stable',
+  claudeManagedExecutable: (folder: string) => `${folder}/claude`,
   claudeUpdateChannel: async () => 'stable'
 }))
 // Signed in to no Orca Cloud team, as fork builds are: the host's own setting decides.

@@ -3,11 +3,11 @@
 // the folder workspace lookup a runtime's store answers.
 import '../../runtime/rpc/dispatch/testing/unused-default-rpc-methods.test-fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { BotGroup } from '../../../shared/bots/bot-group'
+import type { BotGroup } from '../../../shared/bots/groups/bot-group'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import type { AgentSessionExecutionLocation } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import SyncDatabase from '../../sqlite/sync-database'
-import { runtimeBotGroups } from '../../bots/bot-group-runtime'
+import { runtimeBotGroups } from '../../bots/groups/bot-group-runtime'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
 import { AGENT_CONVERSATION_METHODS } from '../../runtime/rpc/methods/agent-conversations/agent-conversation-methods'
@@ -23,6 +23,7 @@ import {
   hostTestOperationId
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { installForkWorkspaceFolders } from '../workspace-folder/workspace-folder-path'
+import { withFlatParts, withFlatStores } from '../flat-runtime.test-fixture'
 import { AgentEventFeed, setActiveAgentEventFeed } from '../agent-events/agent-event-feed'
 
 // Only Date is fixed, so the wall clock cannot change a result; timers stay real.
@@ -67,15 +68,16 @@ beforeEach(async () => {
     })
   })
   const db = new SyncDatabase(':memory:')
-  const fake = {
+  const orchestrationDb = withFlatStores({ db })
+  const fake = withFlatParts({
     getRuntimeId: () => 'test-runtime',
-    getOrchestrationDb: () => ({ db }),
+    getOrchestrationDb: () => orchestrationDb,
     bots: { list: () => BOTS, enabled: () => true, assertEnabled: () => {} },
     requireStore: () => ({ getSettings: () => ({}) }),
     notifyBotGroupsChanged: () => {},
     ensureStructuredAgentSessionHost: async () => undefined,
     openAgentSessionRecordStore: async () => rig.store
-  }
+  })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: agent.read and the room store read only these.
   const runtime = fake as unknown as OrcaRuntimeService
   runtimeBotGroups(runtime).store.put(ROOM)
@@ -130,7 +132,7 @@ const folder = (id: string): AgentSessionExecutionLocation => ({
 describe('agent.read names where the chat ran', () => {
   it('an open chat: its worktree, the folder it runs in, no bot; existing fields unchanged', async () => {
     await chat('chat-open-1', worktree('repo-1::/work/app'))
-    await rig.host.setSessionTabVisibility('chat-open-1', true)
+    await rig.host.tabs.setSessionTabVisibility('chat-open-1', true)
     expect(await read('chat-open-1')).toEqual({
       orcaSessionId: 'chat-open-1',
       kind: 'chat',
@@ -164,9 +166,9 @@ describe('agent.read names where the chat ran', () => {
 
   it('a closed chat whose tab is gone still names its workspace and folder from its record', async () => {
     await chat('chat-closed-1', worktree('repo-1::/work/old'))
-    await rig.host.setSessionTabVisibility('chat-closed-1', true)
+    await rig.host.tabs.setSessionTabVisibility('chat-closed-1', true)
     await rig.host.close('chat-closed-1', 'evict')
-    await rig.host.setSessionTabVisibility('chat-closed-1', false)
+    await rig.host.tabs.setSessionTabVisibility('chat-closed-1', false)
     expect(await read('chat-closed-1')).toMatchObject({
       workspace: { id: 'repo-1::/work/old', path: '/work/old' },
       cwd: '/work/old',

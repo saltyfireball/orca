@@ -2,7 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../shared/bot-types'
-import { makeTestBotItem } from '../../../../shared/bots/bot-item.test-fixture'
+import { makeTestBotItem } from '../../../../shared/bots/items/bot-item.test-fixture'
 
 type State = {
   settings: Record<string, unknown>
@@ -32,11 +32,11 @@ vi.mock('@/lib/bot-catalog', () => ({ readBots: () => [BOT] }))
 vi.mock('@/lib/bot-catalog-snapshot', () => ({
   readBotItemsNeedingOwner: (bot: Bot) => counts.get(bot.id) ?? null
 }))
-vi.mock('@/components/bots/bot-workspace', () => ({
+vi.mock('@/lib/bots/workspaces/bot-workspace', () => ({
   findBotByWorkspace: (bots: Bot[], id: string | null) =>
     id === 'home-a' ? (bots.find((bot) => bot.id === 'a') ?? null) : null
 }))
-vi.mock('@/components/bots/items/bot-item-open', () => ({
+vi.mock('@/components/bots/items/opening/bot-item-open', () => ({
   openBotItem: (...args: unknown[]) => openBotItem(...args),
   closeBotItem: (...args: unknown[]) => closeBotItem(...args)
 }))

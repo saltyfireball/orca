@@ -2,8 +2,8 @@
 // budget: one namespace import there replaces upstream's startLocalWorker and prepareCodeWorkTip imports.
 import { startLocalWorker as upstreamStartLocalWorker } from '../../runtime/rpc/methods/orchestration/worker/start/local-worker-start'
 import { receivingSidePermission } from '../../runtime/rpc/methods/orchestration/worker/start/worker-chat-permission'
-import { BOT_ITEMS_WRITE_METHODS } from '../../runtime/rpc/methods/bots-items-write-methods'
-import { BOT_ITEM_ORIGIN_PREFIX } from '../../runtime/rpc/methods/bots-items-worker-origin'
+import { BOT_ITEMS_WRITE_METHODS } from '../../runtime/rpc/methods/bots/items/write-methods'
+import { BOT_ITEM_ORIGIN_PREFIX } from '../../runtime/rpc/methods/bots/items/worker-origin'
 import { forkTaskProfileStart } from '../agent-profiles/agent-profile-task-launch'
 
 export { prepareCodeWorkTip } from '../../runtime/rpc/methods/orchestration/worker/start/worker-code-work-tip'

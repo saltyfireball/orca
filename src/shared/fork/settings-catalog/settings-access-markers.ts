@@ -5,6 +5,8 @@ import type { GlobalSettings } from '../../settings/global-settings-types'
 
 /** One-time migration and "already defaulted" markers. */
 export const MARKERS: readonly (keyof GlobalSettings)[] = [
+  // v1.4.324 merge: that the owner answered whether to keep a moved project's edits.
+  'wslMoveKeptEditsAnswered',
   // v1.4.322 merge: what the portable settings file governs and what it still lacks, and the hash
   // of a superseded parked key; the app records both itself.
   'settingsFileState',

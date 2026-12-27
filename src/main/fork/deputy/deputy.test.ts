@@ -48,7 +48,7 @@ vi.mock('electron', () => ({
 vi.mock('../../telemetry/client', () => ({ track: vi.fn() }))
 // Which chats are a bot's own: the deputy's worker, started in its home, is not (bot-own-chat.ts
 // reads the orchestration database for that; its own tests cover it).
-vi.mock('../../bots/bot-own-chat', () => ({
+vi.mock('../../bots/chats/bot-own-chat', () => ({
   isBotOwnChat: (record: { sessionId: string }) => record.sessionId !== WORKER_CHAT
 }))
 // Pause all's switch file, in memory: on, so resume-all has something to release.

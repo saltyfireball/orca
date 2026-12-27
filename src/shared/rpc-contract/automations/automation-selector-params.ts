@@ -2,6 +2,7 @@ import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import {
+  ClientWriteId,
   OptionalBoolean,
   OptionalPositiveInt,
   OptionalString,
@@ -218,6 +219,7 @@ export const AutomationRunNow = lazyZodSchema(() =>
     id: requiredString('Missing automation id'),
     expectedOwner: ExpectedOwner,
     callerSessionId: OptionalString,
+    clientWriteId: ClientWriteId.optional(),
     // Fork (BAD-1858): the owner token, for an owner's scheduled job the process walk reads as detached.
     ownerToken: z.string().min(1).max(200).optional()
   })

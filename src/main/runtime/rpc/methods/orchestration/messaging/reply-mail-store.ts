@@ -4,32 +4,34 @@ import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { MessageRow } from '../../../../orchestration/db/orchestration-records'
 import { runLifecycleWriteTransaction } from '../../../../orchestration/db/lifecycle-write-transaction-runner'
 import { replySubject } from '../../../../../../shared/orchestration/mailbox/reply-subject'
-import { runtimeBotGroups } from '../../../../../bots/bot-group-runtime'
-import { botAnswerPayload } from './bot-request-outcome'
+import { runtimeBotGroups } from '../../../../../bots/groups/bot-group-runtime'
+import { botAnswerPayload, type groupAnswerTurn } from './bot-request-outcome'
 
 /** Stores a reply to plain mail, with a bot request's answer record in the same write, and shows
  *  it in the room that answered it. `refuse` runs inside the write, before the mail is stored. */
 export function storeMailReply(
   runtime: OrcaRuntimeService,
   original: MessageRow,
-  recipient: { to: string; runId: string | undefined },
+  recipient: { to: string; runId: string | undefined; redirectedDispatchId?: string },
   replyFrom: string,
   body: string,
-  answerTurn: string | null,
+  answerTurn: Awaited<ReturnType<typeof groupAnswerTurn>>,
+  bindGroupMail: (messageId: string) => void,
   refuse?: () => void
 ): MessageRow {
   const db = runtime.getOrchestrationDb()
-  const senderDispatchId = db.getActiveDispatchForIdentity(
+  const senderDispatchId = db.dispatchLookup.getActiveDispatchForIdentity(
     replyFrom,
     runtime.getTerminalPaneKey(replyFrom) ?? undefined
   )?.id
   // The answer's record and its mail commit together, so a crash between them can't keep one alone.
   const reply = runLifecycleWriteTransaction(db.db, 'reply_with_answer', () => {
     refuse?.()
-    const stored = db.insertMessage({
+    const stored = db.messages.insertMessage({
       from: replyFrom,
       senderDispatchId,
       to: recipient.to,
+      redirectedDispatchId: recipient.redirectedDispatchId,
       subject: replySubject(original.subject),
       body,
       threadId: original.thread_id ?? original.id,
@@ -38,7 +40,8 @@ export function storeMailReply(
       // Refuses a group room's second answer, before the original is marked read.
       payload: botAnswerPayload(db, original, answerTurn !== null, recipient)
     })
-    db.markAsRead([original.id], { kind: 'reply' })
+    bindGroupMail(stored.id)
+    db.inbox.markAsRead([original.id], { kind: 'reply' })
     return stored
   })
   // Written only now, so a reply refused above (the room's second answer) never shows in it.

@@ -42,6 +42,7 @@ it('adds and selects a token account, and later selects and removes still answer
       userConfigDir: () => join(root, 'personal'),
       systemDefaultHome: () => join(root, 'personal'),
       copiedLoginIntoSystemDefault: () => false,
+      copiedLoginIntoSystemDefaultAsync: async () => false,
       coveredBySystemDefault: () => false,
       userHome: join(root, 'user'),
       systemDefaultLoginAsync: async () => null

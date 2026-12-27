@@ -54,6 +54,7 @@ import { configureRemoteServerUpdater } from '../../runtime/hosts/management/rem
 import { FORK_SERVER_UPDATE_METHODS } from '../../runtime/rpc/methods/fork/fork-server-update'
 import { UPDATER_METHODS } from '../../runtime/rpc/methods/updater/updater'
 import { mainProcessState } from '../../startup/main-process-state'
+import type { InstallRequests } from '../../updater/install/install-requests'
 import { UpdaterSetup } from '../../updater/lifecycle/updater-setup'
 import { FORK_UPDATE_INSTALL_WAIT_CHANNELS } from '../../../shared/fork/update-install-wait'
 import { RESTART_GUARD_DECISION_TRACE } from './restart-guard-decision-trace'
@@ -99,6 +100,7 @@ function setCap(minutes: number | undefined): void {
 }
 
 beforeEach(async () => {
+  vi.stubEnv('APPIMAGE', '/tmp/blackfish.AppImage') // Linux updates itself only as an AppImage
   installs = []
   runtimeId = 'runtime-before'
   trace.record.mockClear()
@@ -106,16 +108,19 @@ beforeEach(async () => {
   const updater = new UpdaterSetup()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the real updater's own protected fields, set as a packaged build with an update offered has them.
   const state = updater as unknown as {
-    autoUpdaterInitialized: boolean
-    currentStatus: { state: string; version: string }
+    isInitialized: boolean
+    updater: {
+      status: { status: { state: string; version: string } }
+      installs: Pick<InstallRequests, 'request'>
+    }
   }
-  state.autoUpdaterInitialized = true
-  state.currentStatus = { state: 'available', version: '2.0.0' }
+  state.isInitialized = true
+  state.updater.status.status = { state: 'available', version: '2.0.0' }
   // The native install is recorded; the computer then comes back as a new process.
-  vi.spyOn(updater, 'quitAndInstall').mockImplementation((trigger) => {
+  vi.spyOn(state.updater.installs, 'request').mockImplementation((trigger) => {
     installs.push(trigger)
     runtimeId = 'runtime-after'
-    state.currentStatus = { state: 'idle', version: '2.0.0' }
+    state.updater.status.status = { state: 'idle', version: '2.0.0' }
     return { accepted: true }
   })
   configureRemoteServerUpdater(
@@ -126,7 +131,7 @@ beforeEach(async () => {
       }),
       check: (id) => updater.getRemoteServerUpdaterSnapshot(id),
       download: (id) => {
-        state.currentStatus = { state: 'downloaded', version: '2.0.0' }
+        state.updater.status.status = { state: 'downloaded', version: '2.0.0' }
         return updater.getRemoteServerUpdaterSnapshot(id)
       },
       install: (id) => updater.installRemoteServerUpdate(id)

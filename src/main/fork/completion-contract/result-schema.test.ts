@@ -343,11 +343,11 @@ describe('the stored schema and value', () => {
   it('a retry or follow-up inherits the schema, not the value', () => {
     const r = rig()
     const db = r.homeDb
-    const from = db.createTask({ spec: 'first', runId: r.run.id })
+    const from = db.tasks.createTask({ spec: 'first', runId: r.run.id })
     const dispatch = createRootDispatch(db, from.id, 'term_worker')
     saveResultSchema(db, from.id, CLOSED)
     storeResultValue(db, from.id, '{"verdict":"pass"}')
-    const to = db.createTask({ spec: 'retry', runId: r.run.id })
+    const to = db.tasks.createTask({ spec: 'retry', runId: r.run.id })
 
     forkStoreDoneContract(db, to.id, {}, dispatch.id)
 
@@ -387,19 +387,16 @@ describe("the worker's preamble", () => {
     // Each "process" is a real runtime that opens the database file the way the app does.
     const boot = (): OrchestrationDb => {
       const runtime = new OrcaRuntimeService(null)
-      vi.spyOn(
-        runtime as unknown as { orchestrationDbPath: () => string },
-        'orchestrationDbPath'
-      ).mockReturnValue(path)
+      vi.spyOn(runtime.parts.orchestration, 'orchestrationDbPath').mockReturnValue(path)
       return runtime.getOrchestrationDb()
     }
     const first = boot()
-    const run = first.createRun({
+    const run = first.runs.createRun({
       objective: 'result schema',
       coordinatorHandle: 'term_coordinator',
       coordinatorPaneKey: 'tab-c::22222222-2222-4222-8222-222222222222' as never
     })
-    const task = first.createTask({ spec: 'do the work', runId: run.id })
+    const task = first.tasks.createTask({ spec: 'do the work', runId: run.id })
     forkStoreResultSchema(first, task.id, { forkResultSchema: CLOSED })
     first.close()
     // A new process: nothing has pointed the preamble at a database yet.

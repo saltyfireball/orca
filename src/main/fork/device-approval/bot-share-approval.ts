@@ -5,7 +5,7 @@ import type {
   BotShareDeviceStore
 } from '../../runtime/rpc/server/pairing/bot-share-device-store'
 import type { Bot } from '../../../shared/bot-types'
-import { botShareGivenName } from '../../../shared/bots/bot-home-of'
+import { botShareGivenName } from '../../../shared/bots/chats/bot-home-of'
 import type { ForkDeviceActionResult, ForkPairedDevice } from '../../../shared/fork/device-approval'
 import type { DeviceApprovalStore } from './device-approval-store'
 import type { DeviceFileNotice } from './device-rows-record'

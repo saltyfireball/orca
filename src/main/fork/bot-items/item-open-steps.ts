@@ -2,10 +2,10 @@
 // `step` marks written since. bot-items-reads.ts, at max-lines, adds them to the view rows in one
 // call, and the owner's step marks check against them (BAD-1640).
 import type SyncDatabase from '../../sqlite/sync-database'
-import { botItemEventId } from '../../../shared/bots/bot-items'
+import { botItemEventId } from '../../../shared/bots/items/bot-items'
 import { botItemStepsOfRows, type BotItemStepsView } from '../../../shared/bots/bot-item-steps'
-import { eventRecordOf } from '../../bots/bot-items-rows'
-import type { BotItemEventRecord, BotItemRecord } from '../../bots/bot-items-schema'
+import { eventRecordOf } from '../../bots/items/bot-items-rows'
+import type { BotItemEventRecord, BotItemRecord } from '../../bots/items/bot-items-schema'
 
 export type ForkItemSteps = {
   /** Fork BAD-747: each open item's steps, folded from its newest `steps` event and the marks after it.
@@ -44,6 +44,22 @@ export function forkOpenSteps(
     out[mark.itemUid]?.marks.push(mark)
   }
   return out
+}
+
+/** A shown item's `rows` with its steps view; an events-only read has none. */
+export function forkWithShownSteps<S extends { rows: { items: readonly BotItemRecord[] } | null }>(
+  db: SyncDatabase,
+  shown: S
+): Omit<S, 'rows'> & {
+  rows: (NonNullable<S['rows']> & Required<ForkItemSteps>) | Extract<S['rows'], null>
+} {
+  const { rows } = shown
+  // oxlint-disable typescript/consistent-type-assertions -- SAFETY: `rows` is S's own; only null is falsy
+  return {
+    ...shown,
+    rows: rows ? forkWithItemSteps(db, rows as NonNullable<S['rows']>) : (rows as never)
+  }
+  // oxlint-enable typescript/consistent-type-assertions
 }
 
 /** `rows` with each open item's steps view. */

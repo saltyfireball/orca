@@ -15,19 +15,19 @@ import { readAnswerSenderSnapshot } from '../../../../../../shared/agent-session
 import { structuredMailSource } from '../../../../orchestration/mailbox/structured-mail/structured-mail-source'
 
 vi.mock(
-  '../../../../../bots/bot-session-tabs',
+  '../../../../../bots/chats/bot-session-tabs',
   async () => (await import('./bot-recipient.test-fixture')).botSessionTabsMock
 )
 vi.mock(
-  '../../../../../bots/bot-chat-session',
+  '../../../../../bots/chats/bot-chat-session',
   async () => (await import('./bot-recipient.test-fixture')).botChatSessionMock
 )
 vi.mock(
-  '../../../../../bots/bot-chat-mail-hold',
+  '../../../../../bots/chats/bot-chat-mail-hold',
   async () => (await import('./bot-recipient.test-fixture')).botChatMailHoldMock
 )
 vi.mock(
-  '../../../../../bots/bot-chat-status-line',
+  '../../../../../bots/chats/bot-chat-status-line',
   async () => (await import('./bot-recipient.test-fixture')).botChatStatusLineMock
 )
 vi.mock('./recipient-routing', async (importOriginal) =>
@@ -67,7 +67,7 @@ describe('mail to a bot chat from a sender with no terminal', () => {
       to_handle: `orca_session_id:${DOCS_CHAT}`,
       type: 'handoff'
     })
-    expect(db.getAllMessagesForHandle(`orca_session_id:${DOCS_CHAT}`)).toHaveLength(1)
+    expect(db.inbox.getAllMessagesForHandle(`orca_session_id:${DOCS_CHAT}`)).toHaveLength(1)
   })
 
   // BAD-1075: the card names a service by the bot it names, else by the computer, never "an agent".
@@ -78,7 +78,7 @@ describe('mail to a bot chat from a sender with no terminal', () => {
       { to: 'bot:Docs', chat: DOCS_CHAT, type: 'status', subject: 'Note', body: 'hi', ...params },
       { runtime }
     )
-    const [message] = db.getAllMessagesForHandle(`orca_session_id:${DOCS_CHAT}`)
+    const [message] = db.inbox.getAllMessagesForHandle(`orca_session_id:${DOCS_CHAT}`)
     const source = structuredMailSource({
       db,
       mailboxHandle: `orca_session_id:${DOCS_CHAT}`,
@@ -117,15 +117,15 @@ describe('mail to a bot chat from a sender with no terminal', () => {
         },
         { runtime }
       )
-    const askedId = () => db.getAllMessagesForHandle(`orca_session_id:${DOCS_CHAT}`)[0]!.id
+    const askedId = () => db.inbox.getAllMessagesForHandle(`orca_session_id:${DOCS_CHAT}`)[0]!.id
     const answer = () => reply(DOCS_CHAT, { id: askedId(), body: 'pnpm, version 9.' })
 
     it('mails the answer into the named chat, from the bot that answered, on the thread', async () => {
       await ask({ replyTo: 'bot:Ranger', replyChat: `chat:${RANGER_CHAT}` })
-      const asked = db.getAllMessagesForHandle(`orca_session_id:${DOCS_CHAT}`)[0]!
+      const asked = db.inbox.getAllMessagesForHandle(`orca_session_id:${DOCS_CHAT}`)[0]!
       expect(JSON.parse(asked.payload!).botRequest.answerAppears).toContain("Ranger's chat")
       await answer()
-      const [reply] = db.getAllMessagesForHandle(`orca_session_id:${RANGER_CHAT}`)
+      const [reply] = db.inbox.getAllMessagesForHandle(`orca_session_id:${RANGER_CHAT}`)
       expect(reply).toMatchObject({
         from_handle: `orca_session_id:${DOCS_CHAT}`,
         reply_to: asked.id,
@@ -133,7 +133,7 @@ describe('mail to a bot chat from a sender with no terminal', () => {
         body: 'pnpm, version 9.'
       })
       expect(JSON.parse(reply!.payload!).botAnswer.from).toBe('Docs')
-      expect(db.getAllMessagesForHandle('unknown')).toHaveLength(0)
+      expect(db.inbox.getAllMessagesForHandle('unknown')).toHaveLength(0)
     })
 
     it("goes to the reply-to bot's Home Chat without --reply-chat", async () => {
@@ -142,13 +142,13 @@ describe('mail to a bot chat from a sender with no terminal', () => {
       )
       await ask({ replyTo: 'bot:Ranger' })
       await answer()
-      expect(db.getAllMessagesForHandle(`orca_session_id:${RANGER_THREAD}`)).toHaveLength(1)
+      expect(db.inbox.getAllMessagesForHandle(`orca_session_id:${RANGER_THREAD}`)).toHaveLength(1)
     })
 
     it('tells the answering bot a reply has no route without --reply-to, and stores none', async () => {
       await ask({})
       await expect(answer()).rejects.toMatchObject({ code: 'reply_no_route' })
-      expect(db.getAllMessagesForHandle('unknown')).toHaveLength(0)
+      expect(db.inbox.getAllMessagesForHandle('unknown')).toHaveLength(0)
     })
 
     it('refuses a bot that is not here, and a chat that is not its, before sending', async () => {
@@ -156,7 +156,7 @@ describe('mail to a bot chat from a sender with no terminal', () => {
       await expect(ask({ replyTo: 'bot:Ranger', replyChat: DOCS_CHAT })).rejects.toMatchObject({
         code: 'bot_chat_not_found'
       })
-      expect(db.getAllMessagesForHandle(`orca_session_id:${DOCS_CHAT}`)).toHaveLength(0)
+      expect(db.inbox.getAllMessagesForHandle(`orca_session_id:${DOCS_CHAT}`)).toHaveLength(0)
     })
   })
 })

@@ -53,19 +53,19 @@ afterEach(() => {
 
 /** A worker cut mid-turn by a restart, its terminal gone. */
 function lostWorker(index = 0): string {
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'maintenance',
     coordinatorHandle: 'term_coordinator',
     coordinatorPaneKey: 'tab_c:leaf_c'
   })
-  const task = db.createTask({ spec: 'keep working', runId: run.id })
-  const { dispatch } = db.createStartingWorkerDispatch({
+  const task = db.tasks.createTask({ spec: 'keep working', runId: run.id })
+  const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
     creator: { kind: 'system' },
     maxDepth: Number.MAX_SAFE_INTEGER,
     taskId: task.id,
     startOptions: { topology: 'current', agent: 'codex' }
   })
-  db.prepareStartingWorkerAuthority({
+  db.workerAuthority.prepareStartingWorkerAuthority({
     dispatchId: dispatch.id,
     handle: `term_lost${index}`,
     paneKey: `tab_lost:leaf_lost${index}`,
@@ -75,7 +75,7 @@ function lostWorker(index = 0): string {
     effects: [],
     terminalOwnership: 'created'
   })
-  db.markWorkerDispatchReady(dispatch.id)
+  db.workerDispatches.markWorkerDispatchReady(dispatch.id)
   db.db
     .prepare('UPDATE worker_terminal_resources SET resume_session = ? WHERE owner_dispatch_id = ?')
     .run(
@@ -167,7 +167,7 @@ describe('a restart while Pause all is engaged', () => {
 
     await writeForkPauseAll(false, { by: 'cli' })
     await vi.waitFor(() => expect(start.sendPrompt).toHaveBeenCalledTimes(1))
-    expect(db.getDispatchContextById(dispatchId)?.assignee_handle).toBe('term_resumed')
+    expect(db.dispatches.getDispatchContextById(dispatchId)?.assignee_handle).toBe('term_resumed')
     expect(start.offers.list()).toEqual([])
     // A second release, by the listener or by hand, resumes nothing again.
     expect(await start.holds.release()).toEqual([])

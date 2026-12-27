@@ -15,6 +15,7 @@ import { installForkWorkerRetry } from './worker-retry-live'
 import { recordRetry, settleRetry } from './retry-store'
 import { readForkDigestRetries } from './retry-digest'
 import { formatForkDigestText } from '../../../shared/fork/digest-format'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 import { totalForkDigest } from '../../../shared/fork/digest'
 
 vi.mock('../pause-all/pause-all-state', () => ({ isForkPauseAllEngaged: () => false }))
@@ -33,7 +34,7 @@ function runtimeFor(
   pane: string,
   settings: Record<string, unknown>
 ): OrcaRuntimeService {
-  return {
+  return withFlatParts({
     getOrchestrationDb: () => db,
     bots: { list: () => [] },
     // Upstream's worker-start checks the agent is installed before any launch.
@@ -48,7 +49,7 @@ function runtimeFor(
     requireStore: () => ({ getSettings: () => ({ forkWorkerRetry: true, ...settings }) }),
     notifyMessageArrived: vi.fn(),
     getExternalConversationSeam: () => null
-  } as unknown as OrcaRuntimeService
+  }) as unknown as OrcaRuntimeService
 }
 
 function rig() {
@@ -61,7 +62,7 @@ function rig() {
     .run(dispatch.id)
   /** The coordinator's crew row of a Dispatch's worker, found by its Task's title. */
   const rowOf = (dispatchId: string) => {
-    const task = f.db.getTask(f.db.getDispatchContextById(dispatchId)!.task_id)!
+    const task = f.db.tasks.getTask(f.db.dispatches.getDispatchContextById(dispatchId)!.task_id)!
     const rows = buildCrewSnapshot('term_coord', f.deps).sections.managing
     return rows.find((row) => row.task?.title === task.task_title)
   }
@@ -116,7 +117,7 @@ describe('a retry in the crew view and the Task history', () => {
     expect(rowOf(dispatch.id)?.forkRetry).toMatchObject({ state: 'restarted', side: 'ended' })
     expect(formatForkContract(shown)).toContain(`retry 1 started: ${waiting!.reason}`)
 
-    const restart = db.getDispatchContextById(restartId)!
+    const restart = db.dispatches.getDispatchContextById(restartId)!
     expect(rowOf(restartId)?.forkRetry).toEqual({
       attempt: 1,
       reason: waiting!.reason,
@@ -127,7 +128,9 @@ describe('a retry in the crew view and the Task history', () => {
       `was started by automatic retry 1 of Task ${dispatch.task_id}: ${waiting!.reason}`
     )
     // The restart was started in the workspace the ended worker had.
-    const startOptions = JSON.parse(db.getWorkerDispatch(restartId)!.start_options ?? '{}')
+    const startOptions = JSON.parse(
+      db.workerDispatches.getWorkerDispatch(restartId)!.start_options ?? '{}'
+    )
     expect(startOptions).toMatchObject({ resolvedWorktreeId: 'wt_1' })
 
     // The digest's "Worker retries" block names the same retry with its reason.

@@ -77,10 +77,13 @@ export async function isWorkerBranchMerged(
 ): Promise<boolean> {
   const branch = await currentBranch(git, cwd, signal)
   const base = await resolveLostWorkBase(git, cwd, undefined, signal)
-  if (gh && branch && branch !== base?.branch) {
-    if ((await hasMergedPullRequest(gh, cwd, branch, signal)) === true) {
-      return true
-    }
+  if (
+    gh &&
+    branch &&
+    branch !== base?.branch &&
+    (await hasMergedPullRequest(gh, cwd, branch, signal)) === true
+  ) {
+    return true
   }
   if (!base || !branch || branch === base.branch) {
     return false

@@ -56,6 +56,7 @@ export const FORK_POOLED_LIMITS_METHODS = [
     name: 'fork.limits.machineUsage',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkMachineUsageParams,
     handler: (params, ctx): Promise<ForkMachineUsageResult> =>
       readForkMachineUsage(deps(ctx), params)
@@ -64,6 +65,7 @@ export const FORK_POOLED_LIMITS_METHODS = [
     name: 'fork.limits.usage',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkPooledLimitsParams,
     handler: (params, ctx): Promise<ForkPooledLimitsResult> =>
       readForkPooledLimits(deps(ctx), params)

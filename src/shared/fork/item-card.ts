@@ -1,7 +1,7 @@
 // A bot item and the Linear card it links (BAD-1111, FORK.md "An item closes its card"): the pure
 // rules. A card is a Linear issue URL the item linked as its work (`item link <n> KEY`, BAD-2035); a
 // URL linked as it is, or the issue an item started from, is a reference and never moved.
-import { botItemLinearKeyOfUrl } from '../bots/bot-item-link-names'
+import { botItemLinearKeyOfUrl } from '../bots/items/bot-item-link-names'
 
 /** A bare card key as `item link` takes it: upper case, as Linear writes keys, so a file named
  *  `notes-2` stays a file. */

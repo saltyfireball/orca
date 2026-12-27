@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { BotGroup } from '../../shared/bots/bot-group'
+import type { BotGroup } from '../../shared/bots/groups/bot-group'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { forkRoomRunsInChat } from './bot-room-lookup'
 import { FORK_BOT_ROOM_HANDLERS } from './bot-room-handlers'

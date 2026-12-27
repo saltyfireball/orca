@@ -24,12 +24,12 @@ vi.mock('../../../shared/app-lifecycle/app-environment', async (importOriginal) 
   hasAppEnvironment: () => paths.userData !== ''
 }))
 const added = vi.hoisted((): string[] => [])
-vi.mock('../../bots/bot-tools-host', async (importOriginal) => ({
+vi.mock('../../bots/tools/bot-tools-host', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   addBotTool: async (_home: unknown, server: { name: string }) => void added.push(server.name)
 }))
 
-import type { BotShare } from '../../../shared/bots/bot-team-shares'
+import type { BotShare } from '../../../shared/bots/sharing/bot-team-shares'
 import { FORK_BOT_CALLS_BY_PROCESS } from './bot-calls-asking-chat'
 import { FINCH, WREN } from './session-caller-writes.test-fixture'
 import {
@@ -187,7 +187,7 @@ it("a teammate's chat cannot close the owner's chats by leaving its id out", asy
   under(AGENT[WREN]!)
   const close = () => send(two, call('bots.chats.close', { bot: 'Finch', chatIds: [FINCH] }))
   expect(await close()).toEqual({ ok: true })
-  two.runtime.getOrchestrationDb().recordBotConversationActsFor(WREN, {
+  two.runtime.getOrchestrationDb().botConversationActsFor.recordBotConversationActsFor(WREN, {
     actsFor: [
       {
         kind: 'person',

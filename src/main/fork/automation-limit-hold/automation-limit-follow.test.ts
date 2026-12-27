@@ -14,6 +14,7 @@ import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-w
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { automationRunOperationId } from '../../automations/launch/automation-run-operation'
 import { observeAutomationChatRun } from '../../automations/observation/runtime-chat-run-observer'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 import {
   automationLimitStoppedResult,
   setForkAutomationLimitStopNote
@@ -100,9 +101,11 @@ function observe(snapshot: AgentJournalSnapshot) {
   const listeners: ((event: AgentSessionTurnCompletionEvent) => void)[] = []
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the host reads the observer calls
   setStructuredAgentSessionHost({
-    automationRun: async () => snapshot,
-    queuedSendAnswer: async () => null,
-    currentWork: async () => ({ working: () => false, hasActionablePrompt: () => false }),
+    reads: {
+      automationRun: async () => snapshot,
+      queuedSendAnswer: async () => null,
+      currentWork: async () => ({ working: () => false, hasActionablePrompt: () => false })
+    },
     subscribeTurnCompletions: (listener: {
       emit: (event: AgentSessionTurnCompletionEvent) => void
     }) => {
@@ -118,13 +121,13 @@ function observe(snapshot: AgentJournalSnapshot) {
     }
   } as never)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the runtime calls the observer makes
-  const runtime = {
+  const runtime = withFlatParts({
     ensureStructuredAgentSessionHost: async () => {},
     openAgentSessionRecordStore: async () => ({
       getOperationRow: () => undefined,
       getConversation: () => ({ provider: 'claude', location: { workspaceId: 'ws-1' } })
     })
-  } as unknown as OrcaRuntimeService
+  }) as unknown as OrcaRuntimeService
   let settled: Awaited<ReturnType<typeof observeAutomationChatRun>> | undefined
   void observeAutomationChatRun(runtime, run, new AbortController().signal, true).then(
     (value) => (settled = value)

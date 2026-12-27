@@ -65,6 +65,7 @@ export const FORK_LETTERS_RPC_METHODS = [
     name: NAMES.send,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkLettersSendParams,
     handler: async (params, ctx): Promise<ForkLettersSendResult> => {
       const letter = await sendForkLetter(await deps(ctx), params, callerOf(ctx, params.from))
@@ -76,6 +77,7 @@ export const FORK_LETTERS_RPC_METHODS = [
     name: NAMES.list,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkLettersListParams,
     handler: async (params, ctx) => listForkLetters(await deps(ctx), params.chat, params.limit)
   }),
@@ -83,6 +85,7 @@ export const FORK_LETTERS_RPC_METHODS = [
     name: NAMES.chats,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkLettersChatsParams,
     handler: async (_params, ctx) => ({ chats: await (await deps(ctx)).chats() })
   }),
@@ -90,6 +93,7 @@ export const FORK_LETTERS_RPC_METHODS = [
     name: NAMES.deliver,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkLettersDeliverParams,
     handler: async (params, ctx) => {
       const device = requirePaired(ctx)
@@ -100,6 +104,7 @@ export const FORK_LETTERS_RPC_METHODS = [
     name: NAMES.collect,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkLettersCollectParams,
     handler: async (_params, ctx) => {
       const device = requirePaired(ctx)
@@ -110,6 +115,7 @@ export const FORK_LETTERS_RPC_METHODS = [
     name: NAMES.boardAdd,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkBoardAddParams,
     handler: async (params, ctx) => ({
       ask: await addForkBoardAsk(await deps(ctx), params, callerOf(ctx, params.from))
@@ -119,6 +125,7 @@ export const FORK_LETTERS_RPC_METHODS = [
     name: NAMES.boardList,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkBoardListParams,
     handler: async (params, ctx) => listForkBoardAsks(await deps(ctx), params.all === true)
   }),
@@ -126,6 +133,7 @@ export const FORK_LETTERS_RPC_METHODS = [
     name: NAMES.boardClose,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkBoardCloseParams,
     handler: async (params, ctx) => ({
       ask: await closeForkBoardAsk(await deps(ctx), params, callerOf(ctx, params.from))

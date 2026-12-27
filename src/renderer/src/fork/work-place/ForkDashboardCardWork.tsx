@@ -6,9 +6,9 @@ import { useAppStore } from '@/store'
 import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
-import { findBotByWorkspace } from '@/components/bots/bot-workspace'
-import { botOfFolders, selectFolderAncestors } from '@/components/bots/use-worktree-bot'
-import { useBotComputerLabel } from '@/components/bots/use-bot-host-label'
+import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
+import { botOfFolders, selectFolderAncestors } from '@/components/bots/workspaces/use-worktree-bot'
+import { useBotComputerLabel } from '@/components/bots/hosts/use-bot-host-label'
 import type { DashboardCard } from '../../../../shared/agent-status/presentation/dashboard-snapshot'
 import {
   LOCAL_EXECUTION_HOST_ID,

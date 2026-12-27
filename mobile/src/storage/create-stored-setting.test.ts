@@ -72,12 +72,13 @@ it('reads and rewrites the bytes older builds saved', async () => {
   )
   await expectRoundTrip(
     'orca:notificationDeliveryPreferences',
-    '{"onlyWhenDesktopAway":false,"onlyWhenAgentNeedsInput":true,"sound":false,"suppressWhileViewing":false}',
+    '{"onlyWhenDesktopAway":false,"onlyWhenAgentNeedsInput":true,"sound":false,"suppressWhileViewing":false,"hidePreviews":false}',
     {
       onlyWhenDesktopAway: false,
       onlyWhenAgentNeedsInput: true,
       sound: false,
-      suppressWhileViewing: false
+      suppressWhileViewing: false,
+      hidePreviews: false
     },
     loadNotificationDeliveryPreferences,
     saveNotificationDeliveryPreferences

@@ -1,6 +1,6 @@
 // Bot rooms from the CLI (BAD-1092, FORK.md): `orca bot room list|members|read|post|stop`. list and
 // members read `bots.groups.list`; read, post and stop go through the owner token.
-import type { BotGroup } from '../../shared/bots/bot-group'
+import type { BotGroup } from '../../shared/bots/groups/bot-group'
 import {
   FORK_BOT_ROOM_COLOR_METHOD,
   FORK_BOT_ROOM_POST_METHOD,

@@ -15,6 +15,7 @@ export const DESKTOP_WINDOW_METHODS = [
     name: 'desktop.openWindowInBackground',
     permission: 'desktop-control',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: async () => ({ requested: requestBackgroundWindowOpen() })
   }),
@@ -23,6 +24,7 @@ export const DESKTOP_WINDOW_METHODS = [
     name: DESKTOP_OPEN_MOBILE_PAIRING_METHOD,
     permission: 'desktop-control',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: DesktopOpenMobilePairingParamsSchema,
     handler: async ({ environmentId, ...report }, ctx) => {
       if (ctx.callerScope && ctx.callerScope.kind !== 'owner') {

@@ -1,10 +1,10 @@
 // Fleet view (BAD-1503, FORK.md): the hard gates an item's open ask touches, read from the item's own
 // title and question event, never from what the answering tool says about it.
-import { botItemQuestionShape } from '../../../shared/bots/bot-item-ask'
-import { parseBotItemEventId } from '../../../shared/bots/bot-items'
+import { botItemQuestionShape } from '../../../shared/bots/items/bot-item-ask'
+import { parseBotItemEventId } from '../../../shared/bots/items/bot-items'
 import { ownerHardGates, type OwnerHardGate } from '../../../shared/fork/owner-relay'
-import type { BotItemsRemote } from '../../bots/bot-items-ops'
-import type { BotItemRecord } from '../../bots/bot-items-schema'
+import type { BotItemsRemote } from '../../bots/items/bot-items-ops'
+import type { BotItemRecord } from '../../bots/items/bot-items-schema'
 
 /** BAD-1545: when the ask was made: its question event's time, else the item's last change. */
 export async function itemAskedAt(

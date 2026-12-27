@@ -17,13 +17,13 @@ vi.mock('@/lib/bot-hosts', () => ({
 vi.mock('@/lib/bot-catalog', () => ({
   openBotHomeTab: (...args: unknown[]) => openBotHomeTab(...args)
 }))
-vi.mock('@/components/bots/items/bot-item-open', () => ({
+vi.mock('@/components/bots/items/opening/bot-item-open', () => ({
   openBotItem: (...args: unknown[]) => openBotItem(...args)
 }))
 vi.mock('@/lib/workspace/activation/worktree-activation', () => ({
   activateAndRevealWorkspace: (...args: unknown[]) => activateAndRevealWorkspace(...args)
 }))
-vi.mock('@/components/sidebar/workspace-card/activity/use-worktree-agent-activation', () => ({
+vi.mock('@/lib/agent-session/open/use-worktree-agent-activation', () => ({
   activateWorktreeAgentPane: (...args: unknown[]) => activateWorktreeAgentPane(...args)
 }))
 vi.mock('../decision-inbox/decision-inbox-actions', () => ({

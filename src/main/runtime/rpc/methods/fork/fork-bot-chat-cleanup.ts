@@ -41,6 +41,7 @@ export const FORK_BOT_CHAT_CLEANUP_METHODS = [
     name: FORK_BOT_CHAT_CLEANUP_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkBotChatCleanupParams,
     handler: async (params, ctx): Promise<ForkBotChatCleanupResult> => {
       const dryRun = params.dryRun === true
@@ -56,6 +57,7 @@ export const FORK_BOT_CHAT_CLEANUP_METHODS = [
     name: FORK_BOT_CHAT_OLDER_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkBotChatOlderParams,
     handler: async (params, { runtime }) =>
       forkOlderBotChats(await readSharedBotChatTree(runtime, { botId: params.botId }), params)

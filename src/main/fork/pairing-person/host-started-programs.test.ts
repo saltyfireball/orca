@@ -37,6 +37,7 @@ const METHODS = [
     name: 'test.ownerOnly',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: z.object(pairingCallerReportParams()),
     handler: async (params, ctx) => {
       await forkRequireOwnerPerson(ctx, 'resume-all', params, 'Test.')
@@ -48,6 +49,7 @@ const METHODS = [
     name: 'test.read',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: async () => ({ read: true })
   })

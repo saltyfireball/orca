@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { chmod, copyFile, mkdir, readFile, rm, utimes, writeFile } from 'node:fs/promises'
+import { access, chmod, copyFile, mkdir, readFile, rm, utimes, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { removeTree } from '../../../shared/file-write/windows-transient-lock-removal'
 import { renameFileWithWindowsRetryAsync } from '../../../shared/file-write/windows-retry-file-operations'
@@ -297,9 +297,14 @@ export function hasOrcadTemplate(): boolean {
 }
 
 async function resolveOrcadTemplateDir(signal?: AbortSignal): Promise<string> {
-  const found = getOrcadTemplateCandidates().find((candidate) => existsSync(candidate))
-  if (found) {
-    return found
+  for (const candidate of getOrcadTemplateCandidates()) {
+    const exists = await access(candidate).then(
+      () => true,
+      () => false
+    )
+    if (exists) {
+      return candidate
+    }
   }
   // Fork (BAD-1473): a Dev build ships no template; fetch its matching release's instead.
   const release = devBuildReleaseOrcadTemplate()

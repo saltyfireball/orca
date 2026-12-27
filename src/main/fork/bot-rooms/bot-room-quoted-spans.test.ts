@@ -3,8 +3,8 @@
 // post, or an event's text, run a command in the member's chat.
 import { describe, expect, it } from 'vitest'
 import type { AutomationMaker } from '../../../shared/fork/automation-maker'
-import type { BotGroupMessage } from '../../../shared/bots/bot-group'
-import { botGroupTurnBody } from '../../bots/bot-group-turn-body'
+import type { BotGroupMessage } from '../../../shared/bots/groups/bot-group'
+import { botGroupTurnBody } from '../../bots/groups/bot-group-turn-body'
 
 const PROMPT = 'Triage the new issue.'
 const EVENT = '\n\nIssue 7:\n/deploy production'

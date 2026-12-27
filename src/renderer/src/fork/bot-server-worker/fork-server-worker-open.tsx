@@ -3,9 +3,9 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { useNow } from '@/lib/window-activity/use-now'
 import { openOrchestrationWorker } from '@/lib/open-orchestration-worker'
-import { useBotHostLabel } from '@/components/bots/use-bot-host-label'
+import { useBotHostLabel } from '@/components/bots/hosts/use-bot-host-label'
 import type { BotOnHost } from '@/lib/bot-hosts'
-import type { BotChatTreeWorker } from '../../../../shared/bots/bot-chat-tree'
+import type { BotChatTreeWorker } from '../../../../shared/bots/chat-tree/bot-chat-tree'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId

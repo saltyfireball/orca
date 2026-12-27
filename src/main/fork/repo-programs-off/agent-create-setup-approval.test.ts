@@ -16,6 +16,7 @@ import { WORKTREE_METHODS } from '../../runtime/rpc/methods/workspaces/worktree'
 import { createWorkerWorktree } from '../../runtime/rpc/methods/orchestration/worker/start/placement/worker-worktree-creation'
 import { git, programsProject } from './repo-programs-off.test-support'
 import { FORK_AGENT_SETUP_SKIPPED, forkAgentSetupRequest } from './agent-setup-approval'
+import { withFlatStores } from '../flat-runtime.test-fixture'
 import { setForkPairingPersonConfirm } from '../pairing-person/pairing-person-gate'
 
 const roots: string[] = []
@@ -140,7 +141,7 @@ describe('a worker start with --setup run (BAD-2030)', () => {
     return createWorkerWorktree({
       runtime: p.runtime,
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: creation records only worker stages.
-      db: { recordWorkerStage: () => {} } as never,
+      db: withFlatStores({ recordWorkerStage: () => {} }) as never,
       dispatchId: 'ctx_sample',
       requestedWorktree: 'new-top-level',
       target: { repoSelector: `id:${p.repo.id}` },
@@ -197,7 +198,7 @@ describe("worktree.runApprovedSetup after an agent's create skipped the setup (B
   // runner script handed to it is what would run.
   function started(p: Project): string[] {
     const scripts: string[] = []
-    p.runtime.provisionManagedWorktreeTerminals = async (args) => {
+    p.runtime.parts.workspaceCreation.provisionManagedWorktreeTerminals = async (args) => {
       scripts.push(args.setup?.runnerScriptPath ?? '')
       return { setupSpawned: Boolean(args.setup), setupTerminalHandle: null }
     }

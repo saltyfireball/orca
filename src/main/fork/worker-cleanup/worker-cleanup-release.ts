@@ -43,12 +43,12 @@ export async function closeThroughStockRelease(
   await reconcileRequestedWorkerTerminalReleases(runtime)
   const host = getStructuredAgentSessionHost()
   return claimed.flatMap(({ candidate, sessionId }): ForkWorkerCleanupItem[] => {
-    const row = db.getWorkerTerminalResource(candidate.resourceId)
+    const row = db.workerTerminals.getWorkerTerminalResource(candidate.resourceId)
     if (!row || row.release_state !== 'released' || !candidate.worktreeId) {
       return []
     }
     if (sessionId) {
-      const agent = host?.sessionAgent(sessionId) ?? null
+      const agent = host?.reads.sessionAgent(sessionId) ?? null
       return agent
         ? [
             {

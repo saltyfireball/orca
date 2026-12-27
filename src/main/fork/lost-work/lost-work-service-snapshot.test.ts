@@ -36,7 +36,7 @@ vi.mock('../../git/command-runner/git-exec-file', () => ({
     return { stdout: await run(args, options.cwd, options.stdin), stderr: '' }
   }
 }))
-vi.mock('../../ipc/workspace-cleanup/workspace-cleanup-worktree-listing', () => ({
+vi.mock('../../workspaces/cleanup/scan/workspace-cleanup-worktree-listing', () => ({
   listCleanupGitWorktrees: async (_store: unknown, repo: { path: string }) => ({
     route: { kind: 'local' },
     gitWorktrees: parseWorktreeList(await env.run!(['worktree', 'list', '--porcelain'], repo.path))

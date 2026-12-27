@@ -60,15 +60,17 @@ describe('a worker given a follow-up, finished again and closed', () => {
         lease: { claimStatus: 'released', ownerProcess: null, reservedSpawnToken: null }
       })
     )
-    Object.assign(hostRef.current!, {
-      captureAgentStartDestination: () => null,
-      isSessionTabVisible: (sessionId: string) => visible.has(sessionId),
+    Object.assign(Reflect.get(hostRef.current!, 'reads'), {
       revealSession: async (sessionId: string) => ({
         sessionId,
         workspaceId: WORKSPACE_X,
         agent: 'claude',
         readable: true
-      }),
+      })
+    })
+    Object.assign(hostRef.current!, {
+      captureAgentStartDestination: () => null,
+      tabs: { isSessionTabVisible: (sessionId: string) => visible.has(sessionId) },
       send: async (
         _caller: unknown,
         request: { envelope: { clientOperationId: string } }
@@ -90,7 +92,7 @@ describe('a worker given a follow-up, finished again and closed', () => {
       isBare: false,
       isMainWorktree: false
     }
-    vi.spyOn(h.runtime, 'showManagedTerminalWorkspace').mockResolvedValue({
+    vi.spyOn(h.runtime.parts.catalog, 'showManagedTerminalWorkspace').mockResolvedValue({
       ...git,
       git,
       id: WORKSPACE_X,
@@ -109,13 +111,15 @@ describe('a worker given a follow-up, finished again and closed', () => {
       sortOrder: 0,
       lastActivityAt: 0
     })
-    vi.spyOn(h.runtime, 'validateOrchestrationAgentLauncher').mockReturnValue()
-    vi.spyOn(h.runtime, 'getStructuredAgentSessionCreateSupport').mockResolvedValue({
+    vi.spyOn(h.runtime.parts.workers, 'validateOrchestrationAgentLauncher').mockReturnValue()
+    vi.spyOn(h.runtime.parts.chatHost, 'getStructuredAgentSessionCreateSupport').mockResolvedValue({
       supported: true
     })
-    vi.spyOn(h.runtime, 'publishStructuredAgentSessionTab').mockImplementation(async (input) => {
-      visible.add(input.sessionId)
-    })
+    vi.spyOn(h.runtime.parts.chats, 'publishStructuredAgentSessionTab').mockImplementation(
+      async (input) => {
+        visible.add(input.sessionId)
+      }
+    )
     const runId = idOf(
       resultOf(
         await h.dispatch(
@@ -128,7 +132,7 @@ describe('a worker given a follow-up, finished again and closed', () => {
       ).run
     )
     // The worker that made the workspace, then finished.
-    const { dispatch } = h.db.createStartingWorkerDispatch({
+    const { dispatch } = h.db.workerStarts.createStartingWorkerDispatch({
       taskSpec: 'Build the card',
       taskRunId: runId,
       creator: { kind: 'session', orcaSessionId: SESSION_X },
@@ -137,7 +141,7 @@ describe('a worker given a follow-up, finished again and closed', () => {
       runtimeEpoch: h.runtime.getRuntimeId()
     })
     first = dispatch.id
-    h.db.prepareStartingWorkerAuthority({
+    h.db.workerAuthority.prepareStartingWorkerAuthority({
       dispatchId: first,
       handle: mintStructuredWorkerHandle(),
       paneKey: mintStructuredWorkerPaneKey(SESSION_Y),
@@ -148,14 +152,14 @@ describe('a worker given a follow-up, finished again and closed', () => {
       effects: [{ kind: 'worktree', action: 'created_top_level', id: WORKSPACE_X }],
       terminalOwnership: 'created'
     })
-    h.db.failWorkerStart(first, 'dispatch_input', 'Reported')
+    h.db.workerDispatches.failWorkerStart(first, 'dispatch_input', 'Reported')
     // Its terminal is released after the report, as on a host, so the follow-up gets a record of its
     // own in the same chat pane (BAD-1269).
-    const release = h.db.requestWorkerTerminalRelease(first)
+    const release = h.db.terminalReleases.requestWorkerTerminalRelease(first)
     if (release.disposition !== 'requested') {
       throw new Error('Expected the finished worker to have a release request')
     }
-    h.db.settleWorkerTerminalRelease(release.resource.id)
+    h.db.terminalArchives.settleWorkerTerminalRelease(release.resource.id)
     // The follow-up came half an hour after that report.
     for (const table of ['worker_dispatches', 'worker_terminal_resources']) {
       const owner = table === 'worker_dispatches' ? 'dispatch_id' : 'owner_dispatch_id'

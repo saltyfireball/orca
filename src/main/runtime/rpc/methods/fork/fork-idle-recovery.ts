@@ -24,6 +24,7 @@ export const FORK_IDLE_RECOVERY_RPC_METHODS = [
     name: NAMES.inbox,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkIdleRecoveryInboxParams,
     handler: async () => listIdleRecoveryInbox()
   }),
@@ -31,6 +32,7 @@ export const FORK_IDLE_RECOVERY_RPC_METHODS = [
     name: NAMES.answer,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkIdleRecoveryAnswerParams,
     // BAD-1484: an agent's answer is the agent's; on a guard's row it waits for a person.
     handler: async (params, ctx) => forkInboxAnswer(params, ctx)
@@ -39,6 +41,7 @@ export const FORK_IDLE_RECOVERY_RPC_METHODS = [
     name: NAMES.pause,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkIdleRecoveryPauseParams,
     handler: async (params, ctx) => forkInboxSetPaused(params, ctx)
   }),
@@ -46,6 +49,7 @@ export const FORK_IDLE_RECOVERY_RPC_METHODS = [
     name: NAMES.status,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkIdleRecoveryStatusParams,
     handler: async () => readIdleRecoveryStatus()
   }),

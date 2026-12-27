@@ -126,10 +126,3 @@ export type ForkReviewGuideApi = {
   write: (request: ForkReviewGuideWindowRequest) => Promise<ForkReviewGuideState>
   cancel: (request: ForkReviewGuideWindowRequest) => Promise<ForkReviewGuideState>
 }
-
-/** The phone may call these on the host that runs its workspace (one hook in the mobile route table). */
-export const FORK_REVIEW_GUIDE_RPC_METHODS = [
-  'fork.reviewGuide.get',
-  'fork.reviewGuide.write',
-  'fork.reviewGuide.cancel'
-] as const

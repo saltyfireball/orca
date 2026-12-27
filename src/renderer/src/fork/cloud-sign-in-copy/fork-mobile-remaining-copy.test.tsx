@@ -53,7 +53,7 @@ vi.mock('../../lib/bot-host-orca-account', () => ({
   startBotHostSignIn: async () => {},
   useBotHostSignIn: () => ({ phase: 'idle' })
 }))
-vi.mock('../../components/bots/bot-host-sign-in-from-here', () => ({
+vi.mock('../../components/bots/hosts/bot-host-sign-in-from-here', () => ({
   BotHostSignInBlocked: () => null,
   useBotHostSignInFromHere: () => 'start'
 }))

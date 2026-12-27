@@ -4,8 +4,8 @@
 // An owner's event after the ask, or an open owner step, keeps the ask waiting; the answer is the
 // owner's comment with a `fork-go-ahead:` request id, which marks it taken by default in the same
 // transaction. The owner's later answer to that ask is taken as the answer, not refused as stale.
-import { botItemAskOf } from '../../../shared/bots/bot-item-ask'
-import { botItemEventId } from '../../../shared/bots/bot-items'
+import { botItemAskOf } from '../../../shared/bots/items/bot-item-ask'
+import { botItemEventId } from '../../../shared/bots/items/bot-items'
 import { botItemStepsFromEvents } from '../../../shared/bots/bot-item-steps'
 import {
   ITEM_GO_AHEAD_REQUEST_PREFIX,
@@ -14,12 +14,12 @@ import {
   itemGoAheadRequestId,
   type ItemGoAheadTaken
 } from '../../../shared/fork/item-go-ahead'
-import type { BotItemsOwner } from '../../bots/bot-items-owner'
-// BAD-1111: the items on one Linear card sit under the go-ahead class.
-import { ForkItemCardItems } from '../item-card/item-card-store'
-import type { BotItemWriteOutcome } from '../../bots/bot-items-input'
-import { eventRecordOf } from '../../bots/bot-items-rows'
-import type { BotItemRecord } from '../../bots/bot-items-schema'
+import type SyncDatabase from '../../sqlite/sync-database'
+import type { BotItemsOwner } from '../../bots/items/bot-items-owner'
+import type { BotItemsTables } from '../../bots/items/bot-items-tables'
+import type { BotItemWriteOutcome } from '../../bots/items/bot-items-input'
+import { eventRecordOf } from '../../bots/items/bot-items-rows'
+import type { BotItemRecord } from '../../bots/items/bot-items-schema'
 import { forkOpenSteps } from '../bot-items/item-open-steps'
 
 const TAKEN_LIMIT = 200
@@ -27,7 +27,14 @@ const DAY_MS = 24 * 60 * 60 * 1000
 
 type ItemRef = Pick<BotItemRecord, 'uid' | 'ownerBotId' | 'chatId'>
 
-export class ForkGoAheadItems extends ForkItemCardItems {
+export class ForkGoAheadItems {
+  constructor(
+    private readonly db: SyncDatabase,
+    private readonly readOnly: boolean,
+    private readonly tables: Pick<BotItemsTables, 'get'>,
+    private readonly ownerWrites: Pick<BotItemsOwner, 'ownerComment' | 'ownerCommentByRequest'>
+  ) {}
+
   /** Answers each reversible ask whose time ran out with its recommended answers; returns the items it
    *  answered. `now` is the caller's clock, so tests drive it. */
   forkGoAheadDue(now: number, defaultMinutes: number, botIds: readonly string[]): ItemRef[] {
@@ -58,7 +65,7 @@ export class ForkGoAheadItems extends ForkItemCardItems {
         itemGoAheadRequestId(askId, due.minutes),
         askId
       )
-      const item = this.get(uid)
+      const item = this.tables.get(uid)
       if (item) {
         answered.push({ uid, ownerBotId: item.ownerBotId, chatId: item.chatId })
       }
@@ -96,7 +103,7 @@ export class ForkGoAheadItems extends ForkItemCardItems {
     if (ownerSince !== undefined) {
       return null
     }
-    const item = this.get(uid)
+    const item = this.tables.get(uid)
     const steps = item ? forkOpenSteps(this.db, [item])[uid] : undefined
     const view = steps
       ? botItemStepsFromEvents(steps.set, steps.marks, botItemEventId(steps.set.id))
@@ -123,7 +130,7 @@ export class ForkGoAheadItems extends ForkItemCardItems {
       .all(now - days * DAY_MS, JSON.stringify(botIds))
     return rows.flatMap((row) => {
       const event = eventRecordOf(row)
-      const item = this.get(event.itemUid)
+      const item = this.tables.get(event.itemUid)
       const minutes = itemGoAheadMinutesOf(event.data)
       if (!item || minutes === null) {
         return []
@@ -156,20 +163,21 @@ export class ForkGoAheadItems extends ForkItemCardItems {
    *  upstream would refuse it because the ask is no longer waiting. Every other comment is upstream's.
    *  BAD-1962: only the question and plain flag are rewritten; the rest (skills, skipped lines, the
    *  Slack answer guard, keepWaiting and anything upstream adds) go to upstream as given. */
-  override ownerComment(...args: Parameters<BotItemsOwner['ownerComment']>): BotItemWriteOutcome {
+  ownerComment(...args: Parameters<BotItemsOwner['ownerComment']>): BotItemWriteOutcome {
     const [uid, text, actor, images, now, requestId, questionEventId, plain, ...rest] = args
     const replaced =
       questionEventId === undefined || plain === true || isGoAheadRequest(requestId)
         ? null
         : this.defaultAnswerOf(uid, questionEventId)
     if (replaced === null) {
-      return super.ownerComment(...args)
+      return this.ownerWrites.ownerComment(...args)
     }
-    const made = requestId === undefined ? null : this.ownerCommentByRequest(uid, requestId)
+    const made =
+      requestId === undefined ? null : this.ownerWrites.ownerCommentByRequest(uid, requestId)
     if (made !== null) {
       return { uid, eventId: made }
     }
-    const outcome = super.ownerComment(
+    const outcome = this.ownerWrites.ownerComment(
       uid,
       text,
       actor,
@@ -193,7 +201,7 @@ export class ForkGoAheadItems extends ForkItemCardItems {
   /** The default answer to `askId` when the item still stands on it: open, not asking again, and no
    *  answer of the owner's since. */
   private defaultAnswerOf(uid: string, askId: number): number | null {
-    const item = this.get(uid)
+    const item = this.tables.get(uid)
     if (
       !item ||
       item.status === 'needs_you' ||

@@ -22,6 +22,7 @@ export const FORK_LIMIT_RESUME_METHODS = [
     name: 'fork.limits.list',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkLimitsListParams,
     handler: async (): Promise<ForkLimitsListResult> => ({
       now: Date.now(),
@@ -32,6 +33,7 @@ export const FORK_LIMIT_RESUME_METHODS = [
     name: 'fork.limits.resumeNow',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkLimitsResumeNowParams,
     // BAD-1439: an agent's resume-now is refused while Pause all is on, or into a paused bot's chat.
     handler: async (params, ctx): Promise<ForkLimitsActionResult> => {
@@ -43,6 +45,7 @@ export const FORK_LIMIT_RESUME_METHODS = [
     name: 'fork.limits.cancel',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkLimitsTargetParams,
     handler: (params): Promise<ForkLimitsActionResult> => forkLimitResumeCancel(params.id)
   }),

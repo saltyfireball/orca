@@ -1,7 +1,7 @@
 // Card routing (BAD-737, FORK.md): the reads that tell `card route` who already has a card and which
 // bots claim the repos it names. Items are read on this computer; claims from every host with a bot.
 import type { RuntimeClient } from '../runtime/client'
-import type { BotItem, BotItemEvent } from '../../shared/bots/bot-items'
+import type { BotItem, BotItemEvent } from '../../shared/bots/items/bot-items'
 import type { BotRosterEntry, BotRosterServer } from '../../shared/bot-roster'
 import {
   FORK_CARD_ROUTE_CLAIMS_METHOD,

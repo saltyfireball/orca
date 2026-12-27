@@ -28,7 +28,7 @@ async function escalatedOnServer() {
   const taskId = await r.taskCreate({ forkReview: true })
   const started = await r.startOnHome({ task: taskId })
   // The launch the rig replaces ends with the agent taking its brief.
-  r.serverDb.markWorkerDispatchReady(started.dispatchId)
+  r.serverDb.workerDispatches.markWorkerDispatchReady(started.dispatchId)
   expect(await r.workerDone(started.dispatchId)).toMatchObject({
     kind: 'answer',
     receipt: { lifecycle: { code: 'review_pending' } }
@@ -45,8 +45,8 @@ async function reviewRows(taskId: string) {
 
 /** The server's stop of the worker, as `worker-stop` runs it once the process is gone. */
 function stopWorker(r: Awaited<ReturnType<typeof escalatedOnServer>>['r'], dispatchId: string) {
-  r.serverDb.beginWorkerStop(dispatchId, 'epoch-test')
-  r.serverDb.settleWorkerStop(dispatchId)
+  r.serverDb.workerStops.beginWorkerStop(dispatchId, 'epoch-test')
+  r.serverDb.workerStops.settleWorkerStop(dispatchId)
 }
 
 describe('a reviewer that could not run, on a server that owns its workers (BAD-820)', () => {
@@ -76,13 +76,13 @@ describe('a reviewer that could not run, on a server that owns its workers (BAD-
 
     stopWorker(r, dispatchId)
 
-    expect(r.serverDb.getTask(taskId)?.status).not.toBe('completed')
+    expect(r.serverDb.tasks.getTask(taskId)?.status).not.toBe('completed')
     expect(await reviewRows(taskId)).toEqual([])
     expect(readReviewGate(r.serverDb, taskId)?.escalated).toBe(false)
 
     // The coordinator accepts it: task-update's own write (its handler adds only the caller check).
-    r.serverDb.updateTaskStatus(taskId, 'completed')
-    expect(r.serverDb.getTask(taskId)?.status).toBe('completed')
+    r.serverDb.taskStatus.updateTaskStatus(taskId, 'completed')
+    expect(r.serverDb.tasks.getTask(taskId)?.status).toBe('completed')
     expect(await reviewRows(taskId)).toEqual([])
   })
 

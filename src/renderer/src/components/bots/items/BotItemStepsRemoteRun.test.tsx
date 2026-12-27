@@ -12,7 +12,7 @@ import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.
 import { dispatchTerminalCommandFinishedEvent } from '@/lib/terminal/output/terminal-command-finished-event'
 import { botItemStepsFromEvents } from '../../../../../shared/bots/bot-item-steps'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItem } from '../../../../../shared/bots/bot-items'
+import type { BotItem } from '../../../../../shared/bots/items/bot-items'
 import type { CreateWebRuntimeSessionTerminalArgs } from '@/runtime/hosted-terminals/creation/terminal-create-contracts'
 import { BotItemStepsPanel } from './BotItemStepsPanel'
 

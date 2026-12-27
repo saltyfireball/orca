@@ -133,6 +133,8 @@ export const FORK_REVIEWED_APP: readonly ReviewedGroup[] = [
       'experimentalNewWorktreeCardStyle',
       'experimentalOrchestrationPanel',
       'experimentalPet',
+      // Combines pack files in shallow clones (v1.4.324).
+      'experimentalShallowCloneRepack',
       'experimentalSharedCodexServers',
       'experimentalSharedCodexServersUserSet',
       'experimentalSidekick',

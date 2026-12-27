@@ -3,14 +3,14 @@
 // hand-offs in one chain, or BAD-844's turns woken under the post). Continue lets each held hand-off
 // go on once with a fresh count; Dismiss leaves the room as it is. A later person post in the room,
 // or a Stop of every member it would wake, makes the entry moot and takes it off.
-import type { BotGroupTurn } from '../../../shared/bots/bot-group'
+import type { BotGroupTurn } from '../../../shared/bots/groups/bot-group'
 import type {
   ForkIdleRecoveryAnswerOutcome,
   ForkIdleRecoveryInboxItem
 } from '../../../shared/fork/idle-recovery-wire'
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
-import { handOffGroupMentions } from '../../bots/bot-group-mention-handoffs'
-import type { BotGroupRuntime } from '../../bots/bot-group-runtime'
+import { handOffGroupMentions } from '../../bots/groups/bot-group-mention-handoffs'
+import type { BotGroupRuntime } from '../../bots/groups/bot-group-runtime'
 import {
   notifyForkInboxSourceChanged,
   registerForkInboxSource

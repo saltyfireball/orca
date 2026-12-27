@@ -4,7 +4,7 @@
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
 import { composeWorktreeId } from '../../../shared/worktree/id'
 import type { LostWorkItem, LostWorkKind } from '../../../shared/fork/lost-work'
-import { throwIfWorkspaceCleanupScanAborted } from '../../ipc/workspace-cleanup/workspace-cleanup-scan-primitives'
+import { throwIfWorkspaceCleanupScanAborted } from '../../workspaces/cleanup/scan/workspace-cleanup-scan-primitives'
 import { classifyLostWork, type LostWorkClassification } from './lost-work-classify'
 import {
   countDirtyFiles,

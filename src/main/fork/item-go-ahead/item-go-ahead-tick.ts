@@ -6,8 +6,8 @@ import {
   itemGoAheadMinutes,
   type ForkItemGoAheadSettings
 } from '../../../shared/fork/item-go-ahead'
-import type { BotItemsRemote } from '../../bots/bot-items-ops'
-import type { BotItemRecord } from '../../bots/bot-items-schema'
+import type { BotItemsRemote } from '../../bots/items/bot-items-ops'
+import type { BotItemRecord } from '../../bots/items/bot-items-schema'
 import { forkPauseAllRefusal } from '../pause-all/pause-all-state'
 
 export type ItemGoAheadTickDeps = {

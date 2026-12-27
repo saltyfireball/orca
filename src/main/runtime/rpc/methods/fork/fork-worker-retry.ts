@@ -19,6 +19,7 @@ export const FORK_WORKER_RETRY_METHODS = [
     name: 'fork.workerRetry.policy',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkWorkerRetryPolicyParams,
     handler: async (params, ctx): Promise<ForkWorkerRetryShowResult> => {
       const db = ctx.runtime.getOrchestrationDb()
@@ -51,6 +52,7 @@ export const FORK_WORKER_RETRY_METHODS = [
     name: 'fork.workerRetry.show',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkWorkerRetryShowParams,
     handler: async (params, ctx): Promise<ForkWorkerRetryShowResult> => {
       const db = ctx.runtime.getOrchestrationDb()

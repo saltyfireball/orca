@@ -45,7 +45,7 @@ export const PAUSE_ALL_WAKE_STARTERS: readonly PauseAllStarter[] = [
       "Nothing is sent and the caller is told Pause all is on; reads (find, read) still go, and so do the person's window and phone.",
     gates: [{ file: 'src/main/fork/connector-act-caller/connector-act-caller.ts', calls: 1 }],
     orcad: {
-      from: 'src/main/runtime/rpc/methods/connector-act.ts',
+      from: 'src/main/runtime/rpc/methods/connectors/connector-act.ts',
       call: 'forkConnectorActCaller'
     }
   },
@@ -229,8 +229,8 @@ export const PAUSE_ALL_WAKE_STARTERS: readonly PauseAllStarter[] = [
       }
     ],
     orcad: {
-      from: 'src/main/runtime/orchestration/mailbox/routing/slept-mailbox-runtime.ts',
-      call: 'request'
+      from: 'src/main/runtime/orchestration/mailbox/agent-mail-controls.ts',
+      call: 'requestSleptMailboxWake'
     }
   },
   {

@@ -4,18 +4,18 @@
 //   used up, never caught up, and a look admitted earlier may not start while the switch is on;
 // - a failed look records why (BAD-838).
 import type { Bot } from '../../../shared/bot-types'
-import type { BotTurnEnd } from '../../bots/bot-run-turn-watch'
-import { beginRun, type BotLookState } from '../../bots/bot-look-around-state'
+import type { BotTurnEnd } from '../../bots/runs/bot-run-turn-watch'
+import { beginRun, type BotLookState } from '../../bots/look-around/bot-look-around-state'
 import {
   forkPauseAllSkipsScheduledRun,
   recordPauseAllSkips
 } from '../pause-all/pause-all-background-runs'
 import { forkBackgroundRunFailure } from './background-run-failure-reason'
 
-export { lookAroundPrompt } from '../../bots/bot-look-around-prompt'
-export { lookAroundDueAt } from '../../bots/bot-look-around-schedule'
-export { UnsettledBotSessions } from '../../bots/bot-unsettled-sessions'
-export type { BotLookAroundRunnerDeps } from '../../bots/bot-look-around-runner-deps'
+export { lookAroundPrompt } from '../../bots/look-around/bot-look-around-prompt'
+export { lookAroundDueAt } from '../../bots/look-around/bot-look-around-schedule'
+export { UnsettledBotSessions } from '../../bots/chats/bot-unsettled-sessions'
+export type { BotLookAroundRunnerDeps } from '../../bots/look-around/bot-look-around-runner-deps'
 
 type Ended = BotTurnEnd | 'timed_out'
 

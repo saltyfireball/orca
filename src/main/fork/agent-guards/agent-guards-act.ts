@@ -68,7 +68,7 @@ export function liveAgentGuardActPorts(
     const guard = createLaunchedAgentWriteGuard(live, agent, { unprovableHost: 'refuse' })
     try {
       // Esc on a dialog would answer it: leave an agent that asks something to the person.
-      if (live.refusesTurnStop(bound.binding.ptyId)) {
+      if (live.parts.mail.refusesTurnStop(bound.binding.ptyId)) {
         return false
       }
       const sent = await live.sendTerminal(
@@ -79,7 +79,7 @@ export function liveAgentGuardActPorts(
           beforeWrite: async (ptyId) => {
             await guard.beforeWrite(ptyId)
             // A dialog can open while the agent is being proven.
-            if (live.refusesTurnStop(ptyId)) {
+            if (live.parts.mail.refusesTurnStop(ptyId)) {
               throw new Error('agent_guard_stop_held')
             }
           }
@@ -172,10 +172,12 @@ export function liveAgentGuardActPorts(
       }
       const { handle, binding } = bound
       try {
-        if (live.refusesTurnStop(binding.ptyId)) {
+        if (live.parts.mail.refusesTurnStop(binding.ptyId)) {
           return 'held'
         }
-        if (!live.isWorkerAgentInTurn({ pane_key: paneKey, terminal_handle: handle })) {
+        if (
+          !live.parts.workers.isWorkerAgentInTurn({ pane_key: paneKey, terminal_handle: handle })
+        ) {
           return 'over'
         }
       } catch {

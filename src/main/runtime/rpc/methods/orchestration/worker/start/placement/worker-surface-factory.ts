@@ -37,7 +37,7 @@ export function workerSurfaceFactory(
   onStartupPromptCarry: ((carried: boolean) => void) | undefined
 ): AgentLaunchSurfaceFactory {
   const recordSurfaceStage = (worktreeId: string): void => {
-    args.db.recordWorkerStage({
+    args.db.workerStages.recordWorkerStage({
       dispatchId: args.dispatchId,
       stage: 'terminal_creating',
       worktreeId,
@@ -47,7 +47,7 @@ export function workerSurfaceFactory(
   return {
     createStructuredSession: async ({ worktreeId }) => {
       recordSurfaceStage(worktreeId)
-      const dispatch = args.db.getDispatchContextById(args.dispatchId)
+      const dispatch = args.db.dispatches.getDispatchContextById(args.dispatchId)
       const session = await createStructuredWorkerSessionForWorktree({
         runtime: args.runtime,
         worktreeId,
@@ -68,7 +68,7 @@ export function workerSurfaceFactory(
     createTerminalAgent: async ({ worktreeId }) => {
       forkRefuseTerminalWorkerWhilePaused() // Fork (BAD-799): a late fallback to a terminal
       recordSurfaceStage(worktreeId)
-      const dispatch = args.db.getDispatchContextById(args.dispatchId)
+      const dispatch = args.db.dispatches.getDispatchContextById(args.dispatchId)
       const terminal = await createExistingWorktreeWorkerTerminal({
         runtime: args.runtime,
         worktreeId,

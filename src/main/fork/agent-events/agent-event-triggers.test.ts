@@ -122,16 +122,18 @@ describe('agent.* automation triggers', () => {
     })
     const host: AgentEventChatHost = {
       subscribeTurnCompletions: (subscriber) => feed.subscribe(subscriber),
-      approvalPrompt: async () =>
-        ({
-          revision: 1,
-          body: {
-            kind: 'question',
-            question: 'Ship it to staging or prod?',
-            options: [],
-            resolution: { state: 'pending' }
-          }
-        }) as never,
+      reads: {
+        approvalPrompt: async () =>
+          ({
+            revision: 1,
+            body: {
+              kind: 'question',
+              question: 'Ship it to staging or prod?',
+              options: [],
+              resolution: { state: 'pending' }
+            }
+          }) as never
+      },
       readStatusSummary: () => ({ lastAssistantMessage: 'All tests pass.' }) as never,
       deps: {
         store: {
@@ -152,7 +154,7 @@ describe('agent.* automation triggers', () => {
     // BAD-1126: a tripped limit's notice, stored as mail for the bot's Home Chat.
     const mailDb = new OrchestrationDb(':memory:')
     const homeOf = (botId: string) => `orca_session_id:home-${botId}`
-    const notices = () => mailDb.getAllMessages(homeOf(bot.id), 100)
+    const notices = () => mailDb.inbox.getAllMessages(homeOf(bot.id), 100)
     const newSource = () => {
       const ledger = new AgentEventLedger(ledgerPath)
       setActiveAgentEventLedger(ledger)
@@ -534,7 +536,7 @@ describe('agent.* automation triggers', () => {
       await ctx.runNowAs(id, caller, clientKind)
       for (const run of ctx.store.listAutomationRuns(id)) {
         if (run.status !== 'completed') {
-          ctx.store.updateAutomationRun({ runId: run.id, status: 'completed' })
+          ctx.store.parts.automations.updateAutomationRun({ runId: run.id, status: 'completed' })
         }
       }
     }
@@ -560,7 +562,7 @@ describe('agent.* automation triggers', () => {
     for (let index = 0; index < AGENT_EVENT_STREAK_LIMIT - 1; index += 1) {
       await next()
     }
-    store.createAutomationRun(auto, Date.now(), 'scheduled')
+    store.parts.automations.createAutomationRun(auto, Date.now(), 'scheduled')
     await next()
     expect(eventRuns(store, auto.id)).toHaveLength(AGENT_EVENT_STREAK_LIMIT)
     await next()
@@ -693,7 +695,7 @@ describe('agent.* automation triggers', () => {
     }
     await vi.waitFor(() => expect(refused()).toBe(flood * count))
     for (const run of runs()) {
-      store.updateAutomationRun({ runId: run.id, status: 'completed' })
+      store.parts.automations.updateAutomationRun({ runId: run.id, status: 'completed' })
     }
     expect(runs()).toHaveLength(AGENT_EVENT_HOST_RUNS_PER_HOUR)
     expect(runs().some((run) => run.status.startsWith('skipped'))).toBe(false)
@@ -816,7 +818,7 @@ describe('agent.* automation triggers', () => {
     const { store, observe, make } = await setup()
     const other = make('agent.error workspace=ws-none', { name: 'other' })
     // Long before the turn below: the run was dispatched at 1 s and done at 2 s after the epoch.
-    const deep = store.createAutomationRun(other, 1_000, 'event', {
+    const deep = store.parts.automations.createAutomationRun(other, 1_000, 'event', {
       triggerId: 'r',
       source: 'automation',
       event: 'run_succeeded',
@@ -825,7 +827,7 @@ describe('agent.* automation triggers', () => {
       chain: { automationId: other.id, runId: 'old', depth: 5 },
       text: 'old'
     })
-    store.updateAutomationRun({
+    store.parts.automations.updateAutomationRun({
       runId: deep.id,
       status: 'dispatched',
       sessionKind: 'chat',
@@ -833,7 +835,7 @@ describe('agent.* automation triggers', () => {
       dispatchedAt: 1_000,
       launchedAt: 1_000
     })
-    store.updateAutomationRun({
+    store.parts.automations.updateAutomationRun({
       runId: deep.id,
       status: 'completed',
       outputSnapshot: {

@@ -7,18 +7,19 @@
 // with `forkInboxBotAsks` off or bots off, it holds, reads and reports nothing.
 import { useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { botRefKey, callBotRpc } from '@/lib/bot-hosts'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { readBots, readBotsEnabled, useBotsEnabled } from '@/lib/bot-catalog'
 import { readBotItemsNeedingOwner, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import type { Bot } from '../../../../shared/bot-types'
-import type { BotItemsListRead } from '../../../../shared/bots/bot-item-schema'
-import { botChangeConcerns } from '../../../../shared/bots/bot-change-scope'
+import type { BotItemsListRead } from '../../../../shared/bots/items/bot-item-schema'
+import { botChangeConcerns } from '../../../../shared/bots/core/bot-change-scope'
 import {
   FORK_BOT_ASKS_MAX_REPORT,
   readForkInboxBotAsksSettings
 } from '../../../../shared/fork/inbox-bot-asks'
-import { findBotByWorkspace } from '@/components/bots/bot-workspace'
+import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import {
   forkBotAskNotice,
   forkBotAsksOf,
@@ -56,7 +57,7 @@ export function forkBotAsksEnabled(): boolean {
 }
 
 export function useForkBotAsksEnabled(): boolean {
-  const on = useAppStore((s) => readForkInboxBotAsksSettings(s.settings).enabled)
+  const on = useAppStoreKey('settings', (value) => readForkInboxBotAsksSettings(value).enabled)
   return useBotsEnabled() && on
 }
 

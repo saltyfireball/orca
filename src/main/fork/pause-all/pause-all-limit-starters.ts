@@ -30,7 +30,7 @@ export const PAUSE_ALL_LIMIT_STARTERS: readonly PauseAllStarter[] = [
       'One hold per pane, shown by orca pause-status; at resume-all it is restarted once when limit resume for terminals is on, else left for the owner. A left-behind Antigravity terminal stays as it is.',
     gates: [{ file: 'src/main/fork/limit-resume/account-switch-restart.ts', calls: 2 }],
     orcad: {
-      from: 'src/main/runtime/agent-session/installation/runtime-structured-agent-host.ts',
+      from: 'src/main/runtime/agent-session/usage-limits/automatic-switch.ts',
       call: 'forkPaneMover'
     }
   },

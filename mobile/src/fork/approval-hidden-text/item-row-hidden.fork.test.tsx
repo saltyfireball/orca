@@ -5,8 +5,8 @@
 import { createElement } from 'react'
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
-import { makeTestBotItem } from '../../../../src/shared/bots/bot-item.test-fixture'
-import type { BotItem } from '../../../../src/shared/bots/bot-items'
+import { makeTestBotItem } from '../../../../src/shared/bots/items/bot-item.test-fixture'
+import type { BotItem } from '../../../../src/shared/bots/items/bot-items'
 
 vi.mock('react-native', () => vi.importActual('react-native-web'))
 vi.mock('react-native-svg', () =>

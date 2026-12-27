@@ -4,6 +4,7 @@
 // sets (connectorAccountCloudCall); the share list changes through the real bots.teamShares handlers.
 // The invited person then gets through GitHub; removing them (or deleting the bot) revokes it and
 // signs them out. Only `electron` is stood in, as in blackfish-login-sign-in.test.ts.
+import { withFlatParts } from '../flat-runtime.test-fixture'
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -30,7 +31,7 @@ import { getOrcaCloudAuthConfig } from '../../orca-profiles/cloud-auth/profile-c
 import { connectCurrentOrcaProfile } from '../../orca-profiles/cloud-auth/profile-cloud-service'
 import { connectorAccountCloudCall } from '../../connector-cloud/connector-token-mint'
 import { installForkStablyCloudSource } from '../stably-cloud/stably-cloud-source'
-import { BOT_TEAM_SHARES_METHODS } from '../../runtime/rpc/methods/bots-team-shares'
+import { BOT_TEAM_SHARES_METHODS } from '../../runtime/rpc/methods/bots/sharing/team-shares'
 import { BOT_METHODS } from '../../runtime/rpc/methods/bots'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
 import type { RpcDispatchStreamingOptions } from '../../runtime/rpc/dispatch/dispatcher-stream-options'
@@ -94,7 +95,7 @@ async function invitesFor(email: string): Promise<InviteRow[]> {
 /** A runtime with one bot, wired the way the RPC handlers read it. */
 function runtimeWith(botCloudAuth: BotInviteCloudCall | null) {
   let bot = { id: 'bot-share-1', name: 'Ada', shares: [] } as unknown as Bot
-  const runtime = {
+  const runtime = withFlatParts({
     botCloudAuth,
     botShareDevices: null,
     bots: {
@@ -107,7 +108,7 @@ function runtimeWith(botCloudAuth: BotInviteCloudCall | null) {
     teammateWorkspaceEnding: { endUnshared: async () => {} },
     listAutomationsForScope: () => ({ automations: [] }),
     updateAutomations: async () => []
-  }
+  })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handlers read only these runtime fields.
   // BAD-1999: the Settings card's calls, which come from this computer's own window.
   const context = {

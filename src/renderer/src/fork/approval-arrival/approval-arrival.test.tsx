@@ -11,8 +11,8 @@ import { useNativeChatSurface } from '../../components/native-chat/use-native-ch
 import { NativeChatStructuredPromptCard } from '../../components/native-chat/prompts/NativeChatStructuredPromptCard'
 import { NativeChatWorkerApprovalStack } from '../../components/native-chat/worker-approvals/NativeChatWorkerApprovals'
 import { PairedServerAskCardView } from '../../components/native-chat/paired-server-asks/NativeChatPairedServerAskStack'
-import { BotGroupApprovalDock } from '../../components/bots/BotGroupApprovalDock'
-import type { BotGroupSession } from '../../components/bots/BotGroupSessionReader'
+import { BotGroupApprovalDock } from '../../components/bots/groups/BotGroupApprovalDock'
+import type { BotGroupSession } from '../../components/bots/groups/BotGroupSessionReader'
 import {
   selectBotLinkPrompt,
   useBotLinkItemTarget

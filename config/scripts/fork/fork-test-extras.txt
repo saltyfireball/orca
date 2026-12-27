@@ -58,10 +58,10 @@ tests/e2e/remote/paired-runtime/accounts/status-bar-claude-picker.unit.test.ts
 src/main/acp/turns/acp-structured-turns-steering.test.ts
 src/main/diagnostics/main-sync-calls.test.ts
 src/main/runtime/orchestration/workers/turn-stops/chat-worker-exit-reporting.test.ts
-src/main/runtime/rpc/methods/bots-offer-answer.test.ts
+src/main/runtime/rpc/methods/bots/requests/offer-answer.test.ts
 src/renderer/src/components/sidebar/workspace-card/surface/worktree-card-agent-row-menu.test.tsx
 src/main/runtime/orchestration/workers/turn-stops/worker-background-waits.test.ts
-src/main/runtime/rpc/methods/bots-tools-host-mcp.test.ts
+src/main/runtime/rpc/methods/bots/tools/host-mcp.test.ts
 src/main/runtime/rpc/dispatch/bot-share-call-admission.test.ts
 src/main/automations/automation-run-hang-recovery.test.ts
 src/cli/automations/automation-bot-create-host-triggers.test.ts
@@ -72,7 +72,7 @@ src/renderer/src/components/sidebar/chrome/SidebarToolbar.availability.test.tsx
 src/renderer/src/components/status-bar/usage/use-owner-usage-rate-limits.test.tsx
 src/main/git/command-runner/repo-local-programs.test.ts
 src/main/automations/bot-automation-launch.test.ts
-src/main/bots/bot-finished-chat-close.test.ts
+src/main/bots/chats/bot-finished-chat-close.test.ts
 src/main/runtime/rpc/server/runtime-client-relay-admission.test.ts
 src/main/runtime/mobile-desktop-relay/relayed-binary-lanes.integration.test.ts
 src/main/orca-profiles/cloud-session/profile-cloud-session-commit.test.ts
@@ -89,8 +89,8 @@ src/main/git/worktrees/removal/worktree-removal-real-git.test.ts
 # BAD-1693: upstream Antigravity tests that flaked on Linux, fixed in upstream files the fork changed;
 # recorded in fork-test-records.txt.
 src/main/antigravity/agy-login-change-watch.test.ts
-src/main/antigravity/antigravity-swarm-members.test.ts
-src/main/antigravity/antigravity-child-session-backpressure.test.ts
+src/main/antigravity/subagents/antigravity-swarm-members.test.ts
+src/main/antigravity/subagents/antigravity-child-session-backpressure.test.ts
 src/main/providers/accounts/automatic-antigravity-account-switch.test.ts
 
 # BAD-2066: upstream tests that failed on fork main: agent reads carry the fork's row id (BAD-1587),
@@ -122,7 +122,7 @@ src/cli/server/pair-mobile-ui.test.ts
 src/cli/automations/automation-bot-create.test.ts
 src/main/runtime/workspaces/catalog/worktree-scan-watched-reconcile-ceiling.performance.test.ts
 # v1.4.309 merge: upstream tests set to the fork's behaviour (room-turn fences, the maker gate, typed model ids).
-src/main/bots/bot-group-turn-body.test.ts
+src/main/bots/groups/bot-group-turn-body.test.ts
 src/main/runtime/rpc/methods/automations/automation-group-seat-caller.test.ts
 src/renderer/src/components/native-chat/session/options/controls/NativeChatModelCliUpdatePrompt.test.tsx
 # BAD-1789: upstream's iMessage bridge and session tests with the fork's self-chat rule passed (the fork's own test tests it).
@@ -135,7 +135,7 @@ src/main/runtime/rpc/callers/rpc-caller-identity.test.ts
 src/main/runtime/rpc/methods/browser/browser-cookie-import-paired-callers.test.ts
 src/main/native-chat/agent-session-journal/legacy-retirement/journal-legacy-retirement-relay.test.ts
 src/main/runtime/desktop-browser-bridge/wsl-browser-routing.test.ts
-src/main/runtime/rpc/methods/bots-remote-offers.test.ts
+src/main/runtime/rpc/methods/bots/requests/remote-offers.test.ts
 src/main/runtime/rpc/methods/integrations/jira/jira-access-change-caller.test.ts
 src/main/runtime/rpc/methods/integrations/linear/linear-access-change-caller.test.ts
 # BAD-1792: upstream pairing tests set to the fork's device approval (SLRM-2271): a new pairing is approved the way `orca devices approve` does.
@@ -183,7 +183,7 @@ src/main/runtime/rpc/methods/host-management/agent-cli-consent.test.ts
 # BAD-2069: upstream tests of a teammate phone's calls, a teammate's memory rows and passive item wakes, set to the fork's row hold (BAD-1652), memory truth (BAD-1678) and item cards (BAD-2034).
 src/main/bots/team-share/phone-chat-device.test.ts
 src/main/bots/team-share/teammate-resource-usage.test.ts
-src/main/bots/bot-items-passive-wakes.test.ts
+src/main/bots/items/bot-items-passive-wakes.test.ts
 
 # BAD-2070: upstream's signed-in phone over a real connection, behind the fork's device approval gate.
 src/main/phone-account-access/phone-stays-connected.test.ts

@@ -2,9 +2,9 @@
 // makes before it wakes the members a reply names. Past the hop limit, or (BAD-844) past the cap
 // on turns woken under the person's post, it wakes nobody and saves the hand-off for the owner's
 // Continue; the reply itself stays in the room.
-import type { BotGroupMessage, BotGroupTurn } from '../../../shared/bots/bot-group'
+import type { BotGroupMessage, BotGroupTurn } from '../../../shared/bots/groups/bot-group'
 import { forkBotRoomHopLimit, forkBotRoomTurnCap } from '../../../shared/fork/bot-room-hops'
-import type { BotGroupRuntime } from '../../bots/bot-group-runtime'
+import type { BotGroupRuntime } from '../../bots/groups/bot-group-runtime'
 import { notifyForkInboxSourceChanged } from '../idle-recovery/idle-recovery-sources'
 import { botRoomHandOffDepth, botRoomPersonPost, botRoomWokenTurns } from './bot-room-hop-store'
 import {

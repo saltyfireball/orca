@@ -13,6 +13,8 @@ import {
   MAX_BLOCKS,
   MAX_PROMPT_BYTES
 } from '../../../rpc-contract/structured-agent-session/structured-agent-session-message-params'
+import { readAutomationRunMessage } from '../../../automations/automation-run-message'
+import { readTookOverNotice } from '../../took-over-notice'
 import { sentImagePromptMarkers } from '../../transcript/images/native-chat-sent-image-prompt-markers'
 import { forkReusedChatRunPrompt } from '../../../fork/reused-chat-run-prompt'
 
@@ -33,6 +35,31 @@ export type QueuedMessageEditResult =
   | { ok: true; body: AgentJournalMessageItem }
   | { ok: false; reason: 'not-editable' | 'empty' | 'too-large' | 'too-many-blocks' }
 
+export const ORCA_SENDER = 'Orca'
+export const ORCA_SENDS: ReadonlySet<unknown> = new Set([
+  'bot-created',
+  'card-answer',
+  'took-over',
+  'automation-run'
+])
+
+/** What a card shows for a send of Orca's, never its internal text; undefined for any other. */
+export function orcaSendText(body: AgentJournalMessageItem): string | undefined {
+  if (!ORCA_SENDS.has(body.origin)) {
+    return undefined
+  }
+  if (body.origin === 'automation-run') {
+    return readAutomationRunMessage(body.automationRun)?.automation.name ?? ''
+  }
+  return (body.origin === 'took-over' && readTookOverNotice(body.tookOver)?.workspace) || ''
+}
+
+/** Clear all takes the person's cards and automation runs, never another agent's or Orca's own. */
+export function clearAllTakes(card: { hold: string; from?: unknown; orca?: unknown }): boolean {
+  const orcas = card.orca !== undefined && card.orca !== 'automation-run'
+  return card.hold !== 'sending' && !card.from && !orcas
+}
+
 /** The text an in-place edit starts from, or null when the card is not editable: a command is
  *  not a draft, and a block this edit cannot carry over unchanged refuses rather than drops. */
 export function queuedMessageEditableText(body: AgentJournalMessageItem): string | null {
@@ -40,7 +67,12 @@ export function queuedMessageEditableText(body: AgentJournalMessageItem): string
   if (body.origin === 'automation-run') {
     return body.command ? null : forkReusedChatRunPrompt(body)
   }
-  if (body.command || body.blocks.some((b) => b.type !== 'text' && b.type !== 'image-ref')) {
+  // Orca's other sends are not the person's words.
+  if (
+    body.command ||
+    ORCA_SENDS.has(body.origin) ||
+    body.blocks.some((b) => b.type !== 'text' && b.type !== 'image-ref')
+  ) {
     return null
   }
   return body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')

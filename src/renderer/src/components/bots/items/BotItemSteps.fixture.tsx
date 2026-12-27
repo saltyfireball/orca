@@ -1,9 +1,9 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import type { BotItemStepsView } from '../../../../../shared/bots/bot-item-steps'
 import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
-import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
-import type { BotItemEvent } from '../../../../../shared/bots/bot-items'
-import { BotItemActivityList } from './BotItemActivityList'
+import { makeTestBotItem } from '../../../../../shared/bots/items/bot-item.test-fixture'
+import type { BotItemEvent } from '../../../../../shared/bots/items/bot-items'
+import { BotItemActivityList } from './activity/BotItemActivityList'
 import { BotItemSteps } from './BotItemSteps'
 import { BotItemMarkdown } from './BotItemMarkdown'
 

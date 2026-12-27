@@ -6,6 +6,7 @@ import { removeTempDirs } from '../../../shared/testing/remove-temp-dirs.test-su
 import { WorktreeCreate } from '../../../shared/rpc-contract/workspaces/worktree-create-params'
 import { buildManagedWorktreeCreateArgs } from '../../runtime/rpc/methods/workspaces/worktree-create-args'
 import { createWorkerWorktree } from '../../runtime/rpc/methods/orchestration/worker/start/placement/worker-worktree-creation'
+import { withFlatStores } from '../flat-runtime.test-fixture'
 import { git, programsProject } from './repo-programs-off.test-support'
 
 const roots: string[] = []
@@ -19,7 +20,7 @@ async function workerStart(p: ReturnType<typeof project>): Promise<string> {
   const { worktree } = await createWorkerWorktree({
     runtime: p.runtime,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: creation records only worker stages.
-    db: { recordWorkerStage: () => {} } as never,
+    db: withFlatStores({ recordWorkerStage: () => {} }) as never,
     dispatchId: 'ctx_sample',
     requestedWorktree: 'new-top-level',
     target: { repoSelector: `id:${p.repo.id}` },
@@ -43,7 +44,7 @@ async function moveTarget(p: ReturnType<typeof project>): Promise<string> {
     setupDecision: 'skip',
     forkRepoProgramsOff: true
   })
-  const { worktree } = await p.runtime.createManagedWorktree(
+  const { worktree } = await p.runtime.parts.workspaceCreation.createManagedWorktree(
     buildManagedWorktreeCreateArgs(params, {})
   )
   return worktree.path
@@ -74,7 +75,7 @@ describe('an agent create in an untrusted project runs no repository program (BA
 
   it("a person's create in an untrusted project runs both as before", async () => {
     const p = project(false)
-    const { worktree } = await p.runtime.createManagedWorktree({
+    const { worktree } = await p.runtime.parts.workspaceCreation.createManagedWorktree({
       repoSelector: `id:${p.repo.id}`,
       name: 'by-hand',
       baseBranch: 'main',

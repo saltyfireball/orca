@@ -20,8 +20,8 @@ export function fileDoneOnServer(
   dispatchId: string,
   params: Record<string, unknown>
 ): void {
-  const peerRunId = serverDb.getDispatchContextById(dispatchId)!.run_id
-  serverDb.insertMessage({
+  const peerRunId = serverDb.dispatches.getDispatchContextById(dispatchId)!.run_id
+  serverDb.messages.insertMessage({
     from: 'term_worker',
     to: `run:${peerRunId}`,
     subject: String(params.subject),

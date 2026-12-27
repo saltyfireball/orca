@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentStatusEntry } from '../agent-status/contracts/agent-status-types'
-import type { BotSessionActivityRow, BotWorkerRow } from '../bots/bot-activity-model'
-import { botNow } from '../bots/bot-now'
+import type { BotSessionActivityRow, BotWorkerRow } from '../bots/work/bot-activity-model'
+import { botNow } from '../bots/needs-you/bot-now'
 import { chatPaneKey } from '../agent-session/view/structured-agent-session-projection'
 import { forkBotWaitingChats, type ForkBotWaitingChatsInput } from './bot-waiting-chats'
 

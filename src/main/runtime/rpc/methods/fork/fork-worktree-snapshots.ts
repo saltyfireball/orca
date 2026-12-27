@@ -18,6 +18,7 @@ export const FORK_WORKTREE_SNAPSHOT_METHODS = [
     name: 'fork.worktreeSnapshots.list',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkWorktreeSnapshotsListParams,
     handler: async (params, { runtime }) =>
       listForkWorktreeSnapshots(runtime.requireStore(), params.repo)
@@ -26,6 +27,7 @@ export const FORK_WORKTREE_SNAPSHOT_METHODS = [
     name: 'fork.worktreeSnapshots.restore',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkWorktreeSnapshotsRestoreParams,
     handler: async (params, context) =>
       restoreForkWorktreeSnapshot(context.runtime.requireStore(), {
@@ -39,6 +41,7 @@ export const FORK_WORKTREE_SNAPSHOT_METHODS = [
     name: 'fork.worktreeSnapshots.prune',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkWorktreeSnapshotsPruneParams,
     handler: async (params, { runtime }) =>
       pruneForkWorktreeSnapshots(runtime.requireStore(), params.repo)

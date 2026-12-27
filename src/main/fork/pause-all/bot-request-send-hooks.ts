@@ -4,10 +4,10 @@
 export { forkPauseAllSentNext as pauseAllNext } from './pause-all-bot-mail'
 export { withForkNewChatWait } from '../agent-queue/new-chat-wait'
 export type { ForkServiceSent } from '../service-reply/service-reply-to'
-import type { HeldChat } from '../../bots/bot-held-chat-request'
-import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
+import type { HeldChat } from '../../bots/chats/bot-held-chat-request'
+import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
 
-export { failureHeldChat } from '../../bots/bot-held-chat-request'
+export { failureHeldChat } from '../../bots/chats/bot-held-chat-request'
 /** The chat a failed turn holds, or none. */
 export type MaybeHeldChat = HeldChat | null
 

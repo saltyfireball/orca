@@ -6,6 +6,7 @@ import { prepareRemoteCommandForPosixShell } from '../remote-exec/ssh-posix-comm
 import type { SshExecOptions } from '../connection/ssh-exec-options'
 import { buildSshArgs, type SystemSshBuildArgsOptions } from './system-ssh-args'
 import { findSystemSsh } from './system-ssh-binary'
+import { createSystemSshEnv } from './system-ssh-env'
 import { terminateSystemSsh } from './system-ssh-termination'
 import { withoutOsc7577Token } from '../../fork/program-resume/osc7577-token-env'
 
@@ -36,7 +37,7 @@ export function spawnSystemSshCommand(
   const proc = spawn(sshPath, [...buildSshArgs(target, options), prepared.remoteCommand], {
     stdio: ['pipe', 'pipe', 'pipe'],
     // Fork (BAD-1230): a pane's OSC 7577 token never reaches ssh, so SendEnv cannot forward it.
-    env: withoutOsc7577Token({ ...process.env, ...options?.env }),
+    env: withoutOsc7577Token(createSystemSshEnv(options?.env)),
     windowsHide: true
   })
   const channel = wrapCommandProcess(proc, prepared.stdinPayload !== undefined)

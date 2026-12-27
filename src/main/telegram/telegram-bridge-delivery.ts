@@ -1,4 +1,5 @@
 // Outbound Telegram delivery (HTML chunking, reply.md, inline buttons) and callback helpers.
+import { refusedText } from '../local-connectors/sender-role'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
@@ -32,11 +33,8 @@ import type { TelegramStateStore } from './telegram-state-store'
 
 export { telegramReplyAccount } from './telegram-addressing'
 export {
-  buildPromptKeyboard,
   buildStopKeyboard,
   handleTelegramPromptSeamEvent,
-  postTelegramPrompt,
-  retireTelegramPrompts,
   type PendingTelegramPrompt
 } from './telegram-prompt-format'
 
@@ -76,7 +74,7 @@ export async function resolveTelegramCallback(params: {
   const { allowed, refusal: forkRefusal, owned } = forkTelegramTap(cb, prompts.find(cb.token))
   if (cb.action === 'stop') {
     if (!allowed) {
-      await answer('Only the owner or invited people can stop this.', true)
+      await answer(refusedText('stop this'), true)
       return
     }
     const target = resolveStop(cb.token)
@@ -90,7 +88,7 @@ export async function resolveTelegramCallback(params: {
     return
   }
   if (!allowed || forkRefusal) {
-    await answer(forkRefusal ?? 'Only the owner or invited people can answer this.', true)
+    await answer(forkRefusal ?? refusedText('answer'), true)
     return
   }
   const pending = prompts.find(cb.token)

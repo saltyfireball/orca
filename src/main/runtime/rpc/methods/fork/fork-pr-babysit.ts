@@ -19,6 +19,7 @@ export const FORK_PR_BABYSIT_RPC_METHODS = [
     name: NAMES.list,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkPrBabysitListParams,
     handler: async () => listForkPrBabysit()
   }),
@@ -26,6 +27,7 @@ export const FORK_PR_BABYSIT_RPC_METHODS = [
     name: NAMES.start,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkPrBabysitStartParams,
     // BAD-1671: on a stuck pull request an agent's start waits for a person.
     handler: async (params, context) => {
@@ -37,6 +39,7 @@ export const FORK_PR_BABYSIT_RPC_METHODS = [
     name: NAMES.stop,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkPrBabysitStopParams,
     handler: async (params, context) => {
       await forkPrBabysitStuckPerson(context, params, 'orca babysit stop')

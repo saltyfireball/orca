@@ -22,6 +22,7 @@ export const FORK_COMPLETION_CONTRACT_METHODS = [
     name: 'fork.completionContract.show',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkCompletionContractShowParams,
     handler: async (params, ctx): Promise<ForkCompletionContractShowResult> => {
       const call = boundedForkPairedCall((environmentId, method, callParams, timeoutMs) =>
@@ -40,6 +41,7 @@ export const FORK_COMPLETION_CONTRACT_METHODS = [
     name: 'fork.completionContract.result',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkCompletionContractResultParams,
     handler: (params, ctx) =>
       forkResultOfDispatch(ctx.runtime.getOrchestrationDb(), params.dispatch)
@@ -49,6 +51,7 @@ export const FORK_COMPLETION_CONTRACT_METHODS = [
     name: 'fork.completionContract.laterPush',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkCompletionContractLaterPushParams,
     handler: (params, ctx): Promise<ForkLaterPushRead> =>
       forkLaterPushReadOnServer(ctx.runtime, ctx.runtime.getOrchestrationDb(), params.task)

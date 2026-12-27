@@ -13,7 +13,7 @@ import {
   type ForkBotChatCloseReason,
   type ForkBotChatKeepReason
 } from '../../../shared/fork/bot-chat-auto-close'
-import type { BotChatTreeChat } from '../../../shared/bots/bot-chat-tree'
+import type { BotChatTreeChat } from '../../../shared/bots/chat-tree/bot-chat-tree'
 
 export type AutoCloseBot = { id: string; name: string; homeChatId: string | null }
 

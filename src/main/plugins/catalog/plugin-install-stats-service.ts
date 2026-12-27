@@ -5,6 +5,7 @@ import {
   parsePluginInstallStats,
   type PluginInstallStats
 } from '../../../shared/plugins/catalog/plugin-install-stats'
+import { mainSessionFetch } from '../../network/main-session-fetch'
 import { writePluginFileAtomically } from '../installation/plugin-atomic-file-write'
 import { fetchBoundedJson } from './plugin-bounded-json-fetch'
 
@@ -158,7 +159,7 @@ function isOlderSnapshot(fetched: PluginInstallStats, current: PluginInstallStat
 }
 
 export async function fetchPluginInstallStats(
-  fetcher: typeof fetch = fetch,
+  fetcher: typeof fetch = mainSessionFetch,
   url = PLUGIN_INSTALL_STATS_URL
 ): Promise<PluginInstallStats> {
   // Fork (BAD-896, BAD-1890): the provider's counts; none refuses.

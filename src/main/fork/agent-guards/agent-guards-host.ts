@@ -9,7 +9,7 @@ import {
 import { sleeperChatSessionId, sleeperTitle } from '../../../shared/fork/sleepers-ps-sources'
 import { sendForkNotifyTargets } from '../idle-recovery/idle-recovery-notify'
 import { writeForkPauseAll } from '../pause-all/pause-all-state'
-import type { LimitResumeRuntime } from '../limit-resume/limit-resume-host'
+import type { ForkRuntimeParts } from '../runtime-parts'
 import type { AgentGuardChatRow } from './agent-guards-types'
 import type { GuardedStateNotice } from './guarded-state-file'
 
@@ -21,12 +21,12 @@ export type AgentGuardRows = {
 
 /** This host's native chats (with whether each works) and terminal agents' titles. */
 export async function readAgentGuardRows(
-  live: Pick<LimitResumeRuntime, 'getWorktreePs'>
+  live: ForkRuntimeParts<{ overview: 'getWorktreePs' }>
 ): Promise<AgentGuardRows> {
   const chats: AgentGuardChatRow[] = []
   const ids = new Set<string>()
   const terminals = new Map<string, string>()
-  for (const worktree of (await live.getWorktreePs()).worktrees) {
+  for (const worktree of (await live.parts.overview.getWorktreePs()).worktrees) {
     // Only this host's own agents: a paired server runs its own guards.
     if (worktree.hostId && worktree.hostId !== LOCAL_EXECUTION_HOST_ID) {
       continue

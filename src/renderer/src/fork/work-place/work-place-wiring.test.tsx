@@ -24,11 +24,11 @@ vi.mock('@/lib/agent-session/open/open-agent-message-sender', async (importOrigi
 }))
 
 import { NativeChatMarkdown } from '@/components/native-chat/markdown/NativeChatMarkdown'
-import { BotItemRow } from '@/components/bots/items/BotItemRow'
+import { BotItemRow } from '@/components/bots/items/list/BotItemRow'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { makeTestBotItem } from '../../../../shared/bots/bot-item.test-fixture'
-import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
-import type { BotItem, BotItemWorkerState } from '../../../../shared/bots/bot-items'
+import { makeTestBotItem } from '../../../../shared/bots/items/bot-item.test-fixture'
+import { makeTestBot } from '../../../../shared/bots/core/bot.test-fixture'
+import type { BotItem, BotItemWorkerState } from '../../../../shared/bots/items/bot-items'
 import { AgentKanbanCard } from '@/components/dashboard/board/AgentKanbanCard'
 import { useAppStore } from '@/store'
 import { publishBots } from '@/lib/bot-catalog-snapshot'

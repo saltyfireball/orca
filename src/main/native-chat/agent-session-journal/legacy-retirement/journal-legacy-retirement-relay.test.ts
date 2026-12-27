@@ -11,8 +11,8 @@ import {
   LEGACY_JOURNAL_RETIREMENT_CLIENT_CAPABILITY
 } from '../../../../shared/remote-runtime/protocol/legacy-journal-retirement-relay'
 import { legacyJournalRetirementSchema } from '../../../../shared/telemetry/schemas/telemetry-legacy-journal-retirement-schema'
-import { observeRemoteLegacyJournalRetirement } from '../../../ipc/runtime-environments/subscriptions/remote-legacy-journal-retirement'
-import { decodeRuntimeEnvironmentSubscriptionEvents } from '../../../ipc/runtime-environments/subscriptions/runtime-environment-subscription-events'
+import { observeRemoteLegacyJournalRetirement } from '../../../runtime/environments/subscriptions/remote-legacy-journal-retirement'
+import { decodeRuntimeEnvironmentSubscriptionEvents } from '../../../runtime/environments/subscriptions/runtime-environment-subscription-events'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { RpcDispatcher } from '../../../runtime/rpc/dispatcher'
@@ -26,6 +26,7 @@ import {
 } from '../../../telemetry/client'
 import { LegacyJournalRetirementReporter } from './journal-legacy-retirement-outcome'
 import { installLegacyJournalRetirementReporting } from './journal-legacy-retirement-reporting'
+import { withFlatParts } from '../../../fork/flat-runtime.test-fixture'
 import {
   getLegacyJournalRetirementRelay,
   installLegacyJournalRetirementRelay
@@ -85,13 +86,16 @@ function initTestTelemetry(optedIn: boolean) {
 it('relays a headless outcome through paired client events only with consent, once across desktops and restarts', async () => {
   const settings = initTestTelemetry(false)
   const subscriptions = new Map<string, () => void>()
-  const runtime = {
+  const runtime = withFlatParts({
     getRuntimeId: () => 'host',
     onClientEvent: () => () => {},
     registerSubscriptionCleanup: (id: string, cleanup: () => void) =>
       subscriptions.set(id, cleanup),
-    getClientSettings: () => ({})
-  }
+    getClientSettings: () => ({}),
+    clientEventHeard: () => true,
+    getNativeChatLaunchDraftResolutionClientEventSnapshot: () => [],
+    bots: { list: () => [] }
+  })
   const dispatcher = new RpcDispatcher({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the client-events dispatcher uses only the runtime identity, settings and subscription callbacks here.
     runtime: runtime as unknown as OrcaRuntimeService,
@@ -478,15 +482,17 @@ it.each([
 
 it('does not offer legacy-journal retirement to a bot-share teammate desktop', async () => {
   const subscriptions = new Map<string, () => void>()
-  const runtime = {
+  const runtime = withFlatParts({
     getRuntimeId: () => 'host',
     onClientEvent: () => () => {},
     registerSubscriptionCleanup: (id: string, cleanup: () => void) =>
       subscriptions.set(id, cleanup),
     getClientSettings: () => ({}),
     readAgentWorkspaceSet: async () => null,
+    clientEventHeard: () => true,
+    getNativeChatLaunchDraftResolutionClientEventSnapshot: () => [],
     bots: { list: () => [] }
-  }
+  })
   const dispatcher = new RpcDispatcher({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: client-events subscribe only reads runtime identity, settings, workspace set, bots list, and cleanup hooks here.
     runtime: runtime as unknown as OrcaRuntimeService,

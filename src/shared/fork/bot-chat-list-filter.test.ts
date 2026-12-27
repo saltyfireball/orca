@@ -1,6 +1,6 @@
 // BAD-734: the chat list a client (the phone app included) is served leaves out closed chats.
 import { describe, expect, it } from 'vitest'
-import type { BotChatTreeChat } from '../bots/bot-chat-tree'
+import type { BotChatTreeChat } from '../bots/chat-tree/bot-chat-tree'
 import { forkOlderBotChats, forkOpenBotChatTree } from './bot-chat-list-filter'
 
 function chat(chatId: string, lastActiveAt: number, fields: Partial<BotChatTreeChat> = {}) {

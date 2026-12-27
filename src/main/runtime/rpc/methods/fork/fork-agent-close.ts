@@ -12,6 +12,7 @@ export const FORK_AGENT_CLOSE_METHODS = [
     name: FORK_AGENT_CLOSE_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkAgentCloseParams,
     handler: (params, { runtime }) => closeAgentChat(runtime, params, runtime)
   })

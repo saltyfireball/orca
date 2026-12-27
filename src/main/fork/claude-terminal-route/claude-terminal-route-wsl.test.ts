@@ -32,6 +32,9 @@ vi.mock('../../wsl/discovery/distro-catalog', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   getWslHomeAsync: async () => `${UNC}\\home\\user`
 }))
+vi.mock('../../claude-accounts/profiles/wsl/claude-profile-wsl-setup', () => ({
+  runWslClaudeProfileSetup: async () => {}
+}))
 // wsl.exe: the pointer write script, run against the guest folder.
 vi.mock('../../wsl/execution/wsl-runner', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -89,8 +92,7 @@ function routerFor(selected: ClaudeManagedAccount): ClaudeWslProfileRouter {
   })
   return new ClaudeWslProfileRouter({
     getSettings: () => settings,
-    dataRoot: DATA_ROOT,
-    runSetup: async () => {}
+    dataRoot: DATA_ROOT
   })
 }
 

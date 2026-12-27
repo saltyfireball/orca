@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { createAntigravityFileCredentialBackend } from '../../antigravity/native-file-credentials'
-import { ANTIGRAVITY_CREDENTIAL_CONFLICT } from '../../antigravity/native-file-credential-stage'
+import { createAntigravityFileCredentialBackend } from '../../antigravity/credentials/native-file-credentials'
+import { ANTIGRAVITY_CREDENTIAL_CONFLICT } from '../../antigravity/credentials/native-file-credential-stage'
 import {
   DESTINATION,
   RESET,
@@ -18,12 +18,12 @@ import {
 
 // A switch reads agy's launch HOME through the host login shell. A real capture started by one
 // test can finish inside a later test's switch, and its revision bump abandons that switch.
-vi.mock('../../startup/shell-environment/login-shell-environment', async (importOriginal) => ({
+vi.mock('../../shell-environment/login-shell-environment', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   resolveLoginShellEnvironment: () => Promise.resolve({ ...process.env })
 }))
 
-vi.mock('../../antigravity/agy-login-change-watch', async (orig) => ({
+vi.mock('../../antigravity/login/agy-login-change-watch', async (orig) => ({
   ...(await orig()),
   followAgyLoginChanges: () => ({ ready: Promise.resolve(), release: () => {} })
 }))

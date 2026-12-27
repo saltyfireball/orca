@@ -5,7 +5,7 @@ import {
   BOT_SHARES_FULL,
   BOT_MAX_SHARES,
   type BotShare
-} from '../../../shared/bots/bot-team-shares'
+} from '../../../shared/bots/sharing/bot-team-shares'
 import { withBotShareGitHubInvites } from '../../../shared/fork/bot-share-github'
 import { currentForkCloudProvider } from '../stably-cloud/stably-cloud-source'
 

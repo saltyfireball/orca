@@ -254,7 +254,7 @@ export class LaterPushWatcher {
       this.end(watch, 'the time limit after the settle passed')
       return
     }
-    const task = db.getTask(watch.taskId)
+    const task = db.tasks.getTask(watch.taskId)
     if (!task) {
       this.end(watch, 'the Task is gone')
       return
@@ -297,7 +297,7 @@ export class LaterPushWatcher {
     read: Extract<ForkLaterPushRead, { head: string }>
   ): void {
     const { db } = this.deps
-    const dispatch = db.getDispatchContextById(watch.dispatchId)
+    const dispatch = db.dispatches.getDispatchContextById(watch.dispatchId)
     if (dispatch) {
       escalateWorkerFailure(
         db,

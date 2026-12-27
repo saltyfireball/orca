@@ -24,6 +24,7 @@ import { resetForkPauseAllCacheForTests, writeForkPauseAll } from '../pause-all/
 import { liveAgentGuardActPorts } from './agent-guards-act'
 import { AgentGuardEngine } from './agent-guards-engine'
 import type { AgentGuardRecords } from './agent-guards-state'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 import { AgentGuardLanes } from './agent-guards-types'
 
 const CHAT = { kind: 'chat' as const, agent: 'claude', title: 'Worker', worktreeId: 'wt' }
@@ -62,7 +63,7 @@ function installChat(status: { value: string }, onSend: () => void = () => {}) {
 /** A terminal runtime whose agent the write guard proves; `inTurn` is what the host reports. */
 function terminalRuntime(state: { inTurn: boolean; endTurnAtWrite?: boolean }) {
   const writes: string[] = []
-  const runtime = {
+  const runtime = withFlatParts({
     getTerminalHandleForPaneKey: () => 'h1',
     getTerminalPromptRequestBinding: () => ({ ptyId: 'p1', processIncarnation: 1 }),
     isWorkerAgentInTurn: () => state.inTurn,
@@ -85,7 +86,7 @@ function terminalRuntime(state: { inTurn: boolean; endTurnAtWrite?: boolean }) {
       writes.push(body)
       return { accepted: true }
     }
-  }
+  })
   return { runtime, writes }
 }
 
@@ -108,7 +109,7 @@ function engineWith(runtime: unknown = null) {
 
 /** Every guard step queued so far, a held warning's release among them, has run. */
 async function guardStepsDone(lanes: ReturnType<typeof vi.spyOn>): Promise<void> {
-  await Promise.all(lanes.mock.results.map((result) => result.value))
+  await Promise.all(lanes.mock.results.map((result: { value: unknown }) => result.value))
 }
 
 async function loop(engine: AgentGuardEngine, id: string, meta: typeof CHAT | typeof TERMINAL) {

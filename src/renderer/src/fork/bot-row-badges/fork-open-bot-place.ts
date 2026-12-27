@@ -1,6 +1,6 @@
 // A click on the chat a bot row's second line names (BAD-658) opens that chat as the sidebar's own
 // chat rows do. The place carries the chat's pane key; its session is the key's tab's.
-import { openBotSession } from '@/components/bots/bot-session-open'
+import { openBotSession } from '@/components/bots/chats/bot-session-open'
 import type { Bot } from '../../../../shared/bot-types'
 import { structuredAgentSessionIdOfTab } from '../../../../shared/agent-session/view/structured-agent-session-tab'
 

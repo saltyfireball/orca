@@ -7,8 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { closeTestStores, createStore, testState } from '../persistence/persistence-test-harness'
 import type { Store } from '../persistence/loading-store/store'
 import { RuntimeProjectGroupController } from '../runtime/repositories/runtime-project-group-controller'
-import { BotController, type BotControllerDependencies } from './bot-controller'
-import { botsRootFolder, localBotHomeFilesystem } from './bot-home'
+import { BotController, type BotControllerDependencies } from './core/bot-controller'
+import { botsRootFolder, localBotHomeFilesystem } from './workspaces/bot-home'
 
 const osHome = vi.hoisted(() => ({ dir: '' }))
 vi.mock('node:os', async (importOriginal) => ({

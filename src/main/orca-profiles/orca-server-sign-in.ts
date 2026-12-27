@@ -19,8 +19,6 @@ import {
 import { ellipsizeCodeUnits } from '../../shared/text/surrogate-safe-text-slice'
 import { forkWithHostCloud } from '../fork/blackfish-cloud/host-cloud'
 
-export type { OrcaServerSignInDeps } from './orca-server-sign-in-run'
-
 const DAILY_REFRESH_MS = 24 * 60 * 60 * 1000
 const MAX_ERROR_CHARS = 600
 
@@ -174,9 +172,4 @@ function toWire(
   return { ...status, provider: intentOf(status.provider) }
 }
 
-export {
-  getOrcaServerSignIn,
-  installOrcaServerSignIn,
-  orcaAccountRuntimeCapabilities,
-  resolveOrcaServerSignIn
-} from './orca-server-sign-in-slot'
+export { installOrcaServerSignIn } from './orca-server-sign-in-slot'

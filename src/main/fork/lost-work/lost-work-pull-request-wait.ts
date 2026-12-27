@@ -2,7 +2,7 @@
 // limit, so a slow or hung hosting CLI cannot hold a scan. When it runs out of time the scan goes
 // on without pull requests and says so, as it does when the CLI is missing.
 import type { ResolvedLostWorkSettings } from '../../../shared/fork/lost-work'
-import { throwIfWorkspaceCleanupScanAborted } from '../../ipc/workspace-cleanup/workspace-cleanup-scan-primitives'
+import { throwIfWorkspaceCleanupScanAborted } from '../../workspaces/cleanup/scan/workspace-cleanup-scan-primitives'
 import type { LostWorkPullRequestLookup, LostWorkPullRequestMap } from './lost-work-pull-requests'
 
 export type LostWorkPullRequestWait = {

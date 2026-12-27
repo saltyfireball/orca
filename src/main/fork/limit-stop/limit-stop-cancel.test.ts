@@ -4,7 +4,7 @@
 // way the chat's own "Don't continue" does: the stock sweep then says no continue will come, and
 // `orca bot chats` no longer promises one. Before the fix the list read only chats with a tab.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { BotChatRow } from '../../../shared/bots/bot-chat-row'
+import type { BotChatRow } from '../../../shared/bots/chats/bot-chat-row'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { HOST_TEST_NOW as NOW } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import {

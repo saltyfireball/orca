@@ -2,6 +2,7 @@
 // from `worktree.ps`; screens, refusals and sends go through idle recovery's terminal port, which
 // writes only after proving the agent (not a shell) reads the terminal and nothing is typed or
 // asked there. Keep electron out of this file: the headless server bundles it too.
+import type { ForkRuntimeParts } from '../runtime-parts'
 import { isForkAgentGuardHeld } from '../agent-guards/agent-guards-holds'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { readLimitScreen } from '../../../shared/fork/limit-resume-parse'
@@ -22,7 +23,8 @@ export const LIMIT_RESUME_AGENTS: readonly string[] = ['claude', 'codex']
 const SCREEN_ROWS = 60
 
 export type LimitResumeRuntime = IdleRecoveryTerminalRuntime &
-  Pick<OrcaRuntimeService, 'getWorktreePs' | 'sendTerminal' | 'refusesTurnStop'>
+  Pick<OrcaRuntimeService, 'sendTerminal'> &
+  ForkRuntimeParts<{ overview: 'getWorktreePs'; mail: 'refusesTurnStop' }>
 
 export type LimitResumeRows = {
   terminals: LimitResumeTerminalRow[]
@@ -33,7 +35,7 @@ export type LimitResumeRows = {
 export async function readLimitResumeRows(runtime: LimitResumeRuntime): Promise<LimitResumeRows> {
   const terminals: LimitResumeTerminalRow[] = []
   const chats = new Map<string, LimitResumeChatRow>()
-  for (const worktree of (await runtime.getWorktreePs()).worktrees) {
+  for (const worktree of (await runtime.parts.overview.getWorktreePs()).worktrees) {
     // Only this host's own terminals: a paired server runs its own sweep.
     if (worktree.hostId && worktree.hostId !== LOCAL_EXECUTION_HOST_ID) {
       continue

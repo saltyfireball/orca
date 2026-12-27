@@ -32,7 +32,8 @@ function holdSelfWake(deps: SelfWakeDeps, sessionId: string, notification: strin
   const db = deps.getDb()
   const worker = db
     ? chatWorkerDispatches(sessionId, db).find(
-        ({ dispatch }) => dispatch.status === 'dispatched' && !db.isWorkerStopRequested(dispatch.id)
+        ({ dispatch }) =>
+          dispatch.status === 'dispatched' && !db.workerStops.isWorkerStopRequested(dispatch.id)
       )
     : undefined
   if (!db || !worker) {
@@ -43,8 +44,8 @@ function holdSelfWake(deps: SelfWakeDeps, sessionId: string, notification: strin
   const held = forkPauseAllHoldsWorkerWake(selfWakeKey(dispatchId), () => {
     const commands = heldLines.get(dispatchId)
     heldLines.delete(dispatchId)
-    const current = db.getDispatchContextById(dispatchId)
-    if (current?.status === 'dispatched' && !db.isWorkerStopRequested(current.id)) {
+    const current = db.dispatches.getDispatchContextById(dispatchId)
+    if (current?.status === 'dispatched' && !db.workerStops.isWorkerStopRequested(current.id)) {
       wakeChatWorkerAfterBackgroundExit(db, current, { since, commands }, deps)
     }
   })

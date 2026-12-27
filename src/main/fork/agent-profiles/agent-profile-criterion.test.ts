@@ -145,7 +145,14 @@ describe('worker-start --profile reviewer (BAD-687 criterion 1)', () => {
           store: { getSettings: () => settings } as never,
           hostIdentity: 'host-1',
           toSessionOptions: (values) =>
-            values ? Object.fromEntries(Object.entries(values).filter(([, v]) => v)) : undefined
+            values
+              ? Object.fromEntries(
+                  Object.entries(values).filter(
+                    (entry): entry is [string, string] =>
+                      typeof entry[1] === 'string' && entry[1] !== ''
+                  )
+                )
+              : undefined
         }
       )
     )

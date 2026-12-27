@@ -6,7 +6,7 @@
 import { forkLinearTokenCommand } from '../../../shared/fork/linear-token-command'
 import type { LinearWorkspace } from '../../../shared/linear/workspace-types'
 import { runClaudeTokenCommand } from '../claude-token-accounts/claude-token-command'
-import { resolveLoginShellEnvironment } from '../../startup/shell-environment/login-shell-environment'
+import { resolveLoginShellEnvironment } from '../../shell-environment/login-shell-environment'
 import { createLinearClient } from '../../linear/requests/linear-sdk'
 import { workspaceFromLinearData } from '../../linear/accounts/linear-workspace-record'
 import {

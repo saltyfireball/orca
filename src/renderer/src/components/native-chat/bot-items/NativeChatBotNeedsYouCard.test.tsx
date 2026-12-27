@@ -2,10 +2,10 @@
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { openBotItem } from '@/components/bots/items/bot-item-open'
+import { openBotItem } from '@/components/bots/items/opening/bot-item-open'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
-import type { BotItem, BotItemStatus } from '../../../../../shared/bots/bot-items'
-import type { botItemsNoticeParts } from '../../../../../shared/bots/bot-items-notice-parts'
+import type { BotItem, BotItemStatus } from '../../../../../shared/bots/items/bot-items'
+import type { botItemsNoticeParts } from '../../../../../shared/bots/items/bot-items-notice-parts'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
 import { useResolvedAskMessageIds } from './bot-item-live-read'
 import { NativeChatBotNeedsYouCards } from './NativeChatBotNeedsYouCard'
@@ -34,12 +34,12 @@ const host = vi.hoisted(
   })
 )
 
-vi.mock('@/components/bots/bot-workspace', () => ({
+vi.mock('@/lib/bots/workspaces/bot-workspace', () => ({
   useBotForChat: () => BOT,
   useBotGroupForWorkspace: () => null
 }))
-vi.mock('@/components/bots/items/bot-item-open', () => ({ openBotItem: vi.fn() }))
-vi.mock('@/components/bots/items/use-bot-items', () => ({
+vi.mock('@/components/bots/items/opening/bot-item-open', () => ({ openBotItem: vi.fn() }))
+vi.mock('@/components/bots/items/list/use-bot-items', () => ({
   // An Items list read, which carries no waiting ask.
   botItemLastRead: (_bot: unknown, uid: string) => readItem({ uid, status: 'working' }),
   showBotItem: (_bot: unknown, uid: string, page: unknown) => {
@@ -60,7 +60,7 @@ vi.mock('@/components/bots/items/use-bot-items', () => ({
   }
 }))
 
-vi.mock('../../../../../shared/bots/bot-items-notice-parts', async (importOriginal) => {
+vi.mock('../../../../../shared/bots/items/bot-items-notice-parts', async (importOriginal) => {
   const actual = await importOriginal<{ botItemsNoticeParts: typeof botItemsNoticeParts }>()
   return {
     ...actual,

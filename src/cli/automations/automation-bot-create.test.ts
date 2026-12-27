@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { RuntimeClient } from '../runtime/client'
-import { applyBotAgentSetupEdit, getBotTargetFlags } from './automation-bot-create'
+import { applyBotAgentSetupEdit } from '../bots/bot-agent-setup-edit'
+import { getBotTargetFlags } from './automation-bot-create'
 
 describe('applyBotAgentSetupEdit', () => {
   it('refuses a Pi model without its provider, which Pi chats cannot select', () => {

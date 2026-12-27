@@ -11,9 +11,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type * as RequestOutcome from '../../runtime/rpc/methods/orchestration/messaging/bot-request-outcome'
 import { agentQuestionNotices } from '../../runtime/rpc/methods/orchestration/messaging/agent-question-notices'
 import { chatTurnRunning } from '../../native-chat/agent-session-wire/observations/chat-turn-running'
-import { startBotSession } from '../../bots/bot-chat-session'
-import { botHomeFolder } from '../../bots/bot-home'
-import { botRulesBlock } from '../../bots/bot-preamble'
+import { startBotSession } from '../../bots/chats/bot-chat-session'
+import { botHomeFolder } from '../../bots/workspaces/bot-home'
+import { botRulesBlock } from '../../bots/turns/bot-preamble'
 import { closeTestStores, testState } from '../../persistence/persistence-test-harness'
 import { stopStructuredAgentSessionRuntime } from '../../runtime/agent-session/installation/structured-agent-session-runtime'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -38,7 +38,7 @@ import {
   until,
   waitForRow
 } from './custom-acp.test-fixture'
-import { OWNER_ACTS_FOR } from '../../../shared/bots/bot-acts-for'
+import { OWNER_ACTS_FOR } from '../../../shared/bots/access/bot-acts-for'
 import type { Bot } from '../../../shared/bot-types'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
 import { BOT_METHODS } from '../../runtime/rpc/methods/bots'
@@ -207,7 +207,7 @@ describe('a bot on a custom ACP agent', () => {
     await waitForRow(sessionId, 'Pebble heard you.')
     await writeForkPauseAll(true, { by: 'test' })
     const mailbox = `orca_session_id:${sessionId}`
-    runtime.getOrchestrationDb().insertMessage({
+    runtime.getOrchestrationDb().messages.insertMessage({
       from: 'term_made_up_worker',
       to: mailbox,
       subject: 'The tide table changed',
@@ -235,7 +235,7 @@ describe('a bot on a custom ACP agent', () => {
       await waitForRow(sessionId, 'Pebble heard you.')
       const db = runtime.getOrchestrationDb()
       const toBotId = runtime.bots.list()[0]?.id ?? ''
-      const runId = db.createRun({
+      const runId = db.runs.createRun({
         objective: 'asker',
         coordinatorHandle: null,
         coordinatorPaneKey: null,
@@ -253,7 +253,7 @@ describe('a bot on a custom ACP agent', () => {
         conversation: null
       }
       const mailbox = `orca_session_id:${sessionId}`
-      const admitted = db.admitBotRequest({
+      const admitted = db.botRequests.admitBotRequest({
         rootKey: 'tide',
         fromBotId: 'asker',
         toBotId,
@@ -288,7 +288,7 @@ describe('a bot on a custom ACP agent', () => {
           )
       const answer = await until(() => sent()[0] ?? null, 'the final message sent as the answer')
       expect(answer).toEqual({ to_handle: `run:${runId}`, body: 'Pebble heard you.' })
-      expect(db.getBotRequestOutcome(admitted.message.id)).toBe('answered')
+      expect(db.botRequestOutcomes.getBotRequestOutcome(admitted.message.id)).toBe('answered')
       expect(sent()).toHaveLength(1)
     },
     60_000
@@ -301,14 +301,14 @@ describe('a bot on a custom ACP agent', () => {
     turnEndHook.held = true
     const db = runtime.getOrchestrationDb()
     const toBotId = runtime.bots.list()[0]?.id ?? ''
-    const runId = db.createRun({
+    const runId = db.runs.createRun({
       objective: 'asker',
       coordinatorHandle: null,
       coordinatorPaneKey: null,
       coordinatorOrcaSessionId: testOrcaSessionId('00000000-0000-4000-8000-00000000a5c0')
     }).id
     const mailbox = `orca_session_id:${sessionId}`
-    const admitted = db.admitBotRequest({
+    const admitted = db.botRequests.admitBotRequest({
       rootKey: 'tide',
       fromBotId: 'asker',
       toBotId,
@@ -372,6 +372,6 @@ describe('a bot on a custom ACP agent', () => {
       .all(`run:${runId}`)
       .map((row) => row.body)
     expect(toAsker).toEqual(['Pebble heard you.'])
-    expect(db.getBotRequestOutcome(admitted.message.id)).toBe('answered')
+    expect(db.botRequestOutcomes.getBotRequestOutcome(admitted.message.id)).toBe('answered')
   }, 60_000)
 })

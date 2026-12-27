@@ -25,6 +25,7 @@ import type { AutomationBotRunTarget } from '../bot-run-target'
 import { withAutomationRerunContext } from '../automation-rerun'
 import {
   canDispatchTo,
+  describeOfflineWslRefusal,
   describeScheduledRefusal,
   describeStoppedWslDistroRefusal
 } from './dispatch-refusal'
@@ -39,13 +40,11 @@ import {
 import { AutomationDispatchCancelledError } from './automation-dispatch-cancelled-error'
 import * as fork from '../../fork/automation-run-caller/dispatch-request-hooks'
 
-export { AutomationDispatchCancelledError }
-
 type RunTarget = Extract<AutomationRunTargetResult, { ok: true }>
 
 type DispatchContext = Pick<
   AutomationLaunchContext,
-  'runPrecheck' | 'markDispatchResult' | 'watchRun' | 'onLaunchTimedOut'
+  'runPrecheck' | 'finishPrecheck' | 'markDispatchResult' | 'watchRun' | 'onLaunchTimedOut'
 > & {
   store: Store
   runs: CancellableRunWriter
@@ -154,7 +153,9 @@ export async function requestAutomationDispatch(
   }
   // The distro may have stopped since the tick decided; a manual run may start it.
   const stopped =
-    run.trigger === 'scheduled' ? await describeStoppedWslDistroRefusal(ctx.store, target) : null
+    run.trigger === 'scheduled'
+      ? await describeStoppedWslDistroRefusal(ctx.store, target)
+      : describeOfflineWslRefusal(target)
   if (stopped) {
     return refuse(stopped)
   }

@@ -1,17 +1,17 @@
 // An item moves the Linear card it links (BAD-1111): through the real item RPC handlers, the real items
 // store and Orca's real Linear commands, down to the Linear client calls, which stand in for Linear.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { BotItemsStore } from '../../bots/bot-items-store'
-import { BOT_ITEMS_WRITE_METHODS } from '../../runtime/rpc/methods/bots-items-write-methods'
-import type * as WriteSupport from '../../runtime/rpc/methods/bots-items-write-support'
+import { BotItemsStore } from '../../bots/items/bot-items-store'
+import { BOT_ITEMS_WRITE_METHODS } from '../../runtime/rpc/methods/bots/items/write-methods'
+import type * as WriteSupport from '../../runtime/rpc/methods/bots/items/write-support'
 import type * as TeamQueries from '../../linear/teams/linear-team-queries'
 import type * as IssueMutations from '../../linear/issues/linear-issue-mutations'
 import type * as IssueComments from '../../linear/issues/linear-issue-comments'
 import { createRuntimeLinearCommands } from '../../runtime/integrations/linear/runtime-linear-commands'
 import { forkItemCardStart } from '../worker-start-hooks/worker-start-method-hooks'
 import type { BotWriteTurn } from '../../bots/access/bot-owner-writes'
-import { BOT_ITEMS_OWNER_METHODS } from '../../runtime/rpc/methods/bots-items-owner-methods'
-import type * as OwnerPerson from '../../runtime/rpc/methods/bots-items-owner-person'
+import { BOT_ITEMS_OWNER_METHODS } from '../../runtime/rpc/methods/bots/items/owner-methods'
+import type * as OwnerPerson from '../../runtime/rpc/methods/bots/items/owner-person'
 import { itemCardLinesOf } from '../../../shared/fork/item-card'
 
 const BOT = { kind: 'bot', botId: 'b1', chatId: 'chat-1' } as const
@@ -41,14 +41,14 @@ vi.mock('../../runtime/rpc/methods/orchestration/messaging/bot-turn-origin', asy
 const panel = vi.hoisted(() => ({
   person: undefined as { accountId: string; name: string } | undefined
 }))
-vi.mock('../../runtime/rpc/methods/bots-items-owner-person', async (actual) => ({
+vi.mock('../../runtime/rpc/methods/bots/items/owner-person', async (actual) => ({
   ...(await actual<typeof OwnerPerson>()),
   ownerActor: () => ({ kind: 'owner', ...(panel.person ? { person: panel.person } : {}) })
 }))
 
 // The bot's turn as Orca recorded it (BAD-2033): who asked, and the place that woke the run.
 const turn = vi.hoisted(() => ({ current: null as BotWriteTurn | null }))
-vi.mock('../../runtime/rpc/methods/bot-write-turn', () => ({
+vi.mock('../../runtime/rpc/methods/bots/access/write-turn', () => ({
   readBotWriteTurn: async () => turn.current
 }))
 
@@ -61,7 +61,7 @@ function turnOf(
   return { bot: { name: 'Scout' }, turn: acting, inConversation: true }
 }
 
-vi.mock('../../runtime/rpc/methods/bots-items-write-support', async (actual) => ({
+vi.mock('../../runtime/rpc/methods/bots/items/write-support', async (actual) => ({
   ...(await actual<typeof WriteSupport>()),
   writerOf: () => ({
     bot: { id: BOT.botId },
@@ -82,13 +82,15 @@ vi.mock('../../runtime/rpc/methods/bots-items-write-support', async (actual) => 
     }
   }
 }))
-vi.mock('../../runtime/rpc/methods/bots-items-close-guard', () => ({
+vi.mock('../../runtime/rpc/methods/bots/items/close-guard', () => ({
   checkBotItemCloseGuard: async () => ({})
 }))
-vi.mock('../../runtime/rpc/methods/bots-items-close-acts-for', () => ({
+vi.mock('../../runtime/rpc/methods/bots/items/close-acts-for', () => ({
   closingChatActsFor: async () => undefined
 }))
-vi.mock('../../bots/bot-finished-chat-close', () => ({ closeFinishedBotChat: async () => {} }))
+vi.mock('../../bots/chats/bot-finished-chat-close', () => ({
+  closeFinishedBotChat: async () => {}
+}))
 
 // The Linear client calls: what Linear itself answers.
 vi.mock('../../linear/issues/context/read-issue-context', () => ({

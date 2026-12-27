@@ -2,8 +2,8 @@
 // of hand-offs, read from the stored lines themselves (the holds are in bot-room-hop-holds.ts). These
 // read upstream's room messages through its BotGroupStore, as upstream's own room code does. Only a person's post starts a
 // count (BAD-844): a line agents made (an item change, a late worker report) carries on the chain.
-import type { BotGroupMessage } from '../../../shared/bots/bot-group-schema'
-import type { BotGroupStore } from '../../bots/bot-group-store'
+import type { BotGroupMessage } from '../../../shared/bots/groups/bot-group-schema'
+import type { BotGroupStore } from '../../bots/groups/bot-group-store'
 import { botRoomHopHoldLetGo, readBotRoomHopHold } from './bot-room-hop-holds'
 
 const HANDOFF_PREFIX = 'handoff:'

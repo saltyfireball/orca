@@ -31,6 +31,11 @@ export function heldTurnFinished(row: AgentStatusIpcPayload | null, since: numbe
   )
 }
 
+/** No newer turn seen: no status row yet, or the saved row of the turn `since` ended. */
+export function chatStillRestsSince(row: AgentStatusIpcPayload | null, since: number): boolean {
+  return !row || (row.structuredHost !== undefined && heldTurnFinished(row, since))
+}
+
 /** Its background tasks ended while the chat sat idle: wake that worker's own chat through its
  *  Dispatch mailbox, once per wait, instead of leaving it for the coordinator to relay. */
 export function wakeChatWorkerAfterBackgroundExit(
@@ -45,14 +50,14 @@ export function wakeChatWorkerAfterBackgroundExit(
     .slice(0, 24)}`
   const to = `dispatch:${dispatch.id}`
   // Mail already waiting (an `orca-bg-wake` WAKE, say) starts that turn by itself.
-  if (db.getMessageById(id) || db.hasUnreadMessages(to)) {
+  if (db.inbox.getMessageById(id) || db.inbox.hasUnreadMessages(to)) {
     return
   }
   // Fork (BAD-1378): Pause all holds this wake and gives it once at resume-all, if still owed.
   if (
     forkPauseAllHoldsWorkerWake(id, () => {
-      const current = db.getDispatchContextById(dispatch.id)
-      if (current?.status === 'dispatched' && !db.isWorkerStopRequested(current.id)) {
+      const current = db.dispatches.getDispatchContextById(dispatch.id)
+      if (current?.status === 'dispatched' && !db.workerStops.isWorkerStopRequested(current.id)) {
         wakeChatWorkerAfterBackgroundExit(db, current, wait, deps)
       }
     })
@@ -62,7 +67,7 @@ export function wakeChatWorkerAfterBackgroundExit(
   const commands = wait.commands?.length
     ? `\n\n${wait.commands.map((command) => `- ${command}`).join('\n')}`
     : ''
-  const message = db.insertMessage({
+  const message = db.messages.insertMessage({
     id,
     from: BACKGROUND_WAKE_SENDER,
     to,

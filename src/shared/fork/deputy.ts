@@ -4,9 +4,12 @@
 // bot holds. Everything done under it is recorded as done by that bot for the owner.
 import * as z from 'zod'
 import { BOT_AGENTS } from '../bot-types'
-import { BotProposalSeedSchema } from '../bots/bot-proposal'
-import { HANDED_WORKSPACES_MAX, HandedWorkspaceSchema } from '../bots/bot-made-for-workspaces'
-import { NewBotNameSchema } from '../bots/bot-record-schemas'
+import { BotProposalSeedSchema } from '../bots/create/bot-proposal'
+import {
+  HANDED_WORKSPACES_MAX,
+  HandedWorkspaceSchema
+} from '../bots/workspaces/bot-made-for-workspaces'
+import { NewBotNameSchema } from '../bots/core/bot-record-schemas'
 
 export {
   FORK_DEPUTY_ACT_METHOD,

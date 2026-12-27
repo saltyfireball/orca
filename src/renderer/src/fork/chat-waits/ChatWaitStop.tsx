@@ -3,11 +3,11 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { botErrorMessage } from '@/components/bots/bot-presentation'
+import { botErrorMessage } from '@/components/bots/core/bot-presentation'
 import { deleteAutomationForTarget } from '@/components/automations/hosts/automation-host-client'
 import { RUN_LINK_BUTTON } from '@/components/native-chat/automation-run/automation-run-link-button'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { BotAutomationFacts } from '../../../../shared/bots/bot-automation-rows'
+import type { BotAutomationFacts } from '../../../../shared/bots/automations/bot-automation-rows'
 
 /** Stop on a chat wait's card; nothing for any other automation. */
 export function ForkChatWaitStop({

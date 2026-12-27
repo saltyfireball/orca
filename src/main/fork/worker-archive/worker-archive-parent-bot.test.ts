@@ -40,6 +40,7 @@ import {
   installForkTablesForTest,
   type ForkTablesTestHost
 } from '../fork-tables/fork-tables.test-fixture'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 import { forkTableWritesSettled } from '../fork-tables/fork-tables-client'
 
 // Only Date is fixed, so the wall clock cannot change a result; timers stay real.
@@ -88,6 +89,8 @@ const method = (name: string) => {
 /** The server's own store: no bots, and the workspace's parent saved in another store. */
 function serverStore() {
   return {
+    getWorktreeMeta: () => undefined,
+    getGitHubCache: () => ({ pr: {}, issue: {} }),
     getBots: () => [],
     getRepos: () => [{ id: 'repo1', path: repo.main, displayName: 'repo', kind: 'git' }],
     getSettings: () => ({}),
@@ -126,7 +129,7 @@ function serverRecord() {
   }
 }
 
-const serverRuntime = {
+const serverRuntime = withFlatParts({
   getRuntimeId: () => 'runtime-server',
   requireStore: () => serverStore(),
   getOrchestrationDb: () => serverDb,
@@ -135,7 +138,7 @@ const serverRuntime = {
   getWorktreePs: async () => ({
     worktrees: [{ worktreeId: work.id, agents: agentsInWork, bot: serverPsBot() }]
   })
-}
+})
 
 /** What the server's `worktree ps` says owns the workspace, through the real summary builder. */
 function serverPsBot(): string | undefined {
@@ -227,13 +230,13 @@ async function serverHomeRows(): Promise<unknown[]> {
   }
 }
 
-const homeRuntime = {
+const homeRuntime = withFlatParts({
   requireStore: () => ({ getBots: () => BOTS }),
   bots: { list: () => BOTS },
   getOrchestrationDb: () => homeDb,
   isWorkerAgentInTurn: () => false,
   callOrchestrationWorkerServer: vi.fn(callServer)
-}
+})
 
 async function homeCleanup(bot: string): Promise<ForkWorkerCleanupResult> {
   const run = method('fork.workerCleanup.run')

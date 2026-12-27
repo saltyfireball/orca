@@ -32,6 +32,7 @@ import {
   liveLinkAgent
 } from './external-conversation-chat'
 import { refused, type Delivery } from './external-conversation-types'
+import { fitOptionMeanings, optionMeanings } from './external-conversation-option-meanings'
 import { connectorWireId } from './external-conversation-wire-id'
 import {
   forkPersonOnlyAnswerRefused,
@@ -74,19 +75,23 @@ function questionText(item: AgentJournalRenderItem): string | undefined {
     return undefined
   }
   const questions = agentSessionPromptQuestions(item.body)
-  const joined = questions
-    .map((question, index) =>
-      [
-        question.header,
-        `${questions.length > 1 ? `${index + 1}. ` : ''}${question.question}`,
-        ...question.options.map((option) => option.label)
-      ]
-        .filter(Boolean)
-        .join('\n')
-    )
-    .join('\n\n')
   // Fork (BAD-1924): hidden and direction characters as [U+XXXX] marks, before the byte cut.
-  const text = forkShownText(joined)
+  const text = fitOptionMeanings((room) =>
+    forkShownText(
+      questions
+        .map((question, index) => {
+          const meanings = optionMeanings(question.options, room)
+          return [
+            question.header,
+            `${questions.length > 1 ? `${index + 1}. ` : ''}${question.question}`,
+            ...(meanings.length > 0 ? meanings : question.options.map((option) => option.label))
+          ]
+            .filter(Boolean)
+            .join('\n')
+        })
+        .join('\n\n')
+    )
+  )
   let result = ''
   let bytes = 0
   for (const char of text) {
@@ -121,7 +126,17 @@ export function pendingChatPrompt(
     return {
       kind: 'question',
       promptId,
-      question: forkShownText(question.question),
+      // Buttons show only labels. GitHub's comment lists the meanings itself.
+      question:
+        link.source === 'github'
+          ? forkShownText(question.question)
+          : fitOptionMeanings((room) =>
+              forkShownText(
+                [question.question, optionMeanings(question.options, room).join('\n')]
+                  .filter(Boolean)
+                  .join('\n\n')
+              )
+            ),
       ...(question.header ? { header: forkShownText(question.header) } : {}),
       ...forkPersonOnlyMark(item),
       options: question.options.map(({ label, description }, index) => ({
@@ -230,7 +245,7 @@ export async function answerChatPrompt(
     return refused(mutation ? refusalOf(answer.signal) : 'agent_not_reachable')
   }
   try {
-    const result = await chat.respondToPrompt(callerFor(link), {
+    const result = await chat.mutations.respondToPrompt(callerFor(link), {
       ...fields,
       kind,
       envelope: mutation

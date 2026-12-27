@@ -7,15 +7,12 @@ import { isForkPauseAllEngaged } from '../pause-all/pause-all-state'
 import { isForkAgentGuardHeld } from '../agent-guards/agent-guards-holds'
 import {
   limitResumeNativeContinueOn,
-  readLimitResumeSettings,
-  type LimitResumeEntry,
-  type LimitResumeSettingsSource
+  type LimitResumeEntry
 } from '../../../shared/fork/limit-resume'
 import type { AgentSessionStatusSummary } from '../../../shared/agent-session/agent-session-wire'
 import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import {
   readSavedUsageLimitCut,
-  USAGE_LIMIT_CONTINUE_CHAIN_LIMIT,
   type HostUsageLimitCut
 } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import type { JournalSqlDatabase } from '../../native-chat/agent-session-journal/database/journal-sql-database'
@@ -23,13 +20,13 @@ import { forkBoundaryCompactionTyped } from '../boundary-compaction/boundary-com
 import type { IdleRecoveryChatPort } from '../idle-recovery/idle-recovery-ports'
 import type { ForkLimitsActionOutcome } from '../../../shared/fork/limit-resume-wire'
 import type { LimitCarryOnCut } from './limit-carry-on'
+import {
+  forkLimitResumeSettings,
+  forkUsageLimitChainLimit,
+  setForkLimitResumeSettingsReader
+} from './limit-resume-settings-reader'
 
-let readSettings: () => LimitResumeSettingsSource = () => null
-
-/** The service hands the hooks this process's settings at start-up. */
-export function setForkLimitResumeSettingsReader(read: () => LimitResumeSettingsSource): void {
-  readSettings = read
-}
+export { forkUsageLimitChainLimit, setForkLimitResumeSettingsReader }
 
 type LimitCutObserver = (sessionId: string, cut: LimitCarryOnCut | null) => void
 let cutObserver: LimitCutObserver | null = null
@@ -52,14 +49,6 @@ export function forkUsageLimitCutSeen<T extends Parameters<LimitCutObserver>[1]>
 /** Hook: `runtime-structured-agent-host.ts` reads this instead of the stock toggle alone. */
 export const forkUsageLimitAutoContinueOn = limitResumeNativeContinueOn
 
-/** Hook: the most automatic continues in a row; never more than stock counts. */
-export function forkUsageLimitChainLimit(): number {
-  return Math.min(
-    readLimitResumeSettings(readSettings()).maxTries,
-    USAGE_LIMIT_CONTINUE_CHAIN_LIMIT
-  )
-}
-
 /** Hook: a chat whose message box holds text waits, but only `forkLimitResumeHoldMaxMinutes` past
  *  the reset (`overdueMs`), so a forgotten draft cannot park the chat for good (BAD-707). It is
  *  asked again each pass. A chat an agent guard paused (SLRM-2385) waits too, until a person
@@ -69,7 +58,7 @@ export function forkUsageLimitHeld(sessionId: string, overdueMs = 0): boolean {
   if (isForkAgentGuardHeld(sessionId) || isForkPauseAllEngaged()) {
     return true
   }
-  const settings = readLimitResumeSettings(readSettings())
+  const settings = forkLimitResumeSettings()
   return (
     settings.enabled &&
     settings.holdWhileTyping &&

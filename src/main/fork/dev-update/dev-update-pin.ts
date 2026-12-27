@@ -1,29 +1,31 @@
-// Dev update channel (BAD-905): the step of an update check that pins the feed to a dev build. A
-// layer of the updater's class chain so the stock release-feed file carries two lines of it.
-import { UpdaterInstallExecution } from '../../updater/lifecycle/updater-install-execution'
+// Dev update channel (BAD-905): the step of an update check that pins the feed to a dev build,
+// called by ReleaseFeedPin.pinDefault ahead of the release feed.
+import type { UpdateCheckRun } from '../../updater/checks/update-check-run'
+import type { TeamUpdateRules } from '../../updater/lifecycle/team-update-rules'
 import { devBuildDownloadUrl, pickForkDevBuild } from './dev-update-feed'
 
-export abstract class ForkDevUpdatePin extends UpdaterInstallExecution {
-  /**
-   * 'ready' when the feed is pinned to a dev build, 'not-available' when the check was superseded
-   * while the dev list was read, null when the release check goes on as before.
-   */
-  protected async pinForkDevBuild(
-    attemptId: number | null,
-    currentVersion: string
-  ): Promise<'ready' | 'not-available' | null> {
-    const devBuild = await pickForkDevBuild(currentVersion)
-    if (attemptId === null || !this.checkAttempts.isActive(attemptId)) {
-      return 'not-available'
-    }
-    if (!devBuild) {
-      return null
-    }
-    this.prereleaseFallback.clear()
-    this.clearPublishingWindowLastGoodCheck()
-    const url = devBuildDownloadUrl(devBuild.tag)
-    console.info(`[updater] dev build pinned: current=${currentVersion} → ${url}`)
-    this.pinTeamApprovedReleaseFeed(url, undefined, [devBuild.tag])
-    return 'ready'
+/**
+ * 'ready' when the feed is pinned to a dev build, 'not-available' when the check was superseded
+ * while the dev list was read, null when the release check goes on as before.
+ */
+export async function pinForkDevBuild(
+  updater: {
+    check: Pick<UpdateCheckRun, 'attempts' | 'clearFeedFallbacks'>
+    teamRules: Pick<TeamUpdateRules, 'pinApprovedFeed'>
+  },
+  attemptId: number | null,
+  currentVersion: string
+): Promise<'ready' | 'not-available' | null> {
+  const devBuild = await pickForkDevBuild(currentVersion)
+  if (attemptId === null || !updater.check.attempts.isActive(attemptId)) {
+    return 'not-available'
   }
+  if (!devBuild) {
+    return null
+  }
+  updater.check.clearFeedFallbacks()
+  const url = devBuildDownloadUrl(devBuild.tag)
+  console.info(`[updater] dev build pinned: current=${currentVersion} -> ${url}`)
+  updater.teamRules.pinApprovedFeed(url, undefined, [devBuild.tag])
+  return 'ready'
 }

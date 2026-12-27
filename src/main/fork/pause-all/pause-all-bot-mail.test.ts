@@ -15,21 +15,25 @@ vi.mock('../../../shared/app-lifecycle/app-environment', () => ({
   hasAppEnvironment: () => true
 }))
 
-vi.mock('../../bots/bot-mail-chat', () => ({ botMailSession: async () => MEMBER }))
-vi.mock('../../bots/bot-items-mail-text', () => ({
+vi.mock('../../bots/chats/bot-mail-chat', () => ({ botMailSession: async () => MEMBER }))
+vi.mock('../../bots/items/bot-items-mail-text', () => ({
   botItemChangeMail: () => ({ subject: 'Item 1', body: 'A comment' }),
   botItemMailImages: () => []
 }))
-vi.mock('../../bots/bot-item-chat-notes', () => ({
+vi.mock('../../bots/items/bot-item-chat-notes', () => ({
   appendBotItemNote: () => {},
   botItemNote: () => null
 }))
 
-import { botMailOwner, runtimeBotGroups, startBotGroupsSoon } from '../../bots/bot-group-runtime'
+import {
+  botMailOwner,
+  runtimeBotGroups,
+  startBotGroupsSoon
+} from '../../bots/groups/bot-group-runtime'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { sendBotItemMail } from '../../runtime/rpc/methods/bots-items-mail'
+import { sendBotItemMail } from '../../runtime/rpc/methods/bots/items/items-mail'
 import { FORK_PAUSE_ALL_METHODS } from '../../runtime/rpc/methods/fork/fork-pause-all'
 import { formatPauseAll } from '../../../shared/fork/pause-all'
 import { selectOwnedMail } from '../../runtime/orchestration/structured-mail-owner-narrowing'
@@ -43,6 +47,7 @@ import {
   forkPauseAllHeldMailMarkerSaved,
   loadForkPauseAllHeldMailMarker
 } from './pause-all-held-mail-marker'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 import {
   PAUSE_ALL_LATCH_FILE_NAME,
   PAUSE_ALL_STATE_FILE_NAME,
@@ -73,7 +78,7 @@ function installHost(): void {
     captureAgentStartDestination: async () => ({}),
     appendAgentStart: async (_to: unknown, line: { body: { text: string } }) =>
       chatLine(line.body.text),
-    wakeQueuedMessages
+    queued: { refresh: wakeQueuedMessages }
   } as never)
 }
 
@@ -82,7 +87,7 @@ beforeEach(() => {
   resetForkPauseAllCacheForTests()
   resetForkPauseAllBotMailForTests()
   db = new OrchestrationDb(join(paths.userData, 'orchestration.db'))
-  runId = db.createRun({
+  runId = db.runs.createRun({
     objective: 'o',
     coordinatorHandle: 'term_c',
     coordinatorPaneKey: null,
@@ -101,7 +106,7 @@ afterEach(() => {
 
 function runtime() {
   const redrive = vi.fn()
-  const service = {
+  const service = withFlatParts({
     getOrchestrationDb: () => db,
     bots: { list: () => [{ id: 'bot-a', name: 'Ada' }], enabled: () => true },
     getExistingOrchestrationDbForReceipts: () => db,
@@ -109,8 +114,9 @@ function runtime() {
     notifyBotGroupsChanged: () => {},
     notifyMessageArrived: () => {},
     ensureStructuredAgentSessionHost: async () => undefined,
-    structuredSessionMail: { redrive }
-  }
+    structuredSessionMail: { redrive },
+    botItems: { openedStore: () => null }
+  })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mail owner's hold reads only these.
   const runtimeService = service as unknown as OrcaRuntimeService
   // v1.4.314: upstream holds a member chat's mail until its room membership is read, so the chat is
@@ -133,7 +139,7 @@ function runtime() {
 }
 
 function mail(subject: string) {
-  return db.insertMessage({
+  return db.messages.insertMessage({
     runId,
     from: 'dispatch:worker-1',
     to: MAILBOX,

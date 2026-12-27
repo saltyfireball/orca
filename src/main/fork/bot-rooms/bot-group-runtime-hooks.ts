@@ -4,7 +4,7 @@
 // hand-off holds (FORK.md).
 import type { StructuredMailOwner } from '../../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import type { BotGroupRuntime } from '../../bots/bot-group-runtime'
+import type { BotGroupRuntime } from '../../bots/groups/bot-group-runtime'
 import { forkBotRoomHopsChanged, installForkBotRoomHops } from '../bot-room-hops/bot-room-hop-inbox'
 import {
   installForkPauseAllRoomHolds,

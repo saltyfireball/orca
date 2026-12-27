@@ -8,7 +8,8 @@ import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 
-const { run, cli, pin } = vi.hoisted(() => ({
+const { run, cli, pin, local } = vi.hoisted(() => ({
+  local: { program: '' },
   run: vi.fn(),
   cli: { program: '', realPath: '', env: {} as Record<string, string> },
   pin: { version: '2.1.8' }
@@ -21,11 +22,20 @@ vi.mock('../../claude/configuration/claude-managed-settings-file', () => ({
 }))
 vi.mock('../../agent-cli-update/agent-cli-update-service', () => ({ runAgentCliUpdate: run }))
 vi.mock('../../agent-cli-update/agent-cli-own-install', () => ({
+  claudeMacBundleVersion: () => undefined,
   findOwnAgentCli: async () => ({
     ...cli,
     command: 'claude',
     version: { prefixArgs: [], env: {} }
   })
+}))
+vi.mock('../../agent-cli-update/agent-cli-local-update', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  localTarget: async () => '2.4.1'
+}))
+vi.mock('../../agent-cli-update/agent-cli-installed-version', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  localHint: () => ({ program: local.program, version: '2.4.0' })
 }))
 vi.mock('../../runtime/agent-session/environment/structured-agent-shell-environment', () => ({
   hostShellEnvironment: async () => ({})
@@ -34,6 +44,8 @@ vi.mock('../../claude/managed-runtime/claude-managed-runtime', () => ({
   CLAUDE_MANAGED_RUNTIME: {
     pinWithFreshness: () => ({ fresh: true, value: { version: pin.version } })
   },
+  claudePinChannel: () => 'stable',
+  claudeManagedExecutable: (folder: string) => `${folder}/claude`,
   claudeUpdateChannel: async () => 'stable'
 }))
 // Signed in to no Orca Cloud team, as fork builds are: the host's own setting decides.
@@ -156,6 +168,27 @@ describe.skipIf(process.platform === 'win32')(
       expect(run).toHaveBeenCalledTimes(1)
       expect(run.mock.calls[0][2]).toMatchObject({ targetVersion: '2.1.9' })
       runner.dispose()
+    })
+
+    // Upstream v1.4.324 updates a verified local Codex and OpenCode 2 by itself too.
+    it('holds an OpenCode 2 release for the same day', async () => {
+      cli.program = join(root, '.opencode/bin/opencode2')
+      await mkdir(dirname(cli.program), { recursive: true })
+      await writeFile(cli.program, 'opencode2')
+      local.program = cli.program
+      const offer = async () => {
+        vi.resetModules()
+        const { localOffer } = await import('../../agent-cli-update/agent-cli-auto-update-offer')
+        return await localOffer(
+          { ...getDefaultSettings(root), agentCliUpdateMode: 'auto' },
+          'opencode2'
+        )
+      }
+      expect(await offer()).toBeUndefined()
+      vi.setSystemTime(T0 + 23 * HOUR)
+      expect(await offer()).toBeUndefined()
+      vi.setSystemTime(T0 + 24 * HOUR)
+      expect(await offer()).toMatchObject({ targetVersion: '2.4.1' })
     })
 
     it('starts the wait again when the clock went back past the first-seen time', async () => {

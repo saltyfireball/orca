@@ -24,13 +24,6 @@ const PLUGIN = { key: 'made-up-publisher.board', name: 'Made-up Board' }
 const PTY = 'pty-person'
 const WORKTREE = 'wt-person'
 
-type RuntimeInternals = {
-  registerPty: (ptyId: string, worktreeId: string) => void
-  issuePtyHandle: (pty: unknown) => void
-  ptysById: Map<string, unknown>
-  handles: Map<string, unknown>
-}
-
 let runtime: OrcaRuntimeService
 let handle: string
 let written: string[]
@@ -52,19 +45,17 @@ beforeEach(() => {
     getForegroundProcess: async () => 'zsh',
     getSize: () => ({ cols: 80, rows: 24 })
   })
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runtime's pty test harness internals.
-  const internals = runtime as unknown as RuntimeInternals
-  internals.registerPty(PTY, WORKTREE)
-  internals.issuePtyHandle(internals.ptysById.get(PTY))
-  handle = [...internals.handles.keys()][0] as string
+  const { records, registry } = runtime.parts
+  registry.registerPty(PTY, WORKTREE)
+  handle = records.issuePtyHandle(records.ptysById.get(PTY)!)
   // The binding's focused-workspace check, which is not what is tested here.
-  vi.spyOn(runtime, 'resolveActiveWorktreeContext').mockResolvedValue({
+  vi.spyOn(runtime.parts.workers, 'resolveActiveWorktreeContext').mockResolvedValue({
     worktreeId: WORKTREE,
     path: '/work/person',
     branch: 'main',
     displayName: 'person'
   } as never)
-  vi.spyOn(runtime, 'listTerminals').mockResolvedValue({
+  vi.spyOn(runtime.parts.queries, 'listTerminals').mockResolvedValue({
     terminals: [{ handle, title: 'zsh' }]
   } as never)
 })

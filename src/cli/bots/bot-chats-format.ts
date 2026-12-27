@@ -4,7 +4,7 @@ import {
   BOT_CHAT_ID_PREFIX,
   type BotChatCloseOutcome,
   type BotChatRow
-} from '../../shared/bots/bot-chat-row'
+} from '../../shared/bots/chats/bot-chat-row'
 import { botAddressArgument } from '../../shared/bot-roster'
 import { forkLimitStopLines } from '../../shared/fork/limit-stop'
 import { quotePosixDoubleQuotedUnlessPlain } from '../../shared/shell/launch/shell-argument-quoting'

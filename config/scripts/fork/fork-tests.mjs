@@ -37,7 +37,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, globSync, readFileSync, readdirSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { discoverUnitFiles } from '../ci/unit-selection/dependency-graph/ci-unit-files.mjs'
+import { UNIT_EXCLUDE, UNIT_INCLUDE } from '../ci/unit-selection/dependency-graph/ci-unit-files.mjs'
 import { macGuiSessionMissing } from './mac-gui-session.cjs'
 
 export const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..', '..')
@@ -282,6 +282,12 @@ export function forkTestFilters(root = REPO_ROOT) {
 }
 
 /** The Mobile fork tests step's filters, relative to mobile/ where mobile's vitest runs. */
+function discoverUnitFiles(root) {
+  return globSync(UNIT_INCLUDE, { cwd: root, exclude: UNIT_EXCLUDE })
+    .map((file) => file.replaceAll('\\', '/'))
+    .sort()
+}
+
 export function mobileForkTestFilters(root = REPO_ROOT) {
   return [...MOBILE_FORK_TEST_FOLDERS, ...readExtras(root).filter(isMobile)].map((file) =>
     file.slice(MOBILE_DIR.length)

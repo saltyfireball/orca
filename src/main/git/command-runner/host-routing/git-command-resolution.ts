@@ -35,10 +35,12 @@ function spawnGitArgs(args: string[], options: GitExecOptions): string[] {
       ? withFetchSkipAutoMaintenanceArgs(args)
       : args
   // Fork (BAD-1477): worktree reads never start core.fsmonitor; upstream's check sees the flag.
-  return withBackgroundNoFsmonitorArgs(
-    withFsmonitorOffForReads(withMaintenance),
-    options.admissionTier
-  )
+  return options.useConfiguredFsmonitor
+    ? withMaintenance
+    : withBackgroundNoFsmonitorArgs(
+        withFsmonitorOffForReads(withMaintenance),
+        options.admissionTier
+      )
 }
 
 // Linux Git needs Windows-checkout settings; classify original args and inject only at spawn.

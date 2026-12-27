@@ -11,7 +11,7 @@ import {
 } from '../../../shared/fork/bot-chat-auto-close'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../shared/agent-session/identity/orca-session-address-prefix'
 import { readSharedBotChatTree } from './bot-chat-tree-owner-read'
-import { writeInChat } from '../../bots/bot-chat-status-line'
+import { writeInChat } from '../../bots/chats/bot-chat-status-line'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'

@@ -7,6 +7,7 @@ import {
   type IdleRecoverySendOutcome,
   type IdleRecoveryTerminalRuntime
 } from './idle-recovery-ports'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 import { sendIdleRecoveryAnswer, sendIdleRecoveryWake } from './idle-recovery-wake'
 
 const pause = vi.hoisted(() => ({ engaged: false }))
@@ -20,7 +21,7 @@ afterEach(() => {
 })
 
 function fakePorts() {
-  const fake = {
+  const fake = withFlatParts({
     chat: { fence: 3, loaded: true, inTurn: false } as IdleRecoveryChatFacts | null,
     /** What the chat looks like by the time the host is about to send. */
     chatAtSend: undefined as IdleRecoveryChatFacts | null | undefined,
@@ -31,7 +32,7 @@ function fakePorts() {
     outcome: 'sent' as IdleRecoverySendOutcome,
     sent: [] as { to: string; text: string; via: 'chat' | 'terminal' }[],
     ports: {} as IdleRecoveryPorts
-  }
+  })
   let reads = 0
   fake.ports = {
     chat: {
@@ -188,7 +189,7 @@ describe('sendIdleRecoveryAnswer', () => {
 
 describe('idleRecoveryTerminalPort', () => {
   function runtime(overrides: Record<string, unknown>): () => IdleRecoveryTerminalRuntime {
-    const base = {
+    const base = withFlatParts({
       getTerminalHandleForPaneKey: () => 'h1',
       getTerminalPromptRequestBinding: () => ({ ptyId: 'p1', processIncarnation: 'i4' }),
       isWorkerAgentInTurn: () => false,
@@ -196,7 +197,7 @@ describe('idleRecoveryTerminalPort', () => {
       readTerminal: async () => ({ source: 'screen', draft: '' }),
       terminalRunFacts: { readLastDrivingInputAt: () => null },
       ...overrides
-    }
+    })
     return () => base as unknown as IdleRecoveryTerminalRuntime
   }
 

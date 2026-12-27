@@ -41,7 +41,8 @@ export function openOwnerBotRequests(
   return rows
     .flatMap((row): FleetOwnerRequest[] => {
       const record = recordOf(row)
-      const message = record && forOwner(record) ? db.getMessageById(row.message_id) : undefined
+      const message =
+        record && forOwner(record) ? db.inbox.getMessageById(row.message_id) : undefined
       if (!record || !message) {
         return []
       }

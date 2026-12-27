@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../shared/bot-types'
-import { OWNER_ACTS_FOR, type BotRequestAsker } from '../../../../shared/bots/bot-acts-for'
+import { OWNER_ACTS_FOR, type BotRequestAsker } from '../../../../shared/bots/access/bot-acts-for'
 import { BotChats } from '../../../../shared/rpc-contract/bots-params'
 import {
   AttachmentReadParams,
@@ -27,7 +27,7 @@ import {
   SHARE_BY_BOT_FOLDER,
   SHARE_BY_ENVELOPE_SESSION,
   SHARE_BY_SESSION
-} from '../../../../shared/bots/bot-share-rpc-methods'
+} from '../../../../shared/bots/sharing/bot-share-rpc-methods'
 import { FileDirRead, FileTreePath } from '../../../../shared/rpc-contract/filesystem/files-params'
 import { confinedFolderRead, confinedFolderWatch } from '../methods/files/files-bot-folder-read'
 import { FileOpen } from '../../../../shared/rpc-contract/filesystem/files-target-params'
@@ -47,9 +47,9 @@ import { BOT_METHODS } from '../methods/bots'
 import { STATUS_METHODS } from '../methods/host-management/status'
 import { STRUCTURED_AGENT_SESSION_STATUS_METHODS } from '../methods/structured-sessions/subscriptions/structured-agent-session-status-stream'
 import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
-import { makeTestBot } from '../../../bots/bot.test-fixture'
-import { BOT_ITEMS_METHODS } from '../methods/bots-items'
-import { BOT_ITEMS_OWNER_METHODS } from '../methods/bots-items-owner-methods'
+import { makeTestBot } from '../../../bots/core/bot.test-fixture'
+import { BOT_ITEMS_METHODS } from '../methods/bots/items/bots-items'
+import { BOT_ITEMS_OWNER_METHODS } from '../methods/bots/items/owner-methods'
 
 const ALL_RPC_METHODS = await loadAllRpcMethods()
 
@@ -112,9 +112,14 @@ beforeEach(() => {
   directory = mkdtempSync(join(tmpdir(), 'bot-share-admission-'))
   db = new OrchestrationDb(join(directory, 'orchestration.db'))
   runtime = new OrcaRuntimeService()
-  Object.assign(runtime, { getOrchestrationDb: () => db, getExistingOrchestrationDb: () => db })
+  Object.assign(runtime.parts.orchestration, {
+    getOrchestrationDb: () => db,
+    getExistingOrchestrationDb: () => db
+  })
   // The guard opens the chat host first; this one is already installed below.
-  vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockRejectedValue(new Error('installed'))
+  vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockRejectedValue(
+    new Error('installed')
+  )
   const linkedBot = (bot: typeof SHARED): Bot =>
     makeTestBot({
       ...bot,
@@ -137,7 +142,7 @@ beforeEach(() => {
           }
         : {})
     })
-  vi.spyOn(runtime, 'restoreStructuredAgentSessionTabs').mockResolvedValue(undefined)
+  vi.spyOn(runtime.parts.chats, 'restoreStructuredAgentSessionTabs').mockResolvedValue(undefined)
   vi.spyOn(runtime.bots, 'list').mockReturnValue([linkedBot(SHARED), linkedBot(OTHER)])
   // The shared bot's home, a file outside it, and a symlink in the home that points out.
   homes = { shared: join(directory, 'home-shared'), other: join(directory, 'home-other') }
@@ -150,16 +155,18 @@ beforeEach(() => {
     [folderWorkspaceKey(SHARED.folderWorkspaceId), homes.shared],
     [folderWorkspaceKey(OTHER.folderWorkspaceId), homes.other]
   ])
-  vi.spyOn(runtime, 'resolveRuntimeFileTarget').mockImplementation(async (selector) => {
-    const path = homeOf.get(selector.replace(/^id:/, ''))
-    if (!path) {
-      throw new Error('selector_not_found')
+  vi.spyOn(runtime.parts.commands, 'resolveRuntimeFileTarget').mockImplementation(
+    async (selector) => {
+      const path = homeOf.get(selector.replace(/^id:/, ''))
+      if (!path) {
+        throw new Error('selector_not_found')
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the guard reads only the folder's path and host.
+      return { worktree: { path }, executionHostId: 'local' } as Awaited<
+        ReturnType<OrcaRuntimeService['resolveRuntimeFileTarget']>
+      >
     }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the guard reads only the folder's path and host.
-    return { worktree: { path }, executionHostId: 'local' } as Awaited<
-      ReturnType<OrcaRuntimeService['resolveRuntimeFileTarget']>
-    >
-  })
+  )
   // What the owner's roster holds: where each bot is linked and what its SOUL.md says.
   vi.spyOn(runtime.bots, 'roster').mockResolvedValue(
     [SHARED, OTHER].map((bot) => ({
@@ -175,7 +182,7 @@ beforeEach(() => {
   for (const { id, bot, actsFor } of SESSIONS) {
     workspaceOf.set(id, folderWorkspaceKey(bot.folderWorkspaceId))
     if (actsFor) {
-      db.recordBotConversationActsFor(id, { actsFor })
+      db.botConversationActsFor.recordBotConversationActsFor(id, { actsFor })
     }
   }
   setStructuredAgentSessionHost(
@@ -219,6 +226,7 @@ beforeEach(() => {
         name: 'agentSession.history',
         permission: 'workspace',
         share: SHARE_BY_SESSION,
+        callers: { phone: 'refused', teammate: 'refused' },
         params: HistoryParams,
         handler: ran
       }),
@@ -226,6 +234,7 @@ beforeEach(() => {
         name: 'agentSession.respondToApproval',
         permission: 'workspace',
         share: SHARE_BY_ENVELOPE_SESSION,
+        callers: { phone: 'refused', teammate: 'refused' },
         params: RespondParams,
         handler: ran
       }),
@@ -233,6 +242,7 @@ beforeEach(() => {
         name: 'bots.chats',
         permission: 'workspace',
         share: SHARE_BY_BOT,
+        callers: { phone: 'refused', teammate: 'refused' },
         params: BotChats,
         handler: ran
       }),
@@ -240,6 +250,7 @@ beforeEach(() => {
         name: 'agentSessionAttachment.uploadStart',
         permission: 'workspace',
         share: SHARE_BY_SESSION,
+        callers: { phone: 'refused', teammate: 'refused' },
         params: AttachmentUploadStartParams,
         handler: ran
       }),
@@ -247,6 +258,7 @@ beforeEach(() => {
         name: 'agentSessionAttachment.read',
         permission: 'workspace',
         share: SHARE_BY_ATTACHMENT,
+        callers: { phone: 'refused', teammate: 'refused' },
         params: AttachmentReadParams,
         handler: ran
       }),
@@ -254,6 +266,7 @@ beforeEach(() => {
         name: 'files.readDir',
         permission: 'workspace',
         share: SHARE_BY_BOT_FOLDER,
+        callers: { phone: 'refused', teammate: 'refused' },
         params: FileDirRead,
         // Answers with the params it ran with, as the read would use them.
         handler: (params) => params
@@ -262,6 +275,7 @@ beforeEach(() => {
         name: 'files.stat',
         permission: 'workspace',
         share: SHARE_BY_BOT_FOLDER,
+        callers: { phone: 'refused', teammate: 'refused' },
         params: FileTreePath,
         // A part of the path swapped for a symlink out while the read runs.
         handler: confinedFolderRead(async () => {
@@ -274,6 +288,7 @@ beforeEach(() => {
         name: 'files.read',
         permission: 'workspace',
         share: SHARE_BY_BOT_FOLDER,
+        callers: { phone: 'refused', teammate: 'refused' },
         params: FileOpen,
         handler: ran
       }),
@@ -281,6 +296,7 @@ beforeEach(() => {
         name: 'bots.slack.state',
         permission: 'accounts-admin',
         share: SHARE_BY_BOT,
+        callers: { phone: 'refused', teammate: 'refused' },
         params: BotSlackBot,
         handler: ran
       }),
@@ -288,6 +304,7 @@ beforeEach(() => {
         name: 'bots.slack.setUpApp',
         permission: 'accounts-admin',
         share: 'not-shared',
+        callers: { phone: 'refused', teammate: 'refused' },
         params: BotSlackSetUp,
         handler: ran
       }),
@@ -295,6 +312,7 @@ beforeEach(() => {
         name: 'bots.chats.seen',
         permission: 'workspace',
         share: 'not-shared',
+        callers: { phone: 'refused', teammate: 'refused' },
         params: null,
         handler: ran
       }),
@@ -530,16 +548,18 @@ describe('the share guard', () => {
       ['33333333-3333-4333-8333-333333333333', [ids.alicesOtherBotChat]]
     ])
     // As on a cold start: the store comes with the chat host, which the first call opens.
-    vi.mocked(runtime.ensureStructuredAgentSessionHost).mockImplementation(async () => {
-      setAgentSessionAttachmentStore(
-        new AgentSessionAttachmentStore(root, {
-          hasSession: () => true,
-          claimingSessions: async (uploadId) => claims.get(uploadId) ?? []
-        }),
-        async () => {}
-      )
-      throw new Error('installed')
-    })
+    vi.mocked(runtime.parts.chatHost.ensureStructuredAgentSessionHost).mockImplementation(
+      async () => {
+        setAgentSessionAttachmentStore(
+          new AgentSessionAttachmentStore(root, {
+            hasSession: () => true,
+            claimingSessions: async (uploadId) => claims.get(uploadId) ?? []
+          }),
+          async () => {}
+        )
+        throw new Error('installed')
+      }
+    )
     const read = (path: string) => call('agentSessionAttachment.read', { path })
     expect(errorCode(await read(theirs))).toBeNull()
     expect(errorCode(await read(owners))).toBeNull()

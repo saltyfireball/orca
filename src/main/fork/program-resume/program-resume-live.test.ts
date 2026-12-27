@@ -37,7 +37,7 @@ vi.mock('electron', () => ({
   powerMonitor: { on: vi.fn() }
 }))
 // The login shell of whoever runs the test is not started; its PATH holds the stand-in program.
-vi.mock('../../startup/shell-environment/hydrate-shell-path', () => ({
+vi.mock('../../shell-environment/hydrate-shell-path', () => ({
   hydrateShellPath: async () => ({ ok: true, segments: [join(dir, 'bin')], failureReason: 'none' })
 }))
 vi.mock('../../menu/register-app-menu', () => ({ rebuildAppMenu: vi.fn() }))

@@ -1,6 +1,6 @@
 // Fork (BAD-1150, FORK.md "Custom ACP agents"): the posts a room turn serves, as the host recorded
 // them, for a custom ACP agent's `_meta.orca.author.poster`. Never from a post's text.
-import type { BotGroupMessage } from '../../../shared/bots/bot-group'
+import type { BotGroupMessage } from '../../../shared/bots/groups/bot-group'
 import type { BotRoomPostTypedBy, BotRoomTurnPost } from '../../../shared/fork/bot-room-turn-poster'
 import {
   isAgentRpcCaller,

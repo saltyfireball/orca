@@ -32,7 +32,7 @@ type Resolved = { target: ForkSnoozeTarget; label: string }
 /** chat:<id>: a chat's session id or unique prefix, or a terminal agent's pane key. */
 async function resolveChat(ctx: RpcContext, query: string): Promise<Resolved> {
   await ensureStructuredHostInstalled(ctx)
-  const ps = await ctx.runtime.getWorktreePs()
+  const ps = await ctx.runtime.parts.overview.getWorktreePs()
   const sources = sleeperSourcesFromPs(ps.worktrees, forkSleeperChatFacts())
   const exact = sources.filter((source) => source.id === query || source.paneKey === query)
   const matches =
@@ -90,6 +90,7 @@ export const FORK_SNOOZE_METHODS = [
     name: 'fork.snooze.list',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkSnoozeListParams,
     handler: async (): Promise<ForkSnoozeListResult> => ({
       now: Date.now(),
@@ -100,6 +101,7 @@ export const FORK_SNOOZE_METHODS = [
     name: 'fork.snooze.set',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkSnoozeSetParams,
     handler: async (params, ctx): Promise<ForkSnoozeSetResult> => {
       const settings = readForkSnoozeSettings(ctx.runtime.requireStore().getSettings())
@@ -120,6 +122,7 @@ export const FORK_SNOOZE_METHODS = [
     name: 'fork.snooze.wake',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkSnoozeWakeParams,
     handler: async (params): Promise<ForkSnoozeWakeResult> => ({
       entry: await store().wake(params.id)

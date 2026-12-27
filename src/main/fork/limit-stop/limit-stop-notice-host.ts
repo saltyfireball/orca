@@ -1,9 +1,9 @@
 // Limit stops (FORK.md, BAD-1266): the Home chat notice's ports, bound to this process's chat host,
 // bots and orchestration mailbox. Keep electron out of this file.
 import { isOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
-import { botOfHomeWorkspace } from '../../../shared/bots/bot-homes'
-import { botMailSession } from '../../bots/bot-mail-chat'
-import { runtimeBotChats } from '../../bots/bot-chat-session'
+import { botOfHomeWorkspace } from '../../../shared/bots/workspaces/bot-homes'
+import { botMailSession } from '../../bots/chats/bot-mail-chat'
+import { runtimeBotChats } from '../../bots/chats/bot-chat-session'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { createCanonicalOrcaSessionResolver } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
@@ -48,7 +48,7 @@ export function limitStopNoticePorts(
       getStructuredAgentSessionHost()?.readStatusSummary(id)?.conversationName?.trim() || 'A chat',
     mail: (homeSessionId, notice) => {
       const to = `orca_session_id:${homeSessionId}`
-      runtime.getOrchestrationDb().insertMessage({
+      runtime.getOrchestrationDb().messages.insertMessage({
         from: LIMIT_STOP_NOTICE_SENDER,
         to,
         type: 'status',

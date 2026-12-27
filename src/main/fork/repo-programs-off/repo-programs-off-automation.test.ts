@@ -54,8 +54,10 @@ const created = (p: ProgramsProject): boolean =>
 // The launch stops right after the real create, so no agent starts; the checkout is what counts.
 function project(trusted: boolean): ProgramsProject {
   const p = programsProject(roots, trusted, NO_AUTOMATIONS)
-  const create = p.runtime.createManagedWorktree.bind(p.runtime)
-  p.runtime.createManagedWorktree = async (args) => {
+  const create = p.runtime.parts.workspaceCreation.createManagedWorktree.bind(
+    p.runtime.parts.workspaceCreation
+  )
+  p.runtime.parts.workspaceCreation.createManagedWorktree = async (args) => {
     await create(args)
     throw new Error('stopped after the checkout')
   }

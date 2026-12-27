@@ -1,5 +1,6 @@
 // A read-only Claude session (a bot's look-around or tidy-up): every tool call is decided by Orca.
 import type { HookCallback, Options as ClaudeAgentSdkOptions } from '@anthropic-ai/claude-agent-sdk'
+import { MANAGED_MCP_DISALLOWED_TOOLS } from '#shared/text-generation/launch/claude-background-run-isolation'
 import {
   LOOK_AROUND_DISALLOWED_TOOLS,
   lookAroundToolDecision,
@@ -45,15 +46,21 @@ export type ClaudeReadOnlyOptions = Pick<
 /** Read-only runs never save a transcript on disk, and get no MCP servers from any config and none
  *  of the hooks the project's or the user's settings or plugins configure (BAD-2128: those are
  *  programs). The hooks here are in-process callbacks, which Claude Code still asks. A reply-only
- *  run also gets no built-in tools. */
+ *  run also gets no built-in tools.
+ *  Claude refuses strict MCP while an enterprise managed-mcp.json exists, so then its servers load
+ *  but their tools are denied. */
 export function claudeReadOnlyOptions(
-  mode: ReadOnlySessionMode = 'look-around'
+  mode: ReadOnlySessionMode = 'look-around',
+  { managedMcp = false }: { managedMcp?: boolean } = {}
 ): ClaudeReadOnlyOptions {
   const guarded = {
     hooks: { PreToolUse: [{ hooks: [preToolUse(mode)] }] },
-    disallowedTools: [...LOOK_AROUND_DISALLOWED_TOOLS],
+    disallowedTools: [
+      ...LOOK_AROUND_DISALLOWED_TOOLS,
+      ...(managedMcp ? MANAGED_MCP_DISALLOWED_TOOLS : [])
+    ],
     persistSession: false,
-    strictMcpConfig: true,
+    ...(managedMcp ? {} : { strictMcpConfig: true }),
     settings: { disableAllHooks: true }
   }
   return mode === 'look-around' ? guarded : { ...guarded, tools: [] }

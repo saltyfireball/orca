@@ -98,7 +98,11 @@ function terminalPlan(opts: TerminalCreateOptions) {
     hostIdentity: 'host-1',
     toSessionOptions: (preferences) =>
       preferences
-        ? Object.fromEntries(Object.entries(preferences).filter(([, value]) => value))
+        ? Object.fromEntries(
+            Object.entries(preferences).filter(
+              (entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1] !== ''
+            )
+          )
         : undefined
   })
 }
@@ -216,13 +220,13 @@ describe('the profile preamble on a worker', () => {
   it('a follow-up or automatic retry without --profile still sends it, once', () => {
     resetForkTaskProfilePreamblesForTests()
     const db = new OrchestrationDb(':memory:')
-    const run = db.createRun({
+    const run = db.runs.createRun({
       objective: 'p',
       coordinatorHandle: 'term_c',
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a well-formed pane key; the brand only marks it as parsed.
       coordinatorPaneKey: 'tab-c::22222222-2222-4222-8222-222222222222' as never
     })
-    const first = db.createTask({ spec: 'Fix the parser.', runId: run.id })
+    const first = db.tasks.createTask({ spec: 'Fix the parser.', runId: run.id })
     withForkMcpLaunchScope(
       call('orchestration.workerStart', {
         agent: 'claude',
@@ -232,7 +236,7 @@ describe('the profile preamble on a worker', () => {
       () => forkStoreDoneContract(db, first.id, {})
     )
     const dispatch = createRootDispatch(db, first.id, 'term_w')
-    const followUp = db.createTask({ spec: 'Also the lexer.', runId: run.id })
+    const followUp = db.tasks.createTask({ spec: 'Also the lexer.', runId: run.id })
     resetForkTaskProfilePreamblesForTests()
     forkStoreDoneContract(db, followUp.id, {}, dispatch.id)
     const text = buildDispatchPreamble({

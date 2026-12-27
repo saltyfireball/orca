@@ -21,7 +21,7 @@ vi.mock('../../imessage/imessage-switch', () => ({ requireIMessageHost: () => {}
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { Bot } from '../../../shared/bot-types'
 import { readAgentGuardSettings } from '../../../shared/fork/agent-guards'
-import { botConversations } from '../../bots/bot-conversations'
+import { botConversations } from '../../bots/chats/bot-conversations'
 import { DeliveryReceipts } from '../../external-conversations/external-conversation-delivery-receipts'
 import type { ConversationWatchListener } from '../../external-conversations/external-conversation-events'
 import type { ExternalConversationLinkStore } from '../../external-conversations/external-conversation-links'

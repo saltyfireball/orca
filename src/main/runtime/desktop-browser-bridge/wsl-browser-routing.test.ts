@@ -66,13 +66,20 @@ function installEngineFreeOrcadCommands(): void {
   setRuntimeBrowserUnavailableCause({ reason: 'unconfigured' })
 }
 
+const executionHost = vi.hoisted(() => ({ resolve: vi.fn() }))
+vi.mock('../browser/network/browser-network-host-for-worktree', () => ({
+  browserNetworkHostForWorktree: executionHost.resolve
+}))
+
 function createRuntime(): { runtime: OrcaRuntimeService; dispatcher: RpcDispatcher } {
   const runtime = new OrcaRuntimeService(null)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the resolved workspace id is read by browser routing.
-  vi.spyOn(runtime, 'resolveBrowserWorkspace').mockResolvedValue(WORKSPACE as never)
+  vi.spyOn(runtime.parts.catalog.workspaceSelection, 'resolveForBrowser').mockResolvedValue(
+    WORKSPACE as never
+  )
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the resolved workspace id is read by browser routing.
-  vi.spyOn(runtime, 'resolveWorkspaceSelector').mockResolvedValue(WORKSPACE as never)
-  vi.spyOn(runtime, 'resolveBrowserNetworkExecutionHostForWorktree').mockResolvedValue({
+  vi.spyOn(runtime.parts.catalog, 'resolveWorkspaceSelector').mockResolvedValue(WORKSPACE as never)
+  executionHost.resolve.mockReset().mockResolvedValue({
     kind: 'native',
     runtimeId: runtime.getRuntimeId(),
     revision: 1
@@ -581,7 +588,7 @@ describe('WSL managed host browser routing (#52523)', () => {
     setDesktopBrowserBridgeHostEnabled(false)
     installEngineFreeOrcadCommands()
     const { runtime, dispatcher } = createRuntime()
-    const executionHostSpy = vi.spyOn(runtime, 'resolveBrowserNetworkExecutionHostForWorktree')
+    const executionHostSpy = executionHost.resolve
     const requests = getBrowserHostRequestRegistry(runtime)
     const leases = getBrowserHostLeaseRegistry(runtime)
     const createdPages: string[] = []

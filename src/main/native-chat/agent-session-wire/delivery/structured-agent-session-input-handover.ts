@@ -75,8 +75,7 @@ export async function beginStructuredAgentSessionInputHandover(
     if (!(error instanceof StructuredAgentSessionInputNotAdmitted) || !error.outcome) {
       throw error
     }
-    await rejectUnreadyInput(session, next.clientMessageId, binding.fence, error.outcome)
-    return null
+    return rejectUnreadyInput(session, next, binding.fence, error.outcome, isDisposed())
   }
   const failureTextContext = await deps.failureTextContext(sessionId)
   return beginSubmissionHandover(
@@ -191,10 +190,14 @@ export async function beginStructuredAgentSessionInputHandover(
               if (!acquire) {
                 return null
               }
-              await (deps.stopPermissionTransitionChild
+              await (deps.stopPermissionTransitionChild && reason !== 'tools'
                 ? deps.stopPermissionTransitionChild(sessionId, `input-${reason}`)
                 : deps.retireOutgrownChild(sessionId, next.clientMessageId))
               signal?.throwIfAborted()
+              // Work that began since the refresh fell due keeps its agent; admission decides again.
+              if (reason === 'tools' && isCurrent()) {
+                return null
+              }
               const ended = session.lastEndedChild
               if (
                 !ownsInput() ||
@@ -255,10 +258,7 @@ export async function beginStructuredAgentSessionInputHandover(
             }),
             signal
           )
-          if (rebound) {
-            return rebound
-          }
-          return { kind: 'ready', isCurrent }
+          return rebound ?? { kind: 'ready', isCurrent }
         } catch (error) {
           if (error instanceof StructuredAgentSessionInputNotAdmitted && error.outcome) {
             return { kind: 'failed', fence: binding.fence, outcome: error.outcome }
@@ -295,6 +295,7 @@ export async function beginStructuredAgentSessionInputHandover(
       acquireAborts: deps.acquireAborts,
       deliveryOrder: deps.deliveryOrder,
       workChanged: () => deps.workChanged?.(sessionId),
+      quitting: isDisposed,
       holdClosedInput: (id, fence, cause) =>
         deps.holdClosedInput?.(sessionId, id, fence, cause) ?? Promise.resolve(),
       settled: (id) => settleRestartSelection(session, id),

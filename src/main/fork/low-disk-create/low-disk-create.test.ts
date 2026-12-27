@@ -14,6 +14,7 @@ import { buildAutomationWorktreeCreateArgs } from '../../automations/launch/auto
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
 import { WORKTREE_METHODS } from '../../runtime/rpc/methods/workspaces/worktree'
 import { createWorkerWorktree } from '../../runtime/rpc/methods/orchestration/worker/start/placement/worker-worktree-creation'
+import { withFlatStores } from '../flat-runtime.test-fixture'
 import {
   programsProject,
   type ProgramsProject
@@ -71,7 +72,7 @@ describe('a worktree create on a nearly full disk (BAD-1829)', () => {
     const error = await createWorkerWorktree({
       runtime: p.runtime,
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: creation records only worker stages.
-      db: { recordWorkerStage: () => {} } as never,
+      db: withFlatStores({ recordWorkerStage: () => {} }) as never,
       dispatchId: 'ctx_sample',
       requestedWorktree: 'new-top-level',
       target: { repoSelector: `id:${p.repo.id}` },
@@ -95,7 +96,9 @@ describe('a worktree create on a nearly full disk (BAD-1829)', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the sample project.
       repo: p.repo as never
     })
-    expectRefusal(await p.runtime.createManagedWorktree(args).catch((e: unknown) => e))
+    expectRefusal(
+      await p.runtime.parts.workspaceCreation.createManagedWorktree(args).catch((e: unknown) => e)
+    )
   }, 60_000)
 
   it("goes on with a person's Create anyway, and refuses an agent's", async () => {

@@ -16,25 +16,25 @@ import {
 } from '../../runtime/rpc/methods/orchestration/messaging/bot-recipient.test-fixture'
 
 vi.mock(
-  '../../bots/bot-session-tabs',
+  '../../bots/chats/bot-session-tabs',
   async () =>
     (await import('../../runtime/rpc/methods/orchestration/messaging/bot-recipient.test-fixture'))
       .botSessionTabsMock
 )
 vi.mock(
-  '../../bots/bot-chat-session',
+  '../../bots/chats/bot-chat-session',
   async () =>
     (await import('../../runtime/rpc/methods/orchestration/messaging/bot-recipient.test-fixture'))
       .botChatSessionMock
 )
 vi.mock(
-  '../../bots/bot-chat-mail-hold',
+  '../../bots/chats/bot-chat-mail-hold',
   async () =>
     (await import('../../runtime/rpc/methods/orchestration/messaging/bot-recipient.test-fixture'))
       .botChatMailHoldMock
 )
 vi.mock(
-  '../../bots/bot-chat-status-line',
+  '../../bots/chats/bot-chat-status-line',
   async () =>
     (await import('../../runtime/rpc/methods/orchestration/messaging/bot-recipient.test-fixture'))
       .botChatStatusLineMock
@@ -63,7 +63,7 @@ describe('run: mail to a room member that coordinates a Run (BAD-1140)', () => {
     ;({ db, send } = setupBotMail(h))
     sessionsOf.docs = [...docsSessions!, MEMBER]
     sessionsOf.ranger = [...rangerSessions!, OTHER_MEMBER]
-    runId = db.createRun({
+    runId = db.runs.createRun({
       objective: 'Sort the tracker',
       coordinatorHandle: null,
       coordinatorPaneKey: null,
@@ -84,8 +84,8 @@ describe('run: mail to a room member that coordinates a Run (BAD-1140)', () => {
     await expect(
       send(RANGER_CHAT, { to: `orca_session_id:${MEMBER}`, type: 'question', body: 'Hi' })
     ).rejects.toThrow(REFUSAL)
-    expect(db.getAllMessagesForHandle(`orca_session_id:${MEMBER}`)).toEqual([])
-    expect(db.getAllMessagesForHandle(`run:${runId}`)).toEqual([])
+    expect(db.inbox.getAllMessagesForHandle(`orca_session_id:${MEMBER}`)).toEqual([])
+    expect(db.inbox.getAllMessagesForHandle(`run:${runId}`)).toEqual([])
   })
 
   it("lets a member session through the member rule (the room's own checks follow)", async () => {

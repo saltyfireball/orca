@@ -109,6 +109,8 @@ const HOST_OWNED_REVIEWED: Record<string, string> = {
   nativeChatIdleStopMinutes: 'when an idle chat is stopped; stopping spends nothing',
   nativeChatIdleCompaction:
     'compacts an idle chat before its cache goes cold, saving the rewrite its next turn would pay, and holds under Pause all (BAD-1546)',
+  experimentalShallowCloneRepack:
+    "repacks the host's shallow clones with git; loses no data and spends nothing",
   agentDefaultSurface: 'whether a launch opens as a chat or a terminal',
   terminalThemeDark: LOOK,
   terminalThemeLight: LOOK,

@@ -18,6 +18,7 @@ export const FORK_AGENT_QUEUE_METHODS = [
     name: 'fork.agentQueue.list',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkAgentQueueListParams,
     handler: async () => forkAgentQueueSnapshot()
   }),
@@ -25,6 +26,7 @@ export const FORK_AGENT_QUEUE_METHODS = [
     name: 'fork.agentQueue.status',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkAgentQueueStatusParams,
     handler: async (params) => forkAgentQueueStatus(params)
   }),
@@ -32,6 +34,7 @@ export const FORK_AGENT_QUEUE_METHODS = [
     name: 'fork.agentQueue.start',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkAgentQueueTicketParams,
     handler: async (params) => ({ started: forkAgentQueueStartNow(params.id) })
   }),
@@ -39,6 +42,7 @@ export const FORK_AGENT_QUEUE_METHODS = [
     name: 'fork.agentQueue.cancel',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkAgentQueueTicketParams,
     handler: async (params) => ({ cancelled: forkAgentQueueCancel(params.id) })
   })

@@ -1,7 +1,7 @@
 // Fork tests of the bot preamble (BAD-715 "Nothing waits on the owner"). Kept apart from upstream's
 // bot-preamble tests, which upstream cut from its suite.
 import { describe, expect, it } from 'vitest'
-import { buildBotPreamble } from './bot-preamble'
+import { buildBotPreamble } from './turns/bot-preamble'
 
 const preambleOf = () =>
   buildBotPreamble({ name: 'Reviewer', agent: 'claude', soul: null, memory: null })

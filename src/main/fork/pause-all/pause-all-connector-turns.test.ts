@@ -15,7 +15,7 @@ vi.mock('../../../shared/app-lifecycle/app-environment', () => ({
 }))
 
 import type { Bot } from '../../../shared/bot-types'
-import { botConversations } from '../../bots/bot-conversations'
+import { botConversations } from '../../bots/chats/bot-conversations'
 import { botChatFor } from '../../external-conversations/external-conversation-bots'
 import type { ExternalConversationLinkStore } from '../../external-conversations/external-conversation-link-index'
 import {

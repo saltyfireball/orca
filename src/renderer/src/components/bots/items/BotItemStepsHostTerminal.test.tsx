@@ -15,7 +15,7 @@ import { webTerminalMirroredTabId } from '@/runtime/hosted-terminals/placement/w
 import { toRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { botItemStepsFromEvents } from '../../../../../shared/bots/bot-item-steps'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItem } from '../../../../../shared/bots/bot-items'
+import type { BotItem } from '../../../../../shared/bots/items/bot-items'
 import type { CreateWebRuntimeSessionTerminalArgs } from '@/runtime/hosted-terminals/creation/terminal-create-contracts'
 import { BotItemStepsPanel } from './BotItemStepsPanel'
 

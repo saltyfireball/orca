@@ -118,10 +118,12 @@ function limitedMember() {
       throw new Error('the member continued')
     },
     // The queue sends its message only while the release still stands.
-    wakeQueuedMessages: (id: string) => {
-      if (queuedMessages.releasedMailTurn) {
-        wakes.push(id)
-        waiting = 0
+    queued: {
+      refresh: (id: string) => {
+        if (queuedMessages.releasedMailTurn) {
+          wakes.push(id)
+          waiting = 0
+        }
       }
     }
   }

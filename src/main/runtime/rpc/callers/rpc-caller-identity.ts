@@ -1,6 +1,5 @@
 /** Transport-proven identity, never request params, controls durable ledger namespaces and whose view a launch moves. */
 
-import type { RpcDispatchStreamingOptions } from '../dispatch/dispatcher-stream-options'
 import { CLI_AGENT_CALLER_CLIENT_CAPABILITY } from '../../../../shared/remote-runtime/cli-agent-caller-capability'
 import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
 
@@ -39,10 +38,12 @@ export function isPersonRpcCaller(context: {
  * The runtime socket stamps local-cli explicitly; plugin approval never trusts identity alone (it needs the approve fingerprint). */
 export function resolveRpcCallerIdentity(
   transport:
-    | Pick<
-        RpcDispatchStreamingOptions,
-        'caller' | 'clientKind' | 'pairedDeviceId' | 'clientCapabilities'
-      >
+    | {
+        caller?: RpcCallerIdentity
+        clientKind?: 'mobile' | 'runtime'
+        pairedDeviceId?: string
+        clientCapabilities?: readonly string[]
+      }
     | undefined
 ): RpcCallerIdentity | undefined {
   if (transport?.caller) {
@@ -62,7 +63,9 @@ export function resolveRpcCallerIdentity(
  *  claim (the desktop app and the browser client send it; the orca CLI never does). The orca CLI's
  *  claim wins over both. Leaving every claim out gains nothing: an unknown client is an agent. */
 function isPairedPersonWindow(
-  transport: Pick<RpcDispatchStreamingOptions, 'clientKind' | 'clientCapabilities'> | undefined
+  transport:
+    | { clientKind?: 'mobile' | 'runtime'; clientCapabilities?: readonly string[] }
+    | undefined
 ): boolean {
   const capabilities = transport?.clientCapabilities ?? []
   if (capabilities.includes(CLI_AGENT_CALLER_CLIENT_CAPABILITY)) {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { BotItemLinkView } from '../bots/bot-items'
-import { botItemLinkRows, botItemWorkerRow } from '../bots/bot-item-link-rows'
+import type { BotItemLinkView } from '../bots/items/bot-items'
+import { botItemLinkRows, botItemWorkerRow } from '../bots/items/bot-item-link-rows'
 import {
   forkServerWorkerAgo,
   forkServerWorkerLinks,

@@ -1,7 +1,7 @@
 // Fork BAD-747: the owner's marks on an item's steps. Only the owner's panel makes them (the host refuses
 // an agent's CLI), and the last tick mails the bot's chat once for all of them.
 import { callBotRpc, type BotRef } from '@/lib/bot-hosts'
-import type { BotItem } from '../../../../../shared/bots/bot-items'
+import type { BotItem } from '../../../../../shared/bots/items/bot-items'
 import type { BotItemStep, BotItemStepState } from '../../../../../shared/bots/bot-item-steps'
 
 export function markBotItemStep(

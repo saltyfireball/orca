@@ -4,7 +4,7 @@ import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import {
   resolveNativeChatAttachmentOwnerForWorktree,
   resolveNativeChatRuntimeSessionAttachmentOwner
-} from './native-chat-attachment-owner'
+} from '../../../../store/native-chat/attachments/native-chat-attachment-owner'
 
 const revisions = vi.hoisted(() => new Map<string, number>())
 vi.mock(

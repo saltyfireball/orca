@@ -4,9 +4,9 @@
 // approval or a question opens its pane, where the prompt is.
 import { useAppStore } from '@/store'
 import { openBotHomeTab } from '@/lib/bot-catalog'
-import { openBotItem } from '@/components/bots/items/bot-item-open'
+import { openBotItem } from '@/components/bots/items/opening/bot-item-open'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
-import { activateWorktreeAgentPane } from '@/components/sidebar/workspace-card/activity/use-worktree-agent-activation'
+import { activateWorktreeAgentPane } from '@/lib/agent-session/open/use-worktree-agent-activation'
 import { jumpToDecisionInboxChat } from '../decision-inbox/decision-inbox-actions'
 import { jumpToForkBoardAsk } from '../letters/board-actions'
 import { revealAskCard } from '../bot-asks/bot-row-ask-jump'

@@ -7,5 +7,5 @@ export { dismissVisibleSparsePresetEditor } from '@/components/sparse/sparse-pre
 export { restoreAgentSettingsInvoker } from '@/components/agent/restore-agent-settings-invoker'
 export { useComposerHostedAddProject } from '@/components/new-workspace/project-selection/use-composer-hosted-add-project'
 export { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
-export { getFolderWorkspacePrimaryActionLabel } from '@/components/sidebar/workspace-creation/folder/folder-workspace-source-selection'
+export { getFolderWorkspacePrimaryActionLabel } from '@/lib/workspace/creation/folder/folder-workspace-source-selection'
 export { useAgentMenuObservation } from '@/components/agent/launch-menu/use-new-tab-agent-menu-rows'

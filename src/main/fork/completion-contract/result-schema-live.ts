@@ -113,9 +113,9 @@ export function withResultForHome(
   taskId: string,
   payload: string | undefined
 ): string | undefined {
-  const runId = db.getDispatchContextById(dispatchId)?.run_id
+  const runId = db.dispatches.getDispatchContextById(dispatchId)?.run_id
   const stored = readResultValue(db, taskId)
-  if (!runId || !stored || !db.getPeerRun(runId)) {
+  if (!runId || !stored || !db.peerRuns.getPeerRun(runId)) {
     return payload
   }
   const value: unknown = JSON.parse(stored.value)
@@ -185,7 +185,8 @@ export function forkResultOfDispatch(
   dispatchId: string
 ): { forkResult?: ForkResultRead } {
   const taskId =
-    db.getDispatchContextById(dispatchId)?.task_id ?? getRemoteDispatch(db, dispatchId)?.task_id
+    db.dispatches.getDispatchContextById(dispatchId)?.task_id ??
+    getRemoteDispatch(db, dispatchId)?.task_id
   return forkResultRead(db, taskId)
 }
 

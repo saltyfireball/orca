@@ -25,6 +25,7 @@ function standInLaunch(name: string): RpcAnyMethodDeclaration {
     name,
     permission: 'workspace' as const,
     share: 'not-shared' as const,
+    callers: { phone: 'refused', teammate: 'refused' } as const,
     params: AnyParams,
     handler: launch
   }
@@ -45,7 +46,7 @@ async function launch(
   if (!repo) {
     throw new InvalidArgumentError('stand-in: no repo')
   }
-  const plan = await runtime.resolveAgentTerminalCreateOptions(
+  const plan = await runtime.parts.launches.resolveAgentTerminalCreateOptions(
     {
       id: `${repo.id}::wt-1`,
       path: repo.path,
@@ -64,7 +65,7 @@ async function launch(
   standInLaunches.push(plan.command ?? '')
   if (orchestrationMutation) {
     // A worker start records its receipt when it accepts the start, as the real one does.
-    runtime.getOrchestrationDb().beginMutationReceipt(orchestrationMutation)
+    runtime.getOrchestrationDb().mutationReceipts.beginMutationReceipt(orchestrationMutation)
   }
   return { launched: true }
 }

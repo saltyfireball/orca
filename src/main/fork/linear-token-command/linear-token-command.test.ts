@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../../startup/shell-environment/login-shell-environment', () => ({
+vi.mock('../../shell-environment/login-shell-environment', () => ({
   resolveLoginShellEnvironment: async () => ({ ...process.env })
 }))
 

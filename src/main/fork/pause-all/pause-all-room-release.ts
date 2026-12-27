@@ -3,8 +3,8 @@
 // hold is claimed before its wake and settled after, so a second release, or a restart in between,
 // never wakes anyone twice; a switch released while the app was down releases them at start.
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
-import { handOffGroupMentions } from '../../bots/bot-group-mention-handoffs'
-import type { BotGroupRuntime } from '../../bots/bot-group-runtime'
+import { handOffGroupMentions } from '../../bots/groups/bot-group-mention-handoffs'
+import type { BotGroupRuntime } from '../../bots/groups/bot-group-runtime'
 import {
   claimPauseAllRoomHold,
   pauseAllRoomHolds,

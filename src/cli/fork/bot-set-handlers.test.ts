@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Bot } from '../../shared/bot-types'
-import type { BotLaunch } from '../../shared/bots/bot-launch'
+import type { BotLaunch } from '../../shared/bots/chats/bot-launch'
 import { formatBotSetResult, readBotLaunchChange, selectBotsToSet } from './bot-set-handlers'
 import {
   forkBotDefaultLaunch,

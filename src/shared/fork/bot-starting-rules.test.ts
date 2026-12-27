@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { proposalSoul, templateProposal, proposalSeed } from '../bots/bot-proposal'
-import { botTemplate } from '../bots/bot-templates'
+import { proposalSoul, templateProposal, proposalSeed } from '../bots/create/bot-proposal'
+import { botTemplate } from '../bots/create/bot-templates'
 import { soulDescription } from '../bot-soul'
 import {
   FORK_BOT_STARTING_RULES_MAX,

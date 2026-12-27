@@ -125,7 +125,7 @@ describe('a Task made with task-create, started with worker-start --task --on a 
     expect(r.homeDb.db.prepare('SELECT COUNT(*) AS n FROM remote_placements').get()).toEqual({
       n: 0
     })
-    expect(r.homeDb.getTask(taskId)?.status).toBe('ready')
+    expect(r.homeDb.tasks.getTask(taskId)?.status).toBe('ready')
   })
 
   it('still starts a Task with no contract on such a server', async () => {

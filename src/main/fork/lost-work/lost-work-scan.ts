@@ -16,7 +16,7 @@ import {
   WorkspaceCleanupScanCancelledError,
   mapWorkspaceCleanupWithConcurrency,
   throwIfWorkspaceCleanupScanAborted
-} from '../../ipc/workspace-cleanup/workspace-cleanup-scan-primitives'
+} from '../../workspaces/cleanup/scan/workspace-cleanup-scan-primitives'
 import { readBasePatchIds, resolveLostWorkBase, type LostWorkGit } from './lost-work-git'
 import {
   groupLostWorkRepos,

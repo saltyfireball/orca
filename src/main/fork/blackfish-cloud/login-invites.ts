@@ -6,7 +6,7 @@
 import { mainSessionFetch } from '../../network/main-session-fetch'
 import { OrcaCloudRequestError } from '../../orca-profiles/cloud-auth/profile-cloud-client'
 import type { BotInviteCloudCall } from '../../bots/team-share/bot-invite-email'
-import type { BotShare } from '../../../shared/bots/bot-team-shares'
+import type { BotShare } from '../../../shared/bots/sharing/bot-team-shares'
 import {
   FORK_CLOUD_INVITES_NOT_BLACKFISH,
   FORK_CLOUD_INVITES_NOT_OWNER,

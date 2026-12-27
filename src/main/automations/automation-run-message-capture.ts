@@ -10,12 +10,12 @@ import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slic
 import {
   botAutomationFacts,
   type BotAutomationFactsSource
-} from '../../shared/bots/bot-automation-rows'
+} from '../../shared/bots/automations/bot-automation-rows'
 import type {
   AutomationRunMessage,
   AutomationRunMessageEvent
 } from '../../shared/automations/automation-run-message'
-import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../shared/bots/groups/bot-group'
 import type { AutomationEventAsker } from './automation-event-prompt'
 import { automationVoiceOf } from '../fork/automation-maker/automation-maker-scope'
 import type { AutomationRunInstructionsSpan } from '../../shared/fork/bot-room-frame-lookalikes'

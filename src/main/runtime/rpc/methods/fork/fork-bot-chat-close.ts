@@ -10,6 +10,7 @@ export const FORK_BOT_CHAT_CLOSE_METHODS = [
     name: 'fork.botChat.close',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkBotChatCloseParams,
     handler: (params, { runtime }) =>
       closeForkBotChat(

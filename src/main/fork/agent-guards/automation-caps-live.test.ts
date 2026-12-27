@@ -135,8 +135,12 @@ async function bootstrap(): Promise<{ store: Store; automationId: string }> {
 
 /** A finished run whose chat the ledger holds: 1M output tokens of claude-sonnet-4-5 cost $15. */
 function spendFifteenDollars(store: Store, automationId: string, chatId: string): void {
-  const run = store.createAutomationRun(store.listAutomations()[0], Date.now(), 'scheduled')
-  store.updateAutomationRun({
+  const run = store.parts.automations.createAutomationRun(
+    store.listAutomations()[0],
+    Date.now(),
+    'scheduled'
+  )
+  store.parts.automations.updateAutomationRun({
     runId: run.id,
     status: 'dispatched',
     sessionKind: 'chat',

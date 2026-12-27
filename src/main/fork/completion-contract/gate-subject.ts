@@ -79,11 +79,11 @@ export function subjectOfDispatch(
   if (!dispatchId) {
     return null
   }
-  const dispatch = db.getDispatchContextById(dispatchId)
+  const dispatch = db.dispatches.getDispatchContextById(dispatchId)
   if (!dispatch || (dispatch.status !== 'pending' && dispatch.status !== 'dispatched')) {
     return null
   }
-  const worker = db.getWorkerDispatch(dispatchId)
+  const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
   const paneKey = dispatch.assignee_pane_key ?? null
   const handle = dispatch.assignee_handle ?? null
   const started = agentOfStartOptions(worker?.start_options)

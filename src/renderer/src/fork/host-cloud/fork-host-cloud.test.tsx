@@ -25,7 +25,7 @@ vi.mock('@/lib/bot-host-status', () => ({
   useBotHostVerified: () => true,
   useBotHostHas: () => true
 }))
-vi.mock('@/components/bots/use-bot-host-label', () => ({
+vi.mock('@/components/bots/hosts/use-bot-host-label', () => ({
   useBotHostLabel: (hostId: string) => (hostId === 'local' ? null : 'build-box')
 }))
 vi.mock('@/lib/browser/navigation/http-link-routing', async (importOriginal) => ({
@@ -54,6 +54,7 @@ const candidate: BotShareCandidateState = {
   setNote: () => {},
   committed: false,
   building: false,
+  keepEdits: () => {},
   error: null,
   select: async () => null,
   rebuild: () => {}

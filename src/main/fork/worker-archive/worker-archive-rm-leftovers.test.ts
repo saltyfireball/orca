@@ -81,13 +81,13 @@ async function host() {
       orcaCreatedAt: madeAt,
       createdAt: madeAt
     })
-    const run = db.createRun({
+    const run = db.runs.createRun({
       objective: 'one card',
       coordinatorHandle: 'term_coordinator',
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a well-formed pane key; the run only stores it.
       coordinatorPaneKey: 'tab-c::22222222-2222-4222-8222-222222222222' as never
     })
-    const task = db.createTask({ spec: 'one card', runId: run.id })
+    const task = db.tasks.createTask({ spec: 'one card', runId: run.id })
     const dispatch = createRootDispatch(db, task.id, 'term_worker')
     db.db
       .prepare(

@@ -10,7 +10,7 @@ import { useAppStore } from '@/store'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { botItemStepsFromEvents } from '../../../../../shared/bots/bot-item-steps'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItem } from '../../../../../shared/bots/bot-items'
+import type { BotItem } from '../../../../../shared/bots/items/bot-items'
 import { BotItemStepsPanel } from './BotItemStepsPanel'
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))

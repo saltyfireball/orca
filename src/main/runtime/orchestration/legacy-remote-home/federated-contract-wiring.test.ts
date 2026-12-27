@@ -17,6 +17,7 @@ import { startFederatedWorker } from './federated-worker-start'
 import { forkTaskContractWire } from '../../../fork/completion-contract/contract-carry'
 import { readContract, saveContract } from '../../../fork/completion-contract/contract-store'
 import { readReviewGate, saveReviewGate } from '../../../fork/reviewer-gate/reviewer-store'
+import { withFlatParts } from '../../../fork/flat-runtime.test-fixture'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 
 const BASE_CAPS = [
@@ -26,14 +27,14 @@ const BASE_CAPS = [
 
 function home(capabilities: string[], settings?: Record<string, unknown>) {
   const db = new OrchestrationDb(':memory:')
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'carry',
     coordinatorHandle: 'term_coordinator',
     coordinatorPaneKey: 'tab-c::22222222-2222-4222-8222-222222222222' as never
   })
   const attachStarts: Record<string, unknown>[] = []
   const calls: string[] = []
-  const runtime = {
+  const runtime = withFlatParts({
     getOrchestrationDb: () => db,
     bots: { list: () => [] },
     resolveOrchestrationWorkerServer: async () => ({
@@ -67,7 +68,7 @@ function home(capabilities: string[], settings?: Record<string, unknown>) {
     getTerminalPaneKey: () => 'tab-c::22222222-2222-4222-8222-222222222222',
     getTerminalProcessIncarnation: () => 'pid-c',
     ...(settings ? { requireStore: () => ({ getSettings: () => settings }) } : {})
-  } as unknown as OrcaRuntimeService
+  }) as unknown as OrcaRuntimeService
   const start = (
     extra: Record<string, unknown>,
     task?: { id: string; spec: string; status: string }
@@ -104,7 +105,7 @@ function home(capabilities: string[], settings?: Record<string, unknown>) {
 /** The server: its own database, and the real attach handler. */
 async function attachOnServer(sent: Record<string, unknown>) {
   const serverDb = new OrchestrationDb(':memory:')
-  const runtime = {
+  const runtime = withFlatParts({
     getOrchestrationDb: () => serverDb,
     bots: { list: () => [] },
     getRuntimeId: () => 'runtime_server',
@@ -112,7 +113,7 @@ async function attachOnServer(sent: Record<string, unknown>) {
     showManagedTerminalWorkspace: async () => {
       throw new Error('the workspace is not part of this test')
     }
-  } as unknown as OrcaRuntimeService
+  }) as unknown as OrcaRuntimeService
   const handler = ORCHESTRATION_FEDERATION_ATTACH_METHODS[0]!.handler as (
     params: unknown,
     context: unknown
@@ -159,7 +160,7 @@ describe('a start on a paired server carries the contract', () => {
 
   it('sends what task-create stored on the Task', async () => {
     const h = home([...BASE_CAPS, ORCHESTRATION_FORK_CONTRACT_CARRY_RUNTIME_CAPABILITY])
-    const task = h.db.createTask({ spec: 'do the work', runId: h.run.id })
+    const task = h.db.tasks.createTask({ spec: 'do the work', runId: h.run.id })
     saveContract(h.db, task.id, { checks: ['make check'], requirePrChecks: true, maxRounds: null })
     await h.start({ task: task.id }, task)
     expect(h.attachStarts[0]).toMatchObject({
@@ -201,21 +202,21 @@ describe('a server without orchestration.fork-contract-carry.v1', () => {
 
   it('refuses a start whose Task has a stored contract', async () => {
     const h = home(BASE_CAPS)
-    const task = h.db.createTask({ spec: 'do the work', runId: h.run.id })
+    const task = h.db.tasks.createTask({ spec: 'do the work', runId: h.run.id })
     saveContract(h.db, task.id, { checks: ['x'], requirePrChecks: false, maxRounds: null })
     await refused(h, { task: task.id }, task as never)
   })
 
   it('refuses a start whose stored review is on the Task', async () => {
     const h = home(BASE_CAPS)
-    const task = h.db.createTask({ spec: 'do the work', runId: h.run.id })
+    const task = h.db.tasks.createTask({ spec: 'do the work', runId: h.run.id })
     saveReviewGate(h.db, task.id, { focus: 'correctness', agent: null, maxRounds: null })
     await refused(h, { task: task.id }, task as never)
   })
 
   it('refuses a retry that would inherit a contract', async () => {
     const h = home(BASE_CAPS)
-    const first = h.db.createTask({ spec: 'first', runId: h.run.id })
+    const first = h.db.tasks.createTask({ spec: 'first', runId: h.run.id })
     const dispatch = createRootDispatch(h.db, first.id, 'term_worker')
     saveContract(h.db, first.id, { checks: ['x'], requirePrChecks: false, maxRounds: null })
     await refused(h, { retryOf: dispatch.id })

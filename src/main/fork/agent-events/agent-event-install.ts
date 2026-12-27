@@ -19,8 +19,8 @@ import {
 import { AgentEventFeed, agentEventFeedPath, setActiveAgentEventFeed } from './agent-event-feed'
 import { mailAgentEventNotice } from './agent-event-trip-notice'
 import { forkLocalWorkspaceFolder } from '../workspace-folder/workspace-folder-path'
-import { botMailSession } from '../../bots/bot-mail-chat'
-import { runtimeBotChats } from '../../bots/bot-chat-session'
+import { botMailSession } from '../../bots/chats/bot-mail-chat'
+import { runtimeBotChats } from '../../bots/chats/bot-chat-session'
 
 export function installAgentEventTriggers(
   service: Pick<AutomationService, 'stop'>,

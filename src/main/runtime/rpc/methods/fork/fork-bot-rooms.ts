@@ -17,13 +17,13 @@ import {
   type ForkBotRoomStopResult
 } from '../../../../../shared/fork/bot-rooms'
 import type { OwnerTokenStore } from '../../../../fork/owner-token/owner-token-store'
-import { runtimeBotGroups } from '../../../../bots/bot-group-runtime'
+import { runtimeBotGroups } from '../../../../bots/groups/bot-group-runtime'
 import { readBotRoom } from '../../../../fork/bot-rooms/bot-room-read'
 import { postAsRoomBot } from '../../../../fork/bot-rooms/bot-room-post'
 import { botRoomMemberStopped } from '../../../../fork/bot-rooms/bot-room-stop-turns'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../core'
 import { ownerTokenStore } from './fork-owner-token'
-import { assertBotGroupOwner } from '../bot-groups'
+import { assertBotGroupOwner } from '../bots/groups/bot-groups'
 import { setForkBotGroupRowColor } from '../../../../fork/bot-row-colors/bot-group-row-colors'
 
 const BAD_TOKEN = 'The owner token is missing, wrong or revoked. Nothing was read or posted.'
@@ -72,6 +72,7 @@ export const forkBotRoomMethods = (tokens: () => OwnerTokenStore = ownerTokenSto
     name: FORK_BOT_ROOM_READ_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkBotRoomReadParams,
     handler: async (params, context): Promise<ForkBotRoomReadResult> => {
       const groups = await admit(tokens, params, context, 'read')
@@ -83,6 +84,7 @@ export const forkBotRoomMethods = (tokens: () => OwnerTokenStore = ownerTokenSto
     name: FORK_BOT_ROOM_POST_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkBotRoomPostParams,
     handler: async (params, context): Promise<ForkBotRoomPostResult> => {
       const groups = await admit(tokens, params, context, 'post')
@@ -131,6 +133,7 @@ export const forkBotRoomMethods = (tokens: () => OwnerTokenStore = ownerTokenSto
     name: FORK_BOT_ROOM_STOP_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkBotRoomStopParams,
     handler: async (params, context): Promise<ForkBotRoomStopResult> => {
       const groups = await admit(tokens, params, context, 'stop')
@@ -170,6 +173,7 @@ export const forkBotRoomMethods = (tokens: () => OwnerTokenStore = ownerTokenSto
     name: FORK_BOT_ROOM_COLOR_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkBotRoomColorParams,
     handler: async (params, context): Promise<ForkBotRoomColorResult> => {
       // The owner's window and phone set it as they rename the group; a shell needs the owner token.

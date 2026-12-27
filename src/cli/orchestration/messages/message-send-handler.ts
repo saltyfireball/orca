@@ -121,7 +121,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
     // A background job's wake keeps its sender name; the host still binds the session it runs as.
     const declared = getOptionalStringFlag(flags, 'from')
     const from = await fork.forkSendFrom(service, declared, () =>
-      resolveOrchestrationTerminalHandle(flags, cwd, client, 'from')
+      resolveOrchestrationTerminalHandle(flags, client, 'from')
     )
     const sendParams = {
       from,

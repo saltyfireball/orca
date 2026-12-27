@@ -45,7 +45,7 @@ function hostDeps(
       host.loadedSessionIds().includes(sessionId) || store.isSessionTabVisible(sessionId),
     summary: (sessionId) => host.readStatusSummary(sessionId),
     runningHome: (sessionId) =>
-      agentSessionAccountHomePath(host.childAccountHome(sessionId) ?? null) ?? undefined,
+      agentSessionAccountHomePath(host.reads.childAccountHome(sessionId) ?? null) ?? undefined,
     launchHome: (record) => claudeChatLaunchHome(record, store.hostId),
     accountLabel: (accountId) => router.savedAccount(accountId)?.email,
     route: (pin) => pinnedClaudeRoute(router, pin),

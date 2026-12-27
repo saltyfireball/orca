@@ -16,6 +16,7 @@ export const OPEN_PANE = defineMethod({
   name: 'test.openPane',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: lazyZodSchema(() => z.object({ pane: z.string(), pid: z.number() })),
   handler: async ({ pane, pid }) => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the commit reads only these fields of a plain shell spawn with no runtime.
@@ -45,6 +46,7 @@ export const TYPE_LINE = forkWatchAgentTyping([
     name: 'terminal.send',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: lazyZodSchema(() => z.object({ terminal: z.string(), text: z.string() })),
     handler: async ({ terminal }) => ({ send: { handle: terminal, accepted: true } })
   })

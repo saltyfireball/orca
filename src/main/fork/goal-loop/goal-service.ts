@@ -4,6 +4,7 @@
 // judge) once per turn end, sends a continue message with the failure when it is not met, and
 // stops on success, the round limit, the budget or no progress. With no goal set the sweep reads
 // nothing and no agent is touched. Everything it reads of the process is passed in (`GoalServiceDeps`).
+import type { ForkRuntimeParts } from '../runtime-parts'
 import { isForkPauseAllEngaged } from '../pause-all/pause-all-state'
 import {
   goalSpentUsd,
@@ -42,13 +43,13 @@ const MISSING_SWEEPS = 3
 export type GoalLoopRuntime = IdleRecoveryTerminalRuntime &
   Pick<
     OrcaRuntimeService,
-    | 'getWorktreePs'
     | 'requireStore'
     | 'resolveRuntimeFileTarget'
     | 'getExistingOrchestrationDb'
     | 'getAgentStatusSnapshotFn'
     | 'startupWorkerAuthority'
-  >
+  > &
+  ForkRuntimeParts<{ overview: 'getWorktreePs' }>
 
 /** Everything the service reads of this process, so tests pass a fake agent. */
 export type GoalServiceDeps = GoalSpend & {

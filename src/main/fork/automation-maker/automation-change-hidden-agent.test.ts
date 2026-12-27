@@ -138,7 +138,7 @@ describe('the maker rule with no chat named (BAD-1858)', () => {
     it(`asks a person before an agent with a cleared environment can ${action} the owner's automation`, async () => {
       const h = await host()
       const owners = await h.create('Owner job')
-      const run = h.store.createAutomationRun(owners, Date.now(), 'manual')
+      const run = h.store.parts.automations.createAutomationRun(owners, Date.now(), 'manual')
       const asked = person(false)
       const reply = await h.call(method, params(owners.id, run.id), 'hidden-agent')
       expect(reply.ok).toBe(false)

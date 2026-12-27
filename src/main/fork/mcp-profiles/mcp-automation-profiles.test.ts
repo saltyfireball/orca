@@ -214,7 +214,7 @@ function captureTerminalArgv(target: Host): Promise<string> {
   return new Promise((resolve, reject) => {
     const standIn = async (args: { startupAgent?: 'claude' }): Promise<never> => {
       try {
-        const plan = await target.runtime.resolveAgentTerminalCreateOptions(
+        const plan = await target.runtime.parts.launches.resolveAgentTerminalCreateOptions(
           {
             id: 'repo-1::wt-run',
             path: repoDir,
@@ -237,7 +237,9 @@ function captureTerminalArgv(target: Host): Promise<string> {
       throw new Error('stand-in: no worktree')
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stand-in reads only startupAgent and never returns.
-    vi.spyOn(target.runtime, 'createManagedWorktree').mockImplementation(standIn as never)
+    vi.spyOn(target.runtime.parts.workspaceCreation, 'createManagedWorktree').mockImplementation(
+      standIn as never
+    )
   })
 }
 
@@ -304,7 +306,7 @@ describe('automations create --profile with an MCP profile (BAD-800)', () => {
     const target = await host()
     const automation = await createWithProfile(target, 'terminal')
     forkSettings.forkMcpProfiles = []
-    const launched = vi.spyOn(target.runtime, 'createManagedWorktree')
+    const launched = vi.spyOn(target.runtime.parts.workspaceCreation, 'createManagedWorktree')
     const run = await startService(target).runNow(automation.id)
     await vi.waitFor(() =>
       expect(

@@ -99,10 +99,10 @@ async function main(): Promise<void> {
   const host = await ensureStructuredAgentSessionHost(deps)
   if (config.mode === 'first') {
     await attachGuardChat(host, config.session, config.state)
-    await host.setSessionTabVisibility(config.session, true)
+    await host.tabs.setSessionTabVisibility(config.session, true)
   } else {
     // What the app does with its restored chat tabs.
-    await host.seedSessionTabs()
+    await host.tabs.seedSessionTabs()
     await guardChatReady(host, config.session)
   }
   say({ ev: 'ready', owner: host.deps.store.getRecord(config.session)?.lease.ownerProcess?.pid })

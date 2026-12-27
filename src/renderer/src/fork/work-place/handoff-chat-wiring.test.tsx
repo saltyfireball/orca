@@ -34,7 +34,7 @@ vi.mock('@/lib/agent-session/open/open-agent-message-sender', async (importOrigi
 import { NativeChatClientAskRequestCard } from '@/components/native-chat/NativeChatClientAskRequestCard'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import type { BotRequestCard } from '../../../../shared/bots/bot-request-card'
+import type { BotRequestCard } from '../../../../shared/bots/requests/bot-request-card'
 
 const CHAT = '55555555-5555-4555-8555-555555555555'
 

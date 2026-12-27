@@ -18,6 +18,7 @@ export const FORK_DIGEST_METHODS = [
     name: FORK_DIGEST_LOCAL_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkDigestLocalParams,
     handler: async (params, ctx) => readForkDigestLocalPart(ctx.runtime, params)
   }),
@@ -25,6 +26,7 @@ export const FORK_DIGEST_METHODS = [
     name: FORK_DIGEST_COLLECT_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: ForkDigestCollectParams,
     handler: async (params, ctx) => collectForkDigestOn(ctx.runtime, params)
   })

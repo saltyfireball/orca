@@ -18,12 +18,16 @@ export type OwnRemovalRuntimeSeam = {
     branch: string
     isMainWorktree: boolean
   }>
-  getWorktreePs?: (
-    limit?: number,
-    sourceDefaultsSupported?: boolean,
-    includeAgentWait?: boolean,
-    worktreeId?: string
-  ) => Promise<{ worktrees: readonly OwnRemovalPsRow[] }>
+  parts?: {
+    overview: {
+      getWorktreePs: (
+        limit?: number,
+        sourceDefaultsSupported?: boolean,
+        includeAgentWait?: boolean,
+        worktreeId?: string
+      ) => Promise<{ worktrees: readonly OwnRemovalPsRow[] }>
+    }
+  }
   // Structural, not BotChatTreeIndex: importing that type pulls src/main/bots into the CLI project (BAD-899).
   botChatTreeIndex?: {
     botOfPane: (paneKey: string) => string | null
@@ -40,9 +44,9 @@ const PS_LIMIT = 10_000
 
 function ownRemovalHost(live: SeamOwner): OwnRemovalHost | null {
   const show = live.showManagedWorktree?.bind(live)
-  const ps = live.getWorktreePs?.bind(live)
+  const overview = live.parts?.overview
   const store = live.requireStore()
-  if (!show || !ps || !store.getBots) {
+  if (!show || !overview || !store.getBots) {
     return null
   }
   const getBots = store.getBots.bind(store)
@@ -52,7 +56,8 @@ function ownRemovalHost(live: SeamOwner): OwnRemovalHost | null {
     botIdOfSession: (sessionId) => live.botChatTreeIndex?.botOfSession(sessionId) ?? null,
     botIdOfWorktree: (worktreeId) => live.botChatTreeIndex?.botOfWorktree(worktreeId) ?? null,
     resolveWorktree: show,
-    psRows: async (worktreeId) => (await ps(PS_LIMIT, true, false, worktreeId)).worktrees,
+    psRows: async (worktreeId) =>
+      (await overview.getWorktreePs(PS_LIMIT, true, false, worktreeId)).worktrees,
     workerFacts: forkOwnRemovalWorkerFacts()
   }
 }

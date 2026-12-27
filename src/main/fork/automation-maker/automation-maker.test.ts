@@ -7,7 +7,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createComposioIngress } from '../../runtime/rpc/methods/bots-composio-ingress'
+import { createComposioIngress } from '../../runtime/rpc/methods/bots/composio/composio-ingress'
 import { WEBHOOK_METHODS } from '../../runtime/rpc/methods/webhooks'
 import {
   automationVoiceOf,
@@ -20,7 +20,7 @@ import {
   automationRunInstructions,
   type AutomationRunMessage
 } from '../../../shared/automations/automation-run-message'
-import type { BotGroupMessage } from '../../../shared/bots/bot-group'
+import type { BotGroupMessage } from '../../../shared/bots/groups/bot-group'
 import { automationJson } from '../../../cli/automations/automation-format'
 import {
   closeTestStores,
@@ -29,7 +29,7 @@ import {
   testState,
   writeDataFile
 } from '../../persistence/persistence-test-harness'
-import { botShareCreateDeps } from '../../runtime/rpc/methods/bots-share-create-deps'
+import { botShareCreateDeps } from '../../runtime/rpc/methods/bots/sharing/share-create-deps'
 import { AutomationService } from '../../automations/automation-service'
 import { createBotAutomationDispatcher } from '../../automations/bot-automation-launch'
 import {
@@ -38,9 +38,9 @@ import {
   seedBot,
   seedBotAutomation
 } from '../../automations/bot-automation.test-fixture'
-import { botGroupPostLabel } from '../../bots/bot-group-post-label'
-import { botGroupTurnBody } from '../../bots/bot-group-turn-body'
-import { sendRunAgain } from '../../runtime/rpc/methods/bots-run-send-again'
+import { botGroupPostLabel } from '../../bots/groups/bot-group-post-label'
+import { botGroupTurnBody } from '../../bots/groups/bot-group-turn-body'
+import { sendRunAgain } from '../../runtime/rpc/methods/bots/work/run-send-again'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
 import { AUTOMATION_METHODS } from '../../runtime/rpc/methods/automations/automations'
 import { ownerTokenStore } from '../../runtime/rpc/methods/fork/fork-owner-token'
@@ -60,7 +60,7 @@ vi.mock('electron', () => ({
 }))
 vi.mock('../../telemetry/client', () => ({ track: vi.fn() }))
 // The chat host's lookup of which bot's home a session is in: SESSION_BOT names each chat's bot.
-vi.mock('../../bots/bot-session-tabs', async (importOriginal) => {
+vi.mock('../../bots/chats/bot-session-tabs', async (importOriginal) => {
   const real = await importOriginal<object>()
   return {
     ...real,
@@ -777,7 +777,7 @@ describe('a wait from a paired computer', () => {
 
   it('names the agent and its computer, and keeps the fired wait readable for 7 days', async () => {
     const h = await host()
-    vi.spyOn(h.runtime, 'readPairedDeviceName').mockReturnValue(STUDIO.name)
+    vi.spyOn(h.runtime, 'pairedDeviceName').mockReturnValue(STUDIO.name)
     // The agent's chat id there, as its CLI reports it: it names no chat on this computer.
     const made = await h.create('Schedule check', PAIRED_AGENT, {
       ...WAIT,
@@ -815,7 +815,7 @@ describe('a wait from a paired computer', () => {
       await vi.waitFor(() =>
         expect(h.store.listAutomationRuns(made.id)[0]?.status).not.toBe('pending')
       )
-      h.store.updateAutomationRun({
+      h.store.parts.automations.updateAutomationRun({
         runId,
         status: 'completed',
         sessionKind: 'chat',
@@ -861,7 +861,7 @@ describe('a wait from a paired computer', () => {
 
   it("names a paired computer's command that names no chat, never as unknown", async () => {
     const h = await host()
-    vi.spyOn(h.runtime, 'readPairedDeviceName').mockReturnValue(STUDIO.name)
+    vi.spyOn(h.runtime, 'pairedDeviceName').mockReturnValue(STUDIO.name)
     const script = as(
       { kind: 'paired-device', deviceId: 'device-studio' },
       { pairedDeviceId: 'device-studio' }

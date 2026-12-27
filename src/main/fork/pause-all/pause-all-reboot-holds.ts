@@ -17,7 +17,7 @@ import {
 import { hookLeadTurnState } from '../../../shared/agent-status/lifecycle/hook-lead-turn-state'
 import { forEachWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import type { EnrichedAgentHookEventPayload } from '../../agent-hooks/server/server-types'
+import type { EnrichedAgentHookEventPayload } from '../../agent-hooks/server/rows/status-row-types'
 import {
   forkAgentGuardHoldsRead,
   isForkAgentGuardHeld,

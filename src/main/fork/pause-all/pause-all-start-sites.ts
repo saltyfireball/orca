@@ -5,23 +5,24 @@ import type { PauseAllStartPrimitive } from './pause-all-start-primitives'
 import { PAUSE_ALL_PERSON_STARTER as PERSON } from './pause-all-starters'
 
 const M = 'src/main/'
-const RESTORED_PANES = `${M}runtime/session-lifecycle/projection/restored-pane-materialize.ts`
-const REPLACED_PANE = `${M}runtime/terminal/lifecycle/replaced-pane-stop.ts`
+const RESTORED_PANES = `${M}runtime/session-lifecycle/restored-panes-part.ts`
 const REBOOTED = `${M}runtime/terminal/recovery/rebooted-terminal-turns.ts`
 const SITES: readonly [file: string, primitive: PauseAllStartPrimitive, starter: string][] = [
   [`${M}agent-launch/startup-agent-worktree-create.ts`, 'executeAgentLaunch', PERSON],
   [`${M}automations/automation-chain-start.ts`, 'runForEvent', 'automations'],
   [`${M}automations/automation-service.ts`, 'runForEvent', 'automations'],
   [`${M}automations/bot-automation-launch.ts`, 'startConversation', 'automations'],
-  [`${M}bots/bot-group-automation-run.ts`, 'deliverTurn', 'automations'],
-  [`${M}bots/bot-group-delivery.ts`, 'deliverTurn', PERSON],
+  [`${M}bots/groups/bot-group-automation-run.ts`, 'deliverTurn', 'automations'],
+  [`${M}bots/groups/bot-group-delivery.ts`, 'deliverTurn', PERSON],
   // v1.4.314: the delivery's second call is its own resume retry of the same operation; the restart
   // replay of pending turns moved to the runtime's resumePending.
-  [`${M}bots/bot-group-delivery.ts`, 'deliverTurn', 'pending-room-turns'],
-  [`${M}bots/bot-group-runtime.ts`, 'deliverTurn', 'pending-room-turns'],
-  [`${M}bots/bot-group-mention-handoffs.ts`, 'deliverTurn', 'room-handoffs'],
-  [`${M}bots/bot-look-around-runner.ts`, 'startConversation', 'look-around'],
-  [`${M}bots/bot-memory-tidy-up-reply.ts`, 'startConversation', 'tidy-up'],
+  [`${M}bots/groups/bot-group-delivery.ts`, 'deliverTurn', 'pending-room-turns'],
+  [`${M}bots/groups/bot-group-runtime.ts`, 'deliverTurn', 'pending-room-turns'],
+  [`${M}bots/groups/bot-group-mention-handoffs.ts`, 'deliverTurn', 'room-handoffs'],
+  // v1.4.324: a member's self-started reply names others through the same held call.
+  [`${M}bots/groups/bot-group-woken-reply.ts`, 'handOffGroupMentions', 'room-handoffs'],
+  [`${M}bots/look-around/bot-look-around-runner.ts`, 'startConversation', 'look-around'],
+  [`${M}bots/soul-memory/bot-memory-tidy-up-reply.ts`, 'startConversation', 'tidy-up'],
   [`${M}connector-cloud/connector-cloud-install.ts`, 'seam.send', 'pr-waker'],
   [`${M}connector-cloud/connector-deliveries.ts`, 'seam.start', 'connector-turns'],
   [`${M}connector-cloud/connector-deliveries.ts`, 'seam.send', 'connector-turns'],
@@ -68,7 +69,7 @@ const SITES: readonly [file: string, primitive: PauseAllStartPrimitive, starter:
     'automations'
   ],
   [
-    `${M}runtime/construction/orca-runtime-terminal-worker-restart-resume.ts`,
+    `${M}runtime/orchestration/workers/restart-resume/reopened-worker-terminals.ts`,
     'sendRestartContinuePrompt',
     'terminal-worker-restart-resume'
   ],
@@ -83,7 +84,7 @@ const SITES: readonly [file: string, primitive: PauseAllStartPrimitive, starter:
     'legacy-attach'
   ],
   [
-    `${M}runtime/orchestration/mailbox/routing/slept-mailbox-runtime.ts`,
+    `${M}runtime/orchestration/mailbox/routing/slept-agent-controls.ts`,
     'ensureRestoredPaneStarted',
     'slept-mail-wake'
   ],
@@ -100,20 +101,27 @@ const SITES: readonly [file: string, primitive: PauseAllStartPrimitive, starter:
     'terminal-worker-start'
   ],
   [
-    `${M}runtime/session-lifecycle/projection/mobile-session-tab-activation.ts`,
+    `${M}runtime/session-tabs/layout/listed-tab-activation.ts`,
     'ensureRestoredPaneStarted',
     'restored-pane-open'
   ],
-  // The workspace wake, the phone's and a paired desktop's Reopen, and Start on a held WSL pane.
+  // A layout command's start and Reopen, the workspace wake, and Start on a held WSL pane.
   [RESTORED_PANES, 'ensureRestoredPaneStarted', 'restored-pane-open'],
   [RESTORED_PANES, 'ensureRestoredPaneStarted', 'restored-pane-open'],
-  [RESTORED_PANES, 'ensureRestoredPaneStarted', 'restored-pane-open'],
-  [REPLACED_PANE, 'ensureRestoredPaneStarted', 'restored-pane-open'],
-  [REPLACED_PANE, 'ensureRestoredPaneStarted', 'restored-pane-open'],
+  [
+    `${M}runtime/session-lifecycle/slept-workspaces.ts`,
+    'ensureRestoredPaneStarted',
+    'restored-pane-open'
+  ],
+  [
+    `${M}runtime/session-lifecycle/pane-restarts-part.ts`,
+    'ensureRestoredPaneStarted',
+    'restored-pane-open'
+  ],
   [REBOOTED, 'ensureRestoredPaneStarted', 'reboot-recovery'],
   [REBOOTED, 'sendRestartContinuePrompt', 'reboot-recovery'],
   [
-    `${M}runtime/terminal/recovery/resolve-terminal-pane.ts`,
+    `${M}runtime/terminal/query/terminal-query-controls.ts`,
     'ensureRestoredPaneStarted',
     'restored-pane-open'
   ],

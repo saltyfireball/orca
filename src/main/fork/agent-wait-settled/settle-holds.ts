@@ -97,12 +97,12 @@ export function readRunSettleHolds(
     return { holds: [], lost: [] }
   }
   const coordinator = { orcaSessionId, paneKey: null, terminalHandle: null }
-  const runs = db.runsBoundToCoordinator(coordinator)
+  const runs = db.runs.runsBoundToCoordinator(coordinator)
   const holds: ForkSettleHold[] = []
   const lost: ForkLostWorker[] = []
   const mailboxes = [formatOrcaSessionAddress(orcaSessionId), ...runs.map((run) => `run:${run.id}`)]
   for (const mailbox of mailboxes) {
-    if (db.hasUnreadMessages(mailbox)) {
+    if (db.inbox.hasUnreadMessages(mailbox)) {
       holds.push({ kind: 'unread_mail', mailbox })
     }
   }

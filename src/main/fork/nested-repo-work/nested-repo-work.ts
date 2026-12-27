@@ -17,7 +17,7 @@ import {
 } from '../../../shared/git/metadata/git-metadata-path'
 import { CheckoutIdentityRefusal } from '../../../shared/worktree/removal/removal'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
-import { readGitlinkPaths } from '../../git/worktrees/removal/worktree-submodule-repositories'
+import { readCheckoutIndex } from '../../git/worktrees/removal/worktree-submodule-repositories'
 import { gitRunnerWithCause } from '../../git/repository-git-cause'
 import { readWorktreeMoveNestedRepo } from '../worktree-move/worktree-move-carry'
 import { findNestedCheckouts } from './nested-repo-scan'
@@ -129,11 +129,13 @@ export async function readNestedRepoWork(
   const git = quietGit(options.wslDistro, options.signal)
   const skipped = new Set(
     options.skipSubmodules
-      ? await readGitlinkPaths({
-          cwd: host,
-          signal: options.signal,
-          ...(options.wslDistro ? { wslDistro: options.wslDistro } : {})
-        })
+      ? (
+          await readCheckoutIndex({
+            cwd: host,
+            signal: options.signal,
+            ...(options.wslDistro ? { wslDistro: options.wslDistro } : {})
+          })
+        ).gitlinks
       : []
   )
   const repos = await mapWithConcurrency(

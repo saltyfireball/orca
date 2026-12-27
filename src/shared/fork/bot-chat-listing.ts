@@ -2,7 +2,7 @@
 // the chats of a bot whose tab is open on its host, so a chat another bot or a handoff started in a new
 // chat (nobody opened it) was never listed under its bot. This lists such a chat while it is going, is
 // new to the owner, or was active within a window. Pure: the rule and its setting.
-import type { BotChatTreeChat } from '../bots/bot-chat-tree'
+import type { BotChatTreeChat } from '../bots/chat-tree/bot-chat-tree'
 
 export type ForkBotChatListingSettings = {
   /** Fork (BAD-658): minutes a bot's chat with no open tab stays listed under it after its last activity (a running or new one always lists); unset is 60, 0 lists only chats with an open tab. */

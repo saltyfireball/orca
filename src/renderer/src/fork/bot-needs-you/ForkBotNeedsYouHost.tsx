@@ -5,7 +5,7 @@ import React, { useMemo } from 'react'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { botRefKey } from '@/lib/bot-hosts'
 import { useBots } from '@/lib/bot-catalog'
-import { useBotNeedsYouCount, useBotNow } from '@/components/bots/use-bot-now'
+import { useBotNeedsYouCount, useBotNow } from '@/components/bots/needs-you/use-bot-now'
 import type { Bot } from '../../../../shared/bot-types'
 
 function ForkBotNeedsYouPublisher({ bot }: { bot: Bot }): null {

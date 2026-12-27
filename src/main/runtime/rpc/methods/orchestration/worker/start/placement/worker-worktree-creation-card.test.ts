@@ -1,5 +1,6 @@
 // Fork (BAD-694): a worker started with --card links its new workspace to that Linear card.
 import { describe, expect, it, vi } from 'vitest'
+import { withFlatParts, withFlatStores } from '../../../../../../../fork/flat-runtime.test-fixture'
 import { createWorkerWorktree } from './worker-worktree-creation'
 
 async function createdWith(forkCard?: string) {
@@ -9,13 +10,13 @@ async function createdWith(forkCard?: string) {
   }))
   await createWorkerWorktree({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: creation calls only the methods faked here.
-    runtime: {
+    runtime: withFlatParts({
       createManagedWorktree,
       showRepo: async () => ({ id: 'repo-sandbox', kind: 'git' }),
       listTerminals: async () => ({ terminals: [], totalCount: 0, truncated: false })
-    } as never,
+    }) as never,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: creation records only worker stages.
-    db: { recordWorkerStage: () => {} } as never,
+    db: withFlatStores({ recordWorkerStage: () => {} }) as never,
     dispatchId: 'ctx_1',
     requestedWorktree: 'new-top-level',
     target: { repoSelector: 'path:/sandbox' },

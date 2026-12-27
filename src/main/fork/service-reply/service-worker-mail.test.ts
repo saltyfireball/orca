@@ -139,13 +139,19 @@ describe('a service mails a worker and gets its answer in a bot chat', () => {
     const runtime = new OrcaRuntimeService(null, undefined, {
       orchestrationEnvironmentTransport: transport
     })
-    vi.spyOn(runtime, 'readMachineName').mockReturnValue(machine)
-    vi.spyOn(runtime, 'getTerminalHandleForPaneKey').mockReturnValue(null)
+    vi.spyOn(runtime.parts.host, 'readMachineName').mockReturnValue(machine)
+    vi.spyOn(runtime.parts.records, 'getTerminalHandleForPaneKey').mockReturnValue(null)
     const panes: Record<string, string> = { term_coord: COORD_PANE, term_w: WORKER_PANE }
-    vi.spyOn(runtime, 'getLiveTerminalPaneKey').mockImplementation((h) => panes[h] ?? null)
-    vi.spyOn(runtime, 'getTerminalPaneKey').mockImplementation((h) => panes[h] ?? null)
-    vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
-    vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
+    vi.spyOn(runtime.parts.records, 'getLiveTerminalPaneKey').mockImplementation(
+      (h) => panes[h] ?? null
+    )
+    vi.spyOn(runtime.parts.records, 'getTerminalPaneKey').mockImplementation(
+      (h) => panes[h] ?? null
+    )
+    vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(
+      undefined
+    )
+    vi.spyOn(runtime.parts.mail, 'notifyMessageArrived').mockImplementation(() => {})
     runtime.setOrchestrationDb(db)
     return {
       db,
@@ -205,7 +211,7 @@ describe('a service mails a worker and gets its answer in a bot chat', () => {
           listConversations: () => Object.values(records)
         }
       },
-      getSessionTabId: () => null
+      tabs: { getSessionTabId: () => null }
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the routing reads only the session store.
     setStructuredAgentSessionHost(host as unknown as StructuredAgentSessionHost)
@@ -229,12 +235,12 @@ describe('a service mails a worker and gets its answer in a bot chat', () => {
   })
 
   function workerHere(side: Side = a): string {
-    const run = side.db.createRun({
+    const run = side.db.runs.createRun({
       objective: 'Nightly',
       coordinatorHandle: 'term_coord',
       coordinatorPaneKey: COORD_PANE
     })
-    const task = side.db.createTask({ spec: 'Check the build', runId: run.id })
+    const task = side.db.tasks.createTask({ spec: 'Check the build', runId: run.id })
     const dispatch = createRootDispatch(side.db, task.id, 'term_w', WORKER_PANE)
     return dispatch.id
   }
@@ -267,7 +273,7 @@ describe('a service mails a worker and gets its answer in a bot chat', () => {
       `chat:${SCOUT_CHAT}`
     )
     expect(sent).toMatchObject({ ok: true })
-    const [mail] = a.db.getUnreadMessages(`dispatch:${dispatchId}`)
+    const [mail] = a.db.inbox.getUnreadMessages(`dispatch:${dispatchId}`)
     expect(mail).toMatchObject({ from_handle: 'unknown', subject: 'Build status?' })
     expect(readAnswerSenderSnapshot(mail!.answer_sender_snapshot)).toMatchObject({
       name: 'Night Watch'
@@ -275,16 +281,16 @@ describe('a service mails a worker and gets its answer in a bot chat', () => {
 
     const replied = await cli(a, 'reply', '--id', mail!.id, '--body', 'Green.', '--from', 'term_w')
     expect(replied).toMatchObject({ ok: true })
-    expect(a.db.getUnreadMessages(scoutChat)).toMatchObject([
+    expect(a.db.inbox.getUnreadMessages(scoutChat)).toMatchObject([
       { body: 'Green.', reply_to: mail!.id, subject: 'Re: Build status?' }
     ])
-    expect(a.db.getAllMessagesForHandle('unknown')).toHaveLength(0)
+    expect(a.db.inbox.getAllMessagesForHandle('unknown')).toHaveLength(0)
   })
 
   it('carries mail to a worker on a paired server under the reply-to chat, and brings its answer there', async () => {
     const sent = await ask(a, '--to', workerOnB, '--on', 'devB', '--reply-to', 'bot:Scout')
     expect(sent).toMatchObject({ ok: true, result: { server: 'devB' } })
-    const [onB] = b.db.getUnreadMessages(workerOnB)
+    const [onB] = b.db.inbox.getUnreadMessages(workerOnB)
     expect(onB).toMatchObject({ from_handle: 'Night Watch on Office Mac', type: 'question' })
     expect(readAnswerSenderSnapshot(onB!.answer_sender_snapshot)).toMatchObject({
       name: 'Night Watch'
@@ -303,8 +309,8 @@ describe('a service mails a worker and gets its answer in a bot chat', () => {
       orchestrationCaller: worker
     } as RpcContext)
     a.runtime.ensureOrchestrationFederationRelay()
-    await vi.waitFor(() => expect(a.db.getUnreadMessages(scoutChat)).toHaveLength(1))
-    expect(a.db.getUnreadMessages(scoutChat)[0]).toMatchObject({
+    await vi.waitFor(() => expect(a.db.inbox.getUnreadMessages(scoutChat)).toHaveLength(1))
+    expect(a.db.inbox.getUnreadMessages(scoutChat)[0]).toMatchObject({
       body: 'Green.',
       from_handle: `${workerOnB} on Build Box`
     })
@@ -313,9 +319,9 @@ describe('a service mails a worker and gets its answer in a bot chat', () => {
   it("sends a service's mail to a worker the paired server runs for this Run to that worker, and its answer to the reply-to chat", async () => {
     const dispatchId = workerHere(b)
     workerShown.read = (id) => ({
-      dispatch: { assigneeHandle: b.db.getDispatchContextById(id)?.assignee_handle }
+      dispatch: { assigneeHandle: b.db.dispatches.getDispatchContextById(id)?.assignee_handle }
     })
-    const runId = a.db.createRun({
+    const runId = a.db.runs.createRun({
       objective: 'Nightly',
       coordinatorHandle: 'term_coord',
       coordinatorPaneKey: COORD_PANE
@@ -338,14 +344,14 @@ describe('a service mails a worker and gets its answer in a bot chat', () => {
 
     const sent = await ask(a, '--to', `dispatch:${dispatchId}`, '--reply-to', 'bot:Scout')
     expect(sent).toMatchObject({ ok: true, result: { server: 'devB' } })
-    const [onB] = b.db.getUnreadMessages(`dispatch:${dispatchId}`)
+    const [onB] = b.db.inbox.getUnreadMessages(`dispatch:${dispatchId}`)
     expect(onB).toMatchObject({ from_handle: 'Night Watch on Office Mac', type: 'question' })
 
     const replied = await cli(b, 'reply', '--id', onB!.id, '--body', 'Green.', '--from', 'term_w')
     expect(replied).toMatchObject({ ok: true })
     a.runtime.ensureOrchestrationFederationRelay()
-    await vi.waitFor(() => expect(a.db.getUnreadMessages(scoutChat)).toHaveLength(1))
-    expect(a.db.getUnreadMessages(scoutChat)[0]).toMatchObject({ body: 'Green.' })
+    await vi.waitFor(() => expect(a.db.inbox.getUnreadMessages(scoutChat)).toHaveLength(1))
+    expect(a.db.inbox.getUnreadMessages(scoutChat)[0]).toMatchObject({ body: 'Green.' })
   })
 
   it('refuses before sending: another server without --reply-to, a terminal, and --from', async () => {
@@ -361,8 +367,8 @@ describe('a service mails a worker and gets its answer in a bot chat', () => {
       ok: false,
       error: { code: 'invalid_argument' }
     })
-    expect(b.db.getUnreadMessages(workerOnB)).toHaveLength(0)
-    expect(a.db.getUnreadMessages('term_w')).toHaveLength(0)
+    expect(b.db.inbox.getUnreadMessages(workerOnB)).toHaveLength(0)
+    expect(a.db.inbox.getUnreadMessages('term_w')).toHaveLength(0)
   })
 
   it('names a worker session given as a bot chat, and how to mail it', async () => {
@@ -379,7 +385,7 @@ describe('a service mails a worker and gets its answer in a bot chat', () => {
 
   it("agent show names a worker session's Dispatch and the paired computer that coordinates it", () => {
     const dispatchId = workerHere()
-    const { run_id } = a.db.getDispatchContextById(dispatchId)!
+    const { run_id } = a.db.dispatches.getDispatchContextById(dispatchId)!
     a.db.db
       .prepare('UPDATE dispatch_contexts SET assignee_orca_session_id = ? WHERE id = ?')
       .run(WORKER_ON_B, dispatchId)

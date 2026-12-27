@@ -20,6 +20,7 @@ import {
 import { forkChatGuardOptions } from './command-guards-native-chat'
 import { startForkCommandGuards, stopForkCommandGuards } from './command-guards-live'
 import { forkCommandGuardStatus, type ForkCommandGuardLiveAgent } from './command-guards-status'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 import { forkAgentRowsWithCommandGuards } from './command-guards-agent-rows'
 
 const places = vi.hoisted(() => ({ rows: [] as AgentConversationRow[] }))
@@ -234,7 +235,7 @@ describe('agent.list and agent.show rows', () => {
   }
 
   it('agent.list rows carry the guard line', async () => {
-    const runtime = {
+    const runtime = withFlatParts({
       getWorktreePs: async () => ({
         worktrees: [
           {
@@ -255,7 +256,7 @@ describe('agent.list and agent.show rows', () => {
         ],
         truncated: false
       })
-    }
+    })
     const result = (await method('agent.list')({}, { runtime })) as {
       agents: AgentConversationRow[]
     }
@@ -264,7 +265,10 @@ describe('agent.list and agent.show rows', () => {
 
   it('agent.show places carry the guard line', async () => {
     places.rows = [row('codex', 'tab-c:leaf-1')]
-    const result = (await method('agent.show')({ id: 'orca-1' }, { runtime: {} })) as {
+    const result = (await method('agent.show')(
+      { id: 'orca-1' },
+      { runtime: withFlatParts({}) }
+    )) as {
       places: AgentConversationRow[]
     }
     expect(result.places[0].commandGuard?.guarded).toBe(false)

@@ -45,6 +45,7 @@ export function createRuntimeAutomationService(input: {
   /** Only server processes execute remote_host_service schedules. */
   allowRemoteHostScheduling: boolean
   isHostQuitting?: () => boolean
+  onTelemetryTick?: () => unknown
 }): AutomationService {
   const { store, runtime, claudeUsage, codexUsage } = input
   // Launch handles remain usable before pane-key lookup resolves.
@@ -140,7 +141,7 @@ export function createRuntimeAutomationService(input: {
         runtime.getAcceptedAgentReply(paneKey, leadTurnKey),
       subscribeStatusChanges: (listener) => runtime.subscribeAgentStatusRowChanges(listener),
       awaitLimitSwitch: (paneKey, turnEndedAt) =>
-        runtime.terminalUsageLimit.awaitLimitSwitch(paneKey, turnEndedAt),
+        runtime.parts.usageLimits.terminalUsageLimit.awaitLimitSwitch(paneKey, turnEndedAt),
       agentCommandsForRun: (run) =>
         automationAgentCommands(
           store.listAutomations().find((entry) => entry.id === run.automationId)?.agentId
@@ -282,6 +283,16 @@ export function createRuntimeAutomationService(input: {
   runtime.setAutomationService(service)
   bindBotAutomations(service, store, runtime)
   fork.bindForkAutomationLimitHold(service, store, runtime) // Fork (BAD-1332): FORK.md "Automation limit hold".
+  if (input.onTelemetryTick) {
+    const withTelemetry = (action: (() => void) | null) => () => {
+      action?.()
+      void Promise.resolve()
+        .then(input.onTelemetryTick)
+        .catch(() => {})
+    }
+    service.onTick = withTelemetry(service.onTick)
+    service.start = withTelemetry(service.start.bind(service))
+  }
   return service
 }
 

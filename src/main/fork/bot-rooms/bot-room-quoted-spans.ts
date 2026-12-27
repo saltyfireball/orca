@@ -3,7 +3,7 @@
 // (`AgentJournalMessageItem.quoted`), so an agent never runs a `/name` it finds there. The fork
 // lays a room turn out differently (BAD-1139 run prompts after Orca's frame, BAD-1140 fenced posts),
 // so the spans are found here: the history, and the post wherever the fork fences it.
-import type { BotGroupMessage } from '../../../shared/bots/bot-group'
+import type { BotGroupMessage } from '../../../shared/bots/groups/bot-group'
 import type { AutomationRunMessage } from '../../../shared/automations/automation-run-message'
 import type { BotRoomRunInstructions } from './bot-room-run-instructions'
 import { ownerTyped } from './bot-room-post-fence'

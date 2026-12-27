@@ -1,7 +1,7 @@
 // Snooze (FORK.md, SLRM-2269): open a snoozed workspace or chat the way the sidebar opens it,
 // waking it first when "wake when opened" is on.
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
-import { activateWorktreeAgentPane } from '@/components/sidebar/workspace-card/activity/use-worktree-agent-activation'
+import { activateWorktreeAgentPane } from '@/lib/agent-session/open/use-worktree-agent-activation'
 import {
   parseExecutionHostId,
   type ExecutionHostId

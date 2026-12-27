@@ -1,7 +1,7 @@
 // BAD-1207: startup time and main's memory are readable from the trace.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { setActiveSink } from '../../observability/tracer'
-import { logStartupMilestone } from '../../startup/diagnostics/startup-diagnostics'
+import { logStartupMilestone } from '../../diagnostics/startup-diagnostics'
 import {
   _resetStartupPhasesForTests,
   PROCESS_MEMORY_SAMPLE_MS,

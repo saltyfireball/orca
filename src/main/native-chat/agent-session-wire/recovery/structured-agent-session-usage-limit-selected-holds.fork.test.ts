@@ -25,11 +25,11 @@ import {
   resetForkPauseAllCacheForTests,
   writeForkPauseAll
 } from '../../../fork/pause-all/pause-all-state'
+import { HOST_TEST_NOW as NOW } from '../host/testing/structured-agent-session-host-test-data.test-fixture'
 import {
-  HOST_TEST_NOW as NOW,
   HOST_TEST_RESTING_OPTIONS_CREATED_LINKS,
   hostTestRestingOptionsRecord
-} from '../host/testing/structured-agent-session-host-test-data.test-fixture'
+} from '../host/testing/resting-codex-session.fork.test-fixture'
 import { StructuredAgentSessionUsageLimitContinue } from './structured-agent-session-usage-limit-continue'
 
 const HOUR = 60 * 60_000

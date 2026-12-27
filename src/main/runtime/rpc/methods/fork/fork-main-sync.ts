@@ -14,6 +14,7 @@ export const FORK_MAIN_SYNC_METHODS = [
     name: FORK_MAIN_SYNC_STATUS_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkMainSyncStatusParams,
     handler: async () => forkMainSyncStatus()
   }),
@@ -21,6 +22,7 @@ export const FORK_MAIN_SYNC_METHODS = [
     name: FORK_MAIN_SYNC_RUN_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkMainSyncRunParams,
     handler: async (params) => ({ results: await runForkMainSync(params.repo) })
   })

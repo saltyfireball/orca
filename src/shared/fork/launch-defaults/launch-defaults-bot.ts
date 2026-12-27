@@ -2,7 +2,7 @@
 // forkLaunchDefaults gives a NEW bot made without a launch of its own a model and effort, and
 // `orca bot set` writes a bot's launch through bots.update. Unset keeps upstream: such a bot's
 // chats start on the native chat defaults.
-import { BotLaunchSchema, type BotLaunch } from '../../bots/bot-launch'
+import { BotLaunchSchema, type BotLaunch } from '../../bots/chats/bot-launch'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 import { normalizeForkLaunchDefaults } from './launch-defaults-settings'
 import { piModelOptionIdRefusal } from '../../agent-session/options/catalog-providers/agent-session-option-catalog-pi'

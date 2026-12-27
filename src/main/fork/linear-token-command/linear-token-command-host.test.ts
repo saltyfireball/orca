@@ -28,7 +28,7 @@ vi.mock('electron', () => ({
   safeStorage: { isEncryptionAvailable: () => false }
 }))
 vi.mock('../../telemetry/client', () => ({ track: vi.fn() }))
-vi.mock('../../startup/shell-environment/login-shell-environment', () => ({
+vi.mock('../../shell-environment/login-shell-environment', () => ({
   resolveLoginShellEnvironment: async () => ({ ...process.env })
 }))
 

@@ -19,7 +19,7 @@ import type {
   ForkCardRouteClaimsResult
 } from '../../../shared/fork/card-routing'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { botHomeFolder, localBotHomeFilesystem } from '../../bots/bot-home'
+import { botHomeFolder, localBotHomeFilesystem } from '../../bots/workspaces/bot-home'
 
 type ClaimRepo = Pick<Repo, 'id' | 'displayName' | 'path'>
 

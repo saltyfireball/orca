@@ -214,6 +214,38 @@ describe('automation limit hold', () => {
     service.stop()
   })
 
+  // Upstream v1.4.324 tries a slot whose agent failed to start again within the hour.
+  it.each([
+    ['signed out', { spent: false, needsSignIn: true }, 1],
+    ['at its limit', { spent: true, needsSignIn: false }, 2]
+  ])("waits with a failed start's retries while the account is %s", async (_label, next, rows) => {
+    const account = { spent: false, needsSignIn: false }
+    const { store, automation, launch, service, ownerNotices } = await setup(account)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: setup types the launch without its completion
+    launch.mockResolvedValue({
+      workspaceId: 'wt-1',
+      terminalSessionId: 'tab-1',
+      completion: Promise.resolve({
+        status: 'dispatch_failed',
+        error: 'Claude could not start.',
+        notStarted: true,
+        retryableStartFailure: true
+      })
+    } as never)
+    service.start()
+    // The slot starts somewhere in its window; the account changes before the first retry is due.
+    while (launch.mock.calls.length === 0) {
+      await vi.advanceTimersByTimeAsync(1_000)
+    }
+    Object.assign(account, next)
+    await vi.advanceTimersByTimeAsync(50 * 60_000)
+    expect(launch).toHaveBeenCalledTimes(1)
+    expect(runsOf(store, automation.id)).toHaveLength(rows)
+    expect(store.listAutomations().find((entry) => entry.id === automation.id)?.enabled).toBe(true)
+    expect(ownerNotices).toEqual([])
+    service.stop()
+  })
+
   it('fires a hold recorded before a restart at its reset', async () => {
     const first = await setup({ spent: true, needsSignIn: false })
     first.service.start()

@@ -17,6 +17,7 @@ export const FORK_AGENT_STOP_METHODS = [
     name: FORK_AGENT_STOP_METHOD,
     permission: STRUCTURED_AGENT_SESSION_CANCEL_METHOD.permission,
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkAgentStopParams,
     handler: async (params, ctx): Promise<ForkAgentStopResult> => {
       const resolved = await resolveAgentConversation(ctx.runtime, params.id)

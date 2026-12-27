@@ -1,5 +1,5 @@
 import type { Translate } from '@/i18n/use-translate'
-import { launchModelLabel } from '@/components/agent/AgentLaunchPicker'
+import { launchModelLabel } from '@/components/agent/agent-launch-model-label'
 import {
   automationModelEffort,
   type AutomationModelEffort

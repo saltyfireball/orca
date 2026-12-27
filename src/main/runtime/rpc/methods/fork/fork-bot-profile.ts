@@ -9,9 +9,9 @@ import {
   type ForkBotPurposeSetResult,
   type ForkBotUnreadRequestsResult
 } from '../../../../../shared/fork/bot-soul-purpose'
-import { botHomeFolder, localBotHomeFilesystem } from '../../../../bots/bot-home'
+import { botHomeFolder, localBotHomeFilesystem } from '../../../../bots/workspaces/bot-home'
 import { writeBotPurpose } from '../../../../fork/bot-profile/bot-purpose-write'
-import { namedOrCallerBot } from '../bots-caller-bot'
+import { namedOrCallerBot } from '../bots/access/caller-bot'
 import { defineMethod, InvalidArgumentError } from '../../core'
 
 export const FORK_BOT_PROFILE_METHODS = [
@@ -19,6 +19,7 @@ export const FORK_BOT_PROFILE_METHODS = [
     name: FORK_BOT_PURPOSE_SET_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkBotPurposeSetParams,
     handler: async (params, context): Promise<ForkBotPurposeSetResult> => {
       context.runtime.bots.assertEnabled()
@@ -41,10 +42,14 @@ export const FORK_BOT_PROFILE_METHODS = [
     name: FORK_BOT_UNREAD_REQUESTS_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkBotUnreadRequestsParams,
     handler: (params, context): ForkBotUnreadRequestsResult => {
       const { bot } = namedOrCallerBot({ botId: params.botId }, context)
-      return { count: context.runtime.getOrchestrationDb().listUnreadBotRequests(bot.id).length }
+      return {
+        count: context.runtime.getOrchestrationDb().botRequestOutcomes.listUnreadBotRequests(bot.id)
+          .length
+      }
     }
   })
 ] as const

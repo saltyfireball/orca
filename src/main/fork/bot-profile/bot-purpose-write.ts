@@ -6,8 +6,8 @@ import { join } from 'node:path'
 import { withSoulPurpose } from '../../../shared/fork/bot-soul-purpose'
 import { soulDescription } from '../../../shared/bot-soul'
 import type { Bot } from '../../../shared/bot-types'
-import type { BotHomeFilesystem } from '../../bots/bot-home'
-import type { BotMemoryRecord } from '../../bots/bot-memory-record'
+import type { BotHomeFilesystem } from '../../bots/workspaces/bot-home'
+import type { BotMemoryRecord } from '../../bots/soul-memory/bot-memory-record'
 
 const REWRITE_ATTEMPTS = 3
 

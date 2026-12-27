@@ -6,7 +6,10 @@ import {
 } from '../../../../../shared/fork/github-source-deadline'
 import { githubTaskBinding } from '@/lib/work-items/github/github-task-observation'
 import { knownUnreachableRuntimeHostError } from '@/runtime/hosts/connections/runtime-host-connection-state'
-import { getWorkItemPageErrorTypes } from '../../../../../shared/github/work-items/work-item-page-errors'
+import {
+  getWorkItemPageErrorTypes,
+  isWorkItemPageIncomplete
+} from '../../../../../shared/github/work-items/work-item-page-errors'
 import type { AppState, AppStoreGet } from '../../types'
 import type { GitHubSlice, GitHubWorkItemRepoArg } from '../github-slice-contract'
 import type { ClassifiedError } from '../../../../../shared/errors/classified-error'
@@ -175,7 +178,7 @@ export const createWorkItemAggregateActions = (
               envelope.errors.prs
             )
           }
-          if (options?.requireComplete && (envelope.errors?.issues || envelope.errors?.prs)) {
+          if (options?.requireComplete && isWorkItemPageIncomplete(envelope.errors)) {
             failedCount += 1
             return [] as GitHubWorkItem[]
           }

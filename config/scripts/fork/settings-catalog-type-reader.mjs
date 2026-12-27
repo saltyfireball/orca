@@ -73,11 +73,12 @@ function unionShape(checker, type, depth) {
   } else if (hasTrue || hasFalse) {
     rest.push(hasTrue)
   }
-  if (rest.length > 0) {
-    // A string that also lists suggestions (`'a' | (string & {})`) is just a string.
-    if (!shapes.some((shape) => shape.k === 'string' && rest.every((v) => typeof v === 'string'))) {
-      shapes.push({ k: 'enum', values: rest })
-    }
+  // A string that also lists suggestions (`'a' | (string & {})`) is just a string.
+  if (
+    rest.length > 0 &&
+    !shapes.some((shape) => shape.k === 'string' && rest.every((v) => typeof v === 'string'))
+  ) {
+    shapes.push({ k: 'enum', values: rest })
   }
   const unique = [...new Map(shapes.map((shape) => [JSON.stringify(shape), shape])).values()]
   const shape = unique.length === 1 ? unique[0] : { k: 'union', of: unique }

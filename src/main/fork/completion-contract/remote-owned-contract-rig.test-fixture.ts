@@ -4,6 +4,7 @@
 // remote-owned start and the real placement tables; the server parses the start with the real
 // params schema, creates its Dispatch with the real start step and gates the done with the real
 // gate. Only the socket between the two runtimes and the server's terminal launch are replaced.
+import { withFlatParts } from '../flat-runtime.test-fixture'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -90,7 +91,7 @@ export function rig(options: RigOptions & ServerDbOptions = {}) {
     git('commit', '-qm', 'two')
   }
   const homeDb = new OrchestrationDb(':memory:')
-  const run = homeDb.createRun({
+  const run = homeDb.runs.createRun({
     objective: 'carry',
     coordinatorHandle: COORDINATOR,
     coordinatorPaneKey: COORDINATOR_PANE as never
@@ -103,7 +104,7 @@ export function rig(options: RigOptions & ServerDbOptions = {}) {
   // A folder:<id> workspace names its project group in repoId, which getRepo never finds.
   const repoId = options.git ? 'repo_1' : folderWorkspaceRepoId('group_1')
   const serverSettings = { ...CLEAN_REVIEWER_SETTINGS }
-  const serverRuntime = {
+  const serverRuntime = withFlatParts({
     getOrchestrationDb: () => serverHold.serverDb,
     bots: { list: () => [] },
     getRuntimeId: () => 'runtime_server',
@@ -123,18 +124,18 @@ export function rig(options: RigOptions & ServerDbOptions = {}) {
       executionHostId: 'local'
     }),
     getExternalConversationSeam: () => null
-  } as unknown as OrcaRuntimeService
+  }) as unknown as OrcaRuntimeService
 
   const serverStarts: Record<string, unknown>[] = []
   /** The server's side of `orchestration.workerStart`: its params schema and its ordinary dispatch creation. */
-  let serverRun: ReturnType<typeof serverHold.serverDb.createRun> | undefined
+  let serverRun: ReturnType<typeof serverHold.serverDb.runs.createRun> | undefined
   const startOnServer = (raw: Record<string, unknown>) => {
     // The server's dispatcher names the peer Run's coordinator as the caller (orchestration-peer-caller.ts).
     const params = WorkerStartParams.parse({ ...raw, from: 'run:peer' })
     serverStarts.push(params)
     const peerRun = options.peerRun
-      ? serverHold.serverDb.getRun(
-          serverHold.serverDb.admitPeerRun({
+      ? serverHold.serverDb.runs.getRun(
+          serverHold.serverDb.peerRuns.admitPeerRun({
             peerFingerprint: 'home-peer',
             peerRun: {
               runId: run.id,
@@ -144,7 +145,7 @@ export function rig(options: RigOptions & ServerDbOptions = {}) {
           }).run_id
         )!
       : // One Run per home Run, as a real server keeps it: a --retry-of start lands in the same one.
-        (serverRun ??= serverHold.serverDb.createRun({
+        (serverRun ??= serverHold.serverDb.runs.createRun({
           objective: 'peer',
           coordinatorHandle: 'term_peer',
           coordinatorPaneKey: 'tab-p::33333333-3333-4333-8333-333333333333' as never
@@ -159,7 +160,7 @@ export function rig(options: RigOptions & ServerDbOptions = {}) {
     params: ReturnType<typeof WorkerStartParams.parse>,
     hostRun: { id: string }
   ) => {
-    const existingTask = params.task ? hostDb.getTask(params.task) : undefined
+    const existingTask = params.task ? hostDb.tasks.getTask(params.task) : undefined
     const started = createLocalWorkerStartDispatch(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the start step reads only these members.
       {
@@ -196,7 +197,7 @@ export function rig(options: RigOptions & ServerDbOptions = {}) {
   }
 
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the home's start reads only these members.
-  const homeRuntime = {
+  const homeRuntime = withFlatParts({
     getOrchestrationDb: () => homeDb,
     resolveOrchestrationWorkerServer: async () => server,
     ensureOrchestrationFederationRelay: () => undefined,
@@ -230,7 +231,7 @@ export function rig(options: RigOptions & ServerDbOptions = {}) {
       throw new Error(`unexpected call ${name}`)
     },
     getExternalConversationSeam: () => null
-  } as unknown as OrcaRuntimeService
+  }) as unknown as OrcaRuntimeService
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these methods read only the runtime and the caller.
   const homeCtx = { runtime: homeRuntime, orchestrationCaller: undefined } as unknown as RpcContext
 

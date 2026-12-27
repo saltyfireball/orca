@@ -3,15 +3,16 @@
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { publishBots } from '@/lib/bot-catalog-snapshot'
 import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
-import { BotRow } from '@/components/bots/BotRow'
-import BotActivityPanel from '@/components/bots/BotActivityPanel'
+import { BotRow } from '@/components/bots/sidebar/rows/BotRow'
+import BotActivityPanel from '@/components/bots/panel/BotActivityPanel'
 import type { Bot } from '../../../../shared/bot-types'
 import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
-import type { BotItem } from '../../../../shared/bots/bot-items'
-import { makeTestBotItem } from '../../../../shared/bots/bot-item.test-fixture'
+import type { BotItem } from '../../../../shared/bots/items/bot-items'
+import { makeTestBotItem } from '../../../../shared/bots/items/bot-item.test-fixture'
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import {
@@ -115,7 +116,7 @@ export function selectGardener(): void {
 
 /** The row alone, or with the bot on screen and its panel beside it. */
 export function BotRowAndPanel(): React.JSX.Element {
-  const open = useAppStore((s) => s.activeWorktreeId === HOME)
+  const open = useAppStoreKey('activeWorktreeId', (value) => value === HOME)
   return (
     <ConfirmationDialogProvider>
       <ForkBotNeedsYouHost />

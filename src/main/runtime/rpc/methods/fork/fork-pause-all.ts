@@ -58,6 +58,7 @@ export const FORK_PAUSE_ALL_METHODS = [
     name: 'fork.pauseAll.status',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkPauseAllStatusParams,
     handler: async (params, ctx): Promise<ForkPauseAllResult> => {
       const result = await readPauseAllEverywhere(
@@ -74,6 +75,7 @@ export const FORK_PAUSE_ALL_METHODS = [
     name: 'fork.pauseAll.set',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkPauseAllSetParams,
     handler: async (params, ctx): Promise<ForkPauseAllResult> => {
       if (!params.engaged) {

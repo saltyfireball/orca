@@ -16,7 +16,8 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
-import { insertNativeChatComposerDraftText } from '@/components/native-chat/drafts/native-chat-composer-draft-insertion'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { insertNativeChatComposerDraftText } from '@/store/native-chat/drafts/native-chat-composer-draft-insertion'
 import { readForkSavedPromptSettings } from '../../../../shared/fork/saved-prompts'
 import { stashLabel } from '../../../../shared/fork/prompt-stash'
 import {
@@ -42,9 +43,12 @@ function openSavedPromptSettings(): void {
 export function ForkSavedPromptsMenu(): React.JSX.Element | null {
   const t = useTranslate()
   const trigger = useRef<HTMLButtonElement>(null)
-  const savedEnabled = useAppStore((s) => s.settings?.forkSavedPromptsEnabled !== false)
-  const raw = useAppStore((s) => s.settings?.forkSavedPrompts)
-  const stashOn = useAppStore((s) => s.settings?.forkPromptStash !== false)
+  const savedEnabled = useAppStoreKey(
+    'settings',
+    (value) => value?.forkSavedPromptsEnabled !== false
+  )
+  const raw = useAppStoreKey('settings', (value) => value?.forkSavedPrompts)
+  const stashOn = useAppStoreKey('settings', (value) => value?.forkPromptStash !== false)
   const stash = useSyncExternalStore(subscribeForkPromptStash, readForkPromptStash)
   const prompts = readForkSavedPromptSettings({ forkSavedPrompts: raw }).prompts
   const stashed = stashOn ? stash : []

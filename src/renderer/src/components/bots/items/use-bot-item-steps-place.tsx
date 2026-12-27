@@ -2,7 +2,7 @@
 // then shows a slim "Steps 1 of 3" line at its top), otherwise above the Activity. On open at an ask, a
 // card taller than the pane starts at its first step to do, not at its end.
 import { useEffect } from 'react'
-import type { BotItem } from '../../../../../shared/bots/bot-items'
+import type { BotItem } from '../../../../../shared/bots/items/bot-items'
 import { botItemStepsPlace } from '../../../../../shared/bots/bot-item-steps'
 import type { Bot } from '../../../../../shared/bot-types'
 import { BotItemStepsPanel } from './BotItemStepsPanel'

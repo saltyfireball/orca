@@ -5,6 +5,7 @@
 // the bot that ran the route, or the router) takes it (BAD-715); the owner gets a tap choice only when
 // there is no such bot or forkCardAskOwner is on. A card someone already has is reported, not routed
 // again, and one nothing names goes to the one bot whose repos it names (BAD-737).
+import { errorMessage } from '../../shared/errors/error-message'
 import {
   cardChatSubject,
   cardStartComment,
@@ -20,7 +21,7 @@ import {
 import { cardClaimPaths, inferCardOwners } from '../../shared/fork/card-owner-inference'
 import { readForkQuickTaskConfig } from '../../shared/fork/quick-task'
 import type { BotRosterEntry, BotRosterServer } from '../../shared/bot-roster'
-import type { BotItemStatus } from '../../shared/bots/bot-items'
+import type { BotItemStatus } from '../../shared/bots/items/bot-items'
 import { untrustedContent } from '../../shared/quoted-text-fence'
 import { priorCardOwner, type CardItemHit } from './card-route-prior-owner'
 
@@ -257,7 +258,7 @@ export async function runCardRoute(
   try {
     await calls.comment(key, cardStartComment(started.bot, started.chatId, machine, subject))
   } catch (error) {
-    commentError = error instanceof Error ? error.message : String(error)
+    commentError = errorMessage(error)
   }
   return {
     kind: 'started',

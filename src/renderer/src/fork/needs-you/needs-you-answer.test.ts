@@ -21,10 +21,10 @@ vi.mock('@/runtime/rpc/targets/runtime-client-target', () => ({
 vi.mock('@/runtime/rpc/compatibility/runtime-compatibility-cache', () => ({
   readCachedRuntimeEnvironmentCapability: (...args: unknown[]) => capability(...args)
 }))
-vi.mock('@/components/bots/items/use-bot-items', () => ({
+vi.mock('@/components/bots/items/list/use-bot-items', () => ({
   commentOnBotItem: (...args: unknown[]) => commentOnBotItem(...args)
 }))
-vi.mock('@/components/bots/bot-presentation', () => ({
+vi.mock('@/components/bots/core/bot-presentation', () => ({
   botErrorMessage: (error: unknown) => `failed: ${String(error)}`
 }))
 vi.mock('../bot-asks/bot-asks-store', () => ({

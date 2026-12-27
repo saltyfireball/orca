@@ -14,7 +14,7 @@ import {
   botItemQuickReplyText,
   type BotItemAsk,
   type BotItemQuestionShape
-} from '../bots/bot-item-ask'
+} from '../bots/items/bot-item-ask'
 import { ownerHardGates, type OwnerHardGate } from './owner-relay'
 
 export type ForkItemGoAheadSettings = {

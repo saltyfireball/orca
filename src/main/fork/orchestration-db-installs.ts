@@ -1,6 +1,5 @@
-// The fork's installs once the orchestration database's services start, in
-// runtime-orchestration-database-access.ts. That upstream file sits at max-lines, so they are one
-// call (BAD-1640), in the order they ran there.
+// The fork's installs once the orchestration database's services start, called first in
+// runtime-orchestration-part.ts startDatabaseServices.
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { installForkContractInboxSource } from './completion-contract/contract-inbox'
@@ -10,13 +9,7 @@ import { installForkReviewResume } from './reviewer-gate/reviewer-resume'
 import { noteForkTablesDatabaseOpen } from './fork-tables/fork-tables-client'
 import { installForkSetAsideNotice } from './orchestration-db-set-aside/set-aside-notice'
 
-// Two of that file's own imports come through here too (max-lines).
-export { existsSync } from 'node:fs'
-export { isHostShuttingDown } from '../startup/quit/host-shutdown-state'
-
-/** `host` is the runtime service (the database access mixin passes itself). */
-export function installForkOrchestrationDb(host: object, db: OrchestrationDb): void {
-  const runtime = host as OrcaRuntimeService
+export function installForkOrchestrationDb(runtime: OrcaRuntimeService, db: OrchestrationDb): void {
   // BAD-2067: from here on a missing database file is a lost one.
   noteForkTablesDatabaseOpen()
   // BAD-676: done-check escalations list in the Decision inbox.

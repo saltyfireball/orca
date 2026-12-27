@@ -6,9 +6,9 @@
 import { cleanup, render as renderBare, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItemEvent } from '../../../../../shared/bots/bot-items'
+import type { BotItemEvent } from '../../../../../shared/bots/items/bot-items'
 import { botItemStepsFromEvents } from '../../../../../shared/bots/bot-item-steps'
-import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
+import { makeTestBotItem } from '../../../../../shared/bots/items/bot-item.test-fixture'
 import type { BotItemViewRead } from './use-bot-item-view'
 
 const read = vi.hoisted((): { current: BotItemViewRead | null } => ({ current: null }))
@@ -16,11 +16,11 @@ vi.mock('./use-bot-item-view', () => ({
   useBotItemView: () => read.current,
   useWaitingQuestionPage: () => false
 }))
-vi.mock('./use-bot-items', () => ({
+vi.mock('./list/use-bot-items', () => ({
   commentOnBotItem: vi.fn(),
   setBotItemsStatus: vi.fn()
 }))
-vi.mock('../BotGroupTranscriptOwner', () => ({ useBotGroupFileContexts: () => new Map() }))
+vi.mock('../groups/BotGroupTranscriptOwner', () => ({ useBotGroupFileContexts: () => new Map() }))
 // The panel itself is tested with the checklist; here it is a marker of where the steps are drawn.
 vi.mock('./BotItemStepsPanel', () => ({
   BotItemStepsPanel: () => <section data-bot-item-steps>Steps for you</section>

@@ -3,7 +3,7 @@
 // shows, in place of upstream's "PR not shown for server work yet". Only for a bot on this desktop:
 // a server's own bot names its servers by that server's pairings, which this desktop can't reach.
 import { useEffect, useMemo, useState } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import type { AppState } from '@/store/types'
@@ -18,7 +18,7 @@ import {
   isLiveBotItemWorker,
   type BotItemLinkView,
   type BotItemPullRequest
-} from '../../../../shared/bots/bot-items'
+} from '../../../../shared/bots/items/bot-items'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId

@@ -5,8 +5,8 @@ import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type * as AppEnvironment from '../../shared/app-lifecycle/app-environment'
-import type { AntigravityKeychainRevision } from './native-macos-credentials'
-import { AGY_HOST_SELECTION } from './agy-account-selection'
+import type { AntigravityKeychainRevision } from './credentials/native-macos-credentials'
+import { AGY_HOST_SELECTION } from './accounts/agy-account-selection'
 import {
   agyDirectLoginRevision,
   agyDirectSharedServerRevision,
@@ -15,13 +15,13 @@ import {
   onAgySharedServersRetire,
   resetAgyDirectLoginRevisionForTesting,
   type AgySharedServerRetireScope
-} from './agy-direct-login-revision'
-import { antigravityChatSignIn } from './antigravity-chat-account'
+} from './login/agy-direct-login-revision'
+import { antigravityChatSignIn } from './chat/antigravity-chat-account'
 import {
   antigravitySignInHoldsNativeLogin,
   startAntigravityChatSignIn
-} from './antigravity-chat-sign-in'
-import { antigravityHostCatalogFingerprints } from './antigravity-host-acp'
+} from './chat/antigravity-chat-sign-in'
+import { antigravityHostCatalogFingerprints } from './acp/antigravity-host-acp'
 import { agentModelCatalogStore } from '../native-chat/agent-model-catalog/agent-model-catalog-store'
 import { AgentModelCatalogUnavailableError } from '../native-chat/agent-model-catalog/agent-model-catalog-unavailable'
 
@@ -55,7 +55,7 @@ const readKeyring = async (slot: 'legacy' | 'unified') => {
   if (state.keyring === 'locked') {
     throw new Error('The Antigravity Linux keyring could not be accessed.')
   }
-  const { parseAntigravityNativeCredential } = await import('./native-credential-codec')
+  const { parseAntigravityNativeCredential } = await import('./credentials/native-credential-codec')
   const raw = state.keyring[slot]
   return raw ? parseAntigravityNativeCredential(raw) : null
 }
@@ -68,7 +68,7 @@ vi.mock('@orca/process-host', () => ({
 }))
 
 // Counts the watch asking whether a sign-in holds agy's login, which it does only for a moved flag.
-vi.mock('./antigravity-chat-sign-in', async (original) => {
+vi.mock('./chat/antigravity-chat-sign-in', async (original) => {
   const actual = await original<{ antigravitySignInReleased: () => Promise<void> | null }>()
   return {
     ...actual,
@@ -92,14 +92,14 @@ vi.mock('../../shared/app-lifecycle/app-environment', async (original) => {
   }
 })
 
-vi.mock('./native-windows-credentials', async (original) => ({
+vi.mock('./credentials/native-windows-credentials', async (original) => ({
   ...(await original<object>()),
   getAntigravityWindowsHome: () => state.home,
   readAntigravityWindowsCredential: (target: string) =>
     readKeyring(target === 'gemini:antigravity-unified' ? 'unified' : 'legacy')
 }))
 
-vi.mock('./native-file-credentials', async (original) => {
+vi.mock('./credentials/native-file-credentials', async (original) => {
   const actual = await original<{ readAntigravityCredentialFile: (path: string) => unknown }>()
   return {
     ...actual,
@@ -113,13 +113,13 @@ vi.mock('./native-file-credentials', async (original) => {
   }
 })
 
-vi.mock('./native-linux-credentials', async (original) => ({
+vi.mock('./credentials/native-linux-credentials', async (original) => ({
   ...(await original<object>()),
   readAntigravityLinuxCredential: (options?: { slot?: 'legacy' | 'unified' }) =>
     readKeyring(options?.slot ?? 'legacy')
 }))
 
-vi.mock('./native-macos-credentials', async (original) => ({
+vi.mock('./credentials/native-macos-credentials', async (original) => ({
   ...(await original<object>()),
   readAntigravityMacOSCredentialRevision: async () => {
     if (state.keychainRevision === 'throw') {
@@ -148,15 +148,16 @@ vi.mock('../filesystem/directory-entry-watch', () => ({
 }))
 
 const { followAgyLoginChanges, reconcileAgyLoginWatchAfterInAppSignIn } =
-  await import('./agy-login-change-watch')
+  await import('./login/agy-login-change-watch')
 const {
   agyLoginStores,
   publishAgyLoginStoreChange,
   readAgyLoginStoreSnapshot,
   reconcileAgyDirectLoginFromDisk,
   resolveEffectiveDirectLoginSnapshot
-} = await import('./agy-login-store-snapshot')
-const { resetAgyUnifiedFlagWatchForTesting } = await import('./agy-unified-flag-watch')
+} = await import('./login/agy-login-store-snapshot')
+const { releaseAgyUnifiedFlagWatch, syncAgyUnifiedFlagSlot } =
+  await import('./credentials/agy-unified-flag-watch')
 
 const tokenPayload = (args: {
   accessToken: string
@@ -215,13 +216,17 @@ beforeEach(async () => {
   state.signInHoldReads = 0
   await mkdir(join(tempHome, '.gemini', 'antigravity-cli'), { recursive: true })
   AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
-  resetAgyUnifiedFlagWatchForTesting()
+  releaseAgyUnifiedFlagWatch()
+  // No home: only forgets the slot a keyring login was last seen in.
+  void syncAgyUnifiedFlagSlot()
   resetAgyDirectLoginRevisionForTesting()
 })
 
 afterEach(async () => {
   vi.restoreAllMocks()
-  resetAgyUnifiedFlagWatchForTesting()
+  releaseAgyUnifiedFlagWatch()
+  // No home: only forgets the slot a keyring login was last seen in.
+  void syncAgyUnifiedFlagSlot()
   resetAgyDirectLoginRevisionForTesting()
   AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
   if (tempHome) {

@@ -5,9 +5,12 @@ import { createElement, type ReactElement } from 'react'
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { AgentMessageSource } from '../../../../src/shared/agent-session/journal/agent-session-message-source'
-import type { BotChatTreeChat, BotChatTreeWorker } from '../../../../src/shared/bots/bot-chat-tree'
-import { makeTestBotItem } from '../../../../src/shared/bots/bot-item.test-fixture'
-import type { BotItem, BotItemWorkerState } from '../../../../src/shared/bots/bot-items'
+import type {
+  BotChatTreeChat,
+  BotChatTreeWorker
+} from '../../../../src/shared/bots/chat-tree/bot-chat-tree'
+import { makeTestBotItem } from '../../../../src/shared/bots/items/bot-item.test-fixture'
+import type { BotItem, BotItemWorkerState } from '../../../../src/shared/bots/items/bot-items'
 
 vi.mock('react-native', () => vi.importActual('react-native-web'))
 // The setup file's SVG stand-ins, plus the shapes the state glyphs and avatars draw.

@@ -26,7 +26,7 @@ import { boundedForkPairedCall } from '../../../../fork/paired-server-call/paire
 import { getCanonicalUserDataPath } from '../../../../persistence/loading-store/user-data-path'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { claudeProfileTranscriptDirs } from '../../../../claude-usage/transcript-file-discovery'
-import { botsRootFolder } from '../../../../bots/bot-home'
+import { botsRootFolder } from '../../../../bots/workspaces/bot-home'
 
 function bots(ctx: RpcContext) {
   try {
@@ -64,6 +64,7 @@ export const FORK_TOKEN_USAGE_METHODS = [
     name: 'fork.tokenUsage.machine',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkTokenUsageMachineParams,
     handler: (params, ctx): Promise<ForkTokenUsageMachineReply> =>
       readForkTokenUsageMachine(deps(ctx), params)
@@ -72,6 +73,7 @@ export const FORK_TOKEN_USAGE_METHODS = [
     name: 'fork.tokenUsage.report',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkTokenUsageReportParams,
     handler: (params, ctx): Promise<ForkTokenUsageReport> =>
       readForkTokenUsageReport(deps(ctx), params)

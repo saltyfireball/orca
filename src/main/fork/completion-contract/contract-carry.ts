@@ -32,7 +32,9 @@ function hasChecks(state: ContractState | null): state is ContractState {
 }
 
 type TaskLookup = ContractDbHandle & {
-  getDispatchContextById: (id: string) => { task_id: string } | undefined | null
+  dispatches: {
+    getDispatchContextById: (id: string) => { task_id: string } | undefined | null
+  }
 }
 
 /** What a Task declares, as request fields; null when it declares neither checks nor a review. */
@@ -78,7 +80,7 @@ export function forkTaskContractWire(
 
 /** The Task a Dispatch belongs to, on this database. */
 function taskOfDispatch(db: TaskLookup, dispatchId: string | undefined): string | null {
-  return dispatchId ? (db.getDispatchContextById(dispatchId)?.task_id ?? null) : null
+  return dispatchId ? (db.dispatches.getDispatchContextById(dispatchId)?.task_id ?? null) : null
 }
 
 /**

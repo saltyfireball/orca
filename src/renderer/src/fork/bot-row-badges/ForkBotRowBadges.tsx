@@ -5,6 +5,7 @@ import React, { useEffect } from 'react'
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../shared/bot-types'
 import {
   forkBotRowBadgesEnabled,
@@ -16,7 +17,7 @@ import {
   type ForkBotRowCounts,
   type ForkBotRowState
 } from '../../../../shared/fork/bot-row-badges'
-import { botSidebarEntryKey } from '@/components/bots/bot-sidebar-entry-keys'
+import { botSidebarEntryKey } from '@/components/bots/hosts/bot-sidebar-entry-keys'
 import { setForkBotRowColor } from './ForkBotColorMenu'
 
 export type ForkBotRowDecor = {
@@ -32,10 +33,10 @@ export function useForkBotRowDecor(
   input: { counts: ForkBotRowCounts; offline: boolean; stopped: boolean }
 ): ForkBotRowDecor {
   // Primitive selections, so unrelated settings writes do not repaint every row.
-  const badges = useAppStore((s) => forkBotRowBadgesEnabled(s.settings))
+  const badges = useAppStoreKey('settings', (value) => forkBotRowBadgesEnabled(value))
   const key = botSidebarEntryKey(bot)
-  const color = useAppStore((s) => forkBotRowColorOf(bot, s.settings, key))
-  const legacy = useAppStore((s) => forkBotRowColor(s.settings, key))
+  const color = useAppStoreKey('settings', (value) => forkBotRowColorOf(bot, value, key))
+  const legacy = useAppStoreKey('settings', (value) => forkBotRowColor(value, key))
   useMoveLegacyColor(bot, input.offline ? null : legacy)
   const state = forkBotRowState({ ...input, paused: bot.paused })
   return { state, counts: input.counts, badges, color }
@@ -149,7 +150,7 @@ export function forkBotRowRingStyle(
 /** The folded Bots header's total: how many bots need you, after the faces. */
 export function ForkBotHeaderRollup({ count }: { count: number }): React.JSX.Element | null {
   const t = useTranslate()
-  const badges = useAppStore((s) => forkBotRowBadgesEnabled(s.settings))
+  const badges = useAppStoreKey('settings', (value) => forkBotRowBadgesEnabled(value))
   if (!badges || count <= 0) {
     return null
   }

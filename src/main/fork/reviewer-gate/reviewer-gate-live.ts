@@ -90,14 +90,14 @@ function mailToWorker(
   text: string
 ): boolean {
   // A worker a paired computer attached here has its Run there; its mail goes home, not here.
-  const context = db.getDispatchContextById(dispatchId)
+  const context = db.dispatches.getDispatchContextById(dispatchId)
   if (!context || (context.status !== 'pending' && context.status !== 'dispatched')) {
     return false
   }
   const runId = context.run_id
   const to = `dispatch:${dispatchId}`
-  const message = db.insertMessage({
-    from: db.getRun(runId)?.coordinator_handle ?? `run:${runId}`,
+  const message = db.messages.insertMessage({
+    from: db.runs.getRun(runId)?.coordinator_handle ?? `run:${runId}`,
     to,
     subject: `Review gate: Task ${taskId}`,
     body: text,
@@ -140,11 +140,11 @@ export function liveReviewDeps(
     mail: async (dispatchId, text) => mailToWorker(runtime, db, subject.taskId, dispatchId, text),
     // BAD-820: a reviewer that could not run tells the Run's coordinator now; the worker is waiting.
     escalate: async ({ taskId, dispatchId, text }) => {
-      const context = db.getDispatchContextById(dispatchId)
+      const context = db.dispatches.getDispatchContextById(dispatchId)
       if (!context) {
         return
       }
-      const message = db.insertMessage({
+      const message = db.messages.insertMessage({
         from: context.assignee_handle ?? `dispatch:${dispatchId}`,
         to: `run:${context.run_id}`,
         subject: `Review gate: Task ${taskId}`,

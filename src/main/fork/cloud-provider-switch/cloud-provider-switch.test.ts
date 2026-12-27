@@ -11,11 +11,11 @@ import { signInCurrentOrcaProfileWithCode } from '../../orca-profiles/cloud-auth
 import { getCurrentOrcaProfileAuthStatus } from '../../orca-profiles/cloud-auth/profile-cloud-service'
 import { ensureActiveOrcaProfile } from '../../orca-profiles/profile-index-store'
 import type { OrcaCloudAuthConfig } from '../../orca-profiles/cloud-auth/profile-cloud-auth-config'
-import { botAccountSwitchBlocker } from '../../bots/bot-account-switch-blocker'
+import { botAccountSwitchBlocker } from '../../bots/chats/bot-account-switch-blocker'
 import { setMainHttpClient, getMainHttpClient } from '../../network/http-client'
 import { installForkStablyCloudSource } from '../stably-cloud/stably-cloud-source'
 import { setSecretStore } from '../../../shared/secure-storage/secret-store'
-import { makeTestBot } from '../../../shared/bots/bot.test-fixture'
+import { makeTestBot } from '../../../shared/bots/core/bot.test-fixture'
 import type { Bot } from '../../../shared/bot-types'
 
 const ORCA_LOGIN = 'https://login.upstream.example'

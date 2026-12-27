@@ -84,14 +84,14 @@ describe('a delete of a workspace holding a separate repository', () => {
     })
     installForkWorktreeSnapshots({ getSettings: () => ({}) })
     const runtime = new OrcaRuntimeService(store)
-    vi.spyOn(runtime, 'listTerminals').mockResolvedValue({
+    vi.spyOn(runtime.parts.queries, 'listTerminals').mockResolvedValue({
       terminals: [],
       totalCount: 0,
       truncated: false
     })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: teardown of a worktree with no sessions only lists the provider's processes.
     const provider = { listProcesses: async () => [] } as unknown as IPtyProvider
-    vi.spyOn(runtime, 'getLocalProvider').mockReturnValue(provider)
+    vi.spyOn(runtime.parts.host, 'getLocalProvider').mockReturnValue(provider)
     const selector = `id:${repo.id}::${checkout}`
     const run = () =>
       runtime.removeManagedWorktree(selector, { ...options, waitForBackgroundRemoval: true })

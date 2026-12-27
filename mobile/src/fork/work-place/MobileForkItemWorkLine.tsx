@@ -3,9 +3,9 @@
 // opens that worker as the item's Links do.
 import { Pressable, Text, View } from 'react-native'
 import { CircleX } from 'lucide-react-native'
-import type { BotItem } from '../../../../src/shared/bots/bot-items'
-import type { BotChatTreeWorker } from '../../../../src/shared/bots/bot-chat-tree'
-import { botItemWorkerRow } from '../../../../src/shared/bots/bot-item-link-rows'
+import type { BotItem } from '../../../../src/shared/bots/items/bot-items'
+import type { BotChatTreeWorker } from '../../../../src/shared/bots/chat-tree/bot-chat-tree'
+import { botItemWorkerRow } from '../../../../src/shared/bots/items/bot-item-link-rows'
 import {
   FORK_ITEM_WORK_PLACES_SHOWN,
   forkItemWorkComputer,

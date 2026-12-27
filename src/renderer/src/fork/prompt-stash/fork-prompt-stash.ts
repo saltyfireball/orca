@@ -7,12 +7,12 @@ import type React from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
-import { isMacPlatform } from '@/components/native-chat/pane/routing/native-chat-shortcut'
+import { isMacPlatform } from '@/lib/keyboard/native-chat-shortcut'
 import {
   readNativeChatComposerDraft,
   updateNativeChatComposerDraft
-} from '@/components/native-chat/drafts/native-chat-composer-draft-store'
-import type { NativeChatComposerDraftChange } from '@/components/native-chat/drafts/native-chat-composer-draft-storage'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import type { NativeChatComposerDraftChange } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import {
   MAX_STASHED_DRAFT_BYTES,
   isStashableDraft,

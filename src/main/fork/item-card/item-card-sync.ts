@@ -5,8 +5,8 @@
 // own write: the answer says plainly what was not done on the card. Each comment follows `orca linear
 // comment`'s two rules (BAD-2033): it ends with who asked when that wasn't the owner, and nothing is
 // posted on the issue that woke the bot's run, where its reply goes.
-import { isOpenBotItemStatus } from '../../../shared/bots/bot-items'
-import { botItemLinearKeyOfUrl } from '../../../shared/bots/bot-item-link-names'
+import { isOpenBotItemStatus } from '../../../shared/bots/items/bot-items'
+import { botItemLinearKeyOfUrl } from '../../../shared/bots/items/bot-item-link-names'
 import {
   completedCardState,
   isClosedCardState,
@@ -23,7 +23,7 @@ import {
   withAskedBy,
   type BotWriteTurn
 } from '../../bots/access/bot-owner-writes'
-import type { BotItemsRemote } from '../../bots/bot-items-ops'
+import type { BotItemsRemote } from '../../bots/items/bot-items-ops'
 import type { RuntimeLinearCommands } from '../../runtime/integrations/linear/runtime-linear-commands'
 import { getLinearTeamStatesForWrite } from '../../runtime/integrations/linear/linear-state-resolution'
 

@@ -59,6 +59,7 @@ export const FORK_SERVER_UPDATE_METHODS = [
     name: 'fork.serverUpdate.status',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkServerUpdateStatusParams,
     handler: async (_params, ctx): Promise<ForkServerUpdateStatus> =>
       liveForkServerUpdater().status(settings(ctx))
@@ -67,6 +68,7 @@ export const FORK_SERVER_UPDATE_METHODS = [
     name: 'fork.serverUpdate.apply',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkServerUpdateApplyParams,
     // BAD-1683: an agent's install on this server waits for a person.
     handler: async (params, ctx): Promise<ForkServerUpdateStartResult> => {
@@ -78,6 +80,7 @@ export const FORK_SERVER_UPDATE_METHODS = [
     name: 'fork.serverUpdate.rollback',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkServerUpdateRollbackParams,
     handler: async (params, ctx): Promise<ForkServerUpdateStartResult> => {
       await forkServerUpdatePerson(ctx, params, 'This server', params, 'fork.serverUpdate.rollback')
@@ -90,6 +93,7 @@ export const FORK_SERVER_UPDATE_METHODS = [
     name: 'fork.serverUpdate.installWait',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkServerUpdateInstallWaitParams,
     handler: async (params, ctx): Promise<ForkServerInstallWaitResult> => {
       const conf = readForkServerUpdateConfig(settings(ctx))
@@ -111,6 +115,7 @@ export const FORK_SERVER_UPDATE_METHODS = [
     name: 'fork.updateInstallWait.resolve',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: ForkUpdateInstallWaitResolveParams,
     handler: async (params, ctx): Promise<ForkUpdateInstallWaitResolveResult> => {
       // BAD-1827: Restart Now from an agent waits for a person; Stop Waiting goes at once.
@@ -124,6 +129,7 @@ export const FORK_SERVER_UPDATE_METHODS = [
     name: 'fork.servers.list',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkServersListParams,
     handler: async (_params, ctx): Promise<ForkServersListResult> =>
       listForkServers(forkServersDeps(ctx.runtime))
@@ -132,6 +138,7 @@ export const FORK_SERVER_UPDATE_METHODS = [
     name: 'fork.servers.update',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkServersUpdateParams,
     handler: async (params, ctx): Promise<ForkServersRunResult> => {
       const version = params.version ?? getAppEnvironment().getVersion()
@@ -168,6 +175,7 @@ export const FORK_SERVER_UPDATE_METHODS = [
     name: 'fork.servers.rollback',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkServersRollbackParams,
     handler: async (params, ctx): Promise<ForkServersRunResult> => {
       await forkServerUpdatePerson(
@@ -192,6 +200,7 @@ export const FORK_SERVER_UPDATE_METHODS = [
     name: 'fork.servers.run',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkServersRunParams,
     handler: async (params, ctx): Promise<ForkServersRunResult> => {
       const run = liveForkServersRuns(ctx.runtime).get(params.runId)

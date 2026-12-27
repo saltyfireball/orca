@@ -30,9 +30,12 @@ const fake = vi.hoisted(() => {
 
 type NoState = { unifiedTabsByWorktree: Record<string, never> }
 
+// Every other selector input is mocked below, so the store holds only the tab map.
 vi.mock('@/store', () => ({
-  // Every other selector input is mocked below, so the store holds only the tab map.
   useAppStore: (select: (state: NoState) => unknown) => select({ unifiedTabsByWorktree: {} })
+}))
+vi.mock('@/store/use-app-store-keys', () => ({
+  useAppStoreKey: (_key: string, select: (tabs: Record<string, never>) => unknown) => select({})
 }))
 vi.mock('./claude-chip-evidence', () => ({
   chatEvidence: () => fake.chat,

@@ -6,12 +6,12 @@ import { cn } from '@/lib/class-names'
 import type { Bot } from '../../../../../shared/bot-types'
 import { OrcaCloudSignInButton } from '../connectors/orca-cloud-sign-in'
 import { SettingsInsetGroup } from '../settings-view/BotSettingsRows'
-import type { BotShareFlagSpot } from '../../../../../shared/bots/bot-share-flag-spots'
+import type { BotShareFlagSpot } from '../../../../../shared/bots/sharing/bot-share-flag-spots'
 import type { BotShareContext } from './bot-share-pages'
 import { BotShareOverview, BotShareOverviewSkeleton } from './BotShareOverview'
 import type { BotShareCandidateState } from './use-bot-share-candidate'
 import type { BotShareLink, BotShareStart, LinkRead } from './use-bot-share-link'
-import { useBotHostLabel } from '../use-bot-host-label'
+import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { BotShareHostSignIn, BotShareHostSignInWait } from '@/fork/host-cloud/BotShareHostSignIn'
 
 export const BODY = 'scrollbar-sleek flex min-h-0 flex-col gap-4 overflow-y-auto px-6 pt-6'
@@ -192,7 +192,7 @@ export function Footer({
         : t('bots.share.description', 'Anyone with the link can make a copy.')}
     </span>
   )
-  const off = !candidate || candidate.blocked || !state.committed || busy
+  const off = !candidate || secret !== null || !state.committed || busy
   let second: React.ReactNode
   let primary: React.ReactNode
   if (read.kind === 'loading') {

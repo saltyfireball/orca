@@ -1,8 +1,8 @@
 // BAD-873: what a custom ACP agent may be saved as, and how a bot names the one it runs.
 import { describe, expect, it } from 'vitest'
 import { buildNewTabAgentMenuRows } from '../../agent-launch/picker/agent-launch-picker-rows'
-import { botNewChatAgents } from '../../bots/bot-agent-choices'
-import type { Bot } from '../../bots/bot-record-schemas'
+import { botNewChatAgents } from '../../bots/settings/bot-agent-choices'
+import type { Bot } from '../../bots/core/bot-record-schemas'
 import { applyBotUpdates } from '../../rpc-contract/bots-params'
 import {
   customAcpAgentNameProblem,

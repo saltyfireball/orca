@@ -5,7 +5,7 @@ import { realpath } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
 import { composeWorktreeId } from '../../../shared/worktree/id'
-import { mapWorkspaceCleanupWithConcurrency } from '../../ipc/workspace-cleanup/workspace-cleanup-scan-primitives'
+import { mapWorkspaceCleanupWithConcurrency } from '../../workspaces/cleanup/scan/workspace-cleanup-scan-primitives'
 import { tryGit, type LostWorkGit } from './lost-work-git'
 import type { LostWorkRepo } from './lost-work-scan'
 

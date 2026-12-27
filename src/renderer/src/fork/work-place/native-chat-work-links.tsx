@@ -6,7 +6,7 @@
 import type { ComponentPropsWithoutRef, ElementType, KeyboardEvent, MouseEvent } from 'react'
 import type { Components, ExtraProps } from 'react-markdown'
 import type { CommentMarkdownExtension } from '@/components/comment-markdown/CommentMarkdown'
-import { useNativeChatVisualOwner } from '@/components/native-chat/media/visuals/native-chat-visual-owner'
+import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { openOrchestrationWorker } from '@/lib/open-orchestration-worker'
 import { openOrchestrationDispatch } from '@/lib/agent-session/open/open-agent-message-sender'
 import { useAppStoreKey } from '@/store/use-app-store-keys'

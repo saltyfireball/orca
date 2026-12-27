@@ -94,10 +94,13 @@ export function startForkRuntimeSettleServices(
 
 type SettleRuntime = Parameters<typeof startForkRuntimeSettleServices>[0]
 
-function isOrcaRuntime(runtime: SettleRuntime): runtime is SettleRuntime & OrcaRuntimeService {
+/** The app's own runtime; false here leaves the two services above unstarted with no error. */
+export function isOrcaRuntime(
+  runtime: SettleRuntime
+): runtime is SettleRuntime & OrcaRuntimeService {
   return (
     'getOrchestrationDb' in runtime &&
-    'isWorkerAgentInTurn' in runtime &&
+    'parts' in runtime &&
     'callOrchestrationWorkerServer' in runtime
   )
 }

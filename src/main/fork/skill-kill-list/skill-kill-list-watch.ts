@@ -4,9 +4,9 @@ import type { PluginKillListService } from '../../plugins/catalog/plugin-kill-li
 import {
   getBotProjectDisabledSkills,
   mergeBotEffectiveSkillRepoIds
-} from '../../bots/bot-project-runtime-env'
-import { botHomeFolder } from '../../bots/bot-home'
-import { relinkBotSkills } from '../../bots/bot-skill-projects'
+} from '../../bots/workspaces/bot-project-runtime-env'
+import { botHomeFolder } from '../../bots/workspaces/bot-home'
+import { relinkBotSkills } from '../../bots/skills/bot-skill-projects'
 import type { Store } from '../../persistence/loading-store/store'
 import {
   getRepoExecutionHostId,

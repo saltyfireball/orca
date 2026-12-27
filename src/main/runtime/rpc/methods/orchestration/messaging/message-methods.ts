@@ -18,6 +18,7 @@ import {
   TaskCreateParams,
   TaskListParams
 } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
+import { roleMailboxesOf } from '../../../../orchestration/addressing/role-mailbox-reader'
 import { TaskUpdateParams } from './task-update-params'
 
 export const ORCHESTRATION_MESSAGE_METHODS = [
@@ -26,19 +27,21 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
     name: 'orchestration.inbox',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: InboxParams,
     access: { kind: 'reads', targets: { terminal: 'party', run: 'run' }, collection: true },
     handler: async (params, { runtime, signal }) => {
       const db = runtime.getOrchestrationDb()
       // Why: an empty list for a mistyped Run (or a `run:` mailbox address) reads as "no mail".
-      if (params.run && !db.getRun(params.run)) {
+      if (params.run && !db.runs.getRun(params.run)) {
         const hint = params.run.startsWith('run:')
           ? ' --run takes the bare Run id; --terminal takes the run:<id> mailbox.'
           : ''
         throw new OrchestrationError('run_not_found', `Run ${params.run} was not found.${hint}`)
       }
       // Return empty for stale/unknown handles because historical mail outlives handle deletion.
-      const mailbox = params.terminal && resolveOrchestrationParty(params.terminal, db).address
+      const party = params.terminal ? resolveOrchestrationParty(params.terminal, db) : undefined
+      const mailbox = party?.address
       const messages: InboxReplyMessage[] = []
       let limit = params.limit ?? (mailbox === undefined && !params.pendingQuestions ? 20 : 100)
       let page: InboxReplyPage
@@ -58,7 +61,27 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
         messages.push(...page.messages)
         limit -= page.messages.length
       } while (page.more)
-      return { messages, count: messages.length }
+      // Why: mail to a Run or Dispatch mailbox reads as an empty personal inbox; name where it is.
+      let otherMailboxes: string[] = []
+      if (party && messages.length === 0 && !params.pendingQuestions) {
+        const paneKey =
+          (party.terminalHandle ? runtime.getTerminalPaneKey(party.terminalHandle) : null) ??
+          party.paneKey
+        const mailboxes = roleMailboxesOf(db, { ...party, paneKey })
+        if (mailboxes.length > 0) {
+          otherMailboxes = await orchestrationReader().read(
+            db,
+            'mailboxesHoldingMail',
+            { mailboxes, runId: params.run },
+            signal
+          )
+        }
+      }
+      return {
+        messages,
+        count: messages.length,
+        ...(otherMailboxes.length ? { otherMailboxes } : {})
+      }
     }
   }),
 
@@ -66,6 +89,7 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
     name: 'orchestration.taskCreate',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: TaskCreateParams,
     access: {
       kind: 'writes',
@@ -86,7 +110,7 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
       const creatorAuthority = creatorHandle
         ? runtime.getOrchestrationDispatchAuthority(creatorHandle)
         : null
-      const task = db.createTask({
+      const task = db.tasks.createTask({
         spec: params.spec,
         taskTitle: params.taskTitle,
         displayName: params.displayName,
@@ -112,6 +136,7 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
     name: 'orchestration.taskList',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: TaskListParams,
     access: {
       kind: 'reads',
@@ -123,7 +148,7 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
     handler: (params, { runtime }, { run }) => {
       const db = runtime.getOrchestrationDb()
       // Add nullable assignee_handle/dispatch_id without changing legacy non-dispatched rows.
-      const joined = db.listTasksWithDispatch({
+      const joined = db.tasks.listTasksWithDispatch({
         status: params.status as TaskStatus,
         ready: params.ready,
         runId: run.id
@@ -148,6 +173,7 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
     name: 'orchestration.taskUpdate',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: TaskUpdateParams,
     access: {
       kind: 'writes',
@@ -159,11 +185,11 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
     handler: (params, { runtime, recordMutationReceipt }, grant) => {
       const db = runtime.getOrchestrationDb()
       if (grant.kind === 'note') {
-        const updated = db.recordWorkerProgress({
+        const updated = db.workerProgress.recordWorkerProgress({
           dispatchId: grant.dispatch.id,
           note: params.note!
         })
-        const task = db.getTask(updated.task_id)
+        const task = db.tasks.getTask(updated.task_id)
         if (!task) {
           throw new Error(`Task not found: ${updated.task_id}`)
         }
@@ -179,7 +205,7 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
         recordMutationReceipt?.(receipt)
         return receipt
       }
-      const task = db.updateTaskStatus(params.id!, params.status!, params.result)
+      const task = db.taskStatus.updateTaskStatus(params.id!, params.status!, params.result)
       if (!task) {
         throw new Error(`Task not found: ${params.id}`)
       }

@@ -4,7 +4,7 @@
 import type { Bot } from '../../../shared/bot-types'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { CUSTOM_ACP_AGENT } from '../../../shared/fork/custom-acp-agents/custom-acp-agent-types'
-import { botRulesBlock } from '../../bots/bot-preamble'
+import { botRulesBlock } from '../../bots/turns/bot-preamble'
 import { forkCustomAcpAgentNamed, forkCustomAcpAgentNameOfHome } from './custom-acp-agents-host'
 
 type SessionRecord = { provider: string; accountHome: AgentSessionAccountHome }

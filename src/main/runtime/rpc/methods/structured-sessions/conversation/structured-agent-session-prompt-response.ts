@@ -1,4 +1,4 @@
-import { SHARE_BY_ENVELOPE_SESSION } from '../../../../../../shared/bots/bot-share-rpc-methods'
+import { SHARE_BY_ENVELOPE_SESSION } from '../../../../../../shared/bots/sharing/bot-share-rpc-methods'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../core'
 import { isPersonRpcCaller } from '../../../callers/rpc-caller-identity'
@@ -33,41 +33,50 @@ export const STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS = [
     name: 'agentSession.respondToApproval',
     permission: 'workspace',
     share: SHARE_BY_ENVELOPE_SESSION,
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: RespondParams,
     handler: async (params, ctx) => {
       // Fork (BAD-1393): an agent's orca CLI is told a person answers an approval card.
       forkRefuseAgentApprovalAnswer(ctx)
       requirePersonInteractionCaller(ctx, 'answer agent session prompts')
-      return requireSessionHost(ctx, params.envelope.sessionId).respondToPrompt(callerFor(ctx), {
-        ...params,
-        kind: 'approval'
-      })
+      return requireSessionHost(ctx, params.envelope.sessionId).mutations.respondToPrompt(
+        callerFor(ctx),
+        {
+          ...params,
+          kind: 'approval'
+        }
+      )
     }
   }),
   defineMethod({
     name: 'agentSession.respondToQuestion',
     permission: 'workspace',
     share: SHARE_BY_ENVELOPE_SESSION,
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: RespondToQuestionParams,
     handler: async (params, ctx) => {
       // Fork (BAD-1864): an agent's orca CLI is told an MCP server's form needs a person.
       await forkRefuseAgentFormAnswer(ctx, () =>
-        requireSessionHost(ctx, params.envelope.sessionId).approvalPrompt(
+        requireSessionHost(ctx, params.envelope.sessionId).reads.approvalPrompt(
           params.envelope.sessionId,
           params.itemId
         )
       )
       requirePersonInteractionCaller(ctx, 'answer agent session prompts')
-      return requireSessionHost(ctx, params.envelope.sessionId).respondToPrompt(callerFor(ctx), {
-        ...params,
-        kind: 'question'
-      })
+      return requireSessionHost(ctx, params.envelope.sessionId).mutations.respondToPrompt(
+        callerFor(ctx),
+        {
+          ...params,
+          kind: 'question'
+        }
+      )
     }
   }),
   defineMethod({
     name: 'agentSession.setOption',
     permission: 'workspace',
     share: SHARE_BY_ENVELOPE_SESSION,
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: SetOptionParams,
     handler: async (params, ctx) => {
       // Fork (BAD-1822): an agent's wider permission mode waits for a person instead of failing.
@@ -83,7 +92,7 @@ export const STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS = [
         host.deps.store.getRecord(params.envelope.sessionId),
         params
       )
-      return host.setOption(
+      return host.mutations.setOption(
         { ...callerFor(ctx), readsOptionsWithoutModel: clientReadsOptionsWithoutModel(ctx) },
         params
       )
@@ -93,6 +102,7 @@ export const STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS = [
     name: 'agentSession.setTargetSelection',
     permission: 'workspace',
     share: SHARE_BY_ENVELOPE_SESSION,
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: SetTargetSelectionParams,
     handler: async (params, ctx) => {
       const host = requireSessionHost(ctx, params.envelope.sessionId)

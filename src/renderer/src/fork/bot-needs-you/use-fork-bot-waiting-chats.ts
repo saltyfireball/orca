@@ -1,10 +1,11 @@
 // What of the bot's chats waits on the owner, for `useBotNow` (FORK.md "Needs you list", BAD-795).
 import { useMemo } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
-import { buildWorktreeAgentRows } from '@/components/sidebar/workspace-card/activity/worktree-agent-rows'
-import { selectLiveAgentStatusEntriesForWorktree } from '@/components/sidebar/workspace-card/activity/worktree-agent-row-selectors'
+import { buildWorktreeAgentRows } from '@/store/slices/agent-status/projection/worktree-agent-rows'
+import { selectLiveAgentStatusEntriesForWorktree } from '@/lib/workspace/activity/worktree-agent-row-selectors'
 import { useBotOwnChats } from '@/lib/bot-own-work'
 import { useNow } from '@/lib/window-activity/use-now'
 import type { Bot } from '../../../../shared/bot-types'
@@ -36,8 +37,9 @@ function useAskingEntries(bot: Bot | null): readonly AgentStatusEntry[] {
     ],
     [links, chats]
   )
-  const own = useAppStore(
-    useShallow((s) => paneKeys.flatMap((paneKey) => s.agentStatusByPaneKey.get(paneKey) ?? []))
+  const own = useAppStoreKey(
+    'agentStatusByPaneKey',
+    useShallow((value) => paneKeys.flatMap((paneKey) => value.get(paneKey) ?? []))
   )
   const home = useAppStore((s) =>
     folderWorkspaceId === null

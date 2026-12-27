@@ -1,5 +1,6 @@
 // BAD-741 proof for the remote-owned hook: `worker-start --profile --on` a server that owns its
 // workers sends the home's resolution in the start, and an older server is refused first.
+import { withFlatParts } from '../flat-runtime.test-fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import {
@@ -62,7 +63,7 @@ const server = {
 
 function runtimeWith(capabilities: string[], serverMcpProfiles: string[] = []) {
   const db = new OrchestrationDb(':memory:')
-  return {
+  return withFlatParts({
     getOrchestrationDb: () => db,
     getTerminalPaneKey: () => 'tab-c::22222222-2222-4222-8222-222222222222',
     resolveOrchestrationWorkerServer: async () => server,
@@ -74,7 +75,7 @@ function runtimeWith(capabilities: string[], serverMcpProfiles: string[] = []) {
       method === 'fork.mcpProfiles.list'
         ? { profiles: serverMcpProfiles.map((name) => ({ name, mode: 'allow', servers: [] })) }
         : { runtimeId: `rt-${capabilities.join(',')}`, capabilities }
-  }
+  })
 }
 
 const params = {

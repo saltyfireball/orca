@@ -3,7 +3,7 @@ import {
   isAntigravityOrcaContextPrefix,
   stripAntigravityOrcaContextPrefix
 } from '../../shared/agent-session/view/messages/antigravity-orca-context-prefix'
-import { botMemoryKnown, botMemoryUpdateText } from './bot-turn-memory-update'
+import { botMemoryKnown, botMemoryUpdateText } from './soul-memory/bot-turn-memory-update'
 
 // Fork (BAD-1152): the notice also says the file is not the owner's words.
 const header =

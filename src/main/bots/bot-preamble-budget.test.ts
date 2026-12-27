@@ -6,13 +6,13 @@ import {
   type BotWakeConnectionField
 } from '../../shared/bot-types'
 import { starterSoul } from '../../shared/bot-soul'
-import { makeTestBot } from './bot.test-fixture'
-import { BOT_MEMORY_SEED } from './bot-home'
+import { makeTestBot } from './core/bot.test-fixture'
+import { BOT_MEMORY_SEED } from './workspaces/bot-home'
 import {
   BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED,
   installBotItemSlackQuestionCardsReader
-} from './bot-item-question-origin-card'
-import { botRulesBlock, buildBotPreamble } from './bot-preamble'
+} from './items/bot-item-question-origin-card'
+import { botRulesBlock, buildBotPreamble } from './turns/bot-preamble'
 import { withTeamSharingOn } from './team-share/team-sharing-switch.test-fixture'
 
 // Trim before raising: static core stays at or under 11,000 chars (~2.75k tokens) per agent,

@@ -92,8 +92,10 @@ async function host() {
 
   // The launch stops right after the real create, so no agent starts; the setup is what counts.
   const created = { runner: false }
-  const createWorktree = p.runtime.createManagedWorktree.bind(p.runtime)
-  p.runtime.createManagedWorktree = async (args) => {
+  const createWorktree = p.runtime.parts.workspaceCreation.createManagedWorktree.bind(
+    p.runtime.parts.workspaceCreation
+  )
+  p.runtime.parts.workspaceCreation.createManagedWorktree = async (args) => {
     created.runner = Boolean((await createWorktree(args)).setup?.runnerScriptPath)
     throw new Error('stopped after the create')
   }

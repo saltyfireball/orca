@@ -34,6 +34,7 @@ export const FORK_LINEAR_TOKEN_COMMAND_METHODS = [
     name: FORK_LINEAR_TOKEN_COMMAND_STATUS_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: async (_params, ctx) => readLinearTokenCommandStatus(settingsOf(ctx))
   }),
@@ -41,6 +42,7 @@ export const FORK_LINEAR_TOKEN_COMMAND_METHODS = [
     name: FORK_LINEAR_TOKEN_COMMAND_SET_METHOD,
     permission: 'settings-write',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkLinearTokenCommandSetParams,
     handler: async ({ command }, ctx) => {
       if (ctx.callerScope?.kind !== 'runtime-paired' || isAgentRpcCaller(ctx.caller)) {

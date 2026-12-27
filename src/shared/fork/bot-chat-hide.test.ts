@@ -1,7 +1,7 @@
 // BAD-669: hiding a bot's chat from the sidebar, and when it comes back.
 import { describe, expect, it } from 'vitest'
-import type { BotChatTreeChat, BotChatTreeWorker } from '../bots/bot-chat-tree'
-import { botSidebarListedChats } from '../bots/bot-sidebar-chat-groups'
+import type { BotChatTreeChat, BotChatTreeWorker } from '../bots/chat-tree/bot-chat-tree'
+import { botSidebarListedChats } from '../bots/sidebar/bot-sidebar-chat-groups'
 import { forkBotChatRecent } from './bot-chat-listing'
 import {
   FORK_BOT_HIDDEN_CHATS_MAX,
@@ -38,7 +38,9 @@ function worker(state: BotChatTreeWorker['state']): BotChatTreeWorker {
 }
 
 const listed = (chats: BotChatTreeChat[], hidden: ReadonlySet<string>) =>
-  botSidebarListedChats(chats, forkBotChatRecent({}, NOW, hidden)).map((entry) => entry.chatId)
+  botSidebarListedChats(chats, undefined, forkBotChatRecent({}, NOW, hidden)).map(
+    (entry) => entry.chatId
+  )
 
 describe('hiding a chat', () => {
   it('takes a chat out of the sidebar list, tab or not, and keeps the others', () => {
@@ -51,7 +53,9 @@ describe('hiding a chat', () => {
     const chats = [chat('a', { tab: true }), chat('b', { tab: true })]
     const { hidden } = forkBotChatHiddenIds(chats, { a: NOW })
     const recent = forkBotChatRecent({ forkBotChatRecentMinutes: 0 }, NOW, hidden)
-    expect(botSidebarListedChats(chats, recent).map((entry) => entry.chatId)).toEqual(['b'])
+    expect(botSidebarListedChats(chats, undefined, recent).map((entry) => entry.chatId)).toEqual([
+      'b'
+    ])
   })
 
   it('never hides the Home Chat, a closed chat or a run listed as a chat', () => {

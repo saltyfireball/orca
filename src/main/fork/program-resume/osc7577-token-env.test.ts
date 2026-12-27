@@ -7,7 +7,7 @@ import { spawnSystemSshCommand } from '../../ssh/system-transport/system-ssh-com
 import {
   withHostProcessBootstrap,
   dropInheritedOrcaIdentityEnv
-} from '../../ipc/pty/host-env/host-process-bootstrap'
+} from '../../pty/host-env/host-process-bootstrap'
 import { OSC7577_TOKEN_ENV } from './osc7577-token-env'
 
 it('is dropped from the environment orcad and the terminal daemon start with', () => {

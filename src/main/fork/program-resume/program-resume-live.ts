@@ -36,7 +36,7 @@ let workspaceRoots: () => readonly string[] = () => []
 
 /** The login shell's PATH first, as the pane's shell has it; the probe is run once per app start. */
 async function shellSearchPath(): Promise<string> {
-  const { hydrateShellPath } = await import('../../startup/shell-environment/hydrate-shell-path')
+  const { hydrateShellPath } = await import('../../shell-environment/hydrate-shell-path')
   const { segments } = await hydrateShellPath()
   return [...segments, process.env.PATH ?? ''].filter(Boolean).join(':')
 }

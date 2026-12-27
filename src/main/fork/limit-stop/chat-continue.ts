@@ -64,7 +64,7 @@ async function switchModel(
     return NOT_ATTACHED
   }
   const fields = { key: 'model', value: model }
-  const result = await requireStructuredSessionHost(ctx, sessionId).setOption(
+  const result = await requireStructuredSessionHost(ctx, sessionId).mutations.setOption(
     { ...structuredCallerFor(ctx), readsOptionsWithoutModel: clientReadsOptionsWithoutModel(ctx) },
     {
       envelope: {

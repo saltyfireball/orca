@@ -6,12 +6,15 @@ import { registerLazySettingsImportAndAppIconHandlers } from './lazy-settings-im
 import type { AgentAwakeService } from '../../power/agent-awake-service'
 import { normalizeComputerAwakeMode } from '../../../shared/app-lifecycle/computer-awake-mode'
 import { applyAutomaticUpdatesSetting } from '../../updater/updater-service-slot'
+import { readSettingsWithRuntimeEnvironmentPreference } from '../../runtime/environments/catalog/runtime-environment-preference'
+import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/catalog/runtime-environment-registry-root'
 import { forkCaptureSettingsSet } from '../../fork/settings-cli/settings-cli-apply'
-import { readSettingsWithRuntimeEnvironmentPreference } from '../runtime-environments/catalog/runtime-environment-preference'
-import { getRuntimeEnvironmentRegistryRoot } from '../runtime-environments/catalog/runtime-environment-registry-root'
-import { withEffectiveSharedCodexServersSetting } from '../../codex/app-server/shared-servers/codex-shared-server-rollout'
 import { registerSettingsGetSyncHandler } from './settings-get-sync-handler'
-import { registerSharedSettingsHandlers, settingsChangedPayload } from './shared-settings-handlers'
+import {
+  registerSharedSettingsHandlers,
+  settingsChangedPayload,
+  windowSettings
+} from './shared-settings-handlers'
 import {
   onSettingsFileApplied,
   onSettingsFileStatusChanged,
@@ -85,9 +88,7 @@ export function registerSettingsHandlers(
 
   // PTYs can bind before hydration; transport authority selection needs persisted settings synchronously.
   registerSettingsGetSyncHandler(async () =>
-    withEffectiveSharedCodexServersSetting(
-      await readSettingsWithRuntimeEnvironmentPreference(store, registryRoot())
-    )
+    windowSettings(await readSettingsWithRuntimeEnvironmentPreference(store, registryRoot()))
   )
 
   // Fork (FORK.md "Settings from the CLI"): `orca settings` writes through this same handler.

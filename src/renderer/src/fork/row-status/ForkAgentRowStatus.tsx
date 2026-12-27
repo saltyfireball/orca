@@ -3,18 +3,18 @@
 // "Ask agent to fix" button while they fail. Every part reads a store the app already keeps (the
 // ledger push, the PR caches the stock watcher fills), so a row adds no polling or timers.
 import React, { useState } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { Wrench } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { STATE_INDICATOR_TOOLTIP_DELAY_MS } from '@/components/agent/status/StateIndicatorTooltip'
 import { cn } from '@/lib/class-names'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getReviewLabel } from '@/components/sidebar/workspace-card/review/worktree-review-presentation'
 import { ReviewIcon } from '@/components/github/review-status-icon'
 import { checksLabel } from '@/components/sidebar/workspace-card/review/workspace-review-check-label'
 import { reviewStateLabel } from '@/components/sidebar/workspace-card/metadata/WorktreeCardMetadataStatusBadges'
-import type { WorktreeCardPrDisplay } from '@/components/sidebar/workspace-card/review/worktree-card-pr-display'
+import type { WorktreeCardPrDisplay } from '@/lib/workspace/references/worktree-card-pr-display'
 import {
   getProviderChecksOutcome,
   type CheckPresentationOutcome
@@ -158,22 +158,21 @@ export function ForkAgentRowStatus({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const top = agent.rowSource !== 'subagent'
-  const config = useAppStore(useShallow((s) => forkRowStatusConfig(s.settings)))
+  const config = useAppStoreKey(
+    'settings',
+    useShallow((value) => forkRowStatusConfig(value))
+  )
   const wantsLedger = top && (config.spend || config.context)
-  const sessionId = useAppStore((s) =>
+  const sessionId = useAppStoreKey('unifiedTabsByWorktree', (value) =>
     wantsLedger
-      ? chatSessionIdForRow(
-          s.unifiedTabsByWorktree[agent.tab.worktreeId],
-          agent.tab.id,
-          agent.paneKey
-        )
+      ? chatSessionIdForRow(value[agent.tab.worktreeId], agent.tab.id, agent.paneKey)
       : undefined
   )
   const ledger = useCacheState(sessionId)
   const { review, repo } = useForkRowReview(agent.tab.worktreeId, top && config.pr)
   // The stock switch that hides the Checks panel's AI fix also hides this one.
-  const aiActions = useAppStore((s) =>
-    review && config.fix ? resolveSourceControlAiEnabled({ settings: s.settings, repo }) : false
+  const aiActions = useAppStoreKey('settings', (value) =>
+    review && config.fix ? resolveSourceControlAiEnabled({ settings: value, repo }) : false
   )
   if (!top) {
     return null

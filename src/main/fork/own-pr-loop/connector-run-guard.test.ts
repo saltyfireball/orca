@@ -402,15 +402,18 @@ describe('GitHub rules through the connector run hook', () => {
         throw new Error('not an Orca session id')
       }
       const worktreeId = `repo-1::${repo}`
-      const task = orchestration.createTask({ runId: 'run_legacy_local', spec: 'Fix the suite' })
-      const { dispatch } = orchestration.createStartingWorkerDispatch({
+      const task = orchestration.tasks.createTask({
+        runId: 'run_legacy_local',
+        spec: 'Fix the suite'
+      })
+      const { dispatch } = orchestration.workerStarts.createStartingWorkerDispatch({
         creator: { kind: 'session', orcaSessionId: chat },
         maxDepth: 10,
         taskId: task.id,
         startOptions: { agent: 'claude' }
       })
       if (workerChat && isOrcaSessionId(workerChat)) {
-        orchestration.prepareStartingWorkerAuthority({
+        orchestration.workerAuthority.prepareStartingWorkerAuthority({
           dispatchId: dispatch.id,
           handle: `chat-worker:${workerChat}`,
           paneKey: null,
@@ -419,11 +422,15 @@ describe('GitHub rules through the connector run hook', () => {
           effects: [],
           setupState: 'none'
         })
-        expect(orchestration.getDispatchContextById(dispatch.id)?.assignee_orca_session_id).toBe(
-          workerChat
-        )
+        expect(
+          orchestration.dispatches.getDispatchContextById(dispatch.id)?.assignee_orca_session_id
+        ).toBe(workerChat)
       }
-      orchestration.recordWorkerStage({ dispatchId: dispatch.id, stage: 'ready', worktreeId })
+      orchestration.workerStages.recordWorkerStage({
+        dispatchId: dispatch.id,
+        stage: 'ready',
+        worktreeId
+      })
       worktrees.set(`id:${worktreeId}`, { branch: BRANCH, path: repo })
     }
 

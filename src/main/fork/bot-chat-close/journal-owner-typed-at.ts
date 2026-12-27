@@ -12,7 +12,7 @@ import type { JournalSqlScope } from '../../native-chat/agent-session-journal/ch
 export { readJournalDomainLatestTaskList } from '../../native-chat/agent-session-journal/journal-domain-latest-task-list'
 export { readJournalDomainBotMemorySources } from '../../native-chat/agent-session-journal/chat-reads/journal-domain-bot-memory-sources'
 export { firstStructuredChatNamingPrompt } from '../../../shared/native-chat/transcript/structured-chat-naming-eligibility'
-export { automationResultNoteOf } from '../../../shared/bots/bot-automation-result-note'
+export { automationResultNoteOf } from '../../../shared/bots/automations/bot-automation-result-note'
 export { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 export { journalDomainContextHead } from '../../native-chat/agent-session-journal/continuation/journal-sql-continuation-context'
 export { journalDomainQueueRow } from '../../native-chat/agent-session-journal/journal-domain-queue-rows'

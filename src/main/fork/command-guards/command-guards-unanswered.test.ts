@@ -90,6 +90,8 @@ async function ask(command: string, asked: Asked): Promise<string | null> {
       },
       (error, stdout) => (error ? reject(error) : resolve(stdout))
     )
+    // A script with nothing to say may exit before it reads its input (EPIPE).
+    child.stdin?.on('error', () => {})
     child.stdin?.end(payload)
   })
   const answer = JSON.parse(printed)

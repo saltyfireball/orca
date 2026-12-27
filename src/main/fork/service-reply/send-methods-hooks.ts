@@ -47,7 +47,7 @@ export async function forkServiceSend(
   const sources = {
     bots: () => runtime.bots.list(),
     machineName: () => runtime.readMachineName(),
-    pairedDeviceName: (id: string) => runtime.readPairedDeviceName(id)
+    pairedDeviceName: (id: string) => runtime.pairedDeviceName(id)
   }
   const input = { serviceName: params.serviceName, pairedDeviceId: context.pairedDeviceId }
   const snapshot = asService ? serviceSenderSnapshot(sources, input) : undefined

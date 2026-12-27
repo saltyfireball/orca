@@ -7,14 +7,14 @@ import { listEnvironments } from '../../../shared/remote-runtime/host-store/runt
 import { getPreferredPairedRuntimeConnection } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { FORK_ENDPOINT_ADDRESSES_METHOD } from '../../../shared/fork/endpoint-failover'
 import type { ForkGlobalSettings } from '../../../shared/fork/fork-global-settings'
-import { getRuntimeEnvironmentRegistryRoot } from '../../ipc/runtime-environments/catalog/runtime-environment-registry-root'
+import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/catalog/runtime-environment-registry-root'
 import {
   closeRemoteRuntimeRequestConnection,
   getRemoteRuntimeSharedControlDiagnostics,
   getRuntimeEnvironmentStatusOwner,
   sendRemoteRuntimeSharedControlRequest
-} from '../../ipc/runtime-environments/connections/runtime-environment-request-connections'
-import { isRuntimeEnvironmentManuallyDisconnected } from '../../ipc/runtime-environments/connectivity/runtime-environment-manual-disconnect'
+} from '../../runtime/environments/connections/runtime-environment-request-connections'
+import { isRuntimeEnvironmentManuallyDisconnected } from '../../runtime/environments/connectivity/runtime-environment-manual-disconnect'
 import {
   EndpointFailoverSupervisor,
   type FailoverConnectionState

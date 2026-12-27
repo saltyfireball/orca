@@ -24,12 +24,12 @@ vi.mock('../../../shared/app-lifecycle/app-environment', () => ({
 }))
 
 import type { Bot } from '../../../shared/bot-types'
-import { BotLookAroundRunner } from '../../bots/bot-look-around-runner'
-import { BotLookAroundStore } from '../../bots/bot-look-around-store'
-import { failedLooksInARow } from '../../bots/bot-look-around-failures'
-import { upNextState } from '../../bots/bot-look-around-up-next'
-import { BotTidyUpRunner } from '../../bots/bot-memory-tidy-up-runner'
-import { tidyUpState } from '../../bots/bot-memory-tidy-up'
+import { BotLookAroundRunner } from '../../bots/look-around/bot-look-around-runner'
+import { BotLookAroundStore } from '../../bots/look-around/bot-look-around-store'
+import { failedLooksInARow } from '../../bots/look-around/bot-look-around-failures'
+import { upNextState } from '../../bots/look-around/bot-look-around-up-next'
+import { BotTidyUpRunner } from '../../bots/soul-memory/bot-memory-tidy-up-runner'
+import { tidyUpState } from '../../bots/soul-memory/bot-memory-tidy-up'
 import {
   PAUSE_ALL_STATE_FILE_NAME,
   refreshForkPauseAll,

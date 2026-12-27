@@ -11,8 +11,9 @@ import {
 import { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
 import type { MobileDesktopRelayHost, MobileDesktopRelayHosts } from './mobile-desktop-relay-hosts'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { pairedDesktopInstanceId } from '../../ipc/runtime-environments/connections/paired-desktop-instance-id'
+import { pairedDesktopInstanceId } from '../environments/connections/paired-desktop-instance-id'
 import { relayedPhoneKey, unavailable, type RelayedPhone } from './mobile-desktop-relay-link'
+import { RelayedAccessRefusal } from './relayed-access-refusal'
 import { forkSendDelegatedOwnerMarks } from '../../fork/device-approval/delegated-owner-marks'
 
 const SyncResultSchema = lazyZodSchema(() =>
@@ -120,11 +121,9 @@ export function relayedGrantOf(
   const key = relayedPhoneKey(phone)
   const grant = grants.grants.get(key)
   if (!grant || grants.refused.has(key)) {
-    throw unavailable(
-      runtimeClient
-        ? 'The server does not accept this computer.'
-        : 'The server does not accept this phone.'
-    )
+    throw runtimeClient
+      ? new RelayedAccessRefusal('The server does not accept this computer.')
+      : unavailable('The server does not accept this phone.')
   }
   return { grant, refused: grants.refused }
 }

@@ -106,7 +106,7 @@ async function newWorkspaceStartup(connectionId: string | null = null) {
             pty: { shellOverride: undefined, terminalWindowsWslDistro: null }
           }
         }),
-        toSessionOptions: (preferences) => (preferences ? { ...preferences } : undefined)
+        toSessionOptions: ({ listedEfforts: _listed, ...preferences } = {}) => preferences
       })
     )
   )

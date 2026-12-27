@@ -76,7 +76,7 @@ async function reviewRunningOnServer() {
   const pidFile = hangingReviewer(r)
   const taskId = await r.taskCreate({ forkReview: true })
   const started = await r.startOnHome({ task: taskId })
-  r.serverDb.markWorkerDispatchReady(started.dispatchId)
+  r.serverDb.workerDispatches.markWorkerDispatchReady(started.dispatchId)
   expect(await r.workerDone(started.dispatchId)).toMatchObject({
     kind: 'answer',
     receipt: { lifecycle: { code: 'review_pending' } }
@@ -149,8 +149,8 @@ describe('a review Orca closed during (BAD-1530)', () => {
 
   it('leaves a settled worker alone', async () => {
     const { r, taskId, dispatchId, pidFile } = await reviewRunningOnServer()
-    r.serverDb.beginWorkerStop(dispatchId, 'epoch-test')
-    r.serverDb.settleWorkerStop(dispatchId)
+    r.serverDb.workerStops.beginWorkerStop(dispatchId, 'epoch-test')
+    r.serverDb.workerStops.settleWorkerStop(dispatchId)
 
     await closeAndStart(r, pidFile, CLEAN)
 

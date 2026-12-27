@@ -29,7 +29,7 @@ function parentOf(row: Creator | undefined): DurableRunParent | undefined {
 export function durableRunParent(db: OrchestrationDb, id: string): DurableRunParent | undefined {
   if (id.includes(':')) {
     // A pane key; the handle may have been reissued since, so the pane identity decides.
-    return parentOf(db.getLatestDispatchForTerminal('', id))
+    return parentOf(db.dispatchLookup.getLatestDispatchForTerminal('', id))
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the statement selects exactly the Creator columns.
   return parentOf(db.db.prepare(BY_SESSION).get(id) as Creator | undefined)

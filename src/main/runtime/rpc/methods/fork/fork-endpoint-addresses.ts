@@ -25,6 +25,7 @@ export const FORK_ENDPOINT_ADDRESSES_METHODS = [
     name: 'fork.endpoints.addresses',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkEndpointAddressesParams,
     handler: async () => readForkEndpointAddresses()
   })

@@ -208,6 +208,8 @@ export function phoneChecks(testflightDir) {
       name: 'Phone engine (Hermes export, bundle scan, phone tests on its engine)',
       run: 'node config/scripts/fork/phone-checks.mjs engine'
     },
+    // The clean removes src/packages/*/dist, and an install with nothing to change builds none.
+    { name: 'Workspace packages', run: 'pnpm run build:packages' },
     {
       name: 'Desktop surfaces with long pasted text',
       run: 'node config/scripts/fork/phone-checks.mjs desktop'

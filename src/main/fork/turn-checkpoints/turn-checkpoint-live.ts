@@ -13,7 +13,7 @@ import {
 } from '../../../shared/fork/turn-checkpoints'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
-import type { EnrichedAgentHookEventPayload } from '../../agent-hooks/server/server-types'
+import type { EnrichedAgentHookEventPayload } from '../../agent-hooks/server/rows/status-row-types'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { gitRunnerWithCause } from '../../git/repository-git-cause'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'

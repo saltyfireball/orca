@@ -90,11 +90,11 @@ export function agentMessageSender(
   const party = senderParty(address, db, sentAt)
   const snapshot = snapshotSender(senderSnapshot, party, reportedDispatchId, recorded)
   // Mail from another server is named by its label: "term_9f3c on Jinwoo's Mac".
-  const peerLabel = !snapshot.name && db?.isPeerMailSenderLabel(address) ? address : null
+  const peerLabel = !snapshot.name && db?.peerMail.isPeerMailSenderLabel(address) ? address : null
   // Fork (BAD-1075): a paired Orca coordinating a Run here is named by the computer it runs on.
   const peerRun =
     !snapshot.name && !peerLabel && isPeerCoordinatorAddress(address)
-      ? db?.getPeerRunForConversation(address.slice(PEER_ADDRESS_PREFIX_LENGTH))
+      ? db?.peerRuns.getPeerRunForConversation(address.slice(PEER_ADDRESS_PREFIX_LENGTH))
       : undefined
   const host = snapshot.host ?? (peerRun && agentMessageSenderName(peerRun.home_label))
   return {
@@ -118,14 +118,14 @@ export function senderParty(
     return {
       address,
       terminalHandle: null,
-      orcaSessionId: db?.getFederatedDispatch(id)
+      orcaSessionId: db?.federatedDispatches.getFederatedDispatch(id)
         ? null
-        : (db?.getDispatchContextById(id)?.assignee_orca_session_id ?? null)
+        : (db?.dispatches.getDispatchContextById(id)?.assignee_orca_session_id ?? null)
     }
   }
   if (address.startsWith('run:')) {
     // A run speaks as its coordinator, but only under the binding it was sent from.
-    const run = db?.getRun(address.slice(4))
+    const run = db?.runs.getRun(address.slice(4))
     const sent = sentAt ? exposeUtcTimestamp(sentAt) : null
     const coordinator = run && (!sent || sent >= run.updated_at) ? runCoordinatorKey(run) : null
     return {

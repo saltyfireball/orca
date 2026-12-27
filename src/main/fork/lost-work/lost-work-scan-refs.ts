@@ -2,7 +2,7 @@
 // SLRM-2175: facts come from one read of the repository's refs where that gives the same answer.
 import type { LostWorkItem, ResolvedLostWorkSettings } from '../../../shared/fork/lost-work'
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
-import { throwIfWorkspaceCleanupScanAborted } from '../../ipc/workspace-cleanup/workspace-cleanup-scan-primitives'
+import { throwIfWorkspaceCleanupScanAborted } from '../../workspaces/cleanup/scan/workspace-cleanup-scan-primitives'
 import { classifyLostWork } from './lost-work-classify'
 import {
   countUnpushedInGraph,

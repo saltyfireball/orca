@@ -12,8 +12,12 @@ import { withSoulPurpose } from '../../../shared/fork/bot-soul-purpose'
 import { closeTestStores, createStore, testState } from '../../persistence/persistence-test-harness'
 import type { Store } from '../../persistence/loading-store/store'
 import { RuntimeProjectGroupController } from '../../runtime/repositories/runtime-project-group-controller'
-import { BotController } from '../../bots/bot-controller'
-import { botHomeFolder, botsRootFolder, localBotHomeFilesystem } from '../../bots/bot-home'
+import { BotController } from '../../bots/core/bot-controller'
+import {
+  botHomeFolder,
+  botsRootFolder,
+  localBotHomeFilesystem
+} from '../../bots/workspaces/bot-home'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
 import { BOT_METHODS } from '../../runtime/rpc/methods/bots'
@@ -151,7 +155,7 @@ describe('orca bot set --name | --pause | --resume | --purpose', () => {
   const byId = (id: string) => bots.list().find((bot) => bot.id === id)!
 
   function unreadRequestTo(bot: Bot): void {
-    const runId = db.createRun({
+    const runId = db.runs.createRun({
       objective: 'asker',
       coordinatorHandle: null,
       coordinatorPaneKey: null,
@@ -168,7 +172,7 @@ describe('orca bot set --name | --pause | --resume | --purpose', () => {
       request: null,
       conversation: null
     }
-    const admitted = db.admitBotRequest({
+    const admitted = db.botRequests.admitBotRequest({
       rootKey: 'tide',
       fromBotId: 'asker',
       toBotId: bot.id,
@@ -223,7 +227,7 @@ describe('orca bot set --name | --pause | --resume | --purpose', () => {
     await run({ bot: 'Lantern', pause: true, yes: true })
     expect(byId(lantern.id).paused).toBe(true)
     expect(lastJson()).toMatchObject({ paused: true, droppedRequests: 1 })
-    expect(db.listUnreadBotRequests(lantern.id)).toHaveLength(0)
+    expect(db.botRequestOutcomes.listUnreadBotRequests(lantern.id)).toHaveLength(0)
 
     await run({ bot: 'Lantern', resume: true })
     expect(byId(lantern.id).paused).toBe(false)

@@ -63,7 +63,7 @@ async function codexPane() {
   await runtime.listTerminals()
   let sequence = 0
   const paint = async (lines: readonly string[]): Promise<void> => {
-    runtime.onPtyData(PTY_ID, `\x1b[H\x1b[2J${lines.join('\r\n')}`, ++sequence)
+    runtime.parts.ingestion.onPtyData(PTY_ID, `\x1b[H\x1b[2J${lines.join('\r\n')}`, ++sequence)
     await runtime.serializeMainTerminalBuffer(PTY_ID)
   }
   const row = {

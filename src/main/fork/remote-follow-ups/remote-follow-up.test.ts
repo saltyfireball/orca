@@ -19,9 +19,12 @@ import {
   remoteServerPin,
   type RemoteRunLinkRow
 } from '../../runtime/orchestration/db/remote-owned/remote-run-links'
-import { readWorkers } from '../../bots/bot-work-workers-read'
-import type { BotWorkRuntime } from '../../bots/bot-work-runtime'
-import { lineageAncestors, linksOutsideLinkedChains } from '../../bots/bot-item-dispatch-facts'
+import { readWorkers } from '../../bots/work/bot-work-workers-read'
+import type { BotWorkRuntime } from '../../bots/work/bot-work-runtime'
+import {
+  lineageAncestors,
+  linksOutsideLinkedChains
+} from '../../bots/items/bot-item-dispatch-facts'
 import { resetForkTablesForTests } from '../fork-tables/fork-tables-client'
 
 const SERVER: OrchestrationWorkerServer = {
@@ -46,7 +49,7 @@ beforeEach(() => {
   resetForkTablesForTests()
   home = new OrchestrationDb(':memory:')
   server = new OrchestrationDb(':memory:')
-  const runId = home.createRun({
+  const runId = home.runs.createRun({
     objective: 'o',
     coordinatorHandle: null,
     coordinatorPaneKey: null
@@ -59,11 +62,11 @@ beforeEach(() => {
     create: { spec: 'write the parser', taskTitle: 'Write the parser' },
     creator: { kind: 'system' }
   })
-  peerRunId = server.admitPeerRun({
+  peerRunId = server.peerRuns.admitPeerRun({
     peerFingerprint: 'fp_home',
     peerRun: { runId, conversationId: link.conversation_id, label: 'home' }
   }).run_id
-  server.createTask({ id: TASK, spec: 'write the parser', runId: peerRunId })
+  server.tasks.createTask({ id: TASK, spec: 'write the parser', runId: peerRunId })
   first = createRootDispatch(server, TASK, 'term_worker').id
   recordRemoteStart(home, {
     conversationId: link.conversation_id,
@@ -140,7 +143,7 @@ function setServerStatus(dispatchId: string, status: string): void {
 /** The server reopens the finished worker: a new Task and Dispatch continuing the first. */
 function reopenOnServer(): string {
   setServerStatus(first, 'completed')
-  server.createTask({ id: FOLLOW_TASK, spec: 'add tests', runId: peerRunId })
+  server.tasks.createTask({ id: FOLLOW_TASK, spec: 'add tests', runId: peerRunId })
   const next = createRootDispatch(server, FOLLOW_TASK, 'term_worker').id
   server.db
     .prepare('UPDATE dispatch_contexts SET follow_up_of_dispatch_id = ? WHERE id = ?')
@@ -212,7 +215,7 @@ it('sends a reply to mail from the reopened worker to its server', async () => {
   pullHome()
   const next = reopenOnServer()
   setServerStatus(next, 'dispatched')
-  const sent = server.insertMessage({
+  const sent = server.messages.insertMessage({
     from: 'term_worker',
     to: `run:${peerRunId}`,
     subject: 'Which parser?',
@@ -222,7 +225,7 @@ it('sends a reply to mail from the reopened worker to its server', async () => {
     senderDispatchId: next
   })
   pullHome()
-  expect(home.getMessageById(sent.id)).toBeDefined()
+  expect(home.inbox.getMessageById(sent.id)).toBeDefined()
 
   serverAnswer = { message: { id: 'msg_reply' } }
   const routed = await route('orchestration.reply', {

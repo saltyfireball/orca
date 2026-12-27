@@ -15,7 +15,7 @@ import {
   readAutomationRunMessage
 } from '../../../shared/automations/automation-run-message'
 import type { AutomationMaker } from '../../../shared/fork/automation-maker'
-import { botGroupRemoteKey, type BotGroupMessage } from '../../../shared/bots/bot-group'
+import { botGroupRemoteKey, type BotGroupMessage } from '../../../shared/bots/groups/bot-group'
 import { removeTreeSync } from '../../../shared/file-write/windows-transient-lock-removal'
 import { closeTestStores, createStore, testState } from '../../persistence/persistence-test-harness'
 import { AutomationService } from '../../automations/automation-service'
@@ -27,9 +27,9 @@ import {
   seedBotAutomation
 } from '../../automations/bot-automation.test-fixture'
 import { storedAutomationRun } from '../../native-chat/agent-session-journal/durable-rows/journal-storage-bot-schema'
-import { sendBotGroupAutomationRun } from '../../bots/bot-group-automation-run'
-import { botGroupTurnBody } from '../../bots/bot-group-turn-body'
-import { remoteAsksFor } from '../../bots/bot-group-remote-question'
+import { sendBotGroupAutomationRun } from '../../bots/groups/bot-group-automation-run'
+import { botGroupTurnBody } from '../../bots/groups/bot-group-turn-body'
+import { remoteAsksFor } from '../../bots/groups/bot-group-remote-question'
 import { resetForkInboxSourcesForTests } from '../idle-recovery/idle-recovery-sources'
 import { memberSession, room } from '../bot-room-hops/bot-room-hops-test-room'
 
@@ -41,7 +41,7 @@ vi.mock('../../telemetry/client', () => ({ track: vi.fn() }))
 
 const sent = vi.hoisted(() => ({ bodies: [] as { text: string; automationRun?: unknown }[] }))
 // The member's chat takes the turn: what deliverTurn sends is recorded, nothing runs.
-vi.mock('../../bots/bot-chat-session', async (importOriginal) => ({
+vi.mock('../../bots/chats/bot-chat-session', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   requireStructuredHost: async () => ({
     journalReads: async () => ({ operationSent: async () => false }),

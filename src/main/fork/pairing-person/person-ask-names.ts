@@ -3,7 +3,7 @@
 // host's records only and gives null when it names nothing here; the question then falls back to the
 // agent marker or the raw id.
 import { basename } from 'node:path'
-import { botOfHomeWorkspace } from '../../../shared/bots/bot-homes'
+import { botOfHomeWorkspace } from '../../../shared/bots/workspaces/bot-homes'
 import { PERSON_ASK_HIDDEN_CHARACTERS } from '../../../shared/fork/pairing-person-ask-text'
 import { resolveAgentConversation } from '../../runtime/agent-conversations/agent-conversation-address'
 import type { GateContext } from './pairing-person-gate'

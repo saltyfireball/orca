@@ -6,6 +6,7 @@ import {
 import { claudeSystemDefaultRunsAnotherAccount } from './claude-profile-routed-home'
 import { claudeProfileSelectionHomes } from './claude-profile-selection-homes'
 import * as profileLifecycle from './claude-profile-launch-preparation'
+import type { ClaudeManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -25,7 +26,7 @@ import {
 } from '../claude-profile-paths'
 import {
   findClaudeAccount,
-  getSelectedClaudeAccountIdForTarget,
+  findSelectedClaudeAccount,
   type ClaudeAccountSelectionTarget
 } from '../../selection/runtime-selection'
 import {
@@ -41,7 +42,7 @@ import {
   isSameClaudeLogin,
   type ClaudeFolderLogin
 } from '../../sign-in/claude-account-folder'
-import { resolveLoginShellEnvironment } from '../../../startup/shell-environment/login-shell-environment'
+import { resolveLoginShellEnvironment } from '../../../shell-environment/login-shell-environment'
 import * as fork from '../../../fork/claude-token-accounts/profile-router-hooks'
 
 export type ClaudeProfileRouterSettings = Pick<
@@ -58,6 +59,7 @@ export type ClaudeProfileRouterSettings = Pick<
 /** Mirror the settings selection to a pointer file for Claude in existing terminals. */
 export class ClaudeProfileRouter {
   readonly pointerPath: string
+  readonly saveAccounts = (rows: ClaudeManagedAccount[]) => this.args.saveAccounts?.(rows)
   /** Fork (BAD-1372): plain terminals' pointer; it skips a token account with no login of its own. */
   readonly terminal = new fork.ForkTerminalRoute(this)
   /** Fork (BAD-906, BAD-940): token accounts (FORK.md). */
@@ -73,6 +75,7 @@ export class ClaudeProfileRouter {
   constructor(
     private readonly args: {
       getSettings: () => ClaudeProfileRouterSettings
+      saveAccounts?: (rows: ClaudeManagedAccount[]) => void
       dataRoot: string
       userHome?: string
       env?: NodeJS.ProcessEnv
@@ -129,8 +132,8 @@ export class ClaudeProfileRouter {
   }
 
   selectedProfile(): ClaudeProfileDescriptor | null {
-    const id = getSelectedClaudeAccountIdForTarget(this.args.getSettings(), { runtime: 'host' })
-    return id ? this.describe(id) : null
+    const account = findSelectedClaudeAccount(this.args.getSettings(), { runtime: 'host' })
+    return account ? this.describe(account.id) : null
   }
 
   private routedProfile(): ClaudeProfileDescriptor | null {

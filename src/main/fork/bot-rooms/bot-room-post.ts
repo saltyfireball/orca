@@ -4,13 +4,13 @@
 // reply and later turns quote it. An @Name in it hands off as a member's reply does, under the hop
 // limit, the turn cap and Pause all.
 import { createHash } from 'node:crypto'
-import type { BotGroupMessage, BotGroupTurn } from '../../../shared/bots/bot-group'
+import type { BotGroupMessage, BotGroupTurn } from '../../../shared/bots/groups/bot-group'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
-import { BotFailureError } from '../../../shared/bots/bot-failure-copy'
-import { botGroupMessageSummary } from '../../bots/bot-group-attachments'
-import { handOffGroupMentions } from '../../bots/bot-group-mention-handoffs'
-import { botGroupRoomOfSession, type BotGroupRuntime } from '../../bots/bot-group-runtime'
+import { BotFailureError } from '../../../shared/bots/core/bot-failure-copy'
+import { botGroupMessageSummary } from '../../bots/groups/bot-group-attachments'
+import { handOffGroupMentions } from '../../bots/groups/bot-group-mention-handoffs'
+import { botGroupRoomOfSession, type BotGroupRuntime } from '../../bots/groups/bot-group-runtime'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 
 export const BOT_ROOM_POST_PREFIX = 'post:'
@@ -167,7 +167,7 @@ function noteUnread(groups: BotGroupRuntime, line: BotGroupMessage): void {
     if (!group) {
       return
     }
-    const facts = runtime.sidebarFacts
+    const facts = runtime.parts.sidebar.sidebarFacts
     if (facts) {
       facts.sortStamps.noteWorkspaceNews(folderWorkspaceKey(group.folderWorkspaceId))
       return

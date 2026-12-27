@@ -114,7 +114,7 @@ function livePorts(runtime: ChatHandoffRuntime, links: ChatHandoffLinks): ChatHa
         const sessionId = created.value.sessionId
         // The automatic name would come from the handoff text; name it after its source.
         await host()
-          ?.setUserConversationName(sessionId, name, 'rename')
+          ?.mutations.setUserConversationName(sessionId, name, 'rename')
           .catch(() => null)
         return { ok: true, sessionId }
       } catch (error) {

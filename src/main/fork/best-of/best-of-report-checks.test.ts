@@ -89,7 +89,7 @@ afterEach(async () => {
 
 /** One attempt's worker and its own worker_done, sent as the worker sends it. */
 async function attemptReporting(runId: string, worker: string, body: string) {
-  const taskId = db.createTask({ runId, spec: 'Try the parser.' }).id
+  const taskId = db.tasks.createTask({ runId, spec: 'Try the parser.' }).id
   const dispatchId = createRootDispatch(db, taskId, worker).id
   const log = vi.spyOn(console, 'log').mockImplementation(() => undefined)
   try {
@@ -117,7 +117,7 @@ async function attemptReporting(runId: string, worker: string, body: string) {
 
 describe('orca best-of show after the attempts report', () => {
   it("reads the Tests: and Checks: lines of each worker's report", async () => {
-    const runId = db.createRun({
+    const runId = db.runs.createRun({
       objective: 'o',
       coordinatorHandle: 'term_coord',
       coordinatorPaneKey: null
@@ -132,7 +132,7 @@ describe('orca best-of show after the attempts report', () => {
       'term_two',
       'Rewrote it another way.\n\n- **Tests**: passed (12)\n- **Checks**: failed lint'
     )
-    expect(db.getTask(one.taskId)?.status).toBe('completed')
+    expect(db.tasks.getTask(one.taskId)?.status).toBe('completed')
 
     const recorded = await client.call('fork.bestOf.record', {
       prompt: 'Try the parser.',

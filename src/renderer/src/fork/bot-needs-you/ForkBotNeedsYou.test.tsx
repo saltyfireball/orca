@@ -8,7 +8,8 @@ const { useAppStore } = await import('@/store')
 const { useAgentBucketCounts } =
   await import('@/components/dashboard/bucket-counts/useAgentBucketCounts')
 const { botRefKey } = await import('@/lib/bot-hosts')
-const { readPublishedBotNeedsYou } = await import('@/components/bots/bot-needs-you-published')
+const { readPublishedBotNeedsYou } =
+  await import('@/components/bots/needs-you/bot-needs-you-published')
 const { BotRowAndPanel, gardener, sceneStore, selectGardener, setupScene } =
   await import('./bot-needs-you-test-kit')
 

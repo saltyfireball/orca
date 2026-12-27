@@ -36,7 +36,7 @@ afterEach(async () => {
 describe("upstream's worker auto-continue under Pause all (BAD-1687)", () => {
   it('sends no continue while paused, says so on the row, and sends it once at resume-all', async () => {
     const h = await createSupervisedHarness()
-    h.db.recordWorkerProgress({ dispatchId: h.dispatch!.id, note: 'working on it' })
+    h.db.workerProgress.recordWorkerProgress({ dispatchId: h.dispatch!.id, note: 'working on it' })
     await writeForkPauseAll(true, { by: 'test' })
 
     const failed = await h.appendFailedTurn('turn-1', EXACT_404_WARNING)
@@ -47,7 +47,7 @@ describe("upstream's worker auto-continue under Pause all (BAD-1687)", () => {
     expect(await h.hostContinuations()).toHaveLength(0)
     expect(h.dispatchedTexts()).toEqual([])
     expect(h.coordinatorMail()).toHaveLength(0)
-    expect(h.db.getDispatchContextById(h.dispatch!.id)?.progress_note).toBe(
+    expect(h.db.dispatches.getDispatchContextById(h.dispatch!.id)?.progress_note).toBe(
       FORK_PAUSE_ALL_AUTO_CONTINUE_NOTE
     )
 

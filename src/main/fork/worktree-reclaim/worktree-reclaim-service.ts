@@ -6,7 +6,7 @@ import { access } from 'node:fs/promises'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { gitRunnerWithCause } from '../../git/repository-git-cause'
-import { listCleanupGitWorktrees } from '../../ipc/workspace-cleanup/workspace-cleanup-worktree-listing'
+import { listCleanupGitWorktrees } from '../../workspaces/cleanup/scan/workspace-cleanup-worktree-listing'
 import { loadHooksAsync } from '../../workspace-hooks/hooks'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import {

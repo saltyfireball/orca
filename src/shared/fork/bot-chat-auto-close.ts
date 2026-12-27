@@ -1,7 +1,7 @@
 // Auto-close finished bot chats (FORK.md "Auto-close finished bot chats", BAD-734). A bot opens one
 // chat per routed card or handoff and nothing ended them, so a bot listed every chat it ever had.
 // This is the rule that says which chat closes and why. Pure: facts in, verdict out, no I/O.
-import type { BotChatTreeChat } from '../bots/bot-chat-tree'
+import type { BotChatTreeChat } from '../bots/chat-tree/bot-chat-tree'
 
 export type ForkBotChatAutoCloseSettings = {
   /** Fork (BAD-734): close finished bot chats by themselves (card done or canceled, handoff answered, or idle too long); unset is on. */

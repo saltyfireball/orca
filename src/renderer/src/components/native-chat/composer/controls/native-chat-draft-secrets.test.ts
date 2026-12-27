@@ -1,7 +1,7 @@
 // BAD-1966: a key in a draft, typed or pasted, or in a long paste saved as a file, is found, and
 // Remove takes it out of what is sent. Keys are built at run time so no key-shaped literal is committed.
 import { describe, expect, it } from 'vitest'
-import { nativeChatPastedTextToken } from '../../paste/native-chat-pasted-text-reference'
+import { nativeChatPastedTextToken } from '../../../../store/native-chat/drafts/native-chat-pasted-text-reference'
 import { nativeChatDraftSecrets, removeNativeChatDraftSecrets } from './native-chat-draft-secrets'
 
 const run = (n: number): string =>

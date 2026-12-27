@@ -1,15 +1,15 @@
 // `bots.items.owner.step` (BAD-747): see FORK.md, Owner steps.
-import { botItemEventId, parseBotItemEventId } from '../../../../shared/bots/bot-items'
+import { botItemEventId, parseBotItemEventId } from '../../../../shared/bots/items/bot-items'
 import { BotItemsOwnerStep } from '../../../../shared/rpc-contract/bots-items-params'
 import {
   readForkBotOwnerStepsAutoAnswer,
   type ForkBotOwnerStepsSettings
 } from '../../../../shared/fork/bot-owner-steps'
-import { BotItemError } from '../../../bots/bot-item-error'
+import { BotItemError } from '../../../bots/items/bot-item-error'
 import { defineMethod } from '../core'
-import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
-import { assertItemsOfBot, ownerActor } from './bots-items-owner-person'
-import { resolveItem } from './bots-items-write-support'
+import { SHARE_BY_BOT } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
+import { assertItemsOfBot, ownerActor } from './bots/items/owner-person'
+import { resolveItem } from './bots/items/write-support'
 
 // Fork BAD-747: the owner's marks on an item's steps. Only the owner's panel, desktop or phone: the
 // same check as quick replies, so an agent's CLI is refused. A teammate on the shared agent may tick
@@ -19,6 +19,7 @@ export const STEP = defineMethod({
   name: 'bots.items.owner.step',
   permission: 'workspace',
   share: SHARE_BY_BOT,
+  callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
   params: BotItemsOwnerStep,
   handler: async (params, context) => {
     const actor = ownerActor(context)

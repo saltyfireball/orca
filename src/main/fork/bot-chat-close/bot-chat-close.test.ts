@@ -1,6 +1,6 @@
 // BAD-669: closing a bot's chat from the sidebar.
 import { describe, expect, it, vi } from 'vitest'
-import type { BotChatTreeChat } from '../../../shared/bots/bot-chat-tree'
+import type { BotChatTreeChat } from '../../../shared/bots/chat-tree/bot-chat-tree'
 import { closeForkBotChat } from './bot-chat-close'
 
 function chat(chatId: string, fields: Partial<BotChatTreeChat> = {}): BotChatTreeChat {

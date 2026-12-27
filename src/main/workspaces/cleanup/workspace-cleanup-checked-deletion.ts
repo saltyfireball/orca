@@ -13,18 +13,20 @@ import { keptCheckoutCertainty } from '../../../shared/worktree/create-types'
 import { PreflightWorktreeLockError } from '../../../shared/worktree/removal/removal'
 import type { WorkspaceCleanupEvaluation } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import type { WorkspaceCleanupRunRow } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
+import { tagCleanupFailure } from '../../telemetry/bot-cleanup-outcomes'
 import {
   collectWorktreeBotItemsCleanupQuery,
   readBotItemsCleanupHolds
-} from './workspace-cleanup-bot-item-holds'
+} from './scan/workspace-cleanup-bot-item-holds'
 import {
   hasBotOrchestrationHold,
   readBotOrchestrationSnapshot,
   type BotOrchestrationSnapshot
-} from './workspace-cleanup-bot-orchestration'
+} from './scan/workspace-cleanup-bot-orchestration'
 import type { WorkspaceCleanupWorkspace } from './workspace-cleanup-run-evidence'
-import type { BotAutomationIndex } from './workspace-cleanup-bot-holds'
+import type { BotAutomationIndex } from './scan/workspace-cleanup-bot-holds'
 import { isFullGitObjectId } from '../../git/refs/resolution/commit-object-ref'
+import { mayWorktreeWorkStartDistro } from '../../git/worktrees/catalog/worktree-list-from-records'
 import type { VerifiedMergedBranchHead } from '../../git/worktrees/worktree-operation-options'
 import { worktreeBaseRefFamily } from '../../../shared/worktree/base-refs/base-ref'
 import { readWorkspaceCleanupRemovalEvidence } from './workspace-cleanup-terminal-activity'
@@ -119,6 +121,8 @@ export async function deleteCheckedWorkspace(args: {
   recheck: Extract<WorkspaceCleanupEvaluation, { action: 'delete' | 'archive' }>
   readAutomationIndex: () => BotAutomationIndex
   now: () => number
+  /** Nobody asked for this run: `git worktree remove` looks into every linked folder, so it waits. */
+  unattended?: boolean
   signal?: AbortSignal
 }): Promise<RemovalOutcome> {
   const { runtime, store, workspace, recheck, readAutomationIndex, now, signal } = args
@@ -132,6 +136,10 @@ export async function deleteCheckedWorkspace(args: {
     const missingDrive = await forkUnpluggedDrive(path)
     if (missingDrive) {
       throw new WorkspaceCleanupHold('git-unknown', missingDrive)
+    }
+    const held = args.unattended && (await mayWorktreeWorkStartDistro(workspace.repo.path))
+    if (held) {
+      throw new WorkspaceCleanupHold(held === 'stopped' ? 'wsl-stopped' : 'git-unknown')
     }
     const readOrchestration = () =>
       readBotOrchestrationSnapshot({
@@ -190,7 +198,11 @@ export async function deleteCheckedWorkspace(args: {
     }
     // A terminal can resume while removal waits for its turn and does its Git checks; read it again last.
     const beforePtyStop = async (): Promise<void> => {
-      const evidence = await readWorkspaceCleanupRemovalEvidence(runtime, worktreeId)
+      const evidence = await readWorkspaceCleanupRemovalEvidence(
+        runtime,
+        runtime.parts.overview,
+        worktreeId
+      )
       assertCleanupRunning(signal)
       if (!evidence) {
         throw new WorkspaceCleanupHold('terminal-unknown')
@@ -228,11 +240,14 @@ export async function deleteCheckedWorkspace(args: {
       ...(verifiedMergedBranch ? { verifiedMergedBranch } : {})
     })
     if (result.replacementCheckoutAtPath) {
-      const error =
-        keptCheckoutCertainty(result) === 'unconfirmed'
-          ? "Couldn't check with Git, so cleanup didn't finish."
-          : 'A replacement checkout appeared at this path, so the workspace was kept.'
-      return { outcome: 'failed', reason: recheck.reason, error }
+      const unconfirmed = keptCheckoutCertainty(result) === 'unconfirmed'
+      const error = unconfirmed
+        ? "Couldn't check with Git, so cleanup didn't finish."
+        : 'A replacement checkout appeared at this path, so the workspace was kept.'
+      return tagCleanupFailure(
+        { outcome: 'failed', reason: recheck.reason, error },
+        unconfirmed ? 'checkout_unconfirmed' : 'replacement_checkout'
+      )
     }
     return {
       outcome: 'removed',
@@ -272,6 +287,9 @@ export async function deleteCheckedWorkspace(args: {
         keptOnRecheck: true
       }
     }
-    return { outcome: 'failed', error: describeRemovalError(error) }
+    return tagCleanupFailure(
+      { outcome: 'failed', error: describeRemovalError(error) },
+      signal?.aborted ? 'aborted' : 'removal_failed'
+    )
   }
 }

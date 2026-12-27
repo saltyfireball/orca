@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { GoogleDefaultRead } from '../google/google-bot-accounts'
 import type { GoogleAccountView } from '../google/google-connect-types'
-import { botConnectorServices, formatBotConnectors } from './bot-connectors-view'
+import { botConnectorServices, formatBotConnectors } from './connectors/bot-connectors-view'
 
 const account = (email: string): GoogleAccountView => ({
   email,
@@ -120,7 +120,7 @@ describe('orca bot connectors, merged cloud and local chat apps', () => {
     expect(text).toContain('Actions: find, post, attach · group read needs permission')
     expect(text).toContain('iMessage: `orca bot post --to owner`, as your owner. Signed in.')
     expect(text).toContain(
-      'Discord: `orca bot reply`, as Scout. Couldn’t check connection. Orca Cloud offline.'
+      'Discord: `orca discord`, as Scout. Couldn’t check connection. Orca Cloud offline.'
     )
     expect(text).toContain(
       'Where Scout is (refs for automations):\nslack:T1:workspace  slack: Acme Slack'

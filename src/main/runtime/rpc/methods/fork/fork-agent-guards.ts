@@ -33,6 +33,7 @@ export const FORK_AGENT_GUARDS_METHODS = [
     name: 'fork.guards.list',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkGuardsListParams,
     handler: async (): Promise<ForkGuardsListResult> => forkAgentGuardList()
   }),
@@ -40,6 +41,7 @@ export const FORK_AGENT_GUARDS_METHODS = [
     name: 'fork.guards.resume',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkGuardsTargetParams,
     // BAD-1443: lifting a pause, or setting a cap below, is the owner's: an agent's call waits for a
     // person, as the settings keys behind the same guards do (BAD-1393). list stays open.
@@ -52,6 +54,7 @@ export const FORK_AGENT_GUARDS_METHODS = [
     name: 'fork.guards.cap',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkGuardsCapParams,
     handler: async (params, ctx): Promise<ForkGuardsCapResult> => {
       await forkRequireOwnerPerson(
@@ -67,6 +70,7 @@ export const FORK_AGENT_GUARDS_METHODS = [
     name: 'fork.guards.automationCap',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkGuardsAutomationCapParams,
     handler: async (params, ctx): Promise<ForkGuardsAutomationCapResult> => {
       const caps = (

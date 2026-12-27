@@ -41,7 +41,7 @@ vi.mock('electron', () => ({
     }
   }
 }))
-vi.mock('../../ipc/runtime-environments/status/runtime-environment-status-probe', () => ({
+vi.mock('../../runtime/environments/status/runtime-environment-status-probe', () => ({
   getRuntimeEnvironmentStatus: async () => ({
     ok: true,
     result: { capabilities: ['skills.install.v1'] }
@@ -54,7 +54,7 @@ import {
   type PluginKillList
 } from '../../../shared/plugins/catalog/plugin-kill-list'
 import type { SkillKillListEntry } from '../../../shared/fork/skill-kill-list'
-import { linkedSkillProjects } from '../../bots/bot-skill-projects'
+import { linkedSkillProjects } from '../../bots/skills/bot-skill-projects'
 import { initOrcaProfilePaths } from '../../orca-profiles/profile-storage-paths'
 import { getPluginsDataDir } from '../../plugins/discovery/plugin-discovery'
 import { PluginKillListService } from '../../plugins/catalog/plugin-kill-list-service'
@@ -151,7 +151,7 @@ async function botSkillNames(): Promise<string[]> {
     [projectRepo()],
     join(root, 'bot-linked')
   )
-  return linked.projects.flatMap((entry) => entry.skills.map((skill) => skill.name))
+  return linked.linked.projects.flatMap((entry) => entry.skills.map((skill) => skill.name))
 }
 
 function git(cwd: string, ...args: string[]): void {

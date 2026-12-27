@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import type { ForkTurnCheckpointsRestoreResult } from '../../../shared/fork/turn-checkpoints'
 import { chatPaneKey } from '../../../shared/agent-session/view/structured-agent-session-projection'
-import type { EnrichedAgentHookEventPayload } from '../../agent-hooks/server/server-types'
+import type { EnrichedAgentHookEventPayload } from '../../agent-hooks/server/rows/status-row-types'
 import type { RpcContext } from '../../runtime/rpc/core'
 import { FORK_TURN_CHECKPOINT_METHODS } from '../../runtime/rpc/methods/fork/fork-turn-checkpoints'
 import { createLostWorkSandbox, type LostWorkSandbox } from '../lost-work/lost-work.test-fixture'

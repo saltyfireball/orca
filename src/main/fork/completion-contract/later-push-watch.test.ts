@@ -16,6 +16,7 @@ import { forkGateWorkerDone } from './completion-gate-live'
 import { listAttempts, saveContract } from './contract-store'
 import { contractInboxItems } from './contract-inbox'
 import { readWatch } from './later-push-store'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 import { forkLaterPushReadOnServer, installForkLaterPushWatch } from './later-push-live'
 
 const pr = vi.hoisted(() => ({
@@ -63,7 +64,7 @@ function runtimeFor(
   getDb: () => OrchestrationDb,
   call?: OrcaRuntimeService['callOrchestrationWorkerServer']
 ) {
-  return {
+  return withFlatParts({
     getOrchestrationDb: getDb,
     notifyMessageArrived: vi.fn(),
     callOrchestrationWorkerServer:
@@ -86,7 +87,7 @@ function runtimeFor(
         executionHostId: 'local'
       }
     }
-  } as unknown as OrcaRuntimeService
+  }) as unknown as OrcaRuntimeService
 }
 
 function open(path = ':memory:') {
@@ -97,12 +98,12 @@ function open(path = ':memory:') {
 
 function rig(options: { contract?: boolean; path?: string } = {}) {
   const db = open(options.path)
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'later push',
     coordinatorHandle: 'term_coordinator',
     coordinatorPaneKey: 'tab-c::22222222-2222-4222-8222-222222222222' as never
   })
-  const task = db.createTask({ spec: 'ship the change', runId: run.id })
+  const task = db.tasks.createTask({ spec: 'ship the change', runId: run.id })
   const dispatch = createRootDispatch(db, task.id, 'term_worker')
   db.db
     .prepare(
@@ -134,7 +135,7 @@ function rig(options: { contract?: boolean; path?: string } = {}) {
       )
       expect(gated.kind).toBe('carry-on')
       expect(
-        db.settleWorkerReport({
+        db.workerReports.settleWorkerReport({
           taskId: task.id,
           dispatchId: dispatch.id,
           outcome: 'succeeded',
@@ -206,7 +207,7 @@ describe('a push after a --require-pr-checks Task settled', () => {
 
     await vi.advanceTimersByTimeAsync(90 * MINUTE)
     expect(escalations(db)).toHaveLength(1)
-    expect(db.getTask(task.id)?.status).toBe('completed')
+    expect(db.tasks.getTask(task.id)?.status).toBe('completed')
   })
 
   it('records the fixed push as a pass and sends nothing more', async () => {
@@ -264,12 +265,9 @@ describe('a push after a --require-pr-checks Task settled', () => {
     const boot = () => {
       const runtime = new OrcaRuntimeService(null)
       const stand = runtimeFor(() => runtime.getOrchestrationDb())
-      vi.spyOn(
-        runtime as unknown as { orchestrationDbPath: () => string },
-        'orchestrationDbPath'
-      ).mockReturnValue(path)
-      vi.spyOn(runtime, 'requireStore').mockImplementation(stand.requireStore)
-      vi.spyOn(runtime, 'resolveRuntimeFileTarget').mockImplementation(
+      vi.spyOn(runtime.parts.orchestration, 'orchestrationDbPath').mockReturnValue(path)
+      vi.spyOn(runtime.parts.host, 'requireStore').mockImplementation(stand.requireStore)
+      vi.spyOn(runtime.parts.commands, 'resolveRuntimeFileTarget').mockImplementation(
         stand.resolveRuntimeFileTarget
       )
       const db = runtime.getOrchestrationDb()
@@ -292,12 +290,12 @@ describe('a push after a --require-pr-checks Task settled', () => {
       dbs.splice(dbs.indexOf(db), 1)
     }
     const first = boot()
-    const run = first.db.createRun({
+    const run = first.db.runs.createRun({
       objective: 'later push',
       coordinatorHandle: 'term_coordinator',
       coordinatorPaneKey: 'tab-c::22222222-2222-4222-8222-222222222222' as never
     })
-    const task = first.db.createTask({ spec: 'ship the change', runId: run.id })
+    const task = first.db.tasks.createTask({ spec: 'ship the change', runId: run.id })
     const dispatch = createRootDispatch(first.db, task.id, 'term_worker')
     first.db.db
       .prepare(
@@ -316,7 +314,7 @@ describe('a push after a --require-pr-checks Task settled', () => {
       dispatch.id
     )
     expect(gated.kind).toBe('carry-on')
-    first.db.settleWorkerReport({
+    first.db.workerReports.settleWorkerReport({
       taskId: task.id,
       dispatchId: dispatch.id,
       outcome: 'succeeded',
@@ -350,7 +348,7 @@ describe('a push after a --require-pr-checks Task settled', () => {
   it('sends nothing while a follow-up of the worker works on the same pull request', async () => {
     const { db, task, dispatch, settle } = rig()
     await settle()
-    const next = db.createTask({ spec: 'fix the push', runId: task.run_id })
+    const next = db.tasks.createTask({ spec: 'fix the push', runId: task.run_id })
     const followUp = createRootDispatch(db, next.id, 'term_worker')
     db.db
       .prepare('UPDATE dispatch_contexts SET follow_up_of_dispatch_id = ? WHERE id = ?')
@@ -366,12 +364,12 @@ describe('a Task whose worker ran on a paired server', () => {
   it('is read by that server, and the message reaches the Run home', async () => {
     const server = open()
     const home = open()
-    const run = home.createRun({
+    const run = home.runs.createRun({
       objective: 'later push',
       coordinatorHandle: 'term_coordinator',
       coordinatorPaneKey: 'tab-c::22222222-2222-4222-8222-222222222222' as never
     })
-    const task = home.createTask({ spec: 'ship it on the server', runId: run.id })
+    const task = home.tasks.createTask({ spec: 'ship it on the server', runId: run.id })
     const dispatch = createRootDispatch(home, task.id, 'term_worker')
     home.db
       .prepare(
@@ -380,7 +378,7 @@ describe('a Task whose worker ran on a paired server', () => {
       )
       .run(dispatch.id)
     saveContract(home, task.id, { checks: [], requirePrChecks: true, maxRounds: null })
-    server.createRemoteDispatchAttachment({
+    server.remoteAttachments.createRemoteDispatchAttachment({
       runId: run.id,
       dispatchId: dispatch.id,
       taskId: task.id,
@@ -412,7 +410,7 @@ describe('a Task whose worker ran on a paired server', () => {
     installForkLaterPushWatch(homeRuntime, home)
     // The server's gate passed and its done settled the Task at home.
     expect(
-      home.settleWorkerReport({
+      home.workerReports.settleWorkerReport({
         taskId: task.id,
         dispatchId: dispatch.id,
         outcome: 'succeeded',

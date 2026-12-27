@@ -1,11 +1,11 @@
 // Fork hooks for BotRowActivityLine.tsx, which sits at max-lines (BAD-658, BAD-1640): the counts a
 // row's badges show, and the place in its line that opens a chat.
 import { useMemo, type MouseEvent } from 'react'
-import type { buildWorktreeAgentRows } from '@/components/sidebar/workspace-card/activity/worktree-agent-rows'
-import type { BotRowPlace } from '@/components/bots/bot-row-activity-line'
-import type { useBotHomeStatus } from '@/components/bots/use-bot-home-status'
+import type { buildWorktreeAgentRows } from '@/store/slices/agent-status/projection/worktree-agent-rows'
+import type { BotRowPlace } from '@/components/bots/sidebar/rows/bot-row-activity-line'
+import type { useBotHomeStatus } from '@/components/bots/home-chat/use-bot-home-status'
 import type { Bot } from '../../../../shared/bot-types'
-import type { countLiveBotWorkspaces } from '../../../../shared/bots/bot-sidebar-workspaces'
+import type { countLiveBotWorkspaces } from '../../../../shared/bots/sidebar/bot-sidebar-workspaces'
 import { forkBotRowCounts, type ForkBotRowCounts } from '../../../../shared/fork/bot-row-badges'
 
 export type { ForkBotRowCounts } from '../../../../shared/fork/bot-row-badges'

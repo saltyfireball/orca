@@ -105,8 +105,12 @@ async function runtimeWithClaudeTerminal() {
       getFolderWorkspaces: () => [workspace],
       getFolderWorkspace: () => workspace,
       getWorkspaceSession: () => session,
-      setWorkspaceSession: (next: WorkspaceSessionState) => {
-        session = next
+      parts: {
+        sessionSnapshots: {
+          setWorkspaceSession: (next: WorkspaceSessionState) => {
+            session = next
+          }
+        }
       }
     })
   )
@@ -130,7 +134,9 @@ async function runtimeWithClaudeTerminal() {
   const launches: Launch[] = []
   const relaunch: { createRuntimeOwnedMobileSessionTerminal: CreateTerminal } =
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the protected method exists on every runtime; the spy replaces it.
-    runtime as unknown as { createRuntimeOwnedMobileSessionTerminal: CreateTerminal }
+    runtime.parts.mobileTerminals as unknown as {
+      createRuntimeOwnedMobileSessionTerminal: CreateTerminal
+    }
   vi.spyOn(relaunch, 'createRuntimeOwnedMobileSessionTerminal').mockImplementation(
     async (_worktreeId, _active, _origin, launch) => {
       launches.push(launch)
@@ -138,7 +144,7 @@ async function runtimeWithClaudeTerminal() {
       return { tab: { status: 'ready', ptyId: `${PTY}-next` } }
     }
   )
-  await runtime.syncWindowGraph(HEADLESS_RUNTIME_WINDOW_ID, { tabs: [], leaves: [] })
+  await runtime.parts.graph.syncWindowGraph(HEADLESS_RUNTIME_WINDOW_ID, { tabs: [], leaves: [] })
   registerBoundPty(runtime, PTY, WORKSPACE, null, { tabId: TAB, leafId: LEAF })
   return { runtime, launches }
 }
@@ -146,12 +152,12 @@ async function runtimeWithClaudeTerminal() {
 it('restarts a Claude terminal moved by automatic account switching with the dialog variable', async () => {
   const { runtime, launches } = await runtimeWithClaudeTerminal()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the PTY record is the runtime's own.
-  const pty = (runtime as unknown as { ptysById: Map<string, never> }).ptysById.get(PTY)!
+  const pty = runtime.parts.records.ptysById.get(PTY)!
   const mover = new AutomaticPaneMover({
     isSwitchingEnabled: () => true,
     phaseOf: () => 'done',
     restartRefusalBeforeStop: () => null,
-    restartAgentPaneInPlace: (...args) => runtime.restartAgentPaneInPlace(...args)
+    restartAgentPaneInPlace: (...args) => runtime.parts.restarts.restartAgentPaneInPlace(...args)
   })
   const terminal: AutomaticSwitchTerminalAdapter = {
     agents: ['claude'],
@@ -179,7 +185,7 @@ it('restarts a running Claude terminal the host moves after its account switch w
   const snapshot = vi.spyOn(RuntimeAccountController.prototype, 'getClaudeAccountsSnapshot')
   snapshot.mockReturnValue(after)
 
-  const summary = await runtime.moveRunningClaudePanes({
+  const summary = await runtime.parts.usageLimits.moveRunningClaudePanes({
     target: { runtime: 'host' },
     before: { state: before, accountId: null },
     after: { state: after, accountId: 'next' },
@@ -193,7 +199,10 @@ it('restarts a running Claude terminal the host moves after its account switch w
 
 it('leaves a restart with no account switch, as a person starts it, without the variable', async () => {
   const { runtime, launches } = await runtimeWithClaudeTerminal()
-  const result = await runtime.restartAgentPaneInPlace(PTY, { agent: 'claude', providerSession })
+  const result = await runtime.parts.restarts.restartAgentPaneInPlace(PTY, {
+    agent: 'claude',
+    providerSession
+  })
   expect(result).toEqual({ ok: true, ptyId: `${PTY}-next` })
   expect(launches[0]!.env?.[DIALOG_OFF]).toBeUndefined()
 })

@@ -17,7 +17,7 @@ import { RuntimeClient } from '../../../cli/runtime/client'
 import { FORK_BOT_SET_HANDLERS } from '../../../cli/fork/bot-set-handlers'
 import { PAIRING_AGENT_ENV_MARKERS } from '../../../shared/fork/pairing-person'
 import type { Bot } from '../../../shared/bot-types'
-import { makeTestBot } from '../../bots/bot.test-fixture'
+import { makeTestBot } from '../../bots/core/bot.test-fixture'
 import { setForkPairingPersonConfirm, type PairingPersonAsk } from './pairing-person-gate'
 
 const effects = vi.hoisted(() => ({ dropped: [] as string[], released: [] as string[] }))
@@ -28,7 +28,7 @@ vi.mock('../../runtime/rpc/methods/orchestration/messaging/bot-request-outcome',
     return 0
   }
 }))
-vi.mock('../../bots/bot-paused-mail', async (orig) => ({
+vi.mock('../../bots/chats/bot-paused-mail', async (orig) => ({
   ...(await orig<object>()),
   releaseHeldBotMail: (_runtime: unknown, bot: { id: string }) => {
     effects.released.push(bot.id)
@@ -41,6 +41,7 @@ const LISTED = defineMethod({
   name: 'bots.list',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: null,
   handler: () => ({ bots, botsEnabled: true })
 })
@@ -59,8 +60,8 @@ beforeEach(async () => {
   ]
   vi.spyOn(runtime.bots, 'list').mockImplementation(() => bots)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the unread count is its only reader.
-  vi.spyOn(runtime, 'getOrchestrationDb').mockReturnValue({
-    listUnreadBotRequests: () => []
+  vi.spyOn(runtime.parts.orchestration, 'getOrchestrationDb').mockReturnValue({
+    botRequestOutcomes: { listUnreadBotRequests: () => [] }
   } as never)
   vi.spyOn(runtime.bots, 'update').mockImplementation(async (botId, edit) => {
     // Only `paused` is under test. Upstream v1.4.296's bots.update passes an updater function.

@@ -60,8 +60,11 @@ export async function forkWaitForAgentSendSettled(
   // The same receipt the plain wait reads: this caller's own `agent send`.
   const db = ctx.runtime.getExistingOrchestrationDbForReceipts()
   const callerFingerprint =
-    ctx.authenticatedCallerFingerprint ?? db?.getLocalMutationCallerFingerprint()
-  const row = db && callerFingerprint ? db.getMutationReceipt(callerFingerprint, requestId) : null
+    ctx.authenticatedCallerFingerprint ?? db?.mutationReceipts.getLocalMutationCallerFingerprint()
+  const row =
+    db && callerFingerprint
+      ? db.mutationReceipts.getMutationReceipt(callerFingerprint, requestId)
+      : null
   if (!db || !callerFingerprint || !row || row.method !== 'agent.send') {
     return { requestId, status: 'unproven', reason: 'receipt_unavailable' }
   }

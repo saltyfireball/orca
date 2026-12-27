@@ -16,15 +16,15 @@ export function forkWorkerCoordinator(
   db: OrchestrationDb,
   dispatchId: string
 ): ForkWorkerCoordinator {
-  const dispatch = db.getDispatchContextById(dispatchId)
+  const dispatch = db.dispatches.getDispatchContextById(dispatchId)
   if (!dispatch) {
     return {}
   }
-  const coordinatedFrom = db.getPeerRun(dispatch.run_id)?.home_label
+  const coordinatedFrom = db.peerRuns.getPeerRun(dispatch.run_id)?.home_label
   const bot = readStartedByBotNames().get(dispatchId)
   const chat = coordinatedFrom
     ? recordedCoordinatorChat(dispatchId)
-    : (db.getRun(dispatch.run_id)?.coordinator_orca_session_id ??
+    : (db.runs.getRun(dispatch.run_id)?.coordinator_orca_session_id ??
       dispatch.creator_orca_session_id ??
       undefined)
   return {
@@ -41,7 +41,7 @@ export function forkRunCoordinator(
   runId: string
 ): { forkCoordinator?: ForkWorkerCoordinator } {
   try {
-    const home = db.getPeerRun(runId)?.home_label
+    const home = db.peerRuns.getPeerRun(runId)?.home_label
     if (!home) {
       return {}
     }
@@ -61,7 +61,7 @@ export function forkAgentWorkerLine(
   sessionId: string
 ): ForkAgentWorkerLine | null {
   const dispatchId = workerDispatchOfSession(db, sessionId)
-  return dispatchId && db.getDispatchContextById(dispatchId)
+  return dispatchId && db.dispatches.getDispatchContextById(dispatchId)
     ? { dispatchId, ...forkWorkerCoordinator(db, dispatchId) }
     : null
 }

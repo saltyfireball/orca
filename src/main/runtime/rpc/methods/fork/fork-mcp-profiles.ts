@@ -17,6 +17,7 @@ export const FORK_MCP_PROFILE_METHODS = [
     name: 'fork.mcpProfiles.list',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkMcpListParams,
     handler: async (params) => forkMcpList(params.folder)
   }),
@@ -24,6 +25,7 @@ export const FORK_MCP_PROFILE_METHODS = [
     name: 'fork.mcpProfiles.chat',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkMcpChatParams,
     handler: async (params) => ({ chat: await forkMcpChat(params.sessionId) })
   }),
@@ -31,6 +33,7 @@ export const FORK_MCP_PROFILE_METHODS = [
     name: 'fork.mcpProfiles.set',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkMcpChatSetParams,
     handler: async (params) => ({ chat: await forkMcpSetChat(params.sessionId, params.profile) })
   })

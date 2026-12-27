@@ -12,7 +12,7 @@ import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
 import { ORCHESTRATION_METHODS } from '../../runtime/rpc/methods/orchestration/orchestration'
-import { BOT_REQUEST_OUTCOME_METHOD } from '../../runtime/rpc/methods/bots-request-outcome'
+import { BOT_REQUEST_OUTCOME_METHOD } from '../../runtime/rpc/methods/bots/requests/request-outcome'
 import {
   botChat,
   receiveBotHomeMail

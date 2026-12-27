@@ -37,6 +37,7 @@ export const FORK_CUSTOM_ACP_AGENT_METHODS = [
     name: 'fork.customAcpAgents.list',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkCustomAcpAgentsListParams,
     handler: async () => ({ agents: forkCustomAcpAgentRows() })
   }),
@@ -44,6 +45,7 @@ export const FORK_CUSTOM_ACP_AGENT_METHODS = [
     name: 'fork.customAcpAgents.add',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkCustomAcpAgentAddParams,
     handler: async (params, ctx) => {
       await forkCustomAcpSavePerson(ctx, params, 'add')
@@ -56,6 +58,7 @@ export const FORK_CUSTOM_ACP_AGENT_METHODS = [
     name: 'fork.customAcpAgents.remove',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkCustomAcpAgentRemoveParams,
     handler: (params, { runtime }) =>
       plainly(() => removeForkCustomAcpAgent(runtime.requireStore(), params.name))
@@ -65,6 +68,7 @@ export const FORK_CUSTOM_ACP_AGENT_METHODS = [
     name: 'fork.customAcpAgents.envSet',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkCustomAcpAgentEnvSetParams,
     handler: async (params, ctx) => {
       await forkCustomAcpSavePerson(ctx, params, 'env-set')
@@ -77,6 +81,7 @@ export const FORK_CUSTOM_ACP_AGENT_METHODS = [
     name: 'fork.customAcpAgents.envUnset',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkCustomAcpAgentEnvUnsetParams,
     handler: async (params, ctx) => {
       await forkCustomAcpSavePerson(ctx, params, 'env-unset')
@@ -89,6 +94,7 @@ export const FORK_CUSTOM_ACP_AGENT_METHODS = [
     name: 'fork.customAcpAgents.startChat',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkCustomAcpAgentStartChatParams,
     handler: (params, { runtime, callerScope }) =>
       plainly(() =>

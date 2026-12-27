@@ -72,6 +72,7 @@ export const FORK_CLOUD_INVITES_METHODS = [
     name: FORK_CLOUD_INVITES_LIST_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkCloudInviteListParams,
     handler: async (params, ctx): Promise<ForkCloudInvitesList> =>
       asOwner(ctx, params, REFUSE_AGENT, async () => ({
@@ -82,6 +83,7 @@ export const FORK_CLOUD_INVITES_METHODS = [
     name: FORK_CLOUD_INVITES_ADD_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkCloudInviteAddParams,
     handler: async (params, ctx) =>
       asOwner(ctx, params, REFUSE_AGENT, async () => ({
@@ -92,6 +94,7 @@ export const FORK_CLOUD_INVITES_METHODS = [
     name: FORK_CLOUD_INVITES_REVOKE_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkCloudInviteRevokeParams,
     handler: async (params, ctx) => {
       const { id, invitee } = params
@@ -109,6 +112,7 @@ export const FORK_CLOUD_INVITES_METHODS = [
     name: FORK_CLOUD_INVITES_RELEASE_INSTALL_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkCloudReleaseInstallParams,
     handler: async (params, ctx) =>
       asOwner(ctx, params, REFUSE_AGENT, async () => ({

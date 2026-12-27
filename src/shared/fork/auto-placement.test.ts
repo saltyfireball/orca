@@ -10,7 +10,7 @@ import {
   type ForkPlacementProbe
 } from './auto-placement'
 import type { ExecutionHostId } from '../execution-host/execution-host'
-import type { ProjectHostSetup, ProjectHostSetupState } from '../project/project-types'
+import type { ProjectHostSetup } from '../project/project-types'
 
 const GIB = 1024 ** 3
 
@@ -163,7 +163,7 @@ describe('forkProjectReadyHere', () => {
   const ready = (
     projectId: string,
     hostId: ExecutionHostId = 'local',
-    setupState: ProjectHostSetupState = 'ready'
+    setupState: ProjectHostSetup['setupState'] = 'ready'
   ): Setup => ({ projectId, hostId, setupState })
 
   it('matches a ready setup on this machine by id or by a unique name', () => {

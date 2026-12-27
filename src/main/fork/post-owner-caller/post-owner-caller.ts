@@ -4,7 +4,7 @@
 // session the dispatcher verified, never the params); a paired computer's call waits for a person;
 // while Pause all is engaged every caller but the person's window or phone is refused.
 import type { Bot } from '../../../shared/bot-types'
-import { botOfSession } from '../../bots/bot-session-tabs'
+import { botOfSession } from '../../bots/chats/bot-session-tabs'
 import { sessionCallerOf } from '../../runtime/orchestration/addressing/orchestration-caller-identity'
 import { InvalidArgumentError, type RpcContext } from '../../runtime/rpc/core'
 import { isPersonCaller } from '../../runtime/rpc/methods/orchestration/access/worker-approval-access'

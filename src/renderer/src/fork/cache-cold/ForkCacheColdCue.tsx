@@ -4,8 +4,8 @@
 import React, { useCallback, useRef, useState } from 'react'
 import { Snowflake } from 'lucide-react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
-import { readNativeChatDraftCache } from '@/components/native-chat/drafts/native-chat-draft-views'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { readNativeChatDraftCache } from '@/store/native-chat/drafts/native-chat-draft-views'
 import { formatForkTokens } from '../../../../shared/fork/usage-ledger'
 import { chatSessionIdForRow } from './cache-cold-view'
 import { useForkCacheCold } from './use-fork-cache-cold'
@@ -133,14 +133,10 @@ export function ForkCacheColdRowMark({
 }: {
   agent: { paneKey: string; tab: { id: string; worktreeId: string }; rowSource?: string }
 }): React.JSX.Element | null {
-  const sessionId = useAppStore((s) =>
+  const sessionId = useAppStoreKey('unifiedTabsByWorktree', (value) =>
     agent.rowSource === 'subagent'
       ? undefined
-      : chatSessionIdForRow(
-          s.unifiedTabsByWorktree[agent.tab.worktreeId],
-          agent.tab.id,
-          agent.paneKey
-        )
+      : chatSessionIdForRow(value[agent.tab.worktreeId], agent.tab.id, agent.paneKey)
   )
   return <ForkCacheColdMark sessionId={sessionId} />
 }

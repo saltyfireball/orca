@@ -2,6 +2,7 @@
 // receipt, and read that receipt back for the worker row tooltip.
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { ForkAgentRowLaunch } from '../../../shared/fork/launch-defaults/launch-defaults-row'
+import type { resolveWorkerLaunchPreferences } from '../../runtime/rpc/methods/orchestration/worker/start/launch/worker-launch-preferences'
 import { resolveForkLaunchChoice } from '../../../shared/fork/launch-defaults/launch-defaults-resolve'
 import { readForkLaunchDefaults, type ForkLaunchSettingsHost } from './launch-defaults-apply'
 
@@ -11,6 +12,7 @@ type WorkerPreferencesArgs = {
   createsWorktree?: boolean
   model?: string
   effort?: string
+  listedEfforts?: Parameters<typeof resolveWorkerLaunchPreferences>[0]['listedEfforts']
   inheritedLaunchPreferences?: boolean
 }
 
@@ -37,7 +39,9 @@ export function resolveForkWorkerLaunch<R extends { receipt: object }>(
 }
 
 type WorkerDispatchReader = {
-  getWorkerDispatch?: (dispatchId: string) => { start_options: string } | undefined | null
+  workerDispatches: {
+    getWorkerDispatch: (dispatchId: string) => { start_options: string } | undefined | null
+  }
 }
 
 function selection(value: unknown): { model?: string; effort?: string } {
@@ -57,7 +61,7 @@ export function forkWorkerRowLaunch(
   dispatchId: string
 ): { forkLaunch: ForkAgentRowLaunch } | Record<string, never> {
   try {
-    const json = db?.getWorkerDispatch?.(dispatchId)?.start_options
+    const json = db?.workerDispatches.getWorkerDispatch(dispatchId)?.start_options
     const launch = json ? (JSON.parse(json) as { launch?: Record<string, unknown> }).launch : null
     if (!launch || typeof launch !== 'object') {
       return {}

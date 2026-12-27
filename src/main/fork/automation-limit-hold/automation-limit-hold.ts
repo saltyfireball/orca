@@ -130,6 +130,19 @@ export async function forkAutomationHeldSlot(
     : null
 }
 
+/**
+ * Hook (automation-trigger-runs.ts retryScheduledStart, upstream v1.4.324): a slot whose agent failed
+ * to start waits, recording nothing, while its row is held or its account is signed out; several
+ * tries of one slot must not count as several signed-out runs. A new hold is the dispatch's to record.
+ */
+export async function forkAutomationRetryWaits(automation: Automation): Promise<boolean> {
+  if (await forkAutomationHeldSlot(automation, 'scheduled')) {
+    return true
+  }
+  const refusal = await forkAutomationAccountRefusal(automation, 'scheduled')
+  return refusal?.errorCode === AUTOMATION_SIGNED_OUT_CODE
+}
+
 /** After a run was recorded held or signed out: arm its one fire, or count it toward the switch-off. */
 export function forkAutomationAccountRecorded(automation: Automation, run: AutomationRun): void {
   if (!ports) {

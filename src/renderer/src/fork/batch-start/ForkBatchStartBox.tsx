@@ -16,7 +16,7 @@ import {
 } from '@/components/ui/select'
 import { ButtonKeyHint } from '@/components/ui/ButtonKeyHint'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import {
   getScreenSubmitModifierLabel,
@@ -24,10 +24,8 @@ import {
 } from '@/lib/keyboard/screen-submit-shortcut'
 import type { NewWorkspaceProjectOption } from '@/lib/workspace/creation/new-workspace-project-options'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import {
-  DEFAULT_DISABLED_TUI_AGENTS,
-  filterEnabledTuiAgents
-} from '../../../../shared/agent-launch/catalog/tui-agent-selection'
+import { DEFAULT_DISABLED_TUI_AGENTS } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
+import { listedAgentIds } from '../../../../shared/agent-launch/picker/agent-launch-picker-listing'
 import {
   FORK_BATCH_START_MAX_AGENTS,
   readForkBatchStartSettings
@@ -70,7 +68,7 @@ function SwitchButton(props: {
 
 export function ForkBatchStartBox(props: ForkBatchStartBoxProps): React.JSX.Element {
   const t = useTranslate()
-  const settings = useAppStore((state) => state.settings)
+  const settings = useAppStoreKey('settings')
   const disabledTuiAgents = settings?.disabledTuiAgents ?? DEFAULT_DISABLED_TUI_AGENTS
   const config = readForkBatchStartSettings(settings)
   const projects = props.projectOptions.filter(
@@ -80,17 +78,15 @@ export function ForkBatchStartBox(props: ForkBatchStartBoxProps): React.JSX.Elem
   const project = projects.find((option) => option.id === props.selectedProjectId) ?? null
   const offered = useMemo(() => {
     const catalog = getAgentCatalog()
-    const enabled = new Set(
-      filterEnabledTuiAgents(
-        catalog.map((entry) => entry.id),
-        disabledTuiAgents
-      )
+    const order = catalog.map((entry) => entry.id)
+    const listed = new Set(
+      listedAgentIds({
+        detected: props.detectedAgentIds ?? order,
+        disabled: disabledTuiAgents,
+        order
+      })
     )
-    return catalog.filter(
-      (entry) =>
-        enabled.has(entry.id) &&
-        (props.detectedAgentIds === null || props.detectedAgentIds.has(entry.id))
-    )
+    return catalog.filter((entry) => listed.has(entry.id))
   }, [disabledTuiAgents, props.detectedAgentIds])
   const labelOf = useCallback(
     (agent: TuiAgent): string => offered.find((entry) => entry.id === agent)?.label ?? agent,

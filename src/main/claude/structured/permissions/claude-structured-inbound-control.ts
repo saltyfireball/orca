@@ -24,6 +24,12 @@ import {
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import { claudeReadOnlyAskRefusal } from '../../claude-structured-read-only-options'
 import { CLAUDE_AGENT_ENDED_ABORT } from '../../claude-agent-ended-abort'
+import {
+  candidateSessionAttachmentReadPath,
+  claimedAttachmentRealPath,
+  defaultClaudeAttachmentReadStore,
+  type ClaudeAttachmentReadStore
+} from './claude-attachment-read-access'
 import { forkPlanModeDecision } from '../../../fork/plan-mode/plan-mode-read-only'
 
 export type ClaudeLiveFullAccess = {
@@ -46,6 +52,8 @@ export type ClaudePermissionCallbackDeps = {
   mcpToolReadOnlyServer?: (toolName: string) => Promise<string | null>
   /** A read-only session has no chat to answer a prompt, so every request is refused at once. */
   readOnly?: ReadOnlySessionMode | null
+  /** Lookup for per-session claimed attachment Reads; defaults to the installed store. */
+  attachmentStore?: () => ClaudeAttachmentReadStore | null
 }
 
 /** Questions and plan approval need the user's answer, not a permission; Full access never answers them. */
@@ -59,12 +67,49 @@ function needsUserAnswer(toolName: string, options: Parameters<CanUseTool>[2]): 
   )
 }
 
+/** Claude asks only because the file is outside the chat's folders: no rule, hook or policy wants a
+ *  person. The SDK forwards the reason's type, though its type omits it. */
+function asksOnlyForFolder(options: Parameters<CanUseTool>[2]): boolean {
+  return (
+    !options.matchedAskRule &&
+    'decisionReasonType' in options &&
+    options.decisionReasonType === 'workingDir'
+  )
+}
+
 function denySafeResult(toolUseId: string | undefined): PermissionResult {
   return {
     behavior: 'deny',
     message: 'Orca could not decode this permission request.',
     ...(toolUseId ? { toolUseID: toolUseId } : {})
   }
+}
+
+function raceWithAbort<T>(
+  promise: Promise<T>,
+  signal: AbortSignal
+): Promise<{ aborted: true } | { aborted: false; value: T }> {
+  if (signal.aborted) {
+    return Promise.resolve({ aborted: true })
+  }
+  return new Promise((resolve, reject) => {
+    const onAbort = (): void => resolve({ aborted: true })
+    signal.addEventListener('abort', onAbort, { once: true })
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort)
+        resolve(signal.aborted ? { aborted: true } : { aborted: false, value })
+      },
+      (error: unknown) => {
+        signal.removeEventListener('abort', onAbort)
+        if (signal.aborted) {
+          resolve({ aborted: true })
+        } else {
+          reject(error)
+        }
+      }
+    )
+  })
 }
 
 const DECLINED: ElicitationResult = { action: 'decline' }
@@ -115,30 +160,6 @@ export function buildClaudePermissionCallbacks(deps: ClaudePermissionCallbackDep
   onUserDialog: OnUserDialog
   onElicitation: OnElicitation
 } {
-  const askPerson = (
-    toolName: Parameters<CanUseTool>[0],
-    input: Parameters<CanUseTool>[1],
-    options: Parameters<CanUseTool>[2]
-  ): ReturnType<CanUseTool> =>
-    awaitClaudePromptAnswer<PermissionResult>(deps, options.signal, (settle) => {
-      const subject = claudePermissionSubject(toolName, input)
-      return deps.prompts.register({
-        ...claudePermissionPresentation(options),
-        ...(subject ? { subject } : {}),
-        requestId: options.requestId,
-        toolName,
-        toolUseId: options.toolUseID,
-        input,
-        suggestions: options.suggestions ?? [],
-        // A tool call's card never takes a form's answer.
-        settle: (reply) =>
-          settle(
-            reply && isClaudeElicitationReply(reply) ? denySafeResult(options.toolUseID) : reply
-          ),
-        ...(options.agentID ? { agentId: options.agentID } : {})
-      })
-    }).then((reply) => (reply === undefined ? denySafeResult(options.toolUseID) : reply))
-
   const canUseTool: CanUseTool = (toolName, input, options) => {
     const fullAccess = deps.fullAccessAt(options.requestId)
     const echoed = options.toolUseID ? { toolUseID: options.toolUseID } : {}
@@ -154,19 +175,60 @@ export function buildClaudePermissionCallbacks(deps: ClaudePermissionCallbackDep
     if (fullAccess === true && toolName && !needsUserAnswer(toolName, options)) {
       return Promise.resolve(allow)
     }
+    const promptPerson = (): Promise<PermissionResult | null> =>
+      awaitClaudePromptAnswer<PermissionResult>(deps, options.signal, (settle) => {
+        const subject = claudePermissionSubject(toolName, input)
+        return deps.prompts.register({
+          ...claudePermissionPresentation(options),
+          ...(subject ? { subject } : {}),
+          requestId: options.requestId,
+          toolName,
+          toolUseId: options.toolUseID,
+          input,
+          suggestions: options.suggestions ?? [],
+          // A tool call's card never takes a form's answer.
+          settle: (reply) =>
+            settle(
+              reply && isClaudeElicitationReply(reply) ? denySafeResult(options.toolUseID) : reply
+            ),
+          ...(options.agentID ? { agentId: options.agentID } : {})
+        })
+      }).then((reply) => (reply === undefined ? denySafeResult(options.toolUseID) : reply))
     // Fork (BAD-1872): in Plan entered from Full access only a read-only tool goes unasked.
     if (fullAccess === 'plan' && toolName && !needsUserAnswer(toolName, options)) {
       return forkPlanModeDecision(deps.sessionId, toolName, deps.mcpToolReadOnlyServer, input).then(
         (decision) =>
           decision.allow
             ? allow
-            : askPerson(toolName, input, options).then((reply) => {
+            : promptPerson().then((reply) => {
                 decision.answered?.(reply?.behavior === 'allow')
                 return reply
               })
       )
     }
-    return askPerson(toolName, input, options)
+    if (!needsUserAnswer(toolName, options) && asksOnlyForFolder(options)) {
+      const store = (deps.attachmentStore ?? defaultClaudeAttachmentReadStore)()
+      const attachmentPath = candidateSessionAttachmentReadPath(toolName, input, store)
+      if (attachmentPath && store) {
+        return raceWithAbort(
+          claimedAttachmentRealPath(attachmentPath, deps.sessionId, store),
+          options.signal
+        ).then((outcome) => {
+          if (outcome.aborted || options.signal.aborted) {
+            return null
+          }
+          if (outcome.value) {
+            return {
+              behavior: 'allow',
+              updatedInput: { ...input, file_path: outcome.value },
+              ...echoed
+            }
+          }
+          return promptPerson()
+        })
+      }
+    }
+    return promptPerson()
   }
 
   // No card can show the request, or no person can answer it: Claude hears the person declined.

@@ -28,7 +28,7 @@ function tellCoordinator(runtime: LimitCarryOnRuntime, sessionId: string, text: 
     return
   }
   for (const { dispatch } of chatWorkerDispatches(sessionId, db)) {
-    const message = db.insertMessage({
+    const message = db.messages.insertMessage({
       from: dispatch.assignee_handle ?? `dispatch:${dispatch.id}`,
       to: `run:${dispatch.run_id}`,
       subject: 'Worker and its usage limit',

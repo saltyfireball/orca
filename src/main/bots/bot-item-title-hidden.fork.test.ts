@@ -2,18 +2,18 @@
 // from the real items store's owed mail, and in the ask banner. The stored title stays as written.
 import { afterEach, expect, it, vi } from 'vitest'
 import SyncDatabase from '../sqlite/sync-database'
-import { makeTestBot } from '../../shared/bots/bot.test-fixture'
-import { makeTestBotItem } from '../../shared/bots/bot-item.test-fixture'
-import type { BotItemBotActor, BotItemOwnerActor } from './bot-items-input'
+import { makeTestBot } from '../../shared/bots/core/bot.test-fixture'
+import { makeTestBotItem } from '../../shared/bots/items/bot-item.test-fixture'
+import type { BotItemBotActor, BotItemOwnerActor } from './items/bot-items-input'
 import {
   botItemChangeMail,
   botItemMakerCommentMail,
   botItemRequestMail
-} from './bot-items-mail-text'
-import { migrateBotItems } from './bot-items-schema'
-import { BotItemsStore } from './bot-items-store'
-import { ensureKeptWaitingAsks } from './bot-item-waiting-ask-keep'
-import { notifyBotItemQuestion } from './bot-item-question-notice'
+} from './items/bot-items-mail-text'
+import { migrateBotItems } from './items/bot-items-schema'
+import { BotItemsStore } from './items/bot-items-store'
+import { ensureKeptWaitingAsks } from './items/bot-item-waiting-ask-keep'
+import { notifyBotItemQuestion } from './items/bot-item-question-notice'
 
 const AGENT: BotItemBotActor = { kind: 'bot', botId: 'helper', chatId: 'chat-1' }
 const OWNER: BotItemOwnerActor = { kind: 'owner' }

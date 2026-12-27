@@ -2,9 +2,9 @@
 // bot's items wait on the owner is upstream's own rule (`botItemGroupOf` is 'needs_you': Needs you,
 // not stale, not snoozed), the same one behind the bot's "N needs you" and its Home tab's group.
 import type { Bot } from '../../../../shared/bot-types'
-import type { BotItem } from '../../../../shared/bots/bot-items'
+import type { BotItem } from '../../../../shared/bots/items/bot-items'
 import { botItemGroupOf, botItemStaleDays } from '../../../../shared/bots/bot-item-groups'
-import { botItemQuestionLine } from '../../../../shared/bots/bot-item-ask'
+import { botItemQuestionLine } from '../../../../shared/bots/items/bot-item-ask'
 import { forkBotAskKey, type ForkBotAskNotice } from '../../../../shared/fork/inbox-bot-asks'
 
 export type ForkBotAsk = {

@@ -6,7 +6,7 @@ import { CHAIN_EVENT_SOURCE, CHAIN_EVENTS } from '../automation-chain-triggers'
 import { AGENT_EVENT_SOURCE, AGENT_EVENTS, AGENT_KINDS } from '../automation-agent-triggers'
 import { WEBHOOK_WHERE_OPS } from '../connector-webhook-contract'
 import { requiredString } from './rpc-param-primitives'
-import { BotAgentSetupSchema } from '../bots/bot-agent-setup'
+import { BotAgentSetupSchema } from '../bots/settings/bot-agent-setup'
 
 const createResultPlaceRef = () => ({
   ref: z.string().min(1).optional(),

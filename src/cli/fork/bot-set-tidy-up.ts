@@ -4,8 +4,12 @@
 import { forkBotApprovers, type ForkBotApprovers } from '../../shared/fork/bot-approvers'
 import type { Bot } from '../../shared/bot-types'
 import { tidyUpSupported } from '../../shared/bot-types'
-import type { BotLaunch } from '../../shared/bots/bot-launch'
-import { botTidyUp, type BotTidyUp, type TidyUpEvery } from '../../shared/bots/bot-tidy-up'
+import type { BotLaunch } from '../../shared/bots/chats/bot-launch'
+import {
+  botTidyUp,
+  type BotTidyUp,
+  type TidyUpEvery
+} from '../../shared/bots/soul-memory/bot-tidy-up'
 import { describeForkBotLaunch } from '../../shared/fork/launch-defaults/launch-defaults-bot'
 import { getOptionalStringFlag } from '../arguments/flags'
 import type { CommandHandler } from '../dispatch/dispatch'

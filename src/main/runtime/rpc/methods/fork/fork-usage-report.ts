@@ -10,6 +10,7 @@ export const FORK_USAGE_REPORT_METHODS = [
     name: 'fork.usageLedger.report',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkUsageReportParams,
     handler: async (params) => forkUsageReport(params)
   })

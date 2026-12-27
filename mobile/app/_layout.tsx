@@ -5,8 +5,8 @@ import {
   notificationViewingOfRoute,
   setNotificationViewingWorkspace
 } from '../src/notifications/delivery-policy/notification-viewing-policy'
+import { Platform, View } from 'react-native'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { View } from 'react-native'
 import {
   Stack,
   ThemeProvider,
@@ -45,7 +45,6 @@ import { phoneAccount } from '../src/account/phone-account'
 import { PhoneComputersUpkeep } from '../src/account/computers/PhoneComputersUpkeep'
 import { AppMoveScreen } from '../src/app-move/AppMoveScreen'
 import { SideSafeArea } from '../src/layout/side-safe-area'
-import { useBelowTopBarGestureResponseDistance } from '../src/navigation/below-top-bar-gesture-response-distance'
 import { BotLinkRouter } from '../src/bots/links/BotLinkRouter'
 import { SideRailProvider } from '../src/layout/side-rail'
 import { useFollowDeviceUiLocale } from '../src/i18n/use-follow-device-ui-locale'
@@ -195,8 +194,8 @@ export default function RootLayoutGate() {
 function RootLayout() {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
-  const belowTopBar = useBelowTopBarGestureResponseDistance()
   const colorScheme = useMobileColorScheme()
+  const statusBarStyle = colorScheme === 'dark' ? 'light' : 'dark'
   useFollowDeviceUiLocale()
   const openNotificationRoute = useOpenNotificationRoute()
   usePairingLinks()
@@ -327,7 +326,7 @@ function RootLayout() {
         <LaunchPlaceRestore stored={storedLaunchPlace} />
         <PhoneComputersUpkeep />
         <View style={styles.root} onLayout={onNavigatorLayout}>
-          <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
+          <StatusBar style={statusBarStyle} />
           <NativeScreenErrorBoundary>
             <ThemeProvider value={navigationThemeForScheme(colorScheme)}>
               <SideRailProvider>
@@ -339,7 +338,9 @@ function RootLayout() {
                       headerTintColor: colors.textPrimary,
                       headerTitleStyle: { fontSize: 16, fontWeight: '600' },
                       contentStyle: { backgroundColor: colors.bgBase },
-                      headerShadowVisible: false
+                      headerShadowVisible: false,
+                      // iOS takes the style from the top native screen, not from <StatusBar>.
+                      statusBarStyle: Platform.OS === 'ios' ? statusBarStyle : undefined
                       // Leave orientation unset: react-native-screens overrides rotation lock even for default; Android manifest fullUser honors the user’s setting.
                     }}
                   >
@@ -374,10 +375,10 @@ function RootLayout() {
                     <Stack.Screen name="sign-in" options={{ headerShown: false }} />
                     <Stack.Screen name="sign-in-company" options={{ headerShown: false }} />
                     <Stack.Screen name="account" options={{ headerShown: false }} />
-                    {/* A session with nothing under it in the host stack (a bot opened from Home) pops this screen instead. */}
+                    {/* A chat opened from Home is all this holds, so a swipe back from it pops the whole screen. */}
                     <Stack.Screen
                       name="h"
-                      options={{ headerShown: false, gestureResponseDistance: belowTopBar }}
+                      options={{ headerShown: false, fullScreenGestureEnabled: false }}
                     />
                     <Stack.Screen
                       name="new-workspace"

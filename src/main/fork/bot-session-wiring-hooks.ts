@@ -1,10 +1,10 @@
 // Fork hooks for bot-structured-session-wiring.ts. That upstream file sits at max-lines, so its
 // session-instructions import comes through here with the fork's two hooks, and the custom ACP
 // persona check wraps upstream's own instructions resolver (BAD-1640; resolver since v1.4.317).
-import { createBotSessionInstructionsResolver as upstreamResolver } from '../bots/bot-session-instructions'
+import { createBotSessionInstructionsResolver as upstreamResolver } from '../bots/chats/bot-session-instructions'
 import { forkCustomAcpBotInstructions } from './custom-acp-agents/custom-acp-bot-session'
 
-export { botTurnChatApps } from '../bots/bot-session-instructions'
+export { botTurnChatApps } from '../bots/chats/bot-session-instructions'
 export { forkNoteBackgroundRuns } from './background-runs/background-run-status'
 
 type Resolve = ReturnType<typeof upstreamResolver>

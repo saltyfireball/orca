@@ -15,7 +15,7 @@ import {
   forkOwnerTypedAtFrom
 } from '../../../shared/fork/bot-chat-auto-close'
 import type { AgentSessionLastTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-last-turn'
-import { writeInChat } from '../../bots/bot-chat-status-line'
+import { writeInChat } from '../../bots/chats/bot-chat-status-line'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { rememberAutoClosedChat } from './bot-chat-auto-closed-registry'
 

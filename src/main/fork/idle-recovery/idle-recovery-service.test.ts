@@ -42,10 +42,10 @@ function harness(initial: Settings = { forkIdleSweepMode: 'wake' }) {
         settingsListeners.push(listener)
       }
     } satisfies IdleRecoveryStore,
-    set: (updates: Settings) => ctx.store.updateSettings(updates),
+    set: (updates: Settings): void => ctx.store.updateSettings(updates),
     service: createIdleRecoveryService({
-      now: () => ctx.now,
-      loadState: async () => {
+      now: (): number => ctx.now,
+      loadState: async (): Promise<IdleRecoveryStoredState> => {
         ctx.loads += 1
         return structuredClone(ctx.file)
       },
@@ -57,13 +57,16 @@ function harness(initial: Settings = { forkIdleSweepMode: 'wake' }) {
       notify: async (items) => {
         ctx.notified.push(items.map((item) => item.chatId))
       },
-      sendAnswer: async (chatId, text) => {
+      sendAnswer: async (
+        chatId,
+        text
+      ): Promise<'sent' | 'not-found' | 'not-waiting' | 'unavailable'> => {
         ctx.answers.push({ chatId, text })
         return ctx.answerOutcome
       },
       useRuntime: () => {},
       // No real timer: the test fires `options.run` itself.
-      startTimer: (options) => {
+      startTimer: (options): (() => void) => {
         const timer = { options, stopped: false }
         ctx.timers.push(timer)
         return () => {

@@ -85,6 +85,7 @@ export const FORK_AUTO_PLACEMENT_METHODS = [
     name: 'fork.placement.load',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkPlacementLoadParams,
     handler: async (params, ctx): Promise<ForkPlacementLoadResult> =>
       localLoad(ctx, params.repo, params.project, params.setupMissing === true)
@@ -93,6 +94,7 @@ export const FORK_AUTO_PLACEMENT_METHODS = [
     name: 'fork.placement.pick',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkPlacementPickParams,
     handler: async (params, ctx): Promise<ForkPlacementPickResult> =>
       pickForkPlacementOnHosts(forkPlacementDeps(ctx), params)

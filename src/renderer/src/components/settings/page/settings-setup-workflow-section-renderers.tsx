@@ -8,6 +8,7 @@ import { GeneralPane } from '../general/GeneralPane'
 import { IntegrationsHostBadge, IntegrationsPane } from '../integrations/IntegrationsPane'
 import { MobileSettingsPane } from '../mobile/MobileSettingsPane'
 import { OrcaAccountSettingsPane } from '../accounts/orca/OrcaAccountSettingsPane'
+import { OrcaAccountOptionalBadge } from '../accounts/orca/OrcaAccountOptionalBadge'
 import { ForkCloudProviderRow } from '@/fork/cloud-account/ForkCloudProviderRow'
 import { forkCloudAccountSectionTitle } from '@/fork/cloud-account/cloud-account-search-entry'
 import { ServerOrcaAccountPane } from '../accounts/orca/ServerOrcaAccountPane'
@@ -23,7 +24,6 @@ import {
   type SettingsRenderContext
 } from './settings-render-context'
 import { isNestedSettingsSection } from '../navigation/settings-pages'
-import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { WorkspaceCleanupSettingsPane } from '../workspace-cleanup/WorkspaceCleanupSettingsPane'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 
@@ -37,6 +37,7 @@ export function renderOrcaAccountSettingsSection(
     <SettingsSection
       id="orca-account"
       title={forkCloudAccountSectionTitle(t)}
+      badgeAccessory={serverName === null ? <OrcaAccountOptionalBadge /> : null}
       description={
         serverName === null
           ? t(
@@ -53,18 +54,14 @@ export function renderOrcaAccountSettingsSection(
     >
       {!view.isSectionMounted('orca-account') ? null : !model.settingsHostScope.available ? (
         <SettingsHostScopeUnavailableNotice />
+      ) : model.settingsHostScope.target.kind === 'environment' ? (
+        <ServerOrcaAccountPane environmentId={model.settingsHostScope.target.environmentId} />
       ) : (
-        <SettingsGroup bodyClassName="py-4">
-          {model.settingsHostScope.target.kind === 'environment' ? (
-            <ServerOrcaAccountPane environmentId={model.settingsHostScope.target.environmentId} />
-          ) : (
-            // Fork (BAD-1956): which cloud this computer signs in to, above its account.
-            <div className="space-y-6">
-              <ForkCloudProviderRow />
-              <OrcaAccountSettingsPane />
-            </div>
-          )}
-        </SettingsGroup>
+        // Fork (BAD-1956): which cloud this computer signs in to, above its account.
+        <div className="space-y-6">
+          <ForkCloudProviderRow />
+          <OrcaAccountSettingsPane />
+        </div>
       )}
     </SettingsSection>
   ) : null
@@ -187,7 +184,7 @@ export function renderMobileSettingsSection(
     <SettingsSection
       id="mobile"
       title={t('auto.components.settings.Settings.c40dadaac8', 'Mobile')}
-      badge="Beta"
+      badge={t('auto.hooks.useSettingsNavigationMetadata.40d80bad8a', 'Beta')}
       description={
         serverName === null
           ? t(
@@ -240,7 +237,7 @@ export function renderArtifactsSettingsSection(
     <SettingsSection
       id="artifacts"
       title={t('auto.components.settings.artifacts.title', 'Artifacts')}
-      badge="Beta"
+      badge={t('auto.hooks.useSettingsNavigationMetadata.40d80bad8a', 'Beta')}
       description={t(
         'auto.components.settings.artifacts.description',
         'Share HTML and Markdown files with your team and manage their public links.'
@@ -270,7 +267,7 @@ export function renderShareSkillsSettingsSection(
     <SettingsSection
       id="share-skills"
       title={t('auto.components.settings.shareSkills.ca754fefa1', 'Share skills')}
-      badge="Beta"
+      badge={t('auto.hooks.useSettingsNavigationMetadata.40d80bad8a', 'Beta')}
       description={t(
         'auto.components.settings.shareSkills.description',
         'Share your skills with an unlisted link. Anyone who has it can install them.'

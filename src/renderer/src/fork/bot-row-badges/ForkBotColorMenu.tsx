@@ -14,14 +14,15 @@ import { ColorPicker } from '@/components/ui/color-picker'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { updateBot, useBots } from '@/lib/bot-catalog'
 import { refreshBotHostGroups, useBotGroups } from '@/lib/bot-group-list'
-import { botSidebarEntryKey } from '@/components/bots/bot-sidebar-entry-keys'
-import { botErrorMessage } from '@/components/bots/bot-presentation'
+import { botSidebarEntryKey } from '@/components/bots/hosts/bot-sidebar-entry-keys'
+import { botErrorMessage } from '@/components/bots/core/bot-presentation'
 import { SettingsInsetRow } from '@/components/bots/settings-view/BotSettingsRows'
 import type { Bot } from '../../../../shared/bot-types'
-import type { BotGroup } from '../../../../shared/bots/bot-group'
+import type { BotGroup } from '../../../../shared/bots/groups/bot-group'
 import {
   FORK_BOT_ROW_PALETTE,
   forkBotRowColorOf,
@@ -63,7 +64,7 @@ const CUSTOM_START = '#3b82f6'
 function useRowColorChoices(t: Translate): { hex: string; label: string; id: string }[] {
   const bots = useBots()
   const groups = useBotGroups()
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   const inUse = forkRowColorsInUse([
     ...bots.map((bot) => forkBotRowColorOf(bot, settings, botSidebarEntryKey(bot))),
     ...groups.map((group) => group.forkRowColor)
@@ -218,7 +219,9 @@ function saveSoon(key: string, save: () => Promise<void>): void {
 }
 
 export function useForkBotRowColorPick(bot: Bot): { current: string | null; pick: PickColor } {
-  const current = useAppStore((s) => forkBotRowColorOf(bot, s.settings, botSidebarEntryKey(bot)))
+  const current = useAppStoreKey('settings', (value) =>
+    forkBotRowColorOf(bot, value, botSidebarEntryKey(bot))
+  )
   return {
     current,
     pick: (color) =>

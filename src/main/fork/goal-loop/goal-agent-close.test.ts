@@ -20,6 +20,7 @@ import {
 } from '../automation-run-close/finished-chat-close'
 import { setForkGoalCloseListener } from './goal-close-notes'
 import { createGoalService, type GoalServiceDeps } from './goal-service'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 import { readGoals, writeGoals } from './goal-store'
 
 vi.mock('electron', () => ({
@@ -100,7 +101,7 @@ describe('a goal on a chat closed with orca agent close (BAD-822)', () => {
     dir = testState.dir
     rig = await createQueuedMessageTestRig({ sessionId: CHAT })
     setStructuredAgentSessionHost(rig.host)
-    await rig.host.setSessionTabVisibility(CHAT, true)
+    await rig.host.tabs.setSessionTabVisibility(CHAT, true)
     await settleTurn()
   })
   afterEach(async () => {
@@ -113,12 +114,12 @@ describe('a goal on a chat closed with orca agent close (BAD-822)', () => {
   it('ends quietly as gone, with no inbox row and no notice', async () => {
     const h = goalHost()
     await h.service.set({ id: CHAT, untilCmd: 'pnpm test' })
-    const runtime = {
+    const runtime = withFlatParts({
       openAgentSessionRecordStore: async () => rig.store,
       chatTabPersonOf: () => 'owner',
       chatTabPeople: () => ['owner'],
       closeChatTabs: async () => ({ hostList: true })
-    }
+    })
     const [method] = FORK_AGENT_CLOSE_METHODS
     const result = await method.handler({ id: `orca_session_id:${CHAT}` }, {
       runtime

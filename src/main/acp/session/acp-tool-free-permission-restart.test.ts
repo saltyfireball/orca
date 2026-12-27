@@ -11,7 +11,7 @@ import { eventually } from '../../native-chat/agent-session-wire/host/testing/st
 import { StructuredAgentSessionAdapterRouter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-router'
 import { StructuredAgentRegistry } from '../../native-chat/agent-session-wire/providers/structured-agent-registry'
 import { agentSessionProviderHandleKey } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import { acpLaunchSpecFor } from '../launch/acp-launch-registry'
+import { acpLaunchSpecFor } from '../../agent-acp/acp-launch-registry'
 import { FakeAcpChild } from '../process/testing/acp-scripted-connection.test-fixture'
 import { AcpScriptedAgent } from '../process/testing/acp-scripted-agent.test-support'
 import { acpStructuredAgentDefinition } from './acp-structured-agent-definitions'
@@ -55,7 +55,7 @@ async function openMismatchedChat() {
   })
   let host:
     | {
-        settleLateDispatch: (s: never) => void
+        mutations: { settleLateDispatch: (s: never) => void }
         handleAdapterEvent: (e: never) => void
       }
     | undefined
@@ -77,7 +77,7 @@ async function openMismatchedChat() {
       agents.push(agent)
       return new FakeAcpChild(input, options, agent)
     },
-    onDispatchSettledLate: (settlement) => host?.settleLateDispatch(settlement as never),
+    onDispatchSettledLate: (settlement) => host?.mutations.settleLateDispatch(settlement as never),
     onEvent: (event) => host?.handleAdapterEvent(event as never)
   })
   const registry = new StructuredAgentRegistry([

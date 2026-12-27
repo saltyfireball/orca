@@ -9,8 +9,8 @@ import {
   type ForkDeputyGrant
 } from '../../../shared/fork/deputy'
 import type { AutomationMaker } from '../../../shared/fork/automation-maker'
-import { botOfSession } from '../../bots/bot-session-tabs'
-import { isBotOwnChat } from '../../bots/bot-own-chat'
+import { botOfSession } from '../../bots/chats/bot-session-tabs'
+import { isBotOwnChat } from '../../bots/chats/bot-own-chat'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { sessionCallerOf } from '../../runtime/orchestration/addressing/orchestration-caller-identity'
 import { isAgentRpcCaller } from '../../runtime/rpc/callers/rpc-caller-identity'

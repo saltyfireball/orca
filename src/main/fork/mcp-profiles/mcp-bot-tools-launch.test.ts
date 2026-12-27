@@ -17,11 +17,12 @@ import { openClaudeStreamJsonConnection } from '../../claude/claude-stream-json-
 import { claudeBotSessionOptions } from '../../claude/structured/launch/claude-bot-session-options'
 import { SessionMcpTools } from '../../mcp-servers/session-mcp-tools'
 import type { BotToolServer } from '../../../shared/bot-tools'
-import type { BotToolsCli } from '../../bots/bot-tools-host'
-import { claudeSignInFolder } from '../../bots/bot-tools-claude-sign-in-folder'
-import { scrubClaudeToolMirror } from '../../bots/bot-tool-secret-scrub'
+import type { BotToolsCli } from '../../bots/tools/bot-tools-host'
+import { claudeSignInFolder } from '../../bots/tools/bot-tools-claude-sign-in-folder'
+import { scrubClaudeToolMirror } from '../../bots/tools/bot-tool-secret-scrub'
 import { toClaudeTrustKey } from '../../claude/configuration/claude-folder-trust-file'
 import { forkMcpClaudeLaunchArgs } from './mcp-claude-launch'
+import { NO_LINKED_SKILLS } from '../../native-chat/native-chat-skill-roots'
 import { installForkMcpProfiles, uninstallForkMcpProfilesForTests } from './mcp-profiles-service'
 
 const MARKER = 'made-up-marker-4b1f9e'
@@ -95,10 +96,15 @@ async function launch(
     { bot: { botId: 'bot-1', folder: dir }, agent: 'claude' },
     { own: [STDIO, RELAYED] }
   )
-  const bot = await claudeBotSessionOptions({ instructions: async () => null }, [], tools, {
-    refused: { envToDelete: [], mcpConfig },
-    mcpServersDelivery: 'argv'
-  })
+  const bot = await claudeBotSessionOptions(
+    { instructions: async () => null },
+    NO_LINKED_SKILLS,
+    tools,
+    {
+      refused: { envToDelete: [], mcpConfig },
+      mcpServersDelivery: 'argv'
+    }
+  )
   const connection = await openClaudeStreamJsonConnection({
     pathToClaudeCodeExecutable: claude,
     cwd: dir,

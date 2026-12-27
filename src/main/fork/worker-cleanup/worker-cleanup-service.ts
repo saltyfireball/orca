@@ -148,7 +148,7 @@ export async function sweepForkWorkerCleanup(): Promise<boolean> {
         nowMs: Date.now(),
         candidates: listWorkerCleanupCandidates(db, state.sinceMs),
         inTurn: (candidate) =>
-          runtime.isWorkerAgentInTurn({
+          runtime.parts.workers.isWorkerAgentInTurn({
             pane_key: candidate.paneKey,
             terminal_handle: candidate.terminalHandle
           }),
@@ -167,7 +167,7 @@ export async function sweepForkWorkerCleanup(): Promise<boolean> {
             // Upstream 1.4.304 refuses an admitted close of a chat in a tab; this one keeps the tab.
             closesHeldTab: true,
             admitClose: () =>
-              !runtime.isWorkerAgentInTurn({
+              !runtime.parts.workers.isWorkerAgentInTurn({
                 pane_key: candidate.paneKey,
                 terminal_handle: candidate.terminalHandle
               })

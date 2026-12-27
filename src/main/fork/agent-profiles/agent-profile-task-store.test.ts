@@ -19,7 +19,7 @@ import {
   type ForkTaskLaunch
 } from './agent-profile-task-store'
 
-const handle = { getDispatchContextById: () => null }
+const handle = { dispatches: { getDispatchContextById: () => null } }
 const LAUNCH: ForkTaskLaunch = {
   profile: 'reviewer',
   preamble: 'You review code.',

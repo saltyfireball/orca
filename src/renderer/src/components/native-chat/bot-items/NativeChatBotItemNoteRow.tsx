@@ -11,13 +11,13 @@ import { cn } from '@/lib/class-names'
 import { observeElementResize } from '@/lib/dom/shared-resize-observer'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { openBotItemInHome } from '@/components/bots/items/bot-item-open'
-import { BotItemCommentImages } from '@/components/bots/items/BotItemCommentImages'
-import { findBotForChat } from '@/components/bots/bot-workspace'
-import { openBotSession } from '@/components/bots/bot-session-open'
+import { openBotItemInHome } from '@/components/bots/items/opening/bot-item-open'
+import { BotItemCommentImages } from '@/components/bots/items/comments/BotItemCommentImages'
+import { findBotForChat } from '@/lib/bots/workspaces/bot-workspace'
+import { openBotSession } from '@/components/bots/chats/bot-session-open'
 import { readBots } from '@/lib/bot-catalog'
 import { useBotItemOwnerName } from '@/lib/bot-item-owner-name'
-import type { BotItemNoteView } from '#shared/bots/bot-item-note'
+import type { BotItemNoteView } from '#shared/bots/items/bot-item-note'
 import { stripSentImagePromptMarkers } from '#shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { NativeChatEventRow } from '../messages/events/NativeChatEventRow'
 import {
@@ -34,10 +34,10 @@ import {
   type BotItemNoteLine,
   type BotItemNoteLineChat,
   type BotItemNoteLineLink
-} from '#shared/bots/bot-item-note-lines'
+} from '#shared/bots/items/bot-item-note-lines'
 import type { AgentMessageSender } from '#shared/agent-session/journal/agent-session-message-source'
 import { SenderChip } from '../messages/agent-senders/NativeChatAgentMessageSenders'
-import { useNativeChatVisualOwner } from '../media/visuals/native-chat-visual-owner'
+import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { useNativeChatWorkers } from '../native-chat-workers-context'
 import {
   FORK_SELECTABLE_CARD_CLASS,

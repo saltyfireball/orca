@@ -69,6 +69,7 @@ import { FORK_SESSION_EXPORT_HANDLERS } from './session-export-handlers'
 import { FORK_SLEEPERS_HANDLERS } from './sleepers-handlers'
 import { FORK_SESSION_EXPORT_METHODS } from '../../main/runtime/rpc/methods/fork/fork-session-export'
 import { STRUCTURED_AGENT_SESSION_REVEAL_METHODS } from '../../main/runtime/rpc/methods/structured-sessions/conversation/structured-agent-session-reveal'
+import { withFlatParts } from '../../main/fork/flat-runtime.test-fixture'
 import type { SleeperRow } from '../../shared/fork/sleepers'
 
 const HOST_METHODS = new Map<string, { handler: unknown }>(
@@ -98,7 +99,7 @@ const sleeper: SleeperRow = {
   memoryBytes: null
 }
 
-const runtime = {
+const runtime = withFlatParts({
   requireStore: () => ({ getSettings: () => ({}) }),
   prepareStructuredAgentSessionRevealWorkspace: async () => ({
     current: () => true,
@@ -116,7 +117,7 @@ const runtime = {
   ensureStructuredAgentSessionHost: async () => {},
   // Upstream's layout-writing methods answer once their writes commit; nothing is queued here.
   answerLayoutWrite: <T extends object>(request: () => Promise<T>) => request()
-}
+})
 
 let dir: string
 const lines: string[] = []
@@ -163,13 +164,15 @@ beforeEach(async () => {
   lines.length = 0
   chatHost.published.length = 0
   chatHost.host = {
-    sessionAgent: () => 'claude',
-    revealSession: async (sessionId: string) => ({
-      sessionId,
-      workspaceId: 'wt-harbor',
-      agent: 'claude',
-      readable: true
-    }),
+    reads: {
+      sessionAgent: () => 'claude',
+      revealSession: async (sessionId: string) => ({
+        sessionId,
+        workspaceId: 'wt-harbor',
+        agent: 'claude',
+        readable: true
+      })
+    },
     deps: {
       store: {
         getConversation: () => ({ provider: 'claude', location: { workspaceId: 'wt-harbor' } })
@@ -204,8 +207,11 @@ describe('chat commands over --environment', () => {
   it('orca sleepers wake fails when the host refuses to open the chat', async () => {
     chatHost.host = {
       ...(chatHost.host as object),
-      revealSession: async () => {
-        throw new Error('agent_session_conflict')
+      reads: {
+        sessionAgent: () => 'claude',
+        revealSession: async () => {
+          throw new Error('agent_session_conflict')
+        }
       }
     }
     await expect(

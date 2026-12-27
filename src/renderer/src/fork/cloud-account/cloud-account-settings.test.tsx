@@ -6,7 +6,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { forkCloudProvider } from '../../../../shared/fork/stably-cloud'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import { buildSettingsNavigationMetadata } from '@/components/settings/navigation/useSettingsNavigationMetadata'
+import { buildSettingsNavigationMetadata } from '@/components/settings/navigation/build-settings-navigation-metadata'
 import {
   buildSettingsSearchResults,
   rankSettingsSearchResults

@@ -2,7 +2,7 @@
 // and `orca agent list|show`: the limit in the provider's words, its reset, whether Orca continues
 // it, its Claude account and the mail held behind it. Read from the chat's journal, never guessed.
 import type { AgentConversationRow } from '../../../shared/agent-conversations/agent-conversation-contracts'
-import type { BotChatRow } from '../../../shared/bots/bot-chat-row'
+import type { BotChatRow } from '../../../shared/bots/chats/bot-chat-row'
 import { structuredAgentSessionIdFromTabId } from '../../../shared/agent-session/view/structured-agent-session-tab-id'
 import { isOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
 import { forkChatContinueCommand, type ForkLimitStop } from '../../../shared/fork/limit-stop'

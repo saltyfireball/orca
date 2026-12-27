@@ -18,6 +18,7 @@ import {
 } from '../lost-work/lost-work.test-fixture'
 import { createForkClashTick, TICK_MS } from './branch-clashes-poll'
 import { IDLE_STATUS_MS } from './branch-clashes-status-cache'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 import {
   forkClashesLatest,
   forkClashFleetDeps,
@@ -99,11 +100,11 @@ beforeEach(async () => {
     getWorktreeMeta: (worktreeId: string) => metas.get(worktreeId)
   } as unknown as RuntimeStore
   // The runtime as the check reads it: its store and its terminals (protected `ptysById`).
-  const runtime = {
+  const runtime = withFlatParts({
     requireStore: () => store,
     callOrchestrationWorkerServer: () => Promise.reject(new Error('no servers')),
     ptysById: ptys
-  }
+  })
   tick = createForkClashTick({
     readSettings: () => store.getSettings(),
     check: async () => {

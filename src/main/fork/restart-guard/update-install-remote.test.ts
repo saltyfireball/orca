@@ -57,6 +57,7 @@ import {
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { configureRemoteServerUpdater } from '../../runtime/hosts/management/remote-server-updater'
 import { UPDATER_METHODS } from '../../runtime/rpc/methods/updater/updater'
+import type { InstallRequests } from '../../updater/install/install-requests'
 import { UpdaterSetup } from '../../updater/lifecycle/updater-setup'
 import { FORK_UPDATE_INSTALL_WAIT_CHANNELS } from '../../../shared/fork/update-install-wait'
 import type { RemoteServerUpdateInstallResult } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
@@ -75,12 +76,15 @@ let installs: string[]
 function downloadedUpdater(): UpdaterSetup {
   const updater = new UpdaterSetup()
   const state = updater as unknown as {
-    autoUpdaterInitialized: boolean
-    currentStatus: { state: 'downloaded'; version: string }
+    isInitialized: boolean
+    updater: {
+      status: { status: { state: 'downloaded'; version: string } }
+      installs: Pick<InstallRequests, 'request'>
+    }
   }
-  state.autoUpdaterInitialized = true
-  state.currentStatus = { state: 'downloaded', version: '2.0.0' }
-  vi.spyOn(updater, 'quitAndInstall').mockImplementation((trigger) => {
+  state.isInitialized = true
+  state.updater.status.status = { state: 'downloaded', version: '2.0.0' }
+  vi.spyOn(state.updater.installs, 'request').mockImplementation((trigger) => {
     installs.push(trigger)
     return { accepted: true }
   })
@@ -114,6 +118,7 @@ async function openChat(agent: 'claude' | 'codex'): Promise<void> {
 
 describe('an install a phone or paired client asks for (BAD-1227)', () => {
   beforeEach(() => {
+    vi.stubEnv('APPIMAGE', '/tmp/blackfish.AppImage') // Linux updates itself only as an AppImage
     installs = []
     trace.record.mockClear()
     relay.attached.clear()
@@ -332,13 +337,16 @@ describe("the desktop's server row while the server holds the install (BAD-1246)
     updater = new UpdaterSetup()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the real updater's own protected fields, set as a packaged build with an update offered has them.
     const state = updater as unknown as {
-      autoUpdaterInitialized: boolean
-      currentStatus: { state: string; version: string }
+      isInitialized: boolean
+      updater: {
+        status: { status: { state: string; version: string } }
+        installs: Pick<InstallRequests, 'request'>
+      }
     }
-    state.autoUpdaterInitialized = true
-    state.currentStatus = { state: 'available', version: '2.0.0' }
+    state.isInitialized = true
+    state.updater.status.status = { state: 'available', version: '2.0.0' }
     // The native install is recorded; the server then comes back as a new process.
-    vi.spyOn(updater, 'quitAndInstall').mockImplementation((trigger) => {
+    vi.spyOn(state.updater.installs, 'request').mockImplementation((trigger) => {
       installs.push(trigger)
       runtimeId = 'runtime-after-update'
       return { accepted: true }
@@ -348,7 +356,7 @@ describe("the desktop's server row while the server holds the install (BAD-1246)
         getSnapshot: (id) => updater.getRemoteServerUpdaterSnapshot(id),
         check: (id) => updater.getRemoteServerUpdaterSnapshot(id),
         download: (id) => {
-          state.currentStatus = { state: 'downloaded', version: '2.0.0' }
+          state.updater.status.status = { state: 'downloaded', version: '2.0.0' }
           return updater.getRemoteServerUpdaterSnapshot(id)
         },
         install: (id) => updater.installRemoteServerUpdate(id)

@@ -2,7 +2,7 @@
 // running when it was stopped, so `orca bot room stop` never counts a member that had nothing to stop.
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 
-type CancelResult = Awaited<ReturnType<StructuredAgentSessionHost['cancel']>>
+type CancelResult = Awaited<ReturnType<StructuredAgentSessionHost['mutations']['cancel']>>
 
 export type BotRoomMemberStopResult = CancelResult & { botId: string; wasRunning: boolean }
 

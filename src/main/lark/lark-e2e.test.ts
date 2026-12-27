@@ -6,7 +6,7 @@ import type { JournalConnectorReplyRow } from '../../shared/agent-session/journa
 import { CONNECTOR_PROMPT_LIMITS } from '../../shared/connector-prompt-contract'
 import { setSecretStore } from '../../shared/secure-storage/secret-store'
 import type { Bot } from '../../shared/bot-types'
-import { makeTestBot } from '../bots/bot.test-fixture'
+import { makeTestBot } from '../bots/core/bot.test-fixture'
 import { claudeApprovalItem } from '../claude/structured/journal/claude-structured-prompt-items'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { pendingChatPrompt } from '../external-conversations/external-conversation-chat-prompts'
@@ -402,7 +402,7 @@ describe('Feishu/Lark connector end-to-end (fake WS + REST + QR registration)', 
       context: { open_message_id: promptOp.messageId, open_chat_id: 'oc_e2e_group' }
     })
     expect(strangerReject.ackData).toEqual({
-      toast: { type: 'warning', content: 'Only authorized members can answer Scout.' }
+      toast: { type: 'warning', content: expect.stringContaining('owner and people they added') }
     })
     expect(answers).toHaveLength(0)
 

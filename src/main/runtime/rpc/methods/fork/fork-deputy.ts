@@ -20,6 +20,7 @@ export const FORK_DEPUTY_METHODS = [
     name: FORK_DEPUTY_STATUS_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkDeputyStatusParams,
     handler: (_params, context): ForkDeputyStatus => {
       const grant = forkDeputyGrantOf(context.runtime)
@@ -41,6 +42,7 @@ export const FORK_DEPUTY_METHODS = [
     name: FORK_DEPUTY_LOG_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkDeputyLogParams,
     handler: async (params) => ({ entries: await readForkDeputyLog(params.limit) })
   }),
@@ -48,6 +50,7 @@ export const FORK_DEPUTY_METHODS = [
     name: FORK_DEPUTY_ACT_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkDeputyActParams,
     handler: (params, context) => forkDeputyAct(params, context)
   })

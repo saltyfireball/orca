@@ -5,8 +5,8 @@ import { cleanup, render } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 
 vi.mock('@/lib/bot-catalog', () => ({ useBots: vi.fn(), openBotHomeTab: vi.fn() }))
-vi.mock('@/components/bots/items/bot-item-open', () => ({ openBotItem: vi.fn() }))
-vi.mock('@/components/bots/use-bot-host-label', () => ({ useBotHostLabel: () => null }))
+vi.mock('@/components/bots/items/opening/bot-item-open', () => ({ openBotItem: vi.fn() }))
+vi.mock('@/components/bots/hosts/use-bot-host-label', () => ({ useBotHostLabel: () => null }))
 vi.mock('../decision-inbox/decision-inbox-store', () => ({ closeForkDecisionInbox: vi.fn() }))
 vi.mock('./bot-asks-store', () => ({
   useForkBotAsks: vi.fn(),

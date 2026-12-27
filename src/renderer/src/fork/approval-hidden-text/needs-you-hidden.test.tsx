@@ -5,19 +5,19 @@
 // Replying to line. Display only: a pick still sends the reply's own words.
 import { cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { botItemQuestionShape } from '../../../../shared/bots/bot-item-ask'
-import type { BotItemEvent } from '../../../../shared/bots/bot-items'
-import { BotItemFoldedLine } from '../../components/bots/items/BotItemFoldedAnswer'
-import { BotItemQuestionLines } from '../../components/bots/items/BotItemQuestionLines'
-import { BotItemQuickReplyRows } from '../../components/bots/items/BotItemQuickReplyRows'
-import { BotItemAnswerLine } from '../../components/bots/items/BotItemQuestionStep'
-import { BotItemActivityList } from '../../components/bots/items/BotItemActivityList'
+import { botItemQuestionShape } from '../../../../shared/bots/items/bot-item-ask'
+import type { BotItemEvent } from '../../../../shared/bots/items/bot-items'
+import { BotItemFoldedLine } from '../../components/bots/items/questions/BotItemFoldedAnswer'
+import { BotItemQuestionLines } from '../../components/bots/items/questions/BotItemQuestionLines'
+import { BotItemQuickReplyRows } from '../../components/bots/items/questions/BotItemQuickReplyRows'
+import { BotItemAnswerLine } from '../../components/bots/items/questions/BotItemQuestionStep'
+import { BotItemActivityList } from '../../components/bots/items/activity/BotItemActivityList'
 import {
   BotItemReplyingTo,
   type BotItemReplyMark
-} from '../../components/bots/items/BotItemReplyingTo'
+} from '../../components/bots/items/comments/BotItemReplyingTo'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { makeTestBotItem } from '../../../../shared/bots/bot-item.test-fixture'
+import { makeTestBotItem } from '../../../../shared/bots/items/bot-item.test-fixture'
 import { fixtureCos } from '../../component-fixtures/fixture-bot-panel'
 
 afterEach(cleanup)
@@ -183,7 +183,7 @@ it('marks the Replying to line above the comment box, its label included', () =>
     hide: () => {},
     show: () => {},
     reveal: () => {},
-    glowing: false,
+    boxClass: '',
     selected: false,
     keyDown: () => false,
     placeholder: '',

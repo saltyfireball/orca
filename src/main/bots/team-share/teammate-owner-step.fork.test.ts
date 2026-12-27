@@ -5,7 +5,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { teammateMethodClass } from './teammate-rules'
-import { botItemChangeMail } from '../bot-items-mail-text'
+import { botItemChangeMail } from '../items/bot-items-mail-text'
 import { rig, settleTeammateRig, TEAMMATE } from './teammate-tabs.test-support'
 
 afterEach(settleTeammateRig)

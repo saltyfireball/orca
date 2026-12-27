@@ -1,5 +1,5 @@
 // FORK.md "Custom ACP agents": a bot on `custom-acp` names which saved agent it runs.
-import type { Bot } from '../../bots/bot-record-schemas'
+import type { Bot } from '../../bots/core/bot-record-schemas'
 import { CUSTOM_ACP_AGENT, CUSTOM_ACP_AGENT_OPTION_ID } from './custom-acp-agent-types'
 
 /** Applies an update's `customAcpAgent` to `next` (already merged): null clears it, and a bot that

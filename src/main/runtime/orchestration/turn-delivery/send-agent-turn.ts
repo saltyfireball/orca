@@ -40,6 +40,8 @@ export type StructuredSessionTurn = {
   /** Refuses fresh admission if the conversation's public epoch changed before this write ran. */
   expectedEpoch?: string
   steerIntoTurnItemId?: string
+  /** No settings were chosen: a steer joins the running turn on that turn's own. */
+  steerWithRunningTurnOptions?: true
   delivery: AgentTurnDelivery
   targetSelection?: StructuredAgentSessionTargetSelection
   /** Host-local admission for an automated send. */
@@ -89,6 +91,7 @@ type TerminalTurnWriteOptions = Pick<
   | 'expectedBinding'
   | 'withholdSubmitOnDialog'
   | 'refuseComposerDraft'
+  | 'assertContinuation'
   | 'onHeldPromptRetry'
 >
 
@@ -138,6 +141,7 @@ export function sendAgentTurn<TReceipt>(
         ...(send.expectedBinding ? { expectedBinding: send.expectedBinding } : {}),
         ...(send.withholdSubmitOnDialog ? { withholdSubmitOnDialog: true } : {}),
         ...(send.refuseComposerDraft ? { refuseComposerDraft: true } : {}),
+        ...(send.assertContinuation ? { assertContinuation: send.assertContinuation } : {}),
         ...(send.onHeldPromptRetry ? { onHeldPromptRetry: send.onHeldPromptRetry } : {})
       })
   }
@@ -154,7 +158,8 @@ function terminalTurnOptions(turn: TerminalTurn): DispatchPreambleSendOptions {
         inputKind: 'orchestration',
         acceptQueued: true,
         observationTimeoutMs: 0,
-        requestId: turn.operationId
+        requestId: turn.operationId,
+        ...(turn.purpose === 'dispatch-brief-pointer' ? { workerBrief: true } : {})
       }
   }
 }
@@ -176,6 +181,7 @@ async function sendStructuredSessionTurn(
     {
       ...message,
       ...(turn.steerIntoTurnItemId ? { steerIntoTurnItemId: turn.steerIntoTurnItemId } : {}),
+      ...(turn.steerWithRunningTurnOptions ? { steerWithRunningTurnOptions: true } : {}),
       ...(turn.beforeRun ? { beforeRun: turn.beforeRun } : {}),
       ...(turn.admitting ? { admitting: turn.admitting } : {}),
       ...(turn.admitted ? { admitted: turn.admitted } : {}),

@@ -4,9 +4,9 @@
 // speaker's chat says why. `pause-all-room-release.ts` lets each go on once at resume-all. The holds
 // live in memory and are written through the fork tables queue (BAD-1645); a hold and a release's
 // claim are on disk before anything acts on them.
-import type { BotGroupMessage, BotGroupTurn } from '../../../shared/bots/bot-group'
-import type { BotGroupRuntime } from '../../bots/bot-group-runtime'
-import { writeInChat } from '../../bots/bot-chat-status-line'
+import type { BotGroupMessage, BotGroupTurn } from '../../../shared/bots/groups/bot-group'
+import type { BotGroupRuntime } from '../../bots/groups/bot-group-runtime'
+import { writeInChat } from '../../bots/chats/bot-chat-status-line'
 import { botRoomHopHoldLetGo, readBotRoomHopHold } from '../bot-room-hops/bot-room-hop-holds'
 import { ForkKeyedTable, loadedRows } from '../fork-tables/fork-keyed-table'
 import {

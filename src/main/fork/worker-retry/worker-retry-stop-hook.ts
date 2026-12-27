@@ -131,7 +131,7 @@ export function forkWorkerRetryOnStop(
       attemptsUsed,
       blocked: restartBlocker(db, dispatch.run_id, dispatch.id),
       workerReported: workerSentDone(db, dispatch.id),
-      taskStatus: db.getTask(dispatch.task_id, dispatch.run_id)?.status ?? null
+      taskStatus: db.tasks.getTask(dispatch.task_id, dispatch.run_id)?.status ?? null
     })
     if (!decision.retry) {
       // `orca retry show` says why a failure was left to the coordinator. Stops that are no failure

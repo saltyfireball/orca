@@ -2,7 +2,7 @@
 // or webhook edit call is, proven by the transport and the owner token, never by what its params say.
 import type { AutomationMaker, AutomationMakerMachine } from '../../../shared/fork/automation-maker'
 import { isAgentRpcCaller } from '../../runtime/rpc/callers/rpc-caller-identity'
-import { botOfSession } from '../../bots/bot-session-tabs'
+import { botOfSession } from '../../bots/chats/bot-session-tabs'
 import type { OwnerTokenStore } from '../owner-token/owner-token-store'
 import { InvalidArgumentError, type RpcContext } from '../../runtime/rpc/core'
 import { isPersonCaller } from '../../runtime/rpc/methods/orchestration/access/worker-approval-access'
@@ -88,7 +88,7 @@ function machineOf(context: RpcContext): AutomationMakerMachine {
     const name = readName(() => context.runtime.readMachineName())
     return { kind: 'this', ...(name ? { name } : {}) }
   }
-  const name = readName(() => context.runtime.readPairedDeviceName(deviceId))
+  const name = readName(() => context.runtime.pairedDeviceName(deviceId))
   return { kind: 'paired', deviceId: deviceId.slice(0, MAX_NAME), ...(name ? { name } : {}) }
 }
 

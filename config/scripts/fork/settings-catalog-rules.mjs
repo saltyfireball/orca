@@ -115,6 +115,8 @@ export const DESCRIPTIONS = {
   diffShowWhitespace: 'Show whitespace-only changes in diffs.',
   diffWordWrap: 'Wrap long lines in diffs.',
   wslBridgeRemovalNoticesDismissed: 'WSL bridge removal notices already dismissed.',
+  wslMoveKeptEditsAnswered:
+    'Kept by Orca: the unsaved texts a WSL move left behind that were opened again or dismissed.',
   wslDriveLegacyGitRepoIds:
     'Projects on a WSL drive from before WSL hosts, which keep the older Git handling.',
   automaticAccountSwitchHandledCuts:

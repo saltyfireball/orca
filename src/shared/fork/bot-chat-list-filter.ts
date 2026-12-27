@@ -2,7 +2,11 @@
 // closed chats, newest activity first, because the phone app is upstream's own build and shows
 // whatever the host serves. Closed chats come back a page at a time through `fork.botChat.older`.
 import * as z from 'zod'
-import { orderBotChats, type BotChatTreeChat, type BotChatTreeRead } from '../bots/bot-chat-tree'
+import {
+  orderBotChats,
+  type BotChatTreeChat,
+  type BotChatTreeRead
+} from '../bots/chat-tree/bot-chat-tree'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 export const FORK_BOT_CHAT_OLDER_DEFAULT_LIMIT = 20

@@ -58,7 +58,7 @@ export function undoForkWorkerCleanup(noticeId: string): Promise<ForkWorkerClean
       )
     },
     keepOpen: (paneKey) => {
-      runtime?.getOrchestrationDb().keepWorkerTerminalOpen(paneKey)
+      runtime?.getOrchestrationDb().terminalListing.keepWorkerTerminalOpen(paneKey)
     }
   })
 }

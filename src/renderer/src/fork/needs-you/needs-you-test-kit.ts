@@ -1,7 +1,7 @@
 // Test fixtures for Needs you: one of each kind of entry, built without a window.
 import type { Bot } from '../../../../shared/bot-types'
-import { makeTestBotItem } from '../../../../shared/bots/bot-item.test-fixture'
-import type { BotItem } from '../../../../shared/bots/bot-items'
+import { makeTestBotItem } from '../../../../shared/bots/items/bot-item.test-fixture'
+import type { BotItem } from '../../../../shared/bots/items/bot-items'
 import type { ForkIdleRecoveryInboxItem } from '../../../../shared/fork/idle-recovery-wire'
 import type { ForkBoardViewAsk } from '../../../../shared/fork/letters-wire'
 import type { DashboardCard } from '../../../../shared/agent-status/presentation/dashboard-snapshot'

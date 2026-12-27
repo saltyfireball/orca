@@ -3,7 +3,7 @@
 // places, so a reader can check the folder against paths it must never expose. BAD-1126: and the
 // last turn this host's agent event feed saw it end.
 import type { Bot } from '../../../shared/bot-types'
-import { botOfHomeWorkspace } from '../../../shared/bots/bot-homes'
+import { botOfHomeWorkspace } from '../../../shared/bots/workspaces/bot-homes'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import type {
   ForkAgentReadLastTurn,
@@ -11,7 +11,7 @@ import type {
 } from '../../../shared/fork/agent-read-place'
 import { activeAgentEventFeed } from '../agent-events/agent-event-feed'
 import type { AgentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import { botGroupRoomOfSession } from '../../bots/bot-group-runtime'
+import { botGroupRoomOfSession } from '../../bots/groups/bot-group-runtime'
 import type { ResolvedAgentConversation } from '../../runtime/agent-conversations/agent-conversation-address'
 import { agentConversationPlaces } from '../../runtime/agent-conversations/agent-conversation-list'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -62,7 +62,7 @@ async function terminalPlace(
   runtime: OrcaRuntimeService,
   resolved: ResolvedAgentConversation
 ): Promise<ForkAgentReadPlace> {
-  const places = await agentConversationPlaces(runtime, resolved)
+  const places = await agentConversationPlaces(runtime, runtime.parts.sessions, resolved)
   const ids = new Set(places.map((place) => place.worktreeId))
   const local = places.every(
     (place) => place.hostId === undefined || place.hostId === LOCAL_EXECUTION_HOST_ID

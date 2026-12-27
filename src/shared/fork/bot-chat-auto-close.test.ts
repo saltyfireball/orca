@@ -1,6 +1,6 @@
 // BAD-734: which bot chats close by themselves, and which never do.
 import { describe, expect, it } from 'vitest'
-import type { BotChatTreeChat, BotChatTreeWorker } from '../bots/bot-chat-tree'
+import type { BotChatTreeChat, BotChatTreeWorker } from '../bots/chat-tree/bot-chat-tree'
 import {
   forkBotChatAutoCloseEnabled,
   forkBotChatAutoCloseGraceMs,

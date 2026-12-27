@@ -4,7 +4,7 @@
 import { useCallback, useMemo, useState, useSyncExternalStore } from 'react'
 import { translate } from '@/i18n/i18n'
 import { findPastedSecrets } from '../../../../../../shared/fork/pasted-secrets'
-import { NATIVE_CHAT_PASTED_TEXT_TOKEN } from '../../paste/native-chat-pasted-text-reference'
+import { NATIVE_CHAT_PASTED_TEXT_TOKEN } from '../../../../store/native-chat/drafts/native-chat-pasted-text-reference'
 import type { NativeChatComposerNotice } from './native-chat-composer-notice'
 
 // Per draft scope: the pasted-text tokens whose saved text holds a key.

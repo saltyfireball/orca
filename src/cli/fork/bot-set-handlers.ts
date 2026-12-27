@@ -1,8 +1,9 @@
 // BAD-635 (FORK.md "Bot model from the CLI"): `orca bot set`, through bots.list and bots.update,
 // the calls a bot's settings make. Agents may run it: a model is a cost choice, not a limit on what
 // a bot may do, and bots.update already lets the local CLI change a bot's launch.
+import { errorMessage } from '../../shared/errors/error-message'
 import type { Bot } from '../../shared/bot-types'
-import type { BotLaunch } from '../../shared/bots/bot-launch'
+import type { BotLaunch } from '../../shared/bots/chats/bot-launch'
 import {
   describeForkBotLaunch,
   forkBotLaunchAfter,
@@ -26,7 +27,7 @@ import {
   FORK_BOT_SHOW_HANDLERS,
   readBotTidyUpFlag
 } from './bot-set-tidy-up'
-import { botTidyUp, type BotTidyUp } from '../../shared/bots/bot-tidy-up'
+import { botTidyUp, type BotTidyUp } from '../../shared/bots/soul-memory/bot-tidy-up'
 import { forkCliCallerReport } from './caller-reason'
 import { forkBotApprovers, type ForkBotApprovers } from '../../shared/fork/bot-approvers'
 import { approversWords } from './bot-set-tidy-up'
@@ -221,7 +222,7 @@ export const FORK_BOT_SET_HANDLERS: Record<string, CommandHandler> = {
           }
         }
       } catch (error) {
-        throw invalid(`${bot.name}: ${error instanceof Error ? error.message : String(error)}`)
+        throw invalid(`${bot.name}: ${errorMessage(error)}`)
       }
     })
     const rows: BotSetRow[] = []
@@ -240,7 +241,7 @@ export const FORK_BOT_SET_HANDLERS: Record<string, CommandHandler> = {
       const written =
         profile?.purpose !== undefined
           ? await setBotPurpose(ctx, saved.result.bot, profile.purpose).catch((error: unknown) => {
-              const why = error instanceof Error ? error.message : String(error)
+              const why = errorMessage(error)
               throw invalid(
                 Object.keys(updates).length > 0
                   ? `Saved ${saved.result.bot.name}'s other changes, but not its purpose: ${why}`

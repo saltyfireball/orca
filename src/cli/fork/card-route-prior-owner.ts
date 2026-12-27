@@ -1,7 +1,7 @@
 // Card routing (BAD-737, FORK.md): who already has a card, so routing it again opens no second chat or
 // question. In order: a card comment from an earlier hand-off, a bot item on the card, the owner's
 // answer to an earlier "Which bot takes KEY?", and that question while it still waits.
-import type { BotItemStatus } from '../../shared/bots/bot-items'
+import type { BotItemStatus } from '../../shared/bots/items/bot-items'
 
 /** A bot item that links the card or names its key in the title. */
 export type CardItemHit = {

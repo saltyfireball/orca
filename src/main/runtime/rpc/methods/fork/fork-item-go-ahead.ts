@@ -15,6 +15,7 @@ export const FORK_ITEM_GO_AHEAD_METHODS = [
     name: FORK_ITEM_GO_AHEAD_LIST_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ItemGoAheadListParams,
     handler: async (params, { runtime }): Promise<ItemGoAheadListResult> => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: GlobalSettings includes ForkItemGoAheadSettings.

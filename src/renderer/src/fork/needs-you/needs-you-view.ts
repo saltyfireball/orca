@@ -5,11 +5,11 @@
 // first. Stalled and paused chats are not here: they stay in the Decision inbox.
 import type { Bot } from '../../../../shared/bot-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { formatBotItemNumber } from '../../../../shared/bots/bot-items'
+import { formatBotItemNumber } from '../../../../shared/bots/items/bot-items'
 import type { ForkIdleRecoveryInboxItem } from '../../../../shared/fork/idle-recovery-wire'
 import type { ForkBoardViewAsk } from '../../../../shared/fork/letters-wire'
 import type { DashboardCard } from '../../../../shared/agent-status/presentation/dashboard-snapshot'
-import { botItemQuestionLine } from '../../../../shared/bots/bot-item-ask'
+import { botItemQuestionLine } from '../../../../shared/bots/items/bot-item-ask'
 import { botRefKey } from '@/lib/bot-hosts'
 import { forkBotAskLine, type ForkBotAsk } from '../bot-asks/bot-asks-view'
 

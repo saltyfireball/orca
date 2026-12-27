@@ -2,17 +2,17 @@
 // card"): `item link` / `item add --link` take a card key, the links made from one are the item's work
 // cards (BAD-2035), and a write that closes or waits an item answers with what it did on them.
 import { isBareItemCardKey, itemCardUrl } from '../../../shared/fork/item-card'
-import { BotItemError } from '../../bots/bot-item-error'
-import type { BotItemWriteOutcome } from '../../bots/bot-items-input'
-import type { BotItemsRemote } from '../../bots/bot-items-ops'
+import { BotItemError } from '../../bots/items/bot-item-error'
+import type { BotItemWriteOutcome } from '../../bots/items/bot-items-input'
+import type { BotItemsRemote } from '../../bots/items/bot-items-ops'
 import { sessionCallerOf } from '../../runtime/orchestration/addressing/orchestration-caller-identity'
 import type { RpcContext } from '../../runtime/rpc/core'
-import { readBotWriteTurn } from '../../runtime/rpc/methods/bot-write-turn'
-import type { BotItemWriter } from '../../runtime/rpc/methods/bots-items-caller'
+import { readBotWriteTurn } from '../../runtime/rpc/methods/bots/access/write-turn'
+import type { BotItemWriter } from '../../runtime/rpc/methods/bots/items/items-caller'
 import {
   writeResult,
   type BotItemWriteResult
-} from '../../runtime/rpc/methods/bots-items-write-support'
+} from '../../runtime/rpc/methods/bots/items/write-support'
 import { forkItemCardsAfterWrite, why, type ItemCardRuntime } from './item-card-sync'
 
 const CARD_CALL_MS = 30_000

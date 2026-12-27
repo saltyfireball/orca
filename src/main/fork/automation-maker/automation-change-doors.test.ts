@@ -39,7 +39,7 @@ vi.mock('electron', () => ({
   safeStorage: { isEncryptionAvailable: () => false }
 }))
 vi.mock('../../telemetry/client', () => ({ track: vi.fn() }))
-vi.mock('../../bots/bot-session-tabs', async (importOriginal) => ({
+vi.mock('../../bots/chats/bot-session-tabs', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   botOfSession: (bots: { list: () => { id: string; name: string }[] }, sessionId: string) =>
     sessionId === CHAT ? (bots.list().find((bot) => bot.name === 'Pelican') ?? null) : null
@@ -200,7 +200,7 @@ describe("the maker rule's other doors (BAD-1592)", () => {
     const pause = await h.call('webhooks.pause', { hookId: 'wh_AbCdEfGhIjKlMnOp', paused: true })
     expect(pause.ok).toBe(false)
     expect(automation().enabled).toBe(true)
-    const run = h.store.createAutomationRun(automation(), Date.now(), 'manual')
+    const run = h.store.parts.automations.createAutomationRun(automation(), Date.now(), 'manual')
     const cancel = await h.call('automation.cancelRun', { automationId: owners.id, runId: run.id })
     expect(cancel.ok).toBe(false)
     const after = h.store.listAutomationRuns(owners.id).find((r) => r.id === run.id)

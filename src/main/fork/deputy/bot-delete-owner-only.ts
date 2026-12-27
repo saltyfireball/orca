@@ -3,7 +3,7 @@
 // BAD-2073: once the bot is gone its Blackfish Cloud invites follow BAD-2049's owner rule.
 import type { BotDeleteParams } from '../../../shared/rpc-contract/bots-params'
 import type { RpcContext } from '../../runtime/rpc/core'
-import { ownerOnly } from '../../runtime/rpc/methods/bots-caller-gates'
+import { ownerOnly } from '../../runtime/rpc/methods/bots/access/caller-gates'
 import { forkSyncBotShareInvitesAsOwner } from '../blackfish-cloud/bot-share-invite-owner'
 
 /** A hard gate the owner's deputy grant does not open. */

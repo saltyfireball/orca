@@ -17,9 +17,9 @@ vi.mock('@/lib/bot-hosts', () => ({
   botRefKey: (bot: { id: string }) => bot.id,
   callBotRpc: async () => shown.answer
 }))
-vi.mock('../../components/bots/bot-host-capability', () => ({ botHostTakes: () => true }))
+vi.mock('../../components/bots/hosts/bot-host-capability', () => ({ botHostTakes: () => true }))
 
-import { setBotItemsStatus } from '../../components/bots/items/bot-item-bulk-writes'
+import { setBotItemsStatus } from '../../components/bots/items/list/bot-item-bulk-writes'
 
 const BOT = { id: 'b1', hostId: 'local' } as never
 

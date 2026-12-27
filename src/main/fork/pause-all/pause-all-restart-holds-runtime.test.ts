@@ -45,19 +45,19 @@ afterEach(async () => {
 
 /** A worker cut mid-turn by a restart, its terminal gone. */
 function lostWorker(db: OrchestrationDb): string {
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'maintenance',
     coordinatorHandle: 'term_coordinator',
     coordinatorPaneKey: 'tab_c:leaf_c'
   })
-  const task = db.createTask({ spec: 'keep working', runId: run.id })
-  const { dispatch } = db.createStartingWorkerDispatch({
+  const task = db.tasks.createTask({ spec: 'keep working', runId: run.id })
+  const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
     creator: { kind: 'system' },
     maxDepth: Number.MAX_SAFE_INTEGER,
     taskId: task.id,
     startOptions: { topology: 'current', agent: 'codex' }
   })
-  db.prepareStartingWorkerAuthority({
+  db.workerAuthority.prepareStartingWorkerAuthority({
     dispatchId: dispatch.id,
     handle: 'term_lost',
     paneKey: 'tab_lost:33333333-3333-4333-8333-333333333333',
@@ -67,7 +67,7 @@ function lostWorker(db: OrchestrationDb): string {
     effects: [],
     terminalOwnership: 'created'
   })
-  db.markWorkerDispatchReady(dispatch.id)
+  db.workerDispatches.markWorkerDispatchReady(dispatch.id)
   db.db
     .prepare('UPDATE worker_terminal_resources SET resume_session = ? WHERE owner_dispatch_id = ?')
     .run(
@@ -86,12 +86,6 @@ function lostWorker(db: OrchestrationDb): string {
   return dispatch.id
 }
 
-type RuntimePorts = {
-  legacyWorkerRecoveryPersistence: { prepare: () => { candidates: { dispatchId: string }[] } }
-  holdLostWorkerForRestartResume: (candidate: { dispatchId: string }) => boolean
-  terminalWorkerRestartResume: { isHeld: (dispatchId: string) => boolean }
-}
-
 /** One app start: a new runtime over the same data folder and orchestration database. */
 async function appStart() {
   const store = createStore()
@@ -101,32 +95,35 @@ async function appStart() {
   const db = new OrchestrationDb(dbFile)
   runtime.setOrchestrationDb(db)
   const reopen = vi
-    .spyOn(runtime, 'resumeAgentSessionInWorkspace')
+    .spyOn(runtime.parts.mobileTerminals, 'resumeAgentSessionInWorkspace')
     .mockResolvedValue({ ok: true, handle: 'term_resumed' } as never)
-  vi.spyOn(runtime, 'getOrchestrationDispatchAuthority').mockReturnValue(null)
-  vi.spyOn(runtime, 'getTerminalPaneKey').mockReturnValue(
+  vi.spyOn(runtime.parts.orchestration, 'getOrchestrationDispatchAuthority').mockReturnValue(null)
+  vi.spyOn(runtime.parts.records, 'getTerminalPaneKey').mockReturnValue(
     'tab_new:44444444-4444-4444-8444-444444444444'
   )
-  vi.spyOn(runtime, 'getTerminalProcessIncarnation').mockReturnValue(
+  vi.spyOn(runtime.parts.records, 'getTerminalProcessIncarnation').mockReturnValue(
     'pty-new:22222222-2222-4222-8222-222222222222'
   )
   const sendPrompt = vi
-    .spyOn(runtime, 'sendTerminalAgentPrompt')
+    .spyOn(runtime.parts.input, 'sendTerminalAgentPrompt')
     .mockResolvedValue({ prompt: { observation: 'unsupported', stages: [] } } as never)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the recovery pass's own plan, hold port and resume, protected on the runtime.
-  const ports = runtime as unknown as RuntimePorts
+  const { recovery } = runtime.parts
   /** The start's recovery pass: every lost worker the real plan names goes to the real hold port. */
   const recover = (): string[] =>
-    ports.legacyWorkerRecoveryPersistence.prepare().candidates.flatMap((candidate) => {
+    recovery.legacyWorkerRecoveryPersistence.prepare().candidates.flatMap((candidate) => {
       // The pass skips a worker this start is already resuming.
-      if (ports.terminalWorkerRestartResume.isHeld(candidate.dispatchId)) {
+      if (recovery.terminalWorkerRestartResume.isHeld(candidate.dispatchId)) {
         return []
       }
-      expect(ports.holdLostWorkerForRestartResume(candidate)).toBe(true)
+      expect(
+        recovery.terminalWorkerRestartResume.holdForReopen(candidate.dispatchId, () =>
+          runtime.parts.workers.failLostRestartWorker(candidate.dispatchId)
+        )
+      ).toBe(true)
       return [candidate.dispatchId]
     })
   /** The real startup hook: restored terminals are placed. */
-  const settle = (): void => void runtime.reportWorkerStopsAcrossRestartOnce()
+  const settle = (): void => void runtime.parts.recovery.reportWorkerStopsAcrossRestartOnce()
   return { runtime, db, reopen, sendPrompt, recover, settle }
 }
 
@@ -148,7 +145,7 @@ describe('Pause all over the real runtime restart resume', () => {
 
     expect(first.recover()).toEqual([dispatchId])
     first.settle()
-    expect(first.runtime.terminalWorkerRestartOffers.list()).toMatchObject([
+    expect(first.runtime.parts.recovery.terminalWorkerRestartOffers.list()).toMatchObject([
       { sessionId: dispatchId, surface: 'terminal', heldReason: PAUSE_ALL_RESTART_HELD_REASON }
     ])
     expect(first.reopen).not.toHaveBeenCalled()
@@ -156,8 +153,10 @@ describe('Pause all over the real runtime restart resume', () => {
     await resumeAllFromPairedClient(first.runtime)
     await vi.waitFor(() => expect(first.sendPrompt).toHaveBeenCalledTimes(1))
     expect(first.reopen).toHaveBeenCalledTimes(1)
-    expect(first.db.getDispatchContextById(dispatchId)?.assignee_handle).toBe('term_resumed')
-    expect(first.runtime.terminalWorkerRestartOffers.list()).toEqual([])
+    expect(first.db.dispatches.getDispatchContextById(dispatchId)?.assignee_handle).toBe(
+      'term_resumed'
+    )
+    expect(first.runtime.parts.recovery.terminalWorkerRestartOffers.list()).toEqual([])
     first.db.close()
   })
 
@@ -167,7 +166,9 @@ describe('Pause all over the real runtime restart resume', () => {
     await writeForkPauseAll(true, { by: 'cli' })
     first.recover()
     first.settle()
-    await vi.waitFor(() => expect(first.runtime.terminalWorkerRestartOffers.list()).toHaveLength(1))
+    await vi.waitFor(() =>
+      expect(first.runtime.parts.recovery.terminalWorkerRestartOffers.list()).toHaveLength(1)
+    )
     // The note reaches disk before the app quits.
     const note = join(testState.dir, PAUSE_ALL_RESTART_HOLDS_FILE_NAME)
     await vi.waitFor(() => expect(readFileSync(note, 'utf8')).toContain(dispatchId))

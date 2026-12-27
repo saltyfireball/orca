@@ -35,7 +35,7 @@ vi.mock('../../ipc/bun-aot-runtime', () => ({
   prepareBunAotRuntimeForBoot: async () => {},
   startBunAotRuntimeLifecycle: async () => {}
 }))
-vi.mock('../../startup/linux-runtime/linux-rttime-limit', () => ({
+vi.mock('../../system/linux-rttime-limit', () => ({
   shouldLoadRealtimeSchedulingGuard: async () => false
 }))
 vi.mock('../../core-desktop/desktop-core-composition', () => ({

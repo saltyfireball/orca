@@ -147,6 +147,7 @@ export type WorkerRetryStop = {
    *  upstream in 1.4.272) are never a failure to heal, so they hold as `not-a-failure`. */
   reason:
     | 'finished'
+    | 'interrupted'
     | 'errored'
     | 'needs-input'
     | 'exited'

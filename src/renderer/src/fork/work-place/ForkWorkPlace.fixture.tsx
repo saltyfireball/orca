@@ -1,19 +1,24 @@
 // BAD-1471: where work happens, in each view it shows in.
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { stubBots } from '../../component-fixtures/fixture-bots'
-import { BotItemRow } from '@/components/bots/items/BotItemRow'
+import { BotItemRow } from '@/components/bots/items/list/BotItemRow'
 import { NativeChatMarkdown } from '@/components/native-chat/markdown/NativeChatMarkdown'
 import { AgentKanbanCard } from '@/components/dashboard/board/AgentKanbanCard'
 import { NativeChatClientAskRequestCard } from '@/components/native-chat/NativeChatClientAskRequestCard'
-import type { BotRequestCard } from '../../../../shared/bots/bot-request-card'
-import { chat, fixtureFor, HOUR, NOW } from '@/components/bots/bot-sidebar-entry-fixture'
+import type { BotRequestCard } from '../../../../shared/bots/requests/bot-request-card'
+import {
+  chat,
+  fixtureFor,
+  HOUR,
+  NOW
+} from '@/components/bots/sidebar/rows/bot-sidebar-entry-fixture'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import type { PublicKnownRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { Bot } from '../../../../shared/bot-types'
 import { mascotAvatar } from '../../../../shared/bot-avatar'
-import type { BotItem, BotItemLinkView } from '../../../../shared/bots/bot-items'
-import { makeTestBotItem } from '../../../../shared/bots/bot-item.test-fixture'
+import type { BotItem, BotItemLinkView } from '../../../../shared/bots/items/bot-items'
+import { makeTestBotItem } from '../../../../shared/bots/items/bot-item.test-fixture'
 import type { DashboardCard } from '../../../../shared/agent-status/presentation/dashboard-snapshot'
 import {
   folderWorkspaceKey,

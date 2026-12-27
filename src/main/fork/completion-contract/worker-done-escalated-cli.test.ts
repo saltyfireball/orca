@@ -72,12 +72,16 @@ async function setup(peer: boolean): Promise<Setup> {
   runtime.setOrchestrationDb(db)
   // On a paired start the worker's Run is the home's, admitted on the server that runs it.
   const runId = peer
-    ? db.admitPeerRun({
+    ? db.peerRuns.admitPeerRun({
         peerFingerprint: 'fp_home',
         peerRun: { runId: 'run_home', conversationId: 'conv_home', label: 'home' }
       }).run_id
-    : db.createRun({ objective: 'o', coordinatorHandle: 'term_coord', coordinatorPaneKey: null }).id
-  const taskId = db.createTask({ runId, spec: 'work' }).id
+    : db.runs.createRun({
+        objective: 'o',
+        coordinatorHandle: 'term_coord',
+        coordinatorPaneKey: null
+      }).id
+  const taskId = db.tasks.createTask({ runId, spec: 'work' }).id
   forkStoreDoneContract(db, taskId, { forkResultSchema: SCHEMA })
   const dispatchId = createRootDispatch(db, taskId, 'term_worker').id
   return { db, taskId, dispatchId, runtime }
@@ -158,7 +162,7 @@ describe.each([
     }
     const last = await workerDone(s, '{"verdict":"maybe"}')
     expect(readContract(s.db, s.taskId)?.escalated).toBe(true)
-    expect(s.db.getTask(s.taskId)?.status).not.toBe('completed')
+    expect(s.db.tasks.getTask(s.taskId)?.status).not.toBe('completed')
     expect(last.error?.code).toBe('worker_done_escalated')
     expect(last.error?.message).toContain('sent your report to the coordinator as an escalation')
     expect(last.error?.message).toContain('the Task stays open')

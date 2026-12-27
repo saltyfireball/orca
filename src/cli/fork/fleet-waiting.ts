@@ -5,7 +5,7 @@
 // bot sent another for the owner that no reply answered. A host without BAD-1503 lists only items.
 // A Run whose coordinator chat is gone has ended: its asks are counted per host, not listed, unless
 // asked for (`includeEnded`), and never once older than FLEET_ENDED_DAYS.
-import type { BotItem } from '../../shared/bots/bot-items'
+import type { BotItem } from '../../shared/bots/items/bot-items'
 import type { ForkWorkerCoordinator } from '../../shared/fork/agent-worker-line'
 import {
   FLEET_WINDOW_DAYS,

@@ -10,6 +10,7 @@ export const FORK_LAUNCH_DEFAULTS_METHODS = [
     name: 'fork.launchDefaults.show',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: async (_params, { runtime }) => {
       const settings = runtime.requireStore().getSettings() as {

@@ -52,7 +52,7 @@ vi.mock('../../acp/process/acp-agent-connection', async (importOriginal) => {
 })
 
 const { checkAntigravityHostAcp, forgetAntigravityHostAcpChecks } =
-  await import('../../antigravity/antigravity-host-acp')
+  await import('../../antigravity/acp/antigravity-host-acp')
 
 const folders: string[] = []
 afterEach(async () => {

@@ -14,7 +14,7 @@ import {
 import {
   BotHostSignInBlocked,
   useBotHostSignInFromHere
-} from '@/components/bots/bot-host-sign-in-from-here'
+} from '@/components/bots/hosts/bot-host-sign-in-from-here'
 import type { Bot } from '../../../../shared/bot-types'
 
 export function BotShareHostSignIn({

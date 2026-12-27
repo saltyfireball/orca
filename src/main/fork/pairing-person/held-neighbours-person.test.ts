@@ -37,7 +37,7 @@ vi.mock('../restart-guard/restart-guard-hooks', async (importOriginal) => ({
     return true
   }
 }))
-vi.mock('../../runtime/rpc/methods/bots-caller-gates', async (importOriginal) => ({
+vi.mock('../../runtime/rpc/methods/bots/access/caller-gates', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   // Team sharing is off in the fork; on here, so an allowed unlink reaches the connector cloud.
   requireTeamSharing: () => {}
@@ -48,7 +48,7 @@ import { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
 import { STATUS_METHODS } from '../../runtime/rpc/methods/host-management/status'
 import { MANAGED_RUNTIME_INSTALL_METHODS } from '../../runtime/rpc/methods/host-management/managed-runtime-install'
-import { BOT_LINKS_METHODS } from '../../runtime/rpc/methods/bots-links'
+import { BOT_LINKS_METHODS } from '../../runtime/rpc/methods/bots/connectors/bots-links'
 import { FORK_SERVER_UPDATE_METHODS } from '../../runtime/rpc/methods/fork/fork-server-update'
 import { RuntimeClient } from '../../../cli/runtime/client'
 import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'

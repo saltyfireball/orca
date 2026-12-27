@@ -25,6 +25,7 @@ export const FORK_WORKTREE_MOVE_METHODS = [
     name: 'fork.worktreeMove.inspect',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkWorktreeMoveInspectParams,
     handler: async (params, ctx) => (await service(ctx)).inspect(params.worktree)
   }),
@@ -32,6 +33,7 @@ export const FORK_WORKTREE_MOVE_METHODS = [
     name: 'fork.worktreeMove.export',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkWorktreeMoveExportParams,
     handler: async (params, ctx) => (await service(ctx)).export(params)
   }),
@@ -41,6 +43,7 @@ export const FORK_WORKTREE_MOVE_METHODS = [
     name: 'fork.worktreeMove.begin',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkWorktreeMoveBeginParams,
     handler: async (params, ctx) => {
       await forkRequireOwnerPerson(
@@ -56,6 +59,7 @@ export const FORK_WORKTREE_MOVE_METHODS = [
     name: 'fork.worktreeMove.import',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkWorktreeMoveImportParams,
     handler: async (params, ctx) => (await service(ctx)).import(params)
   })

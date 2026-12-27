@@ -17,8 +17,8 @@ import {
   seedBot,
   seedBotAutomation
 } from '../../automations/bot-automation.test-fixture'
-import { botAutomationSessions } from '../../bots/bot-automation-sessions'
-import { sendBotGroupAutomationRun } from '../../bots/bot-group-automation-run'
+import { botAutomationSessions } from '../../bots/runs/bot-automation-sessions'
+import { sendBotGroupAutomationRun } from '../../bots/groups/bot-group-automation-run'
 import { resetForkInboxSourcesForTests } from '../idle-recovery/idle-recovery-sources'
 import { memberSession, room } from '../bot-room-hops/bot-room-hops-test-room'
 
@@ -39,7 +39,7 @@ vi.mock('../../telemetry/client', () => ({ track: vi.fn() }))
 
 const sent = vi.hoisted(() => ({ bodies: [] as string[] }))
 // The member's chat takes the turn: what deliverTurn sends is recorded, nothing runs.
-vi.mock('../../bots/bot-chat-session', async (importOriginal) => ({
+vi.mock('../../bots/chats/bot-chat-session', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   requireStructuredHost: async () => ({
     journalReads: async () => ({ operationSent: async () => false }),

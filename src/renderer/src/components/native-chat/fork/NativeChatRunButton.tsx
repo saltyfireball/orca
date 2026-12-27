@@ -4,12 +4,13 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { runQuickCommandInNewTab } from '@/lib/terminal/quick-commands/run-quick-command-in-new-tab'
 import { commandFromShellFence } from '../../../../../shared/fork/shell-fence'
 import {
   useNativeChatVisualOwner,
   type NativeChatVisualOwner
-} from '../media/visuals/native-chat-visual-owner'
+} from '../../../lib/agent-session/tab-identity/native-chat-visual-owner'
 import {
   isNativeChatRunTargetCurrent,
   nativeChatRunLaunchHostId,
@@ -81,11 +82,10 @@ function RunButton({
     (s) => findNativeChatRunWorkspace(s, worktreeId)?.displayName ?? null
   )
   // A chat in a terminal pane is keyed by its terminal tab; a chat tab by its own id.
-  const groupId = useAppStore((s) =>
+  const groupId = useAppStoreKey('unifiedTabsByWorktree', (value) =>
     tabId
-      ? (s.unifiedTabsByWorktree[worktreeId]?.find(
-          (tab) => tab.id === tabId || tab.entityId === tabId
-        )?.groupId ?? null)
+      ? (value[worktreeId]?.find((tab) => tab.id === tabId || tab.entityId === tabId)?.groupId ??
+        null)
       : null
   )
 

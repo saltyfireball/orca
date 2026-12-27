@@ -1,7 +1,7 @@
 // Bot rooms from the CLI (BAD-1092, FORK.md): one room's lines as a reader outside Orca needs them,
 // each with its author, sequence, thread and time, the turns it started and their saved replies,
 // and the room's reply mode, which says who a post with no @Name reaches.
-import type { BotGroup, BotGroupMessage, BotGroupTurn } from '../../../shared/bots/bot-group'
+import type { BotGroup, BotGroupMessage, BotGroupTurn } from '../../../shared/bots/groups/bot-group'
 import type {
   BotRoomLineKind,
   BotRoomLineRead,
@@ -9,8 +9,8 @@ import type {
   BotRoomTurnRead,
   ForkBotRoomReadResult
 } from '../../../shared/fork/bot-rooms'
-import { completedGroupReplies } from '../../bots/bot-group-completed-replies'
-import type { BotGroupRuntime } from '../../bots/bot-group-runtime'
+import { completedGroupReplies } from '../../bots/groups/bot-group-completed-replies'
+import type { BotGroupRuntime } from '../../bots/groups/bot-group-runtime'
 
 function lineKind(message: BotGroupMessage): BotRoomLineKind {
   if (message.author.kind === 'owner') {

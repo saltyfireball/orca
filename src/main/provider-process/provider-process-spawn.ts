@@ -3,7 +3,7 @@ import {
   assertProviderSpawnAllowed,
   getHostDaemonLaunchSignal,
   isHostShuttingDown
-} from '../startup/quit/host-shutdown-state'
+} from '../host/host-shutdown-state'
 import { spawnProcess } from '@orca/process-host'
 import type { ChildProcess } from 'node:child_process'
 import { dirname } from 'node:path'
@@ -88,7 +88,9 @@ export function spawnProviderProcess(
   assertProviderSpawnAllowed()
   // Fork (SLRM-2316): a chat-survive broker runs the Node supervisor, never the native launcher.
   const bootId =
-    spec.supervised && !forkLegacyProviderLaunch(spawnImpl) ? providerOwnershipBootId() : null
+    spec.supervised && !spec.scriptOwner && !forkLegacyProviderLaunch(spawnImpl)
+      ? providerOwnershipBootId()
+      : null
   const child = spawnChild(spec, spawnImpl, allowHost, bootId)
   bindClaudeRefreshWait(child, spec)
   return child

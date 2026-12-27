@@ -1,13 +1,13 @@
 // BAD-2127: workspace cleanup's Git evidence with the drive question. A checkout whose drive is not
 // connected looks deleted, which upstream reads as clean; here it is unread, and the drive is named.
 import type { LostWorkMissingDrive } from '../../../shared/fork/lost-work'
-import * as upstream from '../../ipc/workspace-cleanup/workspace-cleanup-git-evidence'
-import { resolveWorkspaceCleanupWorktreeGitRoute } from '../../ipc/workspace-cleanup/workspace-cleanup-git-route'
+import * as upstream from '../../workspaces/cleanup/scan/workspace-cleanup-git-evidence'
+import { resolveWorkspaceCleanupWorktreeGitRoute } from '../../workspaces/cleanup/scan/workspace-cleanup-git-route'
 import {
   WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
   throwIfWorkspaceCleanupScanAborted,
   withWorkspaceCleanupTimeout
-} from '../../ipc/workspace-cleanup/workspace-cleanup-scan-primitives'
+} from '../../workspaces/cleanup/scan/workspace-cleanup-scan-primitives'
 import { forkUnpluggedDrive } from './unplugged-drive'
 
 export type WorkspaceCleanupGitEvidence = upstream.WorkspaceCleanupGitEvidence & {

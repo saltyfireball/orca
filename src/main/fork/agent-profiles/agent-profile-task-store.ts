@@ -16,7 +16,9 @@ import {
 } from '../fork-tables/fork-tables-client'
 
 type Handle = {
-  getDispatchContextById: (id: string) => { task_id: string } | undefined | null
+  dispatches: {
+    getDispatchContextById: (id: string) => { task_id: string } | undefined | null
+  }
 }
 
 export type ForkTaskLaunch = {
@@ -151,7 +153,7 @@ export function forkContinuedTaskId(
 ): string | undefined {
   return (
     (continuesDispatchId
-      ? handle.getDispatchContextById(continuesDispatchId)?.task_id
+      ? handle.dispatches.getDispatchContextById(continuesDispatchId)?.task_id
       : undefined) ?? taskId
   )
 }
@@ -184,7 +186,7 @@ export function forkStoreTaskProfilePreamble(
     return
   }
   const from = continuesDispatchId
-    ? handle.getDispatchContextById(continuesDispatchId)?.task_id
+    ? handle.dispatches.getDispatchContextById(continuesDispatchId)?.task_id
     : undefined
   const carried = from && from !== taskId ? read(from) : null
   if (carried) {

@@ -99,8 +99,10 @@ async function host() {
   store.addRepo({ id: 'r1', path: '/repo', displayName: 'demo', badgeColor: '#fff', addedAt: 1 })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the real Store is what the runtime is built on.
   const runtime = new OrcaRuntimeService(store as never)
-  vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined as never)
-  vi.spyOn(runtime, 'showManagedWorktree').mockResolvedValue({
+  vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(
+    undefined as never
+  )
+  vi.spyOn(runtime.parts.catalog, 'showManagedWorktree').mockResolvedValue({
     id: WORKSPACE,
     repoId: 'r1',
     path: '/repo/wt'

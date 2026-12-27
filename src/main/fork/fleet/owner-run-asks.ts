@@ -27,11 +27,11 @@ function coordinatorOf(
   message: MessageRow,
   dispatchId: string | null
 ): ForkWorkerCoordinator {
-  if (dispatchId && db.getDispatchContextById(dispatchId)) {
+  if (dispatchId && db.dispatches.getDispatchContextById(dispatchId)) {
     return forkWorkerCoordinator(db, dispatchId)
   }
-  const coordinatedFrom = db.getPeerRun(message.run_id)?.home_label
-  const chat = db.getRun(message.run_id)?.coordinator_orca_session_id
+  const coordinatedFrom = db.peerRuns.getPeerRun(message.run_id)?.home_label
+  const chat = db.runs.getRun(message.run_id)?.coordinator_orca_session_id
   return { ...(coordinatedFrom ? { coordinatedFrom } : {}), ...(chat ? { chat } : {}) }
 }
 

@@ -40,12 +40,20 @@ export const AGENT_CONVERSATION_METHODS = [
     name: 'agent.list',
     permission: 'workspace',
     share: 'not-shared',
+    // Agent ids, chat records and transcripts live on the host that runs the agent.
+    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
     params: AgentListParams,
     handler: async (params, { runtime }): Promise<AgentListResult> => {
       const list = projectAgentConversationList(
-        await runtime.getWorktreePs(AGENT_LIST_WORKTREE_LIMIT, true, false, params.worktreeId, {
-          includeSidebarHidden: true
-        }),
+        await runtime.parts.overview.getWorktreePs(
+          AGENT_LIST_WORKTREE_LIMIT,
+          true,
+          false,
+          params.worktreeId,
+          {
+            agentInventory: true
+          }
+        ),
         params
       )
       // Fork (BAD-1266): a chat stopped at its usage limit says so.
@@ -59,6 +67,7 @@ export const AGENT_CONVERSATION_METHODS = [
     name: 'agent.show',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: AgentShowParams,
     handler: async (params, { runtime }): Promise<AgentShowResult> => {
       const resolved = await resolveAgentConversation(runtime, params.id)
@@ -70,7 +79,9 @@ export const AGENT_CONVERSATION_METHODS = [
           forkAgentRowsWithWorker(
             runtime,
             resolved.orcaSessionId,
-            forkAgentRowsWithCommandGuards(await agentConversationPlaces(runtime, resolved))
+            forkAgentRowsWithCommandGuards(
+              await agentConversationPlaces(runtime, runtime.parts.sessions, resolved)
+            )
           )
         )
       }
@@ -80,6 +91,7 @@ export const AGENT_CONVERSATION_METHODS = [
     name: 'agent.read',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: AgentReadParams,
     handler: async (params, ctx): Promise<AgentReadResult & ForkAgentReadPlace> => {
       const resolved = await resolveAgentConversation(ctx.runtime, params.id)
@@ -91,6 +103,7 @@ export const AGENT_CONVERSATION_METHODS = [
     name: 'agent.send',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: AgentSendParams,
     handler: async (params, ctx): Promise<AgentSendResult> => sendToAgentConversation(ctx, params)
   }),
@@ -98,6 +111,7 @@ export const AGENT_CONVERSATION_METHODS = [
     name: 'agent.wait',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: AgentWaitParams,
     // Fork (BAD-1828): `until: settled` waits for the chat, its workers and their reports' turns.
     // BAD-1877: either answer names the MCP servers the chat runs without.

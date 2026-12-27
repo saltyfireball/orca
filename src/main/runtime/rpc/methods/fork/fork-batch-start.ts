@@ -91,6 +91,7 @@ export const FORK_BATCH_START_METHODS = [
     requires: () => agentLaunchFeatureRequirement({}),
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkBatchStartParams,
     handler: async (params, ctx): Promise<ForkBatchStartResult> =>
       runForkBatchStart(batchStartDeps(ctx), params)

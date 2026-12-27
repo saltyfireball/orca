@@ -1,10 +1,10 @@
 // Fleet view (BAD-1503, FORK.md): `orca fleet now`, what every bot is doing. Per bot, from the host
 // that runs it: its open items (`bots.items.list`), its live workers (`bots.work.list`), its open
 // chats (`bots.chats`) with each one's state from `worktree ps`, and its last ask and answer.
-import type { BotItem } from '../../shared/bots/bot-items'
-import type { BotChatRow } from '../../shared/bots/bot-chat-row'
-import { BOT_CHAT_ID_PREFIX } from '../../shared/bots/bot-chat-row'
-import type { BotWorkListResult } from '../../shared/bots/bot-work-list'
+import type { BotItem } from '../../shared/bots/items/bot-items'
+import type { BotChatRow } from '../../shared/bots/chats/bot-chat-row'
+import { BOT_CHAT_ID_PREFIX } from '../../shared/bots/chats/bot-chat-row'
+import type { BotWorkListResult } from '../../shared/bots/work/bot-work-list'
 import { formatBotDeepLink } from '../../shared/bot-deep-link'
 import { forkCardKeyOf } from '../../shared/fork/work-place'
 import type { BotRosterEntry } from '../../shared/bot-roster'

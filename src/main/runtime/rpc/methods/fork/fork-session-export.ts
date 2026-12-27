@@ -12,6 +12,7 @@ export const FORK_SESSION_EXPORT_METHODS = [
     name: 'fork.sessionExport.read',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkSessionExportReadParams,
     handler: async (params, ctx): Promise<SessionExportDocument> =>
       readSessionExport(ctx, params.id)

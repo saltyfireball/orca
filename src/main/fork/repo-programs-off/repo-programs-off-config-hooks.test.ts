@@ -54,7 +54,7 @@ async function workerStart(p: ProgramsProject): Promise<string> {
   const { worktree } = await createWorkerWorktree({
     runtime: p.runtime,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: creation records only worker stages.
-    db: { recordWorkerStage: () => {} } as never,
+    db: { workerStages: { recordWorkerStage: () => {} } } as never,
     dispatchId: 'ctx_sample',
     requestedWorktree: 'new-top-level',
     target: { repoSelector: `id:${p.repo.id}` },
@@ -90,7 +90,9 @@ describe.runIf(configHooks)('config hooks with repository programs off (BAD-1790
       setupDecision: 'skip',
       forkRepoProgramsOff: true
     })
-    await p.runtime.createManagedWorktree(buildManagedWorktreeCreateArgs(params, {}))
+    await p.runtime.parts.workspaceCreation.createManagedWorktree(
+      buildManagedWorktreeCreateArgs(params, {})
+    )
     expect(p.hookRan()).toBe(false)
   }, 60_000)
 

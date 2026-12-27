@@ -3,10 +3,10 @@
 import { expect, it, vi } from 'vitest'
 import type { IssueInfo, PRInfo } from '../../shared/github/pull-requests/pull-request-types'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
-import { BotItemLinkJoin } from './bot-items-link-join'
-import type { BotItemLinkKind } from '../../shared/bots/bot-items'
-import type { BotWorkRuntime } from './bot-work-runtime'
-import type { BotWorkWorker } from './bot-work-types'
+import { BotItemLinkJoin } from './items/bot-items-link-join'
+import type { BotItemLinkKind } from '../../shared/bots/items/bot-items'
+import type { BotWorkRuntime } from './work/bot-work-runtime'
+import type { BotWorkWorker } from './work/bot-work-types'
 
 const worker: BotWorkWorker = {
   dispatchId: 'ctx_1',
@@ -27,11 +27,11 @@ const serverAttempt: BotWorkWorker = { ...worker, dispatchId: 'ctx_srv', host: '
 vi.mock('../runtime/orchestration/dock/worker-dock-read', () => ({
   readWorkerDockReasons: () => new Map()
 }))
-vi.mock('./bot-work-workers-read', () => ({
+vi.mock('./work/bot-work-workers-read', () => ({
   readWorkers: async (_runtime: unknown, ids: readonly string[]) =>
     new Map(ids.map((id) => [id, id === 'ctx_srv' ? serverAttempt : worker]))
 }))
-vi.mock('./bot-work-runtime', () => ({
+vi.mock('./work/bot-work-runtime', () => ({
   // Upstream 1.4.273 reads a worker's workspace through `workspaceReader`.
   workspaceReader: () => async () => ({
     name: 'share',
@@ -75,8 +75,8 @@ it("keeps a server attempt's report empty when a local retry of its Task reporte
   // Upstream reads each Dispatch's result in one SQL batch (v1.4.297: by Dispatch, through its
   // Task), so the Task and the local retry's Dispatch live in a real database.
   const db = new OrchestrationDb(':memory:')
-  const task = db.createTask({ runId: 'run_legacy_local', spec: 'Fix share dialog' })
-  const { dispatch } = db.createStartingWorkerDispatch({
+  const task = db.tasks.createTask({ runId: 'run_legacy_local', spec: 'Fix share dialog' })
+  const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
     creator: { kind: 'system' },
     maxDepth: 10,
     taskId: task.id,

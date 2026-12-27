@@ -21,14 +21,14 @@ import {
   isOpenBotItemStatus,
   type BotItem,
   type BotItemStatus
-} from '../../../../../shared/bots/bot-items'
-import { BotItemLinkChips } from './BotItemLinkChips'
+} from '../../../../../shared/bots/items/bot-items'
+import { BotItemLinkChips } from './links/BotItemLinkChips'
 import { useForkServerWorkerLinks } from '@/fork/bot-server-worker/use-fork-server-worker-links'
-import { BotItemStatusIcon } from './BotItemStatusIcon'
-import { BotItemSnoozeMenuItems, type BotItemSnoozing } from './BotItemSnooze'
-import { formatBotItemSnoozeTime } from './bot-item-snooze-time'
-import { botItemPickName, botItemStatusName } from './bot-item-status-name'
-import { botHostTakes } from '../bot-host-capability'
+import { BotItemStatusIcon } from './status/BotItemStatusIcon'
+import { BotItemSnoozeMenuItems, type BotItemSnoozing } from './status/BotItemSnooze'
+import { formatBotItemSnoozeTime } from './status/bot-item-snooze-time'
+import { botItemPickName, botItemStatusName } from './status/bot-item-status-name'
+import { botHostTakes } from '../hosts/bot-host-capability'
 import { BOTS_ITEM_WAITING_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
 import { NativeChatMessageTimestamp } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
 import { cn } from '@/lib/class-names'

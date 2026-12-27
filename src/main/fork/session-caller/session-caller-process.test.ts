@@ -516,7 +516,7 @@ describe('an agent in an Orca terminal (BAD-2107)', () => {
       const done = { type: 'worker_done', subject: 'Done', body: 'It is done.' }
       const payload = JSON.stringify({ taskId, dispatchId, outcome: 'succeeded' })
       expect(await mail('orchestration.send', { ...done, payload })).toEqual({ ok: true })
-      expect(db.getTask(taskId)?.status).toBe('completed')
+      expect(db.tasks.getTask(taskId)?.status).toBe('completed')
     } finally {
       db.close()
     }

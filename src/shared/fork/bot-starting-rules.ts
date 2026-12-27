@@ -2,7 +2,7 @@
 // upstream's read-only "## Never" block. Unset or empty keeps upstream's exact text. Applied by
 // the one hook in the bot controller, so it covers every way a bot is made from a seed: the New bot
 // dialog, `bot create --offer` cards, templates and the quick task router.
-import { READ_ONLY_START } from '../bots/bot-proposal'
+import { READ_ONLY_START } from '../bots/create/bot-proposal'
 
 export type ForkBotStartingRulesSettings = {
   /** Fork bot starting rules (SLRM-2459): Markdown a new bot's SOUL.md gets in place of the default "## Never" block that keeps it read-only until its owner says otherwise; unset or empty keeps that default. Set it in the Settings screen. */

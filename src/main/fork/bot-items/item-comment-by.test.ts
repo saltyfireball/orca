@@ -7,14 +7,14 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { BOT_ITEM_MAIL_SENDER } from '../../../shared/bots/bot-item-mail-sender'
+import { BOT_ITEM_MAIL_SENDER } from '../../../shared/bots/items/bot-item-mail-sender'
 import { FORK_OWNER_TOKEN_DEVICE } from '../../../shared/fork/owner-token'
-import { BotItemsStore } from '../../bots/bot-items-store'
-import type { BotItemOwnerActor } from '../../bots/bot-items-input'
+import { BotItemsStore } from '../../bots/items/bot-items-store'
+import type { BotItemOwnerActor } from '../../bots/items/bot-items-input'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { structuredMailMessage } from '../../runtime/orchestration/mailbox/structured-mail/structured-mail-source'
 import type { RpcContext } from '../../runtime/rpc/core'
-import { ownerActor } from '../../runtime/rpc/methods/bots-items-owner-person'
+import { ownerActor } from '../../runtime/rpc/methods/bots/items/owner-person'
 import { forkCustomAcpTurnMeta } from '../custom-acp-agents/custom-acp-turn-author'
 import { forkItemMailCommentBy } from './item-comment-by'
 
@@ -68,7 +68,7 @@ function authorOfMail(
   items.markMailSent(owed.changes.map(({ event }) => event.id))
   mails += 1
   const id = `mail-${mails}`
-  db.insertMessage({
+  db.messages.insertMessage({
     id,
     from,
     to: 'orca_session_id:chat-home',
@@ -83,7 +83,7 @@ function authorOfMail(
     db,
     mailboxHandle: 'orca_session_id:chat-home',
     dispatchId: null,
-    message: db.getMessageById(id)!,
+    message: db.inbox.getMessageById(id)!,
     cliCommand: 'orca',
     senderSnapshot: () => ({ name: null, agent: null }),
     followUp: undefined

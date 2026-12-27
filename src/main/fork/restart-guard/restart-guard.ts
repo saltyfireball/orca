@@ -17,7 +17,7 @@ import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-w
 import { mainProcessState } from '../../startup/main-process-state'
 import { mainWindow } from '../../window/app-window-registry'
 import { isProcessQuitRequested } from '../../startup/quit/process-quit-request'
-import { quitTeardownStartGate } from '../../startup/quit/quit-teardown-start-gate'
+import { quitTeardownStartGate } from '../../host/quit-teardown-start-gate'
 import { translateMain } from '../../i18n/main-i18n'
 import { safelyRevealWindow } from '../../window/activation/focus-existing-window'
 import { isBackgroundLaunch } from '../../window/activation/foreground-activation-policy'

@@ -14,7 +14,7 @@ import {
   markForkOwnerDevice,
   resetForkOwnerDeviceMarksForTests
 } from '../device-approval/owner-device-marks'
-import { botItemChangeMail } from '../../bots/bot-items-mail-text'
+import { botItemChangeMail } from '../../bots/items/bot-items-mail-text'
 import { rig, settleTeammateRig, TEAMMATE } from '../../bots/team-share/teammate-tabs.test-support'
 
 let dir = ''

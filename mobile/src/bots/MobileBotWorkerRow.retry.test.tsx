@@ -6,8 +6,8 @@
 import { createElement } from 'react'
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { BotChatTreeReadSchema } from '../../../src/shared/bots/bot-chat-tree-schema'
-import type { BotChatTreeWorker } from '../../../src/shared/bots/bot-chat-tree'
+import { BotChatTreeReadSchema } from '../../../src/shared/bots/chat-tree/bot-chat-tree-schema'
+import type { BotChatTreeWorker } from '../../../src/shared/bots/chat-tree/bot-chat-tree'
 import { MobileBotWorkerRow } from './chat-tree/MobileBotWorkerRow'
 
 vi.mock('react-native', () => ({

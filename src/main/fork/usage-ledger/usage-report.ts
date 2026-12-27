@@ -95,9 +95,11 @@ export function usagePricer(overrides: Record<string, ForkUsagePrice>): UsagePri
       estimateCodexCostUsd(model, {
         inputTokens: tokens.inputTokens + tokens.cacheReadTokens,
         cachedInputTokens: tokens.cacheReadTokens,
+        cacheWriteTokens: 0,
         outputTokens: tokens.outputTokens,
         longContextInputTokens: 0,
         longContextCachedInputTokens: 0,
+        longContextCacheWriteTokens: 0,
         longContextOutputTokens: 0
       })
     )

@@ -21,6 +21,7 @@ export const FORK_COMMAND_GUARDS_METHODS = [
     name: 'fork.commandGuards.list',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkCommandGuardsListParams,
     handler: async () => forkCommandGuardList()
   }),
@@ -28,6 +29,7 @@ export const FORK_COMMAND_GUARDS_METHODS = [
     name: 'fork.commandGuards.status',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkCommandGuardsStatusParams,
     handler: async () => ({
       ...forkCommandGuardStatus(agentHookServer.getStatusSnapshot()),
@@ -38,6 +40,7 @@ export const FORK_COMMAND_GUARDS_METHODS = [
     name: 'fork.commandGuards.allow',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkCommandGuardsAllowParams,
     // BAD-1393: an agent's change, either way, waits for a person.
     handler: async (params, ctx) => {

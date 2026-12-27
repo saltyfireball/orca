@@ -31,12 +31,12 @@ vi.mock('../../runtime/orchestration/db/schema/migrate', async (importOriginal) 
   const actual = await importOriginal<typeof SchemaMigrate>()
   return {
     ...actual,
-    migrate(this: OrchestrationDb): void {
+    migrate(orchestration: OrchestrationDb): void {
       const failure = migration.failures.shift()
       if (failure) {
         throw failure
       }
-      actual.migrate.call(this)
+      actual.migrate(orchestration)
     }
   }
 })

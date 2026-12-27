@@ -72,7 +72,7 @@ beforeEach(() => {
   resetForkPauseAllWorkerWakesForTests()
   resetForkPauseAllSelfWakeForTests()
   db = new OrchestrationDb(':memory:')
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'watch',
     coordinatorHandle: 'term_coordinator',
     coordinatorPaneKey: 'tab_coordinator:44444444-4444-4444-8444-444444444444'
@@ -80,8 +80,8 @@ beforeEach(() => {
   if (!isOrcaSessionId(SESSION)) {
     throw new Error('the test session id must be an Orca session id')
   }
-  dispatchId = db.createDispatchContext({
-    taskId: db.createTask({ spec: 'run the long check', runId: run.id }).id,
+  dispatchId = db.dispatches.createDispatchContext({
+    taskId: db.tasks.createTask({ spec: 'run the long check', runId: run.id }).id,
     assigneeHandle: formatOrcaSessionAddress(SESSION),
     creator: { kind: 'system' },
     maxDepth: Number.MAX_SAFE_INTEGER

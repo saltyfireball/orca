@@ -9,18 +9,16 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { forkRefuseNestedRepoWork } from '../nested-repo-work/nested-repo-work'
 import { forkRefuseMountsBelow, type ForkMountIo } from '../worktree-mount-stop/worktree-mount-stop'
 
-type Options = Parameters<OrcaRuntimeService['removeManagedWorktreeWithNested']>[2]
+type NestedRemoval = OrcaRuntimeService['parts']['workspaceRemoval']['nestedWorktreeRemoval']
+type Options = Parameters<NestedRemoval['remove']>[2]
 
 export async function removeWithLandedNested(
-  runtime: Pick<
-    OrcaRuntimeService,
-    'previewNestedManagedWorktreeRemoval' | 'removeManagedWorktreeWithNested'
-  >,
+  removal: Pick<NestedRemoval, 'preview' | 'remove'>,
   selector: string,
   landed: readonly string[],
   options: NonNullable<Options>
 ): Promise<unknown> {
-  const plan = await runtime.previewNestedManagedWorktreeRemoval(selector, options.hostId)
+  const plan = await removal.preview(selector, options.hostId)
   const allowed = new Set(landed.map((path) => resolve(path)))
   // The plan ends with the workspace itself; every other entry must be a landed nested worktree.
   const children = plan.slice(0, -1)
@@ -28,7 +26,7 @@ export async function removeWithLandedNested(
   if (unknown) {
     throw new Error(`Refusing to remove the nested worktree ${unknown.path}: it was not checked.`)
   }
-  return runtime.removeManagedWorktreeWithNested(
+  return removal.remove(
     selector,
     plan.map((entry) => ({ path: entry.path, head: entry.head, branch: entry.branch })),
     { ...options, force: true }

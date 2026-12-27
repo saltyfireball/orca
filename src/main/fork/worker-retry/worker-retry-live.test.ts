@@ -41,12 +41,12 @@ const runtime = {
 
 function rig() {
   const db = new OrchestrationDb(':memory:')
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'retry',
     coordinatorHandle: 'term_coordinator',
     coordinatorPaneKey: 'tab-c::22222222-2222-4222-8222-222222222222' as never
   })
-  const task = db.createTask({ spec: 'build the thing', runId: run.id })
+  const task = db.tasks.createTask({ spec: 'build the thing', runId: run.id })
   const dispatch = createRootDispatch(db, task.id, 'term_worker')
   // The worker's own record, which a follow-up continues.
   db.db
@@ -93,7 +93,7 @@ describe('worker retry on a killed worker', () => {
   it('does nothing while the policy is off: the coordinator gets the escalation', () => {
     const { db, run, kill } = rig()
     kill()
-    expect(db.getUnreadRunMailbox(run.id, 100, ['escalation'])).toHaveLength(1)
+    expect(db.runDeliveries.getUnreadRunMailbox(run.id, 100, ['escalation'])).toHaveLength(1)
     expect(listRetries(db)).toEqual([])
   })
 
@@ -102,8 +102,8 @@ describe('worker retry on a killed worker', () => {
     const { db, run, dispatch, kill } = rig()
     kill()
     // The coordinator is told, as news, not as an escalation to act on.
-    expect(db.getUnreadRunMailbox(run.id, 100, ['escalation'])).toHaveLength(0)
-    expect(db.getUnreadRunMailbox(run.id, 100, ['status'])[0]?.body).toContain(
+    expect(db.runDeliveries.getUnreadRunMailbox(run.id, 100, ['escalation'])).toHaveLength(0)
+    expect(db.runDeliveries.getUnreadRunMailbox(run.id, 100, ['status'])[0]?.body).toContain(
       'automatic retry 1 of 2'
     )
     expect(listRetries(db)).toMatchObject([
@@ -140,13 +140,13 @@ describe('worker retry on a killed worker', () => {
     expect(readRunPolicy(db, run.id)).toMatchObject({ enabled: false })
     kill()
     expect(listRetries(db)).toEqual([])
-    expect(db.getUnreadRunMailbox(run.id, 100, ['escalation'])).toHaveLength(1)
+    expect(db.runDeliveries.getUnreadRunMailbox(run.id, 100, ['escalation'])).toHaveLength(1)
   })
 
   it('never retries a worker that reported failed on purpose', () => {
     settings = { forkWorkerRetry: true }
     const { db, run, task, dispatch, kill } = rig()
-    db.insertMessage({
+    db.messages.insertMessage({
       from: 'term_worker',
       to: `run:${run.id}`,
       subject: 'failed',
@@ -161,7 +161,7 @@ describe('worker retry on a killed worker', () => {
     kill()
     // Left to the coordinator, and `orca retry show` says why.
     expect(listRetries(db)).toMatchObject([{ status: 'skipped', detail: 'the worker reported' }])
-    expect(db.getUnreadRunMailbox(run.id, 100, ['escalation'])).toHaveLength(1)
+    expect(db.runDeliveries.getUnreadRunMailbox(run.id, 100, ['escalation'])).toHaveLength(1)
   })
 
   it('tells the coordinator when the restart itself fails', async () => {
@@ -171,7 +171,7 @@ describe('worker retry on a killed worker', () => {
     kill()
     await vi.advanceTimersByTimeAsync(31_000)
     expect(listRetries(db)).toMatchObject([{ status: 'failed', detail: 'no workspace' }])
-    expect(db.getUnreadRunMailbox(run.id, 100, ['escalation'])[0]?.subject).toContain(
+    expect(db.runDeliveries.getUnreadRunMailbox(run.id, 100, ['escalation'])[0]?.subject).toContain(
       'retry did not start'
     )
   })
@@ -183,7 +183,7 @@ const CHAT_TURN_WORKER = 'orca_session_id:worker-chat'
 /** A chat worker: its Dispatch stays open when its provider fails, and mail starts it again. */
 function chatRig(options: { chatCoordinator?: boolean; noCoordinator?: boolean } = {}) {
   const db = new OrchestrationDb(':memory:')
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'retry',
     coordinatorHandle: options.chatCoordinator || options.noCoordinator ? null : 'term_coordinator',
     coordinatorPaneKey:
@@ -192,7 +192,7 @@ function chatRig(options: { chatCoordinator?: boolean; noCoordinator?: boolean }
         : ('tab-c::22222222-2222-4222-8222-222222222222' as never),
     ...(options.chatCoordinator ? { coordinatorOrcaSessionId: CHAT_SESSION as never } : {})
   })
-  const task = db.createTask({ spec: 'build the thing', runId: run.id })
+  const task = db.tasks.createTask({ spec: 'build the thing', runId: run.id })
   const dispatch = createRootDispatch(db, task.id, CHAT_TURN_WORKER)
   db.db
     .prepare(
@@ -261,7 +261,7 @@ describe('worker retry for chat workers and chat-coordinated Runs (BAD-765)', ()
       chatCoordinator: true
     })
     providerError()
-    expect(db.getDispatchContextById(dispatch.id)?.status).toBe('dispatched')
+    expect(db.dispatches.getDispatchContextById(dispatch.id)?.status).toBe('dispatched')
     await vi.advanceTimersByTimeAsync(31_000)
     expect(started).toHaveBeenCalledTimes(1)
     const args = started.mock.calls[0]?.[0]
@@ -274,9 +274,9 @@ describe('worker retry for chat workers and chat-coordinated Runs (BAD-765)', ()
     expect(args.plan.kind).toBe('start')
     expect(args.plan.latest.id).toBe(dispatch.id)
     expect(args.message.body).toContain('build the thing')
-    expect(db.getDispatchContextById(dispatch.id)?.status).toBe('failed')
+    expect(db.dispatches.getDispatchContextById(dispatch.id)?.status).toBe('failed')
     expect(listRetries(db)).toMatchObject([{ status: 'started', retryDispatchId: 'ctx_retry_1' }])
-    expect(db.getUnreadRunMailbox(run.id, 100, ['escalation'])).toHaveLength(0)
+    expect(db.runDeliveries.getUnreadRunMailbox(run.id, 100, ['escalation'])).toHaveLength(0)
   })
 
   it('restarts a chat worker whose provider died, in a terminal-coordinated Run', async () => {
@@ -313,8 +313,8 @@ describe('worker retry for chat workers and chat-coordinated Runs (BAD-765)', ()
       { status: 'skipped', detail: 'the worker was closed on purpose' }
     ])
     // The coordinator hears of it as before: a demand to act, not "Orca is retrying".
-    expect(db.getUnreadRunMailbox(run.id, 100, ['escalation'])).toHaveLength(1)
-    expect(db.getUnreadRunMailbox(run.id, 100, ['status'])).toHaveLength(0)
+    expect(db.runDeliveries.getUnreadRunMailbox(run.id, 100, ['escalation'])).toHaveLength(1)
+    expect(db.runDeliveries.getUnreadRunMailbox(run.id, 100, ['status'])).toHaveLength(0)
   })
 
   it('leaves a provider error a retry cannot fix with the coordinator, and says why', () => {
@@ -323,13 +323,13 @@ describe('worker retry for chat workers and chat-coordinated Runs (BAD-765)', ()
     expect(listRetries(db)).toMatchObject([
       { status: 'skipped', detail: 'the error is not one a retry fixes' }
     ])
-    expect(db.getUnreadRunMailbox(run.id, 100, ['escalation'])).toHaveLength(1)
+    expect(db.runDeliveries.getUnreadRunMailbox(run.id, 100, ['escalation'])).toHaveLength(1)
   })
 
   it('does not say Orca is retrying when no coordinator could start the restart', async () => {
     const { db, run, gone } = chatRig({ noCoordinator: true })
     gone('provider_death')
-    expect(db.getUnreadRunMailbox(run.id, 100, ['status'])).toHaveLength(0)
+    expect(db.runDeliveries.getUnreadRunMailbox(run.id, 100, ['status'])).toHaveLength(0)
     expect(listRetries(db)).toMatchObject([
       {
         status: 'skipped',
@@ -344,7 +344,7 @@ describe('worker retry for chat workers and chat-coordinated Runs (BAD-765)', ()
     const { db, run, dispatch, gone } = chatRig()
     db.db.prepare('DELETE FROM worker_dispatches WHERE dispatch_id = ?').run(dispatch.id)
     gone('provider_death')
-    expect(db.getUnreadRunMailbox(run.id, 100, ['status'])).toHaveLength(0)
+    expect(db.runDeliveries.getUnreadRunMailbox(run.id, 100, ['status'])).toHaveLength(0)
     expect(listRetries(db)).toMatchObject([
       { status: 'skipped', detail: 'this worker cannot be resumed' }
     ])
@@ -356,7 +356,7 @@ describe('worker retry for chat workers and chat-coordinated Runs (BAD-765)', ()
     working()
     await vi.advanceTimersByTimeAsync(31_000)
     expect(started).not.toHaveBeenCalled()
-    expect(db.getDispatchContextById(dispatch.id)?.status).toBe('dispatched')
+    expect(db.dispatches.getDispatchContextById(dispatch.id)?.status).toBe('dispatched')
     expect(listRetries(db)).toMatchObject([{ status: 'cancelled' }])
   })
 })

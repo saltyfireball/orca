@@ -59,7 +59,7 @@ const { ClaudeAccountMoveService } =
 const { installClaudeProfileRouter } =
   await import('../../../../../src/main/claude-accounts/profiles/routing/claude-profile-installed-router')
 const { callRuntimeEnvironment } =
-  await import('../../../../../src/main/ipc/runtime-environments/requests/runtime-environment-transport-routing')
+  await import('../../../../../src/main/runtime/environments/requests/runtime-environment-transport-routing')
 const { agentSessionRecordFixture } =
   await import('../../../../../src/main/native-chat/testing/agent-session-record-test-fixture')
 const { main } = await import('../../../../../src/cli/index')
@@ -93,6 +93,7 @@ function claudeAccountService(root: string): InstanceType<typeof ClaudeAccountSe
         userConfigDir: () => join(root, 'personal'),
         systemDefaultHome: () => join(root, 'personal'),
         copiedLoginIntoSystemDefault: () => false,
+        copiedLoginIntoSystemDefaultAsync: async () => false,
         coveredBySystemDefault: () => false,
         systemDefaultLoginAsync: async () => null,
         userHome: root

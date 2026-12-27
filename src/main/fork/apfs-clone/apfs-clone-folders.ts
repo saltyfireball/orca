@@ -73,10 +73,13 @@ async function hasMovingLinks(source: string, target: string): Promise<boolean> 
             return true
           }
         }
-      } else if (entry.isDirectory() && depth === 0 && entry.name.startsWith('@')) {
-        if (await scan(path, 1)) {
-          return true
-        }
+      } else if (
+        entry.isDirectory() &&
+        depth === 0 &&
+        entry.name.startsWith('@') &&
+        (await scan(path, 1))
+      ) {
+        return true
       }
     }
     return false

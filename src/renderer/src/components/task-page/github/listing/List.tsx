@@ -1,5 +1,5 @@
+import type { TaskPageGroups } from '../../task-page-groups'
 import { RailPageScroll } from '@/components/rail-page/RailPage'
-import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
 import { ForkGitHubSourceErrors } from '@/fork/github-source-errors/ForkGitHubSourceErrors'
 import { useAppStore } from '@/store/index'
 import { GitHubTaskListErrorBanners } from './GitHubTaskListErrorBanners'
@@ -10,44 +10,56 @@ import { TaskPageGitHubRows } from './Rows'
 import { PaginationBar } from '../../PaginationBar'
 import { supersedeGitHubListScrollRestore } from './task-page-github-list-scroll-restore'
 export function TaskPageGitHubList({
-  model
+  groups
 }: {
-  model: TaskPageComposerActionsModel
+  groups: Pick<
+    TaskPageGroups,
+    | 'repoCatalog'
+    | 'repoScope'
+    | 'availabilityNotices'
+    | 'githubPages'
+    | 'githubScroll'
+    | 'githubLoad'
+    | 'codeHostDetail'
+    | 'githubSources'
+    | 'githubMutations'
+    | 'githubListing'
+    | 'githubPaging'
+    | 'workspaceActions'
+  >
 }): React.JSX.Element | null {
+  const { selectedRepos } = groups.repoScope
+  const { githubEmptyState } = groups.availabilityNotices
   const {
-    selectedRepos,
-    githubEmptyState,
-    githubListPending,
-    tasksError,
-    failedCount,
-    failedSources,
-    handleRefreshGithubTasks,
-    githubUnavailable,
     githubResumeContextKey,
     pages,
     currentPage,
     setCurrentPage,
     currentPageRef,
+    loadingTargetPage
+  } = groups.githubPages
+  const {
     githubListScrollRef,
     githubListScrollTopRef,
     pendingGithubScrollRestoreRef,
     githubListRestoreWriteRef,
-    loadingTargetPage,
-    githubListRevalidating,
-    taskListPositionRef,
-    perRepoSourceState,
-    unresolvedSourceRepos,
-    retryingSourceKeys,
-    handleRetryIssuesFetch,
-    activeGithubTaskKind,
+    taskListPositionRef
+  } = groups.githubScroll
+  const { tasksError, failedCount, failedSources, githubUnavailable, githubListRevalidating } =
+    groups.githubLoad
+  const { perRepoSourceState, unresolvedSourceRepos, retryingSourceKeys, handleRetryIssuesFetch } =
+    groups.githubSources
+  const { activeGithubTaskKind } = groups.githubMutations
+  const {
+    githubListPending,
     filteredWorkItems,
     softHiddenVisibleCount,
     showGitHubTaskSkeletons,
     showPRManagementColumns,
     githubTaskGridClass,
-    totalPages,
-    handleLoadNextPage
-  } = model
+    totalPages
+  } = groups.githubListing
+  const { handleLoadNextPage } = groups.githubPaging
   return (
     // Join the table shell to filter chrome without a doubled seam.
     <div className="@container flex min-h-0 min-w-0 max-h-full flex-col overflow-hidden bg-background">
@@ -97,7 +109,7 @@ export function TaskPageGitHubList({
             labelForRepo={(repoId) =>
               selectedRepos.find((r) => r.id === repoId)?.displayName ?? repoId
             }
-            onRetry={handleRefreshGithubTasks}
+            onRetry={groups.githubSources.handleRefreshGithubTasks}
             disabled={githubListPending}
           />
         ) : null}
@@ -139,7 +151,7 @@ export function TaskPageGitHubList({
           </div>
         ) : null}
 
-        <TaskPageGitHubRows model={model} />
+        <TaskPageGitHubRows groups={groups} />
       </RailPageScroll>
 
       {/* Why: pagination sits outside the scroll container so it

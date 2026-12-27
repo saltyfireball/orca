@@ -2,13 +2,13 @@
 // bot card. It is made as the card's Create bot makes one (a template's package, or the seed alone; the
 // workspaces it is made for), records the deputy on the new bot, and speaks first as any new bot does.
 import type { Bot } from '../../../shared/bot-types'
-import { botTemplate } from '../../../shared/bots/bot-templates'
-import { botFirstKickoff } from '../../../shared/bots/bot-import'
-import { botMadeForWorkspacesKickoff } from '../../../shared/bots/bot-made-for-workspaces'
+import { botTemplate } from '../../../shared/bots/create/bot-templates'
+import { botFirstKickoff } from '../../../shared/bots/create/bot-import'
+import { botMadeForWorkspacesKickoff } from '../../../shared/bots/workspaces/bot-made-for-workspaces'
 import type { ForkDeputyActor, ForkDeputyBotCreate } from '../../../shared/fork/deputy'
-import { runtimeBotChats } from '../../bots/bot-chat-session'
-import { botTemplateCreation } from '../../bots/bot-template-create'
-import { botShareCreateDeps } from '../../runtime/rpc/methods/bots-share-create-deps'
+import { runtimeBotChats } from '../../bots/chats/bot-chat-session'
+import { botTemplateCreation } from '../../bots/create/bot-template-create'
+import { botShareCreateDeps } from '../../runtime/rpc/methods/bots/sharing/share-create-deps'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 
 export async function forkDeputyCreateBot(

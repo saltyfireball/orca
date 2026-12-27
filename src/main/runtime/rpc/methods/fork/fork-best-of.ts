@@ -31,6 +31,7 @@ export const FORK_BEST_OF_METHODS = [
     name: 'fork.bestOf.record',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkBestOfRecordParams,
     handler: async (params, ctx): Promise<ForkBestOfRunResult> => {
       const current = settings(ctx)
@@ -44,6 +45,7 @@ export const FORK_BEST_OF_METHODS = [
     name: 'fork.bestOf.list',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkBestOfListParams,
     handler: async (): Promise<ForkBestOfListResult> => ({ runs: await store().list() })
   }),
@@ -51,14 +53,15 @@ export const FORK_BEST_OF_METHODS = [
     name: 'fork.bestOf.show',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkBestOfShowParams,
     handler: async (params, ctx): Promise<ForkBestOfShowResult> => {
       const run = await store().get(params.id)
       const db = ctx.runtime.getOrchestrationDb()
       const facts = forkBestOfFacts(run.attempts, {
-        worker: (id) => db.getWorkerDispatch(id),
-        federated: (id) => db.getFederatedDispatch(id),
-        task: (id) => db.getTask(id),
+        worker: (id) => db.workerDispatches.getWorkerDispatch(id),
+        federated: (id) => db.federatedDispatches.getFederatedDispatch(id),
+        task: (id) => db.tasks.getTask(id),
         result: (id) => forkResultRead(db, id).forkResult,
         usageByWorkspace: () => forkUsageReport({ by: 'workspace' })
       })
@@ -69,6 +72,7 @@ export const FORK_BEST_OF_METHODS = [
     name: 'fork.bestOf.settle',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkBestOfSettleParams,
     handler: async (params): Promise<ForkBestOfRunResult> => ({
       run: await store().settle(params)
@@ -78,6 +82,7 @@ export const FORK_BEST_OF_METHODS = [
     name: 'fork.bestOf.forget',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkBestOfForgetParams,
     handler: async (params): Promise<ForkBestOfRunResult> => ({
       run: await store().forget(params.id)

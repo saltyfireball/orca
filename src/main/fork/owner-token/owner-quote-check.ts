@@ -8,8 +8,8 @@
 // taken from beside a negation or condition is refused, and one message releases one ask.
 import type { NativeChatBlock } from '../../../shared/native-chat/native-chat-types'
 import { relayBotName, type OwnerQuoteRef } from '../../../shared/fork/owner-relay'
-import type { BotController } from '../../bots/bot-controller'
-import { botOfSession } from '../../bots/bot-session-tabs'
+import type { BotController } from '../../bots/core/bot-controller'
+import { botOfSession } from '../../bots/chats/bot-session-tabs'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { ownerTypist } from '../custom-acp-agents/custom-acp-turn-author'
 import { ownerQuoteUses, type OwnerQuoteAsk } from './owner-quote-uses'

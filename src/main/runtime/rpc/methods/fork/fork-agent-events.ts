@@ -20,6 +20,7 @@ export const FORK_AGENT_EVENT_METHODS = [
     name: FORK_AGENT_EVENTS_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkAgentEventsParams,
     handler: async (params, ctx): Promise<ForkAgentEventsResult> => {
       const feed = activeAgentEventFeed()

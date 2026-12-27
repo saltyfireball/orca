@@ -35,6 +35,7 @@ export const FORK_QUICK_TASK_METHODS = [
     name: QUICK_TASK_SUBMIT_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: QuickTaskSubmitParamsSchema,
     handler: async (params, ctx): Promise<QuickTaskSubmitResult> =>
       runtimeQuickTask(ctx.runtime).submit(params)
@@ -43,6 +44,7 @@ export const FORK_QUICK_TASK_METHODS = [
     name: FORK_CARD_ROUTE_START_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkCardRouteStartParams,
     handler: async (params, ctx): Promise<ForkCardRouteStartResult> =>
       runtimeCardChatStart(ctx.runtime)(params)
@@ -52,6 +54,7 @@ export const FORK_QUICK_TASK_METHODS = [
     name: FORK_CARD_ROUTE_CLAIMS_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkCardRouteClaimsParams,
     handler: async (params, ctx): Promise<ForkCardRouteClaimsResult> =>
       runtimeCardRouteClaims(ctx.runtime)(params)
@@ -67,6 +70,7 @@ export const FORK_QUICK_TASK_METHODS = [
     name: FORK_FLEET_OWNER_ASKS_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkFleetOwnerAsksParams,
     handler: async (params, ctx): Promise<ForkFleetOwnerAsksResult> => {
       const db = ctx.runtime.getOrchestrationDb()

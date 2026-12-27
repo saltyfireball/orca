@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import type { Bot } from '../../../shared/bot-types'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { orchestrationDbFile } from '../../runtime/orchestration/db/orchestration-db-file'
-import { botItemsStoreFile } from '../../bots/bot-items-input'
+import { botItemsStoreFile } from '../../bots/items/bot-items-input'
 import type { TokenUsageFacts } from './token-usage-owners'
 
 export const TOKEN_USAGE_CACHE_FILE_NAME = 'fork-token-usage-cache.json'

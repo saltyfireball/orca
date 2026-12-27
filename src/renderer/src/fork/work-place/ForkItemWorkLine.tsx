@@ -3,13 +3,16 @@
 import { useMemo } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { WorkerStateIcon, botChatTreeWorkerOpen } from '@/components/bots/BotChatTreeWorkerRow'
-import { useBotComputerLabel } from '@/components/bots/use-bot-host-label'
+import {
+  WorkerStateIcon,
+  botChatTreeWorkerOpen
+} from '@/components/bots/chat-tree/BotChatTreeWorkerRow'
+import { useBotComputerLabel } from '@/components/bots/hosts/use-bot-host-label'
 import { useForkServerWorkerLinks } from '@/fork/bot-server-worker/use-fork-server-worker-links'
 import type { Bot } from '../../../../shared/bot-types'
-import { formatBotItemNumber, type BotItem } from '../../../../shared/bots/bot-items'
-import type { BotChatTreeWorker } from '../../../../shared/bots/bot-chat-tree'
-import { botItemWorkerRow } from '../../../../shared/bots/bot-item-link-rows'
+import { formatBotItemNumber, type BotItem } from '../../../../shared/bots/items/bot-items'
+import type { BotChatTreeWorker } from '../../../../shared/bots/chat-tree/bot-chat-tree'
+import { botItemWorkerRow } from '../../../../shared/bots/items/bot-item-link-rows'
 import {
   FORK_ITEM_WORK_PLACES_SHOWN,
   forkItemWorkPlaces,

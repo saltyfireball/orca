@@ -12,6 +12,7 @@ import {
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import type { ForkSettingsUpdateResult } from '../../../shared/fork/settings-wire'
 import type { launchServeMode as LaunchServeMode } from '../../startup/runtime-startup/launch-serve-mode'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 import type { FORK_SETTINGS_METHODS as ForkSettingsMethods } from '../../runtime/rpc/methods/fork/fork-settings'
 
 const { state } = vi.hoisted(() => ({
@@ -85,7 +86,7 @@ vi.mock('../../startup/cloud-startup/main-process-push-startup', () => ({
 vi.mock('../../startup/cloud-startup/main-process-connector-startup', () => ({
   connectMainProcessConnectorCloud: () => {}
 }))
-vi.mock('../../startup/diagnostics/startup-diagnostics', () => ({ logStartupMilestone: () => {} }))
+vi.mock('../../diagnostics/startup-diagnostics', () => ({ logStartupMilestone: () => {} }))
 vi.mock('../../updater/lifecycle/main-window-updater', () => ({
   setupHeadlessServeAutoUpdater: () => {}
 }))
@@ -149,12 +150,12 @@ beforeAll(async () => {
   const { FORK_SETTINGS_METHODS } = await import('../../runtime/rpc/methods/fork/fork-settings')
   update = FORK_SETTINGS_METHODS.find((method) => method.name === 'fork.settings.update')!
 })
-const runtime = {
+const runtime = withFlatParts({
   refreshRestoredOrchestrationAuthority: async () => {},
   reconcileLegacyWorkerTerminals: async () => {},
   startupWorkerAuthority: { finish: () => {} },
   reportWorkerStopsAcrossRestartOnce: async () => {}
-}
+})
 const rpc = { start: async () => {} }
 
 async function settingsSet(

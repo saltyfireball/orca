@@ -2,7 +2,7 @@
 // #47491): "didn't finish" alone hid a signed-out account behind every failed look.
 import { tuiAgentDisplayName } from '../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { structuredAgentSessionRefusalLine } from '../../../shared/agent-session/requests/structured-agent-session-turn-failure'
-import type { BotTurnEnd } from '../../bots/bot-run-turn-watch'
+import type { BotTurnEnd } from '../../bots/runs/bot-run-turn-watch'
 
 /** `failure`, then the turn's own failure line or the agent's refusal of its start, when known. */
 export function forkBackgroundRunFailure(

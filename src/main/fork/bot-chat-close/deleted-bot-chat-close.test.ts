@@ -24,14 +24,15 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { sessionTabPlaceCheck } from '../../runtime/orchestration/mailbox/routing/structured-session-mail-address'
-import { QUIET_BOT_CHAT_CLOSE_MS } from '../../bots/bot-finished-chat-close'
+import { QUIET_BOT_CHAT_CLOSE_MS } from '../../bots/chats/bot-finished-chat-close'
 import {
   closeFinishedBotChatsOnStart,
   closeQuietBotChats
-} from '../../bots/bot-finished-chat-sweeps'
+} from '../../bots/chats/bot-finished-chat-sweeps'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { isAutoClosedChat, resetAutoClosedRegistryForTest } from './bot-chat-auto-closed-registry'
 import { forkReopenAutoClosedChat } from './bot-chat-reopen'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 import {
   resetForkFinishedChatCloseForTests,
   setForkFinishedChatCloseClockForTests
@@ -82,33 +83,36 @@ async function setup(settings: Record<string, unknown>) {
     expect(r.host.collaboratorsForTests().sessions.get(CHAT)?.child?.phase).toBe('ready')
   )
   // Upstream 1.4.304's sweep never closes a chat in a tab: this one's tab was closed to the background.
-  await r.host.setSessionTabVisibility(CHAT, false, undefined, { background: true })
+  await r.host.tabs.setSessionTabVisibility(CHAT, false, undefined, { background: true })
   await r.store.pinLaunchDirectory(CHAT, join(botsRoot, 'removed-bot'))
-  const runtime = asStub<OrcaRuntimeService>({
-    ensureStructuredAgentSessionHost: async () => {},
-    bots: { list: () => [], assertEnabled: () => {} },
-    requireStore: () => ({
-      getSettings: () => settings,
-      getFolderWorkspaces: () => [],
-      getBots: () => [],
-      getBotsIncludingPending: () => []
-    }),
-    chatTabPeople: () => ['owner'],
-    chatTabPersonOf: () => 'owner' as const,
-    closeChatTabs: async () => ({ hostList: true }),
-    captureStructuredAgentSessionPresentation: () => ({ raw: null, saved: [] }),
-    currentLocalStructuredSessionPresentation: () => null,
-    retireStructuredAgentSessionTabFromSnapshot: vi.fn(),
-    removeCapturedStructuredSessionSavedTabs: vi.fn(),
-    publishStructuredAgentSessionTab: async ({ sessionId }: { sessionId: string }) => {
-      await r.host.setSessionTabVisibility(sessionId, true)
-    },
-    focusLaunchedChatInHostWindow: vi.fn(),
-    getExistingOrchestrationDb: () => d,
-    getOrchestrationDb: () => d,
-    listAutomations: () => [],
-    getExternalConversationSeam: () => ({ linkForSession: () => undefined })
-  })
+  const runtime = asStub<OrcaRuntimeService>(
+    withFlatParts({
+      ensureStructuredAgentSessionHost: async () => {},
+      bots: { list: () => [], assertEnabled: () => {} },
+      requireStore: () => ({
+        getSettings: () => settings,
+        getFolderWorkspace: () => undefined,
+        getFolderWorkspaces: () => [],
+        getBots: () => [],
+        getBotsIncludingPending: () => []
+      }),
+      chatTabPeople: () => ['owner'],
+      chatTabPersonOf: () => 'owner' as const,
+      closeChatTabs: async () => ({ hostList: true }),
+      captureStructuredAgentSessionPresentation: () => ({ raw: null, saved: [] }),
+      currentLocalStructuredSessionPresentation: () => null,
+      retireStructuredAgentSessionTabFromSnapshot: vi.fn(),
+      removeCapturedStructuredSessionSavedTabs: vi.fn(),
+      publishStructuredAgentSessionTab: async ({ sessionId }: { sessionId: string }) => {
+        await r.host.tabs.setSessionTabVisibility(sessionId, true)
+      },
+      focusLaunchedChatInHostWindow: vi.fn(),
+      getExistingOrchestrationDb: () => d,
+      getOrchestrationDb: () => d,
+      listAutomations: () => [],
+      getExternalConversationSeam: () => ({ linkForSession: () => undefined })
+    })
+  )
   const createdAt = readAgentSessionRecordStore()!.getRecord(CHAT)!.createdAt
   clock = createdAt + QUIET_BOT_CHAT_CLOSE_MS + DAY
   setForkFinishedChatCloseClockForTests(() => clock)

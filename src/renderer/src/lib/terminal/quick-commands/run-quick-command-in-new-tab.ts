@@ -5,9 +5,11 @@ import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-t
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import {
   flattenTerminalQuickCommand,
+  flattenTerminalQuickCommandForReportedShell,
   isTerminalAgentQuickCommand,
   supportsTerminalAgentQuickCommand
 } from '../../../../../shared/terminal/quick-commands/terminal-quick-commands'
+import { quickCommandHostTarget } from './quick-command-host-platform'
 import type { TerminalQuickCommand } from '../../../../../shared/terminal/quick-commands/terminal-quick-command-types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import {
@@ -135,13 +137,24 @@ export function runQuickCommandInNewTab({
     }
   }
   const store = useAppStore.getState()
+  const hostTarget = quickCommandHostTarget(worktreeId)
+  const flattenCommand = hostTarget.isReportedDefaultShell
+    ? flattenTerminalQuickCommandForReportedShell
+    : flattenTerminalQuickCommand
   const tab = store.createTab(worktreeId, targetGroupId, undefined, {
     quickCommandLabel: command.label,
     pendingStartup: typeOnly
       ? { command: command.command, delivery: 'terminal-paste', typeOnly: true }
       : pasteAndRun
         ? { command: command.command, delivery: 'terminal-paste' }
-        : { command: flattenTerminalQuickCommand(command).command },
+        : {
+            // The new tab always runs the command, so comment lines must stay out of it.
+            command: flattenCommand(
+              { ...command, appendEnter: true },
+              hostTarget.hostPlatform,
+              hostTarget.shellFamily
+            ).command
+          },
     ...(executionHostId ? { executionHostId } : {})
   })
 

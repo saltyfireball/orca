@@ -29,12 +29,12 @@ vi.mock(import('../secure-write/fork-secure-write'), async (real) => {
 
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { makeTestBot } from '../../bots/bot.test-fixture'
-import { BotItemsHost, type BotItemsHostDeps } from '../../bots/bot-items-runtime'
+import { makeTestBot } from '../../bots/core/bot.test-fixture'
+import { BotItemsHost, type BotItemsHostDeps } from '../../bots/items/bot-items-runtime'
 import { BotsDbWorkerClient } from '../../bots/db-worker/bots-db-worker-client'
 import { closeBotsDbStores } from '../../bots/db-worker/bots-db-worker-entry'
 import { inProcessBotsDbWorker } from '../../bots/db-worker/bots-db-worker.test-fixture'
-import { BOT_ITEMS_METHODS } from '../../runtime/rpc/methods/bots-items'
+import { BOT_ITEMS_METHODS } from '../../runtime/rpc/methods/bots/items/bots-items'
 import { forkOwnerTokenMethods } from '../../runtime/rpc/methods/fork/fork-owner-token'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {

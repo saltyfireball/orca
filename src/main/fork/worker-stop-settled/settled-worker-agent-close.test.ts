@@ -11,18 +11,21 @@ vi.mock('../../runtime/agent-session/lifecycle/structured-agent-session-close', 
   closeStructuredAgentSessionChild: closeChat
 }))
 vi.mock('../../native-chat/agent-session-wire/host/structured-agent-session-registry', () => ({
-  getStructuredAgentSessionHost: () => ({ sessionAgent: () => 'claude' })
+  getStructuredAgentSessionHost: () => ({ reads: { sessionAgent: () => 'claude' } })
 }))
 vi.mock('../worker-cleanup/worker-cleanup-release', () => ({
   chatSessionOf: () => chat.session,
   closeThroughStockRelease: vi.fn(async () => [])
 }))
 
+import { withFlatParts } from '../flat-runtime.test-fixture'
 import { forkCloseSettledWorkerAgent } from './settled-worker-agent-close'
 
 let db: OrchestrationDb
 let inTurn = false
-const runtime = { isWorkerAgentInTurn: () => inTurn } as unknown as WorkerTerminalReleaseRuntime
+const runtime = withFlatParts({
+  isWorkerAgentInTurn: () => inTurn
+}) as unknown as WorkerTerminalReleaseRuntime
 
 function resource(over: { ownership?: string; release?: string; reason?: string }): void {
   db.db

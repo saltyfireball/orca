@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
 import type { RpcCallerIdentity } from '../../runtime/rpc/callers/rpc-caller-identity'
 import type { RpcRequest } from '../../runtime/rpc/core'
-import { BOT_GROUP_METHODS } from '../../runtime/rpc/methods/bot-groups'
+import { BOT_GROUP_METHODS } from '../../runtime/rpc/methods/bots/groups/bot-groups'
 import { resetForkInboxSourcesForTests } from '../idle-recovery/idle-recovery-sources'
 import { room } from '../bot-room-hops/bot-room-hops-test-room'
 

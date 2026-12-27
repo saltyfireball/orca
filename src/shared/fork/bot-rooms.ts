@@ -3,7 +3,7 @@
 // service), authorized by the owner token as `orca bot item answer` is.
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
-import { BotAvatarColorSchema } from '../bots/bot-avatar-color'
+import { BotAvatarColorSchema } from '../bots/avatars/bot-avatar-color'
 
 export const FORK_BOT_ROOM_READ_METHOD = 'fork.botRooms.read'
 export const FORK_BOT_ROOM_POST_METHOD = 'fork.botRooms.post'

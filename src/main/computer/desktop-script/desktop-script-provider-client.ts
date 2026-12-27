@@ -156,6 +156,7 @@ export class DesktopScriptProviderClient {
     const response = await this.callBridge({
       tool: bridgeTool(method),
       app,
+      shownPid: current?.app.pid,
       element,
       fromElement,
       toElement,

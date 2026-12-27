@@ -9,7 +9,7 @@ import type {
 } from '../../../shared/fork/best-of/best-of-wire'
 import type { ForkUsageReport } from '../../../shared/fork/usage-report'
 import type { ForkResultRead } from '../../../shared/fork/result-schema'
-import { taskReport } from '../../bots/bot-items-linked-worker-print-reads'
+import { taskReport } from '../../bots/items/bot-items-linked-worker-print-reads'
 
 export type ForkBestOfFactSources = {
   worker: (

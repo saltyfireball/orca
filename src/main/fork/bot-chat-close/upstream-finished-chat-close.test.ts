@@ -12,7 +12,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../shared/bot-types'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { BotChatTreeChat } from '../../../shared/bots/bot-chat-tree'
+import type { BotChatTreeChat } from '../../../shared/bots/chat-tree/bot-chat-tree'
 import { forkBotChatCloseVerdict } from '../../../shared/fork/bot-chat-auto-close'
 import type { AgentSessionExecutionLocation } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import type { OrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
@@ -34,13 +34,14 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { sessionTabPlaceCheck } from '../../runtime/orchestration/mailbox/routing/structured-session-mail-address'
-import { closeFinishedBotChat } from '../../bots/bot-finished-chat-close'
-import { BotItemWriteRevisions } from '../../bots/bot-item-write-revisions'
-import { BotItemsStore } from '../../bots/bot-items-store'
+import { closeFinishedBotChat } from '../../bots/chats/bot-finished-chat-close'
+import { BotItemWriteRevisions } from '../../bots/items/bot-item-write-revisions'
+import { BotItemsStore } from '../../bots/items/bot-items-store'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { isAutoClosedChat, resetAutoClosedRegistryForTest } from './bot-chat-auto-closed-registry'
 import { forkReopenAutoClosedChat } from './bot-chat-reopen'
 import { runtimeBotChatAutoCloseDeps } from './bot-chat-auto-close-service'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 import {
   forkFinishedChatCloseHold,
   resetForkFinishedChatCloseForTests,
@@ -48,7 +49,7 @@ import {
 } from './upstream-finished-chat-close'
 
 const homeRows = vi.hoisted(() => [] as { chat: string; text: string }[])
-vi.mock('../../bots/bot-chat-status-line', async (importOriginal) => ({
+vi.mock('../../bots/chats/bot-chat-status-line', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   writeInChat: (chat: string, body: { text: string }) => homeRows.push({ chat, text: body.text })
 }))
@@ -117,7 +118,7 @@ async function setup(settings: Record<string, unknown>) {
     expect(r.host.collaboratorsForTests().sessions.get(SIDE)?.child?.phase).toBe('ready')
   )
   // Upstream 1.4.304's closer never closes a chat in a tab: this one's tab was closed to the background.
-  await r.host.setSessionTabVisibility(SIDE, false, undefined, { background: true })
+  await r.host.tabs.setSessionTabVisibility(SIDE, false, undefined, { background: true })
   const home = await r.host.attach(
     QUEUED_RIG_CALLER,
     hostTestAttachParams(null, {
@@ -132,7 +133,7 @@ async function setup(settings: Record<string, unknown>) {
     })
   )
   expect(home).toMatchObject({ ok: true })
-  await r.host.setSessionTabVisibility(HOME, true)
+  await r.host.tabs.setSessionTabVisibility(HOME, true)
   const actor = { kind: 'bot' as const, botId: bot.id, chatId: SIDE }
   const added = store.add(
     {
@@ -146,36 +147,38 @@ async function setup(settings: Record<string, unknown>) {
     actor
   )
   store.close(added.uid, 'done', 'Shipped', actor, undefined)
-  const runtime = asStub<OrcaRuntimeService>({
-    ensureStructuredAgentSessionHost: async () => {},
-    requireStore: () => ({ getSettings: () => settings }),
-    bots: { list: () => [bot], assertEnabled: () => {} },
-    chatTabPeople: () => [],
-    chatTabPersonOf: () => 'owner' as const,
-    closeChatTabs: async () => ({ hostList: true }),
-    captureStructuredAgentSessionPresentation: () => ({ raw: null, saved: [] }),
-    currentLocalStructuredSessionPresentation: () => null,
-    retireStructuredAgentSessionTabFromSnapshot: vi.fn(),
-    removeCapturedStructuredSessionSavedTabs: vi.fn(),
-    publishStructuredAgentSessionTab: async ({ sessionId }: { sessionId: string }) => {
-      await r.host.setSessionTabVisibility(sessionId, true)
-    },
-    focusLaunchedChatInHostWindow: vi.fn(),
-    getExistingOrchestrationDb: () => d,
-    getOrchestrationDb: () => d,
-    listAutomations: () => [],
-    lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
-    getExternalConversationSeam: () => ({ linkForSession: () => undefined }),
-    botItems: {
-      itemWrites: new BotItemWriteRevisions(),
-      existingStore: async () => ({
-        chatsHoldingItems: async (id: string, chats: readonly string[]) =>
-          store.chatsHoldingItems(id, chats),
-        openInChats: async (id: string, chats: readonly string[], limit: number) =>
-          store.openInChats(id, chats, limit)
-      })
-    }
-  })
+  const runtime = asStub<OrcaRuntimeService>(
+    withFlatParts({
+      ensureStructuredAgentSessionHost: async () => {},
+      requireStore: () => ({ getSettings: () => settings }),
+      bots: { list: () => [bot], assertEnabled: () => {} },
+      chatTabPeople: () => [],
+      chatTabPersonOf: () => 'owner' as const,
+      closeChatTabs: async () => ({ hostList: true }),
+      captureStructuredAgentSessionPresentation: () => ({ raw: null, saved: [] }),
+      currentLocalStructuredSessionPresentation: () => null,
+      retireStructuredAgentSessionTabFromSnapshot: vi.fn(),
+      removeCapturedStructuredSessionSavedTabs: vi.fn(),
+      publishStructuredAgentSessionTab: async ({ sessionId }: { sessionId: string }) => {
+        await r.host.tabs.setSessionTabVisibility(sessionId, true)
+      },
+      focusLaunchedChatInHostWindow: vi.fn(),
+      getExistingOrchestrationDb: () => d,
+      getOrchestrationDb: () => d,
+      listAutomations: () => [],
+      lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
+      getExternalConversationSeam: () => ({ linkForSession: () => undefined }),
+      botItems: {
+        itemWrites: new BotItemWriteRevisions(),
+        existingStore: async () => ({
+          chatsHoldingItems: async (id: string, chats: readonly string[]) =>
+            store.chatsHoldingItems(id, chats),
+          openInChats: async (id: string, chats: readonly string[], limit: number) =>
+            store.openInChats(id, chats, limit)
+        })
+      }
+    })
+  )
   const reader = readAgentSessionRecordStore()!
   const createdAt = reader.getRecord(SIDE)!.createdAt
   const place = (id: OrcaSessionId = SIDE) => sessionTabPlaceCheck(reader)(id)
@@ -293,10 +296,12 @@ describe('owner message, then mail, then the closer (BAD-1621)', () => {
     vi.useFakeTimers({ toFake: ['Date'], now })
     try {
       const deps = runtimeBotChatAutoCloseDeps(
-        asStub<OrcaRuntimeService>({
-          getOrchestrationDb: () => db!,
-          botItems: { store: () => ({ list: async () => ({ items: [] }) }) }
-        }),
+        asStub<OrcaRuntimeService>(
+          withFlatParts({
+            getOrchestrationDb: () => db!,
+            botItems: { store: () => ({ list: async () => ({ items: [] }) }) }
+          })
+        ),
         {}
       )
       const chat = asStub<BotChatTreeChat>({

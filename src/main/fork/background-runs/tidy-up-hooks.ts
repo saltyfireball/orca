@@ -3,16 +3,16 @@
 // its own imports come through here. The night is recorded as skipped with the reason and used
 // up, never caught up, and a run admitted earlier may not start while the switch is on.
 import type { Bot } from '../../../shared/bot-types'
-import { beginTidyUp, type BotTidyUpState } from '../../bots/bot-memory-tidy-up'
+import { beginTidyUp, type BotTidyUpState } from '../../bots/soul-memory/bot-memory-tidy-up'
 import {
   forkPauseAllSkipsScheduledRun,
   recordPauseAllSkips
 } from '../pause-all/pause-all-background-runs'
 
-export { prepareTidyUpFormat } from '../../bots/bot-memory-tidy-up-format'
-export type { BotTidyUpRunnerDeps } from '../../bots/bot-memory-tidy-up-runner-deps'
-export { readTidyUpHome } from '../../bots/bot-memory-tidy-up-home-reads'
-export { UnsettledBotSessions } from '../../bots/bot-unsettled-sessions'
+export { prepareTidyUpFormat } from '../../bots/soul-memory/bot-memory-tidy-up-format'
+export type { BotTidyUpRunnerDeps } from '../../bots/soul-memory/bot-memory-tidy-up-runner-deps'
+export { readTidyUpHome } from '../../bots/soul-memory/bot-memory-tidy-up-home-reads'
+export { UnsettledBotSessions } from '../../bots/chats/bot-unsettled-sessions'
 
 /** While pause all is on, each bot due now is recorded as skipped; true when the switch is on. */
 export function forkSkippedTidyUps(

@@ -9,7 +9,7 @@ import type {
   AddWorktreeResult,
   VerifiedWorktreeBase
 } from '../../git/worktrees/worktree-operation-options'
-import { resolveCreatedWorktree } from '../../ipc/worktrees/creation/created-worktree-reconciliation'
+import { resolveCreatedWorktree } from './created-worktree-reconciliation'
 import { runOrcaWorktreeMutation } from '../catalog/orca-worktree-mutation-echo'
 import type { RemoteTrackingBase } from '../../runtime/repositories/runtime-remote-fetch-controller'
 import * as fork from '../../fork/worktree-create/local-git-worktree-create-hooks'

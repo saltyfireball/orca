@@ -3,10 +3,10 @@
 // `item add --link KEY`, `worker-start --item --card`); `fork_item_cards` marks those links, so a URL
 // linked for reference or the issue a mention started from is never moved. A card is its
 // organization and key, so the same key in two Linear workspaces is two cards.
-import type { BotItemStatus } from '../../../shared/bots/bot-items'
+import type { BotItemStatus } from '../../../shared/bots/items/bot-items'
 import { itemCardUrl } from '../../../shared/fork/item-card'
-import { BotItemsOwner } from '../../bots/bot-items-owner'
-import { statusOf } from '../../bots/bot-items-rows'
+import type SyncDatabase from '../../sqlite/sync-database'
+import { statusOf } from '../../bots/items/bot-items-rows'
 
 export type ForkItemOnCard = { uid: string; number: number; status: BotItemStatus }
 
@@ -28,8 +28,13 @@ function cardOf(url: string): string | null {
   return `${origin}/${org?.toLowerCase()}/issue/${key}`
 }
 
-export class ForkItemCardItems extends BotItemsOwner {
+export class ForkItemCardItems {
   private forkCardsReady = false
+
+  constructor(
+    private readonly db: SyncDatabase,
+    private readonly canMutateSchema: boolean
+  ) {}
 
   /** Whether the marks table is there; made on first use by a store that may change the file. */
   private forkCardsTable(): boolean {

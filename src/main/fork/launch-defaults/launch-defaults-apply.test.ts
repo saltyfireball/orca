@@ -113,7 +113,9 @@ describe('orchestration workers', () => {
 
   it('read the row launch back from the saved start options', () => {
     const db = (launch: unknown) => ({
-      getWorkerDispatch: () => ({ start_options: JSON.stringify({ launch }) })
+      workerDispatches: {
+        getWorkerDispatch: () => ({ start_options: JSON.stringify({ launch }) })
+      }
     })
     expect(
       forkWorkerRowLaunch(db({ requested: preset, effective: preset, forkDefault: 'worker' }), 'd')
@@ -123,9 +125,12 @@ describe('orchestration workers', () => {
     })
     expect(forkWorkerRowLaunch(db(undefined), 'd')).toEqual({})
     expect(forkWorkerRowLaunch(null, 'd')).toEqual({})
-    expect(forkWorkerRowLaunch({ getWorkerDispatch: () => ({ start_options: '{' }) }, 'd')).toEqual(
-      {}
-    )
+    expect(
+      forkWorkerRowLaunch(
+        { workerDispatches: { getWorkerDispatch: () => ({ start_options: '{' }) } },
+        'd'
+      )
+    ).toEqual({})
   })
 })
 

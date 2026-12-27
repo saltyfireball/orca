@@ -168,7 +168,7 @@ export const PAUSE_ALL_STARTERS: readonly PauseAllStarter[] = [
     reason: 'Offered with the reason; resume-all resumes exactly those, once.',
     gates: [{ file: 'src/main/fork/pause-all/pause-all-restart-holds.ts', calls: 2 }],
     orcad: {
-      from: 'src/main/runtime/construction/orca-runtime-terminal-worker-restart-resume.ts',
+      from: 'src/main/runtime/orchestration/workers/worker-recovery-controls.ts',
       call: 'ForkPauseAllRestartHolds'
     }
   },
@@ -190,7 +190,10 @@ export const PAUSE_ALL_STARTERS: readonly PauseAllStarter[] = [
     reason:
       "The due slot is recorded in the look history with the reason and used up; the next look is the next slot, not a catch-up at resume. Look now is a person's.",
     gates: [{ file: 'src/main/fork/background-runs/look-around-hooks.ts', calls: 2 }],
-    orcad: { from: 'src/main/bots/bot-look-around-runtime.ts', call: 'runtimeLookAroundRunner' }
+    orcad: {
+      from: 'src/main/bots/look-around/bot-look-around-runtime.ts',
+      call: 'runtimeLookAroundRunner'
+    }
   },
   {
     id: 'tidy-up',
@@ -199,7 +202,10 @@ export const PAUSE_ALL_STARTERS: readonly PauseAllStarter[] = [
     reason:
       "The night is recorded in the tidy-up history with the reason and used up; the next night runs. Tidy now is a person's.",
     gates: [{ file: 'src/main/fork/background-runs/tidy-up-hooks.ts', calls: 2 }],
-    orcad: { from: 'src/main/bots/bot-look-around-runtime.ts', call: 'runtimeTidyUpRunner' }
+    orcad: {
+      from: 'src/main/bots/look-around/bot-look-around-runtime.ts',
+      call: 'runtimeTidyUpRunner'
+    }
   },
   {
     id: 'room-handoffs',
@@ -207,8 +213,8 @@ export const PAUSE_ALL_STARTERS: readonly PauseAllStarter[] = [
     answer: 'held',
     reason:
       "Saved beside the room store with a line in the speaker's chat; resume-all lets each go on once, oldest first, also after a restart.",
-    gates: [{ file: 'src/main/bots/bot-group-mention-handoffs.ts', calls: 1 }],
-    orcad: { from: 'src/main/bots/bot-group-latest.ts', call: 'handOffGroupMentions' }
+    gates: [{ file: 'src/main/bots/groups/bot-group-mention-handoffs.ts', calls: 1 }],
+    orcad: { from: 'src/main/bots/groups/bot-group-latest.ts', call: 'handOffGroupMentions' }
   },
   {
     id: 'bot-mail',
@@ -217,8 +223,8 @@ export const PAUSE_ALL_STARTERS: readonly PauseAllStarter[] = [
     answer: 'held',
     reason:
       "It stays unread in the orchestration database, in order, and resume-all redrives those chats once, also after a restart. The hold is per chat: an owner's item comment or answer waits too, and its chat says so; pause-status counts held mail.",
-    gates: [{ file: 'src/main/bots/bot-paused-mail.ts', calls: 1 }],
-    orcad: { from: 'src/main/bots/bot-group-held-mail.ts', call: 'pausedBotChatHoldsMail' }
+    gates: [{ file: 'src/main/bots/chats/bot-paused-mail.ts', calls: 1 }],
+    orcad: { from: 'src/main/bots/groups/bot-group-held-mail.ts', call: 'pausedBotChatHoldsMail' }
   },
   {
     id: 'connector-turns',

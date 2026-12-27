@@ -5,7 +5,7 @@ import {
   findBotGroupRoom,
   type BotGroup,
   type BotGroupMember
-} from '../../shared/bots/bot-group'
+} from '../../shared/bots/groups/bot-group'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { RuntimeClientError } from '../runtime/connection/types'
 

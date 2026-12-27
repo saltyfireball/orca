@@ -25,8 +25,15 @@ export const FORK_TOTAL_CHUNK_HEADROOM = FORK_UNPACKED_CHUNK_HEADROOM
 export const FORK_JOURNAL_READER_CLOSURE_HEADROOM = 208 * 1024
 
 // The same shared code in the journal SQL worker's closure: with upstream v1.4.322 the fork's main
-// build came to 2,918,981 bytes there against 2850 KiB, 581 over (upstream alone is 2,709,511).
-export const FORK_JOURNAL_WORKER_CLOSURE_HEADROOM = 16 * 1024
+// build came to 2,918,981 bytes there against 2850 KiB, 581 over (upstream alone is 2,709,511); with
+// v1.4.324, 2,938,643, about 20 KB over (upstream alone is 2,739,624), so it is 32 KiB.
+export const FORK_JOURNAL_WORKER_CLOSURE_HEADROOM = 32 * 1024
+
+// Fork headroom on the desktop backend entry (new in upstream v1.4.324). It imports the same modules
+// as upstream's, but shares the startup chunks, which hold every module the fork's app hooks load
+// before the app is ready (main-index-hooks.ts): 3,801,977 bytes against 3.5 MiB, about 132 KB over
+// (upstream alone is 1,911,219).
+export const FORK_BACKEND_CLOSURE_HEADROOM = 192 * 1024
 
 // Fork headroom on the main chunks loaded before the app is ready (main-chunk-groups.ts). Fork
 // startup code reaches three chunks upstream loads later (chat survive, yaml, the light worker

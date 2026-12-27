@@ -16,6 +16,7 @@ export const FORK_AGENT_PROFILE_METHODS = [
     name: 'fork.agentProfiles.list',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkAgentProfilesListParams,
     handler: async (_params, { runtime }) => ({
       profiles: forkAgentProfileListRows(runtime.requireStore().getSettings())
@@ -25,6 +26,7 @@ export const FORK_AGENT_PROFILE_METHODS = [
     name: 'fork.agentProfiles.resolve',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkAgentProfileResolveParams,
     handler: async (params, { runtime }) => {
       const { name, ...explicit } = params

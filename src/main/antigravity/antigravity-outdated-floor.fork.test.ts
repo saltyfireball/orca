@@ -3,7 +3,7 @@
 // paths and skipped Ask rules and force_ask hooks. Every chat on an older agy says so at start.
 import { tmpdir } from 'node:os'
 import { describe, expect, it } from 'vitest'
-import { ANTIGRAVITY_LAUNCH_SPEC } from './antigravity-acp-launch-spec'
+import { ANTIGRAVITY_LAUNCH_SPEC } from './acp/antigravity-acp-launch-spec'
 import { ANTIGRAVITY_ACP_DIALECT } from '../acp/acp-dialects/antigravity-dialect'
 import { AGENT_SESSION_HOST_STATUS_COPY } from '../../shared/agent-session/view/agent-session-host-status-rows'
 import { AcpStructuredOptions } from '../acp/options/acp-structured-options'

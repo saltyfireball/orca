@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
-import { gitSigningOffEnv } from '../test-runtime/environment/vitest-git-signing-env.mjs'
+import { gitFixtureConfigEnv } from '../test-runtime/environment/vitest-git-fixture-config-env.mjs'
 
 const cleanup = []
 // BAD-1682: the global config every test process points GIT_CONFIG_GLOBAL at. This file once
@@ -31,7 +31,7 @@ it('ignores the developer global config: unsigned, no merge.ff, no hooks', () =>
     `[commit]\n\tgpgsign = true\n[tag]\n\tgpgsign = true\n\tforceSignAnnotated = true\n[gpg]\n\tprogram = ${missingSigner}\n[merge]\n\tff = false\n[core]\n\thooksPath = ${hooks}\n`
   )
   const inherited = { ...process.env, GIT_CONFIG_GLOBAL: globalConfig }
-  const env = { ...inherited, ...gitSigningOffEnv() }
+  const env = { ...inherited, ...gitFixtureConfigEnv() }
   sharedConfig = env.GIT_CONFIG_GLOBAL
 
   const git = (...args) =>
@@ -56,7 +56,7 @@ it('ignores the developer global config: unsigned, no merge.ff, no hooks', () =>
 })
 
 it('leaves the shared global config in place for the tests after it', () => {
-  // Before gitSigningOffEnv() again, which writes the file when it is missing.
+  // Before gitFixtureConfigEnv() again, which writes the file when it is missing.
   expect(existsSync(sharedConfig)).toBe(true)
-  expect(sharedConfig).toBe(gitSigningOffEnv().GIT_CONFIG_GLOBAL)
+  expect(sharedConfig).toBe(gitFixtureConfigEnv().GIT_CONFIG_GLOBAL)
 })

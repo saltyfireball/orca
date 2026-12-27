@@ -21,9 +21,8 @@ export function forkAgentQueueRuntimeTerminals(
   runtime: () => OrcaRuntimeService | null | undefined
 ): ForkAgentQueueTerminals {
   return {
-    // Protected on the runtime; bracket access keeps them type-checked against upstream renames.
-    ptys: () => runtime()?.['ptysById'],
-    ptyIdOfHandle: (handle) => runtime()?.['getLivePtyForHandle'](handle)?.pty.ptyId,
+    ptys: () => runtime()?.parts.records.ptysById,
+    ptyIdOfHandle: (handle) => runtime()?.parts.records.getLivePtyForHandle(handle)?.pty.ptyId,
     // Throws while the runtime or its database is not there yet: the caller cannot tell then.
     recordedWorker: (sessionId) => {
       const current = runtime()
@@ -36,7 +35,7 @@ export function forkAgentQueueRuntimeTerminals(
       if (!db || !worker) {
         return undefined
       }
-      const dispatch = db.getActiveDispatchForTerminal(worker.handle, worker.paneKey)
+      const dispatch = db.dispatchLookup.getActiveDispatchForTerminal(worker.handle, worker.paneKey)
       return dispatch ? { dispatchId: dispatch.id } : undefined
     }
   }

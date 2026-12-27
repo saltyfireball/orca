@@ -20,7 +20,7 @@ const Reply = lazyZodSchema(() =>
 
 /** Whether every open socket answered the last ping: a fake clock that runs ahead gets them reaped. */
 export const heartbeatsAnswered = (server: OrcaRuntimeRpcServer): boolean =>
-  server['activeTransports'].every(
+  server['parts'].transports['active'].every(
     (transport) =>
       !(transport instanceof WebSocketTransport) ||
       [...transport['heartbeatConnections']].every((ws) => transport['heartbeat']['alive'].has(ws))

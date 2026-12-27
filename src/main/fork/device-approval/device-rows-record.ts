@@ -12,6 +12,8 @@ import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { DeviceEntry } from '../../runtime/rpc/server/pairing/device-entry'
+import type { DeviceRegistry } from '../../runtime/rpc/server/pairing/device-registry'
+import type { DeviceRegistryStore } from '../../runtime/rpc/server/pairing/device-registry-store'
 import { stripPlaintextTokensForDisk } from '../../runtime/rpc/server/pairing/device-token-hash'
 import { writeDurableSecureJsonFile } from '../../../shared/secure-storage/secure-file'
 import { writeForkSecureJson } from '../secure-write/fork-secure-write'
@@ -310,13 +312,23 @@ function changedRows(onDisk: RowsRead | null, change: (current: Rows) => Rows | 
   return keyed && JSON.stringify([...next]) === before ? null : next
 }
 
-/** The device registry store, held only as an identity key. */
-type DeviceStoreKey = WeakKey
-const records = new WeakMap<DeviceStoreKey, DeviceRowsRecord>()
+const records = new WeakMap<DeviceRegistryStore, DeviceRowsRecord>()
+/** Approval asks with the registry; the store loads and saves the rows. */
+const stores = new WeakMap<DeviceRegistry, DeviceRegistryStore>()
+
+/** Hook in DeviceRegistry's constructor: whose rows its approval checks read. */
+export function forkDeviceRowsOwner(registry: DeviceRegistry, store: DeviceRegistryStore): void {
+  stores.set(registry, store)
+}
+
+function recordOf(registry: DeviceRegistry): DeviceRowsRecord | undefined {
+  const store = stores.get(registry)
+  return store && records.get(store)
+}
 
 /** Hook in DeviceRegistryStore.load, once the file's rows are in memory. */
 export function forkDeviceRowsLoaded(
-  store: DeviceStoreKey,
+  store: DeviceRegistryStore,
   registryPath: string,
   devices: readonly DeviceEntry[],
   readable: boolean
@@ -329,13 +341,16 @@ export function forkDeviceRowsLoaded(
 }
 
 /** Hook in DeviceRegistryStore.save, before the write. */
-export function forkDeviceRowsSaving(store: DeviceStoreKey, next: readonly DeviceEntry[]): void {
+export function forkDeviceRowsSaving(
+  store: DeviceRegistryStore,
+  next: readonly DeviceEntry[]
+): void {
   records.get(store)?.saving(next)
 }
 
 /** Hook after a save (`next` is what the app wrote) or an adopted edit (`next` is memory). */
 export function forkDeviceRowsMerged(
-  store: DeviceStoreKey,
+  store: DeviceRegistryStore,
   before: readonly DeviceEntry[],
   next: readonly DeviceEntry[],
   result: readonly DeviceEntry[]
@@ -344,15 +359,18 @@ export function forkDeviceRowsMerged(
 }
 
 /** True while the row came from outside the app and no person has approved it. */
-export function forkDeviceRowHeld(store: DeviceStoreKey, deviceId: string): boolean {
-  return records.get(store)?.isHeld(deviceId) ?? false
+export function forkDeviceRowHeld(registry: DeviceRegistry, deviceId: string): boolean {
+  return recordOf(registry)?.isHeld(deviceId) ?? false
 }
 
 /** BAD-1752: why every row of the store is held when its key could not be read, else null. */
-export function forkDeviceRowsKeyProblem(store: DeviceStoreKey): string | null {
-  return records.get(store)?.keyProblem() ?? null
+export function forkDeviceRowsKeyProblem(registry: DeviceRegistry): string | null {
+  return recordOf(registry)?.keyProblem() ?? null
 }
 
-export function forkApproveDeviceRows(store: DeviceStoreKey, rows: readonly DeviceEntry[]): void {
-  records.get(store)?.approve(rows)
+export function forkApproveDeviceRows(
+  registry: DeviceRegistry,
+  rows: readonly DeviceEntry[]
+): void {
+  recordOf(registry)?.approve(rows)
 }

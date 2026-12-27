@@ -13,7 +13,7 @@ import {
   startForkWorktreePorts,
   withForkWorktreePortEnv
 } from './worktree-ports-service'
-import { stampPtySpawnPaneEnv } from '../../ipc/pty/host-env/spawn-pane-env'
+import { stampPtySpawnPaneEnv } from '../../pty/host-env/spawn-pane-env'
 import { getSetupEnvVars } from '../../workspace-hooks/setup-hook-env-vars'
 
 let dir: string

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { makeTestBotItem } from '../bots/bot-item.test-fixture'
-import type { BotItemLinkView, BotItemWorkerState } from '../bots/bot-items'
-import { BotChatTreeReadSchema } from '../bots/bot-chat-tree-schema'
+import { makeTestBotItem } from '../bots/items/bot-item.test-fixture'
+import type { BotItemLinkView, BotItemWorkerState } from '../bots/items/bot-items'
+import { BotChatTreeReadSchema } from '../bots/chat-tree/bot-chat-tree-schema'
 import {
   forkBranchCardKey,
   forkCardKeyOf,

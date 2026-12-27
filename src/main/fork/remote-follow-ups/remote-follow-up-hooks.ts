@@ -90,7 +90,8 @@ export function remoteFollowUpTitle(db: Db, dispatchId: string): string | null {
     seen.add(id)
     const row = followUps.get(id)
     const earlier = id === dispatchId ? undefined : getRemoteDispatch(db, id)
-    const title = row?.taskTitle ?? (earlier ? workerTaskTitle(db.getTask(earlier.task_id)) : null)
+    const title =
+      row?.taskTitle ?? (earlier ? workerTaskTitle(db.tasks.getTask(earlier.task_id)) : null)
     if (title) {
       return title
     }

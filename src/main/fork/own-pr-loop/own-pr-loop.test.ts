@@ -73,8 +73,11 @@ function startWorker(chatSessionId: string, worktreeId: string, placed: 'here' |
   if (!isOrcaSessionId(chatSessionId)) {
     throw new Error('not an Orca session id')
   }
-  const task = orchestration.createTask({ runId: 'run_legacy_local', spec: 'Open a pull request' })
-  const { dispatch } = orchestration.createStartingWorkerDispatch({
+  const task = orchestration.tasks.createTask({
+    runId: 'run_legacy_local',
+    spec: 'Open a pull request'
+  })
+  const { dispatch } = orchestration.workerStarts.createStartingWorkerDispatch({
     creator: { kind: 'session', orcaSessionId: chatSessionId },
     maxDepth: 10,
     taskId: task.id,
@@ -99,7 +102,11 @@ function startWorker(chatSessionId: string, worktreeId: string, placed: 'here' |
       terminalHandle: 'term_remote'
     })
   } else {
-    orchestration.recordWorkerStage({ dispatchId: dispatch.id, stage: 'ready', worktreeId })
+    orchestration.workerStages.recordWorkerStage({
+      dispatchId: dispatch.id,
+      stage: 'ready',
+      worktreeId
+    })
   }
 }
 

@@ -2,7 +2,7 @@
 // tell after the name (BAD-1471), and the hover x that hides the chat (BAD-669), which since v1.4.320
 // sits with upstream's menu button over the row's end.
 import React from 'react'
-import type { BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
+import type { BotChatTreeChat } from '../../../../shared/bots/chat-tree/bot-chat-tree'
 import { ForkSidebarChatTell } from '@/fork/work-place/ForkSidebarChatTell'
 import { ForkBotChatHideButton } from './ForkBotChatRowMenu'
 

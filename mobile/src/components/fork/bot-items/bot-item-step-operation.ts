@@ -1,6 +1,6 @@
 // Fork BAD-747 (FORK.md): the phone's item step call, kept out of upstream's bot-item-operations.ts
 // (v1.4.314 merge, max-lines). It writes through that file's `write`, so its outcome reads the same.
-import type { BotItem } from '../../../../../src/shared/bots/bot-items'
+import type { BotItem } from '../../../../../src/shared/bots/items/bot-items'
 import * as z from 'zod'
 import { write, type BotItemWriteOutcome } from '../../../bots/items/bot-item-operations'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'

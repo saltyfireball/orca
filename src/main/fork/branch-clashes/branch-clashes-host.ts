@@ -4,11 +4,11 @@
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { appLostWorkGit } from '../lost-work/lost-work-app-git'
 import { listRepoWorktreeGraph } from '../../workspaces/catalog/repo-worktrees'
-import { resolveWorkspaceCleanupRepoGitRoute } from '../../ipc/workspace-cleanup/workspace-cleanup-git-route'
+import { resolveWorkspaceCleanupRepoGitRoute } from '../../workspaces/cleanup/scan/workspace-cleanup-git-route'
 import {
   WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
   withWorkspaceCleanupTimeout
-} from '../../ipc/workspace-cleanup/workspace-cleanup-scan-primitives'
+} from '../../workspaces/cleanup/scan/workspace-cleanup-scan-primitives'
 import { getLocalProjectWorktreeGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
 import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'

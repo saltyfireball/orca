@@ -44,10 +44,13 @@ async function handedOverBrokerAlive(sessionId: string): Promise<boolean> {
     )
     for (const name of names) {
       const raw: unknown = JSON.parse(await readFile(join(config.recordDir, name), 'utf8'))
-      if (isRecord(raw) && isRecord(raw.detached) && typeof raw.brokerPid === 'number') {
-        if (chatSurviveBrokerAlive(raw.brokerPid)) {
-          return true
-        }
+      if (
+        isRecord(raw) &&
+        isRecord(raw.detached) &&
+        typeof raw.brokerPid === 'number' &&
+        chatSurviveBrokerAlive(raw.brokerPid)
+      ) {
+        return true
       }
     }
   } catch {

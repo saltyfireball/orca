@@ -7,7 +7,7 @@ import type {
   ForkBotChatCloseResult
 } from '../../../shared/fork/bot-chat-hide'
 import { forkBotChatCanDismiss } from '../../../shared/fork/bot-chat-hide'
-import type { BotChatTreeChat } from '../../../shared/bots/bot-chat-tree'
+import type { BotChatTreeChat } from '../../../shared/bots/chat-tree/bot-chat-tree'
 
 export type BotChatCloseDeps = {
   /** The bot's chats on this host, as `bots.chatTree` reads them. */

@@ -1,3 +1,4 @@
+import type { OrcadStayedTabNotTaken } from '../orcad-migration/orcad-stayed-tabs-import'
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import type { TaskSourceContext } from '../work-items/task-source-context'
 import type { EphemeralVmCheckoutMode } from '../workspace-setup/orca-yaml-hook-types'
@@ -129,4 +130,8 @@ export type WorktreeMeta = {
   externalConversations?: ExternalConversationLink[]
   /** Fork (BAD-1547): the base ref and commit Orca created the branch from; the review's base. */
   forkCreationBase?: ForkCreationBase
+  /** The move whose tabs for this workspace arrived after it, so a repeat never reopens closed ones. */
+  stayedTabsFromMigration?: string
+  /** What the host left out of them, for a repeat after a lost answer. */
+  stayedTabsNotTaken?: OrcadStayedTabNotTaken[]
 }

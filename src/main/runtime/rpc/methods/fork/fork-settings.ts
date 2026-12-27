@@ -48,6 +48,7 @@ export const FORK_SETTINGS_METHODS = [
     name: 'fork.settings.get',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkSettingsGetParams,
     handler: async (_params, ctx) => readForkSettings(deps(ctx))
   }),
@@ -55,6 +56,7 @@ export const FORK_SETTINGS_METHODS = [
     name: 'fork.settings.update',
     permission: 'settings-write',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ForkSettingsUpdateParams,
     handler: async (params, ctx) => updateForkSettings(deps(ctx, params), params)
   })

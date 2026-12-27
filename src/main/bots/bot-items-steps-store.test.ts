@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import type { BotItemBotActor } from './bot-items-input'
-import { botItemChangeMail } from './bot-items-mail-text'
-import { BotItemsStore } from './bot-items-store'
+import type { BotItemBotActor } from './items/bot-items-input'
+import { botItemChangeMail } from './items/bot-items-mail-text'
+import { BotItemsStore } from './items/bot-items-store'
 
 const bot: BotItemBotActor = { kind: 'bot', botId: 'bot-a', chatId: 'chat-home' }
 const owner = { kind: 'owner' } as const

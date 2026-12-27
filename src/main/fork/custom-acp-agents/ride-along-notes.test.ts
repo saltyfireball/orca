@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   automationResultNoteBody,
   makeAutomationResultNote
-} from '../../../shared/bots/bot-automation-result-note'
+} from '../../../shared/bots/automations/bot-automation-result-note'
 import { writeStructuredAgentSessionOrcaNote } from '../../native-chat/agent-session-wire/structured-agent-session-orca-note'
 import {
   createRestTestRig,

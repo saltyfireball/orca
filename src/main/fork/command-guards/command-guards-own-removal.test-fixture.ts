@@ -1,5 +1,6 @@
 // BAD-892 test fixture: a real temporary git repo with linked worktrees, and a host whose bots are
 // made-up names. Only Orca's own store (who owns what) is stood in; git is real.
+import { withFlatParts } from '../flat-runtime.test-fixture'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -141,12 +142,12 @@ export function makeOwnershipRuntime(
       resolveWorktree,
       psRows: (worktreeId) => psRows(worktreeId)
     },
-    runtime: {
+    runtime: withFlatParts({
       showManagedWorktree: resolveWorktree,
       getWorktreePs: async (_limit, _supported, _wait, worktreeId) => ({
         worktrees: await psRows(worktreeId)
       }),
       botChatTreeIndex
-    }
+    })
   }
 }

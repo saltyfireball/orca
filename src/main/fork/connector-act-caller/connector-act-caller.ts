@@ -17,11 +17,11 @@ import {
   CONNECTOR_SOURCE_NAMES,
   type ConnectorSource
 } from '../../../shared/connectors/external-conversation-link'
-import { botOfHomeWorkspace } from '../../../shared/bots/bot-homes'
-import { botOfSession } from '../../bots/bot-session-tabs'
+import { botOfHomeWorkspace } from '../../../shared/bots/workspaces/bot-homes'
+import { botOfSession } from '../../bots/chats/bot-session-tabs'
 import { sessionCallerOf } from '../../runtime/orchestration/addressing/orchestration-caller-identity'
 import type { RpcContext } from '../../runtime/rpc/core'
-import { ConnectorActError } from '../../runtime/rpc/methods/connector-act-error'
+import { ConnectorActError } from '../../runtime/rpc/methods/connectors/connector-act-error'
 import { isPersonCaller } from '../../runtime/rpc/methods/orchestration/access/worker-approval-access'
 import { forkPauseAllRefusal } from '../pause-all/pause-all-state'
 import {

@@ -6,9 +6,9 @@ import {
   isLiveBotItemWorker,
   type BotItem,
   type BotItemLinkView
-} from '../bots/bot-items'
+} from '../bots/items/bot-items'
 
-import type { BotChatTreeWorker } from '../bots/bot-chat-tree'
+import type { BotChatTreeWorker } from '../bots/chat-tree/bot-chat-tree'
 
 type DispatchLink = Extract<BotItemLinkView, { kind: 'dispatch' }>
 

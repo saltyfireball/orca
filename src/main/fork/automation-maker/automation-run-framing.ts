@@ -5,7 +5,7 @@
 // with Orca's label and fences the prompt. Built from the parts, never by matching the text. An
 // allowed editor's words are theirs (BAD-1592).
 import { onceDueAt } from '../../../shared/automation-once'
-import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
 import { automationRunText } from '../../../shared/fork/automation-maker'
 import {
   automationDeadlineBlock,
@@ -16,7 +16,7 @@ import type { BotRunChat } from '../../automations/bot-automation-launch'
 import { captureAutomationRunMessage } from '../../automations/automation-run-message-capture'
 import { withAutomationRerunContext } from '../../automations/automation-rerun'
 import type { AutomationBotLauncher } from '../../automations/launch/automation-launch'
-import { automationRunMemoryLabel } from '../../bots/bot-turn-source'
+import { automationRunMemoryLabel } from '../../bots/turns/bot-turn-source'
 import { automationVoiceOf } from './automation-maker-scope'
 
 type Launch = Parameters<AutomationBotLauncher>[0]

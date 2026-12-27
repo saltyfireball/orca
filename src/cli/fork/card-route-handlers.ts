@@ -1,5 +1,6 @@
 // Card routing (BAD-694, FORK.md): `orca card route <KEY>`, bound to the runtime. The card is read and
 // commented on through this Orca's Linear; a bot on a paired server is started on that server.
+import { errorMessage } from '../../shared/errors/error-message'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
@@ -8,7 +9,7 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import { callerChat } from '../automations/automation-caller-chat'
 import { buildIssueRequest, buildWriteTargetRequest } from '../linear/linear-request-builders'
 import { botItemStatusFromCli } from '../bots/bot-item-cli-status'
-import { botItemAskText } from '../../shared/bots/bot-item-ask'
+import { botItemAskText } from '../../shared/bots/items/bot-item-ask'
 import {
   FORK_CARD_ROUTE_START_METHOD,
   isCardKey,
@@ -143,10 +144,7 @@ export const FORK_CARD_ROUTE_HANDLERS: Record<string, CommandHandler> = {
       if (error instanceof RuntimeClientError) {
         throw error
       }
-      throw new RuntimeClientError(
-        'invalid_argument',
-        error instanceof Error ? error.message : String(error)
-      )
+      throw new RuntimeClientError('invalid_argument', errorMessage(error))
     }
     const response: RuntimeRpcSuccess<CardRouteOutcome> = {
       id: 'card-route',
