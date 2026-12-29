@@ -16070,6 +16070,25 @@ ones `SLRM-123 `).
     that wants a login.
   - **Code.** `src/main/fork/redirect-secrets/`, `src/shared/fork/secret-headers.ts`. Hooks: see the patch list's hook entry.
 
+- **A launch prompt reaches the agent from a server's web page and from a second window (BAD-2228).** In
+  the web page of a server, Resolve comments, Fix checks, Send notes and Explain changes opened a Claude
+  terminal, said "could not pass it your prompt" within seconds and left the terminal empty, whatever the
+  prompt's length. The desktop did the same for a paired server's workspace shown in a second window; its
+  main window was fine.
+  - **Why.** Before it pastes a launch prompt, the app asks its own main process whether a plugin's
+    `terminal.send` hook changes it (`pty.evaluateDraftHook`, upstream #55332). A browser has no such
+    process, and the stand-in for a missing `window.api` member answers `undefined`, which was read as a
+    verdict and threw. On the desktop only the window that holds a terminal may ask. No window holds a
+    paired server's terminal, so the main window counted as its holder and a second window was refused
+    (since upstream #63447).
+  - **Now.** The web page says it has no such hook and pastes the prompt as it is, as before #55332. Any
+    of the app's own windows may ask about a paired server's terminal. A terminal on this computer still
+    answers only the window that holds it.
+  - **Tests.** `src/renderer/src/fork/web-launch-prompt/` (the browser's real `window.api`, paste and
+    terminal stream, with the server faked) and `src/main/fork/window-launch-prompt/` (the real IPC
+    handler with two windows). Each fails with its change undone.
+  - **Code.** One edit each in two stock files, listed under the patch list.
+
 - **An answer to a web page's dialog reaches only that dialog (BAD-2154).** `orca browser dialog accept`
   and `dismiss` answered whatever alert, confirm or prompt was open on the page when they arrived. When
   a person or the page had closed the first, the agent's yes went to the next, which could ask to
@@ -17637,6 +17656,7 @@ Apply these in this order. Each one is a single commit.
 867. `BAD-2181 A worker's done waits for its pull request's first check for two minutes after the push, then passes as no checks reported, and names required checks that never reported; the pull request card does not say passed without them`
 868. `BAD-2171 The orchestration guide tells a coordinator to run orca limits usage before it starts several workers, and what to do when pooled limits are off`
 869. `BAD-2174 A bot's memory names the web page or search a fact came from, in MEMORY.md, its topic files and the memory history`
+870. `BAD-2228 A prompt sent with a new agent (Resolve comments, Fix checks, Send notes) reaches it from a server's web page and from a second desktop window on a paired server's workspace`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -20421,6 +20441,10 @@ Upstream files only get short hooks, which keeps merges small:
   function, `readRequestBody`, `stampResponseMeta` and `MAX_REDIRECTS`. The stock
   `electron-http-client.test.ts` expects a ClientRequest for a request with a sign-in. A merge that
   drops a hook fails `redirect-secrets.test.ts`.
+- Launch prompts from the web page and a second window (BAD-2228): `web-terminal-api.ts` sets
+  `evaluateDraftHook: undefined`, and `ipc/pty/ipc/write.ts` lets any trusted window ask about a
+  `remote:` terminal. A merge that drops the first fails `web-launch-prompt.test.ts`, the second
+  `window-launch-prompt.test.ts`.
 - Page dialog ids (BAD-2154), small edits in stock files: `browser-javascript-dialogs.ts` (makes the id),
   `browser-javascript-dialog.ts`, `runtime-browser-screencast-contracts.ts` and
   `browser-screencast-stream-types.ts` (`dialogId`), `browser-screencast-cdp-events.ts` (sends it),

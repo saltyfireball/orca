@@ -4,6 +4,7 @@ import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { createPtyWriteInput } from '../delivery/write-input'
 import { installPtyTerminalAttentionIpcHandler } from './terminal-attention'
 import { observeTerminalUserInput } from '../../../telemetry/protected-milestones'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { isActiveManagedAuthBlocked } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
 
 export function installPtyWriteIpcHandlers(deps: {
@@ -91,7 +92,10 @@ export function installPtyWriteIpcHandlers(deps: {
       if (
         isActiveManagedAuthBlocked() ||
         !isPtyWritePayload(args) ||
-        !isHoldingWindowForPty(event, args.id)
+        // Fork (BAD-2228): no window here holds a paired server's terminal, so any app window may ask.
+        !(isRemoteRuntimePtyId(args.id)
+          ? isTrustedPtyWindowEvent(event)
+          : isHoldingWindowForPty(event, args.id))
       ) {
         return { allowed: false }
       }

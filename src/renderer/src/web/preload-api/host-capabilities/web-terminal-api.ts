@@ -15,6 +15,8 @@ export function createPtyApi(): NonNullable<Partial<PreloadApi>['pty']> {
     attachPane: () => Promise.reject(new Error('Local PTYs are unavailable in the web client.')),
     write: () => {},
     writeAccepted: () => Promise.resolve(false),
+    // Fork (BAD-2228): explicit, or the fallback proxy answers undefined and the launch prompt is dropped.
+    evaluateDraftHook: undefined,
     resize: () => {},
     claimViewport: () => {},
     // Web clients have no local PTYs; runtime attention arrives through terminal.list.
