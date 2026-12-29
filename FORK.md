@@ -12393,7 +12393,7 @@ ones `SLRM-123 `).
   as a pass). A host config with `approval_policy = "untrusted"` makes 0.174.0 exit at once ("no
   longer supported").
   - **Default.** `codex exec {model} -c approval_policy=never --sandbox read-only
-    --skip-git-repo-check {prompt}`: the same on every host, and the `-c` also overrides a host's
+    --skip-git-repo-check -c service_tier=default {prompt}`: the same on every host, and the `-c` also overrides a host's
     `untrusted`. Never is safe only because the same line sets the read-only sandbox: a request
     the sandbox refuses fails instead of asking. Keep the two together. The value is unquoted so
     the same word reaches Codex through a POSIX shell and on Windows (Codex takes a value that is
@@ -14378,6 +14378,22 @@ ones `SLRM-123 `).
     permission modes; a permission flag inside the owner's command override; and, for an automation
     that runs in a terminal, a permission flag in the owner's Arguments.
   - Test: `starter-permission.test.ts` (the three starts, the resume, Auto, Full, own, a terminal).
+- **Background Codex work runs on the default tier (BAD-2193).** A `service_tier = "priority"` in the
+  owner's Codex config, there for their own chats, also set the tier and the price of every worker,
+  automation, review and generated text. Work no person is waiting on now names the default tier.
+  - **What.** A worker's chat or terminal, an automation's run (a bot's too), a bot's other background
+    chats, the reviewer gate's default Codex line, and generated commit messages, pull request texts
+    and names. A chat names it when its thread starts or resumes; the rest take
+    `-c service_tier=default`. `worker-start`'s receipt has `serviceTier` for a chat worker.
+  - **Kept.** A tier picked in Orca: on the bot, the automation or the chat, in the owner's saved
+    new-chat choices, or in Codex's launch choices, Arguments or command. A person's own chat, and
+    `orca agent launch`, still follow the Codex config.
+  - **An older Codex.** A chat whose thread is refused over the tier opens again without it. Codex
+    0.169.1 answers an unknown tier with none, no error. The command-line form has no second try.
+  - **Limits.** An owner's own `forkReviewerCodexCommand` replaces the whole line, tier included. A
+    terminal worker's receipt does not name the tier. A worker started over the older attach to a
+    paired server follows that server's config.
+  - Code: `src/main/fork/codex-tier/`. Test: `background-codex-tier.test.ts`.
 - **A paired start keeps its coordinator's permission (BAD-1568).** Upstream v1.4.298 (#59420)
   starts every chat-lineage worker a paired Orca places on another host in Ask, since no requester
   proof crosses the pairing. Bots and coordinators start nearly all their workers on paired servers,
@@ -17345,6 +17361,7 @@ Apply these in this order. Each one is a single commit.
 847. `BAD-2198 A chat's rewind on Windows leaves everything behind a junction alone, rewinds the rest and names the link in the chat`
 848. `BAD-2175 A chat handed to the other agent starts at the lower of its own permission mode and that agent's default, and is not handed back to an earlier chat with a wider mode`
 849. `BAD-2195 A terminal worker, an agent launch or an automation started from a chat runs no wider than that chat's permission mode`
+850. `BAD-2193 Workers, automations, reviews and generated text on Codex run on the default service tier, not the one in the owner's Codex config, unless one is picked in Orca`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

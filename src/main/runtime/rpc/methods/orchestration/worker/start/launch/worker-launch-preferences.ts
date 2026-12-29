@@ -21,7 +21,13 @@ export type OrchestrationWorkerLaunchSelection = {
 
 export type OrchestrationWorkerLaunchReceipt = {
   requested: OrchestrationWorkerLaunchSelection
-  effective: (OrchestrationWorkerLaunchSelection & { savedArguments?: string[] }) | null
+  effective:
+    | (OrchestrationWorkerLaunchSelection & {
+        savedArguments?: string[]
+        /** Fork (BAD-2193): the tier a Codex chat worker started at. */
+        serviceTier?: string
+      })
+    | null
   /** Where a reused worker's model and effort were read; absent for a launch and on older hosts. */
   effectiveSource?: 'session' | 'unavailable'
 }
@@ -49,7 +55,8 @@ export function structuredWorkerLaunchReceipt(
     effective: {
       ...(receipt.effective ?? receipt.requested),
       model: options?.model ?? null,
-      effort: options?.effort ?? null
+      effort: options?.effort ?? null,
+      ...(options?.serviceTier ? { serviceTier: options.serviceTier } : {})
     }
   }
 }

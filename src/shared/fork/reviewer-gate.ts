@@ -74,7 +74,7 @@ export const REVIEWER_GATE_MAX_ERRORS_PER_HEAD = 2
 export const DEFAULT_CLAUDE_REVIEW_COMMAND =
   "claude -p {model} --permission-mode plan --allowedTools 'Read Grep Glob Bash(git diff:*) Bash(git log:*) Bash(git show:*) Bash(git status:*)' --disallowedTools 'Edit Write NotebookEdit' -- {prompt}"
 export const DEFAULT_CODEX_REVIEW_COMMAND =
-  'codex exec {model} -c approval_policy=never --sandbox read-only --skip-git-repo-check {prompt}'
+  'codex exec {model} -c approval_policy=never --sandbox read-only --skip-git-repo-check -c service_tier=default {prompt}'
 
 export type ReviewerGateSettings = {
   enabled: boolean

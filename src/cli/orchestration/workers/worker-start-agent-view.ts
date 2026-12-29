@@ -12,6 +12,7 @@ type LaunchChoice = {
   agent?: string | null
   model?: string | null
   effort?: string | null
+  serviceTier?: string
 }
 
 export type WorkerStartAgentReceipt = WorkerStartReceipt & {
@@ -63,6 +64,8 @@ type WorkerStartFields = {
   agent?: string
   model?: string
   effort?: string
+  /** Fork (BAD-2193): a Codex chat worker's tier. */
+  serviceTier?: string
   /** Fork launch defaults: names the default that chose the model. */
   modelFrom?: string
   mode?: string
@@ -102,6 +105,7 @@ export const WORKER_START_VIEW: OrchestrationAgentView<WorkerStartAgentReceipt, 
         // Null unless requested or chosen by a fallback.
         model: effective?.model ?? requested?.model ?? undefined,
         effort: effective?.effort ?? requested?.effort ?? undefined,
+        serviceTier: effective?.serviceTier,
         modelFrom: forkWorkerModelFrom(value.launch),
         mode: value.mode?.mode,
         modeDetail: fellBack ? value.mode?.detail : undefined,

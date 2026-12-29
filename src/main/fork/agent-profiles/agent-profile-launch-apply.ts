@@ -23,6 +23,7 @@ import {
   limitChatCreate,
   limitTerminalLaunch
 } from '../starter-permission/starter-permission-scope'
+import { forkBackgroundCodexChat } from '../codex-tier/background-codex-tier'
 import { forkTaskProfilePreamble } from './agent-profile-task-store'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { writeStructuredAgentSessionOrcaNote } from '../../native-chat/agent-session-wire/structured-agent-session-orca-note'
@@ -93,8 +94,8 @@ export async function forkAgentProfileChatCreate<P extends ChatCreate, R>(
   params: P,
   createChat: (params: P) => Promise<R>
 ): Promise<R> {
-  // BAD-2195: the starting chat's mode is the last word, over the profile's.
-  const create = (next: P): Promise<R> => createChat(limitChatCreate(next))
+  // BAD-2195: the starting chat's mode is the last word, over the profile's. BAD-2193: then the tier.
+  const create = (next: P): Promise<R> => createChat(forkBackgroundCodexChat(limitChatCreate(next)))
   assertForkMcpProfileApplies(currentForkMcpLaunchScope()?.profile, {
     agent: params.provider,
     surface: 'chat'

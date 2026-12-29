@@ -274,7 +274,7 @@ export async function startBotSession(
     )
   }
   const options = {
-    ...launch,
+    ...fork.forkBotChatTier(bot.agent, launch, input.background === true),
     ...(permissionMode ? { [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: permissionMode } : {}),
     // Fork (FORK.md "Custom ACP agents"): which saved agent a custom-acp bot runs.
     ...fork.forkCustomAcpBotOption(bot)

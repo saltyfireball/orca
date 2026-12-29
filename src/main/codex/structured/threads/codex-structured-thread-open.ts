@@ -15,6 +15,7 @@ import {
   waitForCodexWriterRelease
 } from '../../app-server/codex-thread-closings'
 import type { CodexStructuredPermissionPolicy } from '../../../../shared/agent-launch/permissions/codex-permission-policy'
+import { forkOpenWithCodexTier } from '../../../fork/codex-tier/background-codex-tier'
 import { readCodexThreadId } from '../../app-server/codex-structured-thread-facts'
 import {
   readCodexSandboxPolicy,
@@ -111,6 +112,8 @@ export async function openCodexThread(
     permissionPolicy?: CodexStructuredPermissionPolicy
     /** Avoid a duplicate base prompt caused by switching models on the first turn. */
     model?: string
+    /** Fork (BAD-2193): the tier named at open, over the one in the user's config. */
+    serviceTier?: string
     threadConfig?: Record<string, unknown>
     commandEnv?: Record<string, string>
     developerInstructions?: string
@@ -132,16 +135,19 @@ export async function openCodexThread(
   }
   const startThread = (): Promise<unknown> => {
     throwIfSignalAborted(signal)
-    return connection.request(
-      'thread/start',
-      {
-        ...threadSettings,
-        // Codex shows a server's form in Full Access only on a user thread.
-        threadSource: 'user',
-        ...(launch.ephemeral ? { ephemeral: true } : {}),
-        ...(launch.model ? { model: launch.model } : {})
-      },
-      { timeoutMs }
+    return forkOpenWithCodexTier(launch.serviceTier, (tier) =>
+      connection.request(
+        'thread/start',
+        {
+          ...threadSettings,
+          // Codex shows a server's form in Full Access only on a user thread.
+          threadSource: 'user',
+          ...(launch.ephemeral ? { ephemeral: true } : {}),
+          ...(launch.model ? { model: launch.model } : {}),
+          ...tier
+        },
+        { timeoutMs }
+      )
     )
   }
   let supersededThreadId: string | undefined
@@ -156,10 +162,12 @@ export async function openCodexThread(
     }
     const requestResume = (): Promise<unknown> => {
       throwIfSignalAborted(signal)
-      return connection.request(
-        'thread/resume',
-        { ...resumeParams, excludeTurns: true },
-        { timeoutMs }
+      return forkOpenWithCodexTier(launch.serviceTier, (tier) =>
+        connection.request(
+          'thread/resume',
+          { ...resumeParams, ...tier, excludeTurns: true },
+          { timeoutMs }
+        )
       )
     }
     let retriedClosing = false

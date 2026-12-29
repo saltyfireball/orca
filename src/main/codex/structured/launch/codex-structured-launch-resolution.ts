@@ -54,6 +54,7 @@ import {
   NATIVE_CHAT_SCRATCH_DIR_ENV,
   withNativeChatVisualsEnv
 } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
+import { forkOpenedCodexTier } from '../../../fork/codex-tier/background-codex-tier'
 import { linkedSkillsSection } from '../../../native-chat/native-chat-skill-roots'
 import {
   nothingExchangedOn,
@@ -157,7 +158,11 @@ export function withLaunchModel(
     return resolved
   }
   const { model: _savedNextModel, ...settings } = resolved
-  return { ...settings, ...(options.model ? { model: options.model } : {}) }
+  return {
+    ...settings,
+    ...(options.model ? { model: options.model } : {}),
+    ...forkOpenedCodexTier(options) // Fork (BAD-2193)
+  }
 }
 
 /** Derive resume identity from the durable record and the account from the selection. */

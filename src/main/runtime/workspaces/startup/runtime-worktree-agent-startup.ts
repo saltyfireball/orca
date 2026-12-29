@@ -14,7 +14,7 @@ import {
   isTuiAgentEnabled,
   pickTuiAgent
 } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
-import { resolveAgentStartupPlanInputs } from '../../../../shared/agent-launch/startup/agent-startup-plan-inputs'
+import { forkAgentStartupPlanInputs as resolveAgentStartupPlanInputs } from '../../../fork/codex-tier/background-codex-terminal'
 import type { AgentLaunchRuntime } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
 import type { resolveStartupAgentLaunchRuntime } from '../../terminal/launch/agent-launch-scope-runtime'
 import {

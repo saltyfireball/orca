@@ -112,6 +112,9 @@ export function buildPrimaryCommitMessageAgentSpecs({
         '--skip-git-repo-check',
         '-s',
         'read-only',
+        // Fork (BAD-2193): generated text never runs on the paid tier the user's config names.
+        '-c',
+        'service_tier=default',
         '--model',
         model,
         ...(thinkingLevel ? ['-c', `model_reasoning_effort=${thinkingLevel}`] : [])
