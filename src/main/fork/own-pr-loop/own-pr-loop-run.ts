@@ -12,9 +12,14 @@ import { createChatOrcaSessionIdResolver } from '../../runtime/orchestration/add
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { notifyForkInboxSourceChanged } from '../idle-recovery/idle-recovery-sources'
-import { runOwnPrLoopGuarded, skipOutsideStart, type OwnPrLoopDeps } from './own-pr-loop-guard'
+import {
+  CI_LOOP_WINDOW_MS,
+  runOwnPrLoopGuarded,
+  skipOutsideStart,
+  type OwnPrLoopDeps
+} from './own-pr-loop-guard'
 import { installOwnPrLoopInbox, ownPrLoopReleasedAt } from './own-pr-loop-inbox'
-import { latestCiStarts } from './ci-fix-loop-guard'
+import { latestCiStarts, type CiBranchFailure } from './ci-fix-loop-guard'
 import {
   commitMadeInWorktrees,
   commitsMadeIn,
@@ -22,12 +27,19 @@ import {
   gitFolderLacks,
   gitFolderOf
 } from './ci-fix-loop-host'
-import { ciRunCommitsOf, noteCiRunCommits, setCiRunCallWatcher } from './ci-run-commits'
+import {
+  ciRunCommits,
+  ciRunCommitsOf,
+  noteCiRunCommits,
+  setCiRunCallWatcher
+} from './ci-run-commits'
 import { readChatCommitDirs, type ChatCommitDirs } from './run-chat-commit-dirs'
 
 type TriggerDelivery = Extract<ConnectorDelivery, { kind: 'trigger' }>
 // A run's newest workers; the one that opened the pull request is among them.
 const RUN_WORKERS_READ = 20
+// BAD-2136: the runs of any automation whose commits a failing one is compared with.
+const OTHER_RUNS_READ = 20
 
 export type OwnPrLoopHost = {
   runtime: Pick<OrcaRuntimeService, 'runAutomationForEvent' | 'getOrchestrationDb'> & {
@@ -40,7 +52,7 @@ export type OwnPrLoopHost = {
     }
   }
   store: OwnPrLoopDeps['store'] & {
-    listAutomations(): readonly Pick<Automation, 'id' | 'name' | 'on'>[]
+    listAutomations(): readonly Pick<Automation, 'id' | 'name' | 'on' | 'workspaceMode'>[]
     getAllWorktreeMeta(): Readonly<Record<string, object>>
     getFolderWorkspace?(id: string): object | undefined
   }
@@ -147,10 +159,15 @@ type RunFolders = {
 }
 
 /** Every folder on this host the run's work is in: its worktrees and its workers', its chat's own
- *  (BAD-2098), and those a worker's chat made commits in (BAD-2118). */
-async function runFolders(host: OwnPrLoopHost, run: AutomationRun): Promise<RunFolders> {
+ *  (BAD-2098), and those a worker's chat made commits in (BAD-2118). `shared` leaves out the
+ *  checkout the run was started in, where a person commits too. */
+async function runFolders(
+  host: OwnPrLoopHost,
+  run: AutomationRun,
+  shared = false
+): Promise<RunFolders> {
   const db = host.runtime.getOrchestrationDb()
-  const { worktrees, unknown } = runWorktrees(db, run)
+  const { worktrees, unknown } = runWorktrees(db, shared ? { ...run, workspaceId: null } : run)
   const chat = await chatCommitDirs(host, run)
   const folders: RunFolders = {
     paths: new Set(chat.dirs),
@@ -209,27 +226,95 @@ async function runMadeCommit(
   return false
 }
 
-/** BAD-2118: notes the commits of the CI run this chat works for, if it does: the newest start of a
- *  `github.ci_failed` rule on a branch, whose commit the next failure there is compared with. */
+type RecentRun = {
+  run: AutomationRun
+  /** It works in a checkout it was not given for itself, so what is committed there may be a person's. */
+  shared: boolean
+}
+
+/** BAD-2136: the runs of every automation that started in the loop limit's window, newest first. */
+function recentRuns(host: OwnPrLoopHost): RecentRun[] {
+  const since = Date.now() - CI_LOOP_WINDOW_MS
+  return host.store
+    .listAutomations()
+    .flatMap(({ id, workspaceMode }) =>
+      host.store.listAutomationRuns(id).flatMap((run) =>
+        run.createdAt >= since && !run.status.startsWith('skipped_')
+          ? [
+              {
+                run,
+                shared:
+                  workspaceMode !== 'new_per_run' &&
+                  Boolean(run.workspaceId && splitWorktreeId(run.workspaceId))
+              }
+            ]
+          : []
+      )
+    )
+    .toSorted((a, b) => b.run.createdAt - a.run.createdAt)
+}
+
+/** BAD-2136: whether a run other than `previous` made the commit: a CI run on the same branch, of any
+ *  rule, read as `previous` is, or another run by the worktrees it made or its chat committed in. */
+async function otherRunMadeCommit(
+  host: OwnPrLoopHost,
+  { repoId, headBranch, headSha }: CiBranchFailure,
+  previous: AutomationRun | null
+): Promise<boolean> {
+  const onBranch = ({ run }: RecentRun) => {
+    const [repo, , ...branch] = run.event?.ciBranch?.split(':') ?? []
+    return repo === repoId && branch.join(':') === headBranch
+  }
+  const runs = recentRuns(host).filter(({ run }) => run.id !== previous?.id)
+  const noted = new Map((await ciRunCommits.list()).map((record) => [record.runId, record]))
+  // A CI run's note holds its shared checkout too, so it vouches only for its own branch.
+  const madeAsNoted = runs.some(
+    (entry) =>
+      noted.get(entry.run.id)?.commits.includes(headSha) &&
+      (!entry.shared || !entry.run.event?.ciBranch || onBranch(entry))
+  )
+  if (madeAsNoted) {
+    return true
+  }
+  const nearest = [...runs.filter(onBranch), ...runs.filter((entry) => !onBranch(entry))]
+  const folders = await Promise.all(
+    nearest
+      .slice(0, OTHER_RUNS_READ)
+      .map((entry) =>
+        runFolders(host, entry.run, entry.shared && !onBranch(entry)).catch(() => null)
+      )
+  )
+  const paths = new Set(folders.flatMap((found) => [...(found?.paths ?? [])]))
+  return (await commitMadeInWorktrees(paths, headSha)).made
+}
+
+/** BAD-2118: notes the commits of the run this chat works for, if it does, on a host with a
+ *  `github.ci_failed` rule: that rule's newest start on a branch, whose commit the next failure there
+ *  is compared with, or else (BAD-2136) the newest run of any automation. */
 async function noteCommitsOfChat(host: OwnPrLoopHost, sessionId: string): Promise<void> {
   const rules = host.store
     .listAutomations()
     .filter(({ on }) => on?.some((rule) => rule.source === 'github' && rule.event === 'ci_failed'))
-  const runs = rules.flatMap(({ id }) => latestCiStarts(host.store.listAutomationRuns(id)))
-  if (runs.length === 0) {
+  if (rules.length === 0) {
     return
   }
   const db = host.runtime.getOrchestrationDb()
   const rootOf = createChatOrcaSessionIdResolver()
   const chat = rootOf(sessionId)
-  for (const run of runs) {
-    const chats = [run.chatSessionId, ...workerChats(db, run).map((worker) => worker.sessionId)]
-    if (!chats.some((id) => id && rootOf(id) === chat)) {
-      continue
-    }
+  const worksHere = (run: AutomationRun) =>
+    [run.chatSessionId, ...workerChats(db, run).map((worker) => worker.sessionId)].some(
+      (id) => id && rootOf(id) === chat
+    )
+  const latest: RecentRun[] = rules
+    .flatMap(({ id }) => latestCiStarts(host.store.listAutomationRuns(id)))
+    .filter(worksHere)
+    .map((run) => ({ run, shared: false }))
+  const other = latest.length === 0 && recentRuns(host).find(({ run }) => worksHere(run))
+  for (const { run, shared } of other ? [other] : latest) {
     const commits: string[] = []
     const repos: Record<string, string> = {}
-    for (const path of (await runFolders(host, run)).paths) {
+    // A CI run overtaken by a newer start is still read whole: its branch is its own.
+    for (const path of (await runFolders(host, run, shared && !run.event?.ciBranch)).paths) {
       const gitFolder = await gitFolderOf(path)
       if (gitFolder) {
         repos[path] = gitFolder
@@ -295,6 +380,7 @@ function hostDeps(host: OwnPrLoopHost): OwnPrLoopDeps {
       return branches.length === 0 && unread ? null : branches
     },
     runMadeCommit: (run, failure) => runMadeCommit(host, run, failure.headSha),
+    otherRunMadeCommit: (failure, previous) => otherRunMadeCommit(host, failure, previous),
     lastPassAt: ghLastCiPassAt,
     runForEvent: (id, event, gate) => runtime.runAutomationForEvent(id, event, gate),
     stopped: notifyForkInboxSourceChanged,

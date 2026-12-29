@@ -1,8 +1,9 @@
 // CI fix loop limit (BAD-2052, FORK.md "Own pull request loop limit"). BAD-2031 counts a ci_failed
 // rule's starts on one workflow and commit for dispatched runs; an agent that answers each failure by
 // pushing a new commit makes a new commit each time and was never counted. A pushed failure on a
-// branch whose commit the work of the rule's previous run on that branch made is one more in a row;
-// past CI_LOOP_STARTS in a row the next is held. A failure on a commit no run made (a person's), a
+// branch whose commit an agent's run made is one more in a row: the rule's previous run there, or
+// (BAD-2136) any other run on this host, so two rules cannot keep each other's CI loop alive. Past
+// CI_LOOP_STARTS in a row the next is held. A failure on a commit no run made (a person's), a
 // passing run of the workflow on the branch, running the automation by hand and Dismiss start the
 // count again. BAD-2098: a commit whose maker cannot be told neither counts nor starts it again.
 // BAD-2118: past CI_LOOP_UNKNOWN_STARTS in a row with no person's commit among them, one whose maker
@@ -39,6 +40,8 @@ export type CiFixLoopDeps = {
   releasedAt?(automationId: string): Promise<number>
   /** Whether this run's own work made the commit on that branch; null when it cannot tell. */
   runMadeCommit?(run: AutomationRun, failure: CiBranchFailure): Promise<boolean | null>
+  /** BAD-2136: whether another run on this host, of any automation, is known to have made it. */
+  otherRunMadeCommit?(failure: CiBranchFailure, previous: AutomationRun | null): Promise<boolean>
   /** When the workflow last passed on the branch (ms; 0 when never or unknown). */
   lastPassAt?(failure: CiBranchFailure): Promise<number>
   now?: () => number
@@ -81,7 +84,7 @@ function newestRuns(deps: CiFixLoopDeps, automationId: string, since: number): A
 }
 
 /** How many of this automation's latest starts on the branch, newest first and since `since`, were
- *  failures of commits the run before made; a person's commit or a run by hand ends the count, and
+ *  failures of commits an agent's run made; a person's commit or a run by hand ends the count, and
  *  one whose maker is unknown is passed over. */
 function agentStreak(
   deps: CiFixLoopDeps,
@@ -159,7 +162,7 @@ function previousStart(
 
 function agentRefusal(streak: number, limit: number, branch: string): string | null {
   return streak >= limit
-    ? `${CI_FIX_LOOP_REASON} ${streak} failed runs of this workflow on ${branch}, each on a commit this automation's previous run pushed, started it in a row, the most it takes, so this one started nothing. A commit someone else pushes, a run of the workflow that passes, running the automation yourself, or Dismiss on its inbox row starts the count again.`
+    ? `${CI_FIX_LOOP_REASON} ${streak} failed runs of this workflow on ${branch}, each on a commit an agent's run pushed, started it in a row, the most it takes, so this one started nothing. A commit a person pushes, a run of the workflow that passes, running the automation yourself, or Dismiss on its inbox row starts the count again.`
     : null
 }
 
@@ -180,14 +183,23 @@ export async function runCiFixLoopGuarded(
   const key = ciBranchKey(failure)
   const releasedAt = (await deps.releasedAt?.(automationId).catch(() => 0)) ?? 0
   const previous = previousStart(deps, automationId, key)
-  const made =
+  const [ownMade, otherMade] = await Promise.all([
     previous && deps.runMadeCommit
-      ? await withTimeout(
+      ? withTimeout(
           deps.runMadeCommit(previous, failure).catch(() => null),
           CI_FIX_READ_TIMEOUT_MS,
           null
         )
+      : false,
+    deps.otherRunMadeCommit
+      ? withTimeout(
+          deps.otherRunMadeCommit(failure, previous).catch(() => false),
+          CI_FIX_READ_TIMEOUT_MS,
+          false
+        )
       : false
+  ])
+  const made = otherMade || ownMade
   const agentCommit = made === true
   const passedAt =
     made !== false && deps.lastPassAt
