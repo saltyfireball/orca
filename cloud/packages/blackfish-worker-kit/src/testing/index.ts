@@ -1,9 +1,10 @@
 // Test harness for Blackfish Workers (Node side only; never imported by a Worker). Starts the real
 // Worker in local workerd through wrangler, from its own wrangler.jsonc, on a free loopback port,
 // and signs test tokens the way the login service does, with a key made for the test run.
-import { createServer } from 'node:net'
 import { exportJWK, generateKeyPair, SignJWT, type JSONWebKeySet, type JWTPayload } from 'jose'
-import { unstable_startWorker } from 'wrangler'
+import { unstable_DevEnv } from 'wrangler'
+
+export { pickFreePorts, startOnFreePorts } from './free-ports'
 
 export type LocalWorker = {
   /** The Worker's loopback origin, e.g. http://127.0.0.1:53111 */
@@ -18,7 +19,7 @@ export type LocalWorkerOptions = {
   /** Plain-text vars and test secrets, given as bindings (never written to disk). */
   vars?: Record<string, string>
   /**
-   * A loopback port picked before the start (freePort), for a Worker whose vars name its own origin
+   * A loopback port picked before the start (startOnFreePorts), for a Worker whose vars name its own origin
    * (the push gateway binds it into host proofs, the relay director hands out its cell). Default: any.
    */
   port?: number
@@ -26,21 +27,19 @@ export type LocalWorkerOptions = {
   secure?: boolean
 }
 
-/** A free loopback port, for a Worker that must know its origin before it starts. */
-export async function freePort(): Promise<number> {
-  const server = createServer()
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()))
-  const { port } = server.address() as { port: number }
-  await new Promise<void>((resolve) => server.close(() => resolve()))
-  return port
-}
-
 /** Starts the Worker in local workerd; dispose it in afterAll. */
 export async function startLocalWorker(options: LocalWorkerOptions): Promise<LocalWorker> {
   const bindings = Object.fromEntries(
-    Object.entries(options.vars ?? {}).map(([name, value]) => [name, { type: 'plain_text' as const, value }])
+    Object.entries(options.vars ?? {}).map(([name, value]) => [
+      name,
+      { type: 'plain_text' as const, value }
+    ])
   )
-  const worker = await unstable_startWorker({
+  const devEnv = new unstable_DevEnv()
+  // `ready` never settles after a failed start: only this event tells (a taken port, say).
+  const failed = new Promise<never>((_, reject) => devEnv.once('error', reject))
+  failed.catch(() => {})
+  const worker = await devEnv.startWorker({
     config: options.config,
     bindings,
     dev: {
@@ -52,7 +51,13 @@ export async function startLocalWorker(options: LocalWorkerOptions): Promise<Loc
       persist: false
     }
   })
-  await worker.ready
+  try {
+    await Promise.race([worker.ready, failed])
+  } catch (error) {
+    // Not awaited: dispose hangs on a server that never started.
+    void worker.dispose().catch(() => {})
+    throw error
+  }
   const origin = (await worker.url).origin
   return {
     origin,
@@ -78,7 +83,9 @@ export type TestIssuer = {
 }
 
 /** A fresh ES256 signing key for one test run, and its public JWKS. */
-export async function createTestIssuer(issuer = 'https://login.blackfish.example.test'): Promise<TestIssuer> {
+export async function createTestIssuer(
+  issuer = 'https://login.blackfish.example.test'
+): Promise<TestIssuer> {
   const { publicKey, privateKey } = await generateKeyPair('ES256', { extractable: true })
   const kid = `test-${crypto.randomUUID()}`
   const jwk = { ...(await exportJWK(publicKey)), kid, alg: 'ES256', use: 'sig' }

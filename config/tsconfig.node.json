@@ -105,6 +105,7 @@
     "../src/cli/**/*",
     "../mobile/src/bots/sharing/host-sign-in-sites.ts",
     "../cloud/apps/blackfish-connector/test/worker-harness.ts",
+    "../cloud/packages/blackfish-worker-kit/src/testing/free-ports.ts",
     "../cloud/apps/blackfish-connector/test/fake-sources.ts",
     "../src/types/**/*"
   ],

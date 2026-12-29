@@ -5699,6 +5699,18 @@ ones `SLRM-123 `).
     "Blackfish Cloud tests" step runs the tests of every `@blackfish-cloud/*` package (the kit is
     `@blackfish-cloud/worker-kit`); `fork-tests.mjs check` fails on a `cloud/apps/blackfish-*` or
     `cloud/packages/blackfish-*` package with another name or no tests.
+  - **A port taken before the start (BAD-2234).** The local Workers of the connector, share, push and
+    relay tests are told their port, so it is picked first, and another process could take it before
+    wrangler bound it: "Address already in use" failed the step and held a release. `startOnFreePorts`
+    (`src/testing/free-ports.ts` in the kit) starts again on new ports for that error only, four starts
+    at most, and picks the web and inspector ports together so they differ. The harnesses wait for
+    wrangler's own "Ready on" before asking the health route, which another test's Worker on that port
+    would answer. `startLocalWorker` fails on wrangler's error event; it used to wait for ever. The login
+    tests let the system choose (port 0). Upstream's own packages (`connector-wake`, `push-edge`,
+    `relay-edge`) pick ports the old way; this step does not run them. Test: `taken-port.test.ts` in the
+    connector, the share Worker and the kit.
+    The keep test in `limits.test.ts` now starts well inside a minute: a refusal in a minute's last
+    0.3 seconds failed it.
 - **Sign-in prompts name the cloud provider (BAD-1907).** After a switch to `blackfish`, the
   saved link still names the account from upstream's sign-in; its refresh is refused at Blackfish's
   sign-in, so upstream's "You've been signed out" card asked to sign in again as that old email,
@@ -17893,6 +17905,7 @@ Apply these in this order. Each one is a single commit.
 884. `BAD-2138 Dictation leaves the system microphone's level alone: Chromium starts with its input volume adjustment off, and software gain stays on`
 885. `BAD-2197 orca bot set --all-bots saves for a person in their own terminal, on a host with or without a window; an agent's still waits for a person or is refused`
 886. `BAD-2232 A worker's pull request check looks in the repositories the branch was pushed to, so it finds one in a fork; one merged at the workspace's commit is judged like an open one, and one merged elsewhere is refused by commit`
+887. `BAD-2234 Tests: a local Worker whose port was taken between the pick and the start is started again on new ports, so the Blackfish Cloud tests step no longer fails on "Address already in use"`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

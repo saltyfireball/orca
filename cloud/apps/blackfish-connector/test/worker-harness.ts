@@ -4,28 +4,32 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createHmac, randomBytes } from 'node:crypto'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
+import { startOnFreePorts } from '../../../packages/blackfish-worker-kit/src/testing/free-ports'
 
-export const PACKAGE_DIR = join(dirname(fileURLToPath(import.meta.url)), '..')
+export const PACKAGE_DIR = join(import.meta.dirname, '..')
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
-
-async function freePort(): Promise<number> {
-  const server = createServer()
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()))
-  const { port } = server.address() as { port: number }
-  await new Promise((resolve) => server.close(resolve))
-  return port
-}
 
 export type LocalWorker = {
   origin: string
   adminToken: string
   stop: () => Promise<void>
   log: () => string
-  admin: (method: string, path: string, body?: unknown) => Promise<{ status: number; json: unknown }>
+  admin: (
+    method: string,
+    path: string,
+    body?: unknown
+  ) => Promise<{ status: number; json: unknown }>
+}
+
+type WorkerOptions = {
+  stateDir?: string
+  rateLimits?: Partial<
+    Record<'IP_LIMIT' | 'CONNECT_IP_LIMIT' | 'HOST_LIMIT' | 'HOOK_LIMIT', number>
+  >
+  /** Stands in for the port pick, to test a port that is taken before the start. */
+  pickPorts?: (count: number) => Promise<number[]>
 }
 
 /**
@@ -33,17 +37,30 @@ export type LocalWorker = {
  * the Durable Objects in a folder the caller owns (stop leaves it), so a second Worker can stand in
  * for a redeploy over the same state.
  */
-export async function startConnectorWorker(
+export function startConnectorWorker(
   vars: Record<string, string> = {},
-  options: { stateDir?: string; rateLimits?: Partial<Record<'IP_LIMIT' | 'CONNECT_IP_LIMIT' | 'HOST_LIMIT' | 'HOOK_LIMIT', number>> } = {}
+  options: WorkerOptions = {}
+): Promise<LocalWorker> {
+  // Its own inspector port too: two Workers starting at once (parallel test files) would share 9229.
+  return startOnFreePorts(
+    2,
+    ([port, inspectorPort]) => startOnPorts(port!, inspectorPort!, vars, options),
+    options.pickPorts
+  )
+}
+
+async function startOnPorts(
+  port: number,
+  inspectorPort: number,
+  vars: Record<string, string>,
+  options: WorkerOptions
 ): Promise<LocalWorker> {
   const wrangler = join(PACKAGE_DIR, 'node_modules', '.bin', 'wrangler')
   if (!existsSync(wrangler)) {
-    throw new Error(`wrangler is not installed: run pnpm install in cloud/ (looked for ${wrangler})`)
+    throw new Error(
+      `wrangler is not installed: run pnpm install in cloud/ (looked for ${wrangler})`
+    )
   }
-  const port = await freePort()
-  // Its own inspector port too: two Workers starting at once (parallel test files) would share 9229.
-  const inspectorPort = await freePort()
   const adminToken = randomBytes(32).toString('hex')
   const stateDir = options.stateDir ?? mkdtempSync(join(tmpdir(), 'blackfish-connector-'))
   const envFile = join(stateDir, 'vars.env')
@@ -62,17 +79,27 @@ export async function startConnectorWorker(
   // BAD-1918: limits other than the deployed ones (scripts/rate-limits.mjs), in a config of its own.
   const configArgs: string[] = []
   if (options.rateLimits) {
-    const base = JSON.parse(readFileSync(join(PACKAGE_DIR, 'wrangler.jsonc'), 'utf8').replace(/^\s*\/\/.*$/gm, '')) as {
+    const base = JSON.parse(
+      readFileSync(join(PACKAGE_DIR, 'wrangler.jsonc'), 'utf8').replace(/^\s*\/\/.*$/gm, '')
+    ) as {
       main: string
       alias?: Record<string, string>
-      ratelimits: { name: keyof NonNullable<typeof options.rateLimits>; simple: { limit: number } }[]
+      ratelimits: {
+        name: keyof NonNullable<typeof options.rateLimits>
+        simple: { limit: number }
+      }[]
     }
     const config = {
       ...base,
       $schema: undefined,
       main: join(PACKAGE_DIR, base.main),
-      alias: Object.fromEntries(Object.entries(base.alias ?? {}).map(([name, path]) => [name, join(PACKAGE_DIR, path)])),
-      ratelimits: base.ratelimits.map((entry) => ({ ...entry, simple: { ...entry.simple, limit: options.rateLimits?.[entry.name] ?? entry.simple.limit } }))
+      alias: Object.fromEntries(
+        Object.entries(base.alias ?? {}).map(([name, path]) => [name, join(PACKAGE_DIR, path)])
+      ),
+      ratelimits: base.ratelimits.map((entry) => ({
+        ...entry,
+        simple: { ...entry.simple, limit: options.rateLimits?.[entry.name] ?? entry.simple.limit }
+      }))
     }
     const file = join(stateDir, 'wrangler.json')
     writeFileSync(file, JSON.stringify(config))
@@ -81,7 +108,21 @@ export async function startConnectorWorker(
   // Its own process group, so stop() ends wrangler and workerd together (by this pid only).
   const dev: ChildProcess = spawn(
     wrangler,
-    ['dev', ...configArgs, '--port', String(port), '--inspector-port', String(inspectorPort), '--ip', '127.0.0.1', '--persist-to', join(stateDir, 'state'), '--env-file', envFile, '--show-interactive-dev-session=false'],
+    [
+      'dev',
+      ...configArgs,
+      '--port',
+      String(port),
+      '--inspector-port',
+      String(inspectorPort),
+      '--ip',
+      '127.0.0.1',
+      '--persist-to',
+      join(stateDir, 'state'),
+      '--env-file',
+      envFile,
+      '--show-interactive-dev-session=false'
+    ],
     {
       cwd: PACKAGE_DIR,
       detached: true,
@@ -91,7 +132,8 @@ export async function startConnectorWorker(
   )
   let log = ''
   let exited = false
-  dev.on('exit', () => (exited = true))
+  // 'close', not 'exit': the log is whole by then.
+  dev.on('close', () => (exited = true))
   dev.stdout?.on('data', (chunk) => (log += chunk))
   dev.stderr?.on('data', (chunk) => (log += chunk))
   const origin = `http://127.0.0.1:${port}`
@@ -113,7 +155,8 @@ export async function startConnectorWorker(
   }
   for (let attempt = 0; ; attempt++) {
     try {
-      if ((await fetch(`${origin}/health`)).ok) {
+      // Its own word first: on a taken port another test's Worker answers /health.
+      if (log.includes('Ready on') && (await fetch(`${origin}/health`)).ok) {
         break
       }
     } catch {}
@@ -134,10 +177,17 @@ export async function startConnectorWorker(
   return { origin, adminToken, stop, log: () => log, admin }
 }
 
-const hex = (secret: string, text: string) => createHmac('sha256', secret).update(text).digest('hex')
+const hex = (secret: string, text: string) =>
+  createHmac('sha256', secret).update(text).digest('hex')
 
 /** Posts a GitHub webhook signed with `secret` (X-Hub-Signature-256). */
-export function postGitHub(origin: string, secret: string, event: string, payload: unknown, deliveryId: string = crypto.randomUUID()) {
+export function postGitHub(
+  origin: string,
+  secret: string,
+  event: string,
+  payload: unknown,
+  deliveryId: string = crypto.randomUUID()
+) {
   const body = JSON.stringify(payload)
   return fetch(`${origin}/webhooks/github`, {
     method: 'POST',
@@ -152,11 +202,20 @@ export function postGitHub(origin: string, secret: string, event: string, payloa
 }
 
 /** Posts a Linear webhook signed with `secret` (Linear-Signature), stamped now. */
-export function postLinear(origin: string, secret: string, payload: Record<string, unknown>, deliveryId: string = crypto.randomUUID()) {
+export function postLinear(
+  origin: string,
+  secret: string,
+  payload: Record<string, unknown>,
+  deliveryId: string = crypto.randomUUID()
+) {
   const body = JSON.stringify({ webhookTimestamp: Date.now(), ...payload })
   return fetch(`${origin}/webhooks/linear`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'linear-delivery': deliveryId, 'linear-signature': hex(secret, body) },
+    headers: {
+      'content-type': 'application/json',
+      'linear-delivery': deliveryId,
+      'linear-signature': hex(secret, body)
+    },
     body
   })
 }
@@ -193,8 +252,16 @@ export function githubIssueComment(body: string, number = 17) {
     installation: { id: FIXTURE.installationId },
     repository: FIXTURE.repo,
     sender: { ...FIXTURE.commenter, type: 'User' },
-    issue: { number, title: 'Sample issue', html_url: `https://github.com/${FIXTURE.repo.full_name}/issues/${number}` },
-    comment: { id: 1, body, html_url: `https://github.com/${FIXTURE.repo.full_name}/issues/${number}#issuecomment-1` }
+    issue: {
+      number,
+      title: 'Sample issue',
+      html_url: `https://github.com/${FIXTURE.repo.full_name}/issues/${number}`
+    },
+    comment: {
+      id: 1,
+      body,
+      html_url: `https://github.com/${FIXTURE.repo.full_name}/issues/${number}#issuecomment-1`
+    }
   }
 }
 
@@ -213,6 +280,13 @@ export function linearIssueCreated(title: string) {
     organizationId: FIXTURE.linearOrg,
     url: 'https://linear.app/sample/issue/SMP-5/sample',
     actor: { id: 'linear-user-2', name: 'Pat', type: 'user' },
-    data: { id: 'issue-fixture-5', identifier: 'SMP-5', title, description: '', teamId: FIXTURE.linearTeam.id, team: FIXTURE.linearTeam }
+    data: {
+      id: 'issue-fixture-5',
+      identifier: 'SMP-5',
+      title,
+      description: '',
+      teamId: FIXTURE.linearTeam.id,
+      team: FIXTURE.linearTeam
+    }
   }
 }

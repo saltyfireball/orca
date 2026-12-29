@@ -16,7 +16,10 @@ import { OrcaRuntimeRpcServer } from '../../../../src/main/runtime/rpc/server/ru
 import { STATUS_METHODS } from '../../../../src/main/runtime/rpc/methods/host-management/status'
 import { CloudRelayTransport } from '../../../../src/main/runtime/rpc/transports/relay-transport'
 import { RelayControlClient } from '../../../../src/main/runtime/mobile-cloud-relay/control-channel/relay-control-client'
-import { deriveRelayHostId, requestRelayAssignment } from '../../../../src/main/runtime/mobile-cloud-relay/director/relay-http-client'
+import {
+  deriveRelayHostId,
+  requestRelayAssignment
+} from '../../../../src/main/runtime/mobile-cloud-relay/director/relay-http-client'
 import { parsePairingCode } from '../../../../src/shared/remote-runtime/pairing/pairing'
 import { connectRelayRpcClient } from '../../../../src/shared/remote-runtime/relay/client/relay-rpc-client'
 import { NODE_RELAY_CLIENT_PLATFORM } from '../../../../src/shared/remote-runtime/relay/client/node/node-relay-client-platform'
@@ -25,7 +28,13 @@ import { installForkStablyCloudSource } from '../../../../src/main/fork/stably-c
 import { setAppEnvironment } from '../../../../src/shared/app-lifecycle/app-environment'
 import { fakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { resolvePairingInviteThroughDirector } from '../../../../mobile/src/pairing/mobile-relay-invite-director'
-import { createTestIssuer, freePort, startLocalWorker, type LocalWorker, type TestIssuer } from '@blackfish-cloud/worker-kit/testing'
+import {
+  createTestIssuer,
+  startLocalWorker,
+  startOnFreePorts,
+  type LocalWorker,
+  type TestIssuer
+} from '@blackfish-cloud/worker-kit/testing'
 import { startJwksServer } from './jwks-server'
 
 const ISSUER = 'https://login.example.test'
@@ -42,8 +51,22 @@ beforeAll(async () => {
   process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0'
   issuer = await createTestIssuer(ISSUER)
   jwks = await startJwksServer(issuer.jwks)
-  const port = await freePort()
   setAppEnvironment(fakeAppEnvironment({ isPackaged: () => false }))
+  worker = await startOnFreePorts(1, ([port]) =>
+    startLocalWorker({
+      config: join(import.meta.dirname, '..', 'wrangler.jsonc'),
+      port,
+      secure: true,
+      vars: {
+        ADMIN_SIGNING_KEY: 'local-test-admin-key-not-a-secret-0123456789',
+        ADMIN_ISSUER: 'https://relay.example.test',
+        RELAY_JWKS_URL: jwks.url,
+        RELAY_AUTH_ISSUER: ISSUER,
+        DIRECTOR_HOSTNAME: 'relay.localhost',
+        DIRECTOR_EDGE_URL: `https://127.0.0.1:${port}`
+      }
+    })
+  )
   // The provider is Blackfish on its domain, upstream's switch off, and the relay director pointed
   // at the Worker running here (forkCloudRelayUrl). The desktop takes the director from sign-in's
   // config, as it does when it asks for an assignment.
@@ -52,23 +75,10 @@ beforeAll(async () => {
     forkCloudProvider: 'blackfish',
     forkCloudDomain: 'blackfish.example',
     forkStablyCloudEnabled: false,
-    forkCloudRelayUrl: `https://relay.localhost:${port}`
+    forkCloudRelayUrl: `https://relay.localhost:${new URL(worker.origin).port}`
   }
   directorUrl = appDirectorUrl()
-  cellUrl = `https://127.0.0.1:${port}`
-  worker = await startLocalWorker({
-    config: join(import.meta.dirname, '..', 'wrangler.jsonc'),
-    port,
-    secure: true,
-    vars: {
-      ADMIN_SIGNING_KEY: 'local-test-admin-key-not-a-secret-0123456789',
-      ADMIN_ISSUER: 'https://relay.example.test',
-      RELAY_JWKS_URL: jwks.url,
-      RELAY_AUTH_ISSUER: ISSUER,
-      DIRECTOR_HOSTNAME: 'relay.localhost',
-      DIRECTOR_EDGE_URL: cellUrl
-    }
-  })
+  cellUrl = worker.origin
 })
 
 afterAll(async () => {
@@ -89,7 +99,13 @@ function appDirectorUrl(): string {
 
 // The relay token login mints for a signed-in desktop (BAD-1888): its account, and this host.
 function relayToken(account: string, relayHostId: string): Promise<string> {
-  return issuer.sign({ sub: account, audience: 'orca-relay', purpose: 'host-control', prof: `profile-${account}`, relayHostId })
+  return issuer.sign({
+    sub: account,
+    audience: 'orca-relay',
+    purpose: 'host-control',
+    prof: `profile-${account}`,
+    relayHostId
+  })
 }
 
 async function startDesktop(account: string) {
@@ -109,7 +125,11 @@ async function startDesktop(account: string) {
   const keypair = server.getE2EEKeypair()!
   const relayHostId = deriveRelayHostId(keypair.publicKey)
   const relayJwt = await relayToken(account, relayHostId)
-  const assignment = await requestRelayAssignment({ directorUrl, relayToken: relayJwt, relayHostId })
+  const assignment = await requestRelayAssignment({
+    directorUrl,
+    relayToken: relayJwt,
+    relayHostId
+  })
   let transport: CloudRelayTransport | null = null
   const closes: number[] = []
   const control = new RelayControlClient({
@@ -125,8 +145,14 @@ async function startDesktop(account: string) {
     onClose: (code) => void closes.push(code)
   })
   const ack = await control.connect()
-  transport = new CloudRelayTransport({ cellUrl: assignment.cellUrl, relayHostId, generation: ack.generation })
-  server.getMobileSocketWiring()!.attachTransport(transport, (socket) => transport!.metadataFor(socket))
+  transport = new CloudRelayTransport({
+    cellUrl: assignment.cellUrl,
+    relayHostId,
+    generation: ack.generation
+  })
+  server
+    .getMobileSocketWiring()!
+    .attachTransport(transport, (socket) => transport!.metadataFor(socket))
   await transport.start()
   cleanups.push(async () => {
     await transport?.stop()
@@ -155,7 +181,11 @@ describe('blackfish-relay: a desktop and a phone splice through the local Worker
     expect(desktop.assignment.cellUrl).toBe(cellUrl)
 
     // The pairing offer the desktop shows: a device and its token, plus a relay invite for it.
-    const offer = desktop.server.createPairingOffer({ address: '127.0.0.1', scope: 'runtime', name: 'Test phone' })
+    const offer = desktop.server.createPairingOffer({
+      address: '127.0.0.1',
+      scope: 'runtime',
+      name: 'Test phone'
+    })
     if (!offer.available) {
       throw new Error('pairing unavailable')
     }
@@ -201,9 +231,19 @@ describe('blackfish-relay: a desktop and a phone splice through the local Worker
   it('refuses a relay token for another host, and one not signed by the login service', async () => {
     const desktop = await startDesktop('github:2002')
     const other = await relayToken('github:2002', 'AAAAAAAAAAAAAAAA')
-    await expect(requestRelayAssignment({ directorUrl, relayToken: other, relayHostId: desktop.relayHostId })).rejects.toMatchObject({ statusCode: 403 })
+    await expect(
+      requestRelayAssignment({ directorUrl, relayToken: other, relayHostId: desktop.relayHostId })
+    ).rejects.toMatchObject({ statusCode: 403 })
     const forger = await createTestIssuer(ISSUER)
-    const forged = await forger.sign({ sub: 'github:2002', audience: 'orca-relay', purpose: 'host-control', prof: 'p', relayHostId: desktop.relayHostId })
-    await expect(requestRelayAssignment({ directorUrl, relayToken: forged, relayHostId: desktop.relayHostId })).rejects.toMatchObject({ statusCode: 401 })
+    const forged = await forger.sign({
+      sub: 'github:2002',
+      audience: 'orca-relay',
+      purpose: 'host-control',
+      prof: 'p',
+      relayHostId: desktop.relayHostId
+    })
+    await expect(
+      requestRelayAssignment({ directorUrl, relayToken: forged, relayHostId: desktop.relayHostId })
+    ).rejects.toMatchObject({ statusCode: 401 })
   })
 })
