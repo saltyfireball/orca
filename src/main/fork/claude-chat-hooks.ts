@@ -5,7 +5,8 @@ import type { ClaudeAcquisitionLaunch } from '../claude/structured/launch/claude
 import { allowedClaudeLaunchOptions } from '../claude/structured/launch/claude-structured-permission-options'
 import { forkChatGuardOptions } from './command-guards/command-guards-native-chat'
 
-export { claudeChatConnectionOpener } from '../claude/relay/claude-kept-agent-connection'
+// BAD-2146: upstream's opener, which also says when a resumed chat's skill hooks are off.
+export { forkChatConnectionOpener as claudeChatConnectionOpener } from './skill-hooks/skill-hooks-connection'
 
 /** The options a chat launches with: upstream's allowed ones, then the command guards. */
 export function forkChatLaunchOptions(
