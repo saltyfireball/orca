@@ -2,6 +2,7 @@
 // path had on a base, and the lines a working or staged copy adds to HEAD.
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { NO_DIFF_PROGRAM_ARGS } from '#shared/fork/git-checkout-filters'
 import { tryGit, type LostWorkGit } from '../lost-work/lost-work-git'
 
 const HISTORY_COMMITS = 200
@@ -69,7 +70,7 @@ export async function addedLines(
       ...(cached ? ['--cached'] : ['HEAD']),
       '--unified=0',
       '--no-color',
-      '--no-ext-diff',
+      ...NO_DIFF_PROGRAM_ARGS,
       '--',
       `:(literal)${path}`
     ],

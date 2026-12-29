@@ -96,7 +96,9 @@ export async function captureIndexFingerprint(input: {
   const signatures = await Promise.all(
     files.map((file) => (file === '' ? Promise.resolve('-') : statSignature(file)))
   )
-  return `${input.config}\0${signatures.join('\0')}`
+  // Fork (BAD-2161): an index kept by an earlier build holds what the checkout's filters made of files.
+  const raw = input.target.forkFilters?.raw ?? []
+  return `${input.config}\0${signatures.join('\0')}${raw.length > 0 ? `\0raw ${raw.join('\0')}` : ''}`
 }
 
 /** Find embedded repositories with an unborn HEAD so `git add -A` can exclude them cleanly. */

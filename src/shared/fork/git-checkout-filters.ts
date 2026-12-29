@@ -13,6 +13,19 @@ export const GIT_CONFIG_SCOPED_LIST_ARGS = ['config', '--show-scope', '--null', 
 const REPOSITORY_SCOPES = new Set(['local', 'worktree'])
 const FILTER_KEY = /^filter\.(.+)\.(clean|smudge|process|required)$/isu
 
+/** The filters the checkout's own config sets anything for. */
+export function checkoutFilterNames(scopedList: string): string[] {
+  const names = new Set<string>()
+  const fields = scopedList.split('\0')
+  for (let index = 0; index + 1 < fields.length; index += 2) {
+    const match = FILTER_KEY.exec(fields[index + 1].split('\n', 1)[0])
+    if (match && REPOSITORY_SCOPES.has(fields[index])) {
+      names.add(match[1])
+    }
+  }
+  return [...names]
+}
+
 type FilterValues = { clean?: string; smudge?: string; process?: string; required?: string }
 
 /**

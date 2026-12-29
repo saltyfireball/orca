@@ -203,3 +203,6 @@ src/main/runtime/integrations/automations/runtime-automation-delete.test.ts
 
 # BAD-2187: a merge=union file in the merged-branch proof behind branch deletion.
 src/shared/git/branches/git-branch-cleanup-real-git.test.ts
+
+# BAD-2161: upstream checkpoint tests over the filters a checkout names being off.
+src/main/native-chat/checkpoints/rewind-checkpoint-index-warmup.test.ts

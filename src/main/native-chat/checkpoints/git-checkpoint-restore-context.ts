@@ -27,6 +27,7 @@ import {
   resolveLocalGitCommonDir
 } from './git-checkpoint-repo-probe'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { forkRestoreFiltersOff } from '../../fork/checkpoint-filters/checkpoint-filters-off'
 
 export type SeededRestoreContext = {
   commitOid: string
@@ -166,7 +167,11 @@ export async function prepareSeededRestoreContext(
       wslDistro
     })
     // Keep capture-time LFS filters guarded even if later removed or reconfigured as non-LFS, since capture omitted their paths.
-    const mergedLfsFilters = new Set([...lfsFilterConfig.lfsFilters, ...capturedLfsFilters])
+    const mergedLfsFilters = new Set([
+      ...lfsFilterConfig.lfsFilters,
+      ...capturedLfsFilters,
+      ...(target.forkFilters?.guarded ?? [])
+    ])
     if (
       lfsFilterConfig.lfsFilters.length === 0 &&
       !mergedLfsFilters.has('lfs') &&
@@ -229,7 +234,7 @@ export async function preseedSubmoduleRestoreContexts(
   const parentRoot = await resolveWorktreeRootBounds(parentCtx)
   try {
     for (const sub of submodules) {
-      const subTarget = { ...target, cwd: sub.cwd }
+      const subTarget = await forkRestoreFiltersOff({ ...target, cwd: sub.cwd }, sub.commitOid)
       const subCtx = await prepareSeededRestoreContext(subTarget, {
         commitOid: sub.commitOid,
         extraWorktreeRoots: [parentRoot]

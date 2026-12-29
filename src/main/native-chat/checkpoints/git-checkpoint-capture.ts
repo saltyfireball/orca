@@ -44,6 +44,10 @@ import { sweepStaleCheckpointScratch } from './git-checkpoint-scratch-sweep'
 import { captureHeadCheckpoint, resolveCleanHead, seedCaptureIndex } from './git-checkpoint-seed'
 import { commitCheckpointTree, writeCheckpointTree } from './git-checkpoint-tree'
 import { captureWslCheckpoint } from './git-checkpoint-wsl-capture'
+import {
+  forkCaptureFiltersOff,
+  forkRereadRawFiles
+} from '../../fork/checkpoint-filters/checkpoint-filters-off'
 
 const WORKSPACE_FILES_MAX_BUFFER = 16 * 1024 * 1024
 const CHECKPOINT_RECOVERY_MAX_CANDIDATES = 128
@@ -161,6 +165,12 @@ async function captureOnce(
         lfsFilters,
         env: commitEnv
       })
+      await forkRereadRawFiles({
+        target,
+        topLevel: topLevel ?? target.cwd,
+        indexPath: tempIndexPath,
+        env: commitEnv
+      })
     }
     const stageFiles = (exclusions: readonly string[]) =>
       stageCheckpointFilesLfsSafe({
@@ -258,10 +268,12 @@ async function captureOnce(
 
 /** Null when `indexOnly` published no checkpoint. */
 async function captureWorkingTree(
-  target: CheckpointGitTarget,
+  workspace: CheckpointGitTarget,
   checkpointRef: string,
   options: CaptureOptions
 ): Promise<CaptureGitCheckpointResult | null> {
+  // Fork (BAD-2161): each repository's own, so a submodule's are read here again.
+  const target = await forkCaptureFiltersOff(workspace)
   const wslDistro = checkpointWslDistro(target.cwd, target.wslDistro)
   if (wslDistro) {
     const captured = await captureWslCheckpoint(target, checkpointRef, wslDistro)

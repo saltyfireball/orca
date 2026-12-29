@@ -25,6 +25,7 @@ import {
   listFilesChangedSinceCheckpoint
 } from './git-checkpoint-restore-inspect'
 import type { RawWorkspaceBackup } from './git-checkpoint-raw-backup'
+import { forkRestoreFiltersOff } from '../../fork/checkpoint-filters/checkpoint-filters-off'
 export { copyGitCheckpointRefIfUnchanged, deleteGitCheckpointRefs } from './git-checkpoint-cleanup'
 
 export async function hasGitCheckpointRef(
@@ -44,7 +45,7 @@ export type RestoreGitCheckpointOptions = {
 }
 
 async function restoreGitCheckpointWithContext(
-  target: CheckpointGitTarget,
+  workspace: CheckpointGitTarget,
   checkpointRef: string,
   options: RestoreGitCheckpointOptions,
   preseeded?: SeededRestoreContext,
@@ -52,10 +53,11 @@ async function restoreGitCheckpointWithContext(
 ): Promise<boolean> {
   const commitOid =
     preseeded?.prevalidatedCheckpoint?.commitOid ??
-    (await resolveCheckpointCommit(target, checkpointRef))
+    (await resolveCheckpointCommit(workspace, checkpointRef))
   if (!commitOid) {
     return false
   }
+  const target = await forkRestoreFiltersOff(workspace, commitOid)
   const submodulesToRestore =
     options.includeSubmodules === false
       ? []

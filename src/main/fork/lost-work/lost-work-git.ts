@@ -1,5 +1,6 @@
 // SLRM-2096: the read-only git questions the lost work scan asks. Every call goes through an
 // injected runner, so the app uses its admitted git runner and tests use throwaway repos.
+import { NO_DIFF_PROGRAM_ARGS } from '#shared/fork/git-checkout-filters'
 import { isSafeRefName } from '../../../shared/fork/lost-work'
 
 export type LostWorkGitOptions = { cwd: string; signal?: AbortSignal; stdin?: string }
@@ -212,7 +213,15 @@ export async function readBasePatchIds(
   }
   const log = await tryGit(
     git,
-    ['log', '-p', '--no-merges', '--no-color', '--no-ext-diff', `--max-count=${lookback}`, base],
+    [
+      'log',
+      '-p',
+      '--no-merges',
+      '--no-color',
+      ...NO_DIFF_PROGRAM_ARGS,
+      `--max-count=${lookback}`,
+      base
+    ],
     { cwd, signal }
   )
   return new Set(log ? await patchIds(git, cwd, log, signal) : [])
@@ -234,7 +243,7 @@ export async function isSquashMerged(
   if (!mergeBase) {
     return null
   }
-  const diff = await tryGit(git, ['diff', '--no-color', '--no-ext-diff', mergeBase, tip], {
+  const diff = await tryGit(git, ['diff', '--no-color', ...NO_DIFF_PROGRAM_ARGS, mergeBase, tip], {
     cwd,
     signal
   })

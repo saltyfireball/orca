@@ -14218,6 +14218,30 @@ ones `SLRM-123 `).
       `uploadpack` marker, with `fetch.recurseSubmodules=true` (a plain fetch runs it), is not
       fetched by `syncMainSyncRepo` or `RuntimeRemoteFetchController`. `git-checkout-filters.test.ts`
       pins the overrides.
+  - **A chat's checkpoint and rewind, and the lost-work diffs (BAD-2161).** A native chat's
+    checkpoint runs `git add` and `git status` in the project's repository before a turn, and a
+    rewind writes files back, so a filter the checkout's config names ran in both. Both now go
+    through `src/main/fork/checkpoint-filters/checkpoint-filters-off.ts`, which reads the config of
+    each repository (submodules one by one) and passes the overrides above with `-c`. With a filter
+    off, the checkpoint must hold the file as it is on disk, and an unchanged file keeps the blob
+    the filter once made (git-crypt's encrypted bytes), so a capture reads every file under such a
+    filter again. The commit records the filters in an `Orca-Checkpoint-Raw-Filters` trailer, and a
+    rewind to it writes those bytes back even if the config changed since. A checkpoint from before
+    this has no trailer: a rewind to it leaves files under a checkout's filter as they are on disk.
+    A filter set up outside the checkout still runs, and git-lfs files keep upstream's handling
+    whoever set the filter up (the pointer, with the object copied by path, no program run).
+    `diff-files` and the clean-HEAD look no longer run `git status` inside a submodule; the submodule
+    is captured as its own repository. The lost-work, worker archive and stash diffs pass
+    `NO_DIFF_PROGRAM_ARGS` (`--no-ext-diff --no-textconv`).
+    - **Limits.** Upstream's status poll is unchanged (see "Not covered" above). The lost-work patch
+      of uncommitted edits (`git diff HEAD`) can still run a clean filter on a changed file. Git
+      before 2.26 cannot say where a key was set, so its filters stay on. A filter name with `=`
+      refuses the checkpoint or rewind and names it.
+    - **Test.** `checkpoint-filters-off.test.ts`, real git through the real capture and restore: a
+      clean, process and smudge marker in the checkout's config is not run and the bytes on disk come
+      back, an old checkpoint leaves such a file alone, a git-lfs file round-trips, a global filter
+      still runs, and a submodule's own filter is not run. `lost-work-actions.test.ts`: a textconv
+      marker is not run. With the overrides removed these fail with the marker written.
   - **Smudge filters on Orca's own checkouts, and the cleanup fetch (BAD-1684).** The override
     above covered `clean`, `process` and `required` only, so a `filter.NAME.smudge` the repository's
     config names still ran when Orca wrote files itself: `orca worktree restore` checks the snapshot
@@ -16799,6 +16823,7 @@ Apply these in this order. Each one is a single commit.
 809. `BAD-2183 Keep main current never overwrites an ignored file such as .env: its fast-forward passes --no-overwrite-ignore and reports the files that stopped it`
 810. `BAD-2157 A turn checkpoint keeps the list and rules of what it left out, so a restore never deletes a file that was ignored or over the size cap then, and an undo never puts an older ignored file over a newer one`
 811. `BAD-2176 A turn checkpoint restore on Windows writes nothing through a junction: the files behind it are left out, the link is named and the count holds only files that changed`
+812. `BAD-2161 A native chat's checkpoint and rewind run no filter the checkout's own config names and give back the bytes on disk, and the lost-work diffs run no textconv`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -19356,6 +19381,17 @@ Upstream files only get short hooks, which keeps merges small:
   refusal live in `buildNetworkSshPolicyEnv` (`withUnattendedFetchConfig`).
   BAD-1628 adds `--no-recurse-submodules` to the background fetch in
   `runtime-remote-fetch-controller.ts`; the filter overrides are in fork files only.
+- Chat checkpoints with the checkout's filters off (BAD-2161), small edits in stock files under
+  `src/main/native-chat/checkpoints/`: `runCheckpointGit` in `git-checkpoint-env.ts` puts
+  `target.forkFilters.args` before every command but `config` (`-lfs-stage`, `-seed` and
+  `-file-identity`, which start git themselves, spread it too); `-capture` and `-cleanup` take their
+  target from `forkCaptureFiltersOff`, `-restore` and `-restore-context` (per submodule) from
+  `forkRestoreFiltersOff`; `-capture` and `-wsl-capture` call `forkRereadRawFiles` before `git add`;
+  `-seed` skips its clean-HEAD shortcut and `-capture-config` keys its kept index when files are
+  stored raw; `-tree`, `-wsl-capture` and `-commit-metadata` write and read the trailer; `-seed` and
+  `-restore-inspect` pass `--ignore-submodules=dirty`. `rewind-checkpoint-index-warmup.test.ts` sets
+  its slow filter in a global config, since the checkout's no longer runs. A merge that drops a
+  local hook fails `checkpoint-filters-off.test.ts`; the WSL ones have no test.
 - Agent creates with repository programs off (BAD-1720), small edits in stock files:
   `gitExecFileAsync` in `git-exec-file.ts` runs through `forkGitWithRepoProgramsOff` (since
   v1.4.322 from `repo-programs-off/git-exec-file-hooks.ts`);

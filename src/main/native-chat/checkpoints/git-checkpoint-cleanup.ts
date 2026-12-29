@@ -19,20 +19,22 @@ import {
   removeCaptureIndexesForScopes
 } from './git-checkpoint-capture-index'
 import { isCaptureIndexUnchanged } from './git-checkpoint-index-staleness'
+import { forkCaptureFiltersOff } from '../../fork/checkpoint-filters/checkpoint-filters-off'
 import { listLfsFilterNames } from './git-checkpoint-lfs-filters'
 import { sweepStaleCheckpointScratch } from './git-checkpoint-scratch-sweep'
 
 /** Copy `fromRef` to `toRef` when the working tree matches the previous snapshot unchanged. */
 export async function copyGitCheckpointRefIfUnchanged(
-  target: CheckpointGitTarget,
+  workspace: CheckpointGitTarget,
   fromCheckpointRef: string,
   toCheckpointRef: string,
   includeSubmodules = true,
   onDiffersFromHead?: () => void
 ): Promise<boolean> {
-  if (checkpointWslDistro(target.cwd, target.wslDistro)) {
+  if (checkpointWslDistro(workspace.cwd, workspace.wslDistro)) {
     return false
   }
+  const target = await forkCaptureFiltersOff(workspace)
   const resolved = await runCheckpointGit(
     target,
     [

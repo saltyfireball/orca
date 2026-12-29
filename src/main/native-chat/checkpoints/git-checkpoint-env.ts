@@ -32,6 +32,8 @@ export type CheckpointGitTarget = {
   privateIndexOnly?: boolean
   /** Settle only once each Git child has exited, so stopping also frees the folder on Windows. */
   terminationBarrier?: boolean
+  /** Fork (BAD-2161): `-c` arguments turning the checkout's own filters off, and what to do with their files. */
+  forkFilters?: { args: readonly string[]; raw: readonly string[]; guarded: readonly string[] }
 }
 
 export type CheckpointGitResult = {
@@ -74,7 +76,9 @@ export async function runCheckpointGit(
   const wslDistro = checkpointWslDistro(target.cwd, target.wslDistro)
   let childEnded: Promise<void> | undefined
   try {
-    const result = await gitExecFileAsync([...args], {
+    // A config read must see what the repository says.
+    const filtersOff = args[0] === 'config' ? [] : (target.forkFilters?.args ?? [])
+    const result = await gitExecFileAsync([...filtersOff, ...args], {
       cwd: target.cwd,
       ...(wslDistro ? { wslDistro } : {}),
       ...(target.signal ? { signal: target.signal } : {}),

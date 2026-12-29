@@ -66,8 +66,15 @@ async function setUp() {
   await git(repo, ['config', 'user.name', 'Test'])
   await git(repo, ['config', 'user.email', 'test@example.com'])
   // While `.git/hold` exists, hashing a .slow file does not end, like gigabytes of new files on a slow disk.
+  // Fork (BAD-2161): set up outside the checkout, whose own filters a checkpoint does not run.
+  const globalConfig = `${repo}.gitconfig`
+  cleanups.push(() => rm(globalConfig, { force: true }))
+  await writeFile(globalConfig, '')
+  vi.stubEnv('GIT_CONFIG_GLOBAL', globalConfig)
+  cleanups.push(() => vi.unstubAllEnvs())
   await git(repo, [
     'config',
+    '--global',
     'filter.slow.clean',
     'echo %f >> .git/hashed; while [ -e .git/hold ]; do sleep 0.1; done; cat'
   ])

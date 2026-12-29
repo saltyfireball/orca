@@ -1,3 +1,4 @@
+import { forkRestoreFiltersOff } from '../../fork/checkpoint-filters/checkpoint-filters-off'
 import { constants as fsConstants } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { lstat, open, readdir, readlink, realpath } from 'node:fs/promises'
@@ -205,6 +206,9 @@ export async function matchesExpectedCheckoutBytes(input: {
     const expectedHash = createHash('sha256')
     await gitStreamStdout(
       [
+        // Fork (BAD-2161): a filter only the checkout's config names is not run.
+        ...((await forkRestoreFiltersOff({ cwd: input.baseDir, wslDistro }, input.commitOid))
+          .forkFilters?.args ?? []),
         '-c',
         'core.autocrlf=false',
         '-c',

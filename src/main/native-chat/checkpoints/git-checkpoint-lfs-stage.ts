@@ -51,6 +51,7 @@ async function streamDirtyStatusEntries(input: {
   }
   await gitStreamStdout(
     [
+      ...(input.target.forkFilters?.args ?? []),
       ...CHECKPOINT_INDEX_CONFIG,
       ...input.longPaths,
       '-c',

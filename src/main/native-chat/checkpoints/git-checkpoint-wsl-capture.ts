@@ -12,6 +12,7 @@ import { isGitAutocrlfActive } from './git-checkpoint-capture-config'
 import { formatCheckpointCommitMessage } from './git-checkpoint-commit-metadata'
 import { disableLfsFilterConfigArgs, readLfsFilterNames } from './git-checkpoint-lfs-filters'
 import { stageCheckpointFilesLfsSafe } from './git-checkpoint-lfs-stage'
+import { forkRereadRawFiles } from '../../fork/checkpoint-filters/checkpoint-filters-off'
 import { hasFlaggedIndexEntries, resolveHeadCommit } from './git-checkpoint-repo-probe'
 import { captureHeadCheckpoint, resolveCleanHead } from './git-checkpoint-seed'
 
@@ -113,6 +114,9 @@ export async function captureWslCheckpoint(
         )
       }
     }
+    if (head) {
+      await forkRereadRawFiles({ target, topLevel, indexPath: hostTempIndex, env })
+    }
     await stageCheckpointFilesLfsSafe({
       target,
       topLevel,
@@ -139,7 +143,7 @@ export async function captureWslCheckpoint(
     const commitOid = (
       await runCheckpointGit(target, commitArgs, {
         env,
-        stdin: `${formatCheckpointCommitMessage(checkpointRef, lfsFilters)}\n`,
+        stdin: `${formatCheckpointCommitMessage(checkpointRef, lfsFilters, target.forkFilters?.raw)}\n`,
         terminationBarrier: true
       })
     ).stdout.trim()

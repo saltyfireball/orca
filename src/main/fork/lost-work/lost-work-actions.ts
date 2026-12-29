@@ -6,6 +6,7 @@ import { constants as fsConstants } from 'node:fs'
 import { access, stat, writeFile } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { composeWorktreeId } from '../../../shared/worktree/id'
+import { NO_DIFF_PROGRAM_ARGS } from '#shared/fork/git-checkout-filters'
 import {
   isSafeRefName,
   type LostWorkActionArgs,
@@ -149,7 +150,7 @@ async function uncommittedPatch(deps: LostWorkActionDeps, item: LostWorkItem, re
   if (!(await deps.pathExists(worktree.path))) {
     return ''
   }
-  return deps.git(['diff', '--binary', '--no-color', '--no-ext-diff', 'HEAD'], {
+  return deps.git(['diff', '--binary', '--no-color', ...NO_DIFF_PROGRAM_ARGS, 'HEAD'], {
     cwd: worktree.path
   })
 }
@@ -186,9 +187,10 @@ async function save(
     })
     files.push(file)
   } else if (item.kind === 'stash') {
+    const show = ['stash', 'show', '-p', '--binary', ...NO_DIFF_PROGRAM_ARGS]
     const patch = await deps
-      .git(['stash', 'show', '-p', '--binary', '--include-untracked', tip], { cwd })
-      .catch(() => deps.git(['stash', 'show', '-p', '--binary', tip], { cwd }))
+      .git([...show, '--include-untracked', tip], { cwd })
+      .catch(() => deps.git([...show, tip], { cwd }))
     await writeFile(`${stem}.patch`, patch, { flag: 'wx' })
     files.push(`${stem}.patch`)
   } else {

@@ -19,7 +19,7 @@ export async function commitCheckpointTree(input: {
     ['commit-tree', input.tree, ...(input.parent ? ['-p', input.parent] : [])],
     {
       env: input.env,
-      stdin: `${formatCheckpointCommitMessage(input.checkpointRef, input.lfsFilters)}\n`
+      stdin: `${formatCheckpointCommitMessage(input.checkpointRef, input.lfsFilters, input.target.forkFilters?.raw)}\n`
     }
   )
   const commitOid = commit.stdout.trim()

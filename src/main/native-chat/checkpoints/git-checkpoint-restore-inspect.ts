@@ -254,7 +254,8 @@ export async function listFilesChangedSinceCheckpoint(input: {
   })
   const diffRaw = await runCheckpointGit(
     target,
-    [...worktreeGitArgs, 'diff-files', '--raw', '-z', '--', '.'],
+    // Fork (BAD-2161): submodules are dropped below, and a look inside one would run its filters.
+    [...worktreeGitArgs, 'diff-files', '--raw', '-z', '--ignore-submodules=dirty', '--', '.'],
     { env, allowNonZeroExit: true }
   )
   if (diffRaw.exitCode !== 0) {

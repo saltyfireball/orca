@@ -11,6 +11,7 @@ import {
 } from '../worktree-snapshots/worktree-snapshot-git'
 import { FORK_HOST_MOUNT_IO } from '../worktree-mount-stop/worktree-mount-stop'
 import { runLostWorkAction } from './lost-work-actions'
+import { isSquashMerged, readBasePatchIds } from './lost-work-git'
 import { pullRequestCompareUrl, remoteWebUrl } from './lost-work-links'
 import type { LostWorkRepo } from './lost-work-scan'
 import {
@@ -105,6 +106,33 @@ describe('runLostWorkAction', { timeout: 30_000 }, () => {
         files.find((f) => f.endsWith('.bundle'))!
       )
     )
+  })
+
+  it('runs no diff or textconv program the repository names (BAD-2161)', async () => {
+    const marker = join(sandbox.root, 'marker')
+    const program = join(sandbox.root, 'program.sh')
+    await writeFile(program, `#!/bin/sh\necho ran >> "${marker}"\ncat "$1"\n`, { mode: 0o755 })
+    await sandbox.run(repo.path, 'config', 'diff.x.textconv', program)
+    await sandbox.run(repo.path, 'config', 'diff.external', program)
+    await writeFile(join(repo.path, '.git', 'info', 'attributes'), '*.md diff=x\n')
+    const folder = join(sandbox.root, 'archive')
+    await mkdir(folder)
+    const tree = join(sandbox.root, 'wt-dirty')
+    await sandbox.run(repo.path, 'worktree', 'add', '-q', '-b', 'dirty', tree)
+    const head = await commitFile(sandbox, tree, 'NEW.md', 'work\n', 'work')
+    await writeFile(join(tree, 'README.md'), 'edited\n')
+    const target = item({ kind: 'worktree', branch: 'dirty', head, path: tree })
+    expect((await act('save-patch', target, { folder })).ok).toBe(true)
+    await writeFile(join(repo.path, 'README.md'), 'stashed\n')
+    await sandbox.run(repo.path, 'stash', 'push', '-q', '-m', 'keep')
+    const stash = await sandbox.run(repo.path, 'rev-parse', 'stash@{0}')
+    const stashed = item({ kind: 'stash', head: stash, branch: null })
+    expect((await act('save-patch', stashed, { folder })).ok).toBe(true)
+    await isSquashMerged(sandbox.git, repo.path, 'main', 'dirty', () =>
+      readBasePatchIds(sandbox.git, repo.path, 'dirty', 5)
+    )
+    expect(await readdir(folder)).toHaveLength(3)
+    expect(existsSync(marker)).toBe(false)
   })
 
   it('refuses to save without an existing absolute folder', async () => {

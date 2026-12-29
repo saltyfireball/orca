@@ -25,6 +25,10 @@ export async function resolveCleanHead(
   target: CheckpointGitTarget
 ): Promise<CleanHeadCapture | null> {
   const wslDistro = checkpointWslDistro(target.cwd, target.wslDistro)
+  // Fork (BAD-2161): HEAD holds what the checkout's filter made of its files, not what is on disk.
+  if (target.forkFilters?.raw.length) {
+    return null
+  }
   const config = await runCheckpointGit(
     target,
     [
@@ -46,6 +50,7 @@ export async function resolveCleanHead(
   try {
     await gitStreamStdout(
       [
+        ...(target.forkFilters?.args ?? []),
         '-c',
         'core.fsmonitor=false',
         ...disableLfsFilterConfigArgs(lfsFilters),
@@ -53,7 +58,8 @@ export async function resolveCleanHead(
         '--porcelain=v2',
         '--branch',
         '--untracked-files=normal',
-        '--ignore-submodules=none'
+        // Fork (BAD-2161): not `none`, which runs git status, and its filters, inside each submodule.
+        '--ignore-submodules=dirty'
       ],
       {
         cwd: target.cwd,
