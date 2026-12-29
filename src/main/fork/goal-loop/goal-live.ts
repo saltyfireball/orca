@@ -2,7 +2,6 @@
 // (agents, ledger, check runner, judge, send), the timer and the Decision inbox source.
 // `goalLoopService` is created on first use because the RPC may arrive before start-up.
 // Keep electron out of this file.
-import { createHash } from 'node:crypto'
 import type { ForkGlobalSettings } from '../../../shared/fork/fork-global-settings'
 import type { ForkWaitingGoal } from '../../../shared/fork/goal-loop-wire'
 import { readWorkspaceReviewPR } from '../../../shared/sidebar-list/feed-facts/workspace-review-facts'
@@ -46,6 +45,7 @@ import {
   addPRRefreshOutcomeObserver,
   schedulePRWatchRead
 } from '../../github/pull-requests/refresh/pr-refresh-coordinator'
+import { workspaceFingerprint } from './goal-fingerprint'
 import { createGoalPullRequests } from './goal-pull-request'
 import { runGoalJudge } from './goal-judge'
 import { sendGoalText } from './goal-send'
@@ -53,15 +53,6 @@ import { setForkGoalBudgetWatch } from './goal-budget-watch'
 import { goalLoopPath, readGoals, writeGoals } from './goal-store'
 import { setForkGoalCloseListener } from './goal-close-notes'
 import { goalWorkerFinished } from './goal-worker-finished'
-
-const FINGERPRINT_COMMAND =
-  'git status --porcelain=v1 -uall 2>/dev/null; git diff HEAD 2>/dev/null; git rev-parse HEAD 2>/dev/null || ls -lAR 2>/dev/null'
-
-/** What the agent changed: its uncommitted work, its head commit, else a folder listing. */
-async function workspaceFingerprint(cwd: string): Promise<string> {
-  const raw = await localCheckRunner({ cwd, connectionId: null }, FINGERPRINT_COMMAND, 30_000)
-  return createHash('sha1').update(raw.output).digest('hex').slice(0, 12)
-}
 
 /** BAD-2140: a judge reads a sleeping chat's last words from its saved journal; no process starts. */
 function endingHost(candidate: IdleRecoveryCandidate): IdleRecoveryHost {

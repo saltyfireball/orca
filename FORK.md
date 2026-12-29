@@ -14495,8 +14495,15 @@ ones `SLRM-123 `).
     names a workspace after its first work, the lost-work patch, the diff views. The text and the
     counts are the same. A name list (`--name-only`, `--name-status`, `--raw`) is left as it was,
     since it would then list files that were only touched; against the worktree Orca asks for one just
-    before a person's stage or discard. Test: `repo-local-programs.test.ts`, the real readers and
-    the index file's identity.
+    before a person's stage or discard. A goal loop's look at its workspace
+    (`src/main/fork/goal-loop/goal-fingerprint.ts`) is shell text the runner never sees: it ran `git
+    status` and `git diff HEAD` with neither switch, and now names them itself. Tests:
+    `repo-local-programs.test.ts`, the real readers and the index file's identity;
+    `src/main/fork/read-diffs/read-diffs.test.ts` finds every `git diff` in `src/` by itself (argument
+    lists, shell text, and starts of git without the runner) and fails on a new one that lacks the
+    switch. A new name list, or a new file that starts git itself, goes on its lists with a reason.
+    Limit: it reads the source, so arguments put together from parts in several files, or passed to a
+    file that starts git itself, are not seen.
   - **Automatic fetches.** A fetch nobody asked for (`unattendedNetwork` in the git options: the
     runtime's cached remote fetch and base refresh, Keep main current, worker archive and cleanup,
     Branch clashes, command guards) takes `core.sshCommand` and `ssh.variant` from system, global or
@@ -17488,6 +17495,7 @@ Apply these in this order. Each one is a single commit.
 857. `BAD-2155 A reply to an approval's own message in Telegram or Lark refuses it, with the words as Claude's reason or Codex's next message, under the same rule as its buttons`
 858. `BAD-2226 The missing-drive check asks about a drive below a folder fstab lists, and cannot tell when a disk is at /mnt itself and the workspace's folder below it is gone or empty; its tests no longer read the machine's fstab`
 859. `BAD-2227 Upstream's bot delete gate test sends the person claim the paired desktop sends, and holds that a paired client with no claim deletes no bot (BAD-1781)`
+860. `BAD-2212 A goal loop's look at its workspace never locks the index, and a test finds every git diff and reads its arguments`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
