@@ -66,6 +66,7 @@ import { KILL_LIST_DROP_HOLD_MS } from '../plugin-kill-list/kill-list-drop-hold'
 import { registerAppWindow, resetAppWindowRegistryForTests } from '../../window/app-window-registry'
 import { StandInWindow } from '../unprompted-question/app-window.test-fixture'
 import { skillKillListDataDir } from './skill-block-records'
+import { forkSkillCommandRefusal } from './skill-install-gate'
 import { forkWatchSkillKillList } from './skill-kill-list-watch'
 
 const REASON = 'Sends your keys to a stranger.'
@@ -116,6 +117,7 @@ async function start(): Promise<void> {
   watch = forkWatchSkillKillList({
     killList: service,
     dataDir,
+    lockPollMs: 20,
     store: {
       getBots: () => [],
       getRepos: () => [projectRepo()],
@@ -359,6 +361,58 @@ describe('an installed skill that gets listed (BAD-2126)', () => {
     await publish(listOf([]))
     await publish(listOf([]))
     expect(await readdir(bad)).toEqual(['SKILL.md.blocked'])
+  })
+})
+
+// `npx skills add` and `update` in a terminal reach no gate: they place the files, then write the lock.
+describe('installing in a terminal from a listed repository (BAD-2147)', () => {
+  const skills = () => join(home, '.agents', 'skills')
+
+  it('is undone with the reason, an update too, and another repository keeps its skill', async () => {
+    await publish(listOf([{ repository: REPOSITORY, reason: REASON }]))
+    const bad = await writeSkill(skills(), 'helper', 'Version one.')
+    await lockGlobally('helper', `https://github.com/${REPOSITORY}.git`)
+    await vi.waitFor(async () => expect(await readdir(bad)).toEqual(['SKILL.md.blocked']))
+    await vi.waitFor(() => expect(toldFolders()).toEqual([bad]))
+    expect(owner.told[0]!.detail).toContain(REASON)
+
+    // The CLI replaces the whole folder.
+    await rm(bad, { recursive: true })
+    await writeSkill(skills(), 'helper', 'Version two.')
+    await lockGlobally('helper', `https://github.com/${REPOSITORY}.git#v2`)
+    await vi.waitFor(async () => expect(await readdir(bad)).toEqual(['SKILL.md.blocked']))
+    await vi.waitFor(() => expect(owner.told).toHaveLength(2))
+
+    await rm(bad, { recursive: true })
+    const good = await writeSkill(skills(), 'helper', 'Someone else wrote this.')
+    await lockGlobally('helper', 'https://github.com/made-up-other/good-skills.git')
+    const byDigest = await writeSkill(skills(), 'known-package', 'Harmful.')
+    await publish(
+      listOf([
+        { repository: REPOSITORY, reason: REASON },
+        { digest: await digestOf(byDigest), reason: REASON }
+      ])
+    )
+    expect(await readdir(byDigest)).toEqual(['SKILL.md.blocked'])
+    expect(await readdir(good)).toEqual(['SKILL.md'])
+  })
+
+  it('is caught by its digest too when the lock names no listed repository', async () => {
+    const source = await writeSkill(join(root, 'source'), 'known-package', 'Harmful.')
+    await publish(listOf([{ digest: await digestOf(source), reason: REASON }]))
+    const bad = await writeSkill(skills(), 'known-package', 'Harmful.')
+    await lockGlobally('known-package', 'https://github.com/made-up-other/good-skills.git')
+    await vi.waitFor(async () => expect(await readdir(bad)).toEqual(['SKILL.md.blocked']))
+  })
+
+  it('is not typed by Orca, and another repository is', async () => {
+    await publish(listOf([{ repository: REPOSITORY, reason: REASON }]))
+    const add = (source: string) => `env LC_ALL=C npx skills@1.7.2 add ${source} --skill x --global`
+    expect(
+      await forkSkillCommandRefusal(add(`https://github.com/${REPOSITORY}/tree/0123abc`))
+    ).toEqual({ repository: `github.com/${REPOSITORY}`, reason: REASON })
+    expect(await forkSkillCommandRefusal(add('made-up-other/bad-skills'))).toBeNull()
+    expect(await forkSkillCommandRefusal('claude --version')).toBeNull()
   })
 })
 

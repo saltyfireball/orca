@@ -15,7 +15,9 @@ import {
 import { isBackgroundLaunch } from '../../window/activation/foreground-activation-policy'
 import type { SkillBlock } from './skill-block-records'
 import { askAboutSkillBlock } from './skill-kill-list-notice'
+import { skillLockFiles } from './installed-skills'
 import { answerSkillBlock, runSkillKillListPass } from './skill-kill-list-pass'
+import { watchSkillLocks } from './skill-lock-watch'
 
 type WatchedStore = Pick<
   Store,
@@ -26,6 +28,8 @@ type WatchOptions = {
   killList: Pick<PluginKillListService, 'snapshot' | 'onChanged'>
   dataDir: string
   store: WatchedStore
+  /** How often a skills lock file is looked at (BAD-2147). */
+  lockPollMs?: number
 }
 
 /** True to use the skill anyway; null when nobody can be asked now. A window opened behind the owner's back would steal focus, so a background launch only logs. */
@@ -80,6 +84,7 @@ export function forkWatchSkillKillList(options: WatchOptions): {
       asking.delete(block.folder)
     }
   }
+  const locks = watchSkillLocks(() => queue(pass), options.lockPollMs)
   const pass = async (): Promise<void> => {
     const list = killList.snapshot()
     if (!list) {
@@ -91,6 +96,10 @@ export function forkWatchSkillKillList(options: WatchOptions): {
     const places = {
       repos,
       botHomes: list.skills?.length ? store.getBots().map((bot) => botHomeFolder(bot)) : []
+    }
+    // Set first: a lock written during the pass runs another.
+    if (!stopped.signal.aborted) {
+      locks.set(list.skills?.length ? skillLockFiles(places).map((lock) => lock.file) : [])
     }
     const { untold, changed } = await runSkillKillListPass({ dataDir, list, hadList, places })
     hadList = true
@@ -109,6 +118,7 @@ export function forkWatchSkillKillList(options: WatchOptions): {
   const stopListening = killList.onChanged(() => queue(pass))
   const stop = (): void => {
     stopListening()
+    locks.set([])
     stopped.abort()
   }
   const settled = async (): Promise<void> => {

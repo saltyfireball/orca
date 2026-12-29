@@ -86,13 +86,13 @@ async function lockSources(path: string): Promise<[string, string][]> {
   }
 }
 
-/** Real skill folder to the source its lock names. */
-export async function installedSkillSources(
-  places: InstalledSkillPlaces
-): Promise<Map<string, string>> {
+/** The skills CLI's lock files, there or not; an `own` one speaks for the whole home folder. */
+export function skillLockFiles(
+  places: Pick<InstalledSkillPlaces, 'repos' | 'botHomes'>
+): { root: string; own: boolean; file: string }[] {
   const home = homedir()
   const state = process.env.XDG_STATE_HOME
-  const locks = [
+  return [
     { root: home, own: true, file: join(home, '.agents', '.skill-lock.json') },
     ...(state ? [{ root: home, own: true, file: join(state, 'skills', '.skill-lock.json') }] : []),
     ...[...places.repos.map((repo) => repo.path), ...places.botHomes].map((root) => ({
@@ -101,8 +101,14 @@ export async function installedSkillSources(
       file: join(root, 'skills-lock.json')
     }))
   ]
+}
+
+/** Real skill folder to the source its lock names. */
+export async function installedSkillSources(
+  places: InstalledSkillPlaces
+): Promise<Map<string, string>> {
   const sources = new Map<string, string>()
-  for (const { root, own, file } of locks) {
+  for (const { root, own, file } of skillLockFiles(places)) {
     const realRoot = (await realOrNull(root)) ?? root
     for (const [name, source] of await lockSources(file)) {
       for (const folder of SKILL_FOLDERS) {

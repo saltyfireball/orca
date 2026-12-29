@@ -1,6 +1,11 @@
 // BAD-2126: an install or update of a skill the kill list names is refused with the list's reason,
 // before anything is placed. It reads the list the plugin service last kept, so it also holds while
 // the feed is unreachable.
+import {
+  skillCommandSource,
+  type ForkSkillCommandRefusal
+} from '#shared/fork/skill-install-command'
+import { skillRepositoryKey } from '#shared/fork/skill-kill-list'
 import { SkillInstallOperationError } from '../../skills/install/skill-install-operation-error'
 import { skillKillListDataDir } from './skill-block-records'
 import { listedSkillReason } from './skill-listed-reason'
@@ -16,7 +21,7 @@ export async function forkRefuseListedSkills(
     return
   }
   for (const skill of skills) {
-    const reason = await listedSkillReason(dataDir, skill.digest)
+    const reason = await listedSkillReason(dataDir, { digest: skill.digest })
     if (reason) {
       throw new SkillInstallOperationError({
         category: 'admission',
@@ -26,4 +31,15 @@ export async function forkRefuseListedSkills(
       })
     }
   }
+}
+
+/** BAD-2147: why a skill install command Orca is about to type is refused, by its repository. */
+export async function forkSkillCommandRefusal(
+  command: string,
+  dataDir = skillKillListDataDir()
+): Promise<ForkSkillCommandRefusal | null> {
+  const source = skillCommandSource(command)
+  const reason = dataDir && source ? await listedSkillReason(dataDir, { repository: source }) : null
+  const repository = source && skillRepositoryKey(source)
+  return repository && reason ? { repository, reason } : null
 }

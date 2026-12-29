@@ -16,6 +16,7 @@ import { installForkMcpProfilesApp } from './mcp-profiles/mcp-profiles-ipc'
 import { installForkUsageLedger, forkUsageLedgerStoreReader } from './usage-ledger/usage-ledger-ipc'
 import { installForkSyncStatusBridge } from './sync-status/sync-status-bridge'
 import { installForkApfsCloneSettingsReader } from './apfs-clone/apfs-clone-settings-reader'
+import { installForkSkillCommandBridge } from './skill-kill-list/skill-command-bridge'
 import { installForkIdleRecoveryBridge } from './idle-recovery/idle-recovery-bridge'
 import { setIdleRecoveryDesktopNotifier } from './idle-recovery/idle-recovery-notify'
 import { setForkPairingPersonSettings } from './pairing-person/pairing-person-gate'
@@ -55,6 +56,7 @@ export function installForkMainApp(): void {
   installForkProjectApps(() => state.store?.getSettings())
   // Idle recovery and the Decision inbox, off unless switched on (FORK.md).
   installForkIdleRecoveryBridge()
+  installForkSkillCommandBridge()
   setIdleRecoveryDesktopNotifier((title, body) => {
     if (Notification.isSupported()) {
       new Notification({ title, body }).show()

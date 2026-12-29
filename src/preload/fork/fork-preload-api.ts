@@ -23,7 +23,10 @@ import { forkSyncStatusApi } from './sync-status-bridge'
 import { forkThirdPartyNoticesApi } from './third-party-notices-bridge'
 import { forkIdleRecoveryApi } from './idle-recovery-bridge'
 
+import { forkSkillCommandApi } from './skill-command-bridge'
+
 export const forkPreloadApi = {
+  forkSkillCommand: forkSkillCommandApi,
   forkUpdateInstallWait: forkUpdateInstallWaitApi,
   forkLostWork: forkLostWorkApi,
   forkChatSleep: forkChatSleepApi,

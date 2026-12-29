@@ -1,3 +1,4 @@
+import type { ForkSkillCommandApi } from '#shared/fork/skill-install-command'
 import type {
   AntigravityAccountsApi,
   ClaudeAccountsApi,
@@ -203,6 +204,8 @@ export type PreloadApi = {
   /** Fork memory warning (SLRM-2099); desktop only. */
   forkMemory?: ForkMemoryApi
   forkAgentQueue?: ForkAgentQueueApi
+  /** Fork skill safety list (BAD-2147); desktop only. */
+  forkSkillCommand?: ForkSkillCommandApi
   /** Fork build slots (BAD-2016); desktop only. */
   forkGate?: ForkGateApi
   /** Fork chat stall; desktop only. */
