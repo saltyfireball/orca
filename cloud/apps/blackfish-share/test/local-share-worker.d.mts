@@ -10,4 +10,7 @@ export type LocalShareWorker = {
   ): Promise<string>
   stop(): Promise<void>
 }
-export function startLocalShareWorker(options?: { vars?: Record<string, string> }): Promise<LocalShareWorker>
+export function startLocalShareWorker(options?: {
+  vars?: Record<string, string>
+  pickPorts?: (count: number) => Promise<number[]>
+}): Promise<LocalShareWorker>

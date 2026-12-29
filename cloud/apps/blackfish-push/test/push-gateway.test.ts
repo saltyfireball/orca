@@ -15,7 +15,11 @@ import { setAppEnvironment } from '../../../../src/shared/app-lifecycle/app-envi
 import { fakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { readOrcaPushPayload } from '../../../../mobile/src/notifications/payload-identity/push-payload'
 import { join } from 'node:path'
-import { freePort, startLocalWorker, type LocalWorker } from '@blackfish-cloud/worker-kit/testing'
+import {
+  startLocalWorker,
+  startOnFreePorts,
+  type LocalWorker
+} from '@blackfish-cloud/worker-kit/testing'
 
 type ApnsRequest = { path: string; headers: IncomingHttpHeaders; body: Record<string, unknown> }
 
@@ -36,7 +40,11 @@ let settings: Record<string, unknown> = {}
 
 function newHostKeypair() {
   const pair = nacl.box.keyPair()
-  return { publicKey: pair.publicKey, secretKey: pair.secretKey, publicKeyB64: Buffer.from(pair.publicKey).toString('base64') }
+  return {
+    publicKey: pair.publicKey,
+    secretKey: pair.secretKey,
+    publicKeyB64: Buffer.from(pair.publicKey).toString('base64')
+  }
 }
 
 const iosToken = () => Buffer.from(nacl.randomBytes(32)).toString('hex')
@@ -66,9 +74,15 @@ beforeAll(async () => {
     request.on('data', (chunk) => (raw += chunk))
     request.on('end', () => {
       const token = request.url?.split('/').at(-1) ?? ''
-      delivered.push({ path: request.url ?? '', headers: request.headers, body: JSON.parse(raw) as Record<string, unknown> })
+      delivered.push({
+        path: request.url ?? '',
+        headers: request.headers,
+        body: JSON.parse(raw) as Record<string, unknown>
+      })
       if (unregistered.has(token)) {
-        response.writeHead(410, { 'content-type': 'application/json' }).end(JSON.stringify({ reason: 'Unregistered' }))
+        response
+          .writeHead(410, { 'content-type': 'application/json' })
+          .end(JSON.stringify({ reason: 'Unregistered' }))
         return
       }
       response.writeHead(200).end()
@@ -76,28 +90,30 @@ beforeAll(async () => {
   })
   await new Promise<void>((resolve) => apns.listen(0, '127.0.0.1', () => resolve()))
   apnsOrigin = `http://127.0.0.1:${(apns.address() as { port: number }).port}`
-  const port = await freePort()
+  const apnsKey = await exportPKCS8(privateKey)
+  worker = await startOnFreePorts(1, ([port]) =>
+    startLocalWorker({
+      config: join(import.meta.dirname, '..', 'wrangler.jsonc'),
+      port,
+      vars: {
+        PUBLIC_URL: `http://127.0.0.1:${port}`,
+        APNS_TOPIC: TOPIC,
+        APNS_KEY: apnsKey,
+        APNS_KEY_ID: KEY_ID,
+        APNS_TEAM_ID: TEAM,
+        APNS_ORIGIN: apnsOrigin
+      }
+    })
+  )
   // The provider is Blackfish on its domain, upstream's switch off, and the push service pointed at
   // the Worker running here (forkCloudPushUrl, as a self-hoster or a dev build would set it).
   settings = {
     forkCloudProvider: 'blackfish',
     forkCloudDomain: 'blackfish.example',
     forkStablyCloudEnabled: false,
-    forkCloudPushUrl: `http://127.0.0.1:${port}`
+    forkCloudPushUrl: worker.origin
   }
   gatewayUrl = resolvePushGatewayOrigin({}, false)
-  worker = await startLocalWorker({
-    config: join(import.meta.dirname, '..', 'wrangler.jsonc'),
-    port,
-    vars: {
-      PUBLIC_URL: `http://127.0.0.1:${port}`,
-      APNS_TOPIC: TOPIC,
-      APNS_KEY: await exportPKCS8(privateKey),
-      APNS_KEY_ID: KEY_ID,
-      APNS_TEAM_ID: TEAM,
-      APNS_ORIGIN: apnsOrigin
-    }
-  })
 })
 
 afterAll(async () => {
@@ -121,7 +137,12 @@ describe('blackfish-push with the real desktop push client', () => {
     const keypair = newHostKeypair()
     const client = new PushGatewayClient({ gatewayUrl, keypair })
     const token = iosToken()
-    const registered = await client.registerDevice({ deviceId: 'phone-a', platform: 'ios', token, apnsEnvironment: 'sandbox' })
+    const registered = await client.registerDevice({
+      deviceId: 'phone-a',
+      platform: 'ios',
+      token,
+      apnsEnvironment: 'sandbox'
+    })
     expect(registered.ok).toBe(true)
     if (!registered.ok) {
       return
@@ -140,9 +161,14 @@ describe('blackfish-push with the real desktop push client', () => {
         paneKey: 'pane-2'
       }
     })
-    expect(sent).toEqual({ ok: true, results: [{ registrationId: registered.registrationId, status: 'queued' }] })
+    expect(sent).toEqual({
+      ok: true,
+      results: [{ registrationId: registered.registrationId, status: 'queued' }]
+    })
 
-    const request = await waitFor(() => delivered.find((entry) => entry.path === `/3/device/${token}`))
+    const request = await waitFor(() =>
+      delivered.find((entry) => entry.path === `/3/device/${token}`)
+    )
     const fingerprint = deriveRelayHostId(keypair.publicKey)
     expect(request.headers['apns-topic']).toBe(TOPIC)
     expect(request.headers['apns-push-type']).toBe('alert')
@@ -151,7 +177,11 @@ describe('blackfish-push with the real desktop push client', () => {
     const bearer = /^bearer (.+)$/.exec(String(request.headers.authorization))?.[1] ?? ''
     const verified = await jwtVerify(bearer, apnsPublicKey, { algorithms: ['ES256'], issuer: TEAM })
     expect(verified.protectedHeader.kid).toBe(KEY_ID)
-    expect(request.body.aps).toEqual({ alert: { title: 'Task finished', body: 'The build is green' }, sound: 'default', 'thread-id': fingerprint })
+    expect(request.body.aps).toEqual({
+      alert: { title: 'Task finished', body: 'The build is green' },
+      sound: 'default',
+      'thread-id': fingerprint
+    })
     expect(readOrcaPushPayload(request.body)).toEqual({
       hostFingerprint: fingerprint,
       notificationId: 'agent:worktree-1:pane-2',
@@ -168,17 +198,33 @@ describe('blackfish-push with the real desktop push client', () => {
     const token = iosToken()
     const send = async (count: number, seq: number) => {
       const client = new PushGatewayClient({ gatewayUrl, keypair: newHostKeypair() })
-      const registered = await client.registerDevice({ deviceId: 'phone-b', platform: 'ios', token, apnsEnvironment: 'production' })
+      const registered = await client.registerDevice({
+        deviceId: 'phone-b',
+        platform: 'ios',
+        token,
+        apnsEnvironment: 'production'
+      })
       if (!registered.ok) {
         throw new Error('register failed')
       }
       const before = delivered.length
       const sent = await client.send({
         registrationIds: [registered.registrationId],
-        notification: { kind: 'badge', badge: count, notificationEpoch: 'e', notificationSeq: seq, source: 'agent-task-complete', agentState: null, title: 'Blackfish', body: '' }
+        notification: {
+          kind: 'badge',
+          badge: count,
+          notificationEpoch: 'e',
+          notificationSeq: seq,
+          source: 'agent-task-complete',
+          agentState: null,
+          title: 'Blackfish',
+          body: ''
+        }
       })
       expect(sent.ok && sent.results[0]?.status).toBe('queued')
-      return waitFor(() => delivered.slice(before).find((entry) => entry.path === `/3/device/${token}`))
+      return waitFor(() =>
+        delivered.slice(before).find((entry) => entry.path === `/3/device/${token}`)
+      )
     }
     expect((await send(2, 1)).body.aps).toEqual({ badge: 2 })
     expect((await send(3, 1)).body.aps).toEqual({ badge: 5 })
@@ -187,34 +233,65 @@ describe('blackfish-push with the real desktop push client', () => {
   it("keeps hosts apart: one host's session cannot send to or list another host's phone", async () => {
     const owner = new PushGatewayClient({ gatewayUrl, keypair: newHostKeypair() })
     const stranger = new PushGatewayClient({ gatewayUrl, keypair: newHostKeypair() })
-    const registered = await owner.registerDevice({ deviceId: 'phone-c', platform: 'ios', token: iosToken(), apnsEnvironment: 'sandbox' })
+    const registered = await owner.registerDevice({
+      deviceId: 'phone-c',
+      platform: 'ios',
+      token: iosToken(),
+      apnsEnvironment: 'sandbox'
+    })
     if (!registered.ok) {
       throw new Error('register failed')
     }
-    const notification = { notificationSeq: 1, notificationEpoch: 'e', source: 'terminal-bell' as const, agentState: null, title: 'Bell', body: '' }
-    expect(await stranger.send({ registrationIds: [registered.registrationId], notification })).toEqual({
+    const notification = {
+      notificationSeq: 1,
+      notificationEpoch: 'e',
+      source: 'terminal-bell' as const,
+      agentState: null,
+      title: 'Bell',
+      body: ''
+    }
+    expect(
+      await stranger.send({ registrationIds: [registered.registrationId], notification })
+    ).toEqual({
       ok: true,
       results: [{ registrationId: registered.registrationId, status: 'error' }]
     })
     expect(await stranger.deleteDevice(registered.registrationId)).toBe(true) // 404 reads as already gone
-    expect(await owner.send({ registrationIds: [registered.registrationId], notification })).toMatchObject({ ok: true, results: [{ status: 'queued' }] })
+    expect(
+      await owner.send({ registrationIds: [registered.registrationId], notification })
+    ).toMatchObject({ ok: true, results: [{ status: 'queued' }] })
   })
 
   it('retires a registration Apple reports as unregistered', async () => {
     const client = new PushGatewayClient({ gatewayUrl, keypair: newHostKeypair() })
     const token = iosToken()
     unregistered.add(token)
-    const registered = await client.registerDevice({ deviceId: 'phone-d', platform: 'ios', token, apnsEnvironment: 'sandbox' })
+    const registered = await client.registerDevice({
+      deviceId: 'phone-d',
+      platform: 'ios',
+      token,
+      apnsEnvironment: 'sandbox'
+    })
     if (!registered.ok) {
       throw new Error('register failed')
     }
-    const notification = { notificationSeq: 1, notificationEpoch: 'e', source: 'terminal-bell' as const, agentState: null, title: 'Bell', body: '' }
+    const notification = {
+      notificationSeq: 1,
+      notificationEpoch: 'e',
+      source: 'terminal-bell' as const,
+      agentState: null,
+      title: 'Bell',
+      body: ''
+    }
     await client.send({ registrationIds: [registered.registrationId], notification })
     await waitFor(() => delivered.find((entry) => entry.path === `/3/device/${token}`))
     // The gateway records the 410 just after Apple answers; later sends then report the phone dead.
     let status = ''
     for (let seq = 2; seq < 50 && status !== 'dead'; seq += 1) {
-      const sent = await client.send({ registrationIds: [registered.registrationId], notification: { ...notification, notificationSeq: seq } })
+      const sent = await client.send({
+        registrationIds: [registered.registrationId],
+        notification: { ...notification, notificationSeq: seq }
+      })
       status = sent.ok ? (sent.results[0]?.status ?? '') : 'failed'
       await new Promise((resolve) => setTimeout(resolve, 50))
     }
@@ -231,13 +308,17 @@ describe('blackfish-push contract edges', () => {
     try {
       // The cloud switch refuses before any request leaves; the client reads that as unreachable.
       expect(
-        await client.registerDevice({ deviceId: 'phone-z', platform: 'ios', token: iosToken(), apnsEnvironment: 'sandbox' })
+        await client.registerDevice({
+          deviceId: 'phone-z',
+          platform: 'ios',
+          token: iosToken(),
+          apnsEnvironment: 'sandbox'
+        })
       ).toEqual({ ok: false, reason: 'unreachable' })
     } finally {
       settings = saved
     }
   })
-
 
   it('refuses a forged proof, a bad bearer and a malformed send', async () => {
     const keypair = newHostKeypair()
@@ -254,7 +335,9 @@ describe('blackfish-push contract edges', () => {
     })
     expect(forged.status).toBe(401)
     expect(await forged.json()).toEqual({ error: 'invalid_proof' })
-    const bearer = await fetch(`${worker.origin}/v1/devices`, { headers: { authorization: `Bearer ${Buffer.alloc(32, 7).toString('base64url')}` } })
+    const bearer = await fetch(`${worker.origin}/v1/devices`, {
+      headers: { authorization: `Bearer ${Buffer.alloc(32, 7).toString('base64url')}` }
+    })
     expect(bearer.status).toBe(401)
     expect((await fetch(`${worker.origin}/health`)).status).toBe(200)
   })
