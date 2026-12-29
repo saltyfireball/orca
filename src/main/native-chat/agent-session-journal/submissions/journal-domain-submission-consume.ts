@@ -63,6 +63,8 @@ export type JournalQueuePicks = {
   /** A room seat's saved agent while it differs: its cards without a pick go there. */
   saved?: string
   owes?: boolean
+  /** Fork (BAD-2074): Pause all or an agent guard keeps mail behind a limit, the saved agent too. */
+  forkLimitedMailHeld?: boolean
 }
 
 // Read only while picks wait. Guarded like the journal's other payload filters, and the same terms
@@ -110,6 +112,7 @@ function cardPauseDisposition(
   const canPassFailure =
     isMail &&
     savedSwitch !== undefined &&
+    !savedSwitch.forkLimitedMailHeld &&
     !card.targetSelection &&
     !card.body.command &&
     card.recovers === undefined &&

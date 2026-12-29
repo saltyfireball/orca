@@ -55,13 +55,17 @@ export const PAUSE_ALL_LIMIT_STARTERS: readonly PauseAllStarter[] = [
   {
     id: 'limited-group-mail',
     starter:
-      "Upstream's release of the mail queued in a bot group member's chat 10 minutes past its usage limit reset, whatever kept its continue from coming (BAD-2074)",
+      "Upstream's release of the mail queued in a bot group member's chat 10 minutes past its usage limit reset, whatever kept its continue from coming (BAD-2074), or its move to the bot's newly saved agent (upstream v1.4.326)",
     answer: 'held',
     reason:
       'The mail stays queued and is released once by the first pass after resume-all; a member an agent guard paused waits for a person.',
     gates: [
       {
         file: 'src/main/native-chat/agent-session-wire/recovery/structured-agent-session-host-background.ts',
+        calls: 1
+      },
+      {
+        file: 'src/main/native-chat/agent-session-wire/delivery/structured-agent-session-queued-wiring.ts',
         calls: 1
       }
     ],

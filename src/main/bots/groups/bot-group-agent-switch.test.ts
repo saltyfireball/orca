@@ -21,6 +21,7 @@ import { eventually } from '../../native-chat/agent-session-wire/host/testing/st
 import { appendUsageLimitedTurn } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limited-turn.test-fixture'
 import { structuredWorkerOwesWork } from '../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-custody'
 import { mintAgentSessionOperationId } from '../../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
+import { setForkAgentGuardHeld } from '../../fork/agent-guards/agent-guards-holds'
 import { room, setup } from './bot-group-recovery.test-fixture'
 import { botLocation, createBotHarness } from '../workspaces/bot-home-wiring.test-fixture'
 import { deliverTurn } from './bot-group-delivery'
@@ -372,6 +373,28 @@ it('moves usage-limit-held and incoming orchestration mail to the saved agent', 
   await settle(2)
   expect(ran[2]).toBe('claude:claude-opus-4-6')
   expect(said(2)).toContain('Peer asks after the switch.')
+})
+
+// Fork (BAD-2074): the hold is `forkUsageLimitHeld`, which Pause all sets as an agent guard does.
+it('keeps usage-limit-held orchestration mail from the saved agent while a guard holds the member', async () => {
+  const { rig, ran, save, post, mail, queued, settle, reachLimit } = await switchRoom()
+  onTestFinished(() => setForkAgentGuardHeld([]))
+  await post('Read the plan.')
+  await settle(0)
+  await reachLimit()
+  await mail('Peer asks before the switch.')
+  await queued()
+  setForkAgentGuardHeld([SEAT])
+  await save(codex)
+  for (let i = 0; i < 20; i++) {
+    await rig.host.queued.refresh.andDeliver(SEAT)
+  }
+  expect(ran).toHaveLength(1)
+  expect(await rig.journal().queuedMessages.list()).toHaveLength(1)
+  setForkAgentGuardHeld([])
+  await rig.host.queued.refresh.andDeliver(SEAT)
+  await settle(1)
+  expect(ran[1]).toBe('codex:gpt-5.4')
 })
 
 it('keeps usage-limit-held orchestration mail waiting while the old agent still owes work', async () => {

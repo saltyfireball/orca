@@ -28,6 +28,7 @@ import {
   providerRelayMayKeepChat,
   providerRelayRunLiveness
 } from '../../../provider-relay/app-provider-relays'
+import { forkUsageLimitHeld } from '../../../fork/limit-resume/limit-resume-native'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 
 /** Read host context lazily during field initialization; session touch renews idle activity. */
@@ -93,7 +94,15 @@ export function wireStructuredAgentSessionQueuedMessages(
         ...(ctx.deps.adapter.takesSendNow?.(sessionId) ? { takesSendNow: true as const } : {}),
         ...(queueBoundary ? { queueBoundary } : {}),
         ...(released ? { cardPicksApply: true as const } : {}),
-        ...(released && record ? { picks: { owner: record.provider, saved } } : {})
+        ...(released && record
+          ? {
+              picks: {
+                owner: record.provider,
+                saved,
+                forkLimitedMailHeld: forkUsageLimitHeld(sessionId, Infinity)
+              }
+            }
+          : {})
       }
     },
     submissionReceipt: (sessionId) => context().deps.store.submissionReceipt(sessionId),
