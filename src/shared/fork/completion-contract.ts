@@ -206,6 +206,7 @@ export type ForkDoneCheckResult = {
   /** `require-pr-checks` only: the pull request and the head commit this result judged. */
   headSha?: string
   prNumber?: number
+  prUrl?: string
 }
 
 export function outcomeOfResults(results: ForkDoneCheckResult[]): ContractOutcome {

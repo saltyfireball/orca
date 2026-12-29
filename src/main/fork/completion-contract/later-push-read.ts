@@ -6,6 +6,7 @@ import type { ForkLaterPushRead } from '../../../shared/fork/completion-contract
 import { insertAttempt, lastPrResult, readContract, type ContractDbHandle } from './contract-store'
 import type { GateWorkspace } from './completion-gate'
 import { prReadResult, readPrHeadChecks } from './pr-checks'
+import { findPr, PR_URL, viewPr } from './pr-lookup'
 
 export type LaterPushReadRequest = {
   taskId: string
@@ -34,18 +35,23 @@ export async function readLaterPushHere(
     return { kind: 'gone', reason: 'the workspace is gone' }
   }
   const last = lastPrResult(handle, request.taskId)
-  // The number pins the pull request the Task settled on, even if the branch moved on.
-  const selector = last?.prNumber ? String(last.prNumber) : workspace.branch
-  if (!selector || !BRANCH.test(selector)) {
+  // The URL pins the pull request the Task settled on, even if the branch moved on. A result kept
+  // before BAD-2232 has only the number, which gh reads in its own repository as it did then.
+  const pinned = PR_URL.test(last?.prUrl ?? '') ? last?.prUrl : last?.prNumber?.toString()
+  const { branch } = workspace
+  if (!pinned && (!branch || !BRANCH.test(branch))) {
     return { kind: 'gone', reason: 'the workspace has no named branch' }
   }
-  const read = await readPrHeadChecks(workspace.prPort, selector)
-  if (read.kind === 'unreadable') {
-    return { kind: 'unreadable', reason: read.reason.replace(/^: /u, '') || 'gh gave no answer' }
+  const found = pinned
+    ? await viewPr(workspace.prPort, [pinned])
+    : await findPr(workspace.prPort, branch ?? '', '')
+  if (found.kind === 'unreadable') {
+    return { kind: 'unreadable', reason: found.reason.replace(/^: /u, '') || 'gh gave no answer' }
   }
-  if (read.state !== 'OPEN') {
-    return { kind: 'closed', prNumber: read.number, state: read.state }
+  if (found.state !== 'OPEN') {
+    return { kind: 'closed', prNumber: found.number, state: found.state }
   }
+  const read = await readPrHeadChecks(workspace.prPort, found)
   const verdict = {
     head: read.head,
     prNumber: read.number,

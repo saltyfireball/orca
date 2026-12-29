@@ -12522,8 +12522,9 @@ ones `SLRM-123 `).
     in the worker's workspace, on the host that workspace lives on: this computer, WSL through
     `wsl.exe`, or an SSH workspace through the app's own SSH connection. A worker that reports
     `failed` is not asked to prove it. `--require-pr-checks` reads the pull request of the
-    workspace's branch with `gh` in that workspace and needs it open, at the commit the workspace
-    has checked out (so a commit that was never pushed fails), with every required check green
+    workspace's branch with `gh` in that workspace and needs it open, or merged (BAD-2232, below),
+    at the commit the workspace has checked out (so a commit that was never pushed fails), with
+    every required check green
     (when the repository has no required checks, every check on that commit). Checks still
     running are not a failure: the report is turned back without using a round, at most 10
     times. A folder (non-git) workspace supports command checks only.
@@ -12539,6 +12540,19 @@ ones `SLRM-123 `).
     required check that never reported as running, so it does not say passed (its read of the base
     branch's rules, kept 10 minutes, now asks for the required checks too), and a goal or a CI watch
     waits with it. The task page's own list and preview still show only what reported.
+  - **Which pull request (BAD-2232).** In a checkout with an upstream and a fork remote `gh` asks
+    upstream, so it missed a pull request inside the fork, and a later read by number got upstream's
+    pull request of that number. Orca now asks the repositories the branch was pushed to (each remote
+    with a copy of the branch, then the one its git config pushes to; by push URL), then `gh`'s own
+    for a pull request opened from there (`owner:branch`). Of several it takes the one at the
+    workspace's commit, an open one first. With no such remote it asks as before. The result keeps
+    the pull request's URL, and the later-push watch reads that URL.
+  - **Merged (BAD-2232).** A pull request merged with its head at the workspace's commit is judged
+    like an open one: a failed check refuses the done, a running or unreported one holds it, and with
+    no check at all it passes two minutes after the merge (the push to the base branch can start
+    checks on that commit). A merged one has no merge state, so when GitHub does not say what the base
+    branch requires (no access, branch deleted) the done is held as pending, by the same limit, and
+    the message names the branch and why. Merged at any other commit is refused, naming that commit.
   - **Pass.** The done settles the Task as before, and the checks' result is added to the done
     message the coordinator reads.
   - **Fail.** The worker's `orca orchestration send --type worker_done` fails with the output's
@@ -12588,7 +12602,7 @@ ones `SLRM-123 `).
   - **Limits.** A worker started `--on` a paired server is judged on that server (BAD-763, below),
     which must run this fork build.
   - Code is in `src/main/fork/completion-contract/` (`completion-gate.ts` the settle/bounce rule
-    over the store, `check-runner.ts`, `pr-checks.ts`, `pr-checks-settle.ts`, `contract-store.ts`,
+    over the store, `check-runner.ts`, `pr-checks.ts`, `pr-lookup.ts`, `pr-checks-settle.ts`, `contract-store.ts`,
     `completion-gate-live.ts` the hooks), `src/shared/fork/completion-contract.ts` (the pure
     state machine, fencing and settings), `src/cli/fork/completion-contract-*.ts` and
     `src/main/runtime/rpc/methods/fork/fork-completion-contract.ts`; the later-push watch is
@@ -17878,6 +17892,7 @@ Apply these in this order. Each one is a single commit.
 883. `BAD-2222 On Windows each cmd.exe Orca starts looks a bare name up in PATH only, so a claude.cmd in a checkout never runs for the claude Orca types`
 884. `BAD-2138 Dictation leaves the system microphone's level alone: Chromium starts with its input volume adjustment off, and software gain stays on`
 885. `BAD-2197 orca bot set --all-bots saves for a person in their own terminal, on a host with or without a window; an agent's still waits for a person or is refused`
+886. `BAD-2232 A worker's pull request check looks in the repositories the branch was pushed to, so it finds one in a fork; one merged at the workspace's commit is judged like an open one, and one merged elsewhere is refused by commit`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

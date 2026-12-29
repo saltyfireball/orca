@@ -39,7 +39,7 @@ function fixture(runner: CheckRunner, cwd = '/tmp', maxRounds?: number) {
       branch: 'feature/x',
       git: true,
       runner,
-      prPort: { gh: async () => '{}', git: async () => '' }
+      prPort: { gh: async () => '{}', git: async () => '', repositoryOf: async () => null }
     })
   }
   const request: GateRequest = {

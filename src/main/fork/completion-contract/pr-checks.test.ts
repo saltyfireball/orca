@@ -15,7 +15,8 @@ function port(view: unknown, required: string | Error, local = HEAD): PrChecksPo
       }
       return required
     },
-    git: async () => `${local}\n`
+    git: async () => `${local}\n`,
+    repositoryOf: async () => null
   }
 }
 
@@ -68,7 +69,7 @@ describe('evaluatePrChecks', () => {
 
   it('refuses a pull request that is not open and a branch it cannot name', async () => {
     expect(
-      (await evaluatePrChecks(port(view({ state: 'MERGED' }), '[]'), 'feature/x', 40)).ok
+      (await evaluatePrChecks(port(view({ state: 'CLOSED' }), '[]'), 'feature/x', 40)).ok
     ).toBe(false)
     expect((await evaluatePrChecks(port(view(), '[]'), '--help', 40)).ok).toBe(false)
     expect((await evaluatePrChecks(port(view(), '[]'), null, 40)).ok).toBe(false)
@@ -138,7 +139,8 @@ describe('checks that have not reported (BAD-2181)', () => {
           : 'refs/remotes/origin/feature/x\n'
         : args[0] === 'log'
           ? `origin/feature/x@{${(pushed ?? 0) / 1000}}\n`
-          : `${HEAD}\n`
+          : `${HEAD}\n`,
+    repositoryOf: async () => null
   })
   const green = [{ name: 'lint', status: 'COMPLETED', conclusion: 'SUCCESS' }]
   const check = (port: PrChecksPort) => evaluatePrChecks(port, 'feature/x', 40)
@@ -157,6 +159,16 @@ describe('checks that have not reported (BAD-2181)', () => {
   it('counts from the pull request when it opened after the push', async () => {
     const opened = { mergeStateStatus: 'CLEAN', createdAt: new Date(minutesAgo(1)).toISOString() }
     expect(await check(remote(opened, { pushed: minutesAgo(30) }))).toMatchObject({ pending: true })
+  })
+
+  it('counts from the merge, whose push to the base branch can start checks (BAD-2232)', async () => {
+    const merged = (minutes: number) =>
+      remote(
+        { state: 'MERGED', number: 9, mergedAt: new Date(minutesAgo(minutes)).toISOString() },
+        { pushed: minutesAgo(30) }
+      )
+    expect(await check(merged(1))).toMatchObject({ ok: false, pending: true })
+    expect(await check(merged(3))).toMatchObject({ ok: true, noChecks: true })
   })
 
   it('counts from the first look when git has no record of the push', async () => {

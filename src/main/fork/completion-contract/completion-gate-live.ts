@@ -100,6 +100,11 @@ async function livePrPort(
   target: GateWorkspace['target'],
   runner: GateWorkspace['runner']
 ): Promise<PrChecksPort> {
+  const wsl = target.wslDistro ? { wslDistro: target.wslDistro } : {}
+  const { getGitHubApiRepositoryForRemoteUrl } =
+    await import('../../github/repositories/github-api-repository-remote-probe')
+  const repositoryOf: PrChecksPort['repositoryOf'] = (url) =>
+    getGitHubApiRepositoryForRemoteUrl(target.cwd, url, target.connectionId, wsl)
   if (target.connectionId) {
     // Through the same SSH channel as the checks: the remote host's own gh and its login.
     const run = async (command: string): Promise<string> => {
@@ -115,14 +120,14 @@ async function livePrPort(
       args.map((arg) => `'${arg.replace(/'/gu, `'\\''`)}'`).join(' ')
     return {
       gh: (args) => run(`gh ${quote(args)}`),
-      git: (args) => run(`git ${quote(args)}`)
+      git: (args) => run(`git ${quote(args)}`),
+      repositoryOf
     }
   }
   const [{ ghExecFileAsync }, { gitExecFileAsync }] = await Promise.all([
     import('../../git/command-runner/hosted-cli/gh-exec-file'),
     import('../../git/command-runner/git-exec-file')
   ])
-  const wsl = target.wslDistro ? { wslDistro: target.wslDistro } : {}
   return {
     gh: async (args) =>
       (
@@ -132,7 +137,8 @@ async function livePrPort(
           env: { ...process.env, GH_PROMPT_DISABLED: '1' }
         })
       ).stdout,
-    git: async (args) => (await gitExecFileAsync(args, { cwd: target.cwd, ...wsl })).stdout
+    git: async (args) => (await gitExecFileAsync(args, { cwd: target.cwd, ...wsl })).stdout,
+    repositoryOf
   }
 }
 

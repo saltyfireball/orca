@@ -1,5 +1,6 @@
 // BAD-2181 (FORK.md "Completion contract"): how long a pull request with no check at all may still get
-// its first one. Counted from when the branch reached GitHub, or the pull request opened if later;
+// its first one. Counted from when the branch reached GitHub, or the pull request opened if later (or
+// merged, BAD-2232: the push to the base branch can start checks on the same commit);
 // where git kept no record of the push, from Orca's first look at that commit.
 import type { PrChecksPort } from './pr-checks'
 
@@ -50,15 +51,15 @@ async function pushedAt(port: PrChecksPort, head: string, branch: string): Promi
 /** True while a commit with no check was pushed too recently to say none will start. */
 export async function checksMayStillStart(
   port: PrChecksPort,
-  pr: { number: number; head: string; branch: string; createdAt: string }
+  pr: { number: number; head: string; branch: string; openedAt: string }
 ): Promise<boolean> {
   const now = Date.now()
-  const seen = firstLook(`${pr.number}:${pr.head}`, now)
+  const seen = firstLook(`${pr.number}:${pr.head}:${pr.openedAt}`, now)
   if (now - seen >= CHECKS_START_MS) {
     return false
   }
   const pushed = pr.branch ? await pushedAt(port, pr.head, pr.branch) : null
-  const opened = Date.parse(pr.createdAt)
+  const opened = Date.parse(pr.openedAt)
   const since = pushed === null || Number.isNaN(opened) ? seen : Math.max(pushed, opened)
   return now - since < CHECKS_START_MS
 }

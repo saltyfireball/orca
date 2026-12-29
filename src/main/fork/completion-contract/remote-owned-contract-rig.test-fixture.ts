@@ -66,6 +66,8 @@ export type RigOptions = {
   serverHasShow?: boolean
   /** A git checkout (the reviewer needs a commit) instead of a project group's folder workspace. */
   git?: boolean
+  /** The branch the git workspace reports; the checkout itself is on `work`. */
+  branch?: string
   workerAgent?: string
   /** The home's settings; the server keeps its own reviewer commands and has the all-Tasks setting off. */
   homeSettings?: Record<string, unknown>
@@ -104,6 +106,7 @@ export function rig(options: RigOptions & ServerDbOptions = {}) {
   // A folder:<id> workspace names its project group in repoId, which getRepo never finds.
   const repoId = options.git ? 'repo_1' : folderWorkspaceRepoId('group_1')
   const serverSettings = { ...CLEAN_REVIEWER_SETTINGS }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the gate and the start read only these members.
   const serverRuntime = withFlatParts({
     getOrchestrationDb: () => serverHold.serverDb,
     bots: { list: () => [] },
@@ -120,7 +123,11 @@ export function rig(options: RigOptions & ServerDbOptions = {}) {
       getProjectGroups: () => []
     }),
     resolveRuntimeFileTarget: async () => ({
-      worktree: { repoId, path: folder, git: { branch: options.git ? 'main' : '' } },
+      worktree: {
+        repoId,
+        path: folder,
+        git: { branch: options.git ? (options.branch ?? 'main') : '' }
+      },
       executionHostId: 'local'
     }),
     getExternalConversationSeam: () => null

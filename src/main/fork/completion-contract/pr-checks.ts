@@ -1,9 +1,9 @@
 // Completion contract (BAD-676, FORK.md): `--require-pr-checks`. At the moment the worker reports
-// done, the pull request of the workspace's branch must be open, at the commit the workspace has
-// checked out (pushed, not just committed), and every required check on that commit green. A check
-// still running is "pending", not a failure, and so is a required check that has not reported, or no
-// check at all in the first minutes after the push (BAD-2181). Reads go through gh in the workspace; a
-// push after the Task settled is judged by the later-push watch (later-push-watch.ts).
+// done, the pull request of the workspace's branch must be at the commit the workspace has checked out
+// (pushed, not just committed), open or merged there (BAD-2232), and every required check on that
+// commit green. A check still running is "pending", not a failure, and so is a required check that has
+// not reported, or no check at all in the first minutes after the push (BAD-2181). Reads go through gh
+// in the workspace; a push after the Task settled is judged by the later-push watch (later-push-watch.ts).
 import type { ForkDoneCheckResult } from '../../../shared/fork/completion-contract'
 import { tailLines } from '../../../shared/fork/completion-contract'
 import {
@@ -13,7 +13,10 @@ import {
   forkRequirementsMet,
   forkUnreportedChecks
 } from '../required-checks/required-checks'
+import { errorMessage } from '#shared/errors/error-message'
+import type { GitHubRepositoryIdentity } from '#shared/github/repositories/repository-identity'
 import { CHECKS_START_MS, checksMayStillStart } from './pr-checks-settle'
+import { findPr, PR_URL, type PrView } from './pr-lookup'
 
 export const PR_CHECKS_LABEL = 'pr-checks'
 
@@ -21,6 +24,8 @@ export const PR_CHECKS_LABEL = 'pr-checks'
 export type PrChecksPort = {
   gh: (args: string[]) => Promise<string>
   git: (args: string[]) => Promise<string>
+  /** The GitHub repository a remote's URL names; null for any other host. */
+  repositoryOf: (remoteUrl: string) => Promise<GitHubRepositoryIdentity | null>
 }
 
 type CheckLine = { name: string; state: 'pass' | 'fail' | 'pending' }
@@ -106,7 +111,7 @@ function result(
   ok: boolean,
   output: string,
   pending = false,
-  pr?: { headSha: string; prNumber: number }
+  pr?: { headSha: string; prNumber: number; prUrl?: string }
 ): ForkDoneCheckResult {
   return {
     check: PR_CHECKS_LABEL,
@@ -119,7 +124,6 @@ function result(
   }
 }
 
-const PR_URL = /^https:\/\/([^/\s]+)\/([^/\s]+)\/([^/\s]+)\/pull\/\d+/u
 const REQUIRED_CHECKS_QUERY = `query($owner: String!, $repo: String!, $base: String!) {
   repository(owner: $owner, name: $repo) { ref(qualifiedName: $base) {
     ${FORK_REQUIRED_CHECK_REF_FIELDS}
@@ -128,54 +132,25 @@ const REQUIRED_CHECKS_QUERY = `query($owner: String!, $repo: String!, $base: Str
 }`
 
 /** A pull request's head and the checks that judge it, as gh reports them now. */
-export type PrHeadRead =
-  | {
-      kind: 'read'
-      number: number
-      /** OPEN, CLOSED or MERGED. */
-      state: string
-      head: string
-      scope: 'required' | 'all'
-      failed: string[]
-      pending: string[]
-      green: number
-      /** No check has reported, and the push is too recent to say none will. */
-      starting?: boolean
-    }
-  | { kind: 'unreadable'; reason: string }
+export type PrHeadRead = {
+  number: number
+  url: string | null
+  merged: boolean
+  head: string
+  scope: 'required' | 'all'
+  failed: string[]
+  pending: string[]
+  green: number
+  /** No check has reported, and the push is too recent to say none will. */
+  starting?: boolean
+}
 
-/** `selector` is the branch name, or the pull request's number once it is known. */
-export async function readPrHeadChecks(port: PrChecksPort, selector: string): Promise<PrHeadRead> {
-  let view: Record<string, unknown> | null
-  try {
-    view = asRecord(
-      JSON.parse(
-        await port.gh([
-          'pr',
-          'view',
-          selector,
-          '--json',
-          'number,state,isDraft,headRefOid,statusCheckRollup,url,createdAt,baseRefName,headRefName,mergeStateStatus,reviewDecision'
-        ])
-      )
-    )
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error)
-    return { kind: 'unreadable', reason: `: ${tailLines(reason, 5)}` }
-  }
-  const head = typeof view?.headRefOid === 'string' ? view.headRefOid : ''
-  if (!view || !head) {
-    return { kind: 'unreadable', reason: '' }
-  }
-  const number = Number(view.number)
-  const state = String(view.state).toUpperCase()
-  if (state !== 'OPEN') {
-    return { kind: 'read', number, state, head, scope: 'all', failed: [], pending: [], green: 0 }
-  }
+export async function readPrHeadChecks(port: PrChecksPort, pr: PrView): Promise<PrHeadRead> {
+  const { view, number, head } = pr
   let lines: CheckLine[] | null = null
   try {
     lines = requiredChecks(
-      await port.gh(['pr', 'checks', selector, '--required', '--json', 'name,bucket'])
+      await port.gh(['pr', 'checks', ...pr.selector, '--required', '--json', 'name,bucket'])
     )
   } catch (error) {
     lines = requiredChecks(stdoutOfFailure(error))
@@ -184,7 +159,7 @@ export async function readPrHeadChecks(port: PrChecksPort, selector: string): Pr
   const scope = lines && lines.length > 0 ? 'required' : 'all'
   const checks = lines && lines.length > 0 ? lines : rollupChecks(view.statusCheckRollup)
   const failed = checks.filter((check) => check.state === 'fail').map((check) => check.name)
-  const unreported = failed.length > 0 ? [] : await unreportedRequired(port, view, checks)
+  const unreported = failed.length > 0 ? [] : await unreportedRequired(port, pr, checks)
   const running = checks.filter((check) => check.state === 'pending').map((check) => check.name)
   const pending = [...running, ...unreported]
   const starting =
@@ -194,12 +169,12 @@ export async function readPrHeadChecks(port: PrChecksPort, selector: string): Pr
       number,
       head,
       branch: String(view.headRefName ?? ''),
-      createdAt: String(view.createdAt ?? '')
+      openedAt: String(view.mergedAt || view.createdAt || '')
     }))
   return {
-    kind: 'read',
     number,
-    state,
+    url: pr.url,
+    merged: pr.state === 'MERGED',
     head,
     scope,
     failed,
@@ -210,18 +185,28 @@ export async function readPrHeadChecks(port: PrChecksPort, selector: string): Pr
 }
 
 /** Required checks with no report yet. When GitHub blocks the merge and will not say what it
- *  requires, one unnamed entry stands for them, unless a review explains the block. */
+ *  requires, one unnamed entry stands for them, unless a review explains the block. A merged pull
+ *  request has no merge state to fall back on, so there the entry stands whenever the rules are unread. */
 async function unreportedRequired(
   port: PrChecksPort,
-  view: Record<string, unknown>,
+  { view, state }: PrView,
   checks: readonly CheckLine[]
 ): Promise<string[]> {
-  const mergeState = typeof view.mergeStateStatus === 'string' ? view.mergeStateStatus : null
+  const merged = state === 'MERGED'
+  const mergeState =
+    !merged && typeof view.mergeStateStatus === 'string' ? view.mergeStateStatus : null
   const [, host, owner, repo] = PR_URL.exec(String(view.url ?? '')) ?? []
   const rows = [...checks, ...rollupChecks(view.statusCheckRollup)]
-  if (!host || !owner || !repo || forkRequirementsMet(mergeState)) {
+  const base = String(view.baseRefName ?? '')
+  const unread = (why: string): string =>
+    `the checks that base branch "${base}" requires (GitHub did not say: ${why})`
+  if (!host || !owner || !repo) {
+    return merged ? [unread('the pull request has no readable URL')] : []
+  }
+  if (forkRequirementsMet(mergeState)) {
     return []
   }
+  let why = 'the branch is gone, or this login cannot read it'
   try {
     const reply = asRecord(
       JSON.parse(
@@ -237,7 +222,7 @@ async function unreportedRequired(
           '-f',
           `repo=${repo}`,
           '-f',
-          `base=refs/heads/${String(view.baseRefName ?? '')}`
+          `base=refs/heads/${base}`
         ])
       )
     )
@@ -245,8 +230,11 @@ async function unreportedRequired(
     if (asRecord(ref)) {
       return forkUnreportedChecks(forkRequiredCheckNames(ref), rows, mergeState)
     }
-  } catch {
-    // Judged by the merge state alone below.
+  } catch (error) {
+    why = tailLines(errorMessage(error), 1)
+  }
+  if (merged) {
+    return [unread(why)]
   }
   const reviewBlocks =
     view.reviewDecision === 'REVIEW_REQUIRED' || view.reviewDecision === 'CHANGES_REQUESTED'
@@ -256,12 +244,13 @@ async function unreportedRequired(
 }
 
 /** The pull request check of one read, as a done-check result that names the head it judged. */
-export function prReadResult(
-  read: Extract<PrHeadRead, { kind: 'read' }>,
-  outputLines: number
-): ForkDoneCheckResult {
-  const pr = { headSha: read.head, prNumber: read.number }
-  const summary = `Pull request #${read.number} at ${read.head.slice(0, 10)}, ${read.scope} checks: ${read.green} green, ${read.failed.length} failed, ${read.pending.length} running or not reported.`
+export function prReadResult(read: PrHeadRead, outputLines: number): ForkDoneCheckResult {
+  const pr = {
+    headSha: read.head,
+    prNumber: read.number,
+    ...(read.url ? { prUrl: read.url } : {})
+  }
+  const summary = `Pull request #${read.number}${read.merged ? ' (merged)' : ''} at ${read.head.slice(0, 10)}, ${read.scope} checks: ${read.green} green, ${read.failed.length} failed, ${read.pending.length} running or not reported.`
   if (read.failed.length > 0) {
     return result(
       false,
@@ -306,26 +295,36 @@ export async function evaluatePrChecks(
       result(false, 'This workspace has no named branch, so there is no pull request to check.')
     )
   }
-  const read = await readPrHeadChecks(port, branch)
-  if (read.kind === 'unreadable') {
-    return done(result(false, `No pull request could be read for branch ${branch}${read.reason}.`))
-  }
-  if (read.state !== 'OPEN') {
-    return done(result(false, `Pull request #${read.number} is ${read.state}, not open.`))
-  }
   let local = ''
   try {
     local = (await port.git(['rev-parse', 'HEAD'])).trim()
   } catch {
     local = ''
   }
-  if (local && local !== read.head) {
+  const found = await findPr(port, branch, local)
+  if (found.kind === 'unreadable') {
+    return done(result(false, `No pull request could be read for branch ${branch}${found.reason}.`))
+  }
+  const pr = `Pull request #${found.number}`
+  const head = found.head.slice(0, 10)
+  if (found.state === 'MERGED' && local !== found.head) {
     return done(
       result(
         false,
-        `The workspace is at ${local.slice(0, 10)} but pull request #${read.number} is at ${read.head.slice(0, 10)}. Push your latest commit, then report done again.`
+        `${pr} is already merged, at ${head}, and the workspace is at ${local.slice(0, 10) || 'a commit Orca could not read'}. A merged pull request counts only for the commit it was merged at. Open a new pull request for your latest commit, then report done again.`
       )
     )
   }
-  return done(prReadResult(read, outputLines))
+  if (found.state !== 'OPEN' && found.state !== 'MERGED') {
+    return done(result(false, `${pr} is ${found.state}, not open.`))
+  }
+  if (local && local !== found.head) {
+    return done(
+      result(
+        false,
+        `The workspace is at ${local.slice(0, 10)} but pull request #${found.number} is at ${head}. Push your latest commit, then report done again.`
+      )
+    )
+  }
+  return done(prReadResult(await readPrHeadChecks(port, found), outputLines))
 }
