@@ -1,6 +1,7 @@
 import { constants as bufferConstants } from 'node:buffer'
 import { lstat } from 'node:fs/promises'
 import { decodeGitCQuotedPath } from '#shared/git/paths/git-cquoted-path'
+import { forkLeaveOutBehindLinks } from '../../fork/rewind-links/rewind-links'
 import type { FindOlderFiles } from './git-checkpoint-clean-older-files'
 import { selectCleanDirectoryTargets } from './git-checkpoint-clean-selection'
 import { runCheckpointGit, type CheckpointGitTarget } from './git-checkpoint-env'
@@ -181,6 +182,12 @@ export async function discoverCleanTargetsPreservingLfs(input: {
     )
     candidates = [...new Set(expanded)]
   }
+  const inProject = (paths: readonly string[]) =>
+    forkLeaveOutBehindLinks(input.target, input.target.cwd, paths, (entry) => entry)
+  // Fork (BAD-2198): what lies behind a junction is not the project's to clean.
+  const listed = candidates.length
+  candidates = await inProject(candidates)
+  const leftBehindLinks = candidates.length < listed
   const shouldValidate = input.validateHostPaths !== false
   if (shouldValidate) {
     for (const candidate of candidates) {
@@ -195,7 +202,12 @@ export async function discoverCleanTargetsPreservingLfs(input: {
     input.lfsFilters.length === 0 &&
     (!protectedLfs || protectedLfs.size === 0)
   ) {
-    return { targets: candidates, keptFolderTargets: new Set(), keptFiles: false, attrPaths: [] }
+    return {
+      targets: candidates,
+      keptFolderTargets: new Set(),
+      keptFiles: leftBehindLinks,
+      attrPaths: []
+    }
   }
   const fileCandidates: string[] = []
   const dirCandidates: string[] = []
@@ -209,7 +221,7 @@ export async function discoverCleanTargetsPreservingLfs(input: {
   const targets: string[] = []
   const keptFolderTargets = new Set<string>()
   const attrPaths: string[] = []
-  let keptFiles = false
+  let keptFiles = leftBehindLinks
   const fileAttrs = await collectEffectiveAttrPaths(
     input.target.cwd,
     fileCandidates,
@@ -293,7 +305,7 @@ export async function discoverCleanTargetsPreservingLfs(input: {
     for (const dir of wholeDirs) {
       targets.push(dir)
     }
-    for (const file of mixedFiles) {
+    for (const file of await inProject(mixedFiles)) {
       // findOlderFiles has already kept the files whose path cannot be resolved.
       if (
         shouldValidate &&

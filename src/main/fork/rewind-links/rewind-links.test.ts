@@ -1,5 +1,5 @@
-// Fork test (BAD-2198): a chat's rewind on Windows never writes through a junction. The real rewind
-// service over real git, in throwaway folders.
+// Fork test (BAD-2198): a chat's rewind on Windows never writes through a junction. Real git in
+// throwaway folders; the junction cases go through the real rewind service.
 import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import {
@@ -17,8 +17,12 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type Database from '../../sqlite/sync-database'
+import { captureGitCheckpoint } from '../../native-chat/checkpoints/git-checkpoint-capture'
+import { RawWorkspaceBackup } from '../../native-chat/checkpoints/git-checkpoint-raw-backup'
+import { restoreGitCheckpoint } from '../../native-chat/checkpoints/git-checkpoint-restore'
 import { RewindCheckpointService } from '../../native-chat/checkpoints/rewind-checkpoint-service'
 import { sqliteCheckpointStorage } from '../../native-chat/checkpoints/rewind-checkpoint-sqlite-storage.test-fixture'
+import { forkLeftOutNames, type RewindLinks } from './rewind-links'
 import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 
 installRealWorkerThreadChildProcesses()
@@ -39,6 +43,8 @@ beforeEach(async () => {
   await writeFile(path.join(root, 'gitconfig'), '[user]\n\tname = T\n\temail = t@example.test\n')
   vi.stubEnv('GIT_CONFIG_GLOBAL', path.join(root, 'gitconfig'))
   vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1')
+  // The machine's own ignore file stays out of it.
+  vi.stubEnv('XDG_CONFIG_HOME', path.join(root, 'xdg'))
   repo = path.join(root, 'repo')
   outside = path.join(root, 'outside')
   await mkdir(path.join(repo, 'lib'), { recursive: true })
@@ -52,7 +58,8 @@ beforeEach(async () => {
   db = opened.db
   warnings.length = 0
   service = new RewindCheckpointService(opened.storage, {
-    warn: (message, fields) => warnings.push(`${message} ${String(fields?.error ?? '')}`)
+    warn: (message, fields) => warnings.push(`${message} ${String(fields?.error ?? '')}`),
+    error: () => {}
   })
 })
 
@@ -108,5 +115,43 @@ describe.runIf(windows)('a rewind past a real junction on Windows', () => {
       a: 'one\n',
       linked: true
     })
+  })
+})
+
+// No junctions here: a symlink that an exclude hides from git stands in for one. Git on macOS and Linux
+// never writes through it, but would replace it with a folder.
+describe.skipIf(windows)('a rewind where git follows links', () => {
+  const REF = 'refs/orca/checkpoints/test'
+  const follow = async (gitFollowsLinks: boolean) => {
+    const links: RewindLinks = { found: new Set(), gitFollowsLinks }
+    const backup = await RawWorkspaceBackup.create(root, 'op')
+    await restoreGitCheckpoint({ cwd: repo, forkLinks: links }, REF, { backup })
+    return forkLeftOutNames(repo, links)
+  }
+
+  it('leaves the link and what is behind it, names it, and rewinds the rest', async () => {
+    await mkdir(path.join(repo, 'src', 'deep'), { recursive: true })
+    await writeFile(path.join(repo, 'src', 'deep', 'y.txt'), 'kept\n')
+    await captureGitCheckpoint({ cwd: repo }, REF)
+    await rm(path.join(repo, 'src', 'deep'), { recursive: true })
+    await symlink(outside, path.join(repo, 'src', 'deep'))
+    await junctionForLib()
+    await writeFile(path.join(repo, '.git', 'info', 'exclude'), '/lib\n/src/deep\n')
+    await writeFile(path.join(repo, 'a.txt'), 'agent\n')
+
+    expect(await follow(true)).toEqual(['lib', 'src/deep'])
+    expect(await readdir(outside)).toEqual([])
+    expect((await lstat(path.join(repo, 'lib'))).isSymbolicLink()).toBe(true)
+    expect(await read(repo, 'a.txt')).toBe('one\n')
+  })
+
+  it('goes by git where git replaces the link', async () => {
+    await captureGitCheckpoint({ cwd: repo }, REF)
+    await junctionForLib()
+    await writeFile(path.join(repo, 'a.txt'), 'agent\n')
+    expect(await follow(false)).toBeUndefined()
+    expect(await readdir(outside)).toEqual([])
+    expect(await read(repo, 'lib', 'x.txt')).toBe('committed\n')
+    expect(await read(repo, 'a.txt')).toBe('one\n')
   })
 })

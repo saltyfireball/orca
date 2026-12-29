@@ -8,6 +8,7 @@ import { nativeChatRewindOffered } from '../../../native-chat/transcript/turns/n
 import { withinAgentSessionRewindReplyDeadline } from './agent-session-rewind-reply-deadline'
 import { perChatAgentSessionRewindGuards } from './agent-session-rewind-guards'
 import type { AgentSessionRewindGuards } from './agent-session-rewind-guards'
+import { forkRewindLeftOutText } from '../../../fork/rewind-left-out'
 import type { AgentSessionRewindPartlyRestored } from './agent-session-rewind'
 import {
   agentSessionRewindFailureReason,
@@ -243,6 +244,9 @@ export function createAgentSessionRewindHook(
             captured.notify.error(say('files-restore-partial-after-rewind', left), {
               duration: Infinity
             })
+          }
+          if (outcome.kind === 'done' && outcome.value.filesLeftOut?.length) {
+            captured.notify.message(forkRewindLeftOutText(outcome.value.filesLeftOut))
           }
           if (!active.current || !isCurrent() || conversationOf(latest.current) !== issuing) {
             return
