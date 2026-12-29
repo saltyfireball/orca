@@ -113,10 +113,12 @@ describe('electronHttpClient cookie isolation', () => {
       headers: { Authorization: 'Bearer tc-token' },
       body: '{}'
     })
-    expect(defaultSession.calls).toEqual([
+    // A request with a sign-in takes its redirects by hand, so it goes out as a ClientRequest (BAD-2185).
+    expect(nativeCalls).toEqual([
       { url: 'https://teamcity.example/app/mcp', credentials: 'omit', auth: 'Bearer tc-token' }
     ])
 
+    nativeCalls.length = 0
     await applyProxySettingsToSession(session.defaultSession, {}, { env: {} })
     setElectronProxyCredentialsForSession(session.defaultSession, {
       host: 'proxy.example',
@@ -134,14 +136,14 @@ describe('electronHttpClient cookie isolation', () => {
       { url: 'https://teamcity.example/app/mcp', credentials: 'omit', auth: 'Bearer tc-token' }
     ])
 
+    nativeCalls.length = 0
     await electronHttpClient.fetchThroughProxy!(
       { httpProxyUrl: 'http://127.0.0.1:8080' },
       'https://teamcity.example/app/mcp',
       { method: 'POST', credentials: 'include', headers: { Authorization: 'Bearer tc-token' } }
     )
-    const proxyPartitions = [...partitions.values()]
-    expect(proxyPartitions).toHaveLength(1)
-    expect(proxyPartitions[0].calls).toEqual([
+    expect(partitions.size).toBe(1)
+    expect(nativeCalls).toEqual([
       { url: 'https://teamcity.example/app/mcp', credentials: 'omit', auth: 'Bearer tc-token' }
     ])
   })

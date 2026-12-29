@@ -15507,6 +15507,26 @@ ones `SLRM-123 `).
   - **Code.** `src/main/fork/plugin-caller/`, `src/renderer/src/fork/plugin-person-press/`. Hooks:
     see the patch list's hook entry.
 
+- **A sign-in or key never follows a redirect to another server (BAD-2185).** On the desktop, Orca's
+  own requests go through Chromium's network stack, which follows a redirect with every header the
+  request had: measured on Electron 45.8.2, a 301, 302 or 307 to another port or host name delivered
+  `Authorization`, `X-Api-Key` and `PRIVATE-TOKEN` to the second server. A server that hosts, say, a
+  Jira could so collect the token by answering with a redirect.
+  - **The rule.** A request that follows redirects and holds a secret header takes each hop by hand. When
+    the next address has another scheme, host or port, the secret headers are dropped, and a later hop
+    back does not bring them back. On the same server they stay. Method and body follow the fetch rules.
+  - **A secret header** is one whose name ends in authorization, auth, cookie, key, token, secret,
+    password or credential (`secret-headers.ts`), not `Idempotency-Key`. A secret under any other name,
+    or in the address or body, is not recognised.
+  - **Headless servers** already dropped `Authorization` and `Cookie`; they now drop key headers too.
+  - **What changes for a person.** A server saved with an `http://` address that redirects to `https://`
+    counts as another server, so its token is dropped and the sign-in fails until the `https://` address
+    is saved.
+  - **Tests.** `redirect-secrets.test.ts`: the real desktop and headless clients against local servers.
+    Fails with the change undone. The desktop client was also run in a hidden Electron, with a proxy
+    that wants a login.
+  - **Code.** `src/main/fork/redirect-secrets/`, `src/shared/fork/secret-headers.ts`. Hooks: see the patch list's hook entry.
+
 - **An answer to a web page's dialog reaches only that dialog (BAD-2154).** `orca browser dialog accept`
   and `dismiss` answered whatever alert, confirm or prompt was open on the page when they arrived. When
   a person or the page had closed the first, the agent's yes went to the next, which could ask to
@@ -17032,6 +17052,7 @@ Apply these in this order. Each one is a single commit.
 825. `BAD-2160 A paired device is refused when device approval is not attached to the runtime, and a fork safety check an upstream merge cut off from its object is logged by name and told to the owner at start`
 826. `BAD-2154 A web page's dialog has an id: an answer that names one is refused once that dialog has closed, before it can reach the next dialog or cancel a passkey request; the remote view and the phone send it`
 827. `BAD-2139 Opening a link or shaking an Android emulator from an agent closes the person's copy window like every other action, and a test names every backend command that must`
+828. `BAD-2185 A redirect to another server never carries the sign-in or key header of Orca's own request, on the desktop and on a headless server`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -19682,6 +19703,12 @@ Upstream files only get short hooks, which keeps merges small:
   `forkRunAsPluginTypist`. A merge that drops the gate hook fails `plugin-caller.test.ts`; one that
   drops the frame host's fails `plugin-frame-person-press.test.ts`; one that drops the sendText
   hook fails `plugin-send-text-mark.test.ts`.
+- Redirects without secrets (BAD-2185): `electron-http-client.ts` sends a request with a secret header
+  through `fetchKeepingSecretsHome`; `node-env-proxy-fetch.ts` calls `dropSecretHeaders` in
+  `advanceRedirect`, takes such a request into its own loop without a proxy too, and exports that
+  function, `readRequestBody`, `stampResponseMeta` and `MAX_REDIRECTS`. The stock
+  `electron-http-client.test.ts` expects a ClientRequest for a request with a sign-in. A merge that
+  drops a hook fails `redirect-secrets.test.ts`.
 - Page dialog ids (BAD-2154), small edits in stock files: `browser-javascript-dialogs.ts` (makes the id),
   `browser-javascript-dialog.ts`, `runtime-browser-screencast-contracts.ts` and
   `browser-screencast-stream-types.ts` (`dialogId`), `browser-screencast-cdp-events.ts` (sends it),
