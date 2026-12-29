@@ -1,3 +1,4 @@
+import type { ForkClaudePlanLaunch } from '../../fork/plan-mode/plan-mode-old-claude'
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import type { PublishChildWorkEvidence } from '../../native-chat/agent-session-wire/observations/structured-agent-session-host-status-feed'
 import type { ClaudeStartupOutcome } from './startup/claude-structured-startup-outcome'
@@ -135,6 +136,8 @@ export type ClaudeSession = ClaudeHeldSendState & {
   launchIntent?: { permissionMode?: string; model?: string }
   /** The chat was saved in Plan when this process was acquired. */
   savedPlan?: boolean
+  /** Fork (BAD-2214): how this Full access chat was started for Plan on this Claude version. */
+  forkPlanLaunch?: ForkClaudePlanLaunch
   /** A kept agent's mode for its next message: picked since it launched, or never written yet. */
   keptModeOwed?: string
   /** The number of the chat's latest live pick (`claude-permission-picks`); none before one. */

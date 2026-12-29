@@ -35,7 +35,7 @@ export type ClaudeStructuredSpawnOptions = {
   suggestionsAllowed?: boolean
   /** Background compaction value baked into launch settings, when any. */
   backgroundCompactionApplied?: boolean
-} & Partial<Pick<ClaudeSession, 'cliFlag' | 'flagSettingsControl'>>
+} & Partial<Pick<ClaudeSession, 'cliFlag' | 'flagSettingsControl' | 'forkPlanLaunch'>>
 
 /** Pass SDK-valid saved choices through; let the installed CLI reject unsupported values. */
 export function claudeStructuredSpawnOptions(input: {
@@ -119,6 +119,7 @@ export function adoptClaudeStructuredSpawnOptions(
     | 'appliedInputOptions'
     | 'cliFlag'
     | 'flagSettingsControl'
+    | 'forkPlanLaunch'
     | 'promptSuggestionPause'
     | 'backgroundCompactionApplied'
   > & { connection?: ClaudeSession['connection'] },
@@ -137,6 +138,7 @@ export function adoptClaudeStructuredSpawnOptions(
   session.savedPlan = spawn.savedPlan
   session.cliFlag = spawn.cliFlag
   session.flagSettingsControl = spawn.flagSettingsControl
+  session.forkPlanLaunch = spawn.forkPlanLaunch
   const reattached = session.connection ? keptClaudeAgentRelay(session.connection) !== null : false
   if (!reattached && spawn.backgroundCompactionApplied !== undefined) {
     session.backgroundCompactionApplied = spawn.backgroundCompactionApplied

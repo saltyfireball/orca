@@ -7,6 +7,7 @@ import {
   type ForkMcpDownServer
 } from '../../../shared/fork/mcp-down'
 import { forkMcpDownServers, forkMcpStatusSeen } from './mcp-down-servers'
+import { forkClaudeOutdatedInit } from '../plan-mode/plan-mode-old-claude'
 import { observeClaudeRootInit } from '../../claude/structured/permissions/claude-permission-mode-ladder'
 
 // Upstream's own, re-exported so codex-structured-session-adapter.ts keeps one fork import line.
@@ -17,7 +18,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
 /** Hook (claude-structured-session-acquisition.ts, in place of its observeClaudeRootInit call):
- *  the permission mode as before, then the init's list of every MCP server. */
+ *  the permission mode as before, then the init's list of every MCP server and its version. */
 export function forkObserveClaudeRootInit(
   session: Parameters<typeof observeClaudeRootInit>[0],
   init: Parameters<typeof observeClaudeRootInit>[1],
@@ -26,6 +27,7 @@ export function forkObserveClaudeRootInit(
 ): void {
   observeClaudeRootInit(session, init)
   forkClaudeMcpInit(sessionId, message)
+  forkClaudeOutdatedInit(sessionId, message)
 }
 
 /** Claude's root init frame lists every server. */

@@ -81,6 +81,10 @@ export function nativeChatHostStatusCopy(t: Translate) {
       'chat.hostStatus.goalNotResumed',
       'Pause all was released, but this goal could not be resumed. Resume it yourself to go on.'
     ),
+    'claude-outdated': t(
+      'chat.hostStatus.claudeOutdated',
+      'Your Claude Code is older than 2.1.269. Until you update, its Plan mode does not hold back an agent started with Full access: such an agent can still change files. Orca restarts the agent without Full access when you pick Plan here, but not when the agent enters Plan by itself, and not in a terminal. Run "claude update", then start a new chat.'
+    ),
     'dsh-sandbox-kept': t(
       'chat.hostStatus.dshSandboxKept',
       'This chat was saved with the DeepSeek Harness sandbox on, so commands and file changes start in the sandbox. With Full access, Orca automatically approves requests to run outside it. To work without the sandbox, start a new chat.'

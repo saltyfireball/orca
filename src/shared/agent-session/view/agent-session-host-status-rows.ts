@@ -33,6 +33,9 @@ export const AGENT_SESSION_HOST_STATUS_COPY = {
   /** Fork (BAD-2215): the goal Pause all paused did not go on at its release. */
   'goal-not-resumed':
     'Pause all was released, but this goal could not be resumed. Resume it yourself to go on.',
+  /** Fork (BAD-2214): Plan in a `claude` before 2.1.269 lets a process started with --dangerously-skip-permissions write. */
+  'claude-outdated':
+    'Your Claude Code is older than 2.1.269. Until you update, its Plan mode does not hold back an agent started with Full access: such an agent can still change files. Orca restarts the agent without Full access when you pick Plan here, but not when the agent enters Plan by itself, and not in a terminal. Run "claude update", then start a new chat.',
   /** A DSH session saved with stricter settings than the chat's Full access. */
   'dsh-sandbox-kept':
     'This chat was saved with the DeepSeek Harness sandbox on, so commands and file changes start in the sandbox. With Full access, Orca automatically approves requests to run outside it. To work without the sandbox, start a new chat.'

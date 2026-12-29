@@ -31,6 +31,7 @@ import { CLAUDE_STRUCTURED_AGENT } from '../claude-structured-agent-definition'
 import type { StructuredAgentSessionAcquireInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { stopAgentSessionProviderRoot } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-provider-exit-proof'
 import { withAgentSessionCreatePhase } from '../../../observability/agent-session-instrumentation'
+import { forkClaudePlanLaunch } from '../../../fork/plan-mode/plan-mode-old-claude'
 import type { ClaudeStructuredLaunch } from './claude-structured-launch-resolution'
 import {
   CLAUDE_APPLY_FLAG_SETTINGS_CONTROL,
@@ -192,6 +193,11 @@ export async function resolveClaudeAcquisitionLaunch(args: {
       CLAUDE_CACHED_FLAG_CHECK_BUDGET_MS,
       false
     )
+    // Fork (BAD-2214): an old Claude's Plan does not hold a process started with Full access.
+    const forkPlanLaunch = await forkClaudePlanLaunch(
+      launch,
+      input.options?.interactionMode === 'plan'
+    )
     acquisitions.assertCurrent(sessionId, attempt)
     const { sdkOptions, ...savedOptions } = claudeStructuredSpawnOptions({
       launch,
@@ -252,7 +258,12 @@ export async function resolveClaudeAcquisitionLaunch(args: {
     return {
       ...launch,
       options: sdkOptions,
-      savedOptions: { ...savedOptions, cliFlag: launch.cliFlag, flagSettingsControl }
+      savedOptions: {
+        ...savedOptions,
+        cliFlag: launch.cliFlag,
+        flagSettingsControl,
+        forkPlanLaunch
+      }
     }
   })
 }

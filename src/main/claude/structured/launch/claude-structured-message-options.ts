@@ -35,6 +35,7 @@ import {
   type StructuredAgentSessionLogger
 } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { claudeTakesFlagSettings, setClaudeStructuredOption } from './claude-structured-options'
+import { forkAssertPlanHolds } from '../../../fork/plan-mode/plan-mode-old-claude'
 import type { ClaudeSession } from '../claude-structured-session-state'
 import {
   applyKeptClaudeModeOwed,
@@ -101,6 +102,7 @@ export async function applyClaudeMessageOptions(
   await waitForPromiseWithSignal(applyKeptClaudeModeOwed(session, timeoutMs), signal)
   if (options.interactionMode !== undefined) {
     if (options.interactionMode === 'plan') {
+      await waitForPromiseWithSignal(forkAssertPlanHolds(session), signal) // Fork (BAD-2214)
       claimClaudePermissionModeRequest(session)
       // Recorded ahead of the answer, so a live pick meanwhile only records its mode for later.
       const before = session.appliedInputOptions.get('interactionMode')

@@ -44,6 +44,8 @@ function hostStatusText(presentation: AgentSessionHostStatusPresentation, t: Tra
       return t('components.native-chat.notices.goalNotHeld', HOST_STATUS_COPY[presentation])
     case 'goal-not-resumed':
       return t('components.native-chat.notices.goalNotResumed', HOST_STATUS_COPY[presentation])
+    case 'claude-outdated':
+      return t('components.native-chat.notices.claudeOutdated', HOST_STATUS_COPY[presentation])
     case 'dsh-sandbox-kept':
       return t('components.native-chat.notices.dshSandboxKept', HOST_STATUS_COPY[presentation])
   }
@@ -97,7 +99,9 @@ function NativeChatWarningHostStatusCard({
   const remoteHostCanUpdate = useRuntimeHostStatusViewSelector(environmentId, selectHostCanUpdate)
   const host = setup?.host
   const hostPlace = useAppStore((state) =>
-    (presentation === 'antigravity-outdated' || presentation === 'copilot-outdated') &&
+    (presentation === 'antigravity-outdated' ||
+      presentation === 'copilot-outdated' ||
+      presentation === 'claude-outdated') &&
     host?.kind === 'environment'
       ? structuredAgentSessionTargetPlace(state, host, t)
       : null

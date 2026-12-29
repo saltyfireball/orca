@@ -602,6 +602,7 @@
       "goalHeld": "La pause générale est active ; Orca a donc mis cet objectif en pause. La réponse en cours se termine et aucune autre ne démarre. L’objectif reprendra à la levée de la pause générale.",
       "goalNotHeld": "La pause générale est active, mais l’agent n’a pas mis cet objectif en pause ; il continue donc. Appuyez sur Arrêter pour y mettre fin.",
       "goalNotResumed": "La pause générale a été levée, mais cet objectif n’a pas pu reprendre. Reprenez-le vous-même pour continuer.",
+      "claudeOutdated": "Votre Claude Code est antérieur à la version 2.1.269. Tant que vous ne l’avez pas mis à jour, son mode Plan ne retient pas un agent lancé avec l’accès complet : il peut toujours modifier des fichiers. Orca relance l’agent sans accès complet quand vous choisissez Plan ici, mais pas quand l’agent passe lui-même en mode Plan, ni dans un terminal. Exécutez « claude update », puis démarrez un nouveau chat.",
       "dshSandboxKept": "Ce chat a été enregistré avec la sandbox de DeepSeek Harness activée, donc les commandes et les modifications de fichiers démarrent dans la sandbox. Avec l’Accès complet, Orca approuve automatiquement les demandes d’exécution en dehors de celle-ci. Pour travailler sans sandbox, démarrez un nouveau chat.",
       "antigravityUpdated": "Antigravity CLI mise à jour. Démarrez une nouvelle discussion pour utiliser la nouvelle version.",
       "historyItemTooLarge": "Cette partie du chat était trop volumineuse pour être affichée.",

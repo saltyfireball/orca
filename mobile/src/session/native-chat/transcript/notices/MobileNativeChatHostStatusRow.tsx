@@ -73,7 +73,9 @@ function MobileNativeChatWarningHostStatusCard({
       icon={AlertTriangle}
       tone="amber"
       text={
-        presentation === 'antigravity-outdated' || presentation === 'copilot-outdated'
+        presentation === 'antigravity-outdated' ||
+        presentation === 'copilot-outdated' ||
+        presentation === 'claude-outdated'
           ? antigravityOutdatedOnHostText(
               nativeChatHostStatusCopy(t)[presentation],
               names.hostName,

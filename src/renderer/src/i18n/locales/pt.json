@@ -24599,6 +24599,7 @@
         "goalHeld": "A pausa geral está ativa, então o Orca pausou este objetivo. A resposta em andamento termina e nenhuma outra começa. O objetivo continua quando a pausa geral for encerrada.",
         "goalNotHeld": "A pausa geral está ativa, mas o agente não pausou este objetivo, então ele continua. Pressione Parar para encerrá-lo.",
         "goalNotResumed": "A pausa geral foi encerrada, mas não foi possível retomar este objetivo. Retome-o você mesmo para continuar.",
+        "claudeOutdated": "Seu Claude Code é anterior à versão 2.1.269. Até você atualizar, o modo Plan não contém um agente iniciado com acesso total: ele ainda pode alterar arquivos. O Orca reinicia o agente sem acesso total quando você escolhe Plan aqui, mas não quando o agente entra em Plan sozinho, nem em um terminal. Execute \"claude update\" e inicie um novo chat.",
         "dshSandboxKept": "Este chat foi salvo com o sandbox do DeepSeek Harness ativado, então os comandos e alterações de arquivos começam no sandbox. Com Acesso total, o Orca aprova automaticamente solicitações para rodar fora dele. Para trabalhar sem o sandbox, inicie um novo chat.",
         "antigravityUpdated": "Antigravity CLI atualizada. Inicie um novo chat para usar a nova versão.",
         "stoppedBeforeStart": "Interrompido manualmente",

@@ -1879,9 +1879,9 @@ ones `SLRM-123 `).
     reads). Any other tool, an unlisted one and a failed read show the person's approval card, so an
     unattended chat waits on a card as it does in Ask. Leaving Plan for Full access answers as
     before; Plan entered from Ask answers nothing. The mark is the server's own word, so it lowers
-    noise and is no boundary. Not checked live: the Claude CLI on the build host was not signed in,
-    so which requests Claude 2.1.345 raises at all in Plan from bypass (rather than running or
-    refusing them itself) is unread; this rule covers every request that reaches Orca. Code:
+    noise and is no boundary. The rule covers
+    every request that reaches Orca; a Claude before 2.1.269 raises none there (BAD-2214, below).
+    Code:
     `src/main/fork/plan-mode/plan-mode-read-only.ts` (`forkPlanModeAllowsTool`) and
     `claude-plan-mcp-read-only.ts` (`forkClaudeMcpToolReadOnly`, `forkPlanPermissions`); upstream
     hooks: `claude-full-access-policy.ts` (`inPlan`), `claude-structured-inbound-control.ts`
@@ -1892,6 +1892,25 @@ ones `SLRM-123 `).
     allowed in Plan, a writing MCP tool, an unlisted one, Bash and Write shown as cards; Full access
     back after Plan; nothing unasked in Plan from Ask or without a Full access launch; the mark read
     from a live listing, a failed server and a closed connection reading as not read-only).
+  - **Plan on a Claude before 2.1.269 (BAD-2214).** Those releases run writing tools in Plan without a
+    request when the process was started with `--dangerously-skip-permissions`. Run with a throwaway
+    profile and a stand-in model that asks for a `touch`: 2.1.45, 2.1.47, 2.1.257 to 2.1.261 and
+    2.1.268 made the file; 2.1.269, 2.1.270, 2.1.273, 2.1.285, 2.1.308 and 2.1.356 asked and made
+    none. So on a version proven older, a Full access chat in Plan is started without the flag, in Ask;
+    picking Plan restarts the agent before the next message, and leaving Plan restarts it with the flag,
+    since that Claude refuses a later switch to bypass. While background work puts that restart off, a
+    Plan message is refused with the reason. An approved plan finishes its turn in Ask; Full access is
+    back with the next message. From 2.1.269 on the chat switches in place as before. Each chat on an
+    older Claude says once that it is outdated (`claude-outdated`, desktop and phone). Limits: an agent
+    that enters Plan by itself (`EnterPlanMode`) on an old Claude is not restarted, nor is a terminal
+    agent; the line says both. A version that cannot be read counts as new until the agent reports it.
+    Code: `src/main/fork/plan-mode/plan-mode-old-claude.ts`. Upstream hooks:
+    `claude-structured-acquisition-launch.ts` (`forkClaudePlanLaunch`),
+    `claude-structured-spawn-options.ts` and `claude-structured-session-state.ts` (`forkPlanLaunch`),
+    `claude-structured-options.ts` (`forkPlanNeedsOtherProcess`),
+    `claude-structured-message-options.ts` (`forkAssertPlanHolds`), the host status row with its copy
+    tables, and the root init hook in `mcp-down-hooks.ts`. Test: `plan-mode-old-claude.test.ts` (the
+    real adapter and launch options, a stand-in connection).
   - **Web reads in Plan (BAD-1922).** BAD-1872 counted `WebFetch` and `WebSearch` as read-only, so
     in Plan entered from Full access they ran unasked; a URL or a search query can carry the
     repository's secrets off the computer, and a page read in Plan can ask for exactly that. Both now
@@ -17196,6 +17215,7 @@ Apply these in this order. Each one is a single commit.
 835. `BAD-2217 Pause all or a spend cap reached while an automation's workspace is made stops that run before its agent starts, keeps the workspace, and run history says why`
 836. `BAD-2202 A permission pick during a Codex goal says it applies from the goal's next step, and a chat whose goal Codex neither moved nor paused says the goal still runs in the old mode`
 837. `BAD-2215 Pause all pauses a goal Codex, Muse or ZCode runs by itself, the chat says so, no goal is set or resumed meanwhile, and resume-all resumes only the goals it paused`
+838. `BAD-2214 On a Claude Code before 2.1.269, whose Plan does not hold a process started with Full access, a chat's Plan runs in an agent started without the flag, and the chat says that its Claude is outdated`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

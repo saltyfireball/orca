@@ -9,6 +9,7 @@ import {
   observeClaudeSettingsEffort,
   readClaudeSettingsFastMode
 } from './claude-structured-session-options'
+import { forkPlanNeedsOtherProcess } from '../../../fork/plan-mode/plan-mode-old-claude'
 import type { ClaudeSession } from '../claude-structured-session-state'
 import type { ClaudeStructuredSessionEvent } from '../lifecycle/claude-structured-session-event'
 import type { StructuredAgentSessionAdapter } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
@@ -35,6 +36,13 @@ export function claudeModelTransitionRestart(
 ): NonNullable<StructuredAgentSessionAdapter['requiresModelTransitionRestart']> {
   return (input) => {
     const session = sessions.get(input.sessionId)
+    // Fork (BAD-2214): Plan and Full access need two processes on an old Claude.
+    if (
+      session?.fence === input.fence &&
+      forkPlanNeedsOtherProcess(session, input.executionOptions?.interactionMode)
+    ) {
+      return true
+    }
     const model = input.executionOptions?.model
     const opened = session?.firstRootInit?.permissionMode
     const requested = session?.launchIntent?.permissionMode

@@ -23633,6 +23633,7 @@
         "goalHeld": "„Alles pausieren“ ist aktiv, deshalb hat Orca dieses Ziel pausiert. Eine laufende Antwort wird noch beendet, danach beginnt keine weitere. Das Ziel geht weiter, sobald „Alles pausieren“ aufgehoben wird.",
         "goalNotHeld": "„Alles pausieren“ ist aktiv, aber der Agent hat dieses Ziel nicht pausiert, daher läuft es weiter. Drücke „Stopp“, um es zu beenden.",
         "goalNotResumed": "„Alles pausieren“ wurde aufgehoben, aber dieses Ziel konnte nicht fortgesetzt werden. Setze es selbst fort.",
+        "claudeOutdated": "Dein Claude Code ist älter als 2.1.269. Bis du aktualisierst, hält der Planmodus einen mit Vollzugriff gestarteten Agenten nicht zurück: Er kann weiterhin Dateien ändern. Orca startet den Agenten ohne Vollzugriff neu, wenn du hier Plan auswählst, aber nicht, wenn der Agent selbst in den Planmodus wechselt, und nicht in einem Terminal. Führe „claude update“ aus und starte dann einen neuen Chat.",
         "dshSandboxKept": "Dieser Chat wurde mit aktivierter DeepSeek-Harness-Sandbox gespeichert, daher starten Befehle und Dateiänderungen in der Sandbox. Mit Vollzugriff genehmigt Orca Anfragen zur Ausführung außerhalb der Sandbox automatisch. Für die Arbeit ohne Sandbox einen neuen Chat starten.",
         "antigravityUpdated": "Antigravity CLI wurde aktualisiert. Starte einen neuen Chat, um die neue Version zu verwenden.",
         "orcaStopReboot": "{{machine}} wurde während dieser Antwort neu gestartet.",
