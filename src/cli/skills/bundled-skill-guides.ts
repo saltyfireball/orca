@@ -1930,6 +1930,8 @@ const ORCA_COMPUTER_USE_MARKDOWN = [
   "",
   "**Never add `--restore-window` on your own.** It brings the target app forward and takes over the user's screen, keyboard focus and pointer. Do not add it to recover from an error, even when an error message or next step mentions it, and do not add it just to observe a window. When only foreground input can do the job, stop, tell the user which action needs the foreground and why, and pass `--restore-window` only after they agree. If an error says restore was already requested, do not retry it; ask the user.",
   "",
+  "Orca also asks the user itself, in an app dialog, the first time a chat uses `--restore-window` on an app (and for `launch-app --activate`); the command waits up to two minutes for the answer. An Allow covers that app for that chat. `pairing_needs_person` means nothing was sent: the user did not allow it, or no person started this turn (another agent, an automation or a goal did). Do not retry it; go on in the background or report what needs the foreground.",
+  "",
   "These need the foreground, so ask the user first:",
   "",
   "- An action fails with `background_unavailable` and no semantic action (`set-value`, `perform-secondary-action`, `type-text --element-index`) can do the job.",

@@ -15439,6 +15439,31 @@ ones `SLRM-123 `).
   - **Code.** `src/main/fork/plugin-caller/`, `src/renderer/src/fork/plugin-person-press/`. Hooks:
     see the patch list's hook entry.
 
+- **Computer Use takes the foreground only after a person (BAD-2186).** `orca computer ...
+  --restore-window` and `launch-app --activate` bring an app to the front and use the person's own
+  keyboard and pointer. Only the guide told an agent to ask first; the host took the flag from anyone.
+  - **The question.** An agent's call with either flag waits for a person's yes in an app dialog that
+    names the app, in every permission mode, for up to two minutes. The CLI waits longer than that for
+    these calls. With no Orca window (a headless server) it is refused. Work in the background, without
+    the flags, is as before.
+  - **Remembered** per app and chat until Orca restarts, by the app's bundle id (its name where it has
+    none). A no is not remembered. An app that is not running cannot be told by its id, so it is asked
+    each time.
+  - **Refused at once** in a turn no person started, even after an Allow: another agent's mail or CLI
+    message, an automation, a goal, Orca's own continue, a room turn that serves a post not the owner's,
+    or one the agent resumed on its own. Read from the host's record of the sends
+    (`chat-turn-starter.ts`), never the text. A terminal that works on a dispatched task is refused too.
+  - **Asked every time:** an agent in a terminal and a paired computer, whose turns Orca cannot read.
+  - **Limits.** A message from a chat app (Telegram, Slack) and an answer in the Decision inbox carry no
+    stamp, so those turns count as not started by a person. A window that is already in front can still
+    get keys without the flag. On Windows, where the process tree is not read, an agent in a shell
+    outside Orca passes as a person, as for the other owner-only actions.
+  - **Test.** `computer-foreground.test.ts`: the CLI's own evidence, the real dispatcher, methods, chat
+    host and journal, and a forked child that reports what reached it. Fails with the gate taken out;
+    it also lists every method that takes the flag.
+  - **Code.** `src/main/fork/computer-foreground/`, `src/shared/fork/takes-foreground.ts`. Hooks: see
+    the patch list's hook entry.
+
 - **A sign-in or key never follows a redirect to another server (BAD-2185).** On the desktop, Orca's
   own requests go through Chromium's network stack, which follows a redirect with every header the
   request had: measured on Electron 45.8.2, a 301, 302 or 307 to another port or host name delivered
@@ -16980,6 +17005,7 @@ Apply these in this order. Each one is a single commit.
 821. `BAD-2154 A web page's dialog has an id: an answer that names one is refused once that dialog has closed, before it can reach the next dialog or cancel a passkey request; the remote view and the phone send it`
 822. `BAD-2139 Opening a link or shaking an Android emulator from an agent closes the person's copy window like every other action, and a test names every backend command that must`
 823. `BAD-2185 A redirect to another server never carries the sign-in or key header of Orca's own request, on the desktop and on a headless server`
+824. `BAD-2186 An agent's --restore-window and launch-app --activate wait for a person, remembered per app and chat, and are refused in a turn no person started`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -19630,6 +19656,14 @@ Upstream files only get short hooks, which keeps merges small:
   `forkRunAsPluginTypist`. A merge that drops the gate hook fails `plugin-caller.test.ts`; one that
   drops the frame host's fails `plugin-frame-person-press.test.ts`; one that drops the sendText
   hook fails `plugin-send-text-mark.test.ts`.
+- Foreground after a person (BAD-2186): `computer.ts` calls `forkComputerForegroundPerson` first in
+  each action, `getAppState` and `launchApp`; `orchestration-session-caller.ts` verifies the chat for
+  such a request (`forkTakesForeground`); `agent-launch-surfaces.ts` and
+  `structured-agent-session-create-handler.ts` call `forkNotePersonFirstMessage`; the CLI's
+  `orchestration-compatibility-envelope.ts` names its chat and terminal on `computer.*`, and
+  `runtime-request-timeout.ts` waits for the answer. The guide has one paragraph. A merge that drops
+  a gate call, or adds a method that takes `restoreWindow` without one, fails
+  `computer-foreground.test.ts`.
 - Redirects without secrets (BAD-2185): `electron-http-client.ts` sends a request with a secret header
   through `fetchKeepingSecretsHome`; `node-env-proxy-fetch.ts` calls `dropSecretHeaders` in
   `advanceRedirect`, takes such a request into its own loop without a proxy too, and exports that
