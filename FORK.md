@@ -12946,6 +12946,11 @@ ones `SLRM-123 `).
     scheduled and is looked at again every 30 seconds; worker launches wait in the agent launch
     queue even when the queue is off ("paused by pause-all" shows as the held reason); a card
     routed to a bot (`fork.cardRoute.start`) is refused.
+  - **During a precheck (BAD-2145).** A scheduled run's precheck may take minutes. Pause all, or the
+    automation's spend cap, is asked again when it ends, just before the agent starts, and the run is
+    recorded as skipped with the reason. A person's own Run now is not held. Upstream hook: the
+    dispatcher callback in `automation-dispatch-request.ts` (`forkAutomationRunHeld`). Test:
+    `automation-dispatch-pause-all.test.ts`.
   - **How gates read it (BAD-1643).** From memory, not the file: a gate ran a synchronous stat
     on every check, which `check:main-blocking-helper-ratchet` charged to every caller. Each
     runtime loads the switch at start (`installForkPauseAllState`: the desktop's
@@ -16627,6 +16632,7 @@ Apply these in this order. Each one is a single commit.
 797. `BAD-2163 An @ path in a pull request comment, a CI job name or a CI log line names no file in the PR nudge and babysitter messages`
 798. `BAD-2148 A webhook delivery to a project automation reaches its agent with the payload, marked untrusted, in a workspace, a new workspace or a chat`
 799. `BAD-2166 Rerun of a webhook run gives its agent the first run's payload again, kept in a user-only file until the run's history goes, or says it is gone`
+800. `BAD-2145 Pause all or a spend cap reached during an automation's precheck stops that run before its agent starts, and run history says why`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

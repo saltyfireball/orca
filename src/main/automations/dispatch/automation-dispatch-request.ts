@@ -254,6 +254,12 @@ export async function requestAutomationDispatch(
         if (latestRefusal) {
           throw new AutomationDispatchRefusedError(latestRefusal)
         }
+        // Fork (BAD-2145): Pause all, or a spend cap, that came during the precheck holds the run too.
+        const lateHold = fork.forkAutomationRunHeld(automation, run.trigger)
+        if (lateHold) {
+          ctx.onRunRefused?.(automation, lateHold)
+          throw new AutomationDispatchRefusedError({ error: lateHold })
+        }
         // The destination check already refuses a changed kind; this narrows the type.
         if (!sameKind(latestTarget)) {
           throw new AutomationDispatchCancelledError(
