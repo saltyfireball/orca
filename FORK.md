@@ -2183,9 +2183,14 @@ ones `SLRM-123 `).
       makes it and forgets the removed one, as does a person's own removal of the same work. A
       different automation, one the agent or Orca switched off, and a create by a person, the owner
       token or the deputy need no one. The same holds when `webhooks.delete` removes the automation.
-    - **Limits.** An agent that edits another of its automations, one that is on, into the same work is
-      not asked: only a create is compared. One switched off before the off mark kept its prompt is
-      known as it was before its next edit. An agent of no bot is known
+    - **An edit into the same work (BAD-2134).** An agent's `automation.update` that changes the prompt
+      or the trigger of another of its automations is compared as a create is, whether that one is on
+      or off, and waits for Allow ("Edit automation NAME to do what OLD did; that one was switched off
+      by the owner."). The automation being edited is never compared with itself, and an edit that
+      leaves both as they were (white space aside) is never asked about.
+    - **Limits.** One switched off before the off mark kept its prompt is
+      known as it was before its next edit. A copy a person allowed beside the one still off is asked
+      about again when its agent edits its prompt or trigger and it still does that work. An agent of no bot is known
       by its chat, so another chat may make the same one. The copies a WSL move switches off are
       switched off through the window's own call, so they read as the owner's.
     - **Test.** `automation-change-doors.test.ts`: over the real dispatcher, methods and store, the
@@ -2194,7 +2199,9 @@ ones `SLRM-123 `).
       it, Orca or nobody recorded switched off, need no one. BAD-2114, in the same file: the removed
       one made again (over a reopened file), also after the agent edited it while it was off, a near copy, a copy beside the one still off and one
       after a webhook delete ask; another task, another trigger, a yes, the owner's removal and 91 days
-      do not; Run now asks only for a person's off. Upstream hooks: `automations.ts`
+      do not; Run now asks only for a person's off. BAD-2134, there too: another automation edited into
+      the work, at once or in two steps, asks, also once the first is removed; other work, the owner's
+      edit and a save that changes neither do not. Upstream hooks: `automations.ts`
       (`automation.update` through `forkAutomationEditAs`, `automation.delete` through
       `forkAutomationRemoval`), `webhooks.ts` (`webhooks.pause` names an
       unpause), `automation-definition.ts` (`forkSwitchedOffBy`).
@@ -16862,6 +16869,7 @@ Apply these in this order. Each one is a single commit.
 813. `BAD-2173 Always trust is saved with the repository it was given to (first commit, else origin): another repository at the same path ends it, so a create asks again and an agent's runs none of its setup, hooks or filters`
 814. `BAD-2163 An @ in other people's words reads \\@ in a prompt, and their control characters go: interactive Claude in a terminal drops hidden characters, so the zero-width space let the file through`
 815. `BAD-2176 fork-windows-junction-test.yml, a dispatch-only workflow on a hosted Windows runner, runs turn-checkpoint.test.ts with its real junction case and fails when that case is skipped; the workflow guard keeps it on`
+816. `BAD-2134 An agent's edit of the prompt or trigger of another of its automations into the work of one a person switched off waits for a person, as making it again does`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
