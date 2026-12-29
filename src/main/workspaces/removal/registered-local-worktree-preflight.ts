@@ -60,6 +60,7 @@ import {
 } from './worktree-removal-safety'
 import { formatWorktreeRemovalError } from '../paths/worktree-logic'
 import { staleExistingWorktreeGuidance } from './local-worktree-removal-recovery'
+import { forkRefuseUnpluggedDrive } from '../../fork/lost-work/unplugged-drive'
 import { forkRefuseNestedRepoWork } from '../../fork/nested-repo-work/nested-repo-work'
 import { isAlreadyRemovedWorktreePath } from './worktree-removal-filesystem'
 
@@ -217,6 +218,7 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
       `Worktree registration changed during deletion: ${canonicalWorktreePath}. Retry deletion.`
     )
   }
+  await forkRefuseUnpluggedDrive(canonicalWorktreePath) // Fork (BAD-2149)
   args.beforeUnlockCheck?.(refreshed)
   // After a hook has run, even a lock refusal must report failure instead of a clean skip.
   assertPreflightUnlocked(refreshed, force, args.canSkipLocked)

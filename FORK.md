@@ -7544,8 +7544,13 @@ ones `SLRM-123 `).
     - An older window or phone shows such a row as "Couldn't check for changes" with no drive name, since
       the host sends the kinds it already knows (`git-status-error`, `git-unknown`) and the drive beside
       them.
-    - Not covered: the places Forget does not cover (above); and a delete a
-      person or `orca worktree rm` asks for by name of a workspace whose own checkout is on such a drive.
+    - A delete by name asks too (BAD-2149): `orca worktree rm`, with or without `--force`, a phone's
+      delete and the window's first Delete are refused with the drive named, before a terminal stops and
+      with the Git record left whole, so the workspace is as it was once the drive is back. After that
+      message a person's Force Delete in the window goes on. Git's own record can still stop it: with
+      staged changes in the missing checkout upstream refuses every delete and names the folder that
+      holds them, and Forget in Lost work saves them first.
+    - Not covered: the places Forget does not cover (above).
     - Code: `unplugged-drive.ts`, `cleanup-missing-drive.ts`, `src/shared/fork/missing-drive-words.ts`,
       `src/renderer/src/fork/cleanup-drive/`. Tests, real git with a moved folder standing for the drive:
       `unplugged-drive-cleanup.test.ts` (kept and named, then the drive returns with its staged file; a
@@ -16588,6 +16593,7 @@ Apply these in this order. Each one is a single commit.
 793. `BAD-2182 Live Claude chats and the model listing drop the auth variables the shell profile exports again: both child env builders share one body that strips them (BAD-1192), with the BAD-1202 and gateway exceptions kept`
 794. `BAD-2187 A branch that removed lines from a merge=union file is no longer deleted as merged: the merged-branch proof overrides Git's built-in union driver too`
 795. `BAD-2137 The missing-drive check of cleanup, Lost work and companion removals knows Windows drive letters and network shares, and on Linux the folders fstab mounts, and keeps a workspace whose whole top folder is gone or empty`
+796. `BAD-2149 Deleting a workspace by name is refused while its drive is not connected and names the drive, forced or not, and a person who read that can still Force Delete it`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -19368,6 +19374,11 @@ Upstream files only get short hooks, which keeps merges small:
   `workspace-cleanup-preflight-failures.ts`. `workspace-cleanup-removal-scenario.test-fixture.ts` takes
   `beforeCleanup`. A merge that drops the reads fails `unplugged-drive-cleanup.test.ts` or
   `companion-snapshot.test.ts`.
+- A delete by name and an unplugged drive (BAD-2149): `forkRefuseUnpluggedDrive` is called in
+  `registered-local-worktree-preflight.ts` (once the row is read again),
+  `stale-worktree-registration-preflight.ts` and `remove-worktree-without-checkout.ts` (both before the
+  companions). Its words share BAD-2120's waiver and `isNestedRepoRemovalRefusal`. A merge that drops a
+  call fails `unplugged-drive-removal.test.ts`.
 - Separate repositories inside a deleted workspace (BAD-2120): `forkRefuseNestedRepoWork` is called in
   `registered-local-worktree-preflight.ts` (after the preflight and at the end of `verifyBeforeDelete`),
   `remove-unregistered-worktree.ts` and `runtime-unregistered-worktree-removal.ts` (before terminals
