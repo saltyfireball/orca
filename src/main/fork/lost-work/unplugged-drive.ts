@@ -2,11 +2,16 @@
 // not connected. The question is BAD-2101's (`missingPathDrive`), asked once the folder is gone.
 import { lstat } from 'node:fs/promises'
 import type { LostWorkMissingDrive } from '../../../shared/fork/lost-work'
-import { forkMissingDriveWords } from '../../../shared/fork/missing-drive-words'
+import {
+  forkMissingDriveWords,
+  unpluggedDriveRemovalMessage
+} from '../../../shared/fork/missing-drive-words'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import type { TaskFolderMemberCheckout } from '../../../shared/project/task-folder/task-folder-types'
+import { CheckoutIdentityRefusal } from '../../../shared/worktree/removal/removal'
 import { resolveLinkedWorktreeAdminDir } from '../../git/worktrees/removal/missing-worktree-registration-removal'
 import { getErrorCode } from '../../git/worktrees/worktree-operation-options'
+import { forkNestedRepoWaiver } from '../nested-repo-work/nested-repo-waiver'
 import { missingPathDrive } from './lost-work-missing-drive'
 
 /** The drive a gone checkout would be on; null when it is there, unreadable, or really deleted. */
@@ -17,6 +22,14 @@ export async function forkUnpluggedDrive(path: string): Promise<LostWorkMissingD
   } catch (error) {
     const code = getErrorCode(error)
     return code === 'ENOENT' || code === 'ENOTDIR' ? missingPathDrive(path) : null
+  }
+}
+
+/** BAD-2149: a delete by name of a checkout Git still records, unless a person saw the drive named. */
+export async function forkRefuseUnpluggedDrive(path: string): Promise<void> {
+  const drive = forkNestedRepoWaiver().nested ? null : await forkUnpluggedDrive(path)
+  if (drive) {
+    throw new CheckoutIdentityRefusal(unpluggedDriveRemovalMessage(path, drive))
   }
 }
 

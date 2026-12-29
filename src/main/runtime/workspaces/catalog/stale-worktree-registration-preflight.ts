@@ -25,6 +25,7 @@ import {
   assertStoredWorktreeCompanionsClean,
   cleanupStoredWorktreeCompanions
 } from '../task-folder/project-worktree-companion-cleanup'
+import { forkRefuseUnpluggedDrive } from '../../../fork/lost-work/unplugged-drive'
 import { assertRuntimeWorktreeRemovalTargetUnchanged } from '../removal/runtime-worktree-removal-target'
 import { isLocalRuntimeWorktreePathMissing } from './runtime-worktree-filesystem'
 
@@ -74,6 +75,7 @@ export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
   ) {
     return null
   }
+  await forkRefuseUnpluggedDrive(args.registeredWorktree.path) // Fork (BAD-2149)
   await assertStoredWorktreeCompanionsClean(
     args.store,
     args.removalTarget.id,
