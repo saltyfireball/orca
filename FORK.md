@@ -9679,6 +9679,10 @@ ones `SLRM-123 `).
     is switched off`), the hook's last delivery says so, and run history records the run skipped
     with the hook's name. Switching the automation back on lets the next delivery run. A person's
     own Run now on a switched-off automation is unchanged. Test: `webhook-run-hold.test.ts`.
+  - **A project automation's agent gets the payload too (BAD-2148).** Upstream #80530 builds a rerun's
+    prompt from the saved automation for every target that is not a bot, which dropped the payload
+    block. The prompt is now built from the automation the dispatch was handed. Test:
+    `webhook-agent-prompt.test.ts` (a workspace, a new workspace and a chat).
 
 - **Settings from the CLI (SLRM-2160).** `orca settings` reads and writes the app's whole
   global settings object from a terminal or through one file, so no setting needs the Settings
@@ -16610,6 +16614,7 @@ Apply these in this order. Each one is a single commit.
 795. `BAD-2180 Command guards read a command's name in any case on macOS and Windows (RM, /BIN/RM, GIT, SUDO), without .exe on Windows; Linux keeps the exact name`
 796. `BAD-2179 Command guard rule stop-other-processes: an agent's killall, pkill without -P, -g or -F, kill -1 as the target and taskkill /IM are refused with a hint to stop the exact process id; on by default, a person can switch it off`
 797. `BAD-2163 An @ path in a pull request comment, a CI job name or a CI log line names no file in the PR nudge and babysitter messages`
+798. `BAD-2148 A webhook delivery to a project automation reaches its agent with the payload, marked untrusted, in a workspace, a new workspace or a chat`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -17382,7 +17387,9 @@ Upstream files only get short hooks, which keeps merges small:
     `device_approval_pending` and returns true when the device waits for approval. BAD-804: `relayMobileRequest` there also uses one local `refuse(code,
     message)` helper, which keeps the file at its line limit.
   - `automation-dispatch-request.ts` passes the automation through `withForkWebhookPayload`
-    in upstream's `launchInMain`, so bot and repo targets both get it.
+    in upstream's `launchInMain`, so bot and repo targets both get it. The
+    dispatcher callback there builds a rerun's prompt from `request.automation`, which holds the
+    payload, not from the saved automation (BAD-2148).
   - `webhooks list` is one command for both (SLRM-2445): `handler-group-manifest.ts` spreads
     `withoutForkSharedHandlerKeys(BOT_HANDLER_GROUPS)` so the fork's handler owns the key and
     passes `--bot` on to upstream's, and `src/cli/specs/index.ts` wraps its list in
