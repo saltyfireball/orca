@@ -10,6 +10,7 @@ import {
   artifactContentByteLength,
   artifactWriteRequestByteLength
 } from '../../../../shared/artifacts/artifacts'
+import { artifactKeyNotice } from '@/fork/artifact-keys/artifact-key-notice'
 import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
@@ -80,8 +81,13 @@ export async function publishArtifactFromSurface(
     // Why first and once: the click captures what is shared; a sign-in or retry must not re-read it.
     const created = await createRequest()
     const request = validateArtifactPublishRequest('notice' in created ? created.request : created)
-    if ('notice' in created && hold) {
-      hold({ request, notice: created.notice })
+    // Fork BAD-2194: a page with a key in it is held too, for the sharer to see where.
+    const notice = [
+      ...('notice' in created ? [created.notice] : []),
+      ...(hold ? artifactKeyNotice(request.content) : [])
+    ].join(' ')
+    if (notice && hold) {
+      hold({ request, notice })
       return null
     }
     if (!(await ensureArtifactAccountConnected())) {

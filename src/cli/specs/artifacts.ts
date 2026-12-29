@@ -5,7 +5,8 @@ const CLOUD_FLAGS = ['api-url']
 
 const PUBLISH_NOTES = [
   'Publish only when the user explicitly asks to publish through Orca. A request for "a link" or "a page" is not that, and a provider the user names wins.',
-  'Only a person can allow publishing (Settings → Artifacts), and a team can block it. On artifact_sharing_disabled or sharing_unavailable_on_host nothing was uploaded: do not retry, deliver the file another way.'
+  'Only a person can allow publishing (Settings → Artifacts), and a team can block it. On artifact_sharing_disabled or sharing_unavailable_on_host nothing was uploaded: do not retry, deliver the file another way.',
+  'A file that looks like it holds a key, token or password is refused with its line numbers and nothing is uploaded. Take the value out of the file and run the command again; only a person can share it as it is.'
 ]
 
 export const ARTIFACT_COMMAND_SPECS: CommandSpec[] = [

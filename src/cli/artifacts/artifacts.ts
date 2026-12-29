@@ -31,6 +31,7 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import { formatArtifactListPage, formatArtifactShared } from './artifact-format'
 import { printResult } from '../output/command-result-output'
 import { resolveCallerFilePath } from '../arguments/caller-file-path'
+import { assertArtifactHoldsNoKey } from '../fork/artifact-key-check'
 import { decodeInputText } from '../arguments/flag-or-stdin-payload'
 
 function stringFlag(ctx: HandlerContext, name: string): string | undefined {
@@ -154,6 +155,8 @@ async function readArtifactRequest(ctx: HandlerContext): Promise<ArtifactWriteRe
   if (!content) {
     throw new RuntimeClientError('invalid_argument', 'Artifact file is empty.')
   }
+  // Fork BAD-2194: anyone with the link can read the page, a key in it too.
+  await assertArtifactHoldsNoKey(content, ctx.json)
   const request: ArtifactWriteRequest = {
     sourceKey,
     content,

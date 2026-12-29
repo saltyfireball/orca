@@ -5231,6 +5231,29 @@ ones `SLRM-123 `).
   - **Code.** `src/renderer/src/fork/shared-links/`, `mobile/src/fork/shared-links/`,
     `fork-skill-shares.ts` and `src/shared/fork/skill-shares-wire.ts`.
 
+- **A file with a key in it is not published by accident (BAD-2194).** `orca artifacts share`,
+  `orca artifacts update` and Share as artifact uploaded a file as it was, and a report made from logs
+  can hold a token that anyone with the link then reads.
+  - **An agent is refused.** The CLI looks through the text before the upload. When it finds a key it
+    answers `artifact_holds_key` with the line numbers and what each looks like ("line 3 (GitHub
+    token)"), never the value, and uploads nothing. A person at a terminal is asked instead and may
+    go on; with an agent's environment, `--json`, a pipe or no terminal there is nobody to ask, so it
+    refuses.
+  - **A person is told.** Share as artifact and Update hold the page and show the same lines with
+    Share anyway.
+  - **What counts.** The chat export's patterns (`session-export-redact.ts`): keys of a known shape,
+    private keys, sign-in headers, passwords in a URL, and settings named like a secret. The export
+    may remove too much, but a wrong find here stops an agent, so a setting's value must look real:
+    eight or more characters, letters and digits, no placeholder, link, path or name in code.
+  - **Limits.** A password of letters only, one with spaces, or one split by markup is not seen. The
+    check is in the CLI and the app: a program that speaks `artifacts.share` to the runtime by hand
+    is not checked. A chat export's `--share` is cleaned by its own step, as before. A file that is
+    not text is refused before the check, as before.
+  - **Test.** `artifact-secrets.test.ts` (what counts), `artifact-key-check.test.ts` (both commands'
+    real handlers, as an agent and as a person) and `artifact-key-notice.test.ts` (the button's flow).
+  - **Code.** `src/shared/fork/artifact-secrets.ts`, `src/cli/fork/artifact-key-check.ts` and
+    `src/renderer/src/fork/artifact-keys/`.
+
 - **The plugin kill list keeps upstream's entries (BAD-1914).** On the Blackfish provider the kill
   list came from the share Worker's static file, an empty list dated 2026-12-16. Upstream's service
   keeps the newest list by `generatedAt`, so that file replaced a cached upstream list whole, and a
@@ -17570,6 +17593,7 @@ Apply these in this order. Each one is a single commit.
 862. `BAD-2221 Allow and Deny in the chat view of a terminal agent carry the id of the request they were drawn for, and the host types nothing when the terminal waits on another`
 863. `BAD-2184 A phone message that waited offline for more than 30 minutes is paused with the time it was written, instead of going by itself`
 864. `BAD-2164 Settings > Shared links lists published artifacts with Stop sharing, and the phone's sheet lists the computer's skill and artifact links to read`
+865. `BAD-2194 orca artifacts share and update refuse an agent's file that holds a key, naming the lines and never the value, and Share as artifact shows a person the same with Share anyway`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -20179,6 +20203,11 @@ Upstream files only get short hooks, which keeps merges small:
   draws `ArtifactSharedLinksSection` and `settings-navigation-workflow-sections.ts` has its search
   word; the phone's `MobileSharedLinks.tsx` draws `MobileOwnedLinks`. A merge that drops one of the
   two groups fails `artifact-shared-links.test.tsx` or `shared-links.fork.test.tsx`.
+- A key in a published file (BAD-2194), small edits in stock files: `readArtifactRequest` in
+  `src/cli/artifacts/artifacts.ts` calls `assertArtifactHoldsNoKey`, `src/cli/specs/artifacts.ts` has
+  its note, and `publishArtifactFromSurface` in `artifact-publish-flow.ts` adds `artifactKeyNotice` to
+  the notice it holds. A merge that drops one of the calls fails `artifact-key-check.test.ts` or
+  `artifact-key-notice.test.ts`.
 - Agent creates with repository programs off (BAD-1720), small edits in stock files:
   `gitExecFileAsync` in `git-exec-file.ts` runs through `forkGitWithRepoProgramsOff` (since
   v1.4.322 from `repo-programs-off/git-exec-file-hooks.ts`);
