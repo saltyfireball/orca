@@ -2,7 +2,7 @@
 // records a repository inside the workspace as one link, so the snapshot before a delete (BAD-677)
 // holds none of its files. A delete refuses while such a repository holds work found nowhere else.
 import { lstat, readdir, realpath } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import { isPathInsideOrEqual } from '../../../shared/file-access/cross-platform-path'
@@ -128,7 +128,12 @@ async function readNestedWork(
 /** Each checkout below `worktreePath` holding work a delete would lose. Throws when it cannot tell. */
 export async function readNestedRepoWork(
   worktreePath: string,
-  options: { wslDistro?: string; signal: AbortSignal; skipSubmodules?: boolean }
+  options: {
+    wslDistro?: string
+    signal: AbortSignal
+    skipSubmodules?: boolean
+    approvedWorktrees?: readonly string[]
+  }
 ): Promise<NestedRepoWork[]> {
   const host = resolveWorktreeHostPath(worktreePath, options) ?? worktreePath
   const root = await realpath(host)
@@ -149,6 +154,12 @@ export async function readNestedRepoWork(
       : []
   )
   // Upstream's Force Delete words give up a submodule's files, not an operation nobody can see.
+  for (const path of options.approvedWorktrees ?? []) {
+    const real = await realpath(resolveWorktreeHostPath(path, options) ?? path).catch(() => null)
+    if (real) {
+      skipped.add(relative(root, real).replaceAll('\\', '/'))
+    }
+  }
   const repos = await mapWithConcurrency(found, REPO_CONCURRENCY, async (path) => ({
     path,
     work: skipped.has(path)
@@ -162,7 +173,12 @@ export async function readNestedRepoWork(
  *  unless a person waived it. */
 export async function forkRefuseNestedRepoWork(
   worktreePath: string,
-  options: { wslDistro?: string; signal?: AbortSignal } = {},
+  options: {
+    wslDistro?: string
+    signal?: AbortSignal
+    /** Nested worktrees the caller agreed to delete too (BAD-2188): only a paused operation counts. */
+    approvedWorktrees?: readonly string[]
+  } = {},
   name?: string
 ): Promise<void> {
   const waiver = forkNestedRepoWaiver()
@@ -179,7 +195,8 @@ export async function forkRefuseNestedRepoWork(
     found = await readNestedRepoWork(worktreePath, {
       wslDistro: options.wslDistro,
       signal,
-      skipSubmodules: waiver.submodules
+      skipSubmodules: waiver.submodules,
+      approvedWorktrees: options.approvedWorktrees
     })
   } catch (error) {
     options.signal?.throwIfAborted()

@@ -71,52 +71,33 @@ export function removeRuntimeRegisteredLocalWorktree(
   )
 }
 
-async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
-  repo: Repo
-  target: RuntimeWorktreeRemovalTarget
-  registeredWorktree: GitWorktreeInfo
-  prelistedWorktrees?: readonly GitWorktreeInfo[]
-  removedPushTarget: GitPushTarget | undefined
-  store: RuntimeStore
-  localOptions: LocalProjectWorktreeGitOptions
-  hasLocalOptions: boolean
-  force: boolean
-  runHooks: boolean
-  /** Explicit waiver for a FAILED archive hook. Never implied by `force` — see #19334. */
-  allowFailedArchiveHook: boolean
-  allowUnverifiedPtyStop: boolean
-  deleteBranch: boolean
-  backgroundBranchProof?: boolean
-  verifiedMergedBranch?: VerifiedMergedBranchHead
-  /** This removal archives the workspace rather than deleting it. */
-  isArchive: boolean
-  /** Legacy callers join accepted policy; explicit requests must match it. */
-  requestedDeleteBranch?: boolean
-  acquireWatcherRemoval: (path: string) => Promise<{ finish: (removed: boolean) => Promise<void> }>
-  /** `accepted` is what an early reply to a caller inside the target reports (replyBeforeCallerStop). */
-  stopPtys: (accepted?: CallerStopAcceptedFields) => Promise<void>
-  /** Runs after every refusal and the teardown, before any checkout file is deleted. */
-  beforeCheckoutDelete?: (worktree: GitWorktreeInfo) => Promise<void>
-  retirePreservedBranch?: () => void
-  closeWatchers: (path: string) => Promise<void>
-  preserveBranchHead: RuntimePreservedBranchCleanup['preserveHead']
-  finishRemoval: (
-    result: RemoveWorktreeResult | undefined,
-    rememberBranch: boolean,
-    // Archive hooks may move the branch; re-read the fallback head afterward.
-    fallbackHead: string | undefined
-  ) => void | Promise<void>
-  /** Fired when Git finished, not on acceptance. */
-  onRemoved: () => void
-  publish: () => void
-}): Promise<RemoveWorktreeResult & { warning?: string }> {
+export type RuntimeArchiveOutcome = {
+  warning?: string
+  archiveHookOverride?: ArchiveHookOverride
+  archiveHookRan: boolean
+  archiveHookSkipped?: ArchiveHookSkipped
+}
+
+/** Its own step (BAD-2188), so a delete with nested worktrees can run it before they go. */
+export async function runRuntimeArchiveHook(
+  args: Pick<
+    Parameters<typeof acceptRuntimeRegisteredLocalWorktreeRemoval>[0],
+    | 'repo'
+    | 'target'
+    | 'registeredWorktree'
+    | 'store'
+    | 'localOptions'
+    | 'hasLocalOptions'
+    | 'runHooks'
+    | 'allowFailedArchiveHook'
+  >,
+  {
+    hooks,
+    archiveOnlyInCheckout
+  }: Pick<Awaited<ReturnType<typeof readWorktreeRemovalConfig>>, 'hooks' | 'archiveOnlyInCheckout'>
+): Promise<RuntimeArchiveOutcome> {
   const { repo, registeredWorktree, localOptions } = args
   const canonicalPath = registeredWorktree.path
-  const {
-    hooks,
-    linkedPaths: initialLinks,
-    archiveOnlyInCheckout
-  } = await readWorktreeRemovalConfig(repo, canonicalPath)
   let warning: string | undefined
   // Archive refusal precedes refresh, preflights, PTY stop and Git deletion; failure must leave them untouched (#19334).
   let archiveHookOverride: ArchiveHookOverride | undefined
@@ -151,6 +132,59 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   } else if (archiveOnlyInCheckout) {
     archiveHookSkipped = { reason: 'checkout-only' }
   }
+  return { warning, archiveHookOverride, archiveHookRan, archiveHookSkipped }
+}
+
+async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
+  repo: Repo
+  target: RuntimeWorktreeRemovalTarget
+  registeredWorktree: GitWorktreeInfo
+  prelistedWorktrees?: readonly GitWorktreeInfo[]
+  removedPushTarget: GitPushTarget | undefined
+  store: RuntimeStore
+  localOptions: LocalProjectWorktreeGitOptions
+  hasLocalOptions: boolean
+  force: boolean
+  runHooks: boolean
+  /** Explicit waiver for a FAILED archive hook. Never implied by `force` — see #19334. */
+  allowFailedArchiveHook: boolean
+  allowUnverifiedPtyStop: boolean
+  deleteBranch: boolean
+  backgroundBranchProof?: boolean
+  verifiedMergedBranch?: VerifiedMergedBranchHead
+  /** This removal archives the workspace rather than deleting it. */
+  isArchive: boolean
+  /** Fork (BAD-2188): the hook already ran, before the nested worktrees went. */
+  forkArchiveOutcome?: RuntimeArchiveOutcome
+  /** Legacy callers join accepted policy; explicit requests must match it. */
+  requestedDeleteBranch?: boolean
+  acquireWatcherRemoval: (path: string) => Promise<{ finish: (removed: boolean) => Promise<void> }>
+  /** `accepted` is what an early reply to a caller inside the target reports (replyBeforeCallerStop). */
+  stopPtys: (accepted?: CallerStopAcceptedFields) => Promise<void>
+  /** Runs after every refusal and the teardown, before any checkout file is deleted. */
+  beforeCheckoutDelete?: (worktree: GitWorktreeInfo) => Promise<void>
+  retirePreservedBranch?: () => void
+  closeWatchers: (path: string) => Promise<void>
+  preserveBranchHead: RuntimePreservedBranchCleanup['preserveHead']
+  finishRemoval: (
+    result: RemoveWorktreeResult | undefined,
+    rememberBranch: boolean,
+    // Archive hooks may move the branch; re-read the fallback head afterward.
+    fallbackHead: string | undefined
+  ) => void | Promise<void>
+  /** Fired when Git finished, not on acceptance. */
+  onRemoved: () => void
+  publish: () => void
+}): Promise<RemoveWorktreeResult & { warning?: string }> {
+  const { repo, registeredWorktree, localOptions } = args
+  const canonicalPath = registeredWorktree.path
+  const {
+    hooks,
+    linkedPaths: initialLinks,
+    archiveOnlyInCheckout
+  } = await readWorktreeRemovalConfig(repo, canonicalPath)
+  const { warning, archiveHookOverride, archiveHookRan, archiveHookSkipped } =
+    args.forkArchiveOutcome ?? (await runRuntimeArchiveHook(args, { hooks, archiveOnlyInCheckout }))
 
   const hostId = getRepoExecutionHostId(repo)
   await assertStoredWorktreeCompanionsClean(
