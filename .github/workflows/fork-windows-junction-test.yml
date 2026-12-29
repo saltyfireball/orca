@@ -1,7 +1,7 @@
 name: Fork Windows junction test
 
-# BAD-2176: runs turn-checkpoint.test.ts on a hosted Windows runner, where its case with real git and
-# a real junction runs (every other machine skips it). By hand only; it builds and publishes nothing.
+# BAD-2176, BAD-2198: runs turn-checkpoint.test.ts and rewind-links.test.ts on a hosted Windows runner,
+# where their cases with real git and a real junction run (every other machine skips them). By hand only; it builds and publishes nothing.
 #   gh workflow run fork-windows-junction-test.yml -R OWNER/REPO --ref main
 
 on:
@@ -46,7 +46,7 @@ jobs:
           pnpm rebuild bun
           pnpm run build:packages
 
-      - name: Run the turn checkpoint tests
+      - name: Run the turn checkpoint and rewind tests
         shell: bash
         env:
           ORCA_BACKGROUND_LAUNCH: '1'
@@ -54,10 +54,11 @@ jobs:
           node config/scripts/test-runtime/execution-policy/run-vitest.mjs run
           --config config/vitest.config.ts
           src/main/fork/turn-checkpoints/turn-checkpoint.test.ts
+          src/main/fork/rewind-links/rewind-links.test.ts
           --maxWorkers=2 --reporter=verbose --reporter=json --outputFile.json=junction-test.json
 
       # A skipped case passes the run above, so its own result is read.
-      - name: Check that the junction case ran
+      - name: Check that the junction cases ran
         if: ${{ !cancelled() }}
         shell: bash
         run: |
@@ -66,3 +67,6 @@ jobs:
           jq -e '[.testResults[].assertionResults[]
             | select(.title == "on Windows, with real git and a real junction") | .status]
             == ["passed"]' junction-test.json
+          jq -e '[.testResults[].assertionResults[]
+            | select(.fullName | contains("a rewind past a real junction on Windows")) | .status]
+            | length > 0 and all(. == "passed")' junction-test.json

@@ -43,7 +43,11 @@ export async function finalizeStructuredRewindFiles(
   fence: number,
   prepared: AgentSessionRewindRecord,
   restoreFiles: boolean
-): Promise<{ filesRestored?: boolean; filesPartlyRestored?: AgentSessionRewindPartlyRestored }> {
+): Promise<{
+  filesRestored?: boolean
+  filesPartlyRestored?: AgentSessionRewindPartlyRestored
+  filesLeftOut?: string[]
+}> {
   const { store } = context.deps
   await persistRewindRecord(store, sessionId, fence, {
     ...prepared,
@@ -58,14 +62,17 @@ export async function finalizeStructuredRewindFiles(
     prepared.operationId
   )
   const filesPartlyRestored = restored.ok ? undefined : restored.partlyRestored
+  const filesLeftOut = restored.ok ? restored.leftOut : undefined
   await persistRewindRecord(store, sessionId, fence, {
     ...prepared,
     phase: 'provider-succeeded',
     filesRestored: restored.ok,
+    ...(filesLeftOut ? { filesLeftOut } : {}),
     ...(filesPartlyRestored ? { filesRollbackIncomplete: true, filesPartlyRestored } : {})
   })
   return {
     filesRestored: restored.ok,
-    ...(filesPartlyRestored ? { filesPartlyRestored } : {})
+    ...(filesPartlyRestored ? { filesPartlyRestored } : {}),
+    ...(filesLeftOut ? { filesLeftOut } : {})
   }
 }

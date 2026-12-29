@@ -25,6 +25,7 @@ import {
   listFilesChangedSinceCheckpoint
 } from './git-checkpoint-restore-inspect'
 import type { RawWorkspaceBackup } from './git-checkpoint-raw-backup'
+import { forkLeaveOutBehindLinks } from '../../fork/rewind-links/rewind-links'
 import { forkRestoreFiltersOff } from '../../fork/checkpoint-filters/checkpoint-filters-off'
 export { copyGitCheckpointRefIfUnchanged, deleteGitCheckpointRefs } from './git-checkpoint-cleanup'
 
@@ -152,7 +153,12 @@ async function restoreGitCheckpointWithContext(
         liveAttrsTracker,
         checkpointCoreAttrs
       })
-      const { diffEntries, manualEntries } = resolved
+      // Fork (BAD-2198): Git for Windows would write these through a junction.
+      const [diffEntries, manualEntries] = await Promise.all(
+        [resolved.diffEntries, resolved.manualEntries].map((entries) =>
+          forkLeaveOutBehindLinks(target, topLevel, entries, (entry) => entry.relFromTop)
+        )
+      )
       if (resolved.lfsFilters !== effectiveLfsFilters) {
         effectiveLfsFilters = resolved.lfsFilters
         worktreeGitArgs = worktreeArgsFor(effectiveLfsFilters)
