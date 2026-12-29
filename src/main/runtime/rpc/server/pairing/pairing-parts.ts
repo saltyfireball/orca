@@ -35,7 +35,10 @@ type PairingPartsHost = {
   servesWebClient: boolean
   transports: Pick<LiveTransports, 'webSocketEndpoint'>
   sockets: Pick<ClientSockets, 'close' | 'current' | 'terminateDevice'>
-  listener: () => Pick<WebSocketListener, 'bound' | 'ensureNetworkExposure' | 'exposureBindHost'>
+  listener: () => Pick<
+    WebSocketListener,
+    'bound' | 'ensureNetworkExposure' | 'exposureBindHost' | 'narrowWhenUnused'
+  >
 }
 
 /** Builds what knows this host's paired devices: who they are, how one is added, and how one ends. */
@@ -61,7 +64,10 @@ export function createPairingParts(host: PairingPartsHost) {
     userDataPath,
     enableWebSocket,
     runtime,
-    pairedDevicesChanged: (change) => notices.pairedDevicesChanged(change)
+    pairedDevicesChanged: (change) => {
+      host.listener().narrowWhenUnused() // Fork (BAD-2209)
+      notices.pairedDevicesChanged(change)
+    }
   })
   const desktopClients = new DeclaredDesktopClients()
   const serverRelay = new PairedServerRelay({

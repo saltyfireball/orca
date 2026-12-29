@@ -1000,6 +1000,18 @@ ones `SLRM-123 `).
     unused links, now the phone ones too, with their age and end, and leaves out ended ones.
   - Code: `src/main/fork/pairing-offer-life/pairing-offer-life.ts`, `src/shared/fork/pairing-expiry.ts`.
     Test: `pairing-offer-life.test.ts`, the real orcad server and a client socket.
+- **The network port closes with the last network device (BAD-2209).** Pairing a device over the network
+  moves the runtime's port from 127.0.0.1 to every address. Removing that device left it there until the
+  next start.
+  - Now it goes back to 127.0.0.1 once no device or unused link needs the network. Only the listening
+    socket is replaced, on the same port, so connections that are open, on this computer and through
+    Relay, stay. Pairing again opens it again.
+  - It waits up to a minute after the last request for a network link, and until an unused network link
+    ends; one made to last for ever (`--pairing-expiry none`) keeps the port open.
+  - An address the owner set, and a headless server, which listens on every address on purpose, are left
+    alone. When the port cannot be opened again on 127.0.0.1 it stays on the network until the next start.
+  - Code: `src/main/fork/network-port/network-port-need.ts`. Test: `network-port-lifetime.test.ts`, real
+    sockets.
 - **Owner-only actions need a person (BAD-1393).** BAD-1374's question covers the owner's other
   controls too. Every agent on the host holds the owner's runtime token, so before this an agent's
   shell could release Pause all, raise its own spend cap, switch command guards off for every
@@ -17244,6 +17256,7 @@ Apply these in this order. Each one is a single commit.
 838. `BAD-2214 On a Claude Code before 2.1.269, whose Plan does not hold a process started with Full access, a chat's Plan runs in an agent started without the flag, and the chat says that its Claude is outdated`
 839. `BAD-2192 An agent's restore of an archived workspace runs no repository hook, fsmonitor or filter unless the project is trusted, settles the trust before the checkout and says the programs were left off`
 840. `BAD-2208 A pairing link that orca serve or orca pair printed ends after 24 hours when nobody used it; orca serve --pairing-expiry sets another time or none, and unused links from before get the limit from the next start`
+841. `BAD-2209 The runtime's port goes back to 127.0.0.1 when the last device paired over the network is removed, without dropping open connections`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -19761,6 +19774,10 @@ Upstream files only get short hooks, which keeps merges small:
   `serve-option-validation.ts`, `orcad-command-arguments.ts`, `serve-options.ts` and `serve-mode-argv.ts`, and
   `setForkPairingExpiry` is called by `orcad-runtime-rpc.ts` and `main-process-runtime-launch.ts`. A merge
   that drops a call fails `pairing-offer-life.test.ts`, except the desktop launch's and the CLI's.
+- The network port's way back (BAD-2209): `pairing-parts.ts` calls `narrowWhenUnused` when the paired
+  devices change; `websocket-listener.ts` holds it, asks `forkNetworkPortNeed`, and makes
+  `ensureNetworkExposure` and `fenceExposure` wait for it; `ws-transport.ts` adds `moveListener`. A merge
+  that drops one fails `network-port-lifetime.test.ts`.
 - Device file record (BAD-1579), four one-line calls in a stock file:
   `device-registry-store.ts` calls `forkDeviceRowsLoaded` in `load`, `forkDeviceRowsSaving` before
   and `forkDeviceRowsMerged` after the write in `save`, and `forkDeviceRowsMerged` in

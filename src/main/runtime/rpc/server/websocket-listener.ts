@@ -10,6 +10,7 @@ import {
   wsFallbackPortLadder
 } from '../transports/websocket/ws-fallback-port-store'
 import { WebSocketTransport } from '../transports/websocket/ws-transport'
+import { forkNetworkPortNeed } from '../../../fork/network-port/network-port-need'
 import type { ClientAdmission } from './client-admission'
 import type { ClientSockets } from './client-sockets'
 import type { LiveTransports } from './live-transports'
@@ -43,6 +44,10 @@ export class WebSocketListener {
   private boundHost: string | null = null
   // Share one pending rebind across concurrent pairing offers (STA-2370).
   private exposure: Promise<void> | null = null
+  // Fork (BAD-2209): the move back to loopback in progress, and the next look at whether to.
+  private narrowing: Promise<void> | null = null
+  private narrowTimer: ReturnType<typeof setTimeout> | null = null
+  private exposureAskedAt = 0
   // Stop fences new exposure and waits pending rebind before taking transport snapshots (STA-2370).
   private stopping = false
   // Rebind swaps transports inside session wiring so captured relay sockets remain attached.
@@ -91,7 +96,8 @@ export class WebSocketListener {
   /** Refuses new exposure; the pending one, if any, still has to settle. */
   fenceExposure(): Promise<void> | null {
     this.stopping = true
-    return this.exposure
+    clearTimeout(this.narrowTimer ?? undefined)
+    return this.exposure ?? this.narrowing
   }
 
   forgetSocketAttachment(): void {
@@ -114,6 +120,9 @@ export class WebSocketListener {
     if (this.options.pinnedBindHost) {
       return
     }
+    // Fork (BAD-2209): the caller's offer is not saved yet, so nothing narrows the port before it is.
+    this.exposureAskedAt = Date.now()
+    await this.narrowing
     if (
       !this.options.enableWebSocket ||
       this.stopping ||
@@ -128,6 +137,67 @@ export class WebSocketListener {
       })
     }
     return this.exposure
+  }
+
+  /**
+   * Fork (BAD-2209): back to loopback once no paired device or open offer needs the network, unless the
+   * owner chose the address. Sockets on this computer stay open.
+   */
+  narrowWhenUnused(): void {
+    clearTimeout(this.narrowTimer ?? undefined)
+    this.narrowTimer = null
+    if (
+      this.options.pinnedBindHost ||
+      this.options.exposeNetworkByDefault ||
+      this.stopping ||
+      this.narrowing ||
+      this.boundHost !== WS_BIND_HOST_ALL_INTERFACES
+    ) {
+      return
+    }
+    const need = forkNetworkPortNeed(
+      this.host.identity.deviceRegistry?.listDevices() ?? [],
+      this.exposureAskedAt
+    )
+    if (need.kind === 'until') {
+      this.narrowTimer = setTimeout(() => this.narrowWhenUnused(), need.waitMs)
+      this.narrowTimer.unref?.()
+    } else if (need.kind === 'none' && !this.exposure) {
+      this.narrowing = this.narrow().finally(() => {
+        this.narrowing = null
+      })
+    }
+  }
+
+  private async narrow(): Promise<void> {
+    const serving = this.host.transports.findWebSocket()
+    if (!serving) {
+      return
+    }
+    const { transport, index } = serving
+    try {
+      await transport.moveListener(WS_BIND_HOST_LOOPBACK)
+    } catch (error) {
+      if (transport.resolvedHost === null) {
+        // Neither address could be opened again; the next pairing or start tries afresh.
+        this.boundHost = null
+        console.error(
+          '[runtime] Lost the WebSocket listener while closing the network port:',
+          error
+        )
+      } else {
+        console.error('[runtime] The network port stays open until the next start:', error)
+      }
+      return
+    }
+    this.boundHost = WS_BIND_HOST_LOOPBACK
+    const endpoint = formatWsEndpoint(WS_BIND_HOST_LOOPBACK, transport.resolvedPort)
+    this.host.transports.replaceWebSocket(index, { transport, endpoint })
+    try {
+      this.host.metadata.write()
+    } catch (error) {
+      console.error('[runtime] Closed the network port but failed to persist metadata:', error)
+    }
   }
 
   private async widen(): Promise<void> {

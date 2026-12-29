@@ -66,7 +66,7 @@ export type WebSocketTransportOptions = {
 }
 
 export class WebSocketTransport implements RpcTransport {
-  private readonly host: string
+  private host: string
   private readonly port: number
   private readonly heartbeat: RemoteRuntimeServerHeartbeat
   private readonly preAuthTimeoutMs: number
@@ -225,7 +225,41 @@ export class WebSocketTransport implements RpcTransport {
 
   // Attach WSS after successful listen or EADDRINUSE becomes an uncatchable re-emitted exception.
   private async tryListen(port: number): Promise<void> {
-    await assertPortNotShadowingListener(this.host, port)
+    const httpServer = await this.openHttpServer(this.host, port)
+    this.attachWebSocketServer(httpServer)
+  }
+
+  /** Fork (BAD-2209): listens on another address, same port; sockets already open stay open. */
+  async moveListener(host: string): Promise<void> {
+    const { httpServer: previous, wss } = this
+    if (!previous || !wss) {
+      return
+    }
+    const port = this.resolvedPort
+    // Stops accepting at once; its callback would wait for every open socket.
+    previous.close()
+    this.httpServer = null
+    let failure: { error: unknown } | undefined
+    let next: HttpServer
+    try {
+      next = await this.openHttpServer(host, port)
+      this.host = host
+    } catch (error) {
+      failure = { error }
+      next = await this.openHttpServer(this.host, port)
+    }
+    next.on('upgrade', (request, socket, head) =>
+      wss.handleUpgrade(request, socket, head, (ws) => wss.emit('connection', ws, request))
+    )
+    next.on('error', (error) => wss.emit('error', error))
+    this.httpServer = next
+    if (failure) {
+      throw failure.error
+    }
+  }
+
+  private async openHttpServer(host: string, port: number): Promise<HttpServer> {
+    await assertPortNotShadowingListener(host, port)
     // Without an HTTP request listener, plain HTTP hangs instead of receiving 404 (#30100).
     const httpServer = createHttpServer(
       this.staticRoot ? createStaticWebClientHandler(this.staticRoot) : answerWithoutWebClient
@@ -233,7 +267,7 @@ export class WebSocketTransport implements RpcTransport {
 
     await new Promise<void>((resolve, reject) => {
       httpServer.once('error', reject)
-      httpServer.listen(port, this.host, () => {
+      httpServer.listen(port, host, () => {
         httpServer.off('error', reject)
         resolve()
       })
@@ -252,7 +286,10 @@ export class WebSocketTransport implements RpcTransport {
       // Disable Nagle so small interactive terminal/RPC frames don't stall on delayed ACKs.
       socket.setNoDelay(true)
     })
+    return httpServer
+  }
 
+  private attachWebSocketServer(httpServer: HttpServer): void {
     const wss = new WebSocketServer({
       server: httpServer,
       maxPayload: WEBSOCKET_TRANSPORT_MAX_MESSAGE_BYTES
