@@ -263,10 +263,10 @@ if (preflightReady) {
   // The first renderer pulls on mount; nothing listens this early.
   state.osOpenedDocuments.capture(process.argv)
   registerMainProcessIpcHandlers()
-  installMainProcessQuitHandlers()
+  const forkHooksReady = installMainProcessQuitHandlers()
   void app.whenReady().then(async () => {
     try {
-      await wslHostsGateReady
+      await Promise.all([wslHostsGateReady, forkHooksReady])
       await initializeMainProcessReady({
         openMainWindow,
         handleMacAppActivation

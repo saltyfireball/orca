@@ -81,7 +81,9 @@ export const DESKTOP_BOOT_ROOT_SUFFIXES = [
   '/src/main/startup/main-window/main-window-core-services.ts',
   '/src/main/core-desktop/desktop-core-shutdown.ts',
   '/src/main/runtime/desktop-browser-bridge/desktop-browser-bridge-reconcile.ts',
-  '/src/main/runtime/rpc/methods/plugins/plugin-list-rpc.ts'
+  '/src/main/runtime/rpc/methods/plugins/plugin-list-rpc.ts',
+  // Fork (BAD-2151): the fork's app hooks, loaded once the app is ready.
+  '/src/main/fork/main-app-hooks.ts'
 ] as const
 
 // Post-first-paint startup maintenance, recovery, and push helpers stay isolated from heavy lazy domains.
