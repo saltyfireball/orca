@@ -55,6 +55,7 @@ tests/e2e/remote/paired-runtime/accounts/server-claude-account-ui.unit.test.ts
 tests/e2e/remote/paired-runtime/accounts/status-bar-claude-picker.unit.test.ts
 
 # Upstream test files that carry a fork case; they run whole and must pass anyway.
+src/main/bots/groups/bot-group-agent-switch.test.ts
 src/main/acp/turns/acp-structured-turns-steering.test.ts
 src/main/diagnostics/main-sync-calls.test.ts
 src/main/runtime/orchestration/workers/turn-stops/chat-worker-exit-reporting.test.ts
