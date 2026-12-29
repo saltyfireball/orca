@@ -3,6 +3,7 @@ import { providerRelayRebinding } from '../../../provider-relay/provider-relay-k
 import { withAttachAbort } from './structured-agent-session-acquisition'
 import { readAttachTelemetryCaller } from './structured-agent-session-attach-telemetry'
 import { keptProviderRelaySpawnToken } from '../../../provider-relay/app-provider-relays'
+import { forkGiveSpawnToken } from '../../../fork/session-caller/given-spawn-tokens'
 import { forkKeptWriterReattached } from '../../../fork/chat-survive/chat-survive-kept-reattach'
 import { prepareStructuredAgentSessionAttach } from './structured-agent-session-attach-preparation'
 import {
@@ -183,7 +184,13 @@ async function runAttachUnderAbort(
         ...(launchDirectory ? { launchDirectory } : {}),
         // A kept agent's reattach records the token its process already carries.
         spawnToken: () =>
-          keptProviderRelaySpawnToken(sessionId) ?? context.deps.mintSpawnToken?.() ?? randomUUID(),
+          forkGiveSpawnToken(
+            sessionId,
+            keptProviderRelaySpawnToken(sessionId) ??
+              context.deps.mintSpawnToken?.() ??
+              randomUUID(),
+            context.deps.store
+          ),
         claimKeyId: context.deps.claimKeyId,
         handoffOperationId: params.envelope.clientOperationId,
         probe,

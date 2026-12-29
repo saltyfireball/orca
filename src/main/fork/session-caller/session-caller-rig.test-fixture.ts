@@ -35,6 +35,7 @@ import { setForkPaneProcessTable } from '../pairing-person/pane-process-snapshot
 import { setForkPairingPersonConfirm } from '../pairing-person/pairing-person-gate'
 import { forkDropPaneMarksInMemory } from '../pairing-person/terminal-agent-typed'
 import { resetForkPauseAllCacheForTests } from '../pause-all/pause-all-state'
+import { forkRestartGivenSpawnTokens } from './given-spawn-tokens'
 import { OPEN_PANE, TYPE_LINE } from './session-caller-panes.test-fixture'
 import { FINCH, post, WREN } from './session-caller-writes.test-fixture'
 
@@ -85,6 +86,7 @@ export function registerCallerRig(paths: { userData: string }): void {
     h.cleanup()
     await closeTestStores()
     resetForkPauseAllCacheForTests()
+    await forkRestartGivenSpawnTokens()
     rmSync(paths.userData, { recursive: true, force: true })
     paths.userData = ''
     vi.restoreAllMocks()
@@ -122,6 +124,7 @@ export async function twoBots(
         return owner(starting).processStartTimeMs
       }
     },
+    restartable: true,
     hostDeps: { mintSpawnToken: () => TOKEN[starting]! }
   })
   starting = FINCH
