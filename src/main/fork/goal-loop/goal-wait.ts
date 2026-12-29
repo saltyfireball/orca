@@ -2,7 +2,7 @@
 // while its pull request's checks run or its review is due, or while its own check says "not yet".
 // One wait belongs to one state of the workspace and ends after `forkGoalLoopWaitMinutes`; then the
 // goal goes on, and that same state is never waited on again.
-import type { GoalRecord, GoalWait } from '../../../shared/fork/goal-loop'
+import { describeGoalWait, type GoalRecord, type GoalWait } from '../../../shared/fork/goal-loop'
 import type { ForkGoalWaiting } from '../../../shared/fork/goal-loop-wire'
 
 export type GoalPullRequestQuestion = {
@@ -78,6 +78,19 @@ export async function stillHeld(
     wait.confirmed = true
   }
   return due?.kind === wait.kind
+}
+
+/** BAD-2140: goals looked at while their chat sleeps: one that waits, or whose message was refused. */
+export function goalsWatchedAsleep(goals: readonly GoalRecord[]): ReadonlySet<string> {
+  return new Set(goals.filter((goal) => goal.wait || goal.sendFailures > 0).map((goal) => goal.id))
+}
+
+/** Why the goal goes on after this turn end though what it waited for did not come; else null. */
+export function goalWaitEnded(goal: GoalRecord, idleSince: number, waitMs: number): string | null {
+  const wait = goal.wait
+  return wait?.over && wait.idleSince === idleSince
+    ? `Orca stopped ${describeGoalWait({ kind: wait.kind, prNumber: wait.pr?.number })} after ${Math.round(waitMs / 60_000)} minutes.`
+    : null
 }
 
 /** The wait as `orca goal list` and the desktop show it. */

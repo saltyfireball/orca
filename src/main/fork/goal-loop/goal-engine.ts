@@ -41,6 +41,8 @@ export type GoalEngineDeps = {
   send: (text: string) => Promise<boolean | 'wait'>
   /** BAD-2121: whether an unmet goal waits now for its pull request or its own check. */
   holds: (goal: GoalRecord, fingerprint: string, saysWaiting: boolean) => Promise<boolean>
+  /** BAD-2140: says so when the wait at this turn end reached its limit. */
+  waitEnded: () => string | null
 }
 
 /** BAD-833: how long a goal waits for an agent whose state cannot be told before it stops. */
@@ -113,11 +115,17 @@ export async function runGoalStep(goal: GoalRecord, deps: GoalEngineDeps): Promi
   if (passed === false && !overBudget && (await deps.holds(goal, fingerprint, saysWaiting))) {
     return { kind: 'held' }
   }
+  const waitEnded = passed === false ? deps.waitEnded() : null
   if (decision.action === 'stop') {
-    return stop(goal, decision.reason, decision.text, now)
+    return stop(
+      goal,
+      decision.reason,
+      waitEnded ? `${waitEnded} ${decision.text}` : decision.text,
+      now
+    )
   }
   const limit = goal.maxRounds > 0 ? goal.maxRounds : settings.maxRounds
-  const taken = await deps.send(goalContinueText({ goal, limit, output }))
+  const taken = await deps.send(goalContinueText({ goal, limit, output, waitEnded }))
   if (taken === 'wait') {
     // BAD-833: no verdict on the agent yet (after a restart): look again, it is not a refusal, but
     // an unattended goal never waits unseen for good.

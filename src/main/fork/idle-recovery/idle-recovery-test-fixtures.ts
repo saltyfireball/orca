@@ -58,6 +58,7 @@ export function fakeHost(
     chatFacts: () => new Map(),
     lifecycle: () => ({}),
     chatSummary: () => null,
+    savedLaunchDirectory: () => null,
     chatJournal: async () => null,
     terminalStatus: async () => null,
     dispatchRows: async () => [],

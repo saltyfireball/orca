@@ -12708,7 +12708,7 @@ ones `SLRM-123 `).
     check is `--until-cmd`, run in the agent's workspace (exit 0 is met), or the judge. A failure
     is sent to the agent as a continue message with the output's last lines in a fenced block that
     is marked as data, not instructions. The send is idle recovery's: never into a chat that is
-    asleep or in a turn, nor a terminal with typed text or a dialog, and never twice. A terminal
+    asleep (but see BAD-2140 below) or in a turn, nor a terminal with typed text or a dialog, and never twice. A terminal
     whose status this process never saw change live (a headless server restarted under its agent,
     which the mail gate reads as "unverified") is not refused for that alone: the loop lists only
     agents the status store shows idle, and the typed-text, dialog and agent-in-front checks still
@@ -12745,6 +12745,19 @@ ones `SLRM-123 `).
     - **Limits.** GitHub only, and only a pull request Orca already knows (one a chat opened or
       pushed to, or a workspace card shows); an agent in a terminal on a server with no window may
       need the exit code. A goal whose check has nothing to do with the pull request waits too.
+    - **A chat that went to sleep meanwhile (BAD-2140).** The idle stop (30 minutes by default) ends a
+      waiting chat's process, and the sweep looked only at awake agents, so neither the pull request's
+      result nor the wait's limit was seen again: the goal stayed active in silence. The sweep now also
+      lists a sleeping native chat whose goal waits (or whose message was refused before it slept).
+      Nothing keeps the process awake; when the wait ends the check runs in the chat's launch folder and
+      the goal's next message wakes the chat. A goal that is met or stops wakes nobody: the row and the
+      notify targets tell it. A judge reads the sleeping chat's last words from its saved journal. A
+      message sent because the limit passed says so ("Orca stopped waiting for a review of pull
+      request #12 after 120 minutes."), and so does the reason of a goal that stops then. Pause all, a
+      guard pause and a spend cap hold a sleeping chat's goal like an awake one's, and are asked once
+      more just before the message goes, since a check can run for minutes. A terminal agent put to
+      sleep is still not looked at. Test: `goal-asleep.test.ts` (a real chat host and its idle sweep,
+      the real candidate list and send).
     - Also fixed: a goal set while the saved goals were still loading was lost (two loads raced).
     - Code: `goal-wait.ts`, `goal-pull-request.ts`, `goal-rows.ts`, `goal-wait-bridge.ts`,
       `src/preload/fork/goal-wait-bridge.ts` and `src/renderer/src/fork/goal-loop/`. Test:
@@ -16862,6 +16875,7 @@ Apply these in this order. Each one is a single commit.
 813. `BAD-2173 Always trust is saved with the repository it was given to (first commit, else origin): another repository at the same path ends it, so a create asks again and an agent's runs none of its setup, hooks or filters`
 814. `BAD-2163 An @ in other people's words reads \\@ in a prompt, and their control characters go: interactive Claude in a terminal drops hidden characters, so the zero-width space let the file through`
 815. `BAD-2176 fork-windows-junction-test.yml, a dispatch-only workflow on a hosted Windows runner, runs turn-checkpoint.test.ts with its real junction case and fails when that case is skipped; the workflow guard keeps it on`
+816. `BAD-2140 A goal that waits for a pull request goes on, or ends its wait, while its chat sleeps: the wait is looked at asleep or not, and the goal's next message wakes the chat`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

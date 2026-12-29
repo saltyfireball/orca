@@ -116,7 +116,10 @@ export const PAUSE_ALL_STARTERS: readonly PauseAllStarter[] = [
     starter: 'Goal loop steps',
     answer: 'held',
     reason: 'The step waits and is looked at again.',
-    gates: [{ file: 'src/main/fork/goal-loop/goal-service.ts', calls: 1 }],
+    gates: [
+      { file: 'src/main/fork/goal-loop/goal-service.ts', calls: 1 },
+      { file: 'src/main/fork/goal-loop/goal-send.ts', calls: 1 }
+    ],
     orcad: { from: 'src/main/fork/runtime-settle-hooks.ts', call: 'startForkGoalLoop' }
   },
   {

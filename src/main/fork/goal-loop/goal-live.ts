@@ -19,7 +19,14 @@ import { readAgentGuardRows } from '../agent-guards/agent-guards-host'
 import { localCheckRunner, runDoneCheck } from '../completion-contract/check-runner'
 import { startForkBackoffTimer } from '../fork-backoff-timer'
 import { readIdleRecoveryEndingWith } from '../idle-recovery/idle-recovery-ending'
-import { liveIdleRecoveryHost, setIdleRecoveryRuntime } from '../idle-recovery/idle-recovery-host'
+import {
+  liveIdleRecoveryHost,
+  setIdleRecoveryRuntime,
+  type IdleRecoveryHost
+} from '../idle-recovery/idle-recovery-host'
+import type { IdleRecoveryCandidate } from '../idle-recovery/idle-recovery-types'
+import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { readChatJournalTailSettled } from '../chat-journal-tail'
 import { listIdleRecoveryCandidatesWith } from '../idle-recovery/idle-recovery-candidates'
 import { setIdleRecoveryTerminalRuntime } from '../idle-recovery/idle-recovery-ports'
 import {
@@ -54,6 +61,15 @@ const FINGERPRINT_COMMAND =
 async function workspaceFingerprint(cwd: string): Promise<string> {
   const raw = await localCheckRunner({ cwd, connectionId: null }, FINGERPRINT_COMMAND, 30_000)
   return createHash('sha1').update(raw.output).digest('hex').slice(0, 12)
+}
+
+/** BAD-2140: a judge reads a sleeping chat's last words from its saved journal; no process starts. */
+function endingHost(candidate: IdleRecoveryCandidate): IdleRecoveryHost {
+  const live = liveIdleRecoveryHost()
+  const chats = getStructuredAgentSessionHost()
+  return candidate.asleep && chats
+    ? { ...live, chatJournal: async (id) => (await readChatJournalTailSettled(chats, id)).items }
+    : live
 }
 
 /** BAD-2121: the pull request of a goal's workspace, from the stock reads and Orca's cache. */
@@ -112,7 +128,7 @@ function liveDeps(runtime: GoalLoopRuntime): GoalServiceDeps {
     settings: liveSettings,
     loadGoals: async () => readGoals(await statePath()),
     saveGoals: async (goals) => writeGoals(await statePath(), goals),
-    candidates: async (idleSeconds) => {
+    candidates: async (idleSeconds, alsoAsleep) => {
       setIdleRecoveryRuntime(runtime)
       const base = readIdleRecoverySettings(
         runtime.requireStore().getSettings() as ForkGlobalSettings
@@ -121,7 +137,8 @@ function liveDeps(runtime: GoalLoopRuntime): GoalServiceDeps {
         liveIdleRecoveryHost(),
         // Idle recovery's own mode and pauses do not apply: this loop reads only its goals.
         { ...base, mode: 'inbox', idleSeconds, workers: 'include', paused: [] },
-        Date.now()
+        Date.now(),
+        alsoAsleep
       )
     },
     liveAgents: async () => {
@@ -148,7 +165,7 @@ function liveDeps(runtime: GoalLoopRuntime): GoalServiceDeps {
     workerFinished: (id) => goalWorkerFinished(runtime.getExistingOrchestrationDb(), id),
     fingerprint: workspaceFingerprint,
     agentOutput: async (candidate) =>
-      (await readIdleRecoveryEndingWith(liveIdleRecoveryHost(), candidate))?.lastAssistantMessage ??
+      (await readIdleRecoveryEndingWith(endingHost(candidate), candidate))?.lastAssistantMessage ??
       null,
     spentTotalUsd: (id) => agentGuardSpendOf(id).totalUsd,
     spendUncounted: (id) => agentGuardSpendOf(id).uncounted === true,
