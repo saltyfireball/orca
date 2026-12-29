@@ -92,6 +92,17 @@ describe('orca artifacts share with the provider set to Blackfish', () => {
     const page = await fetch(shareUrl)
     expect(page.status).toBe(200)
     expect(await page.text()).toContain('<strong>south</strong>')
+
+    // BAD-2164: Settings > Shared links lists it from this read and stops it with this delete.
+    const auth = {
+      authToken: process.env.ORCA_CLOUD_AUTH_TOKEN,
+      apiUrl: worker.origin
+    }
+    const listed = await service.list(auth)
+    const slug = listed.status === 'ok' ? listed.value.artifacts[0]!.artifact.slug : ''
+    expect(shareUrl.endsWith(`/a/${slug}`)).toBe(true)
+    expect(await service.delete(slug, auth)).toMatchObject({ status: 'ok' })
+    expect((await fetch(shareUrl)).status).toBe(404)
   })
 
   it('defaults the share address to the configured share host and calls nothing without a domain', () => {

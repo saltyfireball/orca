@@ -1,4 +1,5 @@
-// Shared links: every live bot link the computer's Orca account published, with each link's actions.
+// Shared links: every live bot link the computer's Orca account published, with each link's actions,
+// then its skill and artifact links to read (fork BAD-2164).
 // The desktop's Settings › Shared links (BotSharedLinksList).
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { View, type HostInstance } from 'react-native'
@@ -15,6 +16,7 @@ import { ConfirmContent } from '../../components/sheets/ConfirmModal'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
+import { MobileOwnedLinks } from '../../fork/shared-links/MobileOwnedLinks'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { mobileBotAvatarSource } from '../host-bot-row-facts'
@@ -205,6 +207,7 @@ export function MobileSharedLinks(props: {
     <>
       {props.header}
       <View>{body}</View>
+      <MobileOwnedLinks client={client} showToast={props.showToast} />
       {shares && shares.length > 0 ? (
         <SettingsNote>
           {t('settings.sharedLinks.description', 'Links you’ve published.')}

@@ -2323,6 +2323,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'fork.sessionExport.read': ForkSessionExportReadParams,
   'fork.settings.get': ForkSettingsGetParams,
   'fork.settings.update': ForkSettingsUpdateParams,
+  'fork.skillShares.list': null,
   'fork.sleepers.list': ForkSleepersListParams,
   'fork.sleepers.pin': ForkSleepersPinParams,
   'fork.sleepers.sleep': ForkSleepersSleepParams,

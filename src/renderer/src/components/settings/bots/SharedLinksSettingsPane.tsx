@@ -1,3 +1,4 @@
+import { ArtifactSharedLinksSection } from '@/fork/shared-links/ArtifactSharedLinksSection'
 import { useTranslate } from '@/i18n/use-translate'
 import { BotSharedLinksList } from '../../bots/sharing/BotSharedLinksList'
 import { SkillSharedLinksView } from '../../skills/sharing/SkillSharedLinksView'
@@ -8,8 +9,9 @@ import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../shared/orca-profile
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import { Button } from '../../ui/button'
+import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '../section-layout/SettingsGroup'
 
-/** Settings → Shared links: every link the owner published, bots beside skills. */
+/** Settings → Shared links: every link the owner published: bots, skills and artifacts. */
 export function SharedLinksSettingsPane(): React.JSX.Element {
   const t = useTranslate()
   const skillsPageAvailable = useAppStoreKey(
@@ -50,6 +52,7 @@ export function SharedLinksSettingsPane(): React.JSX.Element {
         )}
       </section>
       {skillsPageAvailable ? <SkillLinksSection /> : null}
+      <ArtifactSharedLinksSection scrollPast={SETTINGS_GROUP_SCROLL_ROW_LIMIT} />
     </div>
   )
 }

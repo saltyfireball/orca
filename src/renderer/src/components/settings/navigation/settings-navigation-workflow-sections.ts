@@ -100,6 +100,7 @@ export function buildWorkflowSettingsSections(
                   ...(skillsPageAvailable
                     ? [t('settings.sharedLinks.keywordSkills', 'skills')]
                     : []),
+                  t('auto.components.artifacts.ArtifactsPage.title', 'Artifacts'),
                   t('settings.sharedLinks.keywordShare', 'share')
                 ]
               }

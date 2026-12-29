@@ -1730,6 +1730,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'fork.sessionExport.read': { phone: 'refused', teammate: 'refused' },
   'fork.settings.get': { phone: 'refused', teammate: 'refused' },
   'fork.settings.update': { phone: 'refused', teammate: 'refused' },
+  'fork.skillShares.list': { phone: 'paired-desktop', teammate: 'refused' },
   'fork.sleepers.list': { phone: 'refused', teammate: 'refused' },
   'fork.sleepers.pin': { phone: 'refused', teammate: 'refused' },
   'fork.sleepers.sleep': { phone: 'refused', teammate: 'refused' },

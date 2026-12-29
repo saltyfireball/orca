@@ -5206,6 +5206,31 @@ ones `SLRM-123 `).
     deploys with a config generated from the domain and checked (first route `share.<domain>`,
     every route on the domain, no workers.dev); `--dry-run` needs no account.
   - Code is in `cloud/apps/blackfish-share/` and `src/main/fork/blackfish-share/`.
+- **Shared links lists published artifacts too (BAD-2164).** Settings > Shared links listed bot and
+  skill links only, and the phone's sheet bot links only, so a page published from a file was easy
+  to forget.
+  - **On the desktop.** An Artifacts group lists every page the account published, with its link, when
+    it expires, a copy button and Stop sharing, which asks first and deletes the page: its link
+    answers not found. It is the Artifacts page's own list and delete, so it shows more than one page
+    of results through Load more, and it lists pages also while publishing is switched off. A list
+    that did not load says so with Retry, and a signed-out account says to sign in; neither reads as
+    "none".
+  - **On the phone.** The sheet has Skills and Artifacts groups under its bot links, to read and copy.
+    Stopping one stays on the computer: `artifacts.delete` is refused to a phone as before. Artifacts
+    come from `artifacts.mobileList`, which every host with artifacts has; while publishing is off
+    that host answers "disabled" and the group says so. Skill links come from the new read-only
+    `fork.skillShares.list`, which sends a name, a link and a date. An older computer does not have
+    it, and the group says to update the app there. A row the phone cannot read is counted and named
+    as such, never dropped in silence.
+  - **Limit.** The phone's own Artifacts library still reads only upstream's share hosts; this group
+    takes any https link.
+  - **Test.** `artifact-shared-links.test.tsx` (the real settings pane), `skill-shares-phone.test.ts`
+    (the RPC as a phone calls it), `mobile/src/fork/shared-links/shared-links.fork.test.tsx` (the
+    real sheet content), and `blackfish-share-wiring.test.ts` (list, delete, and the link answering
+    404 from the real Worker).
+  - **Code.** `src/renderer/src/fork/shared-links/`, `mobile/src/fork/shared-links/`,
+    `fork-skill-shares.ts` and `src/shared/fork/skill-shares-wire.ts`.
+
 - **The plugin kill list keeps upstream's entries (BAD-1914).** On the Blackfish provider the kill
   list came from the share Worker's static file, an empty list dated 2026-12-16. Upstream's service
   keeps the newest list by `generatedAt`, so that file replaced a cached upstream list whole, and a
@@ -17544,6 +17569,7 @@ Apply these in this order. Each one is a single commit.
 861. `BAD-2198 Tests follow the linked folders a rewind left out to the chat's notice, on the desktop and the phone`
 862. `BAD-2221 Allow and Deny in the chat view of a terminal agent carry the id of the request they were drawn for, and the host types nothing when the terminal waits on another`
 863. `BAD-2184 A phone message that waited offline for more than 30 minutes is paused with the time it was written, instead of going by itself`
+864. `BAD-2164 Settings > Shared links lists published artifacts with Stop sharing, and the phone's sheet lists the computer's skill and artifact links to read`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -20149,6 +20175,10 @@ Upstream files only get short hooks, which keeps merges small:
   and `beginMobileNativeChatOfflineSend` pauses as `old` when `offlineWaitTooLong`;
   `mobile-native-chat-saved-drafts.ts` keeps `writtenAt`; `MobileNativeChatOfflineQueue.tsx` words
   both. A merge that drops one fails `offline-send-age.fork.test.ts`.
+- Artifacts in Shared links (BAD-2164), small edits in stock files: `SharedLinksSettingsPane.tsx`
+  draws `ArtifactSharedLinksSection` and `settings-navigation-workflow-sections.ts` has its search
+  word; the phone's `MobileSharedLinks.tsx` draws `MobileOwnedLinks`. A merge that drops one of the
+  two groups fails `artifact-shared-links.test.tsx` or `shared-links.fork.test.tsx`.
 - Agent creates with repository programs off (BAD-1720), small edits in stock files:
   `gitExecFileAsync` in `git-exec-file.ts` runs through `forkGitWithRepoProgramsOff` (since
   v1.4.322 from `repo-programs-off/git-exec-file-hooks.ts`);
