@@ -47,6 +47,9 @@ function kindLabel(item: ForkIdleRecoveryInboxItem): string {
   if (item.source === 'orchestration-db') {
     return 'db-set-aside'
   }
+  if (item.source === 'blocked-action') {
+    return 'blocked-action'
+  }
   if (item.verdict === 'guard') {
     return 'guard-paused'
   }

@@ -38,7 +38,7 @@ function structuredAgentSessionLeadState(
 export function structuredAgentSessionAgentStatus(
   summary: Pick<
     AgentSessionStatusSummary,
-    'turnOutcome' | 'stopping' | 'awaitsAnswer' | 'attentionAsksOnlyQuestions'
+    'turnOutcome' | 'stopping' | 'awaitsAnswer' | 'attentionAsksOnlyQuestions' | 'blockedAction'
   > & {
     status: StructuredAgentSessionProjectedStatus
     childWork?: readonly AgentChildWorkLivenessCandidate[]
@@ -46,7 +46,7 @@ export function structuredAgentSessionAgentStatus(
 ): StructuredAgentSessionAgentStatus {
   const leadState = structuredAgentSessionLeadState(
     summary.status,
-    summary.awaitsAnswer === true,
+    summary.awaitsAnswer === true || summary.blockedAction !== undefined,
     summary.attentionAsksOnlyQuestions === true
   )
   const resolution = foldAgentLeadStatus({

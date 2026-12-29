@@ -73,6 +73,7 @@ export function structuredStatusSummariesEqual(
     fieldsEqual(a.namingError, b.namingError, ['message', 'failedAt']) &&
     fieldsEqual(a.awaitsQuestion, b.awaitsQuestion, ['itemId', 'text']) &&
     fieldsEqual(a.awaitsApproval, b.awaitsApproval, ['tool', 'input']) &&
+    fieldsEqual(a.blockedAction, b.blockedAction, ['itemId', 'tool', 'input']) &&
     fieldsEqual(a.awaitsBlockingQuestion, b.awaitsBlockingQuestion, ['text']) &&
     stagedTargetSelectionsEqual(a.stagedTargetSelection, b.stagedTargetSelection) &&
     botLatestRequestsEqual(a.botLatestRequest, b.botLatestRequest) &&

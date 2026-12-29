@@ -8649,6 +8649,39 @@ ones `SLRM-123 `).
     on. Pause leaves a chat alone (Settings lists paused chats to resume). A row that was
     listed when it was paused stays, frozen, under Paused, and is not counted on the button or
     in `orca inbox list`'s total.
+  - **A chat Auto mode stopped says it needs you (BAD-2153).** When Claude's Auto mode refuses a call
+    and the chat stops there, the turn ended well and the chat looked finished. Now the last refusal
+    of the turn stands at its end unless a call the main agent made after it worked. While it stands
+    the chat reads as waiting, with the blocked tool and its command on its row (sidebar, dashboard,
+    `worktree ps`, the phone, a paired server's chats), its alert says it needs input and "Auto mode
+    blocked Bash: ...", and the Decision inbox of the computer it runs on lists it (source
+    `blocked-action`). It goes with the next turn: the person writes, or the agent runs again.
+    - **What counts.** Claude's `permission_denied` frame with `decision_reason_type` `classifier` and
+      no `agent_id`: not a rule's or a hook's refusal, and not a subagent's. Only a turn that ended
+      well; a failed one already says so. A background run (BAD-795) never asks.
+    - **The field.** The status summary's own `blockedAction` (`itemId`, `tool`, `input`), read from the
+      journal; `toolName` and `toolInput` name it too, which the rows already draw. The turn's
+      completion carries it, and `agentSessionAttentionNews` reads it as blocked, so a dispatched
+      worker's block reaches the person, as its approval cards do.
+    - **The inbox row.** An answer goes to the chat as your message; an agent's waits for a person
+      (BAD-1626) and goes as the agent's. Dismiss takes the row off until Orca restarts; the chat's
+      mark stays. The inbox button shows while a chat here is blocked, idle recovery off too.
+    - **Limits.** Claude native chats only. After a restart a chat has the mark again once it is
+      opened. A later call that worked clears it even when it did something else.
+    - **Code.** `src/main/fork/blocked-action/`, `src/shared/fork/blocked-action.ts`,
+      `src/renderer/src/fork/decision-inbox/blocked-chats.ts`. Upstream hooks:
+      `journal-sql-status-state.ts` (reads it), `agent-session-wire.ts`,
+      `structured-agent-session-projection.ts` and `agent-session-turn-completion-wire.ts` (the
+      field), `structured-agent-session-status-summary-equality.ts` (compared, so published),
+      `structured-agent-session-agent-status.ts` with its callers `structured-status-ingest.ts` and
+      `structured-agent-session-status-projection.ts` (waiting),
+      `structured-agent-session-turn-completion-feed.ts`, `agent-session-attention.ts`,
+      `structured-agent-session-mobile-attention.ts`, `structured-attention-dispatch.ts`,
+      `notification-settings-types.ts` and `notification-options.ts` (the alert), and
+      `use-phone-chat-prompts.ts` (the phone's bot list). Fork hooks: `background-run-status.ts` and
+      the inbox source files BAD-1866 names.
+    - **Test.** `blocked-action.test.ts` (Claude's own frames through the real translator, journal,
+      status feed, completion feed, alert text and inbox rows).
   - **Notifications.** When a chat starts waiting on you, each target that is set is told
     once: a desktop notification (`forkInboxNotifyDesktop`), a POST of the items as JSON
     (`forkInboxNotifyWebhookUrl`), and a command given the same JSON on stdin
@@ -16646,6 +16679,7 @@ Apply these in this order. Each one is a single commit.
 799. `BAD-2166 Rerun of a webhook run gives its agent the first run's payload again, kept in a user-only file until the run's history goes, or says it is gone`
 800. `BAD-2145 Pause all or a spend cap reached during an automation's precheck stops that run before its agent starts, and run history says why`
 801. `BAD-2172 Allow for this session on an edit no longer moves an Auto, Full access or Plan chat to Accept edits, and an Ask chat it does move shows Accept edits in its permission pill`
+802. `BAD-2153 A Claude chat that stopped on an action Auto mode blocked reads as waiting, its alert names the action and the Decision inbox lists it, until the next turn`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

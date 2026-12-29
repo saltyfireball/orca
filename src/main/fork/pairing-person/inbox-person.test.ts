@@ -358,7 +358,15 @@ describe('orca inbox pause on a chat a person paused (BAD-1584)', () => {
 // clears it. An agent's answer or Pause there waits for a person; a person's goes at once. Each
 // source kind through the real sources table, CLI handler, socket and fork.idleRecovery methods.
 describe("orca inbox answer and pause on another feature's row need a person (BAD-1626)", () => {
-  const KINDS = ['hops', 'contract', 'babysit', 'nudge', 'goal', 'pr-loop'] as const
+  const KINDS = [
+    'hops',
+    'contract',
+    'babysit',
+    'nudge',
+    'goal',
+    'pr-loop',
+    'blocked-action'
+  ] as const
   const calls: string[] = []
   let removals: (() => void)[] = []
 

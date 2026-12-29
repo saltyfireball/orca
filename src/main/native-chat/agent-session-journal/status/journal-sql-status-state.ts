@@ -30,6 +30,7 @@ import { readJournalSqlOpenAsyncQuestion } from './journal-sql-status-async-ques
 import { structuredAgentSessionAwaitedPrompt } from '../../../../shared/agent-session/view/structured-agent-session-awaited-prompt'
 import { agentSessionCurrentContextBody } from '../../../../shared/agent-session/conversation-context/agent-session-context-clear'
 
+import { forkReadBlockedAction } from '../../../fork/blocked-action/journal-blocked-action'
 import type { JournalStatusState } from './journal-status-state'
 import { readJournalDomainPersonSentAt } from './journal-domain-status-inputs'
 import { journalPlanWrite } from '../writing/journal-writer-changes'
@@ -91,14 +92,16 @@ export function readJournalSqlStatusState(
     tool && isStructuredAgentSessionToolAction(tool.body)
       ? structuredAgentSessionToolCallBlock(tool.body, tool.itemId)
       : null
+  const request = status === 'idle' ? requests.latestRequest : null
+  // Fork (BAD-2153): the turn it stopped on left an action Auto mode refused.
+  const blockedAction = forkReadBlockedAction(state, currentBoundary, request)
   const toolName = block
     ? normalizeOptionalField(block.name, AGENT_STATUS_TOOL_NAME_MAX_LENGTH)
-    : undefined
+    : blockedAction?.tool
   const toolInput = block
     ? normalizeOptionalField(describeToolInput(block.input), AGENT_STATUS_TOOL_INPUT_MAX_LENGTH)
-    : undefined
+    : blockedAction?.input
   const toolCommand = block ? connectorTurnCommand(block.name, block.input) : undefined
-  const request = status === 'idle' ? requests.latestRequest : null
   // Status words only an interrupted request by its cause; a finished one needs no cut read.
   const turnOutcome = nativeChatStatusRequestOutcome(
     request,
@@ -164,6 +167,7 @@ export function readJournalSqlStatusState(
       ...(statusStartedAt !== undefined ? { statusStartedAt } : {}),
       ...(personSentAt !== undefined ? { personSentAt } : {}),
       ...(openAsyncQuestion ? { openAsyncQuestion } : {}),
+      ...(blockedAction ? { blockedAction } : {}),
       ...awaited
     }
   }

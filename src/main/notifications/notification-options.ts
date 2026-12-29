@@ -228,6 +228,19 @@ function buildAgentPendingBody(
         ) || null
       : undefined
   }
+  if ('blocked' in pending) {
+    const tool = normalizeNotificationText(pending.blocked.tool, 60)
+    const input = normalizeNotificationText(
+      pending.blocked.input,
+      NOTIFICATION_BODY_PREVIEW_MAX_LENGTH
+    )
+    return fillNotificationPlaceholders(
+      input
+        ? translate('fork.notifications.blockedInput', 'Auto mode blocked {{tool}}: {{input}}')
+        : translate('fork.notifications.blocked', 'Auto mode blocked {{tool}}'),
+      { tool, input }
+    )
+  }
   return buildAgentToolBody(args.agentToolName, args.agentToolInput, translate) ?? undefined
 }
 

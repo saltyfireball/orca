@@ -1,5 +1,6 @@
 // Push phone attention from the execution host so headless sessions need no desktop relay. Desktop retains presentation and marks local delivery to avoid duplicate pushes.
 // Read labels synchronously at the raising commit so alerts cannot outlive prompts; edge ids dedupe delivery and address retirement.
+import { forkBlockedActionFields } from '#shared/fork/blocked-action'
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import {
   agentSessionAttentionAssistantMessage,
@@ -242,6 +243,7 @@ export function createStructuredAttentionMobileDelivery(
         ...(!questionId && news.agentState === 'blocked'
           ? agentSessionPendingQuestionFields(summary)
           : {}),
+        ...forkBlockedActionFields(edge),
         ...(lastAssistantMessage ? { agentLastAssistantMessage: lastAssistantMessage } : {}),
         ...(isBotSession ? { agentBotSession: true as const } : {})
       }
