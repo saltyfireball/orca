@@ -101,3 +101,48 @@ it('fails closed when ~/.gemini/antigravity-cli/settings.json is malformed under
   ).rejects.toBeInstanceOf(AcpListingRefused)
   expect(existsSync(join(home, 'antigravity-acp', 'settings.json'))).toBe(false)
 })
+
+// BAD-2152: agy reads only the settings.json Orca writes here, so a command the user denied ran.
+it("brings the user's deny and ask rules, never their allow rules, to every chat start", async () => {
+  const home = folder()
+  const user = folder()
+  mkdirSync(join(user, '.gemini', 'antigravity-cli'), { recursive: true })
+  const source = join(user, '.gemini', 'antigravity-cli', 'settings.json')
+  const written = () =>
+    JSON.parse(readFileSync(join(home, 'antigravity-acp', 'settings.json'), 'utf8'))
+  const start = (method: 'gemini-api-key' | 'oauth-personal') =>
+    antigravityAgyOrcaAccount.prepare!(
+      { GEMINI_HOME: home, HOME: user, USERPROFILE: user, GEMINI_API_KEY: 'k' },
+      { method }
+    )
+  const own = JSON.stringify({
+    model: 'x',
+    Permissions: {
+      deny: ['command(git push)'],
+      ask: ['command(rm)'],
+      allow: ['command(curl)']
+    }
+  })
+  writeFileSync(source, own)
+  for (const method of ['gemini-api-key', 'oauth-personal'] as const) {
+    await start(method)
+    expect(written()).toEqual({
+      auth: { type: method },
+      permissions: { deny: ['command(git push)'], ask: ['command(rm)'] }
+    })
+  }
+  expect(readFileSync(source, 'utf8')).toBe(own)
+
+  writeFileSync(source, '{"permissions":{"deny":["command(npm)"]}}')
+  await start('gemini-api-key')
+  expect(written().permissions).toEqual({ deny: ['command(npm)'] })
+
+  for (const broken of ['{not-json', '[]', '{"permissions":{"deny":"command(npm)"}}']) {
+    writeFileSync(source, broken)
+    await expect(start('gemini-api-key'), broken).rejects.toThrow('could not be read')
+  }
+
+  rmSync(source)
+  await start('gemini-api-key')
+  expect(written()).toEqual({ auth: { type: 'gemini-api-key' } })
+})

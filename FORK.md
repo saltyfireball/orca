@@ -6120,6 +6120,21 @@ ones `SLRM-123 `).
     `fullAccessAnswersRequests` set on agy's spec, the handler answering every request, or the
     check opening a session, prompting, or listing sessions in the compatibility check.
 
+- **The user's deny and ask rules reach Antigravity chats (BAD-2152).** A chat signed in with an API
+  key, Agent Platform or a business account, and a Google chat kept on an Orca home, runs agy on a
+  home Orca owns. Its `settings.json` held only the sign-in, so a command denied in
+  `~/.gemini/antigravity-cli/settings.json` still ran.
+  - **What.** Each start copies `permissions.deny` and `permissions.ask` beside the sign-in and project.
+    `permissions.allow` is never copied: Orca's permission mode decides what runs unasked. The user's
+    file is only read. A changed rule applies when agy next starts for the chat, on that host.
+  - **A file or list Orca cannot read** stops the start, and the chat says which file to fix.
+  - **Full access.** agy 1.5.2's release notes say explicit deny rules still apply under
+    `--dangerously-skip-permissions`; an older agy may not honour them. An ask rule does not stop a
+    command there, since Orca allows what agy asks in Full access. No live run with a real sign-in
+    has checked either.
+  - As before: a Google chat whose own settings name another sign-in gets the whole file, allow rules
+    included. The short run that names a chat gets no rules.
+  - Code: `src/main/fork/antigravity-user-rules/`. Test: `antigravity-agy-orca-home.test.ts`.
 - **A look-around starts no project program (BAD-2128).** A bot's look-around may only read, but on
   Claude only its tools were held: every hook and MCP server of the project (`.claude/settings.json`,
   `.mcp.json`) and of the user still started, and on Codex every hook did. A hook is a program, so a
@@ -17374,6 +17389,7 @@ Apply these in this order. Each one is a single commit.
 849. `BAD-2195 A terminal worker, an agent launch or an automation started from a chat runs no wider than that chat's permission mode`
 850. `BAD-2193 Workers, automations, reviews and generated text on Codex run on the default service tier, not the one in the owner's Codex config, unless one is picked in Orca`
 851. `BAD-2156 A hand-off names who wrote each message, and quotes every line that is not the owner's`
+852. `BAD-2152 An Antigravity chat on a home Orca owns gets the user's own deny and ask rules`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

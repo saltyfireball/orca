@@ -13,6 +13,7 @@ src/cli/runtime/connection/cli-chat-audience-methods.test.ts
 src/main/acp/session/acp-tool-free-permission-restart.test.ts
 src/main/antigravity/antigravity-outdated-floor.fork.test.ts
 src/main/antigravity/antigravity-own-client-identity.test.ts
+src/main/antigravity/orca-home/antigravity-agy-orca-home.test.ts
 src/main/automations/dispatch/automation-dispatch-pause-all.test.ts
 src/main/bots/bot-controller.fork.test.ts
 src/main/bots/bot-items-link-join.fork.test.ts

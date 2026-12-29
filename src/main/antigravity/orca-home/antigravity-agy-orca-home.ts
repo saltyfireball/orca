@@ -55,6 +55,10 @@ import {
   copyAntigravityUserRules,
   linkAntigravityUserSkills
 } from '../chat/antigravity-chat-user-skills'
+import {
+  forkAgyUserPermissionRules,
+  type AgyUserPermissionRules
+} from '../../fork/antigravity-user-rules/antigravity-user-permission-rules'
 import { copyAntigravityUserHooks } from '../chat/antigravity-chat-user-hooks'
 
 /** Under Orca's data folder: new chats on any method but a Google account run here. */
@@ -177,18 +181,21 @@ function orcaHomeAccount(folderName: string, role: 'chat' | 'naming' = 'chat'): 
             )
           : removeContainedSubdirectoryFile(home, 'config', 'config.json', assertCurrent))
         let syncedCustomSettings = false
-        if (personalChat) {
+        let userRules: AgyUserPermissionRules = {}
+        // Fork (BAD-2152): every chat reads them, for the user's deny and ask rules.
+        if (role === 'chat') {
           // Read and classify one settings snapshot so an edit cannot slip between check and copy.
           let userSettingsBytes: Buffer | null
           try {
             userSettingsBytes = await readBoundedUserFile(agyUserSettingsPath(user))
+            userRules = forkAgyUserPermissionRules(userSettingsBytes)
           } catch (cause) {
             throw new AntigravitySignInSentence(
               'Antigravity settings at ~/.gemini/antigravity-cli/settings.json could not be read. Fix or remove that file and try again.',
               { cause }
             )
           }
-          if (userSettingsBytes !== null) {
+          if (personalChat && userSettingsBytes !== null) {
             const settingsState = classifyAgySettingsBytes(userSettingsBytes)
             if (settingsState === 'unusable') {
               throw new AntigravitySignInSentence(
@@ -207,7 +214,7 @@ function orcaHomeAccount(folderName: string, role: 'chat' | 'naming' = 'chat'): 
           }
         }
         if (!syncedCustomSettings) {
-          await writeAntigravityChatSettings(home, auth, env, assertCurrent)
+          await writeAntigravityChatSettings(home, auth, env, assertCurrent, userRules)
         }
       } catch (error) {
         assertCurrent?.()

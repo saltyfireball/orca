@@ -17,6 +17,7 @@ import { RevisionedState } from '../../runtime/events/revisioned-state'
 import { AcpLaunchGate } from '../../acp/launch/acp-launch-gate'
 import { AGY_HOST_SELECTION } from '../accounts/agy-account-selection'
 import { ANTIGRAVITY_ACP_HOME } from '../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
+import type { AgyUserPermissionRules } from '../../fork/antigravity-user-rules/antigravity-user-permission-rules'
 import { resolveAgentPlatformProject } from './antigravity-agent-platform-project'
 
 export const ANTIGRAVITY_LAUNCH_GATE = new AcpLaunchGate('Antigravity', AGY_HOST_SELECTION.started)
@@ -60,12 +61,15 @@ export async function writeAntigravityChatSettings(
   home: string,
   auth: AntigravityChatAuthConfig,
   env: Readonly<Record<string, string>>,
-  assertCurrent?: () => void
+  assertCurrent?: () => void,
+  /** Fork (BAD-2152): the user's own deny and ask rules. */
+  userRules: AgyUserPermissionRules = {}
 ): Promise<void> {
   const path = join(home, ANTIGRAVITY_ACP_HOME, 'settings.json')
   const projection = JSON.stringify({
     auth: { type: auth.method },
-    ...(await gcpProjection(auth, env))
+    ...(await gcpProjection(auth, env)),
+    ...userRules
   })
   // Unchanged settings cost no durable write, so a listing or a start mostly writes nothing.
   if ((await readFile(path, 'utf8').catch(() => null)) === projection) {
