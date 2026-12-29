@@ -191,6 +191,6 @@ it('a rewind names the linked folder and the hand-made files it left (BAD-2198, 
   const said = toast.getHistory().map((shown) => 'title' in shown && shown.title)
   expect(said.join(' ')).toContain('Files behind a linked folder were not rewound: lib.')
   expect(said.join(' ')).toContain(
-    "Kept, because Orca can't tell that the agent made or changed it: notes.txt."
+    "Kept, because Orca can't tell that it is the agent's: notes.txt."
   )
 })

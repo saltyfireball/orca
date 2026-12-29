@@ -3,6 +3,7 @@
 import { StyleSheet, Text, View } from 'react-native'
 import {
   forkRewindShownName,
+  type ForkRewindUnsure,
   type ForkRewindUnsureFile
 } from '../../../../../src/shared/fork/rewind-hand-made'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
@@ -27,10 +28,7 @@ export function ForkMobileRewindUnsureFiles({
   return (
     <View style={styles.card}>
       <Text style={styles.title}>
-        {t(
-          'fork.rewindHandMade.title',
-          "Orca can't tell that the agent made or changed these files"
-        )}
+        {t('fork.rewindHandMade.title', "Orca can't tell that these files are the agent's")}
       </Text>
       {files.map((file) => (
         <Text key={file.path} style={styles.note}>
@@ -54,6 +52,45 @@ export function ForkMobileRewindUnsureFiles({
           accessibilityLabel={agreeLabel}
         />
       </View>
+    </View>
+  )
+}
+
+/** Names what the rewind deletes without asking: files the agent made, maybe edited by the person. */
+export function ForkMobileRewindAgentMadeFiles({
+  files
+}: {
+  files: Pick<ForkRewindUnsure, 'filesAgentMade' | 'filesAgentMadeMore' | 'filesListCut'>
+}): React.JSX.Element | null {
+  const t = useMobileTranslation()
+  const styles = useThemedStyles(stylesSheet)
+  const { filesAgentMade: made = [], filesAgentMadeMore: more = 0, filesListCut } = files
+  if (made.length === 0 && !filesListCut) {
+    return null
+  }
+  return (
+    <View style={styles.card}>
+      <Text style={styles.title}>
+        {t('fork.rewindHandMade.agentMade', 'Files the agent made, which will be deleted')}
+      </Text>
+      {made.map((file) => (
+        <Text key={file} style={[styles.note, styles.name]}>
+          {forkRewindShownName(file)}
+        </Text>
+      ))}
+      {more > 0 ? (
+        <Text style={styles.note}>
+          {t('fork.rewindHandMade.agentMadeMore', '+{{count}} more', { count: more })}
+        </Text>
+      ) : null}
+      {filesListCut ? (
+        <Text style={styles.note}>
+          {t(
+            'fork.rewindHandMade.listCut',
+            'Orca could not list every file. More files the agent made may be deleted.'
+          )}
+        </Text>
+      ) : null}
     </View>
   )
 }

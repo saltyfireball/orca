@@ -11,7 +11,10 @@ import {
 } from '@/components/ui/dialog'
 import { DialogCancel } from '@/components/ui/dialog-parts'
 import { useTranslate } from '@/i18n/use-translate'
-import { ForkRewindUnsureFiles } from '@/fork/rewind-hand-made/ForkRewindUnsureFiles'
+import {
+  ForkRewindAgentMadeFiles,
+  ForkRewindUnsureFiles
+} from '@/fork/rewind-hand-made/ForkRewindUnsureFiles'
 import { cn } from '@/lib/class-names'
 import type { AgentSessionRewindCheckpointAvailability } from '../../../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { AgentSessionRewindConfirmAnswer } from '../../../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
@@ -193,6 +196,7 @@ function NativeChatRewindDialog({
             </span>
           </span>
         </label>
+        {willRestoreFiles ? <ForkRewindAgentMadeFiles files={availability} /> : null}
         {willRestoreFiles && unsure?.length ? (
           <ForkRewindUnsureFiles
             files={unsure}

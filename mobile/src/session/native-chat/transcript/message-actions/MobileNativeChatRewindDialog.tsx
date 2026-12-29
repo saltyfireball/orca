@@ -8,7 +8,10 @@ import { ConfirmModal } from '../../../../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { radii, spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { ForkMobileRewindUnsureFiles } from '../../../../components/fork/rewind-hand-made/ForkMobileRewindUnsureFiles'
+import {
+  ForkMobileRewindAgentMadeFiles,
+  ForkMobileRewindUnsureFiles
+} from '../../../../components/fork/rewind-hand-made/ForkMobileRewindUnsureFiles'
 import { sayMobileNativeChatRewindCheckpointUnavailable } from '../../history/mobile-native-chat-rewind-copy'
 import type { MobileNativeChatRewindDialogState } from './use-mobile-native-chat-rewind-dialog'
 
@@ -100,6 +103,7 @@ function MobileNativeChatFileRewindSheet({
             accessibilityLabel={toggleLabel}
           />
         </View>
+        {willRestoreFiles ? <ForkMobileRewindAgentMadeFiles files={availability} /> : null}
         {willRestoreFiles && unsure?.length ? (
           <ForkMobileRewindUnsureFiles
             files={unsure}

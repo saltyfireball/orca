@@ -229,6 +229,51 @@ describe('restore and undo', () => {
     expect(await read(path, 'plan/notes.txt')).toBe('notes\n')
   })
 
+  it.each(['a restore', 'an undo'])(
+    'keeps a hand-made file that %s brought back when a plain restore follows (BAD-2233)',
+    async (how) => {
+      const service = makeService()
+      const path = await repoWorkspace()
+      await service.captureForTurn(path, 'baseline')
+      await writeFile(join(path, 'my-notes.txt'), 'by hand\n')
+      await service.captureForTurn(path, 'turn')
+      const [t2, t1] = (await service.list(path)).checkpoints
+      if (how === 'a restore') {
+        await rm(join(path, 'my-notes.txt'))
+        await service.restore(path, t2.id)
+      } else {
+        await service.restore(path, t1.id, { deleteNew: true })
+        await service.undo(path)
+      }
+      expect(await read(path, 'my-notes.txt')).toBe('by hand\n')
+
+      const plain = await service.restore(path, t1.id)
+      expect(await read(path, 'my-notes.txt')).toBe('by hand\n')
+      expect(plain.note).toContain('cannot tell who made them: my-notes.txt.')
+    }
+  )
+
+  it('undo and redo take away only what the restore they reverse brought back (BAD-2233)', async () => {
+    const service = makeService()
+    const path = await repoWorkspace()
+    await writeFile(join(path, 'my-notes.txt'), 'by hand\n')
+    await service.captureForTurn(path, 'baseline')
+    const [t1] = (await service.list(path)).checkpoints
+    await rm(join(path, 'my-notes.txt'))
+    await service.restore(path, t1.id)
+    await writeFile(join(path, 'later.txt'), 'by hand\n')
+
+    const undone = await service.undo(path)
+    expect(existsSync(join(path, 'my-notes.txt'))).toBe(false)
+    expect(undone.note).toContain('Deleted: my-notes.txt.')
+    expect(await read(path, 'later.txt')).toBe('by hand\n')
+    await service.undo(path)
+    expect(await read(path, 'my-notes.txt')).toBe('by hand\n')
+    await service.undo(path)
+    expect(existsSync(join(path, 'my-notes.txt'))).toBe(false)
+    expect(await read(path, 'later.txt')).toBe('by hand\n')
+  })
+
   it('checkpoints edits made after the last turn before restoring over them', async () => {
     const service = makeService()
     const path = await folder()

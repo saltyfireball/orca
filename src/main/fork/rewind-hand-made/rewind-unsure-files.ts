@@ -7,7 +7,7 @@ import type { RewindCheckpointRow } from '../../native-chat/checkpoints/rewind-c
 import type { ForkAgentFileChange } from './rewind-agent-files'
 import { rewindHandMade, rewindUnsureFiles } from './rewind-hand-made'
 
-/** The dialog waits for this. A rewind keeps what was not listed, so a cut look loses nothing. */
+/** The dialog waits for this, then says that the list is not whole. */
 const LOOK_MS = 10_000
 
 export async function listRewindUnsureFiles(input: {
@@ -39,6 +39,7 @@ export async function listRewindUnsureFiles(input: {
         error
       })
     }
+    return { ...rewindUnsureFiles(forkHandMade), filesListCut: true }
   }
   return rewindUnsureFiles(forkHandMade)
 }

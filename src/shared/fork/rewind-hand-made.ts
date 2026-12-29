@@ -1,5 +1,6 @@
-// BAD-2233 (FORK.md "Turn checkpoints"): files a chat's rewind would delete or change back although
-// nothing shows that the agent made or changed them. The host lists them, the person agrees by name.
+// BAD-2233 (FORK.md "Turn checkpoints"): files a chat's rewind would delete although nothing shows that
+// the agent made them, or change back although nothing shows that it changed them. The host lists them,
+// the person agrees by name.
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { PERSON_ASK_HIDDEN_CHARACTERS } from './pairing-person-ask-text'
@@ -19,6 +20,11 @@ export type ForkRewindUnsure = {
   filesUnsure?: ForkRewindUnsureFile[]
   /** How many more there are than `filesUnsure` names. */
   filesUnsureMore?: number
+  /** Files the agent made, which a rewind deletes without asking. */
+  filesAgentMade?: string[]
+  filesAgentMadeMore?: number
+  /** The host did not get through the folder, so files may be missing above. */
+  filesListCut?: boolean
 }
 
 /** Only sent to a host that listed `filesUnsure`: an older one refuses the field. */
@@ -38,7 +44,7 @@ export function forkRewindNames(paths: readonly string[]): string {
 
 /** What a chat says after a rewind that kept such files. */
 function forkRewindKeptText(paths: readonly string[]): string {
-  return `Kept, because Orca can't tell that the agent made or changed ${paths.length === 1 ? 'it' : 'them'}: ${forkRewindNames(paths)}.`
+  return `Kept, because Orca can't tell that ${paths.length === 1 ? "it is the agent's" : "they are the agent's"}: ${forkRewindNames(paths)}.`
 }
 
 /** The names the person agreed to, for the rewind's request. */

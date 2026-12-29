@@ -14,7 +14,8 @@ export const inRewindDialog = defineFixture({
         { path: 'notes/todo.txt', deletes: true },
         { path: 'src/settings.ts', deletes: false }
       ],
-      filesUnsureMore: 3
+      filesUnsureMore: 3,
+      filesAgentMade: ['docs/guide.txt', 'src/parser.ts']
     }))
   },
   render: () => <NativeChatRewindDialogHost controller={controller} />

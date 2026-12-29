@@ -167,6 +167,6 @@ it('sends the names the person agreed to and shows the files a rewind kept (BAD-
     })
   })
   expect(shownToPerson).toContain(
-    "notice:Kept, because Orca can't tell that the agent made or changed it: notes.txt."
+    "notice:Kept, because Orca can't tell that it is the agent's: notes.txt."
   )
 })

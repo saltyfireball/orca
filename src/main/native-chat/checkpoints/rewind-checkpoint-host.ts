@@ -7,10 +7,8 @@ import type {
   StructuredAgentSessionHostSession
 } from '../agent-session-wire/host/structured-agent-session-host-types'
 import { hostStructuredAgentSessionCurrentWork } from '../agent-session-wire/observations/structured-agent-session-host-current-work'
-import {
-  forkAgentFilesSince,
-  type ForkAgentFileChange
-} from '../../fork/rewind-hand-made/rewind-agent-files'
+import type { ForkAgentFileChange } from '../../fork/rewind-hand-made/rewind-agent-files'
+import { forkAgentFilesOfChat } from '../../fork/rewind-hand-made/rewind-chat-files'
 import { rewindCheckpointStorage } from './rewind-checkpoint-storage'
 import { RewindCheckpointService, type RewindFileRestoreOutcome } from './rewind-checkpoint-service'
 import {
@@ -217,7 +215,15 @@ export function createStructuredAgentSessionRewindCheckpoints(
     const { deps, sessions } = readHost()
     const reads = sessions.get(sessionId)?.journal.reads
     try {
-      return reads ? await forkAgentFilesSince(reads, itemId, signal) : []
+      return reads
+        ? await forkAgentFilesOfChat({
+            reads,
+            storage: rewindCheckpointStorage(deps.journalDatabase),
+            sessionId,
+            itemId,
+            signal
+          })
+        : []
     } catch (error) {
       deps.logger.warn('reading which files the agent wrote failed', {
         scope: 'rewind-checkpoint-agent-files',

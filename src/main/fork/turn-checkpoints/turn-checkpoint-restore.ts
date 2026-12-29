@@ -109,21 +109,31 @@ export type RestoreOutcome = {
   blocked: string[]
 }
 
-/** Blobs the latest restore wrote back: an undo may delete such a file while it is unchanged. */
+/** Blobs the restore that an undo to `before` reverses wrote back; it may delete them while unchanged. */
 async function broughtBack(
   git: CheckpointGit,
   shadow: Shadow,
-  checkpoints: readonly StoredCheckpoint[]
+  checkpoints: readonly StoredCheckpoint[],
+  before: StoredCheckpoint
 ): Promise<Map<string, string>> {
   const latest = checkpoints.findLast((item) => item.kind === 'restore' && item.undoTo)
-  const before = checkpoints.find((item) => item.id === latest?.undoTo)
-  if (!latest || !before) {
+  if (latest?.undoTo !== before.id) {
     return new Map()
   }
-  const changes = await treeDiff(git, shadow, before.tree, latest.tree)
-  return new Map(
-    changes.filter((item) => item.status === 'A').map((item) => [item.path, item.newSha])
-  )
+  const added = async (tree: string) =>
+    new Map(
+      (await treeDiff(git, shadow, before.tree, tree))
+        .filter((item) => item.status === 'A')
+        .map((item) => [item.path, item.newSha])
+    )
+  const after = await added(latest.tree)
+  const source = checkpoints.find((item) => item.id === latest.restoredFrom)
+  if (!source) {
+    return after
+  }
+  // A file someone made while the restore ran is in the tree after it, not in the one it restored.
+  const restored = await added(source.tree)
+  return new Map([...after].filter(([path, sha]) => restored.get(path) === sha))
 }
 
 /** Whether writing `path` would first remove something that stays: git clears the way with -f. */
@@ -157,8 +167,8 @@ async function isInTheWay(
 
 /**
  * Puts the working tree back to `id`: its files are written back, and with `deleteNew` the files it
- * lacks are deleted. Without, those stay and are named, since they may be the person's own; only a
- * file the latest restore itself brought back goes (an undo). A checkpoint of the files as they are
+ * lacks are deleted. Without, those stay and are named, since they may be the person's own; only an
+ * `undo` takes away what the restore it reverses brought back. A checkpoint of the files as they are
  * comes first (so the restore can be undone), and one of the restored state after. Left alone: a file
  * the checkpoint left out because it was ignored or over the size cap then, although it no longer is,
  * and an ignored file on disk that the checkpoint holds an older copy of (an undo of such a restore).
@@ -174,6 +184,8 @@ export async function restoreCheckpoint(
     maxFileBytes: number
     origin?: CheckpointOrigin
     deleteNew?: boolean
+    /** Reverses the latest restore, whose `undoTo` is `id`. */
+    undo?: boolean
     /** Git for Windows writes through a junction as if it were a folder; elsewhere git replaces a link. */
     gitFollowsLinks?: boolean
   }
@@ -214,9 +226,11 @@ export async function restoreCheckpoint(
     target.id,
     added.map((item) => item.path)
   )
-  const restored = options.deleteNew ? null : await broughtBack(git, shadow, checkpoints)
+  const restored = options.undo
+    ? await broughtBack(git, shadow, checkpoints, target)
+    : new Map<string, string>()
   const isNew = (item: (typeof added)[number]) =>
-    restored !== null && restored.get(item.path) !== item.oldSha
+    !options.deleteNew && restored.get(item.path) !== item.oldSha
   const isIgnoredNow = await ignoredNow(git, shadow, pre.id)
   const kept = [...leftOut]
   const removable = added.filter((item) => !leftOut.has(item.path))

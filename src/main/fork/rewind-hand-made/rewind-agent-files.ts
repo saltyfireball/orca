@@ -16,8 +16,22 @@ const UNNAMED = 'file'
 /** A call's input past the journal's limit is kept as the head of its JSON. */
 const CUT_INPUT_PATH = /^\{"file_path":("(?:[^"\\]|\\.)*")/
 
-/** One finished edit, in journal order. `gone`: the agent deleted the file or moved it away. */
-export type ForkAgentFileChange = { path: string; gone?: boolean }
+/** What Claude's Write answers for a file that was not there; an overwrite is answered otherwise. */
+const CREATED = /^\s*File created successfully/
+
+/** One finished edit, in journal order. */
+export type ForkAgentFileChange = {
+  path: string
+  /** The agent deleted the file. */
+  gone?: boolean
+  /** The agent's tool says that the file is new. */
+  made?: boolean
+  /** Where the agent moved the file from. */
+  from?: string
+  /** The file was there before the agent said it made it or moved another over it. */
+  existed?: boolean
+  sequence?: number
+}
 type Change = ForkAgentFileChange
 
 function field(input: unknown, name: string): string | null {
@@ -39,8 +53,12 @@ function editedFiles(pair: Parameters<typeof editFilesFromToolPair>[0]): Change[
     file.path === UNNAMED
       ? []
       : [
-          ...(file.oldPath ? [{ path: file.oldPath, gone: true }] : []),
-          { path: file.path, gone: file.changeKind === 'deleted' }
+          {
+            path: file.path,
+            ...(file.changeKind === 'deleted' ? { gone: true } : {}),
+            ...(file.changeKind === 'added' ? { made: true } : {}),
+            ...(file.oldPath ? { from: file.oldPath } : {})
+          }
         ]
   )
 }
@@ -50,22 +68,21 @@ const isAbsolute = (path: string) => /^(?:[/\\]|[A-Za-z]:[/\\])/.test(path)
 function changesOf(body: AgentJournalItemBody): Change[] {
   if (body.kind === 'diff') {
     const named = (body.paths ?? [body.path]).filter((path) => !isNativeChatFileCountPath(path))
-    return [
-      ...named.map((path) => ({ path })),
-      ...editedFiles({
-        name: 'Diff',
-        input: { path: body.path, ...(body.paths ? { paths: body.paths } : {}) },
-        state: 'completed',
-        result: { output: body.patch.head }
-      })
-    ]
+    const edited = editedFiles({
+      name: 'Diff',
+      input: { path: body.path, ...(body.paths ? { paths: body.paths } : {}) },
+      state: 'completed',
+      result: { output: body.patch.head }
+    })
+    const told = new Set(edited.flatMap(({ path, from }) => [path, from]))
+    return [...named.filter((path) => !told.has(path)).map((path) => ({ path })), ...edited]
   }
   if (body.kind !== 'tool-call' || body.state !== 'completed') {
     return []
   }
   if (FILE_TOOLS.has(body.name)) {
     const path = body.editPatch?.filePath ?? writtenFile(body.input)
-    return path ? [{ path }] : []
+    return path ? [{ path, ...(CREATED.test(body.output?.head ?? '') ? { made: true } : {}) }] : []
   }
   const changes = editedFiles({
     name: body.name,
@@ -87,7 +104,7 @@ export async function forkAgentFilesSince(
   if (since === undefined) {
     return []
   }
-  const found: { changes: Change[]; call: string | null }[] = []
+  const found: { changes: Change[]; call: string | null; own?: string }[] = []
   const finished = new Set<string>()
   await reads.visitItems(
     { kinds: ['tool-call', 'diff'], ...(signal ? { signal } : {}) },
@@ -103,8 +120,25 @@ export async function forkAgentFilesSince(
       if (body.kind === 'diff' && !call && parseAgentJournalItemKey(id)?.provider !== 'codex') {
         return
       }
-      found.push({ changes: changesOf(body), call })
+      found.push({
+        changes: changesOf(body).map((change) => ({ ...change, sequence })),
+        call,
+        ...(body.kind === 'tool-call' && body.callId ? { own: body.callId } : {})
+      })
     }
   )
-  return found.flatMap(({ changes, call }) => (call === null || finished.has(call) ? changes : []))
+  const done = found.filter(({ call }) => call === null || finished.has(call))
+  // The diff beside a call can be the one that says the file is new.
+  const madeIn = new Set(
+    done.flatMap(({ changes, call }) =>
+      call === null ? [] : changes.flatMap(({ path, made }) => (made ? [`${call}\0${path}`] : []))
+    )
+  )
+  return done.flatMap(({ changes, own }) =>
+    changes.map((change) =>
+      own && !change.gone && !change.from && madeIn.has(`${own}\0${change.path}`)
+        ? { ...change, made: true }
+        : change
+    )
+  )
 }

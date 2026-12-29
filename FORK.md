@@ -11051,22 +11051,32 @@ ones `SLRM-123 `).
   - Files the agent did not make (BAD-2233). Orca's own rewind of a chat with its files is meant to undo
     "both agent and manual file edits made since this turn": every untracked file newer than the message
     was deleted, a person's too, the window named none of them, and a rewind has no undo. Now a rewind
-    deletes or changes back only files the chat shows its agent made or changed: the paths of its
-    finished edits after the message (`src/main/fork/rewind-hand-made/rewind-agent-files.ts`). Any other
-    file that a rewind would delete or change, one a shell command wrote included, is listed in the
+    changes back only files the chat shows its agent changed, and deletes only files it shows its agent
+    made: the paths of its finished edits after the message
+    (`src/main/fork/rewind-hand-made/rewind-agent-files.ts`). Any other file that a rewind would delete
+    or change, one a shell command wrote or a person made and the agent edited included, is listed in the
     window by name with an unticked "Rewind the files listed here too", on the desktop and the phone. The
     host acts only on the names that come back (`agreedFiles`), so a file made after the window opened
     stays, as do files past the 200 it lists; the chat then names what it kept (`filesHandMade`). A kept
     file in a folder's place, or a kept folder in a file's, keeps that place. An app from before this
-    names no file and agrees to none, so they are kept. Limits: a file the agent also edited is rewound
-    whole, with the person's edits in it, and the window says so; a list that takes over 10 s to make is
-    shown as far as it got, and the rest is kept.
+    names no file and agrees to none, so they are kept.
+    A file counts as made by the agent when its tool said so: Claude's "File created successfully", or a
+    diff or patch that adds the file. Codex says "added" of a file it wrote over too, so the snapshot
+    taken before that turn is asked whether it had the file (`rewind-agent-made.ts`). With no such word, or
+    a snapshot that has the file or cannot be read, the file is asked about. A file the agent moved
+    counts as what it was before: a hand-made one is asked about, and one the message had may go when the
+    original comes back. The agent's own files that will be deleted are named in the window
+    (`filesAgentMade`), as a person may have edited them since; they need no tick.
+    Limits: a file that was there at the message and that the agent also edited is rewound whole, with
+    the person's edits in it, and the window says so; a list that takes over 10 s to make is shown as far
+    as it got and says that it is not whole, and what it did not ask about is kept.
     `orca checkpoint restore` has no chat to read, so it keeps every file the checkpoint lacks, names
-    them and says how to delete them: `--delete-new`, which an undo reverses. Nothing that stays is
-    removed to put a file back; that file is named as not put back. `undo` takes away only what the
-    restore it reverses brought back, while unchanged. Edits to files the checkpoint has are still
-    overwritten, and an undo brings them back. Tests: `rewind-hand-made.test.ts`, real git through a real
-    chat host, and `turn-checkpoint.test.ts`, "keeps and names files the checkpoint lacks".
+    them and says how to delete them: `--delete-new`, which an undo reverses. That holds for a file an
+    earlier restore or undo brought back too. Nothing that stays is removed to put a file back; that file
+    is named as not put back. Only `undo` takes away what the restore it reverses brought back, while
+    unchanged. Edits to files the checkpoint has are still overwritten, and an undo brings them back.
+    Tests: `rewind-hand-made.test.ts`, real git through a real chat host, and `turn-checkpoint.test.ts`,
+    the cases that name BAD-2233.
   - Restore is refused while another agent of this host is `working` or `blocked` in the same
     directory; `--force` overrides (a stale row would otherwise lock the user out).
   - Retention: `forkTurnCheckpointKeep` (50) newest and `forkTurnCheckpointRetentionDays` (3)
@@ -17926,6 +17936,7 @@ Apply these in this order. Each one is a single commit.
 886. `BAD-2232 A worker's pull request check looks in the repositories the branch was pushed to, so it finds one in a fork; one merged at the workspace's commit is judged like an open one, and one merged elsewhere is refused by commit`
 887. `BAD-2234 Tests: a local Worker whose port was taken between the pick and the start is started again on new ports, so the Blackfish Cloud tests step no longer fails on "Address already in use"`
 888. `BAD-2233 A rewind keeps files the chat's agent did not make or change, or lists them and asks first; orca checkpoint restore keeps files the checkpoint lacks unless --delete-new`
+889. `BAD-2233 A rewind asks before it deletes a hand-made file the agent edited or moved, and names the agent's own files it deletes; a plain orca checkpoint restore keeps a file an earlier restore brought back`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -20535,7 +20546,7 @@ Upstream files only get short hooks, which keeps merges small:
   writes for `forkLookOnly`, with `forkLookForCleanTargets` in `git-checkpoint-restore-clean.ts`;
   `git-checkpoint-env.ts` has `target.forkHandMade`, set in `rewind-checkpoint-restore-transaction.ts`;
   `rewind-checkpoint-service.ts`, `-budget.ts` and `-host.ts` pass the agent's files in and the names
-  out. The files that carry `filesLeftOut` carry `filesHandMade` too; `agreedFiles` goes from both
+  out; `-host.ts` reads them through `forkAgentFilesOfChat`. The files that carry `filesLeftOut` carry `filesHandMade` too; `agreedFiles` goes from both
   rewind dialogs through `use-structured-agent-session-rewind.ts`, `use-native-chat-rewind.ts`,
   `use-mobile-structured-agent-rewind.ts` and `structured-agent-session-params.ts`. A merge that drops a
   host hook fails `rewind-hand-made.test.ts`; the phone's carrying and both notices fail the two rewind

@@ -61,7 +61,7 @@ function nameSome(paths: readonly string[]): string {
 }
 
 function restoreNote(outcome: RestoreOutcome): string | null {
-  const { target, changedFiles, kept, links, keptNew, deleted, blocked } = outcome
+  const { target, pre, changedFiles, kept, links, keptNew, deleted, blocked } = outcome
   const lines: string[] = []
   if (links.length > 0) {
     lines.push(
@@ -83,7 +83,10 @@ function restoreNote(outcome: RestoreOutcome): string | null {
     lines.push(`Not put back, because something that was kept is in the way: ${nameSome(blocked)}.`)
   }
   if (deleted.length > 0) {
-    lines.push(`Deleted: ${nameSome(deleted)}.`)
+    const more = deleted.length > NAMED_PATHS
+    lines.push(
+      `Deleted: ${nameSome(deleted)}.${more ? ` To list every one: orca checkpoint diff ${pre.id} --now.` : ''}`
+    )
   }
   if (changedFiles === 0) {
     lines.push(
@@ -230,7 +233,7 @@ export function createTurnCheckpointService(deps: TurnCheckpointServiceDeps) {
   function restore(
     workspacePath: string,
     id: string,
-    options: { force?: boolean; deleteNew?: boolean } = {}
+    options: { force?: boolean; deleteNew?: boolean; undo?: boolean } = {}
   ): Promise<ForkTurnCheckpointsRestoreResult> {
     return enqueue(workspacePath, async () => {
       refuseWhileBusy(workspacePath, options.force)
@@ -242,6 +245,7 @@ export function createTurnCheckpointService(deps: TurnCheckpointServiceDeps) {
         now: deps.now(),
         maxFileBytes,
         deleteNew: options.deleteNew,
+        undo: options.undo,
         gitFollowsLinks: deps.gitFollowsLinks
       })
       return {
@@ -266,7 +270,7 @@ export function createTurnCheckpointService(deps: TurnCheckpointServiceDeps) {
     if (!latest?.undoTo) {
       throw new Error('There is no restore to undo.')
     }
-    return restore(workspacePath, latest.undoTo, options)
+    return restore(workspacePath, latest.undoTo, { ...options, undo: true })
   }
 
   /**

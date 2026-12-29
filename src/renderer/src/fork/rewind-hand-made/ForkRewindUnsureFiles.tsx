@@ -3,7 +3,11 @@
 import { useId } from 'react'
 import { Checkbox } from '@/components/ui/checkbox'
 import { useTranslate } from '@/i18n/use-translate'
-import { forkRewindShownName, type ForkRewindUnsureFile } from '#shared/fork/rewind-hand-made'
+import {
+  forkRewindShownName,
+  type ForkRewindUnsure,
+  type ForkRewindUnsureFile
+} from '#shared/fork/rewind-hand-made'
 
 export function ForkRewindUnsureFiles({
   files,
@@ -21,10 +25,7 @@ export function ForkRewindUnsureFiles({
   return (
     <div className="rounded-lg border border-border/70 px-3 py-2.5">
       <p className="text-sm font-medium text-foreground">
-        {t(
-          'fork.rewindHandMade.title',
-          "Orca can't tell that the agent made or changed these files"
-        )}
+        {t('fork.rewindHandMade.title', "Orca can't tell that these files are the agent's")}
       </p>
       <ul className="scrollbar-sleek mt-1.5 max-h-40 space-y-0.5 overflow-y-auto text-xs text-muted-foreground">
         {files.map((file) => (
@@ -53,6 +54,46 @@ export function ForkRewindUnsureFiles({
         />
         {t('fork.rewindHandMade.agree', 'Rewind the files listed here too')}
       </label>
+    </div>
+  )
+}
+
+/** Names what the rewind deletes without asking: files the agent made, maybe edited by the person. */
+export function ForkRewindAgentMadeFiles({
+  files
+}: {
+  files: Pick<ForkRewindUnsure, 'filesAgentMade' | 'filesAgentMadeMore' | 'filesListCut'>
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  const { filesAgentMade: made = [], filesAgentMadeMore: more = 0, filesListCut } = files
+  if (made.length === 0 && !filesListCut) {
+    return null
+  }
+  return (
+    <div className="rounded-lg border border-border/70 px-3 py-2.5">
+      <p className="text-sm font-medium text-foreground">
+        {t('fork.rewindHandMade.agentMade', 'Files the agent made, which will be deleted')}
+      </p>
+      <ul className="scrollbar-sleek mt-1.5 max-h-40 space-y-0.5 overflow-y-auto text-xs">
+        {made.map((file) => (
+          <li key={file} className="break-all font-mono text-foreground">
+            {forkRewindShownName(file)}
+          </li>
+        ))}
+      </ul>
+      {more > 0 ? (
+        <p className="mt-1.5 text-xs text-muted-foreground">
+          {t('fork.rewindHandMade.agentMadeMore', '+{{count}} more', { count: more })}
+        </p>
+      ) : null}
+      {filesListCut ? (
+        <p className="mt-1.5 text-xs text-muted-foreground">
+          {t(
+            'fork.rewindHandMade.listCut',
+            'Orca could not list every file. More files the agent made may be deleted.'
+          )}
+        </p>
+      ) : null}
     </div>
   )
 }

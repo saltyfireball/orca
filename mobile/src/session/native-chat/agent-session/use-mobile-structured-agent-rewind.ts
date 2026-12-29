@@ -35,7 +35,10 @@ const rewindCheckpointSchema = z.discriminatedUnion('canRestoreFiles', [
     canRestoreFiles: z.literal(true),
     // Fork (BAD-2233)
     filesUnsure: z.array(z.object({ path: z.string(), deletes: z.boolean() })).optional(),
-    filesUnsureMore: z.number().optional()
+    filesUnsureMore: z.number().optional(),
+    filesAgentMade: z.array(z.string()).optional(),
+    filesAgentMadeMore: z.number().optional(),
+    filesListCut: z.boolean().optional()
   }),
   z.looseObject({
     canRestoreFiles: z.literal(false),

@@ -1,7 +1,7 @@
 // Fork test (BAD-2233): a chat's rewind keeps a file its agent did not make or change until the person
 // agrees to it by name. Real git and a real chat host: capture, the dialog's check, the rewind.
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -19,6 +19,7 @@ import {
   HOST_TEST_SESSION as SESSION,
   hostTestOperationId
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import { journalPayload } from '../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 
 installRealWorkerThreadChildProcesses()
@@ -54,33 +55,55 @@ afterEach(async () => {
 })
 
 let rows = 0
+let turns = 0
 const row = (body: AgentJournalItemBody) =>
   rig.journal().appendItem(
     {
       provider: 'codex',
       threadId: 'thread-tools',
-      turnId: 'turn-one',
+      turnId: `turn-${turns}`,
       ordinal: (rows += 1)
     },
     body,
     { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
   )
-const agentWrote = (name: string, state: 'completed' | 'failed' = 'completed') =>
+const CREATED = 'File created successfully at: '
+const agentWrote = (name: string, state: 'completed' | 'failed' = 'completed', answer = CREATED) =>
   row({
     kind: 'tool-call',
     name: 'Write',
     input: { file_path: at(name), content: 'agent\n' },
-    state
+    state,
+    output: journalPayload(`${answer}${at(name)}`)
+  })
+const agentEdited = (name: string) =>
+  row({
+    kind: 'tool-call',
+    name: 'Edit',
+    input: { file_path: at(name), old_string: 'a', new_string: 'b' },
+    state: 'completed',
+    output: journalPayload(`The file ${at(name)} has been updated.`)
+  })
+const agentMoved = (from: string, to: string) =>
+  row({
+    kind: 'tool-call',
+    name: 'apply_patch',
+    input: {
+      patch: `*** Begin Patch\n*** Update File: ${at(from)}\n*** Move to: ${at(to)}\n@@\n-a\n+b\n*** End Patch`
+    },
+    state: 'completed'
   })
 
 /** A turn is sent and answered; the checkpoint is taken before it. Returns the message's id. */
 async function turn(): Promise<string> {
-  await rig.settleAccepted(await rig.workingSend(), 'one')
+  await rig.settleAccepted(await rig.workingSend(), String((turns += 1)))
   const page = await rig.host.history({ sessionId: SESSION, direction: 'tail' })
   if (!page.ok) {
     throw new Error('history refused')
   }
-  return page.page.items.find((item) => item.body.kind === 'message')!.itemId
+  return page.page.items.findLast(
+    (item) => item.body.kind === 'message' && item.body.role === 'user'
+  )!.itemId
 }
 
 async function rewind(itemId: string, agreedFiles?: string[]) {
@@ -128,7 +151,8 @@ it('keeps a hand-made file and names it, and takes away what the agent made', as
       { path: 'docs/plan.txt', deletes: true },
       { path: 'notes.txt', deletes: true },
       { path: 'todo.txt', deletes: false }
-    ]
+    ],
+    filesAgentMade: ['docs/made.txt', 'made.txt']
   })
   // The check only looks.
   expect(await read('app.txt')).toBe('agent\n')
@@ -188,6 +212,7 @@ it('leaves a hand-made file that took the place of a folder, and a folder that t
   const itemId = await turn()
   await rm(at('lib'), { recursive: true })
   await writeFile(at('lib'), 'by hand\n')
+  await agentEdited('lib')
   await rm(at('todo.txt'))
   await mkdir(at('todo.txt'))
   await writeFile(at('todo.txt/list.txt'), 'by hand\n')
@@ -201,4 +226,104 @@ it('leaves a hand-made file that took the place of a folder, and a folder that t
   expect(await read('app.txt')).toBe('one\n')
   expect(await read('lib')).toBe('by hand\n')
   expect(await read('todo.txt/list.txt')).toBe('by hand\n')
+})
+
+it('keeps and names a hand-made file the agent edited later, until the person agrees', async () => {
+  const itemId = await turn()
+  await writeFile(at('my-notes.txt'), 'by hand\n')
+  await writeFile(at('whole.txt'), 'by hand\n')
+  await turn()
+  await writeFile(at('my-notes.txt'), 'by hand\nagent\n')
+  await agentEdited('my-notes.txt')
+  await agentWrote('whole.txt', 'completed', 'Updated: ')
+
+  const named = {
+    canRestoreFiles: true,
+    filesUnsure: [
+      { path: 'my-notes.txt', deletes: true },
+      { path: 'whole.txt', deletes: true }
+    ]
+  }
+  expect(await check(itemId)).toEqual(named)
+  expect(await rewind(itemId, ['whole.txt'])).toMatchObject({
+    ok: true,
+    value: { filesRestored: true, filesHandMade: ['my-notes.txt'] }
+  })
+  expect(await read('my-notes.txt')).toBe('by hand\nagent\n')
+  expect(existsSync(at('whole.txt'))).toBe(false)
+})
+
+it('names a file the agent made that the person edited later, and takes it away', async () => {
+  const itemId = await turn()
+  await agentWrote('made.txt')
+  await writeFile(at('made.txt'), 'agent\nby hand\n')
+  await turn()
+  await agentEdited('made.txt')
+
+  expect(await check(itemId)).toEqual({ canRestoreFiles: true, filesAgentMade: ['made.txt'] })
+  await rewind(itemId)
+  expect(existsSync(at('made.txt'))).toBe(false)
+})
+
+it('does not believe an agent that calls a file new when the snapshot before the turn has it', async () => {
+  const itemId = await turn()
+  await writeFile(at('my-notes.txt'), 'by hand\n')
+  await turn()
+  // As Codex reports a file it adds, also when it writes over one.
+  for (const name of ['my-notes.txt', 'made.txt']) {
+    await writeFile(at(name), 'agent\n')
+    await row({
+      kind: 'diff',
+      path: at(name),
+      patch: journalPayload(
+        `diff --git a/${at(name)} b/${at(name)}\n--- /dev/null\n+++ b/${at(name)}\n@@ -0,0 +1,1 @@\n+agent`
+      )
+    })
+  }
+
+  expect(await check(itemId)).toEqual({
+    canRestoreFiles: true,
+    filesUnsure: [{ path: 'my-notes.txt', deletes: true }],
+    filesAgentMade: ['made.txt']
+  })
+  await rewind(itemId)
+  expect(await read('my-notes.txt')).toBe('agent\n')
+  expect(existsSync(at('made.txt'))).toBe(false)
+})
+
+it('keeps a hand-made file the agent moved, and takes back the move of a file the message had', async () => {
+  const itemId = await turn()
+  await writeFile(at('my-notes.txt'), 'by hand\n')
+  await turn()
+  await rename(at('my-notes.txt'), at('renamed.txt'))
+  await agentMoved('my-notes.txt', 'renamed.txt')
+  await rename(at('app.txt'), at('main.txt'))
+  await agentMoved('app.txt', 'main.txt')
+
+  expect(await check(itemId)).toEqual({
+    canRestoreFiles: true,
+    filesUnsure: [{ path: 'renamed.txt', deletes: true }],
+    filesAgentMade: ['main.txt']
+  })
+  await rewind(itemId)
+  expect(await read('renamed.txt')).toBe('by hand\n')
+  expect(await read('app.txt')).toBe('one\n')
+  expect(existsSync(at('main.txt'))).toBe(false)
+})
+
+it('a second rewind does not take a hand-made file for one the first took away', async () => {
+  const first = await turn()
+  const second = await turn()
+  await writeFile(at('notes.txt'), 'agent\n')
+  await agentWrote('notes.txt')
+  await rewind(second)
+  expect(existsSync(at('notes.txt'))).toBe(false)
+  await writeFile(at('notes.txt'), 'by hand\n')
+
+  expect(await check(first)).toEqual({
+    canRestoreFiles: true,
+    filesUnsure: [{ path: 'notes.txt', deletes: true }]
+  })
+  expect(await rewind(first)).toMatchObject({ ok: true, value: { filesRestored: true } })
+  expect(await read('notes.txt')).toBe('by hand\n')
 })
