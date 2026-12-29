@@ -7695,6 +7695,13 @@ ones `SLRM-123 `).
       it has only lost the workspace. Not covered: a disk mounted by hand deeper than that, one mounted
       into a folder on Windows, and on macOS a disk mounted outside `/Volumes`. The Windows part is
       proved by unit tests only.
+    - A listed folder above the drive (BAD-2226). When `/etc/fstab` listed a parent folder and a disk was
+      there, that answered for a drive below it too: with `/run` listed, a workspace on an unplugged
+      `/run/media/sam/USB` read as deleted. The drive's own folder is now asked about as well. With a disk
+      at `/mnt` itself, whoever mounted it, a workspace whose folder below `/mnt` is gone or empty reads
+      "could not tell", since another disk may have been mounted there; it read as deleted. A listed folder
+      with nothing mounted is still the one named. The tests give their own fstab: some read the machine's,
+      and failed on GitHub's runner, which lists `/mnt`.
     - Code: `lost-work-forget.ts`, `lost-work-missing-drive.ts`. Tests: `lost-work-actions.test.ts`
       (real git: two missing, a locked and a present worktree; the drive returns with its staged file),
       `lost-work-missing-drive.test.ts`, `lost-work-scan.test.ts`, `lost-work-bulk.test.ts`.
@@ -17478,6 +17485,7 @@ Apply these in this order. Each one is a single commit.
 855. `BAD-2220 A teammate may not connect Telegram, Feishu or Lark to a bot shared with them, since whoever connects it counts as its owner there`
 856. `BAD-2218 Removing a teammate from a bot disconnects the Telegram and Lark links they made, tries a failed one again, and names links whose maker is unknown`
 857. `BAD-2155 A reply to an approval's own message in Telegram or Lark refuses it, with the words as Claude's reason or Codex's next message, under the same rule as its buttons`
+858. `BAD-2226 The missing-drive check asks about a drive below a folder fstab lists, and cannot tell when a disk is at /mnt itself and the workspace's folder below it is gone or empty; its tests no longer read the machine's fstab`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

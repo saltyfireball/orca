@@ -119,6 +119,7 @@ export async function missingPathDrive(
     return missingWindowsDrive(path)
   }
   const root = MOUNT_ROOTS[io.platform]?.find((candidate) => path.startsWith(`${candidate}/`))
+  const drive = root ? mountFolder(root, path) : null
   let listed: string | null = null
   if (io.platform === 'linux') {
     try {
@@ -127,21 +128,30 @@ export async function missingPathDrive(
       return { path, state: 'unknown' }
     }
   }
-  const folder = listed ?? (root ? mountFolder(root, path) : null)
-  if (!folder) {
+  if (!listed && !drive) {
     return io.platform === 'linux' && !root ? emptyTopFolder(path, io) : null
   }
-  // An fstab folder counts as mounted only by itself; elsewhere any mount below the root may hold it.
-  const above = listed ?? root
   const fold = (value: string) => (io.platform === 'darwin' ? value.toLowerCase() : value)
-  const covers = (point: string) =>
-    fold(`${point}/`).startsWith(fold(`${above}/`)) && fold(path).startsWith(fold(`${point}/`))
+  let mounts: string[]
   try {
-    if ((await io.hostMounts()).some(covers)) {
-      return null
-    }
+    const points = await io.hostMounts()
+    mounts = points.filter((point) => fold(path).startsWith(fold(`${point}/`)))
   } catch {
-    return { path: folder, state: 'unknown' }
+    return { path: listed ?? drive ?? path, state: 'unknown' }
   }
-  return unmountedFolder(folder)
+  const mountedFrom = (folder: string) =>
+    mounts.some((point) => fold(`${point}/`).startsWith(fold(`${folder}/`)))
+  if (listed && !mountedFrom(listed)) {
+    return unmountedFolder(listed)
+  }
+  // BAD-2226: a mounted fstab folder above the drive's own says nothing about the drive.
+  if (!root || !drive || mounts.some((point) => fold(point).startsWith(fold(`${root}/`)))) {
+    return null
+  }
+  if (!mountedFrom(root)) {
+    return unmountedFolder(drive)
+  }
+  // A disk at /mnt itself: a folder of it that is gone or empty may be where another was mounted.
+  const below = drive === path ? null : await unmountedFolder(drive)
+  return below?.state === 'not-mounted' ? { path: drive, state: 'unknown' } : null
 }
