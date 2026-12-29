@@ -121,7 +121,8 @@ describe('gitPull patch-id collision safety against real git', () => {
     })
 
     await gitPull(work)
-    expect(commands.some((args) => args[0] === 'fetch')).toBe(false)
+    // Only the fork's look for ignored files fetches first (BAD-2189), not the collision check too.
+    expect(commands.filter((args) => args[0] === 'fetch')).toHaveLength(1)
 
     // branch.topic.rebase=true overrides pull.rebase=false and still protects whitespace twins.
     git(work, ['config', 'branch.topic.rebase', 'true'])

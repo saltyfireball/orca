@@ -56,6 +56,10 @@ import { runWithGitWorktreeOperationLock } from '../../../shared/git/worktrees/g
 import { trackGitOperationWriters } from '../command-runner/git-writer-lifetime'
 import { isPullRebaseConfigured } from './pull-rebase-config'
 import {
+  forkKeepIgnoredFilesOnPull,
+  IgnoredFilesInTheWayError
+} from '../../fork/pull-ignored-files/pull-ignored-files'
+import {
   gitWithDanglingCheckpointRefRecovery,
   withDanglingCheckpointRefRecovery
 } from './dangling-checkpoint-ref-recovery'
@@ -187,6 +191,7 @@ async function gitPullWithArgs(
     }
     let upstream = target ? null : await resolveEffectiveGitUpstream(runGit)
     let effectivePullArgs = pullArgs
+    let fetched = afterFetch === true
     if (
       !pullArgsSpecifyReconciliation(pullArgs) &&
       (await isPullRebaseConfigured(runGit)) &&
@@ -212,6 +217,7 @@ async function gitPullWithArgs(
         const fetchTarget =
           target ?? (upstream && !upstream.isConfiguredUpstream ? upstream : undefined)
         await runGitFetch(worktreePath, fetchTarget, options, { prune: false })
+        fetched = true
         status = await getUpstreamStatus(worktreePath, fetchTarget, exact)
         if (status.ahead && status.behind && !status.hasPatchIdCollision && !status.headOid) {
           throw new Error('Could not compare local and upstream commits safely. Retry Pull.')
@@ -234,6 +240,13 @@ async function gitPullWithArgs(
     const ref = pullTarget
       ? ['--end-of-options', pullTarget.remoteName, `refs/heads/${pullTarget.branchName}`]
       : []
+    // Fork (BAD-2189): `git pull` fetches again, so this looks at what the fetch before it brought.
+    if (!fetched) {
+      await runGitFetch(worktreePath, pullTarget ?? undefined, options, { prune: false })
+    }
+    await forkKeepIgnoredFilesOnPull(worktreePath, pullTarget, upstream, execOptions, async () =>
+      pullArgsSpecifyReconciliation(effectivePullArgs) ? false : isPullRebaseConfigured(runGit)
+    )
     const pullStderr = await withDanglingCheckpointRefRecovery(worktreePath, options, () =>
       runPullWithDivergenceFallback(effectivePullArgs, (args) =>
         runGit(['pull', ...args, ...ref]).then(({ stderr }) => stderr)
@@ -243,6 +256,9 @@ async function gitPullWithArgs(
     // Why stderr only: stdout's diffstat lists file names that could match the message.
     return { autostashConflict: AUTOSTASH_REAPPLY_CONFLICT.test(pullStderr) }
   } catch (error) {
+    if (error instanceof IgnoredFilesInTheWayError) {
+      throw error
+    }
     throw new Error(normalizeGitErrorMessage(error, 'pull'))
   } finally {
     gitDiffReadDedupe.clear()

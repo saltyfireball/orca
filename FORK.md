@@ -11504,9 +11504,9 @@ ones `SLRM-123 `).
     with exit 0. The merge passes `--no-overwrite-ignore`, as upstream's own fast-forward and branch
     switch do: git refuses, the checkout stays, and the pass reports `update-failed` with git's reason
     and the file names. Test: `main-sync-repo.test.ts`, real git; without the flag the file is
-    replaced. Not covered: the Pull and Sync buttons and the rebase on base run `git pull` and `git
-    rebase`. `git pull` refuses the flag as unknown, and a true merge or a rebase replaces the ignored
-    file even with it (git 2.43), so they need a check of their own.
+    replaced. The Pull and Sync buttons and the rebase on base have a check of their own (BAD-2189):
+    `git pull` refuses the flag as unknown, and a true merge or a rebase replaces the ignored file even
+    with it (git 2.43).
   - Each move, and each new reason a project was left alone, is logged as `[fork-main-sync]`.
   - Settings (Settings > Blackfish > Projects, or `orca settings`): `forkMainSync` (off),
     `forkMainSyncMinutes` (15, from 5 to 1440), `forkMainSyncProjects` (names, ids or paths;
@@ -15507,6 +15507,25 @@ ones `SLRM-123 `).
   - **Code.** `src/main/fork/plugin-caller/`, `src/renderer/src/fork/plugin-person-press/`. Hooks:
     see the patch list's hook entry.
 
+- **Pull, Sync and rebase never replace an ignored file (BAD-2189).** When the upstream starts to
+  track a path git ignores here, such as `.env`, a pull, a merge and a rebase replaced the local file and
+  reported success; git keeps no copy of it.
+  - **The rule.** After the fetch and before the merge or rebase, Orca lists the paths the incoming side
+    would write that this branch does not track, looks which of them lie on disk, and asks git which of
+    those it ignores. If any is there, nothing moves and the error names them (five, then a count): "This
+    ignored file would be overwritten by the pull: .env. Move or rename it, then try again." Orca never
+    moves or deletes the file. Untracked files git does not ignore are still refused by git itself.
+  - **Where.** Pull, Fast-forward, Sync and the rebase on base. A headless or SSH host runs the same
+    code for its own checkouts.
+  - **A file this branch stopped tracking** may stay in a merge, which keeps the removal. A rebase checks
+    out the upstream's copy first, and a change to it there comes back as a conflict, so those stop.
+  - **Limits.** `git pull` fetches again after the check, so a commit pushed in the moment between the
+    two is not looked at; a Pull makes one more fetch than before. A file with the same content as the
+    incoming one stops it too. A `git pull` typed in a terminal is git's own.
+  - **Test.** `pull-ignored-files.test.ts`, the real entry points against real git. Fails with the check
+    taken out.
+  - **Code.** `src/main/fork/pull-ignored-files/`. Hooks: see the patch list's hook entry.
+
 - **Computer Use takes the foreground only after a person (BAD-2186).** `orca computer ...
   --restore-window` and `launch-app --activate` bring an app to the front and use the person's own
   keyboard and pointer. Only the guide told an agent to ask first; the host took the flag from anyone.
@@ -17079,6 +17098,7 @@ Apply these in this order. Each one is a single commit.
 827. `BAD-2139 Opening a link or shaking an Android emulator from an agent closes the person's copy window like every other action, and a test names every backend command that must`
 828. `BAD-2185 A redirect to another server never carries the sign-in or key header of Orca's own request, on the desktop and on a headless server`
 829. `BAD-2186 An agent's --restore-window and launch-app --activate wait for a person, remembered per app and chat, and are refused in a turn no person started`
+830. `BAD-2189 Pull, Sync and the rebase on base stop before they would replace a file git ignores, such as .env, and name it`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -19729,6 +19749,10 @@ Upstream files only get short hooks, which keeps merges small:
   `forkRunAsPluginTypist`. A merge that drops the gate hook fails `plugin-caller.test.ts`; one that
   drops the frame host's fails `plugin-frame-person-press.test.ts`; one that drops the sendText
   hook fails `plugin-send-text-mark.test.ts`.
+- Ignored files on a pull (BAD-2189): `remote.ts` (`gitPullWithArgs`, after a fetch of its own where
+  none was made) calls `forkKeepIgnoredFilesOnPull` and `remote-rebase.ts` (after its fetch)
+  `forkKeepIgnoredFiles`; both pass its error on unworded. The stock `remote-pull-collision-real-git.test.ts` expects that one fetch. A merge
+  that drops a hook fails `pull-ignored-files.test.ts`.
 - Foreground after a person (BAD-2186): `computer.ts` calls `forkComputerForegroundPerson` first in
   each action, `getAppState` and `launchApp`; `orchestration-session-caller.ts` verifies the chat for
   such a request (`forkTakesForeground`); `agent-launch-surfaces.ts` and
