@@ -5,13 +5,16 @@
 // Turning the filter off is half of it: a file git finds unchanged keeps the blob the filter made
 // (git-crypt's encrypted bytes), and a rewind would write that. So a capture reads every file under
 // such a filter again as it is on disk, and the checkpoint records that it did.
+// BAD-2199: nor does it run a hook, such as the reference-transaction one its ref would start; those
+// the config names (Git 2.54) are off by name, since core.hooksPath does not reach them.
 // A filter set up outside the checkout (git-lfs, a global nbstripout) runs as before, and git-lfs
 // files keep upstream's own handling whoever set the filter up.
 import { stat, utimes } from 'node:fs/promises'
 import {
   GIT_CONFIG_SCOPED_LIST_ARGS,
   checkoutFilterNames,
-  checkoutFilterOverrideArgs
+  checkoutFilterOverrideArgs,
+  configHookOffArgs
 } from '#shared/fork/git-checkout-filters'
 import { readCheckpointRawFilters } from '../../native-chat/checkpoints/git-checkpoint-commit-metadata'
 import {
@@ -39,12 +42,20 @@ async function readCheckoutFilters(
   const values = stdout.split('\0').filter((_, index) => index % 2 === 1)
   const lfs = new Set(listLfsFilterNames(values.join('\0')))
   return {
-    args: checkoutFilterOverrideArgs(stdout),
+    args: [
+      '-c',
+      'core.hooksPath=/dev/null',
+      ...configHookOffArgs(stdout),
+      ...checkoutFilterOverrideArgs(stdout)
+    ],
     names: checkoutFilterNames(stdout).filter((name) => !lfs.has(name))
   }
 }
 
-/** The target for a capture: each filter the checkout sets is off and its files are stored raw. */
+/**
+ * The target for a capture, and for deleting its refs: each filter and hook the checkout sets
+ * is off, and the filters' files are stored raw.
+ */
 export async function forkCaptureFiltersOff(
   target: CheckpointGitTarget
 ): Promise<CheckpointGitTarget> {

@@ -32,7 +32,7 @@ export type CheckpointGitTarget = {
   privateIndexOnly?: boolean
   /** Settle only once each Git child has exited, so stopping also frees the folder on Windows. */
   terminationBarrier?: boolean
-  /** Fork (BAD-2161): `-c` arguments turning the checkout's own filters off, and what to do with their files. */
+  /** Fork (BAD-2161, BAD-2199): `-c` arguments turning the checkout's own filters and hooks off, and what to do with their files. */
   forkFilters?: { args: readonly string[]; raw: readonly string[]; guarded: readonly string[] }
 }
 

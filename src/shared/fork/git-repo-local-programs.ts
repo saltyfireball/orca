@@ -35,14 +35,14 @@ export function withFsmonitorOffForReads(args: string[]): string[] {
 
 /**
  * The automatic fetch's probe with each value's scope: the SSH command, and the other keys that name
- * a program git starts on a fetch (credential helpers, core.gitProxy, a remote's uploadpack).
+ * a program git starts on a fetch (credential helpers, core.gitProxy, a remote's uploadpack, a hook).
  */
 export const GIT_SSH_SCOPED_CONFIG_ARGS = [
   'config',
   '--show-scope',
   '--null',
   '--get-regexp',
-  '^(core\\.sshcommand|ssh\\.variant|credential\\..*helper|core\\.gitproxy|remote\\..*\\.uploadpack)$'
+  '^(core\\.sshcommand|ssh\\.variant|credential\\..*helper|core\\.gitproxy|remote\\..*\\.uploadpack|hook\\..*)$'
 ]
 
 const REPOSITORY_SCOPES = new Set(['local', 'worktree'])
@@ -56,6 +56,8 @@ export type ScopedUnattendedFetchConfig = {
   clearGitProxy: boolean
   /** Repository-scope remote.NAME.uploadpack keys; git keeps the first value, so none can be overridden. */
   repositoryUploadPacks: string[]
+  /** `hook.NAME.enabled` for each hook the repository names (Git 2.54), which core.hooksPath misses. */
+  repositoryHooks: string[]
 }
 
 /**
@@ -70,6 +72,7 @@ export function parseScopedGitSshConfig(stdout: string): ScopedUnattendedFetchCo
   let repositoryHelper = false
   let clearGitProxy = false
   const repositoryUploadPacks = new Set<string>()
+  const repositoryHooks = new Set<string>()
   const fields = stdout.split('\0')
   for (let index = 0; index + 1 < fields.length; index += 2) {
     const repository = REPOSITORY_SCOPES.has(fields[index])
@@ -81,6 +84,12 @@ export function parseScopedGitSshConfig(stdout: string): ScopedUnattendedFetchCo
     if (lower.startsWith('remote.') && lower.endsWith('.uploadpack')) {
       if (repository) {
         repositoryUploadPacks.add(key)
+      }
+      continue
+    }
+    if (lower.startsWith('hook.')) {
+      if (repository) {
+        repositoryHooks.add(`${key.slice(0, key.lastIndexOf('.'))}.enabled`)
       }
       continue
     }
@@ -112,6 +121,7 @@ export function parseScopedGitSshConfig(stdout: string): ScopedUnattendedFetchCo
     variant,
     config,
     clearGitProxy,
-    repositoryUploadPacks: [...repositoryUploadPacks]
+    repositoryUploadPacks: [...repositoryUploadPacks],
+    repositoryHooks: [...repositoryHooks]
   }
 }

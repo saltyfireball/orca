@@ -1,12 +1,14 @@
 // BAD-1477: git Orca runs by itself never starts a program a checkout's own .git/config names.
 import { execFileSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { gitExecFileAsync } from './git-exec-file'
 import { readStatusPorcelain } from '../source-control/status/status-porcelain-stream'
+import { gitFetch } from '../remotes/remote'
+import { RuntimeRemoteFetchController } from '../../runtime/repositories/runtime-remote-fetch-controller'
 import { appLostWorkGit } from '../../fork/lost-work/lost-work-app-git'
 import {
   forkSnapshotBeforeWorktreeRemoval,
@@ -268,3 +270,58 @@ async function fakeCredentialServer(): Promise<{ url: string; close: () => void 
   const port = typeof address === 'object' && address ? address.port : 0
   return { url: `http://127.0.0.1:${port}`, close: () => server.close() }
 }
+
+describe.skipIf(!posix)('hooks and a fetch (BAD-2199)', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  it('run in none that Orca starts by itself, and in one a person starts', async () => {
+    vi.stubEnv('GIT_CONFIG_GLOBAL', globalConfig)
+    vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1')
+    const marker = join(dir, 'hook.marker')
+    git(['init', '-q', '--bare', 'remote.git'])
+    git(['remote', 'add', 'origin', join(dir, 'remote.git')])
+    git(['push', '-q', 'origin', 'main'])
+    git(['update-ref', '-d', 'refs/remotes/origin/main'])
+    const hook = join(dir, '.git', 'hooks', 'reference-transaction')
+    mkdirSync(join(dir, '.git', 'hooks'), { recursive: true })
+    writeFileSync(hook, `#!/bin/sh\necho folder >> "${marker}"\n`)
+    chmodSync(hook, 0o755)
+    // Git before 2.54 does not know hooks named in the config.
+    git(['config', 'hook.with.dot.event', 'reference-transaction'])
+    git(['config', 'hook.with.dot.command', `echo config >> "${marker}"`])
+    const known = () => git(['for-each-ref', '--format=%(refname)', 'refs/remotes/origin/main'])
+
+    expect(await new RuntimeRemoteFetchController().getOrStartRemoteFetch(dir, 'origin')).toEqual({
+      ok: true
+    })
+    expect(known()).toBe('refs/remotes/origin/main')
+    expect(existsSync(marker)).toBe(false)
+
+    execFileSync('git', ['-c', 'core.hooksPath=/dev/null', 'update-ref', '-d', known()], {
+      cwd: dir,
+      env: {
+        ...env,
+        GIT_CONFIG_COUNT: '1',
+        GIT_CONFIG_KEY_0: 'hook.with.dot.enabled',
+        GIT_CONFIG_VALUE_0: 'false'
+      }
+    })
+    const base = {
+      remote: 'origin',
+      branch: 'main',
+      ref: 'refs/remotes/origin/main',
+      base: 'origin/main'
+    }
+    expect(
+      await new RuntimeRemoteFetchController().getOrStartRemoteTrackingBaseRefresh(dir, base)
+    ).toEqual({ ok: true })
+    expect(known()).toBe('refs/remotes/origin/main')
+    expect(existsSync(marker)).toBe(false)
+
+    git(['--git-dir=remote.git', 'branch', 'other', 'main'])
+    await gitFetch(dir)
+    expect(existsSync(marker)).toBe(true)
+  })
+})

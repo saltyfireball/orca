@@ -15,6 +15,7 @@ import {
   copyGitCheckpointRefIfUnchanged,
   restoreGitCheckpoint
 } from '../../native-chat/checkpoints/git-checkpoint-restore'
+import { deleteGitCheckpointRefs } from '../../native-chat/checkpoints/git-checkpoint-cleanup'
 
 const run = promisify(execFile)
 const REF = 'refs/orca/checkpoints/test'
@@ -175,5 +176,40 @@ describe.skipIf(process.platform === 'win32')('a checkout whose config names a f
     await restoreGitCheckpoint({ cwd: repo }, REF)
     expect(await read('lib/s.txt')).toBe('Sub\n')
     expect(await markers()).toBe('')
+  })
+})
+
+// BAD-2199: a checkpoint writes its ref in the project's own repository.
+describe.skipIf(process.platform === 'win32')('a checkout with hooks', () => {
+  it('runs none in a checkpoint, a copied one, a rewind or their cleanup', async () => {
+    await writeFile(at('a.txt'), 'first\n')
+    await git(repo, 'add', '.')
+    await git(repo, 'commit', '-q', '-m', 'base')
+    for (const event of ['reference-transaction', 'post-index-change', 'post-checkout']) {
+      const hook = at(`.git/hooks/${event}`)
+      await mkdir(path.dirname(hook), { recursive: true })
+      await writeFile(hook, `#!/bin/sh\necho folder >> "${marker}"\n`)
+      await chmod(hook, 0o755)
+      // Git before 2.54 does not know hooks named in the config.
+      await git(repo, 'config', '--add', 'hook.sample.event', event)
+    }
+    await git(repo, 'config', 'hook.sample.command', `echo config >> "${marker}"`)
+    await rm(marker, { force: true })
+
+    // Once from a clean checkout and once from changed files: two ways to write the ref.
+    await captureGitCheckpoint({ cwd: repo }, `${REF}-clean`)
+    await writeFile(at('a.txt'), 'second\n')
+    await warmGitCheckpointIndex({ cwd: repo }, REF, () => true)
+    await captureGitCheckpoint({ cwd: repo }, REF)
+    expect(await copyGitCheckpointRefIfUnchanged({ cwd: repo }, REF, `${REF}-2`)).toBe(true)
+    await writeFile(at('a.txt'), 'agent\n')
+    expect(await restoreGitCheckpoint({ cwd: repo }, `${REF}-2`)).toBe(true)
+    expect(await read('a.txt')).toBe('second\n')
+    await deleteGitCheckpointRefs({ cwd: repo }, [REF, `${REF}-2`, `${REF}-clean`])
+    expect(await git(repo, 'for-each-ref', 'refs/orca')).toBe('')
+    expect(await markers()).toBe('')
+
+    await git(repo, 'commit', '-q', '-a', '-m', 'by hand')
+    expect(await markers()).toContain('folder')
   })
 })

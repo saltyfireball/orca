@@ -111,7 +111,8 @@ export async function buildNetworkSshPolicyEnv(
     : policy
 }
 
-// BAD-1586: credential helpers, core.gitProxy, uploadpack and ext:: never come from the checkout.
+// BAD-1586: credential helpers, core.gitProxy, uploadpack and ext:: never come from the checkout;
+// BAD-2199: nor does a hook, such as the reference-transaction one each updated ref runs.
 function withUnattendedFetchConfig(
   baseEnv: NodeJS.ProcessEnv,
   scoped: ScopedUnattendedFetchConfig,
@@ -129,7 +130,12 @@ function withUnattendedFetchConfig(
     )
   }
   const env: NodeJS.ProcessEnv = { ...baseEnv }
-  const config: [string, string][] = [['protocol.ext.allow', 'never'], ...scoped.config]
+  const config: [string, string][] = [
+    ['protocol.ext.allow', 'never'],
+    ['core.hooksPath', '/dev/null'],
+    ...scoped.repositoryHooks.map((key): [string, string] => [key, 'false']),
+    ...scoped.config
+  ]
   config.forEach(([key, value], offset) => {
     env[`GIT_CONFIG_KEY_${count + offset}`] = key
     env[`GIT_CONFIG_VALUE_${count + offset}`] = value
