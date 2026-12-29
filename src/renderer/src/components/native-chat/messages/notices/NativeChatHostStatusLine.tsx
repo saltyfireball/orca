@@ -38,6 +38,12 @@ function hostStatusText(presentation: AgentSessionHostStatusPresentation, t: Tra
       return t('components.native-chat.notices.copilotOutdated', HOST_STATUS_COPY[presentation])
     case 'codex-goal-old-mode':
       return t('components.native-chat.notices.codexGoalOldMode', HOST_STATUS_COPY[presentation])
+    case 'goal-held':
+      return t('components.native-chat.notices.goalHeld', HOST_STATUS_COPY[presentation])
+    case 'goal-not-held':
+      return t('components.native-chat.notices.goalNotHeld', HOST_STATUS_COPY[presentation])
+    case 'goal-not-resumed':
+      return t('components.native-chat.notices.goalNotResumed', HOST_STATUS_COPY[presentation])
     case 'dsh-sandbox-kept':
       return t('components.native-chat.notices.dshSandboxKept', HOST_STATUS_COPY[presentation])
   }

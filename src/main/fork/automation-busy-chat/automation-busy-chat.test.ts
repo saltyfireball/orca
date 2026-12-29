@@ -33,7 +33,8 @@ import { withFlatParts } from '../flat-runtime.test-fixture'
 
 const live = vi.hoisted(() => ({ host: undefined as unknown }))
 vi.mock('../../native-chat/agent-session-wire/host/structured-agent-session-registry', () => ({
-  getStructuredAgentSessionHost: () => live.host
+  getStructuredAgentSessionHost: () => live.host,
+  onStructuredAgentSessionHostChanged: () => () => {}
 }))
 vi.mock('../../runtime/session-tabs/chat/background-chat-tab-publication', () => ({
   publishChatTabInBackground: async () => undefined

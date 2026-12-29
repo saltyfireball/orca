@@ -13587,6 +13587,26 @@ ones `SLRM-123 `).
     schedules end with its process too), and the task notification of a chat that is no worker still
     runs. Upstream hook: `claude-structured-event-delivery.ts` (each frame, one line and an import).
     Test: `pause-all-claude-self-wake.test.ts` (both hook paths, the real chat host for the turn).
+  - **A goal the agent runs by itself (BAD-2215).** Codex, Muse and ZCode open a goal's next turn by
+    themselves (seen with Codex 0.169.1 and a stand-in model: turn after turn, and again right after a
+    killed process resumed its thread). While the switch is engaged Orca pauses such a goal through the
+    chat's own goal control, at the engage or at the first turn or goal row that shows one active. The
+    running turn finishes, no further one opens, and the chat says that the goal is held. Setting or
+    resuming a goal meanwhile is refused with the reason, also for a person; a person's message still
+    goes and opens its own turn only. Resume-all resumes only the goals held here, once each, also after a
+    restart (`fork-pause-all-goal-holds.json`, mode 0600); a goal the person had paused, one cleared or
+    changed meanwhile and one in a closed chat stay as they are. A goal that a Stop left idle opens no
+    turn, so it is not paused and not started at the release. Limits: a chat first opened while paused
+    may finish the one turn its CLI opens when it resumes the thread; the chat says so when the agent
+    refuses the pause. Muse was not checked with a real CLI (none was at hand), nor was ZCode: they use
+    the same path with their own pause and resume calls, and a turn Muse starts for something other
+    than its goal, such as a finished background task, is not held. A Claude `/goal` is worked on
+    within one turn, and Grok's goal has no pause Orca can call. Code:
+    `src/main/fork/pause-all/pause-all-goal-hold.ts`, rows `codex-goal` and `muse-goal`. Upstream hooks:
+    `structured-agent-session-publication-wiring.ts` (the watch, and each commit),
+    `structured-agent-session-thread-goal.ts` (the refusal) and three rows of
+    `agent-session-host-status-rows.ts` with their copy tables. Test: `pause-all-goal-hold.test.ts`
+    (the real switch, host and Codex adapter, a stand-in app-server).
   - **What it never stops.** A person's own chats, sends and launches, "Run now" on an automation,
     a person's `orca limits resume-now` and `orca chat continue`, answering the Decision inbox, and
     orchestration mail an agent sends to a chat that already exists and is not a bot's. An agent's
@@ -17175,6 +17195,7 @@ Apply these in this order. Each one is a single commit.
 834. `BAD-2204 A generated commit message, pull request text or review guide leaves out the contents of files that may hold secrets, such as .env, names them to the person, and one-click Create PR stops once before it uses the text`
 835. `BAD-2217 Pause all or a spend cap reached while an automation's workspace is made stops that run before its agent starts, keeps the workspace, and run history says why`
 836. `BAD-2202 A permission pick during a Codex goal says it applies from the goal's next step, and a chat whose goal Codex neither moved nor paused says the goal still runs in the old mode`
+837. `BAD-2215 Pause all pauses a goal Codex, Muse or ZCode runs by itself, the chat says so, no goal is set or resumed meanwhile, and resume-all resumes only the goals it paused`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

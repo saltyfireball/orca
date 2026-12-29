@@ -26,6 +26,7 @@ import {
 } from './structured-agent-session-turns'
 import { isAgentSessionAttachmentExpiredError } from '../../agent-session-attachments/agent-session-attachment-claims'
 import { captureStructuredExecutionOptions } from '../options/structured-agent-session-execution-options'
+import { forkPauseAllRefusal } from '../../../fork/pause-all/pause-all-state'
 import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
 import { readContextStructuredAgentSessionTurnScope } from '../observations/structured-agent-session-read-work'
 
@@ -60,6 +61,11 @@ export function prepareThreadGoalAgent(
 ) {
   if (startsGoalWork(params.change)) {
     assertUpdateAllowsSend(context, params.envelope.sessionId, false)
+    // Fork (BAD-2215): a goal works on by itself, so none starts while Pause all is on.
+    const paused = forkPauseAllRefusal()
+    if (paused) {
+      return refused('providerRejected', `${paused} The goal was not started.`)
+    }
   }
   return refuseThreadGoalUnsupported(context.deps.adapter, context.deps.agents, agent)
 }

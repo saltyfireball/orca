@@ -1,9 +1,42 @@
 // Pause all (FORK.md "Pause all"): the starter rows for what upstream starts for an agent a usage limit
 // stopped, beside limit resume itself: the automatic account-switch restart (BAD-1670), the chats a
-// picked account continues (BAD-2081) and a limited group member's queued mail (BAD-2074). Part of `PAUSE_ALL_STARTERS`.
+// picked account continues (BAD-2081) and a limited group member's queued mail (BAD-2074); and the goals
+// an agent's own CLI runs (BAD-2215), kept here for the file length limit. Part of `PAUSE_ALL_STARTERS`.
 import type { PauseAllStarter } from './pause-all-starters'
 
 export const PAUSE_ALL_LIMIT_STARTERS: readonly PauseAllStarter[] = [
+  {
+    id: 'codex-goal',
+    starter:
+      "A Codex chat's own goal: the CLI opens the goal's next turn by itself, also when its thread is resumed (BAD-2215)",
+    answer: 'held',
+    reason:
+      'Orca pauses the goal when the switch is engaged, or at the first turn that shows one active, and the chat says so; the running turn finishes. Setting or resuming a goal is refused with the reason. Resume-all resumes only the goals held here, once.',
+    // The commit hook and the hold; its release reads are counted at muse-goal.
+    gates: [
+      { file: 'src/main/fork/pause-all/pause-all-goal-hold.ts', calls: 2 },
+      {
+        file: 'src/main/native-chat/agent-session-wire/operations/structured-agent-session-thread-goal.ts',
+        calls: 1
+      }
+    ],
+    orcad: {
+      from: 'src/main/native-chat/agent-session-wire/host/structured-agent-session-publication-wiring.ts',
+      call: 'forkPauseAllSeesGoal'
+    }
+  },
+  {
+    id: 'muse-goal',
+    starter: "A Muse or ZCode chat's own goal, which its CLI works on by itself (BAD-2215)",
+    answer: 'held',
+    reason:
+      "The same hold as codex-goal, through the agent's own goal pause; not checked with a real Muse or ZCode.",
+    gates: [{ file: 'src/main/fork/pause-all/pause-all-goal-hold.ts', calls: 2 }],
+    orcad: {
+      from: 'src/main/native-chat/agent-session-wire/host/structured-agent-session-publication-wiring.ts',
+      call: 'installForkPauseAllGoalHold'
+    }
+  },
   {
     id: 'prompt-suggestions',
     starter:

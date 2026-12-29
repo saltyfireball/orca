@@ -594,6 +594,9 @@
       "historyItemTooLarge": "Esta parte do chat era grande demais para ser exibida.",
       "historyRepaired": "Não foi possível carregar parte do histórico deste chat.",
       "codexGoalOldMode": "O Codex recusou o novo modo de permissão para este objetivo e também recusou pausá-lo. O objetivo continua em execução no modo antigo. Pressione Parar para encerrá-lo. O novo modo se aplica a partir da sua próxima mensagem.",
+      "goalHeld": "A pausa geral está ativa, então o Orca pausou este objetivo. A resposta em andamento termina e nenhuma outra começa. O objetivo continua quando a pausa geral for encerrada.",
+      "goalNotHeld": "A pausa geral está ativa, mas o agente não pausou este objetivo, então ele continua. Pressione Parar para encerrá-lo.",
+      "goalNotResumed": "A pausa geral foi encerrada, mas não foi possível retomar este objetivo. Retome-o você mesmo para continuar.",
       "dshSandboxKept": "Este chat foi salvo com o sandbox do DeepSeek Harness ativado, então comandos e alterações de arquivos começam no sandbox. Com Acesso total, o Orca aprova automaticamente solicitações para executar fora dele. Para trabalhar sem o sandbox, inicie um novo chat."
     },
     "message": {

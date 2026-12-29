@@ -24,6 +24,15 @@ export const AGENT_SESSION_HOST_STATUS_COPY = {
   /** Fork (BAD-2202): Codex took neither a narrower mode nor the pause of the goal. */
   'codex-goal-old-mode':
     'Codex refused the new permission mode for this goal, and refused to pause the goal. The goal still runs in the old mode. Press Stop to end it. The new mode applies from your next message.',
+  /** Fork (BAD-2215): Pause all paused a goal the agent runs by itself. */
+  'goal-held':
+    'Pause all is on, so Orca paused this goal. A reply that is running finishes, and no further one starts. The goal goes on when Pause all is released.',
+  /** Fork (BAD-2215): the agent refused that pause. */
+  'goal-not-held':
+    'Pause all is on, but the agent did not pause this goal, so it goes on. Press Stop to end it.',
+  /** Fork (BAD-2215): the goal Pause all paused did not go on at its release. */
+  'goal-not-resumed':
+    'Pause all was released, but this goal could not be resumed. Resume it yourself to go on.',
   /** A DSH session saved with stricter settings than the chat's Full access. */
   'dsh-sandbox-kept':
     'This chat was saved with the DeepSeek Harness sandbox on, so commands and file changes start in the sandbox. With Full access, Orca automatically approves requests to run outside it. To work without the sandbox, start a new chat.'

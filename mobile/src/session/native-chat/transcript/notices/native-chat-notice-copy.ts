@@ -69,6 +69,18 @@ export function nativeChatHostStatusCopy(t: Translate) {
       'chat.hostStatus.codexGoalOldMode',
       'Codex refused the new permission mode for this goal, and refused to pause the goal. The goal still runs in the old mode. Press Stop to end it. The new mode applies from your next message.'
     ),
+    'goal-held': t(
+      'chat.hostStatus.goalHeld',
+      'Pause all is on, so Orca paused this goal. A reply that is running finishes, and no further one starts. The goal goes on when Pause all is released.'
+    ),
+    'goal-not-held': t(
+      'chat.hostStatus.goalNotHeld',
+      'Pause all is on, but the agent did not pause this goal, so it goes on. Press Stop to end it.'
+    ),
+    'goal-not-resumed': t(
+      'chat.hostStatus.goalNotResumed',
+      'Pause all was released, but this goal could not be resumed. Resume it yourself to go on.'
+    ),
     'dsh-sandbox-kept': t(
       'chat.hostStatus.dshSandboxKept',
       'This chat was saved with the DeepSeek Harness sandbox on, so commands and file changes start in the sandbox. With Full access, Orca automatically approves requests to run outside it. To work without the sandbox, start a new chat.'
