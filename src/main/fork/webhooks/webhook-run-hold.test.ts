@@ -107,7 +107,9 @@ async function setup(beforeRun?: () => void) {
     runtime: {
       requireStore: () => ({
         getSettings: () => ({ forkWebhooks: { enabled: true, bindHost: '127.0.0.1', port } }),
-        listAutomations: () => store.listAutomations()
+        listAutomations: () => store.listAutomations(),
+        listAutomationRuns: () => store.listAutomationRuns(),
+        getProfileStorageDirectory: () => store.getProfileStorageDirectory()
       }),
       runAutomationNow: (id) => {
         beforeRun?.()
@@ -144,8 +146,8 @@ async function setup(beforeRun?: () => void) {
   }
   const deliver = async (payload?: unknown) => (await send(payload)).run
   /** A person's Run now, and the prompt its chat opened with. */
-  const runByHand = async () => {
-    const run = await settled((await service.runNow(automation.id)).id)
+  const runByHand = async (rerunOf?: string) => {
+    const run = await settled((await service.runNow(automation.id, undefined, rerunOf)).id)
     expect(run.status).not.toBe('skipped_unavailable')
     return sessions.startConversation.mock.calls.at(-1)![1].text
   }
@@ -181,8 +183,20 @@ async function setup(beforeRun?: () => void) {
     })
   }
   const runs = () => store.listAutomationRuns(automation.id)
+  const complete = (runId: string) =>
+    store.parts.automations.updateAutomationRun({ runId, status: 'completed' })
   const switchAutomation = (enabled: boolean) => store.updateAutomation(automation.id, { enabled })
-  return { service, sessions, send, deliver, runByHand, spendPastTheCap, runs, switchAutomation }
+  return {
+    service,
+    sessions,
+    send,
+    deliver,
+    runByHand,
+    spendPastTheCap,
+    runs,
+    complete,
+    switchAutomation
+  }
 }
 
 describe('a webhook delivery (BAD-1592)', () => {
@@ -286,6 +300,19 @@ describe('a webhook delivery (BAD-1592)', () => {
     expect(sessions.startConversation.mock.calls.at(-1)![1].text).toContain(
       'started-delivery-epsilon'
     )
+    service.stop()
+  })
+
+  // BAD-2166: a person's Rerun has the first run's payload; their plain Run now does not.
+  it("hands the payload to the run's Rerun", async () => {
+    const { service, send, runByHand, complete } = await setup()
+    const { run } = await send({ marker: 'rerun-delivery-theta' })
+    complete(run.id)
+    expect(await runByHand()).not.toContain('rerun-delivery-theta')
+    const prompt = await runByHand(run.id)
+    expect(prompt).toContain('rerun-delivery-theta')
+    expect(prompt).toContain('trust="untrusted"')
+    expect(prompt).toContain(`[Orca: this retries run ${run.id}`)
     service.stop()
   })
 

@@ -1,10 +1,13 @@
 // SLRM-2271 (FORK.md "Webhook automations"): a delivery's payload reaches the run's prompt as data
 // marked untrusted, through one hook where an automation run is dispatched.
+import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import { forkInertMentions } from '../../../shared/fork/inert-mentions'
+import { writeForkSecureFile } from '../secure-write/fork-secure-write'
+import { forkWebhookPayloadPath, readForkWebhookPayload } from './webhook-run-payload'
 
 type QueuedPayload = { block: string; queuedAt: number }
 
-// A manual run created after a delivery was queued for its automation takes that delivery.
+// The run a delivery starts takes the payload queued for its automation.
 const queuedByAutomation = new Map<string, QueuedPayload[]>()
 const MAX_QUEUED_PER_AUTOMATION = 20
 
@@ -49,31 +52,47 @@ export function dropWebhookPayload(automationId: string, block: string): void {
   }
 }
 
-const boundByRun = new Map<string, string>()
+/** The payload queued for the delivery that asked for this run. */
+function takeQueued(automationId: string, scheduledFor: number): string | null {
+  const queue = queuedByAutomation.get(automationId)
+  const at =
+    queue?.findIndex(
+      (entry) => entry.queuedAt <= scheduledFor && scheduledFor - entry.queuedAt < QUEUED_TTL_MS
+    ) ?? -1
+  return queue && at !== -1 ? queue.splice(at, 1)[0]!.block : null
+}
 
-/** Hook in requestAutomationDispatch: a webhook run's prompt gains its payload block. */
-export function withForkWebhookPayload<T extends { id: string; prompt: string }>(
+export const WEBHOOK_PAYLOAD_GONE =
+  'The webhook payload this run is for is no longer kept, so nothing was started. Ask the sender to send it again, or use Run now to start without it.'
+
+/** Hook in requestAutomationDispatch: a webhook run's prompt, and its Rerun's (BAD-2166), gains the
+ *  payload block. The block is on disk before the run starts, so a Rerun after a restart has it. */
+export async function withForkWebhookPayload<T extends { id: string; prompt: string }>(
   automation: T,
-  run: { id: string; trigger: string; scheduledFor: number }
-): T {
-  let block = boundByRun.get(run.id)
-  const queue = queuedByAutomation.get(automation.id)
-  if (block === undefined && run.trigger === 'manual' && queue) {
-    const at = queue.findIndex(
-      (entry) =>
-        entry.queuedAt <= run.scheduledFor && run.scheduledFor - entry.queuedAt < QUEUED_TTL_MS
-    )
-    if (at !== -1) {
-      block = queue.splice(at, 1)[0].block
-      boundByRun.set(run.id, block)
-      // A retry of the same run dispatches again; it keeps its payload, and old bindings age out.
-      if (boundByRun.size > 200) {
-        const oldest = boundByRun.keys().next().value
-        if (oldest !== undefined) {
-          boundByRun.delete(oldest)
-        }
-      }
-    }
+  run: Pick<AutomationRun, 'id' | 'scheduledFor' | 'forkWebhookPayloadId'>
+): Promise<{ automation: T } | { refused: string }> {
+  const id = run.forkWebhookPayloadId
+  if (id === undefined) {
+    return { automation }
   }
-  return block === undefined ? automation : { ...automation, prompt: automation.prompt + block }
+  const queued = id === run.id ? takeQueued(automation.id, run.scheduledFor) : null
+  if (queued !== null) {
+    await keep(id, queued)
+  }
+  const block = queued ?? (await readForkWebhookPayload(id))
+  return block === null
+    ? { refused: WEBHOOK_PAYLOAD_GONE }
+    : { automation: { ...automation, prompt: automation.prompt + block } }
+}
+
+/** A payload that cannot be kept still starts its own run; only a Rerun misses it, and says so. */
+async function keep(id: string, block: string): Promise<void> {
+  const path = forkWebhookPayloadPath(id)
+  try {
+    if (path !== null) {
+      await writeForkSecureFile(path, block, { durable: true, ownerOnly: true })
+    }
+  } catch (error) {
+    console.warn('[webhooks] could not keep a payload for a Rerun:', error)
+  }
 }

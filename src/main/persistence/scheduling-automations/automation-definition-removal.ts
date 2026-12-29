@@ -2,6 +2,7 @@ import {
   isFinalAutomationRunStatus,
   type AutomationRun
 } from '#shared/automations/history/automation-run'
+import { forkWebhookRunsRemoved } from '../../fork/webhooks/webhook-run-payload'
 import { invalidateLocalWorktreeMetadataPruneInputsForOwners } from '../../workspaces/catalog/local-worktree-metadata-prune-gate'
 import {
   assertAutomationOwnerFence,
@@ -50,6 +51,7 @@ export function deleteAutomation(
     }
   }
   operations.state.automationRuns = keptRuns
+  forkWebhookRunsRemoved(previousRuns, keptRuns)
   const sharedWithKept =
     removedIds.length > 0 &&
     !duplicateRemovedId &&

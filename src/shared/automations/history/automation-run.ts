@@ -220,6 +220,8 @@ export type AutomationRun = {
   forkLaunchQueued?: ForkAgentQueueEntry
   /** Fork (BAD-1826): how its reused chat took the prompt; absent when it opened no reused chat. */
   forkChatDelivery?: ForkAutomationChatDelivery
+  /** Fork (BAD-2166): a webhook delivery started it, or the run it retries: names the host's payload file. */
+  forkWebhookPayloadId?: string
   /** Derived on read for non-final runs (never stored); older hosts omit it. */
   waiting?: AutomationRunWaiting
 }

@@ -11,6 +11,7 @@ import {
   type ForkWebhookSettings,
   type ResolvedForkWebhookSettings
 } from '../../../shared/fork/webhooks'
+import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import type { AutomationOwnerPrecondition } from '../../../shared/automations/ownership/automation-owner-precondition'
 import { WebhookStore, type StoredWebhook } from './webhook-store'
 import { startWebhookListener, type WebhookRunStart } from './webhook-listener'
@@ -19,6 +20,7 @@ import {
   formatWebhookPayloadBlock,
   queueWebhookPayload
 } from './webhook-payload'
+import { openForkWebhookPayloads } from './webhook-run-payload'
 import { forkWebhookDeliveryHoldReason, runAsForkWebhookDelivery } from './webhook-run-hold'
 
 const SETTINGS_POLL_MS = 5_000
@@ -27,6 +29,8 @@ export type WebhookRuntime = {
   requireStore(): {
     getSettings(): unknown
     listAutomations?(): readonly { id: string; name: string; enabled?: boolean }[]
+    listAutomationRuns?(): readonly Pick<AutomationRun, 'forkWebhookPayloadId'>[]
+    getProfileStorageDirectory?(): string
   }
   runAutomationNow(id: string, expectedOwner?: AutomationOwnerPrecondition): Promise<{ id: string }>
   automationOwnerPrecondition(id: string): AutomationOwnerPrecondition | null
@@ -152,6 +156,19 @@ function schedule(host: WebhookHost): Promise<void> {
   return host.applying
 }
 
+/** BAD-2166: beside the profile's own data, so another profile's payloads are left alone. */
+function openPayloads(host: WebhookHost, userDataPath: string): void {
+  let store: ReturnType<WebhookRuntime['requireStore']> | null = null
+  try {
+    store = host.runtime.requireStore()
+  } catch {
+    // No store: nothing is known to be unused.
+  }
+  void openForkWebhookPayloads(store?.getProfileStorageDirectory?.() ?? userDataPath, () =>
+    store?.listAutomationRuns?.()
+  )
+}
+
 /** One hook in the RPC server's constructor; the newest server's runtime owns the listener. */
 export function attachForkWebhooks(options: {
   userDataPath: string
@@ -176,6 +193,7 @@ export function attachForkWebhooks(options: {
   host.timer = setInterval(() => void schedule(host), SETTINGS_POLL_MS)
   host.timer.unref?.()
   active = host
+  openPayloads(host, options.userDataPath)
   void schedule(host)
 }
 

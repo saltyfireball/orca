@@ -12,9 +12,6 @@ vi.mock('../../fork/pause-all/pause-all-state', () => ({
 vi.mock('../../fork/agent-guards/agent-guards-scopes', () => ({
   forkAutomationCapRefusal: () => null
 }))
-vi.mock('../../fork/webhooks/webhook-payload', () => ({
-  withForkWebhookPayload: (automation: unknown) => automation
-}))
 vi.mock('../ownership/orcad-fenced-automation', () => ({
   isOrcadFencedAutomation: () => false,
   ORCAD_FENCED_AUTOMATION: 'fenced'
