@@ -1,14 +1,14 @@
 import * as z from 'zod'
+import { isPageOnNamedShareHost } from '../fork/artifact-share-host/artifact-share-host'
 import { defineRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
 
+const UPSTREAM_PAGE =
+  /^https:\/\/(?:share\.onorca\.dev|share\.orca\.dev|share-staging\.onorca\.dev|staging\.share\.onorca\.dev)\/a\/[A-Za-z0-9_-]{1,128}$/
+
 const item = z
   .object({
-    shareUrl: z
-      .string()
-      .regex(
-        /^https:\/\/(?:share\.onorca\.dev|share\.orca\.dev|share-staging\.onorca\.dev|staging\.share\.onorca\.dev)\/a\/[A-Za-z0-9_-]{1,128}$/
-      ),
+    shareUrl: z.string(),
     artifact: z.object({
       slug: z.string().min(1),
       title: z.string().nullish(),
@@ -49,10 +49,19 @@ export const artifactList = defineRpcOperation({
     z.discriminatedUnion('status', [
       z.object({
         status: z.literal('ok'),
-        value: z.object({
-          artifacts: z.array(item),
-          nextCursor: z.string().min(1).nullish()
-        })
+        value: z
+          .object({
+            artifacts: z.array(item),
+            nextCursor: z.string().min(1).nullish(),
+            // Fork BAD-2229: the computer's own share host; older computers and upstream's send none.
+            shareOrigin: z.unknown().optional()
+          })
+          .refine(({ artifacts, shareOrigin }) =>
+            artifacts.every(
+              ({ shareUrl }) =>
+                UPSTREAM_PAGE.test(shareUrl) || isPageOnNamedShareHost(shareUrl, shareOrigin)
+            )
+          )
       }),
       z.object({ status: z.literal('reconnect-required') }),
       z.object({ status: z.literal('disabled') }),

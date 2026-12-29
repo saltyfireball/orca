@@ -1,4 +1,5 @@
 import { defineMethod } from '../../core'
+import { forkPhoneShareOrigin } from '../../../../fork/blackfish-share/blackfish-share-hosts'
 import {
   ArtifactsDeleteParams,
   ListOptions,
@@ -38,6 +39,7 @@ export const ARTIFACT_METHODS = [
         status: 'ok',
         value: {
           nextCursor: result.value.nextCursor,
+          ...forkPhoneShareOrigin(),
           artifacts: result.value.artifacts
             .filter(({ artifact }) => !artifact.deletedAt)
             .map(({ artifact, shareUrl }) => {

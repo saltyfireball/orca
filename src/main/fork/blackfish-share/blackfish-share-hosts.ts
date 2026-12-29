@@ -17,6 +17,12 @@ function blackfishShareUrl(): string | null {
   return currentForkCloudProvider() === 'blackfish' ? forkCloudServiceUrl('share') : null
 }
 
+/** What a phone's artifact list is told (BAD-2229): Blackfish's share origin while it is chosen, else nothing. */
+export function forkPhoneShareOrigin(): { shareOrigin?: string } {
+  const share = blackfishShareUrl()
+  return share ? { shareOrigin: new URL(share).origin } : {}
+}
+
 /** The share API's default origin: upstream's for `orca`, Blackfish's share host for `blackfish`. */
 export function forkShareApiDefault(upstreamDefault: string): string {
   const provider = currentForkCloudProvider()

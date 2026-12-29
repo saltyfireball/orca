@@ -5222,14 +5222,31 @@ ones `SLRM-123 `).
     `fork.skillShares.list`, which sends a name, a link and a date. An older computer does not have
     it, and the group says to update the app there. A row the phone cannot read is counted and named
     as such, never dropped in silence.
-  - **Limit.** The phone's own Artifacts library still reads only upstream's share hosts; this group
-    takes any https link.
   - **Test.** `artifact-shared-links.test.tsx` (the real settings pane), `skill-shares-phone.test.ts`
     (the RPC as a phone calls it), `mobile/src/fork/shared-links/shared-links.fork.test.tsx` (the
     real sheet content), and `blackfish-share-wiring.test.ts` (list, delete, and the link answering
     404 from the real Worker).
   - **Code.** `src/renderer/src/fork/shared-links/`, `mobile/src/fork/shared-links/`,
     `fork-skill-shares.ts` and `src/shared/fork/skill-shares-wire.ts`.
+
+- **The phone's Artifacts library reads the computer's own share host (BAD-2229).** The library took
+  pages only on upstream's four share hosts, so on a computer that publishes to Blackfish's share
+  host the whole list was refused.
+  - **What changed.** While Blackfish is the provider, `artifacts.mobileList` also names its share
+    origin (`shareOrigin`, from the settings or the build, never from source text). The phone takes a
+    page on that origin or on upstream's hosts. The origin must be a plain https one, and a page
+    `/a/<id>` right under it. A list with a page anywhere else is refused as before.
+  - **One computer at a time.** The named origin counts only for the answer it came in, so one
+    computer cannot open a host for another, and a bad answer fails that computer's list alone.
+  - **Older apps.** An older computer names no origin and its upstream pages read as before; its
+    Blackfish pages are still refused until it is updated. An older phone ignores the new field.
+  - **Limit.** The phone or desktop layout switch in the viewer works on upstream's framed pages; a
+    Blackfish page is not framed, so the switch does nothing there.
+  - **Test.** `phone-artifact-host.test.ts` (the RPC as a phone calls it, per provider) and
+    `mobile/src/fork/artifact-share-host/artifact-share-host.fork.test.tsx` (the real library hook
+    and reader with several computers).
+  - **Code.** `forkPhoneShareOrigin` in `blackfish-share-hosts.ts` and
+    `mobile/src/fork/artifact-share-host/artifact-share-host.ts`.
 
 - **A file with a key in it is not published by accident (BAD-2194).** `orca artifacts share`,
   `orca artifacts update` and Share as artifact uploaded a file as it was, and a report made from logs
@@ -17732,6 +17749,7 @@ Apply these in this order. Each one is a single commit.
 873. `BAD-2219 An automation's run nobody attends stops inside its turn at a spend cap or an optional time limit, and its record says which`
 874. `BAD-2206 Rules on group messages start at most 10 runs an hour per automation, or its own number; the rest are listed as skipped with one Decision inbox row`
 875. `BAD-2210 A chat that webhooks, agent mail or its own waits start 20 times in a row with no message from a person holds the next ones, with one Decision inbox row`
+876. `BAD-2229 The phone's Artifacts library reads pages on the share host its paired computer names, Blackfish's or upstream's, and refuses any other`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -20361,6 +20379,11 @@ Upstream files only get short hooks, which keeps merges small:
   its note, and `publishArtifactFromSurface` in `artifact-publish-flow.ts` adds `artifactKeyNotice` to
   the notice it holds. A merge that drops one of the calls fails `artifact-key-check.test.ts` or
   `artifact-key-notice.test.ts`.
+- The phone's artifact share host (BAD-2229), small edits in stock files: `artifacts.mobileList` in
+  `artifacts.ts` spreads `forkPhoneShareOrigin()`, and the phone's `artifact-list.ts` checks each page
+  with `UPSTREAM_PAGE` or `isPageOnNamedShareHost`. A new upstream share host goes into
+  `UPSTREAM_PAGE`. A merge that drops one fails `phone-artifact-host.test.ts` or
+  `artifact-share-host.fork.test.tsx`.
 - Agent creates with repository programs off (BAD-1720), small edits in stock files:
   `gitExecFileAsync` in `git-exec-file.ts` runs through `forkGitWithRepoProgramsOff` (since
   v1.4.322 from `repo-programs-off/git-exec-file-hooks.ts`);
