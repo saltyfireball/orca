@@ -5,12 +5,14 @@
 // of a --run or --command option is read as shell text. Commands that only print or search their
 // arguments, and those that run them on another machine or in a container, are left as they were.
 
+import { stopsProcesses } from './command-guards-stop-processes'
 import { COMPOUND_WORDS, FILE_WRITERS, SHELLS, baseName, plainName } from './command-guards-words'
 
 /** Commands the rules read by name: they are the command, not a runner of one. */
 const RULED = new Set([...FILE_WRITERS, 'git', 'orca', 'sed', 'perl'])
 /** Later words that start a command line of their own after an unknown first word. */
 const WATCHED = new Set([...RULED, ...SHELLS])
+const isWatched = (name: string): boolean => WATCHED.has(name) || stopsProcesses(name)
 
 /** Commands that print, search or show their arguments and run none of them. */
 const READERS = new Set(
@@ -58,7 +60,7 @@ export function laterCommands(words: readonly string[]): string[] {
       if (text) {
         lines.push(text)
       }
-    } else if (WATCHED.has(plainName(baseName(word)))) {
+    } else if (isWatched(plainName(baseName(word)))) {
       lines.push(words.slice(i).map(quote).join(' '))
     }
   }

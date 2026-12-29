@@ -13,6 +13,7 @@ import { GUARD_SETTING_ARG, ownerCommandVerdict } from './command-guards-guards-
 import { pauseAllVerdicts } from './command-guards-pause-all-file'
 import { DELETERS, baseName, plainName } from './command-guards-words'
 import { containerTargets } from './command-guards-containers'
+import { stopProcessesVerdict } from './command-guards-stop-processes'
 import { unreadableVerdict } from './command-guards-unreadable'
 
 export { readOwnWorktreeRemoval }
@@ -318,7 +319,7 @@ export function evaluateCommandGuard(
       const git = readGit(call, ctx)
       return git ? checkGit(git, ctx) : null
     }
-    return call.name === 'orca' ? checkOrca(call) : null
+    return call.name === 'orca' ? checkOrca(call) : stopProcessesVerdict(call)
   })
   verdicts.unshift(...pauseAllVerdicts(commands, command)) // BAD-1445: first, so it names Pause all
   verdicts.push(unreadableVerdict(problem)) // BAD-1480: command-guards-unreadable.ts

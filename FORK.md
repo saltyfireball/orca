@@ -10935,6 +10935,17 @@ ones `SLRM-123 `).
     terminal hook uses while Orca does not answer (BAD-2076) and the guarded files' own names are
     matched as written. Tests:`command-guards-any-case.test.ts`and one form through the terminal
     hook server in`server-claude-command-guard.test.ts`.
+    **Other programs' processes (BAD-2179).** Rule `stop-other-processes`, on by default and
+    switched off like the others, by a person only. It refuses `killall`, `pkill`unless`-P PID`,
+    `-g GROUP`or`-F PIDFILE`before the pattern keeps it to the agent's own (a parent of 0 or 1
+    does not: orphaned programs are children of 1; nor does an inverted match),`kill`with`-1`
+    among its targets (`kill -1 PID`is signal 1 to PID and runs), and`taskkill /IM`or a filter
+    on the image name. The refusal names`kill PID`and`pkill -P PID`. `kill PID`, `kill %1`,
+    `kill $(lsof -ti :PORT)`, signal 0, and usage and list calls run. It reads through sudo, env,
+    shells and substitutions as the other rules do; `ssh`, `docker exec` and a container's own
+    processes are elsewhere. Still open: ids found by name (`pgrep -f node | xargs kill`), and
+    PowerShell's `Stop-Process -Name`. Code: `command-guards-stop-processes.ts`. Tests:
+    `command-guards-stop-processes.test.ts`and one form through a chat's hook in`command-guards-native-chat.test.ts`.
   - **Overrides.** `forkCommandGuardDisabledRules` (comma list, every project) and
     `orca command-guards allow|disallow <rule> [--project NAME|PATH|ID]` (per project, kept in
     `forkCommandGuardProjectRules` by project id). All are `orca settings` keys too.
@@ -16592,6 +16603,7 @@ Apply these in this order. Each one is a single commit.
 793. `BAD-2182 Live Claude chats and the model listing drop the auth variables the shell profile exports again: both child env builders share one body that strips them (BAD-1192), with the BAD-1202 and gateway exceptions kept`
 794. `BAD-2178 Command guards read a substitution whole, whatever holds it and whatever it holds: one inside another in quotes or a heredoc body, the options after it, the folder it runs in, and $'...' with an escaped quote; one never closed is unreadable`
 795. `BAD-2180 Command guards read a command's name in any case on macOS and Windows (RM, /BIN/RM, GIT, SUDO), without .exe on Windows; Linux keeps the exact name`
+796. `BAD-2179 Command guard rule stop-other-processes: an agent's killall, pkill without -P, -g or -F, kill -1 as the target and taskkill /IM are refused with a hint to stop the exact process id; on by default, a person can switch it off`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

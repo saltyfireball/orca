@@ -34,7 +34,7 @@ export const FILE_WRITERS = new Set([
 ])
 // BAD-1622: Homebrew's g-prefixed names (grm, gfind, gxargs) are watched as well.
 const RISKY_WORD =
-  /(^|[^A-Za-z0-9_-])(g?rm|g?rmdir|g?unlink|g?shred|rimraf|git|orca|g?find|g?xargs)([^A-Za-z0-9_-]|$)/
+  /(^|[^A-Za-z0-9_-])(g?rm|g?rmdir|g?unlink|g?shred|rimraf|git|orca|g?find|g?xargs|pkill|killall|taskkill)([^A-Za-z0-9_-]|$)/
 const RISKY_WORD_ANY_CASE = new RegExp(RISKY_WORD, 'i')
 
 // BAD-1578, BAD-1622: Homebrew installs GNU coreutils, findutils, sed and time on macOS with a `g`
