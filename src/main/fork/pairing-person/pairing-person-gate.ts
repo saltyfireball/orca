@@ -202,7 +202,7 @@ function noticeOfAsk(ctx: GateContext, ask: PairingPersonAsk): void {
         at: new Date().toISOString()
       })
   })
-  ownerNoticeToPairedDevices(
+  forkOwnerNoticeToPairedDevices(
     ctx.runtime,
     { id: `fork-person-question:${ask.action}:${Date.now()}`, title, body },
     'a question'
@@ -329,7 +329,7 @@ export type NoticeRuntime = {
 export function forkDeviceFileNotice(runtime: NoticeRuntime): DeviceFileNotice {
   return (kind, names, file = 'devices') => {
     const { title, body } = notifyForkDeviceFileEdit(kind, names, file)
-    ownerNoticeToPairedDevices(
+    forkOwnerNoticeToPairedDevices(
       runtime,
       { id: `fork-device-file:${file}:${kind}:${names.join(',')}`.slice(0, 300), title, body },
       'a device file edit'
@@ -339,7 +339,7 @@ export function forkDeviceFileNotice(runtime: NoticeRuntime): DeviceFileNotice {
 
 /** One owner notice to the paired phones and desktop clients; this host's own window already
  *  showed it through the desktop target. */
-function ownerNoticeToPairedDevices(
+export function forkOwnerNoticeToPairedDevices(
   runtime: NoticeRuntime,
   notice: { id: string; title: string; body: string },
   what: string

@@ -1,6 +1,7 @@
 // The fork services that start once the runtime settles, in the desktop app and `orca serve`
 // (`markStartupSettled` in `agent-launch-record-warmup.ts`) and in orcad
 // (`core-runtime-activation.ts`). One call per upstream file keeps each hook one line.
+import { forkReportDetachedChecks } from './attached-checks/attached-checks'
 import { startForkLimitCarryOn } from './limit-resume/limit-carry-on-host'
 import {
   startForkLimitResume,
@@ -54,6 +55,8 @@ export function startForkRuntimeSettleServices(
     ForkSnapshotPruneRuntime &
     ForkProgramResumeRuntime
 ): void {
+  // BAD-2160: a safety check an upstream merge cut off is logged and told to the owner.
+  forkReportDetachedChecks(runtime, isOrcaRuntime(runtime))
   // SLRM-2309: park chats and terminal agents stopped on a usage limit, resume at the reset.
   startForkLimitResume(runtime)
   // BAD-1059: a worker stopped on a usage limit moves to an account with room, or waits for mail.
@@ -94,7 +97,8 @@ export function startForkRuntimeSettleServices(
 
 type SettleRuntime = Parameters<typeof startForkRuntimeSettleServices>[0]
 
-/** The app's own runtime; false here leaves the two services above unstarted with no error. */
+/** The app's own runtime; false here leaves the two services above unstarted, which the first line of
+ *  the start says (BAD-2160). */
 export function isOrcaRuntime(
   runtime: SettleRuntime
 ): runtime is SettleRuntime & OrcaRuntimeService {

@@ -326,6 +326,11 @@ function recordOf(registry: DeviceRegistry): DeviceRowsRecord | undefined {
   return store && records.get(store)
 }
 
+/** BAD-2160: whether this registry's rows are recorded; without it no row from outside is held. */
+export function forkDeviceRowsRecorded(registry: DeviceRegistry): boolean {
+  return recordOf(registry) !== undefined
+}
+
 /** Hook in DeviceRegistryStore.load, once the file's rows are in memory. */
 export function forkDeviceRowsLoaded(
   store: DeviceRegistryStore,
