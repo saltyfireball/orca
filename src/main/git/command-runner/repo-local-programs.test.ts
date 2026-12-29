@@ -1,6 +1,15 @@
 // BAD-1477: git Orca runs by itself never starts a program a checkout's own .git/config names.
 import { execFileSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
@@ -9,6 +18,7 @@ import { gitExecFileAsync } from './git-exec-file'
 import { readStatusPorcelain } from '../source-control/status/status-porcelain-stream'
 import { gitFetch } from '../remotes/remote'
 import { RuntimeRemoteFetchController } from '../../runtime/repositories/runtime-remote-fetch-controller'
+import { readBranchChangesForNaming } from '../../agent-hooks/first-work/first-work-branch-changes'
 import { appLostWorkGit } from '../../fork/lost-work/lost-work-app-git'
 import {
   forkSnapshotBeforeWorktreeRemoval,
@@ -323,5 +333,52 @@ describe.skipIf(!posix)('hooks and a fetch (BAD-2199)', () => {
     git(['--git-dir=remote.git', 'branch', 'other', 'main'])
     await gitFetch(dir)
     expect(existsSync(marker)).toBe(true)
+  })
+})
+
+describe('a diff Orca reads and the index (BAD-2212)', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  it('is never saved to, and a name list still leaves out files that were only touched', async () => {
+    vi.stubEnv('GIT_CONFIG_GLOBAL', globalConfig)
+    vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1')
+    writeFileSync(join(dir, 'touched.txt'), 'same\n')
+    git(['add', 'touched.txt', 'edited.txt'])
+    // Only a file HEAD holds is refreshed.
+    git(['-c', 'user.name=Test', '-c', 'user.email=t@example.com', 'commit', '-qm', 'files'])
+    writeFileSync(join(dir, 'edited.txt'), 'changed\n')
+    let day = 1
+    const touch = () => {
+      const at = new Date(Date.UTC(2026, 0, (day += 1)))
+      utimesSync(join(dir, 'touched.txt'), at, at)
+    }
+    const index = () => {
+      const { ino, mtimeNs } = statSync(join(dir, '.git', 'index'), { bigint: true })
+      return `${ino} ${mtimeNs}`
+    }
+
+    touch()
+    const before = index()
+    const named = await readBranchChangesForNaming({
+      cwd: dir,
+      baseRef: undefined,
+      signal: new AbortController().signal,
+      deadlineAt: Date.now() + 30_000
+    })
+    expect(named).toMatchObject({ kind: 'changes' })
+    expect(index()).toBe(before)
+    const lostWork = await appLostWorkGit('lost-work')(['diff', '--binary', 'HEAD'], { cwd: dir })
+    expect(lostWork).toContain('+changed')
+    expect(index()).toBe(before)
+
+    const { stdout } = await gitExecFileAsync(['diff', '--name-only'], { cwd: dir })
+    expect(stdout.trim()).toBe('edited.txt')
+
+    touch()
+    const control = index()
+    git(['diff', '--stat'])
+    expect(index()).not.toBe(control)
   })
 })
