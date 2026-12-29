@@ -7,7 +7,8 @@
 // chat is not that agent: an agent program below the pane's shell, or a pane mark (BAD-1862) made by
 // an agent known to be another chat or none.
 // BAD-2115: so does one that ends anywhere else (tmux, setsid, another terminal program, an ssh login)
-// below an agent program that is not the named chat's and holds no spawn token.
+// below an agent program that is not the named chat's and holds no spawn token. BAD-2142: or holds one
+// that was never the named chat's.
 // Keep electron out of this file: orcad loads it.
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import type { OrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
@@ -31,6 +32,8 @@ import {
   walkUp,
   type Walk
 } from './caller-walk'
+import { forkChatGivenToken } from './given-spawn-tokens'
+import { forkTokenFromBeforeKept } from './token-before-kept'
 import { forkToolTokenChatOf } from './tool-token-callers'
 
 type Transport = Pick<RpcDispatchStreamingOptions, 'forkSocketPeerPid' | 'forkCallerSpawnToken'>
@@ -64,15 +67,50 @@ async function paneOwnership(
     : { other, how: `${mark.by} started or typed in terminal ${ptyId}` }
 }
 
+/** BAD-2142: whose start `token` is from, when no live chat holds it: that chat, 'made-up' when this
+ *  host never gave it out, 'before' when a process of `path` may have it from before tokens were kept. */
+async function pastHolder(
+  token: string,
+  path: readonly number[]
+): Promise<{ chat: string } | 'made-up' | 'before'> {
+  const chat = await forkChatGivenToken(token)
+  if (chat) {
+    return { chat }
+  }
+  return (await forkTokenFromBeforeKept(path, token)) ? 'before' : 'made-up'
+}
+
 /** The same outside Orca's terminals. All that a chat starts holds a spawn token, and the caller of
- *  this has ruled out another live chat's: it is the chat's own, or from an earlier start of a chat. */
-function outsideOwnership({ ended, agent }: Walk, token: string | null): Ownership {
+ *  this has ruled out another live chat's: below an agent it must be one of the named chat's own. */
+async function outsideOwnership(
+  claimed: AgentSessionRecord,
+  { path, ended, agent }: Walk,
+  token: string | null
+): Promise<Ownership> {
+  const outside = "an agent outside Orca's chats"
+  if (!token) {
+    return agent
+      ? { other: outside, how: `it runs under ${agent}, and ${ended}` }
+      : { unknown: ended }
+  }
+  if (token === claimed.lease.ownerProcess?.spawnToken) {
+    return { unknown: `${ended}, with the chat's own token` }
+  }
+  const past = await pastHolder(token, path)
+  if (typeof past === 'object') {
+    return sameChat(past.chat, claimed.sessionId)
+      ? { unknown: `${ended}, with a token of an earlier start of the chat` }
+      : { other: `chat ${past.chat}`, how: `an earlier start of that chat was given its token` }
+  }
   if (!agent) {
     return { unknown: ended }
   }
-  return token
-    ? { unknown: `${ended}, below an agent that holds a token of no other live chat` }
-    : { other: "an agent outside Orca's chats", how: `it runs under ${agent}, and ${ended}` }
+  return past === 'before'
+    ? { unknown: `${ended}, below an agent that runs since before tokens were kept` }
+    : {
+        other: outside,
+        how: `it runs under ${agent}, ${ended}, and no chat was given the token it sent`
+      }
 }
 
 async function ownershipOf(
@@ -126,7 +164,7 @@ async function ownershipOf(
     return { unknown: walk.ended }
   }
   return walk.ptyId === undefined
-    ? outsideOwnership(walk, token)
+    ? outsideOwnership(claimed, walk, token)
     : paneOwnership(claimed, walk, walk.ptyId)
 }
 
@@ -163,7 +201,8 @@ export async function forkChatOfCaller(
     }
   }
   if (ptyId === undefined) {
-    return agent && !token ? null : undefined
+    const madeUp = agent && (!token || (await pastHolder(token, path)) === 'made-up')
+    return madeUp ? null : undefined
   }
   return agent ? null : (await forkPaneAgentMark(ptyId, path.slice(0, -1)))?.chat
 }

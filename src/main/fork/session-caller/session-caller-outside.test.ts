@@ -2,8 +2,8 @@
 // tmux, detached, in another terminal program or an ssh login) that names a chat is refused; a
 // person's shell there, and all that a chat itself started, still goes. By a process table, and once
 // in a real tmux over the real runtime socket.
-import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { execFileSync, spawn } from 'node:child_process'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -27,9 +27,19 @@ vi.mock('../../../shared/app-lifecycle/app-environment', async (importOriginal) 
   hasAppEnvironment: () => paths.userData !== ''
 }))
 
+import {
+  hostTestAttachParams,
+  hostTestOperationId
+} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import { QUEUED_RIG_CALLER } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { readRuntimeMetadata } from '../../runtime/rpc/server/runtime-metadata'
 import { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
 import { STAND_IN_COMMAND, standInCliEnv } from '../pairing-person/socket-cli-stand-in.test-fixture'
+import {
+  forkRestartGivenSpawnTokens,
+  GIVEN_SPAWN_TOKENS_FILE,
+  GIVEN_TOKEN_KEPT_MS
+} from './given-spawn-tokens'
 import { FINCH, WREN, WRITES } from './session-caller-writes.test-fixture'
 import {
   actAs,
@@ -97,6 +107,91 @@ describe.each(Object.entries(PLACES))('%s', (_place, above) => {
 })
 
 const asFinch = actAs(FINCH)
+const LEFT_RUNNING = 'codex exec "Count the pears."'
+const holding = (token: string) =>
+  requestFrom(FINCH, FINCH, ...asFinch, { ORCA_AGENT_SESSION_SPAWN_TOKEN: token })
+const tokensFile = () => join(paths.userData, GIVEN_SPAWN_TOKENS_FILE)
+/** The spawn token Finch's chat holds now, after its agent was stopped and started again. */
+async function startAgain(two: Awaited<ReturnType<typeof twoBots>>, chat: string, token: string) {
+  const { host } = two.rig
+  await host.collaboratorsForTests().lifetime.stopAgent(chat, { cause: 'evict', resting: true })
+  host.deps.mintSpawnToken = () => token
+  const { location, lease, providerHandleChain } = host.deps.store.getRecord(chat)!
+  const again = await host.attach(
+    QUEUED_RIG_CALLER,
+    hostTestAttachParams(null, {
+      location,
+      providerHandle: { kind: 'codex', threadId: providerHandleChain.at(-1)!.handle.nativeId },
+      envelope: {
+        sessionId: chat,
+        clientOperationId: hostTestOperationId(),
+        expectedRuntimeFence: lease.runtimeFence,
+        payloadFingerprint: ''
+      }
+    })
+  )
+  expect(again.ok ? null : again.refusal).toBeNull()
+  expect(host.deps.store.getRecord(chat)!.lease.ownerProcess?.spawnToken).toBe(token)
+}
+
+describe('a spawn token below an agent outside (BAD-2142)', () => {
+  it('goes when an earlier start of the named chat had it, over a restart of Orca too', async () => {
+    const two = await twoBots()
+    await startAgain(two, FINCH, 'spawn-finch-2')
+    await startAgain(two, WREN, 'spawn-wren-2')
+    below(LEFT_RUNNING, PLACES['in tmux']!)
+    for (const restarted of [false, true]) {
+      if (restarted) {
+        await forkRestartGivenSpawnTokens()
+      }
+      expect(await send(two, holding(TOKEN[FINCH]!))).toEqual({ ok: true })
+      for (const other of [TOKEN[WREN]!, 'made-up']) {
+        const before = two.effects.length
+        expect(await send(two, holding(other))).toMatchObject({ ok: false, code: OTHER_CHAT })
+        expect(two.effects.length).toBe(before)
+      }
+    }
+    const saved = readFileSync(tokensFile(), 'utf8')
+    expect(Object.keys(JSON.parse(saved).given)).toHaveLength(4)
+    expect(saved).not.toMatch(/spawn-(finch|wren)/)
+  })
+
+  it('is dropped a set time after its chat last held it', async () => {
+    const two = await twoBots()
+    await startAgain(two, FINCH, 'spawn-finch-2')
+    below(LEFT_RUNNING, [])
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + GIVEN_TOKEN_KEPT_MS + 1000)
+    expect(await send(two, holding(TOKEN[FINCH]!))).toMatchObject({ code: OTHER_CHAT })
+    await startAgain(two, WREN, 'spawn-wren-2')
+    await forkRestartGivenSpawnTokens()
+    // Finch's live chat held its second token at that start, so its time began again; both first
+    // tokens are gone from the file.
+    expect(Object.keys(JSON.parse(readFileSync(tokensFile(), 'utf8')).given)).toHaveLength(2)
+  })
+
+  it.runIf(process.platform === 'linux')(
+    'goes unknown when the job began with it before Orca kept tokens',
+    async () => {
+      const two = await twoBots()
+      await forkRestartGivenSpawnTokens()
+      const env = { ...process.env, ORCA_AGENT_SESSION_SPAWN_TOKEN: 'spawn-older' }
+      const job = spawn('sleep', ['60'], { env, stdio: 'ignore' })
+      try {
+        const keptSince = (since: number) =>
+          writeFileSync(tokensFile(), JSON.stringify({ version: 1, since, given: {} }))
+        processes({ [CLI]: job.pid!, [job.pid!]: 1 }, { [job.pid!]: LEFT_RUNNING })
+        keptSince(Date.now() + 60_000)
+        expect(await send(two, holding('spawn-older'))).toEqual({ ok: true })
+        expect(await send(two, holding('made-up'))).toMatchObject({ code: OTHER_CHAT })
+        await forkRestartGivenSpawnTokens()
+        keptSince(Date.now() - 60_000)
+        expect(await send(two, holding('spawn-older'))).toMatchObject({ code: OTHER_CHAT })
+      } finally {
+        job.kill()
+      }
+    }
+  )
+})
 
 describe('what a chat started still passes with its own id', () => {
   it.each([
@@ -120,12 +215,8 @@ describe('what a chat started still passes with its own id', () => {
       const { lifetime } = two.rig.host.collaboratorsForTests()
       await lifetime.stopAgent(FINCH, { cause: 'evict', resting: true })
     }
-    below('codex exec "Count the pears."', [])
-    // The token of this start, and of one before it.
-    for (const token of [TOKEN[FINCH], 'spawn-before']) {
-      const env = { ORCA_AGENT_SESSION_SPAWN_TOKEN: token }
-      expect(await send(two, requestFrom(FINCH, FINCH, ...asFinch, env))).toEqual({ ok: true })
-    }
+    below(LEFT_RUNNING, [])
+    expect(await send(two, requestFrom(FINCH, FINCH, ...asFinch))).toEqual({ ok: true })
     // A plain job goes with no token too, as before.
     below(null, [])
     expect(await send(two, naming(FINCH, ...asFinch))).toEqual({ ok: true })
