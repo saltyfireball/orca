@@ -84,8 +84,19 @@ export function formatPairingOffer(offer: PairingCreateOfferResult): string {
   if (offer.endpoint) {
     lines.push('', `The client will connect to ${offer.endpoint}.`)
   }
+  if (offer.expiresAt) {
+    const ends = new Date(offer.expiresAt).toJSON()
+    lines.push(`Not used by ${ends}, the link ends; \`orca pair\` then makes a new one.`)
+  }
   lines.push('Treat the link like a password: it grants access to this Orca.')
   return lines.join('\n')
+}
+
+function unusedLinkAge(createdAt: number, expiresAt: number | undefined): string {
+  const hours = Math.max(0, Math.floor((Date.now() - createdAt) / 3_600_000))
+  const age = hours < 48 ? `${hours}h` : `${Math.floor(hours / 24)}d`
+  const end = expiresAt === undefined ? 'no end' : `ends ${new Date(expiresAt).toJSON()}`
+  return `  Unused link, ${age} old, ${end}`
 }
 
 function formatPairingDevices({ devices }: PairingListDevicesResult): string {
@@ -93,14 +104,16 @@ function formatPairingDevices({ devices }: PairingListDevicesResult): string {
     return 'No paired devices or access links.'
   }
   return devices
-    .map(({ deviceId, name, scope, pairedAt, lastSeenAt, signedIn }) => {
+    .map(({ deviceId, name, scope, pairedAt, lastSeenAt, signedIn, offerExpiresAt }) => {
       const mobile = signedIn ? 'Mobile, signed in to Orca' : 'Mobile'
       const kind = scope === 'mobile' ? mobile : 'Remote Orca'
       const label = escapeTerminalControlCharacters(name, true)
       const id = escapeTerminalControlCharacters(deviceId, true)
       const created = new Date(pairedAt).toJSON() ?? 'Unknown'
       const seen = lastSeenAt === null ? 'Never' : (new Date(lastSeenAt).toJSON() ?? 'Unknown')
-      return `${id}  ${label} (${kind})  ${lastSeenAt === null ? 'Created' : 'Paired'} ${created}  Last seen ${seen}`
+      // Fork (BAD-2208): how old an unused link is and when it ends.
+      const ends = lastSeenAt === null ? unusedLinkAge(pairedAt, offerExpiresAt) : ''
+      return `${id}  ${label} (${kind})  ${lastSeenAt === null ? 'Created' : 'Paired'} ${created}  Last seen ${seen}${ends}`
     })
     .join('\n')
 }

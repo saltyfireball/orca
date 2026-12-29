@@ -75,6 +75,7 @@ export class DeviceRegistry {
   }
 
   // Pairing offers
+  limitUnusedOffers: Offers['limitUnusedOffers'] = () => this.offers.limitUnusedOffers()
   addDevice: Offers['addDevice'] = (...args) => this.offers.addDevice(...args)
   getOrCreatePendingDevice: Offers['getOrCreatePendingDevice'] = (...args) =>
     this.offers.getOrCreatePendingDevice(...args)

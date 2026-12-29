@@ -40,6 +40,8 @@ export type PairingCreateOfferResult =
       deviceId: string
       webClientUrl: string | null
       connectionMode: MobilePairingConnectionMode | null
+      /** Fork (BAD-2208): when an unused link ends; null for never, absent from an older host. */
+      expiresAt?: number | null
       /** Terminal QR text for mobile offers; runtime clients paste the URL. */
       qr: string | null
     }

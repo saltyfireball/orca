@@ -16,6 +16,8 @@ export type ServePairingReadiness =
       deviceId: string
       webClientUrl: string | null
       scope: 'runtime' | 'mobile'
+      /** Fork (BAD-2208): when the link ends unless it is used; null for never. */
+      expiresAt?: number | null
       qr: string | null
     }
   | {
@@ -131,6 +133,10 @@ function renderHumanReadiness(readiness: ServeReadiness): string {
       lines.push(`Mobile pairing QR:\n${readiness.pairing.qr}`)
     }
     lines.push(`Pairing URL: ${readiness.pairing.url}`)
+    if (readiness.pairing.expiresAt) {
+      const ends = new Date(readiness.pairing.expiresAt).toISOString()
+      lines.push(`Pairing URL ends if not used by: ${ends} (for a new one run \`orca pair\`)`)
+    }
   } else {
     lines.push(`Pairing unavailable: ${readiness.pairing.reason}`)
     lines.push(`Pairing guidance: ${readiness.pairing.guidance}`)

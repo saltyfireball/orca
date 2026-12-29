@@ -17,6 +17,8 @@ export type PairingDeviceSummary = {
   scope: DeviceScope
   pairedAt: number
   lastSeenAt: number | null
+  /** Fork (BAD-2208): when an unused link ends; absent for a paired device or a link with no end. */
+  offerExpiresAt?: number
   /** A phone signed in to this host's Orca account: revoking it signs it out of Orca too. */
   signedIn?: true
 }

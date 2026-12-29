@@ -22,7 +22,7 @@ export const PAIR_COMMAND_SPECS: CommandSpec[] = [
       '--address is the host or IP the client should dial, such as a Tailscale address. Without it Orca picks this machine’s default LAN address.',
       'The first network pairing makes a loopback-only Orca listen on every interface, as pairing from the desktop app does. An Orca started on a fixed address (`orca serve --bind`, or an SSH-managed server) keeps it; on loopback, phones pair only through --relay or an --address that forwards to it.',
       'Mobile pairing is LAN-only (same network or tailnet) unless --relay is given; Relay needs this host’s Orca signed in (`orca auth login`).',
-      'An unused offer is reused until --rotate replaces it. After Orca restarts it can’t be printed again, so a new one is made and the earlier link keeps working until --rotate. Clients that already paired keep their access.',
+      'An unused link ends after 24 hours (`orca serve --pairing-expiry` sets another time for a server). It is printed again during the first half of that time, or until --rotate replaces it; after that, or after Orca restarts, a new one is made. Clients that already paired keep their access.',
       'Use `orca pair devices` to find the device ID and `orca pair revoke <id>` to remove access.',
       "--grant-desktop-control lets Orca drive this machine's desktop (orca computer) for the paired Orca. Off, Orca won't do it for the client; anything with a terminal here can. It applies only to an access link, not to a phone.",
       'Paired clients and phones can’t create offers through Orca, but anything with a terminal here can. Revoking a paired client also revokes links made from terminals it opened.'

@@ -6,6 +6,8 @@ export type OrcadOptions = {
   json?: boolean
   noPairing?: boolean
   pairingAddress?: string
+  /** Fork (BAD-2208): how long a printed link lasts unused. */
+  pairingExpiry?: string
   /** Request a mobile-scoped pairing offer and terminal QR. */
   mobilePairing?: boolean
   grantDesktopControl?: boolean

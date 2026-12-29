@@ -7,12 +7,13 @@ export const SERVE_COMMAND_SPECS: CommandSpec[] = [
     summary: 'Start an Orca runtime server without opening a desktop window',
     rootHelp: { section: 'Startup', summary: 'Start a headless Orca runtime server' },
     usage:
-      'orca serve [--port <port>] [--bind <ip>] [--pairing-address <host>] [--allow-public | --refuse-public] [--mobile-pairing] [--no-pairing] [--grant-desktop-control] [--project-root <path>] [--recipe-json] [--supervise] [--force] [--reclaim-stale-lock [--data-root <dir>] [--yes]] [--json]',
+      'orca serve [--port <port>] [--bind <ip>] [--pairing-address <host>] [--pairing-expiry <time|none>] [--allow-public | --refuse-public] [--mobile-pairing] [--no-pairing] [--grant-desktop-control] [--project-root <path>] [--recipe-json] [--supervise] [--force] [--reclaim-stale-lock [--data-root <dir>] [--yes]] [--json]',
     allowedFlags: [
       ...LOCAL_COMMAND_FLAGS,
       'port',
       'bind',
       'pairing-address',
+      'pairing-expiry',
       'allow-public',
       'refuse-public',
       'mobile-pairing',
@@ -36,6 +37,7 @@ export const SERVE_COMMAND_SPECS: CommandSpec[] = [
       'Use --recipe-json with --project-root from VM recipes to print the recipe result JSON and leave the server running.',
       'Use --mobile-pairing to print a mobile-scoped pairing QR/link instead of the default runtime-environment pairing link. Without --pairing-address it advertises the LAN or Tailscale address `orca pair --mobile` picks. To pair later without restarting, run `orca pair`.',
       'Each start prints a new link and retires the unused one the previous start printed.',
+      'A printed link that nobody used ends after 24 hours. --pairing-expiry sets another time (30m, 24h, 7d) or none, for this link and the ones `orca pair` makes on this server; devices already paired are not affected.',
       'On a packaged macOS app serve runs Electron, which needs a desktop login; over SSH with nobody logged in, set ORCA_SERVE_RUNTIME=orcad to run the Node server instead (it has no in-app updater).',
       "Without --grant-desktop-control, Orca won't drive this machine's desktop (orca computer) for a paired client. Anything with a terminal here can, and a paired client can open terminals.",
       'When the web client bundle is available, the server also prints a browser URL with the pairing data embedded.',
@@ -85,12 +87,13 @@ export const SERVE_COMMAND_SPECS: CommandSpec[] = [
     path: ['serve', 'service', 'install'],
     summary: 'Run orca serve as a per-user background service that restarts itself',
     usage:
-      'orca serve service install [--port <port>] [--bind <ip>] [--pairing-address <host>] [--allow-public | --refuse-public] [--command <path>] [--dry-run] [--json]',
+      'orca serve service install [--port <port>] [--bind <ip>] [--pairing-address <host>] [--pairing-expiry <time|none>] [--allow-public | --refuse-public] [--command <path>] [--dry-run] [--json]',
     allowedFlags: [
       ...LOCAL_COMMAND_FLAGS,
       'port',
       'bind',
       'pairing-address',
+      'pairing-expiry',
       'allow-public',
       'refuse-public',
       'command',

@@ -9,6 +9,7 @@ import type {
 } from '../../../../../shared/remote-runtime/pairing/pairing-create-offer-contract'
 import { classifyRemotePairingHostname } from '../../../../../shared/remote-runtime/pairing/remote-pairing-address'
 import type { RuntimePairingReach } from '../../../../../shared/remote-runtime/pairing/runtime-pairing-reach'
+import { forkPrintedOfferTtlMs } from '../../../../fork/pairing-offer-life/pairing-offer-life'
 import { renderServePairingQr } from '../../../../server/serve-pairing-output'
 import { NETWORK_EXPOSURE_FAILED_GUIDANCE } from './network/network-exposure-guidance'
 import { resolveAdvertisedPairingHostname } from './network/pairing-endpoint'
@@ -88,7 +89,7 @@ export async function requestMobilePairingOffer(
     isCurrent?: () => boolean
     rotate?: boolean
     rotateFromDeviceId?: string
-    // Unset leaves the offer without an expiry, as headless serve/orcad mint today.
+    // Unset leaves the offer without an expiry.
     offerTtlMs?: number
     createdByDeviceId?: string
   },
@@ -204,6 +205,7 @@ export async function createOwnerPairingOffer(
         // Relay stays an explicit opt-in here, as on the desktop.
         connectionMode: params.relay ? 'automatic' : 'local-only',
         rotate: params.rotate,
+        offerTtlMs: forkPrintedOfferTtlMs(), // Fork (BAD-2208)
         createdByDeviceId
       },
       lookup
@@ -225,6 +227,7 @@ export async function createOwnerPairingOffer(
       deviceId: offer.deviceId,
       webClientUrl: offer.webClientUrl,
       connectionMode: offer.connectionMode,
+      expiresAt: offer.offerExpiresAt,
       qr: await renderServePairingQr(offer.pairingUrl)
     }
   }
@@ -234,6 +237,7 @@ export async function createOwnerPairingOffer(
       address: params.address,
       rotate: params.rotate,
       grants: params.grantDesktopControl ? ['desktop-control'] : [],
+      offerTtlMs: forkPrintedOfferTtlMs(),
       createdByDeviceId
     },
     lookup
@@ -249,6 +253,7 @@ export async function createOwnerPairingOffer(
     deviceId: offer.deviceId,
     webClientUrl: offer.webClientUrl,
     connectionMode: null,
+    expiresAt: offer.offerExpiresAt,
     qr: null
   }
 }

@@ -1,6 +1,7 @@
 import { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { OrcadOptions } from '../serve-startup/orcad-start-contract'
+import { setForkPairingExpiry } from '../../fork/pairing-offer-life/pairing-offer-life'
 import { orcadCandidateUncommitted } from '../host-lifecycle/orcad-supervisor-channel'
 import { resolveOrcadWebClientRoot } from '../serve-startup/orcad-command-arguments'
 import {
@@ -16,6 +17,7 @@ export function createOrcadRuntimeRpcServer(
   onRemoteRuntimeClientReady?: () => void
 ): OrcaRuntimeRpcServer {
   clearDesktopRuntimeFallbackPort(userDataPath)
+  setForkPairingExpiry(options.pairingExpiry)
   return new OrcaRuntimeRpcServer({
     runtime,
     userDataPath,

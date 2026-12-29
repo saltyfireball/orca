@@ -63,7 +63,7 @@ export type DeviceEntry = {
   ephemeral?: true
   // A relayed web client's runtime child: a browser caller, as an Origin or `ephemeral` makes one.
   delegatedBrowser?: true
-  // A never-seen offer stops authenticating here; absent (older rows, headless offers) never expires.
+  // A never-seen offer stops authenticating here; absent (`--pairing-expiry none`) never expires.
   offerExpiresAt?: number
   // Last sign-in used the older E2EE framing (set then; a v2 sign-in clears it). Local-only notice data.
   legacyE2EEAuthAt?: number
@@ -86,7 +86,7 @@ export type DeviceEntry = {
 }
 
 export type PendingOfferOptions = {
-  // Desktop UI only; absent keeps headless offers valid until scanned.
+  // Absent keeps an offer valid until scanned.
   offerTtlMs?: number
   createdByDeviceId?: string
   // For one phone that asked: never reused, rotated or counted beside the QR on screen.

@@ -5,6 +5,8 @@ import { dirname } from 'node:path'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { getOptionalServePort } from '../runtime/commands/serve-port-flag'
+import { getServePairingExpiry } from '../fork/serve-pairing-expiry-flag'
+import { pairingExpiryError } from '#shared/fork/pairing-expiry'
 import { getOptionalServeBind, resolveServeBindValue } from '../runtime/commands/serve-bind-flag'
 import { formatServeServiceInstall, formatServeServiceStatus } from './serve-service-format'
 import { resolveLaunchUserDataPath } from '../runtime/profile/launch-user-data-path'
@@ -69,6 +71,7 @@ async function serviceSpec(
     port?: string | null
     bind?: string | null
     pairingAddress?: string | null
+    pairingExpiry?: string | null
     allowPublic?: boolean
     refusePublic?: boolean
   }
@@ -88,6 +91,7 @@ async function serviceSpec(
     port: options.port,
     bind: resolveServeServiceBind(options.bind),
     pairingAddress: options.pairingAddress,
+    pairingExpiry: options.pairingExpiry,
     allowPublic: options.allowPublic,
     refusePublic: options.refusePublic
   })
@@ -121,6 +125,7 @@ export async function installServeService(
     port?: string | null
     bind?: string | null
     pairingAddress?: string | null
+    pairingExpiry?: string | null
     allowPublic?: boolean
     refusePublic?: boolean
     dryRun: boolean
@@ -261,12 +266,18 @@ export const SERVE_SERVICE_HANDLERS: Record<string, CommandHandler> = {
         'Use either --allow-public or --refuse-public, not both.'
       )
     }
+    const pairingExpiry = getServePairingExpiry(flags)
+    const expiryError = pairingExpiryError(pairingExpiry)
+    if (expiryError) {
+      throw new RuntimeClientError('invalid_argument', expiryError)
+    }
     const options = {
       command: optionalString(flags.get('command')),
       // Validate before launchd can loop on a bad value and trip the supervisor brake.
       port: getOptionalServePort(flags),
       bind: getOptionalServeBind(flags),
       pairingAddress: optionalString(flags.get('pairing-address')),
+      pairingExpiry,
       allowPublic: flags.get('allow-public') === true,
       refusePublic: flags.get('refuse-public') === true,
       dryRun: flags.has('dry-run')

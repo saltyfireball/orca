@@ -11,6 +11,7 @@ import { stripElectronRunAsNode } from '../orca-app-executable'
 import { resolveCliStatusCaller } from '../status/status-caller'
 import { getServeSuperviseValidationError } from '../serve/supervision/serve-supervised-service'
 import { getOptionalServePort } from './serve-port-flag'
+import { getServePairingExpiry } from '../../fork/serve-pairing-expiry-flag'
 import { resolveLaunchUserDataPath } from '../profile/launch-user-data-path'
 import { getServeOptionValidationError } from '../../../shared/remote-runtime/serve-supervisor/serve-option-validation'
 import type { ClaimResult } from '../../../shared/window-ownership/window-ownership-contracts'
@@ -177,7 +178,10 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
       throw new RuntimeClientError('invalid_argument', superviseError)
     }
     const bind = getOptionalServeBind(flags) ?? null
+    // Fork (BAD-2208): a flag with no value is refused as an empty time.
+    const pairingExpiry = getServePairingExpiry(flags)
     const validationError = getServeOptionValidationError({
+      pairingExpiry,
       bind,
       noPairing,
       mobilePairing,
@@ -198,6 +202,7 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
       port,
       bind,
       pairingAddress: typeof pairingAddressValue === 'string' ? pairingAddressValue : null,
+      pairingExpiry,
       noPairing,
       mobilePairing,
       grantDesktopControl,

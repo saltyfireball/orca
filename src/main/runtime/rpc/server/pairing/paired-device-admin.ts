@@ -4,7 +4,13 @@ import type {
 } from '#shared/remote-runtime/pairing/pairing-device-admin-contract'
 import type { RemovedPhoneSignOut } from '../../../../phone-account-access/signed-in-phones'
 import type { AccountPhoneSessions } from './account-phone-sessions'
-import { isPairedMobileDevice, isSupersededMobileTokenRow, type DeviceEntry } from './device-entry'
+import {
+  isExpiredPairingOffer,
+  isPairedMobileDevice,
+  isPendingTokenRow,
+  isSupersededMobileTokenRow,
+  type DeviceEntry
+} from './device-entry'
 import type { HostPairingIdentity } from './host-pairing-identity'
 
 /** The owner's list of paired devices, and unpairing one from it. */
@@ -19,21 +25,26 @@ export class PairedDeviceAdmin {
 
   list(): PairingListDevicesResult {
     const devices = this.readSaved()
+    const now = Date.now()
     return {
       devices: devices
         // Like Settings, include unused runtime links because their bearers already grant access.
+        // Fork (BAD-2208): unused phone links too, until they end.
         .filter(
           (device) =>
-            (device.scope === 'runtime' && device.parentDeviceId === undefined) ||
-            (isPairedMobileDevice(device) && !isSupersededMobileTokenRow(device, devices))
+            !isExpiredPairingOffer(device, now) &&
+            ((device.scope === 'runtime' && device.parentDeviceId === undefined) ||
+              (isPendingTokenRow(device) && device.parentDeviceId === undefined) ||
+              (isPairedMobileDevice(device) && !isSupersededMobileTokenRow(device, devices)))
         )
         .sort((a, b) => b.pairedAt - a.pairedAt)
-        .map(({ deviceId, name, scope, pairedAt, lastSeenAt, accountPhone }) => ({
+        .map(({ deviceId, name, scope, pairedAt, lastSeenAt, accountPhone, offerExpiresAt }) => ({
           deviceId,
           name,
           scope,
           pairedAt,
           lastSeenAt: lastSeenAt > 0 ? lastSeenAt : null,
+          ...(lastSeenAt === 0 && offerExpiresAt !== undefined ? { offerExpiresAt } : {}),
           ...(accountPhone ? { signedIn: true } : {})
         }))
     }

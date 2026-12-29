@@ -983,6 +983,23 @@ ones `SLRM-123 `).
     a removed record holds the app's own share row too, and a forged entry holds its row. They fail
     without the change.
 
+- **A pairing link from a headless server ends (BAD-2208).** The desktop's own links end after 10 or 60
+  minutes. One that `orca serve` printed at start, or that `orca pair` made on any host, never did, so
+  a link nobody used stayed good for months in a log or a terminal's history, with full access.
+  - Both now end after 24 hours when nobody used them. `orca serve --pairing-expiry <time>` (`30m`,
+    `24h`, `7d`, up to `365d`) sets another time for the server's own link and the ones `orca pair` makes
+    there; `none` keeps the old way. `orca serve service install` takes it too. The first sign-in
+    takes the limit off, so a paired device is never touched.
+  - Every start prints a new link, as before, and retires the unused one of the start before it.
+    `orca pair` shows the same link again only in the first half of its time, then makes a new one, and
+    never hands out a link the desktop made for its shorter time (or the other way round).
+  - Unused links with no end (from before this, or made under `none`) get the server's limit counted
+    from its start.
+  - A refused link says how to make a new one (upstream's text for the desktop's links). The start
+    output and `orca pair` say when the link ends (`expiresAt` in JSON). `orca pair devices` lists
+    unused links, now the phone ones too, with their age and end, and leaves out ended ones.
+  - Code: `src/main/fork/pairing-offer-life/pairing-offer-life.ts`, `src/shared/fork/pairing-expiry.ts`.
+    Test: `pairing-offer-life.test.ts`, the real orcad server and a client socket.
 - **Owner-only actions need a person (BAD-1393).** BAD-1374's question covers the owner's other
   controls too. Every agent on the host holds the owner's runtime token, so before this an agent's
   shell could release Pause all, raise its own spend cap, switch command guards off for every
@@ -17226,6 +17243,7 @@ Apply these in this order. Each one is a single commit.
 837. `BAD-2215 Pause all pauses a goal Codex, Muse or ZCode runs by itself, the chat says so, no goal is set or resumed meanwhile, and resume-all resumes only the goals it paused`
 838. `BAD-2214 On a Claude Code before 2.1.269, whose Plan does not hold a process started with Full access, a chat's Plan runs in an agent started without the flag, and the chat says that its Claude is outdated`
 839. `BAD-2192 An agent's restore of an archived workspace runs no repository hook, fsmonitor or filter unless the project is trusted, settles the trust before the checkout and says the programs were left off`
+840. `BAD-2208 A pairing link that orca serve or orca pair printed ends after 24 hours when nobody used it; orca serve --pairing-expiry sets another time or none, and unused links from before get the limit from the next start`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -19735,6 +19753,14 @@ Upstream files only get short hooks, which keeps merges small:
   fails `reset-spend-person.test.ts`. The test does not see a new upstream method that spends a
   reset: a merge checks new `accounts.*` methods for one and adds it to the map.
 
+- The end of a printed pairing link (BAD-2208): `serve-pairing-readiness.ts` and
+  `createOwnerPairingOffer` (`pairing-offer-requests.ts`) pass `forkPrintedOfferTtlMs()`;
+  `pairing-offer-expiry.ts` compares an offer's whole life before it reuses or retires one;
+  `host-pairing-identity.ts` calls `limitUnusedOffers`. The flag goes through `serve.ts` (spec),
+  `cli-lifecycle-handlers.ts`, `serve-service.ts`, `serve-service-unit.ts`, `orcad-serve-argv.ts`,
+  `serve-option-validation.ts`, `orcad-command-arguments.ts`, `serve-options.ts` and `serve-mode-argv.ts`, and
+  `setForkPairingExpiry` is called by `orcad-runtime-rpc.ts` and `main-process-runtime-launch.ts`. A merge
+  that drops a call fails `pairing-offer-life.test.ts`, except the desktop launch's and the CLI's.
 - Device file record (BAD-1579), four one-line calls in a stock file:
   `device-registry-store.ts` calls `forkDeviceRowsLoaded` in `load`, `forkDeviceRowsSaving` before
   and `forkDeviceRowsMerged` after the write in `save`, and `forkDeviceRowsMerged` in

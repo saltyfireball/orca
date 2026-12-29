@@ -17,6 +17,8 @@ Options:
                            Use an SSH port-forward or a network IP for remote access.
   --pairing-address <addr> Address advertised in pairing offers when different
                            from the bind address (for example, a public hostname).
+  --pairing-expiry <time>  How long a printed pairing link lasts unused, such as 30m,
+                           24h or 7d, or none (default 24h).
   --allow-public           Accept clients from public addresses. Without it only
                            localhost, LAN and Tailscale addresses connect, unless a
                            paired device has already connected from a public one.
@@ -107,6 +109,9 @@ export function parseArgs(argv: string[]): OrcadCommandArguments {
       }
       options.pairingAddress = value
       i += 1
+    } else if (arg === '--pairing-expiry') {
+      options.pairingExpiry = argv[i + 1] ?? ''
+      i += 1
     } else {
       throw new Error(`Unknown argument: ${arg}`)
     }
@@ -118,6 +123,7 @@ export function parseArgs(argv: string[]): OrcadCommandArguments {
     grantDesktopControl: options.grantDesktopControl,
     allowPublic: options.allowPublic,
     refusePublic: options.refusePublic,
+    pairingExpiry: options.pairingExpiry,
     recipeJson: options.recipeJson === true,
     projectRoot: options.projectRoot
   })

@@ -10,6 +10,8 @@ export type ServeOptions = {
   wsPort?: number
   bind?: string
   pairingAddress: string | null
+  /** Fork (BAD-2208): how long a printed link lasts unused. */
+  pairingExpiry: string | null
   noPairing: boolean
   mobilePairing: boolean
   grantDesktopControl: boolean
@@ -125,6 +127,12 @@ export function getServeOptions(argv: readonly string[]): ServeOptions {
       ['--serve-pairing-address', '--pairing-address'],
       false,
       '--serve-pairing-address'
+    ),
+    pairingExpiry: valueAfter(
+      optionsArgv,
+      ['--serve-pairing-expiry', '--pairing-expiry'],
+      true,
+      '--pairing-expiry'
     ),
     noPairing: lastBooleanValue(optionsArgv, ['--serve-no-pairing', '--no-pairing']),
     mobilePairing: lastBooleanValue(optionsArgv, ['--serve-mobile-pairing', '--mobile-pairing']),

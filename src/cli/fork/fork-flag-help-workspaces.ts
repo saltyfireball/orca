@@ -34,7 +34,14 @@ const PR_HELP: ForkFlagHelpLine = [
 ]
 const REPO_2_HELP: ForkFlagHelpLine = ['<id|name>', 'Project of the pull request']
 
+const PAIRING_EXPIRY_HELP: ForkFlagHelpLine = [
+  '<time|none>',
+  'How long a printed pairing link lasts unused: 30m, 24h, 7d (default 24h)'
+]
+
 export const FORK_WORKSPACE_FLAG_HELP: ForkFlagHelp = {
+  serve: { 'pairing-expiry': PAIRING_EXPIRY_HELP },
+  'serve service install': { 'pairing-expiry': PAIRING_EXPIRY_HELP },
   'lost-work': {
     repo: ['<id|name>', 'Only this project']
   },

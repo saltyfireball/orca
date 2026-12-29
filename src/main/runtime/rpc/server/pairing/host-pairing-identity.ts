@@ -115,6 +115,7 @@ export class HostPairingIdentity {
     let deviceRegistry: DeviceRegistry
     try {
       deviceRegistry = new DeviceRegistry(userDataPath)
+      deviceRegistry.limitUnusedOffers() // Fork (BAD-2208)
     } catch (error) {
       console.error('[runtime] Failed to initialize pairing registry:', error)
       return {

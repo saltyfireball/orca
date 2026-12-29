@@ -1,5 +1,6 @@
 import { levenshtein } from '../../text/edit-distance'
 import { isLoopbackBindHost } from '../orcad-lifecycle/orcad-bind-address'
+import { pairingExpiryError } from '../../fork/pairing-expiry'
 
 export type ServeOptionValidationInput = {
   /** Explicit --bind value; undefined/null means the host's default listener. */
@@ -9,6 +10,8 @@ export type ServeOptionValidationInput = {
   grantDesktopControl?: boolean
   allowPublic?: boolean
   refusePublic?: boolean
+  /** Fork (BAD-2208): how long a printed link lasts unused. */
+  pairingExpiry?: string | null
   recipeJson: boolean
   projectRoot: string | null | undefined
 }
@@ -23,6 +26,10 @@ export function getServeOptionValidationError(options: ServeOptionValidationInpu
   }
   if (options.grantDesktopControl && (options.noPairing || options.mobilePairing)) {
     return '--grant-desktop-control applies only to the default runtime pairing offer.'
+  }
+  const expiryError = pairingExpiryError(options.pairingExpiry)
+  if (expiryError) {
+    return expiryError
   }
   if (options.allowPublic && options.refusePublic) {
     return 'Use either --allow-public or --refuse-public, not both.'
@@ -50,6 +57,8 @@ const SERVE_SECURITY_FLAG_NAMES = [
   '--serve-recipe-json',
   '--pairing-address',
   '--serve-pairing-address',
+  '--pairing-expiry',
+  '--serve-pairing-expiry',
   '--bind',
   '--serve-bind',
   '--allow-public',
@@ -65,6 +74,8 @@ const SERVE_VALUE_FLAG_NAMES = new Set([
   '--serve-bind',
   '--pairing-address',
   '--serve-pairing-address',
+  '--pairing-expiry',
+  '--serve-pairing-expiry',
   '--project-root',
   '--serve-project-root',
   '--pairing-code',

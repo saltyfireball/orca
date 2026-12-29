@@ -1,6 +1,7 @@
 import type { OrcaRuntimeRpcServer } from '../runtime/rpc/server/runtime-rpc'
 import { resolveAdvertisedPairingEndpoint } from '../runtime/rpc/server/pairing/network/pairing-endpoint'
 import { getDefaultPairingAddress } from '../runtime/rpc/server/pairing/network/pairing-network-interfaces'
+import { forkPrintedOfferTtlMs } from '../fork/pairing-offer-life/pairing-offer-life'
 import { assertServeProjectRoot, renderServePairingQr } from './serve-pairing-output'
 import type { ServeReadiness, ServeReadinessOutput } from './serve-readiness'
 
@@ -34,7 +35,8 @@ export async function buildServePairingReadiness(
         address: pairingAddress,
         name: `${options.mobilePairing ? 'Mobile' : 'CLI'} ${new Date().toLocaleDateString()}`,
         scope: options.mobilePairing ? 'mobile' : 'runtime',
-        grants: options.grantDesktopControl ? ['desktop-control'] : []
+        grants: options.grantDesktopControl ? ['desktop-control'] : [],
+        offerTtlMs: forkPrintedOfferTtlMs() // Fork (BAD-2208)
       })
 
   return {
@@ -48,6 +50,7 @@ export async function buildServePairingReadiness(
           deviceId: offer.deviceId,
           webClientUrl: offer.webClientUrl,
           scope: options.mobilePairing ? 'mobile' : 'runtime',
+          expiresAt: offer.offerExpiresAt,
           qr: options.mobilePairing ? await renderServePairingQr(offer.pairingUrl) : null
         }
       : offer

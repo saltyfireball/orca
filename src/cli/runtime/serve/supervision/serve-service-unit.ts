@@ -26,6 +26,8 @@ export type ServeServiceInput = {
   port?: string | null
   bind?: string | null
   pairingAddress?: string | null
+  /** Fork (BAD-2208): for the links `orca pair` makes on this server. */
+  pairingExpiry?: string | null
   allowPublic?: boolean
   refusePublic?: boolean
 }
@@ -34,7 +36,7 @@ export type ServeServiceInput = {
 export function serveServiceArgs(
   input: Pick<
     ServeServiceInput,
-    'port' | 'bind' | 'pairingAddress' | 'allowPublic' | 'refusePublic'
+    'port' | 'bind' | 'pairingAddress' | 'pairingExpiry' | 'allowPublic' | 'refusePublic'
   >
 ): string[] {
   return [
@@ -44,6 +46,7 @@ export function serveServiceArgs(
     ...(input.port ? ['--port', input.port] : []),
     ...(input.bind ? ['--bind', input.bind] : []),
     ...(input.pairingAddress ? ['--pairing-address', input.pairingAddress] : []),
+    ...(input.pairingExpiry ? ['--pairing-expiry', input.pairingExpiry] : []),
     ...(input.allowPublic ? ['--allow-public'] : []),
     ...(input.refusePublic ? ['--refuse-public'] : [])
   ]

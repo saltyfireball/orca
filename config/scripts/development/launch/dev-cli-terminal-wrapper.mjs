@@ -18,6 +18,7 @@ const VALUE_FLAGS = new Set([
   '--port',
   '--bind',
   '--pairing-address',
+  '--pairing-expiry',
   '--project-root',
   '--data-root',
   '--command'

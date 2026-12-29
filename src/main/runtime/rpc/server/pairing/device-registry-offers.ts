@@ -7,6 +7,7 @@ import { validGrants } from './device-registry-row-validation'
 import type { DeviceRegistrySightings } from './device-registry-sightings'
 import type { DeviceRegistryStore } from './device-registry-store'
 import type { DeviceSessionTokens } from './device-session-tokens'
+import { forkWithOfferLimit } from '../../../../fork/pairing-offer-life/pairing-offer-life'
 import {
   expiredPairingOffers,
   pendingPairingOffers,
@@ -49,6 +50,15 @@ export class DeviceRegistryOffers {
     return expiredPairingOffers(this.store.devices, this.sightings.seenDeviceIds).filter(
       (d) => d.scope === scope
     )
+  }
+
+  /** Fork (BAD-2208), at start: an unused offer with no end gets this server's limit. */
+  limitUnusedOffers(): void {
+    const { devices } = this.store
+    const limited = forkWithOfferLimit(devices)
+    if (limited !== devices) {
+      this.store.saveOrLog({ durable: true }, 'limit unused pairing offers', devices, limited)
+    }
   }
 
   addDevice(

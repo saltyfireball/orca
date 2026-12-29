@@ -17,6 +17,7 @@ const CLI_TO_SERVE_VALUE_FLAG = new Map([
   ['--port', '--serve-port'],
   ['--bind', '--serve-bind'],
   ['--pairing-address', '--serve-pairing-address'],
+  ['--pairing-expiry', '--serve-pairing-expiry'],
   ['--project-root', '--serve-project-root']
 ])
 
@@ -26,6 +27,7 @@ export const VALUE_TAKING_FLAGS = new Set([
   '--serve-port',
   '--serve-bind',
   '--serve-pairing-address',
+  '--serve-pairing-expiry',
   '--serve-project-root',
   '--disable-features',
   '--user-data-dir',

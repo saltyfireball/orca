@@ -10,11 +10,25 @@ import type { RuntimePairingReach } from '../../../../../shared/remote-runtime/p
 import type { DeviceScope } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeDeviceGrant } from '../../callers/rpc-method-permission'
 
-// Desktop UI offers only; headless serve passes no TTL so its offers never expire.
+// Desktop UI offers; a printed one has its own time (fork BAD-2208) or, with none, no TTL.
 export const MOBILE_PAIRING_OFFER_TTL_MS = 10 * 60_000
 export const RUNTIME_PAIRING_OFFER_TTL_MS = 60 * 60_000
 // A phone mid-scan keeps the old offer while re-advertisement mints a fresh one.
 export const PAIRING_OFFER_REUSE_MARGIN_MS = 60_000
+
+// Fork (BAD-2208): an offer that `orca serve` or `orca pair` printed, which outlives the desktop's.
+function isPrintedOfferLife(ttlMs: number | undefined): boolean {
+  return ttlMs === undefined || ttlMs > RUNTIME_PAIRING_OFFER_TTL_MS
+}
+
+function offerLifeMs(device: DeviceEntry): number | undefined {
+  return device.offerExpiresAt === undefined ? undefined : device.offerExpiresAt - device.pairedAt
+}
+
+// A long offer is shown again only in its first half, so a link printed now lasts.
+function reuseMarginMs(ttlMs: number): number {
+  return isPrintedOfferLife(ttlMs) ? ttlMs / 2 : PAIRING_OFFER_REUSE_MARGIN_MS
+}
 
 /** Unscanned offers, excluding rows that authenticated this session but failed to persist it. */
 export function pendingPairingOffers(
@@ -25,7 +39,7 @@ export function pendingPairingOffers(
   return devices.filter((d) => isPendingTokenRow(d) && d.scope === scope && !seen.has(d.deviceId))
 }
 
-/** Without a TTL only never-expiring offers are reused, so headless output never expires. */
+/** Only an offer made for the same time is reused, so a printed link never ends with the desktop's. */
 export function reusablePairingOffer<T extends DeviceEntry>(
   offers: readonly T[],
   grants: readonly RuntimeDeviceGrant[],
@@ -41,7 +55,8 @@ export function reusablePairingOffer<T extends DeviceEntry>(
         (offerTtlMs === undefined
           ? d.offerExpiresAt === undefined
           : d.offerExpiresAt !== undefined &&
-            d.offerExpiresAt - now > PAIRING_OFFER_REUSE_MARGIN_MS)
+            offerLifeMs(d) === offerTtlMs &&
+            d.offerExpiresAt - now > reuseMarginMs(offerTtlMs))
     ) ?? null
   )
 }
@@ -83,7 +98,7 @@ export function withoutStaleUnreusableUnboundOffers(
         !hasSessionToken(d) &&
         d.createdByDeviceId === createdByDeviceId &&
         sameGrants(d, grants) &&
-        (offerTtlMs === undefined ? d.offerExpiresAt === undefined : d.offerExpiresAt !== undefined)
+        isPrintedOfferLife(offerLifeMs(d)) === isPrintedOfferLife(offerTtlMs)
     )
   )
   return stale.size === 0 ? devices : devices.filter((d) => !stale.has(d))

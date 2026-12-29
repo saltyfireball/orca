@@ -54,7 +54,7 @@ export class DirectPairingOffers {
     reach?: RuntimePairingReach
     // Grant administrative permissions only at pairing, never as later device upgrades.
     grants?: readonly RuntimeDeviceGrant[]
-    // Desktop UI only; absent keeps headless offers valid until scanned.
+    // Absent keeps the offer valid until scanned.
     offerTtlMs?: number
     // The paired client whose terminal asked; revoking it revokes the offer and whoever paired with it.
     createdByDeviceId?: string

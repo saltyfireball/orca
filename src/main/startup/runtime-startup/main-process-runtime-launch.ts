@@ -1,3 +1,4 @@
+import { setForkPairingExpiry } from '../../fork/pairing-offer-life/pairing-offer-life'
 import { app, type BrowserWindow } from 'electron'
 import { findBundledWebClientRoot } from '../../../shared/web-client/bundled-web-client-root'
 import { errorMessage } from '../../../shared/errors/error-message'
@@ -66,6 +67,7 @@ function installRuntimeRpc(
     serveOptions
   })
   const installRemoteHooks = state.core.installRemoteManagedAgentHooks
+  setForkPairingExpiry(serveOptions?.pairingExpiry)
   const runtimeRpc = new OrcaRuntimeRpcServer({
     runtime,
     // Pairing must use pre-setName canonical userData or restarts can lose devices.

@@ -4,6 +4,8 @@ export type ServeOrcaAppArgs = {
   port?: string | null
   bind?: string | null
   pairingAddress?: string | null
+  /** Fork (BAD-2208). */
+  pairingExpiry?: string | null
   noPairing?: boolean
   mobilePairing?: boolean
   grantDesktopControl?: boolean
@@ -26,6 +28,7 @@ export function serveOptionArgs(args: ServeOrcaAppArgs, prefix: '--' | '--serve-
     ...(args.port ? [`${prefix}port`, args.port] : []),
     ...(args.bind ? [`${prefix}bind`, args.bind] : []),
     ...(args.pairingAddress ? [`${prefix}pairing-address`, args.pairingAddress] : []),
+    ...(args.pairingExpiry ? [`${prefix}pairing-expiry`, args.pairingExpiry] : []),
     ...(args.noPairing ? [`${prefix}no-pairing`] : []),
     ...(args.mobilePairing ? [`${prefix}mobile-pairing`] : []),
     ...(args.grantDesktopControl ? [`${prefix}grant-desktop-control`] : []),
