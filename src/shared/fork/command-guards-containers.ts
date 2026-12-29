@@ -9,6 +9,7 @@
 import { posix } from 'node:path'
 import type { RunnerRead } from './command-guards-runners'
 import { readWrapperOptions, type WrapperOptions } from './command-guards-wrapper-options'
+import { baseName } from './command-guards-words'
 
 /** A host folder the container sees at `guest`; `host` is the word as written (null: unknown). */
 export type ContainerMount = { host: string | null; guest: string }
@@ -109,7 +110,7 @@ function mountOption(spec: string): ContainerMount | null {
 
 /** docker, podman or nerdctl: `[GLOBAL] [container] run|create [OPTIONS] IMAGE [COMMAND]`. */
 function container(words: string[]): RunnerRead {
-  const tool = words[0].slice(words[0].lastIndexOf('/') + 1)
+  const tool = baseName(words[0])
   const global = readWrapperOptions(words, GLOBAL_OPTIONS[tool] ?? GLOBAL_OPTIONS.docker)
   const bindsHost = words.some((word) => BINDS.test(word))
   if (!('rest' in global)) {

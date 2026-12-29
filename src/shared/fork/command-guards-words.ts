@@ -33,8 +33,9 @@ export const FILE_WRITERS = new Set([
   'sponge'
 ])
 // BAD-1622: Homebrew's g-prefixed names (grm, gfind, gxargs) are watched as well.
-export const RISKY_WORD =
+const RISKY_WORD =
   /(^|[^A-Za-z0-9_-])(g?rm|g?rmdir|g?unlink|g?shred|rimraf|git|orca|g?find|g?xargs)([^A-Za-z0-9_-]|$)/
+const RISKY_WORD_ANY_CASE = new RegExp(RISKY_WORD, 'i')
 
 // BAD-1578, BAD-1622: Homebrew installs GNU coreutils, findutils, sed and time on macOS with a `g`
 // prefix (grm, gfind, gsed, gtimeout). Each is the GNU tool under another name, so the reader and
@@ -133,9 +134,26 @@ export const VARIABLE_SETTERS = new Set([
 export const SUBSTITUTION = /(?<!(?:^|[^\\])(?:\\\\)*\\)(?:\$\(([^()]*)\)|`([^`]*)`)/g
 export const VARIABLE = /\$(?:([A-Za-z_][A-Za-z0-9_]*)|\{([A-Za-z_][A-Za-z0-9_]*)\})/g
 
-/** The name a command word ends in: past its last slash, or past a substitution it starts with. */
+/** The name a command word ends in as written: past its last slash, or past a substitution. */
+export function exactName(word: string): string {
+  const ends = ['/', ')', '`', ...(process.platform === 'win32' ? ['\\'] : [])]
+  return word.slice(Math.max(...ends.map((end) => word.lastIndexOf(end))) + 1)
+}
+
+/** BAD-2180: macOS and Windows disks start `rm` for `RM` as well; Linux keeps the two apart. */
+const anyCase = (): boolean => process.platform === 'darwin' || process.platform === 'win32'
+
+/** The program a command word starts, as the rules name it: `/BIN/RM` is `rm` where case does not
+ *  matter, and `git.exe` is `git` on Windows. */
 export function baseName(word: string): string {
-  return word.slice(Math.max(...['/', ')', '`'].map((end) => word.lastIndexOf(end))) + 1)
+  const name = exactName(word)
+  const folded = anyCase() ? name.toLowerCase() : name
+  return process.platform === 'win32' ? folded.replace(/\.exe$/, '') : folded
+}
+
+/** The watched verb in text the reader could not read, or null. */
+export function riskyWord(text: string): string | null {
+  return (anyCase() ? RISKY_WORD_ANY_CASE : RISKY_WORD).exec(text)?.[2] ?? null
 }
 
 export const brief = (text: string): string => text.replace(/\s+/g, ' ').trim().slice(0, 80)

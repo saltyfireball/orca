@@ -10926,6 +10926,15 @@ ones `SLRM-123 `).
     In single quotes the innermost substitution is still read, as before. Also: a command the
     reader gave up on is reported even when a harmless syntax slip came before it. Tests:`command-guards-substitutions.test.ts`(its allowed rows are checked with`bash -n`) and one
     form through a chat's hook in `command-guards-native-chat.test.ts`.
+    **Command names in any case (BAD-2180).** A normal macOS or Windows disk starts the same
+    program for `RM`, `/BIN/RM`and`GIT`, so there the guard reads a command's name in lower case
+    (`baseName`in`command-guards-words.ts`, the one place every rule, wrapper, runner and shell
+    name goes through), and on Windows without `.exe`and past a backslash folder. Linux keeps the
+    exact name. Arguments, paths and function names keep their case. A`CD`is a program that
+    moves nothing, so the folder of what follows it is unknown. Still open: the short list the
+    terminal hook uses while Orca does not answer (BAD-2076) and the guarded files' own names are
+    matched as written. Tests:`command-guards-any-case.test.ts`and one form through the terminal
+    hook server in`server-claude-command-guard.test.ts`.
   - **Overrides.** `forkCommandGuardDisabledRules` (comma list, every project) and
     `orca command-guards allow|disallow <rule> [--project NAME|PATH|ID]` (per project, kept in
     `forkCommandGuardProjectRules` by project id). All are `orca settings` keys too.
@@ -16582,6 +16591,7 @@ Apply these in this order. Each one is a single commit.
 792. `BAD-2162 The CLI build makes #shared/ imports relative in out/shared too, so every built module loads and a release can be built from upstream v1.4.326`
 793. `BAD-2182 Live Claude chats and the model listing drop the auth variables the shell profile exports again: both child env builders share one body that strips them (BAD-1192), with the BAD-1202 and gateway exceptions kept`
 794. `BAD-2178 Command guards read a substitution whole, whatever holds it and whatever it holds: one inside another in quotes or a heredoc body, the options after it, the folder it runs in, and $'...' with an escaped quote; one never closed is unreadable`
+795. `BAD-2180 Command guards read a command's name in any case on macOS and Windows (RM, /BIN/RM, GIT, SUDO), without .exe on Windows; Linux keeps the exact name`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

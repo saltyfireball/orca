@@ -104,6 +104,20 @@ describe('command guards at the Claude PreToolUse hook', () => {
     expect((await bash('docker run --rm alpine rm -rf /data')).status).toBe(204)
   })
 
+  // BAD-2180: the host's own platform decides whether a program's name has a case.
+  it.each([
+    ['darwin', 200],
+    ['linux', 204]
+  ])('answers GIT push --force on %s with %i', async (platform, status) => {
+    const real = process.platform
+    Object.defineProperty(process, 'platform', { value: platform, configurable: true })
+    try {
+      expect((await bash('GIT push --force origin feature')).status).toBe(status)
+    } finally {
+      Object.defineProperty(process, 'platform', { value: real, configurable: true })
+    }
+  })
+
   it('denies git push --force until the project allows the rule', async () => {
     expect((await bash('git push --force origin feature')).status).toBe(200)
     useSettings({ forkCommandGuardProjectRules: { 'repo-1': 'force-push' } })

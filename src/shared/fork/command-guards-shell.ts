@@ -14,6 +14,7 @@ import {
   baseName,
   blank,
   brief,
+  exactName,
   expandKnown,
   functionNames,
   isLiteral,
@@ -213,7 +214,7 @@ function read(
       seg.proc ||
       COMPOUND_ENDS.has(seg.words[0] ?? '') ||
       (unwrapped !== null &&
-        (isShellReader(unwrapped.words, vars) || functions.has(baseName(unwrapped.words[0])))) ||
+        (isShellReader(unwrapped.words, vars) || functions.has(unwrapped.words[0]))) ||
       feedsShell(segments, index, vars)
     for (const doc of seg.docs) {
       if (runs || doc.unterminated) {
@@ -261,6 +262,11 @@ function read(
     const at = unwrapped.cwdUnknown ? null : started ? started.workdir : cwd
     const home = view ? null : state.home
     if (name === 'cd' || name === 'pushd') {
+      // BAD-2180: `CD` is a program that moves nothing in a POSIX shell, and `cd` in PowerShell.
+      if (exactName(first) !== name) {
+        cwd = null
+        return
+      }
       const target = args.find((arg) => !arg.startsWith('-'))
       cwd = unwrapped.cwdUnknown
         ? null

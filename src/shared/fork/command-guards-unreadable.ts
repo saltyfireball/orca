@@ -5,14 +5,14 @@
 // command word.
 import type { ShellProblem } from './command-guards-shell'
 import type { CommandGuardVerdict } from './command-guards-rules'
-import { RISKY_WORD } from './command-guards-words'
+import { riskyWord } from './command-guards-words'
 
 /** The watched verb in text the reader could not read: as written, after the shell's quotes and
  *  backslashes are taken out (`'r'm`), or a command word the shell builds from a variable. */
 function unreadableVerb(scope: string): string | null {
-  const found = RISKY_WORD.exec(scope) ?? RISKY_WORD.exec(scope.replace(/['"\\]/g, ''))
+  const found = riskyWord(scope) ?? riskyWord(scope.replace(/['"\\]/g, ''))
   if (found) {
-    return found[2]
+    return found
   }
   return /(^|[;&|(\n])\s*["']?(\$|`)/.test(scope) ? 'a command word built from a variable' : null
 }
