@@ -52,7 +52,7 @@ export async function readLaterPushHere(
     failed: read.failed,
     pending: read.pending
   }
-  if (read.failed.length === 0 && read.pending.length > 0) {
+  if (read.failed.length === 0 && (read.pending.length > 0 || read.starting)) {
     return { kind: 'pending', ...verdict }
   }
   const kind = read.failed.length > 0 ? 'fail' : 'pass'

@@ -12,6 +12,8 @@ export type GitHubRepositoryMergeMetadata = {
   /** False only when GitHub reports less than write access; null when unknown. */
   viewerCanMerge: boolean | null
   mergeMethodSettings?: GitHubPRMergeMethodSettings
+  /** Fork (BAD-2181): the checks the branch requires; absent when unknown. */
+  forkRequiredChecks?: string[]
 }
 
 export const repositoryMergeMetadataCache = new Map<
