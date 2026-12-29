@@ -2830,6 +2830,14 @@ ones `SLRM-123 `).
     variable the shell exported, and one on a browser account on an exported `ANTHROPIC_API_KEY` or
     `ANTHROPIC_AUTH_TOKEN`. A merge that touches `claude-structured-child-env.ts` keeps the strip in
     the shared body.
+  - **The usage panel counts the same auth (BAD-2201).** The panel of a chat (`/usage`) still counted a
+    key the shell exports, so a chat on a plan read as API billing with no limits, and so did a token
+    account on a server with no login. It now strips and restores by the same two functions as the
+    launch. A key from Orca's Claude env, a gateway's, and the shell's own on a System default with no
+    login still read as billing. The status bar never had the fault: it looks for a key only when
+    System default has no login. Test: `claude-account-usage-auth.test.ts`, the real panel reader and
+    status bar fetch. Upstream hook: `claude-session-account-usage.ts` (`stripInheritedClaudeAuth`, then
+    `restoreShellClaudeAuthOnSystemDefault` once the account is known).
   - **Test.** `claude-launch-auth.test.ts`: a bash login profile exporting a made-up token, captured
     by the real login-shell probe, through the chat base env, the whole launch a live chat runs
     (`claudeStructuredLaunchPart`), the real account router and the child env builder into a stub
@@ -17821,6 +17829,7 @@ Apply these in this order. Each one is a single commit.
 879. `BAD-2151 The fork's app hooks load once the app is ready, not before: 2,020 modules load before ready instead of 5,422, every hook is still on before the store, the runtime and the window start, and a test keeps the count down`
 880. `BAD-2213 An agent dragged to another workspace keeps working in its old folder, so the worker cleanup, a bot's own removal of a worker's workspace and worktree.reclaim keep that folder while it does`
 881. `BAD-2231 An agent's orca worktree restore from a snapshot runs no repository hook unless the project is trusted, and its answer says they were left off`
+882. `BAD-2201 The usage panel of a Claude chat ignores a key the shell exports, as the chat does: a plan's limits show, and a key set in Orca still reads as billing`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

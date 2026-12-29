@@ -30,6 +30,8 @@ import {
 } from '../../../../../rate-limits/providers/claude/claude-usage-result'
 import { structuredAgentSettingsEnv } from '../../../../agent-session/environment/structured-agent-launch-env'
 import { createStructuredAgentEnvironmentResolvers } from '../../../../agent-session/environment/structured-agent-shell-environment'
+import { stripInheritedClaudeAuth } from '../../../../../fork/claude-launch-auth/claude-inherited-auth'
+import { restoreShellClaudeAuthOnSystemDefault } from '../../../../../fork/claude-launch-auth/claude-system-shell-auth'
 import type { SessionAccountUsageReader } from './structured-agent-session-account-usage'
 
 async function folderLogin(dir: string | undefined) {
@@ -46,11 +48,11 @@ export const readClaudeAccountUsage: SessionAccountUsageReader = async ({
     prewarm: false,
     resolveShellEnvironmentPolicy: () => nativeChatShellEnvironmentPolicy(settings)
   }).resolveBaseEnvironment(true)
-  const env = overlayEnvironmentVariables(
-    withoutInheritedClaudeConfigDir(inherited),
-    structuredAgentSettingsEnv('claude', settings),
-    process.platform
-  )
+  const overlay = structuredAgentSettingsEnv('claude', settings)
+  // BAD-2201: the chat drops the auth its shell exports (BAD-1192), so its usage does not count it.
+  const base = withoutInheritedClaudeConfigDir(inherited)
+  stripInheritedClaudeAuth(base, overlay)
+  const env = overlayEnvironmentVariables(base, overlay, process.platform)
   const router = getClaudeProfileRouter()
   if (!router) {
     const home = requireLegacyAgentSessionAccountHome(record.accountHome).path
@@ -82,6 +84,11 @@ export const readClaudeAccountUsage: SessionAccountUsageReader = async ({
   const childEnv = buildClaudeChildProcessEnv(
     accountDir ? withClaudeConfigDirEnv(env, accountDir) : env,
     { inheritedEnv: withoutInheritedClaudeConfigDir(process.env) }
+  )
+  await restoreShellClaudeAuthOnSystemDefault(
+    childEnv,
+    { inheritedEnv: inherited, overlay },
+    { route: preparation.provenance === 'system' ? 'system' : 'managed', home: configDir }
   )
   if (await claudeUsesNonSubscriptionAuth(configDir, childEnv)) {
     return {
