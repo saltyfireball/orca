@@ -4,12 +4,20 @@ import {
   REPLY_ONLY_REFUSAL
 } from '../../bots/bot-look-around-policy'
 import type { BotLookAroundStore } from '../../bots/look-around/bot-look-around-store'
-import { InvalidArgumentError } from './core'
+import { forkRefuseLookAroundProcess } from '../../fork/session-caller/look-around-by-process'
+import { InvalidArgumentError, type RpcContext } from './core'
 
 /** Posts whose own handlers don't refuse a look-around run. */
 const CONNECTOR_POSTS_REFUSED_HERE: ReadonlySet<string> = new Set([
   'connector.postOwner',
   'connector.reply'
+])
+
+/** Fork (BAD-2141): what a look-around run may ask of automations; every other call writes. */
+const AUTOMATION_READS: ReadonlySet<string> = new Set([
+  'automation.list',
+  'automation.show',
+  'automation.runs'
 ])
 
 /** A look-around run may only read: no workers, runs, messages or posts. A tidy-up run calls
@@ -42,9 +50,18 @@ export function assertLookAroundMayCall(
   }
 }
 
+/** Fork (BAD-2141): the same for a run that hid its id, by the process that calls. */
+export function refuseLookAroundProcess(
+  context: RpcContext,
+  method: string
+): Promise<void> | undefined {
+  return writes(method) ? forkRefuseLookAroundProcess(context, method) : undefined
+}
+
 function writes(method: string): boolean {
   return (
     CONNECTOR_POSTS_REFUSED_HERE.has(method) ||
+    (method.startsWith('automation.') && !AUTOMATION_READS.has(method)) ||
     (method.startsWith('orchestration.') && !lookAroundOrchestrationAllowed(method))
   )
 }

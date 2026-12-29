@@ -1453,6 +1453,18 @@ ones `SLRM-123 `).
         from commenting on the issue that woke it, where `orca bot reply` answers; not a rule on rights.
       - A bot call with no `callerSessionId` and no look-around rule of its own has none after this
         either (`bots.create`, `bots.session.start` and the like), the five Composio calls aside.
+    - **The general look-around guard asks the process too (BAD-2141).** `look-around-rpc-guard.ts`
+      read the chat a call names, so a run that cleared `ORCA_AGENT_SESSION_ID` passed it, and
+      `automation.delete`, `runNow`, `rerun` and `cancelRun` had no look-around rule at all. Every
+      `automation.*` call but `list`, `show` and `runs` is now a write there, with the orchestration
+      calls that write, `connector.reply` and `connector.postOwner`. A write from the local orca CLI
+      with no verified chat is asked of its process (`look-around-by-process.ts`, with the same lookup
+      as the bot calls), and refused when that is a look-around or tidy-up run. A new `automation.*` or
+      `orchestration.*` call counts as a write until it is listed as a read. Nothing is asked for a
+      chat whose id was verified, the window, a phone or a paired computer, nor on a host where no bot
+      ever looked around or tidied up. A caller the host cannot place goes as before. Limits: other
+      calls that change something (workspaces, terminals, webhooks) have no look-around rule of their
+      own; the shell rule keeps such a run from them.
     - **A look-around or tidy-up run** that names its bot's own chat in `connector.act`'s params is
       refused; it would act under that chat's rules. Any other chat of the same bot still acts, for no
       one, as upstream has it.
@@ -1485,7 +1497,10 @@ ones `SLRM-123 `).
       `bot-calls-asking-chat.test.ts`, through the registered bot methods: a look-around run on each
       call it may not make (with no id, its own, another chat's, an unknown one, detached, and through a
       terminal it opened), a teammate's chat closing chats, a bot's chat signing in, and the callers
-      that go as before. It fails with the hook undone.
+      that go as before. It fails with the hook undone. BAD-2141: `look-around-by-process.test.ts`,
+      each automation write, two orchestration writes and `connector.reply` from a run with no id,
+      its reads, an ordinary chat, a person's shell and the window; the refusals fail with the
+      dispatcher's call undone.
     - **Code.** `src/main/fork/session-caller/` (`session-caller-process.ts`, `caller-walk.ts`,
       `tool-token-callers.ts`) and
       `src/shared/fork/caller-spawn-token.ts`. Upstream hooks: `orchestration-session-caller.ts` (one
@@ -16947,6 +16962,7 @@ Apply these in this order. Each one is a single commit.
 819. `BAD-2146 A Claude chat whose agent was started again says in one line that the hooks of a skill it ran are off until the skill runs again`
 820. `BAD-2134 An agent's edit of the prompt or trigger of another of its automations into the work of one a person switched off waits for a person, as making it again does`
 821. `BAD-2136 The CI fix loop limit counts a commit any agent run on this host made, for every github.ci_failed rule on the branch, so two rules cannot keep each other's loop alive; a person's commit still starts the count again`
+822. `BAD-2141 A look-around or tidy-up run that hides its chat id is found by its process on every automation, orchestration and connector reply call that writes, and automation.delete, runNow, rerun and cancelRun refuse such a run`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -19669,7 +19685,10 @@ Upstream files only get short hooks, which keeps merges small:
   beside `callerProcessId` (no test: without it a detached command is taken on its word), and
   `orchestration-session-caller-codes.ts` holds `otherChat`. BAD-2116: `bot-rpc-methods.ts`
   wraps `BOT_RPC_METHODS` in `forkBotCallsByProcess` (`bot-calls-asking-chat.test.ts` fails without
-  it; a bot call upstream adds that reads `callerSessionId` belongs in its list). BAD-2107:
+  it; a bot call upstream adds that reads `callerSessionId` belongs in its list). BAD-2141:
+  `dispatcher.ts` (`invokeUnary`) awaits `refuseLookAroundProcess` right after the call's context, and
+  `look-around-rpc-guard.ts` counts every `automation.*` call but its three reads as a write
+  (`look-around-by-process.test.ts` fails without either); `BotLookAroundStore.hasRuns`. BAD-2107:
   `local-rpc-requests.ts` and `dispatcher-stream-options.ts` carry `forkCallerSpawnToken` to
   handlers (no test of that wiring: without it a detached restart is taken on its word).
 - Screen share mode (BAD-1969), one line each in stock files: `terminal-pane-created-handler.ts`
