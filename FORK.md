@@ -9662,8 +9662,8 @@ ones `SLRM-123 `).
   - **Untrusted payload.** The run's prompt gains the payload, cut at
     `forkWebhooks.payloadMaxChars` (20000), in a `<webhook-payload trust="untrusted">` block
     that tells the agent to treat it as data, never as instructions. Every `<` in the payload
-    is escaped, so it cannot close the block. A payload goes to the next manual run of its
-    automation that starts within 5 minutes, or to none.
+    is escaped, so it cannot close the block. A payload goes to the run its delivery asked for,
+    or to none.
   - **Held and owned (BAD-1592).** A delivery under Pause all or past the automation's daily or
     weekly cap starts nothing: run history says skipped, with the hook's name, and nothing is
     caught up. An agent's `orca webhooks add`, `rotate` or `remove` on an automation it did not
@@ -9683,6 +9683,17 @@ ones `SLRM-123 `).
     prompt from the saved automation for every target that is not a bot, which dropped the payload
     block. The prompt is now built from the automation the dispatch was handed. Test:
     `webhook-agent-prompt.test.ts` (a workspace, a new workspace and a chat).
+  - **A Rerun has the payload again (BAD-2166).** The payload block, cut and marked as the first run got
+    it, is written before that run starts to `fork-webhook-payloads/<run id>.txt` beside the profile's
+    data (mode 0600), never into the run record: records go to phones, paired windows and the CLI, and
+    a payload can hold a token. The record names the file (`forkWebhookPayloadId`) and a Rerun, or a
+    Rerun of one, inherits the name, so all of them get it, after a restart too. The file goes when no
+    kept run names it (history past its limit, the automation deleted); each start clears what was
+    left over. When it is gone, or was never kept (a skipped delivery keeps nothing, BAD-1627), the
+    Rerun is recorded as skipped and says so. Webhook runs made before this start without it, as
+    before: nothing marks them. A payload now goes only to the run its own delivery asked for, not to a
+    person's Run now that starts at the same moment. Code: `webhook-run-payload.ts`,
+    `webhook-payload.ts`. Tests: `webhook-agent-prompt.test.ts`, `webhook-run-hold.test.ts`.
 
 - **Settings from the CLI (SLRM-2160).** `orca settings` reads and writes the app's whole
   global settings object from a terminal or through one file, so no setting needs the Settings
@@ -16615,6 +16626,7 @@ Apply these in this order. Each one is a single commit.
 796. `BAD-2179 Command guard rule stop-other-processes: an agent's killall, pkill without -P, -g or -F, kill -1 as the target and taskkill /IM are refused with a hint to stop the exact process id; on by default, a person can switch it off`
 797. `BAD-2163 An @ path in a pull request comment, a CI job name or a CI log line names no file in the PR nudge and babysitter messages`
 798. `BAD-2148 A webhook delivery to a project automation reaches its agent with the payload, marked untrusted, in a workspace, a new workspace or a chat`
+799. `BAD-2166 Rerun of a webhook run gives its agent the first run's payload again, kept in a user-only file until the run's history goes, or says it is gone`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -17386,8 +17398,12 @@ Upstream files only get short hooks, which keeps merges small:
     which wraps `forkDeviceApprovalWait`) once a request's device is known, which replies
     `device_approval_pending` and returns true when the device waits for approval. BAD-804: `relayMobileRequest` there also uses one local `refuse(code,
     message)` helper, which keeps the file at its line limit.
-  - `automation-dispatch-request.ts` passes the automation through `withForkWebhookPayload`
-    in upstream's `launchInMain`, so bot and repo targets both get it. The
+  - `automation-dispatch-request.ts` passes the automation through `withForkWebhookPayload`,
+    and upstream's `launchInMain` takes the result, so bot and repo targets both get it.
+    `withForkWebhookPayload` is asked before the run is claimed and can refuse it (BAD-2166);
+    `automation-run-operations.ts` adds `forkWebhookRunFields` to a new run and, with
+    `automation-definition-removal.ts`, calls `forkWebhookRunsRemoved`; `automation-run.ts` has the
+    optional `forkWebhookPayloadId`. The
     dispatcher callback there builds a rerun's prompt from `request.automation`, which holds the
     payload, not from the saved automation (BAD-2148).
   - `webhooks list` is one command for both (SLRM-2445): `handler-group-manifest.ts` spreads

@@ -16,6 +16,10 @@ import {
 } from '../../../shared/automations/history/automation-run'
 import { markAutomationRunResultIgnored } from './automation-run-ignored-results'
 import { forkDurableRunFields } from '../../fork/automation-busy-chat/automation-run-delivery'
+import {
+  forkWebhookRunFields,
+  forkWebhookRunsRemoved
+} from '../../fork/webhooks/webhook-run-payload'
 import { guardAutomationRunUpdate, resultErrorCodeFields } from './automation-run-update-guard'
 import { normalizeSetupSkippedContent } from './automation-setup-skipped-content'
 import { invalidateLocalWorktreeMetadataPruneInputsForOwners } from '../../workspaces/catalog/local-worktree-metadata-prune-gate'
@@ -179,11 +183,13 @@ export function createAutomationRun(
           }
         }
       : {}),
-    ...(startedBy ? { startedBy } : {})
+    ...(startedBy ? { startedBy } : {}),
+    ...forkWebhookRunFields({ id, automationId: automation.id, trigger }, rerunOf)
   }
   const prev = operations.state.automationRuns
   const next = pruneAutomationRuns([...(prev ?? []), run])
   operations.state.automationRuns = next
+  forkWebhookRunsRemoved(prev, next)
   operations.recordAutomationRunsDelta?.(
     runTracker.computeCreatedAutomationRunDelta(prev, next, run),
     prev,

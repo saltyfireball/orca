@@ -131,19 +131,18 @@ describe('webhook payload', () => {
     expect(block).not.toMatch(/< \/webhook-payload/)
   })
 
-  it('binds a queued payload to the next manual run only', () => {
+  it("binds a queued payload to the delivery's own run only", async () => {
     queueWebhookPayload('auto-q', '\nPAYLOAD', 100)
     const automation = { id: 'auto-q', prompt: 'base' }
-    expect(
-      withForkWebhookPayload(automation, { id: 's', trigger: 'schedule', scheduledFor: 200 })
-    ).toBe(automation)
-    const run = { id: 'r1', trigger: 'manual', scheduledFor: 200 }
-    expect(withForkWebhookPayload(automation, run).prompt).toBe('base\nPAYLOAD')
-    // A retry of the same run keeps it; another run does not get it.
-    expect(withForkWebhookPayload(automation, run).prompt).toBe('base\nPAYLOAD')
-    expect(
-      withForkWebhookPayload(automation, { id: 'r2', trigger: 'manual', scheduledFor: 300 }).prompt
-    ).toBe('base')
+    const byHand = await withForkWebhookPayload(automation, { id: 'p', scheduledFor: 200 })
+    expect(byHand).toEqual({ automation })
+    const delivered = { id: 'r1', scheduledFor: 200, forkWebhookPayloadId: 'r1' }
+    expect(await withForkWebhookPayload(automation, delivered)).toEqual({
+      automation: { id: 'auto-q', prompt: 'base\nPAYLOAD' }
+    })
+    // Another delivery's run does not get it, and does not start without its own.
+    const next = { id: 'r2', scheduledFor: 300, forkWebhookPayloadId: 'r2' }
+    expect(await withForkWebhookPayload(automation, next)).toHaveProperty('refused')
   })
 })
 

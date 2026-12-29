@@ -8,6 +8,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { forkAutomationCapRefusalAny } from '../agent-guards/agent-guards-scopes'
 import { forkPauseAllRefusal } from '../pause-all/pause-all-state'
+import { forkWebhookDeliveryAutomation } from './webhook-run-payload'
 
 type Delivery = {
   hookName: string
@@ -31,7 +32,7 @@ export function runAsForkWebhookDelivery<T>(input: Delivery, run: () => T): T {
         }
       }
     },
-    run
+    () => forkWebhookDeliveryAutomation.run(input.automationId, run)
   )
 }
 

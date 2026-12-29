@@ -178,6 +178,11 @@ export async function requestAutomationDispatch(
     fork.forkAutomationAccountRecorded(automation, refused)
     return refused
   }
+  // Fork SLRM-2271, BAD-2166: a webhook run's prompt, and its Rerun's, holds the payload (FORK.md).
+  const payload = await fork.withForkWebhookPayload(automation, readRun())
+  if ('refused' in payload) {
+    return refuse({ error: payload.refused })
+  }
   await ctx.runs.updateRun({
     runId: run.id,
     status: 'dispatching',
@@ -203,7 +208,7 @@ export async function requestAutomationDispatch(
   ) =>
     runAutomationLaunch({
       ...ctx,
-      automation: fork.withForkWebhookPayload(automation, run), // Fork SLRM-2271: webhook payload (FORK.md).
+      automation: payload.automation,
       run,
       target: launchTarget,
       trackCompletion: ctx.runs.trackCompletion,
