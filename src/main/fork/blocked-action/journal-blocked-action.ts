@@ -19,6 +19,16 @@ import type { JournalStatusItem } from '../../native-chat/agent-session-journal/
 
 type Refusal = { itemId: string; ordinal: number; tool: string; callId: unknown }
 
+/** A classifier refusal that is no verdict: the check did not run, or Claude was told to send the call
+ *  again. Most carry a code; one during an outage has none, and only its message says so. */
+function wasNotJudged({ decision_reason_code: code, message }: Record<string, unknown>): boolean {
+  return (
+    (typeof code === 'string' &&
+      (code.startsWith('auto_mode_') || code === 'classifier_transcript_too_long')) ||
+    (typeof message === 'string' && message.includes('not a judgment'))
+  )
+}
+
 /** Only Auto mode's own refusal of the main agent: a rule, a hook or a subagent's is not one. */
 function readRefusal({ item, position }: JournalStatusItem): Refusal | null {
   const frame = item.body.kind === 'status' ? item.body.providerFrame : undefined
@@ -30,6 +40,7 @@ function readRefusal({ item, position }: JournalStatusItem): Refusal | null {
     if (
       !isPlainRecord(denied) ||
       denied.decision_reason_type !== 'classifier' ||
+      wasNotJudged(denied) ||
       denied.agent_id != null ||
       typeof denied.tool_name !== 'string'
     ) {
