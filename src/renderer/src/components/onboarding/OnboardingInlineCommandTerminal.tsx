@@ -9,6 +9,7 @@ import {
   ORCA_TERMINAL_COMMAND_FINISHED_EVENT,
   type TerminalCommandFinishedEventDetail
 } from '@/lib/terminal/output/terminal-command-finished-event'
+import { forkMayTypeSkillCommand } from '@/fork/skill-command/skill-command-refusal'
 import { useTranslate } from '@/i18n/use-translate'
 import { brandEphemeralSetupTerminalWorktreeId } from '../../../../shared/workspace-setup/ephemeral-setup-terminal-worktree-id'
 import { appStoreActions } from '@/store/actions'
@@ -243,9 +244,12 @@ export function OnboardingInlineCommandTerminal({
         return
       }
       insertionTimer = window.setTimeout(() => {
-        if (!canceled) {
-          insertCommand()
-        }
+        // Fork (BAD-2147): not a skill from a repository the safety list names.
+        void forkMayTypeSkillCommand(command).then((may) => {
+          if (may && !canceled) {
+            insertCommand()
+          }
+        })
       }, AUTO_INSERT_DELAY_MS)
     }
 
@@ -288,7 +292,7 @@ export function OnboardingInlineCommandTerminal({
         window.clearTimeout(insertionTimer)
       }
     }
-  }, [cwd, insertCommand, tabId])
+  }, [command, cwd, insertCommand, tabId])
 
   // Animate grid 0fr→1fr to natural height without max-height gaps, preserving xterm’s measurable mount container.
   return (

@@ -5139,6 +5139,16 @@ ones `SLRM-123 `).
   - **Installing.** `installLocalExtractedSkillPackage`, which every single, bundle and update install
     goes through, refuses a listed digest before anything is placed, and the result says the reason.
     An install on a server is refused on the desktop, since a server has no list.
+  - **A repository entry at install and update (BAD-2147).** Those installs carry no source
+    repository, and `npx skills add` or `update` in a terminal passes no check of Orca's, so an entry
+    with only a repository let the skill load until the next start or refresh. Two checks close it:
+    - The skills CLI writes its lock file last. While the list names a skill, Orca looks at the date
+      of each lock (home and projects, there yet or not) every 2 seconds, and a change runs the pass
+      below at once: the skill is switched off and the owner is told the reason. Another repository
+      with a skill of the same name keeps its own.
+    - Before Orca types an install command into a setup terminal, it asks the list about the
+      repository named there (`forkSkillCommandRefusal`). A listed one is not typed, and a message
+      gives the reason. The only repository Orca types today is its own.
   - **Installed skills.** At start and after each refresh the listed skills in the home folders,
     plugin folders, projects and bot homes of this computer are found. A digest matches anywhere. A
     repository matches only what the skills CLI recorded in its lock file (`~/.agents/.skill-lock.json`,
@@ -5166,7 +5176,10 @@ ones `SLRM-123 `).
     unreachable list lifts nothing; when the cached list itself was lost, what is in force is held for
     30 days. The records are in `fork-skill-kill-list.json` beside the cached list.
   - **Limits.** Hosts with the plugin system off, `orca serve` and SSH or WSL homes fetch no list. A
-    skill another tool installs is found at the next start or refresh (6 hours). A skill holding
+    skill the skills CLI installs is there for about 2 seconds before it is switched off, and an agent
+    started in that moment may load it (BAD-2147); one in a project stays, kept from bots only. A
+    project added since the last pass has its lock watched from the next one. A skill another tool
+    installs is found at the next start or refresh (6 hours). A skill holding
     links, or over the package limits, has no digest. A plugin marketplace's repository, a Git clone's
     remote and a dotfiles repository kept outside its work tree (a bare one) are not recognised. A
     session already running keeps what it has loaded.
@@ -5176,7 +5189,9 @@ ones `SLRM-123 `).
     a taken name, Use Anyway, the 30 days, the empty, broken, lost and unreachable list, a project's
     skill with a bot that links it, a tracked file behind a home link, and a project's lock that names
     a skill outside it. On macOS with a hidden window it is switched off and asked about once a window
-    shows, over a restart too. `unprompted-question.test.ts` fails when a question opens with no
+    shows, over a restart too. For BAD-2147 it writes the skill and then its lock as the CLI does: an
+    install and an update from a listed repository, a listed digest, another repository with the same
+    name, and the command Orca would type. `unprompted-question.test.ts` fails when a question opens with no
     parent window on macOS, and `program-resume-live.test.ts` checks the resume and pairing
     questions through the restart guard's wiring.
     `skill-kill-list-startup.test.ts` runs the app's own plugin startup.
@@ -16680,6 +16695,7 @@ Apply these in this order. Each one is a single commit.
 800. `BAD-2145 Pause all or a spend cap reached during an automation's precheck stops that run before its agent starts, and run history says why`
 801. `BAD-2172 Allow for this session on an edit no longer moves an Auto, Full access or Plan chat to Accept edits, and an Ask chat it does move shows Accept edits in its permission pill`
 802. `BAD-2153 A Claude chat that stopped on an action Auto mode blocked reads as waiting, its alert names the action and the Decision inbox lists it, until the next turn`
+803. `BAD-2147 A skill installed or updated from a repository the safety list names is switched off as soon as the skills lock file changes, and Orca does not type an install command for one`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -18874,6 +18890,7 @@ Upstream files only get short hooks, which keeps merges small:
   `SkillInstallReviewContent.tsx` and `SkillBundleInstallOutcome.tsx` (they show it),
   `bot-skill-projects.ts` (`forkWithoutBlockedSkills`) and `main-process-plugins.ts`, which takes the
   kill list service and `watchSkillKillList` from `skill-kill-list/plugin-startup-hooks.ts`.
+  BAD-2147 adds `forkMayTypeSkillCommand` in `OnboardingInlineCommandTerminal.tsx`, before it types.
 - Recovery questions never freeze the Mac app (BAD-2131), one import and one call in each stock file:
   `main-window-renderer-recovery-prompt.ts` (`forkAskRendererRecovery`) and
   `main-process-ready-runtime.ts` (`forkAskWhenVisible`), each handed `showMessageBoxOnMainWindow` for
