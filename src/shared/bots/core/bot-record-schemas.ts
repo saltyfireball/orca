@@ -14,6 +14,7 @@ import { BotAvatarColorSchema } from '../avatars/bot-avatar-color'
 import { BotStoredOutfitSchema } from '../avatars/bot-avatar-outfit'
 import { ForkMadeByDeputySchema } from '../../fork/deputy-made-bot'
 import { FORK_BOT_APPROVERS } from '../../fork/bot-approvers'
+import { forkLinkMakerField } from '../../fork/bot-link-maker'
 import {
   BotSharePeopleFields,
   BotSharesSchema,
@@ -158,8 +159,12 @@ const BotLinearLinkSchema = lazyZodSchema(() => BotLinearSchema.extend(createBot
 const BotDiscordLinkSchema = lazyZodSchema(() =>
   BotDiscordServerSchema.extend(createBotLinkOwner())
 )
-const BotTelegramLinkSchema = lazyZodSchema(() => BotTelegramBotSchema.extend(createBotLinkOwner()))
-const BotLarkLinkSchema = lazyZodSchema(() => BotLarkAppSchema.extend(createBotLinkOwner()))
+const BotTelegramLinkSchema = lazyZodSchema(() =>
+  BotTelegramBotSchema.extend({ ...createBotLinkOwner(), ...forkLinkMakerField() })
+)
+const BotLarkLinkSchema = lazyZodSchema(() =>
+  BotLarkAppSchema.extend({ ...createBotLinkOwner(), ...forkLinkMakerField() })
+)
 const BotTeamsLinkSchema = lazyZodSchema(() => BotTeamsCompanySchema.extend(createBotLinkOwner()))
 
 /** Its choices in order, as Settings offers them. */

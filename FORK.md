@@ -15727,6 +15727,21 @@ ones `SLRM-123 `).
     Code: `src/main/fork/teammate-chat-app-setup/teammate-chat-app-setup.ts`,
     `src/shared/fork/teammate-chat-app-setup.ts`.
 
+- **Removing a teammate ends the chat links they made (BAD-2218).** Taking a teammate off a shared bot
+  left the Telegram and Feishu or Lark links they had claimed in place, so the bot went on answering
+  them there, as the link's owner.
+  - **A link names its maker.** Setup records the owner or the teammate's account on the link (`madeBy`),
+    and an edit keeps it. Removing the share disconnects what that account made; the owner's own stay.
+  - **A failed disconnect is kept.** The owner is told which one, and it is tried again after a minute,
+    then at longer waits up to half an hour, and 30 seconds after a restart: a saved link whose maker
+    has no share is the record of what is owed.
+  - **Links from before this build have no maker.** The app never ends one by itself. The dialog
+    that removes the teammate names each, so the owner can disconnect it in Connectors if it was theirs.
+    Teammates can make no new ones (BAD-2220). Deleting the bot still ends every link.
+  - **Test.** `removed-teammate-links.test.ts` (the real remove call and the disconnects of both apps).
+    Code: `src/main/fork/removed-teammate-links/removed-teammate-links.ts`,
+    `src/shared/fork/bot-link-maker.ts`, `src/renderer/src/fork/removed-teammate-links/`.
+
 - **Other people's @ names no file (BAD-2163).** Claude Code attaches the file an `@path` in a prompt
   names, with no tool call for a person or a command guard to see. So a stranger's message in a chat
   app, a card's text or a webhook's body could put a file of the owner's into the agent's context. In
@@ -17445,6 +17460,7 @@ Apply these in this order. Each one is a single commit.
 853. `BAD-2196 A bot's answer, reply or post sent through a connector cloud has keys and login tokens taken out on the computer whatever its length, and again in the Blackfish connector Worker`
 854. `BAD-2165 A queued message from a Telegram or Lark person or a teammate who has since lost the bot is not sent, and the chat says why; the owner's always goes`
 855. `BAD-2220 A teammate may not connect Telegram, Feishu or Lark to a bot shared with them, since whoever connects it counts as its owner there`
+856. `BAD-2218 Removing a teammate from a bot disconnects the Telegram and Lark links they made, tries a failed one again, and names links whose maker is unknown`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -20152,6 +20168,12 @@ Upstream files only get short hooks, which keeps merges small:
   `bot-share-connector-views.ts` leaves `pairingCode` out; `bot-connectors.ts`, `BotAppsRows.tsx`,
   `BotTelegramCard.tsx`, `BotLarkCard.tsx` and both `*SetupSteps.tsx` hide the steps or show the
   reason. A merge that drops the wrap or the code's removal fails `teammate-connectors.test.ts`.
+- Links of a removed teammate (BAD-2218): `bots-telegram.ts` and `bots-lark.ts` save through
+  `forkStampLinkMaker`; `bot-record-schemas.ts` has `madeBy` on both links and `bot-link-owners.ts` keeps
+  it; `team-shares.ts` (`bots.teamShares.remove`) calls `forkEndRemovedTeammateLinks`;
+  `connector-host-install.ts` starts `forkStartRemovedLinkSweep`; `use-remove-teammate-access.ts` adds
+  `forkUnknownMakerNote`. A merge that drops the stamp, the field or the remove hook fails
+  `removed-teammate-links.test.ts`.
 - Ignored files on a pull (BAD-2189): `remote.ts` (`gitPullWithArgs`, after a fetch of its own where
   none was made) calls `forkKeepIgnoredFilesOnPull` and `remote-rebase.ts` (after its fetch)
   `forkKeepIgnoredFiles`; both pass its error on unworded. The stock `remote-pull-collision-real-git.test.ts` expects that one fetch. `commit-actions.ts`

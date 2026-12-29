@@ -8,6 +8,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../shared/bot-types'
 import { errorMessage } from '../../../../../shared/errors/error-message'
+import { forkUnknownMakerNote } from '@/fork/removed-teammate-links/unknown-maker-links'
 import { removeBotTeamShare } from './bot-team-share-rpc'
 
 export type RemovableTeammate = { shareId: string; name: string }
@@ -24,35 +25,50 @@ export type TeammateAccessRemoval = {
   confirmAndRemove: (person: RemovableTeammate) => Promise<boolean>
 }
 
+const firstNameOf = ({ name }: RemovableTeammate): string => name.trim().split(/\s+/)[0] || name
+
+const asksFirst = (): boolean => !useAppStore.getState().settings?.skipRemoveAccessConfirm
+
 export function useRemoveTeammateAccess(
-  bot: Pick<Bot, 'id' | 'hostId' | 'name'>
+  bot: Pick<Bot, 'id' | 'hostId' | 'name' | 'telegramBots' | 'larkApps'>
 ): TeammateAccessRemoval {
   const t = useTranslate()
   const confirm = useConfirmationDialog()
+  const { telegramBots, larkApps } = bot
   const copy = useCallback(
     (person: RemovableTeammate): RemoveAccessCopy => {
-      const firstName = person.name.trim().split(/\s+/)[0] || person.name
+      const firstName = firstNameOf(person)
+      // Fork (BAD-2218): the links it leaves, whose maker nobody recorded.
+      const links = forkUnknownMakerNote({ telegramBots, larkApps }, firstName)
+      const body = t(
+        'bots.teamShare.removeAccess.body',
+        '{{firstName}} loses access to {{agent}} and their devices are disconnected from it. Their workspace on your computer closes, including its terminals, and automations made for them are paused. Their chats stay.',
+        { firstName, agent: bot.name }
+      )
       return {
         title: t('bots.teamShare.removeAccess.title', 'Remove {{name}}’s access?', {
           name: person.name
         }),
-        description: t(
-          'bots.teamShare.removeAccess.body',
-          '{{firstName}} loses access to {{agent}} and their devices are disconnected from it. Their workspace on your computer closes, including its terminals, and automations made for them are paused. Their chats stay.',
-          { firstName, agent: bot.name }
-        ),
+        description: links ? `${body} ${links}` : body,
         confirmLabel: t('bots.teamShare.removeAccess.confirm', 'Remove access')
       }
     },
-    [bot.name, t]
+    [bot.name, larkApps, t, telegramBots]
   )
   const remove = useCallback(
     (person: RemovableTeammate, dontAskAgain = false): Promise<boolean> => {
+      // Fork (BAD-2218): with the confirm off, the links it leaves are named after the removal.
+      const links = asksFirst() ? null : forkUnknownMakerNote(bot, firstNameOf(person))
       if (dontAskAgain) {
         persistConfirmationSkipPreference('skipRemoveAccessConfirm')
       }
       return removeBotTeamShare(bot, person.shareId).then(
-        () => true,
+        () => {
+          if (links) {
+            toast.info(links)
+          }
+          return true
+        },
         (error: unknown) => {
           toast.error(errorMessage(error))
           return false
@@ -62,15 +78,14 @@ export function useRemoveTeammateAccess(
     [bot]
   )
   return useMemo(() => {
-    const asks = (): boolean => !useAppStore.getState().settings?.skipRemoveAccessConfirm
     return {
       copy,
-      asks,
+      asks: asksFirst,
       remove,
       confirmAndRemove: async (person) => {
         let dontAskAgain = false
         const confirmed =
-          !asks() ||
+          !asksFirst() ||
           (await confirm({
             ...copy(person),
             confirmVariant: 'destructive',

@@ -40,6 +40,7 @@ import { viewedAnswer } from '../../../../../bots/team-share/bot-share-connector
 import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
 import { defineMethod } from '../../../core'
 import { fail, larkAppsLinkedWith, larkRpc, ok } from './lark-rpc'
+import { forkStampLinkMaker } from '../../../../../fork/removed-teammate-links/removed-teammate-links'
 import { forkHoldConnectorSetupMethods } from '../../../../../fork/pairing-person/connector-setup-person'
 
 // Fork (BAD-1760): the orca CLI calling a setup method by hand asks a person first; reads go as before.
@@ -84,7 +85,12 @@ export const BOT_LARK_METHODS = forkHoldConnectorSetupMethods('lark', [
     ): Promise<ConnectorLarkResult<ConnectorLarkQrPollResult>> => {
       holdToSharedAgent(ctx, larkQrBotId(sessionId))
       return larkRpc.withSetupHost(ctx, (host, recovery) =>
-        pollLarkQrSession(host, (id, u) => ctx.runtime.bots.update(id, u), sessionId, recovery)
+        pollLarkQrSession(
+          host,
+          (id, u) => ctx.runtime.bots.update(id, forkStampLinkMaker(ctx, u)),
+          sessionId,
+          recovery
+        )
       )
     }
   }),
@@ -145,7 +151,7 @@ export const BOT_LARK_METHODS = forkHoldConnectorSetupMethods('lark', [
         try {
           const res = await saveAndConnectLarkApp(
             host,
-            (id, u) => ctx.runtime.bots.update(id, u),
+            (id, u) => ctx.runtime.bots.update(id, forkStampLinkMaker(ctx, u)),
             {
               ...params,
               ...(!host && existingApp
