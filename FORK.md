@@ -9667,6 +9667,19 @@ ones `SLRM-123 `).
     locks out a device in use. A pairing link not yet used when the setting is turned on waits.
   - **State.** `fork-device-approvals.json` in the data folder (mode 0600). An unreadable file
     approves nobody rather than starting over.
+  - **A safety check that lost its host (BAD-2160).** Device approval, the record of device file rows
+    (BAD-1579) and `isOrcaRuntime` (the usage-limit carry-on and the bots' own-removal check) find
+    their data through an object upstream owns, and did nothing when it was not there; the v1.4.324
+    merge switched all three off that way. A request on a runtime no approval host is registered for
+    is now refused with `device_approval_pending` and words that name the way out (install another
+    version), except for what a waiting device may do. A host whose server has no device registry goes
+    as before. Once the runtime is ready, `forkReportDetachedChecks` asks each check whether it is
+    attached; one that is not is logged by name (`[fork attached checks]`) and told to the owner on the
+    desktop, the inbox's targets and the paired devices. A normal start says nothing. A missing record
+    of device rows is only reported: a row held with no record could never be approved. A new check that
+    hangs on an upstream object belongs in `forkDetachedChecks`. Code:
+    `src/main/fork/attached-checks/`. Test: `attached-checks.test.ts` starts the real runtime and RPC
+    server and asks every check; it fails when any one is detached, so run it after each merge.
 
 - **Owner's own devices (BAD-1150).** The owner can mark paired devices as theirs (Settings >
   Blackfish > Remote servers > Device approval, "This computer", Mark as mine / Not mine on an
@@ -16921,6 +16934,7 @@ Apply these in this order. Each one is a single commit.
 817. `BAD-2136 The CI fix loop limit counts a commit any agent run on this host made, for every github.ci_failed rule on the branch, so two rules cannot keep each other's loop alive; a person's commit still starts the count again`
 818. `BAD-2141 A look-around or tidy-up run that hides its chat id is found by its process on every automation, orchestration and connector reply call that writes, and automation.delete, runNow, rerun and cancelRun refuse such a run`
 819. `BAD-2159 A scheduled run whose agent fails to start and is tried again starts its automation.run_failed rules once for the slot, on the last failure or when the tries are given up, never five times and never not at all`
+820. `BAD-2160 A paired device is refused when device approval is not attached to the runtime, and a fork safety check an upstream merge cut off from its object is logged by name and told to the owner at start`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

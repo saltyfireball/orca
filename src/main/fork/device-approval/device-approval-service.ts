@@ -26,6 +26,7 @@ import {
   forkApproveDeviceRows,
   forkDeviceRowHeld,
   forkDeviceRowsKeyProblem,
+  forkDeviceRowsRecorded,
   setForkDeviceFileNotice
 } from './device-rows-record'
 import { forkDeviceFileNotice, type NoticeRuntime } from '../pairing-person/pairing-person-gate'
@@ -152,6 +153,19 @@ function waitingMessage(code: string, why = 'This device is waiting for approval
   return `${why} Its approval code is ${code}. On the server run "orca devices approve ${code}", or approve it in Settings > Blackfish > Device approval on a device that is already approved.`
 }
 
+// BAD-2160: no person can approve a device here, so the words name the way out.
+const NOT_ATTACHED =
+  'Device approval is not running on this computer, so no paired device is let in. Install another version of the app there.'
+let saidNotAttached = false
+
+/** BAD-2160: whether requests on this runtime reach device approval, and whether its device file rows
+ *  are recorded; a server with no device registry has no rows to record. */
+export function forkDeviceApprovalAttachment(runtime: WeakKey): { host: boolean; rows: boolean } {
+  const host = hosts.get(runtime)
+  const registry = host?.server.getDeviceRegistry()
+  return { host: host !== undefined, rows: !registry || forkDeviceRowsRecorded(registry) }
+}
+
 /** Null lets the request through; a string is the refusal a waiting device is shown. */
 export function forkDeviceApprovalWait(
   server: WeakKey,
@@ -159,8 +173,18 @@ export function forkDeviceApprovalWait(
   method: string
 ): string | null {
   const host = hosts.get(server)
-  const registry = host && prepare(host)
-  if (!host || !registry) {
+  if (!host) {
+    // BAD-2160: an upstream merge moved what holds the check; letting everyone in would hide it.
+    if (!saidNotAttached) {
+      saidNotAttached = true
+      console.error(
+        '[device approval] not attached to this runtime: every paired device is refused'
+      )
+    }
+    return WAITING_DEVICE_METHODS.has(method) ? null : NOT_ATTACHED
+  }
+  const registry = prepare(host)
+  if (!registry) {
     return null
   }
   const chain = lineage(registry, device)
