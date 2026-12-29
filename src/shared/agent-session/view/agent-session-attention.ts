@@ -207,7 +207,7 @@ export function agentSessionAttentionNews(
   if (edge.type === 'prompt') {
     return { agentState: 'blocked' }
   }
-  const { outcome, awaitingUser, quiet } = edge.completion
+  const { outcome, awaitingUser, blockedAction, quiet } = edge.completion
   // ABSENT OUTCOME IS UNKNOWN: a host that predates the field must not read as any verdict.
   if (!AGENT_JOURNAL_TURN_OUTCOMES.includes(outcome)) {
     return null
@@ -218,7 +218,8 @@ export function agentSessionAttentionNews(
   }
   // A failure is news of its own even while a prompt waits; only a clean settle reads as the prompt.
   return {
-    agentState: awaitingUser === true && outcome === 'success' ? 'blocked' : 'done',
+    agentState:
+      (awaitingUser === true || blockedAction) && outcome === 'success' ? 'blocked' : 'done',
     outcome
   }
 }

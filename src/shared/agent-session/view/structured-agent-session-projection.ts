@@ -182,11 +182,15 @@ export function projectStructuredAgentSessionStatus(
 /** Name sidebar activity fields like agent-status entries for direct row consumption. */
 export type StructuredAgentSessionStatusProjection = Pick<
   AgentSessionStatusSummary,
-  'awaitsApproval' | 'awaitsBlockingQuestion' | 'attentionAsksOnlyQuestions' | 'commandOnly'
+  | 'awaitsApproval'
+  | 'awaitsBlockingQuestion'
+  | 'attentionAsksOnlyQuestions'
+  | 'blockedAction'
+  | 'commandOnly'
 > & {
   status: StructuredAgentSessionProjectedStatus | null
   latestPrompt: string
-  /** Present only while a turn is running — see showsAgentToolPreview, which reads
+  /** Present only while a turn is running, or for `blockedAction` — see showsAgentToolPreview, which reads
    *  these on any state that carries them. */
   toolName?: string
   toolInput?: string

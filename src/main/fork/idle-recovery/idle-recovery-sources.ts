@@ -7,15 +7,30 @@ import type {
   ForkIdleRecoveryPauseResult
 } from '../../../shared/fork/idle-recovery-wire'
 
+import type { IdleRecoveryAgentAnswer } from './idle-recovery-wake'
+
 /**
  * Another feature's rows in the Decision inbox (the PR babysitter's, SLRM-2386). They show with
  * idle recovery off too; answer and pause reach the source when the request names it.
  */
 export type ForkInboxSource = {
-  id: 'babysit' | 'contract' | 'nudge' | 'goal' | 'hops' | 'pr-loop' | 'orchestration-db'
+  id:
+    | 'babysit'
+    | 'contract'
+    | 'nudge'
+    | 'goal'
+    | 'hops'
+    | 'pr-loop'
+    | 'orchestration-db'
+    | 'blocked-action'
   items: () => Promise<ForkIdleRecoveryInboxItem[]>
   /** Null when the source has no row for the chat. */
-  answer: (chatId: string, text: string) => Promise<ForkIdleRecoveryAnswerOutcome | null>
+  answer: (
+    chatId: string,
+    text: string,
+    /** BAD-1484: set when another agent answers, for a source that sends to a chat. */
+    asAgent?: IdleRecoveryAgentAnswer
+  ) => Promise<ForkIdleRecoveryAnswerOutcome | null>
   /** Takes the chat's row off for good; false when it had none. */
   dismiss: (chatId: string) => Promise<boolean>
 }
@@ -72,9 +87,10 @@ export function resetForkInboxSourcesForTests(): void {
 export async function answerFromInboxSource(
   id: ForkInboxSource['id'],
   chatId: string,
-  text: string
+  text: string,
+  asAgent?: IdleRecoveryAgentAnswer
 ): Promise<ForkIdleRecoveryAnswerOutcome> {
-  return (await inboxSources.get(id)?.answer(chatId, text)) ?? 'not-found'
+  return (await inboxSources.get(id)?.answer(chatId, text, asAgent)) ?? 'not-found'
 }
 
 /** A source's row has no pause: Pause takes it off (the babysitter stops for that PR). */

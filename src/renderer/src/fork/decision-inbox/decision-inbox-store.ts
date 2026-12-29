@@ -4,6 +4,7 @@
 // nothing, which is the case for as long as the inbox is off (`forkDecisionInboxOn`).
 import { useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   readIdleRecoverySettings,
   type IdleRecoveryMode
@@ -12,6 +13,7 @@ import {
   forkAgentGuardPausedCount,
   useForkAgentGuardPausedCount
 } from '../agent-guards/agent-guards-store'
+import { useForkBlockedChats, forkHasBlockedChats } from './blocked-chats'
 import { readPrBabysitSettings } from '../../../../shared/fork/pr-babysit'
 import { forkBotRoomHopLimit, forkBotRoomTurnCap } from '../../../../shared/fork/bot-room-hops'
 import { isBotsEnabled } from '../../../../shared/bots-switch'
@@ -55,7 +57,7 @@ export function forkIdleRecoveryMode(): IdleRecoveryMode {
 }
 
 export function useForkIdleRecoveryMode(): IdleRecoveryMode {
-  return useAppStore((s) => readIdleRecoverySettings(s.settings).mode)
+  return useAppStoreKey('settings', (settings) => readIdleRecoverySettings(settings).mode)
 }
 
 type InboxSettings = Parameters<typeof readIdleRecoverySettings>[0] &
@@ -76,10 +78,15 @@ export function forkDecisionInboxOn(settings: InboxSettings): boolean {
   )
 }
 
-/** On as above, or while an agent guard holds an agent paused (SLRM-2385). */
+/** On as above, or while an agent guard holds an agent paused (SLRM-2385) or a chat here stopped on
+ *  an action Auto mode blocked (BAD-2153). */
 export function useForkDecisionInboxOn(): boolean {
-  const on = useAppStore((s) => forkDecisionInboxOn(s.settings as InboxSettings))
-  return useForkAgentGuardPausedCount() > 0 || on
+  const on = useAppStoreKey(
+    'settings',
+    (settings) => settings !== null && forkDecisionInboxOn(settings)
+  )
+  const blocked = useForkBlockedChats()
+  return useForkAgentGuardPausedCount() > 0 || blocked || on
 }
 
 /**
@@ -89,7 +96,8 @@ export function useForkDecisionInboxOn(): boolean {
 export function forkDecisionInboxAvailable(): boolean {
   return (
     ((forkDecisionInboxOn(useAppStore.getState().settings as InboxSettings) ||
-      forkAgentGuardPausedCount() > 0) &&
+      forkAgentGuardPausedCount() > 0 ||
+      forkHasBlockedChats()) &&
       forkIdleRecoveryBridge() !== null) ||
     forkBoardEnabled() ||
     (forkBotAsksEnabled() && readForkBotAsks().length > 0)

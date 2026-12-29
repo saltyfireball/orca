@@ -235,7 +235,10 @@ export function createIdleRecoveryService(overrides: Partial<IdleRecoveryService
     ): Promise<ForkIdleRecoveryAnswerResult> {
       const { chatId } = request
       if (request.source) {
-        return { chatId, result: await answerFromInboxSource(request.source, chatId, request.text) }
+        return {
+          chatId,
+          result: await answerFromInboxSource(request.source, chatId, request.text, asAgent)
+        }
       }
       if (settingsNow().mode === 'off') {
         return { chatId, result: 'unavailable' }

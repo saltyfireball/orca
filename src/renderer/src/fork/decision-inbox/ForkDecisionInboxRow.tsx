@@ -41,6 +41,9 @@ function detailLine(item: ForkIdleRecoveryInboxItem, now: number, t: Translate):
   if (item.source === 'orchestration-db') {
     return t('fork.decisionInbox.dbSetAsideDetail', 'Orchestration database set aside')
   }
+  if (item.source === 'blocked-action') {
+    return t('fork.decisionInbox.blockedActionDetail', 'Stopped by Auto mode')
+  }
   const parts = [
     item.kind === 'chat'
       ? t('fork.decisionInbox.kind.chat', 'Chat')
@@ -122,6 +125,7 @@ export function ForkDecisionInboxRow({
   // A stopped own pull request loop (BAD-819) has nothing to answer: Dismiss only.
   // A set-aside orchestration database (BAD-1866) is told, not answered: Dismiss only.
   const prLoop = item.source === 'pr-loop' || item.source === 'orchestration-db'
+  const blockedAction = item.source === 'blocked-action'
   const continueChain = (): void => {
     setSending(true)
     void actions.answer(item, 'continue').finally(() => setSending(false))
@@ -193,7 +197,11 @@ export function ForkDecisionInboxRow({
               ? t('fork.decisionInbox.stopBabysit', 'Stop babysitting')
               : item.source === 'nudge'
                 ? t('fork.decisionInbox.stopNudge', 'Stop nudging')
-                : item.source === 'contract' || item.source === 'goal' || hops || prLoop
+                : item.source === 'contract' ||
+                    item.source === 'goal' ||
+                    hops ||
+                    prLoop ||
+                    blockedAction
                   ? t('fork.decisionInbox.dismissContract', 'Dismiss')
                   : item.paused
                     ? t('fork.decisionInbox.resume', 'Resume recovery')

@@ -1,6 +1,7 @@
 // What a bot's waiting chats' own sessions ask, read from the host's status feed.
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import * as z from 'zod'
+import { forkBlockedActionText } from '../../../../src/shared/fork/blocked-action'
 import type { AgentSessionStatusSummary } from '../../../../src/shared/agent-session/agent-session-wire'
 import type { BotChatTreeChat } from '../../../../src/shared/bots/chat-tree/bot-chat-tree'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
@@ -61,8 +62,15 @@ export function useChatPrompts(
         if (!status) {
           return []
         }
-        const { awaitsApproval, awaitsBlockingQuestion } = status
-        const own = status.status === 'attention' || status.awaitsAnswer === true
+        const { awaitsApproval, blockedAction } = status
+        // Fork (BAD-2153): a chat Auto mode stopped names the action it was refused.
+        const awaitsBlockingQuestion =
+          status.awaitsBlockingQuestion ??
+          (blockedAction ? { text: forkBlockedActionText(blockedAction) } : undefined)
+        const own =
+          status.status === 'attention' ||
+          status.awaitsAnswer === true ||
+          blockedAction !== undefined
         return [[id, { awaitsApproval, awaitsBlockingQuestion, own }]]
       })
     )

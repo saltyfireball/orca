@@ -1,3 +1,4 @@
+import type { ForkBlockedAction } from '#shared/fork/blocked-action'
 import type { StructuredAgentSessionBotRequest } from './requests/structured-agent-session-bot-request'
 import type { AgentSessionForkNaming } from './conversation-naming/agent-session-fork-name'
 import type { AgentSessionNamingError } from './conversation-naming/agent-session-naming-error'
@@ -280,6 +281,9 @@ export type AgentSessionStatusSummary = {
   /** The first prompt waiting on the person, when it is a question its turn stops for (Claude's
    *  AskUserQuestion): its text on one line. Set only while `status` is 'attention'. Older hosts omit it. */
   awaitsBlockingQuestion?: { text: string }
+  /** Fork (BAD-2153): the finished turn left an action Auto mode refused the main agent. `toolName`
+   *  and `toolInput` name it too. Older hosts omit it. */
+  blockedAction?: ForkBlockedAction
   /** Every prompt waiting on the person is a question, none an approval; set only while `status`
    *  is 'attention'. Older hosts omit it, and their questions read as blocked. */
   attentionAsksOnlyQuestions?: true

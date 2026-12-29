@@ -1,4 +1,5 @@
 /** Use host journal facts instead of PTY inference, sharing neutral unread/delivery policy; unknown outcomes and already-read prompts stay quiet. */
+import { forkBlockedActionFields } from '#shared/fork/blocked-action'
 import {
   notificationExecutionHostForOwner,
   notificationWorkspaceExecutionHostForOwner,
@@ -259,6 +260,7 @@ function dispatchStructuredAttention(
           ...(news.agentState === 'blocked' && statusSummary
             ? agentSessionPendingQuestionFields(statusSummary)
             : {}),
+          ...forkBlockedActionFields(edge),
           ...(rawLastAssistantMessage
             ? (() => {
                 const text = isBotSession

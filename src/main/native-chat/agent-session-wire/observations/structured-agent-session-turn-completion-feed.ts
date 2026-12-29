@@ -1,6 +1,7 @@
 // Derive attention edges on the host so background chats work without a renderer reader.
 // Completion and prompt events are live-only; late subscribers receive no replay.
 
+import { isForkBackgroundRun } from '../../../fork/background-runs/background-run-status'
 import { chatAwaitsPerson, chatTurnRunning } from './chat-turn-running'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionTurnCompletion } from '../../../../shared/agent-session/view/agent-session-turn-completion-wire'
@@ -353,7 +354,7 @@ export class StructuredAgentSessionTurnCompletionFeed {
       state.quietAnswer ||
       (state.withoutAssistantMessage &&
         (!state.lastAssistantItemId || state.lastAssistantItemId === baseline.announcedReplyId))
-    const { lastAssistantMessage } = state.summary
+    const { lastAssistantMessage, blockedAction } = state.summary
     return {
       scope: session.params.location,
       sessionId,
@@ -366,6 +367,8 @@ export class StructuredAgentSessionTurnCompletionFeed {
             ...onlyQuestions(state.summary.attentionAsksOnlyQuestions)
           }
         : {}),
+      // Fork (BAD-2153): a background run never waits on the owner (BAD-795).
+      ...(blockedAction && !isForkBackgroundRun(sessionId) ? { blockedAction } : {}),
       ...(state.turnFailure ? { failure: state.turnFailure } : {}),
       ...(withoutAssistantMessage ? { withoutAssistantMessage: true as const } : {}),
       ...(!withoutAssistantMessage && lastAssistantMessage ? { lastAssistantMessage } : {}),

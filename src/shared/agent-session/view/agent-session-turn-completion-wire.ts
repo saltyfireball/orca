@@ -1,6 +1,7 @@
 import type { AgentJournalCursor } from '../journal/agent-session-journal-identity'
 import type { AgentJournalTurnOutcome } from '../../agent-status/lifecycle/agent-turn-outcome'
 import type { AgentSessionExecutionLocation } from '../lifecycle/agent-session-record'
+import type { ForkBlockedAction } from '#shared/fork/blocked-action'
 import type { AgentSessionFailureFact } from '../failures/agent-session-failure'
 
 // Turn completion feed: the per-turn EDGE beside the status feed's STATE.
@@ -23,6 +24,8 @@ export type AgentSessionTurnCompletion = {
   asksOnlyQuestions?: true
   /** Why a failed request failed, typed, so its alert can say so. Absent from older hosts. */
   failure?: AgentSessionFailureFact
+  /** Fork (BAD-2153): the turn succeeded but left an action Auto mode refused. */
+  blockedAction?: ForkBlockedAction
   /** Bounded reply preview from this commit. A paired desktop's status stream can lag behind. */
   lastAssistantMessage?: string
   /** The turn has no reply to announce, so its alert must not fall back to the session preview. */

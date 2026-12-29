@@ -3,6 +3,7 @@
 // row, its picture's badge, the status bar, the popover, the dashboard and the phone all read the
 // published status. A run that fails or stops in time shows on the bot's Look around row.
 import type { AgentSessionStatusSummary } from '../../../shared/agent-session/agent-session-wire'
+import { forkNoteBlockedAction } from '../blocked-action/blocked-action-inbox'
 import { structuredAgentSessionStatusSummary } from '../../native-chat/agent-session-wire/observations/structured-agent-session-status-summary'
 
 type BackgroundRunOf = (sessionId: string) => unknown
@@ -24,7 +25,9 @@ export function isForkBackgroundRun(sessionId: string): boolean {
 export function forkStructuredStatusSummary(
   input: Parameters<typeof structuredAgentSessionStatusSummary>[0]
 ): AgentSessionStatusSummary {
-  return forkPublishedStatusSummary(structuredAgentSessionStatusSummary(input))
+  const summary = forkPublishedStatusSummary(structuredAgentSessionStatusSummary(input))
+  forkNoteBlockedAction(summary)
+  return summary
 }
 
 /** The summary as published: a background run's without anything that asks the owner. */
@@ -39,6 +42,7 @@ export function forkPublishedStatusSummary(
     awaitsQuestion: _awaitsQuestion,
     awaitsApproval: _awaitsApproval,
     awaitsBlockingQuestion: _awaitsBlockingQuestion,
+    blockedAction: _blockedAction,
     attentionAsksOnlyQuestions: _attentionAsksOnlyQuestions,
     ...quiet
   } = summary
