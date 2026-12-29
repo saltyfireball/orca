@@ -15628,11 +15628,16 @@ ones `SLRM-123 `).
     code for its own checkouts.
   - **A file this branch stopped tracking** may stay in a merge, which keeps the removal. A rebase checks
     out the upstream's copy first, and a change to it there comes back as a conflict, so those stop.
+  - **Cherry-pick and Revert (BAD-2200)** in the History view replaced it too (git 2.43, both exit 0).
+    `applyCommit` now asks before it runs git, with the paths the commit adds or changes (for Revert,
+    the ones it brings back) that this branch does not track, and answers `refused` with the same
+    sentence. A paired computer gets the same answer, since the host runs it. A commit whose file git
+    would place under a folder renamed on this branch is looked for under its old name only.
   - **Limits.** `git pull` fetches again after the check, so a commit pushed in the moment between the
     two is not looked at; a Pull makes one more fetch than before. A file with the same content as the
     incoming one stops it too. A `git pull` typed in a terminal is git's own.
-  - **Test.** `pull-ignored-files.test.ts`, the real entry points against real git. Fails with the check
-    taken out.
+  - **Test.** `pull-ignored-files.test.ts`, the real entry points against real git. Fails with either
+    check taken out.
   - **Code.** `src/main/fork/pull-ignored-files/`. Hooks: see the patch list's hook entry.
 
 - **Computer Use takes the foreground only after a person (BAD-2186).** `orca computer ...
@@ -17216,6 +17221,7 @@ Apply these in this order. Each one is a single commit.
 836. `BAD-2202 A permission pick during a Codex goal says it applies from the goal's next step, and a chat whose goal Codex neither moved nor paused says the goal still runs in the old mode`
 837. `BAD-2215 Pause all pauses a goal Codex, Muse or ZCode runs by itself, the chat says so, no goal is set or resumed meanwhile, and resume-all resumes only the goals it paused`
 838. `BAD-2214 On a Claude Code before 2.1.269, whose Plan does not hold a process started with Full access, a chat's Plan runs in an agent started without the flag, and the chat says that its Claude is outdated`
+839. `BAD-2200 Cherry-pick and Revert stop before they would replace a file git ignores, such as .env, and name it`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -19885,8 +19891,9 @@ Upstream files only get short hooks, which keeps merges small:
   `inert-mentions.test.ts`.
 - Ignored files on a pull (BAD-2189): `remote.ts` (`gitPullWithArgs`, after a fetch of its own where
   none was made) calls `forkKeepIgnoredFilesOnPull` and `remote-rebase.ts` (after its fetch)
-  `forkKeepIgnoredFiles`; both pass its error on unworded. The stock `remote-pull-collision-real-git.test.ts` expects that one fetch. A merge
-  that drops a hook fails `pull-ignored-files.test.ts`.
+  `forkKeepIgnoredFiles`; both pass its error on unworded. The stock `remote-pull-collision-real-git.test.ts` expects that one fetch. `commit-actions.ts`
+  (`applyCommit`, before it reads HEAD) calls `forkKeepIgnoredFilesOnCommitAction` (BAD-2200) and
+  answers its error as `refused`. A merge that drops a hook fails `pull-ignored-files.test.ts`.
 - Automation runs held in their new workspace (BAD-2217): `automation-dispatch-request.ts` runs the
   dispatcher inside `forkLaunchUnlessHeld`; `automation-launch-runner.ts`
   (`AutomationDispatchRefusedError`) may name the workspace; `agent-launch-executor.ts` calls
