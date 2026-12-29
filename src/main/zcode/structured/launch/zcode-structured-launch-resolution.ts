@@ -7,6 +7,7 @@ import { agentSessionAccountHomePath } from '#shared/agent-session/lifecycle/acc
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionProviderHandle } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { agentSessionProviderHandleChainHead } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { forkMcpOwnConfigLaunch } from '../../../fork/mcp-profiles/mcp-codex-acp-launch'
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import { zcodeBotMcpServers, type ZcodeSessionMcpServer } from '../../../bots/tools/bot-tools-zcode'
 import { SessionMcpTools, withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
@@ -65,6 +66,7 @@ export function zcodeStructuredLaunchPart() {
     const instructions = await basis.instructions()
     await (instructions ? writeZcodeInstructions(cwd, instructions) : clearZcodeInstructions(cwd))
 
+    await forkMcpOwnConfigLaunch(basis, 'zcode', cwd) // Fork (BAD-1228)
     const tools = basis.readOnly ? SessionMcpTools.none : await basis.toolServers(false)
     const mcpServers = zcodeBotMcpServers(tools)
 

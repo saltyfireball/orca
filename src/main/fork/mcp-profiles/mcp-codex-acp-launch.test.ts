@@ -10,6 +10,8 @@ import type { McpServer } from '../../acp/generated/acp-protocol.generated'
 import { ACP_LAUNCH_SPECS, acpLaunchSpecFor } from '../../agent-acp/acp-launch-registry'
 import { acpStructuredLaunchPart } from '../../acp/launch/acp-structured-launch-resolution'
 import type { AcpLaunchSpec } from '../../acp/launch/acp-launch-contract'
+import { museMspLaunchPart } from '../../muse/msp/msp-launch'
+import { zcodeStructuredLaunchPart } from '../../zcode/structured/launch/zcode-structured-launch-resolution'
 import { codexStructuredLaunchPart } from '../../codex/structured/launch/codex-structured-launch-resolution'
 import { SessionMcpTools } from '../../mcp-servers/session-mcp-tools'
 import { NO_LINKED_SKILLS } from '../../native-chat/native-chat-skill-roots'
@@ -208,6 +210,28 @@ describe('an ACP chat with an MCP profile', () => {
     await expect(acpLaunch(loadsItsOwn, 'acp-3')).rejects.toThrow(
       /MCP profile "lean" cannot apply to this omp chat: omp loads its own MCP config/
     )
+  })
+
+  it('refuses a named profile on a Muse or ZCode chat, whose launch is not ACP (v1.4.326)', async () => {
+    const muse = museMspLaunchPart({ probeVersion: async () => ({ version: '99.0.0' }) })
+    const home = { variable: 'XDG_DATA_HOME', path: join(root, 'agent-home') }
+    const command = { agentCmdOverrides: { zcode: JSON.stringify(process.execPath) } }
+    const starts: Record<string, (sessionId: string) => Promise<unknown>> = {
+      muse: (id) => muse(basis(id, 'muse', home)),
+      zcode: (id) =>
+        zcodeStructuredLaunchPart()(
+          { ...basis(id, 'zcode', home), commandSettings: () => command },
+          {}
+        )
+    }
+    for (const [agent, start] of Object.entries(starts)) {
+      noteChat(`${agent}-1`, agent, 'lean')
+      await expect(start(`${agent}-1`), agent).rejects.toThrow(
+        `MCP profile "lean" cannot apply to this ${agent} chat`
+      )
+      noteChat(`${agent}-2`, agent)
+      await expect(start(`${agent}-2`), agent).resolves.toBeTruthy()
+    }
   })
 
   it("names the same agents at the call as the launch parts narrow (each ACP agent's ownMcpServers)", () => {

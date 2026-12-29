@@ -17,6 +17,7 @@ import { ANTIGRAVITY_ACP_DIALECT } from '../../acp/acp-dialects/antigravity-dial
 import { AcpStructuredLane } from '../../acp/journal/acp-structured-lane'
 import { AcpStructuredPrompts } from '../../acp/requests/acp-structured-prompts'
 import { claudeElicitationForm } from '../../claude/structured/permissions/claude-mcp-elicitation'
+import { zcodeInteractionPresentation } from '../../zcode/structured/prompts/zcode-structured-interactions'
 import { codexMcpFormPresentation } from '../../codex/structured/prompts/codex-mcp-form-elicitation'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
@@ -185,5 +186,21 @@ describe("an MCP server's form is answered by a person (BAD-1864)", () => {
         requestedSchema: SCHEMA
       })?.body
     ).toMatchObject({ kind: 'question', personOnly: true })
+  })
+
+  it("marks a ZCode chat's server form, and not its agent's own question", () => {
+    const card = (interaction?: string) =>
+      zcodeInteractionPresentation(
+        'interaction/requestUserInput',
+        {
+          requestId: 'r1',
+          schema: { interaction, serverName: 'deploys' },
+          questions: [{ question: 'Deploy the release to the staging site?' }]
+        },
+        'sess-1'
+      )?.body
+    expect(card('mcp_elicitation')).toMatchObject({ kind: 'question', personOnly: true })
+    expect(card()).toMatchObject({ kind: 'question' })
+    expect(card()).not.toHaveProperty('personOnly')
   })
 })

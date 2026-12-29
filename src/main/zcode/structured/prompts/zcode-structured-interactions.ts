@@ -11,6 +11,7 @@ import {
   agentSessionProviderQuestionAnswers,
   type AgentSessionPromptResponse
 } from '#shared/agent-session/requests/prompts/agent-session-question-answer'
+import { forkMcpFormPresentation } from '../../../fork/mcp-forms/mcp-form-person'
 import type { ProviderTimelineRequestBody } from '../../../native-chat/agent-session-timeline/provider-timeline-event'
 import {
   asJsonRecord as asRecord,
@@ -443,7 +444,9 @@ export function zcodeInteractionPresentation(
     if (interaction === 'plan_approval') {
       return planApprovalPresentation(record, requestId, originMeta)
     }
-    return userInputPresentation(record, requestId, originMeta, interaction === 'mcp_elicitation')
+    const isForm = interaction === 'mcp_elicitation'
+    const shown = userInputPresentation(record, requestId, originMeta, isForm)
+    return isForm ? forkMcpFormPresentation(shown) : shown // Fork (BAD-1864)
   }
   return null
 }

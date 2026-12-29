@@ -42,6 +42,7 @@ import {
   type SavedProviderTurnReads
 } from '../../native-chat/agent-session-journal/chat-reads/journal-provider-turn-saved'
 import type { LinkedSkills } from '../../native-chat/native-chat-skill-roots'
+import { forkMcpOwnConfigLaunch } from '../../fork/mcp-profiles/mcp-codex-acp-launch'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
 import type { MspApprovalMode, MspSessionConfig, MspSessionMcpServerConfig } from './msp-protocol'
 
@@ -355,6 +356,7 @@ export function museMspLaunchPart(deps: MuseMspLaunchPartDeps = {}) {
     const developerPrompt =
       [baseInstructions?.trim(), visualsSection?.trim()].filter(Boolean).join('\n\n') || null
 
+    await forkMcpOwnConfigLaunch(basis, 'muse', cwd) // Fork (BAD-1228)
     const tools = await basis.toolServers(false)
     const { mcpServers, names: orcaMcpServerNames } = buildMuseSessionMcpServers(tools)
 

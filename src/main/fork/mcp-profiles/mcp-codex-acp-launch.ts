@@ -167,6 +167,19 @@ export async function forkMcpAcpOwnServers(
   }
 }
 
+/** Hook in the Muse and ZCode launches (upstream v1.4.326), which are neither ACP nor narrowable: each
+ *  loads its own config, so a named profile refuses the start as it does on such an ACP agent. */
+export async function forkMcpOwnConfigLaunch(
+  basis: { record: { sessionId: string }; readOnly: unknown },
+  agent: string,
+  cwd: string
+): Promise<void> {
+  if (!basis.readOnly) {
+    const { sessionId } = basis.record
+    await forkMcpAcpOwnServers({ sessionId, agent, cwd, readsOwn: false }, [])
+  }
+}
+
 /** The launch a Codex chat's thread opens with (BAD-1228): a read-only thread with every MCP server
  *  off, as upstream; any other with the servers its MCP profile drops off too. One call from
  *  codex-structured-session-start.ts, which sits at max-lines (BAD-1640). */
