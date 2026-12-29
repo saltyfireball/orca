@@ -4,7 +4,7 @@
 // - a branch checked out in a linked worktree is left alone (someone works there);
 // - in the main checkout it moves with `git merge --ff-only` only when the checkout is clean, no
 //   merge, rebase, cherry-pick, revert or bisect is under way, and (by default) no terminal or agent
-//   is live in it;
+//   is live in it, and never over an ignored file such as .env (`--no-overwrite-ignore`);
 // - a branch checked out nowhere moves with a compare-and-swap `update-ref`.
 // Diverged or ahead branches are never touched. Every git call goes through an injected runner.
 import { access } from 'node:fs/promises'
@@ -68,7 +68,15 @@ async function defaultPathExists(path: string): Promise<boolean> {
 
 function errorLine(error: unknown): string {
   const text = error instanceof Error ? error.message : String(error)
-  const line = text.split('\n').find((entry) => entry.trim()) ?? ''
+  const lines = text.split('\n')
+  // BAD-2183: git's own reason and its indented file names, not the "Command failed" line above them.
+  const refused = lines.findIndex((entry) => /would be overwritten by merge:\s*$/u.test(entry))
+  const names =
+    refused === -1 ? [] : lines.slice(refused + 1).filter((entry) => entry.startsWith('\t'))
+  const line =
+    refused === -1
+      ? (lines.find((entry) => entry.trim()) ?? '')
+      : [lines[refused], names.map((entry) => entry.trim()).join(', ')].join(' ')
   // Control characters from a remote's message would garble the log and the table.
   // eslint-disable-next-line no-control-regex
   const controls = /[\u0000-\u001f\u007f]/g
@@ -326,10 +334,19 @@ export async function syncMainSyncRepo(
       return done({ outcome: 'skipped', ...named }, 'operation')
     }
     // --ff-only refuses anything but a fast-forward and any change to a local edit.
-    await deps.git(['merge', '--ff-only', '--no-autostash', '--no-stat', '--quiet', remoteOid], {
-      cwd,
-      signal
-    })
+    // --no-overwrite-ignore (BAD-2183): the status above hides ignored files, which git replaces.
+    await deps.git(
+      [
+        'merge',
+        '--ff-only',
+        '--no-overwrite-ignore',
+        '--no-autostash',
+        '--no-stat',
+        '--quiet',
+        remoteOid
+      ],
+      { cwd, signal }
+    )
     return done({ outcome: 'updated', ...moved }, 'fast-forwarded')
   } catch (error) {
     if (signal?.aborted) {

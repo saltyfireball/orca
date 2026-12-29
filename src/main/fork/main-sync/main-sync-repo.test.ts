@@ -1,6 +1,6 @@
 // SLRM-2384: keep main current over throwaway repos, one per case. Each case clones a bare origin,
 // then a second clone pushes a new commit so the project's main is behind.
-import { writeFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
@@ -62,6 +62,21 @@ describe('syncMainSyncRepo', { timeout: 30_000 }, () => {
     expect((await syncMainSyncRepo(deps(), repo)).reason).toBe('fast-forwarded')
     expect(await head(repo.path)).toBe(upstream)
     expect((await syncMainSyncRepo(deps(), repo)).reason).toBe('up-to-date')
+  })
+
+  it('never overwrites an ignored file the remote starts to track (BAD-2183)', async () => {
+    const { repo } = await projectBehind()
+    await writeFile(join(repo.path, '.git', 'info', 'exclude'), '.env\n')
+    await writeFile(join(repo.path, '.env'), 'SECRET=local\n')
+    const other = join(sandbox.root, 'other')
+    await commitFile(sandbox, other, '.env', 'SECRET=upstream\n', 'track .env')
+    await sandbox.run(other, 'push', '-q', 'origin', 'main')
+    const before = await head(repo.path)
+    const result = await syncMainSyncRepo(deps(), repo)
+    expect(await readFile(join(repo.path, '.env'), 'utf8')).toBe('SECRET=local\n')
+    expect(await head(repo.path)).toBe(before)
+    expect(result).toMatchObject({ outcome: 'failed', reason: 'update-failed' })
+    expect(result.detail).toMatch(/would be overwritten by merge: \.env$/)
   })
 
   it('leaves a dirty checkout alone', async () => {

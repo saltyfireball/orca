@@ -11388,6 +11388,14 @@ ones `SLRM-123 `).
     it read, and (unless `forkMainSyncSkipInUse` is false) no terminal or working agent is live in
     it; checked out nowhere, with a compare-and-swap `git update-ref`. A branch checked out in a
     linked worktree, a diverged branch and a branch with commits the remote lacks are never moved.
+  - Never over an ignored file (BAD-2183). The clean check does not see ignored files, and git
+    replaces one without a word when the remote starts to track its path, so a local `.env` was lost
+    with exit 0. The merge passes `--no-overwrite-ignore`, as upstream's own fast-forward and branch
+    switch do: git refuses, the checkout stays, and the pass reports `update-failed` with git's reason
+    and the file names. Test: `main-sync-repo.test.ts`, real git; without the flag the file is
+    replaced. Not covered: the Pull and Sync buttons and the rebase on base run `git pull` and `git
+    rebase`. `git pull` refuses the flag as unknown, and a true merge or a rebase replaces the ignored
+    file even with it (git 2.43), so they need a check of their own.
   - Each move, and each new reason a project was left alone, is logged as `[fork-main-sync]`.
   - Settings (Settings > Blackfish > Projects, or `orca settings`): `forkMainSync` (off),
     `forkMainSyncMinutes` (15, from 5 to 1440), `forkMainSyncProjects` (names, ids or paths;
@@ -16761,6 +16769,7 @@ Apply these in this order. Each one is a single commit.
 806. `BAD-2172 Allow for this session on an edit no longer moves an Auto, Full access or Plan chat to Accept edits, and an Ask chat it does move shows Accept edits in its permission pill`
 807. `BAD-2153 A Claude chat that stopped on an action Auto mode blocked reads as waiting, its alert names the action and the Decision inbox lists it, until the next turn`
 808. `BAD-2147 A skill installed or updated from a repository the safety list names is switched off as soon as the skills lock file changes, and Orca does not type an install command for one`
+809. `BAD-2183 Keep main current never overwrites an ignored file such as .env: its fast-forward passes --no-overwrite-ignore and reports the files that stopped it`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
