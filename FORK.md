@@ -1779,6 +1779,19 @@ ones `SLRM-123 `).
     (`permissions.live`), `codex-structured-turn-start.ts` (a message carries the mode itself) and
     `codex-structured-thread-goal.ts` (the refusal before a goal starts work). Test:
     `codex-live-permission.test.ts` (the real host and Codex adapter, a stand-in app-server).
+  - **What the chat says about a pick during a Codex goal (BAD-2202).** While a goal is active and Codex
+    took the pick, the line reads "applies from the goal's next step"; without a goal, or when Codex did
+    not take the pick, it still names your next message. When Codex refuses the narrower mode and the
+    pause of the goal too, a warning says that the goal still runs in the old mode and to press Stop
+    (checked with Codex 0.169.1 and a stand-in model: after an interrupt a goal opens no further turn).
+    Both texts are translated on the desktop and the phone. A client from before this change shows its old text
+    for the first. Code: `codex-live-permission.ts` (`sayGoalKeepsOldMode`). Upstream hooks:
+    `agent-permission-next-message-notice.ts` (the notice's `goal`),
+    `structured-agent-session-permission-notice.ts` and `-notice-journal.ts`
+    (`forkGoalTakesPermission`), `native-chat-switch-notice-text.ts`,
+    `MobileNativeChatPermissionNextMessageRow.tsx`, and the `codex-goal-old-mode` row of
+    `agent-session-host-status-rows.ts` with its two copy tables. Test:
+    `codex-live-permission.test.ts`.
   - **Skill hooks after a restart (BAD-2146).** A Claude skill can declare hooks in its `SKILL.md`, for
     example a `PreToolUse` hook that blocks a command. Claude keeps them in the process that ran the
     skill, so after the idle stop, an app restart or Restart agent the resumed conversation has the
@@ -17161,6 +17174,7 @@ Apply these in this order. Each one is a single commit.
 833. `BAD-2207 Command guards know Orca's own guard files in any case on macOS and Windows, with either slash on Windows; on Linux another case is another file`
 834. `BAD-2204 A generated commit message, pull request text or review guide leaves out the contents of files that may hold secrets, such as .env, names them to the person, and one-click Create PR stops once before it uses the text`
 835. `BAD-2217 Pause all or a spend cap reached while an automation's workspace is made stops that run before its agent starts, keeps the workspace, and run history says why`
+836. `BAD-2202 A permission pick during a Codex goal says it applies from the goal's next step, and a chat whose goal Codex neither moved nor paused says the goal still runs in the old mode`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

@@ -24,6 +24,7 @@ let chat: CodexTestChat
 let policy: { approval: unknown; sandbox: unknown }
 let goal: string | null
 let refuses: boolean
+let refusesPause: boolean
 let turn = 0
 let clock = 1_700_000_100_000
 
@@ -42,12 +43,29 @@ function answer(method: string, params: Record<string, unknown>): unknown {
     return { goal: goal && { status: goal } }
   }
   if (method === 'thread/goal/set') {
+    if (refusesPause && params.status === 'paused') {
+      throw new CodexAppServerRequestError(method, -32600, 'goal not changed')
+    }
     goal = String(params.status)
     chat.notify('thread/goal/updated', {
       threadId: CODEX_TEST_THREAD,
-      goal: { threadId: CODEX_TEST_THREAD, objective: 'finish', status: goal, createdAt: 1 }
+      goal: {
+        threadId: CODEX_TEST_THREAD,
+        objective: 'finish',
+        status: goal,
+        tokenBudget: null,
+        tokensUsed: 0,
+        timeUsedSeconds: 0,
+        createdAt: 1,
+        updatedAt: 1
+      }
     })
     return { goal: { status: goal } }
+  }
+  if (method === 'thread/goal/clear') {
+    goal = null
+    chat.notify('thread/goal/cleared', { threadId: CODEX_TEST_THREAD })
+    return { cleared: true }
   }
   return undefined
 }
@@ -104,6 +122,7 @@ beforeEach(async () => {
   policy = ASK
   goal = null
   refuses = false
+  refusesPause = false
   chat = await openCodexTestChat(answer)
   setStructuredAgentSessionHost(chat.host)
   await pick('full-access')
@@ -153,6 +172,38 @@ it('pauses the goal and says so when Codex refuses the mode, and resumes it only
   expect(await changeGoal(resume)).toMatchObject({ ok: true })
   expect(goal).toBe('active')
   expect(openGoalTurn()).toEqual(ASK)
+})
+
+it("says the pick applies from the goal's next step, and from the next message without a goal", async () => {
+  await pick('ask')
+  await vi.waitFor(async () =>
+    expect(await chatText()).toContain("Ask for approval applies from the goal's next step.")
+  )
+  expect(await chatText()).not.toContain('from your next message')
+
+  expect(await changeGoal({ kind: 'clear' })).toMatchObject({ ok: true })
+  endGoalTurn()
+  openGoalTurn()
+  await pick('full-access')
+  await vi.waitFor(async () =>
+    expect(await chatText()).toContain(
+      'Full access applies from your next message. Stop this reply to apply it now.'
+    )
+  )
+})
+
+it('says the goal still runs in the old mode when Codex refuses the mode and the pause', async () => {
+  refuses = true
+  refusesPause = true
+  await pick('ask')
+  await vi.waitFor(async () => {
+    const text = await chatText()
+    expect(text).toContain('The goal still runs in the old mode. Press Stop to end it.')
+    expect(text).toContain('codex-goal-old-mode')
+  })
+  expect(await chatText()).not.toContain('so Orca paused the goal')
+  expect(await chatText()).not.toContain("from the goal's next step")
+  expect(goal).toBe('active')
 })
 
 it('leaves the goal running at the narrower mode when a wider one is refused', async () => {

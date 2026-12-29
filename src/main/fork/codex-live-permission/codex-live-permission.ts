@@ -3,9 +3,11 @@
 // message, so a goal moved from Full access to Ask went on with Full access. A pick is now written
 // to the thread (`thread/settings/update`), which Codex applies from its next turn. When Codex does
 // not take a narrower mode, the goal is paused, the chat says so, and it is not resumed until a
-// message or a later try carried the mode.
+// message or a later try carried the mode. When the pause is refused too, the chat says that the goal
+// still runs in the old mode (BAD-2202).
 import { randomUUID } from 'node:crypto'
 import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import { agentSessionHostStatusBody } from '#shared/agent-session/view/agent-session-host-status-rows'
 import { agentPermissionSettingsSourceName } from '#shared/agent-launch/permissions/agent-permission-settings-source'
 import { agentChatPermissionModeCopy } from '#shared/agent-session/options/permissions/structured-agent-session-permission-option'
 import { readRecord } from '../../codex/app-server/codex-item-field-readers'
@@ -137,6 +139,21 @@ async function sayGoalPaused(sessionId: string, mode: AgentChatPermissionChoice)
     }))
 }
 
+/** Neither the mode nor the pause was taken. A chat with no goal has nothing to say. */
+async function sayGoalKeepsOldMode(sessionId: string): Promise<void> {
+  const host = getStructuredAgentSessionHost()
+  if (!host) {
+    return
+  }
+  const { journal } = await host.conversation(sessionId)
+  if ((await journal.reads.threadGoalSource()).goal?.status === 'active') {
+    await writeStructuredAgentSessionOrcaNote(host, sessionId, `fork-codex-mode:${randomUUID()}`, {
+      ...agentSessionHostStatusBody('codex-goal-old-mode'),
+      tone: 'warning'
+    })
+  }
+}
+
 function reportMode(
   deps: CodexStructuredSessionAdapterDeps,
   sessionId: string,
@@ -184,12 +201,14 @@ export function forkCodexApplyPermissionMode(
       }
       live.failed = true
       if (!widens(from, mode)) {
-        const paused = await pauseActiveGoal(session, bounded(requestTimeoutMs)).catch(() => false)
-        if (paused) {
-          await sayGoalPaused(sessionId, mode).catch((failure: unknown) =>
-            console.warn('[fork-codex-mode] could not write the paused goal line', failure)
+        await pauseActiveGoal(session, bounded(requestTimeoutMs))
+          .then(
+            (paused) => (paused ? sayGoalPaused(sessionId, mode) : undefined),
+            () => sayGoalKeepsOldMode(sessionId)
           )
-        }
+          .catch((failure: unknown) =>
+            console.warn('[fork-codex-mode] could not write the goal line', failure)
+          )
       }
       throw error
     }

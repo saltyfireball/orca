@@ -16,6 +16,7 @@ import {
   type AgentAccountUnknownCopy
 } from '../../../../../../shared/native-chat/transcript/notices/agent-account-switch-notice'
 import {
+  AGENT_PERMISSION_GOAL_NEXT_STEP_COPY,
   AGENT_PERMISSION_NEXT_MESSAGE_COPY,
   AGENT_PERMISSION_OWN_NEXT_MESSAGE_COPY
 } from '../../../../../../shared/native-chat/transcript/notices/agent-permission-next-message-notice'
@@ -63,6 +64,13 @@ export function nativeChatSwitchNoticeText(
       : t('components.native-chat.notices.accountSwitch', AGENT_ACCOUNT_SWITCH_COPY, values)
   }
   if (look.kind === 'permission-next-message') {
+    if (look.goal && look.mode !== 'own') {
+      return t(
+        'components.native-chat.notices.permissionGoalNextStep',
+        AGENT_PERMISSION_GOAL_NEXT_STEP_COPY,
+        { mode: nativeChatPermissionModeLabel(look.mode, t) }
+      )
+    }
     return look.mode === 'own'
       ? t(
           'components.native-chat.notices.permissionOwnNextMessage',

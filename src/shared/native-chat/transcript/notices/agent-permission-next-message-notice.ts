@@ -14,12 +14,15 @@ export const AGENT_PERMISSION_NEXT_MESSAGE_COPY =
   '{{mode}} applies from your next message. Stop this reply to apply it now.'
 export const AGENT_PERMISSION_OWN_NEXT_MESSAGE_COPY =
   '{{agent}} settings apply from your next message. Stop this reply to apply them now.'
+/** Fork (BAD-2202): a running goal's own next turn takes the pick, with no message. */
+export const AGENT_PERMISSION_GOAL_NEXT_STEP_COPY = "{{mode}} applies from the goal's next step."
 
 const MAX_AGENT_NAME_CHARS = 64
 
 export type AgentPermissionNextMessageNotice = {
   mode: AgentChatPermissionChoice
   agent: string
+  goal?: true
 }
 
 function readAgent(value: unknown): string | null {
@@ -47,7 +50,8 @@ export function readAgentPermissionNextMessageFrame(
     }
     const mode = readMode('mode' in value ? value.mode : null)
     const agent = readAgent('agent' in value ? value.agent : null)
-    return mode && agent ? { mode, agent } : null
+    const goal = 'goal' in value && value.goal === true && mode !== 'own'
+    return mode && agent ? { mode, agent, ...(goal ? { goal } : {}) } : null
   } catch {
     return null
   }
@@ -55,12 +59,12 @@ export function readAgentPermissionNextMessageFrame(
 
 /** The sentence clients that predate the notice print. */
 export function agentPermissionNextMessageText(notice: AgentPermissionNextMessageNotice): string {
-  const { mode, agent } = notice
+  const { mode, agent, goal } = notice
   return mode === 'own'
     ? AGENT_PERMISSION_OWN_NEXT_MESSAGE_COPY.replace('{{agent}}', () =>
         agentPermissionSettingsSourceName(agent)
       )
-    : AGENT_PERMISSION_NEXT_MESSAGE_COPY.replace(
+    : (goal ? AGENT_PERMISSION_GOAL_NEXT_STEP_COPY : AGENT_PERMISSION_NEXT_MESSAGE_COPY).replace(
         '{{mode}}',
         () => agentChatPermissionModeCopy(agent, mode).label
       )

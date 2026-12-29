@@ -593,6 +593,7 @@
       "antigravityUpdated": "Antigravity CLI atualizada. Inicie um novo chat para usar a nova versão.",
       "historyItemTooLarge": "Esta parte do chat era grande demais para ser exibida.",
       "historyRepaired": "Não foi possível carregar parte do histórico deste chat.",
+      "codexGoalOldMode": "O Codex recusou o novo modo de permissão para este objetivo e também recusou pausá-lo. O objetivo continua em execução no modo antigo. Pressione Parar para encerrá-lo. O novo modo se aplica a partir da sua próxima mensagem.",
       "dshSandboxKept": "Este chat foi salvo com o sandbox do DeepSeek Harness ativado, então comandos e alterações de arquivos começam no sandbox. Com Acesso total, o Orca aprova automaticamente solicitações para executar fora dele. Para trabalhar sem o sandbox, inicie um novo chat."
     },
     "message": {
@@ -727,6 +728,7 @@
       "idleCompaction": "Contexto compactado enquanto ocioso",
       "automaticSwitchMoved": "Alternado para {{account}}",
       "automaticSwitchOnwardMoved": "{{from}} está desconectado. Alternado para {{to}}",
+      "permissionGoalNextStep": "{{mode}} se aplica a partir da próxima etapa do objetivo.",
       "permissionNextMessage": "{{mode}} se aplica a partir da sua próxima mensagem. Interrompa esta resposta para aplicar agora.",
       "permissionOwnNextMessage": "As configurações de {{agent}} se aplicam a partir da sua próxima mensagem. Interrompa esta resposta para aplicá-las agora.",
       "codexModelRerouted": "O Codex trocou de modelo: {{from}} → {{to}}.",

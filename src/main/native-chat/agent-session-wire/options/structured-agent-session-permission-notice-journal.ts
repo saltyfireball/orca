@@ -45,6 +45,19 @@ export function permissionNextMessageRow(
   }
 }
 
+/** Fork (BAD-2202): Codex took the pick for its next turn, which a running goal opens by itself. */
+export async function forkGoalTakesPermission(
+  journal: AgentSessionJournal,
+  provider: string,
+  applyFailed: boolean
+): Promise<boolean> {
+  return (
+    provider === 'codex' &&
+    !applyFailed &&
+    (await journal.reads.threadGoalSource()).goal?.status === 'active'
+  )
+}
+
 export async function hasDurablePermissionNotice(
   journal: AgentSessionJournal,
   clientMessageId: string
@@ -68,12 +81,17 @@ export async function writeGuardedPermissionNotice(input: {
   fence: number
   mode: AgentChatPermissionChoice
   provider: string
+  goal: boolean
   clientMessageId: string
   activeTurn: ActivePermissionTurn
   stillValid: () => boolean
 }): Promise<boolean> {
   const identity = { provider: 'orca' as const, clientMessageId: input.clientMessageId }
-  const body = permissionNextMessageRow({ mode: input.mode, agent: input.provider })
+  const body = permissionNextMessageRow({
+    mode: input.mode,
+    agent: input.provider,
+    ...(input.goal ? { goal: true } : {})
+  })
   const turnScope = { kind: 'turn' as const, turnItemId: input.activeTurn.item.itemId }
   const operation: Extract<JournalSqlStoreOperation, { kind: 'steps' }> = {
     kind: 'steps',

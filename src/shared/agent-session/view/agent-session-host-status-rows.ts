@@ -21,6 +21,9 @@ export const AGENT_SESSION_HOST_STATUS_COPY = {
    *  plan-mode request for changes as approval, and saved MCP tool approvals as sampling approvals. */
   'copilot-outdated':
     'Your GitHub Copilot CLI is older than 1.0.121. Until you update, it runs commands that create, change or delete Git branches and tags without asking, can take a request for changes in plan mode as approval to make them, and counts saved MCP tool approvals as approval for sampling. Run "copilot update", then start a new chat.',
+  /** Fork (BAD-2202): Codex took neither a narrower mode nor the pause of the goal. */
+  'codex-goal-old-mode':
+    'Codex refused the new permission mode for this goal, and refused to pause the goal. The goal still runs in the old mode. Press Stop to end it. The new mode applies from your next message.',
   /** A DSH session saved with stricter settings than the chat's Full access. */
   'dsh-sandbox-kept':
     'This chat was saved with the DeepSeek Harness sandbox on, so commands and file changes start in the sandbox. With Full access, Orca automatically approves requests to run outside it. To work without the sandbox, start a new chat.'

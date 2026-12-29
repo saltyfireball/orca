@@ -10,6 +10,7 @@ import { readHostStructuredAgentSessionWork } from '../observations/structured-a
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import { structuredAgentSessionImmediatePermission } from './structured-agent-session-launch-permission'
 import {
+  forkGoalTakesPermission,
   hasDurablePermissionNotice,
   removePermissionNotice,
   turnPermissionNoticeId,
@@ -32,6 +33,7 @@ type ActivePermissionNotice = {
   turnItemId: string
   clientMessageId: string
   mode: AgentChatPermissionChoice
+  goal: boolean
 }
 
 const activeNotices = new WeakMap<AgentSessionJournal, ActivePermissionNotice>()
@@ -178,7 +180,8 @@ async function reconcilePermissionNotice(
     reopenChecked.add(journal)
     return
   }
-  if (matchesTurn && previous.mode === mode) {
+  const goal = await forkGoalTakesPermission(journal, live.provider, input.applyFailed)
+  if (matchesTurn && previous.mode === mode && previous.goal === goal) {
     reopenChecked.add(journal)
     return
   }
@@ -187,6 +190,7 @@ async function reconcilePermissionNotice(
     fence,
     mode,
     provider: live.provider,
+    goal,
     clientMessageId: id,
     activeTurn,
     stillValid: () => {
@@ -195,7 +199,7 @@ async function reconcilePermissionNotice(
     }
   })
   if (committed) {
-    activeNotices.set(journal, { turnItemId, clientMessageId: id, mode })
+    activeNotices.set(journal, { turnItemId, clientMessageId: id, mode, goal })
     reopenChecked.add(journal)
   }
 }

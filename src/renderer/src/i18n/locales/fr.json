@@ -23898,6 +23898,7 @@
         "antigravityOutdated": "Votre Antigravity CLI est antérieure à la version 1.5.26. Tant que vous ne l’avez pas mise à jour, elle enregistre les en-têtes et jetons de serveurs MCP qu’Orca lui transmet dans ses conversations enregistrées et ses forks. Les versions antérieures à 1.5.24 peuvent aussi lire et écrire des fichiers protégés comme .env et .git sans demander, et ignorer vos règles Ask et vos hooks force_ask ; celles antérieures à 1.5.15 peuvent arrêter un sous-agent en arrière-plan lorsque cette discussion devient inactive. Exécutez \"agy update\", puis démarrez une nouvelle discussion.",
         "antigravityOutdatedOnHost": "Sur {{host}} : {{notice}}",
         "copilotOutdated": "Votre CLI GitHub Copilot est antérieure à la 1.0.121. Tant que vous ne la mettez pas à jour, elle exécute sans demander les commandes qui créent, modifient ou suppriment des branches et des tags Git, peut prendre une demande de modifications en mode plan pour une approbation de les faire, et compte les approbations d'outils MCP enregistrées comme approbation pour le sampling. Exécutez \"copilot update\", puis démarrez une nouvelle discussion.",
+        "codexGoalOldMode": "Codex a refusé le nouveau mode d’autorisation pour cet objectif et a aussi refusé de le mettre en pause. L’objectif continue dans l’ancien mode. Appuyez sur Arrêter pour y mettre fin. Le nouveau mode s’appliquera à partir de votre prochain message.",
         "dshSandboxKept": "Ce chat a été enregistré avec la sandbox de DeepSeek Harness activée, donc les commandes et les modifications de fichiers démarrent dans la sandbox. Avec l’Accès complet, Orca approuve automatiquement les demandes d’exécution en dehors de celle-ci. Pour travailler sans sandbox, démarrez un nouveau chat.",
         "antigravityUpdated": "Antigravity CLI mise à jour. Démarrez une nouvelle discussion pour utiliser la nouvelle version.",
         "orcaStopReboot": "{{machine}} a redémarré pendant cette réponse.",
@@ -23912,6 +23913,7 @@
         "changedAt": "Modifié · {{when}}",
         "automaticSwitchMoved": "Basculé sur {{account}}",
         "automaticSwitchOnwardMoved": "{{from}} est déconnecté. Basculé sur {{to}}",
+        "permissionGoalNextStep": "{{mode}} s’appliquera à partir de la prochaine étape de l’objectif.",
         "permissionNextMessage": "{{mode}} s’appliquera à partir de votre prochain message. Arrêtez cette réponse pour l’appliquer maintenant.",
         "permissionOwnNextMessage": "Les paramètres de {{agent}} s’appliqueront à partir de votre prochain message. Arrêtez cette réponse pour les appliquer maintenant.",
         "codexModelRerouted": "Codex a changé de modèle : {{from}} → {{to}}."

@@ -24595,6 +24595,7 @@
         "antigravityOutdated": "Sua Antigravity CLI é anterior à versão 1.5.26. Até você atualizar, ela grava os cabeçalhos e tokens de servidores MCP que o Orca envia nas conversas salvas e nos forks. Versões anteriores à 1.5.24 também podem ler e gravar arquivos protegidos como .env e .git sem perguntar e ignorar suas regras Ask e seus hooks force_ask; as anteriores à 1.5.15 podem interromper um subagente em segundo plano quando este chat fica ocioso. Execute \"agy update\" e inicie um novo chat.",
         "antigravityOutdatedOnHost": "Em {{host}}: {{notice}}",
         "copilotOutdated": "Sua CLI do GitHub Copilot é anterior à 1.0.121. Até você atualizar, ela executa sem perguntar comandos que criam, alteram ou excluem branches e tags do Git, pode tomar um pedido de alterações no modo de plano como aprovação para fazê-las e conta aprovações salvas de ferramentas MCP como aprovação para sampling. Execute \"copilot update\" e depois inicie um novo chat.",
+        "codexGoalOldMode": "O Codex recusou o novo modo de permissão para este objetivo e também recusou pausá-lo. O objetivo continua em execução no modo antigo. Pressione Parar para encerrá-lo. O novo modo se aplica a partir da sua próxima mensagem.",
         "dshSandboxKept": "Este chat foi salvo com o sandbox do DeepSeek Harness ativado, então os comandos e alterações de arquivos começam no sandbox. Com Acesso total, o Orca aprova automaticamente solicitações para rodar fora dele. Para trabalhar sem o sandbox, inicie um novo chat.",
         "antigravityUpdated": "Antigravity CLI atualizada. Inicie um novo chat para usar a nova versão.",
         "stoppedBeforeStart": "Interrompido manualmente",
@@ -24644,6 +24645,7 @@
         "changedAt": "Alterado · {{when}}",
         "automaticSwitchMoved": "Alternado para {{account}}",
         "automaticSwitchOnwardMoved": "{{from}} está desconectado. Alternado para {{to}}",
+        "permissionGoalNextStep": "{{mode}} se aplica a partir da próxima etapa do objetivo.",
         "permissionNextMessage": "{{mode}} se aplica a partir da sua próxima mensagem. Interrompa esta resposta para aplicar agora.",
         "permissionOwnNextMessage": "As configurações de {{agent}} se aplicam a partir da sua próxima mensagem. Interrompa esta resposta para aplicá-las agora.",
         "codexModelRerouted": "O Codex trocou de modelo: {{from}} → {{to}}."
