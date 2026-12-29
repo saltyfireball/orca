@@ -38,7 +38,7 @@ async function admit(
     console.warn(`[owner-token] refused a room ${what}: the token did not match`)
     throw new InvalidArgumentError(BAD_TOKEN)
   }
-  context.runtime.bots.assertEnabled()
+  context.runtime.parts.bots.records.assertEnabled()
   return runtimeBotGroups(context.runtime)
 }
 
@@ -153,7 +153,9 @@ export const forkBotRoomMethods = (tokens: () => OwnerTokenStore = ownerTokenSto
         refused = results.flatMap((result) =>
           result.ok ? [] : [result.refusal?.message ?? 'Stop could not be confirmed.']
         )
-        const names = new Map(groups.runtime.bots.list().map((bot) => [bot.id, bot.name]))
+        const names = new Map(
+          groups.runtime.parts.bots.records.list().map((bot) => [bot.id, bot.name])
+        )
         members = results.map((result) => ({
           bot: names.get(result.botId) ?? result.botId,
           wasRunning: result.wasRunning,
@@ -184,7 +186,7 @@ export const forkBotRoomMethods = (tokens: () => OwnerTokenStore = ownerTokenSto
         params.ownerToken === undefined
           ? runtimeBotGroups(context.runtime)
           : await admit(tokens, { ownerToken: params.ownerToken }, context, 'color')
-      context.runtime.bots.assertEnabled()
+      context.runtime.parts.bots.records.assertEnabled()
       requireRoom(groups, params.groupId, undefined)
       setForkBotGroupRowColor(params.groupId, params.color)
       groups.changed()

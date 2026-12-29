@@ -64,6 +64,8 @@ export const FORK_CONNECTOR_SETUP_HELD: Readonly<
   },
   teams: {
     'bots.teams.setUp': "Set up a bot's Microsoft Teams app",
+    'bots.teams.redeem': "Finish a bot's Microsoft Teams setup",
+    'bots.teams.cancel': "Cancel a bot's Microsoft Teams setup",
     'bots.teams.linkMe': "Link a Microsoft Teams person to this host's Orca account",
     'bots.teams.disconnect': 'Disconnect an Orca bot from a Microsoft Teams company'
   },
@@ -78,7 +80,14 @@ export const FORK_CONNECTOR_SETUP_OPEN: Readonly<Record<ForkSetupConnector, read
   linear: ['bots.linear.state', 'bots.linear.members'],
   slack: ['bots.slack.state', 'bots.slack.members'],
   lark: ['bots.lark.state', 'bots.lark.people', 'bots.lark.hearsApps'],
-  teams: ['bots.teams.state', 'bots.teams.file', 'bots.teams.name', 'bots.teams.people'],
+  teams: [
+    'bots.teams.offered',
+    'bots.teams.state',
+    'bots.teams.wait',
+    'bots.teams.file',
+    'bots.teams.name',
+    'bots.teams.people'
+  ],
   links: ['bots.links.list']
 }
 

@@ -3,6 +3,7 @@
 // Mail here is stored with no sender and its route kept in a fork table of the orchestration
 // database (created on first use, so upstream's schema stays untouched); mail to another server
 // goes as peer mail carried under the reply-to bot's chat, so the answer comes back to that chat.
+import type { ForkRuntimeParts } from '../runtime-parts'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { PeerMailSender } from '../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
@@ -94,9 +95,9 @@ function servicePeerSender(
   runtime: OrcaRuntimeService,
   serviceName: string | undefined
 ): { sender: PeerMailSender; senderLabel: string } {
-  const computer = runtime.readMachineName()
+  const computer = runtime.parts.host.readMachineName()
   const name = serviceName?.trim()
-  const bot = name ? botOfAddress(runtime.bots.list(), name) : null
+  const bot = name ? botOfAddress(runtime.parts.bots.records.list(), name) : null
   const shown = bot?.name ?? name ?? `a service on ${computer}`
   return {
     sender: {
@@ -129,7 +130,7 @@ export async function servicePeerMailCaller(
   }
   let chat = replyTo.chat
   if (!chat) {
-    await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+    await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
     chat = await runtimeBotChats(runtime).withChat(replyTo.botId, 'owner', (sessionId) => sessionId)
   }
   return {
@@ -186,12 +187,15 @@ export function workerDispatchOfSession(
 
 /** Hook (bot-chat-address.ts): `--to bot:<name> --chat <id>` naming a worker's session, not a chat of that bot. */
 export function forkWorkerSessionChatRefusal(
-  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb' | 'readMachineName'>,
+  runtime: ForkRuntimeParts<{ orchestration: 'getOrchestrationDb'; host: 'readMachineName' }>,
   botName: string,
   sessionId: string
 ): string | null {
-  const dispatchId = workerDispatchOfSession(runtime.getOrchestrationDb(), sessionId)
+  const dispatchId = workerDispatchOfSession(
+    runtime.parts.orchestration.getOrchestrationDb(),
+    sessionId
+  )
   return dispatchId
-    ? `${sessionId} is a worker's session on ${runtime.readMachineName()}, not a chat of ${botName}. Mail that worker with --to orca_session_id:${sessionId} or --to dispatch:${dispatchId}.`
+    ? `${sessionId} is a worker's session on ${runtime.parts.host.readMachineName()}, not a chat of ${botName}. Mail that worker with --to orca_session_id:${sessionId} or --to dispatch:${dispatchId}.`
     : null
 }

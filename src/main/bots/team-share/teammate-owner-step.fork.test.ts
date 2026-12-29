@@ -19,9 +19,9 @@ const StepReply = z.object({
 })
 
 async function itemWithSteps(r: Awaited<ReturnType<typeof rig>>) {
-  const store = r.runtime.botItems.store()
+  const store = r.runtime.parts.bots.botItems.store()
   // The mail stays owed, for the test to read: nothing is delivered to a chat that is not running.
-  vi.spyOn(r.runtime.botItems, 'sendOwedMail').mockResolvedValue(undefined)
+  vi.spyOn(r.runtime.parts.bots.botItems, 'sendOwedMail').mockResolvedValue(undefined)
   const bot = {
     kind: 'bot',
     botId: TEAMMATE.botId,

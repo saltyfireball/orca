@@ -71,10 +71,18 @@ vi.mock('../../runtime/rpc/methods/bots/items/write-support', async (actual) => 
     sessionId: BOT.chatId
   }),
   writeResult: async (
-    { runtime }: { runtime: { botItems: { store: () => { get: (uid: string) => unknown } } } },
+    {
+      runtime
+    }: {
+      runtime: {
+        parts: { bots: { botItems: { store: () => { get: (uid: string) => unknown } } } }
+      }
+    },
     outcome: { uid: string; eventId: number | null; unchanged?: boolean }
   ) => {
-    const record = (await runtime.botItems.store().get(outcome.uid)) as { ownerBotId: string }
+    const record = (await runtime.parts.bots.botItems.store().get(outcome.uid)) as {
+      ownerBotId: string
+    }
     return {
       // The item as the client sees it: its bot under `owner`.
       item: { ...record, owner: { botId: record.ownerBotId } },

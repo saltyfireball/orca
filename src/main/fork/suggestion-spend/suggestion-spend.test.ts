@@ -6,6 +6,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 
 const state = vi.hoisted(() => ({ dataDir: '' }))
@@ -85,11 +86,11 @@ async function boot(options: { capUsd: number; predictor: Predictor }) {
   })
   const guards = await import('../agent-guards/agent-guards-service')
   const holds = await import('../agent-guards/agent-guards-holds')
-  const runtime = {
+  const runtime = withFlatParts({
     requireStore: () => ({ getSettings: () => settings }),
     getWorktreePs: async () => ({ worktrees: [] }),
     getTerminalHandleForPaneKey: () => null
-  }
+  })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the sweep reads only these
   guards.startForkAgentGuards(runtime as never)
   await vi.waitFor(() => expect(holds.forkAgentGuardHoldsRead()).toBe(true), { timeout: 10_000 })

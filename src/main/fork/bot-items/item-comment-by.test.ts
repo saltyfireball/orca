@@ -37,7 +37,15 @@ const BOT = { kind: 'bot', botId: 'bot-lantern', chatId: 'chat-home' } as const
 /** The owner panel's actor for a caller, as `bots.items` owner writes take it. */
 function panelActor(context: Pick<RpcContext, 'caller' | 'pairedDeviceId'>): BotItemOwnerActor {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the actor reads only the caller, the paired device and whether bots are on.
-  return ownerActor({ ...context, runtime: { bots: { assertEnabled: () => {} } } } as never)
+  return ownerActor({
+    ...context,
+    runtime: {
+      parts: {
+        host: { pairedDeviceAccount: () => null },
+        bots: { records: { assertEnabled: () => {} } }
+      }
+    }
+  } as never)
 }
 
 let mails = 0

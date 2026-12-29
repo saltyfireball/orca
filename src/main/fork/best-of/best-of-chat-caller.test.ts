@@ -98,7 +98,7 @@ async function serve(): Promise<void> {
   await writeFile(
     getRuntimeMetadataPath(profile),
     JSON.stringify({
-      runtimeId: h.runtime.getRuntimeId(),
+      runtimeId: h.runtime.parts.host.getRuntimeId(),
       pid: process.pid,
       authToken: 'test',
       startedAt: Date.now(),
@@ -117,7 +117,7 @@ beforeEach(async () => {
   }
   h = createSessionCallerHarness(hostRef)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the start reads only these.
-  vi.spyOn(h.runtime, 'requireStore').mockReturnValue({
+  vi.spyOn(h.runtime.parts.host, 'requireStore').mockReturnValue({
     getSettings: () => ({}),
     getBots: () => [],
     getRepos: () => [{ id: 'repo_1', path: '/work/repo', displayName: 'repo', kind: 'git' }]

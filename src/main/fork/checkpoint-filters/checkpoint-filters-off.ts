@@ -16,7 +16,7 @@ import {
   checkoutFilterOverrideArgs,
   configHookOffArgs
 } from '#shared/fork/git-checkout-filters'
-import { readCheckpointRawFilters } from '../../native-chat/checkpoints/git-checkpoint-commit-metadata'
+import { readCheckpointCommitMetadata } from '../../native-chat/checkpoints/git-checkpoint-commit-metadata'
 import {
   CHECKPOINT_INDEX_CONFIG,
   runCheckpointGit,
@@ -76,7 +76,7 @@ export async function forkRestoreFiltersOff(
   commitOid: string
 ): Promise<CheckpointGitTarget> {
   const { args, names } = await readCheckoutFilters(target)
-  const raw = await readCheckpointRawFilters(target, commitOid)
+  const { rawFilters: raw } = await readCheckpointCommitMetadata(target, commitOid)
   return {
     ...target,
     forkFilters: {

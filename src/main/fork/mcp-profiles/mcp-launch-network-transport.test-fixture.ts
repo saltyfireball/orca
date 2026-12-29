@@ -42,7 +42,7 @@ async function launch(
   _params: unknown,
   { runtime, orchestrationMutation }: RpcContext
 ): Promise<{ launched: true }> {
-  const repo = runtime.requireStore().getRepos()[0]
+  const repo = runtime.parts.host.requireStore().getRepos()[0]
   if (!repo) {
     throw new InvalidArgumentError('stand-in: no repo')
   }
@@ -65,7 +65,9 @@ async function launch(
   standInLaunches.push(plan.command ?? '')
   if (orchestrationMutation) {
     // A worker start records its receipt when it accepts the start, as the real one does.
-    runtime.getOrchestrationDb().mutationReceipts.beginMutationReceipt(orchestrationMutation)
+    runtime.parts.orchestration
+      .getOrchestrationDb()
+      .mutationReceipts.beginMutationReceipt(orchestrationMutation)
   }
   return { launched: true }
 }

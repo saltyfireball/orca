@@ -67,12 +67,12 @@ export function forkAgentWorkerLine(
 }
 /** Hook (agent-conversation-methods.ts, `agent.show`): adds the worker line to each place. */
 export function forkAgentRowsWithWorker<T extends AgentConversationRow>(
-  runtime: { getOrchestrationDb?: () => OrchestrationDb },
+  runtime: { parts: { orchestration: { getOrchestrationDb?: () => OrchestrationDb } } },
   orcaSessionId: string,
   rows: T[]
 ): T[] {
   try {
-    const db = runtime.getOrchestrationDb?.()
+    const db = runtime.parts.orchestration.getOrchestrationDb?.()
     const worker = db ? forkAgentWorkerLine(db, orcaSessionId) : null
     return worker ? rows.map((row) => ({ ...row, forkWorker: worker })) : rows
   } catch {

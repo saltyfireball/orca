@@ -122,7 +122,7 @@ async function relay(
   actor: ForkDeputyActor
 ): Promise<unknown> {
   const answer = record(
-    await context.runtime.callOrchestrationWorkerServer(
+    await context.runtime.parts.orchestration.callOrchestrationWorkerServer(
       params.environment,
       FORK_DEPUTY_ACT_METHOD,
       {

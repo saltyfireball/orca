@@ -30,7 +30,7 @@ import {
   resetForkPauseAllCacheForTests
 } from './pause-all-state'
 
-type Store = ReturnType<OrcaRuntimeService['requireStore']>
+type Store = ReturnType<OrcaRuntimeService['parts']['host']['requireStore']>
 
 let server: OrcaRuntimeRpcServer
 let rpcFolder: string
@@ -42,7 +42,7 @@ beforeEach(async () => {
   const runtime = new OrcaRuntimeService()
   const store = { getSettings: () => getDefaultSettings('/home/someone') }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fork.pauseAll reads only getSettings.
-  vi.spyOn(runtime, 'requireStore').mockReturnValue(store as unknown as Store)
+  vi.spyOn(runtime.parts.host, 'requireStore').mockReturnValue(store as unknown as Store)
   server = new OrcaRuntimeRpcServer({
     runtime,
     methods: [...STATUS_METHODS, ...FORK_PAUSE_ALL_METHODS],

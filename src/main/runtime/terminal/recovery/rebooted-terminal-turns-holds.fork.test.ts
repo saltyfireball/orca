@@ -117,7 +117,7 @@ function rebootedHost(tabIds: readonly string[]) {
   Object.assign(input, {
     waitForTerminal: ready,
     sendTerminalAgentPrompt: async (handle: string) => {
-      continued.push(runtime.getTerminalPaneKey(handle))
+      continued.push(runtime.parts.records.getTerminalPaneKey(handle))
       return { handle, accepted: true, bytesWritten: 1 }
     }
   })

@@ -61,7 +61,7 @@ export function forkReportDetachedChecks(
   let settings: Parameters<typeof readIdleRecoverySettings>[0]
   try {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the app's settings; the reader checks each field.
-    settings = runtime.requireStore().getSettings() as typeof settings
+    settings = runtime.parts.host.requireStore().getSettings() as typeof settings
   } catch {
     // No settings store: the desktop notice still goes.
   }

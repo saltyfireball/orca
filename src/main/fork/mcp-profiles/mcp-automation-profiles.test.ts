@@ -245,7 +245,7 @@ function captureTerminalArgv(target: Host): Promise<string> {
 
 function startService(target: Host): AutomationService {
   // A desktop with a window open; a headless test runtime reports none.
-  vi.spyOn(target.runtime, 'canOpenRunTerminals').mockReturnValue(true)
+  vi.spyOn(target.runtime.parts.window, 'canOpenRunTerminals').mockReturnValue(true)
   service = createRuntimeAutomationService({
     store: target.store,
     runtime: target.runtime,

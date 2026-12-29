@@ -123,6 +123,8 @@ function observe(snapshot: AgentJournalSnapshot) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the runtime calls the observer makes
   const runtime = withFlatParts({
     ensureStructuredAgentSessionHost: async () => {},
+    requireStore: () => ({ listAutomations: () => [] }),
+    bots: { list: () => [] },
     openAgentSessionRecordStore: async () => ({
       getOperationRow: () => undefined,
       getConversation: () => ({ provider: 'claude', location: { workspaceId: 'ws-1' } })

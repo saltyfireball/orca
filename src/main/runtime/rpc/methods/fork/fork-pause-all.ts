@@ -24,13 +24,19 @@ import { forkPauseAllHeldCounts } from '../../../../fork/pause-all/pause-all-hel
 import { forkRequireOwnerPerson } from '../../../../fork/pairing-person/pairing-person-rpc'
 
 type Runtime = {
-  requireStore: () => { getSettings: () => unknown }
-  callOrchestrationWorkerServer: (
-    environmentId: string,
-    method: string,
-    params: unknown,
-    timeoutMs: number
-  ) => Promise<unknown>
+  parts: {
+    host: {
+      requireStore: () => { getSettings: () => unknown }
+    }
+    orchestration: {
+      callOrchestrationWorkerServer: (
+        environmentId: string,
+        method: string,
+        params: unknown,
+        timeoutMs: number
+      ) => Promise<unknown>
+    }
+  }
 }
 
 function fleetDeps(runtime: Runtime, by: string): ForkPauseAllFleetDeps {
@@ -39,14 +45,21 @@ function fleetDeps(runtime: Runtime, by: string): ForkPauseAllFleetDeps {
     setLocal: (engaged, note) => writeForkPauseAll(engaged, { by, note }),
     listEnvironments: () => listEnvironments(getCanonicalUserDataPath()),
     call: boundedForkPairedCall((environmentId, method, params, timeoutMs) =>
-      runtime.callOrchestrationWorkerServer(environmentId, method, params, timeoutMs)
+      runtime.parts.orchestration.callOrchestrationWorkerServer(
+        environmentId,
+        method,
+        params,
+        timeoutMs
+      )
     )
   }
 }
 
 function pairedOn(runtime: Runtime): boolean {
   try {
-    const settings = runtime.requireStore().getSettings() as { forkPauseAllPairedServers?: boolean }
+    const settings = runtime.parts.host.requireStore().getSettings() as {
+      forkPauseAllPairedServers?: boolean
+    }
     return settings?.forkPauseAllPairedServers !== false
   } catch {
     return true

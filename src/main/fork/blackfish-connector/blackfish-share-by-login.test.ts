@@ -161,14 +161,19 @@ function runtimeWith(botCloudAuth: BotInviteCloudCall) {
     shares: []
   } as unknown as Bot
   const runtime = {
-    botCloudAuth,
-    botShareDevices: null,
-    bots: {
-      list: () => [bot],
-      update: async (_id: string, edit: (saved: Bot) => Partial<Bot>) => {
-        bot = { ...bot, ...edit(bot) }
-        return bot
-      }
+    parts: {
+      bots: {
+        botCloudAuth,
+        getConnectorCloud: () => null,
+        records: {
+          list: () => [bot],
+          update: async (_id: string, edit: (saved: Bot) => Partial<Bot>) => {
+            bot = { ...bot, ...edit(bot) }
+            return bot
+          }
+        }
+      },
+      host: { botShareDevices: null }
     }
   }
   // BAD-2049: the owner's own window, the only kind of caller whose share syncs its sign-in invite.
@@ -279,7 +284,7 @@ describe.skipIf(!CLOUD_INSTALLED)('sharing a bot with a GitHub username on Black
       githubLogin: 'quinn-sample',
       email: '9494+quinn-sample@users.noreply.github.com'
     })
-    expect(await resolveBotShareInvite(runtime.bots, resolved)).toBe(true)
+    expect(await resolveBotShareInvite(runtime.parts.bots.records, resolved)).toBe(true)
     expect(bot().shares).toEqual([
       expect.objectContaining({
         kind: 'account',

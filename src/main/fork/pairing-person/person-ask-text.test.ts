@@ -96,8 +96,10 @@ async function start() {
   await current.store.setConversationName(ASKER, 'Release notes')
   setStructuredAgentSessionHost(current.host)
   const state = h.setup(false, null, join(paths.userData, 'orchestration.sqlite'))
-  vi.spyOn(state.runtime.bots, 'list').mockReturnValue([LANTERN])
-  vi.spyOn(state.runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
+  vi.spyOn(state.runtime.parts.bots.records, 'list').mockReturnValue([LANTERN])
+  vi.spyOn(state.runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(
+    undefined
+  )
   const dispatcher = new RpcDispatcher({
     runtime: state.runtime,
     methods: FORK_AGENT_RESTART_METHODS
@@ -188,11 +190,13 @@ it('lets the answer decide, not the reason, and asks no person for a person', as
 
 it('sends the same who, what and why to the phones and the desktop when no window is focused', async () => {
   const { runtime, restart } = await start()
-  vi.spyOn(runtime, 'requireStore').mockReturnValue(
+  vi.spyOn(runtime.parts.host, 'requireStore').mockReturnValue(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the notice reads only the notification settings.
     { getSettings: () => ({ notifications: {} }) } as never
   )
-  const phone = vi.spyOn(runtime, 'dispatchOwnerNotice').mockImplementation(() => {})
+  const phone = vi
+    .spyOn(runtime.parts.events.mobileNotifications, 'dispatchOwnerNotice')
+    .mockImplementation(() => {})
   const desktop: string[] = []
   setIdleRecoveryDesktopNotifier((_title, body) => {
     desktop.push(body)

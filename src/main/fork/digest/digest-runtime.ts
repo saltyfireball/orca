@@ -34,14 +34,20 @@ import { readForkPauseAll } from '../pause-all/pause-all-state'
 import { boundedForkPairedCall } from '../paired-server-call/paired-server-call'
 
 export type ForkDigestRuntime = {
-  requireStore: () => { getSettings: () => unknown; getRepos: () => Repo[] }
-  getOrchestrationDb: () => { db: ForkDigestTaskDb }
-  callOrchestrationWorkerServer: (
-    environmentId: string,
-    method: string,
-    params: unknown,
-    timeoutMs: number
-  ) => Promise<unknown>
+  parts: {
+    host: {
+      requireStore: () => { getSettings: () => unknown; getRepos: () => Repo[] }
+    }
+    orchestration: {
+      getOrchestrationDb: () => { db: ForkDigestTaskDb }
+      callOrchestrationWorkerServer: (
+        environmentId: string,
+        method: string,
+        params: unknown,
+        timeoutMs: number
+      ) => Promise<unknown>
+    }
+  }
 }
 
 const TICK_MS = 60_000
@@ -49,7 +55,7 @@ const IDLE_MAX_MS = 5 * 60_000
 
 function settingsOf(runtime: ForkDigestRuntime): Record<string, unknown> | null {
   try {
-    const settings = runtime.requireStore().getSettings()
+    const settings = runtime.parts.host.requireStore().getSettings()
     return typeof settings === 'object' && settings !== null ? { ...settings } : null
   } catch {
     // A host without a settings store keeps every default.
@@ -58,7 +64,7 @@ function settingsOf(runtime: ForkDigestRuntime): Record<string, unknown> | null 
 }
 
 function localRepos(runtime: ForkDigestRuntime): ForkDigestRepo[] {
-  return runtime
+  return runtime.parts.host
     .requireStore()
     .getRepos()
     .filter(
@@ -79,9 +85,13 @@ export function readForkDigestLocalPart(
   return readForkDigestLocal(
     {
       now: Date.now,
-      tasks: (since) => readForkDigestTasks(runtime.getOrchestrationDb().db, since),
+      tasks: (since) =>
+        readForkDigestTasks(runtime.parts.orchestration.getOrchestrationDb().db, since),
       retries: (since) =>
-        readForkDigestRetries(runtime.getOrchestrationDb() as unknown as RetryDbHandle, since),
+        readForkDigestRetries(
+          runtime.parts.orchestration.getOrchestrationDb() as unknown as RetryDbHandle,
+          since
+        ),
       pullRequests: (since) =>
         readForkDigestPullRequests(localRepos(runtime), since, async (args, repo, signal) => {
           const { stdout } = await ghExecFileAsync(args, {
@@ -146,7 +156,12 @@ async function readForkDigestOn(
       listEnvironments: () => listEnvironments(getCanonicalUserDataPath()),
       // Bounded by its own deadline: a server stuck connecting is not waited on (SLRM-2447).
       callEnvironment: boundedForkPairedCall((environmentId, method, callParams, timeoutMs) =>
-        runtime.callOrchestrationWorkerServer(environmentId, method, callParams, timeoutMs)
+        runtime.parts.orchestration.callOrchestrationWorkerServer(
+          environmentId,
+          method,
+          callParams,
+          timeoutMs
+        )
       ),
       serversDown
     },

@@ -9,7 +9,11 @@ export const FORK_SNAPSHOT_PRUNE_FIRST_MS = 10 * 60_000
 export const FORK_SNAPSHOT_PRUNE_MAX_MS = 6 * 60 * 60_000
 
 export type ForkSnapshotPruneRuntime = {
-  requireStore: () => { getRepos: () => Repo[] }
+  parts: {
+    host: {
+      requireStore: () => { getRepos: () => Repo[] }
+    }
+  }
 }
 
 /** The first pass comes 10 minutes after start-up; without work the wait doubles up to 6 hours. */
@@ -18,7 +22,8 @@ export function startForkWorktreeSnapshotPrune(runtime: ForkSnapshotPruneRuntime
     return () => undefined
   }
   return startForkBackoffTimer({
-    run: async () => (await pruneForkWorktreeSnapshots(runtime.requireStore())).pruned > 0,
+    run: async () =>
+      (await pruneForkWorktreeSnapshots(runtime.parts.host.requireStore())).pruned > 0,
     baseMs: FORK_SNAPSHOT_PRUNE_FIRST_MS,
     maxMs: FORK_SNAPSHOT_PRUNE_MAX_MS,
     onError: (error) => console.warn('[fork-worktree-snapshots] prune pass failed', error)

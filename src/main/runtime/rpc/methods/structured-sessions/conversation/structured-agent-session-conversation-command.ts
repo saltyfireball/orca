@@ -9,12 +9,13 @@ import {
   requireStructuredSessionHost,
   structuredCallerFor
 } from '../creation/structured-agent-session-gate'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 /** A person's slash command runs as their send; the desktop composer counts it as one too. */
 export async function runConversationCommandForClient(
   params: z.infer<typeof ConversationCommandParams>,
   ctx: RpcContext
-) {
+): Promise<RpcResultByMethod['agentSession.conversationCommand']> {
   // Fork (BAD-1140): a room's sessions take commands only from Orca itself (boundary compaction).
   refuseForkBotGroupConversationCommand(params.envelope.sessionId)
   requireStructuredCapability(ctx)

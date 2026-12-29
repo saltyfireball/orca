@@ -173,8 +173,8 @@ describe('a service mails a worker and gets its answer in a bot chat', () => {
         return {
           id: 'status',
           ok: true,
-          result: b.runtime.getStatus(),
-          _meta: { runtimeId: b.runtime.getRuntimeId() }
+          result: b.runtime.parts.host.getStatus(),
+          _meta: { runtimeId: b.runtime.parts.host.getRuntimeId() }
         }
       }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the dispatcher answers with the envelope the transport returns.
@@ -215,9 +215,9 @@ describe('a service mails a worker and gets its answer in a bot chat', () => {
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the routing reads only the session store.
     setStructuredAgentSessionHost(host as unknown as StructuredAgentSessionHost)
-    vi.spyOn(a.runtime.bots, 'list').mockReturnValue([scout.bot])
-    vi.spyOn(a.runtime.bots, 'enabled').mockReturnValue(true)
-    vi.spyOn(b.runtime.bots, 'list').mockReturnValue([])
+    vi.spyOn(a.runtime.parts.bots.records, 'list').mockReturnValue([scout.bot])
+    vi.spyOn(a.runtime.parts.bots.records, 'enabled').mockReturnValue(true)
+    vi.spyOn(b.runtime.parts.bots.records, 'list').mockReturnValue([])
   })
 
   afterEach(async () => {
@@ -226,8 +226,8 @@ describe('a service mails a worker and gets its answer in a bot chat', () => {
       await server.stop()
     }
     servers.clear()
-    a.runtime.stopOrchestrationFederationRelay()
-    b.runtime.stopOrchestrationFederationRelay()
+    a.runtime.parts.orchestration.stopOrchestrationFederationRelay()
+    b.runtime.parts.orchestration.stopOrchestrationFederationRelay()
     a.db.close()
     b.db.close()
     rmSync(dir, { recursive: true, force: true })
@@ -308,7 +308,7 @@ describe('a service mails a worker and gets its answer in a bot chat', () => {
       runtime: b.runtime,
       orchestrationCaller: worker
     } as RpcContext)
-    a.runtime.ensureOrchestrationFederationRelay()
+    a.runtime.parts.orchestration.ensureOrchestrationFederationRelay()
     await vi.waitFor(() => expect(a.db.inbox.getUnreadMessages(scoutChat)).toHaveLength(1))
     expect(a.db.inbox.getUnreadMessages(scoutChat)[0]).toMatchObject({
       body: 'Green.',
@@ -349,7 +349,7 @@ describe('a service mails a worker and gets its answer in a bot chat', () => {
 
     const replied = await cli(b, 'reply', '--id', onB!.id, '--body', 'Green.', '--from', 'term_w')
     expect(replied).toMatchObject({ ok: true })
-    a.runtime.ensureOrchestrationFederationRelay()
+    a.runtime.parts.orchestration.ensureOrchestrationFederationRelay()
     await vi.waitFor(() => expect(a.db.inbox.getUnreadMessages(scoutChat)).toHaveLength(1))
     expect(a.db.inbox.getUnreadMessages(scoutChat)[0]).toMatchObject({ body: 'Green.' })
   })

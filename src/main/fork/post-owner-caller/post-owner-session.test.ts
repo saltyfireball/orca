@@ -85,16 +85,18 @@ async function start() {
   })
   setStructuredAgentSessionHost(rig.host)
   const state = h.setup(false, null, join(paths.userData, 'orchestration.sqlite'))
-  vi.spyOn(state.runtime.bots, 'list').mockReturnValue([WREN, FINCH])
-  vi.spyOn(state.runtime.bots, 'enabled').mockReturnValue(true)
-  vi.spyOn(state.runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
+  vi.spyOn(state.runtime.parts.bots.records, 'list').mockReturnValue([WREN, FINCH])
+  vi.spyOn(state.runtime.parts.bots.records, 'enabled').mockReturnValue(true)
+  vi.spyOn(state.runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(
+    undefined
+  )
   const ownerPlace = vi.fn(async (botId: string) => ({
     source: 'telegram' as const,
     externalId: `telegram:4242:${botId === WREN.id ? 1 : 2}:dm`,
     label: 'your Telegram DM',
     lastUsedAt: 1
   }))
-  Object.assign(state.runtime, { telegramHost: { ownerPlace, repliesFilled: () => {} } })
+  Object.assign(state.runtime.parts.bots, { telegramHost: { ownerPlace, repliesFilled: () => {} } })
   const dispatcher = new RpcDispatcher({ runtime: state.runtime, methods: CONNECTOR_METHODS })
   // The evidence the CLI sends from this chat's shell, built by the CLI's own code.
   const evidence = new OrchestrationRequestEvidence({ ORCA_AGENT_SESSION_ID: CHAT }).envelopeFor(

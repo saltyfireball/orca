@@ -115,8 +115,8 @@ export const BOT_CHAT_TREE_METHODS = [
     params: BotChatTreeRead,
     handler: async (params, context) => {
       const { runtime } = context
-      runtime.bots.assertEnabled()
-      const bot = runtime.bots.list().find((entry) => entry.id === params.botId)
+      runtime.parts.bots.records.assertEnabled()
+      const bot = runtime.parts.bots.records.list().find((entry) => entry.id === params.botId)
       const viewer = { ...chatTreeViewerOf(context), bot: bot ?? {} }
       const read =
         params.chatId === undefined
@@ -142,7 +142,7 @@ export const BOT_CHAT_TREE_METHODS = [
     callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
     params: BotChatsOwn,
     handler: async (params, context) => {
-      context.runtime.bots.assertEnabled()
+      context.runtime.parts.bots.records.assertEnabled()
       const host = runtimeBotChatTreeHost(context.runtime)
       const share = botShareScopedView(context)?.['bots.chats.own']
       // Only the reader's own chats, and every piece of others' work, so status counts only theirs.
@@ -159,9 +159,11 @@ export const BOT_CHAT_TREE_METHODS = [
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotChatSearch,
     handler: async (params, context) => {
-      context.runtime.bots.assertEnabled()
+      context.runtime.parts.bots.records.assertEnabled()
       const viewer = chatTreeViewerOf(context)
-      const bot = context.runtime.bots.list().find((entry) => entry.id === params.botId)
+      const bot = context.runtime.parts.bots.records
+        .list()
+        .find((entry) => entry.id === params.botId)
       const host = runtimeBotChatSearchHost(context.runtime)
       // The same tree read the search makes (`recentBotChatTreeParts` keeps it), for its Homes.
       const work = await host
@@ -191,7 +193,7 @@ export const BOT_CHAT_TREE_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: BotChatAdoptContinuedHome,
     handler: async (params, context) => {
-      context.runtime.bots.assertEnabled()
+      context.runtime.parts.bots.records.assertEnabled()
       const adopted = await runtimeBotChats(context.runtime).adoptContinuedHome(
         params.botId,
         'owner',

@@ -104,7 +104,7 @@ export function forkWorkerRetryOnStop(
     return undefined
   }
   try {
-    const settings = live.runtime.requireStore().getSettings() as never
+    const settings = live.runtime.parts.host.requireStore().getSettings() as never
     const policy = resolveWorkerRetryPolicy(settings, readRunPolicy(db, dispatch.run_id))
     const earlier = readRetryOf(db, dispatch.id)
     const noticeOf = (attempt: number, delayMs: number, reason: string): ForkWorkerRetryNotice => ({

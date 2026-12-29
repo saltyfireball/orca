@@ -66,10 +66,14 @@ beforeAll(async () => {
   }
   installForkTurnCheckpoints({ getSettings: () => ({}) })
   installForkWorkspaceFolders({
-    requireStore: () => ({
-      getFolderWorkspace: (id) => folders[id] as FolderWorkspace | undefined,
-      getProjectGroups: () => []
-    })
+    parts: {
+      host: {
+        requireStore: () => ({
+          getFolderWorkspace: (id) => folders[id] as FolderWorkspace | undefined,
+          getProjectGroups: () => []
+        })
+      }
+    }
   })
   startForkTurnCheckpoints()
 })

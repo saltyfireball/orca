@@ -1,6 +1,7 @@
 // The fork services that start once the runtime settles, in the desktop app and `orca serve`
 // (`markStartupSettled` in `agent-launch-record-warmup.ts`) and in orcad
 // (`core-runtime-activation.ts`). One call per upstream file keeps each hook one line.
+import { forkHasRuntimeParts } from './runtime-parts'
 import { forkReportDetachedChecks } from './attached-checks/attached-checks'
 import { startForkLimitCarryOn } from './limit-resume/limit-carry-on-host'
 import {
@@ -102,9 +103,7 @@ type SettleRuntime = Parameters<typeof startForkRuntimeSettleServices>[0]
 export function isOrcaRuntime(
   runtime: SettleRuntime
 ): runtime is SettleRuntime & OrcaRuntimeService {
-  return (
-    'getOrchestrationDb' in runtime &&
-    'parts' in runtime &&
-    'callOrchestrationWorkerServer' in runtime
-  )
+  return forkHasRuntimeParts(runtime, {
+    orchestration: ['getOrchestrationDb', 'callOrchestrationWorkerServer']
+  })
 }

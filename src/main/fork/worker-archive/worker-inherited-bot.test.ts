@@ -391,7 +391,7 @@ describe("a best-of run from a terminal in a bot worker's workspace on a server"
 describe('a best-of attempt sent to a paired server', () => {
   it("names the bot of the caller's workspace when the caller is no bot chat", async () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the carry reads only these members.
-    const home = {
+    const home = withFlatParts({
       bots: { list: () => BOTS },
       botChatTreeIndex: {
         botOfSession: () => null,
@@ -401,7 +401,7 @@ describe('a best-of attempt sent to a paired server', () => {
       requireStore: () => ({ getBots: () => BOTS }),
       getOrchestrationDb: () => homeDb,
       getExternalConversationSeam: () => null
-    } as unknown as OrcaRuntimeService
+    }) as unknown as OrcaRuntimeService
     const caller = { orcaSessionId: null, paneKey: 'tab-caller:1' }
     expect(await forkStartedByBotCarry(home, caller, async () => 'repo1::/h/wren-task')).toEqual({
       forkStartedByBot: 'Wren'

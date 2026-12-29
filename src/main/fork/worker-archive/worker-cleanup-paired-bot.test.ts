@@ -15,8 +15,8 @@ function serverWith(
   clientBots: { id: string; name: string }[] = [{ id: 'bot_docs', name: 'Docs' }]
 ) {
   const runtime = new OrcaRuntimeService(null)
-  vi.spyOn(runtime.bots, 'roster').mockResolvedValue(ownBots)
-  vi.spyOn(runtime, 'listOrchestrationWorkerServers').mockResolvedValue([])
+  vi.spyOn(runtime.parts.bots.records, 'roster').mockResolvedValue(ownBots)
+  vi.spyOn(runtime.parts.orchestration, 'listOrchestrationWorkerServers').mockResolvedValue([])
   clientAskPullStarted(
     runtime,
     { deviceId: 'device_a', fingerprint: 'fp_a' },

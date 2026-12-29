@@ -172,7 +172,7 @@ async function ownerQuoteFor(
   }
   try {
     return await readOwnerQuote({
-      bots: context.runtime.bots,
+      bots: context.runtime.parts.bots.records,
       ref: params.ownerMessage,
       ...(ask.relayedBy !== undefined ? { relayedBy: ask.relayedBy } : {}),
       askedAt: await ask.askedAt(),
@@ -214,8 +214,8 @@ async function answerByOwnerToken(
     throw new InvalidArgumentError(BAD_TOKEN)
   }
   const { runtime } = context
-  runtime.bots.assertEnabled()
-  const items = runtime.botItems.store()
+  runtime.parts.bots.records.assertEnabled()
+  const items = runtime.parts.bots.botItems.store()
   const item = await resolveItem(items, params.item)
   if (params.botId !== undefined && item.ownerBotId !== params.botId) {
     throw new BotItemError(
@@ -252,7 +252,8 @@ async function answerByOwnerToken(
     held ? { keepWaiting: true } : {}
   )
   const after = await resolveItem(items, item.uid)
-  const owner = runtime.bots.list().find((bot) => bot.id === after.ownerBotId)?.name ?? null
+  const owner =
+    runtime.parts.bots.records.list().find((bot) => bot.id === after.ownerBotId)?.name ?? null
   console.info(
     `[owner-token] item ${after.number} (${owner ?? after.ownerBotId}) answered via owner token, event ${eventId ?? 'none'}`
   )

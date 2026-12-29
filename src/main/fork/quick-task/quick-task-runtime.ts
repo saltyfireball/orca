@@ -37,7 +37,7 @@ async function createRouter(runtime: OrcaRuntimeService, input: QuickTaskRouterI
       `[quick-task] ${input.agent} does not take model ${input.model}; using its default`
     )
   }
-  return runtime.bots.create({
+  return runtime.parts.bots.records.create({
     name: input.name,
     agent: input.agent,
     ...(launch?.success ? { launch: launch.data } : {}),
@@ -57,9 +57,9 @@ export function runtimeQuickTask(runtime: OrcaRuntimeService): {
   let service = services.get(runtime)
   if (!service) {
     service = quickTaskService<Bot>({
-      settings: () => runtime.requireStore().getSettings(),
-      botsEnabled: () => runtime.bots.enabled(),
-      listBots: () => runtime.bots.list(),
+      settings: () => runtime.parts.host.requireStore().getSettings(),
+      botsEnabled: () => runtime.parts.bots.records.enabled(),
+      listBots: () => runtime.parts.bots.records.list(),
       createRouter: (input) => createRouter(runtime, input),
       startChat: (bot, message) =>
         startBotSession(runtime, bot, {
@@ -80,9 +80,9 @@ export async function openQuickTaskChat(
   runtime: OrcaRuntimeService,
   chatId: string
 ): Promise<boolean> {
-  const config = readForkQuickTaskConfig(runtime.requireStore().getSettings())
-  const bot = findQuickTaskRouter(runtime.bots.list(), config.routerBot)
-  if (!bot || botOfSession(runtime.bots, chatId)?.id !== bot.id) {
+  const config = readForkQuickTaskConfig(runtime.parts.host.requireStore().getSettings())
+  const bot = findQuickTaskRouter(runtime.parts.bots.records.list(), config.routerBot)
+  if (!bot || botOfSession(runtime.parts.bots.records, chatId)?.id !== bot.id) {
     return false
   }
   // In the list of whom the chat was created for: the owner, who submitted the task here.

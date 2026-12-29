@@ -56,7 +56,7 @@ export const ORCHESTRATION_SEND_METHODS = [
         orchestrationCaller,
         orchestrationCompatibilityEvidence
       } = context
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       const from = params.from ?? 'unknown'
       // Fork (BAD-1075, BAD-1093): a sender with no terminal or chat is saved as the service it is.
       const service = await fork.forkServiceSend(context, params, from)

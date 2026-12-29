@@ -16,7 +16,7 @@ beforeEach(() => {
   mkdirSync(join(root, '.git'))
   writeFileSync(join(root, '.git', 'HEAD'), 'ref: refs/heads/main\n')
   startForkCommandGuards({
-    requireStore: () => ({ getSettings: () => ({}), getRepos: () => [] })
+    parts: { host: { requireStore: () => ({ getSettings: () => ({}), getRepos: () => [] }) } }
   })
 })
 

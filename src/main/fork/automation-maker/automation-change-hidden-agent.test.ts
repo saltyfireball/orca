@@ -70,7 +70,9 @@ async function host() {
   const bot = seedBot(store, { name: 'Pelican' })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the real Store is what the runtime is built on.
   const runtime = new OrcaRuntimeService(store as never)
-  vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined as never)
+  vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(
+    undefined as never
+  )
   attachForkWebhooks({ userDataPath: testState.dir, runtime: runtime as never })
   const dispatcher = new RpcDispatcher({
     runtime,

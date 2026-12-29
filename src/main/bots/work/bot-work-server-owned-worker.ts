@@ -2,7 +2,7 @@
 // record of it, as worker-show reads it, never by a call there.
 import { buildOrchestrationTaskDisplayMetadata } from '#shared/orchestration/orchestration-task-display'
 import type { OrchestrationSessionWorkerState } from '#shared/orchestration-session-workers'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { RuntimeOrchestrationPart } from '../../runtime/orchestration/runtime-orchestration-part'
 import {
   ABANDONED_HERE,
   isRemoteDispatchTerminal,
@@ -18,10 +18,14 @@ import {
   remoteFollowUpTitle
 } from '../../fork/remote-follow-ups/remote-follow-up-hooks'
 
-type ServerOwnedRuntime = Pick<
-  OrcaRuntimeService,
-  'getOrchestrationDb' | 'resolveOrchestrationWorkerServer'
->
+type ServerOwnedRuntime = {
+  parts: {
+    orchestration: Pick<
+      RuntimeOrchestrationPart,
+      'getOrchestrationDb' | 'resolveOrchestrationWorkerServer'
+    >
+  }
+}
 
 function workerState(
   record: Pick<RemoteDispatchRow, 'status' | 'worker_state' | 'task_settled_here'>,
@@ -106,7 +110,7 @@ export async function readServerOwnedWorkers(
   if (unique.length === 0) {
     return out
   }
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   // Fork (BAD-1210): the newest follow-up the server started reads as the worker.
   const newest = new Map(unique.map((id) => [id, newestRemoteFollowUp(db, id)]))
   const rows = await orchestrationReader().read(db, 'serverOwnedWorkerRows', {

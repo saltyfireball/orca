@@ -2,9 +2,9 @@
 // runtime and its timer. One hook inside installForkWorkerArchive starts it, beside the bot chat
 // auto-close. The first pass is the sweep of runs from before the update: it judges them by the
 // same rule, from times the run store and the chat record already hold.
+import { forkHasRuntimeParts, type ForkRuntimeParts } from '../runtime-parts'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import type { Store } from '../../persistence/loading-store/store'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { AgentSessionRecordStore } from '../../runtime/agent-session/records/agent-session-record-store'
 import { startForkBackoffTimer } from '../fork-backoff-timer'
 import {
@@ -23,7 +23,10 @@ import {
 export const FORK_AUTOMATION_RUN_AUTO_CLOSE_SWEEP_MS = 2 * 60_000
 export const FORK_AUTOMATION_RUN_AUTO_CLOSE_IDLE_SWEEP_MS = 10 * 60_000
 
-type Runtime = Pick<OrcaRuntimeService, 'requireStore' | 'bots' | 'openAgentSessionRecordStore'> &
+type Runtime = ForkRuntimeParts<{
+  host: 'requireStore' | 'openAgentSessionRecordStore'
+  bots: 'records'
+}> &
   Parameters<typeof runtimeFinishedChatCloseDeps>[1]
 
 /** A registry key no session id or recipient can name. */
@@ -90,25 +93,26 @@ export function automationRunAutoCloseDeps(
 }
 
 async function runtimeDeps(runtime: Runtime): Promise<AutomationRunAutoCloseDeps> {
-  const store = runtime.requireStore()
-  const records = await runtime.openAgentSessionRecordStore()
+  const store = runtime.parts.host.requireStore()
+  const records = await runtime.parts.host.openAgentSessionRecordStore()
   return automationRunAutoCloseDeps(
     store,
     records,
     () =>
-      new Set(runtime.bots.list().flatMap((bot) => (bot.chatSessionId ? [bot.chatSessionId] : []))),
+      new Set(
+        runtime.parts.bots.records
+          .list()
+          .flatMap((bot) => (bot.chatSessionId ? [bot.chatSessionId] : []))
+      ),
     runtime
   )
 }
 
 function isRuntime(runtime: unknown): runtime is Runtime {
-  return (
-    typeof runtime === 'object' &&
-    runtime !== null &&
-    'requireStore' in runtime &&
-    'bots' in runtime &&
-    'openAgentSessionRecordStore' in runtime
-  )
+  return forkHasRuntimeParts(runtime, {
+    host: ['requireStore', 'openAgentSessionRecordStore'],
+    bots: ['records']
+  })
 }
 
 let installed: { runtime: Runtime; running: boolean } | null = null

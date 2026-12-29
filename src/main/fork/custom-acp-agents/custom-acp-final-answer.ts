@@ -31,7 +31,7 @@ async function replyWriter() {
 /** Requests the turn took that still wait on an answer, to a plain local mailbox: a paired
  *  computer's or a remote Run's request keeps its own reply route. */
 function openRequests(runtime: OrcaRuntimeService, requestIds: readonly string[]): string[] {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   return requestIds.filter((id) => {
     const request = db.botRequests.getBotRequest(id)
     const outcome = db.botRequestOutcomes.getBotRequestOutcome(id)
@@ -86,7 +86,7 @@ export async function forkCustomAcpAnswerFromFinal(
     if (!body) {
       return
     }
-    const db = runtime.getOrchestrationDb()
+    const db = runtime.parts.orchestration.getOrchestrationDb()
     const { groupAnswerTurn, storeMailReply } = await replyWriter()
     for (const id of openRequests(runtime, open)) {
       const original = db.inbox.getMessageById(id)
@@ -120,7 +120,7 @@ export async function forkCustomAcpAnswerFromFinal(
           }
         }
       )
-      runtime.notifyMessageArrived(reply.to_handle, reply.type)
+      runtime.parts.mail.notifyMessageArrived(reply.to_handle, reply.type)
     }
   } catch (error) {
     console.warn('[custom-acp] could not send the final message as the reply', error)

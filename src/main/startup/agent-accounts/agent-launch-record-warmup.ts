@@ -35,7 +35,7 @@ function markStartupSettled(): void {
     return
   }
   const runtime = state.core.runtime
-  runtime?.noteAgentLaunchStartupSettled()
+  runtime?.parts.host.noteAgentLaunchStartupSettled()
   // Fork (SLRM-2268, SLRM-2309): unattended and limit resume, once per process; orcad calls it too.
   // Called here, not from `orca-runtime.ts`, whose upstream copy is at its line limit.
   if (runtime) {

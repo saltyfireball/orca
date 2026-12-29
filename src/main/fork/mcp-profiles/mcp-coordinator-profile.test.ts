@@ -12,6 +12,7 @@ import {
   noteForkMcpNewChat,
   uninstallForkMcpProfilesForTests
 } from './mcp-profiles-service'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 
 vi.mock('../../native-chat/agent-session-wire/host/structured-agent-session-registry', () => ({
   getStructuredAgentSessionHost: () => null
@@ -54,7 +55,10 @@ function workerStart(params: Record<string, string>, from: unknown) {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the start params the hook reads.
       params as never,
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: no Task is continued, so the db is never read.
-      { runtime: { getOrchestrationDb: () => ({}) }, orchestrationCaller: from } as never
+      {
+        runtime: withFlatParts({ getOrchestrationDb: () => ({}) }),
+        orchestrationCaller: from
+      } as never
     )
   )
 }

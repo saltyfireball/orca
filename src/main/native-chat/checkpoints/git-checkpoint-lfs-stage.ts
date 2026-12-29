@@ -3,6 +3,7 @@ import path from 'node:path'
 import { gitStreamStdout } from '../../git/command-runner/git-stream-stdout'
 import {
   CHECKPOINT_INDEX_CONFIG,
+  NO_UNTRACKED_CACHE,
   checkpointWslDistro,
   runCheckpointGit,
   type CheckpointGitTarget
@@ -13,6 +14,7 @@ import {
   listLfsFilteredPaths
 } from './git-checkpoint-lfs-filters'
 import { resolveContainedHostTarget } from './git-checkpoint-path-containment'
+import { listUnopenedFolders } from './git-checkpoint-unread-files'
 
 type DirtyStatusEntry = {
   relFromTop: string
@@ -29,7 +31,7 @@ async function streamDirtyStatusEntries(input: {
   includeUntracked: boolean
   /** Save the stats of files found unchanged in the scratch index, so staging does not hash them again. */
   refreshIndex?: boolean
-}): Promise<DirtyStatusEntry[]> {
+}): Promise<{ entries: DirtyStatusEntry[]; unopenedFolders: string[] }> {
   const wslDistro = checkpointWslDistro(input.target.cwd, input.target.wslDistro)
   const entries: DirtyStatusEntry[] = []
   let buffer = ''
@@ -49,18 +51,22 @@ async function streamDirtyStatusEntries(input: {
       }
     }
   }
-  await gitStreamStdout(
+  const gitArgs = [
+    ...CHECKPOINT_INDEX_CONFIG,
+    ...input.longPaths,
+    '-c',
+    'core.autocrlf=false',
+    '-c',
+    'core.safecrlf=false',
+    '-c',
+    `lfs.storage=${input.privateLfs}`,
+    ...disableLfsFilterConfigArgs(input.lfsFilters)
+  ]
+  const { stderr } = await gitStreamStdout(
     [
       ...(input.target.forkFilters?.args ?? []),
-      ...CHECKPOINT_INDEX_CONFIG,
-      ...input.longPaths,
-      '-c',
-      'core.autocrlf=false',
-      '-c',
-      'core.safecrlf=false',
-      '-c',
-      `lfs.storage=${input.privateLfs}`,
-      ...disableLfsFilterConfigArgs(input.lfsFilters),
+      ...gitArgs,
+      ...NO_UNTRACKED_CACHE,
       'status',
       '--porcelain=v1',
       '-z',
@@ -94,7 +100,13 @@ async function streamDirtyStatusEntries(input: {
   if (buffer.length > 0) {
     consume(buffer)
   }
-  return entries
+  const unopenedFolders = await listUnopenedFolders({
+    target: input.target,
+    env: input.env,
+    gitArgs,
+    stderr
+  })
+  return { entries, unopenedFolders }
 }
 
 function isVanishedFileError(error: unknown): boolean {
@@ -111,6 +123,7 @@ function isVanishedFileError(error: unknown): boolean {
  * Applies `.gitattributes` updates/deletions to the scratch index first so classification matches
  * `--cached` restore, removes dir-replaced file entries via `update-index --force-remove` without
  * recursing into LFS children, and retries once if a file disappears mid-capture.
+ * Returns the folders Git could not open.
  */
 export async function stageCheckpointFilesLfsSafe(input: {
   target: CheckpointGitTarget
@@ -125,7 +138,7 @@ export async function stageCheckpointFilesLfsSafe(input: {
   terminationBarrier?: boolean
   /** Gets the files about to be hashed, relative to `topLevel`; throwing stages nothing. */
   beforeHashing?: (paths: readonly string[]) => Promise<void>
-}): Promise<void> {
+}): Promise<string[]> {
   const opts = {
     env: input.env,
     ...(input.terminationBarrier ? { terminationBarrier: true } : {})
@@ -149,7 +162,7 @@ export async function stageCheckpointFilesLfsSafe(input: {
         ? [...baseArgs, '--', '.']
         : [...baseArgs, '--pathspec-from-file=-', '--pathspec-file-nul']
     if (input.beforeHashing) {
-      const dirty = await streamDirtyStatusEntries({
+      const { entries: dirty } = await streamDirtyStatusEntries({
         ...input,
         includeUntracked: !input.updateOnly,
         refreshIndex: true
@@ -163,13 +176,19 @@ export async function stageCheckpointFilesLfsSafe(input: {
           ? { stdin: `${['.', ...input.exclusions].join('\0')}\0` }
           : {})
       })
-    await add().catch((error: unknown) => {
+    const { stderr } = await add().catch((error: unknown) => {
       if (!isVanishedFileError(error)) {
         throw error
       }
       return add()
     })
-    return
+    return listUnopenedFolders({
+      target: input.target,
+      env: input.env,
+      gitArgs: [...CHECKPOINT_INDEX_CONFIG, ...input.longPaths],
+      stderr,
+      added: true
+    })
   }
   const wslDistro = checkpointWslDistro(input.target.cwd, input.target.wslDistro)
   const topTarget: CheckpointGitTarget = {
@@ -189,7 +208,7 @@ export async function stageCheckpointFilesLfsSafe(input: {
     ...disableLfsFilterConfigArgs(input.lfsFilters)
   ]
   for (let attempt = 0; attempt < 2; attempt++) {
-    const dirty = await streamDirtyStatusEntries({
+    const { entries: dirty, unopenedFolders } = await streamDirtyStatusEntries({
       target: input.target,
       longPaths: input.longPaths,
       privateLfs: input.privateLfs,
@@ -198,7 +217,7 @@ export async function stageCheckpointFilesLfsSafe(input: {
       includeUntracked: !input.updateOnly
     })
     if (dirty.length === 0) {
-      return
+      return unopenedFolders
     }
     const deletedAttrs: string[] = []
     const liveAttrs: string[] = []
@@ -236,7 +255,7 @@ export async function stageCheckpointFilesLfsSafe(input: {
       }
     }
     if (payloadEntries.length === 0) {
-      return
+      return unopenedFolders
     }
     const lfsPaths = await listLfsFilteredPaths(
       topTarget,
@@ -281,7 +300,7 @@ export async function stageCheckpointFilesLfsSafe(input: {
       )
     }
     if (stagePaths.length === 0) {
-      return
+      return unopenedFolders
     }
     await input.beforeHashing?.(stagePaths)
     try {
@@ -291,7 +310,7 @@ export async function stageCheckpointFilesLfsSafe(input: {
         [...noLfsArgs, 'add', ...addFlags, '--pathspec-from-file=-', '--pathspec-file-nul'],
         { ...opts, stdin: `${pathspecs.join('\0')}\0` }
       )
-      return
+      return unopenedFolders
     } catch (error) {
       if (attempt === 0 && isVanishedFileError(error)) {
         continue
@@ -299,4 +318,5 @@ export async function stageCheckpointFilesLfsSafe(input: {
       throw error
     }
   }
+  throw new Error('Could not stage the workspace for a checkpoint.')
 }

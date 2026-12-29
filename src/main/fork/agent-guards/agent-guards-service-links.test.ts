@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { testOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { FORK_USAGE_NO_TOKENS } from '../../../shared/fork/usage-ledger'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 
 const state = vi.hoisted(() => ({ dataDir: '' }))
 vi.mock('../../orca-profiles/profile-storage-paths', () => ({
@@ -51,11 +52,13 @@ describe('guards service after a restart', () => {
     const guards = await import('./agent-guards-service')
     const scopes = await import('./agent-guards-scopes')
     scopes.setAgentGuardLiveIds(new Set([LEAD, 'tab-w:worker-pane']))
-    guards.startForkAgentGuards({
-      requireStore: () => ({ getSettings: () => ({}) }),
-      getWorktreePs: async () => ({ worktrees: [] }),
-      getExistingOrchestrationDb: () => db
-    } as never)
+    guards.startForkAgentGuards(
+      withFlatParts({
+        requireStore: () => ({ getSettings: () => ({}) }),
+        getWorktreePs: async () => ({ worktrees: [] }),
+        getExistingOrchestrationDb: () => db
+      }) as never
+    )
     await vi.waitFor(() => expect(scopes.agentGuardRunOf('tab-w:worker-pane')?.rootId).toBe(LEAD), {
       timeout: 3000
     })

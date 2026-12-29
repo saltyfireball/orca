@@ -4,12 +4,17 @@ import { forkDeviceApprovalRefusal } from './device-approval-service'
 
 /** A device waiting for approval gets no access: replies with the refusal and returns true. */
 export function forkRefusedUnapprovedDevice(
-  runtime: { getRuntimeId(): string },
+  runtime: { parts: { host: { getRuntimeId(): string } } },
   device: DeviceEntry,
   request: { id: string; method: string },
   reply: (message: string) => void
 ): boolean {
-  const refusal = forkDeviceApprovalRefusal(runtime, device, request, runtime.getRuntimeId())
+  const refusal = forkDeviceApprovalRefusal(
+    runtime,
+    device,
+    request,
+    runtime.parts.host.getRuntimeId()
+  )
   if (refusal) {
     reply(refusal)
   }

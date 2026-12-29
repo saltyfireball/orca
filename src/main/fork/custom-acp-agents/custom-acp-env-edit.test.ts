@@ -58,12 +58,12 @@ async function callHost(method: string, raw: unknown): Promise<unknown> {
   if (!found) {
     throw new RuntimeClientError('method_not_found', method)
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these handlers read only runtime.requireStore().
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these handlers read only runtime.parts.host.requireStore().
   const handler = found.handler as (params: unknown, ctx: never) => Promise<unknown>
   try {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: see above.
     return await handler(found.params.parse(raw), {
-      runtime: { requireStore: () => store }
+      runtime: { parts: { host: { requireStore: () => store } } }
     } as never)
   } catch (error) {
     throw error instanceof InvalidArgumentError

@@ -39,7 +39,7 @@ beforeEach(async () => {
   rpcDir = mkdtempSync(join(tmpdir(), 'orca-reset-spend-person-'))
   runtime = new OrcaRuntimeService()
   spent = []
-  vi.spyOn(runtime, 'consumeCodexRateLimitResetCredit').mockImplementation(async () => {
+  vi.spyOn(runtime.parts.host.accounts, 'consumeCodexResetCredit').mockImplementation(async () => {
     spent.push('codex')
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the method returns it as is.
     return { ok: true } as never

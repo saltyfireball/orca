@@ -11,13 +11,17 @@ import {
 import type { ForkLaunchDefaultsSettings } from '../../../shared/fork/launch-defaults/launch-defaults-settings'
 
 export type ForkLaunchSettingsHost = {
-  requireStore(): { getSettings(): object }
+  parts: {
+    host: {
+      requireStore(): { getSettings(): object }
+    }
+  }
 }
 
 /** The saved defaults, or none when the host has no settings store (then every launch is stock). */
 export function readForkLaunchDefaults(runtime: ForkLaunchSettingsHost): unknown {
   try {
-    const settings = runtime.requireStore().getSettings() as {
+    const settings = runtime.parts.host.requireStore().getSettings() as {
       forkLaunchDefaults?: ForkLaunchDefaultsSettings
     }
     return settings.forkLaunchDefaults

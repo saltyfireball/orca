@@ -82,8 +82,10 @@ async function start(options: { pausedBot?: true } = {}) {
   const state = h.setup(false, null, join(paths.userData, 'orchestration.sqlite'))
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the pause read uses only the bot's name, home and pause.
   const bot = { id: 'bot-harbor', name: 'Harbor', folderWorkspaceId: BOT_HOME, paused: true } as Bot
-  vi.spyOn(state.runtime.bots, 'list').mockReturnValue(options.pausedBot ? [bot] : [])
-  vi.spyOn(state.runtime, 'openAgentSessionRecordStore').mockResolvedValue(current.store as never)
+  vi.spyOn(state.runtime.parts.bots.records, 'list').mockReturnValue(options.pausedBot ? [bot] : [])
+  vi.spyOn(state.runtime.parts.host, 'openAgentSessionRecordStore').mockResolvedValue(
+    current.store as never
+  )
   const dispatcher = new RpcDispatcher({
     runtime: state.runtime,
     methods: [...FORK_CHAT_CONTINUE_METHODS, ...FORK_LIMIT_RESUME_METHODS]

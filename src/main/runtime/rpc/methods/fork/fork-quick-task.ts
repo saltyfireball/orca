@@ -73,7 +73,7 @@ export const FORK_QUICK_TASK_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: ForkFleetOwnerAsksParams,
     handler: async (params, ctx): Promise<ForkFleetOwnerAsksResult> => {
-      const db = ctx.runtime.getOrchestrationDb()
+      const db = ctx.runtime.parts.orchestration.getOrchestrationDb()
       const days = params.days ?? FLEET_WINDOW_DAYS
       return { runAsks: openRunAsks(db, days), requests: openOwnerBotRequests(db, days) }
     }

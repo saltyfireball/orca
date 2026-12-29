@@ -62,14 +62,18 @@ export type ForkCommandGuardsStore = {
 }
 
 export type ForkCommandGuardsRuntime = {
-  requireStore: () => ForkCommandGuardsStore
+  parts: {
+    host: {
+      requireStore: () => ForkCommandGuardsStore
+    }
+  }
 } & OwnRemovalRuntimeSeam
 
 let runtime: ForkCommandGuardsRuntime | null = null
 
 function settings(): unknown {
   try {
-    return runtime?.requireStore().getSettings() ?? null
+    return runtime?.parts.host.requireStore().getSettings() ?? null
   } catch {
     return null
   }
@@ -261,7 +265,7 @@ export function forkCommandGuardList(): ForkCommandGuardsListResult {
 
 export function commandGuardRepos(): Repo[] {
   try {
-    return runtime?.requireStore().getRepos?.() ?? []
+    return runtime?.parts.host.requireStore().getRepos?.() ?? []
   } catch {
     return []
   }
@@ -304,7 +308,7 @@ export function forkCommandGuardSetAllow(
   if (!isCommandGuardRule(rule)) {
     throw new Error(`No rule "${rule.slice(0, 60)}". Rules: ${COMMAND_GUARD_RULES.join(', ')}.`)
   }
-  const store = runtime.requireStore()
+  const store = runtime.parts.host.requireStore()
   if (!store.updateSettings) {
     throw new Error('This host cannot change settings from here.')
   }

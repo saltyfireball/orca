@@ -37,7 +37,7 @@ export type ChatHandoffRuntime = OrcaRuntimeService
 function settingsOf(runtime: ChatHandoffRuntime) {
   try {
     return readChatHandoffSettings(
-      runtime.requireStore().getSettings() as unknown as ChatHandoffSettingsSource
+      runtime.parts.host.requireStore().getSettings() as unknown as ChatHandoffSettingsSource
     )
   } catch {
     return readChatHandoffSettings(null)
@@ -45,7 +45,7 @@ function settingsOf(runtime: ChatHandoffRuntime) {
 }
 
 async function requireHost(runtime: ChatHandoffRuntime): Promise<StructuredAgentSessionHost> {
-  await runtime.ensureStructuredAgentSessionHost()
+  await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
   const host = getStructuredAgentSessionHost()
   if (!host) {
     throw new Error('This host runs no native chats.')
@@ -88,7 +88,7 @@ function livePorts(runtime: ChatHandoffRuntime, links: ChatHandoffLinks): ChatHa
       }
     },
     newChatMode: (source, to) => {
-      const settings = runtime.requireStore().getSettings()
+      const settings = runtime.parts.host.requireStore().getSettings()
       const own = newChatPermissionModeForSettings(to, settings) ?? 'ask'
       return forkLowerChatMode(to, source.permissionMode, own) ?? 'ask'
     },

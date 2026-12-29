@@ -78,7 +78,7 @@ export function withinCallingChatMode<T>(
 ): Promise<T> {
   return runWithinStarterPermission(
     forkCallingChatMode(context),
-    () => context.runtime.requireStore().getSettings(),
+    () => context.runtime.parts.host.requireStore().getSettings(),
     run
   )
 }

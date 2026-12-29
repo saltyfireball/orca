@@ -23,7 +23,7 @@ import {
 import { forkPaneTypist } from '../pairing-person/pane-starter-judge'
 import { forkAgentCreateProgramsOff } from '../repo-programs-off/agent-create-caller'
 
-type Store = ReturnType<OrcaRuntimeService['requireStore']>
+type Store = ReturnType<OrcaRuntimeService['parts']['host']['requireStore']>
 
 const PLUGIN = { key: 'made-up-publisher.board', name: 'Made-up Board' }
 
@@ -56,7 +56,7 @@ beforeEach(() => {
   settings = { ...getDefaultSettings('/home/someone') }
   writes = []
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fork.settings reads only getSettings.
-  vi.spyOn(runtime, 'requireStore').mockReturnValue({
+  vi.spyOn(runtime.parts.host, 'requireStore').mockReturnValue({
     getSettings: () => settings
   } as unknown as Store)
   forkCaptureSettingsSet(async (_event, update) => {

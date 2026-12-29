@@ -9,3 +9,18 @@ export type ForkRuntimeParts<Used extends { [Name in keyof RuntimeParts]?: Prope
     >
   }
 }
+
+/** Whether an untyped `runtime` has every member named, so a hook starts only on the app's own. */
+export function forkHasRuntimeParts(
+  runtime: unknown,
+  used: { [Name in keyof RuntimeParts]?: readonly (keyof RuntimeParts[Name] & string)[] }
+): boolean {
+  if (typeof runtime !== 'object' || runtime === null || !('parts' in runtime)) {
+    return false
+  }
+  const { parts } = runtime
+  return Object.entries(used).every(([name, members]) => {
+    const part: unknown = Object(parts)[name]
+    return typeof part === 'object' && part !== null && members.every((member) => member in part)
+  })
+}

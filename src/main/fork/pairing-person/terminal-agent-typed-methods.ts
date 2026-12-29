@@ -13,7 +13,7 @@ type Run = () => Promise<unknown>
 type Watch = (params: unknown, ctx: RpcContext, run: Run) => Promise<unknown>
 
 function ptyOf(ctx: RpcContext, handle: string | undefined): string | null {
-  return handle ? (ctx.runtime.resolveLiveLeafForHandle(handle)?.ptyId ?? null) : null
+  return handle ? (ctx.runtime.parts.records.resolveLiveLeafForHandle(handle)?.ptyId ?? null) : null
 }
 
 type SendParams = {

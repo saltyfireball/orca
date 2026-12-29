@@ -26,6 +26,7 @@ import type { AgentSessionConversationView } from '../../../../../../shared/agen
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { canonicalOrcaSessionId } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { forkReopenAutoClosedChat } from '../../../../../fork/bot-chat-close/bot-chat-reopen'
+import type { ChatHostRuntime } from '../../../../session-tabs/chat/structured-chat-host-contract'
 import { agentHookServer } from '../../../../../agent-hooks/server/agent-hook-server'
 
 /** `address` is the named session's own spelling; the mailbox mail lands in is its identity address. */
@@ -75,7 +76,7 @@ export async function resolveTerminalAgentRecipient(
 /** Before routing a session-shaped recipient: opens the chat store, resolves a terminal agent,
  *  then checks the caller's authority again, since the waits may have outlived it. */
 export async function prepareSessionRecipient(
-  runtime: { ensureStructuredAgentSessionHost(): Promise<unknown> },
+  runtime: ChatHostRuntime,
   recipient: string,
   revalidateCaller?: () => unknown
 ): Promise<TerminalAgentRecipient> {
@@ -83,7 +84,7 @@ export async function prepareSessionRecipient(
     return null
   }
   // Recipient routing reads the session record store, which the host opens lazily.
-  await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+  await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
   // Fork (BAD-734): mail for a chat Orca auto-closed reopens it, so it is never refused or dropped.
   await forkReopenAutoClosedChat(recipient)
   const terminal = await resolveTerminalAgentRecipient(recipient)

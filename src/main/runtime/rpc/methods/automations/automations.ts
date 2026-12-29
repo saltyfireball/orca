@@ -1,4 +1,5 @@
 import { AUTOMATION_OWNER_FENCING_RUNTIME_CAPABILITY } from '../../../../../shared/automations/automation-runtime-capabilities'
+import type { AutomationListResult } from '#shared/automations/ownership/automation-list-scope'
 import type { AutomationOwnerPrecondition } from '../../../../../shared/automations/ownership/automation-owner-precondition'
 import { remoteRpcContentBudget } from '../../../../../shared/remote-runtime/rpc/remote-rpc-content-budget'
 import { defineMethod, type RpcContext, InvalidArgumentError } from '../../core'
@@ -18,6 +19,8 @@ import {
   AutomationRuns,
   AutomationUpdate
 } from '../../../../../shared/rpc-contract/automations/automation-params'
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { recordAutomationSavedCard } from '../../../automation-saved-card'
 import { deleteAutomationRecordingCancelledWait } from '../../../../bots/automations/bot-wait-cancel'
 import { LOOK_AROUND_REFUSAL } from '../../../../bots/bot-look-around-policy'
@@ -65,7 +68,7 @@ function chatOfCaller(
 /** A look-around run only reads, so it can't make or change automations. */
 function refuseFromLookAround(callerSessionId: string | undefined, context: RpcContext): void {
   const caller = chatOfCaller(callerSessionId, context)
-  if (caller && context.runtime.lookAround?.botOfLook(caller)) {
+  if (caller && context.runtime.parts.bots.lookAround?.botOfLook(caller)) {
     throw new InvalidArgumentError(LOOK_AROUND_REFUSAL)
   }
 }
@@ -78,7 +81,10 @@ export const AUTOMATION_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: AutomationList,
     // The projection retains `automations`, so old clients ignore the added owner metadata.
-    handler: async (params, context) => {
+    handler: async (
+      params,
+      context
+    ): Promise<Extract<RpcResultByMethod['automation.list'], AutomationListResult>> => {
       // User-facing only: internal sweeps read the unfiltered list.
       const listed = withoutWslMoveHostHeldAutomations(
         context.runtime.listAutomationsForScope(params),
@@ -91,7 +97,12 @@ export const AUTOMATION_METHODS = [
         automations: listed.automations.map((entry) =>
           automationForClient(withLiveBotChatTitle(entry), context)
         ),
-        ...(fired.length > 0 ? { firedWaits: fired } : {})
+        ...(fired.length > 0
+          ? ({ firedWaits: fired } satisfies AddedReplyField<
+              RpcResultByMethod['automation.list'],
+              'firedWaits'
+            >)
+          : {})
       }
     }
   }),
@@ -102,7 +113,7 @@ export const AUTOMATION_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: AutomationId,
     // Return optional owner metadata for CLI mutations; older hosts omit it and older clients ignore it.
-    handler: async (params, context) => {
+    handler: async (params, context): Promise<RpcResultByMethod['automation.show']> => {
       const { runtime } = context
       // Fork (BAD-1499): an ended wait stays readable for 7 days after the store drops it.
       const ended = await fork.forkEndedWaitShow(runtime, params.id)
@@ -116,7 +127,9 @@ export const AUTOMATION_METHODS = [
       const owner = runtime.automationOwnerPrecondition(params.id)
       return {
         automation,
-        ...(owner ? { owner } : {}),
+        ...(owner
+          ? ({ owner } satisfies AddedReplyField<RpcResultByMethod['automation.show'], 'owner'>)
+          : {}),
         ...(await triggerOmissions(context, [automation]))
       }
     }
@@ -130,7 +143,7 @@ export const AUTOMATION_METHODS = [
     handler: async (
       { callerSessionId, runsInDefault, waitInCallerChat, ownerToken, ...params },
       context
-    ) => {
+    ): Promise<RpcResultByMethod['automation.create']> => {
       refuseFromLookAround(callerSessionId, context)
       const caller = chatOfCaller(callerSessionId, context)
       // Fork (BAD-1129): who made it, recorded on the automation for every run's label.
@@ -171,7 +184,7 @@ export const AUTOMATION_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: AutomationUpdate,
-    handler: async (params, context) => {
+    handler: async (params, context): Promise<RpcResultByMethod['automation.update']> => {
       refuseFromLookAround(params.callerSessionId, context)
       const caller = chatOfCaller(params.callerSessionId, context)
       assertBotGroupRoomAutomationCaller(params.updates.bot, caller, context)
@@ -212,7 +225,7 @@ export const AUTOMATION_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: AutomationId,
     // Fork (BAD-1542, BAD-2114): an agent removes only its own; one a person switched off is remembered.
-    handler: async (params, context) =>
+    handler: async (params, context): Promise<RpcResultByMethod['automation.delete']> =>
       fork.forkAutomationRemoval(context, params, () => {
         const owner = mutationOwner(params.id, params.expectedOwner, context)
         return deleteAutomationRecordingCancelledWait(context.runtime, params.id, owner)
@@ -224,7 +237,7 @@ export const AUTOMATION_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: AutomationRunNow,
-    handler: (params, context) =>
+    handler: (params, context): Promise<RpcResultByMethod['automation.runNow']> =>
       rememberClientWrite('automation.runNow', params.clientWriteId, context, async () => {
         // Fork (BAD-1542): an agent runs only an automation its own bot or chat made.
         await fork.forkAutomationChangeGate(context, params, 'run')
@@ -249,7 +262,7 @@ export const AUTOMATION_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: AutomationRerun,
-    handler: (params, context) =>
+    handler: (params, context): Promise<RpcResultByMethod['automation.rerun']> =>
       rememberClientWrite('automation.rerun', params.clientWriteId, context, async () => {
         // Fork (BAD-2108): Rerun follows Run now: an agent's own automation only (BAD-1542), its rerun
         // held by Pause all and the caps (BAD-1543), a person's resetting the event streak (BAD-1097).
@@ -274,7 +287,7 @@ export const AUTOMATION_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: AutomationRunRef,
-    handler: async (params, context) => {
+    handler: async (params, context): Promise<RpcResultByMethod['automation.cancelRun']> => {
       // Fork (BAD-1592): an agent cancels a run only of an automation its own bot or chat made.
       await fork.forkAutomationChangeGate(context, { ...params, id: params.automationId }, 'cancel')
       return {
@@ -293,53 +306,55 @@ export const AUTOMATION_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: AutomationRuns,
     // Fork (BAD-848, BAD-1499): an ended wait's runs, and the close decisions on each run.
-    handler: fork.forkAutomationRunsHandler(async (params, { runtime, requestId }) => {
-      const waitingDeps = { terminals: runtime }
-      if (params.runId !== undefined) {
-        if (!params.automationId) {
-          throw new Error('A run id requires an automation id.')
+    handler: fork.forkAutomationRunsHandler(
+      async (params, { runtime, requestId }): Promise<RpcResultByMethod['automation.runs']> => {
+        const waitingDeps = { terminals: runtime }
+        if (params.runId !== undefined) {
+          if (!params.automationId) {
+            throw new Error('A run id requires an automation id.')
+          }
+          return {
+            run: await attachAutomationRunWaiting(
+              runtime.showAutomationRun(params.automationId, params.runId, params.expectedOwner),
+              waitingDeps
+            )
+          }
+        }
+        if (params.preview) {
+          const page = runtime.listAutomationRunsPage(
+            params.automationId,
+            params.expectedOwner,
+            params.limit,
+            params.cursor
+          )
+          return previewAutomationRunsPage(
+            {
+              ...page,
+              runs: await attachAutomationRunsWaiting(page.runs, waitingDeps)
+            },
+            remoteRpcContentBudget(requestId ?? ''),
+            params.omitOutput
+          )
+        }
+        if (params.limit !== undefined || params.cursor !== undefined) {
+          const page = runtime.listAutomationRunsPage(
+            params.automationId,
+            params.expectedOwner,
+            params.limit,
+            params.cursor
+          )
+          return {
+            ...page,
+            runs: await attachAutomationRunsWaiting(page.runs, waitingDeps)
+          }
         }
         return {
-          run: await attachAutomationRunWaiting(
-            runtime.showAutomationRun(params.automationId, params.runId, params.expectedOwner),
+          runs: await attachAutomationRunsWaiting(
+            runtime.listAutomationRuns(params.automationId, params.expectedOwner),
             waitingDeps
           )
         }
       }
-      if (params.preview) {
-        const page = runtime.listAutomationRunsPage(
-          params.automationId,
-          params.expectedOwner,
-          params.limit,
-          params.cursor
-        )
-        return previewAutomationRunsPage(
-          {
-            ...page,
-            runs: await attachAutomationRunsWaiting(page.runs, waitingDeps)
-          },
-          remoteRpcContentBudget(requestId ?? ''),
-          params.omitOutput
-        )
-      }
-      if (params.limit !== undefined || params.cursor !== undefined) {
-        const page = runtime.listAutomationRunsPage(
-          params.automationId,
-          params.expectedOwner,
-          params.limit,
-          params.cursor
-        )
-        return {
-          ...page,
-          runs: await attachAutomationRunsWaiting(page.runs, waitingDeps)
-        }
-      }
-      return {
-        runs: await attachAutomationRunsWaiting(
-          runtime.listAutomationRuns(params.automationId, params.expectedOwner),
-          waitingDeps
-        )
-      }
-    })
+    )
   })
 ]

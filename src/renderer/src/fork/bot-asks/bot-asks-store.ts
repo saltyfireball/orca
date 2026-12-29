@@ -13,7 +13,6 @@ import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { readBots, readBotsEnabled, useBotsEnabled } from '@/lib/bot-catalog'
 import { readBotItemsNeedingOwner, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import type { Bot } from '../../../../shared/bot-types'
-import type { BotItemsListRead } from '../../../../shared/bots/items/bot-item-schema'
 import { botChangeConcerns } from '../../../../shared/bots/core/bot-change-scope'
 import {
   FORK_BOT_ASKS_MAX_REPORT,
@@ -152,7 +151,7 @@ async function readDirty(): Promise<void> {
           return false
         }
         try {
-          const read = await callBotRpc<BotItemsListRead>(entry.bot, 'bots.items.owner.list', {
+          const read = await callBotRpc(entry.bot, 'bots.items.owner.list', {
             botId: entry.bot.id
           })
           const now = held.get(key)

@@ -31,7 +31,7 @@ async function chatSessionId(
   if (getStructuredAgentSessionHost()?.deps.store.getRecord(id)) {
     return { sessionId: id }
   }
-  const resolved = await resolveAgentConversation(ctx.runtime, id)
+  const resolved = await resolveAgentConversation(ctx.runtime.parts.host, id)
   return resolved.kind === 'chat'
     ? { sessionId: resolved.record.sessionId }
     : { refused: { restarted: false, reason: 'not-a-chat' } }

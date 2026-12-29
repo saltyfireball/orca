@@ -117,9 +117,9 @@ beforeAll(async () => {
   home = mkdtempSync(join(tmpdir(), 'goal-home-data-'))
   homeWork = mkdtempSync(join(tmpdir(), 'goal-home-work-'))
   serverRuntime = new OrcaRuntimeService()
-  vi.spyOn(serverRuntime, 'requireStore').mockReturnValue({
+  vi.spyOn(serverRuntime.parts.host, 'requireStore').mockReturnValue({
     getSettings: () => ({ forkGoalLoopIdleSeconds: 0 })
-  } as unknown as ReturnType<typeof serverRuntime.requireStore>)
+  } as unknown as ReturnType<typeof serverRuntime.parts.host.requireStore>)
   server = new OrcaRuntimeRpcServer({
     runtime: serverRuntime,
     userDataPath: lab.data,

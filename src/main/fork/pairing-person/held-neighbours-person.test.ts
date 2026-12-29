@@ -83,7 +83,7 @@ beforeEach(async () => {
   runtime = new OrcaRuntimeService()
   reached.length = 0
   // Signed out on this test runtime: an unlink that reaches the connector cloud is recorded.
-  vi.spyOn(runtime, 'getConnectorCloud').mockImplementation(() => {
+  vi.spyOn(runtime.parts.bots, 'getConnectorCloud').mockImplementation(() => {
     reached.push(calling)
     return null
   })

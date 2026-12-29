@@ -39,7 +39,9 @@ beforeEach(() => {
   // A stand-in `orca`, first on the chat's PATH.
   mkdirSync(join(scratch, 'bin'))
   writeFileSync(join(scratch, 'bin/orca'), '#!/bin/sh\necho "orca ran: $*"\n', { mode: 0o755 })
-  startForkCommandGuards({ requireStore: () => ({ getSettings: () => ({}), getRepos: () => [] }) })
+  startForkCommandGuards({
+    parts: { host: { requireStore: () => ({ getSettings: () => ({}), getRepos: () => [] }) } }
+  })
 })
 afterEach(() => {
   endGuardApps()

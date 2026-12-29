@@ -17,15 +17,19 @@ export { forkAgentSetupRequest } from './agent-setup-approval'
 export async function forkProjectWorktreeCreate<P extends Repo, T>(
   args: { forkRepoProgramsOff?: true; forkCreateAnyway?: true },
   runtime: Parameters<typeof forkCreateWithRepoProgramsOff>[1] & {
-    requireStore(): Parameters<typeof forkRefuseLowDiskCreate>[2] &
-      Parameters<typeof forkSettleRepoTrustForCreate>[1]
+    parts: {
+      host: {
+        requireStore(): Parameters<typeof forkRefuseLowDiskCreate>[2] &
+          Parameters<typeof forkSettleRepoTrustForCreate>[1]
+      }
+    }
   },
   repo: P,
   create: () => Promise<T>
 ): Promise<T> {
-  await forkRefuseLowDiskCreate(args, repo, runtime.requireStore())
+  await forkRefuseLowDiskCreate(args, repo, runtime.parts.host.requireStore())
   // BAD-2173: before the trust is read, here and by the setup check after the checkout.
-  await forkSettleRepoTrustForCreate(args, runtime.requireStore(), repo)
+  await forkSettleRepoTrustForCreate(args, runtime.parts.host.requireStore(), repo)
   return forkCreateWithRepoProgramsOff(args, runtime, repo, withProjectWorktreeCreate, create)
 }
 

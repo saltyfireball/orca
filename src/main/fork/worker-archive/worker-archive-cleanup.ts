@@ -59,6 +59,8 @@ export type WorkerArchiveDeps = {
   parentOwned?: readonly ParentOwnedWorkspace[]
   /** BAD-1303: workspaces with an agent open; null when that could not be read. */
   agentsOpen?: ReadonlySet<string> | null
+  /** BAD-2213: an agent moved to another workspace still works in this one's folder. */
+  holdsMovedAgent?: (worktreeId: string) => boolean
   botOf: (record: WorkerWorkspaceRecord) => WorkerArchiveBot | null
   landing: (worktree: WorkerArchiveWorktree) => Promise<WorkerWorkspaceLanding>
   /**
@@ -128,6 +130,9 @@ function usedAfterDone(
   worktree: WorkerArchiveWorktree,
   finishedAtMs: number
 ): boolean {
+  if (deps.holdsMovedAgent?.(worktree.id)) {
+    return true
+  }
   const lastFinish = lastFinishByChat(record)
   for (const dispatch of record.dispatches) {
     const turnAt = dispatch.paneKey ? deps.turnStartedAt(dispatch.paneKey) : undefined
@@ -261,7 +266,11 @@ async function decideParentOwnedWorkspace(
   finishedAtMs: number,
   delayMs: number
 ): Promise<WorkerArchiveVerdict> {
-  if (deps.agentsOpen == null || deps.agentsOpen.has(worktree.id)) {
+  if (
+    deps.agentsOpen == null ||
+    deps.agentsOpen.has(worktree.id) ||
+    deps.holdsMovedAgent?.(worktree.id)
+  ) {
     return { kind: 'hold', reason: 'agent-open' }
   }
   // A manual cleanup waives the delay, not the minute an agent takes to start in a new workspace.

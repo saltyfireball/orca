@@ -62,7 +62,7 @@ const dbs: OrchestrationDb[] = []
 
 function runtimeFor(
   getDb: () => OrchestrationDb,
-  call?: OrcaRuntimeService['callOrchestrationWorkerServer']
+  call?: OrcaRuntimeService['parts']['orchestration']['callOrchestrationWorkerServer']
 ) {
   return withFlatParts({
     getOrchestrationDb: getDb,
@@ -292,13 +292,13 @@ describe('a push after a --require-pr-checks Task settled', () => {
     // Each "process" is a real runtime that opens the database file the way the app does.
     const boot = () => {
       const runtime = new OrcaRuntimeService(null)
-      const stand = runtimeFor(() => runtime.getOrchestrationDb())
+      const stand = runtimeFor(() => runtime.parts.orchestration.getOrchestrationDb())
       vi.spyOn(runtime.parts.orchestration, 'orchestrationDbPath').mockReturnValue(path)
-      vi.spyOn(runtime.parts.host, 'requireStore').mockImplementation(stand.requireStore)
+      vi.spyOn(runtime.parts.host, 'requireStore').mockImplementation(stand.parts.host.requireStore)
       vi.spyOn(runtime.parts.commands, 'resolveRuntimeFileTarget').mockImplementation(
         stand.parts.commands.resolveRuntimeFileTarget
       )
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       dbs.push(db)
       return { runtime, db }
     }
@@ -430,7 +430,7 @@ describe('a Task whose worker ran on a paired server', () => {
     const asked: string[] = []
     const homeRuntime = runtimeFor(
       () => home,
-      async (environmentId, method, params) => {
+      async (environmentId: string, method: string, params: unknown) => {
         asked.push(`${environmentId} ${method}`)
         return forkLaterPushReadOnServer(serverRuntime, server, (params as { task: string }).task)
       }

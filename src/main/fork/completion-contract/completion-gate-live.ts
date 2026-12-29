@@ -4,6 +4,7 @@
 // - `forkGateWorkerDone(...)`: from the `orchestration.send` handler, before a worker_done is
 //   stored. It returns a receipt to answer with (the done was turned back or sent on as an
 //   escalation), or the params to carry on with. Without a contract it returns the params as is.
+import type { ForkDoneRefusedReceipt } from '#shared/orchestration/mailbox/orchestration-send-result'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import {
@@ -91,7 +92,7 @@ function startedLaunch(): ForkTaskLaunch | undefined {
 }
 
 function settingsOf(runtime: OrcaRuntimeService): CompletionContractSettings {
-  return readCompletionContractSettings(runtime.requireStore().getSettings() as never)
+  return readCompletionContractSettings(runtime.parts.host.requireStore().getSettings() as never)
 }
 
 /** gh and git in the workspace, on the host it lives on. */
@@ -147,7 +148,7 @@ function liveGateDeps(runtime: OrcaRuntimeService, db: OrchestrationDb): GateDep
         {
           resolveRuntimeFileTarget: (selector) =>
             runtime.parts.commands.resolveRuntimeFileTarget(selector),
-          store: () => runtime.requireStore()
+          store: () => runtime.parts.host.requireStore()
         },
         worktreeId
       )
@@ -211,7 +212,7 @@ async function gateByContract<P extends SendShape>(
   db: OrchestrationDb,
   sent: P,
   subject: GateSubject | null
-): Promise<{ kind: 'carry-on'; params: P } | { kind: 'answer'; receipt: unknown }> {
+): Promise<{ kind: 'carry-on'; params: P } | { kind: 'answer'; receipt: ForkDoneRefusedReceipt }> {
   const result = sent.type === 'worker_done' ? sent.forkResult : undefined
   const params = withoutResult(sent)
   if (params.type !== 'worker_done' || !subject) {
@@ -292,7 +293,7 @@ async function gateSubject<P extends SendShape>(
   db: OrchestrationDb,
   params: P,
   subject: GateSubject | null
-): Promise<{ kind: 'carry-on'; params: P } | { kind: 'answer'; receipt: unknown }> {
+): Promise<{ kind: 'carry-on'; params: P } | { kind: 'answer'; receipt: ForkDoneRefusedReceipt }> {
   const contract = await gateByContract(runtime, db, params, subject)
   if (contract.kind === 'answer' || contract.params.type !== 'worker_done') {
     return contract
@@ -311,7 +312,7 @@ export function forkGateWorkerDone<P extends SendShape>(
   db: OrchestrationDb,
   params: P,
   dispatchId: string | undefined
-): Promise<{ kind: 'carry-on'; params: P } | { kind: 'answer'; receipt: unknown }> {
+): Promise<{ kind: 'carry-on'; params: P } | { kind: 'answer'; receipt: ForkDoneRefusedReceipt }> {
   return gateSubject(runtime, db, params, subjectOfDispatch(db, dispatchId, runtime))
 }
 
@@ -328,6 +329,6 @@ export function forkGateRemoteWorkerDone<P extends SendShape>(
     RemoteDispatchAttachmentRow,
     'dispatch_id' | 'task_id' | 'worktree_id' | 'pane_key'
   >
-): Promise<{ kind: 'carry-on'; params: P } | { kind: 'answer'; receipt: unknown }> {
+): Promise<{ kind: 'carry-on'; params: P } | { kind: 'answer'; receipt: ForkDoneRefusedReceipt }> {
   return gateSubject(runtime, db, params, subjectOfRemoteAttachment(attachment))
 }

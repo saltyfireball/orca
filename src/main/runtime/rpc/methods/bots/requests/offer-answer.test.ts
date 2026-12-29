@@ -62,9 +62,11 @@ vi.mock('../../../../../bots/chats/bot-chat-session', async (actual) => {
   const real = await actual<typeof BotChatSession>()
   return {
     ...real,
-    runtimeBotChats: (runtime: { bots: BotChatSession.BotChatDependencies['bots'] }) =>
+    runtimeBotChats: (runtime: {
+      parts: { bots: { records: BotChatSession.BotChatDependencies['bots'] } }
+    }) =>
       real.botChatSessions({
-        bots: runtime.bots,
+        bots: runtime.parts.bots.records,
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a send to an open Chat reads only these.
         host: async () => host as unknown as BotChatSession.BotChatHost,
         createChat: async () => {},
@@ -77,17 +79,21 @@ vi.mock('../../../../../bots/chats/bot-chat-session', async (actual) => {
 })
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these runtime fields.
-const runtime = withFlatParts({
-  bots: {
-    enabled: () => true,
-    assertEnabled: () => {},
-    list: () => [
-      { id: 'b1', agent: 'claude', chatSessionId: 'chat-1', folderWorkspaceId: 'home-1' }
-    ],
-    setChatSession: async () => {}
-  },
-  ensureStructuredAgentSessionHost: async () => host
-}) as unknown as RpcContext['runtime']
+const runtime = {
+  parts: {
+    bots: {
+      records: {
+        enabled: () => true,
+        assertEnabled: () => {},
+        list: () => [
+          { id: 'b1', agent: 'claude', chatSessionId: 'chat-1', folderWorkspaceId: 'home-1' }
+        ],
+        setChatSession: async () => {}
+      }
+    },
+    chatHost: { ensureStructuredAgentSessionHost: async () => host }
+  }
+} as unknown as RpcContext['runtime']
 
 afterEach(() => {
   sends.length = 0
@@ -188,7 +194,7 @@ describe("direct sends into a room member's session", () => {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: send-again reads only these.
   const withRun = withFlatParts({
     ...runtime,
-    bots: runtime.bots,
+    bots: runtime.parts.bots.records,
     ensureStructuredAgentSessionHost: async () => host,
     getOrchestrationDb: () => ({ botRunResends: { claimBotRunResend: () => true } })
   }) as unknown as RpcContext['runtime']
@@ -229,7 +235,7 @@ describe("direct sends into a room member's session", () => {
   it("the room's own delivery still sends into a member's seat", async () => {
     sends.length = 0
     const r = room({})
-    const ada = r.runtime.bots.list().find((bot) => bot.id === 'bot-a')!
+    const ada = r.runtime.parts.bots.records.list().find((bot) => bot.id === 'bot-a')!
     await expect(
       sendBotGroupAutomationRun(r.groups, ada as Bot, memberSession('bot-a'), 'Sweep it.')
     ).resolves.toMatchObject({ sessionId: memberSession('bot-a') })

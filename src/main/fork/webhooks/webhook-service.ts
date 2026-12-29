@@ -26,14 +26,18 @@ import { forkWebhookDeliveryHoldReason, runAsForkWebhookDelivery } from './webho
 const SETTINGS_POLL_MS = 5_000
 
 export type WebhookRuntime = {
-  requireStore(): {
-    getSettings(): unknown
-    listAutomations?(): readonly { id: string; name: string; enabled?: boolean }[]
-    listAutomationRuns?(): readonly Pick<AutomationRun, 'forkWebhookPayloadId'>[]
-    getProfileStorageDirectory?(): string
-  }
   runAutomationNow(id: string, expectedOwner?: AutomationOwnerPrecondition): Promise<{ id: string }>
   automationOwnerPrecondition(id: string): AutomationOwnerPrecondition | null
+  parts: {
+    host: {
+      requireStore(): {
+        getSettings(): unknown
+        listAutomations?(): readonly { id: string; name: string; enabled?: boolean }[]
+        listAutomationRuns?(): readonly Pick<AutomationRun, 'forkWebhookPayloadId'>[]
+        getProfileStorageDirectory?(): string
+      }
+    }
+  }
 }
 
 type WebhookHost = {
@@ -51,7 +55,9 @@ let active: WebhookHost | null = null
 
 function readSettings(runtime: WebhookRuntime): ResolvedForkWebhookSettings | null {
   try {
-    const settings = runtime.requireStore().getSettings() as { forkWebhooks?: ForkWebhookSettings }
+    const settings = runtime.parts.host.requireStore().getSettings() as {
+      forkWebhooks?: ForkWebhookSettings
+    }
     return resolveForkWebhookSettings(settings.forkWebhooks)
   } catch {
     return null
@@ -158,9 +164,9 @@ function schedule(host: WebhookHost): Promise<void> {
 
 /** BAD-2166: beside the profile's own data, so another profile's payloads are left alone. */
 function openPayloads(host: WebhookHost, userDataPath: string): void {
-  let store: ReturnType<WebhookRuntime['requireStore']> | null = null
+  let store: ReturnType<WebhookRuntime['parts']['host']['requireStore']> | null = null
   try {
-    store = host.runtime.requireStore()
+    store = host.runtime.parts.host.requireStore()
   } catch {
     // No store: nothing is known to be unused.
   }
@@ -210,7 +216,7 @@ function automationEntry(
 ): { name: string; enabled?: boolean } | null {
   try {
     return (
-      host.runtime
+      host.runtime.parts.host
         .requireStore()
         .listAutomations?.()
         ?.find((entry) => entry.id === automationId) ?? null

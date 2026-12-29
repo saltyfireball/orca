@@ -26,8 +26,12 @@ import { forkRequirePairingPerson } from './pairing-person-gate'
 
 type GateContext = Parameters<typeof forkRequirePairingPerson>[0] & {
   runtime: {
-    structuredAgentSessionLaunchSeedOptions(agent: never): Record<string, string> | undefined
-    requireStore(): { getSettings(): AgentPermissionSettings }
+    parts: {
+      chatHost: {
+        structuredAgentSessionLaunchSeedOptions(agent: never): Record<string, string> | undefined
+      }
+      host: { requireStore(): { getSettings(): AgentPermissionSettings } }
+    }
   }
 }
 type LaunchFields = {
@@ -51,7 +55,9 @@ function launchMode(
 
 function ownerDefault(ctx: GateContext, agent: string): string | undefined {
   try {
-    return ctx.runtime.structuredAgentSessionLaunchSeedOptions(agent as never)?.[MODE]
+    return ctx.runtime.parts.chatHost.structuredAgentSessionLaunchSeedOptions(agent as never)?.[
+      MODE
+    ]
   } catch {
     // An agent with no chat seed has no owner default here: read as Ask.
     return undefined
@@ -114,7 +120,10 @@ function lowerToCallingChat(
   if (picked !== undefined && forkPermissionModeWidens(agent, chatDefault, picked)) {
     return
   }
-  const terminalDefault = resolveAgentPermission(agent, ctx.runtime.requireStore().getSettings())
+  const terminalDefault = resolveAgentPermission(
+    agent,
+    ctx.runtime.parts.host.requireStore().getSettings()
+  )
   const asked = isAgentChatPermissionChoice(picked)
     ? picked
     : forkLowerPermissionMode(

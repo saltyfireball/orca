@@ -51,10 +51,10 @@ export class OrcaRuntimeRpcServer implements BotShareDevices {
     this.parts = createRuntimeRpcParts(options)
     attachForkDeviceApproval(this, options) // Fork SLRM-2271: device approval (FORK.md).
     attachForkWebhooks(options) // Fork SLRM-2271: webhook automations (FORK.md).
-    runtime.configureNotificationDismissalStore(userDataPath)
-    runtime.setHasPairedRemoteClients?.(this.parts.identity.hasPairedRemoteClients)
+    runtime.parts.events.mobileNotifications.configureDismissalStore(userDataPath)
+    runtime.parts.host.setHasPairedRemoteClients(this.parts.identity.hasPairedRemoteClients)
     // Its share device store owns teammates' devices; the share list and connector reach them here.
-    runtime.botShareDevices = this
+    runtime.parts.host.botShareDevices = this
     this.parts.sharingCutoff.follow()
   }
 

@@ -4,10 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { callBotRpc } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotChatTreeChat } from '../../../../shared/bots/chat-tree/bot-chat-tree'
-import {
-  FORK_BOT_CHAT_OLDER_METHOD,
-  type ForkBotChatOlderResult
-} from '../../../../shared/fork/bot-chat-list-filter'
+import { FORK_BOT_CHAT_OLDER_METHOD } from '../../../../shared/fork/bot-chat-list-filter'
 
 export type ForkClosedBotChats = {
   /** The closed chats read so far; empty while hidden. */
@@ -37,7 +34,7 @@ export function useForkClosedBotChats(bot: Bot, total: number): ForkClosedBotCha
     (before: number | undefined, base: BotChatTreeChat[]) => {
       const mine = ++generation.current
       setLoading(true)
-      void callBotRpc<ForkBotChatOlderResult>({ hostId }, FORK_BOT_CHAT_OLDER_METHOD, {
+      void callBotRpc({ hostId }, FORK_BOT_CHAT_OLDER_METHOD, {
         botId,
         ...(before !== undefined ? { before } : {})
       })

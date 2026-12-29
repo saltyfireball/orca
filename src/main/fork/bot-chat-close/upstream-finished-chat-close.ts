@@ -25,7 +25,7 @@ type ChatRecord = {
   conversationName?: string
 }
 
-type SettingsRuntime = { requireStore?: () => { getSettings: () => unknown } }
+type SettingsRuntime = { parts: { host: { requireStore?: () => { getSettings: () => unknown } } } }
 
 export type ForkFinishedChatHold =
   | { hold: 'off' }
@@ -41,7 +41,7 @@ export function setForkFinishedChatCloseClockForTests(now: (() => number) | null
 
 function settingsOf(runtime: SettingsRuntime): unknown {
   try {
-    return runtime.requireStore?.().getSettings()
+    return runtime.parts.host.requireStore?.().getSettings()
   } catch {
     return undefined
   }

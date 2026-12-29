@@ -18,6 +18,7 @@ import {
   uninstallForkMcpProfilesForTests
 } from '../mcp-profiles/mcp-profiles-service'
 import { installForkAgentProfileLaunch } from './agent-profile-launch-scope'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 
 const createdChats: { options?: Record<string, string> }[] = []
 vi.mock('../../native-chat/agent-session-wire/acquisition/structured-agent-session-create', () => ({
@@ -88,7 +89,7 @@ async function workerStartRequest(): Promise<Record<string, unknown>> {
   const resolve = FORK_AGENT_PROFILE_METHODS.find(
     (method) => method.name === 'fork.agentProfiles.resolve'
   )!
-  const runtime = { requireStore: () => ({ getSettings: () => settings }) }
+  const runtime = withFlatParts({ requireStore: () => ({ getSettings: () => settings }) })
   const flags = new Map<string, string | boolean>([
     ['profile', 'reviewer'],
     ['spec', 'Review the parser.']

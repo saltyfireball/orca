@@ -23,7 +23,7 @@ let rig: QueuedMessageTestRig
 function stop(id: string) {
   const [method] = FORK_AGENT_STOP_METHODS
   return method.handler({ id }, {
-    runtime: { openAgentSessionRecordStore: async () => rig.store }
+    runtime: { parts: { host: { openAgentSessionRecordStore: async () => rig.store } } }
   } as never)
 }
 

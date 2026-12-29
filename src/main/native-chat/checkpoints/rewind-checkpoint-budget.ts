@@ -38,7 +38,7 @@ export type RewindCheckpointWorkspaceBusyCheck = (
 ) => Promise<boolean>
 
 export type RewindFileRestoreOutcome =
-  | { ok: true; leftOut?: string[] }
+  | { ok: true; keptFilesOfUnknownAge?: boolean; leftOut?: string[] }
   | {
       ok: false
       reason: AgentSessionRewindReason

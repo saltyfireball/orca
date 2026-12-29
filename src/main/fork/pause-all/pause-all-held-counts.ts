@@ -16,8 +16,12 @@ import { forkPauseAllHeldAccountSwitchRestarts } from './pause-all-account-switc
 import { forkPauseAllHeldRebootedTurns } from './pause-all-reboot-holds'
 
 type CountRuntime = {
-  bots?: { list: () => readonly Bot[] }
-  getOrchestrationDb?: () => OrchestrationDb
+  parts: {
+    bots: {
+      records?: { list: () => readonly Bot[] }
+    }
+    orchestration: { getOrchestrationDb?: () => OrchestrationDb }
+  }
 }
 
 /** Worker launches waiting for resume-all, queued now or held across a restart. */
@@ -40,14 +44,17 @@ async function queuedLetters(): Promise<number> {
 export async function forkPauseAllHeldCounts(
   runtime: CountRuntime
 ): Promise<Required<ForkPauseAllHeld> | null> {
-  const { bots, getOrchestrationDb } = runtime
-  if (!bots || !getOrchestrationDb) {
+  const { records } = runtime.parts.bots
+  const { orchestration } = runtime.parts
+  if (!records || !orchestration.getOrchestrationDb) {
     return null
   }
   try {
-    const db = getOrchestrationDb.call(runtime)
+    const db = orchestration.getOrchestrationDb()
     return {
-      mail: countForkPauseAllHeldMail({ bots, getOrchestrationDb: () => db }),
+      mail: countForkPauseAllHeldMail({
+        parts: { bots: { records }, orchestration: { getOrchestrationDb: () => db } }
+      }),
       handOffs: countPauseAllRoomHolds(),
       launches: pausedLaunches(),
       letters: await queuedLetters(),

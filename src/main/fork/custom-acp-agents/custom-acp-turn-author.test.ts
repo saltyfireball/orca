@@ -143,8 +143,8 @@ const turnOf = (sessionId: string) => ({
 it("names each turn's author to a custom ACP agent from Orca's record, never its text", async () => {
   const { runtime, store } = await customAcpRuntime(appRoot, work)
   await savePebble(runtime, report, { ownsPrompt: true })
-  const created = await runtime.bots.create({ name: 'Lantern' })
-  const bot = await runtime.bots.update(created.id, {
+  const created = await runtime.parts.bots.records.create({ name: 'Lantern' })
+  const bot = await runtime.parts.bots.records.update(created.id, {
     agent: 'custom-acp',
     customAcpAgent: 'pebble'
   })

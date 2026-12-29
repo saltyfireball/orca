@@ -41,7 +41,7 @@ describe("a worker's coordinator on the server that runs it", () => {
   it('names the home machine and the bot the start carried, by session and by Run', async () => {
     const r = rig({ peerRun: true })
     // The home coordinator's terminal is the bot Pilot's, as the home's bot index tells it.
-    Object.assign(r.homeCtx.runtime, {
+    Object.assign(r.homeCtx.runtime.parts.bots, {
       bots: { list: () => [{ id: 'bot-pilot', name: 'Pilot' }] },
       botChatTreeIndex: { botOfSession: () => null, botOfPane: () => 'bot-pilot' }
     })

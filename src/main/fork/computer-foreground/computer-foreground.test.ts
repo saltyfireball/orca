@@ -212,7 +212,7 @@ describe('a computer action that takes the foreground (BAD-2186)', () => {
     } as never)
     const dispatch = vi.fn((): unknown => undefined)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the gate reads only this lookup.
-    vi.spyOn(runtime, 'getOrchestrationDb').mockReturnValue({
+    vi.spyOn(runtime.parts.orchestration, 'getOrchestrationDb').mockReturnValue({
       dispatchLookup: { getActiveDispatchForTerminal: dispatch }
     } as never)
     const first = { ...CLICK, restoreWindow: true }

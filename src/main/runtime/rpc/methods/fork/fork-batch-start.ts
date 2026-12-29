@@ -73,7 +73,7 @@ function batchStartDeps(ctx: RpcContext): ForkBatchStartDeps {
     },
     forward: async (environmentId, request) =>
       ForkBatchStartResultSchema.parse(
-        await ctx.runtime.callOrchestrationWorkerServer(
+        await ctx.runtime.parts.orchestration.callOrchestrationWorkerServer(
           environmentId,
           'fork.batchStart.start',
           request,

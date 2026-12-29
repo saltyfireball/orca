@@ -26,10 +26,15 @@ export const FORK_COMPLETION_CONTRACT_METHODS = [
     params: ForkCompletionContractShowParams,
     handler: async (params, ctx): Promise<ForkCompletionContractShowResult> => {
       const call = boundedForkPairedCall((environmentId, method, callParams, timeoutMs) =>
-        ctx.runtime.callOrchestrationWorkerServer(environmentId, method, callParams, timeoutMs)
+        ctx.runtime.parts.orchestration.callOrchestrationWorkerServer(
+          environmentId,
+          method,
+          callParams,
+          timeoutMs
+        )
       )
       return showWithServerEvidence(
-        ctx.runtime.getOrchestrationDb(),
+        ctx.runtime.parts.orchestration.getOrchestrationDb(),
         params.task,
         (environmentId, method, callParams) =>
           call(environmentId, method, callParams, SERVER_SHOW_TIMEOUT_MS)
@@ -44,7 +49,7 @@ export const FORK_COMPLETION_CONTRACT_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: ForkCompletionContractResultParams,
     handler: (params, ctx) =>
-      forkResultOfDispatch(ctx.runtime.getOrchestrationDb(), params.dispatch)
+      forkResultOfDispatch(ctx.runtime.parts.orchestration.getOrchestrationDb(), params.dispatch)
   }),
   defineMethod({
     // The Run home's later-push watch asks the server a settled Task's worker ran on (BAD-676).
@@ -54,6 +59,10 @@ export const FORK_COMPLETION_CONTRACT_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: ForkCompletionContractLaterPushParams,
     handler: (params, ctx): Promise<ForkLaterPushRead> =>
-      forkLaterPushReadOnServer(ctx.runtime, ctx.runtime.getOrchestrationDb(), params.task)
+      forkLaterPushReadOnServer(
+        ctx.runtime,
+        ctx.runtime.parts.orchestration.getOrchestrationDb(),
+        params.task
+      )
   })
 ] as const

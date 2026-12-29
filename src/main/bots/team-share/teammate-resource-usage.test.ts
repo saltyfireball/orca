@@ -254,7 +254,7 @@ it('counts surviving teammate terminals after a host restart without changing th
   })
   installPtySessionListingIpcHandler({
     getLocalPtyProviderStartupPromise: () => undefined,
-    ptyRecordOf: (ptyId) => r.runtime.ptyRecordOf(ptyId)
+    ptyRecordOf: (ptyId) => r.runtime.parts.records.ptyRecordOf(ptyId)
   })
   const ownerLists = async () =>
     JSON.stringify({

@@ -24,6 +24,7 @@ import {
   setForkPairingPersonConfirm,
   type PairingPersonAsk
 } from '../pairing-person/pairing-person-gate'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 
 const state = vi.hoisted(() => ({ dir: '' }))
 vi.mock('electron', () => ({ app: { getPath: () => state.dir } }))
@@ -83,8 +84,9 @@ afterEach(async () => {
   rmSync(state.dir, { recursive: true, force: true })
 })
 
-const runtime = {
+const runtime = withFlatParts({
   bots: { enabled: () => true, assertEnabled: () => {}, list: () => [WREN, FINCH] },
+  ensureStructuredAgentSessionHost: async () => {},
   telegramHost: {
     ownerPlace: async (botId: string) => ({
       source: 'telegram' as const,
@@ -94,7 +96,7 @@ const runtime = {
     }),
     repliesFilled: () => {}
   }
-}
+})
 
 let seq = 0
 async function post(

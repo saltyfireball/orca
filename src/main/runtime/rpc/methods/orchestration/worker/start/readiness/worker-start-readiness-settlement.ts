@@ -1,3 +1,4 @@
+import type { WorkerStartReceipt } from '#shared/orchestration/workers/orchestration-worker-start-result'
 import { workerSelection } from '../../../../../../../../shared/orchestration/workers/worker-settings'
 import {
   AGENT_PROMPT_EFFECT_TIMEOUT_MS,
@@ -82,7 +83,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
   terminalRevealWarning: string | undefined
   /** Keeps the caller's failure receipt naming the stage that actually failed. */
   onStage: (stage: 'dispatch_input' | 'turn_observation') => void
-}): Promise<unknown> {
+}): Promise<WorkerStartReceipt> {
   const { runtime, db, run, task, structuredSession, terminalHandle, effects } = args
   // Fork (SLRM-2098): the agent launch queue ranks this chat as a worker of its coordinator.
   forkAgentQueueNoteWorker({

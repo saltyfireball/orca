@@ -1,5 +1,6 @@
 // Own pull request loop limit (BAD-819, FORK.md "Own pull request loop limit"): the run hook
 // connector-cloud-install.ts calls for each trigger delivery, bound to this host's runtime and store.
+import type { ForkRuntimeParts } from '../runtime-parts'
 import type { AutomationRunEvent } from '../../../shared/automation-event-triggers'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
@@ -42,15 +43,16 @@ const RUN_WORKERS_READ = 20
 const OTHER_RUNS_READ = 20
 
 export type OwnPrLoopHost = {
-  runtime: Pick<OrcaRuntimeService, 'runAutomationForEvent' | 'getOrchestrationDb'> & {
-    parts: {
-      catalog: {
-        showManagedTerminalWorkspace(
-          worktreeSelector: string
-        ): Promise<{ branch?: string | null; path?: string }>
+  runtime: Pick<OrcaRuntimeService, 'runAutomationForEvent'> &
+    ForkRuntimeParts<{ orchestration: 'getOrchestrationDb' }> & {
+      parts: {
+        catalog: {
+          showManagedTerminalWorkspace(
+            worktreeSelector: string
+          ): Promise<{ branch?: string | null; path?: string }>
+        }
       }
     }
-  }
   store: OwnPrLoopDeps['store'] & {
     listAutomations(): readonly Pick<Automation, 'id' | 'name' | 'on' | 'workspaceMode'>[]
     getAllWorktreeMeta(): Readonly<Record<string, object>>
@@ -166,7 +168,7 @@ async function runFolders(
   run: AutomationRun,
   shared = false
 ): Promise<RunFolders> {
-  const db = host.runtime.getOrchestrationDb()
+  const db = host.runtime.parts.orchestration.getOrchestrationDb()
   const { worktrees, unknown } = runWorktrees(db, shared ? { ...run, workspaceId: null } : run)
   const chat = await chatCommitDirs(host, run)
   const folders: RunFolders = {
@@ -298,7 +300,7 @@ async function noteCommitsOfChat(host: OwnPrLoopHost, sessionId: string): Promis
   if (rules.length === 0) {
     return
   }
-  const db = host.runtime.getOrchestrationDb()
+  const db = host.runtime.parts.orchestration.getOrchestrationDb()
   const rootOf = createChatOrcaSessionIdResolver()
   const chat = rootOf(sessionId)
   const worksHere = (run: AutomationRun) =>
@@ -363,7 +365,10 @@ function hostDeps(host: OwnPrLoopHost): OwnPrLoopDeps {
   return {
     store,
     runBranches: async (run) => {
-      const { worktrees, unknown } = runWorktrees(runtime.getOrchestrationDb(), run)
+      const { worktrees, unknown } = runWorktrees(
+        runtime.parts.orchestration.getOrchestrationDb(),
+        run
+      )
       let unread = unknown
       const branches: string[] = []
       for (const worktreeId of worktrees) {

@@ -14,13 +14,19 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { boundedForkPairedCall } from '../paired-server-call/paired-server-call'
 
 export type ForkClashRuntime = {
-  requireStore: () => RuntimeStore
-  callOrchestrationWorkerServer: (
-    environmentId: string,
-    method: string,
-    params: unknown,
-    timeoutMs: number
-  ) => Promise<unknown>
+  parts: {
+    host: {
+      requireStore: () => RuntimeStore
+    }
+    orchestration: {
+      callOrchestrationWorkerServer: (
+        environmentId: string,
+        method: string,
+        params: unknown,
+        timeoutMs: number
+      ) => Promise<unknown>
+    }
+  }
 }
 
 /**
@@ -28,20 +34,27 @@ export type ForkClashRuntime = {
  * without them (a test stand-in) reads `status` every check.
  */
 export function forkClashRuntimeTerminals(runtime: ForkClashRuntime): ClashTerminals | undefined {
-  const { parts }: ForkClashRuntime & Partial<Pick<OrcaRuntimeService, 'parts'>> = runtime
-  const records = parts?.records
+  const parts: ForkClashRuntime['parts'] & Partial<Pick<OrcaRuntimeService['parts'], 'records'>> =
+    runtime.parts
+  const { records } = parts
   return records ? () => records.ptysById.values() : undefined
 }
 
 export function forkClashFleetDeps(runtime: ForkClashRuntime): ForkClashFleetDeps {
   const terminals = forkClashRuntimeTerminals(runtime)
   return {
-    config: () => readForkBranchClashConfig(runtime.requireStore().getSettings()),
-    localReport: (project) => scanForkClashesHere(runtime.requireStore(), project, terminals),
+    config: () => readForkBranchClashConfig(runtime.parts.host.requireStore().getSettings()),
+    localReport: (project) =>
+      scanForkClashesHere(runtime.parts.host.requireStore(), project, terminals),
     listEnvironments: () => listEnvironments(getCanonicalUserDataPath()),
     // Bounded by its own deadline: a server stuck connecting is not waited on (SLRM-2447).
     callEnvironment: boundedForkPairedCall((environmentId, method, params, timeoutMs) =>
-      runtime.callOrchestrationWorkerServer(environmentId, method, params, timeoutMs)
+      runtime.parts.orchestration.callOrchestrationWorkerServer(
+        environmentId,
+        method,
+        params,
+        timeoutMs
+      )
     ),
     now: Date.now
   }

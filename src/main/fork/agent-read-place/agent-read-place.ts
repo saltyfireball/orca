@@ -80,7 +80,7 @@ async function terminalPlace(
 }
 
 function botRows(runtime: OrcaRuntimeService): readonly BotRow[] {
-  return runtime.bots.list()
+  return runtime.parts.bots.records.list()
 }
 
 function roomMemberBot(

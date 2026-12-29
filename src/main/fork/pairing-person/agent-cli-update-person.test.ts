@@ -51,9 +51,9 @@ beforeEach(async () => {
   rpcDir = mkdtempSync(join(tmpdir(), 'orca-agent-cli-update-person-'))
   runtime = new OrcaRuntimeService()
   reached.clear()
-  vi.spyOn(runtime, 'requireStore').mockReturnValue({
+  vi.spyOn(runtime.parts.host, 'requireStore').mockReturnValue({
     getSettings: () => ({})
-  } as unknown as ReturnType<OrcaRuntimeService['requireStore']>)
+  } as unknown as ReturnType<OrcaRuntimeService['parts']['host']['requireStore']>)
   const runner = {
     autoRun: async () => {
       reached.add('agentCliUpdate.autoRun')

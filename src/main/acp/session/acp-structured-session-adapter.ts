@@ -179,7 +179,10 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
             requestedAt: input.requestedAt ?? this.now(),
             steerCommand: acpSteerCommand(session, input.body),
             // Fork (BAD-1146, BAD-1152): a custom agent's turn author, from forkCustomAcpInput.
-            ...forkAcpMeta(input, msgOptions.acpTurnModelGuard(session, prepared.confirmedModel))
+            ...forkAcpMeta(
+              input,
+              msgOptions.acpTurnModelGuard(session, prepared.confirmedModel, input)
+            )
           },
           mail ? 'mail' : acpSteerMode(session, input.body)
         )

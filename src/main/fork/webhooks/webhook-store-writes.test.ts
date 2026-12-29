@@ -37,17 +37,21 @@ async function start(enabled = true): Promise<void> {
   attachForkWebhooks({
     userDataPath: dir,
     runtime: {
-      requireStore: () => ({
-        getSettings: () =>
-          enabled ? { forkWebhooks: { enabled: true, bindHost: '127.0.0.1', port } } : {},
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the service reads only id and name.
-        listAutomations: () => [AUTOMATION] as never
-      }),
       runAutomationNow: async () => {
         runs += 1
         return { id: `run-${runs}` }
       },
-      automationOwnerPrecondition: () => null
+      automationOwnerPrecondition: () => null,
+      parts: {
+        host: {
+          requireStore: () => ({
+            getSettings: () =>
+              enabled ? { forkWebhooks: { enabled: true, bindHost: '127.0.0.1', port } } : {},
+            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the service reads only id and name.
+            listAutomations: () => [AUTOMATION] as never
+          })
+        }
+      }
     }
   })
   if (enabled) {

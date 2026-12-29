@@ -19,10 +19,10 @@ export const FORK_ITEM_GO_AHEAD_METHODS = [
     params: ItemGoAheadListParams,
     handler: async (params, { runtime }): Promise<ItemGoAheadListResult> => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: GlobalSettings includes ForkItemGoAheadSettings.
-      const settings = runtime.requireStore().getSettings() as ForkItemGoAheadSettings
+      const settings = runtime.parts.host.requireStore().getSettings() as ForkItemGoAheadSettings
       const enabled = settings.forkItemGoAhead === true
-      const botIds = runtime.bots.list().map((bot) => bot.id)
-      const store = await runtime.botItems.existingStore()
+      const botIds = runtime.parts.bots.records.list().map((bot) => bot.id)
+      const store = await runtime.parts.bots.botItems.existingStore()
       const taken = store
         ? await store.forkGoAheadTaken(botIds, Date.now(), params.days ?? DEFAULT_DAYS)
         : []

@@ -31,12 +31,12 @@ function anotherPersons(context: RpcContext, claimId: string | null): boolean {
   if (!claimId) {
     return false
   }
-  const hostAccount = context.runtime.getConnectorCloud?.()?.signedInAccount() ?? null
+  const hostAccount = context.runtime.parts.bots.getConnectorCloud?.()?.signedInAccount() ?? null
   if (hostAccount) {
     return claimId !== hostAccount
   }
   const owners = forkOwnerMarkedDeviceIdsNow().flatMap(
-    (id) => context.runtime.pairedDeviceAccount?.(id)?.id ?? []
+    (id) => context.runtime.parts.host.pairedDeviceAccount?.(id)?.id ?? []
   )
   return owners.length > 0 && !owners.includes(claimId)
 }

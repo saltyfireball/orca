@@ -64,7 +64,7 @@ export function forkAgentLaunchMutationKeys(
   let before: Record<string, unknown>
   let updates: Record<string, unknown>
   try {
-    const settings = ctx.runtime.requireStore().getSettings()
+    const settings = ctx.runtime.parts.host.requireStore().getSettings()
     before = settings as Record<string, unknown>
     updates = agentLaunchSettingsMutationUpdates(settings, mutation, process.platform)
   } catch {

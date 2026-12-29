@@ -71,11 +71,11 @@ const pullRequests = createGoalPullRequests({
     if (!runtime) {
       return null
     }
-    const store = runtime.requireStore()
+    const store = runtime.parts.host.requireStore()
     const target = await runtime.parts.commands.resolveRuntimeFileTarget(`id:${worktreeId}`)
     const workspace = await prWatchWorkspaceSources({
       resolveRuntimeFileTarget: async () => target,
-      store: () => runtime.requireStore()
+      store: () => runtime.parts.host.requireStore()
     }).resolveWorkspace(worktreeId)
     if (!workspace || workspace === 'not-git') {
       return null
@@ -101,7 +101,7 @@ let stopTimer: (() => void) | null = null
 let liveRuntime: GoalLoopRuntime | null = null
 
 function liveSettings(): GoalLoopSettings {
-  const store = liveRuntime?.requireStore()
+  const store = liveRuntime?.parts.host.requireStore()
   return readGoalLoopSettings(store?.getSettings() as ForkGoalLoopSettings | undefined)
 }
 
@@ -122,7 +122,7 @@ function liveDeps(runtime: GoalLoopRuntime): GoalServiceDeps {
     candidates: async (idleSeconds, alsoAsleep) => {
       setIdleRecoveryRuntime(runtime)
       const base = readIdleRecoverySettings(
-        runtime.requireStore().getSettings() as ForkGlobalSettings
+        runtime.parts.host.requireStore().getSettings() as ForkGlobalSettings
       )
       return listIdleRecoveryCandidatesWith(
         liveIdleRecoveryHost(),
@@ -152,8 +152,9 @@ function liveDeps(runtime: GoalLoopRuntime): GoalServiceDeps {
       ]
     },
     // Desktop and `orca serve` finish it once restored terminals are placed; orcad starts this loop after.
-    restored: () => !runtime.startupWorkerAuthority.isPending(),
-    workerFinished: (id) => goalWorkerFinished(runtime.getExistingOrchestrationDb(), id),
+    restored: () => !runtime.parts.orchestration.startupWorkerAuthority.isPending(),
+    workerFinished: (id) =>
+      goalWorkerFinished(runtime.parts.orchestration.getExistingOrchestrationDb(), id),
     fingerprint: workspaceFingerprint,
     agentOutput: async (candidate) =>
       (await readIdleRecoveryEndingWith(endingHost(candidate), candidate))?.lastAssistantMessage ??
@@ -183,7 +184,7 @@ function liveDeps(runtime: GoalLoopRuntime): GoalServiceDeps {
     notifyStopped: (goal) => {
       void import('../idle-recovery/idle-recovery-notify').then(({ sendForkNotifyTargets }) => {
         const targets = readIdleRecoverySettings(
-          liveRuntime?.requireStore().getSettings() as ForkGlobalSettings
+          liveRuntime?.parts.host.requireStore().getSettings() as ForkGlobalSettings
         )
         const title = `${goalStopTitle(goal.stop?.reason ?? 'met')}: ${goal.title || goal.agent}`
         void sendForkNotifyTargets({

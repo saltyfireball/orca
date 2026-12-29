@@ -167,7 +167,7 @@ beforeAll(async () => {
   lab.moveService = serverMoveService()
 
   const runtime = new OrcaRuntimeService()
-  runtime.setAccountServices({
+  runtime.parts.host.accounts.setServices({
     claudeAccounts: accounts,
     codexAccounts: {
       listAccounts: async () => ({ accounts: [], activeAccountId: null }),

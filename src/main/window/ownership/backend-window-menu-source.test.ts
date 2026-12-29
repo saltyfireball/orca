@@ -192,7 +192,7 @@ function attachBackend(args: {
   )
   const runtime = new OrcaRuntimeService(store)
   const ws1 = workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, 'folder::r1')
-  runtime.windowOwnership.setPorts({
+  runtime.parts.window.windowOwnership.setPorts({
     catalog: {
       getMembershipInput: () => ({ rows: [] }),
       getRestoreCatalogSnapshot: () => ({

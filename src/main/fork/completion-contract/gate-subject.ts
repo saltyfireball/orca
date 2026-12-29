@@ -33,11 +33,15 @@ function agentOfStartOptions(raw: string | undefined | null): string | null {
  * terminal records no worker start, so the terminal is the only place its checkout is known.
  */
 export type TerminalWorktreeReader = {
-  getTerminalWorktreeIdForPaneKey(paneKey: string): string | null
-  getTerminalWorktreeIdForHandle(handle: string): string | null
-  /** BAD-1588: the agent running in a terminal, the one its status and hooks read. */
-  getLivePtyIdForPaneKey?(paneKey: string): string | null
-  getTerminalPtyIdForHandle?(handle: string): string | null
+  parts: {
+    records: {
+      getTerminalWorktreeIdForPaneKey(paneKey: string): string | null
+      getTerminalWorktreeIdForHandle(handle: string): string | null
+      /** BAD-1588: the agent running in a terminal, the one its status and hooks read. */
+      getLivePtyIdForPaneKey?(paneKey: string): string | null
+      getTerminalPtyIdForHandle?(handle: string): string | null
+    }
+  }
 } & ForkRuntimeParts<{ agents: 'getPaneTerminalAgent' }>
 
 function terminalAgentOf(
@@ -47,8 +51,8 @@ function terminalAgentOf(
 ): string | null {
   try {
     const ptyId =
-      (paneKey ? terminals?.getLivePtyIdForPaneKey?.(paneKey) : null) ??
-      (handle ? terminals?.getTerminalPtyIdForHandle?.(handle) : null)
+      (paneKey ? terminals?.parts.records.getLivePtyIdForPaneKey?.(paneKey) : null) ??
+      (handle ? terminals?.parts.records.getTerminalPtyIdForHandle?.(handle) : null)
     return ptyId ? (terminals?.parts.agents.getPaneTerminalAgent(ptyId) ?? null) : null
   } catch {
     // A reloading terminal graph is unknown: the review keeps the default reviewer.
@@ -65,8 +69,8 @@ function terminalWorktreeOf(
     return null
   }
   return (
-    (paneKey ? terminals.getTerminalWorktreeIdForPaneKey(paneKey) : null) ??
-    (handle ? terminals.getTerminalWorktreeIdForHandle(handle) : null)
+    (paneKey ? terminals.parts.records.getTerminalWorktreeIdForPaneKey(paneKey) : null) ??
+    (handle ? terminals.parts.records.getTerminalWorktreeIdForHandle(handle) : null)
   )
 }
 

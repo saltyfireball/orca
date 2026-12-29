@@ -31,7 +31,7 @@ export function forkManualRunAsker(context: AskerContext): string | null {
   }
   const session = sessionCallerOf(context.orchestrationCaller)?.sessionId
   if (session) {
-    const bot = botOfSession(context.runtime.bots, session)
+    const bot = botOfSession(context.runtime.parts.bots.records, session)
     return bot ? `an agent of bot ${bot.name}` : 'an agent'
   }
   if (context.caller?.kind === 'paired-device') {

@@ -42,6 +42,12 @@ import { defineMethod } from '../../../core'
 import { fail, larkAppsLinkedWith, larkRpc, ok } from './lark-rpc'
 import { forkStampLinkMaker } from '../../../../../fork/removed-teammate-links/removed-teammate-links'
 import { forkHoldConnectorSetupMethods } from '../../../../../fork/pairing-person/connector-setup-person'
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
+
+type ApprovalAdds<Field extends keyof ConnectorLarkCheckApprovalResult> = AddedReplyField<
+  ConnectorLarkCheckApprovalResult,
+  Field
+>
 
 // Fork (BAD-1760): the orca CLI calling a setup method by hand asks a person first; reads go as before.
 export const BOT_LARK_METHODS = forkHoldConnectorSetupMethods('lark', [
@@ -69,7 +75,7 @@ export const BOT_LARK_METHODS = forkHoldConnectorSetupMethods('lark', [
     params: BotLarkStartQr,
     handler: ({ botId, region }, ctx): Promise<ConnectorLarkResult<ConnectorLarkQrStartResult>> =>
       larkRpc.withSetupHost(ctx, async (host, recovery) => {
-        const bot = ctx.runtime.bots.list().find((entry) => entry.id === botId)
+        const bot = ctx.runtime.parts.bots.records.list().find((entry) => entry.id === botId)
         return bot ? startLarkQrSession(bot, region, host ?? recovery) : fail('bot_not_found')
       })
   }),
@@ -87,7 +93,7 @@ export const BOT_LARK_METHODS = forkHoldConnectorSetupMethods('lark', [
       return larkRpc.withSetupHost(ctx, (host, recovery) =>
         pollLarkQrSession(
           host,
-          (id, u) => ctx.runtime.bots.update(id, forkStampLinkMaker(ctx, u)),
+          (id, u) => ctx.runtime.parts.bots.records.update(id, forkStampLinkMaker(ctx, u)),
           sessionId,
           recovery
         )
@@ -118,7 +124,7 @@ export const BOT_LARK_METHODS = forkHoldConnectorSetupMethods('lark', [
       larkRpc.withSetupHost(ctx, async (host, recovery) => {
         // Checked before the secret is saved: a failed record update would orphan it, and saving
         // an App ID another agent holds would silently re-point it.
-        const bots = ctx.runtime.bots.list()
+        const bots = ctx.runtime.parts.bots.records.list()
         const targetBot = bots.find((bot) => bot.id === params.botId)
         if (!targetBot) {
           return fail('bot_not_found')
@@ -151,7 +157,7 @@ export const BOT_LARK_METHODS = forkHoldConnectorSetupMethods('lark', [
         try {
           const res = await saveAndConnectLarkApp(
             host,
-            (id, u) => ctx.runtime.bots.update(id, forkStampLinkMaker(ctx, u)),
+            (id, u) => ctx.runtime.parts.bots.records.update(id, forkStampLinkMaker(ctx, u)),
             {
               ...params,
               ...(!host && existingApp
@@ -202,7 +208,12 @@ export const BOT_LARK_METHODS = forkHoldConnectorSetupMethods('lark', [
           return ok({
             paired: true,
             ownerOpenId: cred.ownerOpenId,
-            ...(live ? { app: toLarkAppStatus(live) } : {})
+            ...(live
+              ? ({ app: toLarkAppStatus(live) } satisfies AddedReplyField<
+                  { app?: ConnectorLarkAppStatus },
+                  'app'
+                >)
+              : {})
           })
         }
       )
@@ -229,8 +240,12 @@ export const BOT_LARK_METHODS = forkHoldConnectorSetupMethods('lark', [
           })
         const probe = await client.probeAccess()
         const flags = {
-          ...(probe.appEnabled !== undefined ? { appEnabled: probe.appEnabled } : {}),
-          ...(probe.canSendReplies !== undefined ? { canSendReplies: probe.canSendReplies } : {})
+          ...(probe.appEnabled !== undefined
+            ? ({ appEnabled: probe.appEnabled } satisfies ApprovalAdds<'appEnabled'>)
+            : {}),
+          ...(probe.canSendReplies !== undefined
+            ? ({ canSendReplies: probe.canSendReplies } satisfies ApprovalAdds<'canSendReplies'>)
+            : {})
         }
         if (probe.status !== 'auth_error') {
           await host.updateAppMetadata(appId, {
@@ -239,13 +254,13 @@ export const BOT_LARK_METHODS = forkHoldConnectorSetupMethods('lark', [
             ...(probe.botOpenId ? { botOpenId: probe.botOpenId } : {}),
             ...(probe.botName ? { botName: probe.botName } : {})
           })
-          const savedEntry = ctx.runtime.bots
+          const savedEntry = ctx.runtime.parts.bots.records
             .list()
             .find((b) => b.id === cred.botId)
             ?.larkApps?.find((entry) => entry.appId === appId)
           const nextBotName = probe.botName ?? cred.botName
           if (nextBotName && nextBotName !== savedEntry?.botName) {
-            await ctx.runtime.bots
+            await ctx.runtime.parts.bots.records
               .update(cred.botId, (saved) => ({
                 larkApps: (saved.larkApps ?? []).map((entry) =>
                   entry.appId === appId ? { ...entry, botName: nextBotName } : entry
@@ -295,7 +310,7 @@ export const BOT_LARK_METHODS = forkHoldConnectorSetupMethods('lark', [
         }
         host.router.clearPairingCode(appId)
         await host.disconnectApp(appId, { deleteCredentials: true })
-        await ctx.runtime.bots
+        await ctx.runtime.parts.bots.records
           .update(botId, (saved) => ({
             larkApps: (saved.larkApps ?? []).filter((entry) => entry.appId !== appId),
             members: saved.members.filter((m) => !(m.source === 'lark' && m.workspaceId === appId))

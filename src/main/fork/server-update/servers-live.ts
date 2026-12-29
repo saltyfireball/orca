@@ -23,20 +23,26 @@ import {
 } from './servers-fleet'
 
 export type ForkServersRuntime = {
-  requireStore: () => { getSettings: () => unknown }
-  callOrchestrationWorkerServer: (
-    environmentId: string,
-    method: string,
-    params: unknown,
-    timeoutMs: number
-  ) => Promise<unknown>
+  parts: {
+    host: {
+      requireStore: () => { getSettings: () => unknown }
+    }
+    orchestration: {
+      callOrchestrationWorkerServer: (
+        environmentId: string,
+        method: string,
+        params: unknown,
+        timeoutMs: number
+      ) => Promise<unknown>
+    }
+  }
 }
 
 const AUTO_RECORD_FILE = 'fork-server-update-desktop.json'
 
 function settingsOf(runtime: ForkServersRuntime): ForkServerUpdateSettings | null {
   try {
-    return pickForkServerUpdateSettings(runtime.requireStore().getSettings())
+    return pickForkServerUpdateSettings(runtime.parts.host.requireStore().getSettings())
   } catch {
     return null
   }
@@ -46,7 +52,12 @@ export function forkServersDeps(runtime: ForkServersRuntime): ForkServersDeps {
   return {
     listEnvironments: async () => listEnvironments(getCanonicalUserDataPath()),
     call: (environmentId, method, params, timeoutMs) =>
-      runtime.callOrchestrationWorkerServer(environmentId, method, params, timeoutMs),
+      runtime.parts.orchestration.callOrchestrationWorkerServer(
+        environmentId,
+        method,
+        params,
+        timeoutMs
+      ),
     localVersion: () => getAppEnvironment().getVersion(),
     turnWaitMinutes: () => {
       const config = readForkServerUpdateConfig(settingsOf(runtime))

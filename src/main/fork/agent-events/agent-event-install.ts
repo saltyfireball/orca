@@ -37,16 +37,16 @@ export function installAgentEventTriggers(
     mailBot: (botId, notice) =>
       mailAgentEventNotice(
         {
-          db: runtime.getOrchestrationDb(),
+          db: runtime.parts.orchestration.getOrchestrationDb(),
           sessionOf: async (id) => {
-            const bot = runtime.bots.list().find((entry) => entry.id === id)
+            const bot = runtime.parts.bots.records.list().find((entry) => entry.id === id)
             if (!bot) {
               return null
             }
             const home = await runtimeBotChats(runtime).ensure(bot.id, 'owner')
             return botMailSession(runtime, bot, home)
           },
-          notify: (to, type) => runtime.notifyMessageArrived(to, type)
+          notify: (to, type) => runtime.parts.mail.notifyMessageArrived(to, type)
         },
         botId,
         notice
@@ -77,7 +77,7 @@ export function installAgentEventTriggers(
     void source
       .terminalChange(change, {
         latestRow: (paneKey) => runtime.parts.agents.agentTransitions.latestRow(paneKey),
-        handleOf: (paneKey) => runtime.getTerminalHandleForPaneKey(paneKey),
+        handleOf: (paneKey) => runtime.parts.records.getTerminalHandleForPaneKey(paneKey),
         folderOf: forkLocalWorkspaceFolder
       })
       .catch(() => undefined)

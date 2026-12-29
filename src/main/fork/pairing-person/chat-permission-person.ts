@@ -92,7 +92,11 @@ export async function forkChatPermissionWidenPerson(
 export async function forkChatCreatePermissionPerson(
   ctx: GateContext & {
     runtime: {
-      structuredAgentSessionLaunchSeedOptions(agent: string): Record<string, string> | undefined
+      parts: {
+        chatHost: {
+          structuredAgentSessionLaunchSeedOptions(agent: string): Record<string, string> | undefined
+        }
+      }
     }
   },
   params: {
@@ -107,9 +111,9 @@ export async function forkChatCreatePermissionPerson(
   if (asked === undefined || isPersonCaller(ctx)) {
     return
   }
-  const ownerDefault = ctx.runtime.structuredAgentSessionLaunchSeedOptions(params.agent)?.[
-    AGENT_CHAT_PERMISSION_MODE_OPTION_ID
-  ]
+  const ownerDefault = ctx.runtime.parts.chatHost.structuredAgentSessionLaunchSeedOptions(
+    params.agent
+  )?.[AGENT_CHAT_PERMISSION_MODE_OPTION_ID]
   if (!forkPermissionModeWidens(params.agent, ownerDefault, asked)) {
     return
   }

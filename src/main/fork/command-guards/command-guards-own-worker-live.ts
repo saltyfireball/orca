@@ -12,7 +12,7 @@ import {
 } from '../../../shared/fork/worker-archive'
 import { parseForkWorkerCleanupResult } from '../../../shared/fork/worker-archive-parse'
 import { workerArchiveReasonText } from '../../../shared/fork/worker-archive-text'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { forkFiledAgentFolders, forkHoldsMovedAgent } from '../moved-agents/moved-agent-folders'
 import { appLostWorkGit } from '../lost-work/lost-work-app-git'
 import { readWorkerArchiveLanding } from '../worker-archive/worker-archive-git'
 import { chatSessionOfPane } from '../worker-archive/worker-archive-pane'
@@ -34,11 +34,11 @@ const SERVER_CALL_MS = 4_000
 const FINISHED = new Set(['succeeded', 'failed'])
 const commandGuardGit = appLostWorkGit('command-guard')
 
-type FactsRuntime = Pick<
-  OrcaRuntimeService,
-  'getOrchestrationDb' | 'callOrchestrationWorkerServer' | 'bots'
-> &
-  ForkRuntimeParts<{ workers: 'isWorkerAgentInTurn' }> &
+type FactsRuntime = ForkRuntimeParts<{
+  orchestration: 'getOrchestrationDb' | 'callOrchestrationWorkerServer'
+  bots: 'records'
+}> &
+  ForkRuntimeParts<{ workers: 'isWorkerAgentInTurn'; host: 'requireStore' }> &
   Parameters<typeof makeBotOf>[0]
 
 export function ownIdleWorkerPanes(
@@ -46,7 +46,7 @@ export function ownIdleWorkerPanes(
   worktreeId: string,
   bot: string
 ): ReadonlySet<string> {
-  const record = listWorkerWorkspaceRecords(runtime.getOrchestrationDb()).find(
+  const record = listWorkerWorkspaceRecords(runtime.parts.orchestration.getOrchestrationDb()).find(
     (entry) => entry.worktreeId === worktreeId
   )
   if (!record || makeBotOf(runtime)(record)?.name !== bot) {
@@ -160,7 +160,12 @@ export function ownRemovalRemote(
   environments: ListEnvironments = pairedEnvironments
 ): OwnRemovalRemote {
   const call = (environmentId: string, method: string, params: unknown) =>
-    runtime.callOrchestrationWorkerServer(environmentId, method, params, SERVER_CALL_MS)
+    runtime.parts.orchestration.callOrchestrationWorkerServer(
+      environmentId,
+      method,
+      params,
+      SERVER_CALL_MS
+    )
   return {
     environment: async (selector) => {
       const all = await environments()
@@ -177,7 +182,9 @@ export function ownRemovalRemote(
       ),
     ownWorkers: (environmentId, worktreeId, bot) => {
       const creatorBot = makeCreatorBotOf(runtime)
-      const mine = listRemoteWorkerWorkspaces(runtime.getOrchestrationDb()).filter(
+      const mine = listRemoteWorkerWorkspaces(
+        runtime.parts.orchestration.getOrchestrationDb()
+      ).filter(
         (entry) =>
           entry.environmentId === environmentId &&
           entry.worktreeId === worktreeId &&
@@ -240,6 +247,8 @@ export function forkOwnRemovalWorkerFactsOf(
       }
     },
     remote: ownRemovalRemote(runtime, environments),
+    holdsMovedAgent: (worktreeId) =>
+      forkHoldsMovedAgent(worktreeId, forkFiledAgentFolders(runtime.parts.host.requireStore())),
     localLeftovers: localLeftoversOf
   }
 }

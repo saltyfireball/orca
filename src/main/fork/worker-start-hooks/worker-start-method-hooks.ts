@@ -15,7 +15,9 @@ type LocalWorkerStartArgs = Parameters<typeof upstreamStartLocalWorker>[0]
  * Fork (BAD-1568): a start that came from a paired requester's chat keeps that requester's own
  * permission decision, held to this host's Settings, instead of the local snapshot.
  */
-export function startLocalWorker(args: LocalWorkerStartArgs): Promise<unknown> {
+export function startLocalWorker(
+  args: LocalWorkerStartArgs
+): ReturnType<typeof upstreamStartLocalWorker> {
   const parentPermission = receivingSidePermission(
     args.callerSession,
     Boolean(args.chatLineage),
@@ -23,13 +25,13 @@ export function startLocalWorker(args: LocalWorkerStartArgs): Promise<unknown> {
     {
       carried: args.params.forkCoordinatorPermission,
       agent: args.params.agent,
-      settings: () => args.runtime.requireStore().getSettings()
+      settings: () => args.runtime.parts.host.requireStore().getSettings()
     }
   )
   // Fork (BAD-2195): a worker in a terminal starts no wider than this chat either.
   return runWithinStarterPermission(
     parentPermission?.mode,
-    () => args.runtime.requireStore().getSettings(),
+    () => args.runtime.parts.host.requireStore().getSettings(),
     () => upstreamStartLocalWorker({ ...args, parentPermission })
   )
 }

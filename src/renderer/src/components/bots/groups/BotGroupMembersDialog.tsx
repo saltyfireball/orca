@@ -196,7 +196,7 @@ export function BotGroupMembersDialog({
       }
       const saved = group
         ? (
-            await callBotGroupRpc<{ group: BotGroup }>(host, 'bots.groups.update', {
+            await callBotGroupRpc(host, 'bots.groups.update', {
               groupId: group.id,
               revision: group.revision,
               ...roster

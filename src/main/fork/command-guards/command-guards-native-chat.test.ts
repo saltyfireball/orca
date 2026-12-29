@@ -48,7 +48,9 @@ beforeEach(() => {
   resetCommandGuardChats()
   structuredWorkerIdentities.clear()
   rmSync(join(scratch, 'hook-answer.jsonl'), { force: true })
-  startForkCommandGuards({ requireStore: () => ({ getSettings: () => ({}), getRepos: () => [] }) })
+  startForkCommandGuards({
+    parts: { host: { requireStore: () => ({ getSettings: () => ({}), getRepos: () => [] }) } }
+  })
 })
 afterEach(async () => {
   stopForkCommandGuards()

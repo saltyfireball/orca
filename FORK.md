@@ -17615,28 +17615,30 @@ Apply these in this order. Each one is a single commit.
 845. `BAD-2199 A chat's checkpoint and rewind and an automatic fetch run no hook of the checkout, from its hooks folder or its config`
 846. `BAD-2212 A diff Orca only reads never locks or rewrites the index, so a cut read leaves no index.lock behind`
 847. `BAD-2198 A chat's rewind on Windows leaves everything behind a junction alone, rewinds the rest and names the link in the chat`
-848. `BAD-2175 A chat handed to the other agent starts at the lower of its own permission mode and that agent's default, and is not handed back to an earlier chat with a wider mode`
-849. `BAD-2195 A terminal worker, an agent launch or an automation started from a chat runs no wider than that chat's permission mode`
-850. `BAD-2193 Workers, automations, reviews and generated text on Codex run on the default service tier, not the one in the owner's Codex config, unless one is picked in Orca`
-851. `BAD-2156 A hand-off names who wrote each message, and quotes every line that is not the owner's`
-852. `BAD-2152 An Antigravity chat on a home Orca owns gets the user's own deny and ask rules`
-853. `BAD-2196 A bot's answer, reply or post sent through a connector cloud has keys and login tokens taken out on the computer whatever its length, and again in the Blackfish connector Worker`
-854. `BAD-2165 A queued message from a Telegram or Lark person or a teammate who has since lost the bot is not sent, and the chat says why; the owner's always goes`
-855. `BAD-2220 A teammate may not connect Telegram, Feishu or Lark to a bot shared with them, since whoever connects it counts as its owner there`
-856. `BAD-2218 Removing a teammate from a bot disconnects the Telegram and Lark links they made, tries a failed one again, and names links whose maker is unknown`
-857. `BAD-2155 A reply to an approval's own message in Telegram or Lark refuses it, with the words as Claude's reason or Codex's next message, under the same rule as its buttons`
-858. `BAD-2226 The missing-drive check asks about a drive below a folder fstab lists, and cannot tell when a disk is at /mnt itself and the workspace's folder below it is gone or empty; its tests no longer read the machine's fstab`
-859. `BAD-2227 Upstream's bot delete gate test sends the person claim the paired desktop sends, and holds that a paired client with no claim deletes no bot (BAD-1781)`
-860. `BAD-2212 A goal loop's look at its workspace never locks the index, and a test finds every git diff and reads its arguments`
-861. `BAD-2198 Tests follow the linked folders a rewind left out to the chat's notice, on the desktop and the phone`
-862. `BAD-2221 Allow and Deny in the chat view of a terminal agent carry the id of the request they were drawn for, and the host types nothing when the terminal waits on another`
-863. `BAD-2184 A phone message that waited offline for more than 30 minutes is paused with the time it was written, instead of going by itself`
-864. `BAD-2164 Settings > Shared links lists published artifacts with Stop sharing, and the phone's sheet lists the computer's skill and artifact links to read`
-865. `BAD-2194 orca artifacts share and update refuse an agent's file that holds a key, naming the lines and never the value, and Share as artifact shows a person the same with Share anyway`
-866. `BAD-2197 orca bot set takes --code-work, --questions and --all-bots as upstream's does, and a test fails when upstream's command has a flag the fork's list lacks`
-867. `BAD-2181 A worker's done waits for its pull request's first check for two minutes after the push, then passes as no checks reported, and names required checks that never reported; the pull request card does not say passed without them`
-868. `BAD-2171 The orchestration guide tells a coordinator to run orca limits usage before it starts several workers, and what to do when pooled limits are off`
-869. `BAD-2174 A bot's memory names the web page or search a fact came from, in MEMORY.md, its topic files and the memory history`
+848. `BAD-2226 The missing-drive check asks about a drive below a folder fstab lists, and cannot tell when a disk is at /mnt itself and the workspace's folder below it is gone or empty; its tests no longer read the machine's fstab`
+849. `BAD-2175 A chat handed to the other agent starts at the lower of its own permission mode and that agent's default, and is not handed back to an earlier chat with a wider mode`
+850. `BAD-2195 A terminal worker, an agent launch or an automation started from a chat runs no wider than that chat's permission mode`
+851. `BAD-2193 Workers, automations, reviews and generated text on Codex run on the default service tier, not the one in the owner's Codex config, unless one is picked in Orca`
+852. `BAD-2156 A hand-off names who wrote each message, and quotes every line that is not the owner's`
+853. `BAD-2152 An Antigravity chat on a home Orca owns gets the user's own deny and ask rules`
+854. `BAD-2196 A bot's answer, reply or post sent through a connector cloud has keys and login tokens taken out on the computer whatever its length, and again in the Blackfish connector Worker`
+855. `BAD-2165 A queued message from a Telegram or Lark person or a teammate who has since lost the bot is not sent, and the chat says why; the owner's always goes`
+856. `BAD-2220 A teammate may not connect Telegram, Feishu or Lark to a bot shared with them, since whoever connects it counts as its owner there`
+857. `BAD-2218 Removing a teammate from a bot disconnects the Telegram and Lark links they made, tries a failed one again, and names links whose maker is unknown`
+858. `BAD-2155 A reply to an approval's own message in Telegram or Lark refuses it, with the words as Claude's reason or Codex's next message, under the same rule as its buttons`
+859. `BAD-2226 The missing-drive check asks about a drive below a folder fstab lists, and cannot tell when a disk is at /mnt itself and the workspace's folder below it is gone or empty; its tests no longer read the machine's fstab`
+860. `BAD-2227 Upstream's bot delete gate test sends the person claim the paired desktop sends, and holds that a paired client with no claim deletes no bot (BAD-1781)`
+861. `BAD-2212 A goal loop's look at its workspace never locks the index, and a test finds every git diff and reads its arguments`
+862. `BAD-2198 Tests follow the linked folders a rewind left out to the chat's notice, on the desktop and the phone`
+863. `BAD-2221 Allow and Deny in the chat view of a terminal agent carry the id of the request they were drawn for, and the host types nothing when the terminal waits on another`
+864. `BAD-2184 A phone message that waited offline for more than 30 minutes is paused with the time it was written, instead of going by itself`
+865. `BAD-2164 Settings > Shared links lists published artifacts with Stop sharing, and the phone's sheet lists the computer's skill and artifact links to read`
+866. `BAD-2194 orca artifacts share and update refuse an agent's file that holds a key, naming the lines and never the value, and Share as artifact shows a person the same with Share anyway`
+867. `BAD-2197 orca bot set takes --code-work, --questions and --all-bots as upstream's does, and a test fails when upstream's command has a flag the fork's list lacks`
+868. `BAD-2181 A worker's done waits for its pull request's first check for two minutes after the push, then passes as no checks reported, and names required checks that never reported; the pull request card does not say passed without them`
+869. `BAD-2171 The orchestration guide tells a coordinator to run orca limits usage before it starts several workers, and what to do when pooled limits are off`
+870. `BAD-2174 A bot's memory names the web page or search a fact came from, in MEMORY.md, its topic files and the memory history`
+871. `BAD-2213 An agent dragged to another workspace keeps working in its old folder, so the worker cleanup, a bot's own removal of a worker's workspace and worktree.reclaim keep that folder while it does`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -24116,3 +24118,97 @@ hooks are in the composer), `fork.describeSource` (now `fork?.describeSource`) a
 
 Settings: `botCodeWork` and `botQuestions` need a person; `experimentalUnifiedSidebar` and
 `unifiedSidebarView` are reviewed writable. The catalog is regenerated.
+
+## Merge notes: upstream v1.4.327 (BAD-2213)
+
+150 files conflicted (`git merge --no-ff v1.4.327` on `main`, 943 commits); `package.json` takes the tag's
+version. The tag is a release branch with cherry-picks, so a commit the card names can be absent, or in
+under another sha. The largest move: `RUNTIME_API` and `forwardParts` are deleted, so the runtime has no
+flat members left and everything goes through `runtime.parts.<part>.<member>`. The bots part keeps its
+bots in `records`, owner notices are in `parts.events.mobileNotifications`, and a connection's
+subscriptions end through `parts.events.subscriptions`. RPC replies are typed by `RpcResultByMethod`; the
+fork's methods are in `src/shared/rpc-contract/fork-rpc-results.ts`.
+
+Fork rules the merge broke without a conflict, all fixed:
+
+- Every `'member' in runtime` guard and optional member answered "no" on the real runtime, silently: the
+  closing of a finished automation run's chat, a bot chat's auto-close, the hooks after the runtime settles
+  and the undo of a worker cleanup did nothing. They ask `forkHasRuntimeParts` (`runtime-parts.ts`) now.
+- The person question for a pairing could not send its notice to a phone (`NoticeRuntime`).
+- An agent dragged to another workspace (#91031) keeps working in its old folder, and the fork's
+  cleanups looked only at the workspace it is filed under. See "Moved agents" below.
+- The new Microsoft Teams calls `bots.teams.redeem` and `bots.teams.cancel` took the orca CLI.
+
+The card's checklist:
+
+- Stopped chats follow a picked account after a restart (ec4e7383142): holds. It only widens which chats are
+  eligible; the send still asks `forkUsageLimitHeld` (Pause all, the agent guard, a draft) through
+  `limit-resume-account-holds.ts`. Its starter row is there.
+- A Tidy-up stopped by a limit is tried again (c6c42446963): holds. The retry is one more pass of the same
+  tick, behind `forkSkippedTidyUps` and `forkUnpausedBots`; starter row `tidy-up`.
+- A paired server's late report (ea4cc87c8ce, #68664): not in this tag.
+- More ends of terminal workers reported after a restart (a89492f5d92): holds.
+  `restart-worker-stop-reporter.ts` reports through `observeWorkerAgentExit`, as a live exit does, so the
+  retry policy and its gates see it; starter row `worker-reports`.
+- A late tap on Allow in Telegram (2017aa53d8e): holds. `forkTelegramTap` refuses before the answer in
+  `telegram-bridge-delivery.ts`, whatever the tap's age.
+- Members role for shared bots (7b59eac277b, #91065): not in this tag. Teammates' sign-in, permission mode
+  and command MCP servers (06c9a9247da) put back what an earlier commit of the same range removed, so
+  nothing changed against v1.4.326. `bots.tools.setHostMcpServers` and `bots.tools.details` are stricter.
+- Microsoft Teams (5d5c565dce6): fixed. `redeem` and `cancel` need a person, `offered` and `wait` only read.
+  All stay off behind `withTeams`.
+- Deleting an automation stops its precheck (e684c5cee7f): holds. The precheck is aborted only once the
+  automation is gone; the late hold after a precheck (BAD-2145) is still in
+  `automation-dispatch-request.ts`.
+- Chat checkpoints (3daf932fcc4 and eight more): hold. Every Git call, the new ones too, goes through
+  `runCheckpointGit`, which switches the checkout's filters off (BAD-2161); `forkRestoreFiltersOff` and
+  `forkLeaveOutBehindLinks` are still asked in each restore step.
+- New deletes: a multi-repo workspace with a missing member (816325ec923, #92329) is not in this tag.
+  Threads and workers deleted from the sidebar (#92060, #92691) close the pane or chat and keep the files,
+  so no missing-drive, nested repository or snapshot check applies.
+- Panes and agents move between workspaces (cfaf6a4c289, #91031): fixed, below. A move keeps the pane key
+  and the session, so caps, guards and Pause all follow it. `layout.apply` refuses a phone and a teammate.
+
+**Moved agents.** `src/main/fork/moved-agents/moved-agent-folders.ts` lists the folders agents still work in
+after a move (a chat's `launchDirectory`, a terminal tab's `startupCwd`). A folder on that list counts as
+in use for the worker cleanup (`worker-archive-cleanup.ts`), a bot's own removal of a worker's workspace
+(`command-guards-own-worker-live.ts`) and `worktree.reclaim` (`fork-worktree-reclaim.ts`). A person's own
+delete still goes ahead, as upstream asks first.
+
+Looked at beyond the card:
+
+- Orca's own Claude or Codex is updated as soon as a listed model needs it (#87827): it only looks the
+  release up earlier. The install is the usual one, so the day's wait (BAD-1865) still holds.
+- A signed-in `orca serve` gets the assistants shared with its account (#90493): only what that account
+  accepted elsewhere, and the fork keeps Orca Cloud's sign-in off.
+- A fresh bot run uses the agent picked in Home before it is saved (#77990): it starts through the same
+  chat start as before.
+- Agent mail held for a stopped WSL distro (#90668): when the distro runs, each waiter looks again on the
+  usual path, so its holds are asked again.
+- The start page updates a host that is too old (#91628): a person's click, as in Settings.
+- `botWorkIntro` (#88807): one line in the bot's own answer; nothing is posted.
+- `pause-all-starters.test.ts` finds no start that is not in the table, and no row was added.
+
+Not covered, as before: a chat in Pi, which has no ACP launch, ignores an MCP profile.
+
+Decided here: the pull request recipe left the bot preamble (#91146) and is printed with the automations
+guide, so the fork's words in it ("merge it when you own the repository", BAD-715) are in
+`pullRequestPrompt` (`bot-work-choice-texts.ts`) only. Tests upstream deleted and the fork keeps were moved
+to upstream's new behavior: Lark is a place automations can use, a cut approval ends with one line after its
+description, and a window's tab list says whether the window is open.
+
+Upstream tests that fail because of a fork rule, as in v1.4.326 (`shell-core-port`, `bot-command-quoting`,
+two cases of `rewind-checkpoint-service`, one of `connector-act-routing`), and two new: a rewind with a
+filter that fails now succeeds, as no filter runs (BAD-2161), and `cut-prompt-text` meets the fork's line
+about hidden characters (BAD-1856).
+
+Tools and tests: `withFlatParts` answers `parts.bots.records` from `bots`, and
+`getOrchestrationDispatchAuthority` with nobody. Test stand-ins that named flat members now use it or name
+the part.
+
+Hook counts, counting names imported from fork files outside them: 2,235 uses in 972 files before, 2,242 in
+977 after. No name has fewer uses. Higher: the reply types of the fork's methods, `forkCloudServiceUrl` and
+`ForkMarkedName`, each in a file upstream split off.
+
+Settings: `botWorkIntro` and `unifiedSidebarIntro` are markers the app keeps itself;
+`experimentalNewAgentLoader` is reviewed writable. The catalog is regenerated.

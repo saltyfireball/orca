@@ -37,6 +37,7 @@ import {
   setForkPairingPersonConfirm,
   type PairingPersonAsk
 } from '../pairing-person/pairing-person-gate'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 
 const SESSION_ID = '77777777-7777-4777-8777-777777777777'
 const OTHER_SESSION_ID = '88888888-8888-4888-8888-888888888888'
@@ -131,7 +132,7 @@ describe('chat reply files stay in the workspace (BAD-1959)', () => {
       chatId: 60010,
       kind: 'dm'
     })
-    const runtime = {
+    const runtime = withFlatParts({
       bots: { enabled: () => true, list: () => [BOT] },
       getExternalConversationSeam: () => ({
         replyTarget: () => ({
@@ -145,7 +146,7 @@ describe('chat reply files stay in the workspace (BAD-1959)', () => {
       getConnectorCloud: () => null,
       listFolderWorkspaces: () => [{ id: BOT.folderWorkspaceId, folderPath: home }],
       telegramHost: { bridge, repliesFilled: () => void bridge.drainReplies(TG_BOT_ID) }
-    }
+    })
     const params = ConnectorReply.parse({
       sessionId: SESSION_ID,
       replyId: `file-out-${seq}`,

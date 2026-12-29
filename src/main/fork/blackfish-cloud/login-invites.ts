@@ -1,5 +1,5 @@
 // Blackfish Cloud sign-in by invite (BAD-1957, FORK.md "Blackfish Cloud sign-in by invite"): the
-// owner's invites at login.<domain>, called as this host's signed-in account (runtime.botCloudAuth,
+// owner's invites at login.<domain>, called as this host's signed-in account (runtime.parts.bots.botCloudAuth,
 // the call a share's invite email already uses). A bot's share list keeps one invite per person per
 // bot (source bot-share, sourceRef the bot id): adding someone creates theirs, removing them or
 // deleting the bot revokes it. Only with the provider Blackfish; anywhere else nothing is called.
@@ -156,15 +156,19 @@ const syncing = new Map<string, Promise<void>>()
  *  every invite made for it is revoked. Never throws. */
 export function forkSyncBotShareLoginInvites(
   runtime: {
-    botCloudAuth: BotInviteCloudCall | null
-    bots: { list: () => readonly { id: string; shares?: readonly BotShare[] }[] }
+    parts: {
+      bots: {
+        botCloudAuth: BotInviteCloudCall | null
+        records: { list: () => readonly { id: string; shares?: readonly BotShare[] }[] }
+      }
+    }
   },
   botId: string
 ): Promise<void> {
   return syncBotShareLoginInvites(
-    runtime.botCloudAuth,
+    runtime.parts.bots.botCloudAuth,
     botId,
-    () => runtime.bots.list().find((entry) => entry.id === botId)?.shares
+    () => runtime.parts.bots.records.list().find((entry) => entry.id === botId)?.shares
   )
 }
 

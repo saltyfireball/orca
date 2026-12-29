@@ -162,8 +162,8 @@ async function settingsSet(
   store: ReturnType<typeof memoryStore>,
   set: Settings
 ): Promise<ForkSettingsUpdateResult> {
-  const ctx = { runtime: { requireStore: () => store } }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only runtime.requireStore and, for a key that limits agents, the caller; fork.settings.update returns an update result.
+  const ctx = { runtime: withFlatParts({ requireStore: () => store }) }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only runtime.parts.host.requireStore and, for a key that limits agents, the caller; fork.settings.update returns an update result.
   return (await update.handler({ set } as never, ctx as never)) as ForkSettingsUpdateResult
 }
 

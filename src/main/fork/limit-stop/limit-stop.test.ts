@@ -64,7 +64,7 @@ async function mail(text: string): Promise<string> {
 function continueChat(params: { id: string; model?: string }) {
   const [method] = FORK_CHAT_CONTINUE_METHODS
   return method.handler(params, {
-    runtime: { openAgentSessionRecordStore: async () => rig.store }
+    runtime: { parts: { host: { openAgentSessionRecordStore: async () => rig.store } } }
   } as never)
 }
 

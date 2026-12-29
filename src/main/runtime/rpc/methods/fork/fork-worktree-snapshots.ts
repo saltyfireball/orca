@@ -21,7 +21,7 @@ export const FORK_WORKTREE_SNAPSHOT_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: ForkWorktreeSnapshotsListParams,
     handler: async (params, { runtime }) =>
-      listForkWorktreeSnapshots(runtime.requireStore(), params.repo)
+      listForkWorktreeSnapshots(runtime.parts.host.requireStore(), params.repo)
   }),
   defineMethod({
     name: 'fork.worktreeSnapshots.restore',
@@ -30,7 +30,7 @@ export const FORK_WORKTREE_SNAPSHOT_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: ForkWorktreeSnapshotsRestoreParams,
     handler: async (params, context) =>
-      restoreForkWorktreeSnapshot(context.runtime.requireStore(), {
+      restoreForkWorktreeSnapshot(context.runtime.parts.host.requireStore(), {
         id: params.id,
         ...(params.repo ? { repo: params.repo } : {}),
         ...(params.path ? { path: params.path } : {}),
@@ -44,6 +44,6 @@ export const FORK_WORKTREE_SNAPSHOT_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: ForkWorktreeSnapshotsPruneParams,
     handler: async (params, { runtime }) =>
-      pruneForkWorktreeSnapshots(runtime.requireStore(), params.repo)
+      pruneForkWorktreeSnapshots(runtime.parts.host.requireStore(), params.repo)
   })
 ] as const

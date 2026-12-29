@@ -87,7 +87,13 @@ export async function forkConnectorActCaller(
       )
     }
   }
-  await requireOwnBot(context, context.runtime.bots, bot, writes ? verb : null, appName)
+  await requireOwnBot(
+    context,
+    context.runtime.parts.bots.records,
+    bot,
+    writes ? verb : null,
+    appName
+  )
   requireOwnChatOnBackgroundRun(context, sessionId, appName)
 }
 
@@ -102,7 +108,7 @@ function requireOwnChatOnBackgroundRun(
   if (!verified || verified === sessionId) {
     return
   }
-  const { lookAround } = context.runtime
+  const { lookAround } = context.runtime.parts.bots
   if (lookAround.botOfLook(verified) || lookAround.botOfTidyUp(verified)) {
     throw new ConnectorActError(
       'connector_refused',

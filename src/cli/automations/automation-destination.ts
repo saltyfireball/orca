@@ -11,7 +11,6 @@ import {
   AutomationOwnerConflictError
 } from '../../shared/automations/ownership/automation-owner-conflict'
 import type { AutomationDestination } from '../../shared/automations/ownership/automation-owner-precondition'
-import type { SshTargetSummary } from '../../shared/remote-runtime/ssh/ssh-types'
 import type { Repo } from '../../shared/repository/repo-types'
 import { getRepoRoutingConnectionId } from '../../shared/execution-host/execution-host'
 import { getManagedOrcadSshTargetId } from '../../shared/execution-host/managed-orcad-execution-host'
@@ -62,7 +61,7 @@ async function sshTargetGeneration(
   client: RuntimeClient,
   targetId: string
 ): Promise<number | undefined> {
-  const { targets } = await fetchSshTargetSummaries<SshTargetSummary>(client)
+  const { targets } = await fetchSshTargetSummaries(client)
   const match = targets.find((candidate) => candidate.id === targetId)
   if (!match) {
     throw new AutomationOwnerConflictError(AUTOMATION_OWNER_CONFLICT_CODES.invalidDestination)
@@ -176,7 +175,7 @@ export async function createRepoAutomation(
   // Fork: the terminal surface joins the --model/--effort choices rather than replacing them.
   const terminalPatch = { ...rest.launchSetupPatch, surface: 'terminal' as const }
   // The caller's chat lives on this client's host, so only a local write names it.
-  const result = await writer.call<{ automation: Automation }>('automation.create', {
+  const result = await writer.call<RpcResultByMethod['automation.create']>('automation.create', {
     ...(useTerminalPatch ? { ...rest, launchSetupPatch: terminalPatch } : params),
     ...(fork ? await fork.caller(writer === client) : writer === client ? callerChat() : {})
   })
