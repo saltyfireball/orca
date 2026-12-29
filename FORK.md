@@ -17105,6 +17105,7 @@ Apply these in this order. Each one is a single commit.
 829. `BAD-2186 An agent's --restore-window and launch-app --activate wait for a person, remembered per app and chat, and are refused in a turn no person started`
 830. `BAD-2189 Pull, Sync and the rebase on base stop before they would replace a file git ignores, such as .env, and name it`
 831. `BAD-2200 Cherry-pick and Revert stop before they would replace a file git ignores, such as .env, and name it`
+832. `BAD-2190 A turn checkpoint restore's note names only files that exist, not the made-up name its rule check passes to git`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

@@ -347,6 +347,21 @@ describe('files ignored at the checkpoint', () => {
     expect(restored.note).toContain('.env')
   })
 
+  // BAD-2190: never the made-up name the rule check asks git about.
+  it('names only the files it left', async () => {
+    const service = makeService()
+    const path = await repoWorkspace()
+    await writeFile(join(path, '.env'), 'SECRET=1\n')
+    await service.captureForTurn(path, 'baseline')
+    const [baseline] = (await service.list(path)).checkpoints
+    await writeFile(join(path, '.gitignore'), 'ignored/\n')
+    await writeFile(join(path, 'made.txt'), 'agent\n')
+    await service.captureForTurn(path, 'turn')
+    const { note } = await service.restore(path, baseline.id)
+    expect(note).toContain('Left as they are (ignored, or over the size limit): .env.')
+    expect(note).not.toContain('orca-always-ignored')
+  })
+
   it('knows an ignored file that came while nothing else changed', async () => {
     const service = makeService()
     const path = await folder()
