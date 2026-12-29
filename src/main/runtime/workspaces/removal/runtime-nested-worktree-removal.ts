@@ -11,6 +11,9 @@ import {
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
+import type { RuntimeArchiveOutcome } from './runtime-registered-local-worktree-removal'
 import { composeWorktreeId } from '../../../../shared/worktree/id'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { assertNoLiveChildWorkerForRuntime } from './live-child-worker-refusal'
@@ -35,7 +38,12 @@ async function listRuntimeRemovalWorktrees(
   store: RuntimeStore,
   target: RuntimeWorktreeRemovalTarget,
   hostId: ExecutionHostId | undefined
-): Promise<{ repoPath: string; route: WorktreeRemovalRoute; worktrees: GitWorktreeInfo[] }> {
+): Promise<{
+  repo: Repo
+  route: WorktreeRemovalRoute
+  worktrees: GitWorktreeInfo[]
+  localOptions: LocalProjectWorktreeGitOptions
+}> {
   const [
     { resolveWorktreeRemovalRepoOwner },
     { resolveWorktreeRemovalRoute },
@@ -58,13 +66,18 @@ async function listRuntimeRemovalWorktrees(
     throw new Error('Nested worktree deletion is only available for Git workspaces.')
   }
   const route = resolveWorktreeRemovalRoute(hostId ?? getRepoExecutionHostId(owner.repo))
-  const { registeredWorktrees } = await listWorktreesOnRemovalRoute(
+  const { registeredWorktrees, localWorktreeGitOptions } = await listWorktreesOnRemovalRoute(
     route,
     owner.repo,
     store,
     target.path
   )
-  return { repoPath: owner.repo.path, route, worktrees: registeredWorktrees }
+  return {
+    repo: owner.repo,
+    route,
+    worktrees: registeredWorktrees,
+    localOptions: localWorktreeGitOptions
+  }
 }
 
 /** Lists what deleting the target would take with it: nested worktrees deepest-first, then the target. */
@@ -74,7 +87,7 @@ async function previewRuntimeNestedWorktreeRemoval(
   hostId: ExecutionHostId | undefined
 ): Promise<GitWorktreeInfo[]> {
   const [
-    { repoPath, route, worktrees },
+    { repo, route, worktrees },
     { getNestedWorktreeRemovalPlan },
     { resolveWorktreeRemovalHome }
   ] = await Promise.all([
@@ -83,7 +96,7 @@ async function previewRuntimeNestedWorktreeRemoval(
     import('../../../workspaces/removal/worktree-removal-execution-host-route')
   ])
   return getNestedWorktreeRemovalPlan({
-    repoPath,
+    repoPath: repo.path,
     worktreePath: target.path,
     worktrees,
     home: resolveWorktreeRemovalHome(route)
@@ -105,22 +118,69 @@ async function assertRuntimeCheckoutUnchanged(
   assertNestedWorktreeRemovalApproval(current ? [current] : [], [expected])
 }
 
+/** Fork (BAD-2188): what refuses the target's own delete, its archive hook included, comes first. */
+async function checkRuntimeParentBeforeNested(
+  store: RuntimeStore,
+  target: RuntimeWorktreeRemovalTarget,
+  hostId: ExecutionHostId | undefined,
+  plan: readonly GitWorktreeInfo[],
+  options: RemoveManagedWorktreeOptions
+): Promise<{ plan: readonly GitWorktreeInfo[]; archiveOutcome?: RuntimeArchiveOutcome }> {
+  const [
+    { repo, localOptions },
+    { forkCheckParentBeforeNested },
+    { runRuntimeArchiveHook },
+    { readWorktreeRemovalConfig }
+  ] = await Promise.all([
+    listRuntimeRemovalWorktrees(store, target, hostId),
+    import('../../../fork/nested-repo-work/parent-before-nested'),
+    import('./runtime-registered-local-worktree-removal'),
+    import('../../../git/worktrees/content-paths/worktree-shared-directories')
+  ])
+  return forkCheckParentBeforeNested({
+    repo,
+    worktreeId: target.id,
+    hostId: hostId ?? getRepoExecutionHostId(repo),
+    store,
+    localOptions,
+    discardSubmoduleWork: options.allowUnverifiedPtyStop === true,
+    plan,
+    relist: () => previewRuntimeNestedWorktreeRemoval(store, target, hostId),
+    runArchiveHook: async (registeredWorktree) =>
+      runRuntimeArchiveHook(
+        {
+          repo,
+          target,
+          registeredWorktree,
+          store,
+          localOptions,
+          hasLocalOptions: Object.keys(localOptions).length > 0,
+          runHooks: options.runHooks === true,
+          allowFailedArchiveHook: options.allowFailedArchiveHook === true
+        },
+        await readWorktreeRemovalConfig(repo, registeredWorktree.path)
+      )
+  })
+}
+
 /** Re-checks the reviewed plan, deletes nested children, then the target itself. */
 async function removeRuntimeApprovedNestedWorktrees(args: {
   store: RuntimeStore
   target: RuntimeWorktreeRemovalTarget
   hostId: ExecutionHostId | undefined
   approved: readonly NestedWorktreeRemovalApproval[]
-  force: boolean
+  options: RemoveManagedWorktreeOptions
   assertNoLiveChildWorker: (ids: readonly string[], hostId: ExecutionHostId | undefined) => void
   removeChild: (
     worktreeId: string,
     child: GitWorktreeInfo,
     checkoutGuard?: AcceptedCheckoutGuard
   ) => Promise<RemoveWorktreeResult>
-  removeTarget: () => Promise<RemoveWorktreeResult & { warning?: string }>
+  removeTarget: (
+    archiveOutcome: RuntimeArchiveOutcome | undefined
+  ) => Promise<RemoveWorktreeResult & { warning?: string }>
 }): Promise<RemoveWorktreeResult & { warning?: string }> {
-  if (!args.force) {
+  if (args.options.force !== true) {
     throw new Error('Deleting nested worktrees requires an explicit confirmation.')
   }
   await args.target.checkoutGuard?.verify()
@@ -159,9 +219,16 @@ async function removeRuntimeApprovedNestedWorktrees(args: {
       )
     )
   }
+  const checked = await checkRuntimeParentBeforeNested(
+    args.store,
+    args.target,
+    args.hostId,
+    plan,
+    args.options
+  )
   const children = await removeNestedWorktreePlanChildren(
     args.target.repoId,
-    plan,
+    checked.plan,
     async (id, child) => {
       await assertRuntimeCheckoutUnchanged(args.store, args.target, args.hostId, child)
       await assertRuntimeWorktreeRemovalTargetUnchanged(args.store, args.target)
@@ -177,11 +244,11 @@ async function removeRuntimeApprovedNestedWorktrees(args: {
   }
   const { preserved } = children
   try {
-    const parentCheckout = plan.at(-1)
+    const parentCheckout = checked.plan.at(-1)
     if (parentCheckout) {
       await assertRuntimeCheckoutUnchanged(args.store, args.target, args.hostId, parentCheckout)
     }
-    const result = await args.removeTarget()
+    const result = await args.removeTarget(checked.archiveOutcome)
     return preserved.length > 0 ? { ...result, nestedPreservedBranches: preserved } : result
   } catch (error) {
     throw withNestedPreservedBranches(error, preserved)
@@ -246,7 +313,7 @@ export class RuntimeNestedWorktreeRemoval {
       target,
       hostId,
       approved,
-      force: options.force === true,
+      options,
       assertNoLiveChildWorker: (ids, targetHostId) =>
         this.assertNoLiveChildWorker(ids, targetHostId),
       // The parent's nested-worktree guard re-lists, so each child must be gone before the next step.
@@ -264,8 +331,12 @@ export class RuntimeNestedWorktreeRemoval {
           },
           waitForBackgroundRemoval: true
         }),
-      removeTarget: () =>
-        this.host.removeManagedWorktree(worktreeSelector, { ...options, resolvedTarget: target })
+      removeTarget: (forkArchiveOutcome) =>
+        this.host.removeManagedWorktree(worktreeSelector, {
+          ...options,
+          resolvedTarget: target,
+          forkArchiveOutcome
+        })
     })
   }
 }

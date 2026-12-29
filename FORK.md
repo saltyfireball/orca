@@ -10341,6 +10341,22 @@ ones `SLRM-123 `).
     delete; a forced one goes on with the rest in the snapshot and a warning in the log.
   - Code: `src/main/fork/paused-operation/`, `src/shared/fork/paused-operation.ts`,
     `cleanup-paused-label.ts`. Test: `paused-operation-removal.test.ts`, real git.
+- **A refused delete keeps the nested worktrees (BAD-2188).** Deleting a workspace with worktrees nested in
+  it, once the person or caller agreed to the list, deleted those first and only then ran the workspace's
+  own checks and archive hook. When one of them refused, the nested worktrees were already gone.
+  - Now the workspace is asked first, from the window and over `worktree.rm` (the CLI's and a phone's
+    call): a drive that is not connected (BAD-2149), a paused operation (BAD-2144), a separate repository
+    with work in it or in a nested worktree (BAD-2120), its companions, its submodules, then its archive
+    hook. A refusal leaves every worktree as it was. The nested worktrees' own uncommitted files are
+    what the caller agreed to delete, so they do not refuse.
+  - The hook runs once, before the nested worktrees go instead of after, and its outcome is handed to the
+    workspace's own delete. It may commit in the workspace, but the delete stops when it changed a nested
+    worktree's branch or added one.
+  - Not covered: each nested worktree's own archive hook still runs just before that worktree goes, so one
+    that fails stops the delete with the worktrees before it already gone; the workspace's hook then runs
+    again on the next try. On native Windows a submodule is still checked last.
+  - Code: `src/main/fork/nested-repo-work/parent-before-nested.ts`. Test: `parent-before-nested.test.ts`,
+    real git and a real hook through both doors.
 - **A workspace delete stops at a separate repository inside it (BAD-2120).** A repository cloned into
   a workspace is not in the snapshot above: `git add -A` records it as one link. A forced delete took
   the clone with its uncommitted files and unpushed commits, and an unforced one did the same to a
@@ -16681,6 +16697,7 @@ Apply these in this order. Each one is a single commit.
 802. `BAD-2137 The missing-drive check of cleanup, Lost work and companion removals knows Windows drive letters and network shares, and on Linux the folders fstab mounts, and keeps a workspace whose whole top folder is gone or empty`
 803. `BAD-2149 Deleting a workspace by name is refused while its drive is not connected and names the drive, forced or not, and a person who read that can still Force Delete it`
 804. `BAD-2144 Deleting or cleaning up a workspace stops at a paused rebase, merge, cherry-pick, revert or bisect and names it, and the snapshot before a Force Delete keeps the edits an autostash set aside`
+805. `BAD-2188 Deleting a workspace with nested worktrees checks the workspace and runs its archive hook before any nested worktree is deleted, so a refused delete changes nothing`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -19476,6 +19493,12 @@ Upstream files only get short hooks, which keeps merges small:
   it has no call of its own there. `autostashed-edits.ts` exports `readAutostashCommitIds`. Cleanup's
   `pausedOperation` travels beside `missingDrive` (BAD-2127), and `evaluateWorkspaceCleanup` keeps on it
   before any rule. A merge that drops it fails `paused-operation-removal.test.ts`.
+- The workspace's checks before its nested worktrees (BAD-2188): `removeApprovedNestedWorktrees` and
+  `removeRuntimeApprovedNestedWorktrees` call `forkCheckParentBeforeNested` and delete by the plan it
+  returns. The hook step is its own function in `execute-worktree-removal.ts` (`runParentArchiveHook`) and
+  `runtime-registered-local-worktree-removal.ts` (`runRuntimeArchiveHook`), and both removals take a
+  `forkArchiveOutcome` instead of running it again. A merge that drops one fails
+  `parent-before-nested.test.ts`.
 - Separate repositories inside a deleted workspace (BAD-2120): `forkRefuseNestedRepoWork` is called in
   `registered-local-worktree-preflight.ts` (after the preflight and at the end of `verifyBeforeDelete`),
   `remove-unregistered-worktree.ts` and `runtime-unregistered-worktree-removal.ts` (before terminals

@@ -93,7 +93,7 @@ export function registerWorktreeRemovalHandlers(
             removalArgs: args,
             remove
           })
-        : { preserved: [] }
+        : { preserved: [], parent: undefined, archiveOutcome: undefined }
       if (nested.replacementCheckoutAtPath) {
         return {
           ...keptForCheckoutAtPath(nested),
@@ -102,9 +102,10 @@ export function registerWorktreeRemovalHandlers(
         }
       }
       const nestedPreservedBranches = nested.preserved
-      const expectedCheckout = args.approvedNestedWorktrees?.find((item) =>
-        areWorktreePathsEqual(item.path, worktreePath)
-      )
+      // Fork (BAD-2188): the workspace's archive hook ran by now and may have moved its branch.
+      const expectedCheckout =
+        nested.parent ??
+        args.approvedNestedWorktrees?.find((item) => areWorktreePathsEqual(item.path, worktreePath))
       const executionArgs = expectedCheckout ? { ...args, expectedCheckout } : args
       const accept = async (): Promise<RemoveWorktreeResult> => {
         // Another client may acquire removal while this request waits for acceptance.
@@ -118,7 +119,8 @@ export function registerWorktreeRemovalHandlers(
           repo,
           repoId,
           worktreePath,
-          removalHostId
+          removalHostId,
+          nested.archiveOutcome
         )
       }
       // Read before the purge drops the row; listeners hear `removed` after it.

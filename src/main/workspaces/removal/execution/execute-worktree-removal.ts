@@ -45,7 +45,9 @@ export async function executeWorktreeRemoval(
   repo: Repo,
   repoId: string,
   worktreePath: string,
-  removalHostId: ExecutionHostId
+  removalHostId: ExecutionHostId,
+  /** Fork (BAD-2188): the hook already ran, before the nested worktrees went. */
+  forkArchiveOutcome?: ArchiveHookOutcome
 ): Promise<RemoveWorktreeResult> {
   if (isFolderRepo(repo)) {
     // Removing a plain folder workspace touches no files, so it works offline too.
@@ -153,15 +155,14 @@ export async function executeWorktreeRemoval(
 
   // Archive failure must refuse before PTY teardown or checkout deletion (#19334).
   const willCheckOrRunArchiveHook = Boolean(hooks?.scripts.archive && !args.skipArchive)
-  const archiveHookOutcome: ArchiveHookOutcome = hooks?.scripts.archive
-    ? await runArchiveHookBeforeRemoval(
-        { registeredWorktree, repo, hooks, projectStore: store },
-        args,
-        localWorktreeGitOptions
-      )
-    : archiveOnlyInCheckout
-      ? { archiveHookSkipped: { reason: 'checkout-only' } }
-      : {}
+  const archiveHookOutcome =
+    forkArchiveOutcome ??
+    (await runParentArchiveHook(
+      { registeredWorktree, repo, projectStore: store },
+      { hooks, archiveOnlyInCheckout },
+      args,
+      localWorktreeGitOptions
+    ))
   // Reuse the initial listing only when zero async I/O or Git mutations ran since it returned.
   const canReusePrelisted =
     registeredWorktrees.includes(registeredWorktree) &&
@@ -191,10 +192,25 @@ export async function executeWorktreeRemoval(
   )
 }
 
-type ArchiveHookOutcome = Pick<
+export type ArchiveHookOutcome = Pick<
   RemoveWorktreeResult,
   'archiveHookOverride' | 'archiveHookRan' | 'archiveHookSkipped'
 >
+
+export async function runParentArchiveHook(
+  hook: Omit<Parameters<typeof runArchiveHookBeforeRemoval>[0], 'hooks'>,
+  config: Pick<
+    Awaited<ReturnType<typeof readWorktreeRemovalConfig>>,
+    'hooks' | 'archiveOnlyInCheckout'
+  >,
+  args: RemoveWorktreeArgs,
+  localOptions: LocalProjectWorktreeGitOptions
+): Promise<ArchiveHookOutcome> {
+  if (config.hooks?.scripts.archive) {
+    return runArchiveHookBeforeRemoval({ ...hook, hooks: config.hooks }, args, localOptions)
+  }
+  return config.archiveOnlyInCheckout ? { archiveHookSkipped: { reason: 'checkout-only' } } : {}
+}
 
 /** Throws when the hook fails and the caller did not allow that. */
 async function runArchiveHookBeforeRemoval(

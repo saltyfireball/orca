@@ -13,6 +13,9 @@ import {
   removeNestedWorktreePlanChildren,
   type NestedWorktreeChildrenRemovalResult
 } from '../nested-worktree-removal-plan'
+import { readWorktreeRemovalConfig } from '../../../git/worktrees/content-paths/worktree-shared-directories'
+import { forkCheckParentBeforeNested } from '../../../fork/nested-repo-work/parent-before-nested'
+import { runParentArchiveHook, type ArchiveHookOutcome } from './execute-worktree-removal'
 import type { RemoveWorktreeArgs, WorktreeRemovalContext } from './worktree-removal-request'
 import { assertLocalWorktreeRemovalServed } from '../local-worktree-removal-admission'
 
@@ -45,7 +48,13 @@ export async function removeApprovedNestedWorktrees(args: {
   hostId: ExecutionHostId
   removalArgs: RemoveWorktreeArgs
   remove: (args: RemoveWorktreeArgs) => Promise<RemoveWorktreeResult>
-}): Promise<NestedWorktreeChildrenRemovalResult> {
+}): Promise<
+  NestedWorktreeChildrenRemovalResult & {
+    /** Fork (BAD-2188): the workspace as its archive hook left it, and that hook's outcome. */
+    parent?: GitWorktreeInfo
+    archiveOutcome?: ArchiveHookOutcome
+  }
+> {
   const { context, repo, worktreePath, hostId, removalArgs, remove } = args
   if (!removalArgs.force || !removalArgs.approvedNestedWorktrees) {
     throw new Error('Deleting nested worktrees requires an explicit confirmation.')
@@ -56,13 +65,36 @@ export async function removeApprovedNestedWorktrees(args: {
     plan.map((entry) => composeWorktreeId(repo.id, entry.path)),
     hostId
   )
-  return removeNestedWorktreePlanChildren(repo.id, plan, (worktreeId, child) =>
-    remove({
-      ...removalArgs,
-      hostId,
-      worktreeId,
-      approvedNestedWorktrees: undefined,
-      expectedCheckout: child
-    })
+  const localOptions = getWorktreeRemovalGitOptions(context.store, repo, worktreePath)
+  // Fork (BAD-2188): a refused delete changes nothing.
+  const checked = await forkCheckParentBeforeNested({
+    repo,
+    worktreeId: removalArgs.worktreeId,
+    hostId,
+    store: context.store,
+    localOptions,
+    discardSubmoduleWork: removalArgs.allowUnverifiedPtyStop === true,
+    plan,
+    relist: () => previewNestedWorktreeRemoval(context, repo, worktreePath, hostId),
+    runArchiveHook: async (parent) =>
+      runParentArchiveHook(
+        { registeredWorktree: parent, repo, projectStore: context.store },
+        await readWorktreeRemovalConfig(repo, parent.path),
+        removalArgs,
+        localOptions
+      )
+  })
+  const children = await removeNestedWorktreePlanChildren(
+    repo.id,
+    checked.plan,
+    (worktreeId, child) =>
+      remove({
+        ...removalArgs,
+        hostId,
+        worktreeId,
+        approvedNestedWorktrees: undefined,
+        expectedCheckout: child
+      })
   )
+  return { ...children, parent: checked.plan.at(-1), archiveOutcome: checked.archiveOutcome }
 }
