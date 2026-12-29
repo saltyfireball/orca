@@ -28,6 +28,7 @@ import { Button } from '../../ui/button'
 import { formatAtRiskLocalFileNames } from '@/lib/workspace/display/at-risk-local-files-label'
 import { WorkspaceCleanupMetadataText } from '@/components/workspace-cleanup/candidate-list/workspace-cleanup-metadata-chip'
 import { forkCleanupDriveLabel } from '@/fork/cleanup-drive/cleanup-drive-label'
+import { forkCleanupPausedLabel } from '@/fork/cleanup-drive/cleanup-paused-label'
 import { formatCleanupKeepCause } from './workspace-cleanup-run-labels'
 import {
   WorkspaceCleanupWorkspaceLine,
@@ -186,7 +187,9 @@ function KeptReason({ row }: { row: WorkspaceCleanupRunRow }): React.JSX.Element
       : null
   const cause = row.missingDrive
     ? forkCleanupDriveLabel(row.missingDrive)
-    : formatCleanupKeepCause(row.keepCause, t)
+    : row.pausedOperation
+      ? forkCleanupPausedLabel(row.pausedOperation)
+      : formatCleanupKeepCause(row.keepCause, t)
   const label = names
     ? t('components.settings.workspaceCleanup.keep.withDetail', '{{cause}} · {{detail}}', {
         cause,

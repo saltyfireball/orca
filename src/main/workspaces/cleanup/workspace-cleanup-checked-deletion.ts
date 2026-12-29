@@ -51,6 +51,7 @@ export type RemovalOutcome = Pick<
   | 'keepCause'
   | 'waiting'
   | 'missingDrive'
+  | 'pausedOperation'
   | 'keptOnRecheck'
   | 'branchKept'
   | 'error'

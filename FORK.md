@@ -10305,6 +10305,27 @@ ones `SLRM-123 `).
     deleted.
   - Code: `git-text-merge-drivers.ts`. Test: `git-branch-cleanup-real-git.test.ts`, real git.
 
+- **A delete stops at a paused rebase, and the snapshot keeps what it set aside (BAD-2144).** `git rebase
+  --autostash` (and `git merge --autostash`) puts uncommitted edits in a commit only a file in the
+  checkout's Git folder names. While it is stopped, `git status` is clean and `git stash list` is empty,
+  so a delete, forced or not, dropped the edits and the snapshot above did not hold them.
+  - A checkout with a paused rebase, merge, cherry-pick, revert, `git am` or bisect, or with an autostash
+    left, counts as holding work. A delete is refused and names it: `Git work is unfinished in this
+    workspace: a paused rebase with edits Git set aside.`, with the command that ends it. Who may go past
+    it is BAD-2120's rule below: only a person, with Force Delete after that message. A nested
+    repository, a submodule and a companion checkout are named the same way.
+  - Workspace cleanup keeps such a workspace as `uncommitted-changes` and names the operation in the run
+    report, the CLI and the review dialog, before any rule is read. An older window shows uncommitted
+    changes. Cleanup reads the workspace and its companions; one paused only inside a submodule is
+    stopped by the delete itself, so its row says failed with the same words.
+  - The snapshot keeps the set-aside commit as an extra parent. A restore puts the edits back in the
+    files when nothing else had changed and they apply, else in `git stash` with a note. The operation
+    itself is not restored: HEAD is where it was, detached during a rebase.
+  - Not kept: what a submodule or nested repository had set aside. The snapshot never holds their files,
+    so a person who forces past the message loses it. An autostash Orca cannot read stops an unforced
+    delete; a forced one goes on with the rest in the snapshot and a warning in the log.
+  - Code: `src/main/fork/paused-operation/`, `src/shared/fork/paused-operation.ts`,
+    `cleanup-paused-label.ts`. Test: `paused-operation-removal.test.ts`, real git.
 - **A workspace delete stops at a separate repository inside it (BAD-2120).** A repository cloned into
   a workspace is not in the snapshot above: `git add -A` records it as one link. A forced delete took
   the clone with its uncommitted files and unpushed commits, and an unforced one did the same to a
@@ -16594,6 +16615,7 @@ Apply these in this order. Each one is a single commit.
 794. `BAD-2187 A branch that removed lines from a merge=union file is no longer deleted as merged: the merged-branch proof overrides Git's built-in union driver too`
 795. `BAD-2137 The missing-drive check of cleanup, Lost work and companion removals knows Windows drive letters and network shares, and on Linux the folders fstab mounts, and keeps a workspace whose whole top folder is gone or empty`
 796. `BAD-2149 Deleting a workspace by name is refused while its drive is not connected and names the drive, forced or not, and a person who read that can still Force Delete it`
+797. `BAD-2144 Deleting or cleaning up a workspace stops at a paused rebase, merge, cherry-pick, revert or bisect and names it, and the snapshot before a Force Delete keeps the edits an autostash set aside`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -19379,6 +19401,10 @@ Upstream files only get short hooks, which keeps merges small:
   `stale-worktree-registration-preflight.ts` and `remove-worktree-without-checkout.ts` (both before the
   companions). Its words share BAD-2120's waiver and `isNestedRepoRemovalRefusal`. A merge that drops a
   call fails `unplugged-drive-removal.test.ts`.
+- Paused operations in a deleted workspace (BAD-2144): `forkRefuseNestedRepoWork` (next entry) asks too, so
+  it has no call of its own there. `autostashed-edits.ts` exports `readAutostashCommitIds`. Cleanup's
+  `pausedOperation` travels beside `missingDrive` (BAD-2127), and `evaluateWorkspaceCleanup` keeps on it
+  before any rule. A merge that drops it fails `paused-operation-removal.test.ts`.
 - Separate repositories inside a deleted workspace (BAD-2120): `forkRefuseNestedRepoWork` is called in
   `registered-local-worktree-preflight.ts` (after the preflight and at the end of `verifyBeforeDelete`),
   `remove-unregistered-worktree.ts` and `runtime-unregistered-worktree-removal.ts` (before terminals

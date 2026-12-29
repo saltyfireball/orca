@@ -90,7 +90,7 @@ export async function forkSnapshotBeforeWorktreeRemoval(
   }
   const git = appGit(options.wslDistro)
   try {
-    await createWorktreeSnapshot(git, worktreePath, Date.now())
+    await createWorktreeSnapshot(git, worktreePath, Date.now(), { wslDistro: options.wslDistro })
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error)
     if (force) {

@@ -13,7 +13,7 @@ export type WorktreeMoveInProgress = {
 
 export const WORKTREE_MOVE_LISTED_UNMERGED = 5
 
-const ENDS: Record<WorktreeMoveOperation, string> = {
+export const WORKTREE_MOVE_OPERATION_ENDS: Record<WorktreeMoveOperation, string> = {
   merge: 'resolve the conflicts and git commit, or git merge --abort',
   rebase: 'git rebase --continue after resolving, or git rebase --abort',
   am: 'git am --continue after resolving, or git am --abort',
@@ -35,5 +35,5 @@ export function worktreeMoveInProgressMessage(state: WorktreeMoveInProgress): st
   }
   const article = state.operation === 'am' ? 'An' : 'A'
   const name = state.operation === 'am' ? 'am (patch apply)' : state.operation
-  return `${article} ${name} is in progress in the workspace${files}. A move would carry its files as plain edits and the target would not know about the ${state.operation}. Finish it first: ${ENDS[state.operation]}.`
+  return `${article} ${name} is in progress in the workspace${files}. A move would carry its files as plain edits and the target would not know about the ${state.operation}. Finish it first: ${WORKTREE_MOVE_OPERATION_ENDS[state.operation]}.`
 }
