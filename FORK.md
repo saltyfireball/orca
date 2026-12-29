@@ -6194,6 +6194,23 @@ ones `SLRM-123 `).
     in a worktree of its own are held at the fourth failure and a person's commit starts them again;
     ten unknown starts, then held until a pass) and `ci-run-commits.test.ts` (a real chat host tells
     the watcher of a commit call and no other); each fails with its part undone.
+  - **A commit another run made (BAD-2136).** The failing commit was compared with the rule's own
+    previous run only, so with two `github.ci_failed` rules on one branch whose agents pushed in turn
+    each read the other's commit as a person's, and neither reached the limit; the same for a commit
+    an earlier, slower run pushed after a newer one had started. A commit any run on this host made in
+    the last 12 hours now counts for every such rule on the branch (`otherRunMadeCommit`,
+    `own-pr-loop-run.ts`: CI runs on the same branch first, then the newest runs of any automation, 20
+    in all, and what was noted of each). A CI run on the branch is read as the rule's previous run is.
+    Any other run is read by the worktrees it made, its workers' and the folders its chat committed
+    in, never the shared checkout it was started in, where a person commits too. Only a run known to
+    have made the commit counts: one that cannot be read leaves the answer to the rule's previous run,
+    so a person's commit still starts the count again. On a host with such a rule, the commits of every
+    run are noted while it works, not only the newest CI start's. Limits: a chat a person started is no
+    run, so its commit starts the count again; a commit a person makes in a folder an agent's run also
+    committed in reads as the agent's. Tests: `connector-run-guard.test.ts` (two rules pushing in turn
+    are both held at the fourth failure and a person's commit starts both; an earlier run's commit,
+    also once its worktree is gone; a run of another automation, but not a person's commit in the
+    checkout that run was started in); each fails with the read undone.
   - Tests: `own-pr-loop.test.ts` hands raw deliveries to the machine `createConnectorCloud` makes
     (through `dispatchDelivery`, as the poll client does) into a real store, `AutomationService`,
     bot dispatcher and orchestration database with real Dispatches: a loop of five stops at the
@@ -16870,6 +16887,7 @@ Apply these in this order. Each one is a single commit.
 814. `BAD-2163 An @ in other people's words reads \\@ in a prompt, and their control characters go: interactive Claude in a terminal drops hidden characters, so the zero-width space let the file through`
 815. `BAD-2176 fork-windows-junction-test.yml, a dispatch-only workflow on a hosted Windows runner, runs turn-checkpoint.test.ts with its real junction case and fails when that case is skipped; the workflow guard keeps it on`
 816. `BAD-2134 An agent's edit of the prompt or trigger of another of its automations into the work of one a person switched off waits for a person, as making it again does`
+817. `BAD-2136 The CI fix loop limit counts a commit any agent run on this host made, for every github.ci_failed rule on the branch, so two rules cannot keep each other's loop alive; a person's commit still starts the count again`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

@@ -60,7 +60,7 @@ export type OwnPrLoopDeps = {
   /** When a person last released this automation's held starts (Dismiss on its inbox row); 0 never. */
   releasedAt?(automationId: string): Promise<number>
   now?: () => number
-} & Pick<CiFixLoopDeps, 'runMadeCommit' | 'lastPassAt'>
+} & Pick<CiFixLoopDeps, 'runMadeCommit' | 'otherRunMadeCommit' | 'lastPassAt'>
 
 function isSkipped(run: Pick<AutomationRun, 'status'>): boolean {
   return run.status.startsWith('skipped_')
