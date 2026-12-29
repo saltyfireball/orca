@@ -12285,6 +12285,18 @@ ones `SLRM-123 `).
     (when the repository has no required checks, every check on that commit). Checks still
     running are not a failure: the report is turned back without using a round, at most 10
     times. A folder (non-git) workspace supports command checks only.
+  - **Checks that have not reported (BAD-2181).** GitHub lists only checks that reported, so a done
+    sent right after a push read as no failure and passed. With no check at all, the report is turned
+    back as pending for two minutes from the push (the time git's reflog has for the remote branch, or
+    when the pull request opened if later; Orca's first look at the commit where there is no reflog).
+    After that it passes, and the done says `passed, no checks reported`, so a repository with no CI
+    still settles. Unless GitHub says the merge rules are met, Orca reads the checks the base branch
+    requires (classic protection and rulesets) and holds the done on each that has not reported, by
+    name. When it can't read them and the merge is blocked with no review due, it holds on one
+    unnamed check. The later-push watch reads by the same rule. The pull request card counts a
+    required check that never reported as running, so it does not say passed (its read of the base
+    branch's rules, kept 10 minutes, now asks for the required checks too), and a goal or a CI watch
+    waits with it. The task page's own list and preview still show only what reported.
   - **Pass.** The done settles the Task as before, and the checks' result is added to the done
     message the coordinator reads.
   - **Fail.** The worker's `orca orchestration send --type worker_done` fails with the output's
@@ -12334,7 +12346,7 @@ ones `SLRM-123 `).
   - **Limits.** A worker started `--on` a paired server is judged on that server (BAD-763, below),
     which must run this fork build.
   - Code is in `src/main/fork/completion-contract/` (`completion-gate.ts` the settle/bounce rule
-    over the store, `check-runner.ts`, `pr-checks.ts`, `contract-store.ts`,
+    over the store, `check-runner.ts`, `pr-checks.ts`, `pr-checks-settle.ts`, `contract-store.ts`,
     `completion-gate-live.ts` the hooks), `src/shared/fork/completion-contract.ts` (the pure
     state machine, fencing and settings), `src/cli/fork/completion-contract-*.ts` and
     `src/main/runtime/rpc/methods/fork/fork-completion-contract.ts`; the later-push watch is
@@ -17507,6 +17519,7 @@ Apply these in this order. Each one is a single commit.
 860. `BAD-2212 A goal loop's look at its workspace never locks the index, and a test finds every git diff and reads its arguments`
 861. `BAD-2198 Tests follow the linked folders a rewind left out to the chat's notice, on the desktop and the phone`
 862. `BAD-2197 orca bot set takes --code-work, --questions and --all-bots as upstream's does, and a test fails when upstream's command has a flag the fork's list lacks`
+863. `BAD-2181 A worker's done waits for its pull request's first check for two minutes after the push, then passes as no checks reported, and names required checks that never reported; the pull request card does not say passed without them`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -20227,6 +20240,11 @@ Upstream files only get short hooks, which keeps merges small:
   `-seam.ts` carry `forkRefuses`; `agent-pending-prompt.ts`, `telegram-prompt-format.ts`,
   `lark-router-types.ts` and `lark-prompt-delivery.ts` carry `forkRefuse` and show the line. A merge
   that drops one fails `typed-refusal.test.ts`.
+- Required checks that never reported (BAD-2181): `repository-merge-metadata.ts` adds
+  `FORK_REQUIRED_CHECK_REF_FIELDS` and `FORK_REQUIRED_CHECK_RULE_FIELDS` to its query and returns
+  `forkRequiredChecks` (a field in `repository-merge-metadata-cache.ts`);
+  `pull-request-lookup-hydration.ts` passes the rollup through `forkRollupWithUnreported`. A merge that
+  drops one fails `required-checks.test.ts`.
 - Ignored files on a pull (BAD-2189): `remote.ts` (`gitPullWithArgs`, after a fetch of its own where
   none was made) calls `forkKeepIgnoredFilesOnPull` and `remote-rebase.ts` (after its fetch)
   `forkKeepIgnoredFiles`; both pass its error on unworded. The stock `remote-pull-collision-real-git.test.ts` expects that one fetch. `commit-actions.ts`

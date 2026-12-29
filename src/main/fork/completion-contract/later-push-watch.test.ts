@@ -224,6 +224,34 @@ describe('a push after a --require-pr-checks Task settled', () => {
     expect(escalations(db)).toHaveLength(1)
   })
 
+  it('gives a new push the same wait for its first check, at the gate and after it (BAD-2181)', async () => {
+    const { runtime, db, task, dispatch, settle } = rig()
+    const noChecks = (head: string) => void Object.assign(pr, { head, checks: [] })
+    noChecks('4'.repeat(40))
+    const done = JSON.stringify({ outcome: 'succeeded', dispatchId: dispatch.id })
+    const early = await forkGateWorkerDone(
+      runtime,
+      db,
+      { type: 'worker_done', subject: 'done', payload: done },
+      dispatch.id
+    )
+    expect(early).toMatchObject({
+      kind: 'answer',
+      receipt: { lifecycle: { reason: expect.stringContaining('has not finished') } }
+    })
+    await vi.advanceTimersByTimeAsync(2 * MINUTE)
+    await settle()
+    expect(outcomes(db, task.id)).toEqual(['pending', 'pass'])
+
+    noChecks('5'.repeat(40))
+    await vi.advanceTimersByTimeAsync(MINUTE + 3_000)
+    expect(readWatch(db, task.id)?.seenHead).toBe('5'.repeat(40))
+    expect(outcomes(db, task.id)).toEqual(['pending', 'pass'])
+    await vi.advanceTimersByTimeAsync(3 * MINUTE)
+    expect(outcomes(db, task.id)).toEqual(['pending', 'pass', 'pass'])
+    expect(escalations(db)).toEqual([])
+  })
+
   it('stops reading once the pull request is merged', async () => {
     const { db, task, settle } = rig()
     await settle()

@@ -2,6 +2,7 @@ import type { GitHubRepositoryIdentity as OwnerRepo } from '../../../../shared/g
 import type { GhExecOptions } from './../github-exec-scope'
 import { detectRepositoryMergeMetadata } from './../detect/repository-merge-metadata'
 import { mapPRState } from '../../api/github-read-response'
+import { forkRollupWithUnreported } from '../../../fork/required-checks/required-checks'
 import {
   normalizePullRequestLookupData,
   type PullRequestLookupData
@@ -42,7 +43,12 @@ export async function hydratePullRequestLookupData(
       : undefined
   return {
     ...normalized,
-    statusCheckRollup: checks ?? [],
+    // Fork (BAD-2181): a required check that never reported is waited for, not passed over.
+    statusCheckRollup: forkRollupWithUnreported(
+      checks ?? [],
+      checks && mergeMetadata?.forkRequiredChecks,
+      normalized.mergeStateStatus
+    ),
     checksUnavailable: checks === undefined,
     ...(mergeMetadata ? { mergeQueueRequired: mergeMetadata.mergeQueueRequired } : {}),
     ...(mergeMetadata ? { autoMergeAllowed: mergeMetadata.autoMergeAllowed } : {}),

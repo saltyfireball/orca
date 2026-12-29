@@ -13,6 +13,11 @@ import { extractExecError } from '../../../git/command-runner/process-capture/ex
 import { extractGraphqlErrors } from '../../project-view/project-error-classification'
 import type { GhExecOptions } from './../github-exec-scope'
 import {
+  FORK_REQUIRED_CHECK_REF_FIELDS,
+  FORK_REQUIRED_CHECK_RULE_FIELDS,
+  forkRequiredCheckNames
+} from '../../../fork/required-checks/required-checks'
+import {
   MERGE_QUEUE_CACHE_TTL_MS,
   MERGE_QUEUE_UNKNOWN_CACHE_TTL_MS,
   repositoryMergeMetadataCache,
@@ -129,8 +134,8 @@ async function readRepositoryMergeMetadata(
       squashMergeAllowed
       autoMergeAllowed
       mergeQueue(branch: $branch) { id }
-      ref(qualifiedName: $qualified) {
-        rules(first: 50) { nodes { type${withRuleMergeMethods ? ' parameters { ... on PullRequestParameters { allowedMergeMethods } }' : ''} } }
+      ref(qualifiedName: $qualified) {${withRuleMergeMethods ? ` ${FORK_REQUIRED_CHECK_REF_FIELDS}` : ''}
+        rules(first: 50) { nodes { type${withRuleMergeMethods ? ` parameters { ... on PullRequestParameters { allowedMergeMethods } ${FORK_REQUIRED_CHECK_RULE_FIELDS} }` : ''} } }
       }
     }
   }`
@@ -220,6 +225,7 @@ async function readRepositoryMergeMetadata(
       autoMergeAllowed:
         typeof repository?.autoMergeAllowed === 'boolean' ? repository.autoMergeAllowed : null,
       viewerCanMerge: viewerPermissionAllowsMerge(repository?.viewerPermission),
+      forkRequiredChecks: forkRequiredCheckNames(repository?.ref),
       ...(mergeMethodSettings ? { mergeMethodSettings } : {})
     }
     // Missing repository data remains unknown and retries on the short TTL.
@@ -260,7 +266,7 @@ function lacksRuleMergeMethodsSchema(error: unknown): boolean {
   return (
     errors.length > 0 &&
     errors.every((graphqlError) =>
-      /'(?:parameters|allowedMergeMethods)'|\bPullRequestParameters\b/.test(
+      /'(?:parameters|allowedMergeMethods|refUpdateRule|requiredStatusCheckContexts|requiredStatusChecks)'|\b(?:PullRequest|RequiredStatusChecks)Parameters\b/.test(
         graphqlError.message ?? ''
       )
     )

@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { evidenceText } from '../../../shared/fork/completion-contract'
 import { evaluatePrChecks, requiredChecks, rollupChecks, type PrChecksPort } from './pr-checks'
 
 const HEAD = 'a'.repeat(40)
@@ -87,15 +88,125 @@ describe('evaluatePrChecks', () => {
   })
 })
 
+describe('checks that have not reported (BAD-2181)', () => {
+  const NOW = Date.parse('2026-01-05T12:00:00Z')
+  const minutesAgo = (minutes: number) => NOW - minutes * 60_000
+  beforeEach(() => void vi.useFakeTimers({ now: NOW }))
+  afterEach(() => void vi.useRealTimers())
+
+  /** A pull request on GitHub: what it reports, what its base requires, when it was pushed. */
+  const remote = (
+    extra: Record<string, unknown>,
+    { required = [] as string[], ruled = [] as string[], pushed = null as number | null } = {}
+  ): PrChecksPort => ({
+    gh: async (args) => {
+      if (args[1] === 'view') {
+        return JSON.stringify(
+          view({
+            url: 'https://github.com/acme/app/pull/7',
+            baseRefName: 'main',
+            headRefName: 'feature/x',
+            createdAt: new Date(minutesAgo(60)).toISOString(),
+            mergeStateStatus: 'BLOCKED',
+            reviewDecision: '',
+            ...extra
+          })
+        )
+      }
+      if (args[0] === 'api') {
+        const ref = {
+          refUpdateRule: { requiredStatusCheckContexts: required },
+          rules: {
+            nodes: [
+              { parameters: null },
+              { parameters: { requiredStatusChecks: ruled.map((context) => ({ context })) } }
+            ]
+          }
+        }
+        return JSON.stringify({ data: { repository: { ref } } })
+      }
+      return '[]'
+    },
+    git: async (args) =>
+      args[0] === 'for-each-ref'
+        ? pushed === null
+          ? ''
+          : 'refs/remotes/origin/feature/x\n'
+        : args[0] === 'log'
+          ? `origin/feature/x@{${(pushed ?? 0) / 1000}}\n`
+          : `${HEAD}\n`
+  })
+  const green = [{ name: 'lint', status: 'COMPLETED', conclusion: 'SUCCESS' }]
+  const check = (port: PrChecksPort) => evaluatePrChecks(port, 'feature/x', 40)
+
+  it('holds a done right after the push, and passes a repository with no CI after the wait', async () => {
+    const clean = { mergeStateStatus: 'CLEAN' }
+    const held = await check(remote(clean, { pushed: minutesAgo(1) }))
+    expect(held).toMatchObject({ ok: false, pending: true })
+    expect(held.output).toContain('No check has reported on this commit yet')
+
+    const passed = await check(remote(clean, { pushed: minutesAgo(3) }))
+    expect(passed).toMatchObject({ ok: true, noChecks: true })
+    expect(evidenceText([passed])).toContain('passed, no checks reported')
+  })
+
+  it('counts from the pull request when it opened after the push', async () => {
+    const opened = { mergeStateStatus: 'CLEAN', createdAt: new Date(minutesAgo(1)).toISOString() }
+    expect(await check(remote(opened, { pushed: minutesAgo(30) }))).toMatchObject({ pending: true })
+  })
+
+  it('counts from the first look when git has no record of the push', async () => {
+    const unknown = remote({ mergeStateStatus: 'CLEAN', number: 8 })
+    expect(await check(unknown)).toMatchObject({ pending: true })
+    vi.setSystemTime(NOW + 2 * 60_000)
+    expect(await check(unknown)).toMatchObject({ ok: true, noChecks: true })
+  })
+
+  it('names required checks that never reported, from protection and rulesets', async () => {
+    const result = await check(
+      remote({ statusCheckRollup: green }, { required: ['lint', 'build'], ruled: ['all passed'] })
+    )
+    expect(result).toMatchObject({ ok: false, pending: true })
+    expect(result.output).toContain('Running or not reported: build, all passed')
+  })
+
+  it('passes once every required check reported, or GitHub says the rules are met', async () => {
+    const rollup = { statusCheckRollup: green }
+    expect(await check(remote(rollup, { required: ['lint'] }))).toMatchObject({ ok: true })
+    const met = { ...rollup, mergeStateStatus: 'CLEAN' }
+    expect(await check(remote(met, { required: ['build'] }))).toMatchObject({ ok: true })
+  })
+
+  it('waits on a blocked merge whose rules it cannot read, unless a review explains it', async () => {
+    const unreadable = (extra: Record<string, unknown>): PrChecksPort => {
+      const known = remote({ statusCheckRollup: green, ...extra })
+      return {
+        ...known,
+        gh: async (args) => {
+          if (args[0] === 'api') {
+            throw new Error('no access')
+          }
+          return await known.gh(args)
+        }
+      }
+    }
+    expect(await check(unreadable({}))).toMatchObject({ ok: false, pending: true })
+    expect(await check(unreadable({ reviewDecision: 'REVIEW_REQUIRED' }))).toMatchObject({
+      ok: true
+    })
+  })
+})
+
 describe('check readers', () => {
   it('reads rollup items of both shapes', () => {
     expect(
       rollupChecks([
         { name: 'a', status: 'COMPLETED', conclusion: 'SUCCESS' },
         { name: 'b', status: 'IN_PROGRESS' },
-        { context: 'c', state: 'FAILURE' }
+        { context: 'c', state: 'FAILURE' },
+        { context: 'd', state: 'EXPECTED' }
       ]).map((c) => c.state)
-    ).toEqual(['pass', 'pending', 'fail'])
+    ).toEqual(['pass', 'pending', 'fail', 'pending'])
   })
 
   it('returns null for text that is not a check list', () => {

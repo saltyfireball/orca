@@ -201,6 +201,8 @@ export type ForkDoneCheckResult = {
   durationMs: number
   /** `require-pr-checks` only: CI is still running, which is no failure yet. */
   pending?: boolean
+  /** `require-pr-checks` only: it passed because no check ever reported (BAD-2181). */
+  noChecks?: boolean
   /** `require-pr-checks` only: the pull request and the head commit this result judged. */
   headSha?: string
   prNumber?: number
@@ -221,9 +223,11 @@ function resultLine(result: ForkDoneCheckResult): string {
     return `- result: ${result.ok ? 'matches the schema' : 'missing or does not match the schema'}`
   }
   const how = result.pending
-    ? 'still running'
+    ? 'not finished'
     : result.ok
-      ? 'passed'
+      ? result.noChecks
+        ? 'passed, no checks reported'
+        : 'passed'
       : result.timedOut
         ? 'timed out'
         : result.exitCode === null
@@ -245,7 +249,7 @@ export function bounceText(input: {
     .map((result) => `# ${result.check}\n${result.output || '(no output)'}`)
     .join('\n\n')
   const head = pending
-    ? 'Your done was not accepted yet: CI on the pull request is still running. The Task stays open. Wait for the checks to finish, then report done again.'
+    ? 'Your done was not accepted yet: CI on the pull request has not finished. The Task stays open. Wait for the checks to finish, then report done again.'
     : `Your done was not accepted: the Task's ${shown.every((result) => result.check === RESULT_CHECK) ? 'result is missing or does not match its schema' : 'done checks did not pass'} (round ${decision.failedRounds} of ${maxRounds}). The Task stays open. Fix what they report, then report done again.`
   return [
     head,
