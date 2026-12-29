@@ -3,11 +3,17 @@
 // first message; a handoff back goes through the guarded send idle recovery uses, queued behind a
 // busy turn. Keep electron out of this file: the headless server bundles it too.
 import { randomUUID } from 'node:crypto'
-import { createOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
-import { createStructuredAgentSessionOperationId } from '../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
-import { latestStructuredAgentContextFacts } from '../../../shared/agent-session/conversation-context/structured-agent-session-context-usage'
-import { chatHandoffTokens, readChatHandoffSettings } from '../../../shared/fork/chat-handoff'
-import type { ChatHandoffSettingsSource } from '../../../shared/fork/chat-handoff'
+import { createOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
+import { createStructuredAgentSessionOperationId } from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
+import { latestStructuredAgentContextFacts } from '#shared/agent-session/conversation-context/structured-agent-session-context-usage'
+import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '#shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
+import {
+  newChatPermissionMode,
+  newChatPermissionModeForSettings
+} from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import { forkLowerChatMode } from '#shared/fork/lower-permission-mode'
+import { chatHandoffTokens, readChatHandoffSettings } from '#shared/fork/chat-handoff'
+import type { ChatHandoffSettingsSource } from '#shared/fork/chat-handoff'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -65,7 +71,9 @@ function livePorts(runtime: ChatHandoffRuntime, links: ChatHandoffLinks): ChatHa
         workspaceId: record.location.workspaceId,
         name: record.conversationName ?? null,
         inTurn: chatStatusInTurn(summary?.status) || summary?.hostExecutionPhase === 'starting',
-        limitResumeScheduled: summary?.usageLimitContinue?.state === 'scheduled'
+        limitResumeScheduled: summary?.usageLimitContinue?.state === 'scheduled',
+        // An unset mode runs as Ask, and so does one the agent does not offer or a team blocks.
+        permissionMode: newChatPermissionMode(record.provider, record.permissionMode) ?? 'own'
       }
     },
     rows: async (sessionId, after) =>
@@ -78,6 +86,11 @@ function livePorts(runtime: ChatHandoffRuntime, links: ChatHandoffLinks): ChatHa
         usedTokens: boundaryCompactionJournalFacts(tail.items).contextTokens,
         estimatedTokens: entries.reduce((sum, entry) => sum + chatHandoffTokens(entry.text), 0)
       }
+    },
+    newChatMode: (source, to) => {
+      const settings = runtime.requireStore().getSettings()
+      const own = newChatPermissionModeForSettings(to, settings) ?? 'ask'
+      return forkLowerChatMode(to, source.permissionMode, own) ?? 'ask'
     },
     stopTurn: async (sessionId) => {
       const live = host()
@@ -102,6 +115,7 @@ function livePorts(runtime: ChatHandoffRuntime, links: ChatHandoffLinks): ChatHa
           worktree: `id:${workspaceId}`,
           agent,
           atRest: true,
+          options: { [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: input.permissionMode },
           firstMessage: {
             clientMessageId: randomUUID(),
             body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] }

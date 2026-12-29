@@ -65,7 +65,8 @@ export type ChatHandoffStarted = {
   /** new: a fresh chat. continue: an earlier chat of the same work took the message. */
   mode: 'new' | 'continue'
   /** Why a fresh chat started though a linked one exists. */
-  freshReason?: 'context-full' | 'asked'
+  /** permission (BAD-2175): the linked chat runs in a wider permission mode than the source. */
+  freshReason?: 'context-full' | 'asked' | 'permission'
   /** The chat that takes over (null on a dry run of a new chat). */
   sessionId: string | null
   agent: ChatHandoffAgent

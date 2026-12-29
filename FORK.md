@@ -9313,6 +9313,19 @@ ones `SLRM-123 `).
     list. A background chat that is no one's goes to the owner. `ChatHandoffPorts.create` takes the
     person from `ChatHandoffRequest.person`, and `teammate-limit-handoff.test.ts` reads it through the
     real runtime.
+  - **Never a wider permission mode (BAD-2175).** The new chat took the other agent's default from
+    Settings, so a chat on Ask went on at Full access when that was the default. It now starts at the
+    lower of the two: the source chat's mode and the other agent's own default. This holds for the CLI,
+    the tab menu and the automatic hand-off at a usage limit, and the hand-off message names the mode.
+    - A source on Full access, or on the agent's own settings, lowers nothing: the new chat gets the
+      other agent's default, as before. A source with no saved mode counts as Ask, and a mode the other
+      agent does not offer (Accept edits on Codex) becomes Ask.
+    - An earlier chat of the work is not continued when it runs wider than the chat that hands back; a
+      fresh chat starts instead (`freshReason: 'permission'`, said by the CLI and the toast). Its own
+      mode is not changed.
+    - The order is `ask`, `accept-edits`, `auto`, then `full-access` and `own` together
+      (`src/shared/fork/lower-permission-mode.ts`). The agent switch inside a chat keeps upstream's rule.
+    - Test: `chat-handoff-permission.test.ts` (the three ways in over the real service and create path).
   - **Older history.** The new agent reads what was left out with `orca chat history <id>
     [--before <n>] [--limit <n>]` (Orca exposes no MCP server to agents; its agent surface is the
     CLI), over `fork.chatHandoff.history`. Entries are numbered by journal sequence, newest page
@@ -17311,6 +17324,7 @@ Apply these in this order. Each one is a single commit.
 845. `BAD-2199 A chat's checkpoint and rewind and an automatic fetch run no hook of the checkout, from its hooks folder or its config`
 846. `BAD-2212 A diff Orca only reads never locks or rewrites the index, so a cut read leaves no index.lock behind`
 847. `BAD-2198 A chat's rewind on Windows leaves everything behind a junction alone, rewinds the rest and names the link in the chat`
+848. `BAD-2175 A chat handed to the other agent starts at the lower of its own permission mode and that agent's default, and is not handed back to an earlier chat with a wider mode`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

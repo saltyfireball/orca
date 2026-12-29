@@ -155,6 +155,8 @@ export type ChatHandoffMessageInput = {
   mode: 'new' | 'continue'
   source: { id: string; name: string; agent: string }
   selection: ChatHandoffSelection
+  /** The name of the mode a new chat starts in, never wider than its source's (BAD-2175). */
+  permission?: string
   /** The person's request; the default asks the agent to carry on. */
   request?: string
 }
@@ -178,6 +180,7 @@ export function buildChatHandoffMessage(input: ChatHandoffMessageInput): string 
   ]
   return [
     intro,
+    ...(input.permission ? [`Permission mode of this chat: ${input.permission}.`] : []),
     notes.join(' '),
     '',
     `--- History of "${source.name}" ---`,

@@ -41,7 +41,13 @@ function startedText(result: ChatHandoffStarted): string {
           'Its earlier {{agent}} chat had no room left, so a new one started.',
           { agent }
         )}`
-      : ''
+      : result.freshReason === 'permission'
+        ? ` ${translate(
+            'fork.chatHandoff.widerPermission',
+            'Its earlier {{agent}} chat has a wider permission mode than this one, so a new one started.',
+            { agent }
+          )}`
+        : ''
   return `${base}${full}`
 }
 

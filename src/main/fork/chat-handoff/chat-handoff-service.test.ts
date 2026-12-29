@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { readChatHandoffSettings } from '../../../shared/fork/chat-handoff'
-import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { readChatHandoffSettings } from '#shared/fork/chat-handoff'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { readChatHandoffRows } from './chat-handoff-entries'
 import { ChatHandoffLinks } from './chat-handoff-links'
 import {
@@ -11,7 +11,7 @@ import {
 } from './chat-handoff-service'
 import { fakeHistoryHost, said } from './chat-handoff-test-fixtures'
 import { limitHandoffsDue } from './chat-handoff-on-limit'
-import type { LimitResumeEntry } from '../../../shared/fork/limit-resume'
+import type { LimitResumeEntry } from '#shared/fork/limit-resume'
 
 const CLAUDE = 'chat-claude-0001'
 const CODEX = 'chat-codex-00001'
@@ -25,6 +25,7 @@ function chat(overrides: Partial<ChatHandoffChat> = {}): ChatHandoffChat {
     name: 'Fix the login',
     inTurn: false,
     limitResumeScheduled: false,
+    permissionMode: 'full-access',
     ...overrides
   }
 }
@@ -53,6 +54,7 @@ function rig(
     rows: (id, after) => readChatHandoffRows(fakeHistoryHost(journals[id] ?? []), id, { after }),
     context: async () =>
       options.context ?? { windowTokens: 200_000, usedTokens: 20_000, estimatedTokens: 0 },
+    newChatMode: () => 'ask',
     stopTurn: vi.fn(async () => options.stopTurn ?? true),
     create: vi.fn(async () => ({ ok: true as const, sessionId: CODEX })),
     send: vi.fn(async () => 'sent' as const),

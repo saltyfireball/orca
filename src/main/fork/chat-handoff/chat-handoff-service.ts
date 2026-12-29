@@ -9,18 +9,21 @@ import {
   isChatHandoffAgent,
   type ChatHandoffAgent,
   type ChatHandoffSettings
-} from '../../../shared/fork/chat-handoff'
+} from '#shared/fork/chat-handoff'
 import {
   buildChatHandoffMessage,
   chatHandoffName,
   selectChatHandoffHistory,
   type ChatHandoffSelection
-} from '../../../shared/fork/chat-handoff-select'
+} from '#shared/fork/chat-handoff-select'
 import type {
   ChatHandoffRefusal,
   ChatHandoffResult,
   ChatHandoffStarted
-} from '../../../shared/fork/chat-handoff-wire'
+} from '#shared/fork/chat-handoff-wire'
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-values'
+import { agentChatPermissionModeCopy } from '#shared/agent-session/options/permissions/structured-agent-session-permission-option'
+import { forkLowerPermissionMode } from '#shared/fork/lower-permission-mode'
 import type { TabPerson } from '../../bots/team-share/teammate-rules'
 import type { ChatHandoffRead } from './chat-handoff-entries'
 import { chatHandoffEntriesOf } from './chat-handoff-entries'
@@ -35,6 +38,8 @@ export type ChatHandoffChat = {
   inTurn: boolean
   /** Stock usage-limit continue has a resume scheduled for it. */
   limitResumeScheduled: boolean
+  /** The mode the person set, as this chat's agent runs it (BAD-2175). */
+  permissionMode: AgentChatPermissionChoice
 }
 
 export type ChatHandoffContext = {
@@ -58,7 +63,10 @@ export type ChatHandoffPorts = {
     focus: boolean
     /** Whose Home tab list the new chat lands in (BAD-1657). */
     person: TabPerson
+    permissionMode: AgentChatPermissionChoice
   }) => Promise<{ ok: true; sessionId: string } | { ok: false; message: string }>
+  /** The lower of the source's mode and the other agent's own default (BAD-2175). */
+  newChatMode: (source: ChatHandoffChat, to: ChatHandoffAgent) => AgentChatPermissionChoice
   send: (sessionId: string, text: string) => Promise<'sent' | 'queued' | 'refused' | 'unknown'>
   cancelLimitResume: (sessionId: string) => Promise<boolean>
   links: ChatHandoffLinks
@@ -82,7 +90,9 @@ type Plan = {
   target: ChatHandoffChat | null
   selection: ChatHandoffSelection
   throughSeq: number
-  freshReason?: 'context-full' | 'asked'
+  freshReason?: ChatHandoffStarted['freshReason']
+  /** The mode a new chat starts in; the message says it. */
+  permissionMode?: AgentChatPermissionChoice
 }
 
 const refuse = (reason: ChatHandoffRefusal, message: string): ChatHandoffResult => ({
@@ -148,6 +158,7 @@ export class ChatHandoffService {
       mode: plan.mode,
       source: { id: source.sessionId, name, agent: source.agent },
       selection: plan.selection,
+      ...(plan.permissionMode ? { permission: modeWords(input.to, plan.permissionMode) } : {}),
       ...(input.request ? { request: input.request } : {})
     })
     const started: ChatHandoffStarted = {
@@ -215,7 +226,8 @@ export class ChatHandoffService {
       text: message,
       name: started.name,
       focus: input.focus,
-      person: input.person
+      person: input.person,
+      permissionMode: plan.permissionMode ?? 'ask'
     })
     if (!created.ok) {
       return { status: 'refused', reason: 'create-failed', message: created.message }
@@ -231,6 +243,7 @@ export class ChatHandoffService {
     let freshReason: Plan['freshReason']
     const partner = settings.reuse ? this.ports.links.partner(source.sessionId, input.to) : null
     const target = partner ? this.ports.chat(partner.id) : null
+    const permissionMode = this.ports.newChatMode(source, input.to)
     if (
       partner &&
       target &&
@@ -239,6 +252,8 @@ export class ChatHandoffService {
     ) {
       if (input.fresh) {
         freshReason = 'asked'
+      } else if (runsWider(target, source, permissionMode)) {
+        freshReason = 'permission'
       } else {
         const read = await this.ports.rows(source.sessionId, partner.seenThrough)
         const selection = this.select(read, source.sessionId, settings.budgetTokens, read.complete)
@@ -263,6 +278,7 @@ export class ChatHandoffService {
     return {
       mode: 'new',
       target: null,
+      permissionMode,
       selection: this.select(read, source.sessionId, settings.budgetTokens, read.complete),
       throughSeq: newestSeq(read, 0),
       ...(freshReason ? { freshReason } : {})
@@ -280,6 +296,23 @@ export class ChatHandoffService {
       complete
     })
   }
+}
+
+function modeWords(agent: ChatHandoffAgent, mode: AgentChatPermissionChoice): string {
+  return mode === 'own'
+    ? "the agent's own settings"
+    : agentChatPermissionModeCopy(agent, mode).label
+}
+
+/** The earlier chat of the work would go on with more access than the chat that hands back has. On
+ *  the agent's own settings, that is more than a new chat would get. */
+function runsWider(
+  target: ChatHandoffChat,
+  source: ChatHandoffChat,
+  newChat: AgentChatPermissionChoice
+): boolean {
+  const limit = source.permissionMode === 'own' ? newChat : source.permissionMode
+  return forkLowerPermissionMode(limit, target.permissionMode) !== target.permissionMode
 }
 
 function newestSeq(read: ChatHandoffRead, fallback: number): number {

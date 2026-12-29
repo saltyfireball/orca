@@ -63,6 +63,11 @@ export function formatChatHandoff(result: ChatHandoffResult): string {
   if (result.freshReason === 'context-full') {
     lines.push('The earlier chat of that agent had no room left, so a fresh chat started.')
   }
+  if (result.freshReason === 'permission') {
+    lines.push(
+      'The earlier chat of that agent runs in a wider permission mode than this one, so a fresh chat started.'
+    )
+  }
   if (result.stoppedSource) {
     lines.push("The source chat's turn was stopped first.")
   }
