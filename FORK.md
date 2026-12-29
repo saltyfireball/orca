@@ -14359,6 +14359,15 @@ ones `SLRM-123 `).
     fsmonitor, the built-in daemon too, no longer speeds up these background reads; git scans the
     worktree as it does with no fsmonitor. Commands that change the checkout (add, commit,
     checkout) keep git's behaviour.
+  - **A diff never locks the index (BAD-2212).** `git diff` against the worktree saves refreshed file
+    times into the index, `GIT_OPTIONAL_LOCKS=0` or not (seen with git 2.43 and 2.56.1), so a read cut
+    off by its time limit could leave `index.lock` and fail the next commit. Every `git diff` the
+    runner starts now also gets `-c diff.autoRefreshIndex=false`, in the same place: the diff that
+    names a workspace after its first work, the lost-work patch, the diff views. The text and the
+    counts are the same. A name list (`--name-only`, `--name-status`, `--raw`) is left as it was,
+    since it would then list files that were only touched; against the worktree Orca asks for one just
+    before a person's stage or discard. Test: `repo-local-programs.test.ts`, the real readers and
+    the index file's identity.
   - **Automatic fetches.** A fetch nobody asked for (`unattendedNetwork` in the git options: the
     runtime's cached remote fetch and base refresh, Keep main current, worker archive and cleanup,
     Branch clashes, command guards) takes `core.sshCommand` and `ssh.variant` from system, global or
@@ -17240,6 +17249,7 @@ Apply these in this order. Each one is a single commit.
 839. `BAD-2200 Cherry-pick and Revert stop before they would replace a file git ignores, such as .env, and name it`
 840. `BAD-2190 A turn checkpoint restore's note names only files that exist, not the made-up name its rule check passes to git`
 841. `BAD-2199 A chat's checkpoint and rewind and an automatic fetch run no hook of the checkout, from its hooks folder or its config`
+842. `BAD-2212 A diff Orca only reads never locks or rewrites the index, so a cut read leaves no index.lock behind`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
