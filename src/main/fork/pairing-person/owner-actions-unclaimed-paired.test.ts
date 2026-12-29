@@ -5,6 +5,7 @@
 // refused with no window, whether it sends the orca CLI's claim or no claim at all; the person's
 // paired window and a phone go at once. Only the services behind the methods are spies.
 import { mkdtempSync, rmSync } from 'node:fs'
+import { connect } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -18,6 +19,7 @@ import { Store } from '../../persistence/loading-store/store'
 import { closeTestStores, createSqliteTestStore } from '../../persistence/persistence-test-harness'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
+import { readRuntimeMetadata } from '../../runtime/rpc/server/runtime-metadata'
 import { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
 import { FORK_PAUSE_ALL_METHODS } from '../../runtime/rpc/methods/fork/fork-pause-all'
 // fork.commandGuards.* come with the agent guards' methods.
@@ -236,4 +238,63 @@ describe('owner actions from a paired client that shows no person (BAD-1824)', (
     expect(confirm).not.toHaveBeenCalled()
     expect(done.acts).toEqual([...OWNER_ACTIONS, ...OWNER_ACTIONS].map(([act]) => act))
   }, 60_000)
+})
+
+describe('a question ends with the call that asked it (BAD-2191)', () => {
+  const [, method, params] = OWNER_ACTIONS[0]!
+  /** A caller on this host's socket or a paired computer's; `hangUp` is what its death does. */
+  const CALLERS: Record<string, () => { hangUp: () => void }> = {
+    'an orca command on this host': () => {
+      const { transports, authToken } = readRuntimeMetadata(directory)!
+      const socket = connect(transports[0]!.endpoint, () =>
+        socket.write(`${JSON.stringify({ id: '1', authToken, method, params })}\n`)
+      )
+      return { hangUp: () => socket.destroy() }
+    },
+    'a paired computer': () => {
+      void paired([])(method, params).catch(() => {})
+      return { hangUp: () => connections.at(-1)!.close() }
+    }
+  }
+
+  it.runIf(process.platform !== 'win32').each(Object.entries(CALLERS))(
+    'closes the question of %s that went, and a late Allow changes nothing',
+    async (_label, start) => {
+      let allow: (yes: boolean) => void = () => {}
+      let asked: AbortSignal | undefined
+      setForkPairingPersonConfirm((_ask, signal) => {
+        asked = signal
+        return new Promise((resolve) => (allow = resolve))
+      })
+      const { hangUp } = start()
+      await vi.waitFor(() => expect(asked).toBeDefined(), { timeout: 10_000 })
+      expect(asked!.aborted).toBe(false)
+      hangUp()
+      await vi.waitFor(() => expect(asked!.aborted).toBe(true), { timeout: 5_000 })
+      allow(true)
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(done.acts).toEqual([])
+      expect(settingsWrites).toEqual([])
+    }
+  )
+
+  it('refuses an Allow pressed in the moment the caller went', async () => {
+    const connection = new AbortController()
+    setForkPairingPersonConfirm(async () => {
+      queueMicrotask(() => connection.abort())
+      return true
+    })
+    const reply = await new RpcDispatcher({ runtime, methods: METHODS }).dispatch(
+      { id: '1', authToken: 'owner', method, params },
+      {
+        caller: { kind: 'paired-device', deviceId: 'device-1', agent: true },
+        connectionSignal: connection.signal
+      }
+    )
+    expect(reply).toMatchObject({
+      ok: false,
+      error: { message: expect.stringContaining('was gone before the answer') }
+    })
+    expect(done.acts).toEqual([])
+  })
 })

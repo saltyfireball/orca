@@ -76,6 +76,9 @@ export class PairingNeedsPersonError extends Error {
   readonly code = FORK_PAIRING_NEEDS_PERSON_CODE
 }
 
+/** BAD-2191: the call that asked ended before the answer. */
+export class PairingCallerGoneError extends PairingNeedsPersonError {}
+
 export type GateContext = Pick<
   RpcContext,
   | 'caller'
@@ -85,6 +88,7 @@ export type GateContext = Pick<
   | 'runtime'
   | 'forkSocketCallerPid'
   | 'forkSocketPeerPid'
+  | 'forkCallerGone'
   | 'plugin'
 >
 
@@ -159,17 +163,42 @@ export async function forkSocketCallerAgent(ctx: GateContext): Promise<string | 
   return forkCallerProcessAgent(peer)
 }
 
-async function askPerson(confirm: PairingPersonConfirm, ask: PairingPersonAsk): Promise<boolean> {
+type PersonAnswer = 'allowed' | 'not-allowed' | 'caller-gone'
+
+/** BAD-2191: `gone` ends the question with the call that asked it: no one is left to act for. */
+async function askPerson(
+  confirm: PairingPersonConfirm,
+  ask: PairingPersonAsk,
+  gone: AbortSignal | undefined
+): Promise<PersonAnswer> {
+  if (gone?.aborted) {
+    return 'caller-gone'
+  }
   const controller = new AbortController()
   let timer: ReturnType<typeof setTimeout> | undefined
   const timedOut = new Promise<false>((resolve) => {
     timer = setTimeout(() => resolve(false), waitMs)
   })
+  let leave = (): void => {}
+  const left = new Promise<false>((resolve) => {
+    leave = () => resolve(false)
+    gone?.addEventListener('abort', leave, { once: true })
+  })
   try {
-    return await Promise.race([confirm(ask, controller.signal).catch(() => false), timedOut])
+    const allowed = await Promise.race([
+      confirm(ask, controller.signal).catch(() => false),
+      timedOut,
+      left
+    ])
+    // Read after the answer: an Allow pressed as the caller went grants nothing.
+    if (gone?.aborted) {
+      return 'caller-gone'
+    }
+    return allowed ? 'allowed' : 'not-allowed'
   } finally {
     clearTimeout(timer)
-    // Closes the dialog when the wait ran out, so a late yes grants nothing.
+    gone?.removeEventListener('abort', leave)
+    // Closes the dialog when the wait ran out or the caller went, so a late yes grants nothing.
     controller.abort()
   }
 }
@@ -240,7 +269,13 @@ export async function forkRequirePairingPerson(
     ...(reason ? { reason } : {})
   }
   noticeOfAsk(ctx, ask)
-  if (!(await askPerson(confirm, ask))) {
+  const answer = await askPerson(confirm, ask, ctx.forkCallerGone)
+  if (answer === 'caller-gone') {
+    throw new PairingCallerGoneError(
+      `Refused: ${what} needs a person, and ${agent} asked but was gone before the answer. Nothing was changed.`
+    )
+  }
+  if (answer === 'not-allowed') {
     throw new PairingNeedsPersonError(
       `Refused: ${what} needs a person, and ${agent} asked. The user did not allow it in Orca within ${Math.round(waitMs / 1000)} seconds. ${forkPersonWayRound(ctx)}, or to allow it when Orca asks.`
     )

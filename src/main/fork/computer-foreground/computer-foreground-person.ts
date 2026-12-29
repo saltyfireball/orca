@@ -11,6 +11,7 @@ import { forkPersonAskReason } from '#shared/fork/pairing-person-ask-text'
 import {
   forkPairingAgentCaller,
   forkRequirePairingPerson,
+  PairingCallerGoneError,
   PairingNeedsPersonError,
   type PairingCallerEvidence
 } from '../pairing-person/pairing-person-gate'
@@ -111,20 +112,32 @@ export async function forkComputerForegroundPerson(
   if (!covers) {
     return ask()
   }
-  if (allowed.has(covers)) {
-    return
+  // Two actions at once share one question; it ends with the call that asked it (BAD-2191), and one
+  // that joined it and still runs then asks its own.
+  while (!allowed.has(covers)) {
+    const joined = asking.get(covers)
+    if (!joined) {
+      return askOnce(covers, ask)
+    }
+    try {
+      await joined
+    } catch (error) {
+      if (!(error instanceof PairingCallerGoneError)) {
+        throw error
+      }
+    }
   }
-  // Two actions at once share one question.
-  const pending =
-    asking.get(covers) ??
-    ask()
-      .then(() => {
-        allowed.add(covers)
-        if (allowed.size > MAX_ALLOWED) {
-          allowed.delete([...allowed][0]!)
-        }
-      })
-      .finally(() => asking.delete(covers))
+}
+
+function askOnce(covers: string, ask: () => Promise<void>): Promise<void> {
+  const pending = ask()
+    .then(() => {
+      allowed.add(covers)
+      if (allowed.size > MAX_ALLOWED) {
+        allowed.delete([...allowed][0]!)
+      }
+    })
+    .finally(() => asking.delete(covers))
   asking.set(covers, pending)
   return pending
 }
