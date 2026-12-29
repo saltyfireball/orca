@@ -131,6 +131,58 @@ describe('paired host orca.yaml hook trust isolation and persistence (#72334)', 
     }
   })
 
+  // Fork (BAD-2173): this window still held the trust the host's check of the hooks ended.
+  it.each(['local', 'runtime:srv-1'] as const)(
+    'asks before a create when the host at %s found another repository at the path',
+    async (hostId) => {
+      const repoId = 'repo-replaced'
+      const trusted = { [repoId]: { all: { approvedAt: 10 } } }
+      let hostTrust: PersistedTrustedOrcaHooks = trusted
+      const checked = {
+        status: 'ok',
+        hasHooks: true,
+        hooks: { scripts: { setup: 'other setup' } },
+        mayNeedUpdate: false
+      }
+      const check = async () => {
+        hostTrust = {}
+        return checked
+      }
+      callRuntimeRpcMock.mockImplementation(async (_target: unknown, method: string) =>
+        method === 'repo.hooksCheck' ? check() : { ui: { trustedOrcaHooks: hostTrust } }
+      )
+      Object.defineProperty(globalThis, 'window', {
+        configurable: true,
+        value: {
+          api: { ui: { get: async () => ({ trustedOrcaHooks: hostTrust }) }, hooks: { check } }
+        }
+      })
+      const openModal = vi.fn((_modal, data) => {
+        resolveModal(data, 'skip')
+      })
+      const store = createTestStore()
+      seedStore(store, {
+        repos: [{ ...TEST_REPO, id: repoId, executionHostId: hostId }],
+        trustedOrcaHooks: trusted,
+        openModal,
+        closeModal: vi.fn()
+      })
+
+      const confirmed = await confirmWorkspaceSetupDecision(
+        store.getState,
+        repoId,
+        'inherit',
+        hostId,
+        () => false
+      )
+      expect(openModal).toHaveBeenCalledWith(
+        'confirm-orca-yaml-hooks',
+        expect.objectContaining({ scriptContent: 'other setup' })
+      )
+      expect(confirmed).toEqual({ setupDecision: 'skip', trustDecision: 'skip' })
+    }
+  )
+
   it('requires repo-wide Always trust in Settings even if an archive-only hash exists on the paired server', async () => {
     const pairedHost = 'runtime:srv-archive-only' as const
     const repoId = 'repo-archive-only'

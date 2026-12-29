@@ -32,6 +32,7 @@ import type { RuntimeRepoSelector } from '../workspaces/catalog/runtime-repo-sel
 type RuntimeRepositoryHooksCommandsDeps<TRepo extends WorkspaceHookOwner> = {
   resolveRepo: (selector: RuntimeRepoSelector) => Promise<TRepo>
   resolveProjectGroupOwner?: (groupId: string) => WorkspaceHookOwner | null
+  forkSettleTrust?: (repo: TRepo) => Promise<void>
   readCreateSourceHooks: (
     repo: TRepo,
     source: SetupHooksCreateSource
@@ -63,6 +64,7 @@ export class RuntimeRepositoryHooksCommands<TRepo extends WorkspaceHookOwner = R
       return this.readRepoHooks(owner, options)
     }
     const repo = await this.deps.resolveRepo(repoSelector)
+    await this.deps.forkSettleTrust?.(repo)
     return this.readRepoHooks(repo, options, (source) =>
       this.deps.readCreateSourceHooks(repo, source)
     )
@@ -122,6 +124,9 @@ export class RuntimeRepositoryHooksCommands<TRepo extends WorkspaceHookOwner = R
     const connectionId = getRepoDialableSshTargetId(repo)
     if (connectionId) {
       return { status: 'error' as const, hasHooks: false, hooks: null, mayNeedUpdate: false }
+    }
+    if (!options.background) {
+      await this.deps.forkSettleTrust?.(repo)
     }
     if (options.createSource && !options.background) {
       const created = await this.deps.readCreateSourceHooks(repo, options.createSource)

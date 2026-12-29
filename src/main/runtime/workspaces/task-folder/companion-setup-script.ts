@@ -87,6 +87,7 @@ export async function resolveTrustedCompanionSetupSteps(args: {
     repos: readonly WorkspaceHookOwner[]
     trustedOrcaHooks: PersistedTrustedOrcaHooks
   }
+  forkSettleTrust?: (repoId: string) => Promise<void>
 }): Promise<ResolveCompanionSetupResult> {
   if (args.setupDecision === 'skip') {
     return { steps: [] }
@@ -120,6 +121,9 @@ export async function resolveTrustedCompanionSetupSteps(args: {
     }
   }
 
+  for (const { member } of candidates) {
+    await (member.repoId && args.forkSettleTrust?.(member.repoId))
+  }
   // Grants may have been revoked while the checkout and its hooks were loading.
   const { repos, trustedOrcaHooks } = args.getCommittedTrust()
   for (const { member, script, hash } of candidates) {

@@ -3,6 +3,7 @@
 // BAD-1829 refusal of a create on a nearly full disk.
 import { withProjectWorktreeCreate } from '../../workspaces/creation/worktree-create-in-flight'
 import type { Repo } from '../../../shared/repository/repo-types'
+import { forkSettleRepoTrustForCreate } from '../repo-trust-identity/repo-trust-identity'
 import { forkRefuseLowDiskCreate } from '../low-disk-create/low-disk-create'
 import { forkCreateWithRepoProgramsOff } from './repo-programs-off'
 
@@ -13,11 +14,14 @@ export { forkAgentSetupRequest } from './agent-setup-approval'
 export async function forkProjectWorktreeCreate<P extends Repo, T>(
   args: { forkRepoProgramsOff?: true; forkCreateAnyway?: true },
   runtime: Parameters<typeof forkCreateWithRepoProgramsOff>[1] & {
-    requireStore(): Parameters<typeof forkRefuseLowDiskCreate>[2]
+    requireStore(): Parameters<typeof forkRefuseLowDiskCreate>[2] &
+      Parameters<typeof forkSettleRepoTrustForCreate>[1]
   },
   repo: P,
   create: () => Promise<T>
 ): Promise<T> {
   await forkRefuseLowDiskCreate(args, repo, runtime.requireStore())
+  // BAD-2173: before the trust is read, here and by the setup check after the checkout.
+  await forkSettleRepoTrustForCreate(args, runtime.requireStore(), repo)
   return forkCreateWithRepoProgramsOff(args, runtime, repo, withProjectWorktreeCreate, create)
 }

@@ -14396,6 +14396,29 @@ ones `SLRM-123 `).
         on a host with no window and when the person says no, and starts nothing; it runs once a
         person allows it, at once from a window, and at once for an agent when the host approved the
         content. With the hook undone the two refusal cases fail.
+    - **Always trust belongs to one repository (BAD-2173).** Always trust was saved under the
+      project's id, which stays when the folder is replaced, so another repository put there ran its
+      setup unasked, and an agent's create ran its hooks and filters. The entry now also holds
+      `all.repository`: the first commit on HEAD's first-parent line and the normalised origin
+      (`src/main/fork/repo-trust-identity/repo-trust-identity.ts`). Before a create, a restore of an
+      archived workspace, a hooks check, `worktree.runApprovedSetup` for an agent, a linked
+      repository's setup and a cloud workspace's recipe, the host looks for that commit in the
+      repository there. When it is missing the approval ends; approvals of single scripts stay, since
+      they name the exact text. A shallow clone or a repository with no commit is compared by its
+      origin. Trust saved before this is filled in on its next use, with whatever repository is there
+      then. A folder git cannot read changes nothing. The reply of a create that ended the trust
+      carries the skipped script (`setupTrustMismatch`), so a phone that thought the project trusted
+      asks; an agent's says what happened. The window has the host check first and then asks before
+      the create (`src/renderer/src/runtime/repo-hooks/fork-recheck-repo-trust.ts`).
+      - **Limits.** A fork, or a repository made to contain the first commit, counts as the same one.
+        Folder projects and project groups have no repository to compare. SSH projects are not
+        checked: their hooks are not run by this host. A shallow clone whose origin is a plain path
+        asks again. The phone's skipped archive question is not asked again before a delete.
+      - **Test.** `repo-trust-identity.test.ts`, the real dispatcher, runtime, git and setup runner:
+        a replaced repository's setup, hook and filter do not run for a person or an agent until it is
+        trusted, a new clone keeps the trust, old trust is filled in, a shallow clone goes by its
+        origin. `paired-orca-yaml-trust.test.ts`: the window asks, on this computer and a paired
+        server. With the check undone all but the new clone's fail.
     - **Hooks a config names (BAD-1790).** Since Git 2.54 a repository's own config can name a
       hook (`hook.NAME.event`, `hook.NAME.command`), which git runs besides the hooks folder, so the
       empty `core.hooksPath` did not stop it. The scope's config probe now also adds
@@ -16824,6 +16847,7 @@ Apply these in this order. Each one is a single commit.
 810. `BAD-2157 A turn checkpoint keeps the list and rules of what it left out, so a restore never deletes a file that was ignored or over the size cap then, and an undo never puts an older ignored file over a newer one`
 811. `BAD-2176 A turn checkpoint restore on Windows writes nothing through a junction: the files behind it are left out, the link is named and the count holds only files that changed`
 812. `BAD-2161 A native chat's checkpoint and rewind run no filter the checkout's own config names and give back the bytes on disk, and the lost-work diffs run no textconv`
+813. `BAD-2173 Always trust is saved with the repository it was given to (first commit, else origin): another repository at the same path ends it, so a create asks again and an agent's runs none of its setup, hooks or filters`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -19432,6 +19456,17 @@ Upstream files only get short hooks, which keeps merges small:
   which checks the caller and then calls upstream's `runApprovedCreatedWorktreeSetup` as the handler
   did (kept out of `worktree.ts`, which sits at max-lines). A merge that drops the hook fails
   `agent-create-setup-approval.test.ts`.
+- Always trust and its repository (BAD-2173), small edits in stock files: `all.repository` in
+  `orca-yaml-hook-types.ts`; `forkUpdateStoreTrustedOrcaHooks` in `mutate-trusted-orca-hooks.ts`;
+  `forkSettleRepoTrustForCreate` in `register-worktree-create-handlers.ts` (the runtime's create has
+  it in `workspace-creation-hooks.ts`); `forkSettleRepoTrust` in `runtime-client-ui.ts` (after an
+  Always trust), `runtime-workspace-archive.ts`, `register-worktree-hook-check-handler.ts` and
+  `ephemeral-vm-provision-handler.ts`; `forkSettleTrust` in the repository hooks commands
+  (`create-repository-controls.ts`, `lazy-runtime-repository-review-commands.ts`,
+  `runtime-repository-hooks-commands.ts`) and in `companion-setup-script.ts`, passed by
+  `local-create-setup.ts`; `forkRecheckRepoTrust` in `ensure-hooks-confirmed.ts`. A merge that drops
+  the create's, the hooks check's or the window's hook fails `repo-trust-identity.test.ts` or
+  `paired-orca-yaml-trust.test.ts`; the others have none.
 - Programs the host starts (BAD-1863), small edits in stock files: `spawnLocalPrecheck` in
   `precheck-runner.ts` calls `forkNoteHostStartedChild(child)` after the spawn (since v1.4.322
   from `pairing-person/precheck-runner-hooks.ts`), and

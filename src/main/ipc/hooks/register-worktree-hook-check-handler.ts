@@ -9,6 +9,7 @@ import { inspectWorkspaceHooks } from '../../workspace-hooks/workspace-hook-insp
 import { resolveRepoForExecutionHost } from '../../workspaces/removal/repo-host-ownership'
 import type { WorktreeIpcContext } from '../worktrees/worktree-ipc-context'
 import type { SetupHooksCreateSource } from '../../../shared/worktree/setup-hooks-create-source'
+import { forkSettleRepoTrust } from '../../fork/repo-trust-identity/repo-trust-identity'
 import { readCreateSourceSetupHooks } from '../../workspace-hooks/create-source-setup-hooks'
 import { getWorktreeCreatePrefetchGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
 
@@ -52,6 +53,11 @@ export function registerWorktreeHookCheckHandler(
           hooks: null,
           mayNeedUpdate: false
         }
+      }
+
+      // Fork (BAD-2173): the window reads the trust again after this check.
+      if (!args.background) {
+        await forkSettleRepoTrust(store, repo)
       }
 
       if (args.createSource && !args.background) {

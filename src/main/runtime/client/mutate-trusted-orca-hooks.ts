@@ -186,6 +186,18 @@ export function mutateStoreTrustedOrcaHooks(
   })
 }
 
+/** Fork (BAD-2173): the same durable write for a change the host works out from the saved trust. */
+export function forkUpdateStoreTrustedOrcaHooks(
+  store: HookTrustStore,
+  update: (current: PersistedTrustedOrcaHooks) => PersistedTrustedOrcaHooks
+): Promise<PersistedUIState> {
+  return runDurableUIUpdate(store, (ui) => {
+    const current = ui.trustedOrcaHooks ?? {}
+    const next = update(current)
+    return next === current ? null : { trustedOrcaHooks: next }
+  })
+}
+
 export function updateStoreUIWithHookTrust(
   store: HookTrustStore,
   updates: Partial<PersistedUIState>

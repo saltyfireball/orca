@@ -31,6 +31,7 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import type { LocalProjectGhExecOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { WORKSPACE_SELECTOR_NOT_FOUND } from '../catalog/workspace-selector-candidates'
+import { forkSettleRepoTrust } from '../../../fork/repo-trust-identity/repo-trust-identity'
 import { forkAgentSetupRequest } from '../../../fork/repo-programs-off/agent-setup-approval'
 
 export type ArchiveManagedWorktreeResult = {
@@ -227,6 +228,8 @@ export class RuntimeWorkspaceArchive {
         archivedCheckout: undefined,
         lastActivityAt: Date.now()
       })
+      // Fork (BAD-2173): Always trust ends when another repository is at the path.
+      await forkSettleRepoTrust(store, repo)
       // Archive ran the teardown hook, so setup runs on every restore; no terminal here, so in-process.
       const setup = await prepareRuntimeLocalWorktreeSetup({
         // Fork (BAD-2030): an agent's restore runs only setup the host has approved.

@@ -9,6 +9,7 @@ import {
   canUseRepoWideTrust
 } from '../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
 import { readUnattendedSetupTrustContext } from '../../workspace-hooks/effective-hook-config'
+import { forkTrustReplacedWarning } from '../repo-trust-identity/repo-trust-identity'
 import type { SetupDecision } from '../../../shared/worktree/create-types'
 
 type SetupRequest = {
@@ -56,6 +57,14 @@ export const FORK_AGENT_SETUP_SKIPPED =
 
 /** The reply's line when the host's rule, not a client's stale approval, skipped the setup. */
 export function forkAgentSetupSkipWarning(
+  request: object,
+  mismatch: unknown,
+  warning: string | undefined
+): string | undefined {
+  return forkTrustReplacedWarning(request, mismatch, skipWarning(request, mismatch, warning))
+}
+
+function skipWarning(
   request: object,
   mismatch: unknown,
   warning: string | undefined

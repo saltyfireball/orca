@@ -21,6 +21,7 @@ import {
   checkRuntimeHooks,
   checkRuntimeGroupHooks
 } from '@/runtime/repo-hooks/runtime-hooks-client'
+import { forkRecheckRepoTrust } from './fork-recheck-repo-trust'
 import { enqueueTrustPrompt } from './hook-trust-prompt-queue'
 import {
   confirmScriptContent,
@@ -213,7 +214,7 @@ export async function ensureHooksApproved(
     if (isCancelled() || signal?.aborted) {
       return skipHookApproval('cancelled')
     }
-    const state = typeof stateOrGetter === 'function' ? stateOrGetter() : stateOrGetter
+    let state = typeof stateOrGetter === 'function' ? stateOrGetter() : stateOrGetter
     const group =
       scriptKind === 'issueCommand'
         ? undefined
@@ -226,7 +227,7 @@ export async function ensureHooksApproved(
     } catch {
       return skipHookApproval('inspection-failed')
     }
-    const paired = await readPairedTrustOrSkip(inspectedHostId, signal, isCancelled)
+    let paired = await readPairedTrustOrSkip(inspectedHostId, signal, isCancelled)
     if (paired.skip) {
       return paired.skip
     }
@@ -241,7 +242,18 @@ export async function ensureHooksApproved(
           inspectedHostId
         )
     if (alreadyTrusted) {
-      return RUN_ANY
+      // Fork (BAD-2173): the host ends the trust when another repository is at the project's path.
+      const now = group
+        ? null
+        : await forkRecheckRepoTrust(inspectedHostId, repoId, trustRepos, signal, isCancelled)
+      if (!now) {
+        return RUN_ANY
+      }
+      if (now.skip) {
+        return now.skip
+      }
+      paired = now.pairing ? { trust: now.trust, pairing: now.pairing } : paired
+      state = now.pairing ? state : { ...state, trustedOrcaHooks: now.trust }
     }
 
     const content = await readHookScriptContentForApproval({

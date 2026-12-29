@@ -14,6 +14,7 @@ import type { RpcContext } from '../../runtime/rpc/core'
 import { runApprovedCreatedWorktreeSetup } from '../../runtime/workspaces/creation/created-worktree-approved-setup'
 import { isPersonCaller } from '../../runtime/rpc/methods/orchestration/access/worker-approval-access'
 import { readUnattendedSetupTrustContext } from '../../workspace-hooks/effective-hook-config'
+import { forkSettleRepoTrust } from '../repo-trust-identity/repo-trust-identity'
 import { forkRequirePairingPerson } from '../pairing-person/pairing-person-gate'
 
 type Params = { worktree: string; approvedSetupHash: string }
@@ -50,6 +51,12 @@ export async function forkRunApprovedSetupPerson(ctx: RpcContext, params: Params
     matchFolders: true
   })
   const ownerId = hookOwnerId(ctx, worktree.repoId)
+  const store = ctx.runtime.requireStore()
+  const repo = store.getRepo(worktree.repoId)
+  if (repo) {
+    // BAD-2173: another repository at the project's path is not the one the person trusted.
+    await forkSettleRepoTrust(store, repo)
+  }
   const trust = readUnattendedSetupTrustContext(
     ctx.runtime.parts.commands,
     ctx.runtime.parts.catalog

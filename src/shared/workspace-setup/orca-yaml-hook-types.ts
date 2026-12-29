@@ -93,9 +93,14 @@ export type PersistedTrustedOrcaHookEntry = {
   previousContentHashes?: string[]
 }
 
+/** Fork (BAD-2173): the repository an Always trust was given to; the id alone names only the folder. */
+export type TrustedOrcaHookRepository = { firstCommit?: string; remote?: string }
+
 export type PersistedTrustedOrcaHookRepo = {
   all?: {
     approvedAt: number
+    /** Absent in trust saved before this; the host fills it in on the next use. */
+    repository?: TrustedOrcaHookRepository
   }
   setup?: PersistedTrustedOrcaHookEntry
   initialize?: PersistedTrustedOrcaHookEntry

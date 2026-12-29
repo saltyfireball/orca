@@ -66,6 +66,13 @@ export class RuntimeClientUi {
       throw new Error('runtime_unavailable')
     }
     await mutateStoreTrustedOrcaHooks(store, params)
+    if (params.action === 'alwaysTrust') {
+      // Fork (BAD-2173): saved with the repository the person sees now, not the next use's.
+      const { forkSettleRepoTrust } =
+        await import('../../fork/repo-trust-identity/repo-trust-identity')
+      const repo = store.getRepo(params.repoId)
+      await (repo && forkSettleRepoTrust(store, repo))
+    }
     return this.read()
   }
 

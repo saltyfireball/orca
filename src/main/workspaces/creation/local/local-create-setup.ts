@@ -4,6 +4,7 @@ import type {
   SetupTrustMismatch
 } from '../../../../shared/worktree/create-types'
 import type { OrcaHooks } from '../../../../shared/workspace-setup/orca-yaml-hook-types'
+import { forkSettleRepoTrust } from '../../../fork/repo-trust-identity/repo-trust-identity'
 import { getCommittedStoreTrustedOrcaHooks } from '../../../runtime/client/mutate-trusted-orca-hooks'
 import {
   buildChainedTaskFolderSetupScript,
@@ -150,7 +151,12 @@ async function createSetupRunner(
         getCommittedTrust: () => ({
           repos: store.getRepos(),
           trustedOrcaHooks: getCommittedStoreTrustedOrcaHooks(store)
-        })
+        }),
+        // Fork (BAD-2173): a member's Always trust ends when another repository is at its path.
+        forkSettleTrust: async (repoId) => {
+          const member = store.getRepo(repoId)
+          await (member && forkSettleRepoTrust(store, member))
+        }
       })
     : { steps: [] }
   if (companionSetup.unapprovedMembers?.length) {

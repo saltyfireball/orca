@@ -1,4 +1,5 @@
 import { forkRefuseLowDiskCreate } from '../../../fork/low-disk-create/low-disk-create'
+import { forkSettleRepoTrustForCreate } from '../../../fork/repo-trust-identity/repo-trust-identity'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { getLocalWorktreeCatalogVersion } from '../../../workspaces/catalog/local-worktree-scan-generation'
 import type {
@@ -156,6 +157,8 @@ export function registerWorktreeCreateHandlers(
               }
               // Fork (BAD-1829): refused on a nearly full disk unless the person chose Create anyway.
               await forkRefuseLowDiskCreate(args, repo, store)
+              // Fork (BAD-2173): Always trust ends when another repository is at the path.
+              await forkSettleRepoTrustForCreate(createArgs, store, repo)
               result = await createLocalWorktree(
                 createArgs,
                 repo,

@@ -29,6 +29,7 @@ import {
 } from '../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
 import { getVmRecipeTrustContent } from '../../../shared/workspace-setup/hooks/orca-hook-vm-recipe-config'
 import { hashOrcaHookTrustContent } from '../../workspace-hooks/created-worktree-setup-trust'
+import { forkSettleRepoTrust } from '../../fork/repo-trust-identity/repo-trust-identity'
 import { getCommittedStoreTrustedOrcaHooks } from '../../runtime/client/mutate-trusted-orca-hooks'
 import type { PluginService } from '../../plugins/plugin-service'
 import { getApprovedPluginVmRecipes } from '../../plugins/contributions/plugin-approved-vm-recipes'
@@ -138,6 +139,8 @@ export async function handleEphemeralVmProvision(
     }
     const { recipe } = resolved
     if (resolved.source === 'repo') {
+      // Fork (BAD-2173): Always trust ends when another repository is at the path.
+      await forkSettleRepoTrust(store, repo.repo)
       const committedTrust = getCommittedStoreTrustedOrcaHooks(store)
       const currentHash = hashOrcaHookTrustContent(getVmRecipeTrustContent(resolved.repoHooks))
       const repoTrusted = canUseRepoWideTrust(committedTrust, store.getRepos(), repo.repo.id)

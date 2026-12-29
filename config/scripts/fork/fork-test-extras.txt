@@ -206,3 +206,6 @@ src/shared/git/branches/git-branch-cleanup-real-git.test.ts
 
 # BAD-2161: upstream checkpoint tests over the filters a checkout names being off.
 src/main/native-chat/checkpoints/rewind-checkpoint-index-warmup.test.ts
+
+# BAD-2173: the window asks when the host found another repository at a trusted path.
+src/renderer/src/runtime/repo-hooks/paired-orca-yaml-trust.test.ts

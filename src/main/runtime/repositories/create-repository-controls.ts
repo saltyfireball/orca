@@ -36,6 +36,12 @@ export function createRepositoryControls(
         const group = host.store?.getProjectGroups().find((entry) => entry.id === groupId)
         return group ? projectGroupHookOwner(group) : null
       },
+      // Fork (BAD-2173): clients read the trust again after a check of the hooks.
+      forkSettleTrust: async (repo) => {
+        const { forkSettleRepoTrust } =
+          await import('../../fork/repo-trust-identity/repo-trust-identity')
+        await forkSettleRepoTrust(host.requireStore(), repo)
+      },
       readCreateSourceHooks: async (repo, source) => {
         const { readCreateSourceSetupHooks } =
           await import('../../workspace-hooks/create-source-setup-hooks')

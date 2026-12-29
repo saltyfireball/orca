@@ -155,6 +155,7 @@ export class LazyRuntimeGitHubRepositoryQueryCommands implements RuntimeGitHubRe
 type LazyRepositoryHooksCommandsDeps<TRepo extends WorkspaceHookOwner> = {
   resolveRepo: (selector: RuntimeRepoSelector) => Promise<TRepo>
   resolveProjectGroupOwner?: (groupId: string) => WorkspaceHookOwner | null
+  forkSettleTrust?: (repo: TRepo) => Promise<void>
   readCreateSourceHooks: (
     repo: TRepo,
     source: SetupHooksCreateSource
