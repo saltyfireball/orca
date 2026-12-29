@@ -2644,7 +2644,7 @@ ones `SLRM-123 `).
     integration does not unset it; any program in the pane can sign a report for that pane, and the
     confirm and the never-offered list below are what stand between it and a run. Orca's own ssh
     processes (the system ssh transport and the plain ssh terminal) get an env without it, and
-    `OSC7577_TOKEN` inherited by the app itself is removed as it starts (`installForkMainApp`; orcad and
+    `OSC7577_TOKEN` inherited by the app itself is removed as it starts (`main-index-hooks.ts`; orcad and
     the terminal daemon drop it with the inherited identity keys), so no `SendEnv` or
     `SetEnv` in an ssh config can forward it from Orca. An `ssh` a person types in a pane is that
     person's program: it forwards the token only if their ssh config says `SendEnv OSC7577_TOKEN`
@@ -8584,8 +8584,29 @@ ones `SLRM-123 `).
     the fork's hook, so both come through one import line; a hook takes the upstream call's own
     arguments in one call; or the fork call is folded into an existing upstream line. Behaviour
     is unchanged. `src/main/index.ts` installs the fork's desktop app hooks with one call,
-    `installForkMainApp` (`src/main/fork/main-index-hooks.ts`, same order, same place): where an
+    `installForkMainApp` (`src/main/fork/main-app-hooks.ts` since BAD-2151, same order): where an
     entry below says `src/main/index.ts` calls an install or start function, it is called there.
+  - **The app hooks load on ready (BAD-2151).** `main-index-hooks.ts` imported every hook, so the app
+    loaded 5,422 modules of its own before Electron was ready, 3,404 of them only through that file.
+    It now holds what must run by then (upstream's quit handlers, the inherited pane token, the brand
+    text) and imports `main-app-hooks.ts` once the app is ready: 2,020 modules, 14 through fork files.
+    - **Every hook is on before anything can act.** `index.ts` waits for the install before
+      `initializeMainProcessReady`, which opens the store, starts the runtime and its socket, restores
+      chats and opens the window. A hook that throws or does not load stops the start, as before.
+    - **Measured** on Linux (built app, empty profile, eight runs each, a busy machine): the main
+      process used about 520 ms of CPU before ready instead of about 850. The first window opens no
+      sooner: upstream's own start loads all but 50 of those modules before the window anyway, so they
+      moved and did not go away. The desktop backend entry shares those chunks and went from 4.06 MB to
+      2.15 MB, and the journal and bots database workers lost about 195 KB each, so their fork headroom
+      in `fork-chunk-budgets.ts` is gone or smaller.
+    - **Checked on the real app** (a window, and `--serve`, on a virtual display): the same fork IPC
+      handlers and quit listeners as before the change, 45 of them on before the store opened and all
+      before the runtime socket was published.
+    - **Test.** `fork-main-chunk-budget.test.mjs` follows the static imports of `index.ts` and fails when
+      fork files bring in 40 modules or more, or when `index.ts` no longer waits. The build check
+      refuses more than upstream's 27 chunks before ready.
+    - **Upstream hooks.** `src/main/index.ts` (the wait), `main-chunk-classification-rules.ts` (the file
+      is one of the desktop boot roots, which keeps it apart from plugins).
   - **Fork tables off the main thread (BAD-1645).** `check:main-blocking-helper-ratchet` charged
     every caller of a fork store that ran synchronous SQL on the orchestration database. Each such
     fork table now lives in memory: loaded once at the runtime's start (`installForkStartState`,
@@ -16605,7 +16626,7 @@ ones `SLRM-123 `).
     and Linux and the ico on Windows, and leaves the icns out of app.asar.
   - **Text outside the catalog.** Native dialogs (`showMessageBox`, `showOpenDialog`,
     `showSaveDialog`, `showErrorBox`) and notification titles are branded when shown
-    (`fork-native-brand-text.ts`, installed first in `installForkMainApp`, before app ready); a
+    (`fork-native-brand-text.ts`, installed by `main-index-hooks.ts`, before app ready); a
     notification body often quotes an agent and stays as written. Renderer toasts (`toast.error`,
     `success`, `info`, `warning`, `message`, `loading`, title and description) are branded the same
     way (`fork-brand-toasts.ts`, installed by `ForkBrandCloudProviderWatcher`). Only a plain object
@@ -17682,6 +17703,7 @@ Apply these in this order. Each one is a single commit.
 869. `BAD-2174 A bot's memory names the web page or search a fact came from, in MEMORY.md, its topic files and the memory history`
 870. `BAD-2142 An agent outside Orca that names a chat needs a spawn token that chat was given, now or at an earlier start: a made-up one and another chat's old one are refused; only hashes are kept, for 30 days`
 871. `BAD-2191 A question an orca command or a paired computer asks the person closes when that call ends, and an Allow pressed as it went changes nothing`
+872. `BAD-2151 The fork's app hooks load once the app is ready, not before: 2,020 modules load before ready instead of 5,422, every hook is still on before the store, the runtime and the window start, and a test keeps the count down`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -18240,7 +18262,7 @@ Upstream files only get short hooks, which keeps merges small:
     `remote-selection-scope.ts` lists `gate run` as a command that acts only on this machine.
   - `fork-rpc-methods.ts` spreads `FORK_GATE_METHODS` last; `src/cli/specs/index.ts` spreads
     `FORK_GATE_COMMAND_SPECS` after the agent queue's; `fork-handler-groups.ts` adds `FORK_GATE_HANDLER_GROUP` (`gate-handler-group.ts`).
-  - `main-index-hooks.ts` calls `installForkGateApp` after the agent queue's install.
+  - `main-app-hooks.ts` calls `installForkGateApp` after the agent queue's install.
   - `src/preload/index.ts` adds `forkGate` (`src/preload/fork/gate-bridge.ts`) and
     `api-types.ts` types it as optional.
   - `WorkerDockRoster.tsx` (at its line limit) wraps its panel body in `ForkGatePanelBody` in
