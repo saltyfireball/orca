@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { CLI_AGENT_CALLER_CLIENT_CAPABILITY } from '#shared/remote-runtime/cli-agent-caller-capability'
+import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '#shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import { OrcaRuntimeService } from '../../../../orca-runtime'
 import { DESKTOP_RPC_CALLER, LOCAL_CLI_RPC_CALLER } from '../../../callers/rpc-caller-identity'
 import { RpcDispatcher } from '../../../dispatcher'
@@ -15,7 +16,13 @@ it.each([
     false
   ],
   ['a desktop window', { caller: DESKTOP_RPC_CALLER }, true],
-  ['a paired desktop', paired, true],
+  // Fork (BAD-1781): a paired client is a person only when it claims to be one, as the desktop does.
+  ['a paired client that claims nothing', paired, false],
+  [
+    'a paired desktop',
+    { ...paired, clientCapabilities: ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES },
+    true
+  ],
   ['a phone', { ...paired, clientKind: 'mobile' }, true]
 ] as const)('bots.delete from %s', async (_caller, transport, allowed) => {
   const runtime = new OrcaRuntimeService(null)
