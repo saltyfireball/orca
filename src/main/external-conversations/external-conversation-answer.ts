@@ -31,7 +31,12 @@ export async function answerConversation(
   host: ExternalConversationHost,
   seam: AnswerSeam,
   key: ConversationKey,
-  answer: { promptId: string; signal: AbortSignal; byOwner?: boolean } & ConnectorAnswer &
+  answer: {
+    promptId: string
+    signal: AbortSignal
+    byOwner?: boolean
+    forkRefuses?: true
+  } & ConnectorAnswer &
     AnswerMeta
 ): Promise<Delivery> {
   if (answer.signal.aborted) {

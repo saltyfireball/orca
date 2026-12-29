@@ -1,11 +1,15 @@
 // A message typed while a chat app shows a question that takes words: it answers that question.
+import type { ForkRefuseByReply } from '#shared/agent-status/contracts/agent-pending-prompt'
+import { forkRefuseByTyping } from '../fork/bot-approvers/typed-refusal'
 import type { ConnectorPromptCards, PromptCardRetirement } from './connector-prompt-cards'
 import type { ExternalConversationHost } from './external-conversation-host'
 import type { ExternalConversationSeam } from './external-conversation-seam'
 import type { ConnectorMessage, ConversationKey } from './external-conversation-types'
 
 /** True when `message` needs nothing more; otherwise it goes to the chat as any message does. */
-export async function answerByTyping<C extends { promptId: string }>(input: {
+export async function answerByTyping<
+  C extends { promptId: string; forkRefuse?: ForkRefuseByReply }
+>(input: {
   cards: ConnectorPromptCards<C>
   seam: ExternalConversationSeam
   host: ExternalConversationHost
@@ -14,6 +18,8 @@ export async function answerByTyping<C extends { promptId: string }>(input: {
   message: Pick<ConnectorMessage, 'text' | 'asker' | 'reply'>
   /** Whether its sender may answer, and wrote it after seeing `card`. */
   mayAnswer: (card: C) => boolean
+  /** Fork (BAD-2155): the open approval this message replies to, when its sender may refuse it. */
+  refusing?: C | undefined
   retire: (cards: readonly C[], why: PromptCardRetirement) => Promise<void>
   say: (notice: string) => Promise<unknown>
 }): Promise<boolean> {
@@ -21,6 +27,9 @@ export async function answerByTyping<C extends { promptId: string }>(input: {
   // A message that came again was handled: it is never the next question's, and starts no turn.
   if (seam.receipts.known(key, deliveryId)) {
     return true
+  }
+  if (input.refusing) {
+    return forkRefuseByTyping(input, input.refusing)
   }
   const card = cards.awaitingWords(key.externalId)
   if (!card || !message.text.trim() || !input.mayAnswer(card)) {
