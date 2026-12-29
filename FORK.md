@@ -14113,6 +14113,23 @@ ones `SLRM-123 `).
   - Code is tested in `src/main/acp/session/acp-tool-free-permission-restart.test.ts`, which runs the
     real host, ACP adapter and a scripted agent whose launch never matches the chat's mode.
 
+- **Web pages in a bot's memory (BAD-2174).** Orca labels each new line of a bot's MEMORY.md with who
+  it came from, and no label means the owner. Only messages counted, so a fact the bot took from a web
+  page in the owner's own turn read as the owner's.
+  - A turn that read the web adds it as a source: `a web page, docs.example.com
+    <https://docs.example.com/limits>`, or `a web search`. It counts a finished fetch or search tool of
+    any agent, an MCP browser, fetch or web search tool, an `orca` browser command and a `curl` or
+    `wget`. A failed call and a page of this computer (localhost) do not. The label keeps the site and
+    path, never a login, query or fragment; with several pages it names each site and links none. The
+    memory history shows the same source.
+  - The new lines of `memory/<topic>.md` are labelled the same way at the turn's end, against the files
+    as the turn started. Headings, code and front matter stay as they are, and so does a file over
+    20,000 bytes. A line moved between MEMORY.md and a topic file keeps its label.
+  - A label covers the turn, as for people: what the owner typed in a turn that also read the web is
+    labelled too, and a page read in an earlier turn is not named. A chat running beside the one that
+    ends counts with what its latest turn read. Commands such as `gh` are not web pages.
+  - Code is in `src/shared/fork/bot-memory-web-source.ts` and `src/main/fork/bot-memory-web/`.
+
 - **Bot Tidy-up from the CLI (BAD-1318).** A bot's nightly Tidy-up (Memory upkeep in its
   settings) could be switched only in the Settings UI, so a bot or an agent could not turn it off
   for a bot whose memory lives outside its folder, where the run rewrites a MEMORY.md it does not use.
@@ -17619,6 +17636,7 @@ Apply these in this order. Each one is a single commit.
 866. `BAD-2197 orca bot set takes --code-work, --questions and --all-bots as upstream's does, and a test fails when upstream's command has a flag the fork's list lacks`
 867. `BAD-2181 A worker's done waits for its pull request's first check for two minutes after the push, then passes as no checks reported, and names required checks that never reported; the pull request card does not say passed without them`
 868. `BAD-2171 The orchestration guide tells a coordinator to run orca limits usage before it starts several workers, and what to do when pooled limits are off`
+869. `BAD-2174 A bot's memory names the web page or search a fact came from, in MEMORY.md, its topic files and the memory history`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -20372,6 +20390,12 @@ Upstream files only get short hooks, which keeps merges small:
 - Usage before placement (BAD-2171): `src/cli/skills/guides/orchestration.md` has one bullet on
   `ORCA limits usage`, and `bundled-skill-guides.ts` is regenerated. A merge that drops it fails
   `limits-usage-handler.test.ts`.
+- Web pages in a bot's memory (BAD-2174): `bot-memory-source.ts` (`rawOutsideSource`) returns
+  `forkWebMemorySource` for a tool call; `bot-turn-rows.ts` (`besideTurn`) adds what the chats running
+  beside the turn read; `bot-memory-lines.ts` (`tagBotMemoryChanges`) and `bot-memory-record.ts`
+  (`tagBotMemoryFile`) take the bot's other files as `elsewhere`; `bot-turn-end-memory.ts` calls
+  `forkLabelBotTopics` and reads through `forkLatestTurnOnce`. A merge that drops one fails
+  `web-sources.test.ts`.
 - Ignored files on a pull (BAD-2189): `remote.ts` (`gitPullWithArgs`, after a fetch of its own where
   none was made) calls `forkKeepIgnoredFilesOnPull` and `remote-rebase.ts` (after its fetch)
   `forkKeepIgnoredFiles`; both pass its error on unworded. The stock `remote-pull-collision-real-git.test.ts` expects that one fetch. `commit-actions.ts`

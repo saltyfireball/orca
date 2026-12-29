@@ -328,7 +328,9 @@ export async function tagBotMemoryFile(
   label: () => Promise<string | null>,
   /** Of the lines the file has that `before` lacks, those to take back out (see readdGuard);
    *  absent while the record doesn't know the file, when every line reads as new. */
-  keepOut?: (added: string[]) => Promise<string[]>
+  keepOut?: (added: string[]) => Promise<string[]>,
+  /** Fork (BAD-2174): the topic files a fact may have moved from. */
+  elsewhere?: readonly string[]
 ): Promise<{ text: string; kept: BotMemoryChange } | null> {
   const path = join(folder, 'MEMORY.md')
   for (let attempt = 0; attempt < REWRITE_ATTEMPTS; attempt += 1) {
@@ -345,7 +347,7 @@ export async function tagBotMemoryFile(
       removed: out.map((line) => ({ line, after: null }))
     })
     const added = fresh.length > out.length
-    const tagged = tagBotMemoryChanges(before, kept, added ? await label() : null)
+    const tagged = tagBotMemoryChanges(before, kept, added ? await label() : null, elsewhere)
     if (tagged === current || (await fs.replaceText(path, current, tagged))) {
       return { text: tagged, kept: botMemoryChange(current, kept) }
     }

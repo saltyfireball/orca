@@ -5,6 +5,7 @@ import type { AgentJournalItemBody } from '../../agent-session/journal/agent-ses
 import { isOwnerSourcedBotItemMail } from '../items/bot-item-owner'
 import type { ConnectorMessageAsker } from '../../connector-message-asker'
 import { CONNECTOR_SOURCE_NAMES } from '../../connectors/external-conversation-link'
+import { forkWebMemorySource } from '../../fork/bot-memory-web-source'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 
 /** After a sequence, or after a saved position while the chat is still in its epoch. */
@@ -75,6 +76,10 @@ export function botMemoryRowSource(body: AgentJournalItemBody): OutsideSource | 
 }
 
 function rawOutsideSource(body: AgentJournalItemBody): OutsideSource | null {
+  // Fork (BAD-2174): what the turn read on the web is a source too.
+  if (body.kind === 'tool-call') {
+    return forkWebMemorySource(body)
+  }
   if (body.kind !== 'message' || body.role !== 'user') {
     return null
   }

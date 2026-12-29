@@ -294,6 +294,8 @@ export function bot(memory: string, turnEndWaitMs?: number, options?: { chats?: 
     saved,
     read: () => files.get(MEMORY) ?? '',
     write: (text: string) => files.set(MEMORY, text),
+    readTopic: (name: string) => files.get(join(FOLDER, 'memory', name)) ?? '',
+    writeTopic: (name: string, text: string) => files.set(join(FOLDER, 'memory', name), text),
     writeSoul: (text: string) => files.set(SOUL, text),
     raceNextRead: (line: string) => (racing = line),
     remove: () => files.delete(MEMORY),
