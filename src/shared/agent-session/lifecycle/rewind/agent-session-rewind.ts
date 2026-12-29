@@ -51,6 +51,8 @@ export type AgentSessionRewindResult = {
   filesRestored?: boolean
   filesRollbackIncomplete?: boolean
   filesPartlyRestored?: AgentSessionRewindPartlyRestored
+  /** Fork (BAD-2198): linked folders whose files the rewind left as they are. */
+  filesLeftOut?: string[]
 }
 
 const Key = lazyZodSchema(() => z.string().min(1).max(4096))
@@ -65,6 +67,7 @@ export const AgentSessionRewindRecordSchema = lazyZodSchema(() =>
     filesRestored: z.boolean().optional(),
     filesRollbackIncomplete: z.boolean().optional(),
     filesPartlyRestored: z.object({ folder: z.string(), backupDir: z.string() }).optional(),
+    filesLeftOut: z.array(z.string()).optional(),
     contextClearOperationId: Key.optional(),
     contextClearSequence: z.number().int().positive().optional(),
     phase: z.enum(['prepared', 'provider-succeeded', 'completed', 'refused']),

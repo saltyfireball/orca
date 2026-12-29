@@ -4,6 +4,7 @@ import {
   CHECKPOINT_IDENTITY_GIT_ENV,
   PATHSPEC_MODE_RESET_GIT_ENV
 } from '../../git/command-runner/git-environment/git-process-env'
+import type { RewindLinks } from '../../fork/rewind-links/rewind-links'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 
 export const CHECKPOINT_REFS_PREFIX = 'refs/orca/checkpoints'
@@ -34,6 +35,8 @@ export type CheckpointGitTarget = {
   terminationBarrier?: boolean
   /** Fork (BAD-2161, BAD-2199): `-c` arguments turning the checkout's own filters and hooks off, and what to do with their files. */
   forkFilters?: { args: readonly string[]; raw: readonly string[]; guarded: readonly string[] }
+  /** Fork (BAD-2198): the linked folders a rewind leaves alone on Windows. */
+  forkLinks?: RewindLinks
 }
 
 export type CheckpointGitResult = {
