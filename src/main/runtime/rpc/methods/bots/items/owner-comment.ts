@@ -25,7 +25,7 @@ export async function ownerItemComment(
   /** Fork BAD-1583: a Needs you item stays waiting. */
   options: { keepWaiting?: true } = {}
 ): Promise<{ eventId: string | null }> {
-  const { botItems } = context.runtime
+  const { botItems } = context.runtime.parts.bots
   const store = botItems.store()
   const item = await resolveItem(store, params.item)
   assertItemsOfBot(params.botId, [item])
@@ -65,7 +65,7 @@ async function postOwnerComment(
     return replay
   }
   if (hasAttachments) {
-    await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+    await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
   }
   const attached = await admitBotItemCommentAttachments(
     {
@@ -73,7 +73,7 @@ async function postOwnerComment(
       local: caller?.kind === 'desktop',
       claim: getAgentSessionAttachmentClaimer(),
       chat: async () => {
-        const bot = runtime.bots.list().find((entry) => entry.id === item.ownerBotId)
+        const bot = runtime.parts.bots.records.list().find((entry) => entry.id === item.ownerBotId)
         return bot
           ? { sessionId: await botMailSession(runtime, bot, item.chatId), title: null }
           : null

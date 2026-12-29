@@ -73,10 +73,10 @@ const OWN_LABEL = `Your own automation "Morning check" (you made it on this comp
 // Starts the real agent program and runs two turns on it: seconds, not ms.
 it('wakes a custom ACP bot with its own wait as its own, naming it and this computer', async () => {
   const { runtime, store } = await customAcpRuntime(appRoot, work)
-  vi.spyOn(runtime, 'readMachineName').mockReturnValue('Workbench')
+  vi.spyOn(runtime.parts.host, 'readMachineName').mockReturnValue('Workbench')
   await savePebble(runtime, report, { ownsPrompt: true })
-  const created = await runtime.bots.create({ name: 'Lantern' })
-  const bot = await runtime.bots.update(created.id, {
+  const created = await runtime.parts.bots.records.create({ name: 'Lantern' })
+  const bot = await runtime.parts.bots.records.update(created.id, {
     agent: 'custom-acp',
     customAcpAgent: 'pebble'
   })

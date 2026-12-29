@@ -74,6 +74,9 @@ export function installForkSetAsideNotice(runtime: OrcaRuntimeService): void {
     return
   }
   installSetAsideNotice(orchestrationDbFile(getAppEnvironment().getPath('userData')), (notice) =>
-    runtime.dispatchOwnerNotice(notice, runtime.requireStore().getSettings().notifications)
+    runtime.parts.events.mobileNotifications.dispatchOwnerNotice(
+      notice,
+      runtime.parts.host.requireStore().getSettings().notifications
+    )
   )
 }

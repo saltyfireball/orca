@@ -80,7 +80,14 @@ afterEach(async () => {
 
 async function runChat(readOnly: ReadOnlySessionMode | null, guards: boolean): Promise<Run> {
   startForkCommandGuards({
-    requireStore: () => ({ getSettings: () => ({ forkCommandGuards: guards }), getRepos: () => [] })
+    parts: {
+      host: {
+        requireStore: () => ({
+          getSettings: () => ({ forkCommandGuards: guards }),
+          getRepos: () => []
+        })
+      }
+    }
   })
   const session = `chat-${randomUUID()}`
   // One path for every run: the host reads its environment once.
@@ -213,7 +220,9 @@ describe('read-only sessions with the command guards on (BAD-795)', () => {
 })
 
 it('keeps every event and matcher the options already have', () => {
-  startForkCommandGuards({ requireStore: () => ({ getSettings: () => ({}), getRepos: () => [] }) })
+  startForkCommandGuards({
+    parts: { host: { requireStore: () => ({ getSettings: () => ({}), getRepos: () => [] }) } }
+  })
   const silent = async () => ({})
   const hooks: NonNullable<Options['hooks']> = {
     PreToolUse: [{ matcher: 'Write', hooks: [silent], onFailure: 'block' }, { hooks: [silent] }],

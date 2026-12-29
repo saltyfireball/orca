@@ -12,8 +12,8 @@ import { forkOwnRemovalWorkerFacts } from './command-guards-own-worker-slot'
 
 /** What a bot's own removal reads; the runtime has all three, and a bare store has none. */
 export type OwnRemovalRuntimeSeam = {
-  parts?: {
-    catalog: {
+  parts: {
+    catalog?: {
       showManagedWorktree: (selector: string) => Promise<{
         id: string
         path: string
@@ -21,7 +21,7 @@ export type OwnRemovalRuntimeSeam = {
         isMainWorktree: boolean
       }>
     }
-    overview: {
+    overview?: {
       getWorktreePs: (
         limit?: number,
         sourceDefaultsSupported?: boolean,
@@ -29,34 +29,42 @@ export type OwnRemovalRuntimeSeam = {
         worktreeId?: string
       ) => Promise<{ worktrees: readonly OwnRemovalPsRow[] }>
     }
+    bots?: {
+      // Structural, not BotChatTreeIndex: importing that type pulls src/main/bots into the CLI project (BAD-899).
+      botChatTreeIndex?: {
+        botOfPane: (paneKey: string) => string | null
+        botOfSession: (sessionId: string) => string | null
+        botOfWorktree: (worktreeId: string) => string | null
+      } | null
+    }
   }
-  // Structural, not BotChatTreeIndex: importing that type pulls src/main/bots into the CLI project (BAD-899).
-  botChatTreeIndex?: {
-    botOfPane: (paneKey: string) => string | null
-    botOfSession: (sessionId: string) => string | null
-    botOfWorktree: (worktreeId: string) => string | null
-  } | null
 }
 
 type SeamOwner = OwnRemovalRuntimeSeam & {
-  requireStore: () => { getBots?: () => readonly { id: string; name: string }[] }
+  parts: {
+    host: {
+      requireStore: () => { getBots?: () => readonly { id: string; name: string }[] }
+    }
+  }
 }
 
 const PS_LIMIT = 10_000
 
 function ownRemovalHost(live: SeamOwner): OwnRemovalHost | null {
-  const catalog = live.parts?.catalog
-  const overview = live.parts?.overview
-  const store = live.requireStore()
+  const catalog = live.parts.catalog
+  const overview = live.parts.overview
+  const store = live.parts.host.requireStore()
   if (!catalog || !overview || !store.getBots) {
     return null
   }
   const getBots = store.getBots.bind(store)
   return {
     bots: () => getBots(),
-    botIdOfPane: (paneKey) => live.botChatTreeIndex?.botOfPane(paneKey) ?? null,
-    botIdOfSession: (sessionId) => live.botChatTreeIndex?.botOfSession(sessionId) ?? null,
-    botIdOfWorktree: (worktreeId) => live.botChatTreeIndex?.botOfWorktree(worktreeId) ?? null,
+    botIdOfPane: (paneKey) => live.parts.bots?.botChatTreeIndex?.botOfPane(paneKey) ?? null,
+    botIdOfSession: (sessionId) =>
+      live.parts.bots?.botChatTreeIndex?.botOfSession(sessionId) ?? null,
+    botIdOfWorktree: (worktreeId) =>
+      live.parts.bots?.botChatTreeIndex?.botOfWorktree(worktreeId) ?? null,
     resolveWorktree: (selector) => catalog.showManagedWorktree(selector),
     psRows: async (worktreeId) =>
       (await overview.getWorktreePs(PS_LIMIT, true, false, worktreeId)).worktrees,

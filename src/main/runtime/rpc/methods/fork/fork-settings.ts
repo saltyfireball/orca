@@ -25,7 +25,7 @@ import { forkRequireOwnerPerson } from '../../../../fork/pairing-person/pairing-
 import type { PairingCallerReport } from '../../../../../shared/fork/pairing-person'
 
 function deps(ctx: RpcContext, report: PairingCallerReport = {}): ForkSettingsCliDeps {
-  const store = ctx.runtime.requireStore()
+  const store = ctx.runtime.parts.host.requireStore()
   const read = {
     getSettings: () => ({ ...store.getSettings() }),
     getDefaults: () => ({ ...getDefaultSettings(homedir()) }),

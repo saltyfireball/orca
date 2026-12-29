@@ -2,6 +2,7 @@
 // Either the deputy bot's own chat on this host (the session the dispatcher verified, never params),
 // or the deputy's own host relaying an act here over its pairing. The grant is read from this host's
 // settings on every call, so turning it off in Settings stops the next call.
+import type { ForkRuntimeParts } from '../runtime-parts'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import {
   readForkDeputyGrant,
@@ -21,9 +22,9 @@ const MAX_NAME = 200
 type GrantContext = Pick<RpcContext, 'runtime' | 'orchestrationCaller'>
 
 /** This host's grant, or null when off or the settings cannot be read. */
-export function forkDeputyGrantOf(runtime: Pick<RpcContext['runtime'], 'requireStore'>) {
+export function forkDeputyGrantOf(runtime: ForkRuntimeParts<{ host: 'requireStore' }>) {
   try {
-    return readForkDeputyGrant(runtime.requireStore().getSettings())
+    return readForkDeputyGrant(runtime.parts.host.requireStore().getSettings())
   } catch {
     return null
   }
@@ -36,7 +37,7 @@ function ownChatOf(context: GrantContext, sessionId: string): boolean {
     return false
   }
   try {
-    return isBotOwnChat(record, context.runtime.getOrchestrationDb(), store)
+    return isBotOwnChat(record, context.runtime.parts.orchestration.getOrchestrationDb(), store)
   } catch {
     return false
   }
@@ -52,11 +53,11 @@ export function forkDeputyOfSession(
   if (!grant || !sessionId) {
     return null
   }
-  const bot = botOfSession(context.runtime.bots, sessionId)
+  const bot = botOfSession(context.runtime.parts.bots.records, sessionId)
   if (!bot || bot.id !== grant.botId) {
     return null
   }
-  const look = context.runtime.lookAround
+  const look = context.runtime.parts.bots.lookAround
   if (look?.botOfLook(sessionId) || look?.botOfTidyUp?.(sessionId)) {
     return null
   }

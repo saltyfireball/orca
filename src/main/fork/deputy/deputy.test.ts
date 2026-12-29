@@ -137,7 +137,9 @@ const METHODS = [
 function machine(store: Store) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the real Store is what the runtime is built on.
   const runtime = new OrcaRuntimeService(store as never)
-  vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined as never)
+  vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(
+    undefined as never
+  )
   // The real run service and bot launcher; only the chats it starts are stand-ins.
   const sessions = fakeSessions()
   const service = new AutomationService(store, {
@@ -173,7 +175,7 @@ async function desk(deputyFields: Partial<Bot> = {}) {
   )
   const serverBot = seedBot(server.store, { id: 'bot-kestrel', name: 'Kestrel' })
   // The deputy's host reaches the server over its own pairing, which carries no agent claim.
-  vi.spyOn(mac.runtime, 'callOrchestrationWorkerServer').mockImplementation(
+  vi.spyOn(mac.runtime.parts.orchestration, 'callOrchestrationWorkerServer').mockImplementation(
     async (selector, method, params) => {
       expect(selector).toBe('build-box')
       const reply = await server.dispatcher.dispatch(
@@ -793,7 +795,7 @@ describe('an agent changes only its own automations (BAD-1542)', () => {
     vi.spyOn(process.stdout, 'write').mockImplementation(() => true)
     // A worker chat, no bot's own, makes two through the CLI's own evidence.
     for (const name of ['Sprinkler', 'Gate']) {
-      const reply = await h.cliClient(WORKER_CHAT).call('automation.create', {
+      const reply = await h.cliClient(WORKER_CHAT).call('automation.create' as string, {
         ...h.automationInput(name),
         callerSessionId: WORKER_CHAT
       })

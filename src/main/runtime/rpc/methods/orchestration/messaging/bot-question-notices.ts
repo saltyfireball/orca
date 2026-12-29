@@ -78,7 +78,7 @@ export async function botQuestionNotices(
   messageIds: readonly string[],
   readChat?: ChatStateReader
 ): Promise<QuestionNoticeWriter> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   await forkCustomAcpAnswerBeforeNotice(runtime, taker, messageIds, readChat)
   await ensureSenderRecords(
     runtime,

@@ -26,7 +26,11 @@ export function resolveItemSteps(runtime: OrcaRuntimeService, value: unknown): R
   if (!parsed.ok) {
     throw new BotItemError('invalid_argument', `${parsed.error} Nothing was posted.`)
   }
-  if (readForkBotOwnerSteps(runtime.requireStore().getSettings() as ForkBotOwnerStepsSettings)) {
+  if (
+    readForkBotOwnerSteps(
+      runtime.parts.host.requireStore().getSettings() as ForkBotOwnerStepsSettings
+    )
+  ) {
     return { steps: parsed.steps }
   }
   return parsed.steps.length > 0 ? { markdown: botItemStepsMarkdown(parsed.steps) } : {}

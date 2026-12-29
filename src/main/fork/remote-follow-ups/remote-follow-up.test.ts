@@ -26,6 +26,7 @@ import {
   linksOutsideLinkedChains
 } from '../../bots/items/bot-item-dispatch-facts'
 import { resetForkTablesForTests } from '../fork-tables/fork-tables-client'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 
 const SERVER: OrchestrationWorkerServer = {
   environmentId: 'env_studio',
@@ -85,7 +86,7 @@ afterEach(() => {
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the route, import and readers use only these members.
 const runtime = (): OrcaRuntimeService =>
-  ({
+  withFlatParts({
     getOrchestrationDb: () => home,
     resolveOrchestrationWorkerServer: async () => SERVER,
     getRuntimeId: () => 'runtime_home',

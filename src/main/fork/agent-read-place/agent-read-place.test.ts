@@ -62,10 +62,14 @@ beforeEach(async () => {
   rig = await createRestTestRig()
   setStructuredAgentSessionHost(rig.host)
   installForkWorkspaceFolders({
-    requireStore: () => ({
-      getFolderWorkspace: (id) => FOLDERS[id] as FolderWorkspace | undefined,
-      getProjectGroups: () => []
-    })
+    parts: {
+      host: {
+        requireStore: () => ({
+          getFolderWorkspace: (id) => FOLDERS[id] as FolderWorkspace | undefined,
+          getProjectGroups: () => []
+        })
+      }
+    }
   })
   const db = new SyncDatabase(':memory:')
   const orchestrationDb = withFlatStores({ db })

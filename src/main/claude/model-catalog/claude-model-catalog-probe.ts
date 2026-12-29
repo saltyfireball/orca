@@ -44,6 +44,7 @@ import {
 import type { ClaudeStructuredLaunchPartDeps } from '../structured/launch/claude-structured-launch-resolution'
 import { CLAUDE_DEFAULT_SETTING_SOURCES } from '../structured/launch/claude-discovery-options'
 import {
+  claudeChildHomePath,
   resolveClaudeChildEnvSources,
   type ClaudeEnvDeps
 } from '../structured/launch/claude-structured-child-env'
@@ -160,21 +161,8 @@ export function createClaudeModelCatalogProbe(
     launchDirectory = cwd
   ) => {
     assertStructuredAgentResolutionCurrent(operation)
-    const configuredArgs = claudeStructuredLaunchArgs(
-      cwd ? ((await deps.resolveLaunchArgs?.()) ?? []) : []
-    )
+    const launchArgs = cwd ? ((await deps.resolveLaunchArgs?.()) ?? []) : []
     assertStructuredAgentResolutionCurrent(operation)
-    const userArgs = [
-      ...Object.entries(configuredArgs.extraArgs).flatMap(([key, value]) =>
-        value === null ? [`--${key}`] : [`--${key}`, value]
-      ),
-      ...configuredArgs.additionalDirectories.flatMap((directory) => ['--add-dir', directory])
-    ]
-    const argsFor = (strictMcp: boolean, sources: readonly string[]) => [
-      ...buildClaudeModelListArgs(strictMcp, userArgs),
-      ...(cwd ? ['--setting-sources', sources.join(',')] : []),
-      ...userArgs
-    ]
     const launchDeps = {
       ...deps,
       operation,
@@ -186,6 +174,18 @@ export function createClaudeModelCatalogProbe(
     }
     const sources = await resolveClaudeChildEnvSources(launchDeps)
     assertStructuredAgentResolutionCurrent(operation)
+    const configuredArgs = claudeStructuredLaunchArgs(launchArgs, claudeChildHomePath(sources))
+    const userArgs = [
+      ...Object.entries(configuredArgs.extraArgs).flatMap(([key, value]) =>
+        value === null ? [`--${key}`] : [`--${key}`, value]
+      ),
+      ...configuredArgs.additionalDirectories.flatMap((directory) => ['--add-dir', directory])
+    ]
+    const argsFor = (strictMcp: boolean, settingScopes: readonly string[]) => [
+      ...buildClaudeModelListArgs(strictMcp, userArgs),
+      ...(cwd ? ['--setting-sources', settingScopes.join(',')] : []),
+      ...userArgs
+    ]
     const configDir = requireLegacyAgentSessionAccountHome(accountHome).path
     // Fork (BAD-906, BAD-1202): the account folder's listing environment.
     const { command, prefixArgs, env, account } = await forkClaudeListingInvocation(

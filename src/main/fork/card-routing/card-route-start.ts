@@ -63,8 +63,8 @@ export function runtimeCardChatStart(runtime: OrcaRuntimeService) {
   return (params: z.infer<typeof ForkCardRouteStartParams>) =>
     startCardChat<Bot>(
       {
-        botsEnabled: () => runtime.bots.enabled(),
-        listBots: () => runtime.bots.list(),
+        botsEnabled: () => runtime.parts.bots.records.enabled(),
+        listBots: () => runtime.parts.bots.records.list(),
         startChat: (bot, message) =>
           startBotSession(runtime, bot, {
             message: { text: message, clientMessageId: randomUUID() },

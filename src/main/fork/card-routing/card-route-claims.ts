@@ -112,7 +112,7 @@ export function runtimeCardRouteClaims(runtime: OrcaRuntimeService) {
   return (params: z.infer<typeof ForkCardRouteClaimsParams>) =>
     cardRouteClaims(
       {
-        bots: () => (runtime.bots.enabled() ? runtime.bots.list() : []),
+        bots: () => (runtime.parts.bots.records.enabled() ? runtime.parts.bots.records.list() : []),
         repos: () =>
           runtime.parts.catalog
             .listRepos()

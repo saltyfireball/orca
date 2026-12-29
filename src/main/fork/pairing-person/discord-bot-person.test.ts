@@ -39,9 +39,9 @@ beforeEach(async () => {
   rpcDir = mkdtempSync(join(tmpdir(), 'orca-discord-bot-person-'))
   runtime = new OrcaRuntimeService()
   reached = []
-  vi.spyOn(runtime.bots, 'assertEnabled').mockImplementation(() => {})
+  vi.spyOn(runtime.parts.bots.records, 'assertEnabled').mockImplementation(() => {})
   // Signed out on this test runtime: each method that reaches the cloud is counted, then told off.
-  vi.spyOn(runtime, 'getConnectorCloud').mockImplementation(() => {
+  vi.spyOn(runtime.parts.bots, 'getConnectorCloud').mockImplementation(() => {
     reached.push('cloud')
     return null
   })

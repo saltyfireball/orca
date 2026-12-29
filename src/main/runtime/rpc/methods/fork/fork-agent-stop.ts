@@ -20,7 +20,7 @@ export const FORK_AGENT_STOP_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: ForkAgentStopParams,
     handler: async (params, ctx): Promise<ForkAgentStopResult> => {
-      const resolved = await resolveAgentConversation(ctx.runtime, params.id)
+      const resolved = await resolveAgentConversation(ctx.runtime.parts.host, params.id)
       if (resolved.kind !== 'chat') {
         return { stopped: false, reason: 'not-a-chat' }
       }

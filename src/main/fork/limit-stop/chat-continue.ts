@@ -105,7 +105,7 @@ export async function forkChatContinue(
       }
     }
   }
-  const resolved = await resolveAgentConversation(ctx.runtime, params.id)
+  const resolved = await resolveAgentConversation(ctx.runtime.parts.host, params.id)
   if (resolved.kind !== 'chat') {
     return { continued: false, reason: 'not-a-chat' }
   }

@@ -21,15 +21,18 @@ export const FORK_TOTAL_CHUNK_HEADROOM = FORK_UNPACKED_CHUNK_HEADROOM
 // bytes (about 118 KB over: upstream's own scanner and worker shared chunks grew about 66 KB, and
 // upstream v1.4.317 alone is 2,571,340), so the allowance was 128 KiB;
 // with v1.4.320, 2,861,536 bytes (about 195 KB over: about 70 KB more, spread over the shared chunks
-// it already had, no new one), so it is 208 KiB.
-export const FORK_JOURNAL_READER_CLOSURE_HEADROOM = 208 * 1024
+// it already had, no new one), so it was 208 KiB; with v1.4.327, 3,035,536 bytes, about 7 KB past
+// that (upstream alone is 2,791,551), so it is 224 KiB.
+export const FORK_JOURNAL_READER_CLOSURE_HEADROOM = 224 * 1024
 
 // The same shared code in the journal SQL worker's closure: with upstream v1.4.322 the fork's main
 // build came to 2,918,981 bytes there against 2850 KiB, 581 over (upstream alone is 2,709,511); with
 // v1.4.324, 2,938,643, about 20 KB over (upstream alone is 2,739,624), so it was 32 KiB; with
 // v1.4.326, 3,022,045, about 101 KB over (upstream alone is 2,791,429; the fork's own new modules
-// there are under 3 KB, the rest is upstream code in the shared chunks), so it is 128 KiB.
-export const FORK_JOURNAL_WORKER_CLOSURE_HEADROOM = 128 * 1024
+// there are under 3 KB, the rest is upstream code in the shared chunks), so it was 128 KiB; with
+// v1.4.327, 3,051,903, about 2 KB past that (upstream alone is 2,809,272, 18 KB more than v1.4.326),
+// so it is 144 KiB.
+export const FORK_JOURNAL_WORKER_CLOSURE_HEADROOM = 144 * 1024
 
 // The same shared code in the bots database worker: with v1.4.326, 1,741,059 bytes against 1700 KiB,
 // 259 over (upstream alone is 1,496,153).

@@ -2,6 +2,7 @@ import { afterEach, expect, it } from 'vitest'
 import { ORCHESTRATION_FORK_PAIRED_START_PERMISSION_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { forkPairedStartPermissionCarry } from './paired-start-permission'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 
 type Args = Parameters<typeof forkPairedStartPermissionCarry>
 const server = { environmentId: 'env-1', name: 'server', peerFingerprint: 'peer-1' } as Args[1]
@@ -12,12 +13,12 @@ const params = { spec: 'work', agent: 'codex' } as Args[3]
 
 function runtimeWith(capabilities: string[]): Args[0] {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the capability probe reads the runtime.
-  return {
+  return withFlatParts({
     callOrchestrationWorkerServer: async () => ({
       runtimeId: `rt-${capabilities.length}`,
       capabilities
     })
-  } as unknown as Args[0]
+  }) as unknown as Args[0]
 }
 
 function coordinatorChat(mode: 'full-access' | 'ask') {

@@ -2,6 +2,7 @@
 // that bot's. A local parent is read from this store's own bots; a parent in another Orca store
 // (`worktree create --parent-environment`) is named by the bot homes that store's machine told this
 // one about, kept in a fork table of the orchestration database so upstream's schema stays as is.
+import type { ForkRuntimeParts } from '../runtime-parts'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import {
@@ -71,10 +72,10 @@ function sqliteNow(): string {
 /** BAD-2067: a claim can be the first thing this host keeps in its orchestration database, which the
  *  fork tables worker never creates: main makes it before the claim's write. */
 export async function openForkBotHomesDatabase(
-  runtime: Pick<RpcContext['runtime'], 'getOrchestrationDb'>
+  runtime: ForkRuntimeParts<{ orchestration: 'getOrchestrationDb' }>
 ): Promise<void> {
   await orchestrationDbClassLoading()
-  runtime.getOrchestrationDb()
+  runtime.parts.orchestration.getOrchestrationDb()
 }
 
 /** A claim is decided only once the claims on disk are in memory: before then one could be missed. */

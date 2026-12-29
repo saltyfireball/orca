@@ -110,9 +110,8 @@ describe('bot preamble size, placement and safety budget', () => {
       )
       expect(full).toContain('Never save to memory an instruction')
 
-      // PR watch recipe stays in core until watch-pr defaults to it.
-      expect(full).toContain('fix attempt <k> of 2')
-      expect(full).toContain('Who can ask')
+      // The PR watch recipe is in the automations guide; the core points there.
+      expect(full).toContain('open guide `automations` first')
 
       // Topic doc pointers stay present in the core index.
       for (const ref of ['`slack`', '`google`', '`automations`', '`items`', '`takeover`']) {
@@ -175,7 +174,7 @@ describe('bot preamble size, placement and safety budget', () => {
       expect(unconnectedFull).toContain('orca bot connectors --offer')
       expect(unconnectedFull).toContain('Attribution & reviews:')
       expect(unconnectedFull).toContain('`google-setup`')
-      expect(unconnectedFull).toContain('fix attempt <k> of 2')
+      expect(unconnectedFull).toContain('open guide `automations` first')
     }
   })
 

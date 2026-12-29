@@ -40,6 +40,6 @@ export async function releasePauseAllHeld(
 
 /** Upstream's change notice, then the room hand-off holds a change settles. */
 export function changed(groups: BotGroupRuntime, groupId?: string): void {
-  groups.runtime.notifyBotGroupsChanged(groupId === undefined ? undefined : [groupId])
+  groups.runtime.parts.bots.notifyBotGroupsChanged(groupId === undefined ? undefined : [groupId])
   forkBotRoomHopsChanged(groups, groupId)
 }

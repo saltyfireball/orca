@@ -35,7 +35,9 @@ beforeEach(() => {
   scratch = mkdtempSync(join(tmpdir(), 'guard-tools-'))
   execFileSync('git', ['init', '-q', '-b', 'main', scratch])
   appendFileSync(join(scratch, 'build.log'), 'the log line\n')
-  startForkCommandGuards({ requireStore: () => ({ getSettings: () => ({}), getRepos: () => [] }) })
+  startForkCommandGuards({
+    parts: { host: { requireStore: () => ({ getSettings: () => ({}), getRepos: () => [] }) } }
+  })
 })
 afterEach(() => {
   stopForkCommandGuards()

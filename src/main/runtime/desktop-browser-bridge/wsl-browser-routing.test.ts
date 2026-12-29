@@ -80,7 +80,7 @@ function createRuntime(): { runtime: OrcaRuntimeService; dispatcher: RpcDispatch
   vi.spyOn(runtime.parts.catalog, 'resolveWorkspaceSelector').mockResolvedValue(WORKSPACE as never)
   executionHost.resolve.mockReset().mockResolvedValue({
     kind: 'native',
-    runtimeId: runtime.getRuntimeId(),
+    runtimeId: runtime.parts.host.getRuntimeId(),
     revision: 1
   })
   const dispatcher = new RpcDispatcher({
@@ -209,7 +209,7 @@ describe('WSL managed host browser routing (#52523)', () => {
     const desktop = connectVolunteerDesktop(runtime)
 
     // Status omits desktopBridge capability and false browser_unavailable degradation while volunteer is connected.
-    const connectedStatus = runtime.getStatus()
+    const connectedStatus = runtime.parts.host.getStatus()
     expect(connectedStatus.capabilities).not.toContain(DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY)
     expect(connectedStatus.degradations).toBeUndefined()
 
@@ -295,7 +295,7 @@ describe('WSL managed host browser routing (#52523)', () => {
 
     // Disconnecting the desktop restores the honest browser_unavailable status degradation.
     desktop.disconnect()
-    expect(runtime.getStatus().degradations).toEqual(
+    expect(runtime.parts.host.getStatus().degradations).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ code: BROWSER_UNAVAILABLE_ERROR_CODE, reason: 'unconfigured' })
       ])
@@ -346,8 +346,10 @@ describe('WSL managed host browser routing (#52523)', () => {
     const { runtime, dispatcher } = createRuntime()
 
     // SSH host with no bridge attachment and no volunteer still refuses local CLI with desktop_browser_bridge_unavailable.
-    expect(runtime.getStatus().capabilities).toContain(DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY)
-    expect(runtime.getStatus().degradations).toEqual(
+    expect(runtime.parts.host.getStatus().capabilities).toContain(
+      DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY
+    )
+    expect(runtime.parts.host.getStatus().degradations).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ code: BROWSER_UNAVAILABLE_ERROR_CODE, reason: 'unconfigured' })
       ])
@@ -380,7 +382,7 @@ describe('WSL managed host browser routing (#52523)', () => {
         }
       }
     })
-    expect(runtime.getStatus().degradations).toBeUndefined()
+    expect(runtime.parts.host.getStatus().degradations).toBeUndefined()
     await expect(
       dispatcher.dispatch(rpc('ssh-2', 'browser.tabList', { worktree: WORKSPACE.path }), {
         caller: LOCAL_CLI_RPC_CALLER
@@ -395,7 +397,7 @@ describe('WSL managed host browser routing (#52523)', () => {
       reason: 'executable_not_found',
       detail: '/missing/chromium'
     })
-    expect(runtime.getStatus().degradations).toEqual(
+    expect(runtime.parts.host.getStatus().degradations).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
           code: BROWSER_UNAVAILABLE_ERROR_CODE,
@@ -448,7 +450,7 @@ describe('WSL managed host browser routing (#52523)', () => {
 
     // Unrouted desktop must never count as an active attachment or hide browser_unavailable degradation.
     expect(getDesktopBrowserBridgeRegistry(runtime).hasAttachment()).toBe(false)
-    expect(runtime.getStatus().degradations).toEqual(
+    expect(runtime.parts.host.getStatus().degradations).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ code: BROWSER_UNAVAILABLE_ERROR_CODE, reason: 'unconfigured' })
       ])
@@ -506,7 +508,7 @@ describe('WSL managed host browser routing (#52523)', () => {
       ok: false,
       error: { code: DESKTOP_BROWSER_BRIDGE_UNROUTED_CODE }
     })
-    runtime.cleanupSubscriptionsForConnection(controlCaller.connectionId)
+    runtime.parts.events.subscriptions.cleanupForConnection(controlCaller.connectionId)
     await expect(tabList('ssh-disconnected')).resolves.toMatchObject({
       ok: false,
       error: { code: DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE }
@@ -679,7 +681,7 @@ describe('WSL managed host browser routing (#52523)', () => {
     const { runtime } = createRuntime()
     const leases = runtime.parts.browser.hostLeases
 
-    expect(runtime.getStatus().degradations).toEqual(
+    expect(runtime.parts.host.getStatus().degradations).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ code: BROWSER_UNAVAILABLE_ERROR_CODE, reason: 'unconfigured' })
       ])
@@ -696,11 +698,11 @@ describe('WSL managed host browser routing (#52523)', () => {
       leaseReconnectProtocolVersion: 1,
       hostCapabilities: [BROWSER_HOST_WEBVIEW_CAPABILITY, BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY]
     })
-    expect(runtime.getStatus().degradations).toBeUndefined()
+    expect(runtime.parts.host.getStatus().degradations).toBeUndefined()
 
     // Disconnecting into reconnecting grace removes the lease from active availability.
     first.disconnect()
-    expect(runtime.getStatus().degradations).toEqual(
+    expect(runtime.parts.host.getStatus().degradations).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ code: BROWSER_UNAVAILABLE_ERROR_CODE, reason: 'unconfigured' })
       ])
@@ -718,10 +720,10 @@ describe('WSL managed host browser routing (#52523)', () => {
       leaseReconnectProtocolVersion: 1,
       hostCapabilities: [BROWSER_HOST_WEBVIEW_CAPABILITY, BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY]
     })
-    expect(runtime.getStatus().degradations).toBeUndefined()
+    expect(runtime.parts.host.getStatus().degradations).toBeUndefined()
 
     restored.release()
-    expect(runtime.getStatus().degradations).toEqual(
+    expect(runtime.parts.host.getStatus().degradations).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ code: BROWSER_UNAVAILABLE_ERROR_CODE, reason: 'unconfigured' })
       ])

@@ -37,7 +37,9 @@ function setup(rows: DeviceEntry[], dir: string) {
   }
   attachForkDeviceApproval(server, {
     userDataPath: dir,
-    runtime: { requireStore: () => ({ getSettings: () => settings }) }
+    runtime: {
+      parts: { host: { requireStore: () => ({ getSettings: () => settings }) } }
+    }
   })
   return { devices, settings, server }
 }

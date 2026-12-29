@@ -101,16 +101,22 @@ function homeRuntime(): OrcaRuntimeService {
       botOfSession: (sessionId: string) => (sessionId === SWEEP_CHAT ? 'bot-pixie' : null),
       botOfPane: () => null
     },
-    requireStore: () => ({ getWorkspaceLineage: () => null })
+    requireStore: () => ({ getWorkspaceLineage: () => null, getFolderWorkspaces: () => [] })
   }) as unknown as OrcaRuntimeService
 }
 
 function start(state: TestOwnership): void {
   const { runtime } = makeOwnershipRuntime(repo, state)
-  startForkCommandGuards({
-    requireStore: () => ({ getSettings: () => ({}), getRepos: () => [], getBots: () => TEST_BOTS }),
-    ...runtime
-  })
+  startForkCommandGuards(
+    withFlatParts({
+      ...runtime,
+      requireStore: () => ({
+        getSettings: () => ({}),
+        getRepos: () => [],
+        getBots: () => TEST_BOTS
+      })
+    })
+  )
   setForkOwnRemovalWorkerFacts(forkOwnRemovalWorkerFactsOf(homeRuntime(), async () => [SERVER]))
 }
 

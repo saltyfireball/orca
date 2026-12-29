@@ -72,7 +72,7 @@ describe('mail to a bot chat from a sender with no terminal', () => {
 
   // BAD-1075: the card names a service by the bot it names, else by the computer, never "an agent".
   async function serviceMail(params: Record<string, unknown>) {
-    vi.spyOn(runtime, 'readMachineName').mockReturnValue('Test Mac')
+    vi.spyOn(runtime.parts.host, 'readMachineName').mockReturnValue('Test Mac')
     await h.call(
       'orchestration.send',
       { to: 'bot:Docs', chat: DOCS_CHAT, type: 'status', subject: 'Note', body: 'hi', ...params },

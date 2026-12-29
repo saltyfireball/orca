@@ -2,6 +2,7 @@
 // reused chat launch, into the chat that made it (a /clear's successor included, an idle chat Orca
 // closed by itself opened again). When that chat was closed or is gone, the run fails saying so and
 // no new chat is started. Any other automation reuses as upstream does.
+import type { ForkRuntimeParts } from '../runtime-parts'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
@@ -19,12 +20,12 @@ type ReuseRequest = {
 /** The chat a chat wait wakes, live now (a /clear's successor included); null when it was closed
  *  or is gone. */
 async function liveWakeChat(
-  runtime: Pick<OrcaRuntimeService, 'ensureStructuredAgentSessionHost'>,
+  runtime: ForkRuntimeParts<{ chatHost: 'ensureStructuredAgentSessionHost' }>,
   chat: string
 ): Promise<string | null> {
   // An idle chat Orca closed by itself (BAD-734) opens again for it, as a bot's mail does.
   await forkReopenAutoClosedChat(chat).catch(() => false)
-  await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+  await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
   const store = readAgentSessionRecordStore()
   const record = store?.getRecord(chat)
   if (!store || !record) {

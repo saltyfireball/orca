@@ -12,7 +12,6 @@ import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { closeBotItem, openBotItem } from '@/components/bots/items/opening/bot-item-open'
 import { forgetBotItemWalk } from '@/components/bots/items/use-bot-item-walk'
 import type { Bot } from '../../../../shared/bot-types'
-import type { BotItemsListRead } from '../../../../shared/bots/items/bot-item-schema'
 import { readForkBotRowClick } from '../../../../shared/fork/bot-row-ask-jump'
 import { readForkBotAsks } from './bot-asks-store'
 import { forkBotAsksOf, forkBotRowAskPick, type ForkBotAsk } from './bot-asks-view'
@@ -48,7 +47,7 @@ async function asksOf(bot: Bot): Promise<ForkBotAsk[]> {
   if (held.length > 0) {
     return held
   }
-  const read = await callBotRpc<BotItemsListRead>(bot, 'bots.items.owner.list', { botId: bot.id })
+  const read = await callBotRpc(bot, 'bots.items.owner.list', { botId: bot.id })
   return forkBotAsksOf([{ bot, items: Array.isArray(read?.items) ? read.items : [] }], Date.now())
 }
 

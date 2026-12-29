@@ -167,7 +167,7 @@ export async function forkPauseAllHoldsRoomHandOff(
     }
     throw new Error('the held bot room hand-off could not be saved')
   }
-  const bots = groups.runtime.bots.list()
+  const bots = groups.runtime.parts.bots.records.list()
   const names = targets.map((id) => bots.find((bot) => bot.id === id)?.name ?? id)
   writeInChat(
     turn.sessionId,

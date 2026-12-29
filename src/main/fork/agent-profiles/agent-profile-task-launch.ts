@@ -39,7 +39,7 @@ type StartParams = {
 export function forkTaskProfileStart<
   P extends StartParams,
   C extends {
-    runtime: { getOrchestrationDb: () => OrchestrationDb }
+    runtime: { parts: { orchestration: { getOrchestrationDb: () => OrchestrationDb } } }
     orchestrationCaller?: OrchestrationEntryCaller
   },
   F extends { of: string },
@@ -48,7 +48,7 @@ export function forkTaskProfileStart<
   return async (params: P, ctx: C, followUp?: F): Promise<R> => {
     await forkTaskLaunchesReady()
     const started = await forkWithTaskProfileLaunch(
-      ctx.runtime.getOrchestrationDb(),
+      ctx.runtime.parts.orchestration.getOrchestrationDb(),
       params,
       followUp?.of,
       () =>

@@ -14,6 +14,7 @@ import { localBotHomeFilesystem, writeBotHome } from '../../bots/workspaces/bot-
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { madeUpMounts } from './made-up-mounts.test-fixture'
 import type * as MountStop from './worktree-mount-stop'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 
 vi.mock('./worktree-mount-stop', async (importOriginal) =>
   (await import('./made-up-mounts.test-fixture')).overMadeUpMounts(
@@ -107,11 +108,11 @@ async function deleteGroup(): Promise<{ home: string; run: () => Promise<unknown
     store: groups,
     queues: new Map(),
     changed: () => {},
-    runtime: {
+    runtime: withFlatParts({
       deleteFolderWorkspace: async () => taken.push('workspace'),
       requireStore: () => store([]),
       botHomeDeps: { botsRoot: () => botsRoot, filesystem: localBotHomeFilesystem }
-    }
+    })
   })
   return { home, run: () => deleteBotGroup(runtime, 'grp-1') }
 }

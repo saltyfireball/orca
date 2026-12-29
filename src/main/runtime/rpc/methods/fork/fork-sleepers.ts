@@ -34,7 +34,9 @@ async function listSleepers(ctx: RpcContext): Promise<ForkSleepersListResult> {
   const now = Date.now()
   // Main hears which chats are on screen only while chat sleep is on; the dialog fills the rest.
   const onScreen = new Set(sources.filter((s) => isForkChatOnScreen(s.id)).map((s) => s.id))
-  const pinned = new Set(readForkSleepersPinned(ctx.runtime.requireStore().getSettings()))
+  const pinned = new Set(
+    readForkSleepersPinned(ctx.runtime.parts.host.requireStore().getSettings())
+  )
   const lifecycle = forkSleeperLifecycleOverlay()
   return {
     now,
@@ -77,7 +79,7 @@ export const FORK_SLEEPERS_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: ForkSleepersPinParams,
     handler: async (params, ctx): Promise<ForkSleepersPinResult> => {
-      const store = ctx.runtime.requireStore()
+      const store = ctx.runtime.parts.host.requireStore()
       if (!store.updateSettings) {
         throw new Error('This host cannot save settings, so it cannot pin chats.')
       }

@@ -329,6 +329,6 @@ export class RpcDispatcher {
   }
 
   private meta(): RpcEnvelopeMeta {
-    return { runtimeId: this.runtime.getRuntimeId() }
+    return { runtimeId: this.runtime.parts.host.getRuntimeId() }
   }
 }

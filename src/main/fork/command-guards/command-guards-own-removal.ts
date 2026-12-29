@@ -231,6 +231,9 @@ async function readAndDecide(
             agent.paneKey !== undefined &&
             (ownPanes.has(agent.paneKey) || ownPanes.has(chatPaneBase(agent.paneKey)))
         )
+        if (host.workerFacts?.holdsMovedAgent?.(target.id)) {
+          facts.agentsRunning += 1
+        }
         facts.dirty = await worktreeIsDirty(target.path)
         if (facts.dirty === true) {
           const leftovers = await host.workerFacts?.localLeftovers?.(target.path)

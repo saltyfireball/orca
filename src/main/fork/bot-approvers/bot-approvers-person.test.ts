@@ -42,8 +42,8 @@ beforeEach(async () => {
   userDataPath = mkdtempSync(join(tmpdir(), 'orca-bot-approvers-'))
   runtime = new OrcaRuntimeService()
   bots = [makeTestBot({ id: 'bot-lantern', name: 'Lantern' })]
-  vi.spyOn(runtime.bots, 'list').mockImplementation(() => bots)
-  vi.spyOn(runtime.bots, 'update').mockImplementation(async (botId, edit) => {
+  vi.spyOn(runtime.parts.bots.records, 'list').mockImplementation(() => bots)
+  vi.spyOn(runtime.parts.bots.records, 'update').mockImplementation(async (botId, edit) => {
     const current = bots.find((bot) => bot.id === botId)!
     const updates = typeof edit === 'function' ? edit(current) : edit
     bots = bots.map((bot) => (bot.id === botId && updates ? applyBotUpdates(bot, updates) : bot))

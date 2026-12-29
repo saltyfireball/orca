@@ -45,6 +45,7 @@ import {
   clientCapabilitiesFor
 } from '../../../cli/runtime/connection/websocket-transport'
 import { createClaudeModelCatalogProbe } from './claude-model-catalog-probe'
+import { withFlatParts } from '../../fork/flat-runtime.test-fixture'
 
 // The bot picker's reads live in the renderer, whose `@/` imports only vitest resolves; the node
 // typecheck project cannot, so the module is loaded by a path it does not follow.
@@ -119,14 +120,10 @@ function host(accountHome: string, rows: unknown[]) {
   const method = STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS.find(
     (candidate) => candidate.name === 'agentSession.modelCatalog'
   )!
-  const runtime = {
+  const runtime = withFlatParts({
     structuredAgentModelCatalog: async () => catalog,
-    parts: {
-      chats: {
-        modelCatalogWorkspaceFolder: { resolve: async () => null }
-      }
-    }
-  }
+    modelCatalogWorkspaceFolder: { resolve: async () => null }
+  })
   /** A paired caller (the app or the CLI) names the capabilities it sent; this host's own caller none. */
   const call = (params: unknown, clientCapabilities?: readonly string[]) =>
     (method.handler as (params: unknown, ctx: unknown) => Promise<AgentSessionModelCatalogResult>)(

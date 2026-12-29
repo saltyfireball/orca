@@ -25,7 +25,7 @@ let settings: Record<string, unknown>
 function useSettings(next: Record<string, unknown>): void {
   settings = next
   startForkCommandGuards({
-    requireStore: () => ({ getSettings: () => settings, getRepos: () => [] })
+    parts: { host: { requireStore: () => ({ getSettings: () => settings, getRepos: () => [] }) } }
   })
 }
 

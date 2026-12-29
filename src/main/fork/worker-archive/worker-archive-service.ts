@@ -38,6 +38,7 @@ import { agentSessionRecordLastUsedAt } from '../../runtime/agent-session/record
 import { publishWorkerCleanup, rememberNotice } from '../worker-cleanup/worker-cleanup-notices'
 import { installForkBotChatAutoClose } from '../bot-chat-close/bot-chat-auto-close-service'
 import { installForkAutomationRunAutoClose } from '../automation-run-close/automation-run-auto-close-service'
+import { forkFiledAgentFolders, forkHoldsMovedAgent } from '../moved-agents/moved-agent-folders'
 import { forkFocusedWorkspaces } from './worker-archive-activity'
 import {
   runWorkerArchivePass,
@@ -105,15 +106,16 @@ async function buildDeps(
   settings: unknown,
   mode: 'auto' | 'manual'
 ): Promise<WorkerArchiveDeps> {
-  const store = runtime.requireStore?.()
+  const store = runtime.parts.host.requireStore?.()
   const repos = store?.getRepos() ?? []
   const listed = await runtime.parts.catalog.listManagedWorktrees(
     undefined,
     Number.MAX_SAFE_INTEGER
   )
   const byId = new Map(listed.worktrees.map((entry) => [entry.id, entry]))
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const records = listWorkerWorkspaceRecords(db)
+  const filedFolders = forkFiledAgentFolders(store)
   const ps = await runtime.parts.overview
     .getWorktreePs(Number.MAX_SAFE_INTEGER, true, false)
     .catch(() => null)
@@ -134,6 +136,7 @@ async function buildDeps(
     },
     turnStartedAt: forkWorkerTurnStartedAt,
     focused: forkFocusedWorkspaces(),
+    holdsMovedAgent: (worktreeId) => forkHoldsMovedAgent(worktreeId, filedFolders),
     botOf: makeBotOf(runtime),
     // The timer pass stays offline; gh and a fetch are for the cleanup someone asked for.
     // BAD-1190: the timer pass reuses a held workspace's reading (see worker-archive-auto-landing).
@@ -192,7 +195,7 @@ function ownIdleChatWorkspaces(
     return new Set()
   }
   try {
-    const db = runtime.getOrchestrationDb()
+    const db = runtime.parts.orchestration.getOrchestrationDb()
     const sessionOfHandle = (handle: string) => chatSessionOf(handle, db)
     const chats = (peekOpenedAgentSessionRecordStore()?.listRecords() ?? []).map((chat) => ({
       sessionId: chat.sessionId,
@@ -210,7 +213,7 @@ function ownIdleChatWorkspaces(
 
 function settingsOf(runtime: ArchiveRuntime): unknown {
   try {
-    return runtime.requireStore?.().getSettings()
+    return runtime.parts.host.requireStore?.().getSettings()
   } catch {
     return undefined
   }
@@ -318,7 +321,7 @@ export async function sweepForkWorkerArchive(): Promise<boolean> {
 }
 
 async function stopIdleTerminals(runtime: ArchiveRuntime, settings: unknown): Promise<void> {
-  const db: OrchestrationDb = runtime.getOrchestrationDb()
+  const db: OrchestrationDb = runtime.parts.orchestration.getOrchestrationDb()
   const due = pickWorkerTerminalsToStop({
     nowMs: Date.now(),
     stopAfterMs: forkWorkerTerminalStopMinutes(settings) * 60_000,

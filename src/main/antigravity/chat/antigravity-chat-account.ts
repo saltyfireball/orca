@@ -19,6 +19,7 @@ import { AGY_HOST_SELECTION } from '../accounts/agy-account-selection'
 import { ANTIGRAVITY_ACP_HOME } from '../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import type { AgyUserPermissionRules } from '../../fork/antigravity-user-rules/antigravity-user-permission-rules'
 import { resolveAgentPlatformProject } from './antigravity-agent-platform-project'
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 
 export const ANTIGRAVITY_LAUNCH_GATE = new AcpLaunchGate('Antigravity', AGY_HOST_SELECTION.started)
 
@@ -101,7 +102,12 @@ export const subscribeAntigravityChatSignIn = (onChange: () => void): (() => voi
 /** Hide the flow ID and sign-in link from other clients. */
 export function readAntigravityChatSignInStatus(owner: string): AntigravityChatSignInStatus {
   const { value, revision } = antigravityChatSignIn.get()
-  const invalidation = value.invalidation ? { invalidation: value.invalidation } : {}
+  const invalidation = value.invalidation
+    ? ({ invalidation: value.invalidation } satisfies AddedReplyField<
+        AntigravityChatSignInStatus,
+        'invalidation'
+      >)
+    : {}
   if (!value.flow) {
     return { revision, auth: value.auth, flow: null, ...invalidation }
   }

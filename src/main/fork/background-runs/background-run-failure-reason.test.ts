@@ -161,6 +161,7 @@ describe('a background run whose agent refused to start', () => {
         newChats: async () => [
           { title: 'Plans', lines: [{ by: 'owner', text: 'Remember Tuesdays.' }] }
         ],
+        usageLimitOf: async () => null,
         busy: () => false,
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a run that fails before its reply reads no memory history.
         memory: { change: vi.fn(), history: async () => [] } as never,

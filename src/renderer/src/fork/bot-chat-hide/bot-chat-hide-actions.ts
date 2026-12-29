@@ -35,7 +35,7 @@ export function botChatNeedsCloseConfirm(chat: BotChatTreeChat): boolean {
 }
 
 export function closeBotChat(bot: Bot, chat: BotChatTreeChat): Promise<ForkBotChatCloseResult> {
-  return callBotRpc<ForkBotChatCloseResult>(bot, 'fork.botChat.close', {
+  return callBotRpc(bot, 'fork.botChat.close', {
     botId: bot.id,
     chatId: chat.chatId
   }).then((result) => {

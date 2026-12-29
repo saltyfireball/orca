@@ -98,9 +98,9 @@ export function formatForkMemoryTruth(truth: ForkMemoryTruth): string {
 }
 
 /** Upstream's text plus the fork section when the runtime sent one. */
-export function withForkMemoryTruth(
-  format: (snapshot: MemorySnapshot) => string
-): (snapshot: MemorySnapshot) => string {
+export function withForkMemoryTruth<Snapshot extends Pick<MemorySnapshot, 'forkTruth'>>(
+  format: (snapshot: Snapshot) => string
+): (snapshot: Snapshot) => string {
   return (snapshot) =>
     snapshot.forkTruth
       ? `${format(snapshot)}\n${formatForkMemoryTruth(snapshot.forkTruth)}`

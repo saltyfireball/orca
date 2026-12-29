@@ -163,7 +163,7 @@ function heldExchanges(
   groups: BotGroupRuntime,
   holds: BotRoomHopHold[]
 ): { speaker: string; named: string[] }[] {
-  const bots = groups.runtime.bots.list()
+  const bots = groups.runtime.parts.bots.records.list()
   const nameOf = (id: string): string => bots.find((bot) => bot.id === id)?.name ?? id
   return holds.map((hold) => ({
     speaker: heldTurn(groups, hold)?.botName ?? 'A bot',

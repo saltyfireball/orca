@@ -40,9 +40,17 @@ import {
 export { PAUSE_ALL_HELD_MAIL_FILE_NAME } from './pause-all-held-mail-marker'
 
 export type PauseAllBotMailRuntime = {
-  bots: { list: () => readonly Bot[] }
-  getOrchestrationDb: () => OrchestrationDb
-  structuredSessionMail: Pick<StructuredSessionMail, 'redrive'>
+  parts: {
+    bots: {
+      records: { list: () => readonly Bot[] }
+    }
+    orchestration: { getOrchestrationDb: () => OrchestrationDb }
+    mail: { structuredSessionMail: Pick<StructuredSessionMail, 'redrive'> }
+  }
+}
+
+type HeldMailRuntime = {
+  parts: Pick<PauseAllBotMailRuntime['parts'], 'bots' | 'orchestration'>
 }
 
 /** The chats this switch holds mail for: a bot's own chats and its room member chats. */
@@ -67,7 +75,7 @@ function holdsMailOf(
 
 /** Whether `sessionId`'s mail waits for resume-all; asked by the mail owner's `mailHeld`. */
 export function forkPauseAllHoldsBotMail(
-  runtime: Pick<PauseAllBotMailRuntime, 'bots' | 'getOrchestrationDb'>,
+  runtime: HeldMailRuntime,
   sessionId: string,
   workspaceId?: string
 ): boolean {
@@ -75,8 +83,8 @@ export function forkPauseAllHoldsBotMail(
     return false
   }
   const held = holdsMailOf(
-    runtime.bots.list(),
-    runtime.getOrchestrationDb(),
+    runtime.parts.bots.records.list(),
+    runtime.parts.orchestration.getOrchestrationDb(),
     sessionId,
     workspaceId
   )
@@ -87,10 +95,7 @@ export function forkPauseAllHoldsBotMail(
 }
 
 /** A person's item comment or answer that will wait: its chat says so, with the reason. */
-export function noteForkPauseAllHeldItemMail(
-  runtime: Pick<PauseAllBotMailRuntime, 'bots' | 'getOrchestrationDb'>,
-  sessionId: string
-): void {
+export function noteForkPauseAllHeldItemMail(runtime: HeldMailRuntime, sessionId: string): void {
   const reason = forkPauseAllRefusal()
   if (reason !== null && forkPauseAllHoldsBotMail(runtime, sessionId)) {
     writeInChat(
@@ -108,7 +113,7 @@ export function noteForkPauseAllHeldItemMail(
  *  (`address`, else the chat the bot address named), that it waits for resume-all instead of saying
  *  the bot has it; otherwise upstream's line. */
 export function forkPauseAllSentNext(
-  runtime: Pick<PauseAllBotMailRuntime, 'bots' | 'getOrchestrationDb'>,
+  runtime: HeldMailRuntime,
   address: string,
   chat: string | null,
   record: BotRequestRecord,
@@ -127,13 +132,13 @@ export function forkPauseAllSentNext(
 }
 
 /** The chats whose mail this switch holds, as the agent record store lists them now. */
-function heldChats(runtime: Pick<PauseAllBotMailRuntime, 'bots' | 'getOrchestrationDb'>): string[] {
+function heldChats(runtime: HeldMailRuntime): string[] {
   const store = readAgentSessionRecordStore()
   if (!store) {
     return []
   }
-  const bots = runtime.bots.list()
-  const db = runtime.getOrchestrationDb()
+  const bots = runtime.parts.bots.records.list()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   return store
     .listRecords()
     .filter((record) => holdsMailOf(bots, db, record.sessionId, record.location.workspaceId))
@@ -142,10 +147,8 @@ function heldChats(runtime: Pick<PauseAllBotMailRuntime, 'bots' | 'getOrchestrat
 
 /** Unread mail waiting in the chats this switch holds: their own mailboxes and the Runs they
  *  coordinate. */
-export function countForkPauseAllHeldMail(
-  runtime: Pick<PauseAllBotMailRuntime, 'bots' | 'getOrchestrationDb'>
-): number {
-  const db = runtime.getOrchestrationDb()
+export function countForkPauseAllHeldMail(runtime: HeldMailRuntime): number {
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   let count = 0
   for (const sessionId of heldChats(runtime)) {
     const handles = [
@@ -176,7 +179,7 @@ export function releaseForkPauseAllBotMail(runtime: PauseAllBotMailRuntime): num
   void clearForkPauseAllHeldMailMarker()
   const chats = heldChats(runtime)
   for (const sessionId of chats) {
-    runtime.structuredSessionMail.redrive(sessionId)
+    runtime.parts.mail.structuredSessionMail.redrive(sessionId)
     getStructuredAgentSessionHost()?.queued.refresh(sessionId)
   }
   return chats.length

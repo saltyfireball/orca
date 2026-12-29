@@ -12,7 +12,8 @@ import {
   type AutomationRun,
   type AutomationRunStarter,
   type AutomationRunTrigger,
-  type ReadonlyAutomationRun
+  type ReadonlyAutomationRun,
+  type SentAutomationRun
 } from '../../../shared/automations/history/automation-run'
 import { markAutomationRunResultIgnored } from './automation-run-ignored-results'
 import { forkDurableRunFields } from '../../fork/automation-busy-chat/automation-run-delivery'
@@ -185,7 +186,7 @@ export function createAutomationRun(
       : {}),
     ...(startedBy ? { startedBy } : {}),
     ...forkWebhookRunFields({ id, automationId: automation.id, trigger }, rerunOf)
-  }
+  } satisfies SentAutomationRun
   const prev = operations.state.automationRuns
   const next = pruneAutomationRuns([...(prev ?? []), run])
   operations.state.automationRuns = next

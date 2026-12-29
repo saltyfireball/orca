@@ -21,6 +21,7 @@ import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
 import { registerAppWindow, resetAppWindowRegistryForTests } from '../window/app-window-registry'
 import { installWindowTitleStatusSync } from '../window/window-title-status'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { withFlatParts } from './flat-runtime.test-fixture'
 
 type FakeWindow = { title: string; setTitle(title: string): void }
 
@@ -46,7 +47,7 @@ function fakeWindow(): FakeWindow {
 
 function fakeRuntime(secondaryTitle: string): OrcaRuntimeService {
   const unsubscribe = (): void => {}
-  return {
+  return withFlatParts({
     windowOwnership: {
       claimsSnapshot: () => ({ claims: [] }),
       describeWindowTitle: (key: string) => (key === MAIN_WINDOW_KEY ? '' : secondaryTitle),
@@ -58,8 +59,8 @@ function fakeRuntime(secondaryTitle: string): OrcaRuntimeService {
     },
     bots: { enabled: () => false, list: () => [] },
     onBotsWritten: () => unsubscribe,
-    onClientEvent: () => unsubscribe
-  } as unknown as OrcaRuntimeService
+    clientEvents: { on: () => unsubscribe }
+  }) as unknown as OrcaRuntimeService
 }
 
 describe('the window title names the app (BAD-1931)', () => {

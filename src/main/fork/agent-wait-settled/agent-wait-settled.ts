@@ -58,7 +58,7 @@ export async function forkWaitForAgentSendSettled(
   const deadline =
     clock.now() + Math.min(request.timeoutMs ?? AGENT_WAIT_DEFAULT_MS, AGENT_WAIT_MAX_MS)
   // The same receipt the plain wait reads: this caller's own `agent send`.
-  const db = ctx.runtime.getExistingOrchestrationDbForReceipts()
+  const db = ctx.runtime.parts.orchestration.getExistingOrchestrationDbForReceipts()
   const callerFingerprint =
     ctx.authenticatedCallerFingerprint ?? db?.mutationReceipts.getLocalMutationCallerFingerprint()
   const row =
@@ -84,7 +84,7 @@ export async function forkWaitForAgentSendSettled(
   if (fenced) {
     return { requestId, orcaSessionId, ...fenced }
   }
-  const orchestration = ctx.runtime.getOrchestrationDb()
+  const orchestration = ctx.runtime.parts.orchestration.getOrchestrationDb()
   let quietSince: number | null = null
   for (;;) {
     if (ctx.signal?.aborted) {

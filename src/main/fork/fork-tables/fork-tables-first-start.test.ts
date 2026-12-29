@@ -27,7 +27,9 @@ let tables: ForkTablesTestHost
 let warned: string[]
 
 /** The runtime's database access: made at its first use. */
-const runtime = { getOrchestrationDb: () => (db ??= new OrchestrationDb(file)) }
+const runtime = {
+  parts: { orchestration: { getOrchestrationDb: () => (db ??= new OrchestrationDb(file)) } }
+}
 
 function announce(deviceId: string): Promise<unknown> {
   const method = FORK_WORKER_CLEANUP_METHODS.find(
@@ -93,7 +95,7 @@ it('starts clean on a new folder and keeps what its first run stored', async () 
 })
 
 it('logs a database that was made and is gone, even when no table was ever written', async () => {
-  runtime.getOrchestrationDb()
+  runtime.parts.orchestration.getOrchestrationDb()
   noteForkTablesDatabaseOpen()
   await forkTableWritesSettled()
   closeDatabase()

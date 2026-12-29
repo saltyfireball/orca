@@ -33,7 +33,10 @@ export function limitStopNoticePorts(
     },
     home: async (id) => {
       const record = getStructuredAgentSessionHost()?.deps.store.getRecord(id)
-      const bot = botOfHomeWorkspace(runtime.bots.list(), record?.location.workspaceId)
+      const bot = botOfHomeWorkspace(
+        runtime.parts.bots.records.list(),
+        record?.location.workspaceId
+      )
       if (!bot) {
         return null
       }
@@ -48,7 +51,7 @@ export function limitStopNoticePorts(
       getStructuredAgentSessionHost()?.readStatusSummary(id)?.conversationName?.trim() || 'A chat',
     mail: (homeSessionId, notice) => {
       const to = `orca_session_id:${homeSessionId}`
-      runtime.getOrchestrationDb().messages.insertMessage({
+      runtime.parts.orchestration.getOrchestrationDb().messages.insertMessage({
         from: LIMIT_STOP_NOTICE_SENDER,
         to,
         type: 'status',
@@ -56,7 +59,7 @@ export function limitStopNoticePorts(
         body: notice.body
       })
       try {
-        runtime.notifyMessageArrived(to, 'status')
+        runtime.parts.mail.notifyMessageArrived(to, 'status')
       } catch {
         // The mail is stored: the chat's next check finds it.
       }

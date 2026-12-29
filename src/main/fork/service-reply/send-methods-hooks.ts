@@ -1,6 +1,7 @@
 // Fork hooks for send-methods.ts (`orchestration.send`). That upstream file sits at max-lines, so its
 // bot route and report mailbox imports come through here with the fork's hooks, one namespace
 // import, and each hook is one call in the order it ran there (BAD-1640).
+import type { ForkDoneRefusedReceipt } from '#shared/orchestration/mailbox/orchestration-send-result'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { RpcContext } from '../../runtime/rpc/core'
 import { routeBotMail as upstreamRouteBotMail } from '../../runtime/rpc/methods/orchestration/messaging/bot-chat-address'
@@ -45,9 +46,9 @@ export async function forkServiceSend(
   const { runtime } = context
   const asService = from === NO_SENDER_ADDRESS && !context.orchestrationCaller
   const sources = {
-    bots: () => runtime.bots.list(),
-    machineName: () => runtime.readMachineName(),
-    pairedDeviceName: (id: string) => runtime.pairedDeviceName(id)
+    bots: () => runtime.parts.bots.records.list(),
+    machineName: () => runtime.parts.host.readMachineName(),
+    pairedDeviceName: (id: string) => runtime.parts.host.pairedDeviceName(id)
   }
   const input = { serviceName: params.serviceName, pairedDeviceId: context.pairedDeviceId }
   const snapshot = asService ? serviceSenderSnapshot(sources, input) : undefined
@@ -86,7 +87,7 @@ export async function forkDoneGate<P extends Parameters<typeof forkGateWorkerDon
   db: OrchestrationDb,
   params: P,
   dispatchId: string | undefined
-): Promise<{ receipt: unknown } | { params: P }> {
+): Promise<{ receipt: ForkDoneRefusedReceipt } | { params: P }> {
   const gate = await forkGateWorkerDone(context.runtime, db, params, dispatchId)
   if (gate.kind === 'answer') {
     context.markWorkerDoneMutationEffectFree?.()

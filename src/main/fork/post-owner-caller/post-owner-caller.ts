@@ -36,7 +36,7 @@ export async function forkPostOwnerCaller(context: PostOwnerContext, bot: Bot): 
     return
   }
   const session = sessionCallerOf(context.orchestrationCaller)?.sessionId
-  const own = session ? botOfSession(context.runtime.bots, session) : null
+  const own = session ? botOfSession(context.runtime.parts.bots.records, session) : null
   if (own?.id === bot.id) {
     return
   }

@@ -82,10 +82,18 @@ export function OrcaCloudSignInButton({
   return <SignInButton {...props} busy={busy} onClick={start} />
 }
 
-const CONNECTOR_NAMES = { slack: 'Slack', github: 'GitHub', linear: 'Linear', discord: 'Discord' }
+const CONNECTOR_NAMES = {
+  slack: 'Slack',
+  github: 'GitHub',
+  linear: 'Linear',
+  discord: 'Discord',
+  teams: 'Microsoft Teams'
+}
 
 /** "<what> connects through Orca Cloud. Sign in to Orca to continue." */
-export function orcaCloudSignInReason(what: 'slack' | 'github' | 'linear' | 'discord'): string {
+export function orcaCloudSignInReason(
+  what: 'slack' | 'github' | 'linear' | 'discord' | 'teams'
+): string {
   // Fork (BAD-1956): named for the cloud it signs in to (Blackfish Cloud or Orca Cloud).
   const forkReason = forkConnectorSignInReason(CONNECTOR_NAMES[what])
   if (forkReason) {
@@ -111,6 +119,11 @@ export function orcaCloudSignInReason(what: 'slack' | 'github' | 'linear' | 'dis
       return translate(
         'bots.cloudSignIn.discord',
         'Discord connects through Orca Cloud. Sign in to Orca to continue.'
+      )
+    case 'teams':
+      return translate(
+        'bots.cloudSignIn.teams',
+        'Microsoft Teams connects through Orca Cloud. Sign in to Orca to continue.'
       )
   }
 }

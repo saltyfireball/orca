@@ -21,7 +21,9 @@ const preset = { model, effort }
 
 // A fake runtime whose settings store holds only the fork defaults; nothing real is read.
 function host(forkLaunchDefaults: unknown) {
-  return { requireStore: () => ({ getSettings: () => ({ forkLaunchDefaults }) }) }
+  return {
+    parts: { host: { requireStore: () => ({ getSettings: () => ({ forkLaunchDefaults }) }) } }
+  }
 }
 const all = host({
   cli: { claude: preset },
@@ -40,8 +42,12 @@ const cliIntent = (extra: Partial<FakeIntent> = {}): FakeIntent => ({
 describe('readForkLaunchDefaults', () => {
   it('reads none when the host has no store', () => {
     const runtime = {
-      requireStore: () => {
-        throw new Error('no store')
+      parts: {
+        host: {
+          requireStore: () => {
+            throw new Error('no store')
+          }
+        }
       }
     }
     expect(readForkLaunchDefaults(runtime)).toBeUndefined()

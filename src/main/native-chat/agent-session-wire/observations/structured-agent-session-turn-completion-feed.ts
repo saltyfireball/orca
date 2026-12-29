@@ -361,6 +361,9 @@ export class StructuredAgentSessionTurnCompletionFeed {
       turnId,
       outcome,
       completedAt: this.deps.now(),
+      ...(outcome === 'failure' && state.latestRequest?.settledAt !== undefined
+        ? { requestSettledAt: state.latestRequest.settledAt }
+        : {}),
       ...(state.summary.status === 'attention'
         ? {
             awaitingUser: true as const,

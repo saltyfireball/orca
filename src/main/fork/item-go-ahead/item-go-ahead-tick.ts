@@ -12,10 +12,10 @@ import { forkPauseAllRefusal } from '../pause-all/pause-all-state'
 
 export type ItemGoAheadTickDeps = {
   settings: () => ForkItemGoAheadSettings | null | undefined
-  bots: () => readonly Pick<Bot, 'id' | 'paused'>[]
   existingStore: () => Promise<Pick<BotItemsRemote, 'forkGoAheadDue'> | null>
   changed: (items: readonly Pick<BotItemRecord, 'uid' | 'ownerBotId' | 'chatId'>[]) => void
   sendOwedMail: () => Promise<void>
+  bots: () => readonly Pick<Bot, 'id' | 'paused'>[]
   paused?: () => string | null
 }
 
@@ -55,12 +55,18 @@ export async function itemGoAheadTick(deps: ItemGoAheadTickDeps, now: number): P
 }
 
 type GoAheadRuntime = {
-  requireStore: () => { getSettings: () => unknown }
-  bots: { list: () => readonly Bot[] }
-  botItems: {
-    existingStore: () => Promise<BotItemsRemote | null>
-    changed: (items: readonly Pick<BotItemRecord, 'uid' | 'ownerBotId' | 'chatId'>[]) => void
-    sendOwedMail: () => Promise<void>
+  parts: {
+    host: {
+      requireStore: () => { getSettings: () => unknown }
+    }
+    bots: {
+      records: { list: () => readonly Bot[] }
+      botItems: {
+        existingStore: () => Promise<BotItemsRemote | null>
+        changed: (items: readonly Pick<BotItemRecord, 'uid' | 'ownerBotId' | 'chatId'>[]) => void
+        sendOwedMail: () => Promise<void>
+      }
+    }
   }
 }
 
@@ -69,11 +75,11 @@ export function forkItemGoAheadTick(runtime: GoAheadRuntime, now: number): Promi
   return itemGoAheadTick(
     {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: GlobalSettings includes ForkItemGoAheadSettings.
-      settings: () => runtime.requireStore().getSettings() as ForkItemGoAheadSettings,
-      bots: () => runtime.bots.list(),
-      existingStore: () => runtime.botItems.existingStore(),
-      changed: (items) => runtime.botItems.changed(items),
-      sendOwedMail: () => runtime.botItems.sendOwedMail()
+      settings: () => runtime.parts.host.requireStore().getSettings() as ForkItemGoAheadSettings,
+      bots: () => runtime.parts.bots.records.list(),
+      existingStore: () => runtime.parts.bots.botItems.existingStore(),
+      changed: (items) => runtime.parts.bots.botItems.changed(items),
+      sendOwedMail: () => runtime.parts.bots.botItems.sendOwedMail()
     },
     now
   )

@@ -85,7 +85,7 @@ it("keeps a server attempt's report empty when a local retry of its Task reporte
   db.db
     .prepare('UPDATE tasks SET result = ? WHERE id = ?')
     .run('{"subject":"Local result"}', task.id)
-  const runtime = { getOrchestrationDb: () => db }
+  const runtime = { parts: { orchestration: { getOrchestrationDb: () => db } } }
   const { taskId, dispatchId } = worker
   worker.taskId = task.id
   worker.dispatchId = dispatch.id

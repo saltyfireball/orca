@@ -108,7 +108,7 @@ async function plainDispatchDone(options: Plain = {}) {
     coordinatorHandle: 'term_coord',
     coordinatorPaneKey: COORDINATOR_PANE_KEY
   }).id
-  vi.spyOn(runtime, 'getTerminalProcessIncarnation').mockImplementation((handle) =>
+  vi.spyOn(runtime.parts.records, 'getTerminalProcessIncarnation').mockImplementation((handle) =>
     handle.startsWith('term_') ? `runtime_test:${handle}:1` : null
   )
   runtime.parts.ptyHost.setPtyController({
@@ -122,15 +122,15 @@ async function plainDispatchDone(options: Plain = {}) {
     terminalHandle: WORKER_HANDLE,
     ...(options.terminalAgent ? { freshSpawn: true, launchedAgent: options.terminalAgent } : {})
   })
-  vi.spyOn(runtime, 'getTerminalPaneKey').mockImplementation((handle) =>
+  vi.spyOn(runtime.parts.records, 'getTerminalPaneKey').mockImplementation((handle) =>
     handle === 'term_coord'
       ? COORDINATOR_PANE_KEY
       : handle === WORKER_HANDLE
         ? WORKER_PANE_KEY
         : null
   )
-  vi.spyOn(runtime, 'getLiveTerminalPaneKey').mockImplementation((handle) =>
-    runtime.getTerminalPaneKey(handle)
+  vi.spyOn(runtime.parts.records, 'getLiveTerminalPaneKey').mockImplementation((handle) =>
+    runtime.parts.records.getTerminalPaneKey(handle)
   )
   vi.spyOn(runtime.parts.input, 'sendTerminalAgentPrompt').mockImplementation(
     async (handle, prompt) => ({
@@ -166,7 +166,7 @@ async function plainDispatchDone(options: Plain = {}) {
   expect(db.workerDispatches.getWorkerDispatch(dispatchId)).toBeFalsy()
 
   const settings = { ...CLEAN_REVIEWER_SETTINGS }
-  vi.spyOn(runtime, 'requireStore').mockReturnValue({
+  vi.spyOn(runtime.parts.host, 'requireStore').mockReturnValue({
     getSettings: () => settings,
     getRepo: (id: string) =>
       id === 'repo_1' ? { id, kind: 'git', path: folder, worktreeBaseRef: 'main' } : undefined,

@@ -61,7 +61,9 @@ export type BotChatTreeActions = {
 function useChatLine(bot: TreeBot, chat: BotChatTreeChat, folded: boolean): string {
   const t = useMobileTranslation()
   if (chat.live === 'replying') {
-    return t('bots.chats.replying', 'Replying…')
+    return chat.waitsOnBackground
+      ? t('bots.activity.waitsOnBackground', 'Waiting on its background task')
+      : t('bots.chats.replying', 'Replying…')
   }
   const place = botChatPlace(chat)
   if (chat.live === 'needs-you') {
@@ -167,7 +169,14 @@ const ChatGroup = memo(function ChatGroup({
             titleLines={2}
             subtitle={note?.line ?? (line || undefined)}
             leading={
-              underNewerRun ? null : <ChatBadgedIcon origin={chat.origin} live={chat.live} />
+              underNewerRun ? null : (
+                <ChatBadgedIcon
+                  origin={chat.origin}
+                  live={chat.live}
+                  homeOf={chat.homeOf}
+                  waitsOnBackground={chat.waitsOnBackground}
+                />
+              )
             }
             emphasis="content"
             strong={chat.unread}

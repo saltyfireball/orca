@@ -108,6 +108,7 @@ function rig(now: { at: number }, io = memoryIo()) {
     newChats: async () => [
       { title: 'Plans', lines: [{ by: 'owner', text: 'Remember Tuesdays.' }] }
     ],
+    usageLimitOf: async () => null,
     busy: () => false,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tidy-up reads no memory in a run that never starts.
     memory: { change: vi.fn(), history: async () => [] } as never,

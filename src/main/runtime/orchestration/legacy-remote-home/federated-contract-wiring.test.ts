@@ -36,6 +36,7 @@ function home(capabilities: string[], settings?: Record<string, unknown>) {
   const calls: string[] = []
   const runtime = withFlatParts({
     getOrchestrationDb: () => db,
+    getOrchestrationDispatchAuthority: () => null,
     bots: { list: () => [] },
     resolveOrchestrationWorkerServer: async () => ({
       environmentId: 'env_1',
@@ -109,6 +110,7 @@ async function attachOnServer(sent: Record<string, unknown>) {
     getOrchestrationDb: () => serverDb,
     bots: { list: () => [] },
     getRuntimeId: () => 'runtime_server',
+    getOrchestrationDispatchAuthority: () => null,
     validateOrchestrationAgentLauncher: () => undefined,
     showManagedTerminalWorkspace: async () => {
       throw new Error('the workspace is not part of this test')

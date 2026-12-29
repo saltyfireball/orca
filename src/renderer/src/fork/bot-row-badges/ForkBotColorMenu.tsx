@@ -30,10 +30,7 @@ import {
   forkRowColorsInUse,
   normalizeForkBotRowColor
 } from '../../../../shared/fork/bot-row-badges'
-import {
-  FORK_BOT_ROOM_COLOR_METHOD,
-  type ForkBotRoomColorResult
-} from '../../../../shared/fork/bot-rooms'
+import { FORK_BOT_ROOM_COLOR_METHOD } from '../../../../shared/fork/bot-rooms'
 
 type PickColor = (color: string | null) => void
 
@@ -197,7 +194,7 @@ export async function setForkBotRowColor(bot: Bot, color: string | null): Promis
 
 /** Saves a group's color beside its record on its host. */
 export async function setForkGroupRowColor(group: BotGroup, color: string | null): Promise<void> {
-  await callBotRpc<ForkBotRoomColorResult>(group, FORK_BOT_ROOM_COLOR_METHOD, {
+  await callBotRpc(group, FORK_BOT_ROOM_COLOR_METHOD, {
     groupId: group.id,
     color: normalizeForkBotRowColor(color)
   })

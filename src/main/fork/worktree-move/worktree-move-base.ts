@@ -83,13 +83,16 @@ export type WorktreeMoveBaseRuntime = {
     commands: {
       resolveRuntimeFileTarget(selector: string): Promise<{ executionHostId: ExecutionHostId }>
     }
-  }
-  requireStore(): {
-    getWorktreeMetaForHost?(
-      worktreeId: string,
-      executionHostId: ExecutionHostId
-    ): Pick<WorktreeMeta, 'forkCreationBase' | 'orcaCreatedAt'> | undefined
-    setWorktreeMeta(target: HostWorktreeTarget, meta: Partial<WorktreeMeta>): unknown
+
+    host: {
+      requireStore(): {
+        getWorktreeMetaForHost?(
+          worktreeId: string,
+          executionHostId: ExecutionHostId
+        ): Pick<WorktreeMeta, 'forkCreationBase' | 'orcaCreatedAt'> | undefined
+        setWorktreeMeta(target: HostWorktreeTarget, meta: Partial<WorktreeMeta>): unknown
+      }
+    }
   }
 }
 
@@ -139,7 +142,7 @@ export function worktreeMoveBaseDeps(
     const { executionHostId } = await runtime.parts.commands.resolveRuntimeFileTarget(
       `id:${worktreeId}`
     )
-    const store = runtime.requireStore()
+    const store = runtime.parts.host.requireStore()
     return {
       store,
       target: hostWorktreeTarget({ id: worktreeId, hostId: executionHostId }),

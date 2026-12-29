@@ -42,11 +42,11 @@ async function setup() {
     [stranger]: { id: 'usr_stranger', name: 'Sam' }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the lookup is a writable own field of the runtime.
-  ;(r.runtime as { pairedDeviceAccount: unknown }).pairedDeviceAccount = (id: string) =>
+  ;(r.runtime.parts.host as { pairedDeviceAccount: unknown }).pairedDeviceAccount = (id: string) =>
     accounts[id] ?? null
-  expect(r.runtime.getConnectorCloud()).toBeNull()
-  vi.spyOn(r.runtime.botItems, 'sendOwedMail').mockResolvedValue(undefined)
-  const store = r.runtime.botItems.store()
+  expect(r.runtime.parts.bots.getConnectorCloud()).toBeNull()
+  vi.spyOn(r.runtime.parts.bots.botItems, 'sendOwedMail').mockResolvedValue(undefined)
+  const store = r.runtime.parts.bots.botItems.store()
   const bot = { kind: 'bot', botId: TEAMMATE.botId, chatId: 'chat-home' } as const
   const { uid } = await store.add(
     {

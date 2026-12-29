@@ -72,7 +72,7 @@ async function startPebbleChat(runtime: OrcaRuntimeService, prompt: string): Pro
 async function restartHost(runtime: OrcaRuntimeService): Promise<void> {
   await stopStructuredAgentSessionRuntime()
   await openJournalSlot()
-  await runtime.ensureStructuredAgentSessionHost()
+  await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
 }
 
 beforeEach(() => {
@@ -107,7 +107,9 @@ describe('a chat on a custom ACP agent', () => {
     // The value reaches the program's environment, never its command line or settings.
     expect(start?.token).toBe(PEBBLE_TOKEN)
     expect(JSON.stringify(start?.argv)).not.toContain(PEBBLE_TOKEN)
-    expect(JSON.stringify(runtime.requireStore().getSettings())).not.toContain(PEBBLE_TOKEN)
+    expect(JSON.stringify(runtime.parts.host.requireStore().getSettings())).not.toContain(
+      PEBBLE_TOKEN
+    )
     expect(String(start?.home)).toContain(join('fork-custom-acp-agents', 'agents', 'pebble'))
     expect(requests('initialize')[0]?.params).toMatchObject({
       protocolVersion: 1,

@@ -3,7 +3,6 @@ import { getOptionalStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
-import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { PAIRING_OFFER_CREATOR_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/pairing/pairing-offer-creator-capability'
 import {
   FORK_PAIRING_PERSON_RUNTIME_CAPABILITY,
@@ -21,8 +20,7 @@ import {
 import {
   PAIRING_LIST_DEVICES_METHOD,
   PAIRING_REVOKE_DEVICE_METHOD,
-  type PairingListDevicesResult,
-  type PairingRevokeDeviceResult
+  type PairingListDevicesResult
 } from '../../shared/remote-runtime/pairing/pairing-device-admin-contract'
 import { escapeTerminalControlCharacters } from '../../shared/terminal/output/terminal-control-character-escape'
 
@@ -36,7 +34,7 @@ async function callerTerminal(
   if (!handle && !marker) {
     return {}
   }
-  const capabilities = (await client.call<RuntimeStatus>('status.get')).result.capabilities ?? []
+  const capabilities = (await client.call('status.get')).result.capabilities ?? []
   return {
     ...(handle && capabilities.includes(PAIRING_OFFER_CREATOR_RUNTIME_CAPABILITY)
       ? { callerTerminalHandle: handle }
@@ -57,7 +55,7 @@ async function forkCallerReportFor(
   if (Object.keys(report).length === 0) {
     return {}
   }
-  const capabilities = (await client.call<RuntimeStatus>('status.get')).result.capabilities ?? []
+  const capabilities = (await client.call('status.get')).result.capabilities ?? []
   return capabilities.includes(capability) ? report : {}
 }
 
@@ -147,10 +145,7 @@ export const PAIR_HANDLERS: Record<string, CommandHandler> = {
       rotate: flags.get('rotate') === true,
       ...(await callerTerminal(client))
     }
-    const response = await client.call<PairingCreateOfferResult>(
-      PAIRING_CREATE_OFFER_METHOD,
-      params
-    )
+    const response = await client.call(PAIRING_CREATE_OFFER_METHOD, params)
     printResult(response, json, formatPairingOffer)
     if (!response.result.available) {
       process.exitCode = 1
@@ -164,14 +159,11 @@ export const PAIR_HANDLERS: Record<string, CommandHandler> = {
       )
     }
     const targetHost = getOptionalStringFlag(flags, 'target-host')?.trim() || undefined
-    const response = await client.call<{ opened: boolean; host: string }>(
-      'desktop.openMobilePairing',
-      {
-        ...(targetHost ? { environmentId: targetHost } : {}),
-        // Fork (BAD-1727): an agent's open waits for a person, as `orca pair --mobile` does.
-        ...(await forkCallerReportFor(client, FORK_PAIR_MOBILE_PERSON_RUNTIME_CAPABILITY))
-      }
-    )
+    const response = await client.call('desktop.openMobilePairing', {
+      ...(targetHost ? { environmentId: targetHost } : {}),
+      // Fork (BAD-1727): an agent's open waits for a person, as `orca pair --mobile` does.
+      ...(await forkCallerReportFor(client, FORK_PAIR_MOBILE_PERSON_RUNTIME_CAPABILITY))
+    })
     printResult(response, json, ({ opened, host: openedHost }) =>
       opened
         ? `Opened Settings → Mobile in Orca desktop for ${escapeTerminalControlCharacters(openedHost, true)}. Scan the QR code shown on screen.`
@@ -183,7 +175,7 @@ export const PAIR_HANDLERS: Record<string, CommandHandler> = {
   },
   'pair devices': async ({ client, json }) => {
     requirePairingOwner(client)
-    const response = await client.call<PairingListDevicesResult>(PAIRING_LIST_DEVICES_METHOD)
+    const response = await client.call(PAIRING_LIST_DEVICES_METHOD)
     printResult(response, json, formatPairingDevices)
   },
   'pair revoke': async ({ client, flags, json }) => {
@@ -192,7 +184,7 @@ export const PAIR_HANDLERS: Record<string, CommandHandler> = {
       throw new RuntimeClientError('invalid_argument', 'Usage: orca pair revoke <id>')
     }
     requirePairingOwner(client)
-    const response = await client.call<PairingRevokeDeviceResult>(PAIRING_REVOKE_DEVICE_METHOD, {
+    const response = await client.call(PAIRING_REVOKE_DEVICE_METHOD, {
       deviceId,
       ...(await forkCallerReportFor(client))
     })

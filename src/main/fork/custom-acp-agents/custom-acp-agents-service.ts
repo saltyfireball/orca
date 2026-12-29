@@ -195,7 +195,7 @@ export async function unsetForkCustomAcpAgentEnv(
 }
 
 async function requireHost(runtime: OrcaRuntimeService): Promise<StructuredAgentSessionHost> {
-  await runtime.ensureStructuredAgentSessionHost()
+  await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
   const host = getStructuredAgentSessionHost()
   if (!host) {
     throw new CustomAcpAgentError('This host runs no native chats.')

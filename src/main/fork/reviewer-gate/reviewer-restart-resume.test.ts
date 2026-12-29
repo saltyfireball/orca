@@ -40,7 +40,7 @@ const CLEAN = CLEAN_REVIEWER_COMMAND
 type Rig = ReturnType<typeof rig>
 
 function setReviewer(r: Rig, command: string): void {
-  Object.assign(r.serverRuntime.requireStore().getSettings(), {
+  Object.assign(r.serverRuntime.parts.host.requireStore().getSettings(), {
     forkReviewerClaudeCommand: command,
     forkReviewerCodexCommand: command
   })

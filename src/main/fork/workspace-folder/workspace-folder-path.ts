@@ -16,7 +16,11 @@ export type ForkWorkspaceFolderStore = {
   getProjectGroups?: () => ProjectGroup[]
 }
 
-export type ForkWorkspaceFolderRuntime = { requireStore: () => ForkWorkspaceFolderStore }
+export type ForkWorkspaceFolderRuntime = {
+  parts: {
+    host: { requireStore: () => ForkWorkspaceFolderStore }
+  }
+}
 
 let runtime: ForkWorkspaceFolderRuntime | null = null
 
@@ -27,7 +31,7 @@ export function installForkWorkspaceFolders(next: ForkWorkspaceFolderRuntime | n
 
 function localFolderOf(folderWorkspaceId: string): string | null {
   try {
-    const store = runtime?.requireStore()
+    const store = runtime?.parts.host.requireStore()
     const folder = store?.getFolderWorkspace?.(folderWorkspaceId)
     if (!folder?.folderPath || isWslUncPath(folder.folderPath)) {
       return null

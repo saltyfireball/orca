@@ -43,7 +43,9 @@ function setup() {
   }
   attachForkDeviceApproval(server, {
     userDataPath: dir,
-    runtime: { requireStore: () => ({ getSettings: () => ({}) }) }
+    runtime: {
+      parts: { host: { requireStore: () => ({ getSettings: () => ({}) }) } }
+    }
   })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these methods read no runtime member; the dispatcher reads its id.
   const runtime = withFlatParts({

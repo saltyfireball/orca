@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readGoalLoopSettings } from '../../../shared/fork/goal-loop'
 import type { IdleRecoveryCandidate } from '../idle-recovery/idle-recovery-types'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 
 const state = vi.hoisted(() => ({ dataDir: '' }))
 vi.mock('../../orca-profiles/profile-storage-paths', () => ({
@@ -80,12 +81,12 @@ async function boot() {
   const scopes = await import('./agent-guards-scopes')
   const watch = await import('../goal-loop/goal-budget-watch')
   const { createGoalService } = await import('../goal-loop/goal-service')
-  const runtime = {
+  const runtime = withFlatParts({
     // Loop guard off, no cap of any kind set.
     requireStore: () => ({ getSettings: () => ({ forkAgentGuardLoop: false }) }),
     getWorktreePs: async () => ({ worktrees: [] }),
     getTerminalHandleForPaneKey: () => null
-  }
+  })
   // The engine starts asynchronously and lists its entries once it is up.
   const { AgentGuardEngine } = await import('./agent-guards-engine')
   const engineEntries = vi.spyOn(AgentGuardEngine.prototype, 'entries')

@@ -164,6 +164,7 @@ describe('orca bot set --tidy-up and orca bot show', () => {
       newChats: async () => [
         { title: 'Plans', lines: [{ by: 'owner', text: 'Water the plants on Fridays.' }] }
       ],
+      usageLimitOf: async () => null,
       busy: () => false,
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a run that never starts reads no memory.
       memory: { change: vi.fn(), history: async () => [] } as never,

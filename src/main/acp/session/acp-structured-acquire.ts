@@ -118,6 +118,7 @@ export async function acquireAcpStructuredSession(input: {
       const update = event.kind === 'known' ? event.notification : event.raw
       relayed?.turns.observeSessionUpdate(update)
       let steeringChanged = false
+      let live = false
       if (slot.lane) {
         if (slot.reattaching) {
           slot.history?.keep('session/update', update)
@@ -132,11 +133,12 @@ export async function acquireAcpStructuredSession(input: {
           const isReplay = slot.observeUpdate(event.notification)
           const providerSessionId = slot.lane.translator.providerSessionId
           if (!session?.ended && event.notification.sessionId === providerSessionId) {
+            live = childState.isAcpReadySession(session) && !slot.reattaching && !isReplay
             titleTracker.observeUpdate({
               sessionId,
               providerSessionId,
               update: event.notification.update,
-              live: childState.isAcpReadySession(session) && !slot.reattaching && !isReplay,
+              live,
               resumed: session?.resumed === true,
               requestedRename: session?.turns?.requestedRename(options.readCommands()) ?? null,
               providerTitle: deps.providerTitle,
@@ -164,7 +166,8 @@ export async function acquireAcpStructuredSession(input: {
           session,
           event.notification.update,
           deps.onEvent,
-          steeringChanged
+          steeringChanged,
+          live
         )
       }
     })

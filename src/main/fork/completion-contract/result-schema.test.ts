@@ -388,7 +388,7 @@ describe("the worker's preamble", () => {
     const boot = (): OrchestrationDb => {
       const runtime = new OrcaRuntimeService(null)
       vi.spyOn(runtime.parts.orchestration, 'orchestrationDbPath').mockReturnValue(path)
-      return runtime.getOrchestrationDb()
+      return runtime.parts.orchestration.getOrchestrationDb()
     }
     const first = boot()
     const run = first.runs.createRun({

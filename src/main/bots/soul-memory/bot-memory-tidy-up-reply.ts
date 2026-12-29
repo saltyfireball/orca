@@ -10,13 +10,21 @@ import {
   turnFailed,
   withLimit
 } from '../automations/bot-background-run'
+import type { LookUsageLimit } from '../automations/bot-background-run-history'
 import type { BotMemoryRecord } from './bot-memory-record'
 import { TIDY_UP_FAILURES, TIDY_UP_RUN_LIMIT_MS } from './bot-memory-tidy-up'
 import type { BotTidyUpRunnerDeps } from './bot-memory-tidy-up-runner-deps'
 import { refuseWhileHostShutsDown } from './bot-tidy-up-slots'
 import { forkBackgroundRunFailure } from '../../fork/background-runs/background-run-failure-reason'
 
-export type TidyUpFailed = { error: string; alerted: boolean; asleep?: boolean }
+export type TidyUpFailed = {
+  error: string
+  alerted: boolean
+  asleep?: boolean
+  usageLimited?: LookUsageLimit
+}
+
+const USAGE_LIMIT_READ_LIMIT_MS = 10_000
 
 export function startTidyUpTurn(
   watch: BackgroundRunWatch,
@@ -54,7 +62,7 @@ export function startTidyUpTurn(
 
 export async function tidyUpReply(
   watch: BackgroundRunWatch,
-  host: Parameters<typeof awaitRunEnd>[1],
+  host: Parameters<typeof awaitRunEnd>[1] & Pick<BotTidyUpRunnerDeps, 'usageLimitOf'>,
   sessionId: string,
   start: RunStart,
   agent: string
@@ -63,13 +71,22 @@ export async function tidyUpReply(
   if (ended !== 'timed_out' && 'outcome' in ended && ended.outcome === 'success') {
     return { text: ended.message }
   }
-  return ended === 'timed_out'
-    ? { error: TIDY_UP_FAILURES.timedOut, alerted: false }
-    : {
-        // Fork (BAD-838): a failed turn records why, not only that it didn't finish.
-        error: forkBackgroundRunFailure(TIDY_UP_FAILURES.unfinished, ended, agent),
-        alerted: turnFailed(ended)
-      }
+  if (ended === 'timed_out') {
+    return { error: TIDY_UP_FAILURES.timedOut, alerted: false }
+  }
+  const failed = turnFailed(ended)
+  const limit = failed
+    ? await withLimit(
+        host.usageLimitOf(sessionId).catch(() => null),
+        USAGE_LIMIT_READ_LIMIT_MS
+      )
+    : null
+  return {
+    // Fork (BAD-838): a failed turn records why, not only that it didn't finish.
+    error: forkBackgroundRunFailure(TIDY_UP_FAILURES.unfinished, ended, agent),
+    alerted: failed,
+    ...(limit && limit !== 'timed_out' ? { usageLimited: limit } : {})
+  }
 }
 
 /** An outstanding read keeps ownership after its deadline. Later summaries skip the optional

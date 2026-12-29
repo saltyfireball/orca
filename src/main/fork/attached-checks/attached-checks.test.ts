@@ -43,8 +43,12 @@ function heard() {
 }
 
 const noStore = () => ({
-  requireStore: () => {
-    throw new Error('no store yet')
+  parts: {
+    host: {
+      requireStore: () => {
+        throw new Error('no store yet')
+      }
+    }
   }
 })
 

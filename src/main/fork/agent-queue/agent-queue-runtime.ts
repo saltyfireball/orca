@@ -30,7 +30,7 @@ export function forkAgentQueueRuntimeTerminals(
         throw new Error('The runtime is not ready.')
       }
       // A profile without the database has no workers.
-      const db = current.getExistingOrchestrationDb()
+      const db = current.parts.orchestration.getExistingOrchestrationDb()
       const worker = db ? resolveStructuredWorkerIdentityForSession(sessionId, db) : null
       if (!db || !worker) {
         return undefined

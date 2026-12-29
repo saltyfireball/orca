@@ -26,11 +26,11 @@ async function tellOwner(
   notice: { subject: string; body: string }
 ): Promise<void> {
   const bot = automation.bot
-    ? runtime.bots.list().find((entry) => entry.id === automation.bot?.botId)
+    ? runtime.parts.bots.records.list().find((entry) => entry.id === automation.bot?.botId)
     : undefined
   if (bot) {
     const to = `orca_session_id:${await botHomeMailSession(runtime, bot)}`
-    runtime.getOrchestrationDb().messages.insertMessage({
+    runtime.parts.orchestration.getOrchestrationDb().messages.insertMessage({
       from: AUTOMATION_LIMIT_HOLD_SENDER,
       to,
       type: 'status',
@@ -38,15 +38,15 @@ async function tellOwner(
       body: notice.body
     })
     try {
-      runtime.notifyMessageArrived(to, 'status')
+      runtime.parts.mail.notifyMessageArrived(to, 'status')
     } catch {
       // The mail is stored: the chat's next check finds it.
     }
     return
   }
-  runtime.dispatchOwnerNotice(
+  runtime.parts.events.mobileNotifications.dispatchOwnerNotice(
     { id: `automation-signed-out:${automation.id}`, title: notice.subject, body: notice.body },
-    runtime.requireStore().getSettings().notifications
+    runtime.parts.host.requireStore().getSettings().notifications
   )
 }
 
@@ -76,7 +76,7 @@ export function bindForkAutomationLimitHold(
 ): void {
   setForkAutomationLimitHoldPorts({
     account: async (provider) =>
-      automationAccountState(await runtime.getAccountsSnapshot(), provider),
+      automationAccountState(await runtime.parts.host.accounts.getSnapshot(), provider),
     fire: (automationId: string, event: AutomationRunEvent | undefined) =>
       fireHeldRun(service, automationId, event),
     switchOff: (automationId) => {

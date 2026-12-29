@@ -92,7 +92,7 @@ export async function readBotRoom(
     input.beforeSequence
   )
   const completed = await replies(groups, messages)
-  const names = new Map(groups.runtime.bots.list().map((bot) => [bot.id, bot.name]))
+  const names = new Map(groups.runtime.parts.bots.records.list().map((bot) => [bot.id, bot.name]))
   const lines: BotRoomLineRead[] = messages.map((message) => ({
     id: message.id,
     sequence: message.sequence,

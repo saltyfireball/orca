@@ -73,7 +73,7 @@ beforeEach(async () => {
   userDataPath = mkdtempSync(join(tmpdir(), 'orca-stream-mark-'))
   runtime = new OrcaRuntimeService()
   // The pane's terminal handle is its pty id here; the runtime's send ends in its writer.
-  vi.spyOn(runtime, 'resolveLiveLeafForHandle').mockImplementation(
+  vi.spyOn(runtime.parts.records, 'resolveLiveLeafForHandle').mockImplementation(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the watch reads ptyId only.
     (handle: string) => ({ ptyId: handle }) as never
   )

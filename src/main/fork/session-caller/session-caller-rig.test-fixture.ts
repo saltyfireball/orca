@@ -149,7 +149,7 @@ export async function twoBots(
 
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the real Store is what the runtime is built on.
   const { runtime } = h.setup(false, store as never, join(testState.dir, 'orchestration.sqlite'))
-  vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
+  vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
   /** Everything that left this host or was saved, by what did it. */
   const effects: string[] = []
   const cloud = {
@@ -167,9 +167,9 @@ export async function twoBots(
     }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the connector methods read only these members.
-  vi.spyOn(runtime, 'getConnectorCloud').mockReturnValue(cloud as never)
+  vi.spyOn(runtime.parts.bots, 'getConnectorCloud').mockReturnValue(cloud as never)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as above.
-  vi.spyOn(runtime, 'getExternalConversationSeam').mockReturnValue({
+  vi.spyOn(runtime.parts.bots, 'getExternalConversationSeam').mockReturnValue({
     linkForSession: () => undefined,
     replyTarget: () => ({
       key: { source: 'slack', externalId: 'T1:C1:1712.1:UBOT' },
@@ -179,7 +179,7 @@ export async function twoBots(
       bot: { kind: 'bot', botId: finch.id }
     })
   } as never)
-  Object.assign(runtime, {
+  Object.assign(runtime.parts.bots, {
     telegramHost: {
       ownerPlace: async (botId: string) => {
         effects.push(`owner post as ${botId}`)

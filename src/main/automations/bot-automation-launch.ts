@@ -14,6 +14,8 @@ import type { ConversationKey } from '../external-conversations/external-convers
 import type { Bot } from '../../shared/bot-types'
 import { automationActsFor, type BotHomeOf } from '../../shared/bots/chats/bot-home-of'
 import type { BotConversationActsFor } from '../runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store'
+import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { botForFreshRun } from './bot-run-target'
 import type { AutomationBotLauncher, AutomationLaunch } from './launch/automation-launch'
 import type { BotRunCompletion, BotRunResult } from '../bots/runs/bot-run-results'
 import type { BotRunSend, BotTurnWatch } from '../bots/runs/bot-run-turn-watch'
@@ -188,6 +190,7 @@ export function createBotAutomationDispatcher(
     const saved = automation.bot?.resultsTo ?? 'chat'
     const route: ThreadRoute =
       saved === 'thread' ? await threadRoute(threads, run, runsIn) : { kind: 'take' }
+    let runBot = target.bot
     // Built once: the chat's admission may hand it to the run before the send returns.
     let launch: AutomationLaunch | undefined
     // The run took the launch's completion, so its turn watch alone reports how the run ends.
@@ -203,7 +206,7 @@ export function createBotAutomationDispatcher(
         route.kind === 'owner' || route.kind === 'post'
           ? 'thread'
           : saved === 'thread'
-            ? threadResults(threads, run, target, send.sessionId)
+            ? threadResults(threads, run, { ...target, bot: runBot }, send.sessionId)
             : saved
       launch = {
         sessionKind: 'chat',
@@ -226,7 +229,7 @@ export function createBotAutomationDispatcher(
           sessions,
           automation,
           run,
-          bot: target.bot,
+          bot: runBot,
           runsIn,
           resultsTo,
           ...(route.kind === 'take' ? {} : { threadPost: route.conversation }),
@@ -267,6 +270,9 @@ export function createBotAutomationDispatcher(
     let send: BotRunSend
     try {
       gate.check()
+      if (runsIn === 'new' && route.kind === 'take' && !automation.bot?.agentSetup) {
+        runBot = botForFreshRun(target, getStructuredAgentSessionHost()?.deps.store)
+      }
       send =
         destination.kind === 'session'
           ? await sessions.sendToSession(target.bot, destination.sessionId, text, fields)
@@ -280,7 +286,7 @@ export function createBotAutomationDispatcher(
               )
             : runsIn === 'chat'
               ? await sessions.sendToChat(target.bot, home, text, fields)
-              : await sessions.startConversation(target.bot, {
+              : await sessions.startConversation(runBot, {
                   text,
                   title: run.title,
                   run: fields,

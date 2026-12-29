@@ -65,7 +65,7 @@ function compactChatTreeForKeep(read: BotChatTreeRead): BotChatTreeRead {
 
 // One read per bot for the panel and the sidebar alike; kept, so unfolding a bot again shows its chats at once.
 // Exported for the fork's useBotChatTreeState (fork/bot-needs-you).
-export const chatTreeRead = createBotHostRead<BotChatTreeRead>(
+export const chatTreeRead = createBotHostRead(
   'bots.chatTree',
   (result: BotChatTreeRead) => result,
   'Failed to read bot chats:',
@@ -182,7 +182,7 @@ export function useBotChatTree(bot: Bot | null): BotChatTree {
       const shown = chats.find((chat) => chat.chatId === chatId)?.finished ?? []
       const last = shown.at(-1)
       loading.current.add(chatId)
-      void callBotRpc<BotChatTreeRead>({ hostId }, 'bots.chatTree', {
+      void callBotRpc({ hostId }, 'bots.chatTree', {
         botId,
         chatId,
         ...(last ? { finishedAfter: botChatTreeCursor(last) } : {})

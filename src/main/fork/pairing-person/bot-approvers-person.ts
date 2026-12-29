@@ -21,7 +21,9 @@ export async function forkBotApproversPerson(
   if (approvers !== 'askers') {
     return
   }
-  const name = context.runtime.bots.list().find((bot) => bot.id === params.botId)?.name
+  const name = context.runtime.parts.bots.records
+    .list()
+    .find((bot) => bot.id === params.botId)?.name
   await forkRequireOwnerPerson(
     context,
     'bot-approvers',

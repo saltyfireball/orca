@@ -122,9 +122,11 @@ beforeEach(async () => {
       botId: seeded.id
     })
   }
-  Reflect.set(runtime, 'telegramHost', telegram)
-  Reflect.set(runtime, 'telegramHostLifecycle', { endpointOverride: telegramServer.baseUrl })
-  Reflect.set(runtime, 'larkHost', lark)
+  Reflect.set(runtime.parts.bots, 'telegramHost', telegram)
+  Reflect.set(runtime.parts.bots, 'telegramHostLifecycle', {
+    endpointOverride: telegramServer.baseUrl
+  })
+  Reflect.set(runtime.parts.bots, 'larkHost', lark)
   stopSweep = forkStartRemovedLinkSweep(runtime, { startMs: 60_000, retryMs: 20, lastRetryMs: 50 })
   const dispatcher = new RpcDispatcher({
     runtime,
@@ -205,8 +207,8 @@ it("keeps a link's maker through an edit that rebuilds it, and takes the caller'
     }))
   })
   const makers = () => bot().telegramBots?.map((link) => link.madeBy)
-  await runtime.bots.update('bot-ada', forkStampLinkMaker(mate, rebuilt()))
+  await runtime.parts.bots.records.update('bot-ada', forkStampLinkMaker(mate, rebuilt()))
   expect(makers()).toEqual([THEIRS, undefined])
-  await runtime.bots.update('bot-ada', forkStampLinkMaker(mate, rebuilt('6001')))
+  await runtime.parts.bots.records.update('bot-ada', forkStampLinkMaker(mate, rebuilt('6001')))
   expect(makers()).toEqual([{ accountId: 'acct-other' }, undefined])
 })

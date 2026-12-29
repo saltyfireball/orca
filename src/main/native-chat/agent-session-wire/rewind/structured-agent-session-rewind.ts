@@ -238,8 +238,13 @@ export async function rewindStructuredAgentSession(
             }
             return rewindRefusal(reason)
           }
-          const { filesRestored, filesPartlyRestored, filesLeftOut } =
-            await finalizeStructuredRewindFiles(context, sessionId, fence, prepared, restoreFiles)
+          const files = await finalizeStructuredRewindFiles(
+            context,
+            sessionId,
+            fence,
+            prepared,
+            restoreFiles
+          )
           const journal = context.sessions.get(sessionId)!.journal
           await attachContext.runtimeState.flushEventSink(sessionId)
           await recoverStructuredRewind(
@@ -262,11 +267,7 @@ export async function rewindStructuredAgentSession(
               itemId: params.itemId,
               epoch: cursor.epoch,
               ...(contextFloor ? { sequence: cursor.sequence } : {}),
-              ...(restoreFiles ? { filesRestored: filesRestored === true } : {}),
-              ...(filesPartlyRestored
-                ? { filesRollbackIncomplete: true, filesPartlyRestored }
-                : {}),
-              ...(filesLeftOut ? { filesLeftOut } : {})
+              ...(restoreFiles ? { ...files, filesRestored: files.filesRestored === true } : {})
             }
           }
         }

@@ -41,9 +41,9 @@ afterEach(async () => {
   attachForkWebhooks({
     userDataPath: testState.dir,
     runtime: {
-      requireStore: () => ({ getSettings: () => ({}) }),
       runAutomationNow: async () => ({ id: 'none' }),
-      automationOwnerPrecondition: () => null
+      automationOwnerPrecondition: () => null,
+      parts: { host: { requireStore: () => ({ getSettings: () => ({}) }) } }
     }
   })
   vi.restoreAllMocks()
@@ -75,14 +75,18 @@ async function start(store: Store) {
   attachForkWebhooks({
     userDataPath: testState.dir,
     runtime: {
-      requireStore: () => ({
-        getSettings: () => ({ forkWebhooks: { enabled: true, bindHost: '127.0.0.1', port } }),
-        listAutomations: () => store.listAutomations(),
-        listAutomationRuns: () => store.listAutomationRuns(),
-        getProfileStorageDirectory: () => store.getProfileStorageDirectory()
-      }),
       runAutomationNow: (id) => service.runNow(id),
-      automationOwnerPrecondition: () => null
+      automationOwnerPrecondition: () => null,
+      parts: {
+        host: {
+          requireStore: () => ({
+            getSettings: () => ({ forkWebhooks: { enabled: true, bindHost: '127.0.0.1', port } }),
+            listAutomations: () => store.listAutomations(),
+            listAutomationRuns: () => store.listAutomationRuns(),
+            getProfileStorageDirectory: () => store.getProfileStorageDirectory()
+          })
+        }
+      }
     }
   })
   await vi.waitFor(async () =>

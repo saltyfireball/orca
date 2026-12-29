@@ -61,7 +61,7 @@ let runtime: OrcaRuntimeService
 let server: OrcaRuntimeRpcServer
 let settings: GlobalSettings
 let settingsWrites: Record<string, unknown>[]
-type Store = ReturnType<OrcaRuntimeService['requireStore']>
+type Store = ReturnType<OrcaRuntimeService['parts']['host']['requireStore']>
 
 beforeEach(async () => {
   userDataPath = mkdtempSync(join(tmpdir(), 'orca-guards-person-'))
@@ -70,7 +70,7 @@ beforeEach(async () => {
   settingsWrites = []
   const store = { getSettings: () => settings }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fork.settings reads only getSettings.
-  vi.spyOn(runtime, 'requireStore').mockReturnValue(store as unknown as Store)
+  vi.spyOn(runtime.parts.host, 'requireStore').mockReturnValue(store as unknown as Store)
   forkCaptureSettingsSet(async (_event, update) => {
     settingsWrites.push(update)
     settings = { ...settings, ...update }

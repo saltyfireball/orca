@@ -293,7 +293,9 @@ describe('auto-close of finished automation run chats', () => {
   })
 
   it('orca agent close closes a finished chat through the same close, and refuses a working one', async () => {
-    const runtime = { openAgentSessionRecordStore: async () => rig.store }
+    const runtime = {
+      parts: { host: { openAgentSessionRecordStore: async () => rig.store } }
+    }
     await rig.store.updateRecord(CHAT, {
       kind: 'last-turn',
       lastTurn: { state: 'open', at: ENDED_AT, prompt: 'Read the new papers' }

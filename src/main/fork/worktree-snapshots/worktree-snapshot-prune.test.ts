@@ -24,7 +24,9 @@ afterEach(() => {
 describe('startForkWorktreeSnapshotPrune', () => {
   it('prunes the host projects a while after start-up and keeps pruning', async () => {
     const store = { getRepos: () => [] }
-    const stop = startForkWorktreeSnapshotPrune({ requireStore: () => store })
+    const stop = startForkWorktreeSnapshotPrune({
+      parts: { host: { requireStore: () => store } }
+    })
     expect(service.prune).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(FORK_SNAPSHOT_PRUNE_FIRST_MS)
     expect(service.prune).toHaveBeenCalledTimes(1)

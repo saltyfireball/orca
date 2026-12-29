@@ -51,7 +51,7 @@ vi.mock('../../../cli/profiles/profile-state-location', () => ({
   })
 }))
 
-type Store = ReturnType<OrcaRuntimeService['requireStore']>
+type Store = ReturnType<OrcaRuntimeService['parts']['host']['requireStore']>
 
 let userDataPath: string
 let runtime: OrcaRuntimeService
@@ -67,7 +67,7 @@ beforeEach(async () => {
   disk.writes = []
   const store = { getSettings: () => settings }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fork.settings reads only getSettings.
-  vi.spyOn(runtime, 'requireStore').mockReturnValue(store as unknown as Store)
+  vi.spyOn(runtime.parts.host, 'requireStore').mockReturnValue(store as unknown as Store)
   const write = async (update: Record<string, unknown>) => {
     writes.push(update)
     settings = { ...settings, ...update }

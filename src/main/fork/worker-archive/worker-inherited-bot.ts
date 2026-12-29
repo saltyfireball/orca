@@ -25,7 +25,7 @@ export function forkBotOfCallerWorkspace(
     return null
   }
   try {
-    const bots = runtime.bots?.list() ?? []
+    const bots = runtime.parts.bots.records?.list() ?? []
     const home = bots.find(
       (bot) =>
         bot.folderWorkspaceId === worktreeId ||
@@ -33,8 +33,8 @@ export function forkBotOfCallerWorkspace(
     )
     return (
       home?.name ??
-      nameOfBotId(bots, runtime.botChatTreeIndex?.botOfWorktree?.(worktreeId)) ??
-      forkRecordedBotsOfWorktrees(db, runtime.requireStore?.())?.get(worktreeId) ??
+      nameOfBotId(bots, runtime.parts.bots.botChatTreeIndex?.botOfWorktree?.(worktreeId)) ??
+      forkRecordedBotsOfWorktrees(db, runtime.parts.host.requireStore?.())?.get(worktreeId) ??
       null
     )
   } catch {

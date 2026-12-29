@@ -16,7 +16,7 @@ export async function forkDeputyCreateBot(
   input: ForkDeputyBotCreate,
   actor: ForkDeputyActor
 ): Promise<Bot> {
-  runtime.bots.assertEnabled()
+  runtime.parts.bots.records.assertEnabled()
   const forkMadeByDeputy = {
     bot: actor.bot,
     botId: actor.botId,
@@ -39,10 +39,10 @@ export async function forkDeputyCreateBot(
       fromTemplate: { id: template.id, skills: [...template.skills] }
     })
     bot = await made.finish(
-      await runtime.bots.create(made.params, { ...made.origin, forkMadeByDeputy })
+      await runtime.parts.bots.records.create(made.params, { ...made.origin, forkMadeByDeputy })
     )
   } else {
-    bot = await runtime.bots.create(params, { forkMadeByDeputy })
+    bot = await runtime.parts.bots.records.create(params, { forkMadeByDeputy })
   }
   const first = runtimeBotChats(runtime).sendToChat(
     bot.id,

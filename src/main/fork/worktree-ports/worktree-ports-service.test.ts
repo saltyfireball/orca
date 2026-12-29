@@ -129,9 +129,11 @@ describe('forkWorktreePortKeep', () => {
             listener = next
             return () => {}
           })
+        },
+        host: {
+          requireStore: () => ({ getRepos: () => [{ id: 'other', path: '/nowhere-on-this-host' }] })
         }
-      },
-      requireStore: () => ({ getRepos: () => [{ id: 'other', path: '/nowhere-on-this-host' }] })
+      }
     }
     await startForkWorktreePorts(runtime)
     await startForkWorktreePorts(runtime)

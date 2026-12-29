@@ -150,8 +150,10 @@ async function host() {
     store.getBots().find((entry) => entry.name === 'Pelican') ?? seedBot(store, { name: 'Pelican' })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the real Store is what the runtime is built on.
   const runtime = new OrcaRuntimeService(store as never)
-  vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined as never)
-  vi.spyOn(runtime, 'readMachineName').mockReturnValue(MACHINE.name)
+  vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(
+    undefined as never
+  )
+  vi.spyOn(runtime.parts.host, 'readMachineName').mockReturnValue(MACHINE.name)
   const dispatcher = new RpcDispatcher({
     runtime,
     methods: [...AUTOMATION_METHODS, ...WEBHOOK_METHODS]
@@ -784,7 +786,7 @@ describe('a wait from a paired computer', () => {
 
   it('names the agent and its computer, and keeps the fired wait readable for 7 days', async () => {
     const h = await host()
-    vi.spyOn(h.runtime, 'pairedDeviceName').mockReturnValue(STUDIO.name)
+    vi.spyOn(h.runtime.parts.host, 'pairedDeviceName').mockReturnValue(STUDIO.name)
     // The agent's chat id there, as its CLI reports it: it names no chat on this computer.
     const made = await h.create('Schedule check', PAIRED_AGENT, {
       ...WAIT,
@@ -809,7 +811,7 @@ describe('a wait from a paired computer', () => {
         showAutomation: (id) => h.runtime.showAutomation(id),
         listAutomationRuns: (id) => h.runtime.listAutomationRuns(id),
         removeEndedWait: (id) => h.runtime.removeEndedWait(id),
-        botItems: { waitEnded: async () => undefined }
+        parts: { bots: { botItems: { waitEnded: async () => undefined } } }
       },
       async () => undefined
     )
@@ -873,7 +875,7 @@ describe('a wait from a paired computer', () => {
 
   it("names a paired computer's command that names no chat, never as unknown", async () => {
     const h = await host()
-    vi.spyOn(h.runtime, 'pairedDeviceName').mockReturnValue(STUDIO.name)
+    vi.spyOn(h.runtime.parts.host, 'pairedDeviceName').mockReturnValue(STUDIO.name)
     const script = as(
       { kind: 'paired-device', deviceId: 'device-studio' },
       { pairedDeviceId: 'device-studio' }

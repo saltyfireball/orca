@@ -74,7 +74,7 @@ export function attachForkDeviceApproval(
   server: DeviceApprovalServer,
   options: {
     userDataPath: string
-    runtime: NoticeRuntime & { bots?: BotShareBots }
+    runtime: NoticeRuntime & { parts: { bots?: { records: BotShareBots } } }
   }
 ): void {
   // Why: until settings can be read, assume approval is on, so an unknown device is never let in.
@@ -85,7 +85,9 @@ export function attachForkDeviceApproval(
     enabled: () => {
       try {
         lastKnown = forkDeviceApprovalEnabled(
-          options.runtime.requireStore().getSettings() as { forkDeviceApproval?: boolean }
+          options.runtime.parts.host.requireStore().getSettings() as {
+            forkDeviceApproval?: boolean
+          }
         )
       } catch {
         // No settings store yet: keep the last answer.
@@ -99,7 +101,7 @@ export function attachForkDeviceApproval(
   activeHost = host
   const notice = forkDeviceFileNotice(options.runtime)
   setForkDeviceFileNotice(notice) // BAD-1579
-  attachForkBotShareRowNotice(options.runtime.bots, notice) // BAD-1619
+  attachForkBotShareRowNotice(options.runtime.parts.bots?.records, notice) // BAD-1619
   // Fork BAD-1150: the owner's own devices, beside approval (FORK.md "Owner's own devices").
   attachForkOwnerDeviceMarks(server, options.userDataPath)
   // BAD-1729: the owner token file from before its key is signed at the first start, not later.

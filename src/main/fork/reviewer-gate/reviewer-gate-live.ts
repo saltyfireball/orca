@@ -4,6 +4,7 @@
 // - `forkReviewWorkerDone(...)`: called after the completion contract passed, before a worker_done
 //   is stored. It returns a receipt to answer with (the report is held or turned back), the params
 //   to carry on with, or an escalation. A Task that asks for no review is returned as is.
+import type { ForkDoneRefusedReceipt } from '#shared/orchestration/mailbox/orchestration-send-result'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import {
@@ -47,7 +48,7 @@ export function forkReviewerGateSettings(runtime: OrcaRuntimeService): ReviewerG
   // Before the store attaches the defaults apply; a worker_done must not fail on it.
   let settings: unknown = null
   try {
-    settings = runtime.requireStore().getSettings()
+    settings = runtime.parts.host.requireStore().getSettings()
   } catch {
     settings = null
   }
@@ -105,7 +106,7 @@ function mailToWorker(
     runId
   })
   try {
-    runtime.notifyMessageArrived(message.to_handle, message.type)
+    runtime.parts.mail.notifyMessageArrived(message.to_handle, message.type)
   } catch {
     // The mail is stored: delivery's own recheck and the worker's next check still find it.
   }
@@ -155,7 +156,7 @@ export function liveReviewDeps(
         senderDispatchId: dispatchId
       })
       notifyContractInboxChanged()
-      runtime.notifyMessageArrived(message.to_handle, message.type)
+      runtime.parts.mail.notifyMessageArrived(message.to_handle, message.type)
     }
   }
 }
@@ -187,7 +188,7 @@ export async function forkReviewWorkerDone<P extends SendShape>(
   params: P,
   subject: GateSubject | null,
   workspaceOf: GateDeps['workspace']
-): Promise<{ kind: 'carry-on'; params: P } | { kind: 'answer'; receipt: unknown }> {
+): Promise<{ kind: 'carry-on'; params: P } | { kind: 'answer'; receipt: ForkDoneRefusedReceipt }> {
   if (params.type !== 'worker_done' || !subject) {
     return { kind: 'carry-on', params }
   }

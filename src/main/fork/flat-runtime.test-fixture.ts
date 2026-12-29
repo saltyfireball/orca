@@ -1,6 +1,7 @@
 import { BotGroupDb } from '../runtime/orchestration/db/bot-groups/bot-group-store-db'
 import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { noClientBrowserPages } from '../runtime/rpc/testing/no-client-browser-pages.test-fixtures'
+import type { RuntimeParts } from '../runtime/parts/runtime-part-list'
 import SyncDatabase from '../sqlite/sync-database'
 
 // Upstream v1.4.324 split the runtime and the orchestration database into named parts. A test's
@@ -20,19 +21,38 @@ const DATABASE_STORES = [
   'workerStops'
 ] as const
 
-export function withFlatParts<T extends object>(fake: T): T {
+type FlatParts<T> = {
+  [Name in keyof RuntimeParts]: Name extends 'bots'
+    ? T & { records: T extends { bots: infer Bots } ? Bots : undefined }
+    : T
+}
+
+export function withFlatParts<T extends object>(fake: T): T & { parts: FlatParts<T> } {
   // A bot nobody chose for works the default way (upstream v1.4.326).
   if ('bots' in fake && fake.bots && !('workChoices' in (fake.bots as object))) {
     Object.assign(fake.bots, { workChoices: () => BOT_WORK_CHOICE_DEFAULTS })
   }
   // The dispatcher asks the browser part about every call, so a stand-in without one has no pages.
   const browser = 'browserRpcRouting' in fake ? fake : { ...fake, ...noClientBrowserPages }
-  const parts = new Proxy({}, { get: (_, part) => (part === 'browser' ? browser : fake) })
-  return Object.defineProperty(fake, 'parts', {
-    value: parts,
-    configurable: true,
-    enumerable: true
+  // Every worker start asks who sent it (upstream v1.4.327); a stand-in without an answer has nobody.
+  if (!('getOrchestrationDispatchAuthority' in fake)) {
+    Object.defineProperty(fake, 'getOrchestrationDispatchAuthority', {
+      value: () => null,
+      configurable: true
+    })
+  }
+  // The bots part keeps its bots in `records` (upstream v1.4.327).
+  const bots = new Proxy(fake, {
+    get: (target, name) =>
+      Reflect.get(target, name === 'records' && !('records' in target) ? 'bots' : name)
   })
+  const parts = new Proxy(
+    {},
+    { get: (_, part) => (part === 'browser' ? browser : part === 'bots' ? bots : fake) }
+  )
+  Object.defineProperty(fake, 'parts', { value: parts, configurable: true, enumerable: true })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the proxies above answer as every part.
+  return fake as T & { parts: FlatParts<T> }
 }
 
 /** A fake with a real `db` gets upstream's real room store on it. */

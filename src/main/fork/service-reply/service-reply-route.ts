@@ -58,11 +58,11 @@ export async function serviceReplyToOfSend(
   if (name === null) {
     return invalid('--reply-to names a bot: --reply-to bot:<name>.')
   }
-  const bots = runtime.bots.list()
+  const bots = runtime.parts.bots.records.list()
   const bot = botOfAddress(bots, name)
   if (!bot) {
     // A service send has no --on, so a paired computer's bot is named here as --to would be.
-    return refuse(botNotFound(name, bots, runtime.pairedBotRosters.lastRead()))
+    return refuse(botNotFound(name, bots, runtime.parts.bots.pairedBotRosters.lastRead()))
   }
   if (replyChat === undefined) {
     return { botId: bot.id, botName: bot.name }
@@ -86,7 +86,7 @@ export async function serviceReplyAddress(
   if (original.from_handle !== NO_SENDER_ADDRESS) {
     return null
   }
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const record = botRequestRecord(db, original.id)
   // Fork (BAD-1222): a service's mail to a worker keeps its route beside the mail.
   const workerRoute = record ? null : readServiceMailRoute(original.id)
@@ -99,17 +99,17 @@ export async function serviceReplyAddress(
       `${original.id} came from a service outside Orca that gave no --reply-to, so nothing reads a reply to it. Give your answer in your final message, where your owner reads it.`
     )
   }
-  if (!runtime.bots.list().some((bot) => bot.id === replyTo.botId)) {
+  if (!runtime.parts.bots.records.list().some((bot) => bot.id === replyTo.botId)) {
     return noRoute(`${replyTo.botName}, which the answer to ${original.id} was to go to, is gone.`)
   }
   if (replyTo.chat) {
-    return botOfSession(runtime.bots, replyTo.chat)?.id === replyTo.botId
+    return botOfSession(runtime.parts.bots.records, replyTo.chat)?.id === replyTo.botId
       ? sessionAddress(replyTo.chat)
       : noRoute(
           `${replyTo.botName}'s chat ${replyTo.chat}, which the answer to ${original.id} was to go to, is gone.`
         )
   }
-  await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+  await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
   return sessionAddress(
     await runtimeBotChats(runtime).withChat(replyTo.botId, 'owner', (sessionId) => sessionId)
   )

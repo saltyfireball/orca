@@ -52,7 +52,10 @@ async function callHost(method: string, raw: unknown): Promise<unknown> {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these handlers read the runtime's store and the caller.
   const handler = found.handler as (params: unknown, ctx: never) => Promise<unknown>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: see above.
-  const ctx = { runtime: { requireStore: () => store }, caller: { kind: 'local-cli' } } as never
+  const ctx = {
+    runtime: { parts: { host: { requireStore: () => store } } },
+    caller: { kind: 'local-cli' }
+  } as never
   return handler(found.params.parse(raw), ctx)
 }
 

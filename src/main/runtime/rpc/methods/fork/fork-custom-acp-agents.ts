@@ -50,7 +50,7 @@ export const FORK_CUSTOM_ACP_AGENT_METHODS = [
     handler: async (params, ctx) => {
       await forkCustomAcpSavePerson(ctx, params, 'add')
       return plainly(async () => ({
-        agent: await addForkCustomAcpAgent(ctx.runtime.requireStore(), params)
+        agent: await addForkCustomAcpAgent(ctx.runtime.parts.host.requireStore(), params)
       }))
     }
   }),
@@ -61,7 +61,7 @@ export const FORK_CUSTOM_ACP_AGENT_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: ForkCustomAcpAgentRemoveParams,
     handler: (params, { runtime }) =>
-      plainly(() => removeForkCustomAcpAgent(runtime.requireStore(), params.name))
+      plainly(() => removeForkCustomAcpAgent(runtime.parts.host.requireStore(), params.name))
   }),
   // BAD-1252: change only some of a saved agent's variables; the result carries names only.
   defineMethod({
@@ -73,7 +73,7 @@ export const FORK_CUSTOM_ACP_AGENT_METHODS = [
     handler: async (params, ctx) => {
       await forkCustomAcpSavePerson(ctx, params, 'env-set')
       return plainly(() =>
-        setForkCustomAcpAgentEnv(ctx.runtime.requireStore(), params.name, params.env)
+        setForkCustomAcpAgentEnv(ctx.runtime.parts.host.requireStore(), params.name, params.env)
       )
     }
   }),
@@ -86,7 +86,7 @@ export const FORK_CUSTOM_ACP_AGENT_METHODS = [
     handler: async (params, ctx) => {
       await forkCustomAcpSavePerson(ctx, params, 'env-unset')
       return plainly(() =>
-        unsetForkCustomAcpAgentEnv(ctx.runtime.requireStore(), params.name, params.names)
+        unsetForkCustomAcpAgentEnv(ctx.runtime.parts.host.requireStore(), params.name, params.names)
       )
     }
   }),

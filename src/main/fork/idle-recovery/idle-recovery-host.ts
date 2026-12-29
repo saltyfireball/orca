@@ -11,7 +11,6 @@ import type {
   RuntimeWorktreePsSummary
 } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { forkSleeperChatFacts } from '../sleepers/sleepers-host'
 import { forkSleeperLifecycleOverlay } from '../sleepers/sleepers-lifecycle'
 import { readIdleRecoveryDispatchRows, type IdleRecoveryDispatchRow } from './idle-recovery-roles'
@@ -55,10 +54,10 @@ export type IdleRecoveryHost = {
   dispatchRows: () => Promise<readonly IdleRecoveryDispatchRow[]>
 }
 
-type IdleRecoveryRuntime = Pick<
-  OrcaRuntimeService,
-  'getExistingOrchestrationDb' | 'getAgentStatusSnapshotFn'
-> &
+type IdleRecoveryRuntime = ForkRuntimeParts<{
+  orchestration: 'getExistingOrchestrationDb'
+  host: 'getAgentStatusSnapshotFn'
+}> &
   ForkRuntimeParts<{ overview: 'getWorktreePs' }>
 
 let runtimeSlot: IdleRecoveryRuntime | null = null
@@ -110,7 +109,9 @@ export function liveIdleRecoveryHost(): IdleRecoveryHost {
     },
     terminalStatus: async (paneKey) => {
       const runtime = await currentRuntime()
-      const entry = runtime?.getAgentStatusSnapshotFn?.().find((row) => row.paneKey === paneKey)
+      const entry = runtime?.parts.host
+        .getAgentStatusSnapshotFn?.()
+        .find((row) => row.paneKey === paneKey)
       if (!entry) {
         return null
       }
@@ -121,7 +122,7 @@ export function liveIdleRecoveryHost(): IdleRecoveryHost {
       }
     },
     dispatchRows: async () => {
-      const db = (await currentRuntime())?.getExistingOrchestrationDb() ?? null
+      const db = (await currentRuntime())?.parts.orchestration.getExistingOrchestrationDb() ?? null
       return db ? readIdleRecoveryDispatchRows(db) : []
     }
   }

@@ -15,7 +15,6 @@ import { sleeperSourcesFromPs } from '../../../shared/fork/sleepers-ps-sources'
 import type { ForkLetterCallerClaim, ForkLetterChat } from '../../../shared/fork/letters-wire'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import {
   idleRecoveryChatPort,
   idleRecoveryTerminalPort,
@@ -28,7 +27,7 @@ import { forkLettersStore, type ForkLettersStore } from './letters-store'
 import { boundedForkPairedCall } from '../paired-server-call/paired-server-call'
 
 export type ForkLettersRuntime = IdleRecoveryTerminalRuntime &
-  Pick<OrcaRuntimeService, 'requireStore' | 'callOrchestrationWorkerServer'> &
+  ForkRuntimeParts<{ host: 'requireStore'; orchestration: 'callOrchestrationWorkerServer' }> &
   ForkRuntimeParts<{ overview: 'getWorktreePs' }>
 
 export type ForkLettersDeps = {
@@ -87,7 +86,8 @@ export function setForkLettersKick(kick: () => void): void {
 
 function settingsSource(): ForkLettersSettingsSource {
   try {
-    return (runtimeSlot?.requireStore().getSettings() ?? null) as ForkLettersSettingsSource
+    return (runtimeSlot?.parts.host.requireStore().getSettings() ??
+      null) as ForkLettersSettingsSource
   } catch {
     return null
   }
@@ -122,7 +122,12 @@ export function liveForkLetters(): ForkLettersDeps {
       if (!runtimeSlot) {
         throw new Error('This host cannot reach its paired servers yet.')
       }
-      return runtimeSlot.callOrchestrationWorkerServer(environmentId, method, params, timeoutMs)
+      return runtimeSlot.parts.orchestration.callOrchestrationWorkerServer(
+        environmentId,
+        method,
+        params,
+        timeoutMs
+      )
     }),
     hostName: () => hostname(),
     now: Date.now,

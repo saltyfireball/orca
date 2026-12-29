@@ -20,6 +20,7 @@ import {
   forkSanitizeHeadlessSettingsUpdate
 } from './settings-cli-headless'
 import { FORK_HOST_WRITTEN_SETTING_KEYS } from './settings-host-written'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },
@@ -38,8 +39,8 @@ function method(name: string) {
 }
 
 function context(store: Store): RpcContext {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the methods use only `runtime.requireStore`.
-  return { runtime: { requireStore: () => store } } as unknown as RpcContext
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the methods use only `runtime.parts.host.requireStore`.
+  return { runtime: withFlatParts({ requireStore: () => store }) } as unknown as RpcContext
 }
 
 async function update(

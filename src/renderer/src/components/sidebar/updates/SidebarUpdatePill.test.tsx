@@ -21,7 +21,6 @@ const [C, X] = [u('claude'), u('codex')]
 const IDLE: UpdateStatus = { state: 'idle' }
 const AVAIL: UpdateStatus = { state: 'available', version: '1.5.0', changelog: null }
 const READY: UpdateStatus = { state: 'downloaded', version: '1.5.0' }
-const runC: AgentCliUpdateHost['runs'] = { claude: { phase: 'running' } }
 const runX: AgentCliUpdateHost['runs'] = { codex: { phase: 'running' } }
 const failC = (at: number): AgentCliUpdateHost['runs'] => ({
   claude: { phase: 'failed', output: 'e', finishedAt: at }
@@ -40,9 +39,9 @@ const fBtn = (name: string) => screen.findByRole('button', { name })
 function chk(
   exp: Record<string, unknown> | null,
   s: UpdateStatus = IDLE,
-  o: { dis?: string; web?: boolean; localCliBusy?: boolean } = {}
+  o: { dis?: string; web?: boolean } = {}
 ) {
-  const { dis = null, web = false, localCliBusy = false } = o
+  const { dis = null, web = false } = o
   const st = {
     updateStatus: s,
     dismissedUpdateVersion: dis,
@@ -50,7 +49,7 @@ function chk(
     updateSettingsRun: null
   }
   expect(Boolean(model.classifyAppKind(s, dis, false, web))).toBe(!!exp)
-  expect(model.deriveSidebarUpdatePillView(st, { isWeb: web, localCliBusy })).toEqual(
+  expect(model.deriveSidebarUpdatePillView(st, { isWeb: web })).toEqual(
     exp ? expect.objectContaining(exp) : null
   )
 }
@@ -72,7 +71,7 @@ describe('SidebarUpdatePill', () => {
       automaticDownload
     })
     chk(null, IDLE)
-    chk({ label: 'Orca ready', title: 'Orca v1.5.0 ready' }, READY)
+    chk(null, READY)
     chk({ label: 'Downloading 43%' }, dl(42.6))
     chk({ label: 'Preparing…' }, { ...READY, installing: true })
     // Fork (BAD-1854): a failure names what failed, and its tooltip why.
@@ -91,11 +90,6 @@ describe('SidebarUpdatePill', () => {
       },
       err({ userInitiated: true, message: 'x', messageCode: 'updateServerUnreachable' })
     )
-    chk(
-      { canDismiss: false, dismissAppVer: null },
-      { ...READY, requiredByTeam: true },
-      { dis: '1.5.0' }
-    )
     chk({ label: 'Orca update', action: null }, { ...AVAIL, externallyManaged: true })
     chk({ appKind: 'ready-man', action: null }, err({ version: '1.5.0', installOnQuit: true }))
     const block = { reason: 'running-instances' as const, instances: [] }
@@ -103,11 +97,6 @@ describe('SidebarUpdatePill', () => {
     chk(null, err({ version: '1.5.0', installBlock: block }), { dis: '1.5.0' })
     chk(null, dl(33, true))
     chk(null, READY, { web: true })
-    chk(
-      { label: 'Orca ready', action: { kind: 'restart', label: 'Restart', disabled: true } },
-      READY,
-      { localCliBusy: true }
-    )
   })
 
   it('leaves failures of Settings-started runs to Settings, and only those', () => {
@@ -153,7 +142,7 @@ describe('SidebarUpdatePill', () => {
     expect(screen.queryByText(/CLI/i)).toBeNull()
   })
 
-  it('handles app update actions, local CLI restart guard, and persistent dismiss', async () => {
+  it('handles app update actions and persistent dismiss', async () => {
     const noop = async () => {}
     const [download, quitAndInstall] = [vi.fn(noop), vi.fn(noop)]
     const updater = {
@@ -177,12 +166,6 @@ describe('SidebarUpdatePill', () => {
     fireEvent.click(await fBtn('Update'))
     expect(download).toHaveBeenCalledTimes(1)
     expect(quitAndInstall).not.toHaveBeenCalled()
-
-    setSt({ updateStatus: READY, agentCliUpdates: H([X], runX) })
-    expect((await fBtn('Restart')).hasAttribute('disabled')).toBe(true)
-    setSt({ agentCliUpdates: new Map([['r1', { updates: [C], runs: runC }]]) })
-    fireEvent.click(btn('Restart'))
-    expect(quitAndInstall).toHaveBeenCalledTimes(1)
 
     setSt({ updateStatus: AVAIL, agentCliUpdates: new Map() })
     fireEvent.click(btn('Orca update'))

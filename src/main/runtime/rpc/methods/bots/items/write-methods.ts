@@ -1,5 +1,4 @@
 // `bots.items.*` writes: only from a bot's own chat on this host, authored by that bot.
-import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
 import {
   BotItemsAdd,
   BotItemsCancel,
@@ -9,7 +8,6 @@ import {
   BotItemsSet
 } from '../../../../../../shared/rpc-contract/bots-items-params'
 
-import { botItemAskAdvice } from '../../../../../../shared/bots/items/bot-item-ask-advice'
 import { forkSetItemAdvice, forkSetItemSteps } from '../../bots-items-steps-input'
 import {
   dispatchStarterBotId,
@@ -48,6 +46,7 @@ import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-
 import { closingChatActsFor } from './close-acts-for'
 import { checkBotItemCloseGuard } from './close-guard'
 import { shouldSuppressSlackOriginAsk } from '../../orchestration/messaging/bot-turn-origin'
+import { withNeedsYouTip } from './needs-you-tip'
 import {
   lostItemOf,
   parseWritableItemLink,
@@ -73,7 +72,7 @@ const SET = defineMethod({
   params: BotItemsSet,
   handler: async (params, context) => {
     const writer = writerOf(params, context)
-    const store = context.runtime.botItems.store()
+    const store = context.runtime.parts.bots.botItems.store()
     const item = await resolveItem(store, params.item, () => lostItemOf(context, writer.bot))
     const { expectedVersion, title, description, doneMeans, status, note, reason, force } = params
     // Fork BAD-747: steps for the owner; with the setting off they join the comment as a numbered list.
@@ -108,7 +107,7 @@ const SET = defineMethod({
       ask &&
       writer.source.kind === 'thread' &&
       writer.actor.chatId === item.chatId &&
-      context.runtime
+      context.runtime.parts.bots
         .getExternalConversationSeam()
         ?.conversationTurn(runtimeChatHost(context.runtime), writer.sessionId)
         ? { askedInConversation: writer.sessionId }
@@ -129,7 +128,7 @@ const SET = defineMethod({
         writer.actor.chatId === item.chatId &&
         (await shouldSuppressSlackOriginAsk(
           context.runtime,
-          context.runtime.getOrchestrationDb(),
+          context.runtime.parts.orchestration.getOrchestrationDb(),
           writer.sessionId,
           writer.actor.chatId,
           slackOrigin
@@ -167,25 +166,18 @@ const SET = defineMethod({
         (error: unknown) => console.warn('[bots] could not close finished task chat', error)
       )
     }
-    // A tip back to the bot when its ask may be hard to read; the ask is already posted as written.
-    const asking = status === 'needs_you' && result.eventId !== null
     const wrote = outcome.asked || Boolean(comment?.trim()) || ask !== undefined
-    const { needsYouTip: tip } = botWorkChoiceTexts(
-      context.runtime.bots.workChoices(writer.bot)
-    ).questions
-    const stock =
-      asking && !result.advice && wrote
-        ? tip
-          ? { codes: [], tip }
-          : botItemAskAdvice({ comment, ask })
-        : null
+    if (status !== 'needs_you') {
+      return result
+    }
+    const tipped = await withNeedsYouTip(context, writer, result, { comment, ask, wrote })
     // Fork BAD-747: commands in prose, outside steps and fenced blocks, get a tip naming --steps-file.
-    const advice = forkSetItemAdvice(asking && !result.advice, stock, {
+    const advice = forkSetItemAdvice(result.eventId !== null, tipped.advice ?? null, {
       steps: params.steps,
       comment,
       ask
     })
-    return advice ? { ...result, advice } : result
+    return advice ? { ...tipped, advice } : tipped
   }
 })
 
@@ -197,7 +189,7 @@ const COMMENT = defineMethod({
   params: BotItemsComment,
   handler: async (params, context) => {
     const writer = writerOf(params, context)
-    const store = context.runtime.botItems.store()
+    const store = context.runtime.parts.bots.botItems.store()
     const item = await resolveItem(store, params.item, () => lostItemOf(context, writer.bot))
     const isMaker = item.ownerBotId !== writer.bot.id && item.madeBy?.botId === writer.bot.id
     if (params.files?.length && !isMaker && item.ownerBotId !== writer.bot.id) {
@@ -232,7 +224,7 @@ async function closeBotItem(
   to: 'done' | 'canceled'
 ) {
   const writer = writerOf(params, context)
-  const store = context.runtime.botItems.store()
+  const store = context.runtime.parts.bots.botItems.store()
   const item = await resolveItem(store, params.item, () => lostItemOf(context, writer.bot))
   const { note, reason, force } = params
   const guard = await checkBotItemCloseGuard({ context, writer, item, to, note, reason, force })
@@ -286,15 +278,15 @@ const LINK = defineMethod({
   params: BotItemsLink,
   handler: async (params, context) => {
     const writer = writerOf(params, context)
-    const store = context.runtime.botItems.store()
+    const store = context.runtime.parts.bots.botItems.store()
     const item = await resolveItem(store, params.item, () => lostItemOf(context, writer.bot))
-    const db = context.runtime.getOrchestrationDb()
+    const db = context.runtime.parts.orchestration.getOrchestrationDb()
     const refs = await itemCard.forkResolveItemCardRefs(context.runtime, params.refs)
     const requested = refs.map((ref) => parseWritableItemLink(ref, item.number))
     const startedBy: Record<string, string | null> =
       item.ownerBotId === writer.bot.id
         ? {}
-        : startersOf(db, requested, context.runtime.bots.list())
+        : startersOf(db, requested, context.runtime.parts.bots.records.list())
     // Every worker named is checked, one already linked too, so a mixed call fails whole.
     assertBotItemAttach(item, writer.actor, requested, (id) => startedBy[id] ?? null)
     // A step of a follow-up chain the item already links is that worker again: no second link.

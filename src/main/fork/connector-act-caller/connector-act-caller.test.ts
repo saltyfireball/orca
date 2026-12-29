@@ -20,6 +20,7 @@ import {
   setForkPairingPersonConfirm,
   type PairingPersonAsk
 } from '../pairing-person/pairing-person-gate'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 
 const state = vi.hoisted(() => ({ dir: '' }))
 vi.mock('electron', () => ({ app: { getPath: () => state.dir } }))
@@ -87,14 +88,14 @@ afterEach(async () => {
   rmSync(state.dir, { recursive: true, force: true })
 })
 
-const runtime = {
+const runtime = withFlatParts({
   bots: { enabled: () => true, assertEnabled: () => {}, list: () => [WREN, FINCH] },
   lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
   getExternalConversationSeam: () => null,
   getOrchestrationDb: () => {
     throw new Error('no orchestration db in this test')
   }
-}
+})
 
 async function call(
   source: 'telegram' | 'lark',
@@ -217,7 +218,7 @@ describe.each(['slack', 'linear', 'github'] as const)(
       try {
         return await act(
           { sessionId, ...place, verb, args },
-          { runtime: { ...runtime, getConnectorCloud: () => cloud }, ...context }
+          { runtime: withFlatParts({ ...runtime, getConnectorCloud: () => cloud }), ...context }
         )
       } catch (error) {
         return { refused: error instanceof Error ? error.message : String(error) }
@@ -329,11 +330,11 @@ describe.each(['slack', 'linear', 'github', 'telegram'] as const)(
         return await reply(
           { ...chat, replyId: 'reply-1', text: 'Deploy is done.' },
           {
-            runtime: {
+            runtime: withFlatParts({
               ...runtime,
               getConnectorCloud: () => cloud,
               getExternalConversationSeam: () => ({ replyTarget: () => target })
-            },
+            }),
             ...context
           }
         )

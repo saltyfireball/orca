@@ -46,7 +46,12 @@ async function withServers(
   ctx: RpcContext
 ): Promise<ForkWorkerCleanupResult> {
   const call = boundedForkPairedCall((environmentId, method, callParams, timeoutMs) =>
-    ctx.runtime.callOrchestrationWorkerServer(environmentId, method, callParams, timeoutMs)
+    ctx.runtime.parts.orchestration.callOrchestrationWorkerServer(
+      environmentId,
+      method,
+      callParams,
+      timeoutMs
+    )
   )
   const botHomes = await readLocalBotHomes(ctx.runtime)
   const servers = await cleanUpPairedServers(

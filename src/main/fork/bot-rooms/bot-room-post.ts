@@ -95,7 +95,7 @@ export async function postAsRoomBot(
       return { line: existing, fresh: false }
     }
     const room = groups.store.room(input.groupId, input.threadId)
-    const bot = groups.runtime.bots.list().find((entry) => entry.id === input.botId)
+    const bot = groups.runtime.parts.bots.records.list().find((entry) => entry.id === input.botId)
     const member = room.members.find((entry) => entry.botId === input.botId)
     if (!bot || !member) {
       throw new BotRoomPostError(
@@ -154,7 +154,7 @@ export async function postAsRoomBot(
   )
   const after = groups.store.message(made.line.id) ?? made.line
   const handedOff = after.turns[0]?.handedOff ?? []
-  const names = new Map(groups.runtime.bots.list().map((bot) => [bot.id, bot.name]))
+  const names = new Map(groups.runtime.parts.bots.records.list().map((bot) => [bot.id, bot.name]))
   return { message: after, woke: handedOff.map((botId) => names.get(botId) ?? botId) }
 }
 

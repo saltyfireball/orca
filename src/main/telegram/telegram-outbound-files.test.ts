@@ -103,23 +103,27 @@ describe('Telegram outbound files (RPC -> shared owner -> Telegram Bot API)', ()
     options?: { telegramHost?: { bridge: TelegramBridge; repliesFilled: () => void } | null }
   ) {
     const runtime = {
-      bots: { enabled: () => true, list: () => [BOT] },
-      getExternalConversationSeam: () => ({
-        replyTarget: () => ({
-          key: { source: 'telegram' as const, externalId },
-          turnId: 1,
-          worktreeId: folderWorkspaceKey(BOT.folderWorkspaceId),
-          bot: { kind: 'bot', botId: BOT.id },
-          place: 'the Telegram DM'
-        })
-      }),
-      getConnectorCloud: () => null,
+      parts: {
+        bots: {
+          getExternalConversationSeam: () => ({
+            replyTarget: () => ({
+              key: { source: 'telegram' as const, externalId },
+              turnId: 1,
+              worktreeId: folderWorkspaceKey(BOT.folderWorkspaceId),
+              bot: { kind: 'bot', botId: BOT.id },
+              place: 'the Telegram DM'
+            })
+          }),
+          getConnectorCloud: () => null,
+          telegramHost:
+            options && 'telegramHost' in options
+              ? options.telegramHost
+              : { bridge, repliesFilled: () => void bridge.drainReplies(TG_BOT_ID) },
+          records: { enabled: () => true, list: () => [BOT] }
+        }
+      },
       // The files are in the bot's home folder, so no person is asked.
-      listFolderWorkspaces: () => [{ id: BOT.folderWorkspaceId, folderPath: dir }],
-      telegramHost:
-        options && 'telegramHost' in options
-          ? options.telegramHost
-          : { bridge, repliesFilled: () => void bridge.drainReplies(TG_BOT_ID) }
+      listFolderWorkspaces: () => [{ id: BOT.folderWorkspaceId, folderPath: dir }]
     }
     return async (input: { text?: string; files: string[] }) => {
       replySeq += 1

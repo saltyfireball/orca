@@ -151,8 +151,7 @@ async function appStart(serve: boolean, window = new StandInWindow(true)) {
   await pauseAll.refreshForkPauseAll()
   const write = vi.fn(async () => true)
   live.startForkProgramResume({
-    requireStore: () => store,
-    parts: { input: { writeTerminalPreviewInput: write } }
+    parts: { input: { writeTerminalPreviewInput: write }, host: { requireStore: () => store } }
   })
   live.stampForkProgramResumeToken({}, PANE)
   live.forkProgramResumeSpawnCommitted({
@@ -241,7 +240,12 @@ describe('Program Resume through its wiring', () => {
       const { forkRequirePairingPerson } = await import('../pairing-person/pairing-person-gate')
       const pairing = forkRequirePairingPerson(
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a marked agent's ask reads only the caller and, for its notice, the store.
-        { caller: { kind: 'local-cli' }, runtime: { requireStore: () => store } } as never,
+        {
+          caller: { kind: 'local-cli' },
+          runtime: {
+            parts: { host: { requireStore: () => store } }
+          }
+        } as never,
         'pair-link',
         { agentMarker: 'CLAUDECODE' },
         'Made-up device'

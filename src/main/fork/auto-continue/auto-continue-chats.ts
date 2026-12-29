@@ -58,11 +58,15 @@ export async function forkAutoContinueChats(
 
 /** The runtime parts the live filter reads. Structural, so the upstream runtime class fits as is. */
 export type AutoContinueRuntime = {
-  requireStore: () => {
-    getSettings: () => unknown
-    listAutomationRuns?: () => readonly AutoContinueAutomationRunFacts[]
+  parts: {
+    host: {
+      requireStore: () => {
+        getSettings: () => unknown
+        listAutomationRuns?: () => readonly AutoContinueAutomationRunFacts[]
+      }
+    }
+    orchestration: { getExistingOrchestrationDb: () => OrchestrationDb | null }
   }
-  getExistingOrchestrationDb: () => OrchestrationDb | null
 }
 
 export async function forkAutoContinueForRuntime(
@@ -75,10 +79,10 @@ export async function forkAutoContinueForRuntime(
     return undefined
   }
   return forkAutoContinueChats({
-    settings: () => runtime.requireStore().getSettings(),
+    settings: () => runtime.parts.host.requireStore().getSettings(),
     list: () => host.restartResume.list(),
     record: (sessionId) => host.deps.store.getRecord(sessionId),
-    orchestrationDb: () => runtime.getExistingOrchestrationDb(),
-    automationRuns: () => runtime.requireStore().listAutomationRuns?.() ?? []
+    orchestrationDb: () => runtime.parts.orchestration.getExistingOrchestrationDb(),
+    automationRuns: () => runtime.parts.host.requireStore().listAutomationRuns?.() ?? []
   })
 }

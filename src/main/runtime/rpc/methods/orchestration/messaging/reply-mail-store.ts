@@ -19,10 +19,10 @@ export function storeMailReply(
   bindGroupMail: (messageId: string) => void,
   refuse?: () => void
 ): MessageRow {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const senderDispatchId = db.dispatchLookup.getActiveDispatchForIdentity(
     replyFrom,
-    runtime.getTerminalPaneKey(replyFrom) ?? undefined
+    runtime.parts.records.getTerminalPaneKey(replyFrom) ?? undefined
   )?.id
   // The answer's record and its mail commit together, so a crash between them can't keep one alone.
   const reply = runLifecycleWriteTransaction(db.db, 'reply_with_answer', () => {

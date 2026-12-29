@@ -78,6 +78,29 @@ export type RuntimeArchiveOutcome = {
   archiveHookSkipped?: ArchiveHookSkipped
 }
 
+function assertCompanionsClean(
+  args: Pick<
+    Parameters<typeof acceptRuntimeRegisteredLocalWorktreeRemoval>[0],
+    | 'repo'
+    | 'target'
+    | 'registeredWorktree'
+    | 'store'
+    | 'force'
+    | 'allowUnverifiedPtyStop'
+    | 'keepCompanionChanges'
+  >
+): Promise<void> {
+  return assertStoredWorktreeCompanionsClean(
+    args.store,
+    args.target.id,
+    args.registeredWorktree.path,
+    args.force,
+    getRepoExecutionHostId(args.repo),
+    args.allowUnverifiedPtyStop,
+    args.keepCompanionChanges
+  )
+}
+
 /** Its own step (BAD-2188), so a delete with nested worktrees can run it before they go. */
 export async function runRuntimeArchiveHook(
   args: Pick<
@@ -90,6 +113,9 @@ export async function runRuntimeArchiveHook(
     | 'hasLocalOptions'
     | 'runHooks'
     | 'allowFailedArchiveHook'
+    | 'force'
+    | 'allowUnverifiedPtyStop'
+    | 'keepCompanionChanges'
   >,
   {
     hooks,
@@ -103,6 +129,10 @@ export async function runRuntimeArchiveHook(
   let archiveHookOverride: ArchiveHookOverride | undefined
   let archiveHookRan = false
   let archiveHookSkipped: ArchiveHookSkipped | undefined
+  // A phone's refusal must not come only after the archive script has run.
+  if (args.keepCompanionChanges && args.runHooks && hooks?.scripts.archive) {
+    await assertCompanionsClean(args)
+  }
   if (hooks?.scripts.archive) {
     if (!args.runHooks) {
       warning = `orca.yaml archive hook skipped for ${canonicalPath}; pass --run-hooks to run it.`
@@ -149,6 +179,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   /** Explicit waiver for a FAILED archive hook. Never implied by `force` — see #19334. */
   allowFailedArchiveHook: boolean
   allowUnverifiedPtyStop: boolean
+  keepCompanionChanges?: boolean
   deleteBranch: boolean
   backgroundBranchProof?: boolean
   verifiedMergedBranch?: VerifiedMergedBranchHead
@@ -186,15 +217,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   const { warning, archiveHookOverride, archiveHookRan, archiveHookSkipped } =
     args.forkArchiveOutcome ?? (await runRuntimeArchiveHook(args, { hooks, archiveOnlyInCheckout }))
 
-  const hostId = getRepoExecutionHostId(repo)
-  await assertStoredWorktreeCompanionsClean(
-    args.store,
-    args.target.id,
-    canonicalPath,
-    args.force,
-    hostId,
-    args.allowUnverifiedPtyStop
-  )
+  await assertCompanionsClean(args)
   const linkedPaths =
     archiveHookRan || archiveHookOverride
       ? await getWorktreeSharedLinkPathsAsync(repo, 'remove')
@@ -304,7 +327,8 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
         gitdir: guard.gitdir,
         checkoutRootId: prepared.checkoutRootId,
         deleteBranch: args.deleteBranch,
-        force: args.force
+        force: args.force,
+        ...(args.keepCompanionChanges ? { keepCompanionChanges: true } : {})
       },
       run: async (stopSignal) => {
         const { result, notifyRemoved } = await runFinish(stopSignal)
@@ -338,4 +362,5 @@ export type RuntimeLocalWorktreeRemovalFinishArgs = Pick<
 > & {
   target: Pick<RuntimeWorktreeRemovalTarget, 'id' | 'instanceId'>
   allowUnverifiedPtyStop?: boolean
+  keepCompanionChanges?: boolean
 }

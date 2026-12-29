@@ -320,8 +320,14 @@ export function notifyForkDeviceFileEdit(
 }
 
 export type NoticeRuntime = {
-  requireStore(): { getSettings(): unknown }
-  dispatchOwnerNotice?: RuntimeMobileNotificationController['dispatchOwnerNotice']
+  parts: {
+    events?: {
+      mobileNotifications?: Pick<RuntimeMobileNotificationController, 'dispatchOwnerNotice'>
+    }
+    host: {
+      requireStore(): { getSettings(): unknown }
+    }
+  }
 }
 
 /** BAD-1676: a device file notice goes to the inbox's targets and this host's desktop, and also to
@@ -345,10 +351,13 @@ export function forkOwnerNoticeToPairedDevices(
   what: string
 ): void {
   try {
-    const settings = runtime.requireStore().getSettings() as {
+    const settings = runtime.parts.host.requireStore().getSettings() as {
       notifications?: Parameters<RuntimeMobileNotificationController['dispatchOwnerNotice']>[1]
     }
-    runtime.dispatchOwnerNotice?.({ ...notice, desktop: false }, settings.notifications)
+    runtime.parts.events?.mobileNotifications?.dispatchOwnerNotice(
+      { ...notice, desktop: false },
+      settings.notifications
+    )
   } catch (error) {
     console.error(`[pairing-person] Could not tell the paired devices of ${what}:`, error)
   }

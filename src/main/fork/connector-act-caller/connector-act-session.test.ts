@@ -112,9 +112,11 @@ async function chat(
   })
   setStructuredAgentSessionHost(rig.host)
   const state = h.setup(false, null, join(paths.userData, 'orchestration.sqlite'))
-  vi.spyOn(state.runtime.bots, 'list').mockReturnValue([WREN])
-  vi.spyOn(state.runtime.bots, 'enabled').mockReturnValue(true)
-  vi.spyOn(state.runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
+  vi.spyOn(state.runtime.parts.bots.records, 'list').mockReturnValue([WREN])
+  vi.spyOn(state.runtime.parts.bots.records, 'enabled').mockReturnValue(true)
+  vi.spyOn(state.runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(
+    undefined
+  )
   const reached: { botId: string; verb: string; ref?: string; conversation?: unknown }[] = []
   const replies: string[] = []
   const cloud = {
@@ -140,9 +142,9 @@ async function chat(
       }
     : null
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: connector.act reads only these members of each.
-  vi.spyOn(state.runtime, 'getConnectorCloud').mockReturnValue(cloud as never)
+  vi.spyOn(state.runtime.parts.bots, 'getConnectorCloud').mockReturnValue(cloud as never)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as above.
-  vi.spyOn(state.runtime, 'getExternalConversationSeam').mockReturnValue({
+  vi.spyOn(state.runtime.parts.bots, 'getExternalConversationSeam').mockReturnValue({
     replyTarget: () => target
   } as never)
   const dispatcher = new RpcDispatcher({ runtime: state.runtime, methods: CONNECTOR_METHODS })

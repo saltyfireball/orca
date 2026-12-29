@@ -11,6 +11,7 @@ import { clearWorkspaceLogin } from '../../../../../linear/accounts/linear-login
 import { defineMethod } from '../../../core'
 import { forkHoldConnectorSetupMethods } from '../../../../../fork/pairing-person/connector-setup-person'
 import { withHostCloudClient } from './bots-slack'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 // Fork (BAD-1760): the orca CLI calling a setup method by hand asks a person first; reads go as before.
 export const BOT_LINEAR_METHODS = forkHoldConnectorSetupMethods('linear', [
@@ -20,7 +21,7 @@ export const BOT_LINEAR_METHODS = forkHoldConnectorSetupMethods('linear', [
     share: SHARE_SCOPED,
     callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
     params: null,
-    handler: async (_params, context) =>
+    handler: async (_params, context): Promise<RpcResultByMethod['bots.linear.state']> =>
       viewedAnswer(
         await withHostCloudClient(context, (client) => client.linearState()),
         botShareScopedView(context)?.['bots.linear.state']
@@ -32,7 +33,7 @@ export const BOT_LINEAR_METHODS = forkHoldConnectorSetupMethods('linear', [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'accountWide' },
     params: BotLinearWorkspace,
-    handler: async ({ workspaceId }, context) =>
+    handler: async ({ workspaceId }, context): Promise<RpcResultByMethod['bots.linear.unlink']> =>
       withHostCloudClient(context, async (client) => {
         const unlinked = await client.unlinkLinear(workspaceId)
         // The login came with the link; it goes with it.
@@ -48,7 +49,10 @@ export const BOT_LINEAR_METHODS = forkHoldConnectorSetupMethods('linear', [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotLinearMembers,
-    handler: async ({ workspaceId, query }, context) =>
+    handler: async (
+      { workspaceId, query },
+      context
+    ): Promise<RpcResultByMethod['bots.linear.members']> =>
       withHostCloudClient(context, (client) => client.linearMembers(workspaceId, query))
   }),
   defineMethod({
@@ -57,7 +61,10 @@ export const BOT_LINEAR_METHODS = forkHoldConnectorSetupMethods('linear', [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'accountWide' },
     params: BotLinearDefaultBot,
-    handler: async ({ workspaceId, botId }, context) =>
+    handler: async (
+      { workspaceId, botId },
+      context
+    ): Promise<RpcResultByMethod['bots.linear.setDefaultBot']> =>
       withHostCloudClient(context, (client) => client.setLinearDefaultBot(workspaceId, botId))
   })
 ])
