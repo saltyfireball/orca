@@ -43,6 +43,7 @@ import { CodexComposerPredictions } from '../turns/codex-composer-predictions'
 import { prepareCodexSessionDelete } from './codex-structured-session-close'
 import * as cliFreshness from '../launch/codex-launched-cli-freshness'
 import * as fork from '../../../fork/mcp-down/mcp-down-hooks'
+import * as livePermission from '../../../fork/codex-live-permission/codex-live-permission'
 
 export class CodexStructuredSessionAdapter implements SessionAdapter {
   private readonly sessions = new Map<string, CodexSession>()
@@ -108,6 +109,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
 
   permissionModeRequiresAcquisition = permission.codexNativeResumeRequirement(this.sessions)
   runningPermissionMode = permission.codexRunningPermissionMode(this.sessions)
+  applyPermissionMode = livePermission.forkCodexApplyPermissionMode(this.sessions, () => this.deps)
 
   settlePermissionTransition = permission.createCodexPermissionTransition(this.sessions, this)
 
@@ -163,6 +165,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
   ): CodexJournalTranslationAdmission {
     if (event.type === 'notification') {
       turnEnd.noteCodexTurnOpened(session, event.method, event.params)
+      livePermission.forkCodexTurnOpenedAtMode(this.deps, session, event)
       if (event.method === CODEX_SKILLS_CHANGED_METHOD) {
         session.skillReport?.invalidate()
       }

@@ -1749,6 +1749,21 @@ ones `SLRM-123 `).
     `claude-structured-prompt-ownership.ts` (`prepareClaudePromptReply` filters the suggestions) and
     `structured-agent-session-permission-option.ts` (the shown mode, with `running` read before it).
     Test: `claude-session-allow.test.ts` (the real prompt registry, permission callback and answer).
+  - **Codex goal runs at the mode shown (BAD-2177).** Codex starts the turns of a goal by itself, at the
+    policy of the last message, so a goal moved from Full access to Ask for approval wrote on without a
+    question while the chat showed Ask for approval. A mode picked in a running Codex chat is now also
+    written to the thread (`thread/settings/update`), and Codex applies it from its next turn: the turn
+    that runs keeps its mode and counts as that mode until the next one opens. Picks in both directions
+    reach the goal's next turn; what a wider pick asks of its caller is unchanged. The newest of two
+    quick picks stands. When Codex does not take a mode that is no known step wider, Orca pauses the goal,
+    the chat says which mode was not taken, and the goal is not resumed or set until a message or a new
+    try carried the mode. A wider mode Codex refuses leaves the goal at the narrower one. A mode Codex
+    takes only at its start (its own settings, or one that needs a restart) counts as not taken. Code:
+    `src/main/fork/codex-live-permission/`. Upstream hooks: `codex-structured-session-adapter.ts`
+    (`applyPermissionMode`, and the opened turn in `emit`), `codex-structured-session-state.ts`
+    (`permissions.live`), `codex-structured-turn-start.ts` (a message carries the mode itself) and
+    `codex-structured-thread-goal.ts` (the refusal before a goal starts work). Test:
+    `codex-live-permission.test.ts` (the real host and Codex adapter, a stand-in app-server).
   - **A fork of a chat (BAD-1919).** `agentSession.create` with `forkFrom` takes no options and the
     fork inherits the source chat's permission mode (`structured-agent-session-fork.ts`), so the
     BAD-1855 check saw no asked mode and an agent on Ask that named a Full access chat got a Full
@@ -16876,6 +16891,7 @@ Apply these in this order. Each one is a single commit.
 814. `BAD-2163 An @ in other people's words reads \\@ in a prompt, and their control characters go: interactive Claude in a terminal drops hidden characters, so the zero-width space let the file through`
 815. `BAD-2176 fork-windows-junction-test.yml, a dispatch-only workflow on a hosted Windows runner, runs turn-checkpoint.test.ts with its real junction case and fails when that case is skipped; the workflow guard keeps it on`
 816. `BAD-2140 A goal that waits for a pull request goes on, or ends its wait, while its chat sleeps: the wait is looked at asleep or not, and the goal's next message wakes the chat`
+817. `BAD-2177 A permission mode picked while a Codex goal runs reaches the goal's next turn, and a goal whose mode Codex did not take is paused and the chat says so`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

@@ -34,7 +34,10 @@ export type CodexTestChat = {
   dispose: () => Promise<void>
 }
 
-export async function openCodexTestChat(): Promise<CodexTestChat> {
+/** `answer` replies to a request before the stand-in's own answers; undefined leaves it to them. */
+export async function openCodexTestChat(
+  answer: (method: string, params: Record<string, unknown>) => unknown = () => undefined
+): Promise<CodexTestChat> {
   const sessionId = `codex-chat-${randomUUID()}`
   const root = await mkdtemp(join(tmpdir(), 'fork-mcp-down-codex-'))
   const workDir = join(root, 'work')
@@ -54,7 +57,12 @@ export async function openCodexTestChat(): Promise<CodexTestChat> {
       get closed() {
         return closed
       },
-      request: async (method) => {
+      request: async (method, params, options) => {
+        const own = await answer(method, params ?? {})
+        if (own !== undefined) {
+          options?.onReply?.(own)
+          return own
+        }
         switch (method) {
           case 'initialize':
             return { userAgent: 'stub-codex' }

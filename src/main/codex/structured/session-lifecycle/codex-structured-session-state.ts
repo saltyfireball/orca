@@ -35,6 +35,7 @@ import type { AgentModelCatalogStore } from '../../../native-chat/agent-model-ca
 import type { CodexSessionCatalogAccess } from '../catalog/codex-session-catalog-access'
 import type { StructuredAgentSessionProviderOpen } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-provider-open-contract'
 import type { NativeChatVisualsLaunch } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
+import type { ForkCodexLivePermission } from '../../../fork/codex-live-permission/codex-live-permission-state'
 import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { CodexSandboxPolicy } from '../launch/codex-structured-sandbox-policy'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
@@ -189,6 +190,7 @@ export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly' | 'ephemeral'>
     visualsFolder?: string
     preparedMode?: AgentChatPermissionChoice
     preparedAuto?: CodexSandboxPolicy
+    live?: ForkCodexLivePermission
   }
   /** Wire-observed open primary turns; rewind and untargeted Stop use these before journal admission. */
   activeTurnIds?: Set<string>
