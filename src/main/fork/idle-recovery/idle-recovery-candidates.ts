@@ -80,7 +80,9 @@ function requestSourceOf(
 export async function listIdleRecoveryCandidatesWith(
   host: IdleRecoveryHost,
   settings: IdleRecoverySettings,
-  nowMs: number
+  nowMs: number,
+  /** BAD-2140: native chats to list while they sleep too, by session id. */
+  alsoAsleep: ReadonlySet<string> = new Set()
 ): Promise<IdleRecoveryCandidate[]> {
   if (settings.mode === 'off') {
     return []
@@ -117,9 +119,15 @@ export async function listIdleRecoveryCandidatesWith(
   // 'awake-idle' leaves out a turn in progress, a question to the user, a stalled or queued
   // chat, and everything asleep or hibernated.
   const idle = filterSleepers(rows, {
-    states: ['awake-idle'],
+    states: alsoAsleep.size > 0 ? ['awake-idle', 'asleep'] : ['awake-idle'],
     minIdleMs: Math.max(1, settings.idleSeconds * 1000)
-  }).filter((row) => row.local && !paused.has(row.id) && !isForkAgentGuardHeld(row.id))
+  }).filter(
+    (row) =>
+      row.local &&
+      !paused.has(row.id) &&
+      !isForkAgentGuardHeld(row.id) &&
+      (row.state !== 'asleep' || (row.kind === 'chat' && alsoAsleep.has(row.id)))
+  )
   keepIdleRecoveryEndings(new Set(idle.map((row) => row.id)))
   if (idle.length === 0) {
     return []
@@ -142,6 +150,7 @@ export async function listIdleRecoveryCandidatesWith(
       continue
     }
     const summary = sessionId ? host.chatSummary(sessionId) : null
+    const asleep = row.state === 'asleep' ? sessionId : null
     const lastPrompt = fact.row.prompt
     const chat = { chatId: row.id, kind: row.kind, lastPrompt, idleSince: row.stateStartedAt }
     // Only a native chat's journal says who sent a message; it is read once per ending.
@@ -149,7 +158,9 @@ export async function listIdleRecoveryCandidatesWith(
     candidates.push({
       ...chat,
       agent: row.agent ?? '',
-      cwd: summary?.launchDirectory || fact.worktree.path,
+      cwd:
+        (asleep ? host.savedLaunchDirectory(asleep) : summary?.launchDirectory) ||
+        fact.worktree.path,
       title: row.title,
       workspace: row.workspace,
       worktreeId: row.worktreeId,
@@ -159,7 +170,8 @@ export async function listIdleRecoveryCandidatesWith(
       // A terminal agent's scheduled wake-up holds its row working like a background job does,
       // so it arrives as `backgroundPending`. A native chat's is not visible to this process.
       scheduledWake: false,
-      coordinatorBusy: orchestration.openDispatches || busyParents.has(row.paneKey)
+      coordinatorBusy: orchestration.openDispatches || busyParents.has(row.paneKey),
+      ...(asleep ? { asleep: true as const } : {})
     })
   }
   return candidates

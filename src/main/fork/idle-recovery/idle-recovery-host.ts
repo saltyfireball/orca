@@ -46,6 +46,8 @@ export type IdleRecoveryHost = {
   lifecycle: () => Pick<SleeperOverlay, 'stalled' | 'queued'>
   /** Null for a chat this host has not loaded. Never loads one. */
   chatSummary: (sessionId: string) => IdleRecoveryChatSummary | null
+  /** BAD-2140: the folder a chat was launched in, from its record, so a sleeping chat has one too. */
+  savedLaunchDirectory: (sessionId: string) => string | null
   /** The journal rows of a loaded chat, from memory; null for a chat that is not loaded. */
   chatJournal: (sessionId: string) => Promise<readonly AgentJournalRenderItem[] | null>
   terminalStatus: (paneKey: string) => Promise<IdleRecoveryTerminalStatus | null>
@@ -96,6 +98,8 @@ export function liveIdleRecoveryHost(): IdleRecoveryHost {
         )
       }
     },
+    savedLaunchDirectory: (sessionId) =>
+      getStructuredAgentSessionHost()?.deps.store.getRecord(sessionId)?.launchDirectory ?? null,
     chatJournal: async (sessionId) => {
       const host = getStructuredAgentSessionHost()
       // A journal read loads the conversation, so only chats already in memory are read.

@@ -28,6 +28,8 @@ export type IdleRecoveryCandidate = {
   scheduledWake: boolean
   /** A coordinator with open dispatches or live children. */
   coordinatorBusy: boolean
+  /** BAD-2140: the chat's process is stopped; listed only for a caller that named the chat. */
+  asleep?: true
 }
 
 /** The end of a candidate's conversation, as the classifier is shown it. */

@@ -33,7 +33,13 @@ import { endMissingGoal } from './goal-ending'
 import { pruneGoals } from './goal-store'
 import { goalInboxItems } from './goal-inbox'
 import { goalRow, matchGoalAgent, waitingRows, type GoalAgent, type GoalSpend } from './goal-rows'
-import { holdGoal, stillHeld, type GoalPullRequestRead } from './goal-wait'
+import {
+  goalsWatchedAsleep,
+  goalWaitEnded,
+  holdGoal,
+  stillHeld,
+  type GoalPullRequestRead
+} from './goal-wait'
 
 export const GOAL_LOOP_SWEEP_MS = 10_000
 export const GOAL_LOOP_IDLE_SWEEP_MS = 2 * 60_000
@@ -56,8 +62,11 @@ export type GoalServiceDeps = GoalSpend & {
   settings: () => GoalLoopSettings
   loadGoals: () => Promise<Map<string, GoalRecord>>
   saveGoals: (goals: Map<string, GoalRecord>) => Promise<void>
-  /** Agents whose turn has ended and that rested `idleSeconds`. */
-  candidates: (idleSeconds: number) => Promise<IdleRecoveryCandidate[]>
+  /** Agents whose turn has ended and that rested `idleSeconds`; `alsoAsleep` are listed asleep too. */
+  candidates: (
+    idleSeconds: number,
+    alsoAsleep: ReadonlySet<string>
+  ) => Promise<IdleRecoveryCandidate[]>
   /** The agents running on this host: id, kind, agent, title, worktree. */
   liveAgents: () => Promise<GoalAgent[]>
   /** False until this start's restored terminals and chats are placed: nobody is missing before then. */
@@ -68,7 +77,7 @@ export type GoalServiceDeps = GoalSpend & {
   fingerprint: (cwd: string) => Promise<string>
   agentOutput: (candidate: IdleRecoveryCandidate) => Promise<string | null>
   send: (
-    candidate: Pick<IdleRecoveryCandidate, 'chatId' | 'kind' | 'agent' | 'idleSince'>,
+    candidate: Pick<IdleRecoveryCandidate, 'chatId' | 'kind' | 'agent' | 'idleSince' | 'asleep'>,
     text: string
   ) => Promise<boolean | 'wait'>
   runCheck: (cwd: string, command: string, settings: GoalLoopSettings) => Promise<GoalCheckRun>
@@ -124,7 +133,10 @@ export function createGoalService(deps: GoalServiceDeps) {
     sweepCount += 1
     try {
       const idle = new Map(
-        (await deps.candidates(settings.idleSeconds)).map((entry) => [entry.chatId, entry])
+        (await deps.candidates(settings.idleSeconds, goalsWatchedAsleep(active))).map((entry) => [
+          entry.chatId,
+          entry
+        ])
       )
       let changed = false
       for (const goal of active) {
@@ -173,7 +185,8 @@ export function createGoalService(deps: GoalServiceDeps) {
               candidate,
               { fingerprint, saysWaiting, now: deps.now(), waitMs: settings.waitMs },
               deps.pullRequest
-            )
+            ),
+          waitEnded: () => goalWaitEnded(goal, candidate.idleSince, settings.waitMs)
         })
         changed = true
         if (result.kind === 'wait') {
@@ -194,7 +207,8 @@ export function createGoalService(deps: GoalServiceDeps) {
         goal.handledIdleSince = candidate.idleSince
         if (result.kind === 'stopped') {
           deps.notifyStopped(goal)
-          if (result.reason !== 'met' && settings.postToChat) {
+          // A sleeping chat is not woken only to hear it (BAD-2140).
+          if (result.reason !== 'met' && settings.postToChat && !candidate.asleep) {
             // Best effort: the agent may have gone busy; the inbox row holds the reason anyway.
             await deps.send(candidate, goalStopNote(result.text)).catch(() => false)
           }
