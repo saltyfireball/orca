@@ -39,6 +39,8 @@ type MobileNativeChatSendArgs = {
   submitsPrompt?: true
   /** A startup-dialog card's choice: the host refuses it unless its screen still reads as this card. */
   requireStartupDialog?: string
+  /** Fork BAD-2221: the approval this choice answers; the host refuses it once another is open. */
+  requireApproval?: string
 }
 
 // Unknown delivery must not be called definite failure; structured queued drafts render as cards, not transcript echoes.
@@ -146,6 +148,7 @@ export async function sendMobileNativeChatMessageWithOutcome(
         ...(args.requireStartupDialog !== undefined
           ? { requireStartupDialog: args.requireStartupDialog }
           : {}),
+        ...(args.requireApproval !== undefined ? { requireApproval: args.requireApproval } : {}),
         ...(args.resolvedLaunchDraft ? { resolvedLaunchDraft: args.resolvedLaunchDraft } : {}),
         ...(args.mobileClient ? { client: args.mobileClient } : {})
       },

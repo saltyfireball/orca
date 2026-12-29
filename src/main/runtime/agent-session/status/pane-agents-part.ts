@@ -200,6 +200,11 @@ export class PaneAgentsPart implements PaneAgents {
     return this.screenClaims.startupDialogChoice(ptyId, prompt)
   }
 
+  /** Fork BAD-2221: whether the pane still waits on the approval an answer was given to. */
+  paneWaitsOnApproval(ptyId: string, requestId: string): boolean {
+    return this.screenClaims.approvalOpen(ptyId, requestId)
+  }
+
   /** The hook store's verdict on the agent in this terminal, keeping exits proven since `exitedSince`. */
   checkTerminalAgentPresence(
     handle: string,

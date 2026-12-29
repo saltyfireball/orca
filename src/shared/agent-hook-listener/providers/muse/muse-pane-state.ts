@@ -1,7 +1,8 @@
 import type { AgentMainAgentStatus } from '../../../agent-status/lifecycle/main-agent-status'
 import type { MuseSessionLogState } from './muse-session-log'
 
-export type MuseApproval = { toolName?: string; toolInput?: unknown }
+/** `id` outlives the transcript poll, which builds the same request's row again (fork BAD-2221). */
+export type MuseApproval = { toolName?: string; toolInput?: unknown; id: string }
 
 export type MuseRunningChild = {
   lastHookAt: number

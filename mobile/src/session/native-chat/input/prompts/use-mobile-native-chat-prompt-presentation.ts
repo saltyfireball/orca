@@ -17,7 +17,11 @@ export function useMobileNativeChatPromptPresentation({
   scopeKey: string | null
   sessionKey: string | null
   observing: boolean
-  respondPermission: (send: string, requireStartupDialog?: string) => Promise<boolean>
+  respondPermission: (
+    send: string,
+    requireStartupDialog?: string,
+    requireApproval?: string
+  ) => Promise<boolean>
 }) {
   const card = useMemo(
     () => (permission ? { kind: 'approval' as const, approval: permission } : null),
@@ -41,14 +45,14 @@ export function useMobileNativeChatPromptPresentation({
   const respond = useCallback(
     async (send: string): Promise<boolean> => {
       const startupDialog = permission?.startupDialog
-      const accepted = await respondPermission(send, startupDialog)
+      const accepted = await respondPermission(send, startupDialog, permission?.requestId)
       // A startup dialog stays up until the host settles it; the card keeps the composer locked meanwhile.
       if (accepted && !startupDialog) {
         dismissPrompt()
       }
       return accepted
     },
-    [respondPermission, dismissPrompt, permission?.startupDialog]
+    [respondPermission, dismissPrompt, permission?.startupDialog, permission?.requestId]
   )
   return {
     occurrenceKey: promptKey === null ? null : JSON.stringify([scopeKey, sessionKey, promptKey]),

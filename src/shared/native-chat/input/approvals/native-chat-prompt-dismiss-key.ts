@@ -10,8 +10,9 @@ export function nativeChatCardDismissKey(card: InteractivePromptCard): string | 
     return nativeChatAskDismissKey(card.prompt)
   }
   // Startup menus share one title and differ only in description; options re-aim within one occurrence.
-  const { title, detail, description } = card.approval
-  return `approval:${JSON.stringify([title, detail ?? '', description ?? ''])}`
+  const { title, detail, description, requestId } = card.approval
+  // Fork BAD-2221: two requests with the same words are two cards.
+  return `approval:${JSON.stringify([title, detail ?? '', description ?? '', ...(requestId ? [requestId] : [])])}`
 }
 
 /** The host wait's start for a status-backed card; identical prompt text may belong to separate waits. */

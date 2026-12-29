@@ -65,8 +65,14 @@ function joinsHeldPermission(
   return (
     pending.state === 'waiting' &&
     latest.stateStartedAt === pending.stateStartedAt &&
-    latest.interactivePrompt !== pending.interactivePrompt
+    approvalWords(latest.interactivePrompt) !== approvalWords(pending.interactivePrompt)
   )
+}
+
+/** Fork BAD-2221: what a prompt says, without the id that names its request. */
+function approvalWords(interactivePrompt: string | undefined): string | undefined {
+  const approval = parseNativeChatApprovalEnvelope(interactivePrompt)
+  return approval ? JSON.stringify({ ...approval, id: undefined }) : interactivePrompt
 }
 
 /** A pane that left a permission wait answered it only if its host says so: another agent's hook can move the row, and an older host or a lost row says nothing. */

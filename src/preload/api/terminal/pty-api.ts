@@ -129,7 +129,11 @@ export type PtyApi = PtyPaneAttachApi &
       id: string,
       data: string,
       inputKind: TerminalInputKind,
-      options?: { requireWriteSettlement?: true; requireStartupDialog?: string }
+      options?: {
+        requireWriteSettlement?: true
+        requireStartupDialog?: string
+        requireApproval?: string
+      }
     ) => Promise<boolean>
     evaluateDraftHook?: (
       id: string,

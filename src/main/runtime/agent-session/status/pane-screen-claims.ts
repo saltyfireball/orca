@@ -1,3 +1,4 @@
+import { parseNativeChatApprovalEnvelope } from '#shared/native-chat/input/approvals/native-chat-approval-envelope'
 import { claimIdleShellPrompt } from '../../terminal/input/idle-shell-prompt-claim'
 import type { PaneAgentIdentities } from './pane-agent-identities'
 import type { PaneAgentsDeps } from './pane-agents-contract'
@@ -32,6 +33,16 @@ export class PaneScreenClaims {
     return (
       screens.headlessTerminals.get(ptyId)?.outputSequence === received &&
       screens.trustDialogStatus.claimChoice(ptyId, prompt, received)
+    )
+  }
+
+  /** Fork BAD-2221: succeeds only while the pane's row still shows the approval `requestId` names. */
+  approvalOpen(ptyId: string, requestId: string): boolean {
+    const readPane = this.deps.host.inputs.getAgentStatusSnapshotForPane
+    return [...this.deps.records.ptyPaneKeys.collect(ptyId)].some((paneKey) =>
+      readPane?.(paneKey).some(
+        (row) => parseNativeChatApprovalEnvelope(row.interactivePrompt)?.id === requestId
+      )
     )
   }
 

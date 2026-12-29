@@ -36,10 +36,13 @@ export function extractClaudeToolFields(
             hookPayload.tool_input,
             eventName,
             // Why: with no suggestions, Claude's option 2 is No or "switch to auto mode", not a saved rule.
-            Array.isArray(hookPayload.permission_suggestions) &&
+            {
+              ...(Array.isArray(hookPayload.permission_suggestions) &&
               hookPayload.permission_suggestions.length === 0
-              ? { noAlways: true }
-              : undefined
+                ? { noAlways: true }
+                : {}),
+              requestId: readString(hookPayload, 'tool_use_id')
+            }
           )
         },
         { hasToolInputField: hasOwnField(hookPayload, 'tool_input') }

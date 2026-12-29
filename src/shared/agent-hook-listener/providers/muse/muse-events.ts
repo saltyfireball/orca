@@ -35,6 +35,7 @@ import {
   resolveToolState,
   shouldIgnoreCompactContinuationUserPromptSubmit
 } from '../../prompt-fields'
+import { createNonSecureContextUuid } from '../../../identifiers/non-secure-context-uuid'
 import { extractToolFields, isNewTurnEvent } from '../../provider-event-routing'
 import { readString } from '../../tool-input-preview'
 
@@ -190,7 +191,11 @@ function readMuseMainStep(
       break
     }
     case 'PermissionRequest':
-      pane.pendingApproval = { toolName, toolInput: hookPayload.tool_input }
+      pane.pendingApproval = {
+        toolName,
+        toolInput: hookPayload.tool_input,
+        id: createNonSecureContextUuid()
+      }
       return null
     case 'Notification':
       if (hookPayload.notification_type !== 'permission_prompt') {
@@ -201,7 +206,8 @@ function readMuseMainStep(
       toolPayload = {
         ...hookPayload,
         tool_name: pane.pendingApproval?.toolName,
-        tool_input: pane.pendingApproval?.toolInput
+        tool_input: pane.pendingApproval?.toolInput,
+        tool_use_id: pane.pendingApproval?.id
       }
       break
     case 'Stop':
@@ -291,7 +297,8 @@ function buildMuseRow(
     childApproval
       ? extractToolFields('muse', 'PermissionRequest', {
           tool_name: childApproval.toolName,
-          tool_input: childApproval.toolInput
+          tool_input: childApproval.toolInput,
+          tool_use_id: childApproval.id
         })
       : extractToolFields('muse', event.toolEventName, event.toolPayload),
     { resetOnNewTurn: isNewTurnEvent('muse', eventName) }

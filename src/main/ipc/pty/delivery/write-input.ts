@@ -27,6 +27,8 @@ export type PtyWritePayload = {
   requireWriteSettlement?: true
   /** The startup-dialog card this choice was clicked on; refused unless the screen still reads as it. */
   requireStartupDialog?: string
+  /** Fork BAD-2221: the approval this choice answers; refused once the pane waits on another. */
+  requireApproval?: string
 }
 export type PtyViewportClaimPayload = { id: string; cols: number; rows: number }
 
@@ -69,6 +71,12 @@ export function createPtyWriteInput(deps: {
     if (
       args.requireStartupDialog !== undefined &&
       !runtime?.parts.agents.claimStartupDialogChoice(id, args.requireStartupDialog)
+    ) {
+      return false
+    }
+    if (
+      args.requireApproval !== undefined &&
+      !runtime?.parts.agents.paneWaitsOnApproval(id, args.requireApproval)
     ) {
       return false
     }
@@ -189,7 +197,10 @@ export function createPtyWriteInput(deps: {
     typeof (value as { data?: unknown }).data === 'string' &&
     (!('requireStartupDialog' in value) ||
       value.requireStartupDialog === undefined ||
-      typeof value.requireStartupDialog === 'string')
+      typeof value.requireStartupDialog === 'string') &&
+    (!('requireApproval' in value) ||
+      value.requireApproval === undefined ||
+      typeof value.requireApproval === 'string')
 
   const isPtyViewportClaimPayload = (value: unknown): value is PtyViewportClaimPayload =>
     typeof value === 'object' &&

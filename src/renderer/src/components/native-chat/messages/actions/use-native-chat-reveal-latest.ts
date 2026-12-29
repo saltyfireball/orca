@@ -30,11 +30,11 @@ export function useNativeChatInteractiveSendReveal(
         return sendAnswer(prompt, selections, onDeliverySettled)
       },
       sendRaw,
-      sendRawVerified: (raw, requireStartupDialog) => {
+      sendRawVerified: (raw, ...guards) => {
         if (targetPtyId) {
           revealLatest()
         }
-        return sendRawVerified(raw, requireStartupDialog)
+        return sendRawVerified(raw, ...guards)
       },
       cancelPending,
       cancelAsk,

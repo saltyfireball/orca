@@ -16,6 +16,7 @@ export function sendMobileNativeChatPermissionResponse(args: {
   deviceToken: string | null
   text: string
   requireStartupDialog?: string
+  requireApproval?: string
 }): Promise<MobileNativeChatSendOutcome> {
   // Why: approval choices are already complete terminal control sequences;
   // appending Return changes both numbered choices and Escape denial.
@@ -28,6 +29,7 @@ export function sendMobileNativeChatPermissionResponse(args: {
     ...(args.requireStartupDialog !== undefined
       ? { requireStartupDialog: args.requireStartupDialog }
       : {}),
+    ...(args.requireApproval !== undefined ? { requireApproval: args.requireApproval } : {}),
     ...(args.deviceToken ? { mobileClient: { id: args.deviceToken, type: 'mobile' as const } } : {})
   })
 }
@@ -38,9 +40,13 @@ export function useMobileNativeChatPermissionSend(args: {
   handleRef: MutableRefObject<string | null>
   deviceTokenRef: MutableRefObject<string | null>
   onSendError: (message: string) => void
-}): (text: string, requireStartupDialog?: string) => Promise<boolean> {
+}): (text: string, requireStartupDialog?: string, requireApproval?: string) => Promise<boolean> {
   return useCallback(
-    async (text: string, requireStartupDialog?: string): Promise<boolean> => {
+    async (
+      text: string,
+      requireStartupDialog?: string,
+      requireApproval?: string
+    ): Promise<boolean> => {
       const terminal = args.handleRef.current
       if (!args.client || !terminal || !args.enabled) {
         args.onSendError(
@@ -65,7 +71,8 @@ export function useMobileNativeChatPermissionSend(args: {
           terminal,
           deviceToken: args.deviceTokenRef.current,
           text,
-          ...(requireStartupDialog !== undefined ? { requireStartupDialog } : {})
+          ...(requireStartupDialog !== undefined ? { requireStartupDialog } : {}),
+          ...(requireApproval !== undefined ? { requireApproval } : {})
         })
       } finally {
         releaseMobileNativeChatTerminalWrite(terminal)

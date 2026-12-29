@@ -15485,6 +15485,29 @@ ones `SLRM-123 `).
     `MobileNativeChatWorkerApproval.tsx`, `MobilePairedServerAsk.tsx`,
     `MobileBotGroupApprovalDock.tsx` and `MobileBotGroupRoom.tsx`.
 
+- **Allow in a terminal agent's chat answers only the request it was drawn for (BAD-2221).** The
+  chat view of a terminal agent answers an approval by typing Allow's key into the terminal. The key
+  names no request, so one that arrived late, from a phone on a slow connection or a click just as
+  the next request came, allowed whatever the terminal asked by then.
+  - **The check.** Every approval the agent status carries now has an id: Claude's own tool id when
+    exactly one open call matches it, else one the hook server makes. The card sends the id back
+    with its answer, and the host looks at the pane's current status right before the key is typed.
+    When that status names another request or none, nothing is typed, the send answers "not
+    accepted" as it does for any refused write, and the open request stays open. Two requests with
+    the same tool and command have two ids. The check is one read of memory, so a normal answer is
+    as quick as before.
+  - **Which agents.** Any terminal agent whose approval comes through its hook. Muse keeps one id
+    from the hook to its transcript poll.
+  - **Older apps.** A phone app or a paired desktop from before this sends no id and works as it
+    did, with no check. An older host drops the id it is sent and types the key, as before.
+  - **Limits.** When Claude queues several requests at once (parallel calls, subagents), the status
+    names the newest while its screen may still show the first; the check follows the status, so it
+    cannot tell those apart. Claude draws its dialog a moment before its hook reports it.
+  - **Test.** `terminal-approval-answer.test.ts` (the real hook server over HTTP, the real runtime,
+    `terminal.send` as a phone calls it and the desktop's own write).
+  - **Code.** The id: `interactive-tool.ts` and `native-chat-approval-envelope.ts`. The check:
+    `approvalOpen` in `pane-screen-claims.ts`.
+
 - **File replies to chat apps stay in the workspace (BAD-1959).** Since upstream v1.4.313 `orca
   bot reply --file` on a Telegram, Feishu or Lark or iMessage chat sends the files during
   `connector.reply`: the app process reads each path the reply names and posts it
@@ -17499,6 +17522,7 @@ Apply these in this order. Each one is a single commit.
 859. `BAD-2227 Upstream's bot delete gate test sends the person claim the paired desktop sends, and holds that a paired client with no claim deletes no bot (BAD-1781)`
 860. `BAD-2212 A goal loop's look at its workspace never locks the index, and a test finds every git diff and reads its arguments`
 861. `BAD-2198 Tests follow the linked folders a rewind left out to the chat's notice, on the desktop and the phone`
+862. `BAD-2221 Allow and Deny in the chat view of a terminal agent carry the id of the request they were drawn for, and the host types nothing when the terminal waits on another`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -20088,6 +20112,17 @@ Upstream files only get short hooks, which keeps merges small:
   carry it as `filesLeftOut`, and `agent-session-rewind-request.ts` says it. A merge that drops the
   restore filter fails `rewind-links.test.ts`; the clean filter and `leftOut` fail only on Windows; one
   that drops the carrying fails `rewind-left-out-reply.test.ts`.
+- An approval's id and its check (BAD-2221), small edits in stock files: `deriveInteractivePrompt`
+  in `interactive-tool.ts` puts `id` in the envelope, `claude-tool-fields.ts` passes Claude's own and
+  the three `muse` files keep one; `approvalWords` in `agent-transitions.ts` compares two requests
+  without it. `requireApproval` is checked in `terminal-send-method.ts` and `ipc/pty/delivery/write-input.ts`
+  through `paneWaitsOnApproval`, and carried by `terminal-handle-params.ts`, the preload's
+  `pty-api.ts` and `pty-bridge-session-control.ts`, `runtime-terminal-verified-input.ts`,
+  `use-native-chat-interactive-send.ts`, `use-native-chat-reveal-latest.ts` and
+  `NativeChatInteractiveCard.tsx`; on the phone by `mobile-native-chat-send.ts`,
+  `mobile-native-chat-permission-send.ts`, `use-mobile-bridge-chat-prompt-writes.ts` and
+  `use-mobile-native-chat-prompt-presentation.ts`. A merge that drops the id or a host check fails
+  `terminal-approval-answer.test.ts`; the carrying in the cards has no test.
 - Agent creates with repository programs off (BAD-1720), small edits in stock files:
   `gitExecFileAsync` in `git-exec-file.ts` runs through `forkGitWithRepoProgramsOff` (since
   v1.4.322 from `repo-programs-off/git-exec-file-hooks.ts`);

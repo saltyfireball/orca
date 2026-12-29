@@ -36,6 +36,8 @@ export type ChatApproval = {
   options: { label: string; send: string; declines?: true; intent?: AgentJournalPromptIntent }[]
   /** The screen-read startup dialog envelope this card answers; the host writes a choice only while its screen still reads as it. */
   startupDialog?: string
+  /** Fork BAD-2221: the terminal agent's request this card answers; the host refuses a choice once another is open. */
+  requestId?: string
   /** No option is styled as the default: the agent's own consent choices are shown as equals. */
   neutralOptions?: true
 }
@@ -151,6 +153,7 @@ export function parseApprovalFromStatus(
   return {
     title: say('title', { value0: envelope.tool }),
     detail: envelope.summary,
+    ...(envelope.id ? { requestId: envelope.id } : {}),
     options: [
       { label: say('allow'), send: envelope.allowSend },
       { label: say('deny'), send: envelope.denySend, declines: true }

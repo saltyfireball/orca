@@ -166,7 +166,7 @@ export const TERMINAL_SEND_METHODS = [
             return refusedSend(params.terminal, refusedReason)
           }
         }
-        const { requireStartupDialog } = params
+        const { requireStartupDialog, requireApproval } = params
         // Checked right before the bytes go out: the card's keys are aimed from the screen it was read off.
         const assertStartupDialogCurrent =
           requireStartupDialog !== undefined
@@ -179,18 +179,28 @@ export const TERMINAL_SEND_METHODS = [
                 }
               }
             : undefined
+        const assertApprovalCurrent =
+          requireApproval !== undefined
+            ? (ptyId?: string): void => {
+                if (!ptyId || !runtime.parts.agents.paneWaitsOnApproval(ptyId, requireApproval)) {
+                  throw new Error('terminal_guard_not_writable')
+                }
+              }
+            : undefined
         const mobileFloorClientId = resolveMobileFloorClientId(driver, canonicalClient)
         const mobileFloorClaim: MobileInputFloorClaimHolder = { current: null }
         const beforeWrite =
           assertSequenceBinding ||
           assertSendPreconditions ||
           assertStartupDialogCurrent ||
+          assertApprovalCurrent ||
           (orchestrationMutation && params.agentPrompt === true)
             ? async (ptyId?: string): Promise<void> => {
                 assertSequenceBinding?.(ptyId)
                 await assertSendPreconditions?.(ptyId)
                 assertSequenceBinding?.(ptyId)
                 assertStartupDialogCurrent?.(ptyId)
+                assertApprovalCurrent?.(ptyId)
                 if (orchestrationMutation && params.agentPrompt === true) {
                   markMutationEffectPossible?.()
                 }

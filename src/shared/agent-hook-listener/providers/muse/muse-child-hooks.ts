@@ -2,6 +2,7 @@ import {
   agentChildWorkLiveness,
   type AgentChildWorkLiveness
 } from '../../../agent-status/child-work/agent-status-child-work-liveness'
+import { createNonSecureContextUuid } from '../../../identifiers/non-secure-context-uuid'
 import type { AgentStatusState } from '../../../agent-status/contracts/agent-status-types'
 import { readString } from '../../tool-input-preview'
 import type { MuseApproval, MusePaneState } from './muse-pane-state'
@@ -184,7 +185,8 @@ export function applyMuseChildHook(
     if (eventName === 'PermissionRequest') {
       child.approval = {
         toolName: readString(hookPayload, 'tool_name'),
-        toolInput: hookPayload.tool_input
+        toolInput: hookPayload.tool_input,
+        id: createNonSecureContextUuid()
       }
       child.approvalVisible = false
     } else if (eventName !== 'PreToolUse' || child.approvalVisible) {

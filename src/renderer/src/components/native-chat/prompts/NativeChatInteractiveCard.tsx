@@ -131,7 +131,7 @@ export function NativeChatInteractiveCard({
     submittingRef.current = true
     const attempt = ++attemptRef.current
     setSubmitting(true)
-    void sendRawVerified(raw, card.approval.startupDialog)
+    void sendRawVerified(raw, card.approval.startupDialog, card.approval.requestId)
       .catch(() => false)
       .then((delivered) => {
         if (!activeRef.current || attempt !== attemptRef.current) {
