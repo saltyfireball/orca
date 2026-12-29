@@ -6,21 +6,18 @@
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
 import { pairingCallerReport } from '../../shared/fork/pairing-person'
-import type { ForkSettingsUpdateResult } from '../../shared/fork/settings-wire'
+import { forkWriteOwnerSettings } from './owner-settings-write'
 
 /** Writes agentStatusHooksEnabled in the running app as `orca settings set` does. */
 export async function forkSetAgentHooksInRuntime(
   client: RuntimeClient,
   enabled: boolean
 ): Promise<void> {
-  const reply = await client.call<ForkSettingsUpdateResult>('fork.settings.update', {
-    set: { agentStatusHooksEnabled: enabled },
-    ...pairingCallerReport(process.env)
-  })
-  const [rejected] = reply.result.rejected
-  if (rejected) {
-    throw new RuntimeClientError('invalid_argument', `${rejected.key}: ${rejected.reason}`)
-  }
+  await forkWriteOwnerSettings(
+    client,
+    { agentStatusHooksEnabled: enabled },
+    pairingCallerReport(process.env)
+  )
 }
 
 /** Throws when an agent's shell would write the hook switch to disk with no app to ask a person. */

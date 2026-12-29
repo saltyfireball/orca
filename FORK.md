@@ -1056,7 +1056,8 @@ ones `SLRM-123 `).
     `settings.mutateAgentLaunch` and `settings.updateTerminalQuickCommands` (for paired windows)
     write `agentDefaultArgs`, `agentDefaultEnv`, `agentCmdOverrides` and `terminalQuickCommands`,
     so an agent could skip `orca settings`' question by calling the RPC itself. No orca command
-    sends an owner-only key there (`orca settings` uses `fork.settings.update`), so the transport
+    sends an owner-only key there (`orca settings`, `orca agent hooks` and, since BAD-2197,
+    `orca bot set --all-bots` use `fork.settings.update`), so the transport
     decides: when the orca CLI calls (`isAgentRpcCaller`: the runtime socket, or a device's pairing
     with the CLI's agent claim) and the write would change a `NEEDS_PERSON` key, it waits for Allow
     in the desktop app as above (`guard-setting`, naming the keys) and is refused on a host with no
@@ -1072,6 +1073,18 @@ ones `SLRM-123 `).
     `src/main/fork/pairing-person/settings-rpc-person.ts` and `transportAgent` in
     `pairing-person-gate.ts`; upstream hook: `client-ui.ts` (one `forkSettingsRpcPerson` call in
     each of the three handlers).
+  - **How every bot works (BAD-2197).** Upstream's `orca bot set --all-bots` saved `botCodeWork` and
+    `botQuestions` with `settings.update`, so the rule above counted a person's own terminal as an
+    agent, and a host with no window refused it. It now writes them through `fork.settings.update`
+    with the caller's report: a person's own terminal saves at once, with or without a window, and an
+    agent waits for Allow or is refused where there is no window. The RPC called by hand is still an
+    agent's. An older host is named as one. The only other orca command that calls `settings.update`
+    is `orca host name` (`machineName`, not owner-only); none calls `settings.mutateAgentLaunch`. A
+    new upstream command that writes an owner-only key needs the same `forkWriteOwnerSettings`. Code:
+    `src/cli/fork/owner-settings-write.ts` (`orca agent hooks` uses it too). Upstream hook:
+    `src/cli/bots/bot-set.ts` (the `--all-bots` write in `setWorkChoices`). Test:
+    `bot-work-defaults-person.test.ts` (the real CLI handler, the runtime socket, the real methods
+    and a profile store).
   - **Gates, prices, permission modes and card routes (BAD-1483).** An agent's shell could switch
     off the checks of its own work, zero the rates its spend cap counts with, raise every agent's
     permission or redirect the owner's cards with one `orca settings set`. These wait for a person
@@ -12280,8 +12293,9 @@ ones `SLRM-123 `).
     answered Unknown flag. They run upstream's handler, which refuses a mix with `--agent`, `--model`
     or `--effort`; a mix with a flag of the fork's is refused the same way, naming it.
     `bot-set-work-choices.test.ts` fails when upstream's `bot set` has a flag the fork's list lacks or
-    does not hand to upstream's handler.
-  - Agents may run it. A model is a cost choice, not a limit on what a bot may do, and upstream's
+    does not hand to upstream's handler. `--all-bots` is the owner's: it saves through
+    `fork.settings.update` (see "How every bot works" under "Owner-only actions need a person").
+  - Agents may run the rest. A model is a cost choice, not a limit on what a bot may do, and upstream's
     `bots.update` already lets an agent's CLI change a launch while it keeps members and
     permissions owner-only.
   - New bots: the `bot` kind of `forkLaunchDefaults` (Settings > Blackfish > Launch defaults, New
@@ -17863,6 +17877,7 @@ Apply these in this order. Each one is a single commit.
 882. `BAD-2201 The usage panel of a Claude chat ignores a key the shell exports, as the chat does: a plan's limits show, and a key set in Orca still reads as billing`
 883. `BAD-2222 On Windows each cmd.exe Orca starts looks a bare name up in PATH only, so a claude.cmd in a checkout never runs for the claude Orca types`
 884. `BAD-2138 Dictation leaves the system microphone's level alone: Chromium starts with its input volume adjustment off, and software gain stays on`
+885. `BAD-2197 orca bot set --all-bots saves for a person in their own terminal, on a host with or without a window; an agent's still waits for a person or is refused`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

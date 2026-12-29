@@ -1,5 +1,3 @@
-import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
-import type { RpcSendParamsExcept } from '#shared/rpc-contract/rpc-send-params'
 import { BOT_AGENTS, BOT_HELD_BACK_AGENTS, isBotAgent } from '../../shared/bot-types'
 import { readInjectedBotToken } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import {
@@ -12,6 +10,8 @@ import { getPresentNonBlankStringFlag, getRequiredStringFlag } from '../argument
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { forkCliCallerReport } from '../fork/caller-reason'
+import { forkWriteOwnerSettings } from '../fork/owner-settings-write'
 import { callBots, findBot } from './bot-client'
 import { readCallerBot } from './caller-bot'
 
@@ -108,10 +108,15 @@ async function setWorkChoices(
     if (name || Object.values(choices).includes(null)) {
       invalid('--all-bots takes no --bot, and self|workers or chat|needs-you, not default.')
     }
-    const result = await client.call<RpcResultByMethod['settings.update']>('settings.update', {
-      botCodeWork: choices.codeWork,
-      botQuestions: choices.questions
-    } satisfies RpcSendParamsExcept<'settings.update', 'botCodeWork' | 'botQuestions'>)
+    // Fork (BAD-2197): with the caller's report, so a person's own terminal saves these owner-only keys.
+    const result = await forkWriteOwnerSettings(
+      client,
+      {
+        ...(choices.codeWork ? { botCodeWork: choices.codeWork } : {}),
+        ...(choices.questions ? { botQuestions: choices.questions } : {})
+      },
+      forkCliCallerReport(flags)
+    )
     printResult(result, json, () => savedChoices('every bot without its own answer', choices))
     return
   }

@@ -9,10 +9,7 @@ import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags
 import { readTextOrFileFlag } from '../arguments/command-body-input'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
-import type {
-  ForkSettingsGetResult,
-  ForkSettingsUpdateResult
-} from '../../shared/fork/settings-wire'
+import type { ForkSettingsGetResult } from '../../shared/fork/settings-wire'
 import { normalizeForkAgentProfiles } from '../../shared/fork/agent-profiles/agent-profiles-normalize'
 import { pairingCallerReport } from '../../shared/fork/pairing-person'
 import {
@@ -68,7 +65,7 @@ async function saved(ctx: HandlerContext): Promise<ForkAgentProfile[]> {
 }
 
 async function save(ctx: HandlerContext, profiles: ForkAgentProfile[]): Promise<void> {
-  const response = await ctx.client.call<ForkSettingsUpdateResult>('fork.settings.update', {
+  const response = await ctx.client.call('fork.settings.update', {
     set: { forkAgentProfiles: profiles },
     // BAD-1582: profiles carry a permission mode and an account, so an agent's save waits for a person.
     ...pairingCallerReport(process.env)

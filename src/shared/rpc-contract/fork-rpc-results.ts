@@ -1,11 +1,13 @@
 import type { ForkBotChatCloseResult } from '../fork/bot-chat-hide'
 import type { ForkBotChatOlderResult } from '../fork/bot-chat-list-filter'
 import type { ForkBotRoomColorResult } from '../fork/bot-rooms'
+import type { ForkSettingsUpdateResult } from '../fork/settings-wire'
 
-/** The fork's methods the app calls with upstream's typed `callBotRpc`. */
+/** The fork's methods called with upstream's typed `callBotRpc` or the CLI's typed `client.call`. */
 export type ForkRpcResults = {
   'bots.items.owner.step': { eventId: string | null; completed: boolean; answered: boolean }
   'fork.botChat.close': ForkBotChatCloseResult
   'fork.botChat.older': ForkBotChatOlderResult
   'fork.botRooms.color': ForkBotRoomColorResult
+  'fork.settings.update': ForkSettingsUpdateResult
 }

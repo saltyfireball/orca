@@ -38,7 +38,7 @@ beforeEach(async () => {
       if (request.method !== 'bots.list') {
         sent.push({ method: request.method, params: request.params })
       }
-      const result = request.method === 'bots.list' ? { bots } : { bot: bots[0], settings: {} }
+      const result = request.method === 'bots.list' ? { bots } : { bot: bots[0], rejected: [] }
       socket.end(
         `${JSON.stringify({ id: request.id, _meta: { runtimeId: 'test' }, ok: true, result })}\n`
       )
@@ -99,7 +99,10 @@ describe('how a bot works, from orca bot set', () => {
       ok: true
     })
     expect(sent).toMatchObject([
-      { method: 'settings.update', params: { botCodeWork: 'self', botQuestions: 'chat' } }
+      {
+        method: 'fork.settings.update',
+        params: { set: { botCodeWork: 'self', botQuestions: 'chat' } }
+      }
     ])
   })
 
