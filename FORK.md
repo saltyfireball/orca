@@ -17222,6 +17222,7 @@ Apply these in this order. Each one is a single commit.
 837. `BAD-2215 Pause all pauses a goal Codex, Muse or ZCode runs by itself, the chat says so, no goal is set or resumed meanwhile, and resume-all resumes only the goals it paused`
 838. `BAD-2214 On a Claude Code before 2.1.269, whose Plan does not hold a process started with Full access, a chat's Plan runs in an agent started without the flag, and the chat says that its Claude is outdated`
 839. `BAD-2200 Cherry-pick and Revert stop before they would replace a file git ignores, such as .env, and name it`
+840. `BAD-2190 A turn checkpoint restore's note names only files that exist, not the made-up name its rule check passes to git`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

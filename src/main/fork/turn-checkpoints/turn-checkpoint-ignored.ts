@@ -150,7 +150,9 @@ export async function leftOutOfCheckpoint(
       { stdin: `${[ALWAYS_IGNORED, ...rest].join('\0')}\0` }
     )
     for (const path of splitNul(ignored)) {
-      left.add(path)
+      if (path !== ALWAYS_IGNORED) {
+        left.add(path)
+      }
     }
   } finally {
     await rm(scratch, { recursive: true, force: true })
