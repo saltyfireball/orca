@@ -1,8 +1,10 @@
 // BAD-2188 (FORK.md "A refused delete keeps the nested worktrees"): what can refuse a workspace's own
 // delete is asked before the worktrees nested in it go, for the window's delete and `worktree.rm`.
+import { errorMessage } from '#shared/errors/error-message'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { Repo } from '#shared/repository/repo-types'
 import type { NestedWorktreeRemovalApproval } from '#shared/worktree/removal/nested-removal'
+import { composeWorktreeId } from '#shared/worktree/id'
 import { CheckoutIdentityRefusal } from '#shared/worktree/removal/removal'
 import type { GitWorktreeInfo } from '#shared/worktree/types'
 import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
@@ -29,6 +31,8 @@ type ParentCheck<Outcome> = {
   relist: () => Promise<GitWorktreeInfo[]>
   /** The workspace's own hook; throws when its failure refuses the delete. */
   runArchiveHook: (parent: GitWorktreeInfo) => Promise<Outcome>
+  /** BAD-2223: throws when a terminal or chat is not proven stopped; absent for Delete anyway. */
+  stopTerminals: ((worktreeId: string) => Promise<void>) | undefined
 }
 
 /**
@@ -46,6 +50,7 @@ export function forkCheckParentBeforeNested<Outcome>(
       await forkRefuseUnpluggedDrive(path)
     }
     if ((await readCheckoutRootState(parent.path, localOptions)).kind === 'absent') {
+      await stopTerminalsOf(args, plan)
       return { plan }
     }
     await forkRefuseNestedRepoWork(parent.path, {
@@ -66,8 +71,30 @@ export function forkCheckParentBeforeNested<Outcome>(
     const left = current.slice(0, -1)
     // The hook may have removed a nested worktree, but not added or moved one.
     assertNestedWorktreeRemovalApproval(left, stillListed(nested, left))
+    await stopTerminalsOf(args, current)
     return { plan: current, archiveOutcome }
   })
+}
+
+/** BAD-2223: the last thing that can refuse, the workspace's own first. */
+async function stopTerminalsOf(
+  { repo, worktreeId, stopTerminals }: ParentCheck<unknown>,
+  plan: readonly GitWorktreeInfo[]
+): Promise<void> {
+  if (!stopTerminals) {
+    return
+  }
+  await stopTerminals(worktreeId)
+  for (const { path } of plan.slice(0, -1)) {
+    try {
+      await stopTerminals(composeWorktreeId(repo.id, path))
+    } catch (error) {
+      // The words a nested worktree's own delete refuses with.
+      throw new Error(`Could not delete nested worktree ${path}: ${errorMessage(error)}`, {
+        cause: error
+      })
+    }
+  }
 }
 
 function stillListed(

@@ -43,6 +43,7 @@ export class WorkspaceRemovalPart implements WorkspaceRemoval {
     getHandleRecords: () => this.deps.records.handles,
     getOrchestrationDb: () => this.deps.orchestration.getExistingOrchestrationDb(),
     resolveRemovalTarget: (...args) => this.deps.workspaces().resolveWorktreeRemovalTarget(...args),
+    stopPtys: (worktreeId) => this.deps.stops.removalPtys.stop(worktreeId),
     removeManagedWorktree: (selector, options) =>
       this.deps.workspaces().removeManagedWorktree(selector, options)
   })

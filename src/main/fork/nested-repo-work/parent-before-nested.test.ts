@@ -1,5 +1,6 @@
 // BAD-2188: a delete of a workspace with nested worktrees that is refused changes nothing. Real git
 // and a real archive hook, through the window's own handler and the RPC the CLI and a phone call.
+// BAD-2223: nor does one refused over a terminal that would not stop.
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { mkdir, mkdtemp, realpath } from 'node:fs/promises'
@@ -16,6 +17,7 @@ import type { WorktreeIpcContext } from '../../ipc/worktrees/worktree-ipc-contex
 import { mergeWorktreeMetaForWrite } from '../../persistence/loading-store/worktree-metadata/worktree-meta-write-normalization'
 import type { IPtyProvider } from '../../providers/pty/provider-contract'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
+import { getLocalPtyProvider, setLocalPtyProvider } from '../../providers/pty/registry'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
 import { WORKTREE_METHODS } from '../../runtime/rpc/methods/workspaces/worktree'
@@ -28,6 +30,16 @@ let repo: Repo
 let parent: GitWorktreeInfo
 let nested: GitWorktreeInfo
 let runtime: OrcaRuntimeService
+/** Running terminals by session id, true for one that ignores the stop, and every stop asked for. */
+const terminals = new Map<string, boolean>()
+const stops: string[] = []
+const realProvider = getLocalPtyProvider()
+
+function openTerminal(worktree: GitWorktreeInfo, ignoresStop = false): string {
+  const id = `owner::${worktree.path}@@terminal`
+  terminals.set(id, ignoresStop)
+  return id
+}
 
 function git(cwd: string, ...args: string[]): string {
   const identity = ['-c', 'user.name=Orca', '-c', 'user.email=test@example.invalid']
@@ -89,17 +101,28 @@ async function setUp(parentStep: string): Promise<void> {
     totalCount: 0,
     truncated: false
   })
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: teardown of a worktree with no sessions only lists the provider's processes.
-  const provider = { listProcesses: async () => [] } as unknown as IPtyProvider
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: teardown only lists the provider's processes and stops them.
+  const provider = {
+    listProcesses: async () =>
+      [...terminals.keys()].map((id) => ({ id, cwd: '/', title: 'terminal' })),
+    shutdown: async (id: string) => {
+      stops.push(id)
+      if (terminals.get(id)) {
+        throw new Error('the process did not exit')
+      }
+      terminals.delete(id)
+    }
+  } as unknown as IPtyProvider
+  setLocalPtyProvider(provider)
   vi.spyOn(runtime.parts.host, 'getLocalProvider').mockReturnValue(provider)
 }
 
 const approved = () => [nested, parent].map(({ path, head, branch }) => ({ path, head, branch }))
 
 /** Null when the delete went through, else what it was refused with. */
-type Remove = () => Promise<string | null>
+type Remove = (allowUnverifiedPtyStop?: boolean) => Promise<string | null>
 
-const fromWindow: Remove = async () => {
+const fromWindow: Remove = async (allowUnverifiedPtyStop) => {
   const handlers = new Map<string, (event: unknown, args: unknown) => unknown>()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: supplies the members the removal handlers read.
   const context = {
@@ -118,6 +141,7 @@ const fromWindow: Remove = async () => {
     await handlers.get('worktrees:remove')!(null, {
       worktreeId: `owner::${parent.path}`,
       force: true,
+      allowUnverifiedPtyStop,
       approvedNestedWorktrees: approved()
     })
     return null
@@ -126,7 +150,7 @@ const fromWindow: Remove = async () => {
   }
 }
 
-const overRpc: Remove = async () => {
+const overRpc: Remove = async (allowUnverifiedPtyStop) => {
   const reply = await new RpcDispatcher({ runtime, methods: WORKTREE_METHODS }).dispatch({
     id: 'rm',
     authToken: 'test',
@@ -134,6 +158,7 @@ const overRpc: Remove = async () => {
     params: {
       worktree: `id:owner::${parent.path}`,
       force: true,
+      allowUnverifiedPtyStop,
       runHooks: true,
       waitForBackgroundRemoval: true,
       approvedNestedWorktrees: approved()
@@ -150,6 +175,9 @@ beforeEach(async () => {
 
 afterEach(async () => {
   vi.restoreAllMocks()
+  setLocalPtyProvider(realProvider)
+  terminals.clear()
+  stops.length = 0
   await removeTree(scratch)
 })
 
@@ -206,5 +234,38 @@ describe.skipIf(process.platform === 'win32').each([
     expect(existsSync(parent.path)).toBe(false)
     expect(await listWorktreesStrict(repo.path)).toHaveLength(1)
     expect(hookRuns().sort()).toEqual(['nested', 'parent'])
+  })
+
+  it('is refused over a terminal that ignores the stop, with the nested worktree still there', async () => {
+    await setUp('true')
+    const stuck = openTerminal(parent, true)
+    const inNested = openTerminal(nested)
+    expect(await remove()).toContain(stuck)
+    await nestedIsWhole()
+    expect(hookRuns()).toEqual(['parent'])
+    expect(stops).toEqual([stuck])
+    expect([...terminals.keys()]).toEqual([stuck, inNested])
+  })
+
+  it('is refused over such a terminal in a nested worktree, and names that worktree', async () => {
+    await setUp('true')
+    openTerminal(nested, true)
+    expect(await remove()).toContain(`Could not delete nested worktree ${nested.path}`)
+    await nestedIsWhole()
+  })
+
+  it('stops each terminal once when it goes through', async () => {
+    await setUp('true')
+    const ids = [openTerminal(parent), openTerminal(nested)]
+    expect(await remove()).toBeNull()
+    expect(await listWorktreesStrict(repo.path)).toHaveLength(1)
+    expect(stops.toSorted()).toEqual(ids.toSorted())
+  })
+
+  it('goes through over a terminal that ignores the stop for Delete anyway', async () => {
+    await setUp('true')
+    openTerminal(parent, true)
+    expect(await remove(true)).toBeNull()
+    expect(await listWorktreesStrict(repo.path)).toHaveLength(1)
   })
 })

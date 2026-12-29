@@ -10556,6 +10556,10 @@ ones `SLRM-123 `).
   - The hook runs once, before the nested worktrees go instead of after, and its outcome is handed to the
     workspace's own delete. It may commit in the workspace, but the delete stops when it changed a nested
     worktree's branch or added one.
+  - Since BAD-2223 the terminals and chats of the workspace, then of each nested worktree, are stopped last,
+    and one that is not proven stopped refuses the delete with every worktree still there. Before, that was
+    asked after the nested worktrees were gone. The hook has run by then, and terminals that did stop stay
+    stopped. Delete anyway skips this, as it did.
   - Not covered: each nested worktree's own archive hook still runs just before that worktree goes, so one
     that fails stops the delete with the worktrees before it already gone; the workspace's hook then runs
     again on the next try. On native Windows a submodule is still checked last.
@@ -17257,6 +17261,7 @@ Apply these in this order. Each one is a single commit.
 839. `BAD-2192 An agent's restore of an archived workspace runs no repository hook, fsmonitor or filter unless the project is trusted, settles the trust before the checkout and says the programs were left off`
 840. `BAD-2208 A pairing link that orca serve or orca pair printed ends after 24 hours when nobody used it; orca serve --pairing-expiry sets another time or none, and unused links from before get the limit from the next start`
 841. `BAD-2209 The runtime's port goes back to 127.0.0.1 when the last device paired over the network is removed, without dropping open connections`
+842. `BAD-2223 Deleting a workspace with nested worktrees proves its terminals and chats stopped before any nested worktree is deleted, so one that will not stop refuses with all of them still there`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -20150,7 +20155,8 @@ Upstream files only get short hooks, which keeps merges small:
   `removeRuntimeApprovedNestedWorktrees` call `forkCheckParentBeforeNested` and delete by the plan it
   returns. The hook step is its own function in `execute-worktree-removal.ts` (`runParentArchiveHook`) and
   `runtime-registered-local-worktree-removal.ts` (`runRuntimeArchiveHook`), and both removals take a
-  `forkArchiveOutcome` instead of running it again. A merge that drops one fails
+  `forkArchiveOutcome` instead of running it again. Both pass `stopTerminals` (BAD-2223), the runtime's
+  through `stopPtys` in `workspace-removal-part.ts`. A merge that drops one fails
   `parent-before-nested.test.ts`.
 - Separate repositories inside a deleted workspace (BAD-2120): `forkRefuseNestedRepoWork` is called in
   `registered-local-worktree-preflight.ts` (after the preflight and at the end of `verifyBeforeDelete`),

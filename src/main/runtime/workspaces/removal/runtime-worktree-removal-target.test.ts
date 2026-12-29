@@ -206,6 +206,14 @@ it('refuses a nested child replaced with the same branch and HEAD after approval
     const runtime = new OrcaRuntimeService(
       partialRuntimeStore({ getProjects: () => [], getRepos: () => [repo] })
     )
+    vi.spyOn(runtime.parts.queries, 'listTerminals').mockResolvedValue({
+      terminals: [],
+      totalCount: 0,
+      truncated: false
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: teardown of a worktree with no sessions only lists the provider's processes.
+    const provider = { listProcesses: async () => [] } as unknown as IPtyProvider
+    vi.spyOn(runtime.parts.host, 'getLocalProvider').mockReturnValue(provider)
     const childMarker = join(childInfo.path, '.git')
     const originalChild = await open(childMarker)
     const lockEntered = Promise.withResolvers<void>()

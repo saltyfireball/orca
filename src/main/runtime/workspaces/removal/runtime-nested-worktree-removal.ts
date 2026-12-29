@@ -124,7 +124,8 @@ async function checkRuntimeParentBeforeNested(
   target: RuntimeWorktreeRemovalTarget,
   hostId: ExecutionHostId | undefined,
   plan: readonly GitWorktreeInfo[],
-  options: RemoveManagedWorktreeOptions
+  options: RemoveManagedWorktreeOptions,
+  stopPtys: RuntimeNestedWorktreeRemovalHost['stopPtys']
 ): Promise<{ plan: readonly GitWorktreeInfo[]; archiveOutcome?: RuntimeArchiveOutcome }> {
   const [
     { repo, localOptions },
@@ -159,7 +160,8 @@ async function checkRuntimeParentBeforeNested(
           allowFailedArchiveHook: options.allowFailedArchiveHook === true
         },
         await readWorktreeRemovalConfig(repo, registeredWorktree.path)
-      )
+      ),
+    stopTerminals: options.allowUnverifiedPtyStop ? undefined : stopPtys // Fork (BAD-2223)
   })
 }
 
@@ -171,6 +173,7 @@ async function removeRuntimeApprovedNestedWorktrees(args: {
   approved: readonly NestedWorktreeRemovalApproval[]
   options: RemoveManagedWorktreeOptions
   assertNoLiveChildWorker: (ids: readonly string[], hostId: ExecutionHostId | undefined) => void
+  stopPtys: RuntimeNestedWorktreeRemovalHost['stopPtys']
   removeChild: (
     worktreeId: string,
     child: GitWorktreeInfo,
@@ -224,7 +227,8 @@ async function removeRuntimeApprovedNestedWorktrees(args: {
     args.target,
     args.hostId,
     plan,
-    args.options
+    args.options,
+    args.stopPtys
   )
   const children = await removeNestedWorktreePlanChildren(
     args.target.repoId,
@@ -267,6 +271,8 @@ export type RuntimeNestedWorktreeRemovalHost = {
     requiredHostId?: ExecutionHostId,
     options?: ResolveWorktreeRemovalTargetOptions
   ): Promise<RuntimeWorktreeRemovalTarget>
+  /** Fork (BAD-2223): throws when a terminal or chat of the workspace is not proven stopped. */
+  stopPtys(worktreeId: string): Promise<void>
   removeManagedWorktree(
     selector: string,
     options: RemoveManagedWorktreeOptions
@@ -316,6 +322,7 @@ export class RuntimeNestedWorktreeRemoval {
       options,
       assertNoLiveChildWorker: (ids, targetHostId) =>
         this.assertNoLiveChildWorker(ids, targetHostId),
+      stopPtys: (worktreeId) => this.host.stopPtys(worktreeId),
       // The parent's nested-worktree guard re-lists, so each child must be gone before the next step.
       removeChild: (worktreeId, child, checkoutGuard) =>
         this.host.removeManagedWorktree(`id:${worktreeId}`, {

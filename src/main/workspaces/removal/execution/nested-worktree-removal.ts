@@ -17,6 +17,7 @@ import { readWorktreeRemovalConfig } from '../../../git/worktrees/content-paths/
 import { forkCheckParentBeforeNested } from '../../../fork/nested-repo-work/parent-before-nested'
 import { runParentArchiveHook, type ArchiveHookOutcome } from './execute-worktree-removal'
 import type { RemoveWorktreeArgs, WorktreeRemovalContext } from './worktree-removal-request'
+import { stopPtysForDestructiveWorktreeRemoval } from './worktree-removal-ownership'
 import { assertLocalWorktreeRemovalServed } from '../local-worktree-removal-admission'
 
 export async function previewNestedWorktreeRemoval(
@@ -82,7 +83,11 @@ export async function removeApprovedNestedWorktrees(args: {
         await readWorktreeRemovalConfig(repo, parent.path),
         removalArgs,
         localOptions
-      )
+      ),
+    // Fork (BAD-2223).
+    stopTerminals: removalArgs.allowUnverifiedPtyStop
+      ? undefined
+      : (worktreeId) => stopPtysForDestructiveWorktreeRemoval(context.runtime, worktreeId)
   })
   const children = await removeNestedWorktreePlanChildren(
     repo.id,
