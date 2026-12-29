@@ -37,7 +37,7 @@ export const FORK_RESTORE_PROGRAMS_OFF =
   "The repository's own Git hooks and filters were left off for this restore: an agent asked for it and the project is not trusted. A person can choose Always trust for the project's hooks in the Orca window."
 
 /**
- * BAD-2192: a restore from the archive under a create's rule. The trust is settled (BAD-2173) before
+ * BAD-2192: a restore from the archive, or a snapshot (BAD-2231), under a create's rule. The trust is settled (BAD-2173) before
  * the checkout, and an agent's checkout in an untrusted project runs no repository program.
  */
 export async function forkProjectWorktreeRestore<P extends Repo>(

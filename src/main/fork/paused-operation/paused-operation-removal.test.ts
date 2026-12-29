@@ -125,7 +125,7 @@ const deleteAfterNamed = () => {
 async function restore() {
   const { snapshots } = await listForkWorktreeSnapshots(store)
   expect(snapshots).toHaveLength(1)
-  return restoreForkWorktreeSnapshot(store, { id: snapshots[0]!.id })
+  return restoreForkWorktreeSnapshot(store, { id: snapshots[0]!.id }, (_repo, restore) => restore())
 }
 
 // Each case runs dozens of real git processes, slow when other test files run beside it.

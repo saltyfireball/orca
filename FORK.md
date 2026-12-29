@@ -15029,9 +15029,11 @@ ones `SLRM-123 `).
       the path (BAD-2173) was asked after the checkout. The restore now settles the trust first and
       runs in the same scope as a create (`forkProjectWorktreeRestore` in `workspace-creation-hooks.ts`).
       Its answer's `warning` says that the repository's hooks and filters were left off. A person's
-      restore and one in a trusted project run them as before. Not covered: `orca worktree restore`
-      from a snapshot. Test: `repo-programs-off-restore.test.ts`, the real dispatcher, runtime and git,
+      restore and one in a trusted project run them as before. Test: `repo-programs-off-restore.test.ts`, the real dispatcher, runtime and git,
       a sparse checkout and a replaced repository included; with the scope undone three cases fail.
+      BAD-2231: `orca worktree restore` from a snapshot (`fork.worktreeSnapshots.restore`) goes through the
+      same function, with the same text in its answer's `note`; its filters were off for everyone since
+      BAD-1684. A repository that is no project (`--repo <path>`) counts as untrusted. Same test file.
     - **Hooks a config names (BAD-1790).** Since Git 2.54 a repository's own config can name a
       hook (`hook.NAME.event`, `hook.NAME.command`), which git runs besides the hooks folder, so the
       empty `core.hooksPath` did not stop it. The scope's config probe now also adds
@@ -15040,7 +15042,7 @@ ones `SLRM-123 `).
       global config still runs, as git-lfs does. A name that `-c` cannot carry (it holds `=`) refuses
       the git command; only names are read, never printed commands. Older git ignores the key. The
       turn-checkpoint shadow is unchanged: its git runs with `GIT_DIR` on Orca's own store, so the
-      project's config is never read (pinned by a test). The removal snapshot, a restore, a move's
+      project's config is never read (pinned by a test). The removal snapshot, a person's snapshot restore, a move's
       import never set `core.hooksPath` either: their hooks, folder or config, still run. The
       unattended fetch does since BAD-2199.
 
@@ -17818,6 +17820,7 @@ Apply these in this order. Each one is a single commit.
 878. `BAD-2191 A question an orca command or a paired computer asks the person closes when that call ends, and an Allow pressed as it went changes nothing`
 879. `BAD-2151 The fork's app hooks load once the app is ready, not before: 2,020 modules load before ready instead of 5,422, every hook is still on before the store, the runtime and the window start, and a test keeps the count down`
 880. `BAD-2213 An agent dragged to another workspace keeps working in its old folder, so the worker cleanup, a bot's own removal of a worker's workspace and worktree.reclaim keep that folder while it does`
+881. `BAD-2231 An agent's orca worktree restore from a snapshot runs no repository hook unless the project is trusted, and its answer says they were left off`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

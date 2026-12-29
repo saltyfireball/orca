@@ -184,7 +184,11 @@ describe.skipIf(!posix)('companion checkouts on removal', () => {
     expect(snapshots[0].path).toBe(join(taskRoot, 'web'))
 
     const target = join(root, 'restored-web')
-    await restoreForkWorktreeSnapshot(store, { id: snapshots[0].id, path: target })
+    await restoreForkWorktreeSnapshot(
+      store,
+      { id: snapshots[0].id, path: target },
+      (_repo, restore) => restore()
+    )
     expect(await readFile(join(target, 'draft.txt'), 'utf8')).toBe('work nobody committed\n')
   })
 
@@ -197,7 +201,11 @@ describe.skipIf(!posix)('companion checkouts on removal', () => {
     const { snapshots } = await listForkWorktreeSnapshots(store, webRepo)
     expect(snapshots).toHaveLength(1)
     const target = join(root, 'restored-web')
-    await restoreForkWorktreeSnapshot(store, { id: snapshots[0].id, repo: webRepo, path: target })
+    await restoreForkWorktreeSnapshot(
+      store,
+      { id: snapshots[0].id, repo: webRepo, path: target },
+      (_repo, restore) => restore()
+    )
     expect(await readFile(join(target, 'draft.txt'), 'utf8')).toBe('work nobody committed\n')
   })
 

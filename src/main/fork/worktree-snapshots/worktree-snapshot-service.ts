@@ -208,9 +208,16 @@ export async function pruneForkWorktreeSnapshots(
   return { pruned }
 }
 
+/** Runs the checkout under the project's trust rule; resolves the note for the answer. */
+type RestoreUnderTrust = (
+  repo: Repo,
+  restore: () => Promise<string | undefined>
+) => Promise<string | undefined>
+
 export async function restoreForkWorktreeSnapshot(
   store: RepoStore,
-  params: { id: string; repo?: string; path?: string; restoreAnyway?: boolean }
+  params: { id: string; repo?: string; path?: string; restoreAnyway?: boolean },
+  underTrust: RestoreUnderTrust
 ): Promise<ForkWorktreeSnapshotsRestoreResult> {
   const { snapshots } = await listForkWorktreeSnapshots(store, params.repo)
   const matches = snapshots.filter((snapshot) => snapshot.id === params.id)
@@ -228,6 +235,19 @@ export async function restoreForkWorktreeSnapshot(
   }
   // BAD-1857: localGitRepos keeps local Git projects only.
   await forkRefuseLowDiskLocalRestore(target, params.restoreAnyway === true)
-  const restored = await restoreWorktreeSnapshot(appGit(), repo.path, snapshot, target)
-  return { snapshot, ...restored }
+  // A repository that is no project (BAD-1544) has no row, so nobody can have trusted it.
+  const row = store.getRepos().find(({ id, path }) => id === repo.id && path === repo.path) ?? {
+    id: repo.id,
+    path: repo.path,
+    displayName: repo.name,
+    badgeColor: '',
+    addedAt: 0
+  }
+  let branch: string | null = null
+  const note = await underTrust(row, async () => {
+    const restored = await restoreWorktreeSnapshot(appGit(), repo.path, snapshot, target)
+    branch = restored.branch
+    return restored.note ?? undefined
+  })
+  return { snapshot, path: target, branch, note: note ?? null }
 }
