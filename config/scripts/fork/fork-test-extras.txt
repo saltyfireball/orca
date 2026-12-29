@@ -200,3 +200,6 @@ src/main/native-chat/agent-session-wire/recovery/structured-agent-session-usage-
 
 # BAD-1859: upstream's withdraw of a deleted automation's queued prompt, over the fork's labelled prompt.
 src/main/runtime/integrations/automations/runtime-automation-delete.test.ts
+
+# BAD-2187: a merge=union file in the merged-branch proof behind branch deletion.
+src/shared/git/branches/git-branch-cleanup-real-git.test.ts

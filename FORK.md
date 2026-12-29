@@ -10297,6 +10297,17 @@ ones `SLRM-123 `).
     HEAD's commits looked held by it, got no `detached-` branch and were lost once the stash was popped
     or dropped. It no longer counts, for a removal, a checkout whose folder is gone and a companion.
 
+- **A branch is not deleted as merged because of a `merge=union` file (BAD-2187).** After a delete Orca
+  drops the branch when merging it into its target would change nothing. The proof makes Git merge every
+  file as text, but it overrode only merge drivers named in Git's config, and `union` is built in. Union
+  keeps the lines a branch removed (common for changelogs), so a branch that only removed a line read as
+  merged and was deleted.
+  - Now the proof also defines `merge.union.driver` as a plain text merge. Git asks configured drivers
+    before its built-in ones, so this holds for `.gitattributes`, `info/attributes`, a global or system
+    attributes file and `merge.default`, and on every Git version. A branch that really landed is still
+    deleted.
+  - Code: `git-text-merge-drivers.ts`. Test: `git-branch-cleanup-real-git.test.ts`, real git.
+
 - **A workspace delete stops at a separate repository inside it (BAD-2120).** A repository cloned into
   a workspace is not in the snapshot above: `git add -A` records it as one link. A forced delete took
   the clone with its uncommitted files and unpushed commits, and an unforced one did the same to a
@@ -16633,6 +16644,7 @@ Apply these in this order. Each one is a single commit.
 798. `BAD-2148 A webhook delivery to a project automation reaches its agent with the payload, marked untrusted, in a workspace, a new workspace or a chat`
 799. `BAD-2166 Rerun of a webhook run gives its agent the first run's payload again, kept in a user-only file until the run's history goes, or says it is gone`
 800. `BAD-2145 Pause all or a spend cap reached during an automation's precheck stops that run before its agent starts, and run history says why`
+801. `BAD-2187 A branch that removed lines from a merge=union file is no longer deleted as merged: the merged-branch proof overrides Git's built-in union driver too`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -19430,6 +19442,10 @@ Upstream files only get short hooks, which keeps merges small:
   `removal.ts` adds the reason `nested-repos`, which `DeleteWorktreeError.tsx` and
   `delete-worktree-toast.ts` show in the refusal's own words. `git-operation-cause.ts` adds
   `nested-repo-work`. A merge that drops the preflight call fails `nested-repo-removal.test.ts`.
+- `merge=union` in the merged-branch proof (BAD-2187): `readTextMergeDriverArgs`
+  (`src/shared/git/branches/git-text-merge-drivers.ts`) always overrides `merge.union.driver`, so its
+  `merge-tree` calls start with `-c`; `local-branch-merge-proof.performance.test.ts` finds the command with
+  `findGitSubcommandIndex`. A merge that drops it fails `git-branch-cleanup-real-git.test.ts`.
 - A refused automatic continue's retry time (BAD-2021): `agent-session-usage-limit-continue-wire.ts`
   adds `retryAt`; `structured-agent-session-usage-limit-disposition.ts` exports `usageLimitRetryAt`
   (the sweep's backoff, moved from `structured-agent-session-usage-limit-sweep.ts`) and

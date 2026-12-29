@@ -64,7 +64,7 @@ describe('branch cleanup with real Git', () => {
 
   // Git before 2.38 has no merge-tree --write-tree, so cherry-mark twins plus the exact-diff check is the only proof.
   const runGitWithoutMergeTree: GitBranchCleanupExec = (args, options) =>
-    args[0] === 'merge-tree'
+    args.includes('merge-tree')
       ? Promise.reject(new Error("error: unknown option `write-tree'"))
       : runGit(args, options)
   const proveWithoutMergeTree = () =>
@@ -255,6 +255,43 @@ describe('branch cleanup with real Git', () => {
       )
     ).resolves.toBe(squashed)
   })
+
+  // BAD-2187: union keeps the lines a branch removed, so the merge gives the target's own tree.
+  it.each([
+    ['.gitattributes', false],
+    ['.git/info/attributes', false],
+    ['merge.default', false],
+    ['.gitattributes', true]
+  ])(
+    'merge=union from %s: a branch that removed a line lands only when squashed (%s)',
+    async (from, squashed) => {
+      await (from === 'merge.default'
+        ? git(remote, ['config', 'merge.default', 'union'])
+        : writeFile(join(remote, from), 'lines.txt merge=union\n'))
+      if (from === '.gitattributes') {
+        await git(remote, ['add', from])
+      }
+      await commitLines(['one', 'two', 'three'], 'lines')
+      await git(remote, ['checkout', '-qb', 'feature'])
+      await commitLines(['one', 'two'], 'remove three')
+      await git(remote, ['checkout', '-q', 'main'])
+      if (squashed) {
+        await commitLines(['one', 'two'], 'squash')
+        await commit(remote, 'main-only')
+      } else {
+        await commitLines(['one', 'two', 'three', 'four'], 'add four')
+      }
+
+      await expect(
+        branchHasNoUnmergedChangesOnAnyTarget(
+          runGit,
+          'feature',
+          ['refs/heads/main'],
+          new GitCapabilityCache()
+        )
+      ).resolves.toBe(squashed)
+    }
+  )
 
   // Lines 3 and 10 start equal and their hunks have the same shape, so only context tells their diffs apart.
   it.each([
