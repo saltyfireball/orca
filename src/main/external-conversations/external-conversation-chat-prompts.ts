@@ -41,7 +41,8 @@ import { fitOptionMeanings, optionMeanings } from './external-conversation-optio
 import { connectorWireId } from './external-conversation-wire-id'
 import {
   forkPersonOnlyAnswerRefused,
-  forkPersonOnlyMark
+  forkPersonOnlyMark,
+  forkPersonOnlyWithheld
 } from '../fork/bot-approvers/person-only-forms'
 
 /** The first pending prompt as of the chat's last status publish. */
@@ -154,7 +155,8 @@ export function pendingChatPrompt(
   }
   const tool = body.kind === 'approval' ? body.displayName || body.title : ''
   if (body.kind !== 'approval' || !tool) {
-    const typed = replyQuestion(item, link) !== null
+    // Fork (BAD-1921): typed words name no sender, so they never answer a person-only form.
+    const typed = replyQuestion(item, link) !== null && !forkPersonOnlyMark(item).personOnly
     const whole = questionText(item, typed)
     const text = cutPromptText(whole, CONNECTOR_PROMPT_LIMITS.maxTextBytes)
     // Shown without words or cut off, it can't tell the chat what a message would answer.
@@ -162,7 +164,7 @@ export function pendingChatPrompt(
     return {
       kind: 'unsupported',
       promptId,
-      ...(link.bot
+      ...(link.bot && !forkPersonOnlyWithheld(item, link.source)
         ? { text: text || undefined, ...(byReply ? { byReply: true as const } : {}) }
         : {})
     }

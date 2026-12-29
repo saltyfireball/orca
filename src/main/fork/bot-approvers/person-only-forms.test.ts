@@ -203,4 +203,26 @@ describe("an MCP server's form answered from a chat app (BAD-1921)", () => {
     expect(plain).not.toHaveProperty('personOnly')
     expect(wirePrompt(plain as ConnectorPrompt)).toMatchObject({ kind: 'question' })
   })
+
+  it('never invites a typed answer to a form with free text, and keeps its words from the cloud', () => {
+    const typed = (personOnly: boolean) => {
+      const item = question('form-4', personOnly)
+      Object.assign((item.body as { questions: object[] }).questions[0]!, {
+        multiSelect: true,
+        freeTextQuestionId: 'q'
+      })
+      return item
+    }
+    const form = rig([typed(true)])
+    const local = pendingChatPrompt(form.chat, form.linkOf(TELEGRAM))
+    expect(local).toMatchObject({ kind: 'unsupported', text: expect.stringContaining('workspace') })
+    expect(local).not.toHaveProperty('byReply')
+    expect(pendingChatPrompt(form.chat, form.linkOf(SLACK))).toEqual({
+      kind: 'unsupported',
+      promptId: 'form-4'
+    })
+    cleanup?.()
+    const plain = rig([typed(false)])
+    expect(pendingChatPrompt(plain.chat, plain.linkOf(TELEGRAM))).toMatchObject({ byReply: true })
+  })
 })

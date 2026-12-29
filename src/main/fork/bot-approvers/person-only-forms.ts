@@ -7,6 +7,8 @@ import type { AgentJournalRenderItem } from '../../../shared/agent-session/journ
 import type { ConnectorPrompt } from '../../../shared/connectors/connector-cloud-contract'
 import type { ConversationKey } from '../../external-conversations/external-conversation-types'
 
+const LOCAL_APPS: ReadonlySet<string> = new Set(['telegram', 'lark', 'imessage'])
+
 /** The mark the local chat apps read off a pending question. */
 export function forkPersonOnlyMark(item: AgentJournalRenderItem): { personOnly?: true } {
   return item.body.kind === 'question' && item.body.personOnly === true ? { personOnly: true } : {}
@@ -15,6 +17,11 @@ export function forkPersonOnlyMark(item: AgentJournalRenderItem): { personOnly?:
 /** A person-only form as the cloud must see it: none of its words, and answerable in Orca alone. */
 export function forkPersonOnlyForCloud(prompt: ConnectorPrompt): boolean {
   return prompt.kind === 'question' && prompt.personOnly === true
+}
+
+/** Whether a form no button can answer goes to this app without its words: the cloud's apps get none. */
+export function forkPersonOnlyWithheld(item: AgentJournalRenderItem, source: string): boolean {
+  return forkPersonOnlyMark(item).personOnly === true && !LOCAL_APPS.has(source)
 }
 
 /** True when a chat app's answer to this item is refused: a person-only form the owner did not give. */
