@@ -25,12 +25,19 @@ export function withFsmonitorOff(args: string[]): string[] {
   return [...FSMONITOR_OFF_ARGS, ...args]
 }
 
-/** Worktree reads never start the program core.fsmonitor names. */
+// BAD-2212: git diff saves refreshed file times into the index even when told to take no optional lock
+// (seen up to git 2.56.1). Without that refresh a name list also holds files that were only touched.
+const DIFF_KEEPS_INDEX_ARGS = ['-c', 'diff.autoRefreshIndex=false']
+const DIFF_NAME_LISTS = new Set(['--name-only', '--name-status', '--raw'])
+
+/** Worktree reads never start the program core.fsmonitor names, and a diff's text never locks the index. */
 export function withFsmonitorOffForReads(args: string[]): string[] {
   const subcommand = args[findGitSubcommandIndex(args)]
-  return subcommand !== undefined && WORKTREE_READ_SUBCOMMANDS.has(subcommand)
-    ? [...FSMONITOR_OFF_ARGS, ...args]
-    : args
+  if (subcommand === undefined || !WORKTREE_READ_SUBCOMMANDS.has(subcommand)) {
+    return args
+  }
+  const keepsIndex = subcommand === 'diff' && !args.some((arg) => DIFF_NAME_LISTS.has(arg))
+  return [...FSMONITOR_OFF_ARGS, ...(keepsIndex ? DIFF_KEEPS_INDEX_ARGS : []), ...args]
 }
 
 /**
