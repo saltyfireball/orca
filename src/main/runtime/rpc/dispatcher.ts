@@ -10,6 +10,7 @@ import {
   type RpcStreamingMethod
 } from './core'
 import { guardedRpcCallContext, rpcCallContext } from './rpc-call-context'
+import { refuseLookAroundProcess } from './look-around-rpc-guard'
 import { successResponse } from './responses/rpc-response'
 import { emulatorProbe, emulatorProbeError } from '../../emulator/emulator-probe'
 import type { OrcaRuntimeService } from '../orca-runtime'
@@ -220,6 +221,11 @@ export class RpcDispatcher {
   ): Promise<unknown> {
     const { runtime, pinnedCallerScope: scope } = this
     const context = guardedRpcCallContext(runtime, request, options, scope, caller, params)
+    // Fork (BAD-2141): a look-around run that hid its id is found by its process.
+    const asking = refuseLookAroundProcess(context, request.method)
+    if (asking) {
+      await asking
+    }
     const { browserRpcRouting } = runtime.parts.browser
     const clientHostedBrowser = await browserRpcRouting.routeToClientPages(
       request.method,
