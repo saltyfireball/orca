@@ -68,6 +68,7 @@ type MobileBrowserPaneViewProps = {
   selectBrowserViewMode: (mode: MobileBrowserViewMode) => void
   sendDialogCommand: (
     method: 'browser.dialogDismiss' | 'browser.dialogAccept',
+    dialogId: string | undefined,
     promptText?: string
   ) => Promise<void>
   pageInput: MobileBrowserPageInput

@@ -23,9 +23,10 @@ export type BrowserScreencastDialogResult = {
   type: 'dialog'
   dialogType: string
   message: string
-  /** Older hosts omit these two; viewers then start a prompt empty and name no origin. */
+  /** Older hosts omit these three; viewers then start a prompt empty and name no origin. */
   defaultPromptText?: string
   origin?: string | null
+  dialogId?: string
 }
 export type BrowserScreencastDialogClosedResult = { type: 'dialogClosed' }
 /** Sent only to viewers that asked with `pagePrompts: 1`; answered with browser.pagePromptAnswer. */

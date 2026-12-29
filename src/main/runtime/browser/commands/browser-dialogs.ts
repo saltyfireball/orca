@@ -14,24 +14,24 @@ export class RuntimeBrowserDialogs {
   constructor(private readonly targets: BrowserDialogTargets) {}
 
   async browserDialogAccept(
-    params: { text?: string } & BrowserCommandTargetParams,
+    params: { text?: string; dialogId?: string } & BrowserCommandTargetParams,
     admit?: BrowserAnswerAdmission
   ): Promise<BrowserDialogAnswer> {
     const resolved = await this.targets.resolveBrowserCommandTarget(params)
     const target = typeof admit === 'function' ? admit(resolved) : resolved
     return this.targets
       .requireAgentBrowserBridge()
-      .dialogAccept(params.text, target.worktreeId, target.browserPageId)
+      .dialogAccept(params.text, target.worktreeId, target.browserPageId, params.dialogId)
   }
 
   async browserDialogDismiss(
-    params: BrowserCommandTargetParams,
+    params: { dialogId?: string } & BrowserCommandTargetParams,
     admit?: BrowserAnswerAdmission
   ): Promise<BrowserDialogAnswer> {
     const resolved = await this.targets.resolveBrowserCommandTarget(params)
     const target = typeof admit === 'function' ? admit(resolved) : resolved
     return this.targets
       .requireAgentBrowserBridge()
-      .dialogDismiss(target.worktreeId, target.browserPageId)
+      .dialogDismiss(target.worktreeId, target.browserPageId, params.dialogId)
   }
 }

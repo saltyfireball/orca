@@ -156,7 +156,8 @@ export function createHarness(
         }),
       emitTransportError: (code, message) => callbacks.onError?.({ code, message }),
       emitClose: () => callbacks.onClose?.(),
-      emitDialog: (dialogType, message) => respond({ type: 'dialog', dialogType, message }),
+      emitDialog: (dialogType, message, dialogId) =>
+        respond({ type: 'dialog', dialogType, message, dialogId }),
       emitDialogClosed: () => respond({ type: 'dialogClosed' })
     }
     streams.push(stream)

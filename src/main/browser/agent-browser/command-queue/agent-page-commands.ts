@@ -199,7 +199,8 @@ export class AgentPageCommands {
           reject(
             new BrowserError(
               'browser_dialog_opened',
-              `${opened} ${effect} ${dialogAnswerHint(dialog, pageId)}.`
+              `${opened} ${effect} ${dialogAnswerHint(dialog, pageId)}.`,
+              { dialogId: dialog.dialogId }
             )
           )
         })

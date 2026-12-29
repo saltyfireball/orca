@@ -19,7 +19,11 @@ export function MobileBrowserJavaScriptDialog({
   sendDialogCommand
 }: {
   dialog: BrowserDialogState | null
-  sendDialogCommand: (method: DialogMethod, promptText?: string) => Promise<void>
+  sendDialogCommand: (
+    method: DialogMethod,
+    dialogId: string | undefined,
+    promptText?: string
+  ) => Promise<void>
 }) {
   const t = useMobileTranslation()
   // Kept through the sheet's close, after the host has let the page go.
@@ -37,12 +41,12 @@ export function MobileBrowserJavaScriptDialog({
   // Only the host's close event closes the sheet, so the page is never left blocked behind nothing.
   const dismiss = () => {
     if (visible && !pending) {
-      void sendDialogCommand('browser.dialogDismiss')
+      void sendDialogCommand('browser.dialogDismiss', shown.dialogId)
     }
   }
   const accept = (promptText?: string) => {
     if (visible && !pending) {
-      void sendDialogCommand('browser.dialogAccept', promptText)
+      void sendDialogCommand('browser.dialogAccept', shown.dialogId, promptText)
     }
   }
   if (shown.dialogType === 'prompt') {

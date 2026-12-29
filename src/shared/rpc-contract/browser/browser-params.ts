@@ -185,8 +185,15 @@ export const ClipboardWrite = lazyZodSchema(() =>
   })
 )
 
-export const DialogAccept = lazyZodSchema(() =>
+/** Optional: older callers answer whatever dialog is open. */
+export const DialogDismiss = lazyZodSchema(() =>
   ExpectUrlBrowserTarget.extend({
+    dialogId: z.string().min(1, 'Missing value for --dialog-id').optional()
+  })
+)
+
+export const DialogAccept = lazyZodSchema(() =>
+  DialogDismiss.extend({
     text: OptionalPlainString
   })
 )

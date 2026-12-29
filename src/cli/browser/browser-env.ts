@@ -13,6 +13,12 @@ import {
 import { RuntimeClientError } from '../runtime/connection/types'
 import { getBrowserCommandTarget } from './browser-command-target'
 
+/** Left out when not given, so the host answers whatever dialog is open. */
+function getDialogIdParam(flags: Map<string, string | boolean>): { dialogId?: string } {
+  const dialogId = getPresentStringFlag(flags, 'dialog-id')
+  return dialogId === undefined ? {} : { dialogId }
+}
+
 export const BROWSER_ENV_HANDLERS: Record<string, CommandHandler> = {
   viewport: async ({ flags, client, cwd, json }) => {
     if (flags.has('reset')) {
@@ -137,12 +143,19 @@ export const BROWSER_ENV_HANDLERS: Record<string, CommandHandler> = {
   'dialog accept': async ({ flags, client, cwd, json }) => {
     const text = getOptionalStringFlagAllowingEmpty(flags, 'text')
     const target = await getBrowserCommandTarget(flags, cwd, client)
-    const result = await client.call<unknown>('browser.dialogAccept', { text, ...target })
+    const result = await client.call<unknown>('browser.dialogAccept', {
+      text,
+      ...getDialogIdParam(flags),
+      ...target
+    })
     printBrowserResult(result, json, () => 'Dialog accepted')
   },
   'dialog dismiss': async ({ flags, client, cwd, json }) => {
     const target = await getBrowserCommandTarget(flags, cwd, client)
-    const result = await client.call<unknown>('browser.dialogDismiss', target)
+    const result = await client.call<unknown>('browser.dialogDismiss', {
+      ...getDialogIdParam(flags),
+      ...target
+    })
     printBrowserResult(result, json, () => 'Dialog dismissed')
   }
 }

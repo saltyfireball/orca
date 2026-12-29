@@ -9,6 +9,8 @@ export type BrowserJavaScriptDialog = {
 export type BrowserJavaScriptDialogPrompt = BrowserJavaScriptDialog & {
   /** Origin of the page that opened it; null when it has none, e.g. `about:blank`. */
   origin: string | null
+  /** Names this one dialog, so an answer never reaches the next (BAD-2154). Older hosts send none. */
+  dialogId?: string
 }
 
 export type BrowserJavaScriptDialogAnswer = {
