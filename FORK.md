@@ -15519,11 +15519,16 @@ ones `SLRM-123 `).
     code for its own checkouts.
   - **A file this branch stopped tracking** may stay in a merge, which keeps the removal. A rebase checks
     out the upstream's copy first, and a change to it there comes back as a conflict, so those stop.
+  - **Cherry-pick and Revert (BAD-2200)** in the History view replaced it too (git 2.43, both exit 0).
+    `applyCommit` now asks before it runs git, with the paths the commit adds or changes (for Revert,
+    the ones it brings back) that this branch does not track, and answers `refused` with the same
+    sentence. A paired computer gets the same answer, since the host runs it. A commit whose file git
+    would place under a folder renamed on this branch is looked for under its old name only.
   - **Limits.** `git pull` fetches again after the check, so a commit pushed in the moment between the
     two is not looked at; a Pull makes one more fetch than before. A file with the same content as the
     incoming one stops it too. A `git pull` typed in a terminal is git's own.
-  - **Test.** `pull-ignored-files.test.ts`, the real entry points against real git. Fails with the check
-    taken out.
+  - **Test.** `pull-ignored-files.test.ts`, the real entry points against real git. Fails with either
+    check taken out.
   - **Code.** `src/main/fork/pull-ignored-files/`. Hooks: see the patch list's hook entry.
 
 - **Computer Use takes the foreground only after a person (BAD-2186).** `orca computer ...
@@ -17099,6 +17104,7 @@ Apply these in this order. Each one is a single commit.
 828. `BAD-2185 A redirect to another server never carries the sign-in or key header of Orca's own request, on the desktop and on a headless server`
 829. `BAD-2186 An agent's --restore-window and launch-app --activate wait for a person, remembered per app and chat, and are refused in a turn no person started`
 830. `BAD-2189 Pull, Sync and the rebase on base stop before they would replace a file git ignores, such as .env, and name it`
+831. `BAD-2200 Cherry-pick and Revert stop before they would replace a file git ignores, such as .env, and name it`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -19751,8 +19757,9 @@ Upstream files only get short hooks, which keeps merges small:
   hook fails `plugin-send-text-mark.test.ts`.
 - Ignored files on a pull (BAD-2189): `remote.ts` (`gitPullWithArgs`, after a fetch of its own where
   none was made) calls `forkKeepIgnoredFilesOnPull` and `remote-rebase.ts` (after its fetch)
-  `forkKeepIgnoredFiles`; both pass its error on unworded. The stock `remote-pull-collision-real-git.test.ts` expects that one fetch. A merge
-  that drops a hook fails `pull-ignored-files.test.ts`.
+  `forkKeepIgnoredFiles`; both pass its error on unworded. The stock `remote-pull-collision-real-git.test.ts` expects that one fetch. `commit-actions.ts`
+  (`applyCommit`, before it reads HEAD) calls `forkKeepIgnoredFilesOnCommitAction` (BAD-2200) and
+  answers its error as `refused`. A merge that drops a hook fails `pull-ignored-files.test.ts`.
 - Foreground after a person (BAD-2186): `computer.ts` calls `forkComputerForegroundPerson` first in
   each action, `getAppState` and `launchApp`; `orchestration-session-caller.ts` verifies the chat for
   such a request (`forkTakesForeground`); `agent-launch-surfaces.ts` and

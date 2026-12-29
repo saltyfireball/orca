@@ -1,5 +1,5 @@
-// Fork test (BAD-2189): Pull, Sync and the rebase on base never replace a file git ignores, such as
-// a local .env the upstream starts to track. The real entry points against real git.
+// Fork test (BAD-2189, BAD-2200): Pull, Sync, the rebase on base, Cherry-pick and Revert never replace
+// a file git ignores, such as a local .env. The real entry points against real git.
 import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
@@ -8,6 +8,8 @@ import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { gitFastForward, gitFetch, gitPull } from '../../git/remotes/remote'
 import { gitPullRebaseFromBase } from '../../git/remotes/remote-rebase'
+import { applyCommit } from '../../git/worktrees/checkout/commit-actions'
+import { createLocalGitProvider } from '../../providers/git/local-provider'
 import { invalidateGitUpstreamStatusReads } from '../../git/source-control/upstream/upstream'
 
 let root = ''
@@ -154,6 +156,78 @@ describe('which files count', { timeout: 30_000 }, () => {
     // Changed there and removed here: the conflict would write the upstream's copy.
     await upstream({ '.env': 'SECRET=changed\n' })
     await expect(gitPull(work)).rejects.toThrow(/: \.env\./)
+    expect(await read('.env')).toBe('SECRET=local\n')
+  })
+})
+
+// BAD-2200. Real git processes, as above.
+describe('Cherry-pick and Revert', { timeout: 30_000 }, () => {
+  const stopTracking = async (name: string) => {
+    git(work, 'rm', '-q', '--cached', name)
+    git(work, 'commit', '-qm', `stop tracking ${name}`)
+    return head()
+  }
+
+  it('refuses a cherry-pick that would replace an ignored file and names it', async () => {
+    await put(work, '.env', 'SECRET=local\n')
+    await commit(other, { '.env': 'SECRET=picked\n', 'new.txt': 'new\n' })
+    git(work, 'fetch', '-q', other, 'topic')
+    const before = head()
+    const picked = git(work, 'rev-parse', 'FETCH_HEAD')
+    expect(await applyCommit(work, 'cherry-pick', picked)).toEqual({
+      outcome: 'refused',
+      message: expect.stringMatching(
+        /^This ignored file would be overwritten by the cherry-pick: \.env\./
+      )
+    })
+    expect(await read('.env')).toBe('SECRET=local\n')
+    expect(head()).toBe(before)
+    expect(git(work, 'status', '--porcelain')).toBe('')
+
+    await rm(join(work, '.env'))
+    expect(await applyCommit(work, 'cherry-pick', picked)).toMatchObject({ outcome: 'landed' })
+    expect(await read('.env')).toBe('SECRET=picked\n')
+  })
+
+  it('refuses one that changes a file this branch no longer tracks', async () => {
+    await upstream({ '.env': 'SECRET=shared\n' })
+    await gitPull(work)
+    await stopTracking('.env')
+    await put(work, '.env', 'SECRET=local\n')
+    await commit(other, { '.env': 'SECRET=changed\n' })
+    git(work, 'fetch', '-q', other, 'topic')
+    expect(
+      await applyCommit(work, 'cherry-pick', git(work, 'rev-parse', 'FETCH_HEAD'))
+    ).toMatchObject({ outcome: 'refused', message: expect.stringContaining(': .env.') })
+    expect(await read('.env')).toBe('SECRET=local\n')
+  })
+
+  it('refuses a revert that would bring back a file ignored now', async () => {
+    await commit(work, { '.env': 'SECRET=old\n' })
+    const removal = await stopTracking('.env')
+    await put(work, '.env', 'SECRET=local\n')
+    // What a paired computer's git.revert runs on the host.
+    expect(await createLocalGitProvider().applyCommit(work, 'revert', removal)).toEqual({
+      outcome: 'refused',
+      message: expect.stringMatching(
+        /^This ignored file would be overwritten by the revert: \.env\./
+      )
+    })
+    expect(await read('.env')).toBe('SECRET=local\n')
+    expect(head()).toBe(removal)
+  })
+
+  it('takes and reverts other commits as before', async () => {
+    await put(work, '.env', 'SECRET=local\n')
+    await commit(other, { 'new.txt': 'new\n', 'file.txt': 'changed\n' })
+    git(work, 'fetch', '-q', other, 'topic')
+    expect(
+      await applyCommit(work, 'cherry-pick', git(work, 'rev-parse', 'FETCH_HEAD'))
+    ).toMatchObject({ outcome: 'landed' })
+    expect(await read('new.txt')).toBe('new\n')
+    expect(await applyCommit(work, 'revert', head())).toMatchObject({ outcome: 'landed' })
+    expect(existsSync(join(work, 'new.txt'))).toBe(false)
+    expect(await read('file.txt')).toBe('base\n')
     expect(await read('.env')).toBe('SECRET=local\n')
   })
 })

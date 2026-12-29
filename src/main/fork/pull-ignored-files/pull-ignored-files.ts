@@ -5,6 +5,7 @@
 import { lstat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { PERSON_ASK_HIDDEN_CHARACTERS } from '#shared/fork/pairing-person-ask-text'
+import type { GitCommitAction } from '#shared/git/commands/git-commit-action'
 import type { EffectiveGitUpstream } from '#shared/git/remotes/git-effective-upstream'
 import type { GitPushTarget } from '#shared/worktree/types'
 import type { GitRuntimeOptions } from '../../git/command-runner/git-runtime-options'
@@ -16,6 +17,7 @@ const MAX_BUFFER = 64 * 1024 * 1024
 const LOOKS_AT_ONCE = 32
 const NAMED = 5
 const NAME_LENGTH = 80
+const DIFF_NAMES = ['diff', '--name-only', '-z', '--no-renames', '--no-ext-diff', '--no-relative']
 
 /** Already worded for the person: the callers' git error wording would drop the file names. */
 export class IgnoredFilesInTheWayError extends Error {}
@@ -54,8 +56,7 @@ async function writtenPaths(
   if (!(await commitOf('HEAD', options))) {
     return list(['ls-tree', '-r', '-z', '--name-only', '--full-tree', incoming], options)
   }
-  const diff = ['diff', '--name-only', '-z', '--no-renames', '--no-ext-diff', '--no-relative']
-  const missing = await list([...diff, '--diff-filter=A', 'HEAD', incoming, '--'], options)
+  const missing = await list([...DIFF_NAMES, '--diff-filter=A', 'HEAD', incoming, '--'], options)
   // A rebase checks out the whole incoming side first; a merge writes only what changed there.
   if (missing.length === 0 || (await replays())) {
     return missing
@@ -72,7 +73,7 @@ async function writtenPaths(
   if (!base) {
     return missing
   }
-  const changed = new Set(await list([...diff, base, incoming, '--'], options))
+  const changed = new Set(await list([...DIFF_NAMES, base, incoming, '--'], options))
   return missing.filter((path) => changed.has(path))
 }
 
@@ -146,6 +147,27 @@ function named(paths: string[]): string {
   return `${shown.join(', ')}${more > 0 ? ` and ${more} more` : ''}`
 }
 
+/** Throws, naming each ignored file that lies where one of `paths` goes. */
+async function refuseIgnoredInTheWay(
+  worktreePath: string,
+  paths: readonly string[],
+  options: GitOptions,
+  by: 'pull' | 'rebase' | GitCommitAction
+): Promise<void> {
+  const { files, folders } = await inTheWay(worktreePath, paths)
+  const lost = await ignoredAmong(files, options)
+  for (const folder of folders) {
+    const args = ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--']
+    lost.push(...(await list([...args, `:(top,literal)${folder}`], options)))
+  }
+  if (lost.length > 0) {
+    const what = lost.length === 1 ? 'This ignored file' : 'These ignored files'
+    throw new IgnoredFilesInTheWayError(
+      `${what} would be overwritten by the ${by}: ${named(lost.toSorted())}. Move or rename ${lost.length === 1 ? 'it' : 'them'}, then try again. The branch was not moved.`
+    )
+  }
+}
+
 /** Hook after the fetch and before the merge or rebase: throws, naming each ignored file that would go. */
 export async function forkKeepIgnoredFiles(
   worktreePath: string,
@@ -158,21 +180,49 @@ export async function forkKeepIgnoredFiles(
   if (!incoming) {
     return
   }
-  const { files, folders } = await inTheWay(
+  await refuseIgnoredInTheWay(
     worktreePath,
-    await writtenPaths(incoming, replays, options)
+    await writtenPaths(incoming, replays, options),
+    options,
+    by
   )
-  const lost = await ignoredAmong(files, options)
-  for (const folder of folders) {
-    const args = ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--']
-    lost.push(...(await list([...args, `:(top,literal)${folder}`], options)))
+}
+
+/** Before a cherry-pick or revert (BAD-2200), whose commit changes are the only paths it writes. */
+export async function forkKeepIgnoredFilesOnCommitAction(
+  worktreePath: string,
+  operation: GitCommitAction,
+  commitId: string,
+  parentId: string | undefined,
+  options: GitOptions
+): Promise<void> {
+  const [from, to] = operation === 'revert' ? [commitId, parentId] : [parentId, commitId]
+  // Reverting a root commit only takes files away.
+  if (!to) {
+    return
   }
-  if (lost.length > 0) {
-    const what = lost.length === 1 ? 'This ignored file' : 'These ignored files'
-    throw new IgnoredFilesInTheWayError(
-      `${what} would be overwritten by the ${by}: ${named(lost.toSorted())}. Move or rename ${lost.length === 1 ? 'it' : 'them'}, then try again. The branch was not moved.`
+  const after = ['ls-tree', '-r', '-z', '--name-only', '--full-tree', to]
+  const written = await list(
+    from ? [...DIFF_NAMES, '--diff-filter=d', from, to, '--'] : after,
+    options
+  )
+  if (written.length === 0) {
+    return
+  }
+  const missing = new Set(
+    await list(
+      (await commitOf('HEAD', options))
+        ? [...DIFF_NAMES, '--diff-filter=A', 'HEAD', to, '--']
+        : after,
+      options
     )
-  }
+  )
+  await refuseIgnoredInTheWay(
+    worktreePath,
+    written.filter((path) => missing.has(path)),
+    options,
+    operation
+  )
 }
 
 /** The same for `git pull`: the branch it names, else the configured upstream; neither is git's to report. */

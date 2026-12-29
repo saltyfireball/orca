@@ -25,6 +25,10 @@ import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
 import { runWithGitReadCacheInvalidation } from '../../source-control/git-read-cache-invalidation'
 import { bulkPathspecCommands } from '../../source-control/git-pathspec'
 import { resolveGitDir } from '../../source-control/resolve-git-dir'
+import {
+  forkKeepIgnoredFilesOnCommitAction,
+  IgnoredFilesInTheWayError
+} from '../../../fork/pull-ignored-files/pull-ignored-files'
 
 function throwSequencerFailure(error: unknown): never {
   throw new Error(
@@ -202,6 +206,21 @@ export async function applyCommit(
             ? "Can't revert a shallow-clone boundary commit because its parent isn't in local history. Fetch more history first."
             : NO_COMMIT_CREATED
       }
+    }
+    // Fork (BAD-2200): git replaces an ignored file such as .env without a word.
+    try {
+      await forkKeepIgnoredFilesOnCommitAction(
+        worktreePath,
+        operation,
+        commitId,
+        parentIds[0],
+        execution
+      )
+    } catch (error) {
+      if (error instanceof IgnoredFilesInTheWayError) {
+        return { outcome: 'refused', message: error.message }
+      }
+      throw error
     }
     const readHead = async () =>
       gitExecFileAsync(['rev-parse', '--verify', '--quiet', 'HEAD'], execution)
