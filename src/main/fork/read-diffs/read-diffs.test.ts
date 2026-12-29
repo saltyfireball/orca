@@ -88,6 +88,7 @@ function check(file: string, source: string): { diffs: number; problems: string[
 }
 
 describe('every git diff Orca starts', () => {
+  // The whole source tree is read, about 2 s alone and more on a busy machine: hence the longer limit.
   it('leaves the index alone', () => {
     const problems: string[] = []
     const withDiffs = new Set<string>()
