@@ -40,7 +40,12 @@ import { setAndroidHostClipboard } from '../../emulator/android/android-host-cli
 import { AndroidDeviceInput } from '../../emulator/android/android-device-input'
 import { handleEmulatorScrcpyTouch } from '../../ipc/emulator/emulator-scrcpy-touch'
 import { scrcpyVideoRegistry } from '../../emulator/scrcpy-video-registry'
-import { PERSON_COPY_WINDOW_MS } from './android-clipboard-person'
+import {
+  PERSON_COPY_WINDOW_MS,
+  forkNotePersonDeviceInput,
+  forkPersonCopyAllowed
+} from './android-clipboard-person'
+import { AndroidEmulatorBackend } from '../../emulator/backends/android-emulator-backend'
 import { forkCommandGuardAnswer } from '../command-guards/command-guards-live'
 import { installForkAdbCallShim, resetForkAdbCallShim } from './adb-call-shim'
 import { prependOrcaCliDirToChildPath } from '../../cli/launchers/orca-cli-child-path'
@@ -151,6 +156,90 @@ describe('Android device clipboard reaches the host only after a person', () => 
     personTap()
     expect(await deviceCopies('person text')).toBe(false)
     expect(written).toEqual([])
+  })
+
+  // BAD-2139: a new backend command must be put in one of these lists.
+  const ACTS: Record<string, readonly unknown[]> = {
+    tap: [10, 10],
+    gesture: [[{ type: 'begin', x: 0.5, y: 0.5 }], null],
+    type: ['hello'],
+    key: ['enter'],
+    button: ['shake'],
+    rotate: ['landscape_left'],
+    exec: ['shell true'],
+    addFile: ['/nowhere/a.png'],
+    installApp: ['/nowhere/a.apk'],
+    launchApp: ['com.example.app'],
+    setPermission: ['grant', 'com.example.app', 'android.permission.CAMERA'],
+    openUrl: ['https://example.com/']
+  }
+  const LEAVES_THE_SCREEN_ALONE = [
+    'isSupportedOnHost',
+    'checkAvailability',
+    'listDevices',
+    'listRunningDeviceIds',
+    'ownsDevice',
+    'resolveDeviceId',
+    'startSession',
+    'stopHelperForDevice',
+    'shutdownDevice',
+    'shutdownDevicesBootedByOrca',
+    'isSessionReusable',
+    'screenshot',
+    'accessibilityTree',
+    'logcat',
+    'ensureBooted',
+    // Private helpers of the methods above.
+    'withSerial',
+    'withActingSerial',
+    'actingSerial',
+    'requireSdk'
+  ]
+
+  it('closes the window on every backend command that acts on the device', async () => {
+    const methods = Object.getOwnPropertyNames(AndroidEmulatorBackend.prototype)
+    expect(methods.filter((name) => name !== 'constructor').sort()).toEqual(
+      [...Object.keys(ACTS), ...LEAVES_THE_SCREEN_ALONE].sort()
+    )
+    const backend = new AndroidEmulatorBackend({
+      sdk: { adb: 'adb' } as never,
+      sleep: async () => {},
+      runner: async (_binary, args) => ({
+        stdout: args[0] === 'devices' ? `List of devices attached\n${SERIAL}\tdevice\n` : '',
+        stderr: '',
+        code: 0
+      })
+    })
+    for (const [name, args] of Object.entries(ACTS)) {
+      forkNotePersonDeviceInput(SERIAL)
+      expect(forkPersonCopyAllowed(SERIAL)).toBe(true)
+      // Some fail on this stand-in device; the window must be closed before they act.
+      await Promise.resolve(
+        Reflect.apply(Reflect.get(backend, name), backend, [SERIAL, ...args])
+      ).catch(() => {})
+      expect(forkPersonCopyAllowed(SERIAL), name).toBe(false)
+    }
+  })
+
+  it('drops a copy that follows an opened link or a shake, and keeps the next person copy', async () => {
+    const backend = new AndroidEmulatorBackend({
+      sdk: { adb: 'adb' } as never,
+      sleep: async () => {},
+      runner: async (_binary, args) => ({
+        stdout: args[0] === 'devices' ? `List of devices attached\n${SERIAL}\tdevice\n` : '',
+        stderr: '',
+        code: 0
+      })
+    })
+    personTap()
+    await backend.openUrl(SERIAL, 'https://example.com/')
+    expect(await deviceCopies('agent text')).toBe(false)
+    personTap()
+    await backend.button(SERIAL, 'shake').catch(() => {})
+    expect(await deviceCopies('agent text')).toBe(false)
+    personTap()
+    expect(await deviceCopies('person text')).toBe(true)
+    expect(written).toEqual(['person text'])
   })
 
   // BAD-1958: adb an agent runs from its own shell, read by the terminal's PreToolUse hook.

@@ -15540,12 +15540,18 @@ ones `SLRM-123 `).
   - **The rule.** A device copy is written only when the device's last input was the person's own
     touch or key in the stream pane (the window's `emulator:scrcpyTouch` and
     `emulator:scrcpyKeyboard` IPC) and came at most 10 s before it (`PERSON_COPY_WINDOW_MS`).
-    Any other action on the device (`orca emulator` tap, gesture, type, button, rotate, exec, app
-    install, launch or permission) closes the window until the person's next input. The pane and
+    Any other action on the device (`orca emulator` tap, gesture, type, key, button, rotate, exec, app
+    install, launch, permission, added file, opened link or shake) closes the window until the
+    person's next input. The pane and
     setting rules of upstream stay.
   - **The setting.** `mobileEmulatorAndroidClipboardSync` needs a person (`NEEDS_PERSON`): an agent's
     `orca settings` write waits for a person's yes in the app and is refused on a host with no
     window; the Settings switch is unchanged.
+  - **Opened links and shakes (BAD-2139).** Upstream v1.4.323 added both (#80675) past
+    `withActingSerial`, so an agent's `orca emulator open-url` just after a person's touch could open an
+    app whose copy landed on the clipboard. They close the window now. A test lists every method of
+    `AndroidEmulatorBackend` as one that acts or one that does not, and fails on a method in neither
+    list, so a merge that adds a command must place it.
   - **adb from an agent's own shell (BAD-1958).** adb an agent runs itself never passes Orca's
     device input, so it did not close the window. The command guard's PreToolUse read of each agent
     shell command (the terminal hook and the native chat hook, whether the guards are on or not)
@@ -17025,6 +17031,7 @@ Apply these in this order. Each one is a single commit.
 824. `BAD-2159 A scheduled run whose agent fails to start and is tried again starts its automation.run_failed rules once for the slot, on the last failure or when the tries are given up, never five times and never not at all`
 825. `BAD-2160 A paired device is refused when device approval is not attached to the runtime, and a fork safety check an upstream merge cut off from its object is logged by name and told to the owner at start`
 826. `BAD-2154 A web page's dialog has an id: an answer that names one is refused once that dialog has closed, before it can reach the next dialog or cancel a passkey request; the remote view and the phone send it`
+827. `BAD-2139 Opening a link or shaking an Android emulator from an agent closes the person's copy window like every other action, and a test names every backend command that must`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -19690,7 +19697,8 @@ Upstream files only get short hooks, which keeps merges small:
   `android-stream-session-starter.ts` (`forkPersonCopyAllowed`, `forkForgetDeviceInput`),
   `emulator-scrcpy-touch.ts` and `emulator-scrcpy-keyboard.ts` (`forkNotePersonDeviceInput`),
   `android-device-input.ts` and `android-emulator-backend.ts` (`forkNoteOtherDeviceInput`). A merge
-  that drops one of the first four fails `android-clipboard-person.test.ts`. BAD-1997 adds
+  that drops one of the first four, or adds a backend command that skips `withActingSerial` (BAD-2139),
+  fails `android-clipboard-person.test.ts`. BAD-1997 adds
   `orca-cli-child-path.ts` (`forkPrependAdbShim` in `prependOrcaCliDirToChildPath`, whose body moved
   to `prependOrcaCliDir`), the `ORCA_FORK_ADB_SHIM_DIR` blocks at the head of both restores in
   `orca-cli-shell-path.ts`, and `codex-structured-acquisition-notification.ts`
