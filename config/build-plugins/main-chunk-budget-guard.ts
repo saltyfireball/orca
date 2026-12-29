@@ -136,7 +136,7 @@ const ZOD_ISOLATED_CLOSURE_BUDGETS: Readonly<
   >
 > = {
   'runtime-environment-store-worker-entry': 1650 * 1024,
-  'bots-db-worker-entry': 1700 * 1024,
+  'bots-db-worker-entry': 1700 * 1024 + fork.FORK_BOTS_DB_WORKER_CLOSURE_HEADROOM,
   'foreign-sqlite-reader-entry': 1900 * 1024,
   'journal-sql-worker-entry': 2850 * 1024 + fork.FORK_JOURNAL_WORKER_CLOSURE_HEADROOM,
   // Main was 350 bytes under the limit; profile reopen and ZCode history import add shared code.

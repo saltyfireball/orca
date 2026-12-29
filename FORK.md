@@ -22810,7 +22810,12 @@ missed files (`pause-all-starters.test.ts`, `cli-chat-audience-methods.test.ts`,
 `zod-page-imports.test.ts`, `fork-main-chunk-budget.test.mjs`); they do now. `withFlatParts`
 (`src/main/fork/flat-runtime.test-fixture.ts`) lets one stand-in serve as every part. Six stale copies in
 `src/renderer/src/components/bots/` were deleted. The bot preamble's headroom is 3,200.
-`merge-lost-fork-tests.mjs` names no lost line.
+`merge-lost-fork-tests.mjs` names no lost line. The main process loads one more chunk before it is ready,
+upstream's login shell chunk (26 alone, 29 with the fork's three), so `FORK_PRE_WHEN_READY_CHUNK_HEADROOM`
+is 2. Upstream's new code in the startup chunks also took three workers past their size budgets (backend
+entry, journal and, new, the bots database); the fork's own new modules there are under 4 KB. The measured
+sizes are in `fork-chunk-budgets.ts`. Loading `main-index-hooks.ts` on ready, named in the v1.4.324 notes,
+is still what would shrink them.
 
 Hook counts: 2,012 uses before, 2,031 after. Lower: `useAgentMenuObservation` (its dialog was deleted; the
 hooks are in the composer), `fork.describeSource` (now `fork?.describeSource`) and one `forkBrandText`

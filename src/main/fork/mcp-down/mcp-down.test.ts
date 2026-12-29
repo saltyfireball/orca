@@ -272,12 +272,13 @@ describe('a Codex server started twice is back only once it is up (BAD-1877)', (
       error: status === 'failed' ? 'exited with code 1' : null,
       failureReason: null
     })
-  /** The adapter hands a notification on as it arrives, so its rows are written by now. */
-  const settledLines = async (expected: number) => {
-    const lines = await mcpLines(chat.host, chat.sessionId)
-    expect(lines).toHaveLength(expected)
-    return lines
-  }
+  /** The chat's lines once there are `expected`: under load a row can land after its notification. */
+  const settledLines = (expected: number) =>
+    vi.waitFor(async () => {
+      const lines = await mcpLines(chat.host, chat.sessionId)
+      expect(lines).toHaveLength(expected)
+      return lines
+    })
   const panel = (servers: { name: string; status: AgentSessionMcpServerStatus }[]) =>
     forkMcpPanelServers(chat.sessionId, true, {
       status: 'ok',

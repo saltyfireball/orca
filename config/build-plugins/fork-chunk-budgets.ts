@@ -26,16 +26,24 @@ export const FORK_JOURNAL_READER_CLOSURE_HEADROOM = 208 * 1024
 
 // The same shared code in the journal SQL worker's closure: with upstream v1.4.322 the fork's main
 // build came to 2,918,981 bytes there against 2850 KiB, 581 over (upstream alone is 2,709,511); with
-// v1.4.324, 2,938,643, about 20 KB over (upstream alone is 2,739,624), so it is 32 KiB.
-export const FORK_JOURNAL_WORKER_CLOSURE_HEADROOM = 32 * 1024
+// v1.4.324, 2,938,643, about 20 KB over (upstream alone is 2,739,624), so it was 32 KiB; with
+// v1.4.326, 3,022,045, about 101 KB over (upstream alone is 2,791,429; the fork's own new modules
+// there are under 3 KB, the rest is upstream code in the shared chunks), so it is 128 KiB.
+export const FORK_JOURNAL_WORKER_CLOSURE_HEADROOM = 128 * 1024
+
+// The same shared code in the bots database worker: with v1.4.326, 1,741,059 bytes against 1700 KiB,
+// 259 over (upstream alone is 1,496,153).
+export const FORK_BOTS_DB_WORKER_CLOSURE_HEADROOM = 16 * 1024
 
 // Fork headroom on the desktop backend entry (new in upstream v1.4.324). It imports the same modules
 // as upstream's, but shares the startup chunks, which hold every module the fork's app hooks load
 // before the app is ready (main-index-hooks.ts): 3,801,977 bytes against 3.5 MiB, about 132 KB over
-// (upstream alone is 1,911,219).
-export const FORK_BACKEND_CLOSURE_HEADROOM = 192 * 1024
+// (upstream alone is 1,911,219). With v1.4.326, 4,043,897, about 365 KB over (upstream alone is
+// 1,935,295): upstream's new code in the startup chunks, such as its Rust PTY host.
+export const FORK_BACKEND_CLOSURE_HEADROOM = 400 * 1024
 
 // Fork headroom on the main chunks loaded before the app is ready (main-chunk-groups.ts). Fork
 // startup code reaches three chunks upstream loads later (chat survive, yaml, the light worker
-// helpers); v1.4.322 alone loads 25 (two new ones for the plugin host), so the fork loads 28.
-export const FORK_PRE_WHEN_READY_CHUNK_HEADROOM = 1
+// helpers); v1.4.322 alone loads 25 (two new ones for the plugin host), so the fork loads 28;
+// v1.4.326 alone loads 26 (its login shell chunk), so the fork loads 29.
+export const FORK_PRE_WHEN_READY_CHUNK_HEADROOM = 2
