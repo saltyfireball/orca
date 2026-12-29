@@ -1,5 +1,6 @@
 import type { WorkspaceCleanupBlocker, WorkspaceCleanupCandidate } from './workspace-cleanup'
 import type { LostWorkMissingDrive } from '../fork/lost-work'
+import type { PausedOperation } from '../fork/paused-operation'
 import {
   hasEnabledWorkspaceCleanupRule,
   type ResolvedWorkspaceCleanupPolicy
@@ -60,6 +61,8 @@ export type WorkspaceCleanupEvaluation =
       waiting?: WorkspaceCleanupWaiting
       /** Fork (BAD-2127): set for 'git-unknown' when the checkout's drive is not connected. */
       missingDrive?: LostWorkMissingDrive
+      /** Fork (BAD-2144): set for 'uncommitted-changes' when a Git operation is paused there. */
+      pausedOperation?: PausedOperation
     }
 
 export type WorkspaceCleanupEvaluationInput = Pick<
@@ -203,6 +206,11 @@ export function evaluateWorkspaceCleanup(
   // Fork (BAD-2127): said before any rule, since a bot workspace with unread Git matches none.
   if (input.git.missingDrive) {
     return { action: 'keep', cause: 'git-unknown', missingDrive: input.git.missingDrive }
+  }
+  // Fork (BAD-2144): the same, for a paused operation.
+  if (input.git.pausedOperation) {
+    const { pausedOperation } = input.git
+    return { action: 'keep', cause: 'uncommitted-changes', pausedOperation }
   }
   const elapsedMs = now - input.lastActivityAt
   const matches = matchRules(input, policy, elapsedMs)

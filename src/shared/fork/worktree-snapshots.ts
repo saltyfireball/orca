@@ -53,6 +53,8 @@ export type ForkWorktreeSnapshot = {
   expiresAt: number
   /** Changed, staged and untracked files the snapshot holds, when counted. */
   files: number
+  /** BAD-2144: commits with the edits a paused rebase or merge had set aside. */
+  autostash?: string[]
 }
 
 // Plain objects with no transforms or defaults: the mobile RPC fence refuses a wider parsed shape.

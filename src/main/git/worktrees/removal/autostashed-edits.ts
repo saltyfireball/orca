@@ -65,6 +65,25 @@ async function readAutostashCommits(
   return { commits, complete, reftable: head.value === UNRESOLVED_HEAD_REF }
 }
 
+/** Fork (BAD-2144): the autostash commits themselves; throws when one cannot be read. */
+export async function readAutostashCommitIds(
+  worktreePath: string,
+  options: GitRuntimeOptions = {}
+): Promise<string[]> {
+  const execution = {
+    ...routeLocalGitOptions(gitReadOptionsForWorktree(worktreePath, options)),
+    observeQueueWait: () => {},
+    timeoutForAttempt: () => 30_000
+  }
+  const { commits, complete, reftable } = await readAutostashCommits(execution)
+  const mergeStash = reftable ? await readMergeAutostash(execution) : undefined
+  const ids = [...commits, ...(mergeStash ? [mergeStash] : [])]
+  if (!complete || ids.some((id) => !COMMIT_ID_PATTERN.test(id))) {
+    throw new Error('Git set edits aside (an autostash) and Orca could not read which')
+  }
+  return ids
+}
+
 /** Removing the worktree deletes the only reference to edits Git set aside during a rebase or merge. */
 export async function listAutostashedEdits(
   worktreePath: string,

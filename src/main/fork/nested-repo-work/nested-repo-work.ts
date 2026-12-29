@@ -9,8 +9,10 @@ import { isPathInsideOrEqual } from '../../../shared/file-access/cross-platform-
 import {
   nestedRepoRemovalMessage,
   nestedRepoUncheckedMessage,
+  pausedOperationRemovalMessage,
   type NestedRepoWork
 } from '../../../shared/fork/nested-repo-removal'
+import { pausedOperationWords, type PausedOperation } from '#shared/fork/paused-operation'
 import {
   resolveGitMetadataPath,
   resolveWorktreeHostPath
@@ -19,6 +21,7 @@ import { CheckoutIdentityRefusal } from '../../../shared/worktree/removal/remova
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { readCheckoutIndex } from '../../git/worktrees/removal/worktree-submodule-repositories'
 import { gitRunnerWithCause } from '../../git/repository-git-cause'
+import { readPausedOperation } from '../paused-operation/read-paused-operation'
 import { readWorktreeMoveNestedRepo } from '../worktree-move/worktree-move-carry'
 import { findNestedCheckouts } from './nested-repo-scan'
 import { forkNestedRepoWaiver } from './nested-repo-waiver'
@@ -59,6 +62,12 @@ async function clonedCommit(git: Git, dir: string): Promise<string[]> {
   return / clone: from /.test(first) ? [first.slice(0, first.indexOf(' '))] : []
 }
 
+/** A status shows neither a paused operation nor what its autostash holds (BAD-2144). */
+async function readPausedWork(dir: string, wslDistro: string | undefined): Promise<string[]> {
+  const paused = await readPausedOperation(dir, { wslDistro }).catch(() => undefined)
+  return paused === undefined ? ['unreadable'] : paused ? [pausedOperationWords(paused)] : []
+}
+
 async function readNestedWork(
   git: Git,
   root: string,
@@ -85,6 +94,7 @@ async function readNestedWork(
   if (work.includes('unreadable')) {
     return work
   }
+  work.push(...(await readPausedWork(dir, wslDistro)))
   const common = resolveGitMetadataPath(dir, commonDir, { wslDistro })
   const commonPath = common && (await realpath(common).catch(() => null))
   // A linked worktree of a repository elsewhere leaves its commits there; a loose HEAD may be pruned.
@@ -138,15 +148,18 @@ export async function readNestedRepoWork(
         ).gitlinks
       : []
   )
-  const repos = await mapWithConcurrency(
-    found.filter((path) => !skipped.has(path)),
-    REPO_CONCURRENCY,
-    async (path) => ({ path, work: await readNestedWork(git, root, path, options.wslDistro) })
-  )
+  // Upstream's Force Delete words give up a submodule's files, not an operation nobody can see.
+  const repos = await mapWithConcurrency(found, REPO_CONCURRENCY, async (path) => ({
+    path,
+    work: skipped.has(path)
+      ? await readPausedWork(join(root, path), options.wslDistro)
+      : await readNestedWork(git, root, path, options.wslDistro)
+  }))
   return repos.filter(({ work }) => work.length > 0)
 }
 
-/** Refuses a delete of `worktreePath` over a repository inside it, unless a person waived it. */
+/** Refuses a delete of `worktreePath` over a repository inside it, or an operation paused in it,
+ *  unless a person waived it. */
 export async function forkRefuseNestedRepoWork(
   worktreePath: string,
   options: { wslDistro?: string; signal?: AbortSignal } = {},
@@ -158,11 +171,14 @@ export async function forkRefuseNestedRepoWork(
   }
   const timeout = AbortSignal.timeout(CHECK_TIMEOUT_MS)
   let found: NestedRepoWork[]
+  let paused: PausedOperation | null
   try {
     await lstat(resolveWorktreeHostPath(worktreePath, options) ?? worktreePath)
+    const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout
+    paused = await readPausedOperation(worktreePath, { wslDistro: options.wslDistro, signal })
     found = await readNestedRepoWork(worktreePath, {
       wslDistro: options.wslDistro,
-      signal: options.signal ? AbortSignal.any([options.signal, timeout]) : timeout,
+      signal,
       skipSubmodules: waiver.submodules
     })
   } catch (error) {
@@ -178,11 +194,14 @@ export async function forkRefuseNestedRepoWork(
         : String(error)
     throw new ForkNestedRepoRefusal(nestedRepoUncheckedMessage(reason), { cause: error })
   }
-  if (found.length > 0) {
-    throw new ForkNestedRepoRefusal(
-      nestedRepoRemovalMessage(
-        name ? found.map((repo) => ({ ...repo, path: `${name}: ${repo.path}` })) : found
-      )
-    )
+  // A companion's own operation is one more named checkout; the workspace's own leads the message.
+  const named = name ? found.map((repo) => ({ ...repo, path: `${name}: ${repo.path}` })) : found
+  if (paused && !name) {
+    throw new ForkNestedRepoRefusal(pausedOperationRemovalMessage(paused, named))
+  }
+  const all =
+    paused && name ? [{ path: name, work: [pausedOperationWords(paused)] }, ...named] : named
+  if (all.length > 0) {
+    throw new ForkNestedRepoRefusal(nestedRepoRemovalMessage(all))
   }
 }

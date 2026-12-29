@@ -1,4 +1,5 @@
 import type { LostWorkMissingDrive } from '../fork/lost-work'
+import type { PausedOperation } from '../fork/paused-operation'
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import type { HostedReviewProvider } from '../source-control/hosted-review/hosted-review-contracts'
 import { getWorkspaceCleanupCandidateHostId } from './workspace-cleanup-host-identity'
@@ -130,6 +131,8 @@ export type WorkspaceCleanupCandidate = {
     missingCheckout?: boolean
     /** Fork (BAD-2127): the folder is gone and its drive is not connected, or that cannot be told. */
     missingDrive?: LostWorkMissingDrive
+    /** Fork (BAD-2144): a rebase, merge or the like is paused in the checkout. */
+    pausedOperation?: PausedOperation
     /** With 'wsl-stopped': the distro WSL said is not running; absent when unconfirmed or from older hosts. */
     stoppedWslDistro?: string
     /** Multi-repo workspaces only, keyed by repo folder: approving one repo's risk does not cover another's. */
