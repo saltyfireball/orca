@@ -143,6 +143,11 @@ export function exactName(word: string): string {
 /** BAD-2180: macOS and Windows disks start `rm` for `RM` as well; Linux keeps the two apart. */
 const anyCase = (): boolean => process.platform === 'darwin' || process.platform === 'win32'
 
+/** BAD-2207: a file name, or text that holds one, as the disk compares it. Upper case first, since a
+ *  Mac's disk also takes the long s and the Kelvin sign for the letters they fold to. */
+export const foldedName = (text: string): string =>
+  anyCase() ? text.toUpperCase().toLowerCase() : text
+
 /** The program a command word starts, as the rules name it: `/BIN/RM` is `rm` where case does not
  *  matter, and `git.exe` is `git` on Windows. */
 export function baseName(word: string): string {

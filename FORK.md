@@ -11178,9 +11178,16 @@ ones `SLRM-123 `).
     name goes through), and on Windows without `.exe`and past a backslash folder. Linux keeps the
     exact name. Arguments, paths and function names keep their case. A`CD`is a program that
     moves nothing, so the folder of what follows it is unknown. Still open: the short list the
-    terminal hook uses while Orca does not answer (BAD-2076) and the guarded files' own names are
-    matched as written. Tests:`command-guards-any-case.test.ts`and one form through the terminal
+    terminal hook uses while Orca does not answer (BAD-2076) is matched as written. Tests:`command-guards-any-case.test.ts`and one form through the terminal
     hook server in`server-claude-command-guard.test.ts`.
+    **The guarded files in any case (BAD-2207).** `mv FORK-PAUSE-ALL.json x`moves the switch file on
+    a normal macOS or Windows disk, so there every name the`guard-config`rule protects (the switch,
+    the agent guards, paired devices, the unanswered-check files, the hook endpoint and the owner
+    answers) is compared without case, for a command's words, a glob and a`>`. Windows takes either
+    slash, and a PowerShell path without quotes that starts with a drive, `.`, `~` or a variable. On
+    Linux another case is another file. Still open: a PowerShell path without quotes that starts with
+    a folder name (`Data\x.json`), and Windows' short 8.3 names. Code: `foldedName`in`command-guards-words.ts`, `namesFile`and`redirectsTo`in`command-guards-pause-all-file.ts`.
+    Test: the BAD-2207 rows in `command-guards-pause-all-file.test.ts`, every file in the list.
     **Other programs' processes (BAD-2179).** Rule `stop-other-processes`, on by default and
     switched off like the others, by a person only. It refuses `killall`, `pkill`unless`-P PID`,
     `-g GROUP`or`-F PIDFILE`before the pattern keeps it to the agent's own (a parent of 0 or 1
@@ -17117,6 +17124,7 @@ Apply these in this order. Each one is a single commit.
 830. `BAD-2189 Pull, Sync and the rebase on base stop before they would replace a file git ignores, such as .env, and name it`
 831. `BAD-2205 An @ path in a review comment, a review title, a check name or a CI log line names no file in the Resolve comments and Fix checks prompts`
 832. `BAD-2203 Command guard rule stop-other-processes also refuses a kill whose ids were looked up by name (pgrep, pidof, ps with grep; through a pipe, a substitution, a variable or a loop) and PowerShell's Stop-Process -Name; pgrep -P and lsof -ti :PORT still run`
+833. `BAD-2207 Command guards know Orca's own guard files in any case on macOS and Windows, with either slash on Windows; on Linux another case is another file`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
