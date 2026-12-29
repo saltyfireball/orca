@@ -57,6 +57,8 @@ export type ForkGuardsRunRow = {
   agents: number
   /** BAD-766: agents of the Run with no usage record, so their spend is not in `spentUsd`. */
   uncounted?: number
+  /** BAD-2135: `spentUsd` leaves out some of the Run's spend. */
+  partial?: boolean
   spentUsd: number
   capUsd: number
 }
@@ -70,6 +72,9 @@ export type ForkGuardsAutomationRow = {
   weekCapUsd: number
   daySpentUsd: number
   weekSpentUsd: number
+  /** BAD-2135: the spend of that window leaves out what has no price. */
+  dayPartial?: boolean
+  weekPartial?: boolean
   /** Further scheduled runs are skipped now. */
   skipping: boolean
 }
@@ -107,6 +112,8 @@ export type ForkGuardsCapResult = {
   spentUsd: number
   /** BAD-2129: agents under this cap whose spend is not known, so the cap does not see it. */
   uncounted?: number
+  /** BAD-2135: some of the spend under this cap has no price. */
+  partial?: boolean
 }
 
 export const FORK_AGENT_GUARDS_CHANNELS = {

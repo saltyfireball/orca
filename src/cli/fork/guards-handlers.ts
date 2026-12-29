@@ -33,12 +33,20 @@ const money = (usd: number): string => `$${usd.toFixed(2)}`
 const spentText = (limit: { spentUsd: number; uncounted?: boolean }): string =>
   limit.uncounted ? 'not counted' : money(limit.spentUsd)
 
+/** BAD-2135: said after an amount that leaves out calls with no price. */
+const partlyText = (partial: boolean | undefined): string => (partial ? ' (partly counted)' : '')
+
 /** `chat $1.00/$5.00, run $12.00/$20.00`: every cap that covers the agent with its spend. */
 function limitsText(entry: AgentGuardEntry): string {
   const limits = entry.limits ?? []
   return limits.length > 0
-    ? limits.map((limit) => `${limit.scope} ${spentText(limit)}/${money(limit.capUsd)}`).join(', ')
-    : `chat ${spentText({ spentUsd: entry.spentUsd ?? 0, uncounted: entry.uncounted })}/${money(entry.capUsd ?? 0)}`
+    ? limits
+        .map(
+          (limit) =>
+            `${limit.scope} ${spentText(limit)}/${money(limit.capUsd)}${partlyText(limit.partial)}`
+        )
+        .join(', ')
+    : `chat ${spentText({ spentUsd: entry.spentUsd ?? 0, uncounted: entry.uncounted })}/${money(entry.capUsd ?? 0)}${partlyText(entry.partial)}`
 }
 
 function state(entry: AgentGuardEntry, now: number): string {
@@ -60,11 +68,11 @@ function table(rows: string[][]): string[] {
 }
 
 /** The cap of a kind and its spend, or a dash for none. */
-function windowCell(cap: number, spent: number | null): string {
+function windowCell(cap: number, spent: number | null, partial?: boolean): string {
   if (cap <= 0) {
     return '-'
   }
-  return spent === null ? money(cap) : `${money(spent)}/${money(cap)}`
+  return `${spent === null ? '' : `${money(spent)}/`}${money(cap)}${partlyText(partial)}`
 }
 
 function formatCapSections(result: ForkGuardsListResult): string[] {
@@ -78,7 +86,7 @@ function formatCapSections(result: ForkGuardsListResult): string[] {
           run.rootId,
           run.title.slice(0, 40),
           run.uncounted ? `${run.agents} (${run.uncounted} not counted)` : String(run.agents),
-          `${money(run.spentUsd)}/${money(run.capUsd)}`
+          `${money(run.spentUsd)}/${money(run.capUsd)}${partlyText(run.partial)}`
         ])
       ])
     )
@@ -91,9 +99,9 @@ function formatCapSections(result: ForkGuardsListResult): string[] {
         ...(result.automations ?? []).map((row) => [
           row.id,
           row.name.slice(0, 40),
-          windowCell(row.runCapUsd, null),
-          windowCell(row.dayCapUsd, row.daySpentUsd),
-          windowCell(row.weekCapUsd, row.weekSpentUsd),
+          windowCell(row.runCapUsd, null, row.weekPartial),
+          windowCell(row.dayCapUsd, row.daySpentUsd, row.dayPartial),
+          windowCell(row.weekCapUsd, row.weekSpentUsd, row.weekPartial),
           row.skipping ? 'skipping runs' : ''
         ])
       ])
@@ -107,7 +115,7 @@ function formatCapSections(result: ForkGuardsListResult): string[] {
 
 /** BAD-766: what no cap can see, said under every list that shows a cap. */
 export const NOT_COUNTED_NOTE =
-  'Not counted: agents that report no usage (OpenCode, Pi and other agents, GitHub Copilot terminals), models with no price, terminals on SSH or WSL hosts, workers whose start Orca has no record of (they belong to no Run), and agents on paired servers (ask a server with --environment). A Run lists how many of its agents are not counted.'
+  'Not counted: agents that report no usage (OpenCode, Pi and other agents, GitHub Copilot terminals), models with no price, terminals on SSH or WSL hosts, workers whose start Orca has no record of (they belong to no Run), and agents on paired servers (ask a server with --environment). A Run lists how many of its agents are not counted. "partly counted" means some of the spend has no price or is not known, so the cap may stop it late or never; a price set under Settings > Blackfish > Usage report counts it.'
 
 function hasSpendCap(result: ForkGuardsListResult): boolean {
   return result.entries.some((entry) => entry.state === 'capped')
@@ -134,7 +142,10 @@ export function formatGuardsList(result: ForkGuardsListResult): string {
 }
 
 /** What a new cap sees of the spend it is to stop. */
-function capSeen({ scope, spentUsd, uncounted }: ForkGuardsCapResult): string {
+function capSeen({ scope, spentUsd, uncounted, partial }: ForkGuardsCapResult): string {
+  if (!uncounted && partial) {
+    return `${money(spentUsd)} spent since, partly counted: some of the spend has no price, so the cap may stop it late or never`
+  }
   if (!uncounted) {
     return `${money(spentUsd)} spent since`
   }

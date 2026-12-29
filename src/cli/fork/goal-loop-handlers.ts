@@ -56,7 +56,7 @@ function rowLine(goal: ForkGoalRow): string {
   const budget =
     goal.budgetUsd > 0
       ? goalBudgetCounted(goal)
-        ? `${money(goal.spentUsd)}/${money(goal.budgetUsd)}`
+        ? `${money(goal.spentUsd)}/${money(goal.budgetUsd)}${goal.partial ? ' (partly counted: some of the spend has no price, so the budget may stop it late or never)' : ''}`
         : `not counted/${money(goal.budgetUsd)} (spend of this agent is not counted: the budget never stops it)`
       : 'no budget'
   const lines = [

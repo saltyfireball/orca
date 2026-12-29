@@ -11609,6 +11609,15 @@ ones `SLRM-123 `).
     or no model it used has a price) shows `chat not counted/$5.00` in `orca guards list`, counts in its
     Run's `(1 not counted)`, and `orca guards cap` and `orca goal list` say that the cap or budget cannot
     stop it. `fork.guards.list`, `fork.guards.cap` and `fork.goal.list` carry it as `uncounted`.
+  - **Partly counted (BAD-2135).** Once an agent has one priced call, later calls on a model with no
+    price add tokens but no cost, so its cap could no longer trip and nothing said so. A cap whose
+    spend leaves something out now says `(partly counted)` after the amount: an agent's own cap, its
+    Run's (any member, finished ones too, whose spend is not or only partly known), its automation's
+    (per run, per day, per 7 days, by the days the unpriced calls fell on, and a finished run whose
+    cost Orca can never read) and a goal's `--budget`. A price set for the model
+    (`forkUsagePrices`) removes the mark at once. The wire field is `partial` (`dayPartial` and
+    `weekPartial` on an automation's row). Test: `agent-guards-partly-counted.test.ts`, the real
+    ledger, engine and list text.
   - **Terminal agents.** A Claude Code or Codex terminal names its transcript file in every hook
     post (`transcript_path`, only an absolute `.jsonl` path is read). While a spend cap may cover
     it, Orca reads what the file gained (up to 4 MB a pass, every hook post and each 15 s sweep)
@@ -17658,6 +17667,7 @@ Apply these in this order. Each one is a single commit.
 869. `BAD-2174 A bot's memory names the web page or search a fact came from, in MEMORY.md, its topic files and the memory history`
 870. `BAD-2228 A prompt sent with a new agent (Resolve comments, Fix checks, Send notes) reaches it from a server's web page and from a second desktop window on a paired server's workspace`
 871. `BAD-2230 A bot's line on Linear cards says what a worker's start takes, and tells no bot that codes itself to start one`
+872. `BAD-2135 A spend cap, a Run, automation or goal budget whose spend leaves out calls with no price says it is partly counted`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

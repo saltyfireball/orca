@@ -2,7 +2,7 @@
 import type { ForkGuardsCapResult } from '../../../shared/fork/agent-guards-wire'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { AgentGuardEngine } from './agent-guards-engine'
-import { agentGuardRunOf } from './agent-guards-scopes'
+import { agentGuardRunOf, agentGuardSpendOf } from './agent-guards-scopes'
 
 export async function setAgentGuardCap(
   engine: AgentGuardEngine,
@@ -24,7 +24,14 @@ export async function setAgentGuardCap(
   }
   const own = engine.caps.uncounted(sessionId, { agent: chat.provider, kind: 'chat' }) ? 1 : 0
   const uncounted = run ? (agentGuardRunOf(sessionId)?.uncounted ?? own) : own
-  const mark = usd > 0 && uncounted > 0 ? { uncounted } : {}
+  const partial = run && agentGuardRunOf(sessionId)?.partial
+  const mark =
+    usd > 0
+      ? {
+          ...(uncounted > 0 ? { uncounted } : {}),
+          ...((partial ?? agentGuardSpendOf(sessionId).partial) ? { partial: true } : {})
+        }
+      : {}
   if (run) {
     const { rootId, capUsd, spentUsd } = await engine.caps.setRunCap(sessionId, usd)
     return { id: rootId, scope: 'run', capUsd, spentUsd, ...mark }

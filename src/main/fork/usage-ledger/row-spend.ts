@@ -31,3 +31,8 @@ export function chatSpend(chat: UsageChatRecord, pricer: UsagePricer): ChatSpend
 export function chatSpendUncounted(chat: UsageChatRecord, spend: ChatSpend): boolean {
   return chat.uncounted === true || (spend.costUsd === undefined && spend.unpriced === true)
 }
+
+/** BAD-2135: true when some of what the agent spent has no price, so its cost is only a part. */
+export function chatSpendPartial(chat: UsageChatRecord, spend: ChatSpend): boolean {
+  return spend.unpriced === true && !chatSpendUncounted(chat, spend)
+}

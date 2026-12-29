@@ -49,6 +49,8 @@ export type ForkGoalRow = Pick<
   spentUsd: number
   /** BAD-2129: what the agent spends is not known, so the budget never stops it. */
   uncounted?: boolean
+  /** BAD-2135: some of the spend has no price, so the budget may stop it late or never. */
+  partial?: boolean
   /** BAD-2121: set while the goal waits instead of sending; an older host never sends it. */
   waiting?: ForkGoalWaiting
 }

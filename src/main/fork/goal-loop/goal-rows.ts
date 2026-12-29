@@ -14,6 +14,8 @@ export type GoalSpend = {
   spentTotalUsd: (id: string) => number | null
   /** BAD-2129: what this agent spends is not known. */
   spendUncounted?: (id: string) => boolean
+  /** BAD-2135: some of what this agent spent has no price. */
+  spendPartial?: (id: string) => boolean
 }
 
 /** A goal as `orca goal list` gets it. `atWork`: its agent runs, so a kept wait is not shown. */
@@ -37,6 +39,7 @@ export function goalRow(
     budgetUsd: goal.budgetUsd,
     spentUsd: goalSpentUsd(goal, spend.spentTotalUsd(goal.id)),
     ...(spend.spendUncounted?.(goal.id) ? { uncounted: true } : {}),
+    ...(spend.spendPartial?.(goal.id) ? { partial: true } : {}),
     createdAt: goal.createdAt,
     lastFailure: goal.lastFailure,
     ...(goal.stop ? { stop: goal.stop } : {}),

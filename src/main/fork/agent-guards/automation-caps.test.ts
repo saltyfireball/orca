@@ -59,7 +59,9 @@ describe('automation spend', () => {
     run({ usage: { status: 'known', estimatedCostUsd: 1.5 } }),
     run({ usage: { status: 'unavailable', estimatedCostUsd: 9 } })
   ]
-  const byDay = automationSpend(runs, (key) => chats[key], pricer, dayKey)
+  const spend = automationSpend(runs, (key) => chats[key], pricer, dayKey)
+
+  const { byDay } = spend
 
   it('adds ledger days and recorded costs by local day', () => {
     expect(byDay.get('2026-11-22')).toBeCloseTo(6.5)
@@ -68,7 +70,7 @@ describe('automation spend', () => {
   })
 
   it('windows today and the last 7 days', () => {
-    expect(automationWindows(byDay, NOW, dayKey)).toEqual({ dayUsd: 6.5, weekUsd: 10.5 })
+    expect(automationWindows(spend, NOW, dayKey)).toEqual({ dayUsd: 6.5, weekUsd: 10.5 })
   })
 })
 

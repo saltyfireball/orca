@@ -187,6 +187,8 @@ export type AgentGuardLimit = {
   spentUsd: number
   /** BAD-2129: what the agent spends is not known: `spentUsd` is none of it. */
   uncounted?: boolean
+  /** BAD-2135: some of the spend has no price: `spentUsd` is a part of it. */
+  partial?: boolean
 }
 
 /** The limit closest to (or past) its cap, by share used. */
@@ -233,6 +235,8 @@ export type AgentGuardEntry = {
   limits?: AgentGuardLimit[]
   /** BAD-2129: the tightest cap cannot stop the agent, as what it spends is not known. */
   uncounted?: boolean
+  /** BAD-2135: the tightest cap sees only a part of the spend, so it may stop the agent late or never. */
+  partial?: boolean
   /** True when a pause could not interrupt the agent (a terminal agent with no key to stop it). */
   notInterrupted?: boolean
 }
@@ -257,8 +261,11 @@ export function agentGuardReasonText(entry: AgentGuardEntry): string {
       ? `Warned: the same tool call${tool} failed ${entry.repeats ?? 0} times with the same error.`
       : `Paused: the same tool call${tool} kept failing after a warning (${entry.repeats ?? 0} times).`
   }
-  return entry.uncounted
-    ? `Spend cap ${money(entry.capUsd)}, but the spend of this agent is not counted.`
+  if (entry.uncounted) {
+    return `Spend cap ${money(entry.capUsd)}, but the spend of this agent is not counted.`
+  }
+  return entry.partial
+    ? `Spend cap ${money(entry.capUsd)}, ${money(entry.spentUsd)} spent, partly counted: some of the spend has no price, so the cap may not stop it.`
     : `Spend cap ${money(entry.capUsd)}, ${money(entry.spentUsd)} spent.`
 }
 

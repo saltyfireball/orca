@@ -1,7 +1,7 @@
 // Agent guards (FORK.md, BAD-679, BAD-766): a Run (a coordinator and its workers) as the usage
 // ledger and the worker start notes see it. Keep electron out of this file.
 import type { UsageLedgerData } from '../usage-ledger/usage-ledger-model'
-import { chatSpend, chatSpendUncounted } from '../usage-ledger/row-spend'
+import { chatSpend, chatSpendPartial, chatSpendUncounted } from '../usage-ledger/row-spend'
 import { cleanUsagePrices, usagePricer } from '../usage-ledger/usage-report'
 import { forkUsageLedgerData, forkUsageLedgerSettings } from '../usage-ledger/usage-ledger-service'
 import { forkAgentQueueRunParent } from '../agent-queue/agent-queue-service'
@@ -99,12 +99,16 @@ export function buildRunIndex(
     }
     return root
   }
-  const groups = new Map<string, { total: number; members: Set<string>; uncounted: number }>()
+  const groups = new Map<
+    string,
+    { total: number; members: Set<string>; uncounted: number; partial: boolean }
+  >()
   const groupOf = (root: string) => {
     const group = groups.get(root) ?? {
       total: 0,
       members: new Set<string>(),
-      uncounted: 0
+      uncounted: 0,
+      partial: false
     }
     groups.set(root, group)
     return group
@@ -114,7 +118,9 @@ export function buildRunIndex(
     const spend = chatSpend(chat, price)
     group.total += spend.costUsd ?? 0
     group.members.add(chat.sessionId)
-    if (chatSpendUncounted(chat, spend) && live.has(chat.sessionId)) {
+    const uncounted = chatSpendUncounted(chat, spend)
+    group.partial ||= uncounted || chatSpendPartial(chat, spend)
+    if (uncounted && live.has(chat.sessionId)) {
       group.uncounted += 1
     }
   }
@@ -124,6 +130,7 @@ export function buildRunIndex(
       const group = groupOf(root)
       group.members.add(id)
       group.uncounted += 1
+      group.partial = true
     }
   }
   const index: RunIndex = new Map()
@@ -137,6 +144,7 @@ export function buildRunIndex(
       memberIds: [...group.members].filter((id) => live.has(id)),
       totalUsd: group.total,
       uncounted: group.uncounted,
+      ...(group.partial ? { partial: true } : {}),
       title:
         data.chats[rootId]?.title ||
         (rootId.startsWith('handle:') ? 'Terminal coordinator' : `Chat ${rootId.slice(0, 8)}`)

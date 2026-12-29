@@ -40,7 +40,7 @@ export class AgentGuardLimits {
     const spend = this.deps.spend(id)
     const own = agentGuardCapFor(record?.capUsd, spend.isWorker, settings)
     const uncounted = this.uncounted(id)
-    const mark = uncounted ? { uncounted } : {}
+    const mark = uncounted ? { uncounted } : spend.partial ? { partial: true } : {}
     const pending = spend.totalUsd === null && !uncounted
     if (own !== null && !pending) {
       const spentUsd = roundUsd(spentSince(record, spend))
@@ -52,7 +52,8 @@ export class AgentGuardLimits {
       limits.push({
         scope: 'run',
         capUsd: runCap,
-        spentUsd: this.runSpentOf(run.rootId, run.totalUsd)
+        spentUsd: this.runSpentOf(run.rootId, run.totalUsd),
+        ...(run.partial ? { partial: true } : {})
       })
     }
     if (record?.automationId) {
@@ -66,7 +67,7 @@ export class AgentGuardLimits {
           scope: limit.scope,
           capUsd: limit.capUsd,
           spentUsd: roundUsd(Math.max(0, limit.spentUsd - baseline)),
-          ...(isOwn ? mark : {})
+          ...(isOwn ? mark : limit.partial ? { partial: true } : {})
         })
       }
     }

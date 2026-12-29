@@ -100,6 +100,7 @@ export function buildAgentGuardEntries(input: AgentGuardEntriesInput): AgentGuar
         spentUsd: tight.spentUsd,
         scope: tight.scope,
         ...(tight.uncounted ? { uncounted: true } : {}),
+        ...(tight.partial ? { partial: true } : {}),
         limits
       })
     }

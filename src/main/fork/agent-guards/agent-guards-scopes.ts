@@ -14,7 +14,7 @@ import type {
 import { forkAgentQueueWorkerParent } from '../agent-queue/agent-queue-service'
 import { buildRunIndex, type RunIndex } from './agent-guards-run-index'
 import { forkUsageLedgerData, forkUsageLedgerSettings } from '../usage-ledger/usage-ledger-service'
-import { chatSpend, chatSpendUncounted } from '../usage-ledger/row-spend'
+import { chatSpend, chatSpendPartial, chatSpendUncounted } from '../usage-ledger/row-spend'
 import { cleanUsagePrices, usagePricer } from '../usage-ledger/usage-report'
 import {
   anyAutomationCap,
@@ -85,6 +85,7 @@ export function agentGuardSpendOf(sessionId: string): AgentGuardSpend {
   return {
     totalUsd: spend ? (spend.costUsd ?? 0) : null,
     ...(chat && spend && chatSpendUncounted(chat, spend) ? { uncounted: true } : {}),
+    ...(chat && spend && chatSpendPartial(chat, spend) ? { partial: true } : {}),
     isWorker
   }
 }
@@ -123,6 +124,7 @@ export function agentGuardRunRows(
         title: agentGuardLabel(run.title, 60),
         agents: run.memberIds.length,
         ...((run.uncounted ?? 0) > 0 ? { uncounted: run.uncounted } : {}),
+        ...(run.partial ? { partial: true } : {}),
         spentUsd: spentOf(run.rootId, run.totalUsd),
         capUsd: cap
       })
@@ -184,14 +186,16 @@ export function agentGuardAutomationLimits(
       limits.push({
         scope: 'automation-day',
         capUsd: caps.dayUsd,
-        spentUsd: windows.dayUsd
+        spentUsd: windows.dayUsd,
+        ...(windows.dayPartial ? { partial: true } : {})
       })
     }
     if (caps.weekUsd > 0) {
       limits.push({
         scope: 'automation-week',
         capUsd: caps.weekUsd,
-        spentUsd: windows.weekUsd
+        spentUsd: windows.weekUsd,
+        ...(windows.weekPartial ? { partial: true } : {})
       })
     }
   }
@@ -241,6 +245,8 @@ export function agentGuardAutomationRows(now: number): ForkGuardsAutomationRow[]
       weekCapUsd: caps.weekUsd,
       daySpentUsd: Math.round(windows.dayUsd * 100) / 100,
       weekSpentUsd: Math.round(windows.weekUsd * 100) / 100,
+      ...(windows.dayPartial ? { dayPartial: true } : {}),
+      ...(windows.weekPartial ? { weekPartial: true } : {}),
       skipping: automationCapRefusal(caps, windows) !== null
     })
   }

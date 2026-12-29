@@ -21,6 +21,8 @@ export type AgentGuardSpend = {
   totalUsd: number | null
   /** BAD-2129: the agent's own spend is not known: it reports no tokens, or no model it used has a price. */
   uncounted?: boolean
+  /** BAD-2135: a part of the spend has no price, so `totalUsd` leaves it out. */
+  partial?: boolean
   /** An orchestration worker: the default cap's 'workers' scope covers it. */
   isWorker: boolean
 }
@@ -32,6 +34,8 @@ export type AgentGuardRun = {
   totalUsd: number
   /** Members with no usage record (BAD-766): they run in the Run but their spend is not in the total. */
   uncounted?: number
+  /** BAD-2135: the total leaves out spend of some member, running or finished. */
+  partial?: boolean
 }
 
 /** What an automation's runs spent in the window of one cap, before any resume baseline. */
@@ -39,6 +43,8 @@ export type AgentGuardAutomationSpend = {
   scope: Extract<AgentGuardCapScope, 'automation-run' | 'automation-day' | 'automation-week'>
   capUsd: number
   spentUsd: number
+  /** BAD-2135: `spentUsd` leaves out what has no price. */
+  partial?: boolean
 }
 
 export type AgentGuardEngineDeps = {

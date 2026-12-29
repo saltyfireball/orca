@@ -160,6 +160,7 @@ function liveDeps(runtime: GoalLoopRuntime): GoalServiceDeps {
       null,
     spentTotalUsd: (id) => agentGuardSpendOf(id).totalUsd,
     spendUncounted: (id) => agentGuardSpendOf(id).uncounted === true,
+    spendPartial: (id) => agentGuardSpendOf(id).partial === true,
     send: (candidate, text) => sendGoalText(candidate, text),
     runCheck: async (cwd, command, settings) => {
       const target = { cwd, connectionId: null }
