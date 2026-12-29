@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
+import { forkCombinedShares } from '../../../fork/queued-sender-access/message-shares'
 import { typedOnAnotherDevice } from '../../../bots/turns/bot-typed-in-orca'
 import {
   personTypistOf,
@@ -114,5 +115,10 @@ export function combinedQueueBody(
           ...(oneSender ? { accountId: typedBy.accountId } : {})
         }
       : typedBy
-  return { ...parsed.data, ...(normalizedTypedBy ? { typedBy: normalizedTypedBy } : {}) }
+  return {
+    ...parsed.data,
+    ...(normalizedTypedBy
+      ? { typedBy: { ...normalizedTypedBy, ...forkCombinedShares(cards) } }
+      : {})
+  }
 }

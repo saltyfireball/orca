@@ -29,6 +29,7 @@ import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { orchestrationMailNotice } from '../../../../shared/agent-session/journal/agent-session-message-source'
+import { forkAssertSenderMayAsk } from '../../../fork/queued-sender-access/queued-sender-access'
 import { pendingPromptsAllUnanswerableHere } from '../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
 
 /** A host-origin submission's original queued card ID, when automatic delivery claimed a card. */
@@ -247,6 +248,13 @@ export async function assertStructuredAgentSessionInputReady(input: {
         ))
     })
   }
+  // Fork (BAD-2165): the sender may have been removed while the message waited.
+  await forkAssertSenderMayAsk(
+    session.journal,
+    next.clientMessageId,
+    deps.record(sessionId)?.location.workspaceId,
+    () => deps.failureTextContext(sessionId)
+  )
   if (waits) {
     throw new StructuredAgentSessionInputNotAdmitted({
       state: 'rejected',

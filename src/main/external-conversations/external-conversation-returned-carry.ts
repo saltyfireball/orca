@@ -19,6 +19,7 @@ import {
 } from '../../shared/agent-session/failures/agent-session-failure'
 import type { JournalReturnedCard } from '../native-chat/agent-session-journal/queued-messages/journal-domain-queue-reads'
 import type { ConversationChat } from './external-conversation-chat'
+import { forkRemovedSender } from '../fork/queued-sender-access/queued-sender-access'
 
 // What a later send can get past: the agent itself couldn't take the message. A refusal of the
 // message's own content (too large, too many images, empty) would fail again, so it stays a card.
@@ -186,9 +187,13 @@ export async function readCarriedMessages(
   ownImages: number
 ): Promise<CarriedMessages> {
   try {
-    const returned = await (
-      await chat.conversation(link.sessionId)
-    ).journal.queuedMessages.returned()
+    const workspaceId = chat.deps.store.getConversation(link.sessionId)?.location?.workspaceId
+    // Fork (BAD-2165): a removed person's unsent message is not carried by the next one.
+    const all = await (await chat.conversation(link.sessionId)).journal.queuedMessages.returned()
+    const removed = await Promise.all(
+      all.map(({ card }) => forkRemovedSender(card.body, workspaceId))
+    )
+    const returned = all.filter((_, index) => removed[index] === null)
     return carriedMessages(link, returned, account, Date.now(), ownImages)
   } catch (error) {
     console.warn('[connectors] could not read the chat’s unsent messages', error)
