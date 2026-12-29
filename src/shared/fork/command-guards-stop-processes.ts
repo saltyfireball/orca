@@ -1,16 +1,21 @@
 // Command guards (FORK.md, BAD-2179): the stop-other-processes rule. killall, pkill and taskkill /IM
 // stop every program of a name, and kill -1 every process of the user: the person's dev servers,
 // other agents, Orca itself. Stopping an exact process id, or its children, stays open.
+// BAD-2203: a kill whose ids were looked up by name does the same, and so does PowerShell's
+// Stop-Process -Name.
 
 import type { CommandGuardVerdict } from './command-guards-rules'
 import type { SimpleCommand } from './command-guards-shell'
 
 const HINT =
-  'Stop only what you started, by its process id: `kill PID`, or `pkill -P PID` for its children (find the id of a port with `lsof -ti :PORT` and check what it is first).'
+  'Stop only what you started, by its process id: `kill PID`, or `pkill -P PID` for its children (find the id of a port with `lsof -ti :PORT` and check what it is first). In PowerShell: `Stop-Process -Id PID`.'
 
 /** Whether a command of this name stops processes, by name or by id. */
 export const stopsProcesses = (name: string): boolean =>
-  /^(kill|killall|pkill|taskkill(\.exe)?)$/.test(name)
+  /^(kill|killall|pkill|taskkill(\.exe)?)$/.test(name) || isStopProcess(name)
+
+/** PowerShell reads its command names in any case on every system. */
+const isStopProcess = (name: string): boolean => /^(stop-process|spps)$/i.test(name)
 
 /** A usage, list or version call, or signal 0, which only tests that a process is there. */
 const onlyAsks = (args: readonly string[]): boolean =>
@@ -98,6 +103,48 @@ function killTargets(args: readonly string[]): readonly string[] {
 const taskkillByName = (args: readonly string[]): boolean =>
   args.some((arg) => /^(\/\/?|-)im$/i.test(arg) || /^\s*imagename\s/i.test(arg))
 
+/** `Stop-Process -Name node`: PowerShell takes any unique start of a parameter's name. */
+const STOP_BY_NAME = /^-(n|na|nam|name|pro[a-z]*)(:|$)/i
+/** PowerShell's `kill` is Stop-Process; the shell's own `kill -n 9 PID` names a signal. */
+const KILL_BY_NAME = /^-(na|nam|name|processname)(:|$)/i
+
+const GREPS = new Set(['grep', 'egrep', 'fgrep', 'rg', 'ag', 'ack', 'findstr', 'select-string'])
+const AWKS = new Set(['awk', 'gawk', 'mawk', 'nawk', 'sed', 'perl'])
+
+/** ps kept to a process, its parent or its session (`ps -o pid= --ppid 42`) lists no strangers. */
+const psLimited = (args: readonly string[]): boolean =>
+  args.some((arg) => /^-[A-Za-z]*[pgs]\d*$|^--(pid|ppid|sid|group)(=|$)/.test(arg))
+
+/** Whether the commands process ids come from find processes by name. */
+function findsByName(from: readonly SimpleCommand[]): boolean {
+  const filters = from.some(
+    ({ name, args }) =>
+      GREPS.has(name.toLowerCase()) ||
+      (AWKS.has(name) && args.some((arg) => /\/[^/]*[A-Za-z][^/]*\//.test(arg)))
+  )
+  return from.some(({ name, args, container }) => {
+    if (container) {
+      return false
+    }
+    if (name === 'pgrep') {
+      return !pkillLimited(args)
+    }
+    if (name === 'ps') {
+      return args.some((arg) => /^-C./.test(arg) || arg === '-C') || (filters && !psLimited(args))
+    }
+    if (name === 'lsof') {
+      return (
+        args.some((arg) => /^-[atnPlw]*c/.test(arg)) && !args.some((arg) => /^-[a-z]*i/.test(arg))
+      )
+    }
+    return (
+      name === 'pidof' ||
+      (name === 'tasklist' && filters) ||
+      (/^(get-process|gps)$/i.test(name) && !args.some((arg) => /^-id(:|$)/i.test(arg)))
+    )
+  })
+}
+
 function what(call: SimpleCommand): string | null {
   const { name } = call
   // xargs adds a word the reader cannot see: a name, or the value of the option before it.
@@ -107,6 +154,15 @@ function what(call: SimpleCommand): string | null {
   }
   if (name === 'pkill' && !onlyAsks(args) && !pkillLimited(args)) {
     return 'pkill stops every program that matches'
+  }
+  const kills = name === 'kill' || isStopProcess(name)
+  if (kills && args.some((arg) => (name === 'kill' ? KILL_BY_NAME : STOP_BY_NAME).test(arg))) {
+    return args.some((arg) => /^-whatif$/i.test(arg))
+      ? null
+      : 'Stop-Process by name stops every program of that name on this computer'
+  }
+  if (kills && (args.length === 0 || !onlyAsks(args)) && findsByName(call.idsFrom ?? [])) {
+    return `${name} with process ids looked up by name stops every program that matches`
   }
   if (name === 'kill' && killTargets(args).some((arg) => /^-0*1$/.test(arg))) {
     return 'kill with the target -1 stops every process of this user'

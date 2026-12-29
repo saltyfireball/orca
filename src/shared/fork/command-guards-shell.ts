@@ -5,6 +5,14 @@
 // the command that reads them may run them (a shell, ssh, a pipe into one, a process substitution).
 
 import type { ContainerMount } from './command-guards-containers'
+import {
+  NO_ID_FLOW,
+  idSources,
+  noteIdVariables,
+  pipelineStart,
+  type IdFlow
+} from './command-guards-id-sources'
+import { stopsProcesses } from './command-guards-stop-processes'
 import { tokenize, type Segment } from './command-guards-tokens'
 import { substitutionsIn } from './command-guards-substitutions'
 import {
@@ -35,6 +43,8 @@ export type SimpleCommand = {
   /** BAD-1723: the command runs in a container with host folders in it; `cwd` is then the
    *  container's. Absent: it runs on this machine. */
   container?: CommandContainer
+  /** BAD-2203: on a command that stops processes, the commands its process ids come from. */
+  idsFrom?: SimpleCommand[]
 }
 
 /** A container's host mounts (the host words with known variables put in) and the folder on this
@@ -131,7 +141,8 @@ function read(
   depth: number,
   exec: boolean,
   inherited: Vars,
-  container: CommandContainer | null
+  container: CommandContainer | null,
+  flow: IdFlow = NO_ID_FLOW
 ): void {
   if (depth > MAX_DEPTH) {
     fail(state, 'it nests wrappers (bash -c, eval, $( )) too deeply', input, input)
@@ -160,11 +171,14 @@ function read(
   const functions = new Set([...state.functions, ...functionNames(input)])
   let compound = false
   let cwd = startCwd
+  const idVars = new Map(flow.vars)
+  const outAt: number[] = []
   const dynamic = segments.some((seg) => {
     const first = unwrap(withoutRedirects(seg.words))?.words[0]
     return first !== undefined && VARIABLE_SETTERS.has(baseName(first))
   })
   segments.forEach((seg, index) => {
+    outAt.push(state.out.length)
     const raw = withoutRedirects(seg.words)
     const unwrapped = unwrap(raw)
     const previous = segments[index - 1]?.end ?? ''
@@ -207,8 +221,14 @@ function read(
         }
       : container
     for (const text of seg.runs) {
-      read(text, cwd, state, depth + SUBSTITUTION_DEPTH, exec, vars, container)
+      read(text, cwd, state, depth + SUBSTITUTION_DEPTH, exec, vars, container, {
+        feed: flow.feed,
+        vars: idVars
+      })
     }
+    const own = state.out.slice(outAt[index])
+    const piped = state.out.slice(outAt[pipelineStart(segments, index)], outAt[index])
+    noteIdVariables(idVars, raw, own, piped)
     const runs =
       exec ||
       seg.proc ||
@@ -279,21 +299,26 @@ function read(
               : joinCwd(cwd, target)
       return
     }
+    const inner: IdFlow = { feed: piped.length > 0 ? piped : flow.feed, vars: idVars }
     for (const script of [...unwrapped.scripts, ...shellScripts(name, args)]) {
-      read(script, at, state, depth + 1, true, vars, view)
+      read(script, at, state, depth + 1, true, vars, view, inner)
     }
     if (name === 'eval') {
-      read(args.join(' '), at, state, depth + 1, true, vars, view)
+      read(args.join(' '), at, state, depth + 1, true, vars, view, inner)
     }
     if (unwrapped.unread) {
       fail(state, unwrapped.unread, raw.join(' '), blank(input, dataRanges))
     }
+    const idsFrom = stopsProcesses(name)
+      ? idSources(args, own, piped, { feed: flow.feed, vars: idVars })
+      : []
     state.out.push({
       name,
       args,
       cwd: at,
       stdinArgs: unwrapped.stdinArgs,
-      ...(view ? { container: view } : {})
+      ...(view ? { container: view } : {}),
+      ...(idsFrom.length > 0 ? { idsFrom } : {})
     })
   })
   const scope = blank(input, dataRanges)
