@@ -5,6 +5,7 @@ import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../agent-launch/perm
 import { agentChatPermissionModes } from '../../../agent-launch/permissions/agent-chat-permission-support'
 import { agentPermissionSettingsSourceName } from '../../../agent-launch/permissions/agent-permission-settings-source'
 import type { StructuredAgentSessionOptionRecord } from '../reconciliation/structured-agent-session-option-state'
+import { forkClaudeSessionAllowMode } from '../../../fork/claude-session-allow-mode'
 import type { SessionOptionDescriptor } from '../../../native-chat/input/native-chat-session-options'
 
 /** English names and descriptions for surfaces without a translation catalog. */
@@ -78,7 +79,13 @@ export function structuredAgentSessionPermissionDescriptor(state: {
   if (!support || (!own && !support.modes.some((mode) => mode === permissionMode))) {
     return null
   }
-  const current = permissionMode ?? undefined
+  // A pick the running child has not applied yet takes effect with the next message. Hosts
+  // without a running report only prove Claude's, which applies a pick by restarting.
+  const running =
+    state.runningPermissionMode ??
+    (state.record.agent === 'claude' ? state.launchPermissionMode : undefined)
+  const current =
+    forkClaudeSessionAllowMode(state, permissionMode, running) ?? permissionMode ?? undefined
   // Own delegates to the agent, so show the mode it reports running in; the saved choice stays Own.
   // null reads as no report: it can't tell a policy Orca has no name for from no mode at all.
   const reportedValue = own ? (state.reportedPermissionMode ?? undefined) : undefined
@@ -94,12 +101,8 @@ export function structuredAgentSessionPermissionDescriptor(state: {
           : shown === 'read-only'
             ? 'Read only'
             : (shown ?? 'Permissions')
-  // A pick the running child has not applied yet takes effect with the next message. Hosts
-  // without a running report only prove Claude's, which applies a pick by restarting.
-  const running =
-    state.runningPermissionMode ??
-    (state.record.agent === 'claude' ? state.launchPermissionMode : undefined)
-  const activeValue = running !== undefined && running !== current ? running : undefined
+  const activeValue =
+    running !== undefined && running !== (permissionMode ?? undefined) ? running : undefined
   return {
     description: label,
     id: AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
