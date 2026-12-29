@@ -18,6 +18,7 @@ import type { ConnectorReview } from '../../shared/connector-review-contract'
 import { isRefOf, slackChannelIdOf } from '../../shared/connector-place-names'
 import { forkShownText } from '../../shared/fork/question-visible-text'
 import { redactLocalPaths } from '../../shared/connectors/slack-local-paths'
+import { redactPostStrings, redactPostText } from '#shared/connectors/connector-post-redaction'
 import { stripSentImagePromptMarkers } from '../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 
 export const isSlackConversation = (conversation: { source: string } | null | undefined): boolean =>
@@ -151,10 +152,16 @@ export function slackActionArgs(args: ConnectorActionArgs): ConnectorActionArgs 
   }
 }
 
-/** A reply as it goes to its conversation: scrubbed, notes too, before any folding, when that is Slack. */
+/** A reply as it goes to its conversation: keys and tokens out for every source (BAD-2196, first,
+ *  since a shortened webhook URL no longer reads as one), local paths too when that is Slack. */
 export function slackReplyBody<
   T extends { conversation: { source: string }; text: string; review?: ConnectorReview }
->(body: T): T {
+>(written: T): T {
+  const body = {
+    ...written,
+    text: redactPostText(written.text),
+    ...(written.review ? { review: redactPostStrings(written.review) } : {})
+  }
   if (!isSlackConversation(body.conversation)) {
     return body
   }
@@ -165,10 +172,11 @@ export function slackReplyBody<
   }
 }
 
-/** A bot's own post: a Slack channel or `slack:` ref is scrubbed; a Linear issue or ref is not. */
+/** A bot's own post: keys and tokens out; local paths for a Slack channel or `slack:` ref only. */
 export function slackBotPostBody<T extends { text: string; channelId?: string; ref?: string }>(
-  body: T
+  written: T
 ): T {
+  const body = { ...written, text: redactPostText(written.text) }
   const slack =
     body.channelId !== undefined || (body.ref !== undefined && isRefOf('slack', body.ref))
   return slack ? { ...body, text: redactLocalPaths(body.text) } : body
