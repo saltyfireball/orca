@@ -176,6 +176,10 @@ export function start(
           !usageLimitAsleep(auto, record) &&
           usageLimitAttributionBindingHolds(id, context.deps, binding)
         const { turnEndedAt, resetsAt = 0 } = cut
+        // Fork (BAD-2074): Pause all and a guard's pause outlast every wait below; a draft does not.
+        if (forkUsageLimitHeld(id, Infinity)) {
+          return false
+        }
         // No continue comes for a limit that names no reset or ended over a day ago: its mail gets one
         // try a while after the turn.
         if (
@@ -200,10 +204,6 @@ export function start(
           )
         }
         if (cut.resetsAt === undefined) {
-          return false
-        }
-        // Fork (BAD-2074): Pause all and a guard's pause outlast a group's wait; a draft does not.
-        if (forkUsageLimitHeld(id, Infinity)) {
           return false
         }
         // Queued mail never spends the one early try: its turn would start a new chain.

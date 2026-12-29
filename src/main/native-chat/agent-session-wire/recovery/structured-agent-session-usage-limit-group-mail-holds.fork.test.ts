@@ -46,8 +46,9 @@ afterEach(() => {
 })
 
 /** One limited room member with one waiting message. Its continue is on and never comes (its
- *  workspace is asleep), so only the group's 10 minute limit can release the mail. */
-function limitedMember() {
+ *  workspace is asleep), so only the group's 10 minute limit can release the mail. `resetless`: a
+ *  limit that names no reset, whose mail upstream v1.4.326 lets try by itself. */
+function limitedMember({ resetless = false } = {}) {
   vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: NOW })
   const wakes: string[] = []
   let waiting = 1
@@ -64,7 +65,13 @@ function limitedMember() {
   }
   const session = { child: null, journal: { queuedMessages } }
   const sessions = new Map<string, typeof session>()
-  const cut = { turnItemId: 'turn-1', resetsAt: RESET, turnEndedAt: NOW - 1000, chain: 0, fence: 1 }
+  const cut = {
+    turnItemId: 'turn-1',
+    ...(resetless ? {} : { resetsAt: RESET }),
+    turnEndedAt: NOW - 1000,
+    chain: 0,
+    fence: 1
+  }
   const record = {
     sessionId: MEMBER,
     provider: 'codex',
@@ -99,7 +106,7 @@ function limitedMember() {
       },
       usageLimitAutoContinue: {
         isEnabled: () => true,
-        isWorkspaceAsleep: () => true,
+        isWorkspaceAsleep: () => !resetless,
         subscribe: () => () => {}
       },
       logger: { warn: () => {}, error: () => {} }
@@ -181,6 +188,27 @@ it('keeps the mail of a member an agent guard paused until a person resumes it',
   expect(wakes).toEqual([])
   setForkAgentGuardHeld([])
   await passesAt(RESET + 12 * MINUTE)
+  expect(wakes).toEqual([MEMBER])
+  limit.dispose()
+})
+
+it('keeps the mail behind a limit that names no reset under Pause all and an agent guard', async () => {
+  const free = limitedMember({ resetless: true })
+  await free.passesAt(NOW + 11 * MINUTE)
+  expect(free.wakes).toEqual([MEMBER])
+  free.limit.dispose()
+
+  await setPauseAll(true)
+  const { limit, wakes, passesAt } = limitedMember({ resetless: true })
+  await passesAt(NOW + 11 * MINUTE)
+  await passesAt(NOW + 3_000 * MINUTE)
+  expect(wakes).toEqual([])
+  setForkAgentGuardHeld([MEMBER])
+  await setPauseAll(false)
+  await passesAt(NOW + 3_010 * MINUTE)
+  expect(wakes).toEqual([])
+  setForkAgentGuardHeld([])
+  await passesAt(NOW + 3_020 * MINUTE)
   expect(wakes).toEqual([MEMBER])
   limit.dispose()
 })
