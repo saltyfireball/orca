@@ -470,8 +470,10 @@ describe('what stays out', () => {
         .digest('hex')
     ).not.toBe('')
     expect(indexBefore).toHaveLength(40)
-    // The shadow store is private to the user.
-    expect((await stat(shadow.gitDir)).mode & 0o077).toBe(0)
+    // The shadow store is private to the user. Windows has no such mode bits; Node makes them up.
+    if (process.platform !== 'win32') {
+      expect((await stat(shadow.gitDir)).mode & 0o077).toBe(0)
+    }
   })
 
   it('leaves dependency and build folders out of a folder with no ignore file', async () => {
