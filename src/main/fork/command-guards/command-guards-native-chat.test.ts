@@ -196,7 +196,9 @@ describe('heredocs in a native chat (BAD-785)', () => {
     // BAD-2178: a substitution that holds another, in quotes.
     ['out="$(git push --force origin $(git branch --show-current))"', 'force-push'],
     // BAD-2179: stopping programs by name.
-    ['sudo pkill -f node', 'stop-other-processes']
+    ['sudo pkill -f node', 'stop-other-processes'],
+    // BAD-2203: the same through ids looked up by name.
+    ['pgrep -f node | xargs kill', 'stop-other-processes']
   ])('denies %s as %s', async (command, rule) => {
     const reply = await forceTheHook(`chat-${randomUUID()}`, undefined, command)
     expect(child(reply, 'hookSpecificOutput').permissionDecision).toBe('deny')

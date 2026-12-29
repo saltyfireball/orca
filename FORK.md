@@ -11188,10 +11188,19 @@ ones `SLRM-123 `).
     among its targets (`kill -1 PID`is signal 1 to PID and runs), and`taskkill /IM`or a filter
     on the image name. The refusal names`kill PID`and`pkill -P PID`. `kill PID`, `kill %1`,
     `kill $(lsof -ti :PORT)`, signal 0, and usage and list calls run. It reads through sudo, env,
-    shells and substitutions as the other rules do; `ssh`, `docker exec` and a container's own
-    processes are elsewhere. Still open: ids found by name (`pgrep -f node | xargs kill`), and
-    PowerShell's `Stop-Process -Name`. Code: `command-guards-stop-processes.ts`. Tests:
+    shells and substitutions as the other rules do; `ssh`, `docker exec`and a container's own
+    processes are elsewhere. Code:`command-guards-stop-processes.ts`. Tests:
     `command-guards-stop-processes.test.ts`and one form through a chat's hook in`command-guards-native-chat.test.ts`.
+    **Ids looked up by name (BAD-2203).** `kill`is refused by the same rule when its ids come from a
+    lookup by name:`pgrep`or`pidof`, `ps`or`tasklist`with a`grep`or an awk pattern,`ps -C`,
+    `lsof -c`. They are followed through a pipe, `$(...)`, a variable, a `for`loop,`while read`and`xargs sh -c`. Refused too: `Stop-Process -Name`(and`spps`, a shortened `-n`, `kill -Name`), and
+    `Get-Process`without`-Id`piped into it. These run:`pgrep -P PID | xargs kill`,
+    `lsof -ti :PORT | xargs kill`, `ps -p`or`--ppid`, ids from a pid file or `jobs -p`, a literal id,
+    `kill -0`, `Stop-Process -Id`and`-WhatIf`, and a lookup beside a kill of another id
+    (`pgrep -fl node; kill 4242`). Still open: ids kept in a file or an array, `read`from`<(...)`,
+    `Stop-Process -Id (Get-Process node).Id`, `(Get-Process node).Kill()`, and WMI. Code:
+    `command-guards-id-sources.ts`(which commands the ids come from, noted by the shell reader as`idsFrom`) and `findsByName`in`command-guards-stop-processes.ts`. Tests: the BAD-2203 rows in the
+    same two files.
   - **Overrides.** `forkCommandGuardDisabledRules` (comma list, every project) and
     `orca command-guards allow|disallow <rule> [--project NAME|PATH|ID]` (per project, kept in
     `forkCommandGuardProjectRules` by project id). All are `orca settings` keys too.
@@ -17107,6 +17116,7 @@ Apply these in this order. Each one is a single commit.
 829. `BAD-2186 An agent's --restore-window and launch-app --activate wait for a person, remembered per app and chat, and are refused in a turn no person started`
 830. `BAD-2189 Pull, Sync and the rebase on base stop before they would replace a file git ignores, such as .env, and name it`
 831. `BAD-2205 An @ path in a review comment, a review title, a check name or a CI log line names no file in the Resolve comments and Fix checks prompts`
+832. `BAD-2203 Command guard rule stop-other-processes also refuses a kill whose ids were looked up by name (pgrep, pidof, ps with grep; through a pipe, a substitution, a variable or a loop) and PowerShell's Stop-Process -Name; pgrep -P and lsof -ti :PORT still run`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

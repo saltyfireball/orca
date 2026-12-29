@@ -91,6 +91,85 @@ describe('stop-other-processes (BAD-2179)', () => {
     expect(verdict(command)).toEqual({ allowed: true })
   })
 
+  // BAD-2203: the next spelling after pkill, ids looked up by name. Each was allowed before.
+  it.each([
+    'pgrep -f node | xargs kill',
+    'pgrep node | xargs -r kill -9',
+    'kill $(pgrep node)',
+    'kill -9 `pgrep -f vite`',
+    'kill "$(pgrep -f vite | head -1)"',
+    'kill $(pidof node)',
+    'pidof node | xargs kill',
+    "ps aux | grep node | grep -v grep | awk '{print $2}' | xargs kill",
+    "kill -9 $(ps -ef | grep '[n]ode' | awk '{print $2}')",
+    "ps aux | awk '/node/ {print $2}' | xargs kill",
+    'kill $(ps -C node -o pid=)',
+    'lsof -t -c node | xargs kill',
+    'PID=$(pgrep -f server.js); kill $PID',
+    'PID=$(pgrep -f server.js) && [ -n "$PID" ] && kill -9 "${PID}"',
+    'A=$(pgrep node); B=$A; kill $B',
+    'for pid in $(pgrep node); do kill $pid; done',
+    'pgrep node | while read -r pid; do kill "$pid"; done',
+    "pgrep node | xargs -I{} sh -c 'kill {}'",
+    'pgrep node | xargs sh -c \'kill "$@"\' _',
+    '{ pgrep node; pgrep vite; } | xargs kill',
+    '(pgrep node) | xargs sudo kill',
+    "bash -c 'kill $(pgrep node)'",
+    'Stop-Process -Name node',
+    'stop-process -n node -Force',
+    'Stop-Process -ProcessName:node',
+    'spps -Name node',
+    'kill -Name node',
+    'Get-Process node | Stop-Process',
+    'Get-Process -Name node | Stop-Process -Force',
+    "Get-Process | Where-Object { $_.Name -eq 'node' } | Stop-Process",
+    'gps node | kill',
+    'Get-Process node | ForEach-Object { Stop-Process -Id $_.Id }'
+  ])('refuses ids found by name: %s', (command) => {
+    expect(verdict(command)).toMatchObject({
+      allowed: false,
+      rule: 'stop-other-processes',
+      reason: expect.stringContaining('`kill PID`')
+    })
+  })
+
+  it.each([
+    'pgrep -P 4242 | xargs kill',
+    'kill $(pgrep -P 4242)',
+    'kill $(pgrep -P $$ node)',
+    'CHILDREN=$(pgrep -P "$pid"); kill $CHILDREN',
+    'lsof -ti :3000 | xargs kill',
+    "lsof -i :3000 | grep LISTEN | awk '{print $2}' | xargs kill",
+    'PID=$(lsof -ti tcp:3000); kill -9 $PID',
+    'for pid in $(lsof -ti :3000); do kill $pid; done',
+    'cat server.pid | xargs kill',
+    'kill $(cat server.pid)',
+    'kill $(jobs -p)',
+    'jobs -p | xargs kill',
+    'kill $(ps -o pid= --ppid 4242)',
+    "ps -p 4242 -o pid,comm | grep node | awk '{print $1}' | xargs kill",
+    "ps -A -o ppid,pid | awk '$1==4242 {print $2}' | xargs kill",
+    'pgrep -fl node; kill 4242',
+    'pgrep -f vite && kill 4242',
+    'if pgrep -f vite; then kill "$VITE_PID"; fi',
+    'ps -p 4242 -o comm= | grep -q node && kill 4242',
+    'ps aux | grep node',
+    'PID=$(pgrep node); echo $PID; kill 4242',
+    'PID=$(pgrep node); PID=4242; kill $PID',
+    'pgrep node | while read -r pid; do ps -p "$pid"; done; kill 4242',
+    'pgrep node | xargs kill -0',
+    'npm start & SERVER_PID=$!; sleep 5; kill $SERVER_PID',
+    'kill -n 9 4242',
+    'Stop-Process -Id 4242',
+    'Stop-Process 4242 -Force',
+    'Stop-Process -Name node -WhatIf',
+    'Get-Process -Id 4242 | Stop-Process',
+    'Get-Process node',
+    'git commit -m "Refuse pgrep node | xargs kill"'
+  ])("allows ids that are the agent's own to know: %s", (command) => {
+    expect(verdict(command)).toEqual({ allowed: true })
+  })
+
   it('goes off like the other rules, and only by a person', () => {
     const off = { ...ctx, off: new Set(['stop-other-processes'] as const) }
     expect(evaluateCommandGuard('pkill -f node', off)).toEqual({ allowed: true })

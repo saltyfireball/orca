@@ -35,7 +35,7 @@ export const COMMAND_GUARD_RULE_TEXT: Record<CommandGuardRuleId, string> = {
   'guard-config':
     "changing these guards' own settings from an agent, and moving, deleting or overwriting the Pause all switch file",
   'stop-other-processes':
-    'killall, pkill without -P, -g or -F, kill with the target -1 and taskkill /IM (kill PID and pkill -P PID run)',
+    'killall, pkill without -P, -g or -F, kill with the target -1 or with ids looked up by name (pgrep, pidof, ps with grep), taskkill /IM and Stop-Process -Name (kill PID and pkill -P PID run)',
   'unreadable-command':
     'a command with an rm, git push or similar verb that the guard could not read (unbalanced quotes)'
 }
