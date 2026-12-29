@@ -93,7 +93,8 @@ let orchestration: OrchestrationDb
 
 type Deliver = (
   rule: string,
-  event: Record<string, unknown> & { key: string; actorId: string }
+  event: Record<string, unknown> & { key: string; actorId: string },
+  automationId?: string
 ) => Promise<boolean>
 
 function machineOf(cloud: ConnectorCloud | null) {
@@ -167,7 +168,7 @@ async function setup(rules: AutomationEventTrigger[]) {
   })
   const machine = machineOf(cloud)
   const seam = fakeSeam().seam
-  const deliver: Deliver = async (rule, event) => {
+  const deliver: Deliver = async (rule, event, automationId = automation.id) => {
     clock += 1_000
     vi.setSystemTime(clock)
     const raw = {
@@ -175,7 +176,7 @@ async function setup(rules: AutomationEventTrigger[]) {
       deliveryId: `del-${event.key}`,
       expiresAt: clock + 60_000,
       conversation: { source: 'github', externalId: `acme/web:${event.key}` },
-      automationId: automation.id,
+      automationId,
       triggerId: rule,
       botId: bot.id,
       event: {
@@ -195,9 +196,15 @@ async function setup(rules: AutomationEventTrigger[]) {
     )
     return (await dispatched?.done)?.outcome === 'accepted'
   }
-  const runs = () =>
-    store.listAutomationRuns(automation.id).toSorted((a, b) => a.createdAt - b.createdAt)
-  return { store, bot, automation, sessions, deliver, runs }
+  const runsOf = (automationId: string) =>
+    store.listAutomationRuns(automationId).toSorted((a, b) => a.createdAt - b.createdAt)
+  const runs = () => runsOf(automation.id)
+  /** Another automation of the bot, and its runs. */
+  const another = (name: string, on: AutomationEventTrigger[]) => {
+    const { id } = seedBotAutomation(store, bot, {}, { name, ...EVENT_ONLY_SCHEDULE, on })
+    return { id, runs: () => runsOf(id) }
+  }
+  return { store, bot, automation, sessions, deliver, runs, another }
 }
 
 describe('GitHub rules through the connector run hook', () => {
@@ -612,9 +619,10 @@ describe('GitHub rules through the connector run hook', () => {
         expect(await deliver('failed', pushedFailure(ownCommit()))).toBe(true)
         await work()
         expect(await deliver('failed', pushedFailure(ownCommit()))).toBe(true)
-        // This run's chat shows no folder it worked in, so who made the next commit is not known.
+        // This run's chat shows no folder it worked in, and no other run's holds the next commit
+        // (BAD-2136), so who made it is not known.
         await chatRuns(runs, shell('ls'))
-        expect(await deliver('failed', pushedFailure(ownCommit()))).toBe(true)
+        expect(await deliver('failed', pushedFailure(agentCommit()))).toBe(true)
         expect(runs().at(-1)?.event?.ciCommitUnknown).toBe(true)
         expect(runs().at(-1)?.event?.ciAgentCommit).toBeUndefined()
         await work()
@@ -623,6 +631,88 @@ describe('GitHub rules through the connector run hook', () => {
         await work()
         expect(await deliver('failed', pushedFailure(ownCommit()))).toBe(true)
         expect(skipped(runs)).toEqual([false, false, false, false, false, true])
+      })
+
+      // BAD-2136: a commit any run on this host made counts for every ci_failed rule on the branch.
+      describe('and another run made the commit (BAD-2136)', () => {
+        const PR = { repoId: '777', number: 1, headRef: 'docs', headSha: 'e'.repeat(40) }
+        const inOwn = () => shell(`cd ${own} && git commit -qam fix`)
+
+        it("holds both of two rules whose agents push in turn, and a person's commit starts both again", async () => {
+          const { deliver, runs, another } = await setup([rule('failed', 'ci_failed')])
+          const second = another('Fix the suite too', [rule('failed-too', 'ci_failed')])
+          /** One failed commit, delivered to both rules; each one's agent then works where it does. */
+          const fails = async (sha: string) => {
+            expect(await deliver('failed', pushedFailure(sha))).toBe(true)
+            expect(await deliver('failed-too', pushedFailure(sha), second.id)).toBe(true)
+            if (!skipped(runs).at(-1)) {
+              await workInRepo(runs)
+              await chatRuns(second.runs, inOwn())
+            }
+          }
+          await fails('c'.repeat(40))
+          for (const commit of [agentCommit, ownCommit, agentCommit, ownCommit]) {
+            await fails(commit())
+          }
+          const held = [false, false, false, false, true]
+          expect(skipped(runs)).toEqual(held)
+          expect(skipped(second.runs)).toEqual(held)
+          expect(runs().at(-1)?.error).toContain('CI fix loop limit: 3 failed runs')
+
+          await fails('d'.repeat(40))
+          for (const one of [runs, second.runs]) {
+            expect(skipped(one).at(-1)).toBe(false)
+            expect(one().at(-1)?.event).not.toHaveProperty('ciAgentCommit')
+          }
+        })
+
+        it('counts a commit an earlier, slower run made after a newer one started, also once its worktree is gone', async () => {
+          const { deliver, runs } = await setup([rule('failed', 'ci_failed')])
+          expect(await deliver('failed', pushedFailure('c'.repeat(40)))).toBe(true)
+          await chatRuns(runs, inOwn())
+          const slow = runs().at(-1)!
+          expect(await deliver('failed', pushedFailure('d'.repeat(40)))).toBe(true)
+          await workInRepo(runs)
+          expect(await deliver('failed', pushedFailure(ownCommit()))).toBe(true)
+          expect(runs().at(-1)?.event?.ciAgentCommit).toBe(true)
+          await workInRepo(runs)
+
+          const sha = ownCommit()
+          const observe = forkObserveCiRunCalls(() => {})
+          const items = chatCalls.get(slow.chatSessionId!)
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hook reads only the published items.
+          observe(slow.chatSessionId!, {} as never, { publication: { items } } as never)
+          await vi.waitFor(async () =>
+            expect((await ciRunCommitsOf(slow.id))?.commits).toContain(sha)
+          )
+          git('worktree', 'remove', '--force', own)
+          expect(await deliver('failed', pushedFailure(sha))).toBe(true)
+          expect(runs().at(-1)?.event?.ciAgentCommit).toBe(true)
+        })
+
+        it("counts what a run of any automation committed, and not a person's commit in the checkout it was started in", async () => {
+          const { deliver, runs, another, store } = await setup([rule('failed', 'ci_failed')])
+          const daily = another('Tidy the docs', [rule('opened', 'pr_opened')])
+          const opened = { key: 'pr-1', actorId: MEMBER, subject: 'acme/web#1', pr: PR }
+          expect(await deliver('opened', opened, daily.id)).toBe(true)
+          await chatRuns(daily.runs, inOwn())
+          // The run was started in the checkout a person works in.
+          const checkout = `repo-1::${repo}`
+          worktrees.set(`id:${checkout}`, { branch: BRANCH, path: repo })
+          const listed = store.listAutomationRuns.bind(store)
+          vi.spyOn(store, 'listAutomationRuns').mockImplementation((id) =>
+            listed(id).map((run) =>
+              run.automationId === daily.id ? { ...run, workspaceId: checkout } : run
+            )
+          )
+
+          expect(await deliver('failed', pushedFailure(ownCommit()))).toBe(true)
+          expect(runs().at(-1)?.event?.ciAgentCommit).toBe(true)
+          await chatRuns(runs, inOwn())
+          expect(await deliver('failed', pushedFailure(agentCommit()))).toBe(true)
+          expect(runs().at(-1)?.event).not.toHaveProperty('ciAgentCommit')
+          expect(runs().at(-1)?.event).not.toHaveProperty('ciCommitUnknown')
+        })
       })
 
       // BAD-2118: the commits are noted as the chat's calls are journalled, before it cleans up.
