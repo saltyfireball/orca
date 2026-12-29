@@ -2185,6 +2185,25 @@ ones `SLRM-123 `).
     over a dialog that reads its arguments as Electron's does, on darwin and win32: the box has its
     parent window, the title, who asks, what, the reason and both buttons; Don't Allow and an
     options-less OK refuse and nothing runs.
+  - **A question ends with the call that asked it (BAD-2191).** The gate was never told that the caller
+    had gone, so after Stop the box stayed for up to two minutes, and Allow made the change for an
+    agent that no longer ran. No caller checked afterwards: each goes on as soon as the gate returns,
+    so the check is in the gate and covers them all. When the connection of the call closes (the orca
+    command ends, or a paired computer's connection does), the box closes and the call is refused:
+    `... asked but was gone before the answer. Nothing was changed.` An Allow that arrives with it is
+    refused too. The question of a caller that still runs is unchanged; the CLI waits longer than the
+    two minutes.
+    - **Shared questions.** Two computer actions of one chat share one box (BAD-2186). When the call
+      that opened it goes, the other asks its own.
+    - **Limits.** The connection is what is read: a command the agent started detached, which outlives
+      Stop, keeps its question. A change already under way when the caller goes is not undone. The
+      notice sent when no window is focused stays on the phone.
+    - **Test.** `owner-actions-unclaimed-paired.test.ts`: over the real runtime socket and a real paired
+      connection, the hang-up closes the question and a late Allow changes nothing; and an Allow in
+      the same moment is refused. They fail with the signal not passed.
+    - **Code.** `askPerson` in `pairing-person-gate.ts`, `computer-foreground-person.ts`. Upstream hook:
+      `dispatcher-stream-options.ts` puts the connection's signal on the handler context as
+      `forkCallerGone` (`fork-rpc-context.ts`); upstream's `signal` is set only for calls it stops itself.
 - **An agent changes only its own automations (BAD-1542).** `automation.update`, `.delete` and
   `.runNow` took an id and no caller check, so any agent that could run `orca automations` could
   edit (prompt, schedule, enable or disable), remove or run the owner's or another bot's
@@ -17775,6 +17794,7 @@ Apply these in this order. Each one is a single commit.
 875. `BAD-2210 A chat that webhooks, agent mail or its own waits start 20 times in a row with no message from a person holds the next ones, with one Decision inbox row`
 876. `BAD-2229 The phone's Artifacts library reads pages on the share host its paired computer names, Blackfish's or upstream's, and refuses any other`
 877. `BAD-2142 An agent outside Orca that names a chat needs a spawn token that chat was given, now or at an earlier start: a made-up one and another chat's old one are refused; only hashes are kept, for 30 days`
+878. `BAD-2191 A question an orca command or a paired computer asks the person closes when that call ends, and an Allow pressed as it went changes nothing`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

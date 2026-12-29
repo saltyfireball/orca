@@ -90,6 +90,7 @@ export function rpcContextFromTransport(
     forkSocketCallerPid: options?.forkSocketCallerPid,
     forkSocketPeerPid: options?.forkSocketPeerPid,
     forkCallerSpawnToken: options?.forkCallerSpawnToken,
+    forkCallerGone: options?.connectionSignal ?? options?.signal,
     pairing: options?.pairing,
     pairingDirectEndpoints: options?.pairingDirectEndpoints,
     pairingAdmin: options?.pairingAdmin,
