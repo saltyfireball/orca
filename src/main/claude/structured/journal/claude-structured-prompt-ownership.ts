@@ -20,6 +20,7 @@ import {
 } from '../permissions/claude-prompt-registry'
 import { CLAUDE_STOP_GRACE_MS } from '../turns/claude-request-end-wait'
 import { askKeptBypassLeavingPlan } from '../../relay/claude-kept-permission'
+import { forkSessionSuggestions } from '../../../fork/claude-session-allow/claude-session-suggestions'
 import { errorMessage } from '../../../../shared/errors/error-message'
 
 type CancelInput = Parameters<StructuredAgentSessionAdapter['cancelTurn']>[0]
@@ -134,11 +135,16 @@ export async function cancelClaudeStructuredTurn(input: {
 }
 
 function prepareClaudePromptReply(
+  session: ClaudeSession,
   prompt: ClaudePendingPrompt,
   response: AnswerInput['response']
 ): ClaudePromptReply {
   try {
-    return buildClaudePromptReply(prompt, response)
+    // Fork (BAD-2172): "Allow for this session" never changes the mode behind the chat's pill.
+    return buildClaudePromptReply(
+      { ...prompt, suggestions: forkSessionSuggestions(prompt.suggestions, session) },
+      response
+    )
   } catch (error) {
     throw new AgentSessionPromptAnswerRejectedError(errorMessage(error))
   }
@@ -159,7 +165,7 @@ export async function answerClaudeStructuredPrompt(input: {
     throw new AgentSessionPromptUnavailableError(request.itemId)
   }
   try {
-    const reply = prepareClaudePromptReply(claim.found.prompt, request.response)
+    const reply = prepareClaudePromptReply(session, claim.found.prompt, request.response)
     await request.commit()
     if (request.response.kind === 'answers') {
       await grantClaudeAttachmentFolders(session, { sessionId: request.sessionId })

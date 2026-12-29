@@ -1737,6 +1737,18 @@ ones `SLRM-123 `).
     settings store: Full access refused with no window while the default is Ask, Auto asked once
     and going after Allow, Ask or no mode and every person caller at once, a Full access default
     unasked, and the asking chat's own mode).
+  - **Allow for this session keeps the mode the chat shows (BAD-2172).** For an edit, Claude's only
+    suggestion behind "Allow for this session" is a change of permission mode to Accept edits, and Orca
+    sent it back as it came: an Auto chat then asked for every shell command while its pill still said
+    Auto. Now the change goes back only from a chat Claude runs in Ask, and only to Accept edits; from
+    Auto, Full access or Plan it is left out, and the chat stays in its mode. Tool and folder rules go
+    back as before, for the session. An Ask chat's pill then reads Accept edits, from Claude's own
+    report, on the desktop and the phone. That is no pick: the saved choice stays Ask, and Ask chosen
+    again goes to Claude. Code: `src/main/fork/claude-session-allow/` and
+    `src/shared/fork/claude-session-allow-mode.ts`. Upstream hooks:
+    `claude-structured-prompt-ownership.ts` (`prepareClaudePromptReply` filters the suggestions) and
+    `structured-agent-session-permission-option.ts` (the shown mode, with `running` read before it).
+    Test: `claude-session-allow.test.ts` (the real prompt registry, permission callback and answer).
   - **A fork of a chat (BAD-1919).** `agentSession.create` with `forkFrom` takes no options and the
     fork inherits the source chat's permission mode (`structured-agent-session-fork.ts`), so the
     BAD-1855 check saw no asked mode and an agent on Ask that named a Full access chat got a Full
@@ -16698,6 +16710,7 @@ Apply these in this order. Each one is a single commit.
 803. `BAD-2149 Deleting a workspace by name is refused while its drive is not connected and names the drive, forced or not, and a person who read that can still Force Delete it`
 804. `BAD-2144 Deleting or cleaning up a workspace stops at a paused rebase, merge, cherry-pick, revert or bisect and names it, and the snapshot before a Force Delete keeps the edits an autostash set aside`
 805. `BAD-2188 Deleting a workspace with nested worktrees checks the workspace and runs its archive hook before any nested worktree is deleted, so a refused delete changes nothing`
+806. `BAD-2172 Allow for this session on an edit no longer moves an Auto, Full access or Plan chat to Accept edits, and an Ask chat it does move shows Accept edits in its permission pill`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
