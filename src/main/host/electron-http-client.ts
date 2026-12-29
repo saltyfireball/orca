@@ -9,6 +9,8 @@ import {
 import type { NetworkProxySettings } from '../../shared/network/network-proxy'
 import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
 import { fetchWithElectronClientRequest } from './electron-client-request-fetch'
+import { fetchKeepingSecretsHome } from '../fork/redirect-secrets/electron-redirects'
+import { holdsSecretHeader } from '#shared/fork/secret-headers'
 
 function isHttpUrl(url: string): boolean {
   try {
@@ -36,6 +38,16 @@ async function fetchFromSession(
   init: MainHttpFetchInit | undefined
 ): Promise<Response> {
   const { beforeSend, ...requestInit } = init ?? {}
+  if (
+    isHttpUrl(url) &&
+    (requestInit.redirect ?? 'follow') === 'follow' &&
+    holdsSecretHeader(requestInit.headers)
+  ) {
+    // Waits for the proxy policy, as below: a cold request must not go out before it.
+    await hasConfiguredProxyCredentials(proxySession, requestInit.signal ?? undefined)
+    beforeSend?.()
+    return fetchKeepingSecretsHome(url, requestInit, proxySession)
+  }
   // Electron's session.fetch rejects redirect:'manual'; ClientRequest exposes manual hops and answers proxy login.
   const useClientRequest =
     isHttpUrl(url) &&

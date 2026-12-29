@@ -1,8 +1,9 @@
 import { resolveEnvProxyForUrl } from '../../shared/network/websocket/env-proxy-websocket-agent'
 import { abortReason, REDIRECT_STATUSES, sendProxiedHttpRequest } from './node-env-proxy-request'
 import { directFetchWithOsTrust, getOsTrustCa } from './node-system-ca'
+import { dropSecretHeaders, holdsSecretHeader } from '#shared/fork/secret-headers'
 
-const MAX_REDIRECTS = 20
+export const MAX_REDIRECTS = 20
 const PROXY_KEYS = [
   'https_proxy',
   'HTTPS_PROXY',
@@ -30,7 +31,11 @@ function resolveHttpProxy(targetUrl: string | URL, env: Record<string, string | 
     : null
 }
 
-function stampResponseMeta(response: Response, finalUrl: URL, redirected: boolean): Response {
+export function stampResponseMeta(
+  response: Response,
+  finalUrl: URL,
+  redirected: boolean
+): Response {
   const clean = new URL(finalUrl.href)
   clean.hash = ''
   Object.defineProperties(response, {
@@ -59,7 +64,7 @@ function snapshotMutableBody(body: BodyInit | null | undefined): BodyInit | null
   return body
 }
 
-async function readRequestBody(
+export async function readRequestBody(
   request: Request,
   signal?: AbortSignal
 ): Promise<Uint8Array<ArrayBuffer>> {
@@ -102,7 +107,7 @@ const dropsRedirectBody = (status: number, method: string): boolean =>
   (status === 303 && method !== 'GET' && method !== 'HEAD') ||
   ((status === 301 || status === 302) && method === 'POST')
 
-function advanceRedirect(
+export function advanceRedirect(
   currentUrl: URL,
   currentMethod: string,
   headers: Headers,
@@ -118,8 +123,7 @@ function advanceRedirect(
   headers.delete('host')
   headers.delete('proxy-authorization')
   if (nextUrl.origin !== currentUrl.origin) {
-    headers.delete('authorization')
-    headers.delete('cookie')
+    dropSecretHeaders(headers)
   }
   if (dropsRedirectBody(status, currentMethod)) {
     BODY_HEADERS.forEach((name) => headers.delete(name))
@@ -140,7 +144,10 @@ export async function fetchWithNodeEnvProxy(
   env: Record<string, string | undefined> = process.env,
   beforeSend?: () => void
 ): Promise<Response> {
-  if (!hasEnvProxy(env)) {
+  // Native fetch drops only Authorization and Cookie on another server, not a key header.
+  const followsWithSecret =
+    (init?.redirect ?? 'follow') === 'follow' && holdsSecretHeader(init?.headers)
+  if (!hasEnvProxy(env) && !followsWithSecret) {
     return directFetchWithOsTrust(input, init, beforeSend)
   }
   const initialResolved = resolveHttpProxy(input, env)
