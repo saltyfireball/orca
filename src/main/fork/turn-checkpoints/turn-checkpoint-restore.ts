@@ -50,6 +50,23 @@ async function removeTreeFile(workTree: string, path: string): Promise<string | 
   return dirname(full)
 }
 
+/** The first folder on the way to `path` that is a link, relative to the working tree. */
+async function linkedParent(workTree: string, path: string): Promise<string | null> {
+  const parts = path.split('/').slice(0, -1)
+  for (let depth = 1; depth <= parts.length; depth += 1) {
+    const folder = parts.slice(0, depth).join('/')
+    try {
+      // Node reports a Windows junction as a symbolic link too.
+      if ((await lstat(join(workTree, folder))).isSymbolicLink()) {
+        return folder
+      }
+    } catch {
+      return null
+    }
+  }
+  return null
+}
+
 async function onDisk(workTree: string, path: string): Promise<boolean> {
   return lstat(join(workTree, path)).then(
     () => true,
@@ -82,6 +99,8 @@ export type RestoreOutcome = {
   changedFiles: number
   /** Files left as they are: ignored at the checkpoint, or ignored now and newer than it. */
   kept: string[]
+  /** Linked folders (a junction the agent made) whose files were left out of the restore. */
+  links: string[]
 }
 
 /**
@@ -90,14 +109,21 @@ export type RestoreOutcome = {
  * of the restored state after. Left alone: a file the checkpoint left out because it was ignored or
  * over the size cap then, although it no longer is, and an ignored file on disk that the checkpoint
  * holds an older copy of (an undo of such a restore). A file ignored only after a checkpoint took it
- * is still put back.
+ * is still put back. On Windows nothing is written through a linked folder either (BAD-2176).
  */
 export async function restoreCheckpoint(
   git: CheckpointGit,
   shadow: Shadow,
   id: string,
-  options: { now: number; maxFileBytes: number; origin?: CheckpointOrigin }
+  options: {
+    now: number
+    maxFileBytes: number
+    origin?: CheckpointOrigin
+    /** Git for Windows writes through a junction as if it were a folder; elsewhere git replaces a link. */
+    gitFollowsLinks?: boolean
+  }
 ): Promise<RestoreOutcome> {
+  const gitFollowsLinks = options.gitFollowsLinks ?? process.platform === 'win32'
   const target = (await listCheckpoints(git, shadow)).find((item) => item.id === id)
   if (!target) {
     throw new Error(`No checkpoint ${id}.`)
@@ -111,13 +137,14 @@ export async function restoreCheckpoint(
   })
   const changes = await treeDiff(git, shadow, pre.tree, target.tree)
   if (changes.length === 0) {
-    return { target, pre, preCreated, restore: null, changedFiles: 0, kept: [] }
+    return { target, pre, preCreated, restore: null, changedFiles: 0, kept: [], links: [] }
   }
   await inShadow(git, shadow, ['read-tree', target.tree])
   const added = changes.filter((item) => item.status === 'D').map((item) => item.path)
   const leftOut = await leftOutOfCheckpoint(git, shadow, target.id, added)
   const isIgnoredNow = await ignoredNow(git, shadow, pre.id)
   const kept = [...leftOut]
+  const links = new Set<string>()
   let changedFiles = 0
   const touchedDirs = new Set<string>()
   for (const path of added.filter((item) => !leftOut.has(item))) {
@@ -125,12 +152,20 @@ export async function restoreCheckpoint(
     if (dir) {
       touchedDirs.add(dir)
       changedFiles += 1
+      continue
+    }
+    const link = gitFollowsLinks ? await linkedParent(shadow.workTree, path) : null
+    if (link) {
+      links.add(link)
     }
   }
   await pruneEmptyDirs(shadow.workTree, touchedDirs)
   const writes: string[] = []
   for (const { path } of changes.filter((item) => item.status !== 'D')) {
-    if (isIgnoredNow(path) && (await onDisk(shadow.workTree, path))) {
+    const link = gitFollowsLinks ? await linkedParent(shadow.workTree, path) : null
+    if (link) {
+      links.add(link)
+    } else if (isIgnoredNow(path) && (await onDisk(shadow.workTree, path))) {
       kept.push(path)
     } else {
       writes.push(path)
@@ -155,6 +190,7 @@ export async function restoreCheckpoint(
     preCreated,
     restore: restored.created ? restored.checkpoint : null,
     changedFiles,
-    kept
+    kept,
+    links: [...links]
   }
 }

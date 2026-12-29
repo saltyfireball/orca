@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createLostWorkSandbox, type LostWorkSandbox } from '../lost-work/lost-work.test-fixture'
 import type { CheckpointGit } from './turn-checkpoint-shadow'
@@ -57,9 +57,10 @@ afterEach(async () => {
   await sandbox.dispose()
 })
 
-function makeService() {
+function makeService(runner: CheckpointGit = git, gitFollowsLinks?: boolean) {
   return createTurnCheckpointService({
-    git,
+    git: runner,
+    gitFollowsLinks,
     root: join(sandbox.root, 'store'),
     config: () => readForkTurnCheckpointSettings(settings),
     now: () => (clock += 10),
@@ -237,6 +238,69 @@ describe('restore and undo', () => {
     await service.restore(path, baseline.id)
     expect(await read(outside, 'victim.txt')).toBe('safe\n')
   })
+})
+
+// BAD-2176: Git for Windows writes through a junction as if it were a folder. Here a symlink git does
+// not see (an exclude hides it) stands in for the junction, and checkout-index is played by plain
+// writes that follow links, as Git for Windows does.
+const junctionGit: CheckpointGit = async (args, options) => {
+  if (!args.includes('checkout-index') || args.some((arg) => arg.startsWith('--prefix='))) {
+    return git(args, options)
+  }
+  for (const path of (options.stdin ?? '').split('\0').filter(Boolean)) {
+    const text = await git(['cat-file', 'blob', `:${path}`], { cwd: options.cwd, env: options.env })
+    await mkdir(dirname(join(options.cwd, path)), { recursive: true })
+    await writeFile(join(options.cwd, path), text)
+  }
+  return ''
+}
+
+describe('a folder the agent replaced with a junction', () => {
+  it.skipIf(process.platform === 'win32')(
+    'is not written through: the outside file stays and the link is named',
+    async () => {
+      const service = makeService(junctionGit, true)
+      const path = await repoWorkspace()
+      const outside = await folder('outside')
+      await writeFile(join(outside, 'x.txt'), 'outside\n')
+      await mkdir(join(path, 'lib', 'deep'), { recursive: true })
+      await writeFile(join(path, 'lib', 'deep', 'x.txt'), 'committed\n')
+      await service.captureForTurn(path, 'baseline')
+      const [baseline] = (await service.list(path)).checkpoints
+
+      await rm(join(path, 'lib', 'deep'), { recursive: true })
+      await symlink(outside, join(path, 'lib', 'deep'), 'junction')
+      await writeFile(join(path, '.git', 'info', 'exclude'), '/lib/deep\n')
+      await writeFile(join(path, 'a.txt'), 'changed\n')
+      await service.captureForTurn(path, 'turn')
+
+      const restored = await service.restore(path, baseline.id)
+      expect(await read(outside, 'x.txt')).toBe('outside\n')
+      expect(await read(path, 'a.txt')).toBe('one\n')
+      expect(restored.changedFiles).toBe(1)
+      expect(restored.note).toContain('lib/deep')
+    }
+  )
+
+  it.runIf(process.platform === 'win32')(
+    'on Windows, with real git and a real junction',
+    async () => {
+      const service = makeService()
+      const path = await repoWorkspace()
+      const outside = await folder('outside')
+      await writeFile(join(outside, 'x.txt'), 'outside\n')
+      await mkdir(join(path, 'lib'))
+      await writeFile(join(path, 'lib', 'x.txt'), 'committed\n')
+      await service.captureForTurn(path, 'baseline')
+      const [baseline] = (await service.list(path)).checkpoints
+      await rm(join(path, 'lib'), { recursive: true })
+      await symlink(outside, join(path, 'lib'), 'junction')
+      await service.captureForTurn(path, 'turn')
+      const restored = await service.restore(path, baseline.id)
+      expect(await read(outside, 'x.txt')).toBe('outside\n')
+      expect(restored.note).toContain('lib')
+    }
+  )
 })
 
 // BAD-2157: an agent that stops ignoring a file must not make a restore delete it.

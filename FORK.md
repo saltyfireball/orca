@@ -10596,6 +10596,16 @@ ones `SLRM-123 `).
     folder that was ignored whole is kept, and ignore rules outside the project (the global excludes
     file) are read as they are now. Tests: `turn-checkpoint.test.ts`, "files ignored at the
     checkpoint", real git through the service.
+  - A junction on Windows (BAD-2176). Deletions refused a path through a linked folder, but every
+    path to write went to `checkout-index -f`. Git replaces a symbolic link on the way, and T3 Code
+    found that Git for Windows takes a junction for a plain folder, so a restore could write a
+    committed file into whatever folder an agent had linked there. On Windows the parents of each
+    path are now read first: files behind a link are not written, the link stays (it may be the
+    person's own), the `note` names it and says to remove it and restore again, and they are not in
+    `changedFiles`. macOS and Linux keep git's own handling. Test: `turn-checkpoint.test.ts`, where a
+    symlink and a writer that follows links stand in for the junction (the outside file is
+    overwritten with the check undone); a second case with a real junction runs on Windows only and
+    has not been run yet.
   - Restore is refused while another agent of this host is `working` or `blocked` in the same
     directory; `--force` overrides (a stale row would otherwise lock the user out).
   - Retention: `forkTurnCheckpointKeep` (50) newest and `forkTurnCheckpointRetentionDays` (3)
@@ -16788,6 +16798,7 @@ Apply these in this order. Each one is a single commit.
 808. `BAD-2147 A skill installed or updated from a repository the safety list names is switched off as soon as the skills lock file changes, and Orca does not type an install command for one`
 809. `BAD-2183 Keep main current never overwrites an ignored file such as .env: its fast-forward passes --no-overwrite-ignore and reports the files that stopped it`
 810. `BAD-2157 A turn checkpoint keeps the list and rules of what it left out, so a restore never deletes a file that was ignored or over the size cap then, and an undo never puts an older ignored file over a newer one`
+811. `BAD-2176 A turn checkpoint restore on Windows writes nothing through a junction: the files behind it are left out, the link is named and the count holds only files that changed`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

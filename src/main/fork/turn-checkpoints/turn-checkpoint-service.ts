@@ -38,6 +38,8 @@ export type TurnCheckpointServiceDeps = {
   now: () => number
   /** Agents that look busy in the workspace's folder right now (their ids or names). */
   busyAgents: (workspacePath: string) => string[]
+  /** Whether git writes through a linked folder; unset is Windows only (BAD-2176). */
+  gitFollowsLinks?: boolean
 }
 
 export type TurnCheckpointService = ReturnType<typeof createTurnCheckpointService>
@@ -58,8 +60,14 @@ function nameSome(paths: readonly string[]): string {
   return `${paths.slice(0, NAMED_PATHS).join(', ')}${more > 0 ? ` and ${more} more` : ''}`
 }
 
-function restoreNote({ changedFiles, kept }: RestoreOutcome): string | null {
+function restoreNote({ changedFiles, kept, links }: RestoreOutcome): string | null {
   const lines: string[] = []
+  if (links.length > 0) {
+    lines.push(
+      `Not restored, because it is a link to another folder: ${nameSome(links)}. ` +
+        'Remove the link and restore again.'
+    )
+  }
   if (kept.length > 0) {
     lines.push(`Left as they are (ignored, or over the size limit): ${nameSome(kept)}.`)
   }
@@ -218,7 +226,8 @@ export function createTurnCheckpointService(deps: TurnCheckpointServiceDeps) {
       }
       const outcome = await restoreCheckpoint(deps.git, shadowFor(deps.root, workspacePath), id, {
         now: deps.now(),
-        maxFileBytes
+        maxFileBytes,
+        gitFollowsLinks: deps.gitFollowsLinks
       })
       return {
         restoredTo: publicCheckpoint(outcome.target),
