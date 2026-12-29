@@ -14359,6 +14359,25 @@ ones `SLRM-123 `).
     `fork-quick-task.ts` (the asks method). No upstream hooks: the specs ride in
     `FORK_CARD_ROUTE_COMMAND_SPECS` and the handlers in `FORK_HANDLER_GROUPS`.
 
+- **What a chat starts never runs wider than that chat (BAD-2195).** With Full access as the owner's
+  default, a chat on Ask could start a terminal worker, run `orca agent launch` or save an automation
+  that ran on Full access. Each now starts at the lower of the chat's mode and the mode it would have
+  had, with no question.
+  - A start runs in a scope that holds the calling chat's mode
+    (`src/main/fork/starter-permission/starter-permission-scope.ts`). The terminal plan and chat
+    creation read it last, so it also holds a `--profile`'s mode and a permission flag in the launch's
+    or the owner's Arguments. A follow-up that resumes a closed terminal worker is held the same way.
+  - An automation gets the lower mode written into its saved setup, on create and on an edit of its
+    prompt, agent or launch setup. A mode wider than the owner's default still needs a person's yes
+    (BAD-1894), and that yes stands. Another maker's automation keeps its mode: that edit already asks.
+  - A chat or bot on Full access, or on the agent's own settings, starts work exactly as before.
+  - Not limited, because the caller's mode is not known: a coordinator or launch in a terminal, and
+    `agent launch` or an automation from a paired computer. They take the owner's default, as before.
+    So does a terminal worker started over the older attach to a paired server.
+  - Also as before: an automation that runs as a bot uses the bot's own mode; an agent with no
+    permission modes; a permission flag inside the owner's command override; and, for an automation
+    that runs in a terminal, a permission flag in the owner's Arguments.
+  - Test: `starter-permission.test.ts` (the three starts, the resume, Auto, Full, own, a terminal).
 - **A paired start keeps its coordinator's permission (BAD-1568).** Upstream v1.4.298 (#59420)
   starts every chat-lineage worker a paired Orca places on another host in Ask, since no requester
   proof crosses the pairing. Bots and coordinators start nearly all their workers on paired servers,
@@ -17325,6 +17344,7 @@ Apply these in this order. Each one is a single commit.
 846. `BAD-2212 A diff Orca only reads never locks or rewrites the index, so a cut read leaves no index.lock behind`
 847. `BAD-2198 A chat's rewind on Windows leaves everything behind a junction alone, rewinds the rest and names the link in the chat`
 848. `BAD-2175 A chat handed to the other agent starts at the lower of its own permission mode and that agent's default, and is not handed back to an earlier chat with a wider mode`
+849. `BAD-2195 A terminal worker, an agent launch or an automation started from a chat runs no wider than that chat's permission mode`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

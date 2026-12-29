@@ -3,34 +3,34 @@
 // `--strict-mcp-config` and `--mcp-config=<file>` after its own arguments, the file holding only
 // the kept servers' definitions (0600, never in argv). Where that cannot work it refuses, naming
 // why. Without a profile the launch is untouched, byte for byte.
-import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import {
   agentLaunchPermissionSettings,
   resolveTuiAgentLaunchRawArgs
-} from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
-import { readLaunchPermissionChoice } from '../../../shared/agent-launch/permissions/tui-agent-permission-choice'
+} from '#shared/agent-launch/choices/tui-agent-launch-defaults'
+import { readLaunchPermissionChoice } from '#shared/agent-launch/permissions/tui-agent-permission-choice'
 import {
   quoteStartupArg,
   resolveStartupShell,
   type AgentStartupShell
-} from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
-import { FORK_MCP_PROFILE_ALL } from '../../../shared/fork/mcp-profiles'
+} from '#shared/agent-launch/startup/tui-agent-startup-shell'
+import { FORK_MCP_PROFILE_ALL } from '#shared/fork/mcp-profiles'
 import {
   FORK_CLAUDE_SYSTEM_DEFAULT,
   FORK_CLAUDE_TERMINAL_ACCOUNT_ENV
-} from '../../../shared/fork/claude-account-move'
-import { resolveTerminalStartupCwd } from '../../../shared/shell/launch/terminal-startup-cwd'
+} from '#shared/fork/claude-account-move'
+import { resolveTerminalStartupCwd } from '#shared/shell/launch/terminal-startup-cwd'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { InvalidArgumentError } from '../../runtime/rpc/core'
-import type { Repo } from '../../../shared/repository/repo-types'
-import { getRepoSshConnectionId } from '../../../shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import { getRepoSshConnectionId } from '#shared/execution-host/execution-host'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { forkMcpClaudeTerminalArgs } from './mcp-claude-launch'
 import { currentForkMcpLaunchScope } from './mcp-launch-scope'
 import { currentForkAgentProfileLaunch } from '../agent-profiles/agent-profile-launch-scope'
 import { forkAgentProfileTerminalLaunch } from '../agent-profiles/agent-profile-launch-apply'
-import type { AgentLaunchPreferences } from '../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import type { AgentLaunchPreferences } from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
 
 type Launch = {
   agentArgs?: string | null
@@ -140,7 +140,8 @@ export async function forkWorktreeStartupProfileInputs<S>(
     environment.sessionOptions ?? environment.toSessionOptions(environment.launchPreferences)
   const startup: Launch & { startupAgent: TuiAgent; launchPreferences?: AgentLaunchPreferences } = {
     startupAgent: agent,
-    ...(environment.launchPreferences ? { launchPreferences: environment.launchPreferences } : {})
+    ...(environment.launchPreferences ? { launchPreferences: environment.launchPreferences } : {}),
+    ...(environment.agentArgs !== undefined ? { agentArgs: environment.agentArgs } : {})
   }
   const applied = forkAgentProfileTerminalLaunch(
     startup,
@@ -150,7 +151,8 @@ export async function forkWorktreeStartupProfileInputs<S>(
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the same record with at most the permission entry added.
   const sessionOptions = (applied.sessionOptions ??
     environment.toSessionOptions(applied.opts.launchPreferences)) as S | undefined
-  const stock = environment.agentArgs !== undefined ? { agentArgs: environment.agentArgs } : {}
+  const { agentArgs } = applied.opts
+  const stock = agentArgs !== undefined ? { agentArgs } : {}
   const connectionId = getRepoSshConnectionId(environment.repo)
   const wslDistro =
     host.launchRuntime instanceof Error ? null : host.launchRuntime.pty.terminalWindowsWslDistro

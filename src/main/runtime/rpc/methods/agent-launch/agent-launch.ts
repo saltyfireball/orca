@@ -51,6 +51,7 @@ import {
 } from './agent-launch-target-authorization'
 import { admitLaunchListedEfforts } from './agent-launch-listed-efforts'
 import { resolveUnlaunchedIntent } from './agent-launch-intent-resolution'
+import { withinCallingChatMode } from '../../../../fork/starter-permission/starter-permission-scope'
 import { withForkLaunchChoice } from '../../../../fork/launch-defaults/launch-defaults-apply'
 import {
   publishEarlyTab,
@@ -67,39 +68,42 @@ async function runAgentLaunch(
   replaySafe?: ReplaySafeLaunch
 ): Promise<AgentLaunchResult> {
   const callerNavigationId = agentLaunchCallerNavigationId(context)
-  const result = await executeAgentLaunch({
-    runtime: context.runtime,
-    intent,
-    decidedMode,
-    ...(context.agentLaunchPolicy?.signal && { signal: context.agentLaunchPolicy.signal }),
-    surfaces: agentLaunchSurfaceFactory(
-      context,
-      replaySafe?.attachOperationId,
-      replaySafe?.callerKey,
-      // Workspace creation keeps host-wide chat activation, so the host's other clients open the new workspace on the chat.
-      callerNavigationId !== null && intent.target.kind === 'existing',
-      replaySafe?.terminalSpawn,
-      view
-    ),
-    workspaces: agentLaunchWorkspaceFactory(context, intent.agent, replaySafe?.worktreeCreate),
-    // The tab is shown as it is published, not after a prompt that can take a minute to land.
-    onSurfacePublished: async (surface) => {
-      try {
-        context.agentLaunchPolicy?.onSurfacePublished?.(surface)
-      } catch (error) {
-        console.warn('[agent-launch] publication bookkeeping failed', error)
-      }
-      view.early?.surfacePublished(surface)
-      replaySafe?.recordSurface(withPlacement(surface, view))
-      await selectLaunchedTab(
+  // Fork (BAD-2195): no wider than the chat whose agent ran the command.
+  const result = await withinCallingChatMode(context, () =>
+    executeAgentLaunch({
+      runtime: context.runtime,
+      intent,
+      decidedMode,
+      ...(context.agentLaunchPolicy?.signal && { signal: context.agentLaunchPolicy.signal }),
+      surfaces: agentLaunchSurfaceFactory(
         context,
-        surface,
-        view.presentation,
-        callerNavigationId,
-        intent.target.kind !== 'existing'
-      )
-    }
-  })
+        replaySafe?.attachOperationId,
+        replaySafe?.callerKey,
+        // Workspace creation keeps host-wide chat activation, so the host's other clients open the new workspace on the chat.
+        callerNavigationId !== null && intent.target.kind === 'existing',
+        replaySafe?.terminalSpawn,
+        view
+      ),
+      workspaces: agentLaunchWorkspaceFactory(context, intent.agent, replaySafe?.worktreeCreate),
+      // The tab is shown as it is published, not after a prompt that can take a minute to land.
+      onSurfacePublished: async (surface) => {
+        try {
+          context.agentLaunchPolicy?.onSurfacePublished?.(surface)
+        } catch (error) {
+          console.warn('[agent-launch] publication bookkeeping failed', error)
+        }
+        view.early?.surfacePublished(surface)
+        replaySafe?.recordSurface(withPlacement(surface, view))
+        await selectLaunchedTab(
+          context,
+          surface,
+          view.presentation,
+          callerNavigationId,
+          intent.target.kind !== 'existing'
+        )
+      }
+    })
+  )
   return withForkLaunchChoice(withPlacement(result, view), forkLaunch)
 }
 

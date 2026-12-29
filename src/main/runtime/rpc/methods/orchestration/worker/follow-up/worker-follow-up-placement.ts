@@ -11,6 +11,7 @@ import {
   resolveStructuredWorkerIdentity,
   structuredWorkerSession
 } from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
+import { limitTerminalResume } from '../../../../../../fork/starter-permission/starter-permission-scope'
 import type { WorkerFollowUpPlacement } from './worker-follow-up-choice'
 import {
   publishChatTabInBackground,
@@ -70,6 +71,7 @@ export async function reopenWorkerTerminal(
   dispatchId: string,
   launchPreferences?: AgentLaunchPreferences
 ): Promise<ReopenedWorker | null> {
+  launchPreferences = limitTerminalResume(session.agent, launchPreferences) // Fork (BAD-2195)
   const resumed = await mobileTerminals.resumeAgentSessionInWorkspace(worktreeId, {
     ...session,
     // Why null: without its own note the worker resumes unrecorded, never with another pane's.

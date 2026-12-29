@@ -5,6 +5,7 @@ import { receivingSidePermission } from '../../runtime/rpc/methods/orchestration
 import { BOT_ITEMS_WRITE_METHODS } from '../../runtime/rpc/methods/bots/items/write-methods'
 import { BOT_ITEM_ORIGIN_PREFIX } from '../../runtime/rpc/methods/bots/items/worker-origin'
 import { forkTaskProfileStart } from '../agent-profiles/agent-profile-task-launch'
+import { runWithinStarterPermission } from '../starter-permission/starter-permission-scope'
 
 export { prepareCodeWorkTip } from '../../runtime/rpc/methods/orchestration/worker/start/worker-code-work-tip'
 
@@ -25,7 +26,12 @@ export function startLocalWorker(args: LocalWorkerStartArgs): Promise<unknown> {
       settings: () => args.runtime.requireStore().getSettings()
     }
   )
-  return upstreamStartLocalWorker({ ...args, parentPermission })
+  // Fork (BAD-2195): a worker in a terminal starts no wider than this chat either.
+  return runWithinStarterPermission(
+    parentPermission?.mode,
+    () => args.runtime.requireStore().getSettings(),
+    () => upstreamStartLocalWorker({ ...args, parentPermission })
+  )
 }
 
 type LinkMethod = (typeof BOT_ITEMS_WRITE_METHODS)[number]

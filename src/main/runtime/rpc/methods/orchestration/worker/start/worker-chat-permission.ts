@@ -28,11 +28,15 @@ export function snapshotCoordinatorChatPermission(
   caller: OrchestrationEntryCaller | undefined
 ): CoordinatorChatPermission | undefined {
   const session = sessionCallerOf(caller)
-  const host = session && getStructuredAgentSessionHost()
-  if (!session || !host) {
+  return session && chatPermissionNow(session.sessionId)
+}
+
+/** Fork (BAD-2195): split out so any start can read the mode of the chat that asked. */
+export function chatPermissionNow(sessionId: string): CoordinatorChatPermission | undefined {
+  const host = getStructuredAgentSessionHost()
+  if (!host) {
     return undefined
   }
-  const { sessionId } = session
   const record = host.deps.store.getRecord(sessionId)
   if (!record) {
     return undefined
