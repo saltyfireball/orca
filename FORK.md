@@ -15713,6 +15713,20 @@ ones `SLRM-123 `).
     `install-queued-sender-access.ts`: imported from the chat's code it would join the journal workers'
     bundles and pass their size limit. Upstream hooks below.
 
+- **A teammate can't connect Telegram or Lark (BAD-2220).** Upstream v1.4.326 let a teammate a bot is
+  shared with run its Telegram and Feishu or Lark setup. Whoever finishes that setup is the link's
+  owner, and the link's owner approves tool requests and answers owner-only forms, so a teammate became
+  the owner in the chat app. The Lark state also showed them the pairing code.
+  - **Refused, with the reason.** Every setup step (Telegram's pairing, token, webhook and claim; Lark's
+    QR, manual app and pairing) refuses a teammate: "Only this bot's owner can connect it to Telegram,
+    Feishu or Lark. Ask them to do it." The setup says so, and the add and reconnect buttons are gone
+    for them. A teammate still sees a link, checks it and disconnects it.
+  - **Unchanged.** The owner's own setup, from any of their devices, and links that exist already: one a
+    teammate made before still counts them as its owner until it is removed (BAD-2218).
+  - **Test.** `teammate-connectors.test.ts` calls every step as a teammate and as the owner.
+    Code: `src/main/fork/teammate-chat-app-setup/teammate-chat-app-setup.ts`,
+    `src/shared/fork/teammate-chat-app-setup.ts`.
+
 - **Other people's @ names no file (BAD-2163).** Claude Code attaches the file an `@path` in a prompt
   names, with no tool call for a person or a command guard to see. So a stranger's message in a chat
   app, a card's text or a webhook's body could put a file of the owner's into the agent's context. In
@@ -17430,6 +17444,7 @@ Apply these in this order. Each one is a single commit.
 852. `BAD-2152 An Antigravity chat on a home Orca owns gets the user's own deny and ask rules`
 853. `BAD-2196 A bot's answer, reply or post sent through a connector cloud has keys and login tokens taken out on the computer whatever its length, and again in the Blackfish connector Worker`
 854. `BAD-2165 A queued message from a Telegram or Lark person or a teammate who has since lost the bot is not sent, and the chat says why; the owner's always goes`
+855. `BAD-2220 A teammate may not connect Telegram, Feishu or Lark to a bot shared with them, since whoever connects it counts as its owner there`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -20132,6 +20147,11 @@ Upstream files only get short hooks, which keeps merges small:
   kept by `agent-journal-typed-by.ts`, `journal-storage-schema.ts` and
   `journal-domain-queue-batch-body.ts` (`forkCombinedShares`). A merge that drops one fails
   `queued-sender-access.test.ts`.
+- Teammates and chat app setup (BAD-2220): the fork's `telegram-bot-person.ts` and
+  `connector-setup-person.ts` wrap the setup methods in `forkRefuseTeammateSetup`;
+  `bot-share-connector-views.ts` leaves `pairingCode` out; `bot-connectors.ts`, `BotAppsRows.tsx`,
+  `BotTelegramCard.tsx`, `BotLarkCard.tsx` and both `*SetupSteps.tsx` hide the steps or show the
+  reason. A merge that drops the wrap or the code's removal fails `teammate-connectors.test.ts`.
 - Ignored files on a pull (BAD-2189): `remote.ts` (`gitPullWithArgs`, after a fetch of its own where
   none was made) calls `forkKeepIgnoredFilesOnPull` and `remote-rebase.ts` (after its fetch)
   `forkKeepIgnoredFiles`; both pass its error on unworded. The stock `remote-pull-collision-real-git.test.ts` expects that one fetch. `commit-actions.ts`

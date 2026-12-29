@@ -7,6 +7,7 @@
 // host with no window refuses. As for bots.telegram (BAD-1734) and bots.discord (BAD-1742).
 // The reads stay open: state, and the users, members and people lookups the setup screens search.
 // The question names the connector, bot, user, workspace or app; never a grant or a pasted secret.
+import { forkRefuseTeammateSetup } from '../teammate-chat-app-setup/teammate-chat-app-setup'
 import { forkHoldByHandMethods, type ByHandHold } from './rpc-by-hand-person'
 
 // BAD-1827: `links` is upstream's generic bots.links.unlink beside the GitHub and Linear unlinks.
@@ -137,5 +138,7 @@ export function forkHoldConnectorSetupMethods<M extends readonly object[]>(
   connector: ForkSetupConnector,
   methods: M
 ): M[number][] {
-  return forkHoldByHandMethods(methods, `bots.${connector}`, holdsOf(connector))
+  return forkRefuseTeammateSetup(
+    forkHoldByHandMethods(methods, `bots.${connector}`, holdsOf(connector))
+  )
 }

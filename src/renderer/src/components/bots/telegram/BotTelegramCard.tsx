@@ -123,6 +123,8 @@ export function BotTelegramCard({
     { handle: face.handle, ...HOW_TO_ASK_ESCAPED }
   )
 
+  // Fork (BAD-2220): the host refuses a teammate's setup calls.
+  const ownerActs = !bot.shareViewer
   // Setting up again replaces every agent's saved credentials, so only the owner may.
   const unreadable = face.kind === 'credentials-unreadable'
   const lead =
@@ -182,7 +184,7 @@ export function BotTelegramCard({
       </BotConnectorNotice>
     ) : face.kind === 'unclaimed' ? (
       <BotConnectorNotice
-        actionLabel={t('bots.telegram.card.finishSetup', 'Finish setup')}
+        actionLabel={ownerActs ? t('bots.telegram.card.finishSetup', 'Finish setup') : undefined}
         disabled={busy}
         onAction={finishSetup}
       >
@@ -190,7 +192,7 @@ export function BotTelegramCard({
       </BotConnectorNotice>
     ) : face.kind === 'auth-error' ? (
       <BotConnectorNotice
-        actionLabel={t('bots.telegram.card.reconnect', 'Reconnect')}
+        actionLabel={ownerActs ? t('bots.telegram.card.reconnect', 'Reconnect') : undefined}
         disabled={busy}
         onAction={reconnectBot}
       >

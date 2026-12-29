@@ -137,8 +137,10 @@ export function DirectAppRow({
     connector &&
     connector.id !== 'google' &&
     connector.id !== 'imessage' &&
-    // Signs in as the owner.
-    !(bot.shareViewer && ['linear', 'github', 'discord'].includes(connector.id)) &&
+    // Signs in as the owner, or (BAD-2220) makes whoever connects it the owner there.
+    !(
+      bot.shareViewer && ['linear', 'github', 'discord', 'telegram', 'lark'].includes(connector.id)
+    ) &&
     !full &&
     !startupError
       ? connector.id === 'github'

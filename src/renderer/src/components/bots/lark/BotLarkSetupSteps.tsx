@@ -9,6 +9,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { cn } from '@/lib/class-names'
 import type { LarkRegion } from '../../../../../shared/connector-bot-lark-contract'
+import { FORK_OWNER_CONNECTS_CHAT_APPS } from '#shared/fork/teammate-chat-app-setup'
 import { AttentionDot } from '../needs-you/AttentionDot'
 import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
 import { formatQrCountdown } from '../connectors/connector-qr-countdown'
@@ -49,77 +50,80 @@ export function LarkErrorAlert(p: {
         ? p.error.where
         : null
   const settingReason = larkEndpointSettingReason(p.error)
-  const message = settingReason
-    ? t(
-        'bots.lark.error.invalidEndpointSetting',
-        '{{reason}} Correct or remove this environment variable on {{host}}, then restart Orca.',
-        { reason: settingReason, host: p.hostLabel }
-      )
-    : duplicateWhere === 'local'
-      ? t(
-          'bots.lark.error.appAlreadyLinkedLocal',
-          'This {{service}} app is already connected on this computer. Disconnect it first, or use a separate app.',
-          { service: p.service }
-        )
-      : duplicateWhere === 'unknown'
+  const message =
+    p.error === FORK_OWNER_CONNECTS_CHAT_APPS
+      ? p.error
+      : settingReason
         ? t(
-            'bots.lark.error.appAlreadyLinked',
-            'This {{service}} app is already connected on another computer. Disconnect it there, or use a separate app.',
-            { service: p.service }
+            'bots.lark.error.invalidEndpointSetting',
+            '{{reason}} Correct or remove this environment variable on {{host}}, then restart Orca.',
+            { reason: settingReason, host: p.hostLabel }
           )
-        : duplicateWhere !== null
+        : duplicateWhere === 'local'
           ? t(
-              'bots.lark.error.appAlreadyLinkedHost',
-              'This {{service}} app is already connected on {{host}}. Disconnect it there, or use a separate app.',
-              { service: p.service, host: duplicateWhere.host }
+              'bots.lark.error.appAlreadyLinkedLocal',
+              'This {{service}} app is already connected on this computer. Disconnect it first, or use a separate app.',
+              { service: p.service }
             )
-          : p.error === LARK_SETUP_ERR.invalidCredentials
+          : duplicateWhere === 'unknown'
             ? t(
-                'bots.lark.error.invalidCredentials',
-                'Those credentials were not accepted by {{service}}. Check the App ID, App Secret, and region.',
-                p
+                'bots.lark.error.appAlreadyLinked',
+                'This {{service}} app is already connected on another computer. Disconnect it there, or use a separate app.',
+                { service: p.service }
               )
-            : p.error === LARK_SETUP_ERR.denied
+            : duplicateWhere !== null
               ? t(
-                  'bots.lark.error.denied',
-                  'Sign-in was cancelled in {{service}}. Scan again or set up manually.',
-                  p
+                  'bots.lark.error.appAlreadyLinkedHost',
+                  'This {{service}} app is already connected on {{host}}. Disconnect it there, or use a separate app.',
+                  { service: p.service, host: duplicateWhere.host }
                 )
-              : typeof p.error === 'object' && p.error.code === LARK_SETUP_ERR.apiRefused
+              : p.error === LARK_SETUP_ERR.invalidCredentials
                 ? t(
-                    'bots.lark.error.apiRefused',
-                    '{{service}} refused the connection: {{reason}}',
-                    { service: p.service, reason: p.error.detail }
+                    'bots.lark.error.invalidCredentials',
+                    'Those credentials were not accepted by {{service}}. Check the App ID, App Secret, and region.',
+                    p
                   )
-                : p.error === LARK_SETUP_ERR.platformPolicy
+                : p.error === LARK_SETUP_ERR.denied
                   ? t(
-                      'bots.lark.error.platformPolicy',
-                      '{{service}} blocked this app (platform policy).',
+                      'bots.lark.error.denied',
+                      'Sign-in was cancelled in {{service}}. Scan again or set up manually.',
                       p
                     )
-                  : p.error === LARK_SETUP_ERR.botFeatureDisabled
+                  : typeof p.error === 'object' && p.error.code === LARK_SETUP_ERR.apiRefused
                     ? t(
-                        'bots.lark.error.botFeatureDisabled',
-                        'Turn on the bot feature for this app in the {{service}} developer console.',
-                        p
+                        'bots.lark.error.apiRefused',
+                        '{{service}} refused the connection: {{reason}}',
+                        { service: p.service, reason: p.error.detail }
                       )
-                    : p.error === LARK_SETUP_ERR.network
+                    : p.error === LARK_SETUP_ERR.platformPolicy
                       ? t(
-                          'bots.lark.error.network',
-                          "Couldn't reach {{service}} (network or proxy).",
+                          'bots.lark.error.platformPolicy',
+                          '{{service}} blocked this app (platform policy).',
                           p
                         )
-                      : p.manual
+                      : p.error === LARK_SETUP_ERR.botFeatureDisabled
                         ? t(
-                            'bots.lark.error.manualGeneric',
-                            'Could not connect to {{service}}. Try again.',
+                            'bots.lark.error.botFeatureDisabled',
+                            'Turn on the bot feature for this app in the {{service}} developer console.',
                             p
                           )
-                        : t(
-                            'bots.lark.error.generic',
-                            'Could not connect to {{service}}. Try again or set up manually.',
-                            p
-                          )
+                        : p.error === LARK_SETUP_ERR.network
+                          ? t(
+                              'bots.lark.error.network',
+                              "Couldn't reach {{service}} (network or proxy).",
+                              p
+                            )
+                          : p.manual
+                            ? t(
+                                'bots.lark.error.manualGeneric',
+                                'Could not connect to {{service}}. Try again.',
+                                p
+                              )
+                            : t(
+                                'bots.lark.error.generic',
+                                'Could not connect to {{service}}. Try again or set up manually.',
+                                p
+                              )
   return (
     <p id={p.id} role="alert" className="text-sm text-destructive">
       {message}

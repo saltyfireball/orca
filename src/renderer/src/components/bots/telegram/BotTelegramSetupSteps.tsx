@@ -19,6 +19,7 @@ import {
   type ConnectorTelegramBotStatus,
   type ConnectorTelegramPairingStartResult
 } from '../../../../../shared/connector-bot-telegram-contract'
+import { FORK_OWNER_CONNECTS_CHAT_APPS } from '#shared/fork/teammate-chat-app-setup'
 import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
 import { ConnectorSetupHeader, SignedInAs } from '../connectors/connector-connect-parts'
 import { ConnectorQrStep } from '../connectors/ConnectorQrStep'
@@ -46,24 +47,26 @@ export function TelegramQrStep(p: {
   const inactive = p.expired || (!deepLink && Boolean(p.error))
   const status = p.error ? (
     <p role="status" className="text-xs text-destructive">
-      {p.error === 'signed_out'
-        ? (forkConnectorSignedOutError('Telegram') ??
-          t('bots.telegram.setup.signedOutError', 'Sign in to Orca Cloud to connect Telegram.'))
-        : p.error === BOT_TELEGRAM_LINK_LIMIT
-          ? t(
-              'bots.telegram.setup.linkLimitError',
-              '{{name}} already has {{count}} Telegram bots. Remove one, then try again.',
-              { name: p.botName, count: BOT_MAX_CONNECTOR_WORKSPACES }
-            )
-          : p.pairing
+      {p.error === FORK_OWNER_CONNECTS_CHAT_APPS
+        ? p.error
+        : p.error === 'signed_out'
+          ? (forkConnectorSignedOutError('Telegram') ??
+            t('bots.telegram.setup.signedOutError', 'Sign in to Orca Cloud to connect Telegram.'))
+          : p.error === BOT_TELEGRAM_LINK_LIMIT
             ? t(
-                'bots.telegram.setup.connectError',
-                "Couldn't finish connecting to Telegram. Check your connection and try again."
+                'bots.telegram.setup.linkLimitError',
+                '{{name}} already has {{count}} Telegram bots. Remove one, then try again.',
+                { name: p.botName, count: BOT_MAX_CONNECTOR_WORKSPACES }
               )
-            : t(
-                'bots.telegram.setup.startError',
-                "Couldn't start Telegram setup. Check your connection and try again."
-              )}{' '}
+            : p.pairing
+              ? t(
+                  'bots.telegram.setup.connectError',
+                  "Couldn't finish connecting to Telegram. Check your connection and try again."
+                )
+              : t(
+                  'bots.telegram.setup.startError',
+                  "Couldn't start Telegram setup. Check your connection and try again."
+                )}{' '}
       <Button type="button" variant="link" size="inlineText" onClick={p.onRetry}>
         {t('bots.telegram.setup.tryAgain', 'Try again')}
       </Button>
@@ -293,26 +296,28 @@ export function TelegramTokenStep(p: {
           {tokenError.hint}
           {p.error ? (
             <p role="status" className="text-xs text-destructive">
-              {p.error === BOT_TELEGRAM_TOKEN_REJECTED
-                ? t(
-                    'bots.telegram.setup.tokenRejected',
-                    "Telegram didn't accept that token. Copy it again from @BotFather."
-                  )
-                : p.error === BOT_TELEGRAM_TOKEN_IN_USE
+              {p.error === FORK_OWNER_CONNECTS_CHAT_APPS
+                ? p.error
+                : p.error === BOT_TELEGRAM_TOKEN_REJECTED
                   ? t(
-                      'bots.telegram.setup.tokenInUse',
-                      'This bot is already running on another computer. Stop it there, or make a new bot with /newbot.'
+                      'bots.telegram.setup.tokenRejected',
+                      "Telegram didn't accept that token. Copy it again from @BotFather."
                     )
-                  : p.error === BOT_TELEGRAM_LINK_LIMIT
+                  : p.error === BOT_TELEGRAM_TOKEN_IN_USE
                     ? t(
-                        'bots.telegram.setup.linkLimitError',
-                        '{{name}} already has {{count}} Telegram bots. Remove one, then try again.',
-                        { name: p.botName, count: BOT_MAX_CONNECTOR_WORKSPACES }
+                        'bots.telegram.setup.tokenInUse',
+                        'This bot is already running on another computer. Stop it there, or make a new bot with /newbot.'
                       )
-                    : t(
-                        'bots.telegram.setup.connectError',
-                        "Couldn't finish connecting to Telegram. Check your connection and try again."
-                      )}
+                    : p.error === BOT_TELEGRAM_LINK_LIMIT
+                      ? t(
+                          'bots.telegram.setup.linkLimitError',
+                          '{{name}} already has {{count}} Telegram bots. Remove one, then try again.',
+                          { name: p.botName, count: BOT_MAX_CONNECTOR_WORKSPACES }
+                        )
+                      : t(
+                          'bots.telegram.setup.connectError',
+                          "Couldn't finish connecting to Telegram. Check your connection and try again."
+                        )}
             </p>
           ) : null}
         </div>

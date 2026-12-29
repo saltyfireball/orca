@@ -191,7 +191,7 @@ export function botShareTelegramState(
   }
 }
 
-/** With the pairing code: a teammate may finish a setup as the owner does. */
+/** Fork (BAD-2220): without the pairing code, which makes whoever sends it the app's owner. */
 const larkApp = (app: ConnectorLarkAppStatus): ConnectorLarkAppStatus => ({
   appId: app.appId,
   region: app.region,
@@ -209,7 +209,6 @@ const larkApp = (app: ConnectorLarkAppStatus): ConnectorLarkAppStatus => ({
   wsFailureReason: app.wsFailureReason,
   // Orca's own words, naming the malformed setting; any other detail is the SDK's.
   wsFailureDetail: app.wsFailureReason === 'config_error' ? app.wsFailureDetail : undefined,
-  pairingCode: app.pairingCode,
   lastInboundMessageAt: app.lastInboundMessageAt
 })
 
