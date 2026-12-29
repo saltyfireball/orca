@@ -1764,6 +1764,18 @@ ones `SLRM-123 `).
     (`permissions.live`), `codex-structured-turn-start.ts` (a message carries the mode itself) and
     `codex-structured-thread-goal.ts` (the refusal before a goal starts work). Test:
     `codex-live-permission.test.ts` (the real host and Codex adapter, a stand-in app-server).
+  - **Skill hooks after a restart (BAD-2146).** A Claude skill can declare hooks in its `SKILL.md`, for
+    example a `PreToolUse` hook that blocks a command. Claude keeps them in the process that ran the
+    skill, so after the idle stop, an app restart or Restart agent the resumed conversation has the
+    skill's text but not its hooks, and a blocked command runs (seen with Claude Code 2.1.356). When a
+    new process resumes a conversation, Orca reads the skills it ran from Claude's transcript, and for
+    those that declare hooks the chat gets one warning line: the hooks are off until the skill runs
+    again. The line is not repeated until the skill has run again. An agent kept over a restart still
+    has its hooks and gets no line, a skill without hooks gives none, and no chat is kept awake for it.
+    Limits: the line does not block anything, and the agent is not told; `SKILL.md` is read as it is
+    now; a skill that runs in a forked context is left out, as its hooks end with its subagent. Code:
+    `src/main/fork/skill-hooks/`, through `claude-chat-hooks.ts` (no new upstream hook). Test:
+    `skill-hooks-off.test.ts` (the real host, launch and journal, a stand-in CLI).
   - **A fork of a chat (BAD-1919).** `agentSession.create` with `forkFrom` takes no options and the
     fork inherits the source chat's permission mode (`structured-agent-session-fork.ts`), so the
     BAD-1855 check saw no asked mode and an agent on Ask that named a Full access chat got a Full
@@ -16908,6 +16920,7 @@ Apply these in this order. Each one is a single commit.
 816. `BAD-2140 A goal that waits for a pull request goes on, or ends its wait, while its chat sleeps: the wait is looked at asleep or not, and the goal's next message wakes the chat`
 817. `BAD-2177 A permission mode picked while a Codex goal runs reaches the goal's next turn, and a goal whose mode Codex did not take is paused and the chat says so`
 818. `BAD-2158 Pause all holds a Claude chat's own loop wakeups and scheduled prompts, worker or not, and resume-all gives the chat one turn that names them`
+819. `BAD-2146 A Claude chat whose agent was started again says in one line that the hooks of a skill it ran are off until the skill runs again`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
