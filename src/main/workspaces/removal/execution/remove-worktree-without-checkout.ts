@@ -9,6 +9,7 @@ import {
 } from '../../../runtime/workspaces/task-folder/project-worktree-companion-cleanup'
 import { hasEffectiveArchiveScriptAsync } from '../../../workspace-hooks/archive-hook-config-lookup'
 import type { LocalProjectWorktreeGitOptions } from '../../execution-host/project-runtime-git-options'
+import { forkRefuseUnpluggedDrive } from '../../../fork/lost-work/unplugged-drive'
 import { removeStaleLocalWorktreeRegistration } from '../local-worktree-removal-recovery'
 import { verifyStaleRemoval } from '../registered-local-worktree-preflight'
 import { clearFailedWorktreeRemovalRecord } from '../worktree-removal-table'
@@ -48,6 +49,7 @@ export async function removeWorktreeWithoutCheckout({
 }: CheckoutlessRemoval): Promise<RemoveWorktreeResult> {
   const { store, runtime } = context
   const canonicalWorktreePath = registeredWorktree.path
+  await forkRefuseUnpluggedDrive(canonicalWorktreePath) // Fork (BAD-2149)
   await assertStoredWorktreeCompanionsClean(
     store,
     args.worktreeId,
