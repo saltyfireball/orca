@@ -1411,17 +1411,36 @@ ones `SLRM-123 `).
       - No agent program was seen: a person's shell in tmux, another terminal program or an ssh login,
         and a job a chat left running, whether the chat is live, asleep or restarted since.
       - An agent program was seen and the command holds a token that is no other live chat's: an agent
-        the chat itself left running (`setsid codex exec ... &`). The token of an earlier start is not
-        kept anywhere, so any token this host does not know passes here.
+        the chat itself left running (`setsid codex exec ... &`). Since BAD-2142, below, it must be a
+        token of the named chat.
       - The chat's own agent is on the way up, with a lease this run has not taken over yet, or one a
         `/clear` moved to the conversation's new record.
       - The walk ends at this host: an agent it started that is no live chat's may be one still starting.
         A terminal such an agent opens or types in is marked as no chat's, so its id is refused there too.
     - **What still gets through (BAD-2115).** Linux and macOS: an outside agent that also sends a token
-      (made up, copied, or left in the environment of a tmux server that a now sleeping chat started);
+      of the chat it names (copied from a process of that chat, or left in the environment of a tmux
+      server the chat started; a made-up one is refused since BAD-2142);
       one that detaches its command (`setsid`, `nohup`, `tmux new-window`), since the walk then meets no
       agent; one Orca does not recognise by its command line; one that speaks the socket by hand and
       hangs up. Windows: everything, as nothing is read there.
+    - **A made-up spawn token (BAD-2142).** An unknown token was taken, since tokens of earlier starts
+      were not kept, so an agent in tmux that set `ORCA_AGENT_SESSION_SPAWN_TOKEN` to any word was the
+      chat it named. The host now keeps which chat each token was given to:
+      - **Below an outside agent** the token must be one of the named chat's, of this start or an
+        earlier one (`/clear` keeps the chat). One this host never gave out is refused like none at all;
+        another chat's old one is refused with that chat's id, below an agent or not.
+      - **What is kept.** `fork-given-spawn-tokens.json` in the data folder: the SHA-256 of each token,
+        its chat and a time, no token. It is noted as the token is made, before the process has it, and
+        noted again at each later start of any chat while its chat still holds it. An entry goes 30 days
+        after it was last noted, and the newest 10,000 are kept. A job of a chat's older start is then
+        refused below an agent, and goes as before with no agent above it.
+      - **Jobs from before the update.** Their tokens were never noted. An unknown token is still taken,
+        with a log line, when a process between the command and the top began before this host first
+        kept tokens and was itself started with that token (`/proc/PID/environ`; `ps eww` on macOS,
+        where a process whose environment is hidden counts as holding it). A token set for one command,
+        or in anything started since, is in no such process. This ends 30 days after the update.
+      - **Unchanged.** With no agent seen on the way up, an unknown token is not refused: leaving it out
+        would pass too. Deleting the file starts over: what then runs counts as from before.
     - **The calls that skipped the check (BAD-2107).** Two now have it. `bots.chats.close` refuses a
       `callerSessionId` that is not the caller's chat (since BAD-2116 with the other bot calls, below). `orca agent restart` counts a chat as the agent's
       own only when its process is not known to run elsewhere; otherwise it waits for a person as for
@@ -1518,6 +1537,9 @@ ones `SLRM-123 `).
       second agent's command is refused, before and after a restart, and so is a command in a shell the
       chat left reading the terminal. `pane-held-owners.test.ts`: whose each process is, and the
       foreground read from a real terminal on Linux (on macOS the `ps` columns were read by hand).
+      BAD-2142: `session-caller-outside.test.ts`, below an agent: the named chat's first token after it
+      was started again, over a restart too, while another chat's old one and a made-up one are refused;
+      the file holds no token; one past its time; and a real process that began before tokens were kept.
       BAD-2115: `session-caller-outside.test.ts`, each write from an agent and from a person in tmux,
       under `setsid`, in another terminal program and in an ssh login by a process table, and once in a
       real tmux over the real socket (Linux; not run on macOS; its windows run in `/bin/sh`, since a
@@ -1531,8 +1553,10 @@ ones `SLRM-123 `).
       its reads, an ordinary chat, a person's shell and the window; the refusals fail with the
       dispatcher's call undone.
     - **Code.** `src/main/fork/session-caller/` (`session-caller-process.ts`, `caller-walk.ts`,
-      `tool-token-callers.ts`) and
-      `src/shared/fork/caller-spawn-token.ts`. Upstream hooks: `orchestration-session-caller.ts` (one
+      `tool-token-callers.ts`, `given-spawn-tokens.ts`, `token-before-kept.ts`) and
+      `src/shared/fork/caller-spawn-token.ts`. Upstream hooks:
+      `structured-agent-session-attach-orchestration.ts` (BAD-2142: the new token goes through
+      `forkGiveSpawnToken`), `orchestration-session-caller.ts` (one
       call after the session check, the peer on its route type), `orchestration-session-caller-codes.ts`
       (the code), `structured-agent-session-tool-caller.ts` (notes the trade) and
       `src/cli/runtime/connection/transport.ts` (sends the token). For BAD-2116:
@@ -17750,6 +17774,7 @@ Apply these in this order. Each one is a single commit.
 874. `BAD-2206 Rules on group messages start at most 10 runs an hour per automation, or its own number; the rest are listed as skipped with one Decision inbox row`
 875. `BAD-2210 A chat that webhooks, agent mail or its own waits start 20 times in a row with no message from a person holds the next ones, with one Decision inbox row`
 876. `BAD-2229 The phone's Artifacts library reads pages on the share host its paired computer names, Blackfish's or upstream's, and refuses any other`
+877. `BAD-2142 An agent outside Orca that names a chat needs a spawn token that chat was given, now or at an earlier start: a made-up one and another chat's old one are refused; only hashes are kept, for 30 days`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
