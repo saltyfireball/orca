@@ -43,7 +43,9 @@ export function isForkLocalizationKey(key) {
 export const UPSTREAM_KEYS_REPLACED_BY_FORK = [
   'bots.usageLimit.continuesAt',
   'menu.windowTitleFormat',
-  'auto.components.settings.orcaAccount.title'
+  'auto.components.settings.orcaAccount.title',
+  'components.native-chat.rewind.restoreFilesDescription',
+  'chat.rewind.restoreFilesDescription'
 ]
 
 // Fork files whose text only agents and the CLI read, allowlisted whole for the coverage audit the

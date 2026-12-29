@@ -38,6 +38,7 @@ export type RewindInput = Omit<
     itemId: string
     expectedEpoch: string
     restoreFiles?: boolean
+    agreedFiles?: string[]
   }) => Promise<StructuredAgentSessionWriteOutcome<AgentSessionRewindResult>>
   checkCheckpoint?: (itemId: string) => Promise<AgentSessionRewindCheckpointAvailability>
 }

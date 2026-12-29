@@ -4,6 +4,7 @@ import {
   CHECKPOINT_IDENTITY_GIT_ENV,
   PATHSPEC_MODE_RESET_GIT_ENV
 } from '../../git/command-runner/git-environment/git-process-env'
+import type { RewindHandMade } from '../../fork/rewind-hand-made/rewind-hand-made'
 import type { RewindLinks } from '../../fork/rewind-links/rewind-links'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 
@@ -43,6 +44,8 @@ export type CheckpointGitTarget = {
   forkFilters?: { args: readonly string[]; raw: readonly string[]; guarded: readonly string[] }
   /** Fork (BAD-2198): the linked folders a rewind leaves alone on Windows. */
   forkLinks?: RewindLinks
+  /** Fork (BAD-2233): the files a rewind keeps unless the agent wrote them; unset is upstream's rule. */
+  forkHandMade?: RewindHandMade
 }
 
 export type CheckpointGitResult = {

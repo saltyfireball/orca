@@ -125,7 +125,12 @@ export const FORK_TURN_CHECKPOINT_HANDLERS: Record<string, CommandHandler> = {
     const result = await call<ForkTurnCheckpointsRestoreResult>(
       ctx,
       'fork.turnCheckpoints.restore',
-      { worktree, id, ...(ctx.flags.has('force') ? { force: true } : {}) }
+      {
+        worktree,
+        id,
+        ...(ctx.flags.has('force') ? { force: true } : {}),
+        ...(ctx.flags.has('delete-new') ? { deleteNew: true } : {})
+      }
     )
     printResult(result, ctx.json, formatForkTurnCheckpointRestore)
   },

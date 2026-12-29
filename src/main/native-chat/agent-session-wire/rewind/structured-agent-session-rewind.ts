@@ -58,7 +58,9 @@ export async function rewindStructuredAgentSession(
   const fields = {
     itemId: params.itemId,
     expectedEpoch: params.expectedEpoch,
-    ...(params.restoreFiles !== undefined ? { restoreFiles: params.restoreFiles } : {})
+    ...(params.restoreFiles !== undefined ? { restoreFiles: params.restoreFiles } : {}),
+    // Fork (BAD-2233)
+    ...(params.agreedFiles !== undefined ? { agreedFiles: params.agreedFiles } : {})
   }
   const operation = { method: 'agentSession.rewind', fields }
   // A fork or a fresh session can be saved without a running agent; other rewinds require the provider itself.
@@ -243,7 +245,8 @@ export async function rewindStructuredAgentSession(
             sessionId,
             fence,
             prepared,
-            restoreFiles
+            restoreFiles,
+            params.agreedFiles
           )
           const journal = context.sessions.get(sessionId)!.journal
           await attachContext.runtimeState.flushEventSink(sessionId)

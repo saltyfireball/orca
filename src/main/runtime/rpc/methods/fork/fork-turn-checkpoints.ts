@@ -72,7 +72,10 @@ export const FORK_TURN_CHECKPOINT_METHODS = [
     params: ForkTurnCheckpointsRestoreParams,
     handler: async (params, ctx) => {
       const { path, service } = await localWorkspacePath(ctx, params.worktree)
-      return service.restore(path, params.id, { force: params.force })
+      return service.restore(path, params.id, {
+        force: params.force,
+        deleteNew: params.deleteNew
+      })
     }
   }),
   defineMethod({

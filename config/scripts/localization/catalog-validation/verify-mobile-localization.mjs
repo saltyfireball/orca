@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url'
 // TypeScript 7 is a native CLI; AST consumers still need the legacy JavaScript API.
 import ts from 'typescript-api'
 
+import { UPSTREAM_KEYS_REPLACED_BY_FORK } from '../../fork/fork-localization.mjs'
 import { main as verifyRuntimeCatalog } from './generate-runtime-required-english-catalog.mjs'
 import { LOCALIZATION_SURFACES } from './localization-surfaces.mjs'
 import {
@@ -106,7 +107,7 @@ export function collectExtractionProblems(references, englishCatalog, keyEvidenc
     [...result.extracted.keys(), ...keyEvidence.literals].map(familyOf).filter(Boolean)
   )
   const unreferenced = findUnreferencedKeys(result.orphans, result.extracted, keyEvidence).filter(
-    (key) => !liveFamilies.has(familyOf(key))
+    (key) => !liveFamilies.has(familyOf(key)) && !UPSTREAM_KEYS_REPLACED_BY_FORK.includes(key)
   )
   return {
     fallbackDrift: result.fallbackDrift.map(

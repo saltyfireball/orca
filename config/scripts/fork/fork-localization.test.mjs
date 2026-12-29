@@ -115,12 +115,16 @@ describe('fork localization', () => {
     }
   })
 
-  it('lists only upstream keys the desktop catalog still has', () => {
-    const upstreamKeys = flatten(
-      JSON.parse(readFileSync(join(repoRoot, 'src/renderer/src/i18n/locales/en.json'), 'utf8'))
+  it('lists only upstream keys the desktop or the phone catalog still has', () => {
+    const catalogs = ['src/renderer/src/i18n/locales/en.json', 'mobile/src/i18n/locales/en.json']
+    const upstreamKeys = catalogs.map((catalog) =>
+      flatten(JSON.parse(readFileSync(join(repoRoot, catalog), 'utf8')))
     )
     for (const key of UPSTREAM_KEYS_REPLACED_BY_FORK) {
-      expect(upstreamKeys.has(key), key).toBe(true)
+      expect(
+        upstreamKeys.some((keys) => keys.has(key)),
+        key
+      ).toBe(true)
     }
   })
 

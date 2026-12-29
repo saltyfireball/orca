@@ -42,7 +42,8 @@ export async function finalizeStructuredRewindFiles(
   sessionId: string,
   fence: number,
   prepared: AgentSessionRewindRecord,
-  restoreFiles: boolean
+  restoreFiles: boolean,
+  agreedFiles?: readonly string[]
 ): Promise<
   Pick<
     AgentSessionRewindResult,
@@ -51,6 +52,7 @@ export async function finalizeStructuredRewindFiles(
     | 'filesRollbackIncomplete'
     | 'filesPartlyRestored'
     | 'filesLeftOut'
+    | 'filesHandMade'
   >
 > {
   const { store } = context.deps
@@ -64,12 +66,17 @@ export async function finalizeStructuredRewindFiles(
   const restored = await context.rewindCheckpoints.restoreForRewind(
     sessionId,
     prepared.itemId,
-    prepared.operationId
+    prepared.operationId,
+    agreedFiles
   )
   const filesPartlyRestored = restored.ok ? undefined : restored.partlyRestored
   const files = {
     filesRestored: restored.ok,
-    ...(restored.ok && restored.keptFilesOfUnknownAge ? { filesKeptOfUnknownAge: true } : {}),
+    // Fork (BAD-2233): the flag also tells an older client, which reads no names.
+    ...(restored.ok && (restored.keptFilesOfUnknownAge || restored.handMade)
+      ? { filesKeptOfUnknownAge: true }
+      : {}),
+    ...(restored.ok && restored.handMade ? { filesHandMade: restored.handMade } : {}),
     // Fork (BAD-2198)
     ...(restored.ok && restored.leftOut ? { filesLeftOut: restored.leftOut } : {}),
     ...(filesPartlyRestored ? { filesRollbackIncomplete: true, filesPartlyRestored } : {})

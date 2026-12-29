@@ -13,6 +13,7 @@ import {
 } from '../../agent-session/agent-session-wire'
 import { AGENT_SESSION_THREAD_GOAL_OBJECTIVE_MAX_LENGTH } from '../../agent-session/thread-goals/agent-session-thread-goal-wire'
 import { MutationEnvelope } from './structured-agent-session-mutation-envelope'
+import { ForkRewindAgreedFiles } from '../../fork/rewind-hand-made'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isTextSearchQueryTooLarge } from '../../text-search/text-match-ranges'
 import { OptionsParams, PickedAgent, StructuredAgent } from './structured-agent-session-core-params'
@@ -232,7 +233,9 @@ export const RewindParams = lazyZodSchema(() =>
       itemId: Identifier('Invalid item id', 4096),
       expectedEpoch: Identifier('Invalid journal epoch'),
       /** Only sent when the host advertises agent-session.rewind-files.v1; older strict hosts reject it. */
-      restoreFiles: z.boolean().optional()
+      restoreFiles: z.boolean().optional(),
+      /** Fork (BAD-2233): only sent to a host whose checkpoint answer named files; others reject it. */
+      agreedFiles: ForkRewindAgreedFiles
     })
     .strict()
 )

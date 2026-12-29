@@ -16,6 +16,7 @@ import type {
 } from '../../journal/agent-session-journal-types'
 import type { AgentSessionMutationEnvelope } from '../../agent-session-wire'
 
+import type { ForkRewindUnsure } from '../../../fork/rewind-hand-made'
 import type { AgentSessionRewindReason } from './agent-session-rewind-reasons'
 
 export type AgentSessionRewindSupport =
@@ -32,7 +33,7 @@ export type AgentSessionRewindCheckpointUnavailableReason =
   | 'unsupported'
 
 export type AgentSessionRewindCheckpointAvailability =
-  | { canRestoreFiles: true }
+  | ({ canRestoreFiles: true } & ForkRewindUnsure)
   | { canRestoreFiles: false; reason: AgentSessionRewindCheckpointUnavailableReason }
 
 export type AgentSessionRewindParams = {
@@ -41,6 +42,8 @@ export type AgentSessionRewindParams = {
   expectedEpoch: string
   /** Only sent to hosts advertising agent-session.rewind-files.v1. */
   restoreFiles?: boolean
+  /** Fork (BAD-2233): of the checkpoint answer's `filesUnsure`, those the person agreed to rewind too. */
+  agreedFiles?: string[]
 }
 /** A restore that stopped midway and couldn't be put back; the backup is the only copy of what it replaced. */
 export type AgentSessionRewindPartlyRestored = { folder: string; backupDir: string }
@@ -55,6 +58,8 @@ export type AgentSessionRewindResult = {
   filesPartlyRestored?: AgentSessionRewindPartlyRestored
   /** Fork (BAD-2198): linked folders whose files the rewind left as they are. */
   filesLeftOut?: string[]
+  /** Fork (BAD-2233): files kept because nothing shows that the agent made or changed them. */
+  filesHandMade?: string[]
 }
 
 const Key = lazyZodSchema(() => z.string().min(1).max(4096))
@@ -71,6 +76,7 @@ export const AgentSessionRewindRecordSchema = lazyZodSchema(() =>
     filesRollbackIncomplete: z.boolean().optional(),
     filesPartlyRestored: z.object({ folder: z.string(), backupDir: z.string() }).optional(),
     filesLeftOut: z.array(z.string()).optional(),
+    filesHandMade: z.array(z.string()).optional(),
     contextClearOperationId: Key.optional(),
     contextClearSequence: z.number().int().positive().optional(),
     phase: z.enum(['prepared', 'provider-succeeded', 'completed', 'refused']),

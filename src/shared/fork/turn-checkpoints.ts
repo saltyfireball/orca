@@ -131,7 +131,9 @@ export const ForkTurnCheckpointsRestoreParams = lazyZodSchema(() =>
     worktree: worktreeParam,
     id: z.string().trim().min(1).max(128),
     /** Restore although another agent looks busy in the same directory. */
-    force: z.boolean().optional()
+    force: z.boolean().optional(),
+    /** Also delete the files the checkpoint lacks; without it they stay and the note names them (BAD-2233). */
+    deleteNew: z.boolean().optional()
   })
 )
 export const ForkTurnCheckpointsUndoParams = lazyZodSchema(() =>

@@ -20,7 +20,8 @@ export function completedStructuredRewind(
         ...(prior.filesKeptOfUnknownAge ? { filesKeptOfUnknownAge: true } : {}),
         ...(prior.filesRollbackIncomplete ? { filesRollbackIncomplete: true } : {}),
         ...(prior.filesPartlyRestored ? { filesPartlyRestored: prior.filesPartlyRestored } : {}),
-        ...(prior.filesLeftOut ? { filesLeftOut: prior.filesLeftOut } : {})
+        ...(prior.filesLeftOut ? { filesLeftOut: prior.filesLeftOut } : {}),
+        ...(prior.filesHandMade ? { filesHandMade: prior.filesHandMade } : {})
       }
     : null
 }

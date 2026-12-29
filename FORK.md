@@ -11000,8 +11000,8 @@ ones `SLRM-123 `).
     or reset brought in (read from the project's HEAD reflog since the previous checkpoint) and
     counts them; `--now` compares with the files on disk, `--patch` adds the patch. `restore <id>`
     first takes a `pre-restore` checkpoint of the files as they are (so edits made since the last
-    turn are not lost), deletes files the checkpoint lacks, writes the rest back, and records a
-    `restore` checkpoint. `undo` restores the state before the latest restore; run again it is a
+    turn are not lost), writes the checkpoint's files back, keeps and names the files it lacks
+    (`--delete-new` deletes them, BAD-2233), and records a `restore` checkpoint. `undo` restores the state before the latest restore; run again it is a
     redo. Files are written with `checkout-index`, which will not write through a symlinked
     folder, and deletions refuse a path through one.
   - What a restore leaves alone (BAD-2157). A file that was ignored, or over the size cap, at a
@@ -11048,6 +11048,25 @@ ones `SLRM-123 `).
     only; `fork-windows-junction-test.yml` runs them too and fails when they did not run.
     `rewind-left-out-reply.test.ts` follows the names through a real chat host's reply, and the desktop
     and phone rewind hook tests show the notice.
+  - Files the agent did not make (BAD-2233). Orca's own rewind of a chat with its files is meant to undo
+    "both agent and manual file edits made since this turn": every untracked file newer than the message
+    was deleted, a person's too, the window named none of them, and a rewind has no undo. Now a rewind
+    deletes or changes back only files the chat shows its agent made or changed: the paths of its
+    finished edits after the message (`src/main/fork/rewind-hand-made/rewind-agent-files.ts`). Any other
+    file that a rewind would delete or change, one a shell command wrote included, is listed in the
+    window by name with an unticked "Rewind the files listed here too", on the desktop and the phone. The
+    host acts only on the names that come back (`agreedFiles`), so a file made after the window opened
+    stays, as do files past the 200 it lists; the chat then names what it kept (`filesHandMade`). A kept
+    file in a folder's place, or a kept folder in a file's, keeps that place. An app from before this
+    names no file and agrees to none, so they are kept. Limits: a file the agent also edited is rewound
+    whole, with the person's edits in it, and the window says so; a list that takes over 10 s to make is
+    shown as far as it got, and the rest is kept.
+    `orca checkpoint restore` has no chat to read, so it keeps every file the checkpoint lacks, names
+    them and says how to delete them: `--delete-new`, which an undo reverses. Nothing that stays is
+    removed to put a file back; that file is named as not put back. `undo` takes away only what the
+    restore it reverses brought back, while unchanged. Edits to files the checkpoint has are still
+    overwritten, and an undo brings them back. Tests: `rewind-hand-made.test.ts`, real git through a real
+    chat host, and `turn-checkpoint.test.ts`, "keeps and names files the checkpoint lacks".
   - Restore is refused while another agent of this host is `working` or `blocked` in the same
     directory; `--force` overrides (a stale row would otherwise lock the user out).
   - Retention: `forkTurnCheckpointKeep` (50) newest and `forkTurnCheckpointRetentionDays` (3)
@@ -17906,6 +17925,7 @@ Apply these in this order. Each one is a single commit.
 885. `BAD-2197 orca bot set --all-bots saves for a person in their own terminal, on a host with or without a window; an agent's still waits for a person or is refused`
 886. `BAD-2232 A worker's pull request check looks in the repositories the branch was pushed to, so it finds one in a fork; one merged at the workspace's commit is judged like an open one, and one merged elsewhere is refused by commit`
 887. `BAD-2234 Tests: a local Worker whose port was taken between the pick and the start is started again on new ports, so the Blackfish Cloud tests step no longer fails on "Address already in use"`
+888. `BAD-2233 A rewind keeps files the chat's agent did not make or change, or lists them and asks first; orca checkpoint restore keeps files the checkpoint lacks unless --delete-new`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -20510,6 +20530,18 @@ Upstream files only get short hooks, which keeps merges small:
   carry it as `filesLeftOut`, and `agent-session-rewind-request.ts` says it. A merge that drops the
   restore filter fails `rewind-links.test.ts`; the clean filter and `leftOut` fail only on Windows; one
   that drops the carrying fails `rewind-left-out-reply.test.ts`.
+- A chat's rewind keeps hand-made files (BAD-2233), small edits in stock files:
+  `git-checkpoint-restore.ts` leaves out and keeps what `rewindHandMadeKeeper` says and stops before it
+  writes for `forkLookOnly`, with `forkLookForCleanTargets` in `git-checkpoint-restore-clean.ts`;
+  `git-checkpoint-env.ts` has `target.forkHandMade`, set in `rewind-checkpoint-restore-transaction.ts`;
+  `rewind-checkpoint-service.ts`, `-budget.ts` and `-host.ts` pass the agent's files in and the names
+  out. The files that carry `filesLeftOut` carry `filesHandMade` too; `agreedFiles` goes from both
+  rewind dialogs through `use-structured-agent-session-rewind.ts`, `use-native-chat-rewind.ts`,
+  `use-mobile-structured-agent-rewind.ts` and `structured-agent-session-params.ts`. A merge that drops a
+  host hook fails `rewind-hand-made.test.ts`; the phone's carrying and both notices fail the two rewind
+  hook tests; the dialogs themselves and the desktop's sending have no test.
+  The dialogs' replaced text is in `UPSTREAM_KEYS_REPLACED_BY_FORK`, which `verify-mobile-localization.mjs`
+  now reads for the phone's catalog too.
 - An approval's id and its check (BAD-2221), small edits in stock files: `deriveInteractivePrompt`
   in `interactive-tool.ts` puts `id` in the envelope, `claude-tool-fields.ts` passes Claude's own and
   the three `muse` files keep one; `approvalWords` in `agent-transitions.ts` compares two requests

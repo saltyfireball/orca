@@ -60,7 +60,8 @@ function nameSome(paths: readonly string[]): string {
   return `${paths.slice(0, NAMED_PATHS).join(', ')}${more > 0 ? ` and ${more} more` : ''}`
 }
 
-function restoreNote({ changedFiles, kept, links }: RestoreOutcome): string | null {
+function restoreNote(outcome: RestoreOutcome): string | null {
+  const { target, changedFiles, kept, links, keptNew, deleted, blocked } = outcome
   const lines: string[] = []
   if (links.length > 0) {
     lines.push(
@@ -70,6 +71,19 @@ function restoreNote({ changedFiles, kept, links }: RestoreOutcome): string | nu
   }
   if (kept.length > 0) {
     lines.push(`Left as they are (ignored, or over the size limit): ${nameSome(kept)}.`)
+  }
+  if (keptNew.length > 0) {
+    lines.push(
+      `Kept, because the checkpoint does not have them and Orca cannot tell who made them: ${nameSome(keptNew)}. ` +
+        `To list every one: orca checkpoint diff ${target.id} --now. ` +
+        `To delete them too: orca checkpoint restore ${target.id} --delete-new.`
+    )
+  }
+  if (blocked.length > 0) {
+    lines.push(`Not put back, because something that was kept is in the way: ${nameSome(blocked)}.`)
+  }
+  if (deleted.length > 0) {
+    lines.push(`Deleted: ${nameSome(deleted)}.`)
   }
   if (changedFiles === 0) {
     lines.push(
@@ -216,7 +230,7 @@ export function createTurnCheckpointService(deps: TurnCheckpointServiceDeps) {
   function restore(
     workspacePath: string,
     id: string,
-    options: { force?: boolean } = {}
+    options: { force?: boolean; deleteNew?: boolean } = {}
   ): Promise<ForkTurnCheckpointsRestoreResult> {
     return enqueue(workspacePath, async () => {
       refuseWhileBusy(workspacePath, options.force)
@@ -227,6 +241,7 @@ export function createTurnCheckpointService(deps: TurnCheckpointServiceDeps) {
       const outcome = await restoreCheckpoint(deps.git, shadowFor(deps.root, workspacePath), id, {
         now: deps.now(),
         maxFileBytes,
+        deleteNew: options.deleteNew,
         gitFollowsLinks: deps.gitFollowsLinks
       })
       return {

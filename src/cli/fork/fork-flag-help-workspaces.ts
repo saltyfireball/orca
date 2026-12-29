@@ -87,6 +87,7 @@ export const FORK_WORKSPACE_FLAG_HELP: ForkFlagHelp = {
   },
   'checkpoint restore': {
     id: ID_HELP,
+    'delete-new': ['', 'Also delete the files the checkpoint lacks, whoever made them'],
     force: FORCE_HELP
   },
   'checkpoint undo': {

@@ -9,6 +9,7 @@ import { nativeChatRewindOffered } from '../../../native-chat/transcript/turns/n
 import { withinAgentSessionRewindReplyDeadline } from './agent-session-rewind-reply-deadline'
 import { perChatAgentSessionRewindGuards } from './agent-session-rewind-guards'
 import type { AgentSessionRewindGuards } from './agent-session-rewind-guards'
+import { forkRewindAgreed, forkRewindTellKept } from '../../../fork/rewind-hand-made'
 import { forkRewindLeftOutText } from '../../../fork/rewind-left-out'
 import type { AgentSessionRewindPartlyRestored } from './agent-session-rewind'
 import type { AgentSessionQueuedMessage } from '../../requests/agent-session-queued-message-wire'
@@ -215,7 +216,8 @@ export function createAgentSessionRewindHook(
             current.send({
               itemId,
               expectedEpoch,
-              ...(restoreFiles !== undefined ? { restoreFiles } : {})
+              ...(restoreFiles !== undefined ? { restoreFiles } : {}),
+              ...forkRewindAgreed(answer)
             })
           )
           const reason =
@@ -261,6 +263,7 @@ export function createAgentSessionRewindHook(
           if (outcome.kind === 'done' && outcome.value.filesLeftOut?.length) {
             captured.notify.message(forkRewindLeftOutText(outcome.value.filesLeftOut))
           }
+          const toldKept = forkRewindTellKept(outcome, captured.notify)
           if (!active.current || !isCurrent() || conversationOf(latest.current) !== issuing) {
             return
           }
@@ -276,7 +279,7 @@ export function createAgentSessionRewindHook(
                     : 'files-restore-failed-after-rewind'
                 )
               )
-            } else if (outcome.value.filesKeptOfUnknownAge) {
+            } else if (outcome.value.filesKeptOfUnknownAge && !toldKept) {
               latest.current.notify.message(say('files-kept-after-rewind'))
             }
             return

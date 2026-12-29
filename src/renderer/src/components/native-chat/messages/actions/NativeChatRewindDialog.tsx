@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/dialog'
 import { DialogCancel } from '@/components/ui/dialog-parts'
 import { useTranslate } from '@/i18n/use-translate'
+import { ForkRewindUnsureFiles } from '@/fork/rewind-hand-made/ForkRewindUnsureFiles'
 import { cn } from '@/lib/class-names'
 import type { AgentSessionRewindCheckpointAvailability } from '../../../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { AgentSessionRewindConfirmAnswer } from '../../../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
@@ -114,6 +115,7 @@ function NativeChatRewindDialog({
   const slackPosted = useNativeChatSlackMirrorContext()?.anyPosted === true
   const [availability, setAvailability] = useState<CheckpointCheckState>('checking')
   const [restoreFiles, setRestoreFiles] = useState(true)
+  const [agreed, setAgreed] = useState(false)
 
   useEffect(() => {
     const abortController = new AbortController()
@@ -137,12 +139,13 @@ function NativeChatRewindDialog({
   const isChecking = availability === 'checking'
   const canRestoreFiles = !isChecking && availability.canRestoreFiles
   const willRestoreFiles = canRestoreFiles && restoreFiles
+  const unsure = !isChecking && availability.canRestoreFiles ? availability.filesUnsure : undefined
   const toggleNote = isChecking
     ? t('components.native-chat.rewind.checkingSnapshot', 'Checking file snapshot...')
     : canRestoreFiles
       ? t(
-          'components.native-chat.rewind.restoreFilesDescription',
-          'Undoes both agent and manual file edits made since this turn.'
+          'fork.rewindHandMade.description',
+          'Undoes what the agent changed in files since this message, and your own edits in those files. Other files stay as they are.'
         )
       : sayNativeChatRewindCheckpointUnavailable(availability.reason)
 
@@ -190,6 +193,14 @@ function NativeChatRewindDialog({
             </span>
           </span>
         </label>
+        {willRestoreFiles && unsure?.length ? (
+          <ForkRewindUnsureFiles
+            files={unsure}
+            more={availability.filesUnsureMore ?? 0}
+            agreed={agreed}
+            onAgreedChange={setAgreed}
+          />
+        ) : null}
         {slackPosted ? (
           <p className="text-xs leading-relaxed text-muted-foreground">
             {t(
@@ -208,7 +219,13 @@ function NativeChatRewindDialog({
             variant={willRestoreFiles ? 'destructive' : 'default'}
             disabled={isChecking}
             onClick={() =>
-              controller.settle(prompt.id, { confirmed: true, restoreFiles: willRestoreFiles })
+              controller.settle(prompt.id, {
+                confirmed: true,
+                restoreFiles: willRestoreFiles,
+                ...(willRestoreFiles && agreed && unsure
+                  ? { agreedFiles: unsure.map((file) => file.path) }
+                  : {})
+              })
             }
           >
             {willRestoreFiles

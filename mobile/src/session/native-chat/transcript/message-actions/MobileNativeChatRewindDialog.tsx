@@ -8,6 +8,7 @@ import { ConfirmModal } from '../../../../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { radii, spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
+import { ForkMobileRewindUnsureFiles } from '../../../../components/fork/rewind-hand-made/ForkMobileRewindUnsureFiles'
 import { sayMobileNativeChatRewindCheckpointUnavailable } from '../../history/mobile-native-chat-rewind-copy'
 import type { MobileNativeChatRewindDialogState } from './use-mobile-native-chat-rewind-dialog'
 
@@ -62,16 +63,18 @@ function MobileNativeChatFileRewindSheet({
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
   const [restoreFiles, setRestoreFiles] = useState(true)
+  const [agreed, setAgreed] = useState(false)
   const isChecking = availability === 'checking'
   const canRestoreFiles = !isChecking && availability.canRestoreFiles
   const willRestoreFiles = canRestoreFiles && restoreFiles
+  const unsure = !isChecking && availability.canRestoreFiles ? availability.filesUnsure : undefined
   const toggleLabel = t('chat.rewind.restoreFilesLabel', 'Also rewind workspace files')
   const toggleNote = isChecking
     ? t('chat.rewind.checkingSnapshot', 'Checking file snapshot...')
     : canRestoreFiles
       ? t(
-          'chat.rewind.restoreFilesDescription',
-          'Undoes both agent and manual file edits made since this turn.'
+          'fork.rewindHandMade.description',
+          'Undoes what the agent changed in files since this message, and your own edits in those files. Other files stay as they are.'
         )
       : sayMobileNativeChatRewindCheckpointUnavailable(availability.reason, t)
 
@@ -97,6 +100,14 @@ function MobileNativeChatFileRewindSheet({
             accessibilityLabel={toggleLabel}
           />
         </View>
+        {willRestoreFiles && unsure?.length ? (
+          <ForkMobileRewindUnsureFiles
+            files={unsure}
+            more={availability.filesUnsureMore ?? 0}
+            agreed={agreed}
+            onAgreedChange={setAgreed}
+          />
+        ) : null}
       </View>
       <View style={styles.actions}>
         <Pressable
@@ -107,7 +118,15 @@ function MobileNativeChatFileRewindSheet({
             isChecking && styles.disabled,
             pressed && !isChecking && styles.pressed
           ]}
-          onPress={() => onClose({ confirmed: true, restoreFiles: willRestoreFiles })}
+          onPress={() =>
+            onClose({
+              confirmed: true,
+              restoreFiles: willRestoreFiles,
+              ...(willRestoreFiles && agreed && unsure
+                ? { agreedFiles: unsure.map((file) => file.path) }
+                : {})
+            })
+          }
         >
           <Text style={willRestoreFiles ? styles.destructiveText : styles.primaryText}>
             {willRestoreFiles

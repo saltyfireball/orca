@@ -34,15 +34,20 @@ export const FORK_TURN_CHECKPOINT_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['checkpoint', 'restore'],
     summary: 'Put the workspace files back to a checkpoint (tracked and untracked, not ignored)',
-    usage: 'orca checkpoint restore <id> [--force] [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'id', 'force', 'worktree'],
+    usage: 'orca checkpoint restore <id> [--delete-new] [--force] [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'delete-new', 'force', 'worktree'],
+    booleanFlags: ['delete-new', 'force'],
     positionalArgs: ['id'],
     notes: [
       'A checkpoint of the files as they are is taken first, so the restore can be undone with `orca checkpoint undo`.',
       'Refused while another agent is working in the same directory; --force restores anyway.',
-      'Files the checkpoint lacks are deleted; ignored files and files over the size cap are never touched.'
+      'Files the checkpoint lacks are kept and named, since they may be your own; --delete-new deletes them too (`orca checkpoint diff <id> --now` lists them first).',
+      'Ignored files and files over the size cap are never touched.'
     ],
-    examples: ['orca checkpoint restore 1766400000000']
+    examples: [
+      'orca checkpoint restore 1766400000000',
+      'orca checkpoint restore 1766400000000 --delete-new'
+    ]
   },
   {
     path: ['checkpoint', 'undo'],
@@ -50,7 +55,7 @@ export const FORK_TURN_CHECKPOINT_COMMAND_SPECS: CommandSpec[] = [
     usage: 'orca checkpoint undo [--force] [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'force', 'worktree'],
     notes: [
-      'Restores the checkpoint taken just before the latest restore. Same refusal and --force as restore.'
+      'Restores the checkpoint taken just before the latest restore. Same refusal and --force as restore; files made since the restore are kept and named.'
     ],
     examples: ['orca checkpoint undo']
   }

@@ -164,8 +164,9 @@ describe('restore and undo', () => {
     await writeFile(join(path, '.env'), 'SECRET=1\n')
     await service.captureForTurn(path, 'turn')
 
-    const restored = await service.restore(path, baseline.id)
+    const restored = await service.restore(path, baseline.id, { deleteNew: true })
     expect(restored.changedFiles).toBe(3)
+    expect(restored.note).toContain('Deleted: sub/new.txt.')
     expect(restored.preRestore).not.toBeNull()
     expect(await read(path, 'a.txt')).toBe('one\n')
     expect(await read(path, 'keep.txt')).toBe('kept\n')
@@ -183,6 +184,49 @@ describe('restore and undo', () => {
     // Undo again is redo.
     await service.undo(path)
     expect(await read(path, 'a.txt')).toBe('one\n')
+  })
+
+  // BAD-2233: a file the checkpoint lacks may be the person's own.
+  it('keeps and names files the checkpoint lacks, through a restore, an undo and a redo', async () => {
+    const service = makeService()
+    const path = await repoWorkspace()
+    await writeFile(join(path, 'keep.txt'), 'kept\n')
+    await mkdir(join(path, 'docs'))
+    await writeFile(join(path, 'docs', 'old.txt'), 'old\n')
+    await writeFile(join(path, 'plan'), 'plan\n')
+    await service.captureForTurn(path, 'baseline')
+    const [baseline] = (await service.list(path)).checkpoints
+
+    await rm(join(path, 'keep.txt'))
+    await writeFile(join(path, 'a.txt'), 'changed\n')
+    // A hand-made file where a folder was, and a folder where a file was.
+    await rm(join(path, 'docs'), { recursive: true })
+    await writeFile(join(path, 'docs'), 'mine\n')
+    await rm(join(path, 'plan'))
+    await mkdir(join(path, 'plan'))
+    await writeFile(join(path, 'plan', 'notes.txt'), 'notes\n')
+
+    const restored = await service.restore(path, baseline.id)
+    expect(await read(path, 'a.txt')).toBe('one\n')
+    expect(await read(path, 'keep.txt')).toBe('kept\n')
+    expect(await read(path, 'docs')).toBe('mine\n')
+    expect(await read(path, 'plan/notes.txt')).toBe('notes\n')
+    expect(restored.changedFiles).toBe(2)
+    expect(restored.note).toContain('cannot tell who made them: docs, plan/notes.txt.')
+    expect(restored.note).toContain('in the way: docs/old.txt, plan.')
+
+    await writeFile(join(path, 'later.txt'), 'later\n')
+    const undone = await service.undo(path)
+    // The restore brought keep.txt back, so undoing it takes that one away again.
+    expect(existsSync(join(path, 'keep.txt'))).toBe(false)
+    expect(await read(path, 'a.txt')).toBe('changed\n')
+    expect(await read(path, 'later.txt')).toBe('later\n')
+    expect(undone.note).toContain('cannot tell who made them: later.txt.')
+
+    await service.undo(path)
+    expect(await read(path, 'keep.txt')).toBe('kept\n')
+    expect(await read(path, 'later.txt')).toBe('later\n')
+    expect(await read(path, 'plan/notes.txt')).toBe('notes\n')
   })
 
   it('checkpoints edits made after the last turn before restoring over them', async () => {
@@ -332,7 +376,7 @@ describe('files ignored at the checkpoint', () => {
     await writeFile(join(path, 'sub', 'logs', 'made.txt'), 'agent\n')
     await service.captureForTurn(path, 'turn')
 
-    const restored = await service.restore(path, baseline.id)
+    const restored = await service.restore(path, baseline.id, { deleteNew: true })
     expect(await read(path, '.env')).toBe('SECRET=1\n')
     expect(await read(path, 'sub/a.key')).toBe('KEY\n')
     expect(await read(path, 'sub/later.key')).toBe('LATER\n')

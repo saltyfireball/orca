@@ -78,6 +78,7 @@ export type AgentSessionRewindInput = {
     itemId: string
     expectedEpoch: string
     restoreFiles?: boolean
+    agreedFiles?: string[]
   }) => Promise<AgentSessionRewindSendOutcome>
   /** Read-only file-restore check for a target; absent against hosts without rewind-files.v1. */
   checkCheckpoint?: (
@@ -93,7 +94,7 @@ export type AgentSessionRewindInput = {
 export type AgentSessionRewindConfirmAnswer =
   | boolean
   | { confirmed: false }
-  | { confirmed: true; restoreFiles?: boolean }
+  | { confirmed: true; restoreFiles?: boolean; agreedFiles?: string[] }
 
 export type AgentSessionRewindSurface = {
   disabledReason: string | null

@@ -149,7 +149,7 @@ it("a rewind reply landing after the tab moved to another conversation never blo
   expect(other.result.current.admitsSend()).toBe(true)
 })
 
-it('a rewind that left files behind a linked folder names the folder (BAD-2198)', async () => {
+it('a rewind names the linked folder and the hand-made files it left (BAD-2198, BAD-2233)', async () => {
   const { result } = renderHook(
     () =>
       useNativeChatRewind({
@@ -174,7 +174,13 @@ it('a rewind that left files behind a linked folder names the folder (BAD-2198)'
         blocked: false,
         send: async () => ({
           kind: 'done',
-          value: { itemId: 'user-1', epoch: 'e2', filesRestored: true, filesLeftOut: ['lib'] }
+          value: {
+            itemId: 'user-1',
+            epoch: 'e2',
+            filesRestored: true,
+            filesLeftOut: ['lib'],
+            filesHandMade: ['notes.txt']
+          }
         })
       }),
     { wrapper: inTab }
@@ -182,7 +188,9 @@ it('a rewind that left files behind a linked folder names the folder (BAD-2198)'
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the rewind only awaits the confirm's answer.
   const confirm = (() => Promise.resolve(true)) as unknown as ConfirmationDialogContextValue
   await act(() => result.current.request('user-1', confirm))
-  expect(toast.getHistory().map((shown) => 'title' in shown && shown.title)).toContain(
-    'Files behind a linked folder were not rewound: lib.'
+  const said = toast.getHistory().map((shown) => 'title' in shown && shown.title)
+  expect(said.join(' ')).toContain('Files behind a linked folder were not rewound: lib.')
+  expect(said.join(' ')).toContain(
+    "Kept, because Orca can't tell that the agent made or changed it: notes.txt."
   )
 })

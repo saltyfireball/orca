@@ -119,7 +119,8 @@ export function commitAgentSessionRewindCompletion(
         ...(rewind.filesKeptOfUnknownAge ? { filesKeptOfUnknownAge: true } : {}),
         ...(rewind.filesRollbackIncomplete ? { filesRollbackIncomplete: true } : {}),
         ...(rewind.filesPartlyRestored ? { filesPartlyRestored: rewind.filesPartlyRestored } : {}),
-        ...(rewind.filesLeftOut ? { filesLeftOut: rewind.filesLeftOut } : {})
+        ...(rewind.filesLeftOut ? { filesLeftOut: rewind.filesLeftOut } : {}),
+        ...(rewind.filesHandMade ? { filesHandMade: rewind.filesHandMade } : {})
       }
     }
   })

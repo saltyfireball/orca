@@ -7,6 +7,10 @@ import type {
   StructuredAgentSessionHostSession
 } from '../agent-session-wire/host/structured-agent-session-host-types'
 import { hostStructuredAgentSessionCurrentWork } from '../agent-session-wire/observations/structured-agent-session-host-current-work'
+import {
+  forkAgentFilesSince,
+  type ForkAgentFileChange
+} from '../../fork/rewind-hand-made/rewind-agent-files'
 import { rewindCheckpointStorage } from './rewind-checkpoint-storage'
 import { RewindCheckpointService, type RewindFileRestoreOutcome } from './rewind-checkpoint-service'
 import {
@@ -38,7 +42,9 @@ export type StructuredAgentSessionRewindCheckpoints = {
   restoreForRewind: (
     sessionId: string,
     itemId: string,
-    operationId: string
+    operationId: string,
+    /** Fork (BAD-2233): files the person agreed to rewind although the agent may not have made them. */
+    agreedFiles?: readonly string[]
   ) => Promise<RewindFileRestoreOutcome>
   pruneAfterRewind: (sessionId: string, removedItemIds: readonly string[]) => Promise<void>
   wrapObserveCommittedRows: (
@@ -202,6 +208,27 @@ export function createStructuredAgentSessionRewindCheckpoints(
     return false
   }
 
+  // Fork (BAD-2233): with no journal to read, every file counts as one the agent may not have made.
+  const forkAgentFiles = async (
+    sessionId: string,
+    itemId: string,
+    signal?: AbortSignal
+  ): Promise<readonly ForkAgentFileChange[]> => {
+    const { deps, sessions } = readHost()
+    const reads = sessions.get(sessionId)?.journal.reads
+    try {
+      return reads ? await forkAgentFilesSince(reads, itemId, signal) : []
+    } catch (error) {
+      deps.logger.warn('reading which files the agent wrote failed', {
+        scope: 'rewind-checkpoint-agent-files',
+        sessionId,
+        itemId,
+        error
+      })
+      return []
+    }
+  }
+
   return {
     captureTurnBaseline: async (sessionId, clientMessageId, signal, skipSnapshot) => {
       const { deps } = readHost()
@@ -255,7 +282,8 @@ export function createStructuredAgentSessionRewindCheckpoints(
         itemId,
         isWorkspaceBusy,
         checkpointFolderHolds,
-        signal
+        signal,
+        forkAgentFiles: () => forkAgentFiles(sessionId, itemId, signal)
       }),
     preflightRestoreForRewind: (sessionId, itemId) =>
       getService().preflightRestoreForRewind({
@@ -264,7 +292,7 @@ export function createStructuredAgentSessionRewindCheckpoints(
         isWorkspaceBusy,
         checkpointFolderHolds
       }),
-    restoreForRewind: (sessionId, itemId, operationId) => {
+    restoreForRewind: async (sessionId, itemId, operationId, agreedFiles = []) => {
       const workspaceId = readHost().deps.store.getRecord(sessionId)?.location.workspaceId
       return getService().restoreForRewind({
         sessionId,
@@ -272,7 +300,8 @@ export function createStructuredAgentSessionRewindCheckpoints(
         operationId,
         ...(workspaceId !== undefined ? { workspaceId } : {}),
         isWorkspaceBusy,
-        checkpointFolderHolds
+        checkpointFolderHolds,
+        fork: { agentFiles: await forkAgentFiles(sessionId, itemId), agreed: agreedFiles }
       })
     },
     pruneAfterRewind: (sessionId, removedItemIds) =>

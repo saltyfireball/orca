@@ -212,3 +212,14 @@ export async function runRestoreCleanPasses(input: {
     }
   }
 }
+
+/** Fork (BAD-2233): one look at what a clean would remove, so its finder sees every file. */
+export async function forkLookForCleanTargets(
+  input: Parameters<typeof runRestoreCleanPasses>[0]
+): Promise<void> {
+  await discoverCleanTargetsPreservingLfs({
+    ...input,
+    liveAttrsEnv: input.getLiveAttrsEnv?.(),
+    liveAttrsGitArgs: input.getLiveAttrsGitArgs?.()
+  })
+}

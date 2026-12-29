@@ -15,7 +15,11 @@ import {
   type SeededRestoreContext
 } from './git-checkpoint-restore-context'
 import { resolveCheckpointCommit } from './git-checkpoint-repo-probe'
-import { preflightCleanAndSeedLiveLfs, runRestoreCleanPasses } from './git-checkpoint-restore-clean'
+import {
+  forkLookForCleanTargets,
+  preflightCleanAndSeedLiveLfs,
+  runRestoreCleanPasses
+} from './git-checkpoint-restore-clean'
 import {
   preflightRestoreTargets,
   preflightSubmoduleCheckpoints
@@ -25,6 +29,7 @@ import {
   listFilesChangedSinceCheckpoint
 } from './git-checkpoint-restore-inspect'
 import type { RawWorkspaceBackup } from './git-checkpoint-raw-backup'
+import { rewindHandMadeKeeper } from '../../fork/rewind-hand-made/rewind-hand-made'
 import { forkLeaveOutBehindLinks } from '../../fork/rewind-links/rewind-links'
 import { forkRestoreFiltersOff } from '../../fork/checkpoint-filters/checkpoint-filters-off'
 export { copyGitCheckpointRefIfUnchanged, deleteGitCheckpointRefs } from './git-checkpoint-cleanup'
@@ -48,6 +53,8 @@ export type RestoreGitCheckpointOptions = {
   capturedAtMs?: number | null
   /** Called when files were kept because nobody knows whether they are older than the checkpoint. */
   onKeptFilesOfUnknownAge?: () => void
+  /** Fork (BAD-2233): only look, so `target.forkHandMade` learns which files a rewind would keep. */
+  forkLookOnly?: boolean
 }
 
 async function restoreGitCheckpointWithContext(
@@ -84,6 +91,7 @@ async function restoreGitCheckpointWithContext(
       lfsFilterConfig,
       liveAttrsTracker
     } = ctx
+    const forkKeeper = rewindHandMadeKeeper(target, ctx)
     let effectiveLfsFilters: readonly string[] = ctx.lfsFilters
     // Pre-seed every submodule's live attributes, checkpoint blob validation, and info/attributes guards before the superproject mutates disk.
     seededSubmodules = await preseedSubmoduleRestoreContexts(target, ctx, submodulesToRestore)
@@ -167,9 +175,15 @@ async function restoreGitCheckpointWithContext(
       })
       // Fork (BAD-2198): Git for Windows would write these through a junction.
       const [diffEntries, manualEntries] = await Promise.all(
-        [resolved.diffEntries, resolved.manualEntries].map((entries) =>
-          forkLeaveOutBehindLinks(target, topLevel, entries, (entry) => entry.relFromTop)
-        )
+        [resolved.diffEntries, resolved.manualEntries].map(async (entries) => {
+          const inProject = await forkLeaveOutBehindLinks(
+            target,
+            topLevel,
+            entries,
+            (entry) => entry.relFromTop
+          )
+          return forkKeeper ? forkKeeper.leaveOut(inProject) : inProject
+        })
       )
       if (resolved.lfsFilters !== effectiveLfsFilters) {
         effectiveLfsFilters = resolved.lfsFilters
@@ -192,7 +206,9 @@ async function restoreGitCheckpointWithContext(
         syncLiveAttributes: liveAttrsTracker.syncPathsFromTop,
         gitInfoExcludePath,
         extraPolicyFiles: liveAttrsTracker.getPolicyFiles(),
-        findOlderFiles: olderFilesFinder('')
+        findOlderFiles: forkKeeper
+          ? forkKeeper.keepBesides(olderFilesFinder(''), '')
+          : olderFilesFinder('')
       })
       await preflightCleanAndSeedLiveLfs({
         target,
@@ -265,24 +281,28 @@ async function restoreGitCheckpointWithContext(
           )
         }
       }
-      await runWithTempApprovedDirBackup(
-        {
-          hasBackup: Boolean(options.backup),
-          topLevel,
-          relPaths: allRestorePaths,
-          approvedDirs,
-          wslDistro,
-          backupParent: localCommonDir ?? target.cwd,
-          commitOid,
-          token
-        },
-        applyTrackedRestore
-      )
+      if (!options.forkLookOnly) {
+        await runWithTempApprovedDirBackup(
+          {
+            hasBackup: Boolean(options.backup),
+            topLevel,
+            relPaths: allRestorePaths,
+            approvedDirs,
+            wslDistro,
+            backupParent: localCommonDir ?? target.cwd,
+            commitOid,
+            token
+          },
+          applyTrackedRestore
+        )
+      }
     }
     ctx.restoredPaths = ctx.unrestoredPaths
     ctx.unrestoredPaths = new Set()
     const findOlderFiles = olderFilesFinder(cwdPrefix)
-    await runRestoreCleanPasses({
+    const findStaying =
+      findOlderFiles && ((files: readonly string[]) => findFilesToKeep(files, findOlderFiles))
+    await (options.forkLookOnly ? forkLookForCleanTargets : runRestoreCleanPasses)({
       target,
       longPaths,
       env: scratchEnv,
@@ -301,7 +321,7 @@ async function restoreGitCheckpointWithContext(
         cwdPrefix,
         onKeptFiles: options.onKeptFilesOfUnknownAge
       },
-      findOlderFiles: findOlderFiles && ((files) => findFilesToKeep(files, findOlderFiles))
+      findOlderFiles: forkKeeper ? forkKeeper.keepBesides(findStaying, cwdPrefix) : findStaying
     })
     for (const sub of submodulesToRestore) {
       const subRestored = await restoreGitCheckpointWithContext(

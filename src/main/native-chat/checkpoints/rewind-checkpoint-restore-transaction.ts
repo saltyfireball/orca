@@ -2,6 +2,10 @@ import { setTimeout as delay } from 'node:timers/promises'
 import type { AgentSessionRewindPartlyRestored } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { AgentSessionRewindReason } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind-reasons'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/structured-agent-session-logger'
+import {
+  rewindUnsureFiles,
+  type RewindHandMade
+} from '../../fork/rewind-hand-made/rewind-hand-made'
 import { forkLeftOutNames, type RewindLinks } from '../../fork/rewind-links/rewind-links'
 import { isGitIndexLockedError, type CheckpointGitTarget } from './git-checkpoint-env'
 import { RawWorkspaceBackup } from './git-checkpoint-raw-backup'
@@ -46,8 +50,10 @@ export async function executeRewindCheckpointRestore(input: {
   row: RewindCheckpointRow
   isWorkspaceBusy: RewindCheckpointWorkspaceBusyCheck
   logger: StructuredAgentSessionLogger
+  /** Fork (BAD-2233) */
+  forkHandMade?: RewindHandMade
 }): Promise<RewindFileRestoreOutcome> {
-  const { row, logger } = input
+  const { row, logger, forkHandMade } = input
   const { target: folderTarget, refusal } = await readSettledFolder(row)
   if (refusal) {
     return { ok: false, reason: refusal }
@@ -63,6 +69,7 @@ export async function executeRewindCheckpointRestore(input: {
   const forkLinks: RewindLinks = { found: new Set() }
   const target: CheckpointGitTarget = {
     forkLinks,
+    ...(forkHandMade ? { forkHandMade } : {}),
     cwd: row.cwd,
     wslDistro: row.wslDistro,
     timeoutMs: RESTORE_MUTATION_TIMEOUT_MS
@@ -92,11 +99,13 @@ export async function executeRewindCheckpointRestore(input: {
     // The backup is the only copy of anything the last writes replaced in another folder.
     await assertFolderHolds()
     await backup.cleanup()
+    const handMade = forkHandMade && rewindUnsureFiles(forkHandMade).filesUnsure
     const leftOut = await forkLeftOutNames(row.cwd, forkLinks).catch(() => [...forkLinks.found])
     return {
       ok: true,
       ...(keptFilesOfUnknownAge ? { keptFilesOfUnknownAge } : {}),
-      ...(leftOut ? { leftOut } : {})
+      ...(leftOut ? { leftOut } : {}),
+      ...(handMade ? { handMade: handMade.map((file) => file.path) } : {})
     }
   } catch (error) {
     const reason: AgentSessionRewindReason = isGitIndexLockedError(error)

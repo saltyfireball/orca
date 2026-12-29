@@ -1,0 +1,64 @@
+// BAD-2233 (FORK.md "Turn checkpoints"): files a chat's rewind would delete or change back although
+// nothing shows that the agent made or changed them. The host lists them, the person agrees by name.
+import * as z from 'zod'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import { PERSON_ASK_HIDDEN_CHARACTERS } from './pairing-person-ask-text'
+
+/** Names listed in a question, an answer or a notice; any file past it is kept. */
+export const FORK_REWIND_MAX_NAMES = 200
+const NAMED = 5
+
+export type ForkRewindUnsureFile = {
+  /** From the chat's folder, with forward slashes. */
+  path: string
+  /** The message's snapshot does not have it, so a rewind deletes it; otherwise it is changed back. */
+  deletes: boolean
+}
+
+export type ForkRewindUnsure = {
+  filesUnsure?: ForkRewindUnsureFile[]
+  /** How many more there are than `filesUnsure` names. */
+  filesUnsureMore?: number
+}
+
+/** Only sent to a host that listed `filesUnsure`: an older one refuses the field. */
+export const ForkRewindAgreedFiles = lazyZodSchema(() =>
+  z.array(z.string().min(1).max(4096)).min(1).max(FORK_REWIND_MAX_NAMES).optional()
+)
+
+/** A file name as text: characters that hide or reorder others are shown as `?`. */
+export function forkRewindShownName(path: string): string {
+  return path.replace(PERSON_ASK_HIDDEN_CHARACTERS, '?')
+}
+
+export function forkRewindNames(paths: readonly string[]): string {
+  const more = paths.length - NAMED
+  return `${paths.slice(0, NAMED).map(forkRewindShownName).join(', ')}${more > 0 ? ` and ${more} more` : ''}`
+}
+
+/** What a chat says after a rewind that kept such files. */
+function forkRewindKeptText(paths: readonly string[]): string {
+  return `Kept, because Orca can't tell that the agent made or changed ${paths.length === 1 ? 'it' : 'them'}: ${forkRewindNames(paths)}.`
+}
+
+/** The names the person agreed to, for the rewind's request. */
+export function forkRewindAgreed(
+  answer: boolean | { confirmed: boolean; restoreFiles?: boolean; agreedFiles?: string[] }
+): { agreedFiles?: string[] } {
+  return typeof answer === 'object' && answer.restoreFiles && answer.agreedFiles?.length
+    ? { agreedFiles: answer.agreedFiles }
+    : {}
+}
+
+/** Says which files a finished rewind kept; false when it kept none. */
+export function forkRewindTellKept(
+  outcome: { kind: string; value?: { filesHandMade?: string[] } },
+  notify: { message: (text: string) => void }
+): boolean {
+  const kept = outcome.kind === 'done' ? outcome.value?.filesHandMade : undefined
+  if (!kept?.length) {
+    return false
+  }
+  notify.message(forkRewindKeptText(kept))
+  return true
+}

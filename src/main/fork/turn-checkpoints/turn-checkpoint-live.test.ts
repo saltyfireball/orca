@@ -179,6 +179,13 @@ describe('folder workspace checkpoints', () => {
       id: target.id
     })) as ForkTurnCheckpointsRestoreResult
     expect(await readFile(join(path, 'keep.txt'), 'utf8')).toBe('turn one\n')
+    expect(await readFile(join(path, 'loose.txt'), 'utf8')).toBe('after the last turn\n')
+    expect(result.note).toContain('loose.txt, new.txt')
+    await rpc('fork.turnCheckpoints.restore', {
+      worktree: 'id:folder:fc',
+      id: target.id,
+      deleteNew: true
+    })
     await expect(readFile(join(path, 'new.txt'), 'utf8')).rejects.toThrow()
     await expect(readFile(join(path, 'loose.txt'), 'utf8')).rejects.toThrow()
     expect(result.preRestore?.kind).toBe('pre-restore')

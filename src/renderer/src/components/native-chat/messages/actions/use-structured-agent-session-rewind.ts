@@ -58,11 +58,12 @@ export function useStructuredAgentSessionRewind(
       support,
       blocked,
       ...(supportsFileRewind ? { checkCheckpoint } : {}),
-      send: ({ itemId, expectedEpoch, restoreFiles }) =>
+      send: ({ itemId, expectedEpoch, restoreFiles, agreedFiles }) =>
         write('agentSession.rewind', 'agentSession.rewind', {
           itemId,
           expectedEpoch,
-          ...(supportsFileRewind && restoreFiles !== undefined ? { restoreFiles } : {})
+          ...(supportsFileRewind && restoreFiles !== undefined ? { restoreFiles } : {}),
+          ...(supportsFileRewind && agreedFiles ? { agreedFiles } : {})
         })
     }),
     [

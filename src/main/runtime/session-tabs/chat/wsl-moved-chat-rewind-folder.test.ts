@@ -80,6 +80,8 @@ const ON_SHARE = `${UBUNTU}\\repo-1`
 let connected: Record<string, string | null> = {}
 const powershellFails = async () => null
 const ITEM = agentJournalSubmissionKey('message-1')
+// Fork (BAD-2233): this chat has no journal to show its agent's edits, so they are agreed to by name.
+const EDITED = ['file.txt', 'added.txt']
 
 const cleanups: (() => unknown)[] = []
 beforeEach(() => {
@@ -221,9 +223,9 @@ it.each([
     if (z === UBUNTU) {
       await chat.remapLetter()
     }
-    await expect(chat.checkpoints.restoreForRewind('chat', ITEM, 'operation-1')).resolves.toEqual({
-      ok: true
-    })
+    await expect(
+      chat.checkpoints.restoreForRewind('chat', ITEM, 'operation-1', EDITED)
+    ).resolves.toEqual({ ok: true })
     await expect(chat.ownFile()).resolves.toBe('before\n')
     await expect(chat.otherFiles()).resolves.toEqual(OTHER_UNTOUCHED)
   }
@@ -241,9 +243,9 @@ it('restores the whole chat folder when its letter moves during the restore', as
     connected = { Z: '\\\\wsl.localhost\\Debian\\home\\dev' }
     await chat.remapLetter()
   }
-  await expect(chat.checkpoints.restoreForRewind('chat', ITEM, 'operation-1')).resolves.toEqual({
-    ok: true
-  })
+  await expect(
+    chat.checkpoints.restoreForRewind('chat', ITEM, 'operation-1', EDITED)
+  ).resolves.toEqual({ ok: true })
   await expect(chat.ownFile()).resolves.toBe('before\n')
   await expect(chat.ownNames()).resolves.toEqual(['.git', 'file.txt'])
   // Copied before the clean-up, so the added file is in it, and must stay.

@@ -9,8 +9,14 @@ type Reply = StructuredAgentSessionMutationCallResult<unknown>
 // Keyed by the host's client and the session, as each rewind reaches the host it was sent to.
 const replies = new Map<string, PromiseWithResolvers<Reply>>()
 const shownToPerson: string[] = []
+const sentFields: unknown[] = []
 vi.mock('./mobile-structured-agent-session-rpc', () => ({
-  requestStructuredAgentSessionMutation: (args: { client: string; sessionId: string }) => {
+  requestStructuredAgentSessionMutation: (args: {
+    client: string
+    sessionId: string
+    fields: unknown
+  }) => {
+    sentFields.push(args.fields)
     const reply = Promise.withResolvers<Reply>()
     replies.set(`${args.client}:${args.sessionId}`, reply)
     return reply.promise
@@ -50,7 +56,7 @@ function PhoneChat(chat: Chat): null {
     composerScopeKey: `${chat.sourceIdentity}:${chat.sessionId}`,
     enabled: true,
     connected: true,
-    hostSupport: { phoneRewind: true },
+    hostSupport: { phoneRewind: true, rewindFiles: true },
     agent: null,
     onSendError: (text: string) => shownToPerson.push(`notice:${text}`),
     state,
@@ -78,7 +84,9 @@ async function show(chat: Chat): Promise<Rewind> {
   })
   return shown!
 }
-async function rewind(confirm = () => Promise.resolve(true)): Promise<void> {
+async function rewind(
+  confirm: Parameters<NonNullable<Rewind['rewind']>['request']>[1] = () => Promise.resolve(true)
+): Promise<void> {
   await act(async () => {
     void shown!.rewind!.request('user-1', confirm)
     for (let tick = 0; tick < 5; tick++) {
@@ -96,6 +104,7 @@ afterEach(async () => {
   view = undefined
   replies.clear()
   shownToPerson.length = 0
+  sentFields.length = 0
 })
 
 it('keeps each chat and host its own rewind hold in one phone view', async () => {
@@ -141,4 +150,23 @@ it('names the linked folder whose files a rewind left out (BAD-2198)', async () 
     })
   })
   expect(shownToPerson).toContain('notice:Files behind a linked folder were not rewound: lib.')
+})
+
+it('sends the names the person agreed to and shows the files a rewind kept (BAD-2233)', async () => {
+  await show({ sourceIdentity: 'host-1', sessionId: 'session-a' })
+  await rewind(() =>
+    Promise.resolve({ confirmed: true, restoreFiles: true, agreedFiles: ['made.txt'] })
+  )
+  expect(sentFields).toEqual([
+    { itemId: 'user-1', expectedEpoch: 'e1', restoreFiles: true, agreedFiles: ['made.txt'] }
+  ])
+  await act(async () => {
+    replies.get('host-1:session-a')!.resolve({
+      status: 'accepted',
+      value: { itemId: 'user-1', epoch: 'e2', filesRestored: true, filesHandMade: ['notes.txt'] }
+    })
+  })
+  expect(shownToPerson).toContain(
+    "notice:Kept, because Orca can't tell that the agent made or changed it: notes.txt."
+  )
 })

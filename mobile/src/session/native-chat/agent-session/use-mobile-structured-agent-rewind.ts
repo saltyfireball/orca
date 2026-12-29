@@ -31,7 +31,12 @@ import { bindDeferredRpcOperation, defineRpcOperation } from '../../../transport
 import { rpcResultVariant } from '../../../transport/rpc/rpc-operation-result-reader'
 
 const rewindCheckpointSchema = z.discriminatedUnion('canRestoreFiles', [
-  z.looseObject({ canRestoreFiles: z.literal(true) }),
+  z.looseObject({
+    canRestoreFiles: z.literal(true),
+    // Fork (BAD-2233)
+    filesUnsure: z.array(z.object({ path: z.string(), deletes: z.boolean() })).optional(),
+    filesUnsureMore: z.number().optional()
+  }),
   z.looseObject({
     canRestoreFiles: z.literal(false),
     reason: z.enum([
@@ -135,12 +140,13 @@ export function useMobileStructuredAgentRewind<A extends unknown[]>(
       itemId: string
       expectedEpoch: string
       restoreFiles?: boolean
+      agreedFiles?: string[]
     }): Promise<AgentSessionRewindSendOutcome> => {
       const fence = stateRef.current.fence
       if (!client || !sessionId || !enabled || fence === null) {
         return { kind: 'dropped' }
       }
-      const { itemId, expectedEpoch, restoreFiles } = fields
+      const { itemId, expectedEpoch, restoreFiles, agreedFiles } = fields
       const result = await requestStructuredAgentSessionMutation({
         client,
         method: 'agentSession.rewind',
@@ -150,7 +156,8 @@ export function useMobileStructuredAgentRewind<A extends unknown[]>(
         fields: {
           itemId,
           expectedEpoch,
-          ...(supportsFileRewind && restoreFiles !== undefined ? { restoreFiles } : {})
+          ...(supportsFileRewind && restoreFiles !== undefined ? { restoreFiles } : {}),
+          ...(supportsFileRewind && agreedFiles ? { agreedFiles } : {})
         },
         // The host may start an agent at rest before rewinding it, as it does for a command.
         timeoutMs: AGENT_SESSION_CONVERSATION_COMMAND_TIMEOUT_MS,
