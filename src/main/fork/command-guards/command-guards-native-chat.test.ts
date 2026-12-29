@@ -192,7 +192,9 @@ describe('heredocs in a native chat (BAD-785)', () => {
       'podman run --mount type=bind,src=/opt/data,dst=/d alpine rm -rf /d',
       'delete-outside-workspace'
     ],
-    ['nerdctl run --volume /opt/data:/d alpine sh -c "rm -rf /d"', 'delete-outside-workspace']
+    ['nerdctl run --volume /opt/data:/d alpine sh -c "rm -rf /d"', 'delete-outside-workspace'],
+    // BAD-2178: a substitution that holds another, in quotes.
+    ['out="$(git push --force origin $(git branch --show-current))"', 'force-push']
   ])('denies %s as %s', async (command, rule) => {
     const reply = await forceTheHook(`chat-${randomUUID()}`, undefined, command)
     expect(child(reply, 'hookSpecificOutput').permissionDecision).toBe('deny')

@@ -2,6 +2,15 @@
 // shell text into segments of words and lifts heredocs and here-strings out of the word stream, so a
 // heredoc body is never tokenized as if it were shell: the reader decides what the body is.
 
+import {
+  ansiEnd,
+  ansiText,
+  readDelimiter,
+  readSubstitution,
+  type ScanEnds
+} from './command-guards-substitutions'
+import { SUBSTITUTION } from './command-guards-words'
+
 export type HereDoc = {
   kind: 'heredoc' | 'herestring'
   body: string
@@ -16,7 +25,9 @@ export type HereDoc = {
 export type Segment = {
   words: string[]
   docs: HereDoc[]
-  /** What ended the segment: one of ; & | ( ) ` newline, doubled for && and ||, or '' at the end. */
+  /** BAD-2178: the shell text its `$(...)` and backticks run; a word keeps them as written. */
+  runs: string[]
+  /** What ended the segment: one of ; & | ( ) newline, doubled for && and ||, or '' at the end. */
   end: string
   /** Inside a `<(...)` or `>(...)` process substitution. */
   proc: boolean
@@ -26,52 +37,17 @@ export type Tokens = {
   segments: Segment[]
   /** Where an unbalanced quote opened, or -1. */
   unclosedAt: number
-  /** Index ranges of heredoc bodies in the input. */
-  bodies: [number, number][]
+  /** Where a `$(` that is never closed opened, or -1. */
+  openSubstitutionAt: number
   /** A `<<` with no delimiter word. */
   badHeredoc: boolean
 }
 
 const SEPARATORS = new Set([';', '&', '|', '\n', '(', ')', '`'])
-const DELIMITER_END = new Set([' ', '\t', '\r', '\n', ';', '&', '|', '(', ')', '<', '>'])
-
 type Pending = { doc: HereDoc; delimiter: string; strip: boolean }
 
-/** Reads the heredoc delimiter word at `from`: its text, whether it was quoted, and where it ends. */
-function readDelimiter(
-  input: string,
-  from: number
-): { text: string; quoted: boolean; next: number } {
-  let i = from
-  let text = ''
-  let quoted = false
-  while (i < input.length && !DELIMITER_END.has(input[i])) {
-    const c = input[i]
-    if (c === "'" || c === '"') {
-      quoted = true
-      const close = input.indexOf(c, i + 1)
-      const stop = close === -1 ? input.length : close
-      text += input.slice(i + 1, stop)
-      i = stop + 1
-    } else if (c === '\\' && i + 1 < input.length) {
-      quoted = true
-      text += input[i + 1]
-      i += 2
-    } else {
-      text += c
-      i += 1
-    }
-  }
-  return { text, quoted, next: i }
-}
-
 /** Fills the pending bodies from the lines after `lineEnd` (the newline index); returns the last index used. */
-function readBodies(
-  input: string,
-  lineEnd: number,
-  pending: Pending[],
-  bodies: [number, number][]
-): number {
+function readBodies(input: string, lineEnd: number, pending: Pending[]): number {
   let at = lineEnd + 1
   for (const { doc, delimiter, strip } of pending) {
     const start = at
@@ -95,27 +71,83 @@ function readBodies(
     doc.body = lines.join('\n')
     doc.unterminated = !found
     doc.range = [start, at]
-    bodies.push([start, at])
   }
   return at - 1
 }
 
+const literalSubstitutions = (text: string): string[] =>
+  Array.from(text.matchAll(SUBSTITUTION), (match) => match[1] ?? match[2] ?? '')
+
+type Expansion = {
+  /** What it adds to its word: a substitution as written, the text a `$'...'` stands for. */
+  word: string
+  runs: string[]
+  /** Its last index. */
+  last: number
+  /** What it opened and never closed. */
+  open?: 'quote' | 'substitution'
+}
+
+/** The `$(...)`, backticks, `$'...'`, `$"` or `$$` at `at` (BAD-2178), or null for anything else. */
+function readExpansion(
+  input: string,
+  at: number,
+  double: boolean,
+  ends: ScanEnds
+): Expansion | null {
+  const next = input[at + 1]
+  if (input[at] === '`' || (input[at] === '$' && next === '(')) {
+    const found = readSubstitution(input, at, double, ends)
+    if (found) {
+      return { word: input.slice(at, found.next), runs: found.runs, last: found.next - 1 }
+    }
+    // A lone backtick is the shell's own error, and PowerShell's escape character.
+    return input[at] === '`' ? null : { word: '$', runs: [], last: at, open: 'substitution' }
+  }
+  if (input[at] !== '$' || double) {
+    return null
+  }
+  if (next === "'") {
+    const close = ansiEnd(input, at)
+    const body = input.slice(at + 2, close === -1 ? input.length : close)
+    const text = { word: ansiText(body), runs: literalSubstitutions(body) }
+    return close === -1 ? { ...text, last: input.length, open: 'quote' } : { ...text, last: close }
+  }
+  if (next === '"') {
+    return { word: '', runs: [], last: at }
+  }
+  return next === '$' ? { word: '$$', runs: [], last: at + 1 } : null
+}
+
 export function tokenize(input: string): Tokens {
   const segments: Segment[] = []
-  const bodies: [number, number][] = []
   let words: string[] = []
   let docs: HereDoc[] = []
+  let runs: string[] = []
   let pending: Pending[] = []
   let word = ''
   let inWord = false
   let single = false
   let double = false
   let quoteAt = -1
+  let openQuote = false
   let hereString = false
   let badHeredoc = false
   let arith = 0
   let param = 0
   let proc = 0
+  let openSubstitutionAt = -1
+  const ends: ScanEnds = new Map()
+  const takeExpansion = (at: number, taken: Expansion): number => {
+    runs.push(...taken.runs)
+    word += taken.word
+    inWord = true
+    openQuote ||= taken.open === 'quote'
+    quoteAt = taken.open === 'quote' ? at : quoteAt
+    openSubstitutionAt =
+      taken.open === 'substitution' && openSubstitutionAt === -1 ? at : openSubstitutionAt
+    return taken.last
+  }
   const endWord = (): void => {
     if (inWord) {
       if (hereString) {
@@ -137,7 +169,7 @@ export function tokenize(input: string): Tokens {
   const endSegment = (end: string): void => {
     endWord()
     if (words.length > 0 || docs.length > 0) {
-      segments.push({ words, docs, end, proc: proc > 0 })
+      segments.push({ words, docs, runs, end, proc: proc > 0 })
     } else if (end === '|' || end === '|&') {
       const last = segments.at(-1)
       if (last && last.end !== '|') {
@@ -146,12 +178,21 @@ export function tokenize(input: string): Tokens {
     }
     words = []
     docs = []
+    runs = []
   }
   for (let i = 0; i < input.length; i += 1) {
     const c = input[i]
-    if (single) {
+    const taken = single ? null : readExpansion(input, i, double, ends)
+    if (taken) {
+      i = takeExpansion(i, taken)
+    } else if (single) {
       single = c !== "'"
       word += single ? c : ''
+      if (!single) {
+        // Text in single quotes runs only where a later reader takes it as a script; the
+        // innermost substitution in it is still read, as before BAD-2178.
+        runs.push(...literalSubstitutions(input.slice(quoteAt + 1, i)))
+      }
     } else if (double) {
       if (c === '"') {
         double = false
@@ -243,7 +284,7 @@ export function tokenize(input: string): Tokens {
         arith = Math.max(0, arith - 1)
         proc = Math.max(0, proc - 1)
       } else if (c === '\n' && pending.length > 0) {
-        i = readBodies(input, i, pending, bodies)
+        i = readBodies(input, i, pending)
         pending = []
       }
     } else {
@@ -254,8 +295,8 @@ export function tokenize(input: string): Tokens {
   endSegment('')
   return {
     segments,
-    unclosedAt: single || double ? quoteAt : -1,
-    bodies,
+    unclosedAt: single || double || openQuote ? quoteAt : -1,
+    openSubstitutionAt,
     badHeredoc
   }
 }

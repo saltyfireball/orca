@@ -6,10 +6,10 @@
 
 import type { ContainerMount } from './command-guards-containers'
 import { tokenize, type Segment } from './command-guards-tokens'
+import { substitutionsIn } from './command-guards-substitutions'
 import {
   COMPOUND_ENDS,
   COMPOUND_WORDS,
-  SUBSTITUTION,
   VARIABLE_SETTERS,
   baseName,
   blank,
@@ -58,6 +58,8 @@ export type ShellRead = {
 }
 
 const MAX_DEPTH = 5
+// BAD-2178: a substitution inside another is a common form, a wrapper inside another is not.
+const SUBSTITUTION_DEPTH = 0.5
 const MAX_COMMANDS = 200
 const REDIRECT = /^\d*[<>]/
 
@@ -95,11 +97,15 @@ type ReadState = {
   /** The whole tool call: past the command limit, any of it may be a dropped command. */
   root: string
   tooMany: boolean
+  /** The functions the whole call defines: a substitution may run one (BAD-2178). */
+  functions: ReadonlySet<string>
 }
 
 function fail(state: ReadState, why: string, part: string, scope: string, gaveUp = true): void {
   state.readable = false
-  state.problem ??= { why, part: brief(part), scope, gaveUp }
+  if (!state.problem || (gaveUp && !state.problem.gaveUp)) {
+    state.problem = { why, part: brief(part), scope, gaveUp }
+  }
 }
 
 /** Whether the pipeline this segment feeds ends in something that may run its input as commands. */
@@ -139,12 +145,18 @@ function read(
       part: input.slice(tokens.unclosedAt)
     })
   }
+  if (tokens.openSubstitutionAt >= 0) {
+    trouble.push({
+      why: 'a $( is never closed',
+      part: input.slice(tokens.openSubstitutionAt)
+    })
+  }
   if (tokens.badHeredoc) {
     trouble.push({ why: 'a << has no delimiter word after it', part: input })
   }
   const { segments } = tokens
   const vars: Vars = new Map(inherited)
-  const functions = functionNames(input)
+  const functions = new Set([...state.functions, ...functionNames(input)])
   let compound = false
   let cwd = startCwd
   const dynamic = segments.some((seg) => {
@@ -193,6 +205,9 @@ function read(
           hostCwd: unwrapped?.cwdUnknown ? null : cwd
         }
       : container
+    for (const text of seg.runs) {
+      read(text, cwd, state, depth + SUBSTITUTION_DEPTH, exec, vars, container)
+    }
     const runs =
       exec ||
       seg.proc ||
@@ -207,8 +222,13 @@ function read(
         dataRanges.push(doc.range)
       }
       if (!runs && !doc.unterminated && doc.kind === 'heredoc' && !doc.quoted) {
-        for (const match of doc.body.matchAll(SUBSTITUTION)) {
-          read(match[1] ?? match[2] ?? '', cwd, state, depth + 1, false, new Map(), container)
+        const inside = substitutionsIn(doc.body)
+        for (const text of inside.runs) {
+          read(text, cwd, state, depth + SUBSTITUTION_DEPTH, false, vars, container)
+        }
+        if (inside.unclosedAt >= 0) {
+          const part = doc.body.slice(inside.unclosedAt)
+          fail(state, 'a $( in a heredoc is never closed', part, doc.body, false)
         }
       }
     }
@@ -274,13 +294,6 @@ function read(
   for (const { why, part } of trouble) {
     fail(state, why, part, scope, false)
   }
-  // Substitutions inside double quotes are not split above; read them as commands of their own.
-  for (const match of input.matchAll(SUBSTITUTION)) {
-    const at = match.index ?? 0
-    if (!tokens.bodies.some(([from, to]) => at >= from && at < to)) {
-      read(match[1] ?? match[2] ?? '', startCwd, state, depth + 1, exec, new Map(), container)
-    }
-  }
 }
 
 /** The simple commands of `command`, and whether all of it could be read. */
@@ -295,7 +308,8 @@ export function readShellCommands(
     home,
     problem: null,
     root: command,
-    tooMany: false
+    tooMany: false,
+    functions: functionNames(command)
   }
   read(command, startCwd, state, 0, false, new Map(), null)
   return {

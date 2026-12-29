@@ -128,12 +128,14 @@ export const VARIABLE_SETTERS = new Set([
   'for',
   'select'
 ])
+// The innermost substitution in text the shell takes as it is written (single quotes).
 // An opener after an odd run of backslashes is escaped: the shell prints it, it runs nothing.
 export const SUBSTITUTION = /(?<!(?:^|[^\\])(?:\\\\)*\\)(?:\$\(([^()]*)\)|`([^`]*)`)/g
 export const VARIABLE = /\$(?:([A-Za-z_][A-Za-z0-9_]*)|\{([A-Za-z_][A-Za-z0-9_]*)\})/g
 
+/** The name a command word ends in: past its last slash, or past a substitution it starts with. */
 export function baseName(word: string): string {
-  return word.slice(word.lastIndexOf('/') + 1)
+  return word.slice(Math.max(...['/', ')', '`'].map((end) => word.lastIndexOf(end))) + 1)
 }
 
 export const brief = (text: string): string => text.replace(/\s+/g, ' ').trim().slice(0, 80)

@@ -10913,6 +10913,19 @@ ones `SLRM-123 `).
     the reader (`command-guards-shell.ts`), and the delete rule in `command-guards-rules.ts`. Tests:
     `command-guards-containers.test.ts`(each refusal row was allowed before), three forms through a
     chat's hook in`command-guards-native-chat.test.ts`and one through the terminal hook server in`server-claude-command-guard.test.ts`.
+    **Substitutions read whole (BAD-2178).** A `$(...)`in double quotes or in an unquoted heredoc
+    body was found by a pattern that allowed no parenthesis inside, so only the innermost was read:`out="$(git push --force origin $(git branch --show-current))"` passed. Each substitution now
+    ends where the shell ends it (`command-guards-substitutions.ts`): parentheses balanced past
+    quotes, comments, heredocs (also one closed by `EOF)`), `case`patterns,`${...}`and`$((...))`, whose own substitutions are read and whose sums are not. It stays in the word it
+    is part of, so `git push origin $(...) --force` is one command, and it is read in the folder
+    and with the variables of its place (`cd /opt && echo "$(rm -rf data)"`). `$'...'`is its own
+    quote form:`\'`does not end it and`$'\x72m'`is`rm`. A `$(`or`$'`never closed is a
+    syntax slip, refused as an open quote is. A lone backtick is not one: the shell runs nothing
+    of such a line, and it is PowerShell's escape character. Up to ten substitutions in each other
+    are read, more are refused; five wrappers as before, a substitution counting for half of one.
+    In single quotes the innermost substitution is still read, as before. Also: a command the
+    reader gave up on is reported even when a harmless syntax slip came before it. Tests:`command-guards-substitutions.test.ts`(its allowed rows are checked with`bash -n`) and one
+    form through a chat's hook in `command-guards-native-chat.test.ts`.
   - **Overrides.** `forkCommandGuardDisabledRules` (comma list, every project) and
     `orca command-guards allow|disallow <rule> [--project NAME|PATH|ID]` (per project, kept in
     `forkCommandGuardProjectRules` by project id). All are `orca settings` keys too.
@@ -16568,6 +16581,7 @@ Apply these in this order. Each one is a single commit.
 791. `BAD-2162 Merge upstream v1.4.326: an @ in other people's words names no file in a prompt (BAD-2163), mail behind a usage limit stays held under Pause all and an agent guard, a person-only form is never answered by typing in a chat app, Teams setup calls an agent makes by hand wait for a person, a ZCode chat's MCP form is a person's, and an MCP profile a Muse or ZCode chat cannot apply is refused`
 792. `BAD-2162 The CLI build makes #shared/ imports relative in out/shared too, so every built module loads and a release can be built from upstream v1.4.326`
 793. `BAD-2182 Live Claude chats and the model listing drop the auth variables the shell profile exports again: both child env builders share one body that strips them (BAD-1192), with the BAD-1202 and gateway exceptions kept`
+794. `BAD-2178 Command guards read a substitution whole, whatever holds it and whatever it holds: one inside another in quotes or a heredoc body, the options after it, the folder it runs in, and $'...' with an escaped quote; one never closed is unreadable`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
