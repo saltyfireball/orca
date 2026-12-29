@@ -146,6 +146,12 @@ export class BotLookAroundStore {
     return this.owners().tidyUp.get(sessionId) ?? null
   }
 
+  /** Fork (BAD-2141): whether any session was ever a Look around or Tidy-up run here. */
+  hasRuns(): boolean {
+    const { look, tidyUp } = this.owners()
+    return look.size + tidyUp.size > 0
+  }
+
   private owners(): { look: Map<string, string>; tidyUp: Map<string, string> } {
     if (!this.runOwners) {
       const look = new Map<string, string>()
