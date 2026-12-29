@@ -10604,8 +10604,9 @@ ones `SLRM-123 `).
     person's own), the `note` names it and says to remove it and restore again, and they are not in
     `changedFiles`. macOS and Linux keep git's own handling. Test: `turn-checkpoint.test.ts`, where a
     symlink and a writer that follows links stand in for the junction (the outside file is
-    overwritten with the check undone); a second case with a real junction runs on Windows only and
-    has not been run yet.
+    overwritten with the check undone); a second case with a real junction runs on Windows only. `gh
+    workflow run fork-windows-junction-test.yml --ref main` runs the file on a hosted Windows runner
+    and fails when that case did not run; a dispatch only, it builds and publishes nothing.
   - Restore is refused while another agent of this host is `working` or `blocked` in the same
     directory; `--force` overrides (a stale row would otherwise lock the user out).
   - Retention: `forkTurnCheckpointKeep` (50) newest and `forkTurnCheckpointRetentionDays` (3)
@@ -16860,6 +16861,7 @@ Apply these in this order. Each one is a single commit.
 812. `BAD-2161 A native chat's checkpoint and rewind run no filter the checkout's own config names and give back the bytes on disk, and the lost-work diffs run no textconv`
 813. `BAD-2173 Always trust is saved with the repository it was given to (first commit, else origin): another repository at the same path ends it, so a create asks again and an agent's runs none of its setup, hooks or filters`
 814. `BAD-2163 An @ in other people's words reads \\@ in a prompt, and their control characters go: interactive Claude in a terminal drops hidden characters, so the zero-width space let the file through`
+815. `BAD-2176 fork-windows-junction-test.yml, a dispatch-only workflow on a hosted Windows runner, runs turn-checkpoint.test.ts with its real junction case and fails when that case is skipped; the workflow guard keeps it on`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -21102,16 +21104,17 @@ only), and a GUI login for the runner user is what BAD-2018 removed.
 None of upstream's workflows run on the fork. They would fail without upstream's secrets and
 runners. All of them were disabled by hand once.
 The fork's own workflows stay on: `fork-sync.yml`, `fork-windows-build.yml` (BAD-1943), so a test
-build can be dispatched, and `fork-windows-attach.yml`; the Windows ones run on hosted runners
-only.
+build can be dispatched, `fork-windows-attach.yml` and `fork-windows-junction-test.yml` (BAD-2176);
+the Windows ones run on hosted runners only.
 
 An upstream sync can add new workflow files, and GitHub turns new workflows on. A push could
 start one of them before it is disabled. So `config/scripts/fork/fork-workflow-guard.sh` runs
 three times around the push:
 
 1. Before the push, `disable` turns off every active workflow in `.github/workflows/` except
-   `.github/workflows/fork-sync.yml`, `.github/workflows/fork-windows-build.yml` and
-   `.github/workflows/fork-windows-attach.yml` (`gh api -X PUT repos/saltyfireball/orca/actions/workflows/<id>/disable`).
+   `.github/workflows/fork-sync.yml`, `.github/workflows/fork-windows-build.yml`,
+   `.github/workflows/fork-windows-attach.yml` and
+   `.github/workflows/fork-windows-junction-test.yml` (`gh api -X PUT repos/saltyfireball/orca/actions/workflows/<id>/disable`).
 2. After the push, `disable` runs again for the workflows the push added.
 3. Then `cancel-runs <sha>` lists the workflow runs of the pushed commit and cancels every
    unfinished one whose workflow is not fork-sync. It looks three times, 10 seconds apart,

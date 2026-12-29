@@ -1,0 +1,68 @@
+name: Fork Windows junction test
+
+# BAD-2176: runs turn-checkpoint.test.ts on a hosted Windows runner, where its case with real git and
+# a real junction runs (every other machine skips it). By hand only; it builds and publishes nothing.
+#   gh workflow run fork-windows-junction-test.yml -R OWNER/REPO --ref main
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    if: github.repository != 'stablyai/orca'
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - name: Enable parallel checkout
+        shell: bash
+        run: git config --global checkout.workers 0
+
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/setup@703c52620218391530e48b9e8870d5c0082e1b9b # v2
+        with:
+          install: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+
+      - name: Install dependencies
+        shell: bash
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Build internal packages
+        shell: bash
+        run: |
+          pnpm rebuild bun
+          pnpm run build:packages
+
+      - name: Run the turn checkpoint tests
+        shell: bash
+        env:
+          ORCA_BACKGROUND_LAUNCH: '1'
+        run: >-
+          node config/scripts/test-runtime/execution-policy/run-vitest.mjs run
+          --config config/vitest.config.ts
+          src/main/fork/turn-checkpoints/turn-checkpoint.test.ts
+          --maxWorkers=2 --reporter=verbose --reporter=json --outputFile.json=junction-test.json
+
+      # A skipped case passes the run above, so its own result is read.
+      - name: Check that the junction case ran
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          git --version
+          jq -r '.testResults[].assertionResults[] | "\(.status)  \(.title)"' junction-test.json
+          jq -e '[.testResults[].assertionResults[]
+            | select(.title == "on Windows, with real git and a real junction") | .status]
+            == ["passed"]' junction-test.json
