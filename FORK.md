@@ -10282,6 +10282,17 @@ ones `SLRM-123 `).
     HEAD's commits looked held by it, got no `detached-` branch and were lost once the stash was popped
     or dropped. It no longer counts, for a removal, a checkout whose folder is gone and a companion.
 
+- **A branch is not deleted as merged because of a `merge=union` file (BAD-2187).** After a delete Orca
+  drops the branch when merging it into its target would change nothing. The proof makes Git merge every
+  file as text, but it overrode only merge drivers named in Git's config, and `union` is built in. Union
+  keeps the lines a branch removed (common for changelogs), so a branch that only removed a line read as
+  merged and was deleted.
+  - Now the proof also defines `merge.union.driver` as a plain text merge. Git asks configured drivers
+    before its built-in ones, so this holds for `.gitattributes`, `info/attributes`, a global or system
+    attributes file and `merge.default`, and on every Git version. A branch that really landed is still
+    deleted.
+  - Code: `git-text-merge-drivers.ts`. Test: `git-branch-cleanup-real-git.test.ts`, real git.
+
 - **A workspace delete stops at a separate repository inside it (BAD-2120).** A repository cloned into
   a workspace is not in the snapshot above: `git add -A` records it as one link. A forced delete took
   the clone with its uncommitted files and unpushed commits, and an unforced one did the same to a
@@ -16568,6 +16579,7 @@ Apply these in this order. Each one is a single commit.
 791. `BAD-2162 Merge upstream v1.4.326: an @ in other people's words names no file in a prompt (BAD-2163), mail behind a usage limit stays held under Pause all and an agent guard, a person-only form is never answered by typing in a chat app, Teams setup calls an agent makes by hand wait for a person, a ZCode chat's MCP form is a person's, and an MCP profile a Muse or ZCode chat cannot apply is refused`
 792. `BAD-2162 The CLI build makes #shared/ imports relative in out/shared too, so every built module loads and a release can be built from upstream v1.4.326`
 793. `BAD-2182 Live Claude chats and the model listing drop the auth variables the shell profile exports again: both child env builders share one body that strips them (BAD-1192), with the BAD-1202 and gateway exceptions kept`
+794. `BAD-2187 A branch that removed lines from a merge=union file is no longer deleted as merged: the merged-branch proof overrides Git's built-in union driver too`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -19359,6 +19371,10 @@ Upstream files only get short hooks, which keeps merges small:
   `removal.ts` adds the reason `nested-repos`, which `DeleteWorktreeError.tsx` and
   `delete-worktree-toast.ts` show in the refusal's own words. `git-operation-cause.ts` adds
   `nested-repo-work`. A merge that drops the preflight call fails `nested-repo-removal.test.ts`.
+- `merge=union` in the merged-branch proof (BAD-2187): `readTextMergeDriverArgs`
+  (`src/shared/git/branches/git-text-merge-drivers.ts`) always overrides `merge.union.driver`, so its
+  `merge-tree` calls start with `-c`; `local-branch-merge-proof.performance.test.ts` finds the command with
+  `findGitSubcommandIndex`. A merge that drops it fails `git-branch-cleanup-real-git.test.ts`.
 - A refused automatic continue's retry time (BAD-2021): `agent-session-usage-limit-continue-wire.ts`
   adds `retryAt`; `structured-agent-session-usage-limit-disposition.ts` exports `usageLimitRetryAt`
   (the sweep's backoff, moved from `structured-agent-session-usage-limit-sweep.ts`) and
