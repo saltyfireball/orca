@@ -5,6 +5,7 @@ import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { forkCliCallerReport } from './caller-reason'
 import {
+  AGENT_GUARD_MAX_MESSAGES_PER_HOUR,
   AGENT_GUARD_MAX_RUN_MINUTES,
   agentGuardReasonText,
   type AgentGuardEntry
@@ -79,6 +80,9 @@ function windowCell(cap: number, spent: number | null, partial?: boolean): strin
   return `${spent === null ? '' : `${money(spent)}/`}${money(cap)}${partlyText(partial)}`
 }
 
+const messageLimitText = (limit: number): string =>
+  limit === 0 ? 'group messages not limited' : `group messages ${limit} an hour`
+
 function formatCapSections(result: ForkGuardsListResult): string[] {
   const sections: string[] = []
   if ((result.runs ?? []).length > 0) {
@@ -107,7 +111,12 @@ function formatCapSections(result: ForkGuardsListResult): string[] {
           row.runMinutes ? `${row.runMinutes}m` : '-',
           windowCell(row.dayCapUsd, row.daySpentUsd, row.dayPartial),
           windowCell(row.weekCapUsd, row.weekSpentUsd, row.weekPartial),
-          row.skipping ? 'skipping runs' : ''
+          [
+            row.skipping ? 'skipping runs' : '',
+            row.messagesPerHour === undefined ? '' : messageLimitText(row.messagesPerHour)
+          ]
+            .filter(Boolean)
+            .join(', ')
         ])
       ])
     )
@@ -214,6 +223,22 @@ export function parseRunTimeFlag(raw: string | undefined): number | undefined {
   return minutes
 }
 
+/** BAD-2206: `--messages-per-hour`: a whole number, 0 for no limit, or null for `default`. */
+export function parseMessageLimitFlag(raw: string | undefined): number | null | undefined {
+  const text = raw?.trim()
+  if (text === undefined || text === 'default') {
+    return text === undefined ? undefined : null
+  }
+  const limit = text === '' ? Number.NaN : Number(text)
+  if (!Number.isInteger(limit) || limit < 0 || limit > AGENT_GUARD_MAX_MESSAGES_PER_HOUR) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      `--messages-per-hour takes a whole number from 0 (no limit) to ${AGENT_GUARD_MAX_MESSAGES_PER_HOUR}, or default.`
+    )
+  }
+  return limit
+}
+
 export const FORK_GUARDS_HANDLERS: Record<string, CommandHandler> = {
   'guards list': async (ctx) => {
     const reply = await ctx.client
@@ -257,10 +282,11 @@ export const FORK_GUARDS_HANDLERS: Record<string, CommandHandler> = {
     const day = flag('day')
     const week = flag('week')
     const minutes = parseRunTimeFlag(getOptionalStringFlag(ctx.flags, 'time'))
-    if ([run, day, week, minutes].every((value) => value === undefined)) {
+    const messages = parseMessageLimitFlag(getOptionalStringFlag(ctx.flags, 'messages-per-hour'))
+    if ([run, day, week, minutes, messages].every((value) => value === undefined)) {
       throw new RuntimeClientError(
         'invalid_argument',
-        'Give at least one of --per-run, --day, --week or --time.'
+        'Give at least one of --per-run, --day, --week, --time or --messages-per-hour.'
       )
     }
     const reply = await ctx.client
@@ -270,6 +296,7 @@ export const FORK_GUARDS_HANDLERS: Record<string, CommandHandler> = {
         ...(day !== undefined ? { day } : {}),
         ...(week !== undefined ? { week } : {}),
         ...(minutes !== undefined ? { minutes } : {}),
+        ...(messages !== undefined ? { messages } : {}),
         ...forkCliCallerReport(ctx.flags)
       })
       .catch(incompatible)
@@ -278,7 +305,7 @@ export const FORK_GUARDS_HANDLERS: Record<string, CommandHandler> = {
       reply,
       ctx.json,
       (r) =>
-        `${r.id}: per run ${cap(r.runCapUsd)}, per day ${cap(r.dayCapUsd)}, per 7 days ${cap(r.weekCapUsd)}${r.runMinutes ? `, time limit ${r.runMinutes} min a run` : ''}`
+        `${r.id}: per run ${cap(r.runCapUsd)}, per day ${cap(r.dayCapUsd)}, per 7 days ${cap(r.weekCapUsd)}${r.runMinutes ? `, time limit ${r.runMinutes} min a run` : ''}${r.messagesPerHour === undefined ? '' : `, ${messageLimitText(r.messagesPerHour)}`}`
     )
   }
 }

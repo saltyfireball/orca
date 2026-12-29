@@ -45,6 +45,7 @@ import { installAgentGuardRunLinks } from './agent-guards-run-links'
 import { matchAgentGuardEntry } from './agent-guards-match'
 import { AgentGuardTerminals } from './agent-guards-terminals'
 import { readAgentGuardHookCall } from './agent-guards-hook-call'
+import { installMessageLimitInbox } from '../message-run-limit/message-run-limit-inbox'
 import { setForkAgentGuardHeld } from './agent-guards-holds'
 import { notifyAgentGuardPaused, readAgentGuardRows } from './agent-guards-host'
 import { setAgentGuardCap } from './agent-guards-set-cap'
@@ -213,6 +214,7 @@ async function startEngine(): Promise<void> {
     settings: guardSettings,
     store: () => runtime?.requireStore() ?? null
   })
+  installMessageLimitInbox(() => runtime?.requireStore() ?? null, getProfileUserDataPath())
   installAgentGuardRunLinks(terminals, () => runtime?.getExistingOrchestrationDb?.() ?? null)
   const opened = await openAgentGuardFiles(
     getProfileUserDataPath(),

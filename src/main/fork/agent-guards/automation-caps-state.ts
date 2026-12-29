@@ -5,6 +5,7 @@
 import { join } from 'node:path'
 import {
   AGENT_GUARD_MAX_CAP_USD,
+  AGENT_GUARD_MAX_MESSAGES_PER_HOUR,
   AGENT_GUARD_MAX_RUN_MINUTES
 } from '../../../shared/fork/agent-guards'
 import {
@@ -51,6 +52,15 @@ function readOverride(value: unknown): AutomationCapOverride | null {
     minutes <= AGENT_GUARD_MAX_RUN_MINUTES
   ) {
     override.runMinutes = minutes
+  }
+  const messages = raw.messagesPerHour
+  if (
+    typeof messages === 'number' &&
+    Number.isInteger(messages) &&
+    messages >= 0 &&
+    messages <= AGENT_GUARD_MAX_MESSAGES_PER_HOUR
+  ) {
+    override.messagesPerHour = messages
   }
   return Object.keys(override).length > 0 ? override : null
 }
@@ -101,6 +111,7 @@ export function applyAutomationCapChange(
     dayUsd?: number | null
     weekUsd?: number | null
     runMinutes?: number | null
+    messagesPerHour?: number | null
   }
 ): AutomationCapOverride | undefined {
   const next: AutomationCapOverride = { ...overrides.get(id) }
@@ -116,6 +127,11 @@ export function applyAutomationCapChange(
     next.runMinutes = change.runMinutes
   } else if (change.runMinutes !== undefined) {
     delete next.runMinutes
+  }
+  if (change.messagesPerHour === null) {
+    delete next.messagesPerHour
+  } else if (change.messagesPerHour !== undefined) {
+    next.messagesPerHour = change.messagesPerHour
   }
   if (Object.keys(next).length === 0) {
     overrides.delete(id)

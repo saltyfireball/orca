@@ -7,7 +7,11 @@ import {
   isFinalAutomationRunStatus,
   type AutomationRun
 } from '../../../shared/automations/history/automation-run'
-import { agentGuardLabel, type AgentGuardSettings } from '../../../shared/fork/agent-guards'
+import {
+  AGENT_GUARD_MESSAGES_PER_HOUR,
+  agentGuardLabel,
+  type AgentGuardSettings
+} from '../../../shared/fork/agent-guards'
 import type {
   ForkGuardsAutomationCapResult,
   ForkGuardsListResult,
@@ -169,6 +173,10 @@ export function automationHasCaps(automationId: string): boolean {
 export const agentGuardAutomationRunMinutes = (automationId: string): number =>
   capsOf(automationId)?.runMinutes ?? 0
 
+/** BAD-2206: runs this automation's rules on group messages may start in an hour; 0 is no limit. */
+export const agentGuardAutomationMessageLimit = (automationId: string): number =>
+  overrides.get(automationId)?.messagesPerHour ?? AGENT_GUARD_MESSAGES_PER_HOUR
+
 /** BAD-2219: this automation's unfinished run in this chat or terminal, with its automation. */
 export function agentGuardAutomationRun(
   id: string,
@@ -257,7 +265,8 @@ export function agentGuardAutomationRows(now: number): ForkGuardsAutomationRow[]
   const rows: ForkGuardsAutomationRow[] = []
   for (const automation of storeOf()?.listAutomations?.() ?? []) {
     const caps = capsOf(automation.id)
-    if (!caps || !anyAutomationCap(caps)) {
+    const messagesPerHour = overrides.get(automation.id)?.messagesPerHour
+    if (!caps || !(anyAutomationCap(caps) || messagesPerHour !== undefined)) {
       continue
     }
     const windows = windowsOf(automation.id, now)
@@ -268,6 +277,7 @@ export function agentGuardAutomationRows(now: number): ForkGuardsAutomationRow[]
       dayCapUsd: caps.dayUsd,
       weekCapUsd: caps.weekUsd,
       ...(caps.runMinutes ? { runMinutes: caps.runMinutes } : {}),
+      ...(messagesPerHour === undefined ? {} : { messagesPerHour }),
       daySpentUsd: Math.round(windows.dayUsd * 100) / 100,
       weekSpentUsd: Math.round(windows.weekUsd * 100) / 100,
       ...(windows.dayPartial ? { dayPartial: true } : {}),
@@ -304,6 +314,7 @@ export async function setAgentGuardAutomationCap(
     dayUsd?: number | null
     weekUsd?: number | null
     runMinutes?: number | null
+    messagesPerHour?: number | null
   }
 ): Promise<ForkGuardsAutomationCapResult> {
   if (!overridesFile) {
@@ -318,7 +329,11 @@ export async function setAgentGuardAutomationCap(
     runCapUsd: caps?.runUsd ?? 0,
     dayCapUsd: caps?.dayUsd ?? 0,
     weekCapUsd: caps?.weekUsd ?? 0,
-    ...(caps?.runMinutes ? { runMinutes: caps.runMinutes } : {})
+    ...(caps?.runMinutes ? { runMinutes: caps.runMinutes } : {}),
+    ...(change.messagesPerHour === undefined &&
+    overrides.get(automationId)?.messagesPerHour === undefined
+      ? {}
+      : { messagesPerHour: agentGuardAutomationMessageLimit(automationId) })
   }
 }
 

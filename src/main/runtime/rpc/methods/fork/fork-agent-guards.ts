@@ -83,6 +83,13 @@ export const FORK_AGENT_GUARDS_METHODS = [
       if (params.minutes !== undefined) {
         caps.push(params.minutes ? `time limit ${params.minutes} min a run` : 'no time limit a run')
       }
+      if (params.messages !== undefined) {
+        caps.push(
+          params.messages === 0
+            ? 'no limit of runs by group messages'
+            : `runs by group messages ${params.messages ?? 'default'} an hour`
+        )
+      }
       await forkRequireOwnerPerson(
         ctx,
         'automation-cap',
@@ -93,7 +100,8 @@ export const FORK_AGENT_GUARDS_METHODS = [
         runUsd: params.run,
         dayUsd: params.day,
         weekUsd: params.week,
-        runMinutes: params.minutes
+        runMinutes: params.minutes,
+        messagesPerHour: params.messages
       })
     }
   })

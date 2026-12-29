@@ -41,6 +41,9 @@ function detailLine(item: ForkIdleRecoveryInboxItem, now: number, t: Translate):
   if (item.source === 'orchestration-db') {
     return t('fork.decisionInbox.dbSetAsideDetail', 'Orchestration database set aside')
   }
+  if (item.source === 'message-limit') {
+    return t('fork.decisionInbox.messageLimitDetail', 'Group message limit')
+  }
   if (item.source === 'blocked-action') {
     return t('fork.decisionInbox.blockedActionDetail', 'Stopped by Auto mode')
   }
@@ -124,7 +127,11 @@ export function ForkDecisionInboxRow({
   const hops = item.source === 'hops'
   // A stopped own pull request loop (BAD-819) has nothing to answer: Dismiss only.
   // A set-aside orchestration database (BAD-1866) is told, not answered: Dismiss only.
-  const prLoop = item.source === 'pr-loop' || item.source === 'orchestration-db'
+  // An automation past its hourly limit of group messages (BAD-2206): Dismiss only.
+  const prLoop =
+    item.source === 'pr-loop' ||
+    item.source === 'orchestration-db' ||
+    item.source === 'message-limit'
   const blockedAction = item.source === 'blocked-action'
   const continueChain = (): void => {
     setSending(true)

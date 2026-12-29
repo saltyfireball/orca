@@ -82,12 +82,14 @@ export async function startHeardMessageRuns(
   }
   const text = sliceAtCodeUnitLimit(heard.text, MAX_AUTOMATION_EVENT_TEXT_LENGTH)
   const matched = automations().flatMap(({ id, enabled, bot: target, on }) => {
-    const rule =
+    const rules =
       enabled && target?.botId === bot.id
         ? on
             ?.filter(isLocalChatTrigger)
-            .find((each) => matchesHeardMessage(each, { ...heard, text }))
+            .filter((each) => matchesHeardMessage(each, { ...heard, text }))
         : undefined
+    // Fork (BAD-2206): a rule naming the sender goes first; the hourly limit leaves it out.
+    const rule = rules?.find((each) => each.from?.length) ?? rules?.[0]
     return rule ? [{ id, rule, inThread: target?.resultsTo === 'thread' }] : []
   })
   if (matched.length === 0 || !(await lookups.ownerIsInGroup()) || (await lookups.isGone?.())) {

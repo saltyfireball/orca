@@ -12,6 +12,9 @@ export const AGENT_GUARD_MIN_REPEATS = 3
 export const AGENT_GUARD_MAX_REPEATS = 50
 export const AGENT_GUARD_MAX_CAP_USD = 10_000
 /** BAD-2219: the longest time limit of one automation run, a day. */
+/** BAD-2206: runs an automation's rules on group messages may start in an hour, unless it has its own. */
+export const AGENT_GUARD_MESSAGES_PER_HOUR = 10
+export const AGENT_GUARD_MAX_MESSAGES_PER_HOUR = 1000
 export const AGENT_GUARD_MAX_RUN_MINUTES = 1440
 
 export type AgentGuardSpendScope = 'workers' | 'all'

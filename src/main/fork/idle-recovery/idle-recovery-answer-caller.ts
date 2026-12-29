@@ -49,7 +49,8 @@ const SOURCE_ROW: Record<NonNullable<ForkIdleRecoveryPauseRequest['source']>, st
   goal: "a goal loop's row",
   'pr-loop': "a PR loop's row",
   'orchestration-db': 'the orchestration database set-aside row',
-  'blocked-action': 'a chat stopped by an action Auto mode blocked'
+  'blocked-action': 'a chat stopped by an action Auto mode blocked',
+  'message-limit': 'an automation past its hourly limit of group messages'
 }
 
 /** BAD-1626: an agent's answer or Pause on another feature's row waits for a person. */

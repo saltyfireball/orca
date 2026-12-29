@@ -12,6 +12,10 @@ import {
 } from '../../shared/automations/history/automation-run-failure-copy'
 import { recordSkippedEventRun } from './automation-skipped-event-run'
 import {
+  forkMessageRunSkip,
+  forkMessageRunStarted
+} from '../fork/message-run-limit/message-run-limit'
+import {
   forkAutomationHeldSlot,
   forkAutomationRetryWaits
 } from '../fork/automation-limit-hold/automation-limit-hold'
@@ -270,6 +274,11 @@ async function admitEvent(
   if (repeated) {
     return { run: repeated }
   }
+  // Fork (BAD-2206): a group message past the automation's hourly limit starts nothing.
+  const limited = refusal ? null : await forkMessageRunSkip(ctx, automation, event)
+  if (limited) {
+    return { run: limited }
+  }
   const reserved = refusal || !gate ? null : await gate.reserve(automation)
   if (reserved && !('event' in reserved)) {
     return 'skipped' in reserved && reserved.skipped
@@ -283,6 +292,7 @@ async function admitEvent(
     reserved?.event ?? event,
     reserved?.runId
   )
+  forkMessageRunStarted(automation, event)
   if (reserved) {
     gate?.created(run)
   }

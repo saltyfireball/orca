@@ -16,7 +16,10 @@ export type AutomationCaps = {
 }
 
 /** One automation's own caps, over the defaults; a key left out follows the default, 0 is off. */
-export type AutomationCapOverride = Partial<AutomationCaps>
+export type AutomationCapOverride = Partial<AutomationCaps> & {
+  /** BAD-2206: runs its rules on group messages may start in an hour. */
+  messagesPerHour?: number
+}
 
 /** The part of a run the caps read. */
 export type AutomationCapRun = {

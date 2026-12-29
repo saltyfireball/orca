@@ -102,6 +102,10 @@ export const FORK_ORCHESTRATION_FLAG_HELP: ForkFlagHelp = {
   },
   'guards automation-cap': {
     time: ['<minutes>', 'Time limit in minutes of one run (1 to 1440, 0 is none)'],
+    'messages-per-hour': [
+      '<number|default>',
+      'Runs that group messages may start in an hour (0 to 1000, 0 is no limit)'
+    ],
     id: [
       '<automation-id>',
       'Automation id, or a unique prefix of 4+ characters; also accepted positionally'

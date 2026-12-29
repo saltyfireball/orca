@@ -48,7 +48,8 @@ const Source = lazyZodSchema(() =>
       'hops',
       'pr-loop',
       'orchestration-db',
-      'blocked-action'
+      'blocked-action',
+      'message-limit'
     ])
     .optional()
 )
@@ -106,6 +107,7 @@ export type ForkIdleRecoveryInboxItem = {
     | 'pr-loop'
     | 'orchestration-db'
     | 'blocked-action'
+    | 'message-limit'
   /** The babysat pull request, `host/owner/repo#number`. */
   prKey?: string
 }

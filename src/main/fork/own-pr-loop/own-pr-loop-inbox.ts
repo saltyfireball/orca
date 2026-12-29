@@ -25,7 +25,7 @@ export type OwnPrLoopInboxStore = {
 
 type Dismissed = Record<string, number>
 
-async function readDismissed(path: string): Promise<Dismissed> {
+export async function readDismissedRows(path: string): Promise<Dismissed> {
   try {
     const parsed: unknown = JSON.parse(await readFile(path, 'utf-8'))
     if (!parsed || typeof parsed !== 'object') {
@@ -39,13 +39,24 @@ async function readDismissed(path: string): Promise<Dismissed> {
   }
 }
 
+export async function saveDismissedRows(path: string, dismissed: Dismissed): Promise<void> {
+  // Written beside and renamed over, so a quit mid-write never leaves half a file.
+  const temporary = `${path}.${process.pid}.tmp`
+  try {
+    await writeFile(temporary, JSON.stringify(dismissed), 'utf-8')
+    await rename(temporary, path)
+  } catch (error) {
+    console.warn('[fork decision inbox] could not save a dismissal', error)
+  }
+}
+
 /** When the owner last dismissed this automation's row, which releases its held CI dispatch starts
  *  (BAD-2031); 0 when never. */
 export async function ownPrLoopReleasedAt(
   userDataPath: string,
   automationId: string
 ): Promise<number> {
-  return (await readDismissed(join(userDataPath, DISMISSED_FILE)))[automationId] ?? 0
+  return (await readDismissedRows(join(userDataPath, DISMISSED_FILE)))[automationId] ?? 0
 }
 
 // A held CI dispatch start stays listed longer: the next failure of a held loop can be hours away.
@@ -64,7 +75,7 @@ export function ownPrLoopInbox(
   now: () => number = Date.now
 ): OwnPrLoopInbox {
   const path = join(userDataPath, DISMISSED_FILE)
-  const loaded = readDismissed(path)
+  const loaded = readDismissedRows(path)
   const stopsOf = (dismissed: Dismissed, automation: Pick<Automation, 'id'>): AutomationRun[] => {
     const after = (dismissed[automation.id] ?? -1) + 1
     return store
@@ -126,14 +137,7 @@ export function ownPrLoopInbox(
         return false
       }
       dismissed[automationId] = now()
-      // Written beside and renamed over, so a quit mid-write never leaves half a file.
-      const temporary = `${path}.${process.pid}.tmp`
-      try {
-        await writeFile(temporary, JSON.stringify(dismissed), 'utf-8')
-        await rename(temporary, path)
-      } catch (error) {
-        console.warn('[fork own pr loop] could not save a dismissal', error)
-      }
+      await saveDismissedRows(path, dismissed)
       return true
     }
   }

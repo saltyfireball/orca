@@ -6227,6 +6227,22 @@ ones `SLRM-123 `).
   has no translation code, so it shows in English (the agent's reason is English already). Code is
   in `src/main/fork/background-runs/background-run-failure-reason.ts`.
 
+- **Message rules start a limited number of runs (BAD-2206).** A rule on new group messages (Slack,
+  Telegram, Feishu / Lark) with no `from=` starts one run for every message of anyone in the group.
+  Each automation now takes at most 10 such runs in an hour. Every further message is kept in its run
+  history as skipped, with the reason; skips in a row share one row that counts them and holds their
+  message keys, so a busy group cannot push the real runs out of the 100 rows history keeps, and a
+  resend starts nothing. The owner gets one Decision inbox row per automation (source
+  `message-limit`), listed for a day after the last skip; Dismiss takes it off, and skips in the next
+  hour do not bring it back. A person sets another limit with
+  `orca guards automation-cap <id> --messages-per-hour <0-1000|default>` (0 is none; an agent's change
+  waits for a person). A rule that names its senders is not limited and uses none of the limit, and
+  it goes first when an open rule matches the same message. Mentions, reactions and every other
+  event are not counted. A skipped message is not run later.
+  - Code: `src/main/fork/message-run-limit/`, asked in `admitEvent` in the automation's lane after
+    resends and folds. The number is kept with the automation's caps (`fork-automation-caps.json`).
+  - Test: `message-run-limit.test.ts`, heard messages through the real automation service, store,
+    caps file and inbox source.
 - **Own pull request loop limit: an automation started by your own pull requests stops when its
   runs keep opening them (BAD-819).** Since upstream v1.4.273 a `github.pr_opened from=me` rule
   starts on every pull request opened under the owner's account, the ones agents open included
@@ -17683,6 +17699,7 @@ Apply these in this order. Each one is a single commit.
 871. `BAD-2230 A bot's line on Linear cards says what a worker's start takes, and tells no bot that codes itself to start one`
 872. `BAD-2135 A spend cap, a Run, automation or goal budget whose spend leaves out calls with no price says it is partly counted`
 873. `BAD-2219 An automation's run nobody attends stops inside its turn at a spend cap or an optional time limit, and its record says which`
+874. `BAD-2206 Rules on group messages start at most 10 runs an hour per automation, or its own number; the rest are listed as skipped with one Decision inbox row`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -19747,6 +19764,11 @@ Upstream files only get short hooks, which keeps merges small:
   `vitest-caller-identity-env-setup.ts` lists more session variables to clear. Stock tests edited:
   `filesystem-quick-open-options.integration.test.ts`. The reviewer gate change is in the fork file
   `reviewer-gate-live.ts`, so no upstream hook.
+- Hourly limit of message rules (BAD-2206), small edits in stock files: `automation-trigger-runs.ts`
+  (`admitEvent` asks `forkMessageRunSkip` before the gate's `reserve` and calls
+  `forkMessageRunStarted` once the run is made) and `message-triggers.ts` (a matching rule that names
+  its senders goes before an open one).
+
 - Own pull request loop limit (BAD-819), small edits in stock files: `connector-cloud-install.ts`
   imports `forkOwnPrLoopRun` and passes it as `runTriggerDelivery`'s `run`, and calls
   `installOwnPrLoop` (the inbox rows and, since BAD-2118, the commit notes) first thing in

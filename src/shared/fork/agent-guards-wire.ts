@@ -4,6 +4,7 @@
 import { z } from 'zod'
 import {
   AGENT_GUARD_MAX_CAP_USD,
+  AGENT_GUARD_MAX_MESSAGES_PER_HOUR,
   AGENT_GUARD_MAX_RUN_MINUTES,
   type AgentGuardEntry
 } from './agent-guards'
@@ -51,6 +52,8 @@ export const ForkGuardsAutomationCapParams = lazyZodSchema(() =>
     week: AutomationCapValue,
     /** BAD-2219: the time limit of one run in minutes; 0 or null is none. */
     minutes: z.number().int().min(0).max(AGENT_GUARD_MAX_RUN_MINUTES).nullable().optional(),
+    /** BAD-2206: runs started by group messages in an hour; 0 is no limit, null the default. */
+    messages: z.number().int().min(0).max(AGENT_GUARD_MAX_MESSAGES_PER_HOUR).nullable().optional(),
     /** BAD-1443: who asked; an agent's change waits for a person. */
     ...pairingCallerReportParams()
   })
@@ -78,6 +81,8 @@ export type ForkGuardsAutomationRow = {
   weekCapUsd: number
   /** BAD-2219: the time limit of one run; absent for none. */
   runMinutes?: number
+  /** BAD-2206: its own hourly limit of runs started by group messages; absent for the default. */
+  messagesPerHour?: number
   daySpentUsd: number
   weekSpentUsd: number
   /** BAD-2135: the spend of that window leaves out what has no price. */
@@ -101,6 +106,8 @@ export type ForkGuardsAutomationCapResult = {
   dayCapUsd: number
   weekCapUsd: number
   runMinutes?: number
+  /** BAD-2206; absent from an older host. */
+  messagesPerHour?: number
 }
 
 /**
