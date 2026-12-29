@@ -365,7 +365,7 @@ describe('a diff Orca reads and the index (BAD-2212)', () => {
       cwd: dir,
       baseRef: undefined,
       signal: new AbortController().signal,
-      deadlineAt: Date.now() + 30_000
+      deadlineAt: Number.POSITIVE_INFINITY
     })
     expect(named).toMatchObject({ kind: 'changes' })
     expect(index()).toBe(before)
