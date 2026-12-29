@@ -44,6 +44,7 @@ import {
   forkPersonOnlyMark,
   forkPersonOnlyWithheld
 } from '../fork/bot-approvers/person-only-forms'
+import { forkRefusalFields, forkRefuseMark } from '../fork/bot-approvers/typed-refusal'
 
 /** The first pending prompt as of the chat's last status publish. */
 function pendingItem(
@@ -181,6 +182,7 @@ export function pendingChatPrompt(
     promptId,
     tool: approvalVisibleText(tool).text,
     ...(summary ? { summary } : {}),
+    ...forkRefuseMark(body, typesHere(link)),
     options: body.options.map((option) => {
       const { id, label, description } = option
       const own = ORCA_WORDED_AGENTS.has(agent) ? approvalJournalOwnOption(option) : undefined
@@ -193,9 +195,14 @@ export function pendingChatPrompt(
 function answerFields(
   item: AgentJournalRenderItem,
   link: ExternalConversationLink,
-  answer: ConnectorAnswer
+  answer: ConnectorAnswer & { forkRefuses?: true }
 ) {
   const target = { itemId: item.itemId, expectedRevision: item.revision }
+  // Fork (BAD-2155): only a local chat app that saw the reply was to this very card says so.
+  if (answer.text !== undefined && answer.forkRefuses) {
+    const refusal = forkRefusalFields(item, answer.text)
+    return refusal ? { kind: 'approval' as const, fields: { ...target, ...refusal } } : null
+  }
   if (answer.text !== undefined) {
     const question = replyQuestion(item, link)
     return question && Buffer.byteLength(answer.text) <= AGENT_SESSION_QUESTION_ANSWER_MAX_BYTES
@@ -230,7 +237,12 @@ function answerFields(
 export async function answerChatPrompt(
   chat: ConversationChat | null,
   link: ExternalConversationLink,
-  answer: { promptId: string; signal: AbortSignal; byOwner?: boolean } & ConnectorAnswer,
+  answer: {
+    promptId: string
+    signal: AbortSignal
+    byOwner?: boolean
+    forkRefuses?: true
+  } & ConnectorAnswer,
   taking?: (promptId: string) => void,
   deliverMessage?: (text: string, questionId: string) => Promise<Delivery>
 ): Promise<Delivery> {

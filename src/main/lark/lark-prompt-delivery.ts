@@ -33,6 +33,7 @@ import type { LarkRestClient } from './lark-rest-client'
 import type { LarkPendingPrompt, LarkRouter } from './lark-router'
 import type { LarkStateStore } from './lark-state-store'
 import { forkOwnersAnswer } from '../fork/bot-approvers/person-only-forms'
+import { FORK_REFUSE_HINT } from '../fork/bot-approvers/typed-refusal'
 
 export async function postLarkPromptCard(
   client: LarkRestClient,
@@ -91,7 +92,8 @@ export async function postLarkPromptCard(
     kind: prompt.kind,
     title,
     body,
-    note,
+    // Fork (BAD-2155): the line that says a reply refuses.
+    note: prompt.kind === 'approval' && prompt.forkRefuse ? { content: FORK_REFUSE_HINT } : note,
     options: prompt.options.map((opt) => ({
       ...opt,
       style:
@@ -132,6 +134,9 @@ export async function postLarkPromptCard(
         ...(prompt.kind === 'question' && prompt.personOnly ? { personOnly: true as const } : {}),
         title,
         ...(note ? { asked: larkPlainWords(body) } : {}),
+        ...(prompt.kind === 'approval' && prompt.forkRefuse
+          ? { forkRefuse: prompt.forkRefuse }
+          : {}),
         openMessageId: sent.messageId,
         sentAt: sent.createTime,
         chatId: target.chatId,

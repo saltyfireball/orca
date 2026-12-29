@@ -130,6 +130,16 @@ export class ConnectorPromptCards<C> {
     return undefined
   }
 
+  /** Fork (BAD-2155): the open card in a conversation that `match` picks. */
+  forkOpen(externalId: string, match: (card: C) => boolean): C | undefined {
+    for (const slot of this.slots.values()) {
+      if (slot.externalId === externalId && slot.card && match(slot.card)) {
+        return slot.card
+      }
+    }
+    return undefined
+  }
+
   /** The question a conversation shows that a typed message answers. */
   awaitingWords(externalId: string): C | undefined {
     for (const slot of this.slots.values()) {

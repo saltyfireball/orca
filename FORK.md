@@ -15742,6 +15742,22 @@ ones `SLRM-123 `).
     Code: `src/main/fork/removed-teammate-links/removed-teammate-links.ts`,
     `src/shared/fork/bot-link-maker.ts`, `src/renderer/src/fork/removed-teammate-links/`.
 
+- **Refuse a tool request with words from a chat app (BAD-2155).** In Orca, Deny takes words that tell the
+  agent what to do instead. In Telegram and Feishu or Lark an approval had only its buttons, and a
+  typed reply waited as an ordinary message behind the open request.
+  - **Reply to the approval's own message to refuse it.** For Claude the words go with the refusal. Codex
+    takes none, so it is refused and the words go on as the next message, as in Orca. The card says so:
+    "Reply to this message to refuse and say what to do instead." So a typed "yes" refuses too.
+  - **The buttons' rule holds (BAD-1868).** Only someone who may approve may refuse; anyone else's reply
+    goes to the chat as any message. So does a message that is no reply, a reply to another message, a
+    file, a forward, and a reply once the request is settled.
+  - **Left out.** Slack, Discord and the other cloud apps: typed text comes without its sender's place on
+    the bot or the card it answers. iMessage has no such replies here. In Lark, a card that opened its
+    topic: every plain message in that topic names it as its parent.
+  - **Test.** `typed-refusal.test.ts` (the real Telegram router and bridge, Lark's typed answer and card,
+    and the seam, with Claude's and Codex's own approval items).
+    Code: `src/main/fork/bot-approvers/typed-refusal.ts`.
+
 - **Other people's @ names no file (BAD-2163).** Claude Code attaches the file an `@path` in a prompt
   names, with no tool call for a person or a command guard to see. So a stranger's message in a chat
   app, a card's text or a webhook's body could put a file of the owner's into the agent's context. In
@@ -17461,6 +17477,7 @@ Apply these in this order. Each one is a single commit.
 854. `BAD-2165 A queued message from a Telegram or Lark person or a teammate who has since lost the bot is not sent, and the chat says why; the owner's always goes`
 855. `BAD-2220 A teammate may not connect Telegram, Feishu or Lark to a bot shared with them, since whoever connects it counts as its owner there`
 856. `BAD-2218 Removing a teammate from a bot disconnects the Telegram and Lark links they made, tries a failed one again, and names links whose maker is unknown`
+857. `BAD-2155 A reply to an approval's own message in Telegram or Lark refuses it, with the words as Claude's reason or Codex's next message, under the same rule as its buttons`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -20174,6 +20191,13 @@ Upstream files only get short hooks, which keeps merges small:
   `connector-host-install.ts` starts `forkStartRemovedLinkSweep`; `use-remove-teammate-access.ts` adds
   `forkUnknownMakerNote`. A merge that drops the stamp, the field or the remove hook fails
   `removed-teammate-links.test.ts`.
+- Refuse with words (BAD-2155): `connector-typed-answer.ts` hands `refusing` to `forkRefuseByTyping`, set
+  by `telegram-typed-answer.ts` and `lark-typed-answer.ts` through `forkOpen` in
+  `connector-prompt-cards.ts`; `external-conversation-chat-prompts.ts` marks the prompt
+  (`forkRefuseMark`) and answers it (`forkRefusalFields`); `external-conversation-answer.ts` and
+  `-seam.ts` carry `forkRefuses`; `agent-pending-prompt.ts`, `telegram-prompt-format.ts`,
+  `lark-router-types.ts` and `lark-prompt-delivery.ts` carry `forkRefuse` and show the line. A merge
+  that drops one fails `typed-refusal.test.ts`.
 - Ignored files on a pull (BAD-2189): `remote.ts` (`gitPullWithArgs`, after a fetch of its own where
   none was made) calls `forkKeepIgnoredFilesOnPull` and `remote-rebase.ts` (after its fetch)
   `forkKeepIgnoredFiles`; both pass its error on unworded. The stock `remote-pull-collision-real-git.test.ts` expects that one fetch. `commit-actions.ts`

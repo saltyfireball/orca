@@ -1,5 +1,8 @@
 // Public types for the Feishu/Lark router.
-import type { PendingPromptOption } from '../../shared/agent-status/contracts/agent-pending-prompt'
+import type {
+  ForkRefuseByReply,
+  PendingPromptOption
+} from '../../shared/agent-status/contracts/agent-pending-prompt'
 import type { LarkCardText } from './lark-card-words'
 import type { Bot } from '../../shared/bot-types'
 import type { LarkAppCredential } from './lark-credential-store'
@@ -34,6 +37,8 @@ export type LarkPendingPrompt = {
   kind: 'approval' | 'question'
   /** Fork (BAD-1921): an MCP server's form; only the owner's tap answers it. */
   personOnly?: true
+  /** Fork (BAD-2155): a reply to it refuses it. */
+  forkRefuse?: ForkRefuseByReply
   title: string | LarkCardText
   /** Kept on the card once words typed here answer it: "1, 3" means nothing without the list. */
   asked?: string

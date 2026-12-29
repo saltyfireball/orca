@@ -8,6 +8,9 @@ export type PendingPromptOption = {
   own?: NativeChatApprovalOwnOption
 }
 
+/** Fork (BAD-2155): a reply to the card refuses it; its words go with the refusal or as the next message. */
+export type ForkRefuseByReply = 'withWords' | 'thenMessage'
+
 /** Remote-answerable prompts; treat unknown future kinds as unsupported. */
 export type PendingPrompt =
   | {
@@ -16,6 +19,8 @@ export type PendingPrompt =
       tool: string
       summary?: string
       options: PendingPromptOption[]
+      /** For apps this host draws; never sent to the cloud. */
+      forkRefuse?: ForkRefuseByReply
     }
   | {
       kind: 'question'

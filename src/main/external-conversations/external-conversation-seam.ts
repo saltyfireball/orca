@@ -113,8 +113,9 @@ export class ExternalConversationSeam {
     host: ExternalConversationHost,
     key: ConversationKey,
     promptId: string,
-    // Fork (BAD-1921): byOwner, when the local chat app proved the owner sent it.
-    answer: string | (ConnectorAnswer & { byOwner?: boolean }),
+    // Fork (BAD-1921): byOwner, when the local chat app proved the owner sent it. BAD-2155:
+    // forkRefuses, when the text is a reply to this approval's own card.
+    answer: string | (ConnectorAnswer & { byOwner?: boolean; forkRefuses?: true }),
     meta?: AnswerMeta
   ): Promise<Delivery> {
     const seam = { ...this.deps, events: this.events, send: this.send.bind(this) }

@@ -2,7 +2,8 @@ import type { ConnectorPromptCards } from '../external-conversations/connector-p
 import { answerByTyping } from '../external-conversations/connector-typed-answer'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
-import { canActOnLocalConversation } from '../local-connectors/sender-role'
+import { forkMayRefuse } from '../fork/bot-approvers/typed-refusal'
+import { canActOnLocalConversation, localSenderRole } from '../local-connectors/sender-role'
 import { getRealReply, stripMention, type TelegramRoutedMessage } from './telegram-addressing'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import { telegramDeliveryId } from './telegram-bridge-slots'
@@ -25,30 +26,35 @@ export async function answerTelegramByTyping(input: {
   const text = stripMention(routed.text, botRef.botUsername)
   const { asker, reply } = buildTelegramStartInput(routed, text, [])
   const replied = getRealReply(message)
+  // A caption is no answer, as its file would be lost; nor are words no person typed.
+  const typedHere =
+    !message.from?.is_bot &&
+    message.text !== undefined &&
+    !message.via_bot &&
+    !message.forward_origin
+  const who = ['telegram', botRef.telegramBotId, botRef.ownerUserId, senderId] as const
   return answerByTyping({
     ...input,
     seam,
     key: { source: 'telegram', externalId: routed.externalId },
     deliveryId: telegramDeliveryId(botRef.telegramBotId, message.chat.id, message.message_id),
     message: { text, asker, reply },
-    // A caption is no answer, as its file would be lost; nor are words no person typed.
+    // Fork (BAD-2155): only a reply to the approval's own message, from someone its buttons take.
+    refusing:
+      typedHere && replied && forkMayRefuse(bot, localSenderRole(bot, ...who))
+        ? input.cards.forkOpen(
+            routed.externalId,
+            (card) => card.forkRefuse !== undefined && card.messageId === replied.message_id
+          )
+        : undefined,
     mayAnswer: (card) =>
-      !message.from?.is_bot &&
-      message.text !== undefined &&
-      !message.via_bot &&
-      !message.forward_origin &&
+      typedHere &&
       message.message_id > card.messageId &&
       // A reply to anything else is about that, such as a question since closed.
       (replied
         ? replied.message_id === card.messageId
         : !message.quote && !message.external_reply) &&
-      canActOnLocalConversation(
-        bot,
-        'telegram',
-        botRef.telegramBotId,
-        botRef.ownerUserId,
-        senderId
-      ),
+      canActOnLocalConversation(bot, ...who),
     retire: (cards, why) => retireTelegramPrompts(client, cards, why),
     say: (notice) =>
       client

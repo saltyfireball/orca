@@ -1,5 +1,6 @@
 // Inline keyboard builders, posting, and retirement for Telegram prompt cards.
 import { randomBytes } from 'node:crypto'
+import type { ForkRefuseByReply } from '#shared/agent-status/contracts/agent-pending-prompt'
 import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import type {
@@ -9,6 +10,7 @@ import type {
 import { CODE_UNITS, cutPromptText } from '../external-conversations/cut-prompt-text'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
+import { FORK_REFUSE_HINT } from '../fork/bot-approvers/typed-refusal'
 import { isPrivateTelegramChatId, type TelegramConversationTarget } from './telegram-addressing'
 import type { TelegramInlineKeyboardMarkup } from './telegram-api-types'
 import type { TelegramBotApiClient } from './telegram-bot-api'
@@ -22,6 +24,8 @@ export type PendingTelegramPrompt = {
   isApproval: boolean
   /** Fork (BAD-1921): an MCP server's form only the owner answers. */
   personOnly?: true
+  /** Fork (BAD-2155): a reply to it refuses it. */
+  forkRefuse?: ForkRefuseByReply
   chatId: number
   messageId: number
   promptText: string
@@ -100,6 +104,7 @@ export async function postTelegramPrompt(
           : prompt.question
   const options = prompt.kind === 'unsupported' ? [] : prompt.options
   const orcaOnly = !masked && options.length === 0
+  const forkRefuse = !masked && prompt.kind === 'approval' ? prompt.forkRefuse : undefined
   // In a group a message that is no reply may never reach the assistant.
   const typed = isPrivateTelegramChatId(target.chatId)
     ? 'Type your answer here.'
@@ -108,8 +113,12 @@ export async function postTelegramPrompt(
     prompt.kind === 'unsupported' && prompt.byReply ? typed : 'Answer in Orca to continue.'
   const msg = await client.sendMessage({
     chatId: target.chatId,
-    text: orcaOnly ? promptWithStatus(text, how) : cutTelegramPrompt(text),
-    parseMode: orcaOnly ? 'HTML' : undefined,
+    text: orcaOnly
+      ? promptWithStatus(text, how)
+      : forkRefuse
+        ? promptWithStatus(text, FORK_REFUSE_HINT)
+        : cutTelegramPrompt(text),
+    parseMode: orcaOnly || forkRefuse ? 'HTML' : undefined,
     messageThreadId: target.threadId,
     replyMarkup: masked || orcaOnly ? undefined : buildPromptKeyboard(token, options, isApproval)
   })
@@ -123,6 +132,7 @@ export async function postTelegramPrompt(
     promptId: prompt.promptId,
     isApproval,
     ...(prompt.kind === 'question' && prompt.personOnly ? { personOnly: true as const } : {}),
+    ...(forkRefuse ? { forkRefuse } : {}),
     chatId: target.chatId,
     messageId: msg.message_id,
     promptText: text,
