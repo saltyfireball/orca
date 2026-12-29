@@ -31,6 +31,7 @@ import {
   startRuntimeFolderWorktreeSetupTerminals,
   type RuntimeFolderWorktreeSetupDeps
 } from './runtime-folder-worktree-setup'
+import { forkStartupUnlessHeld } from '../../../fork/automation-run-caller/created-workspace-hold'
 import { buildRuntimeSetupReceipt } from './runtime-local-worktree-setup'
 import { createdWorktreeLifecycleIdentity } from '../lifecycle/worktree-lifecycle-event'
 import {
@@ -213,7 +214,8 @@ export async function createRuntimeFolderWorktree(args: {
   let warning: string | undefined = setupResult?.warning
   let startupTerminal: CreateWorktreeResult['startupTerminal']
   // Main owns failed agent startup too, so its pane can show the reason without a terminal service.
-  if (args.startup) {
+  // Fork (BAD-2217): a held automation run's agent does not start.
+  if (args.startup && forkStartupUnlessHeld(worktree.id, args.startup)) {
     try {
       const launchRuntime = args.startupLaunchRuntime
       const terminal = await deps.terminals.createTerminal(`id:${worktree.id}`, {

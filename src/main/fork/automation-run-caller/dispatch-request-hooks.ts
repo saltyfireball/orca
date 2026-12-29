@@ -14,6 +14,7 @@ export {
   forkPrecheckMayBeBot,
   forkRunPrecheckAsMaker
 } from '../pairing-person/host-started-programs'
+export { forkLaunchUnlessHeld } from './created-workspace-hold'
 export { withForkWebhookPayload } from '../webhooks/webhook-payload'
 export { forkWebhookRunRefused } from '../webhooks/webhook-run-hold'
 

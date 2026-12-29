@@ -55,7 +55,8 @@ export type AutomationLaunchContext<Target extends RunTarget = RunTarget> = {
 
 /** Record dispatch refusals as skips. */
 export class AutomationDispatchRefusedError extends Error {
-  constructor(readonly failure: AutomationRunFailure) {
+  // Fork (BAD-2217): a held run names the workspace it had already made.
+  constructor(readonly failure: AutomationRunFailure & { workspaceId?: string }) {
     super(failure.error)
   }
 }

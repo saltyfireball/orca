@@ -20,6 +20,7 @@ import type {
   WorktreeStartupDraftPaste,
   WorktreeStartupFollowup
 } from './runtime-worktree-agent-startup'
+import { forkStartupUnlessHeld } from '../../../fork/automation-run-caller/created-workspace-hold'
 import type { WorktreeTerminalProvisioningArgs } from './runtime-worktree-terminal-provisioning'
 
 export type RuntimeLocalWorktreeTerminalPorts = {
@@ -77,7 +78,8 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
   warning?: string
   ports: RuntimeLocalWorktreeTerminalPorts
 }): Promise<RuntimeLocalWorktreeTerminalStartupResult> {
-  const { request, repo, worktree, defaultTabs, startup, ports } = args
+  const { request, repo, worktree, defaultTabs, ports } = args
+  const startup = forkStartupUnlessHeld(worktree.id, args.startup) // Fork (BAD-2217)
   let { setup } = args
   const shouldActivate = request.activate === true || request.runHooks === true
   let warning = args.warning

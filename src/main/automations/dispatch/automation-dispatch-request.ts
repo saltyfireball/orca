@@ -268,12 +268,21 @@ export async function requestAutomationDispatch(
         }
         // Fork (BAD-2148): the request's automation, whose prompt holds a webhook's payload.
         const prompt = withAutomationRerunContext(request.automation.prompt, run)
-        return dispatcher({
-          ...request,
-          // A bot's launcher adds this itself, after the run's event.
-          ...('bot' in launchTarget ? {} : { automation: { ...request.automation, prompt } }),
-          target: latestTarget
-        })
+        // Fork (BAD-2217): both are asked once more when the run's own new workspace exists.
+        return fork.forkLaunchUnlessHeld(
+          () => fork.forkAutomationRunHeld(automation, run.trigger),
+          () =>
+            dispatcher({
+              ...request,
+              // A bot's launcher adds this itself, after the run's event.
+              ...('bot' in launchTarget ? {} : { automation: { ...request.automation, prompt } }),
+              target: latestTarget
+            }),
+          (hold) => {
+            ctx.onRunRefused?.(automation, hold.error)
+            return new AutomationDispatchRefusedError(hold)
+          }
+        )
       }
     })
   if ('bot' in target) {

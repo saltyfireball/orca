@@ -13219,6 +13219,13 @@ ones `SLRM-123 `).
     recorded as skipped with the reason. A person's own Run now is not held. Upstream hook: the
     dispatcher callback in `automation-dispatch-request.ts` (`forkAutomationRunHeld`). Test:
     `automation-dispatch-pause-all.test.ts`.
+  - **While a run's workspace is made (BAD-2217).** Making the workspace may take minutes too
+    (fetch, setup). Both are asked a third time once it exists, just before its chat or terminal
+    agent starts. A held run starts no agent, keeps the workspace, names it in run history and ends
+    as skipped with the reason. It does not go on after a release: the run's launch request has
+    ended by then, so the text says to use Run now or wait for the next run. A setup script that was already asked
+    for still runs. Code: `src/main/fork/automation-run-caller/created-workspace-hold.ts` (an async
+    scope around the launch, so no other launch is held). Test: `created-workspace-hold.test.ts`.
   - **How gates read it (BAD-1643).** From memory, not the file: a gate ran a synchronous stat
     on every check, which `check:main-blocking-helper-ratchet` charged to every caller. Each
     runtime loads the switch at start (`installForkPauseAllState`: the desktop's
@@ -17153,6 +17160,7 @@ Apply these in this order. Each one is a single commit.
 832. `BAD-2203 Command guard rule stop-other-processes also refuses a kill whose ids were looked up by name (pgrep, pidof, ps with grep; through a pipe, a substitution, a variable or a loop) and PowerShell's Stop-Process -Name; pgrep -P and lsof -ti :PORT still run`
 833. `BAD-2207 Command guards know Orca's own guard files in any case on macOS and Windows, with either slash on Windows; on Linux another case is another file`
 834. `BAD-2204 A generated commit message, pull request text or review guide leaves out the contents of files that may hold secrets, such as .env, names them to the person, and one-click Create PR stops once before it uses the text`
+835. `BAD-2217 Pause all or a spend cap reached while an automation's workspace is made stops that run before its agent starts, keeps the workspace, and run history says why`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -19824,6 +19832,12 @@ Upstream files only get short hooks, which keeps merges small:
   none was made) calls `forkKeepIgnoredFilesOnPull` and `remote-rebase.ts` (after its fetch)
   `forkKeepIgnoredFiles`; both pass its error on unworded. The stock `remote-pull-collision-real-git.test.ts` expects that one fetch. A merge
   that drops a hook fails `pull-ignored-files.test.ts`.
+- Automation runs held in their new workspace (BAD-2217): `automation-dispatch-request.ts` runs the
+  dispatcher inside `forkLaunchUnlessHeld`; `automation-launch-runner.ts`
+  (`AutomationDispatchRefusedError`) may name the workspace; `agent-launch-executor.ts` calls
+  `forkAssertAgentNotHeld` before the surface is made; `runtime-local-worktree-terminal-startup.ts`
+  and `runtime-folder-worktree-create.ts` pass their startup through `forkStartupUnlessHeld`. A merge
+  that drops a hook fails `created-workspace-hold.test.ts`.
 - Foreground after a person (BAD-2186): `computer.ts` calls `forkComputerForegroundPerson` first in
   each action, `getAppState` and `launchApp`; `orchestration-session-caller.ts` verifies the chat for
   such a request (`forkTakesForeground`); `agent-launch-surfaces.ts` and

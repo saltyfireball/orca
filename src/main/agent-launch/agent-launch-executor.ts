@@ -52,6 +52,7 @@ import {
 } from './agent-launch-created-workspace'
 
 import { opening, type AgentLaunchOpening } from './agent-launch-opening'
+import { forkAssertAgentNotHeld } from '../fork/automation-run-caller/created-workspace-hold'
 
 export type { AgentLaunchExecution } from './agent-launch-execution'
 
@@ -168,6 +169,7 @@ export async function openAgentLaunch(
     execution.onStage?.('surface_create')
     recoverableWorktreeId = placed.worktreeId
     assertAgentPromptRequestActive(execution.signal)
+    forkAssertAgentNotHeld(placed.worktreeId) // Fork (BAD-2217)
     let created: CreatedSurface
     try {
       created = await createSurface(execution, placed, settled)
