@@ -10755,6 +10755,20 @@ ones `SLRM-123 `).
     overwritten with the check undone); a second case with a real junction runs on Windows only. `gh
     workflow run fork-windows-junction-test.yml --ref main` runs the file on a hosted Windows runner
     and fails when that case did not run; a dispatch only, it builds and publishes nothing.
+  - A chat's own rewind past a junction (BAD-2198). Seen on
+    Windows (git 2.56.1): where the linked folder lacked a file the checkpoint has, the rewind made it
+    there and reported success; where it had one of that name, or another new file, the rewind failed
+    and rolled back only in part (an existing outside file was never overwritten). On Windows
+    the rewind now reads the parents of each path before it backs up, writes or cleans anything: what
+    lies behind a linked folder is left as it is, the link stays, everything else is rewound, and the
+    chat says "Files behind a linked folder were not rewound: lib." (desktop and phone; the names travel
+    as `filesLeftOut` beside `filesRestored`). A folder that was a junction before the turn is treated
+    the same: files behind it that changed since the checkpoint stay changed. macOS, Linux and WSL keep
+    git's own handling, which replaces the link and never writes through it. Limit: a link made in the
+    moment between the look and the write is not seen. Code: `src/main/fork/rewind-links/`,
+    `src/shared/fork/rewind-left-out.ts`. Test: `rewind-links.test.ts`, with a stand-in for the junction
+    on macOS and Linux and three cases with a real one, through the real rewind service, on Windows
+    only; `fork-windows-junction-test.yml` runs them too and fails when they did not run.
   - Restore is refused while another agent of this host is `working` or `blocked` in the same
     directory; `--force` overrides (a stale row would otherwise lock the user out).
   - Retention: `forkTurnCheckpointKeep` (50) newest and `forkTurnCheckpointRetentionDays` (3)
@@ -17296,6 +17310,7 @@ Apply these in this order. Each one is a single commit.
 844. `BAD-2190 A turn checkpoint restore's note names only files that exist, not the made-up name its rule check passes to git`
 845. `BAD-2199 A chat's checkpoint and rewind and an automatic fetch run no hook of the checkout, from its hooks folder or its config`
 846. `BAD-2212 A diff Orca only reads never locks or rewrites the index, so a cut read leaves no index.lock behind`
+847. `BAD-2198 A chat's rewind on Windows leaves everything behind a junction alone, rewinds the rest and names the link in the chat`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -19876,6 +19891,15 @@ Upstream files only get short hooks, which keeps merges small:
   `-restore-inspect` pass `--ignore-submodules=dirty`. `rewind-checkpoint-index-warmup.test.ts` sets
   its slow filter in a global config, since the checkout's no longer runs. A merge that drops a
   local hook fails `checkpoint-filters-off.test.ts`; the WSL ones have no test.
+- A chat's rewind past a linked folder (BAD-2198), small edits in stock files:
+  `git-checkpoint-restore.ts` filters the entries to restore and `git-checkpoint-clean-discovery.ts`
+  the files to clean through `forkLeaveOutBehindLinks`; `git-checkpoint-env.ts` has
+  `target.forkLinks`, which `rewind-checkpoint-restore-transaction.ts` sets and reads back as
+  `leftOut`. `structured-rewind-files.ts`, `structured-agent-session-rewind.ts`,
+  `structured-rewind-replay.ts`, `agent-session-rewind-completion.ts` and `agent-session-rewind.ts`
+  carry it as `filesLeftOut`, and `agent-session-rewind-request.ts` says it. A merge that drops the
+  restore filter fails `rewind-links.test.ts`; the clean filter fails only on Windows, and the
+  carrying has no test.
 - Agent creates with repository programs off (BAD-1720), small edits in stock files:
   `gitExecFileAsync` in `git-exec-file.ts` runs through `forkGitWithRepoProgramsOff` (since
   v1.4.322 from `repo-programs-off/git-exec-file-hooks.ts`);

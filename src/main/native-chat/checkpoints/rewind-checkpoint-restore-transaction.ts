@@ -2,6 +2,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import type { AgentSessionRewindPartlyRestored } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { AgentSessionRewindReason } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind-reasons'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/structured-agent-session-logger'
+import { forkLeftOutNames, type RewindLinks } from '../../fork/rewind-links/rewind-links'
 import { isGitIndexLockedError, type CheckpointGitTarget } from './git-checkpoint-env'
 import { RawWorkspaceBackup } from './git-checkpoint-raw-backup'
 import { hasGitCheckpointRef, restoreGitCheckpoint } from './git-checkpoint-restore'
@@ -56,7 +57,9 @@ export async function executeRewindCheckpointRestore(input: {
   if (await input.isWorkspaceBusy(row.cwd, row.wslDistro, input.sessionId)) {
     return { ok: false, reason: 'workspace-busy' }
   }
+  const forkLinks: RewindLinks = { found: new Set() }
   const target: CheckpointGitTarget = {
+    forkLinks,
     cwd: row.cwd,
     wslDistro: row.wslDistro,
     timeoutMs: RESTORE_MUTATION_TIMEOUT_MS
@@ -79,7 +82,8 @@ export async function executeRewindCheckpointRestore(input: {
     // The backup is the only copy of anything the last writes replaced in another folder.
     await assertFolderHolds()
     await backup.cleanup()
-    return { ok: true }
+    const leftOut = await forkLeftOutNames(row.cwd, forkLinks).catch(() => [...forkLinks.found])
+    return { ok: true, ...(leftOut ? { leftOut } : {}) }
   } catch (error) {
     const reason: AgentSessionRewindReason = isGitIndexLockedError(error)
       ? 'git-index-locked'
