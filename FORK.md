@@ -15032,12 +15032,17 @@ ones `SLRM-123 `).
   names, with no tool call for a person or a command guard to see. So a stranger's message in a chat
   app, a card's text or a webhook's body could put a file of the owner's into the agent's context. In
   words that are not the owner's, an `@` that could start a mention now gets a zero-width space before
-  it: a connector prompt's message, quoted context and names, an automation event's block and a webhook's
-  payload. An `@` inside a word (an email address) and Slack's own `<@U1>` stay as they are, the owner's
-  own message is untouched, and the chat shows and copies the words as typed.
+  it: a connector prompt's message, quoted context and names, an automation event's block, a webhook's
+  payload, and what the PR nudges and the PR babysitter take from GitHub (review comments, author and
+  branch names, CI job names and log lines). A review comment's file and links keep an `@` right after a
+  `/` (`src/@types/a.ts`), which starts no mention. An `@` inside a word (an email address) and Slack's own `<@U1>` stay as they are, the owner's
+  own message is untouched, and the chat shows and copies the words as typed. Checked with Claude Code
+  2.1.356 against a stand-in API: a plain `@` and the path of a file outside the workspace sent the file's
+  content with no permission asked; with the zero-width space it did not.
   Code: `src/shared/fork/inert-mentions.ts` (`forkInertMentions`, `forkMentionsShown`). Upstream hooks:
-  `connector-asker-prompt.ts` and `automation-event-prompt.ts`; the fork's own `webhook-payload.ts` calls
-  it too. Test: `src/main/fork/inert-mentions/inert-mentions.test.ts`.
+  `connector-asker-prompt.ts` and `automation-event-prompt.ts`; the fork's own `webhook-payload.ts`,
+  `pr-nudge-message.ts` and `pr-babysit-message.ts` (`cleanPromptText`, after `cleanOutsideText`, which
+  strips the space) call it too. Test: `src/main/fork/inert-mentions/inert-mentions.test.ts`.
 
 - **A terminal tool's page opens as `orca <url>` with exit 0 (BAD-1869).** Upstream already sets
   `BROWSER` in terminals of a headless or paired server to the orca launcher (`assembly.ts`,
@@ -16560,6 +16565,7 @@ Apply these in this order. Each one is a single commit.
 790. `BAD-2143 Merge upstream v1.4.324: an automatic Codex or OpenCode 2 update waits the same day as Claude's, a scheduled run tried again after a failed start waits for a spent or signed-out account, an account an agent picks through the CLI is not saved as a person's pick, and device rows added from outside the app are still held`
 791. `BAD-2162 Merge upstream v1.4.326: an @ in other people's words names no file in a prompt (BAD-2163), mail behind a usage limit stays held under Pause all and an agent guard, a person-only form is never answered by typing in a chat app, Teams setup calls an agent makes by hand wait for a person, a ZCode chat's MCP form is a person's, and an MCP profile a Muse or ZCode chat cannot apply is refused`
 792. `BAD-2162 The CLI build makes #shared/ imports relative in out/shared too, so every built module loads and a release can be built from upstream v1.4.326`
+793. `BAD-2163 An @ path in a pull request comment, a CI job name or a CI log line names no file in the PR nudge and babysitter messages`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

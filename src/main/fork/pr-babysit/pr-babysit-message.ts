@@ -10,6 +10,7 @@ import {
   getCheckDetailsPromptKey
 } from '../../../shared/source-control/checks/pr-checks-fix-prompt'
 import type { PRCheckDetail, PRCheckRunDetails } from '../../../shared/github/checks/check-types'
+import { forkInertMentions } from '../../../shared/fork/inert-mentions'
 import { PR_MESSAGE_MERGE_LINE } from '../../../shared/fork/pr-nudge'
 import type { PrBabysitPr } from '../../../shared/fork/pr-babysit'
 import type { PrBabysitChecks } from './pr-babysit-github'
@@ -35,11 +36,22 @@ export function cleanOutsideText(text: string, max: number): string {
   return clean.length > max ? clean.slice(clean.length - max) : clean
 }
 
+/** For the agent's prompt (BAD-2163): no `@path` in it names a file. After the clean, which strips
+ *  the zero-width space, and before JSON, where a line break before an `@` is no longer one. */
+export function cleanPromptText(text: string, max: number): string {
+  return forkInertMentions(cleanOutsideText(text, max))
+}
+
+/** A path or link the agent has to use as written: an `@` right after a `/` starts no mention. */
+export function cleanPromptPath(text: string, max: number): string {
+  return cleanPromptText(text, max).replaceAll('/\u200B@', '/@')
+}
+
 function cleanCheck(check: PRCheckDetail): PRCheckDetail {
   return {
     ...check,
-    name: cleanOutsideText(check.name, MAX_FIELD_CHARS),
-    url: check.url && /^https:\/\//iu.test(check.url) ? cleanOutsideText(check.url, 500) : null
+    name: cleanPromptText(check.name, MAX_FIELD_CHARS),
+    url: check.url && /^https:\/\//iu.test(check.url) ? cleanPromptPath(check.url, 500) : null
   }
 }
 
@@ -48,8 +60,8 @@ function cleanDetails(details: PRCheckRunDetails): PRCheckRunDetails {
     ...details,
     jobs: details.jobs.map((job) => ({
       ...job,
-      name: cleanOutsideText(job.name, MAX_FIELD_CHARS),
-      logTail: job.logTail ? cleanOutsideText(job.logTail, MAX_LOG_CHARS) : job.logTail
+      name: cleanPromptText(job.name, MAX_FIELD_CHARS),
+      logTail: job.logTail ? cleanPromptText(job.logTail, MAX_LOG_CHARS) : job.logTail
     }))
   }
 }

@@ -2,13 +2,18 @@
 // (comment text, author names, paths, links, branch names) is outside text: it is cleaned of control
 // and invisible characters and of anything that reads as a tag, kept short, sits only inside the
 // JSON of a block marked data-trust="untrusted", and the trusted lines around it say it is data.
+import { forkInertMentions } from '../../../shared/fork/inert-mentions'
 import type { PrBabysitPr } from '../../../shared/fork/pr-babysit'
 import {
   PR_MESSAGE_MERGE_LINE,
   type ForkPrNudgeConflictUpdate,
   type PrNudgeComment
 } from '../../../shared/fork/pr-nudge'
-import { cleanOutsideText } from '../pr-babysit/pr-babysit-message'
+import {
+  cleanOutsideText,
+  cleanPromptPath,
+  cleanPromptText
+} from '../pr-babysit/pr-babysit-message'
 
 export const PR_NUDGE_REVIEW_MARKER = '[pr-nudge: new review comments]'
 export const PR_NUDGE_CONFLICT_MARKER = '[pr-nudge: merge conflict]'
@@ -22,7 +27,7 @@ function label(pr: PrBabysitPr): string {
 }
 
 function cleanUrl(url: string): string | null {
-  return /^https:\/\//iu.test(url) ? cleanOutsideText(url, 500) : null
+  return /^https:\/\//iu.test(url) ? cleanPromptPath(url, 500) : null
 }
 
 /** A comment as the JSON the chat reads; the body keeps its start (a cut one says so). */
@@ -31,12 +36,12 @@ export function prNudgeCommentJson(comment: PrNudgeComment): Record<string, unkn
   const clean = cleanOutsideText(comment.body, Number.MAX_SAFE_INTEGER)
   return {
     kind: comment.kind,
-    author: cleanOutsideText(comment.author, MAX_FIELD_CHARS),
-    file: comment.path ? cleanOutsideText(comment.path, MAX_FIELD_CHARS) : null,
+    author: cleanPromptText(comment.author, MAX_FIELD_CHARS),
+    file: comment.path ? cleanPromptPath(comment.path, MAX_FIELD_CHARS) : null,
     line: comment.line,
     inReplyTo: comment.replyTo,
     url: cleanUrl(comment.url),
-    body: body ? `${clean.slice(0, MAX_BODY_CHARS)}\n[comment cut]` : clean
+    body: forkInertMentions(body ? `${clean.slice(0, MAX_BODY_CHARS)}\n[comment cut]` : clean)
   }
 }
 
@@ -87,7 +92,7 @@ export function buildPrNudgeConflictMessage(input: {
   update?: ForkPrNudgeConflictUpdate
 }): string {
   const { pr } = input
-  const base = input.baseRef ? cleanOutsideText(input.baseRef, MAX_FIELD_CHARS) : null
+  const base = input.baseRef ? cleanPromptText(input.baseRef, MAX_FIELD_CHARS) : null
   const rebase = input.update === 'rebase'
   const how = rebase
     ? 'Rebase this branch onto the base branch, resolve the conflicts keeping the intent of both sides, run the checks that cover the files you touched, then push to this pull request branch. If you rebased your own branch, push with --force-with-lease; never a plain --force.'
