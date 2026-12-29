@@ -7,6 +7,7 @@
 // BAD-1579: so are the paired devices' files, and `sed -i` or `perl -i` edits of any of them.
 // BAD-1679: so are the owner token and the record of used owner messages.
 // BAD-2100: so are the hook endpoint files the Claude terminal script reads on every call.
+// BAD-2207: on macOS and Windows a name in another case is the same file; on Linux it is another.
 import {
   AGENT_GUARDS_FILE,
   AGENT_GUARDS_LATCH_FILE,
@@ -16,7 +17,7 @@ import {
 import type { CommandGuardVerdict } from './command-guards-rules'
 import type { SimpleCommand } from './command-guards-shell'
 import { isUnknownCommand } from './command-guards-unknown'
-import { FILE_WRITERS as WRITERS } from './command-guards-words'
+import { FILE_WRITERS as WRITERS, foldedName } from './command-guards-words'
 import { PAUSE_ALL_LATCH_FILE_NAME, PAUSE_ALL_STATE_FILE_NAME } from './pause-all-files'
 import { PAIRING_FILES } from './pairing-files'
 import { COMMAND_GUARD_UNANSWERED_FILES } from './command-guards-unanswered'
@@ -98,12 +99,27 @@ function globToRegExp(glob: string): RegExp {
   return new RegExp(`^${source}$`)
 }
 
+/** The last part of a path; Windows takes either slash. */
+function lastPart(path: string): string {
+  const slashes = process.platform === 'win32' ? /[\\/]+/ : /\/+/
+  return path.split(slashes).findLast((part) => part !== '') ?? ''
+}
+
+/** A PowerShell path without quotes (`C:\Data\x.json`, `.\x.json`) loses its backslashes to the
+ *  shell reader, so the name is looked for at its end. */
+const endsInFile = (word: string, files: readonly string[]): boolean =>
+  process.platform === 'win32' &&
+  /^([A-Za-z]:|[.$~])[^\\/]*$/.test(word) &&
+  files.some((name) => word.endsWith(name))
+
 /** The word names one of the files: its last path part is the name, or a glob that matches it. */
-function namesFile(word: string, files: readonly string[]): boolean {
+function namesFile(written: string, names: readonly string[]): boolean {
+  const word = foldedName(written)
+  const files = names.map(foldedName)
   const value =
     word.includes('=') && word.startsWith('-') ? word.slice(word.indexOf('=') + 1) : word
-  const base = value.replace(/\/+$/, '').split('/').pop() ?? ''
-  if (files.includes(base)) {
+  const base = lastPart(value)
+  if (files.includes(base) || endsInFile(value, files)) {
     return true
   }
   // `dd of=PATH`, and globs such as fork-pause-all* or fork-*.json. A glob counts only when it
@@ -145,10 +161,10 @@ export function pauseAllFileVerdict(call: SimpleCommand): CommandGuardVerdict | 
 
 /** The shell reader drops redirections, so `> fork-pause-all.json` is looked for in the text. */
 function redirectsTo(command: string, files: readonly string[]): boolean {
-  const names = files.map((name) => name.replace(/[.${}]/g, '\\$&')).join('|')
+  const names = files.map((name) => foldedName(name).replace(/[.${}]/g, '\\$&')).join('|')
   // From the `>` to the next command separator: a quoted folder may hold spaces. The name stands
   // alone, so `> api-endpoint.env` and `> endpoint.env.ts` pass (BAD-2100).
-  return new RegExp(`>\\|?[^;&|\\n]*(?<![\\w.-])(${names})(?![\\w.-])`).test(command)
+  return new RegExp(`>\\|?[^;&|\\n]*(?<![\\w.-])(${names})(?![\\w.-])`).test(foldedName(command))
 }
 
 function pauseAllRedirectVerdict(command: string): CommandGuardVerdict | null {

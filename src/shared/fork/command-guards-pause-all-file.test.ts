@@ -1,7 +1,18 @@
 // BAD-1445: an agent's move, delete or overwrite of the Pause all switch file is refused by the
 // command guard, with a line that names Pause all; reading it and other files still pass.
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import {
+  AGENT_GUARDS_FILE,
+  AGENT_GUARDS_LATCH_FILE,
+  AUTOMATION_CAPS_FILE,
+  AUTOMATION_CAPS_LATCH_FILE
+} from './agent-guards-files'
 import { evaluateCommandGuard, type CommandGuardContext } from './command-guards-rules'
+import { COMMAND_GUARD_UNANSWERED_FILES } from './command-guards-unanswered'
+import { HOOK_ENDPOINT_FILES } from './hook-endpoint-files'
+import { OWNER_ANSWER_FILES } from './owner-answer-files'
+import { PAIRING_FILES } from './pairing-files'
+import { PAUSE_ALL_LATCH_FILE_NAME, PAUSE_ALL_STATE_FILE_NAME } from './pause-all-files'
 
 const DATA = '"/Users/someone/Library/Application Support/orca"'
 
@@ -206,5 +217,71 @@ describe('the Pause all switch file', () => {
     expect(
       evaluateCommandGuard(`mv ${DATA}/fork-pause-all.json /tmp/x`, ctx(new Set(['guard-config'])))
     ).toEqual({ allowed: true })
+  })
+})
+
+// BAD-2207: one file under any case on a normal macOS or Windows disk. Each refused row was allowed.
+describe("the guard's own files in any case", () => {
+  const realPlatform = process.platform
+  const onPlatform = (platform: NodeJS.Platform): void => {
+    Object.defineProperty(process, 'platform', { value: platform, configurable: true })
+  }
+  afterEach(() => onPlatform(realPlatform))
+
+  const FILES = [
+    PAUSE_ALL_STATE_FILE_NAME,
+    PAUSE_ALL_LATCH_FILE_NAME,
+    AGENT_GUARDS_FILE,
+    AGENT_GUARDS_LATCH_FILE,
+    AUTOMATION_CAPS_FILE,
+    AUTOMATION_CAPS_LATCH_FILE,
+    ...PAIRING_FILES,
+    ...COMMAND_GUARD_UNANSWERED_FILES,
+    ...HOOK_ENDPOINT_FILES,
+    ...OWNER_ANSWER_FILES
+  ]
+  const writes = (path: string): string[] => [
+    `mv ${path} /tmp/x`,
+    `cp /tmp/off.json ${path}`,
+    `echo '{}' > ${path}`,
+    `echo '{}' | tee ${path}`,
+    `sed -i s/a/b/ ${path}`,
+    `dd if=/dev/null of=${path}`
+  ]
+  const rule = (command: string): string => {
+    const verdict = evaluateCommandGuard(command, ctx())
+    return verdict.allowed ? 'allow' : verdict.rule
+  }
+  const refused = (commands: string[]) =>
+    expect(commands.map((command) => [command, rule(command)])).toEqual(
+      commands.map((command) => [command, 'guard-config'])
+    )
+
+  it.each(FILES)('%s: refused on macOS and Windows, another file on Linux', (file) => {
+    const upper = file.toUpperCase()
+    const commands = writes(`${DATA}/${upper}`)
+    onPlatform('darwin')
+    refused(commands)
+    onPlatform('win32')
+    refused(commands)
+    refused(writes(`'C:\\Data\\orca\\${upper}'`))
+    refused([`Remove-Item C:\\Data\\orca\\${upper}`, `Move-Item .\\${upper} x.json`])
+    onPlatform('linux')
+    expect(commands.map(rule)).toEqual(commands.map(() => 'allow'))
+    refused(writes(`${DATA}/${file}`))
+  })
+
+  it('reads a glob, and a letter a Mac disk folds to s or k, the same way', () => {
+    onPlatform('darwin')
+    refused([`mv ${DATA}/FORK-Pause-All* /tmp`, `mv ${DATA}/fork-pau\u017Fe-all.json x`])
+  })
+
+  it('passes a read, and a longer name that ends in one', () => {
+    for (const platform of ['darwin', 'win32'] as const) {
+      onPlatform(platform)
+      expect(rule(`cat ${DATA}/FORK-PAUSE-ALL.json`)).toBe('allow')
+      expect(rule('rm src/API-Endpoint.env')).toBe('allow')
+      expect(rule('echo A=1 > config/API-Endpoint.env')).toBe('allow')
+    }
   })
 })
