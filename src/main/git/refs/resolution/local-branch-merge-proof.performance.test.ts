@@ -6,6 +6,7 @@ import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { findGitSubcommandIndex } from '../../../../shared/git/commands/git-command-classification'
 import {
   branchHasNoUnmergedChangesOnAnyTarget,
   type GitBranchCleanupExec
@@ -119,7 +120,7 @@ describe('local branch merge proof memo', () => {
     const original = gitRunner.gitExecFileAsync
     const spawned: string[] = []
     vi.spyOn(gitRunner, 'gitExecFileAsync').mockImplementation((args, options) => {
-      spawned.push(args[1] ?? '')
+      spawned.push(args[findGitSubcommandIndex(args)] ?? '')
       return original(args, options)
     })
     await expect(prove()).resolves.toBe(true)
@@ -132,8 +133,9 @@ describe('local branch merge proof memo', () => {
     const capabilities = new GitCapabilityCache()
     const commands: string[] = []
     const runGit: GitBranchCleanupExec = async (args) => {
-      commands.push(args[0])
-      if (args[0] === 'merge-tree' && args[1] === '--write-tree') {
+      const command = args[findGitSubcommandIndex(args)]
+      commands.push(command)
+      if (command === 'merge-tree' && args.includes('--write-tree')) {
         throw new Error('error: unknown option --write-tree')
       }
       if (args[0] === 'config') {
