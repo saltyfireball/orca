@@ -15439,6 +15439,31 @@ ones `SLRM-123 `).
   - **Code.** `src/main/fork/plugin-caller/`, `src/renderer/src/fork/plugin-person-press/`. Hooks:
     see the patch list's hook entry.
 
+- **An answer to a web page's dialog reaches only that dialog (BAD-2154).** `orca browser dialog accept`
+  and `dismiss` answered whatever alert, confirm or prompt was open on the page when they arrived. When
+  a person or the page had closed the first, the agent's yes went to the next, which could ask to
+  delete something; `--expect-url` does not help, as both have one address. With no dialog open a late
+  dismiss went on to cancel the page's passkey request, so it could end a person's sign-in.
+  - **The id.** Each dialog gets a random id from its owner (`browser-javascript-dialogs.ts`). It is in
+    the text of the `browser_dialog_open` and `browser_dialog_opened` errors, inside the command they
+    tell the agent to run (`--dialog-id <id>`), in their `error.data.dialogId`, and in the stream's
+    `dialog` event.
+  - **The rule.** `browser.dialogAccept` and `browser.dialogDismiss` take an optional `dialogId`
+    (`--dialog-id`). One that is not the open dialog's answers nothing and stops before the passkey
+    step: `browser_no_dialog` when none is open, else `browser_dialog_changed`, which quotes the dialog
+    that is open now and its id.
+  - **The remote view and the phone** send the id of the dialog they show, and take a dialog with
+    another id for a new question even when the close of the first got lost.
+  - **Older apps.** A call without an id works as before, and a client sends none to a host that named
+    none. A browser Orca drives as an external Chromium has no ids, so it refuses a call that names one.
+  - **Limits.** An agent that leaves the id out still answers whatever is open. The desktop's own prompt
+    was already tied to its dialog.
+  - **Tests.** `src/main/fork/page-dialog-answer/` (the real dialog owner, params, runtime command and
+    agent command), `src/renderer/src/fork/page-dialog-answer/` (the remote view's stream) and
+    `mobile/src/fork/page-dialog-answer/` (the phone's stream event, card state and command hook). Each
+    fails with its change undone.
+  - **Code.** Small edits in stock files, listed under the patch list.
+
 - **An Android device's copy reaches the host clipboard only after a person (BAD-1912).** Upstream
   v1.4.312 copies text copied on an Android device shown in a pane to the host clipboard
   (`onClipboard` in `android-stream-session-starter.ts`, setting `mobileEmulatorAndroidClipboardSync`,
@@ -16926,6 +16951,7 @@ Apply these in this order. Each one is a single commit.
 818. `BAD-2158 Pause all holds a Claude chat's own loop wakeups and scheduled prompts, worker or not, and resume-all gives the chat one turn that names them`
 819. `BAD-2146 A Claude chat whose agent was started again says in one line that the hooks of a skill it ran are off until the skill runs again`
 820. `BAD-2153 A refusal where Auto mode's check gave no verdict (not run, an outage, a call to send again) does not make a finished chat say Auto mode blocked it`
+821. `BAD-2154 A web page's dialog has an id: an answer that names one is refused once that dialog has closed, before it can reach the next dialog or cancel a passkey request; the remote view and the phone send it`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -19576,6 +19602,17 @@ Upstream files only get short hooks, which keeps merges small:
   `forkRunAsPluginTypist`. A merge that drops the gate hook fails `plugin-caller.test.ts`; one that
   drops the frame host's fails `plugin-frame-person-press.test.ts`; one that drops the sendText
   hook fails `plugin-send-text-mark.test.ts`.
+- Page dialog ids (BAD-2154), small edits in stock files: `browser-javascript-dialogs.ts` (makes the id),
+  `browser-javascript-dialog.ts`, `runtime-browser-screencast-contracts.ts` and
+  `browser-screencast-stream-types.ts` (`dialogId`), `browser-screencast-cdp-events.ts` (sends it),
+  `agent-browser-dialog-errors.ts` (`assertNamedDialogOpen`, the hint and the error data),
+  `agent-page-commands.ts` (the error data), `agent-browser-dialog-commands.ts` (asks before the passkey
+  step), `browser-dialogs.ts`, `browser-params.ts` (`DialogDismiss`), `browser-extras.ts`,
+  `external-chromium-command-arguments.ts` (`refuseNamedDialog`), the CLI's `browser-env.ts`,
+  `browser-advanced.ts` and `flag-help-text.ts`, `references/browser.md` (regenerate the bundled
+  guides), `remote-browser-javascript-dialog.ts`, and on the phone `mobile-browser-stream-events.ts`,
+  `use-mobile-browser-commands.ts`, `MobileBrowserJavaScriptDialog.tsx` and `MobileBrowserPaneView.tsx`.
+  A merge that drops the check, the remote view's id or the phone's fails its `page-dialog-answer` test.
 - Android clipboard after a person (BAD-1912), one call each in stock files:
   `android-stream-session-starter.ts` (`forkPersonCopyAllowed`, `forkForgetDeviceInput`),
   `emulator-scrcpy-touch.ts` and `emulator-scrcpy-keyboard.ts` (`forkNotePersonDeviceInput`),

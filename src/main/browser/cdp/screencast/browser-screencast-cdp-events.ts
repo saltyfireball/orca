@@ -18,7 +18,8 @@ export function browserScreencastDialogEvent(
     dialogType: dialog.type,
     message: dialog.message,
     defaultPromptText: dialog.defaultPromptText,
-    origin: dialog.origin
+    origin: dialog.origin,
+    dialogId: dialog.dialogId
   }
 }
 

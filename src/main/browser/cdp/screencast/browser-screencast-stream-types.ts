@@ -85,6 +85,7 @@ export type BrowserScreencastEvent =
       message: string
       defaultPromptText: string
       origin: string | null
+      dialogId?: string
     }
   | { type: 'dialogClosed' }
 

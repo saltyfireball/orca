@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import type {
   BrowserJavaScriptDialogAnswer,
   BrowserJavaScriptDialogPrompt
@@ -111,7 +112,9 @@ export function installBrowserJavaScriptDialogs(
       message: info.messageText,
       defaultPromptText: info.dialogType === 'prompt' ? info.defaultPromptText : '',
       // Name the frame that asked, as Chrome does, so an embedded page can't speak as the site.
-      origin: browserPagePromptOrigin(info.frame?.origin ?? guest.getURL())
+      origin: browserPagePromptOrigin(info.frame?.origin ?? guest.getURL()),
+      // Random, not counted: a restart must not hand an old answer's id to a new dialog.
+      dialogId: randomBytes(6).toString('hex')
     }
     const open: OpenDialog = { guest, dialog, callback }
     openDialogs.set(guestId, open)

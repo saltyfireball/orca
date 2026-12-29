@@ -153,6 +153,8 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   page: '--page <id>            Stable browser page id from `orca browser tab list --json`',
   'expect-url':
     '--expect-url <url>     Fail before acting unless the page is at this exact absolute URL',
+  'dialog-id':
+    '--dialog-id <id>       Answer only this dialog; its id is in the error that quoted the dialog',
   profile: '--profile <id>        Browser profile id',
   'show-profile': '--show-profile        Include tab profile in text output',
   format: '--format <png|jpeg>    Screenshot image format'

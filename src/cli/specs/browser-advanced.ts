@@ -222,15 +222,16 @@ export const BROWSER_ADVANCED_COMMAND_SPECS: CommandSpec[] = withBrowserPageTarg
     path: ['browser', 'dialog', 'accept'],
     retiredPaths: [['dialog', 'accept']],
     summary: 'Accept a browser dialog',
-    usage: 'orca browser dialog accept [--text <text>] [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'text', 'worktree']
+    usage:
+      'orca browser dialog accept [--dialog-id <id>] [--text <text>] [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'dialog-id', 'text', 'worktree']
   },
   {
     path: ['browser', 'dialog', 'dismiss'],
     retiredPaths: [['dialog', 'dismiss']],
     summary: 'Dismiss a browser dialog',
-    usage: 'orca browser dialog dismiss [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'worktree']
+    usage: 'orca browser dialog dismiss [--dialog-id <id>] [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'dialog-id', 'worktree']
   },
   {
     path: ['browser', 'storage', 'local', 'get'],

@@ -1,3 +1,4 @@
+import { BrowserError } from '../../../browser/browser-error'
 import { resolveCallerPassthroughPaths } from '../../../browser/agent-browser/protocol/agent-browser-passthrough-paths'
 import {
   agentBrowserOfflineCommand,
@@ -17,6 +18,16 @@ import {
   type AgentBrowserConsoleOutput,
   type AgentBrowserNetworkOutput
 } from '#shared/browser/automation/agent-browser-output'
+
+/** This browser's dialogs carry no id, so an id is another browser's (BAD-2154). */
+function refuseNamedDialog(params: Record<string, unknown>): void {
+  if (params.dialogId !== undefined) {
+    throw new BrowserError(
+      'browser_no_dialog',
+      `Dialog ${String(params.dialogId)} is not open on this page`
+    )
+  }
+}
 
 export function externalChromiumWaitCommand(
   params: Record<string, unknown>
@@ -93,8 +104,10 @@ export function externalChromiumCommandArguments(
     case 'browserClipboardWrite':
       return ['clipboard', 'write', text('text')]
     case 'browserDialogAccept':
+      refuseNamedDialog(params)
       return ['dialog', 'accept', ...optional('text')]
     case 'browserDialogDismiss':
+      refuseNamedDialog(params)
       return ['dialog', 'dismiss']
     case 'browserStorageLocalGet':
       return ['storage', 'local', 'get', text('key')]

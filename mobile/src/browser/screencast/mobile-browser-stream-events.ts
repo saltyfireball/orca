@@ -14,6 +14,8 @@ export type BrowserDialogState = {
   defaultPromptText: string
   /** The asking frame's origin; null on older hosts and pages without one. */
   origin: string | null
+  /** Sent back with the answer, so it never reaches the next dialog; absent on older hosts. */
+  dialogId?: string
   error?: string
   pending?: number
 }
@@ -25,6 +27,7 @@ export type ScreencastEvent = {
   dialogType?: string
   defaultPromptText?: string
   origin?: string | null
+  dialogId?: string
   tab?: { url?: string; title?: string; canGoBack?: boolean; canGoForward?: boolean }
 }
 
@@ -91,9 +94,12 @@ export function handleBrowserScreencastEvent(args: HandleScreencastEventArgs): v
       message,
       defaultPromptText: event.defaultPromptText ?? '',
       origin: event.origin ?? null,
+      dialogId: event.dialogId,
       // The host re-sends the dialog it still holds; only one opened after a close is a new occurrence.
       occurrence:
-        current?.dialogType === dialogType && current.message === message
+        current?.dialogType === dialogType &&
+        current.message === message &&
+        current.dialogId === event.dialogId
           ? current.occurrence
           : nextOccurrence
     }))

@@ -277,25 +277,31 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
 
   // Card represents page’s actual block; only host dialogClosed proves answer applied, not button press.
   const sendDialogCommand = useCallback(
-    async (method: 'browser.dialogAccept' | 'browser.dialogDismiss', promptText?: string) => {
+    async (
+      method: 'browser.dialogAccept' | 'browser.dialogDismiss',
+      dialogId: string | undefined,
+      promptText?: string
+    ) => {
       // Token binds answer to current dialog and disables duplicate taps; stale replies cannot mutate next card.
       const token = (dialogAnswerTokenRef.current += 1)
       setDialog((current) =>
         current === null ? null : { ...current, error: undefined, pending: token }
       )
       const result = await sendBrowserRequest(
-        async (rpc, page, options) =>
-          method === 'browser.dialogAccept'
+        async (rpc, page, options) => {
+          const target = dialogId === undefined ? page : { ...page, dialogId }
+          return method === 'browser.dialogAccept'
             ? browserDialogAccept.interpret(
                 await browserDialogAccept.request(
                   rpc,
-                  promptText === undefined ? page : { ...page, text: promptText },
+                  promptText === undefined ? target : { ...target, text: promptText },
                   options
                 )
               )
             : browserDialogDismiss.interpret(
-                await browserDialogDismiss.request(rpc, page, options)
-              ),
+                await browserDialogDismiss.request(rpc, target, options)
+              )
+        },
         { suppressError: true, timeoutMs: 5_000 }
       )
       const error = translate(

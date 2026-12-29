@@ -14,6 +14,7 @@ import {
   getRequestedPageUrl
 } from '../../cdp/input/browser-expected-page-url'
 import type { AgentBrowserCommandExecutor } from '../command-queue/agent-browser-command-executor'
+import { assertNamedDialogOpen } from '../command-queue/agent-browser-dialog-errors'
 import { resolveUnqueuedTarget } from './agent-browser-unqueued-target'
 
 /** Keep JSON results stable across CLI payload versions. */
@@ -30,13 +31,18 @@ export class AgentBrowserDialogCommands {
   async dialogAccept(
     text?: string,
     worktreeId?: string,
-    browserPageId?: string
+    browserPageId?: string,
+    dialogId?: string
   ): Promise<BrowserDialogAnswer> {
-    return this.answerDialog(true, text, worktreeId, browserPageId)
+    return this.answerDialog(true, text, worktreeId, browserPageId, dialogId)
   }
 
-  async dialogDismiss(worktreeId?: string, browserPageId?: string): Promise<BrowserDialogAnswer> {
-    return this.answerDialog(false, undefined, worktreeId, browserPageId)
+  async dialogDismiss(
+    worktreeId?: string,
+    browserPageId?: string,
+    dialogId?: string
+  ): Promise<BrowserDialogAnswer> {
+    return this.answerDialog(false, undefined, worktreeId, browserPageId, dialogId)
   }
 
   // Not queued: the page's queued commands wait on this answer.
@@ -44,7 +50,8 @@ export class AgentBrowserDialogCommands {
     accept: boolean,
     text: string | undefined,
     worktreeId: string | undefined,
-    browserPageId: string | undefined
+    browserPageId: string | undefined,
+    dialogId: string | undefined
   ): BrowserDialogAnswer {
     const target = resolveUnqueuedTarget(this.executor, worktreeId, browserPageId)
     const { webContentsId } = target
@@ -52,6 +59,10 @@ export class AgentBrowserDialogCommands {
     const guard =
       expectedUrl === undefined ? null : new ExpectedPageUrlGuard(expectedUrl, target.browserPageId)
     guard?.verify(this.executor.livePageUrls(target))
+    // Before the passkey step too: a late dismiss must not cancel a person's sign-in.
+    if (dialogId !== undefined) {
+      assertNamedDialogOpen(webContentsId, target.browserPageId, dialogId)
+    }
     // Chrome answers an untouched prompt with its default text.
     const promptText = text ?? getBrowserJavaScriptDialog(webContentsId)?.defaultPromptText ?? ''
     if (answerBrowserJavaScriptDialog(webContentsId, { accept, promptText })) {

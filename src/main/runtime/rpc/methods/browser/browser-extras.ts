@@ -11,6 +11,7 @@ import {
   CookieGet,
   CookieSet,
   DialogAccept,
+  DialogDismiss,
   Geolocation,
   InterceptEnable,
   MouseButton,
@@ -297,7 +298,7 @@ export const BROWSER_EXTRA_METHODS = [
       phone: 'execution-host',
       teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
     },
-    params: ExpectUrlBrowserTarget,
+    params: DialogDismiss,
     handler: async (params, { runtime }) => runtime.browserDialogDismiss(params)
   }),
   defineMethod({

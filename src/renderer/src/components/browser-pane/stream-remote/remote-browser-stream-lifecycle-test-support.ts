@@ -25,7 +25,7 @@ export type FakeScreencastStream = {
   emitResponseFailure: (code: string, message: string) => void
   emitTransportError: (code: string, message: string) => void
   emitClose: () => void
-  emitDialog: (dialogType: string, message: string) => void
+  emitDialog: (dialogType: string, message: string, dialogId?: string) => void
   emitDialogClosed: () => void
 }
 
