@@ -10,6 +10,7 @@ import {
   isCodexAppServerRequestError,
   isCodexGoalsDisabledError
 } from '../../app-server/codex-app-server-request-error'
+import { forkCodexGoalModeRefusal } from '../../../fork/codex-live-permission/codex-live-permission'
 import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
 import { readRecord } from '../../app-server/codex-item-field-readers'
 
@@ -147,6 +148,11 @@ export async function changeCodexThreadGoalWithSettings(
     const installed = await installCodexRequestedSettings(session, input, timeoutMs, current)
     if (!installed.ok) {
       return { ok: false, rejected: installed.rejected }
+    }
+    const refusal = await forkCodexGoalModeRefusal(session, timeoutMs)
+    throwIfSignalAborted(input.signal)
+    if (refusal) {
+      return { ok: false, rejected: refusal }
     }
   } else {
     throwIfSignalAborted(input.signal)

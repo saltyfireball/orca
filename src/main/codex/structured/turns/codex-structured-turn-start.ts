@@ -22,6 +22,7 @@ import { isCodexAppServerRequestError } from '../../app-server/codex-app-server-
 import { isCodexAppServerUnsupportedError } from '../../app-server/codex-app-server-session'
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
 import { codexStopTarget } from './codex-structured-turn-open-wait'
+import { forkCodexTurnCarriesMode } from '../../../fork/codex-live-permission/codex-live-permission'
 import { codexDispatchRejection } from './codex-structured-turn-end-settlement'
 
 type TargetedTurnInput = CodexTurnInput & { liveTurnId?: string }
@@ -174,6 +175,7 @@ export async function startCodexTurn(
     if (host.permissions && mode) {
       host.permissions.appliedMode = mode
     }
+    const modeCarried = forkCodexTurnCarriesMode(host.permissions)
     return {
       kind: 'sent' as const,
       response: host.connection
@@ -209,6 +211,7 @@ export async function startCodexTurn(
           throw error
         })
         .then((answer) => {
+          modeCarried()
           const applied = reportedCodexPermissionMode({
             ...permission,
             sandbox: permission.sandboxPolicy
