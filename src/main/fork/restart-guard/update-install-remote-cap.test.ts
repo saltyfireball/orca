@@ -78,10 +78,10 @@ async function call(method: string, params: unknown = null): Promise<unknown> {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these methods read only their params and the runtime id from the context.
   const handler = entry.handler as (
     params: unknown,
-    ctx: { runtime: { getRuntimeId: () => string } }
+    ctx: { runtime: { parts: { host: { getRuntimeId: () => string } } } }
   ) => unknown
   const parsed = entry.params ? entry.params.parse(params) : null
-  return handler(parsed, { runtime: { getRuntimeId: () => runtimeId } })
+  return handler(parsed, { runtime: { parts: { host: { getRuntimeId: () => runtimeId } } } })
 }
 
 function decisions(): Record<string, unknown>[] {

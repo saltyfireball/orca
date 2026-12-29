@@ -21,9 +21,13 @@ import {
 export type ForkReviewGuideAppDeps = {
   store: () => { getSettings: () => GlobalSettings; getRepos: () => readonly Repo[] } | null
   runtime: () => {
-    getCommitMessageAgentEnvironmentResolvers: () =>
-      | CommitMessageAgentEnvironmentResolvers
-      | undefined
+    parts: {
+      host: {
+        accounts: {
+          getCommitMessageAgentEnvironment: () => CommitMessageAgentEnvironmentResolvers | undefined
+        }
+      }
+    }
   } | null
 }
 
@@ -57,7 +61,7 @@ export function installForkReviewGuideApp(deps: ForkReviewGuideAppDeps): void {
       )
       const host = {
         settings: store.getSettings(),
-        agentEnvironment: deps.runtime()?.getCommitMessageAgentEnvironmentResolvers()
+        agentEnvironment: deps.runtime()?.parts.host.accounts.getCommitMessageAgentEnvironment()
       }
       return act(host, checkout, headSha ?? null)
     })

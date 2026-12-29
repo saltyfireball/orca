@@ -92,9 +92,7 @@ export async function cleanupDeletedBotOrchestration(
   const localIds: string[] = []
   const federatedIds: string[] = []
   try {
-    const db = runtime.getExistingOrchestrationDb
-      ? runtime.getExistingOrchestrationDb()
-      : runtime.getOrchestrationDb()
+    const db = runtime.parts.orchestration.getExistingOrchestrationDb()
     if (!db) {
       return
     }
@@ -136,10 +134,10 @@ export async function deleteBotHandler(
   params: BotDeleteParams,
   runtime: OrcaRuntimeService
 ): Promise<{ deleted: boolean }> {
-  const bot = runtime.bots.list().find((entry) => entry.id === params.botId)
+  const bot = runtime.parts.bots.records.list().find((entry) => entry.id === params.botId)
   const sessionIds = bot ? collectBotSessionIds(bot) : []
   if (bot) {
-    refuseUnsavedFolderDrafts(runtime.requireStore(), bot.folderWorkspaceId)
+    refuseUnsavedFolderDrafts(runtime.parts.host.requireStore(), bot.folderWorkspaceId)
     // Fork (BAD-2117): before its tools and connections go.
     if (params.deleteFolder) {
       await forkRefuseBotHomeMounts(botHomeFolder(bot))
@@ -147,7 +145,7 @@ export async function deleteBotHandler(
     await composioBotsOf(runtime).willDelete(bot.id)
     await forgetDeletedBotTools(runtime, bot)
   }
-  const deleted = await runtime.bots.delete(params)
+  const deleted = await runtime.parts.bots.records.delete(params)
   const cleanup = googleSetupRuns()
     .forget(params.botId)
     .catch((error) => {

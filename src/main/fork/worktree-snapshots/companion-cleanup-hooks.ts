@@ -27,6 +27,7 @@ export type ForkPersonForce = {
 export type ForkCompanionCleanupOptions = {
   force?: boolean
   discardSubmoduleWork?: boolean
+  keepCompanionChanges?: boolean
   deleteBranch?: boolean
   hostId?: ExecutionHostId
   isRetry?: boolean

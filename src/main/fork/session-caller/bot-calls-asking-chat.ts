@@ -48,7 +48,7 @@ function byProcess(name: string, reads: 'chat' | 'look', run: Handler): Handler 
     const { runtime } = context
     // Which chat runs where is read from the chat host's records.
     await ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
-      runtime.ensureStructuredAgentSessionHost()
+      runtime.parts.chatHost.ensureStructuredAgentSessionHost()
     )
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: every listed call parses to an object; the one field is optional.
     const given = params as { callerSessionId?: string }
@@ -56,7 +56,7 @@ function byProcess(name: string, reads: 'chat' | 'look', run: Handler): Handler 
     if (reads === 'chat') {
       return run(asking ? { ...given, callerSessionId: asking } : given, context)
     }
-    if (asking && runtime.lookAround?.botOfLook(asking)) {
+    if (asking && runtime.parts.bots.lookAround?.botOfLook(asking)) {
       throw new InvalidArgumentError(LOOK_AROUND_REFUSAL)
     }
     return run(params, context)

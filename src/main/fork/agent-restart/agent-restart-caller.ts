@@ -40,7 +40,9 @@ async function callingChat(
   if (!callerSessionId || ctx.caller?.kind === 'paired-device') {
     return null
   }
-  const resolved = await resolveAgentConversation(ctx.runtime, callerSessionId).catch(() => null)
+  const resolved = await resolveAgentConversation(ctx.runtime.parts.host, callerSessionId).catch(
+    () => null
+  )
   const sessionId = resolved?.kind === 'chat' ? resolved.record.sessionId : callerSessionId
   return (await forkNamedChatMayCall(ctx, sessionId, FORK_AGENT_RESTART_METHOD)) ? sessionId : null
 }

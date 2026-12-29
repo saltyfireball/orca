@@ -60,7 +60,7 @@ async function runningAs(kind: 'look' | 'tidy-up' | null) {
   const two = { ...rig, dispatcher }
   if (kind) {
     const runs = { runs: [], pastSessionIds: [WREN] }
-    rig.runtime.lookAround.update('bot-finch', (state) => ({
+    rig.runtime.parts.bots.lookAround.update('bot-finch', (state) => ({
       state: { ...state, ...(kind === 'look' ? runs : { tidyUp: runs }) },
       result: null
     }))
@@ -152,6 +152,6 @@ describe('callers that go as before', () => {
     })
     expect(reply).toMatchObject({ ok: true })
     expect(forkSocketPeerPid).not.toHaveBeenCalled()
-    expect(two.runtime.lookAround.hasRuns()).toBe(true)
+    expect(two.runtime.parts.bots.lookAround.hasRuns()).toBe(true)
   })
 })

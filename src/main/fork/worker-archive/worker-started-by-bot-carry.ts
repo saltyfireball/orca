@@ -22,7 +22,7 @@ export async function forkStartedByBotCarry(
       : null
     bot ??= forkBotOfCallerWorkspace(
       runtime,
-      runtime.getOrchestrationDb(),
+      runtime.parts.orchestration.getOrchestrationDb(),
       await callerWorktreeId().catch(() => null)
     )
   } catch {

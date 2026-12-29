@@ -98,6 +98,7 @@ function runtimeWith(botCloudAuth: BotInviteCloudCall | null) {
   const runtime = withFlatParts({
     botCloudAuth,
     botShareDevices: null,
+    getConnectorCloud: () => null,
     bots: {
       list: () => [bot],
       update: async (_id: string, edit: (saved: Bot) => Partial<Bot>) => {
@@ -135,7 +136,7 @@ function hostWithBot(botCloudAuth: BotInviteCloudCall) {
   const bot = seedBot(store, { id: 'bot-share-1', name: 'Ada' })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the real Store is what the runtime is built on.
   const runtime = new OrcaRuntimeService(store as never)
-  runtime.botCloudAuth = botCloudAuth
+  runtime.parts.bots.botCloudAuth = botCloudAuth
   const dispatcher = new RpcDispatcher({
     runtime,
     methods: [
@@ -216,7 +217,7 @@ describe.skipIf(!CLOUD_INSTALLED)('sharing a bot invites the person to Blackfish
     }
     const result = await connectCurrentOrcaProfile(userDataPath, browse)
     expect(result.status).toBe('connected')
-    // As connector-host-install sets runtime.botCloudAuth.
+    // As connector-host-install sets runtime.parts.bots.botCloudAuth.
     return connectorAccountCloudCall(state.config, userDataPath)
   }
 

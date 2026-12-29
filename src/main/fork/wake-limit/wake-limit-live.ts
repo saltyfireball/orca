@@ -55,7 +55,7 @@ async function started(
 ): Promise<boolean> {
   const until = Date.now() + DISPATCH_WAIT_MS
   for (;;) {
-    const run = runtime
+    const run = runtime.parts.host
       .requireStore()
       .listAutomationRuns(automationId)
       .find((entry) => entry.id === runId)
@@ -75,7 +75,7 @@ async function startDelivery(
   delivery: HeldDelivery
 ): Promise<'started' | 'later' | 'gone'> {
   const { id, automationId, hookName, event } = delivery
-  const automation = runtime
+  const automation = runtime.parts.host
     .requireStore()
     .listAutomations()
     .find((entry) => entry.id === automationId)
@@ -115,12 +115,12 @@ export function wakeLimitPorts(
 ): WakeLimitPorts {
   return {
     botOf: (sessionId) =>
-      botOfSession(runtime.bots, sessionId)?.id ??
+      botOfSession(runtime.parts.bots.records, sessionId)?.id ??
       (isBotGroupMemberSession(sessionId) ? sessionId : null),
     coordinatesLiveWorkers: (sessionId) =>
-      coordinatesLiveWorkers(runtime.getExistingOrchestrationDb(), sessionId),
+      coordinatesLiveWorkers(runtime.parts.orchestration.getExistingOrchestrationDb(), sessionId),
     title: chatTitle,
-    redriveMail: (sessionId) => runtime.structuredSessionMail.redrive(sessionId),
+    redriveMail: (sessionId) => runtime.parts.mail.structuredSessionMail.redrive(sessionId),
     startDelivery: (delivery) => startDelivery(runtime, delivery),
     save,
     now: Date.now
@@ -140,12 +140,14 @@ export async function installForkWakeLimit(
   installedFor = runtime
   setForkWakeLimits('loading')
   setForkHeldWakeFolder(stateDirectory)
-  setForkWakeLimitRuns((automationId) => runtime.requireStore().listAutomationRuns(automationId))
+  setForkWakeLimitRuns((automationId) =>
+    runtime.parts.host.requireStore().listAutomationRuns(automationId)
+  )
   const file = wakeLimitFile(stateDirectory, (notice) =>
     noticeAgentGuardFileChanged(
       notice,
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the notify settings are read key by key, each checked.
-      runtime.requireStore().getSettings() as IdleRecoverySettingsSource
+      runtime.parts.host.requireStore().getSettings() as IdleRecoverySettingsSource
     )
   )
   try {
@@ -161,10 +163,10 @@ export async function installForkWakeLimit(
     setForkWakeLimits(null)
   }
   installWakeLimitInbox((sessionId) =>
-    countForkWakeHeldMail(runtime.getExistingOrchestrationDb(), sessionId)
+    countForkWakeHeldMail(runtime.parts.orchestration.getExistingOrchestrationDb(), sessionId)
   )
   for (const sessionId of takeForkWakeMailUnreadWhileLoading()) {
-    runtime.structuredSessionMail.redrive(sessionId)
+    runtime.parts.mail.structuredSessionMail.redrive(sessionId)
   }
 }
 
@@ -223,7 +225,7 @@ export async function forkSetWakeLimit(
     return set('chat', chat.id, chatTitle(chat.id))
   }
   const automation = oneOf(
-    runtime
+    runtime.parts.host
       .requireStore()
       .listAutomations()
       .map(({ id, name }) => ({ id, name })),
@@ -232,7 +234,7 @@ export async function forkSetWakeLimit(
   if (automation) {
     return set('automation', automation.id, automation.name)
   }
-  const bot = oneOf(runtime.bots.list(), query)
+  const bot = oneOf(runtime.parts.bots.records.list(), query)
   if (bot) {
     return set('bot', bot.id, bot.name)
   }

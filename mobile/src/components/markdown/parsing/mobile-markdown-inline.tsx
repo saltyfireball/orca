@@ -2,6 +2,10 @@ import type { PhrasingContent } from 'mdast'
 import { Fragment, type ReactNode } from 'react'
 import type { TextProps } from 'react-native'
 import { botItemReferenceNumber } from '../../../../../src/shared/bots/items/bot-item-references'
+import {
+  botWorkTopicOfLink,
+  type BotWorkTopic
+} from '../../../../../src/shared/bots/settings/bot-work-intro'
 import { openExternalLink } from '../../../platform/external-links/external-link'
 import type { FileLinkExists } from '../../../../../src/shared/native-chat/file-access/native-chat-file-link-tree'
 import {
@@ -26,6 +30,8 @@ export type MarkdownInlineContext = {
   onOpenFile?: (pathText: string) => void
   // `item:<n>` links call this in a bot's chat; omit to keep them words.
   onOpenItem?: (number: number) => void
+  // Orca's own link to the chat's bot's settings calls this; omit to keep it words.
+  onOpenBotSettings?: (topic: BotWorkTopic) => void
   // Web links other than mail go here; the screen decides where they open.
   onOpenLink: (url: string) => void
   /** Fork (BAD-1471): opens a worker or chat the text names; absent where nothing can. */
@@ -52,7 +58,13 @@ export function openMarkdownHref(
   href: string,
   ctx: Pick<
     MarkdownInlineContext,
-    'onOpenFile' | 'onOpenItem' | 'onOpenLink' | 'onOpenAnchor' | 'onOpenWork' | 'chatMath'
+    | 'onOpenFile'
+    | 'onOpenItem'
+    | 'onOpenBotSettings'
+    | 'onOpenLink'
+    | 'onOpenAnchor'
+    | 'onOpenWork'
+    | 'chatMath'
   >
 ): void {
   // Fork (BAD-1471): a worker or chat link never routes as a file or a web page.
@@ -81,6 +93,9 @@ export function openMarkdownHref(
   }
   if (route.kind === 'item') {
     ctx.onOpenItem?.(route.number)
+  }
+  if (route.kind === 'bot-settings') {
+    ctx.onOpenBotSettings?.(route.topic)
   }
 }
 
@@ -268,7 +283,9 @@ function renderPhrasing(
     case 'link': {
       const only = node.children.length === 1 ? node.children[0] : undefined
       // `item:<n>` where nothing opens items stays words, as desktop draws it.
-      const inert = !ctx.onOpenItem && botItemReferenceNumber(node.url) !== null
+      const inert =
+        (!ctx.onOpenItem && botItemReferenceNumber(node.url) !== null) ||
+        (!ctx.onOpenBotSettings && botWorkTopicOfLink(node.url) !== null)
       if (only?.type === 'inlineCode') {
         return renderInlineCode(
           key,

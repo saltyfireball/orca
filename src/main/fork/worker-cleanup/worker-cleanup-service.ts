@@ -141,7 +141,7 @@ export async function sweepForkWorkerCleanup(): Promise<boolean> {
   state.running = true
   try {
     const { runtime } = state
-    const db = runtime.getOrchestrationDb()
+    const db = runtime.parts.orchestration.getOrchestrationDb()
     const result = await runWorkerCleanupSweep(
       {
         settings,

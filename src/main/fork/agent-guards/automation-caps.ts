@@ -26,7 +26,7 @@ export type AutomationCapRun = {
   createdAt: number
   dispatchedAt: number | null
   chatSessionId: string | null
-  terminalPaneKey: string | null
+  terminalPaneKey?: string | null
   usage: {
     status: string
     estimatedCostUsd: number | null

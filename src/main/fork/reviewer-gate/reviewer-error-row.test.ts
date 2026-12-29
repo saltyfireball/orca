@@ -21,7 +21,7 @@ const SANDBOX_FAILS =
 async function escalatedOnServer() {
   const r = rig({ git: true, peerRun: true })
   // The server's own reviewer commands, as its settings hold them.
-  Object.assign(r.serverRuntime.requireStore().getSettings(), {
+  Object.assign(r.serverRuntime.parts.host.requireStore().getSettings(), {
     forkReviewerClaudeCommand: SANDBOX_FAILS,
     forkReviewerCodexCommand: SANDBOX_FAILS
   })

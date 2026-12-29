@@ -116,6 +116,7 @@ describe('a goal on a chat closed with orca agent close (BAD-822)', () => {
     await h.service.set({ id: CHAT, untilCmd: 'pnpm test' })
     const runtime = withFlatParts({
       openAgentSessionRecordStore: async () => rig.store,
+      bots: { list: () => [] },
       chatTabPersonOf: () => 'owner',
       chatTabPeople: () => ['owner'],
       closeChatTabs: async () => ({ hostList: true })
@@ -146,7 +147,10 @@ describe('a goal on a chat closed with orca agent close (BAD-822)', () => {
     })
     const [method] = FORK_AGENT_CLOSE_METHODS
     const result = await method.handler({ id: `orca_session_id:${CHAT}` }, {
-      runtime: { openAgentSessionRecordStore: async () => rig.store }
+      runtime: withFlatParts({
+        openAgentSessionRecordStore: async () => rig.store,
+        bots: { list: () => [] }
+      })
     } as never)
     expect(result).toMatchObject({ closed: false, reason: 'working' })
     expect((await readGoals(join(dir, 'fork-goal-loop.json'))).get(CHAT)?.closedAt).toBeUndefined()

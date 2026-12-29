@@ -53,7 +53,7 @@ export async function forkAutomationMakerOfCaller(
     if (deputy) {
       return { ...forkDeputyMaker(deputy, session), machine }
     }
-    const bot = botOfSession(context.runtime.bots, session)
+    const bot = botOfSession(context.runtime.parts.bots.records, session)
     return {
       kind: 'agent',
       ...(bot ? { bot: bot.name.slice(0, MAX_NAME), botId: bot.id.slice(0, MAX_NAME) } : {}),
@@ -85,10 +85,10 @@ export async function forkAutomationMakerOfCaller(
 function machineOf(context: RpcContext): AutomationMakerMachine {
   const deviceId = context.pairedDeviceId
   if (deviceId === undefined) {
-    const name = readName(() => context.runtime.readMachineName())
+    const name = readName(() => context.runtime.parts.host.readMachineName())
     return { kind: 'this', ...(name ? { name } : {}) }
   }
-  const name = readName(() => context.runtime.pairedDeviceName(deviceId))
+  const name = readName(() => context.runtime.parts.host.pairedDeviceName(deviceId))
   return { kind: 'paired', deviceId: deviceId.slice(0, MAX_NAME), ...(name ? { name } : {}) }
 }
 

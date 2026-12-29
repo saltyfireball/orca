@@ -24,7 +24,8 @@ export const FORK_DEPUTY_METHODS = [
     params: ForkDeputyStatusParams,
     handler: (_params, context): ForkDeputyStatus => {
       const grant = forkDeputyGrantOf(context.runtime)
-      const bot = grant && context.runtime.bots.list().find((entry) => entry.id === grant.botId)
+      const bot =
+        grant && context.runtime.parts.bots.records.list().find((entry) => entry.id === grant.botId)
       return {
         grant: grant
           ? {

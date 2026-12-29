@@ -8,11 +8,11 @@ import { forkMadeLinks, type ForkMadeLink } from '#shared/fork/bot-link-maker'
 import type { BotEdit } from '../../bots/core/bot-controller-store'
 import { actingShareScopeOf } from '../../bots/team-share/teammate-view-caller'
 import type { RpcContext } from '../../runtime/rpc/core'
+import type { ForkRuntimeParts } from '../runtime-parts'
 
-type LinkRuntime = Pick<
-  RpcContext['runtime'],
-  'bots' | 'telegramHost' | 'telegramHostLifecycle' | 'larkHost' | 'larkHostLifecycle'
->
+type LinkRuntime = ForkRuntimeParts<{
+  bots: 'records' | 'telegramHost' | 'telegramHostLifecycle' | 'larkHost' | 'larkHostLifecycle'
+}>
 
 const WAITS = { startMs: 30_000, retryMs: 60_000, lastRetryMs: 30 * 60_000 }
 
@@ -67,19 +67,27 @@ async function started<T>(host: T | null, lifecycle: Lifecycle<T>): Promise<T> {
 
 async function endLink(runtime: LinkRuntime, botId: string, link: ForkMadeLink): Promise<void> {
   if (link.source === 'telegram') {
-    const host = await started(runtime.telegramHost, runtime.telegramHostLifecycle)
+    const host = await started(
+      runtime.parts.bots.telegramHost,
+      runtime.parts.bots.telegramHostLifecycle
+    )
     const { disconnectTelegramBot } = await import('../../telegram/telegram-setup-service')
-    await disconnectTelegramBot(host, (id, edit) => runtime.bots.update(id, edit), botId, link.id)
+    await disconnectTelegramBot(
+      host,
+      (id, edit) => runtime.parts.bots.records.update(id, edit),
+      botId,
+      link.id
+    )
     return
   }
-  const host = await started(runtime.larkHost, runtime.larkHostLifecycle)
+  const host = await started(runtime.parts.bots.larkHost, runtime.parts.bots.larkHostLifecycle)
   const credential = await host.credentialStore.getApp(link.id)
   // Set up again on another bot, it works there; only the old link here goes.
   if (!credential || credential.botId === botId) {
     host.router.clearPairingCode(link.id)
     await host.disconnectApp(link.id, { deleteCredentials: true })
   }
-  await runtime.bots.update(botId, (saved) => ({
+  await runtime.parts.bots.records.update(botId, (saved) => ({
     larkApps: botLarkApps(saved).filter((entry) => entry.appId !== link.id),
     members: saved.members.filter((m) => !(m.source === 'lark' && m.workspaceId === link.id))
   }))
@@ -88,7 +96,7 @@ async function endLink(runtime: LinkRuntime, botId: string, link: ForkMadeLink):
 /** Ends every link a removed teammate made; the ones that would not end, by bot and name. */
 async function endLinks(runtime: LinkRuntime): Promise<{ botId: string; name: string }[]> {
   const left: { botId: string; name: string }[] = []
-  for (const bot of runtime.bots.list()) {
+  for (const bot of runtime.parts.bots.records.list()) {
     for (const link of linksOfRemoved(bot)) {
       try {
         await endLink(runtime, bot.id, link)

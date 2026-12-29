@@ -23,7 +23,7 @@ import { getCanonicalUserDataPath } from '../../../../persistence/loading-store/
 const store = () => forkBestOfStore(getCanonicalUserDataPath())
 
 function settings(ctx: RpcContext) {
-  return readForkBestOfSettings(ctx.runtime.requireStore().getSettings())
+  return readForkBestOfSettings(ctx.runtime.parts.host.requireStore().getSettings())
 }
 
 export const FORK_BEST_OF_METHODS = [
@@ -57,7 +57,7 @@ export const FORK_BEST_OF_METHODS = [
     params: ForkBestOfShowParams,
     handler: async (params, ctx): Promise<ForkBestOfShowResult> => {
       const run = await store().get(params.id)
-      const db = ctx.runtime.getOrchestrationDb()
+      const db = ctx.runtime.parts.orchestration.getOrchestrationDb()
       const facts = forkBestOfFacts(run.attempts, {
         worker: (id) => db.workerDispatches.getWorkerDispatch(id),
         federated: (id) => db.federatedDispatches.getFederatedDispatch(id),

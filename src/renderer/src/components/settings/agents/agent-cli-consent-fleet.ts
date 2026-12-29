@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -16,21 +17,13 @@ import {
 import { PrioritySemaphore } from '../../../../../shared/concurrency/priority-semaphore'
 import {
   agentCliPolicy,
-  type AgentCliPolicy,
   type AgentCliUpdateMode as Mode
 } from '../../../../../shared/updater/agent-cli-update-mode'
 import type { AppState } from '@/store/types'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import type { ForkAgentCliWaiting } from '@/fork/agent-cli-update/fork-agent-cli-waiting'
 
-type Consent = {
-  revision: string
-  explicit: boolean
-  stored: Mode
-  effective: Mode
-  policy: AgentCliPolicy
-  canAuto: boolean
-  installationId?: string
+type Consent = RpcResultByMethod['agentCliUpdate.consentGet'] & {
   /** Fork (BAD-1817): the release this host on auto still waits a day on. */
   forkWaiting?: ForkAgentCliWaiting
 }
@@ -103,7 +96,9 @@ function rpc(host: Host, write?: { mode: Mode; expectedRevision: string }, reads
   }
   const send = async () => {
     beforeSend()
-    const result = await callRuntimeRpc<Consent>(
+    const result = await callRuntimeRpc<
+      RpcResultByMethod['agentCliUpdate.consentGet' | 'agentCliUpdate.consentSet']
+    >(
       agentCliUpdateHostTarget(host.id),
       write ? 'agentCliUpdate.consentSet' : 'agentCliUpdate.consentGet',
       write ?? {},

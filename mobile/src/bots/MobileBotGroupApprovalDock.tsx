@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { Pressable, Text } from 'react-native'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { MobileNativeChatPermission } from '../session/native-chat/input/prompts/MobileNativeChatPermission'
 import { MobileNativeChatQuestion } from '../session/native-chat/input/prompts/MobileNativeChatQuestion'
 import { mobileChatPermissionKey } from '../session/native-chat/input/prompts/mobile-native-chat-permission'
+import { MobileNativeChatPromptCardSlot } from '../session/native-chat/input/prompts/MobileNativeChatPromptCardSlot'
 import { MobileNativeChatPromptStrip } from '../session/native-chat/input/prompts/MobileNativeChatPromptStrip'
 import { useMobileComposerFocused } from '../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
 import { useMobileNativeChatDraftHasText } from '../session/native-chat/composer/drafts/mobile-native-chat-draft-store'
@@ -17,6 +18,7 @@ import { ForkApprovalArrivals } from '../fork/approval-arrival/approval-arrival'
 import type { PhoneBot } from './core/host-bots-operations'
 import type { MobileBotGroupSession } from './MobileBotGroupReader'
 import { groupStylesSheet } from './mobile-bot-group-styles'
+import { useKeyboardOcclusion } from '../platform/keyboard/keyboard-occlusion'
 import { useThemedStyles } from '../theme/themed-styles'
 
 /** The room's waiting permission or question, one member's at a time, as the desktop's approval dock;
@@ -85,11 +87,14 @@ function ApprovalDock({ group, bots, sessions, composer, onShownSession }: DockP
     activePrompt?.id ?? null,
     composerFocused || composerHasDraft || composerBusy
   )
+  const keyboardOpen = useKeyboardOcclusion() > 0
   if (!request || !requestMember) {
     return null
   }
+  // As in the chat, a typed answer may take the whole conversation area.
+  const answering = keyboardOpen && !composerFocused && !request.permission
   return (
-    <View>
+    <MobileNativeChatPromptCardSlot answering={answering}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={t('bots.groups.pendingRequests', 'Pending requests')}
@@ -147,6 +152,6 @@ function ApprovalDock({ group, bots, sessions, composer, onShownSession }: DockP
         }))}
         onClose={() => setListing(false)}
       />
-    </View>
+    </MobileNativeChatPromptCardSlot>
   )
 }

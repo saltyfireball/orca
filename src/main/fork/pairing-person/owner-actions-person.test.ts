@@ -75,7 +75,7 @@ vi.mock('../worker-archive/worker-archive-parent-bot', async (importOriginal) =>
   }
 }))
 
-type Store = ReturnType<OrcaRuntimeService['requireStore']>
+type Store = ReturnType<OrcaRuntimeService['parts']['host']['requireStore']>
 
 let userDataPath: string
 let runtime: OrcaRuntimeService
@@ -90,9 +90,9 @@ beforeEach(async () => {
   settingsWrites = []
   const store = { getSettings: () => settings }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fork.settings reads only getSettings.
-  vi.spyOn(runtime, 'requireStore').mockReturnValue(store as unknown as Store)
+  vi.spyOn(runtime.parts.host, 'requireStore').mockReturnValue(store as unknown as Store)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reset above is the only reader.
-  vi.spyOn(runtime, 'getOrchestrationDb').mockReturnValue({} as never)
+  vi.spyOn(runtime.parts.orchestration, 'getOrchestrationDb').mockReturnValue({} as never)
   forkCaptureSettingsSet(async (_event, update) => {
     settingsWrites.push(update)
     settings = { ...settings, ...update }

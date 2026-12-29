@@ -46,6 +46,7 @@ import {
   serverNeverAnswered,
   StartedOnServer
 } from './remote-owned-answers'
+import type { OrchestrationDb } from '../../db/orchestration-db'
 
 type StartParams = z.infer<typeof WorkerStartParams>
 type StartContext = Pick<
@@ -65,7 +66,7 @@ export async function serverOwnsPlacedWorkers(
  *  An older server would ignore it and keep its own settings, as before. */
 export async function forwardedChatLineage(
   runtime: OrcaRuntimeService,
-  db: ReturnType<OrcaRuntimeService['getOrchestrationDb']>,
+  db: OrchestrationDb,
   params: StartParams,
   caller: StartContext['orchestrationCaller'],
   server: OrchestrationWorkerServer
@@ -114,11 +115,11 @@ export async function startRemoteOwnedWorker(
       { effectsApplied: false }
     )
   }
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const attemptHere = attemptHereRetriedOnServer(db, startParams.retryOf)
   const { params, coordinator, bindRun, helperCreator, taskDeps, existingTask, withRun } =
     await prepareWorkerStart(startParams, ctx)
-  const server = await runtime.resolveOrchestrationWorkerServer(params.on!)
+  const server = await runtime.parts.orchestration.resolveOrchestrationWorkerServer(params.on!)
   // Fork (BAD-798): a server that cannot gate the Task's checks or review is refused here.
   await fork.forkContractPreflight(runtime, db, params, existingTask?.id, server, serverSupports)
   const launch = await fork.prepareRemoteOwnedRetryLaunch(params, server.name, () =>
@@ -145,7 +146,7 @@ export async function startRemoteOwnedWorker(
   // Before any link is written: a Task an earlier pairing with this server placed is not reused there.
   refuseTaskOfClosedPairing(db, taskId, server)
   const link = fork.openRemoteRunLink(db, run.id, server, (handle, type) =>
-    runtime.notifyMessageArrived(handle, type)
+    runtime.parts.mail.notifyMessageArrived(handle, type)
   )
   const { task, nothingSent, sendAttempt } = reserveRemotePlacement(db, {
     link,
@@ -170,7 +171,7 @@ export async function startRemoteOwnedWorker(
   // Fork (BAD-763, BAD-798, FORK.md "Completion contract"): the Task's checks and review, stored here for `orca contract show`, go to the server, which runs them.
   const contractWire = fork.forkRemoteOwnedContractWire(runtime, db, task.id, params)
   // Its queue has a reader from the start, so mail sent before the answer still comes home.
-  runtime.ensureOrchestrationFederationRelay(run.id)
+  runtime.parts.orchestration.ensureOrchestrationFederationRelay(run.id)
   const { retryOf: _retryOf, ...options } = serverStartOptions(launch.params)
   // Read before the wait: the server cannot tell a bot's worker from a person's, and the
   // coordinator's own Dispatch may settle while the server starts this one.
@@ -181,7 +182,7 @@ export async function startRemoteOwnedWorker(
       orcaSessionId: coordinator?.orcaSessionId ?? null,
       creatorDispatchId: helperCreator?.id ?? null
     },
-    (sessionId) => botOfSession(runtime.bots, sessionId) !== null
+    (sessionId) => botOfSession(runtime.parts.bots.records, sessionId) !== null
   )
   const baseParams = {
     ...options,
@@ -299,7 +300,7 @@ function settleUnansweredStart(
   nothingSent: boolean,
   sendAttempt: number
 ): boolean {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const data = errorData(error)
   const named = typeof data?.dispatchId === 'string' ? data.dispatchId : undefined
   const outcomeUnknown =

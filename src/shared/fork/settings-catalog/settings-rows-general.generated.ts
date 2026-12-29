@@ -35,6 +35,8 @@ export const FORK_SETTINGS_ROWS_GENERAL = {
     '{"t":{"k":"enum","values":["queue","steer"]},"d":"A person\'s message to a busy bot in Orca: `steer` joins its running turn, `queue` waits for it to end. Absent means steer.","o":true}',
   botQuestions:
     '{"t":{"k":"enum","values":["chat","needs-you"]},"d":"Where every bot here asks its owner: as items under Needs you, or in the chat.","o":true}',
+  botWorkIntro:
+    '{"t":{"k":"union","of":[{"k":"array","of":{"k":"enum","values":["codeWork","questions"]}},{"k":"enum","values":["card"]}]},"d":"What the owner was told of the two choices above; absent until this computer decides.","o":true}',
   botsEnabled:
     '{"t":{"k":"boolean"},"d":"Bots (Settings Bots), on unless turned off. Off hides every bot surface and skips bot runs; bot folders stay on disk. The first-bot card\'s Skip turns this off too, so Enable bots is the one switch that brings them back.","o":true}',
   bunAotRolloutEnrolledChannels:
@@ -107,6 +109,8 @@ export const FORK_SETTINGS_ROWS_GENERAL = {
     '{"t":{"k":"enum","values":["done","legacy","pending"]},"d":"Profile-owned defaults; legacy profiles keep their shortcuts without writing the shared file.","o":true}',
   threadRowDisplay:
     '{"t":{"k":"object","fields":{"projectBadge":{"k":"boolean","optional":true},"workspaceName":{"k":"boolean","optional":true},"projectName":{"k":"boolean","optional":true},"agentIcon":{"k":"boolean","optional":true},"timestamp":{"k":"boolean","optional":true},"status":{"k":"boolean","optional":true}}},"d":"What each thread row in the threads view shows: project badge, workspace and project name, agent icon, time and status.","o":true}',
+  unifiedSidebarIntro:
+    '{"t":{"k":"enum","values":["dismissed","preview"]},"d":"The one-time card that offers the Unified sidebar.","o":true}',
   unifiedSidebarView:
     '{"t":{"k":"object","fields":{"workspaceName":{"k":"boolean","optional":true},"projectName":{"k":"boolean","optional":true},"agentIcon":{"k":"boolean","optional":true},"timestamp":{"k":"boolean","optional":true},"status":{"k":"boolean","optional":true},"workspaces":{"k":"boolean","optional":true},"showProjectsSection":{"k":"boolean","optional":true},"threadGroupBy":{"k":"enum","values":["agent-status","none","pr-status","repo"],"optional":true},"plainTerminals":{"k":"boolean","optional":true},"closedThreads":{"k":"boolean","optional":true},"reviews":{"k":"boolean","optional":true},"newChatsStartIn":{"k":"enum","values":["last","new"],"optional":true}}},"d":"Absent until a choice is made in the Unified sidebar.","o":true}',
   voice:

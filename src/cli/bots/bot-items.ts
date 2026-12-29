@@ -25,7 +25,7 @@ import {
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callerChat } from '../automations/automation-caller-chat'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
-import { callBots, findBot } from './bot'
+import { callBots, findBot } from './bot-client'
 import { botItemAskAdviceWithout } from '../../shared/bots/items/bot-item-ask-advice'
 import { botItemAskFromFlags, botItemAskParams } from './bot-item-ask-flags'
 import { parseBotItemStepsInput } from '../../shared/bots/bot-item-steps-text'

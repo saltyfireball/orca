@@ -65,7 +65,7 @@ const panes: string[] = []
 beforeEach(async () => {
   userDataPath = mkdtempSync(join(tmpdir(), 'orca-agent-typed-'))
   const runtime = new OrcaRuntimeService()
-  vi.spyOn(runtime, 'resolveLiveLeafForHandle').mockImplementation(
+  vi.spyOn(runtime.parts.records, 'resolveLiveLeafForHandle').mockImplementation(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the watch reads ptyId only.
     (handle: string) => (leaves.has(handle) ? { ptyId: leaves.get(handle) } : null) as never
   )

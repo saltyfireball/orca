@@ -4,6 +4,7 @@
 // `orca automations create|edit` still refuses them, where they mean the caller expected them used.
 // The bot is named as `orca automations create --bot` names it: by id or name, or by the start of its
 // id; one that names no bot here is refused as that, not left for the agent check to report.
+import type { ForkRuntimeParts } from '../runtime-parts'
 import { AutomationBotTarget } from '../../../shared/rpc-contract/automation-bot-params'
 import type { AutomationBotTarget as BotTarget } from '../../../shared/automation-bot-target'
 import type { Bot } from '../../../shared/bot-types'
@@ -38,7 +39,8 @@ function withoutBotOwned(fields: Record<string, unknown>): Record<string, unknow
   return kept
 }
 
-type BotParamsRuntime = Pick<RpcContext['runtime'], 'requireStore' | 'showAutomation'>
+type BotParamsRuntime = Pick<RpcContext['runtime'], 'showAutomation'> &
+  ForkRuntimeParts<{ host: 'requireStore' }>
 
 /** The shortest start of an id that names a bot, as a short id is shown. */
 const MIN_ID_PREFIX = 8
@@ -65,7 +67,7 @@ function resolvedTarget(
   if (!parsed.success) {
     throw new InvalidArgumentError(`bot: ${formatZodError(parsed.error)}`)
   }
-  const bot = botNamed(runtime.requireStore().getBots?.() ?? [], parsed.data.botId)
+  const bot = botNamed(runtime.parts.host.requireStore().getBots?.() ?? [], parsed.data.botId)
   if (!bot) {
     throw new InvalidArgumentError(
       `No bot "${parsed.data.botId}" here: bot.botId takes a bot's id or name, as orca bot list shows them. Nothing was changed.`

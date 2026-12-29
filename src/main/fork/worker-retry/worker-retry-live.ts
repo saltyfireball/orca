@@ -47,7 +47,7 @@ function escalateFailedRetry(db: OrchestrationDb, dispatchId: string, why: strin
       }),
       payload: { taskId: dispatch.task_id, dispatchId, retryFailed: why }
     },
-    (handle, type) => runtime.notifyMessageArrived(handle, type)
+    (handle, type) => runtime.parts.mail.notifyMessageArrived(handle, type)
   )
 }
 

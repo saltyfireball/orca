@@ -127,9 +127,12 @@ type ProgramResumeStore = {
 }
 
 export type ForkProgramResumeRuntime = {
-  requireStore: () => ProgramResumeStore
   parts: {
     input: { writeTerminalPreviewInput: (ptyId: string, data: string) => Promise<boolean> }
+
+    host: {
+      requireStore: () => ProgramResumeStore
+    }
   }
 }
 
@@ -215,7 +218,7 @@ function describePane(store: ProgramResumeStore, paneKey: string): string | null
 
 /** Runtime settle hook (desktop, `orca serve` and orcad). */
 export function startForkProgramResume(runtime: ForkProgramResumeRuntime): void {
-  const store = runtime.requireStore()
+  const store = runtime.parts.host.requireStore()
   workspaceRoots = () => workspaceFolders(store)
   live().attachHost({
     resumeWorkOnRestart: () => store.getSettings().nativeChatResumeWorkOnRestart === true,

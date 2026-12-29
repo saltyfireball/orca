@@ -256,7 +256,7 @@ describe('other ways to name another chat', () => {
     // Another chat of the bot goes, as before; a look-around run would escape its own limits.
     expect(await send(two, requestFrom(WREN, WREN, ...ACT))).toEqual({ ok: true })
     two.effects.length = 0
-    const { lookAround } = two.runtime
+    const { lookAround } = two.runtime.parts.bots
     const look = lookAround.botOfLook(FINCH)
     expect(look).toBeFalsy()
     vi.spyOn(lookAround, 'botOfLook').mockImplementation((id) => (id === WREN ? 'bot-finch' : look))
@@ -272,7 +272,7 @@ describe('other ways to name another chat', () => {
   it("refuses a look-around run's connector.act that reads through its bot's own chat", async () => {
     const two = await twoBots({}, { oneHome: true })
     under(AGENT[WREN])
-    vi.spyOn(two.runtime.lookAround, 'botOfLook').mockImplementation((id) =>
+    vi.spyOn(two.runtime.parts.bots.lookAround, 'botOfLook').mockImplementation((id) =>
       id === WREN ? 'bot-finch' : null
     )
     const read = requestFrom(WREN, WREN, 'connector.act', {
@@ -308,7 +308,7 @@ describe('other ways to name another chat', () => {
       expect(await send(two, reply)).toEqual({ ok: true })
       expect(two.effects).toEqual(['reply: Done.'])
       two.effects.length = 0
-      vi.spyOn(two.runtime.lookAround, run).mockImplementation((id) =>
+      vi.spyOn(two.runtime.parts.bots.lookAround, run).mockImplementation((id) =>
         id === WREN ? 'bot-finch' : null
       )
       expect(await send(two, reply)).toMatchObject({
@@ -413,7 +413,7 @@ describe('an agent in an Orca terminal (BAD-2107)', () => {
   }
   async function wrenLeft(job: Partial<ProcessRow>, command: string) {
     const two = await twoBots()
-    vi.spyOn(two.runtime, 'resolveLiveLeafForHandle').mockImplementation(
+    vi.spyOn(two.runtime.parts.records, 'resolveLiveLeafForHandle').mockImplementation(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the watch reads ptyId only.
       (handle: string) => ({ ptyId: handle }) as never
     )

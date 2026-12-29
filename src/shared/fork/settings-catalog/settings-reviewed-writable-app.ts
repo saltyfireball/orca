@@ -130,6 +130,8 @@ export const FORK_REVIEWED_APP: readonly ReviewedGroup[] = [
       'experimentalAppRail',
       'experimentalCompactWorktreeCards',
       'experimentalEphemeralVms',
+      // The loader new agents show (v1.4.327).
+      'experimentalNewAgentLoader',
       'experimentalNewWorktreeCardStyle',
       'experimentalOrchestrationPanel',
       'experimentalPet',

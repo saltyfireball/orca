@@ -20,11 +20,13 @@ import {
 } from './mobile-markdown-mentions'
 import {
   showSlackBold,
-  showSlackCodeEscapes,
-  type SlackPeople
+  showSlackCodeEscapes
 } from '../../../../../src/shared/connectors/slack-message-markup'
-import { showSlackMentionTokens } from '../../../../../src/shared/connectors/slack-mention-tokens'
 import { linkForkWorkMentions } from '../../../../../src/shared/fork/work-place-markdown'
+import {
+  showSlackMentionTokens,
+  type ChatPeople
+} from '../../../../../src/shared/connectors/slack-mention-tokens'
 
 const NO_DIRECTIVES: NativeChatVisualDirective[] = []
 const NO_CARDS: NativeChatDirectiveBotCard[] = []
@@ -96,7 +98,7 @@ export type MobileMarkdownTreeLinks = {
   fileLinkRootName?: string
   githubRepo: MobileMarkdownLinks['githubRepo'] | undefined
   slackMentions?: boolean
-  slackPeople?: SlackPeople | null
+  slackPeople?: ChatPeople | null
   /** Fork (BAD-1471): the screen opens workers and chats, so the ids the text names are links. */
   workLinks?: boolean
 }

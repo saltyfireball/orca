@@ -24,7 +24,12 @@ async function withServers(
   ctx: RpcContext
 ): Promise<ForkBotChatCleanupResult> {
   const call = boundedForkPairedCall((environmentId, method, callParams, timeoutMs) =>
-    ctx.runtime.callOrchestrationWorkerServer(environmentId, method, callParams, timeoutMs)
+    ctx.runtime.parts.orchestration.callOrchestrationWorkerServer(
+      environmentId,
+      method,
+      callParams,
+      timeoutMs
+    )
   )
   const servers = await cleanUpBotChatsOnPairedServers(
     {

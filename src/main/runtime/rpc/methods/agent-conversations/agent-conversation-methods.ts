@@ -70,7 +70,7 @@ export const AGENT_CONVERSATION_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: AgentShowParams,
     handler: async (params, { runtime }): Promise<AgentShowResult> => {
-      const resolved = await resolveAgentConversation(runtime, params.id)
+      const resolved = await resolveAgentConversation(runtime.parts.host, params.id)
       return {
         orcaSessionId: resolved.orcaSessionId,
         kind: resolved.kind,
@@ -94,7 +94,7 @@ export const AGENT_CONVERSATION_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: AgentReadParams,
     handler: async (params, ctx): Promise<AgentReadResult & ForkAgentReadPlace> => {
-      const resolved = await resolveAgentConversation(ctx.runtime, params.id)
+      const resolved = await resolveAgentConversation(ctx.runtime.parts.host, params.id)
       const read = await readAgentConversation(ctx, resolved, params)
       return { ...read, ...(await forkAgentReadPlace(ctx.runtime, resolved)) }
     }

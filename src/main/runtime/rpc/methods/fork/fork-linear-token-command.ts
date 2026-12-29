@@ -25,7 +25,7 @@ import {
 function settingsOf(ctx: RpcContext): Record<string, unknown> {
   return {
     ...getDefaultSettings(homedir()),
-    ...ctx.runtime.requireStore().getSettings()
+    ...ctx.runtime.parts.host.requireStore().getSettings()
   }
 }
 
@@ -50,7 +50,7 @@ export const FORK_LINEAR_TOKEN_COMMAND_METHODS = [
       }
       const update = { [FORK_LINEAR_TOKEN_COMMAND_KEY]: command.trim() }
       await (forkIsHeadlessSettingsHost()
-        ? forkApplyHeadlessSettings(ctx.runtime.requireStore(), update)
+        ? forkApplyHeadlessSettings(ctx.runtime.parts.host.requireStore(), update)
         : forkApplyThroughSettingsSet(update))
       return readLinearTokenCommandStatus(settingsOf(ctx))
     }

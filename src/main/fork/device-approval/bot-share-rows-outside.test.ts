@@ -109,8 +109,10 @@ function start() {
     {
       userDataPath: dir,
       runtime: {
-        requireStore: () => ({ getSettings: () => ({ forkDeviceApproval: false }) }),
-        bots: { list: () => BOTS }
+        parts: {
+          host: { requireStore: () => ({ getSettings: () => ({ forkDeviceApproval: false }) }) },
+          bots: { records: { list: () => BOTS } }
+        }
       }
     }
   )
@@ -123,7 +125,6 @@ function signIn(app: ReturnType<typeof start>, deviceId: string, key: nacl.SignK
   const transport = new FakeTransport()
   const wiring = new MobileSocketWiring({
     deviceRegistry: app.registry,
-    botShareDevices: app.shares,
     e2eeKeypair: {
       publicKey: desktop.publicKey,
       secretKey: desktop.secretKey,
@@ -132,7 +133,8 @@ function signIn(app: ReturnType<typeof start>, deviceId: string, key: nacl.SignK
     onText: vi.fn(),
     onBinary: vi.fn(),
     onClose: vi.fn(),
-    onReady: vi.fn()
+    onReady: vi.fn(),
+    botShareDevices: app.shares
   })
   wiring.attachTransport(transport, () => ({ transport: 'direct' }))
   const ws = new FakeSocket()

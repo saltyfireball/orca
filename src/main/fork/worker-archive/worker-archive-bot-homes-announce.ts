@@ -3,6 +3,7 @@
 // parent is one of them. Sent from the archive timer when a server has not had the current list
 // in this run; never blocks the tick. A server that failed (offline, or a build without the method)
 // is asked again a few minutes later.
+import type { ForkRuntimeParts } from '../runtime-parts'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { listEnvironments } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import {
@@ -11,7 +12,6 @@ import {
   type ForkBotHomesRefusal,
   type ForkPairedBotHomes
 } from '../../../shared/fork/worker-archive'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { readStoreInstallationId } from '../../runtime/hosts/platform-probe/host-descriptor'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import { boundedForkPairedCall } from '../paired-server-call/paired-server-call'
@@ -21,8 +21,12 @@ const CALL_MS = 10_000
 /** A server that did not answer is asked again after this. */
 const RETRY_MS = 5 * 60_000
 
-type AnnounceRuntime = Pick<OrcaRuntimeService, 'callOrchestrationWorkerServer'> &
-  Partial<Pick<OrcaRuntimeService, 'requireStore'>>
+type StoreRuntime = {
+  parts: { host?: Partial<ForkRuntimeParts<{ host: 'requireStore' }>['parts']['host']> }
+}
+
+type AnnounceRuntime = ForkRuntimeParts<{ orchestration: 'callOrchestrationWorkerServer' }> &
+  StoreRuntime
 
 /** Per server id: the list it last took, or when it last failed. */
 const sent = new Map<string, { list: string } | { failedAt: number }>()
@@ -62,12 +66,10 @@ export function resetForkBotHomesAnnounceState(): void {
 }
 
 /** This machine's bot homes, or null when its installation id cannot be read. */
-export async function readLocalBotHomes(
-  runtime: Partial<Pick<OrcaRuntimeService, 'requireStore'>>
-): Promise<ForkPairedBotHomes | null> {
+export async function readLocalBotHomes(runtime: StoreRuntime): Promise<ForkPairedBotHomes | null> {
   try {
     return localBotHomes(
-      runtime.requireStore?.(),
+      runtime.parts.host?.requireStore?.(),
       await readStoreInstallationId(null, getCanonicalUserDataPath())
     )
   } catch {
@@ -93,7 +95,7 @@ async function announce(runtime: AnnounceRuntime, nowMs: number): Promise<void> 
     }
     const list = JSON.stringify(homes)
     const call = boundedForkPairedCall((id, method, params, timeoutMs) =>
-      runtime.callOrchestrationWorkerServer(id, method, params, timeoutMs)
+      runtime.parts.orchestration.callOrchestrationWorkerServer(id, method, params, timeoutMs)
     )
     const environments = await listEnvironments(getAppEnvironment().getPath('userData'))
     await Promise.all(

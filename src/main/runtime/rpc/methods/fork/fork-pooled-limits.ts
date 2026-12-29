@@ -26,7 +26,7 @@ function deps(ctx: RpcContext): PooledLimitsDeps {
   return {
     settings: () => {
       try {
-        return ctx.runtime.requireStore().getSettings() as ForkPooledLimitsSettings
+        return ctx.runtime.parts.host.requireStore().getSettings() as ForkPooledLimitsSettings
       } catch {
         // A host without a settings store keeps the defaults.
         return null
@@ -34,19 +34,24 @@ function deps(ctx: RpcContext): PooledLimitsDeps {
     },
     snapshot: async () => {
       try {
-        return await ctx.runtime.getAccountsSnapshot()
+        return await ctx.runtime.parts.host.accounts.getSnapshot()
       } catch {
         // A host without account services has no accounts of its own to report.
         return null
       }
     },
-    refresh: () => ctx.runtime.refreshAccountsForMobileSubscriber(),
+    refresh: () => ctx.runtime.parts.host.accounts.refreshForMobileSubscriber(),
     defaultClaudeLogin: async () =>
       readClaudeFolderLoginAsync(await claudeStateFileAsync(process.env.CLAUDE_CONFIG_DIR)),
     listEnvironments: () => listEnvironments(getAppEnvironment().getPath('userData')),
     // Bounded by its own deadline: a server stuck connecting is not waited on (SLRM-2447).
     callEnvironment: boundedForkPairedCall((environmentId, method, params, timeoutMs) =>
-      ctx.runtime.callOrchestrationWorkerServer(environmentId, method, params, timeoutMs)
+      ctx.runtime.parts.orchestration.callOrchestrationWorkerServer(
+        environmentId,
+        method,
+        params,
+        timeoutMs
+      )
     )
   }
 }

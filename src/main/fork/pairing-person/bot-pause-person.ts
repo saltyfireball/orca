@@ -17,7 +17,9 @@ export async function forkBotPausePerson(
   if (paused === undefined) {
     return
   }
-  const name = context.runtime.bots.list().find((bot) => bot.id === params.botId)?.name
+  const name = context.runtime.parts.bots.records
+    .list()
+    .find((bot) => bot.id === params.botId)?.name
   await forkRequireOwnerPerson(
     context,
     paused ? 'bot-pause' : 'bot-resume',

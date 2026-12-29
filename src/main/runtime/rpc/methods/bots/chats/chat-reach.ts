@@ -9,8 +9,18 @@ import {
 } from '../../../../orchestration/addressing/session-lineage/structured-session-lineage'
 import { structuredSessionMailReach } from '../../../../orchestration/mailbox/routing/structured-session-mail-address'
 import { isBotBackgroundRun } from '../../../../../bots/automations/bot-background-run-records'
-import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { forkReopenAutoClosedChat } from '../../../../../fork/bot-chat-close/bot-chat-reopen'
+import type { RuntimeBotsPart } from '../../../../agent-session/runtime-bots-part'
+import type { RuntimeOrchestrationPart } from '../../../../orchestration/runtime-orchestration-part'
+import type { ChatHostRuntime } from '../../../../session-tabs/chat/structured-chat-host-contract'
+
+/** What reading a bot's chats needs; the chat host is started first. */
+export type BotChatReadRuntime = {
+  parts: {
+    bots: Pick<RuntimeBotsPart, 'lookAround'>
+    orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'>
+  }
+} & ChatHostRuntime
 
 export type BotChatMailReach =
   | { kind: 'reachable'; title: string | null; sessionId: string }
@@ -19,23 +29,25 @@ export type BotChatMailReach =
 
 /** Whether one of a bot's chats takes mail, is confirmed closed, or is unavailable/unverifiable. */
 export async function botChatMailReach(
-  runtime: Pick<
-    OrcaRuntimeService,
-    'ensureStructuredAgentSessionHost' | 'getOrchestrationDb' | 'lookAround'
-  >,
+  runtime: BotChatReadRuntime,
   bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
   id: string
 ): Promise<BotChatMailReach> {
   // Fork (BAD-734): mail for a chat Orca auto-closed reopens it first.
   await forkReopenAutoClosedChat(id)
-  await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+  await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
   return botChatMailReachNow(runtime, bot, id)
 }
 
 /** Discriminated reach check for a named chat: distinguishes confirmed closure from transient
  *  unverifiable lineage, other-host, or missing store/record. */
 export function botChatMailReachNow(
-  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb' | 'lookAround'>,
+  runtime: {
+    parts: {
+      bots: Pick<RuntimeBotsPart, 'lookAround'>
+      orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'>
+    }
+  },
   bot: Pick<Bot, 'folderWorkspaceId'>,
   id: string
 ): BotChatMailReach {
@@ -44,12 +56,16 @@ export function botChatMailReachNow(
   if (!store || !record || !isOrcaSessionId(id)) {
     return { kind: 'unavailable' }
   }
-  const reach = structuredSessionMailReach(store, record, runtime.getOrchestrationDb())
+  const reach = structuredSessionMailReach(
+    store,
+    record,
+    runtime.parts.orchestration.getOrchestrationDb()
+  )
   const root = createCanonicalOrcaSessionResolver(store)
   if (reach.kind === 'ended') {
     // Whichever session of the chat was named: a /clear successor's id closes with its chat too.
     return botOfHomeWorkspace([bot], record.location.workspaceId) &&
-      !isBotBackgroundRun(runtime.lookAround, record)
+      !isBotBackgroundRun(runtime.parts.bots.lookAround, record)
       ? { kind: 'closed' }
       : { kind: 'unavailable' }
   }
@@ -61,7 +77,7 @@ export function botChatMailReachNow(
     !isOrcaSessionId(live.sessionId) ||
     root(live.sessionId) !== id ||
     !botOfHomeWorkspace([bot], live.location.workspaceId) ||
-    isBotBackgroundRun(runtime.lookAround, live)
+    isBotBackgroundRun(runtime.parts.bots.lookAround, live)
   ) {
     return { kind: 'unavailable' }
   }
@@ -71,10 +87,7 @@ export function botChatMailReachNow(
 /** One of a bot's chats that takes mail, by the id `orca bot chats` prints, with the session running
  *  it now (a /clear moves it on); null when the bot has no such chat or it was closed. */
 export async function botChatTakingMail(
-  runtime: Pick<
-    OrcaRuntimeService,
-    'ensureStructuredAgentSessionHost' | 'getOrchestrationDb' | 'lookAround'
-  >,
+  runtime: BotChatReadRuntime,
   bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
   id: string
 ): Promise<{ title: string | null; sessionId: string } | null> {
@@ -84,10 +97,7 @@ export async function botChatTakingMail(
 
 /** Resolves one of a bot's chats for `bots.chats.open`, including closed chats so they can be reopened. */
 export async function botChatForOpen(
-  runtime: Pick<
-    OrcaRuntimeService,
-    'ensureStructuredAgentSessionHost' | 'getOrchestrationDb' | 'lookAround'
-  >,
+  runtime: BotChatReadRuntime,
   bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
   id: string
 ): Promise<{ title: string | null; sessionId: string } | null> {
@@ -110,7 +120,7 @@ export async function botChatForOpen(
   if (
     !isOrcaSessionId(live.sessionId) ||
     !botOfHomeWorkspace([bot], live.location.workspaceId) ||
-    isBotBackgroundRun(runtime.lookAround, live)
+    isBotBackgroundRun(runtime.parts.bots.lookAround, live)
   ) {
     return null
   }
@@ -119,7 +129,12 @@ export async function botChatForOpen(
 
 /** Recheck the named chat after an awaited attachment claim, before committing its mail. */
 export function botChatTakingMailNow(
-  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb' | 'lookAround'>,
+  runtime: {
+    parts: {
+      bots: Pick<RuntimeBotsPart, 'lookAround'>
+      orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'>
+    }
+  },
   bot: Pick<Bot, 'folderWorkspaceId'>,
   id: string
 ): { title: string | null; sessionId: string } | null {

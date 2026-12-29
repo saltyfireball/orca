@@ -4,9 +4,10 @@ import type { ExternalConversationHost } from '../external-conversations/externa
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { forkMayRefuse } from '../fork/bot-approvers/typed-refusal'
 import { canActOnLocalConversation, localSenderRole } from '../local-connectors/sender-role'
-import { getRealReply, stripMention, type TelegramRoutedMessage } from './telegram-addressing'
+import { getRealReply, hasWordsOfItsOwn, type TelegramRoutedMessage } from './telegram-addressing'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import { telegramDeliveryId } from './telegram-bridge-slots'
+import { telegramTextWithLinks } from './telegram-linked-text'
 import { buildTelegramStartInput } from './telegram-media'
 import { retireTelegramPrompts, type PendingTelegramPrompt } from './telegram-prompt-format'
 
@@ -23,7 +24,9 @@ export async function answerTelegramByTyping(input: {
   }
   const { bot, botRef, message, senderId } = routed
   // Naming the assistant alone says nothing.
-  const text = stripMention(routed.text, botRef.botUsername)
+  const text = hasWordsOfItsOwn(message, botRef)
+    ? telegramTextWithLinks(message, botRef.botUsername)
+    : ''
   const { asker, reply } = buildTelegramStartInput(routed, text, [])
   const replied = getRealReply(message)
   // A caption is no answer, as its file would be lost; nor are words no person typed.

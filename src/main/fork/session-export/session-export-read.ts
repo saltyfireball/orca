@@ -74,13 +74,15 @@ export async function readSessionExport(
   const settings = readSessionExportSettings(
     (() => {
       try {
-        return ctx.runtime.requireStore().getSettings() as unknown as SessionExportSettingsSource
+        return ctx.runtime.parts.host
+          .requireStore()
+          .getSettings() as unknown as SessionExportSettingsSource
       } catch {
         return null
       }
     })()
   )
-  const resolved = await resolveAgentConversation(ctx.runtime, id)
+  const resolved = await resolveAgentConversation(ctx.runtime.parts.host, id)
   const homeDirs = [homedir()]
   if (resolved.kind === 'terminal') {
     const read = await readAgentConversation(ctx, resolved, { limit: TERMINAL_READ_LIMIT })

@@ -102,6 +102,8 @@ export function botStructuredSessionWiring(
     scrubToolSecrets?: (bot: Bot, agent?: BotAgent) => Promise<void>
     /** Connected iMessage bot id on this host, if paired. */
     imessageBotId?: () => string | null
+    /** Whether Orca Cloud lists Teams for this host's account. */
+    cloudHasTeams?: () => boolean
     /** The orchestration database, once one exists: it names the workers started in a bot's home. */
     orchestrationDb?: () => SessionPartyReader | null
   }
@@ -225,7 +227,7 @@ export function botStructuredSessionWiring(
     deps.unansweredQuestionNote,
     rulesOwner,
     undefined,
-    fork.botTurnChatApps(botById, deps.imessageBotId)
+    fork.botTurnChatApps(botById, deps)
   )
   // The host's bots at install move their saved values out now, not when each next launches.
   deps.botsAtInstall?.forEach((bot) => {

@@ -42,9 +42,13 @@ const RESUME_NOW = 'orca limits resume-now'
 export const FORK_LIMIT_RESUME_IDLE_SWEEP_MS = 2 * 60_000
 
 export type LimitResumeServiceRuntime = LimitResumeRuntime & {
-  requireStore: () => {
-    getSettings: () => unknown
-    onSettingsChanged?: (listener: (updates: Partial<ForkGlobalSettings>) => void) => unknown
+  parts: {
+    host: {
+      requireStore: () => {
+        getSettings: () => unknown
+        onSettingsChanged?: (listener: (updates: Partial<ForkGlobalSettings>) => void) => unknown
+      }
+    }
   }
 }
 
@@ -58,7 +62,7 @@ const listeners = new Set<Listener>()
 
 function settingsSource(): LimitResumeSettingsSource {
   try {
-    return (runtime?.requireStore().getSettings() ?? null) as LimitResumeSettingsSource
+    return (runtime?.parts.host.requireStore().getSettings() ?? null) as LimitResumeSettingsSource
   } catch {
     return null
   }
@@ -157,7 +161,7 @@ async function startSweep(): Promise<void> {
     })
   }
   arm()
-  runtime?.requireStore().onSettingsChanged?.((updates) => {
+  runtime?.parts.host.requireStore().onSettingsChanged?.((updates) => {
     // A changed setting is seen at once instead of after the backed-off wait.
     if (Object.keys(updates).some((key) => key.startsWith('forkLimitResume'))) {
       arm()

@@ -57,8 +57,10 @@ async function start() {
   rig = current
   setStructuredAgentSessionHost(current.host)
   const state = h.setup(false, null, join(directory, 'orchestration.sqlite'))
-  vi.spyOn(state.runtime.bots, 'list').mockReturnValue([])
-  vi.spyOn(state.runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
+  vi.spyOn(state.runtime.parts.bots.records, 'list').mockReturnValue([])
+  vi.spyOn(state.runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(
+    undefined
+  )
   const dispatcher = new RpcDispatcher({
     runtime: state.runtime,
     methods: AGENT_CONVERSATION_METHODS

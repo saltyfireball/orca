@@ -48,7 +48,7 @@ import { forkServersDeps, liveForkServersRuns } from '../../../../fork/server-up
 
 function settings(ctx: RpcContext): ForkServerUpdateSettings | null {
   try {
-    return pickForkServerUpdateSettings(ctx.runtime.requireStore().getSettings())
+    return pickForkServerUpdateSettings(ctx.runtime.parts.host.requireStore().getSettings())
   } catch {
     return null
   }

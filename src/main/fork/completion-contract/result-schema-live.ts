@@ -7,6 +7,7 @@
 // - `forkResultOfDispatch(db, dispatchId)` and `forkRunResults(db, runId)`: worker-read and run-show.
 // An invalid schema fails the params themselves (registerForkResultSchemaCheck).
 // The gate itself is part of the completion contract (completion-gate.ts).
+import type { ForkDoneRefusedReceipt } from '#shared/orchestration/mailbox/orchestration-send-result'
 import { z } from 'zod'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import {
@@ -123,7 +124,7 @@ export function withResultForHome(
 }
 
 /** A --result on a done whose Task declares no schema: refused, nothing stored. */
-export function resultNotDeclared(taskId: string): unknown {
+export function resultNotDeclared(taskId: string): ForkDoneRefusedReceipt {
   return {
     lifecycle: {
       action: 'rejected',

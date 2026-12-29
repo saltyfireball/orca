@@ -19,6 +19,7 @@ import {
   type ForkTablesTestHost
 } from '../fork-tables/fork-tables.test-fixture'
 import { forkTableWritesSettled } from '../fork-tables/fork-tables-client'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 
 const WORKSPACE = 'repo-lab::/s/lab-work'
 const CHAT = 'sess-pixie-chat'
@@ -63,7 +64,7 @@ function serverWorker(db: OrchestrationDb, dispatchId: string, worktreeId: strin
 
 function runtime(db: OrchestrationDb, bots: typeof BOTS): OrcaRuntimeService {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the readers call only the members given here.
-  return {
+  return withFlatParts({
     getOrchestrationDb: () => db,
     bots: { list: () => bots },
     botChatTreeIndex: {
@@ -71,7 +72,7 @@ function runtime(db: OrchestrationDb, bots: typeof BOTS): OrcaRuntimeService {
       botOfPane: () => null
     },
     requireStore: () => ({ getWorkspaceLineage: () => null })
-  } as unknown as OrcaRuntimeService
+  }) as unknown as OrcaRuntimeService
 }
 
 /** The server's own pass over its database, as fork.workerCleanup.run runs it. */

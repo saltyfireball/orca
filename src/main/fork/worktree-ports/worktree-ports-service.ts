@@ -189,8 +189,9 @@ type RepoRow = {
 export type ForkWorktreePortsRuntime = {
   parts: {
     events: { onWorktreeLifecycle: (listener: (event: LifecycleEvent) => void) => () => void }
+
+    host: { requireStore: () => { getRepos: () => readonly RepoRow[] } }
   }
-  requireStore: () => { getRepos: () => readonly RepoRow[] }
 }
 
 /**
@@ -237,7 +238,7 @@ async function pruneGone(
   current: ForkWorktreePortRegistry,
   runtime: ForkWorktreePortsRuntime
 ): Promise<void> {
-  const repos = runtime.requireStore().getRepos()
+  const repos = runtime.parts.host.requireStore().getRepos()
   const gone = new Set<string>()
   for (const block of current.list()) {
     if (!(await forkWorktreePortKeep(repos, block.worktreeId))) {

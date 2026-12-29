@@ -2,6 +2,7 @@
 // in a new terminal, the same way opening a closed worker does; a released chat is kept open so
 // cleanup leaves it alone; a closed chat goes back to the renderer, which reopens its tab the way
 // the closed-tab menu does.
+import { forkHasRuntimeParts } from '../runtime-parts'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type {
   ForkWorkerCleanupItem,
@@ -39,7 +40,7 @@ export async function undoWorkerCleanupItems(
 
 // The installed runtime is the app's OrcaRuntimeService; the binding hook only sees its base class.
 function canReopen(runtime: WorkerTerminalReleaseRuntime): runtime is OrcaRuntimeService {
-  return 'getLiveTerminalPaneKey' in runtime && typeof runtime.getLiveTerminalPaneKey === 'function'
+  return forkHasRuntimeParts(runtime, { records: ['getLiveTerminalPaneKey'] })
 }
 
 export function undoForkWorkerCleanup(noticeId: string): Promise<ForkWorkerCleanupUndoResult> {
@@ -54,11 +55,17 @@ export function undoForkWorkerCleanup(noticeId: string): Promise<ForkWorkerClean
       const { openClosedWorkerTerminal } =
         await import('../../runtime/rpc/methods/orchestration/worker/follow-up/closed-worker-terminal')
       return (
-        (await openClosedWorkerTerminal(runtime, runtime.getOrchestrationDb(), handle)) !== null
+        (await openClosedWorkerTerminal(
+          runtime,
+          runtime.parts.orchestration.getOrchestrationDb(),
+          handle
+        )) !== null
       )
     },
     keepOpen: (paneKey) => {
-      runtime?.getOrchestrationDb().terminalListing.keepWorkerTerminalOpen(paneKey)
+      runtime?.parts.orchestration
+        .getOrchestrationDb()
+        .terminalListing.keepWorkerTerminalOpen(paneKey)
     }
   })
 }

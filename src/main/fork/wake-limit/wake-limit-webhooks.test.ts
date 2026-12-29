@@ -22,6 +22,7 @@ import { inboxSourceItems } from '../idle-recovery/idle-recovery-sources'
 import { addForkWebhook, attachForkWebhooks, listForkWebhooks } from '../webhooks/webhook-service'
 import { forkWakeLimits, setForkWakeLimits } from './wake-limit'
 import { forkSetWakeLimit, installForkWakeLimit } from './wake-limit-live'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },
@@ -44,11 +45,11 @@ afterEach(async () => {
   // A new attach with the listener off stops this test's listener.
   attachForkWebhooks({
     userDataPath: testState.dir,
-    runtime: {
+    runtime: withFlatParts({
       requireStore: () => ({ getSettings: () => ({}) }),
       runAutomationNow: async () => ({ id: 'none' }),
       automationOwnerPrecondition: () => null
-    }
+    })
   })
   vi.useRealTimers()
   vi.restoreAllMocks()
@@ -89,27 +90,27 @@ async function start(store: Store) {
   })
   services.push(service)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the limit reads only these.
-  const runtime = {
+  const runtime = withFlatParts({
     requireStore: () => store,
     bots: { list: () => [], get: () => null },
     getExistingOrchestrationDb: () => null,
     structuredSessionMail: { redrive: () => undefined }
-  } as unknown as OrcaRuntimeService
+  }) as unknown as OrcaRuntimeService
   bindForkAutomationLimitHold(service, store, runtime)
   await installForkWakeLimit(runtime, testState.dir)
   const port = await freePort()
   attachForkWebhooks({
     userDataPath: testState.dir,
-    runtime: {
+    runtime: withFlatParts({
       requireStore: () => ({
         getSettings: () => ({ forkWebhooks: { enabled: true, bindHost: '127.0.0.1', port } }),
         listAutomations: () => store.listAutomations(),
         listAutomationRuns: () => store.listAutomationRuns(),
         getProfileStorageDirectory: () => store.getProfileStorageDirectory()
       }),
-      runAutomationNow: (id) => service.runNow(id),
+      runAutomationNow: (id: string) => service.runNow(id),
       automationOwnerPrecondition: () => null
-    }
+    })
   })
   await vi.waitFor(async () =>
     expect((await listForkWebhooks()).listening).toBe(`127.0.0.1:${port}`)

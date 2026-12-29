@@ -70,7 +70,7 @@ async function host() {
   const runtime = new OrcaRuntimeService(store as never, undefined, {
     getLocalProvider: () => ({ listProcesses: async () => [] }) as never
   })
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   db.db.exec('PRAGMA foreign_keys = OFF')
   /** A finished worker that created the workspace at `path`. */
   const finishedWorker = (path: string) => {

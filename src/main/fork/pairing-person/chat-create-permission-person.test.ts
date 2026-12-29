@@ -113,7 +113,9 @@ function recordAsks(): PairingPersonAsk[] {
 
 describe("an agent's new chat at a wider permission mode waits for a person (BAD-1855)", () => {
   it('refuses a new chat at full access with no window while the default is ask', async () => {
-    expect(runtime.structuredAgentSessionLaunchSeedOptions('claude')?.permissionMode).toBe('ask')
+    expect(
+      runtime.parts.chatHost.structuredAgentSessionLaunchSeedOptions('claude')?.permissionMode
+    ).toBe('ask')
     for (const [who, options] of AGENTS) {
       const response = await create(options, 'full-access')
       expect(response.ok, who).toBe(false)

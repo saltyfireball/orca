@@ -22,7 +22,9 @@ const answer = (
       clientCapabilities,
       clientKind,
       orchestrationCaller,
-      runtime: { coordinatorApprovalsEnabled: () => hostSetting }
+      runtime: {
+        parts: { orchestration: { coordinatorApprovalsEnabled: () => hostSetting } }
+      }
     } as unknown as RpcContext,
     caller: undefined
   })

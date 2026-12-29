@@ -17817,6 +17817,7 @@ Apply these in this order. Each one is a single commit.
 877. `BAD-2142 An agent outside Orca that names a chat needs a spawn token that chat was given, now or at an earlier start: a made-up one and another chat's old one are refused; only hashes are kept, for 30 days`
 878. `BAD-2191 A question an orca command or a paired computer asks the person closes when that call ends, and an Allow pressed as it went changes nothing`
 879. `BAD-2151 The fork's app hooks load once the app is ready, not before: 2,020 modules load before ready instead of 5,422, every hook is still on before the store, the runtime and the window start, and a test keeps the count down`
+880. `BAD-2213 An agent dragged to another workspace keeps working in its old folder, so the worker cleanup, a bot's own removal of a worker's workspace and worktree.reclaim keep that folder while it does`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -24320,3 +24321,100 @@ hooks are in the composer), `fork.describeSource` (now `fork?.describeSource`) a
 
 Settings: `botCodeWork` and `botQuestions` need a person; `experimentalUnifiedSidebar` and
 `unifiedSidebarView` are reviewed writable. The catalog is regenerated.
+
+## Merge notes: upstream v1.4.327 (BAD-2213)
+
+150 files conflicted (`git merge --no-ff v1.4.327` on `main`, 943 commits); `package.json` takes the tag's
+version. The tag is a release branch with cherry-picks, so a commit the card names can be absent, or in
+under another sha. The largest move: `RUNTIME_API` and `forwardParts` are deleted, so the runtime has no
+flat members left and everything goes through `runtime.parts.<part>.<member>`. The bots part keeps its
+bots in `records`, owner notices are in `parts.events.mobileNotifications`, and a connection's
+subscriptions end through `parts.events.subscriptions`. RPC replies are typed by `RpcResultByMethod`; the
+fork's methods are in `src/shared/rpc-contract/fork-rpc-results.ts`.
+
+Fork rules the merge broke without a conflict, all fixed:
+
+- Every `'member' in runtime` guard and optional member answered "no" on the real runtime, silently: the
+  closing of a finished automation run's chat, a bot chat's auto-close, the hooks after the runtime settles
+  and the undo of a worker cleanup did nothing. They ask `forkHasRuntimeParts` (`runtime-parts.ts`) now.
+- The person question for a pairing could not send its notice to a phone (`NoticeRuntime`).
+- An agent dragged to another workspace (#91031) keeps working in its old folder, and the fork's
+  cleanups looked only at the workspace it is filed under. See "Moved agents" below.
+- The new Microsoft Teams calls `bots.teams.redeem` and `bots.teams.cancel` took the orca CLI.
+- Upstream's new merge driver for union files ran a `git diff` that may lock the index (BAD-2212).
+
+The card's checklist:
+
+- Stopped chats follow a picked account after a restart (ec4e7383142): holds. It only widens which chats are
+  eligible; the send still asks `forkUsageLimitHeld` (Pause all, the agent guard, a draft) through
+  `limit-resume-account-holds.ts`. Its starter row is there.
+- A Tidy-up stopped by a limit is tried again (c6c42446963): holds. The retry is one more pass of the same
+  tick, behind `forkSkippedTidyUps` and `forkUnpausedBots`; starter row `tidy-up`.
+- A paired server's late report (ea4cc87c8ce, #68664): not in this tag.
+- More ends of terminal workers reported after a restart (a89492f5d92): holds.
+  `restart-worker-stop-reporter.ts` reports through `observeWorkerAgentExit`, as a live exit does, so the
+  retry policy and its gates see it; starter row `worker-reports`.
+- A late tap on Allow in Telegram (2017aa53d8e): holds. `forkTelegramTap` refuses before the answer in
+  `telegram-bridge-delivery.ts`, whatever the tap's age.
+- Members role for shared bots (7b59eac277b, #91065): not in this tag. Teammates' sign-in, permission mode
+  and command MCP servers (06c9a9247da) put back what an earlier commit of the same range removed, so
+  nothing changed against v1.4.326. `bots.tools.setHostMcpServers` and `bots.tools.details` are stricter.
+- Microsoft Teams (5d5c565dce6): fixed. `redeem` and `cancel` need a person, `offered` and `wait` only read.
+  All stay off behind `withTeams`.
+- Deleting an automation stops its precheck (e684c5cee7f): holds. The precheck is aborted only once the
+  automation is gone; the late hold after a precheck (BAD-2145) is still in
+  `automation-dispatch-request.ts`.
+- Chat checkpoints (3daf932fcc4 and eight more): hold. Every Git call, the new ones too, goes through
+  `runCheckpointGit`, which switches the checkout's filters off (BAD-2161); `forkRestoreFiltersOff` and
+  `forkLeaveOutBehindLinks` are still asked in each restore step.
+- New deletes: a multi-repo workspace with a missing member (816325ec923, #92329) is not in this tag.
+  Threads and workers deleted from the sidebar (#92060, #92691) close the pane or chat and keep the files,
+  so no missing-drive, nested repository or snapshot check applies.
+- Panes and agents move between workspaces (cfaf6a4c289, #91031): fixed, below. A move keeps the pane key
+  and the session, so caps, guards and Pause all follow it. `layout.apply` refuses a phone and a teammate.
+
+**Moved agents.** `src/main/fork/moved-agents/moved-agent-folders.ts` lists the folders agents still work in
+after a move (a chat's `launchDirectory`, a terminal tab's `startupCwd`). A folder on that list counts as
+in use for the worker cleanup (`worker-archive-cleanup.ts`), a bot's own removal of a worker's workspace
+(`command-guards-own-worker-live.ts`) and `worktree.reclaim` (`fork-worktree-reclaim.ts`). A person's own
+delete still goes ahead, as upstream asks first.
+
+Looked at beyond the card:
+
+- Orca's own Claude or Codex is updated as soon as a listed model needs it (#87827): it only looks the
+  release up earlier. The install is the usual one, so the day's wait (BAD-1865) still holds.
+- A signed-in `orca serve` gets the assistants shared with its account (#90493): only what that account
+  accepted elsewhere, and the fork keeps Orca Cloud's sign-in off.
+- A fresh bot run uses the agent picked in Home before it is saved (#77990): it starts through the same
+  chat start as before.
+- Agent mail held for a stopped WSL distro (#90668): when the distro runs, each waiter looks again on the
+  usual path, so its holds are asked again.
+- The start page updates a host that is too old (#91628): a person's click, as in Settings.
+- `botWorkIntro` (#88807): one line in the bot's own answer; nothing is posted.
+- `pause-all-starters.test.ts` finds no start that is not in the table, and no row was added.
+
+Not covered, as before: a chat in Pi, which has no ACP launch, ignores an MCP profile.
+
+Decided here: the pull request recipe left the bot preamble (#91146) and is printed with the automations
+guide, so the fork's words in it ("merge it when you own the repository", BAD-715) are in
+`pullRequestPrompt` (`bot-work-choice-texts.ts`) only. Tests upstream deleted and the fork keeps were moved
+to upstream's new behavior: Lark is a place automations can use, a cut approval ends with one line after its
+description, and a window's tab list says whether the window is open.
+
+Upstream tests that fail because of a fork rule, as in v1.4.326: `shell-core-port`, two cases of
+`rewind-checkpoint-service` and one of `connector-act-routing`. Two are new: a rewind with a filter that
+fails now succeeds, as no filter runs (BAD-2161), and `cut-prompt-text` meets the fork's line about hidden
+characters (BAD-1856).
+
+Tools and tests: `withFlatParts` answers `parts.bots.records` from `bots`, and
+`getOrchestrationDispatchAuthority` with nobody. Test stand-ins that named flat members now use it or name
+the part. The measured bundle sizes
+fit the numbers BAD-2151 left. The release preflight needs `BLACKFISH_PREFLIGHT_TOOLS` where the machine's
+git is older than 2.48.
+
+Hook counts, counting names imported from fork files outside them, on the main the merge began on: 2,235
+uses in 972 files before, 2,242 in 977 after. No name has fewer uses. Higher: the reply types of the fork's methods, `forkCloudServiceUrl` and
+`ForkMarkedName`, each in a file upstream split off.
+
+Settings: `botWorkIntro` and `unifiedSidebarIntro` are markers the app keeps itself;
+`experimentalNewAgentLoader` is reviewed writable. The catalog is regenerated.

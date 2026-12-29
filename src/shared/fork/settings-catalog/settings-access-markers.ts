@@ -5,6 +5,10 @@ import type { GlobalSettings } from '../../settings/global-settings-types'
 
 /** One-time migration and "already defaulted" markers. */
 export const MARKERS: readonly (keyof GlobalSettings)[] = [
+  // v1.4.327 merge: which work tips a bot already gave its owner, and how far the unified
+  // sidebar's introduction got.
+  'botWorkIntro',
+  'unifiedSidebarIntro',
   // v1.4.324 merge: that the owner answered whether to keep a moved project's edits.
   'wslMoveKeptEditsAnswered',
   // v1.4.322 merge: what the portable settings file governs and what it still lacks, and the hash

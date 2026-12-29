@@ -22,11 +22,11 @@ export const FORK_BOT_PROFILE_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: ForkBotPurposeSetParams,
     handler: async (params, context): Promise<ForkBotPurposeSetResult> => {
-      context.runtime.bots.assertEnabled()
+      context.runtime.parts.bots.records.assertEnabled()
       const { bot } = namedOrCallerBot({ botId: params.botId }, context)
       try {
         const changed = await writeBotPurpose(
-          { memory: context.runtime.bots.memory, filesystem: localBotHomeFilesystem },
+          { memory: context.runtime.parts.bots.records.memory, filesystem: localBotHomeFilesystem },
           bot,
           botHomeFolder(bot),
           params.purpose
@@ -47,8 +47,9 @@ export const FORK_BOT_PROFILE_METHODS = [
     handler: (params, context): ForkBotUnreadRequestsResult => {
       const { bot } = namedOrCallerBot({ botId: params.botId }, context)
       return {
-        count: context.runtime.getOrchestrationDb().botRequestOutcomes.listUnreadBotRequests(bot.id)
-          .length
+        count: context.runtime.parts.orchestration
+          .getOrchestrationDb()
+          .botRequestOutcomes.listUnreadBotRequests(bot.id).length
       }
     }
   })

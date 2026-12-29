@@ -11,6 +11,7 @@ import {
 import { defineMethod } from '../../core'
 import { readOrcadUpdateConsent } from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import { forkHoldManagedServerMethods } from '../../../../fork/server-update/managed-server-person'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 // Only desktop main registers actions; report absence like an older host's method_not_found.
 function actions(): ManagedServerActions {
@@ -31,7 +32,10 @@ export const MANAGED_SERVER_METHODS = forkHoldManagedServerMethods([
     // Phones gate status and update on managedServer.mobile.v1.
     callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: ManagedServerStatus,
-    handler: ({ selector, skipTerminalCensus }) =>
+    handler: ({
+      selector,
+      skipTerminalCensus
+    }): Promise<RpcResultByMethod['managedServer.status']> =>
       actions().status(selector, { terminalCensus: skipTerminalCensus !== true })
   }),
   defineMethod({
@@ -40,7 +44,10 @@ export const MANAGED_SERVER_METHODS = forkHoldManagedServerMethods([
     share: 'not-shared',
     callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: ManagedServerUpdate,
-    handler: ({ selector, force, endInProcessTerminals, pastLiveTerminals }, { callerScope }) => {
+    handler: (
+      { selector, force, endInProcessTerminals, pastLiveTerminals },
+      { callerScope }
+    ): Promise<RpcResultByMethod['managedServer.update']> => {
       // A phone updates only through Update anyway (pastLiveTerminals, which keeps the version and
       // incumbent checks); a bare force or the end-terminals `--yes` stays with the desktop and CLI.
       if (callerScope?.kind === 'mobile' && (force === true || endInProcessTerminals === true)) {
@@ -60,7 +67,8 @@ export const MANAGED_SERVER_METHODS = forkHoldManagedServerMethods([
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: ManagedServerSelector,
-    handler: ({ selector }) => actions().rollback(selector)
+    handler: ({ selector }): Promise<RpcResultByMethod['managedServer.rollback']> =>
+      actions().rollback(selector)
   }),
   defineMethod({
     name: 'managedServer.recover',
@@ -68,7 +76,10 @@ export const MANAGED_SERVER_METHODS = forkHoldManagedServerMethods([
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: ManagedServerRecover,
-    handler: ({ selector, acceptChangedState }) =>
+    handler: ({
+      selector,
+      acceptChangedState
+    }): Promise<RpcResultByMethod['managedServer.recover']> =>
       actions().recover(selector, acceptChangedState === true)
   }),
   defineMethod({
@@ -77,7 +88,8 @@ export const MANAGED_SERVER_METHODS = forkHoldManagedServerMethods([
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: ManagedServerSelector,
-    handler: ({ selector }) => actions().stop(selector)
+    handler: ({ selector }): Promise<RpcResultByMethod['managedServer.stop']> =>
+      actions().stop(selector)
   }),
   defineMethod({
     name: 'managedServer.cancelStop',
@@ -85,7 +97,8 @@ export const MANAGED_SERVER_METHODS = forkHoldManagedServerMethods([
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: ManagedServerSelector,
-    handler: ({ selector }) => actions().cancelStop(selector)
+    handler: ({ selector }): Promise<RpcResultByMethod['managedServer.cancelStop']> =>
+      actions().cancelStop(selector)
   }),
   // Use a separate method: older desktops would strip a flag and decommission instead.
   defineMethod({
@@ -94,6 +107,7 @@ export const MANAGED_SERVER_METHODS = forkHoldManagedServerMethods([
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: ManagedServerSelector,
-    handler: ({ selector }) => actions().forget(selector)
+    handler: ({ selector }): Promise<RpcResultByMethod['managedServer.forget']> =>
+      actions().forget(selector)
   })
 ] as const)

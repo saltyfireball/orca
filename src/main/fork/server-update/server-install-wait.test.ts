@@ -61,7 +61,7 @@ function cliContext(
   const method = FORK_SERVER_UPDATE_METHODS.find(
     (entry) => entry.name === 'fork.serverUpdate.installWait'
   )!
-  const runtime = { requireStore: () => ({ getSettings: () => settings }) }
+  const runtime = { parts: { host: { requireStore: () => ({ getSettings: () => settings }) } } }
   return {
     flags: new Map(Object.entries(flags)),
     json: true,

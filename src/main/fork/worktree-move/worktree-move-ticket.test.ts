@@ -95,9 +95,9 @@ function workspace(id: string, repoId: string, branch: string) {
       parts: {
         commands: {
           resolveRuntimeFileTarget: async () => ({ executionHostId: 'local' as const })
-        }
-      },
-      requireStore: () => store as never
+        },
+        host: { requireStore: () => store as never }
+      }
     })
   })
 }

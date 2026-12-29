@@ -8,7 +8,6 @@ import type { AgentJournalMessageItem } from '../../../shared/agent-session/jour
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { AgentSessionPreDispatchError } from '../../native-chat/agent-session-wire/operations/structured-agent-session-operation-settlement'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { chatStatusInTurn } from '../../runtime/orchestration/terminal-authority/release/worker-auto-release-activity'
 import { sendAgentTurn } from '../../runtime/orchestration/turn-delivery/send-agent-turn'
 import type { AgentPromptExpectedBinding } from '../../runtime/terminal/input/agent-prompt-write-options'
@@ -142,10 +141,10 @@ export function idleRecoveryChatPort(
   }
 }
 
-export type IdleRecoveryTerminalRuntime = Pick<
-  OrcaRuntimeService,
-  'getTerminalHandleForPaneKey' | 'readTerminalMailHold' | 'terminalRunFacts'
-> &
+export type IdleRecoveryTerminalRuntime = ForkRuntimeParts<{
+  records: 'getTerminalHandleForPaneKey' | 'terminalRunFacts'
+  mail: 'readTerminalMailHold'
+}> &
   ForkRuntimeParts<{
     workers: 'isWorkerAgentInTurn'
     input: 'getTerminalPromptRequestBinding' | 'sendTerminalAgentPrompt'
@@ -169,7 +168,7 @@ export function idleRecoveryTerminalPort(
     bind: (paneKey) => {
       const runtime = getRuntime()
       try {
-        const handle = runtime?.getTerminalHandleForPaneKey(paneKey)
+        const handle = runtime?.parts.records.getTerminalHandleForPaneKey(paneKey)
         if (!runtime || !handle) {
           return null
         }
@@ -194,13 +193,13 @@ export function idleRecoveryTerminalPort(
         if (untouchedSince !== undefined) {
           // Typed keys may sit in a composer the screen reader does not know: leave it to the user.
           const { ptyId } = runtime.parts.input.getTerminalPromptRequestBinding(handle)
-          const typedAt = runtime.terminalRunFacts.readLastDrivingInputAt(ptyId)
+          const typedAt = runtime.parts.records.terminalRunFacts.readLastDrivingInputAt(ptyId)
           if (typedAt !== null && typedAt > untouchedSince) {
             return 'typed-since-idle'
           }
         }
         // The gate orchestration mail uses: a dialog, a draft, a restoring or unsettled screen.
-        const hold = runtime.readTerminalMailHold(handle)
+        const hold = runtime.parts.mail.readTerminalMailHold(handle)
         if (hold && !(options?.acceptUnverified && hold.kind === 'unverified')) {
           return hold.kind
         }

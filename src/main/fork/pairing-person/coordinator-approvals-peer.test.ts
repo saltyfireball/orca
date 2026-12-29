@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import type { RpcContext } from '../../runtime/rpc/core'
 import type { RpcCallerIdentity } from '../../runtime/rpc/callers/rpc-caller-identity'
 import { workerApprovalAccess } from '../../runtime/rpc/methods/orchestration/access/worker-approval-access'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 
 const PERSON_CLIENT = ['orchestration.person-approvals.v1']
 const PAIRED: RpcCallerIdentity = { kind: 'paired-device', deviceId: 'desk-1' }
@@ -30,7 +31,7 @@ function answer(opts: {
       clientCapabilities: opts.clientCapabilities ?? PERSON_CLIENT,
       clientKind: 'runtime',
       orchestrationCaller: opts.orchestrationCaller,
-      runtime: { coordinatorApprovalsEnabled: () => opts.hostSetting }
+      runtime: withFlatParts({ coordinatorApprovalsEnabled: () => opts.hostSetting })
     } as unknown as RpcContext,
     caller: undefined
   })

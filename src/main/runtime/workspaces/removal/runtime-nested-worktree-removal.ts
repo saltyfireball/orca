@@ -157,7 +157,10 @@ async function checkRuntimeParentBeforeNested(
           localOptions,
           hasLocalOptions: Object.keys(localOptions).length > 0,
           runHooks: options.runHooks === true,
-          allowFailedArchiveHook: options.allowFailedArchiveHook === true
+          allowFailedArchiveHook: options.allowFailedArchiveHook === true,
+          force: options.force === true,
+          allowUnverifiedPtyStop: options.allowUnverifiedPtyStop === true,
+          ...(options.keepCompanionChanges ? { keepCompanionChanges: true } : {})
         },
         await readWorktreeRemovalConfig(repo, registeredWorktree.path)
       ),

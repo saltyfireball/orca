@@ -19,7 +19,7 @@ export const FORK_AGENT_PROFILE_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: ForkAgentProfilesListParams,
     handler: async (_params, { runtime }) => ({
-      profiles: forkAgentProfileListRows(runtime.requireStore().getSettings())
+      profiles: forkAgentProfileListRows(runtime.parts.host.requireStore().getSettings())
     })
   }),
   defineMethod({
@@ -31,7 +31,7 @@ export const FORK_AGENT_PROFILE_METHODS = [
     handler: async (params, { runtime }) => {
       const { name, ...explicit } = params
       const resolution = forkAgentProfileResolve(
-        runtime.requireStore().getSettings(),
+        runtime.parts.host.requireStore().getSettings(),
         name,
         explicit
       )
@@ -39,7 +39,7 @@ export const FORK_AGENT_PROFILE_METHODS = [
         throw new InvalidArgumentError(resolution.message)
       }
       const launch = forkAgentProfileLaunchSummary(
-        runtime.requireStore().getSettings(),
+        runtime.parts.host.requireStore().getSettings(),
         resolution.resolved,
         params.remote === true
       )

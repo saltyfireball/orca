@@ -10,6 +10,10 @@ import { countedLostWorkUse } from '../../../../../shared/fork/lost-work-use'
 import { sleeperSourcesFromPs } from '../../../../../shared/fork/sleepers-ps-sources'
 import { lostWorkUseFromPs } from '../../../../fork/lost-work/lost-work-use-ps'
 import { forkSleeperChatFacts } from '../../../../fork/sleepers/sleepers-host'
+import {
+  forkFiledAgentFolders,
+  forkHoldsMovedAgent
+} from '../../../../fork/moved-agents/moved-agent-folders'
 import { runForkWorktreeReclaim } from '../../../../fork/worktree-reclaim/worktree-reclaim-service'
 
 /**
@@ -31,7 +35,10 @@ async function workspaceUseCheck(
     liveTerminals: true,
     activeWorkspace: true
   }
-  return (worktreeId) => countedLostWorkUse(uses.get(worktreeId), signals) !== null
+  const filed = forkFiledAgentFolders(ctx.runtime.parts.host.requireStore())
+  return (worktreeId) =>
+    countedLostWorkUse(uses.get(worktreeId), signals) !== null ||
+    forkHoldsMovedAgent(worktreeId, filed)
 }
 
 export const FORK_WORKTREE_RECLAIM_METHODS = [
@@ -42,7 +49,7 @@ export const FORK_WORKTREE_RECLAIM_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: ForkWorktreeReclaimRunParams,
     handler: async (params, ctx) => {
-      const store = ctx.runtime.requireStore()
+      const store = ctx.runtime.parts.host.requireStore()
       const inUse = await workspaceUseCheck(
         ctx,
         (store.getSettings() as { forkLostWork?: LostWorkSettings }).forkLostWork

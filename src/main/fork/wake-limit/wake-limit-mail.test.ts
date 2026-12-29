@@ -236,7 +236,7 @@ it('holds mail in the running app until a person writes in the chat', async () =
       subject: 'over to you',
       type: 'question'
     })
-    app.runtime.notifyMessageArrived(box(HOST_TEST_SESSION), 'question')
+    app.runtime.parts.mail.notifyMessageArrived(box(HOST_TEST_SESSION), 'question')
     await vi.waitFor(() => expect(own.list().chats).toHaveLength(1))
     expect(app.db.inbox.getMessageById(id)?.delivered_at).toBeNull()
     await rig.send('go on', undefined, { typedBy: { by: 'host' } }).result

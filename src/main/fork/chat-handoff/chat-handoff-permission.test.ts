@@ -60,7 +60,7 @@ function open(settings: Partial<GlobalSettings>): void {
         runtimeKind: 'native',
         location: base.location,
         accountHome: base.accountHome,
-        options: runtime.structuredAgentSessionLaunchSeedOptions(agent)
+        options: runtime.parts.chatHost.structuredAgentSessionLaunchSeedOptions(agent)
       }
     }
   )

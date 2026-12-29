@@ -88,9 +88,10 @@ it('relays a headless outcome through paired client events only with consent, on
   const subscriptions = new Map<string, () => void>()
   const runtime = withFlatParts({
     getRuntimeId: () => 'host',
-    onClientEvent: () => () => {},
-    registerSubscriptionCleanup: (id: string, cleanup: () => void) =>
-      subscriptions.set(id, cleanup),
+    clientEvents: { on: () => () => {} },
+    subscriptions: {
+      register: (id: string, cleanup: () => void) => subscriptions.set(id, cleanup)
+    },
     getClientSettings: () => ({}),
     clientEventHeard: () => true,
     getTerminalSleepClientEventSnapshot: () => [],
@@ -485,9 +486,10 @@ it('does not offer legacy-journal retirement to a bot-share teammate desktop', a
   const subscriptions = new Map<string, () => void>()
   const runtime = withFlatParts({
     getRuntimeId: () => 'host',
-    onClientEvent: () => () => {},
-    registerSubscriptionCleanup: (id: string, cleanup: () => void) =>
-      subscriptions.set(id, cleanup),
+    clientEvents: { on: () => () => {} },
+    subscriptions: {
+      register: (id: string, cleanup: () => void) => subscriptions.set(id, cleanup)
+    },
     getClientSettings: () => ({}),
     readAgentWorkspaceSet: async () => null,
     clientEventHeard: () => true,

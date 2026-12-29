@@ -26,6 +26,7 @@ import {
 import { defineMethod, type RpcContext } from '../../../core'
 import { forkMcpAppCallConfirmed } from '../../../../../fork/mcp-apps/mcp-app-call-caller'
 import { requireInstalledStructuredHost } from '../creation/structured-agent-session-gate'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 async function appOfRow(
   ctx: RpcContext,
@@ -93,7 +94,10 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: AgentSessionMcpAppCallToolParams,
-    handler: ({ sessionId, itemId, name, arguments: args, confirmed: asked }, ctx) => {
+    handler: (
+      { sessionId, itemId, name, arguments: args, confirmed: asked },
+      ctx
+    ): Promise<RpcResultByMethod['agentSession.mcpAppCallTool']> => {
       // Fork (BAD-1780): the orca CLI is refused; only a person's own client confirms a write.
       const confirmed = forkMcpAppCallConfirmed(ctx, asked)
       return answer(async () => {
@@ -113,7 +117,10 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: AgentSessionMcpAppModelContextParams,
-    handler: ({ sessionId, itemId, content, structuredContent }, ctx) =>
+    handler: (
+      { sessionId, itemId, content, structuredContent },
+      ctx
+    ): Promise<RpcResultByMethod['agentSession.mcpAppSetModelContext']> =>
       answer(async () => {
         const app = (await appOfRow(ctx, sessionId, itemId)) ?? notAnApp()
         const text = [
@@ -135,7 +142,10 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: AgentSessionMcpAppReadResourceParams,
-    handler: ({ sessionId, itemId, uri }, ctx) =>
+    handler: (
+      { sessionId, itemId, uri },
+      ctx
+    ): Promise<RpcResultByMethod['agentSession.mcpAppReadResource']> =>
       answer(async () => {
         const app = (await appOfRow(ctx, sessionId, itemId)) ?? notAnApp()
         const agent = await agentOf(ctx, sessionId)

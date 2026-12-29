@@ -14,7 +14,7 @@ export function forkRemoteBotWorktrees(
       try {
         const creatorBot = makeCreatorBotOf(runtime)
         byServer = remoteWorktreesOfBot(
-          listRemoteWorkerWorkspaces(runtime.getOrchestrationDb()),
+          listRemoteWorkerWorkspaces(runtime.parts.orchestration.getOrchestrationDb()),
           (workspace) =>
             creatorBot({
               sessionId: workspace.creatorSessionId,

@@ -14,7 +14,7 @@ import {
   runCheckpointGit,
   type CheckpointGitTarget
 } from './git-checkpoint-env'
-import { readCheckpointLfsFilters } from './git-checkpoint-commit-metadata'
+import { readCheckpointCommitMetadata } from './git-checkpoint-commit-metadata'
 import { readLfsFilterConfig, type LfsFilterConfig } from './git-checkpoint-lfs-filters'
 import type { CheckpointCoreAttributesResult } from './git-checkpoint-core-attributes'
 import {
@@ -26,6 +26,8 @@ import {
   resolveCheckpointGitCommonDir,
   resolveLocalGitCommonDir
 } from './git-checkpoint-repo-probe'
+import { foldersBelow } from './git-checkpoint-unread-files'
+import { resolveWslRevParsePath } from './git-checkpoint-wsl-paths'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { forkRestoreFiltersOff } from '../../fork/checkpoint-filters/checkpoint-filters-off'
 
@@ -48,6 +50,8 @@ export type SeededRestoreContext = {
   /** Configured and capture-time LFS filters, plus `lfs` when `<gitCommonDir>/lfs` survives an uninstall; guards untracked/colliding paths. */
   lfsFilters: string[]
   lfsFilterConfig: LfsFilterConfig
+  /** Folders below the target that Git could not open at capture, so nobody knows what they held. */
+  unopenedFolders: readonly string[]
   liveAttrsTracker: LiveGitAttributesTracker
   prevalidatedCheckpoint?: {
     commitOid: string
@@ -74,16 +78,7 @@ function resolveGitCommonDirFromRevParse(input: {
       ? input.rawCommonDir
       : path.resolve(input.targetCwd, input.rawCommonDir)
   }
-  if (!input.rawCommonDir) {
-    return null
-  }
-  if (input.rawCommonDir.startsWith('/')) {
-    return path.posix.resolve(input.rawCommonDir)
-  }
-  const baseDir = input.cwdPrefix
-    ? path.posix.join(input.topLevel, input.cwdPrefix)
-    : input.topLevel
-  return path.posix.resolve(baseDir, input.rawCommonDir)
+  return resolveWslRevParsePath(input.rawCommonDir, input.topLevel, input.cwdPrefix)
 }
 
 /** Detect `<gitCommonDir>/lfs` (including symlinks) to keep LFS guards active after `git lfs uninstall`, failing safe on errors. */
@@ -145,7 +140,7 @@ export async function prepareSeededRestoreContext(
   const localCommonDir = wslDistro ? null : await resolveLocalGitCommonDir(target.cwd)
   const scratch = createRestoreScratchPaths(localCommonDir ?? target.cwd, token, wslDistro)
   try {
-    const [topLevelResult, lfsFilterConfig, capturedLfsFilters] = await Promise.all([
+    const [topLevelResult, lfsFilterConfig, captured] = await Promise.all([
       runCheckpointGit(target, [
         'rev-parse',
         '--git-common-dir',
@@ -153,7 +148,7 @@ export async function prepareSeededRestoreContext(
         '--show-prefix'
       ]),
       readLfsFilterConfig(target),
-      readCheckpointLfsFilters(target, options.commitOid)
+      readCheckpointCommitMetadata(target, options.commitOid)
     ])
     const [rawCommonDir = '', rawTopLevel = '', cwdPrefix = ''] =
       topLevelResult.stdout.split(/\r?\n/)
@@ -169,7 +164,7 @@ export async function prepareSeededRestoreContext(
     // Keep capture-time LFS filters guarded even if later removed or reconfigured as non-LFS, since capture omitted their paths.
     const mergedLfsFilters = new Set([
       ...lfsFilterConfig.lfsFilters,
-      ...capturedLfsFilters,
+      ...captured.lfsFilters,
       ...(target.forkFilters?.guarded ?? [])
     ])
     if (
@@ -213,6 +208,7 @@ export async function prepareSeededRestoreContext(
       topTarget,
       lfsFilters,
       lfsFilterConfig,
+      unopenedFolders: foldersBelow(cwdPrefix, captured.unopenedFolders),
       liveAttrsTracker
     }
   } catch (error) {

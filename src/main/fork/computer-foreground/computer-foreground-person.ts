@@ -69,7 +69,9 @@ async function requireStartedTurn(
   }
   const dispatch =
     terminalHandle && ctx.caller?.kind !== 'paired-device'
-      ? ctx.runtime.getOrchestrationDb().dispatchLookup.getActiveDispatchForTerminal(terminalHandle)
+      ? ctx.runtime.parts.orchestration
+          .getOrchestrationDb()
+          .dispatchLookup.getActiveDispatchForTerminal(terminalHandle)
       : undefined
   if (dispatch) {
     refuseUnstarted('this terminal works on a task another agent gave it')

@@ -17,7 +17,8 @@ export function forkOwnerDeletesBot(
 ): (params: BotDeleteParams, context: RpcContext) => Promise<Deleted> {
   return async (params, context) => {
     ownerOnly(context, FORK_BOT_DELETE_REFUSAL)
-    const stored = () => context.runtime.bots.list().find((bot) => bot.id === params.botId)
+    const stored = () =>
+      context.runtime.parts.bots.records.list().find((bot) => bot.id === params.botId)
     const before = stored()
     let note: string | undefined
     let answer: Deleted

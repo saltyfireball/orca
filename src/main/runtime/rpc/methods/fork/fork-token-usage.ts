@@ -30,7 +30,7 @@ import { botsRootFolder } from '../../../../bots/workspaces/bot-home'
 
 function bots(ctx: RpcContext) {
   try {
-    return ctx.runtime.requireStore().getBots?.() ?? []
+    return ctx.runtime.parts.host.requireStore().getBots?.() ?? []
   } catch {
     // A host without a store (or bots) has no bot homes.
     return []
@@ -54,7 +54,12 @@ function deps(ctx: RpcContext): TokenUsageDeps {
     listEnvironments: () => listEnvironments(getAppEnvironment().getPath('userData')),
     // Bounded by its own deadline: a server stuck connecting is not waited on (SLRM-2447).
     callEnvironment: boundedForkPairedCall((environmentId, method, params, timeoutMs) =>
-      ctx.runtime.callOrchestrationWorkerServer(environmentId, method, params, timeoutMs)
+      ctx.runtime.parts.orchestration.callOrchestrationWorkerServer(
+        environmentId,
+        method,
+        params,
+        timeoutMs
+      )
     )
   }
 }

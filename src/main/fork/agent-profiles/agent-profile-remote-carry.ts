@@ -96,7 +96,7 @@ async function serverSupports(
     capability,
     probe: async () =>
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: status.get answers RuntimeStatus; the cache reads only its capabilities and runtime ID.
-      (await runtime.callOrchestrationWorkerServer(
+      (await runtime.parts.orchestration.callOrchestrationWorkerServer(
         server.environmentId,
         'status.get',
         undefined,
@@ -123,7 +123,7 @@ async function checkServerMcpProfile(
   ) {
     refuseMcp(server.name, profile, 'is too old to apply an MCP profile')
   }
-  const listing: unknown = await runtime.callOrchestrationWorkerServer(
+  const listing: unknown = await runtime.parts.orchestration.callOrchestrationWorkerServer(
     server.environmentId,
     'fork.mcpProfiles.list',
     {},

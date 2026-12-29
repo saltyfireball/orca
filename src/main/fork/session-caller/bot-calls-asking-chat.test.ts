@@ -82,7 +82,7 @@ const REFUSED_TO_A_LOOK: Record<string, object> = {
 async function lookRun(): Promise<Two> {
   added.length = 0
   const two = await twoBots({}, { oneHome: true })
-  vi.spyOn(two.runtime.lookAround, 'botOfLook').mockImplementation((id) =>
+  vi.spyOn(two.runtime.parts.bots.lookAround, 'botOfLook').mockImplementation((id) =>
     id === WREN ? botId : null
   )
   return two
@@ -183,22 +183,24 @@ it("a teammate's chat cannot close the owner's chats by leaving its id out", asy
     addedAt: 1,
     acceptedAt: 2
   }
-  await two.runtime.bots.update(botId, () => ({ shares: [share] }))
+  await two.runtime.parts.bots.records.update(botId, () => ({ shares: [share] }))
   under(AGENT[WREN]!)
   const close = () => send(two, call('bots.chats.close', { bot: 'Finch', chatIds: [FINCH] }))
   expect(await close()).toEqual({ ok: true })
-  two.runtime.getOrchestrationDb().botConversationActsFor.recordBotConversationActsFor(WREN, {
-    actsFor: [
-      {
-        kind: 'person',
-        source: 'orca',
-        userId: 'acct-robin',
-        name: 'Robin',
-        workspaceId: null,
-        role: 'member'
-      }
-    ]
-  })
+  two.runtime.parts.orchestration
+    .getOrchestrationDb()
+    .botConversationActsFor.recordBotConversationActsFor(WREN, {
+      actsFor: [
+        {
+          kind: 'person',
+          source: 'orca',
+          userId: 'acct-robin',
+          name: 'Robin',
+          workspaceId: null,
+          role: 'member'
+        }
+      ]
+    })
   expect(await close()).toMatchObject({
     ok: false,
     why: expect.stringContaining("Only the owner's own bots")

@@ -138,7 +138,7 @@ describe('a worker given a follow-up, finished again and closed', () => {
       creator: { kind: 'session', orcaSessionId: SESSION_X },
       maxDepth: 3,
       startOptions: { agent: 'claude' },
-      runtimeEpoch: h.runtime.getRuntimeId()
+      runtimeEpoch: h.runtime.parts.host.getRuntimeId()
     })
     first = dispatch.id
     h.db.workerAuthority.prepareStartingWorkerAuthority({

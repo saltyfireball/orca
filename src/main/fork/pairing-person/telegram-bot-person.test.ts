@@ -45,7 +45,7 @@ beforeEach(async () => {
   reached = []
   // No Telegram host on this test runtime: each method that reaches it is counted, then told off.
   // State starts the host only if it is configured; every other method boots it.
-  runtime.telegramHostLifecycle = {
+  runtime.parts.bots.telegramHostLifecycle = {
     ensureStarted: async (options?: { ifConfigured?: boolean }) => {
       if (!options?.ifConfigured) {
         reached.push('host')

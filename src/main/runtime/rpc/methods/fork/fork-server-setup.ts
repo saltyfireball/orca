@@ -51,7 +51,7 @@ function hostDeps() {
 
 function settings(ctx: RpcContext): ForkServerSetupSettings | null {
   try {
-    return ctx.runtime.requireStore().getSettings() as ForkServerSetupSettings
+    return ctx.runtime.parts.host.requireStore().getSettings() as ForkServerSetupSettings
   } catch {
     // A host without a settings store uses the defaults.
     return null
@@ -66,7 +66,12 @@ export function forkServerSetupRunDeps(ctx: RpcContext): ForkServerSetupRunDeps 
     listProjects: () => ctx.runtime.listProjects(),
     listRepos: () => ctx.runtime.parts.catalog.listRepos(),
     callEnvironment: (environmentId, method, callParams, timeoutMs) =>
-      ctx.runtime.callOrchestrationWorkerServer(environmentId, method, callParams, timeoutMs)
+      ctx.runtime.parts.orchestration.callOrchestrationWorkerServer(
+        environmentId,
+        method,
+        callParams,
+        timeoutMs
+      )
   }
 }
 

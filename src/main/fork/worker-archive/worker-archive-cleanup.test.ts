@@ -137,7 +137,8 @@ describe('runWorkerArchivePass', () => {
       [record('p'), worktree('p', { isPinned: true }), {}, 'pinned'],
       [record('f'), worktree('f'), { focused: new Set(['f']) }, 'focused'],
       [record('t'), worktree('t'), { turnStartedAt: () => 8 * HOUR }, 'used-after-done'],
-      [record('l'), worktree('l', { lastActivityAt: 8 * HOUR }), {}, 'used-after-done']
+      [record('l'), worktree('l', { lastActivityAt: 8 * HOUR }), {}, 'used-after-done'],
+      [record('m'), worktree('m'), { holdsMovedAgent: (id) => id === 'm' }, 'used-after-done']
     ]
     for (const [rec, wt, over, reason] of cases) {
       const { deps, remove } = setup([rec], [wt], over)

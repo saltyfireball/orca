@@ -80,7 +80,9 @@ function app(settings = { forkDeviceApproval: false }) {
   }
   attachForkDeviceApproval(server, {
     userDataPath: dir,
-    runtime: { requireStore: () => ({ getSettings: () => settings }) }
+    runtime: {
+      parts: { host: { requireStore: () => ({ getSettings: () => settings }) } }
+    }
   })
   return { registry, server }
 }
@@ -332,8 +334,10 @@ describe('the record of device rows is keyed (BAD-1676)', () => {
         {
           userDataPath: dir,
           runtime: {
-            requireStore: () => ({ getSettings: () => ({ forkDeviceApproval: false }) }),
-            dispatchOwnerNotice: notifications.dispatchOwnerNotice.bind(notifications)
+            parts: {
+              events: { mobileNotifications: notifications },
+              host: { requireStore: () => ({ getSettings: () => ({ forkDeviceApproval: false }) }) }
+            }
           }
         }
       )

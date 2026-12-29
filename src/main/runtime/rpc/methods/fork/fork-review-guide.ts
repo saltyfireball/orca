@@ -24,10 +24,10 @@ async function resolve(
   ctx: RpcContext,
   params: ForkReviewGuideTarget
 ): Promise<{ host: ForkReviewGuideHost; checkout: ForkReviewGuideCheckout }> {
-  const store = ctx.runtime.requireStore()
+  const store = ctx.runtime.parts.host.requireStore()
   const host = {
     settings: store.getSettings(),
-    agentEnvironment: ctx.runtime.getCommitMessageAgentEnvironmentResolvers()
+    agentEnvironment: ctx.runtime.parts.host.accounts.getCommitMessageAgentEnvironment()
   }
   const prRepo = params.prRepo ?? null
   if (params.repo) {

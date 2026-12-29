@@ -21,6 +21,7 @@ import {
 } from '../../../shared/fork/automation-limit-hold'
 import { bindForkAutomationLimitHold } from './automation-limit-hold-host'
 import { setForkAutomationLimitHoldPorts } from './automation-limit-hold'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },
@@ -95,12 +96,14 @@ async function setup(account: Account) {
   })
   const ownerNotices: { title: string; body: string }[] = []
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what the hold's host reads
-  const runtime = {
-    getAccountsSnapshot: async () => snapshot(account),
+  const runtime = withFlatParts({
+    accounts: { getSnapshot: async () => snapshot(account) },
     bots: { list: () => [] },
-    dispatchOwnerNotice: (notice: { title: string; body: string }) => ownerNotices.push(notice),
+    mobileNotifications: {
+      dispatchOwnerNotice: (notice: { title: string; body: string }) => ownerNotices.push(notice)
+    },
     requireStore: () => store
-  } as unknown as OrcaRuntimeService
+  }) as unknown as OrcaRuntimeService
   bindForkAutomationLimitHold(service, store, runtime)
   return { store, automation, launch, service, ownerNotices }
 }
@@ -260,11 +263,11 @@ describe('automation limit hold', () => {
       terminalLauncher: { launch, available: () => true }
     })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what the hold's host reads
-    const runtime = {
-      getAccountsSnapshot: async () => snapshot({ spent: false, needsSignIn: false }),
+    const runtime = withFlatParts({
+      accounts: { getSnapshot: async () => snapshot({ spent: false, needsSignIn: false }) },
       bots: { list: () => [] },
       requireStore: () => first.store
-    } as unknown as OrcaRuntimeService
+    }) as unknown as OrcaRuntimeService
     bindForkAutomationLimitHold(service, first.store, runtime)
     await vi.advanceTimersByTimeAsync(RESET - Date.now() + 2 * 60_000)
     expect(launch).toHaveBeenCalledTimes(1)

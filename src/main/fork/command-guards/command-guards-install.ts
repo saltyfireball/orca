@@ -14,8 +14,8 @@ export type ForkCommandGuardsHostStore = ForkCommandGuardsStore &
 
 export function installForkCommandGuards(store: ForkCommandGuardsHostStore): void {
   // A folder workspace's terminal is guarded at its folder, so the lookup starts with the guards.
-  installForkWorkspaceFolders({ requireStore: () => store })
-  startForkCommandGuards({ requireStore: () => store })
+  installForkWorkspaceFolders({ parts: { host: { requireStore: () => store } } })
+  startForkCommandGuards({ parts: { host: { requireStore: () => store } } })
   // BAD-2076: the hook script reads what the settings allow from a file while Orca is not running.
   store.onSettingsChanged?.(() => void publishCommandGuardFallback())
 }

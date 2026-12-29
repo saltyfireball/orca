@@ -58,12 +58,12 @@ beforeEach(async () => {
     makeTestBot({ id: 'bot-harbor', name: 'Harbor', paused: true }),
     makeTestBot({ id: 'bot-lantern', name: 'Lantern', paused: false })
   ]
-  vi.spyOn(runtime.bots, 'list').mockImplementation(() => bots)
+  vi.spyOn(runtime.parts.bots.records, 'list').mockImplementation(() => bots)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the unread count is its only reader.
   vi.spyOn(runtime.parts.orchestration, 'getOrchestrationDb').mockReturnValue({
     botRequestOutcomes: { listUnreadBotRequests: () => [] }
   } as never)
-  vi.spyOn(runtime.bots, 'update').mockImplementation(async (botId, edit) => {
+  vi.spyOn(runtime.parts.bots.records, 'update').mockImplementation(async (botId, edit) => {
     // Only `paused` is under test. Upstream v1.4.296's bots.update passes an updater function.
     const current = bots.find((bot) => bot.id === botId)!
     const paused = (typeof edit === 'function' ? edit(current) : edit)?.paused

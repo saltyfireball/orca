@@ -47,7 +47,7 @@ export const FORK_BRANCH_CLASHES_METHODS = [
     params: ForkClashesLocalParams,
     handler: async (params, ctx): Promise<ForkClashHostReport> =>
       scanForkClashesHere(
-        ctx.runtime.requireStore(),
+        ctx.runtime.parts.host.requireStore(),
         params.project,
         forkClashRuntimeTerminals(ctx.runtime)
       )

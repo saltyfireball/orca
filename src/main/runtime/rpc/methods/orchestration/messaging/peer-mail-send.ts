@@ -24,6 +24,7 @@ import {
   BOT_REQUEST_UNREAD_NOTE_PAIRED,
   sentRequestAwaitsWord
 } from '../../../../../bots/requests/bot-request-pending-view'
+import type { OrchestrationSendResult } from '#shared/orchestration/mailbox/orchestration-send-result'
 import type { SendRecipientWarning } from './recipient-routing'
 import { uploadPeerMailFiles } from './peer-mail-files'
 import { serviceReplyToOfSend } from '../../../../../fork/service-reply/service-reply-route'
@@ -44,7 +45,7 @@ export async function sendPeerMail(args: {
   attestedCaller: OrchestrationCompatibilityCallerAuthority | undefined
   orchestrationMutation: { callerFingerprint: string; requestId: string } | undefined
   recordMutationReceipt: ((receipt: unknown) => void) | undefined
-}): Promise<unknown> {
+}): Promise<OrchestrationSendResult> {
   const { params, runtime } = args
   const to = params.to
   if (!to || /^(run|dispatch|task):/.test(to) || to.startsWith('@')) {
@@ -90,12 +91,14 @@ export async function sendPeerMail(args: {
         ...params,
         to
       })
-  const conversation = runtime.getOrchestrationDb().peerMail.openHomePeerMailConversation({
-    environmentId: server.environmentId,
-    peerFingerprint: peerMailPairing(server),
-    localParty: caller.address,
-    localPaneKey: caller.paneKey
-  })
+  const conversation = runtime.parts.orchestration
+    .getOrchestrationDb()
+    .peerMail.openHomePeerMailConversation({
+      environmentId: server.environmentId,
+      peerFingerprint: peerMailPairing(server),
+      localParty: caller.address,
+      localPaneKey: caller.paneKey
+    })
   const id = peerMailMessageId(args.orchestrationMutation)
   // An Orca from before files keeps the words and drops the files, so they go only where they're taken.
   const files = server.takesFiles ? params.files : undefined
@@ -110,7 +113,7 @@ export async function sendPeerMail(args: {
           }
         ]
       : []
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const bindGroupMail = await groupMailBinding
   bindGroupMail(id)
   if (type === 'question') {
@@ -156,7 +159,7 @@ export async function sendPeerMail(args: {
       ...(toBot && sentRequestAwaitsWord(type) ? { next: BOT_REQUEST_UNREAD_NOTE_PAIRED } : {}),
       ...(warnings.length > 0 ? { warnings } : {})
     },
-    () => runtime.ensureOrchestrationPeerMailRelay(server.environmentId),
+    () => runtime.parts.mail.ensureOrchestrationPeerMailRelay(server.environmentId),
     { kind: 'federation', environmentId: server.environmentId }
   )
 }
@@ -167,7 +170,10 @@ type SendInput = z.infer<typeof SendParams>
  *  send, and every replay, runs `send`. */
 export function withPeerMailSend<R>(
   send: (params: SendInput, ctx: RpcContext) => Promise<R>
-): (params: SendInput, ctx: RpcContext) => Promise<unknown> {
+): (
+  params: SendInput,
+  ctx: RpcContext
+) => Promise<R | OrchestrationSendResult | { expired: true }> {
   return async (params, ctx) => {
     const notice = receivePeerQuestionNotice(params, ctx)
     if (notice) {

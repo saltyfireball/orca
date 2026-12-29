@@ -58,7 +58,12 @@ async function setup() {
       revokeMobileDevice: async (id) => ({ revoked: registry.removeDevice(id) }),
       revokeRuntimeAccess: (id) => registry.removeDevice(id)
     },
-    { userDataPath: dir, runtime: { requireStore: () => ({ getSettings: () => ({}) }) } }
+    {
+      userDataPath: dir,
+      runtime: {
+        parts: { host: { requireStore: () => ({ getSettings: () => ({}) }) } }
+      }
+    }
   )
   const dispatcher = new RpcDispatcher({
     runtime: r.runtime,

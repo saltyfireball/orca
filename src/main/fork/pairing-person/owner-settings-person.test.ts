@@ -31,7 +31,7 @@ import {
 } from '../../../shared/updater/agent-cli-update-mode'
 import { setForkPairingPersonConfirm, type PairingPersonAsk } from './pairing-person-gate'
 
-type Store = ReturnType<OrcaRuntimeService['requireStore']>
+type Store = ReturnType<OrcaRuntimeService['parts']['host']['requireStore']>
 
 /** Each key, the value an agent would write, and a stored value a reset would undo. */
 const GATE_PRICE_PERMISSION_KEYS: [string, string, unknown][] = [
@@ -62,7 +62,7 @@ beforeEach(async () => {
   settingsWrites = []
   const store = { getSettings: () => settings }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fork.settings reads only getSettings.
-  vi.spyOn(runtime, 'requireStore').mockReturnValue(store as unknown as Store)
+  vi.spyOn(runtime.parts.host, 'requireStore').mockReturnValue(store as unknown as Store)
   forkCaptureSettingsSet(async (_event, update) => {
     settingsWrites.push(update)
     settings = { ...settings, ...update }

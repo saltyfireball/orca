@@ -22,7 +22,6 @@ import type {
 } from '../../../shared/fork/goal-loop-wire'
 import type { IdleRecoveryTerminalRuntime } from '../idle-recovery/idle-recovery-ports'
 import type { IdleRecoveryCandidate } from '../idle-recovery/idle-recovery-types'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import {
   GOAL_LOOP_WAIT_RECHECK_MS,
   runGoalStep,
@@ -47,13 +46,10 @@ export const GOAL_LOOP_IDLE_SWEEP_MS = 2 * 60_000
 const MISSING_SWEEPS = 3
 
 export type GoalLoopRuntime = IdleRecoveryTerminalRuntime &
-  Pick<
-    OrcaRuntimeService,
-    | 'requireStore'
-    | 'getExistingOrchestrationDb'
-    | 'getAgentStatusSnapshotFn'
-    | 'startupWorkerAuthority'
-  > &
+  ForkRuntimeParts<{
+    host: 'requireStore' | 'getAgentStatusSnapshotFn'
+    orchestration: 'getExistingOrchestrationDb' | 'startupWorkerAuthority'
+  }> &
   ForkRuntimeParts<{ overview: 'getWorktreePs'; commands: 'resolveRuntimeFileTarget' }>
 
 /** Everything the service reads of this process, so tests pass a fake agent. */

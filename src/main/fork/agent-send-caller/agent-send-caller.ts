@@ -138,7 +138,10 @@ async function sendersOf(
   const terminalHandle = request.callerTerminalHandle ?? null
   if (request.callerAgentSessionId) {
     try {
-      const resolved = await resolveAgentConversation(ctx.runtime, request.callerAgentSessionId)
+      const resolved = await resolveAgentConversation(
+        ctx.runtime.parts.host,
+        request.callerAgentSessionId
+      )
       const name =
         resolved.kind === 'chat' ? agentMessageSenderName(resolved.record.conversationName) : null
       return [

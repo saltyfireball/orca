@@ -38,7 +38,9 @@ afterAll(() => {
 })
 beforeEach(() => {
   resetCommandGuardChats()
-  startForkCommandGuards({ requireStore: () => ({ getSettings: () => ({}), getRepos: () => [] }) })
+  startForkCommandGuards({
+    parts: { host: { requireStore: () => ({ getSettings: () => ({}), getRepos: () => [] }) } }
+  })
 })
 afterEach(async () => {
   stopForkCommandGuards()

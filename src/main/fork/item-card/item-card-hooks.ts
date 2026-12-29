@@ -87,7 +87,7 @@ export async function forkWithItemCards(
   const sessionId = sessionCallerOf(context.orchestrationCaller)?.sessionId ?? undefined
   const cards = await forkItemCardsAfterWrite(
     runtime,
-    runtime.botItems.store(),
+    runtime.parts.bots.botItems.store(),
     result.item,
     { status: write.status, note: write.note, unchanged: outcome.unchanged },
     () => readBotWriteTurn(runtime, sessionId, context.pairedDeviceId)
@@ -112,7 +112,7 @@ export async function forkOwnerItemCards(
     return {}
   }
   const { runtime } = context
-  const store = runtime.botItems.store()
+  const store = runtime.parts.bots.botItems.store()
   const changed = items.filter((_, index) => written[index]?.eventId != null)
   if (changed.length === 0) {
     return {}

@@ -38,6 +38,8 @@ const CONNECTORS: {
   methods: readonly { name: string }[]
   held: Call[]
   open: Call[]
+  /** Calls upstream answers from this host's own setup trips, never from the connector cloud. */
+  local?: readonly string[]
   /** One held call and the words its question must carry. */
   named: [method: string, detail: string]
 }[] = [
@@ -126,15 +128,20 @@ const CONNECTORS: {
     methods: BOT_TEAMS_METHODS,
     held: [
       ['bots.teams.setUp', { botId: 'bot-a' }],
+      ['bots.teams.redeem', { botId: 'bot-a', result: 's'.repeat(43) }],
+      ['bots.teams.cancel', { botId: 'bot-a' }],
       ['bots.teams.linkMe', { pressed: SECRET }],
       ['bots.teams.disconnect', { botId: 'bot-a', companyId: COMPANY }]
     ],
     open: [
+      ['bots.teams.offered', undefined],
       ['bots.teams.state', { botId: 'bot-a' }],
+      ['bots.teams.wait', { botId: 'bot-a', tripId: '7d3f6f5e-9a51-4a53-9b51-0f7f3a0c9e11' }],
       ['bots.teams.file', { botId: 'bot-a', companyId: COMPANY }],
       ['bots.teams.name', { botId: 'bot-a', companyId: COMPANY }],
       ['bots.teams.people', { botId: 'bot-a', companyId: COMPANY, query: '' }]
     ],
+    local: ['bots.teams.cancel', 'bots.teams.redeem', 'bots.teams.wait'],
     named: [
       'bots.teams.disconnect',
       `Disconnect an Orca bot from a Microsoft Teams company (Orca bot bot-a, Teams company ${COMPANY}).`
@@ -160,14 +167,14 @@ beforeEach(async () => {
   rpcDir = mkdtempSync(join(tmpdir(), 'orca-connector-setup-person-'))
   runtime = new OrcaRuntimeService()
   reached = new Set()
-  vi.spyOn(runtime.bots, 'assertEnabled').mockImplementation(() => {})
+  vi.spyOn(runtime.parts.bots.records, 'assertEnabled').mockImplementation(() => {})
   // Signed out on this test runtime: a method that reaches the connector cloud is recorded.
-  vi.spyOn(runtime, 'getConnectorCloud').mockImplementation(() => {
+  vi.spyOn(runtime.parts.bots, 'getConnectorCloud').mockImplementation(() => {
     reached.add(calling)
     return null
   })
   // No Lark host: a method that reaches it is recorded, then told Lark is off.
-  runtime.larkHostLifecycle = {
+  runtime.parts.bots.larkHostLifecycle = {
     ensureStarted: async () => {
       reached.add(calling)
       return { status: 'off' } as const
@@ -212,8 +219,10 @@ const dispatch = (
 
 describe.each(CONNECTORS)(
   "an agent's bots.$connector setup call needs a person (BAD-1760)",
-  ({ connector, methods, held, open, named }) => {
+  ({ connector, methods, held, open, named, local = [] }) => {
     const heldNames = held.map(([name]) => name)
+    const reaching = (names: readonly string[]) =>
+      names.filter((name) => !local.includes(name)).sort()
 
     it('classifies every method upstream defines as held or open', () => {
       expect(methods.map((m) => m.name).sort()).toEqual(
@@ -243,7 +252,7 @@ describe.each(CONNECTORS)(
       for (const [method, params] of open) {
         await expect(cliCall(method, params), method).resolves.toBeDefined()
       }
-      expect([...reached].sort()).toEqual(open.map(([name]) => name).sort())
+      expect([...reached].sort()).toEqual(reaching(open.map(([name]) => name)))
     })
 
     it('asks in the app per held method, names what it touches and no secret, and goes only after Allow', async () => {
@@ -265,10 +274,10 @@ describe.each(CONNECTORS)(
       for (const [method, params] of held) {
         // Allowed, the call reaches upstream's handler, which says this host is signed out or Lark is off.
         await expect(cliCall(method, params), method).resolves.toMatchObject({
-          result: { ok: false }
+          result: { ok: method === 'bots.teams.cancel' }
         })
       }
-      expect([...reached].sort()).toEqual([...heldNames].sort())
+      expect([...reached].sort()).toEqual(reaching(heldNames))
       // The reads never ask.
       for (const [method, params] of open) {
         await cliCall(method, params)
@@ -301,7 +310,7 @@ describe.each(CONNECTORS)(
           expect(response.ok, `${method} ${options.caller.kind}`).toBe(true)
         }
         expect([...reached].sort(), options.caller.kind).toEqual(
-          [...heldNames, ...open.map(([name]) => name)].sort()
+          reaching([...heldNames, ...open.map(([name]) => name)])
         )
       }
       expect(confirm).not.toHaveBeenCalled()

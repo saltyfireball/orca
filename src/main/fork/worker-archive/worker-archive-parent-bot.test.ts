@@ -304,7 +304,7 @@ describe('a server workspace whose cross-store parent is a bot home', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the announce reads only the runtime methods stood in above.
     announceForkBotHomes(homeRuntime as never)
     await vi.waitFor(() =>
-      expect(homeRuntime.callOrchestrationWorkerServer).toHaveBeenCalledWith(
+      expect(homeRuntime.parts.orchestration.callOrchestrationWorkerServer).toHaveBeenCalledWith(
         SERVER.id,
         FORK_WORKER_CLEANUP_BOT_HOMES_METHOD,
         expect.anything(),

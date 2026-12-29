@@ -11,16 +11,18 @@ import { noteForkGoalAgentsClosed } from '../goal-loop/goal-close-notes'
 import { closeFinishedChat, runtimeFinishedChatCloseDeps } from './finished-chat-close'
 
 export async function closeAgentChat(
-  runtime: { openAgentSessionRecordStore(): Promise<AgentSessionRecordStore> },
+  runtime: {
+    parts: { host: { openAgentSessionRecordStore(): Promise<AgentSessionRecordStore> } }
+  },
   params: ForkAgentCloseParams,
   surface?: StructuredSessionSurfaceRuntime
 ): Promise<ForkAgentCloseResult> {
-  const resolved = await resolveAgentConversation(runtime, params.id)
+  const resolved = await resolveAgentConversation(runtime.parts.host, params.id)
   if (resolved.kind !== 'chat') {
     return { closed: false, reason: 'not-a-chat' }
   }
   const sessionId = resolved.record.sessionId
-  const records = await runtime.openAgentSessionRecordStore()
+  const records = await runtime.parts.host.openAgentSessionRecordStore()
   const deps = runtimeFinishedChatCloseDeps(records, surface)
   // BAD-822: `orca agent close` is a close a person asks for, so a goal on this chat ends quietly.
   // The note goes in just before the close, so a chat refused as working is not noted. The

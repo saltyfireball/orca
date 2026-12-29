@@ -35,7 +35,7 @@ function hookOwnerId(ctx: RpcContext, repoId: string): string | undefined {
   if (!groupId) {
     return repoId
   }
-  const group = ctx.runtime
+  const group = ctx.runtime.parts.host
     .requireStore()
     .getProjectGroups?.()
     .find((entry) => entry.id === groupId)
@@ -51,7 +51,7 @@ export async function forkRunApprovedSetupPerson(ctx: RpcContext, params: Params
     matchFolders: true
   })
   const ownerId = hookOwnerId(ctx, worktree.repoId)
-  const store = ctx.runtime.requireStore()
+  const store = ctx.runtime.parts.host.requireStore()
   const repo = store.getRepo(worktree.repoId)
   if (repo) {
     // BAD-2173: another repository at the project's path is not the one the person trusted.

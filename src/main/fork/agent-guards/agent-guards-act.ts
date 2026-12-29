@@ -152,7 +152,7 @@ export function liveAgentGuardActPorts(
       // The gate orchestration mail uses: never typed over a dialog or a draft.
       const clear = async (): Promise<boolean> => {
         try {
-          return live.readTerminalMailHold(bound.handle) === null && !(await held())
+          return live.parts.mail.readTerminalMailHold(bound.handle) === null && !(await held())
         } catch {
           return false
         }

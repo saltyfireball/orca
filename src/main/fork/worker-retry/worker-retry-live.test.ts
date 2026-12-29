@@ -17,6 +17,7 @@ vi.mock('../pause-all/pause-all-state', () => ({
 }))
 
 import type * as FollowUpModule from '../../runtime/rpc/methods/orchestration/messaging/worker-follow-up'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 
 const started = vi.fn()
 // The plan is the real one; only the start, which needs a whole runtime, is stood in for.
@@ -34,10 +35,10 @@ vi.mock('../../runtime/rpc/orchestration/callers/orchestration-session-caller', 
 }))
 
 let settings: Record<string, unknown> = {}
-const runtime = {
+const runtime = withFlatParts({
   requireStore: () => ({ getSettings: () => settings }),
   notifyMessageArrived: vi.fn()
-} as unknown as OrcaRuntimeService
+}) as unknown as OrcaRuntimeService
 
 function rig() {
   const db = new OrchestrationDb(':memory:')

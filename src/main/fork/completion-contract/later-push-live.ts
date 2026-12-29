@@ -26,7 +26,7 @@ function isLaterPushRead(value: unknown): value is ForkLaterPushRead {
 }
 
 function settingsOf(runtime: OrcaRuntimeService): CompletionContractSettings {
-  return readCompletionContractSettings(runtime.requireStore().getSettings() as never)
+  return readCompletionContractSettings(runtime.parts.host.requireStore().getSettings() as never)
 }
 
 /** The read a paired server does for the Run home: the Task's last worker attachment on this host. */
@@ -56,7 +56,12 @@ function liveRead(
   db: OrchestrationDb
 ): (watch: LaterPushWatch) => Promise<ForkLaterPushRead> {
   const call = boundedForkPairedCall((environmentId, method, params, timeoutMs) =>
-    runtime.callOrchestrationWorkerServer(environmentId, method, params, timeoutMs)
+    runtime.parts.orchestration.callOrchestrationWorkerServer(
+      environmentId,
+      method,
+      params,
+      timeoutMs
+    )
   )
   return async (watch) => {
     if (watch.environmentId) {
@@ -89,7 +94,7 @@ export function installForkLaterPushWatch(runtime: OrcaRuntimeService, db: Orche
     db,
     settings: () => settingsOf(runtime),
     read: liveRead(runtime, db),
-    notify: (handle, type) => runtime.notifyMessageArrived(handle, type),
+    notify: (handle, type) => runtime.parts.mail.notifyMessageArrived(handle, type),
     observeRefreshes: (listener) =>
       addPRRefreshOutcomeObserver((candidate, outcome) => {
         if (outcome.kind === 'found') {

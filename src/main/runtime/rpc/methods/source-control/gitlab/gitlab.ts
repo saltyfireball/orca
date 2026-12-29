@@ -25,6 +25,7 @@ import {
   WorkItemsList
 } from '../../../../../../shared/rpc-contract/source-control/gitlab-params'
 import { forkHoldGitlabMerge } from '../../../../../fork/pairing-person/github-review-person'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 // Fork (BAD-2123): an agent's merge with the owner's login waits for a person.
 export const GITLAB_METHODS = forkHoldGitlabMerge([
@@ -34,7 +35,7 @@ export const GITLAB_METHODS = forkHoldGitlabMerge([
     share: 'not-shared',
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: MergeRequestsList,
-    handler: async (params, { runtime }) =>
+    handler: async (params, { runtime }): Promise<RpcResultByMethod['gitlab.listMRs']> =>
       runtime.listGitLabRepoMRs(
         params.repo,
         params.state,
@@ -51,7 +52,7 @@ export const GITLAB_METHODS = forkHoldGitlabMerge([
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorkItemsList,
-    handler: async (params, { runtime }) =>
+    handler: async (params, { runtime }): Promise<RpcResultByMethod['gitlab.listWorkItems']> =>
       runtime.listGitLabRepoWorkItems(
         params.repo,
         params.state,
@@ -67,7 +68,7 @@ export const GITLAB_METHODS = forkHoldGitlabMerge([
     share: 'not-shared',
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: IssuesList,
-    handler: async (params, { runtime }) => {
+    handler: async (params, { runtime }): Promise<RpcResultByMethod['gitlab.listIssues']> => {
       const normalized = normalizeGitLabIssueListArgs(params)
       return runtime.listGitLabRepoIssues(
         params.repo,
@@ -87,7 +88,7 @@ export const GITLAB_METHODS = forkHoldGitlabMerge([
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: RepoReadWithWslWake,
-    handler: async (params, { runtime }) =>
+    handler: async (params, { runtime }): Promise<RpcResultByMethod['gitlab.todos']> =>
       runtime.listGitLabRepoTodos(params.repo, params.wakeWslDistro === true)
   }),
   defineMethod({
@@ -96,7 +97,8 @@ export const GITLAB_METHODS = forkHoldGitlabMerge([
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: EmptyParams,
-    handler: async (_params, { runtime }) => runtime.diagnoseGitLabAuth()
+    handler: async (_params, { runtime }): Promise<RpcResultByMethod['gitlab.diagnoseAuth']> =>
+      runtime.diagnoseGitLabAuth()
   }),
   defineMethod({
     name: 'gitlab.rateLimit',
@@ -104,7 +106,8 @@ export const GITLAB_METHODS = forkHoldGitlabMerge([
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: GitLabRateLimit,
-    handler: async (params, { runtime }) => runtime.getGitLabRateLimit(params)
+    handler: async (params, { runtime }): Promise<RpcResultByMethod['gitlab.rateLimit']> =>
+      runtime.getGitLabRateLimit(params)
   }),
   defineMethod({
     name: 'gitlab.listLabels',
@@ -112,7 +115,7 @@ export const GITLAB_METHODS = forkHoldGitlabMerge([
     share: 'not-shared',
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: RepoReadWithWslWake,
-    handler: async (params, { runtime }) =>
+    handler: async (params, { runtime }): Promise<RpcResultByMethod['gitlab.listLabels']> =>
       runtime.listGitLabRepoLabels(params.repo, params.wakeWslDistro)
   }),
   defineMethod({
@@ -121,7 +124,10 @@ export const GITLAB_METHODS = forkHoldGitlabMerge([
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: RepoReadWithWslWake,
-    handler: async (params, { runtime }) =>
+    handler: async (
+      params,
+      { runtime }
+    ): Promise<RpcResultByMethod['gitlab.listAssignableUsers']> =>
       runtime.listGitLabRepoAssignableUsers(params.repo, params.wakeWslDistro)
   }),
   defineMethod({
@@ -130,7 +136,7 @@ export const GITLAB_METHODS = forkHoldGitlabMerge([
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: CreateIssue,
-    handler: (params, context) =>
+    handler: (params, context): Promise<RpcResultByMethod['gitlab.createIssue']> =>
       rememberClientWrite('gitlab.createIssue', params.clientWriteId, context, () =>
         context.runtime.createGitLabRepoIssue(params.repo, params.title, params.body)
       )
@@ -141,7 +147,7 @@ export const GITLAB_METHODS = forkHoldGitlabMerge([
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: UpdateIssue,
-    handler: async (params, { runtime }) =>
+    handler: async (params, { runtime }): Promise<RpcResultByMethod['gitlab.updateIssue']> =>
       runtime.updateGitLabRepoIssue(params.repo, params.number, params.updates, params.projectRef)
   }),
   defineMethod({
@@ -150,7 +156,7 @@ export const GITLAB_METHODS = forkHoldGitlabMerge([
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: AddIssueComment,
-    handler: async (params, { runtime }) =>
+    handler: async (params, { runtime }): Promise<RpcResultByMethod['gitlab.addIssueComment']> =>
       runtime.addGitLabRepoIssueComment(params.repo, params.number, params.body, params.projectRef)
   }),
   defineMethod({
@@ -159,7 +165,7 @@ export const GITLAB_METHODS = forkHoldGitlabMerge([
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: AddMRComment,
-    handler: async (params, { runtime }) =>
+    handler: async (params, { runtime }): Promise<RpcResultByMethod['gitlab.addMRComment']> =>
       runtime.addGitLabRepoMRComment(params.repo, params.iid, params.body, params.projectRef)
   }),
   defineMethod({
@@ -168,7 +174,7 @@ export const GITLAB_METHODS = forkHoldGitlabMerge([
     share: 'not-shared',
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: AddMRInlineComment,
-    handler: async (params, { runtime }) =>
+    handler: async (params, { runtime }): Promise<RpcResultByMethod['gitlab.addMRInlineComment']> =>
       runtime.addGitLabRepoMRInlineComment(params.repo, params.iid, params.input, params.projectRef)
   }),
   defineMethod({
@@ -177,7 +183,10 @@ export const GITLAB_METHODS = forkHoldGitlabMerge([
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: ResolveMRDiscussion,
-    handler: async (params, { runtime }) =>
+    handler: async (
+      params,
+      { runtime }
+    ): Promise<RpcResultByMethod['gitlab.resolveMRDiscussion']> =>
       runtime.resolveGitLabRepoMRDiscussion(
         params.repo,
         params.iid,
@@ -192,7 +201,7 @@ export const GITLAB_METHODS = forkHoldGitlabMerge([
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: JobTrace,
-    handler: async (params, { runtime }) => {
+    handler: async (params, { runtime }): Promise<RpcResultByMethod['gitlab.jobTrace']> => {
       const result = await runtime.getGitLabRepoJobTrace(
         params.repo,
         params.jobId,
@@ -207,7 +216,7 @@ export const GITLAB_METHODS = forkHoldGitlabMerge([
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: RetryJob,
-    handler: async (params, { runtime }) =>
+    handler: async (params, { runtime }): Promise<RpcResultByMethod['gitlab.retryJob']> =>
       runtime.retryGitLabRepoJob(params.repo, params.jobId, params.projectRef)
   }),
   defineMethod({
@@ -216,7 +225,7 @@ export const GITLAB_METHODS = forkHoldGitlabMerge([
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: MergeMr,
-    handler: async (params, { runtime }) =>
+    handler: async (params, { runtime }): Promise<RpcResultByMethod['gitlab.mergeMR']> =>
       runtime.mergeGitLabRepoMR(
         params.repo,
         params.iid,
@@ -231,7 +240,7 @@ export const GITLAB_METHODS = forkHoldGitlabMerge([
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: UpdateMrState,
-    handler: async (params, { runtime }) =>
+    handler: async (params, { runtime }): Promise<RpcResultByMethod['gitlab.updateMRState']> =>
       runtime.updateGitLabRepoMRState(params.repo, params.iid, params.state, params.projectRef)
   }),
   defineMethod({
@@ -240,7 +249,7 @@ export const GITLAB_METHODS = forkHoldGitlabMerge([
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: UpdateMr,
-    handler: async (params, { runtime }) =>
+    handler: async (params, { runtime }): Promise<RpcResultByMethod['gitlab.updateMR']> =>
       runtime.updateGitLabRepoMR(params.repo, params.iid, params.updates, params.projectRef)
   }),
   defineMethod({
@@ -249,7 +258,7 @@ export const GITLAB_METHODS = forkHoldGitlabMerge([
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: UpdateMrReviewers,
-    handler: async (params, { runtime }) =>
+    handler: async (params, { runtime }): Promise<RpcResultByMethod['gitlab.updateMRReviewers']> =>
       runtime.updateGitLabRepoMRReviewers(
         params.repo,
         params.iid,
@@ -263,7 +272,7 @@ export const GITLAB_METHODS = forkHoldGitlabMerge([
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorkItemDetails,
-    handler: async (params, { runtime }) =>
+    handler: async (params, { runtime }): Promise<RpcResultByMethod['gitlab.workItemDetails']> =>
       runtime.getGitLabRepoWorkItemDetails(
         params.repo,
         params.iid,
@@ -281,7 +290,7 @@ export const GITLAB_METHODS = forkHoldGitlabMerge([
     // Lets the mobile Smart picker resolve a pasted GitLab URL to an exact issue or MR.
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorkItemByPath,
-    handler: async (params, { runtime }) =>
+    handler: async (params, { runtime }): Promise<RpcResultByMethod['gitlab.workItemByPath']> =>
       runtime.getGitLabRepoWorkItemByPath(
         params.repo,
         { host: params.host, path: params.path },

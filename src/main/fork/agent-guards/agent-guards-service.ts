@@ -55,14 +55,18 @@ export const FORK_AGENT_GUARDS_SWEEP_MS = 15_000
 export const FORK_AGENT_GUARDS_IDLE_SWEEP_MS = 2 * 60_000
 
 export type AgentGuardsServiceRuntime = LimitResumeRuntime & {
-  /** BAD-766: the orchestration database, for who started a worker. */
-  getExistingOrchestrationDb?: () => OrchestrationDb | null
-  requireStore: () => {
-    getSettings: () => unknown
-    onSettingsChanged?: (listener: (updates: Partial<ForkGlobalSettings>) => void) => unknown
-    /** BAD-679: the automation caps read the runs and names of automations. */
-    listAutomationRuns?: (automationId: string) => AutomationRun[]
-    listAutomations?: () => Automation[]
+  parts: {
+    /** BAD-766: the orchestration database, for who started a worker. */
+    orchestration: { getExistingOrchestrationDb?: () => OrchestrationDb | null }
+    host: {
+      requireStore: () => {
+        getSettings: () => unknown
+        onSettingsChanged?: (listener: (updates: Partial<ForkGlobalSettings>) => void) => unknown
+        /** BAD-679: the automation caps read the runs and names of automations. */
+        listAutomationRuns?: (automationId: string) => AutomationRun[]
+        listAutomations?: () => Automation[]
+      }
+    }
   }
 }
 
@@ -79,7 +83,7 @@ const changeListeners = new Set<() => void>()
 
 function settingsObject(): unknown {
   try {
-    return runtime?.requireStore().getSettings() ?? null
+    return runtime?.parts.host.requireStore().getSettings() ?? null
   } catch {
     return null
   }
@@ -212,10 +216,16 @@ async function startEngine(): Promise<void> {
   const { getProfileUserDataPath } = await import('../../orca-profiles/profile-storage-paths')
   configureAgentGuardScopes({
     settings: guardSettings,
-    store: () => runtime?.requireStore() ?? null
+    store: () => runtime?.parts.host.requireStore() ?? null
   })
-  installMessageLimitInbox(() => runtime?.requireStore() ?? null, getProfileUserDataPath())
-  installAgentGuardRunLinks(terminals, () => runtime?.getExistingOrchestrationDb?.() ?? null)
+  installMessageLimitInbox(
+    () => runtime?.parts.host.requireStore() ?? null,
+    getProfileUserDataPath()
+  )
+  installAgentGuardRunLinks(
+    terminals,
+    () => runtime?.parts.orchestration.getExistingOrchestrationDb?.() ?? null
+  )
   const opened = await openAgentGuardFiles(
     getProfileUserDataPath(),
     () => settingsObject() as IdleRecoverySettingsSource
@@ -256,7 +266,7 @@ async function startEngine(): Promise<void> {
     })
   }
   arm()
-  runtime?.requireStore().onSettingsChanged?.((updates) => {
+  runtime?.parts.host.requireStore().onSettingsChanged?.((updates) => {
     // A changed setting is seen at once instead of after the backed-off wait.
     if (Object.keys(updates).some((key) => key.startsWith('forkAgentGuard'))) {
       arm()
@@ -289,7 +299,10 @@ export function forkAgentGuardsObserveHook(
     if (engine.owedStops.has(read.paneKey)) {
       void engine.owedStops.retry(read.paneKey).then(publish)
     }
-    terminals.noteHandle(read.paneKey, runtime?.getTerminalHandleForPaneKey(read.paneKey))
+    terminals.noteHandle(
+      read.paneKey,
+      runtime?.parts.records.getTerminalHandleForPaneKey(read.paneKey)
+    )
     if (anySpendCapOn()) {
       // BAD-679: the agent's transcript is where its spend is; read it and stop it past a cap.
       void engine.observeTerminalSpend(read.paneKey, terminals.meta(read.paneKey)).then(publish)

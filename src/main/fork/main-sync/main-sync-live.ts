@@ -13,12 +13,16 @@ import { MainSyncService, type MainSyncSettings } from './main-sync-service'
 import type { MainSyncGit } from './main-sync-repo'
 
 export type ForkMainSyncRuntime = {
-  requireStore: () => {
-    getSettings: () => MainSyncSettings
-    getRepos: () => Repo[]
-    onSettingsChanged?: (listener: (updates: Partial<ForkGlobalSettings>) => void) => unknown
+  parts: {
+    overview: { getWorktreePs: () => Promise<{ worktrees: RuntimeWorktreePsSummary[] }> }
+    host: {
+      requireStore: () => {
+        getSettings: () => MainSyncSettings
+        getRepos: () => Repo[]
+        onSettingsChanged?: (listener: (updates: Partial<ForkGlobalSettings>) => void) => unknown
+      }
+    }
   }
-  parts: { overview: { getWorktreePs: () => Promise<{ worktrees: RuntimeWorktreePsSummary[] }> } }
 }
 
 let service: MainSyncService | null = null
@@ -60,9 +64,10 @@ export function startForkMainSync(runtime: ForkMainSyncRuntime): void {
     return
   }
   service = new MainSyncService({
-    readSettings: () => runtime.requireStore().getSettings(),
-    listRepos: () => runtime.requireStore().getRepos(),
-    onSettingsChanged: (listener) => runtime.requireStore().onSettingsChanged?.(listener),
+    readSettings: () => runtime.parts.host.requireStore().getSettings(),
+    listRepos: () => runtime.parts.host.requireStore().getRepos(),
+    onSettingsChanged: (listener) =>
+      runtime.parts.host.requireStore().onSettingsChanged?.(listener),
     git,
     inUsePaths: () => inUsePaths(runtime),
     log: (message) => console.warn(message)

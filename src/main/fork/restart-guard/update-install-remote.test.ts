@@ -96,9 +96,9 @@ async function remoteInstall(): Promise<RemoteServerUpdateInstallResult> {
   const method = UPDATER_METHODS.find((entry) => entry.name === 'updater.install')!
   const handler = method.handler as (
     params: unknown,
-    ctx: { runtime: { getRuntimeId: () => string } }
+    ctx: { runtime: { parts: { host: { getRuntimeId: () => string } } } }
   ) => Promise<RemoteServerUpdateInstallResult>
-  return handler(null, { runtime: { getRuntimeId: () => RUNTIME } })
+  return handler(null, { runtime: { parts: { host: { getRuntimeId: () => RUNTIME } } } })
 }
 
 function decisions(): unknown[] {
@@ -256,9 +256,9 @@ describe("the desktop's server row while the server holds the install (BAD-1246)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the updater methods take no params and read only the runtime id from their context.
     const handler = entry.handler as (
       params: unknown,
-      ctx: { runtime: { getRuntimeId: () => string } }
+      ctx: { runtime: { parts: { host: { getRuntimeId: () => string } } } }
     ) => unknown
-    return handler(null, { runtime: { getRuntimeId: () => runtimeId } })
+    return handler(null, { runtime: { parts: { host: { getRuntimeId: () => runtimeId } } } })
   }
 
   const ok = (result: unknown) => ({ id: 'rpc', ok: true, result, _meta: { runtimeId } })

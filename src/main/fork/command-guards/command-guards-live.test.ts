@@ -17,17 +17,21 @@ beforeEach(() => {
   mkdirSync(join(root, '.git'))
   writeFileSync(join(root, '.git', 'HEAD'), 'ref: refs/heads/main\n')
   startForkCommandGuards({
-    requireStore: () => ({ getSettings: () => ({}), getRepos: () => [] })
+    parts: { host: { requireStore: () => ({ getSettings: () => ({}), getRepos: () => [] }) } }
   })
   const folders: Record<string, Partial<FolderWorkspace>> = {
     notes: { id: 'notes', folderPath: root, projectGroupId: 'group-1' },
     remote: { id: 'remote', folderPath: root, projectGroupId: 'group-1', connectionId: 'ssh-1' }
   }
   installForkWorkspaceFolders({
-    requireStore: () => ({
-      getFolderWorkspace: (id) => folders[id] as FolderWorkspace | undefined,
-      getProjectGroups: () => []
-    })
+    parts: {
+      host: {
+        requireStore: () => ({
+          getFolderWorkspace: (id) => folders[id] as FolderWorkspace | undefined,
+          getProjectGroups: () => []
+        })
+      }
+    }
   })
 })
 

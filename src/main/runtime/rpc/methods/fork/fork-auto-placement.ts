@@ -60,7 +60,7 @@ async function localLoad(
 
 function settings(ctx: RpcContext): ForkAutoPlacementSettings | null {
   try {
-    return ctx.runtime.requireStore().getSettings() as ForkAutoPlacementSettings
+    return ctx.runtime.parts.host.requireStore().getSettings() as ForkAutoPlacementSettings
   } catch {
     // A host without a settings store treats every machine as normal.
     return null
@@ -75,7 +75,12 @@ export function forkPlacementDeps(ctx: RpcContext): ForkPlacementDeps {
     localLoad: (repo, project) => localLoad(ctx, repo, project),
     // Bounded by its own deadline: a server stuck connecting is not waited on (SLRM-2447).
     callEnvironment: boundedForkPairedCall((environmentId, method, params, timeoutMs) =>
-      ctx.runtime.callOrchestrationWorkerServer(environmentId, method, params, timeoutMs)
+      ctx.runtime.parts.orchestration.callOrchestrationWorkerServer(
+        environmentId,
+        method,
+        params,
+        timeoutMs
+      )
     )
   }
 }

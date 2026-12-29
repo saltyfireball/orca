@@ -50,7 +50,11 @@ function start(): ApprovalServer {
   }
   attachForkDeviceApproval(server, {
     userDataPath: dir,
-    runtime: { requireStore: () => ({ getSettings: () => ({ forkDeviceApproval: true }) }) }
+    runtime: {
+      parts: {
+        host: { requireStore: () => ({ getSettings: () => ({ forkDeviceApproval: true }) }) }
+      }
+    }
   })
   return server
 }

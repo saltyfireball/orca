@@ -38,7 +38,7 @@ export async function forkCreateChatWait(
   if (!session || !store) {
     throw new InvalidArgumentError(NO_CHAT)
   }
-  if (botOfSession(context.runtime.bots, session)) {
+  if (botOfSession(context.runtime.parts.bots.records, session)) {
     throw new InvalidArgumentError(BOT_CHAT)
   }
   const chat = createCanonicalOrcaSessionResolver(store)(session)

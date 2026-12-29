@@ -22,7 +22,7 @@ function shown(text: string | null | undefined): string | null {
 
 function botNameOf(runtime: NamesRuntime, workspaceId: string): string | null {
   try {
-    return shown(botOfHomeWorkspace(runtime.bots.list(), workspaceId)?.name)
+    return shown(botOfHomeWorkspace(runtime.parts.bots.records.list(), workspaceId)?.name)
   } catch {
     // A runtime with no bots yet names no bot.
     return null
@@ -33,7 +33,7 @@ function botNameOf(runtime: NamesRuntime, workspaceId: string): string | null {
  *  outside a bot's home); null when the id names no chat here. */
 export async function forkChatLabel(runtime: NamesRuntime, id: string): Promise<string | null> {
   try {
-    const resolved = await resolveAgentConversation(runtime, id)
+    const resolved = await resolveAgentConversation(runtime.parts.host, id)
     if (resolved.kind !== 'chat') {
       return null
     }

@@ -49,6 +49,8 @@ export type OwnRemovalWorkerFacts = {
   /** Panes of `bot`'s finished workers in the workspace that are not in a turn. */
   ownIdleWorkerPanes?: (worktreeId: string, bot: string) => ReadonlySet<string>
   remote?: OwnRemovalRemote
+  /** BAD-2213: an agent moved to another workspace still works in this one's folder. */
+  holdsMovedAgent?: (worktreeId: string) => boolean
   /**
    * BAD-1055: for a workspace on this host with uncommitted changes, how many of them are already on
    * a base branch (older versions of a file there, or lines the base has, or a clean landed nested

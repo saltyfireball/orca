@@ -12,7 +12,7 @@ export async function readSharedBotChatTree(
   params: BotChatTreeParams
 ): Promise<BotChatTreeRead> {
   const parts = await readSharedBotChatTreeParts(runtime, params)
-  const bot = runtime.bots.list().find((entry) => entry.id === params.botId) ?? {}
+  const bot = runtime.parts.bots.records.list().find((entry) => entry.id === params.botId) ?? {}
   return botChatTreeForViewer(
     parts.tree,
     { bot, person: 'owner' },

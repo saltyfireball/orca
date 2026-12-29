@@ -76,7 +76,7 @@ export const FORK_CLOUD_INVITES_METHODS = [
     params: ForkCloudInviteListParams,
     handler: async (params, ctx): Promise<ForkCloudInvitesList> =>
       asOwner(ctx, params, REFUSE_AGENT, async () => ({
-        invites: await listCloudInvites(ctx.runtime.botCloudAuth)
+        invites: await listCloudInvites(ctx.runtime.parts.bots.botCloudAuth)
       }))
   }),
   defineMethod({
@@ -87,7 +87,7 @@ export const FORK_CLOUD_INVITES_METHODS = [
     params: ForkCloudInviteAddParams,
     handler: async (params, ctx) =>
       asOwner(ctx, params, REFUSE_AGENT, async () => ({
-        invite: await addCloudInvite(ctx.runtime.botCloudAuth, params.invitee)
+        invite: await addCloudInvite(ctx.runtime.parts.bots.botCloudAuth, params.invitee)
       }))
   }),
   defineMethod({
@@ -101,7 +101,7 @@ export const FORK_CLOUD_INVITES_METHODS = [
       const detail = id ? `Invite: ${id}.` : `Invitee: ${invitee ?? ''}.`
       return asOwner(ctx, params, { kind: 'ask-person', detail }, async () => ({
         revoked: await revokeCloudInvite(
-          ctx.runtime.botCloudAuth,
+          ctx.runtime.parts.bots.botCloudAuth,
           id ? { id } : { invitee: invitee ?? '' }
         )
       }))
@@ -116,7 +116,7 @@ export const FORK_CLOUD_INVITES_METHODS = [
     params: ForkCloudReleaseInstallParams,
     handler: async (params, ctx) =>
       asOwner(ctx, params, REFUSE_AGENT, async () => ({
-        released: await releaseCloudInstall(ctx.runtime.botCloudAuth, params.machineId)
+        released: await releaseCloudInstall(ctx.runtime.parts.bots.botCloudAuth, params.machineId)
       }))
   })
 ]

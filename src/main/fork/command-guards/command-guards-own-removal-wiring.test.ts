@@ -20,6 +20,7 @@ import {
   type TestOwnership,
   type TestRepo
 } from './command-guards-own-removal.test-fixture'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 
 let repo: TestRepo
 let home: ReturnType<typeof addTestWorktree>
@@ -28,14 +29,16 @@ let settings: Record<string, unknown>
 
 function start(state: TestOwnership): void {
   const { runtime } = makeOwnershipRuntime(repo, state)
-  startForkCommandGuards({
-    requireStore: () => ({
-      getSettings: () => settings,
-      getRepos: () => [],
-      getBots: () => TEST_BOTS
-    }),
-    ...runtime
-  })
+  startForkCommandGuards(
+    withFlatParts({
+      ...runtime,
+      requireStore: () => ({
+        getSettings: () => settings,
+        getRepos: () => [],
+        getBots: () => TEST_BOTS
+      })
+    })
+  )
 }
 
 beforeEach(() => {

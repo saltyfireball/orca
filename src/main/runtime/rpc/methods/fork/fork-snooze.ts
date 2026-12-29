@@ -104,7 +104,7 @@ export const FORK_SNOOZE_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: ForkSnoozeSetParams,
     handler: async (params, ctx): Promise<ForkSnoozeSetResult> => {
-      const settings = readForkSnoozeSettings(ctx.runtime.requireStore().getSettings())
+      const settings = readForkSnoozeSettings(ctx.runtime.parts.host.requireStore().getSettings())
       if (!settings.enabled) {
         throw new Error('Snooze is off. Turn it on in Settings > Blackfish.')
       }

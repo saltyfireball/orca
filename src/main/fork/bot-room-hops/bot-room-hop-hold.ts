@@ -18,7 +18,7 @@ import {
 function roomLimits(groups: BotGroupRuntime): { hops: number; turns: number } {
   let settings: unknown
   try {
-    settings = groups.runtime.requireStore().getSettings()
+    settings = groups.runtime.parts.host.requireStore().getSettings()
   } catch {
     // No settings store (a headless start): the defaults still guard the room.
   }

@@ -470,8 +470,10 @@ it('leaves an in-flight worker-stop to settle its own stop when a person closes 
 function turnOnWorkerRetry(database: OrchestrationDb) {
   installForkWorkerRetry(
     {
-      requireStore: () => ({ getSettings: () => ({ forkWorkerRetry: true }) }),
-      notifyMessageArrived: () => {}
+      parts: {
+        host: { requireStore: () => ({ getSettings: () => ({ forkWorkerRetry: true }) }) },
+        mail: { notifyMessageArrived: () => {} }
+      }
     } as never,
     database
   )

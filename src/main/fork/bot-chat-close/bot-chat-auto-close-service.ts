@@ -2,6 +2,7 @@
 // hook inside installForkWorkerArchive starts the timer; the desktop, `orca serve` and orcad each
 // run it for their own bots. The first pass is the one-time sweep: it judges every existing chat
 // with the same rule. `fork.botChat.cleanup` runs the same pass by hand, as a dry run or for real.
+import { forkHasRuntimeParts } from '../runtime-parts'
 import {
   forkBotChatAutoCloseEnabled,
   forkBotChatAutoCloseIdleMs,
@@ -98,7 +99,7 @@ function readMessageTimes(db: OrchestrationDb, chatId: string): MessageTimes {
 
 async function openItemChats(runtime: Runtime, botId: string): Promise<Set<string>> {
   try {
-    const { items } = await runtime.botItems
+    const { items } = await runtime.parts.bots.botItems
       .store()
       .list({ botId, statuses: ['needs_you'], limit: 500 })
     return new Set(items.map((item) => item.chatId))
@@ -144,7 +145,7 @@ export function runtimeBotChatAutoCloseDeps(
     now: () => Date.now(),
     settings,
     bots: () =>
-      runtime.bots.list().map((bot) => ({
+      runtime.parts.bots.records.list().map((bot) => ({
         id: bot.id,
         name: bot.name,
         homeChatId: bot.chatSessionId ?? null
@@ -153,7 +154,7 @@ export function runtimeBotChatAutoCloseDeps(
     readFacts: async (bot, chat): Promise<AutoCloseChatReads> => {
       const records = readAgentSessionRecordStore()
       const record = records?.getRecord(chat.chatId) ?? null
-      const times = readMessageTimes(runtime.getOrchestrationDb(), chat.chatId)
+      const times = readMessageTimes(runtime.parts.orchestration.getOrchestrationDb(), chat.chatId)
       let items = itemChats.get(bot.id)
       if (!items) {
         items = openItemChats(runtime, bot.id)
@@ -204,17 +205,14 @@ export function runtimeBotChatAutoCloseDeps(
 
 function isAutoCloseRuntime(runtime: unknown): runtime is Runtime {
   return (
-    typeof runtime === 'object' &&
-    runtime !== null &&
-    'bots' in runtime &&
-    'botItems' in runtime &&
-    'linearGetIssue' in runtime
+    forkHasRuntimeParts(runtime, { bots: ['records', 'botItems'] }) &&
+    'linearGetIssue' in Object(runtime)
   )
 }
 
 function settingsOf(runtime: Runtime): unknown {
   try {
-    return runtime.requireStore?.().getSettings()
+    return runtime.parts.host.requireStore?.().getSettings()
   } catch {
     return undefined
   }
@@ -260,7 +258,7 @@ export async function sweepForkBotChatAutoClose(): Promise<boolean> {
     return true
   }
   const settings = settingsOf(state.runtime)
-  if (!forkBotChatAutoCloseEnabled(settings) || !state.runtime.bots.enabled()) {
+  if (!forkBotChatAutoCloseEnabled(settings) || !state.runtime.parts.bots.records.enabled()) {
     return false
   }
   state.running = true

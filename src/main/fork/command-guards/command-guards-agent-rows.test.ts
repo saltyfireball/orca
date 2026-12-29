@@ -41,16 +41,20 @@ beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'guard-rows-'))
   settings = {}
   startForkCommandGuards({
-    requireStore: () => ({ getSettings: () => settings, getRepos: () => [] })
+    parts: { host: { requireStore: () => ({ getSettings: () => settings, getRepos: () => [] }) } }
   })
   const folders: Record<string, Partial<FolderWorkspace>> = {
     notes: { id: 'notes', folderPath: root, projectGroupId: 'group-1' }
   }
   installForkWorkspaceFolders({
-    requireStore: () => ({
-      getFolderWorkspace: (id) => folders[id] as FolderWorkspace | undefined,
-      getProjectGroups: () => []
-    })
+    parts: {
+      host: {
+        requireStore: () => ({
+          getFolderWorkspace: (id) => folders[id] as FolderWorkspace | undefined,
+          getProjectGroups: () => []
+        })
+      }
+    }
   })
   resetCommandGuardChats()
 })
@@ -119,7 +123,7 @@ describe('agent guard line', () => {
       note: 'unguarded: the command guards are not running on its host'
     })
     startForkCommandGuards({
-      requireStore: () => ({ getSettings: () => settings, getRepos: () => [] })
+      parts: { host: { requireStore: () => ({ getSettings: () => settings, getRepos: () => [] }) } }
     })
     expect(lineOf(row('claude', chatPane('sess-early')))?.guarded).toBe(true)
   })

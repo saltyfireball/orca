@@ -5,14 +5,15 @@
 // host's setting must be on, and a paired coordinator's call must carry the flag as well (its own
 // owner switched it on too; an Orca from before the flag sends none and leaves the prompt for a
 // person).
+import type { ForkRuntimeParts } from '../runtime-parts'
 import type { RpcContext } from '../../runtime/rpc/core'
 
 export function forkCoordinatorApprovalsAllowed(
   ctx: Pick<RpcContext, 'orchestrationCaller'> & {
-    runtime: Pick<RpcContext['runtime'], 'coordinatorApprovalsEnabled'>
+    runtime: ForkRuntimeParts<{ orchestration: 'coordinatorApprovalsEnabled' }>
   }
 ): boolean {
-  if (!ctx.runtime.coordinatorApprovalsEnabled()) {
+  if (!ctx.runtime.parts.orchestration.coordinatorApprovalsEnabled()) {
     return false
   }
   return (

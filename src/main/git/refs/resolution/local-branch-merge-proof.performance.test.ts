@@ -6,12 +6,12 @@ import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { findGitSubcommandIndex } from '#shared/git/commands/git-command-classification'
 import {
   branchHasNoUnmergedChangesOnAnyTarget,
   type GitBranchCleanupExec
 } from '#shared/git/branches/git-branch-cleanup'
 import { GitCapabilityCache } from '#shared/git/commands/git-capability-cache'
+import { findGitSubcommandIndex } from '#shared/git/commands/git-command-classification'
 import * as gitRunner from '../../command-runner/git-exec-file'
 import { localBranchHasNoUnmergedChanges } from './local-branch-merge-proof'
 
@@ -135,10 +135,10 @@ describe('local branch merge proof memo', () => {
     const runGit: GitBranchCleanupExec = async (args) => {
       const command = args[findGitSubcommandIndex(args)]
       commands.push(command)
-      if (command === 'merge-tree' && args.includes('--write-tree')) {
+      if (command === 'merge-tree') {
         throw new Error('error: unknown option --write-tree')
       }
-      if (args[0] === 'config') {
+      if (command === 'config') {
         throw Object.assign(new Error('no merge driver'), { code: 1 })
       }
       return { stdout: execFileSync('git', args, { cwd: root, encoding: 'utf8' }) }

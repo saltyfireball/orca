@@ -106,7 +106,9 @@ beforeEach(async () => {
     })
   })
   await new Promise<void>((resolve) => model.listen(0, '127.0.0.1', resolve))
-  startForkCommandGuards({ requireStore: () => ({ getSettings: () => ({}), getRepos: () => [] }) })
+  startForkCommandGuards({
+    parts: { host: { requireStore: () => ({ getSettings: () => ({}), getRepos: () => [] }) } }
+  })
 })
 afterEach(async () => {
   uninstallForkMcpProfilesForTests()

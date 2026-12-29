@@ -18,6 +18,7 @@ import {
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { typedByOf } from '../../runtime/rpc/callers/rpc-caller-typed-by'
 import { installForkQueuedSenderAccess } from './install-queued-sender-access'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 
 type HostFields = Pick<
   AgentJournalMessageItem,
@@ -112,10 +113,10 @@ const teammate = (): HostFields => ({
     caller: { kind: 'paired-device', deviceId: 'dev-robin' },
     callerScope: { kind: 'bot-share', botId: 'bot-1', accountId: ROBIN },
     deviceSelf: { orcaAccount: () => ({ id: ROBIN, name: 'Robin' }) },
-    runtime: {
+    runtime: withFlatParts({
       pairedDeviceAccount: () => ({ id: ROBIN, name: 'Robin' }),
       getConnectorCloud: () => ({ signedInAccount: () => ({ id: 'acct-olive' }) })
-    }
+    })
   } as unknown as Parameters<typeof typedByOf>[0])!
 })
 

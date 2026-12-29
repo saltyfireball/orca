@@ -20,7 +20,7 @@ export function forkRefuseLookAroundProcess(
   method: string
 ): Promise<void> | undefined {
   // Runtime test fakes may omit the store.
-  const lookAround: LookAround | undefined = context.runtime.lookAround
+  const lookAround: LookAround | undefined = context.runtime.parts.bots.lookAround
   if (
     context.caller?.kind !== 'local-cli' ||
     !lookAround?.hasRuns?.() ||
@@ -39,7 +39,7 @@ async function refuseRun(
 ): Promise<void> {
   // Which chat runs where is read from the chat host's records.
   await ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
-    context.runtime.ensureStructuredAgentSessionHost()
+    context.runtime.parts.chatHost.ensureStructuredAgentSessionHost()
   )
   const chat = await forkAskingChat(context, undefined, method)
   if (!chat) {

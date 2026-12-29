@@ -12,8 +12,8 @@ import type {
 } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   isKeepaliveFrame,
-  RuntimeRpcEnvelopeSchema
-} from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+  parseRuntimeRpcEnvelope
+} from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope-parse'
 import { RuntimeClientError, RuntimeRpcFailureError } from './types'
 
 import { forkCallerSpawnTokenOf } from '../../../shared/fork/caller-spawn-token'
@@ -178,8 +178,8 @@ export async function sendRequest<TResult>(
         }
 
         // Validate the envelope at the boundary; callers remain responsible for TResult’s shape.
-        const parsed = RuntimeRpcEnvelopeSchema.safeParse(raw)
-        if (!parsed.success) {
+        const frame = parseRuntimeRpcEnvelope(raw)
+        if (!frame) {
           finish({
             ok: false,
             error: new RuntimeClientError(
@@ -190,7 +190,6 @@ export async function sendRequest<TResult>(
           return
         }
 
-        const frame = parsed.data
         if ('_keepalive' in frame) {
           timeout.refresh()
           continue

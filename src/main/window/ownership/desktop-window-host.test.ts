@@ -304,7 +304,7 @@ describe('createDesktopWindowHost without OrcaRuntimeService', () => {
       const fakeEvent = asIpcInvokeEvent(mainWin.webContents)
       expect(await harness.ipcHandlers.get('ownership:get')!(fakeEvent)).toEqual(snapshot)
       expect(await harness.ipcHandlers.get('ownership:listOtherWindowTabs')!(fakeEvent)).toEqual(
-        otherTabs
+        otherTabs.map((tab) => ({ ...tab, isWindowOpen: true }))
       )
 
       const [restoreFilter] = [...harness.restoreFilters]

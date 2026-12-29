@@ -22,8 +22,8 @@ export const FORK_WORKER_RETRY_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: ForkWorkerRetryPolicyParams,
     handler: async (params, ctx): Promise<ForkWorkerRetryShowResult> => {
-      const db = ctx.runtime.getOrchestrationDb()
-      const settings = ctx.runtime.requireStore().getSettings() as never
+      const db = ctx.runtime.parts.orchestration.getOrchestrationDb()
+      const settings = ctx.runtime.parts.host.requireStore().getSettings() as never
       const changes =
         params.clear === true ||
         params.enabled !== undefined ||
@@ -55,8 +55,8 @@ export const FORK_WORKER_RETRY_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: ForkWorkerRetryShowParams,
     handler: async (params, ctx): Promise<ForkWorkerRetryShowResult> => {
-      const db = ctx.runtime.getOrchestrationDb()
-      const settings = ctx.runtime.requireStore().getSettings() as never
+      const db = ctx.runtime.parts.orchestration.getOrchestrationDb()
+      const settings = ctx.runtime.parts.host.requireStore().getSettings() as never
       const own = params.run ? readRunPolicy(db, params.run) : null
       return {
         policy: { ...resolveWorkerRetryPolicy(settings, own), run: params.run ?? null, own },

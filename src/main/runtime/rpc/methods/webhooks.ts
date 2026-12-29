@@ -27,6 +27,7 @@ import {
   forkRequireWebhookKeyRight,
   forkWebhookCallerOf
 } from '../../../fork/automation-maker/webhook-key-caller'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 function webhooks(runtime: OrcaRuntimeService): WebhookHostService {
   const service = runtime.getWebhooks()
@@ -77,7 +78,9 @@ export const WEBHOOK_METHODS = [
     share: SHARE_BY_BOT,
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WebhooksList,
-    handler: async ({ botId }, { runtime }) => ({ hooks: await webhooks(runtime).list(botId) })
+    handler: async ({ botId }, { runtime }): Promise<RpcResultByMethod['webhooks.list']> => ({
+      hooks: await webhooks(runtime).list(botId)
+    })
   }),
   defineMethod({
     name: 'webhooks.card',
@@ -85,7 +88,8 @@ export const WEBHOOK_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WebhookCard,
-    handler: async ({ hookId }, { runtime }) => webhooks(runtime).card(hookId)
+    handler: async ({ hookId }, { runtime }): Promise<RpcResultByMethod['webhooks.card']> =>
+      webhooks(runtime).card(hookId)
   }),
   defineMethod({
     name: 'webhooks.calls',
@@ -93,7 +97,9 @@ export const WEBHOOK_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WebhookCalls,
-    handler: async ({ hookId }, { runtime }) => ({ calls: await webhooks(runtime).calls(hookId) })
+    handler: async ({ hookId }, { runtime }): Promise<RpcResultByMethod['webhooks.calls']> => ({
+      calls: await webhooks(runtime).calls(hookId)
+    })
   }),
   defineMethod({
     name: 'webhooks.call',
@@ -101,7 +107,8 @@ export const WEBHOOK_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: WebhookCallShow,
-    handler: async ({ hookId, callId }, { runtime }) => webhooks(runtime).callText(hookId, callId)
+    handler: async ({ hookId, callId }, { runtime }): Promise<RpcResultByMethod['webhooks.call']> =>
+      webhooks(runtime).callText(hookId, callId)
   }),
   defineMethod({
     name: 'webhooks.check',
@@ -109,7 +116,10 @@ export const WEBHOOK_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WebhookCheck,
-    handler: async ({ hookId, filters }, { runtime }) => webhooks(runtime).check(hookId, filters)
+    handler: async (
+      { hookId, filters },
+      { runtime }
+    ): Promise<RpcResultByMethod['webhooks.check']> => webhooks(runtime).check(hookId, filters)
   }),
   defineMethod({
     name: 'webhooks.sample',
@@ -117,7 +127,10 @@ export const WEBHOOK_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WebhookSample,
-    handler: async ({ hookId, operationId }, context) => {
+    handler: async (
+      { hookId, operationId },
+      context
+    ): Promise<RpcResultByMethod['webhooks.sample']> => {
       await keyRight(context, hookId, 'webhook-sample')
       return webhooks(context.runtime).sample(hookId, operationId)
     }
@@ -129,7 +142,7 @@ export const WEBHOOK_METHODS = [
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WebhookPause,
     // One hook per automation, so pausing either is the same. pending: the cloud hasn't confirmed yet.
-    handler: async ({ hookId, paused }, context) => {
+    handler: async ({ hookId, paused }, context): Promise<RpcResultByMethod['webhooks.pause']> => {
       const { runtime } = context
       const automation = webhooks(runtime).automationOf(hookId)
       await asCaller(context, automation.id, paused ? 'webhook-pause' : 'webhook-unpause', () =>
@@ -144,7 +157,7 @@ export const WEBHOOK_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WebhookDelete,
-    handler: async ({ hookId }, context) => {
+    handler: async ({ hookId }, context): Promise<RpcResultByMethod['webhooks.delete']> => {
       const { runtime } = context
       // The cloud deletes the hook once nothing here lists its rule.
       const automation = webhooks(runtime).automationOf(hookId)
@@ -163,7 +176,7 @@ export const WEBHOOK_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WebhookReveal,
-    handler: async ({ hookId }, context) => {
+    handler: async ({ hookId }, context): Promise<RpcResultByMethod['webhooks.reveal']> => {
       await keyRight(context, hookId, 'webhook-reveal')
       return webhooks(context.runtime).reveal(hookId)
     }
@@ -174,7 +187,10 @@ export const WEBHOOK_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WebhookRotate,
-    handler: async ({ hookId, ...body }, context) => {
+    handler: async (
+      { hookId, ...body },
+      context
+    ): Promise<RpcResultByMethod['webhooks.rotate']> => {
       await keyRight(context, hookId, 'webhook-rotate')
       return webhooks(context.runtime).rotate(hookId, body)
     }
@@ -185,7 +201,7 @@ export const WEBHOOK_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WebhookSecret,
-    handler: async (params, context) => {
+    handler: async (params, context): Promise<RpcResultByMethod['webhooks.secret']> => {
       await keyRight(context, params.hookId, 'webhook-secret')
       return webhooks(context.runtime).setSecret(params)
     }

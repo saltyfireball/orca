@@ -181,7 +181,7 @@ describe.runIf(posix)('a background job an agent left in a pane', () => {
     dir = mkdtempSync(join(tmpdir(), 'orca-mark-lasts-'))
     setForkPaneMarksFile(join(dir, 'fork-pane-agent-marks.json'))
     const runtime = new OrcaRuntimeService()
-    vi.spyOn(runtime, 'resolveLiveLeafForHandle').mockImplementation(
+    vi.spyOn(runtime.parts.records, 'resolveLiveLeafForHandle').mockImplementation(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the watch reads ptyId only.
       (handle: string) => ({ ptyId: handle }) as never
     )

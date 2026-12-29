@@ -105,7 +105,11 @@ function start(store: SecretStore) {
   }
   attachForkDeviceApproval(server, {
     userDataPath: dataDir,
-    runtime: { requireStore: () => ({ getSettings: () => ({ forkDeviceApproval: false }) }) }
+    runtime: {
+      parts: {
+        host: { requireStore: () => ({ getSettings: () => ({ forkDeviceApproval: false }) }) }
+      }
+    }
   })
   const held = (deviceId: string): string | null =>
     forkDeviceApprovalWait(server, registry.getDevice(deviceId)!, 'worktree.list')

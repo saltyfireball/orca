@@ -107,7 +107,7 @@ async function botOnPebble(
 ): Promise<{ runtime: OrcaRuntimeService; sessionId: string }> {
   const { runtime } = await customAcpRuntime(appRoot, work)
   await savePebble(runtime, report, saved)
-  const created = await runtime.bots.create({ name: 'Lantern' })
+  const created = await runtime.parts.bots.records.create({ name: 'Lantern' })
   const bot = await rpcUpdateBot(runtime, created.id, {
     agent: 'custom-acp',
     customAcpAgent: 'pebble'
@@ -144,7 +144,7 @@ afterEach(async () => {
 describe('a bot on a custom ACP agent', () => {
   it('refuses a custom agent this host has not saved, or has removed, by its name', async () => {
     const { runtime } = await customAcpRuntime(appRoot, work)
-    const created = await runtime.bots.create({ name: 'Lantern' })
+    const created = await runtime.parts.bots.records.create({ name: 'Lantern' })
     const onTo = (name?: string) =>
       rpcUpdateBot(runtime, created.id, {
         agent: 'custom-acp',
@@ -155,7 +155,9 @@ describe('a bot on a custom ACP agent', () => {
     await savePebble(runtime, report, { ownsPrompt: true })
     await callCustomAcp(runtime, 'fork.customAcpAgents.remove', { name: 'pebble' })
     await expect(onTo('pebble')).rejects.toThrow('"pebble"')
-    expect(runtime.bots.list().find((bot) => bot.id === created.id)?.agent).not.toBe('custom-acp')
+    expect(runtime.parts.bots.records.list().find((bot) => bot.id === created.id)?.agent).not.toBe(
+      'custom-acp'
+    )
   }, 60_000)
 
   // Starts the real agent program under Orca's supervisor and the real chat host: seconds, not ms.
@@ -183,11 +185,11 @@ describe('a bot on a custom ACP agent', () => {
     await waitForRow(sessionId, 'Pebble heard you.')
     await stopStructuredAgentSessionRuntime()
     writeFileSync(
-      join(botHomeFolder(runtime.bots.list()[0]!), 'SOUL.md'),
+      join(botHomeFolder(runtime.parts.bots.records.list()[0]!), 'SOUL.md'),
       '# Lantern\n\nNow a tide clerk.\n'
     )
     await openJournalSlot()
-    await runtime.ensureStructuredAgentSessionHost()
+    await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
     await sendChat(sessionId, 'are you still there')
     await until(() => (requests('session/prompt').length === 2 ? true : null), 'the resumed turn')
     expect(requests('session/load')[0]?.params?._meta?.orca?.systemPrompt).toContain('tide clerk')
@@ -207,14 +209,14 @@ describe('a bot on a custom ACP agent', () => {
     await waitForRow(sessionId, 'Pebble heard you.')
     await writeForkPauseAll(true, { by: 'test' })
     const mailbox = `orca_session_id:${sessionId}`
-    runtime.getOrchestrationDb().messages.insertMessage({
+    runtime.parts.orchestration.getOrchestrationDb().messages.insertMessage({
       from: 'term_made_up_worker',
       to: mailbox,
       subject: 'The tide table changed',
       body: 'Check the new tide table.',
       type: 'status'
     })
-    runtime.deliverPendingMessagesForHandle(mailbox)
+    runtime.parts.mail.deliverPendingMessagesForHandle(mailbox)
     // ast-grep-ignore: test-no-real-time-wait -- nothing signals a mail that was not sent, so the hold is proven over a window.
     await new Promise((resolveWait) => setTimeout(resolveWait, 1500))
     expect(requests('session/prompt')).toHaveLength(1)
@@ -233,8 +235,8 @@ describe('a bot on a custom ACP agent', () => {
     async (purpose) => {
       const { runtime, sessionId } = await botOnPebble({ ownsPrompt: true })
       await waitForRow(sessionId, 'Pebble heard you.')
-      const db = runtime.getOrchestrationDb()
-      const toBotId = runtime.bots.list()[0]?.id ?? ''
+      const db = runtime.parts.orchestration.getOrchestrationDb()
+      const toBotId = runtime.parts.bots.records.list()[0]?.id ?? ''
       const runId = db.runs.createRun({
         objective: 'asker',
         coordinatorHandle: null,
@@ -272,7 +274,7 @@ describe('a bot on a custom ACP agent', () => {
       if (admitted.kind !== 'sent') {
         throw new Error(`not admitted: ${admitted.kind}`)
       }
-      runtime.deliverPendingMessagesForHandle(mailbox)
+      runtime.parts.mail.deliverPendingMessagesForHandle(mailbox)
       await until(
         () => (requests('session/prompt').length === 2 ? true : null),
         'the request reaching the agent'
@@ -299,8 +301,8 @@ describe('a bot on a custom ACP agent', () => {
     const { runtime, sessionId } = await botOnPebble({ ownsPrompt: true })
     await waitForRow(sessionId, 'Pebble heard you.')
     turnEndHook.held = true
-    const db = runtime.getOrchestrationDb()
-    const toBotId = runtime.bots.list()[0]?.id ?? ''
+    const db = runtime.parts.orchestration.getOrchestrationDb()
+    const toBotId = runtime.parts.bots.records.list()[0]?.id ?? ''
     const runId = db.runs.createRun({
       objective: 'asker',
       coordinatorHandle: null,
@@ -337,7 +339,7 @@ describe('a bot on a custom ACP agent', () => {
     if (admitted.kind !== 'sent') {
       throw new Error(`not admitted: ${admitted.kind}`)
     }
-    runtime.deliverPendingMessagesForHandle(mailbox)
+    runtime.parts.mail.deliverPendingMessagesForHandle(mailbox)
     await until(
       () => (requests('session/prompt').length === 2 ? true : null),
       'the question reaching the agent'

@@ -41,8 +41,8 @@ describe('the bot a service mails reads who sent it', () => {
   let runtime: OrcaRuntimeService
   beforeEach(() => {
     ;({ db, runtime } = setupBotMail(h))
-    vi.spyOn(runtime, 'readMachineName').mockReturnValue('Home Desk')
-    vi.spyOn(runtime, 'pairedDeviceName').mockImplementation((id) =>
+    vi.spyOn(runtime.parts.host, 'readMachineName').mockReturnValue('Home Desk')
+    vi.spyOn(runtime.parts.host, 'pairedDeviceName').mockImplementation((id) =>
       id === 'device_build' ? 'Build Box' : null
     )
   })

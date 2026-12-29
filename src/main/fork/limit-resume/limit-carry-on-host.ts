@@ -20,9 +20,9 @@ let started = false
 
 /** Tells the coordinator of each open Dispatch the chat works, as a Dispatch's own status mail. */
 function tellCoordinator(runtime: LimitCarryOnRuntime, sessionId: string, text: string): void {
-  let db: ReturnType<LimitCarryOnRuntime['getOrchestrationDb']>
+  let db: ReturnType<LimitCarryOnRuntime['parts']['orchestration']['getOrchestrationDb']>
   try {
-    db = runtime.getOrchestrationDb()
+    db = runtime.parts.orchestration.getOrchestrationDb()
   } catch {
     // No orchestration store here: no worker has a coordinator to tell.
     return
@@ -38,7 +38,7 @@ function tellCoordinator(runtime: LimitCarryOnRuntime, sessionId: string, text: 
       senderDispatchId: dispatch.id
     })
     try {
-      runtime.notifyMessageArrived(message.to_handle, message.type)
+      runtime.parts.mail.notifyMessageArrived(message.to_handle, message.type)
     } catch {
       // The mail is stored: the coordinator's next check finds it.
     }
@@ -53,13 +53,13 @@ export function startForkLimitCarryOn(runtime: LimitCarryOnRuntime): void {
   const labels = new Map<string | null, string>()
   const settings = (): unknown => {
     try {
-      return runtime.requireStore().getSettings()
+      return runtime.parts.host.requireStore().getSettings()
     } catch {
       return null
     }
   }
   const candidates = async () => {
-    const snapshot = await runtime.getAccountsSnapshot()
+    const snapshot = await runtime.parts.host.accounts.getSnapshot()
     const read = limitSwitchCandidates(snapshot, Date.now(), settings() as never)
     read.forEach((candidate) => labels.set(candidate.accountId, candidate.label))
     return read
