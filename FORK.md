@@ -13642,6 +13642,22 @@ ones `SLRM-123 `).
   - **What counts.** A run that ends `completed` raises `run_succeeded`; a run that ends
     `dispatch_failed` raises `run_failed`. Skipped runs and events a bot's chat answered in a turn
     raise nothing. An automation never starts itself.
+  - **A failed start tried again is one failure (BAD-2159).** Since upstream v1.4.324 (#82451) a
+    scheduled run whose agent failed to start is tried up to four more times, each a run of its own,
+    and every one raised `run_failed`. Its rules now start once for the slot: when a try fails with
+    none to follow, or on the first scheduler pass that finds the tries given up (the next slot came,
+    the grace time passed, the automation was switched off, or a person's Run now did the job). The
+    event is about the slot's last failed run. A retry that works raises only `run_succeeded`; a
+    failure that is not tried again (a manual or event run, or one that is not temporary) raises it at
+    once, as before. A one-time wait's tries follow the same rule. A slot whose tries are not over is
+    kept in `fork-automation-slot-failures.json` in the app's data folder (mode 0600, 90 days, the
+    newest 500), so a restart between two tries loses nothing; one already told is kept too, so a slot
+    tried again after its automation was switched back on tells nothing twice. Limit: an automation
+    removed between two tries raises nothing. Code: `src/main/fork/automation-chain-retries/`. Test:
+    `slot-failures.test.ts`, through the real service and store: five failures over a restart, a
+    working retry, a permanent failure first and second, a manual run, each way the tries are given up
+    and a wait; all but the manual run's fail with the change undone. Upstream hook:
+    `automation-service.ts` calls `forkRunDueAutomations` for its due pass.
   - **The switch.** Having an `automation.*` rule is that automation's "can be triggered by
     automations" switch: nothing chains into an automation without one. `forkAutomationChaining`
     (default on) switches every chained start off on this host.
@@ -16968,6 +16984,7 @@ Apply these in this order. Each one is a single commit.
 821. `BAD-2134 An agent's edit of the prompt or trigger of another of its automations into the work of one a person switched off waits for a person, as making it again does`
 822. `BAD-2136 The CI fix loop limit counts a commit any agent run on this host made, for every github.ci_failed rule on the branch, so two rules cannot keep each other's loop alive; a person's commit still starts the count again`
 823. `BAD-2141 A look-around or tidy-up run that hides its chat id is found by its process on every automation, orchestration and connector reply call that writes, and automation.delete, runNow, rerun and cancelRun refuse such a run`
+824. `BAD-2159 A scheduled run whose agent fails to start and is tried again starts its automation.run_failed rules once for the slot, on the last failure or when the tries are given up, never five times and never not at all`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
