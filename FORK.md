@@ -15508,6 +15508,26 @@ ones `SLRM-123 `).
   - **Code.** The id: `interactive-tool.ts` and `native-chat-approval-envelope.ts`. The check:
     `approvalOpen` in `pane-screen-claims.ts`.
 
+- **A message that waited offline for a long time asks before the phone sends it (BAD-2184).** A
+  message written on the phone while its computer is away waits in a queue and went by itself as
+  soon as the computer was back, however old it was: "yes, go on" from last night could answer
+  whatever the chat asks this morning.
+  - **The limit.** A message older than 30 minutes (`OFFLINE_SEND_MAX_AGE_MS`) when its turn comes is
+    paused instead, with the caption "Written yesterday, 10:15 PM - tap Send to send it". A newer
+    one behind it waits too, so nothing overtakes it; after the tap the newer ones go by themselves
+    in order. The queue's resume button sends off everything in it, and a saved edit counts as
+    written now. A younger message goes by itself as before.
+  - **The time.** Each message keeps the time it was written, saved with the chat's draft, so a
+    queue that comes back after the app was closed (paused, as before) says when each was written.
+    One saved by an older app has no time and keeps the plain caption.
+  - **The phone's clock.** The wait is measured on the wall clock and on the app's running clock,
+    and the longer counts; a wall clock set back more than a minute asks too. Limit: the running
+    clock can stop while the phone sleeps, so a clock set back by about as long as the phone slept
+    is not seen.
+  - **Test.** `mobile/src/fork/offline-send-age/offline-send-age.fork.test.ts` (the real queue hook,
+    its captions and the saved drafts).
+  - **Code.** `offline-send-age.ts` beside the queue store, `mobile-native-chat-offline-sends.ts`.
+
 - **File replies to chat apps stay in the workspace (BAD-1959).** Since upstream v1.4.313 `orca
   bot reply --file` on a Telegram, Feishu or Lark or iMessage chat sends the files during
   `connector.reply`: the app process reads each path the reply names and posts it
@@ -17523,6 +17543,7 @@ Apply these in this order. Each one is a single commit.
 860. `BAD-2212 A goal loop's look at its workspace never locks the index, and a test finds every git diff and reads its arguments`
 861. `BAD-2198 Tests follow the linked folders a rewind left out to the chat's notice, on the desktop and the phone`
 862. `BAD-2221 Allow and Deny in the chat view of a terminal agent carry the id of the request they were drawn for, and the host types nothing when the terminal waits on another`
+863. `BAD-2184 A phone message that waited offline for more than 30 minutes is paused with the time it was written, instead of going by itself`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -20123,6 +20144,11 @@ Upstream files only get short hooks, which keeps merges small:
   `mobile-native-chat-permission-send.ts`, `use-mobile-bridge-chat-prompt-writes.ts` and
   `use-mobile-native-chat-prompt-presentation.ts`. A merge that drops the id or a host check fails
   `terminal-approval-answer.test.ts`; the carrying in the cards has no test.
+- An old offline message asks (BAD-2184), small edits in the phone's stock files:
+  `mobile-native-chat-offline-sends.ts` stamps `writtenAt` and `waitsSince` (queue, edit, resume),
+  and `beginMobileNativeChatOfflineSend` pauses as `old` when `offlineWaitTooLong`;
+  `mobile-native-chat-saved-drafts.ts` keeps `writtenAt`; `MobileNativeChatOfflineQueue.tsx` words
+  both. A merge that drops one fails `offline-send-age.fork.test.ts`.
 - Agent creates with repository programs off (BAD-1720), small edits in stock files:
   `gitExecFileAsync` in `git-exec-file.ts` runs through `forkGitWithRepoProgramsOff` (since
   v1.4.322 from `repo-programs-off/git-exec-file-hooks.ts`);

@@ -53,6 +53,8 @@ export type MobileNativeChatSavedQueuedSend = {
   images: readonly MobileNativeChatSavedImage[]
   files: readonly MobileNativeChatSavedFile[]
   targetSelection?: StructuredAgentSessionTargetSelection
+  /** Fork BAD-2184: when it was written, for its caption. */
+  writtenAt?: number
 }
 
 // A group post that failed and came back to the box; sent again unchanged, it keeps this id.
@@ -189,6 +191,10 @@ const parseSavedTarget = (value: unknown): MobileNativeChatSavedTargetSelection 
     : undefined
 }
 
+// The largest time a Date holds, so a damaged row never breaks the caption's formatter.
+const isSavedTime = (value: unknown): value is number =>
+  typeof value === 'number' && Math.abs(value) <= 8.64e15
+
 function parseQueued(send: Record<string, unknown>): MobileNativeChatSavedQueuedSend | null {
   if (typeof send.text !== 'string') {
     return null
@@ -201,7 +207,8 @@ function parseQueued(send: Record<string, unknown>): MobileNativeChatSavedQueued
     skillOrigin: typeof send.skillOrigin === 'string' ? send.skillOrigin : null,
     images: parseList(send.images, parseImage),
     files: parseList(send.files, parseFile),
-    ...(targetSelection ? { targetSelection } : {})
+    ...(targetSelection ? { targetSelection } : {}),
+    ...(isSavedTime(send.writtenAt) ? { writtenAt: send.writtenAt } : {})
   }
 }
 

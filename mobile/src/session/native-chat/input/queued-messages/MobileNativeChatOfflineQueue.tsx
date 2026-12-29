@@ -4,8 +4,9 @@ import { useClipboardWriter } from '../../../../platform/clipboard/clipboard'
 import { useContext, useMemo } from 'react'
 import { isBotGroupMemberSession } from '../../../../../../src/shared/bots/groups/bot-group'
 import { queuedMessageCardLine } from '../../../../../../src/shared/agent-session/view/structured-agent-session-queued-cards'
+import { formatOfflineAsOfTime } from '../../../../components/host-connection/offline-as-of-time'
 import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
-import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { useMobileTranslation, useMobileUiLocale } from '../../../../i18n/use-mobile-translation'
 import type { MobileQueuedMessageCard } from './mobile-structured-queued-message-cards'
 import type { MobileNativeChatOfflineQueue as Queue } from '../../composer/delivery/use-mobile-native-chat-offline-sends'
 import { MobileNativeChatQueuedMessages } from './MobileNativeChatQueuedMessages'
@@ -24,6 +25,7 @@ export function MobileNativeChatOfflineQueue({
   sessionId: string | null
 }): React.JSX.Element | null {
   const t = useMobileTranslation()
+  const uiLocale = useMobileUiLocale()
   const clipboard = useClipboardWriter()
   const { hostName } = useContext(MobileNativeChatNoticeContext)
   const member = isBotGroupMemberSession(sessionId)
@@ -52,26 +54,40 @@ export function MobileNativeChatOfflineQueue({
         path: image.path
       }))
       const line = queuedMessageCardLine({ text: send.text, images })
+      const written =
+        send.writtenAt === undefined ? null : formatOfflineAsOfTime(send.writtenAt, t, uiLocale)
       const caption =
         send.paused === 'failed'
           ? t('chat.offlineQueue.failed', "Couldn't send — tap Send to retry")
           : send.paused === 'closed'
-            ? t('chat.offlineQueue.closed', 'Not sent before Orca closed')
-            : send.paused
-              ? t('chat.queuedMessages.pausedState', 'Paused')
-              : behindPaused
-                ? t('chat.offlineQueue.behind', 'Waiting — a message ahead needs attention')
-                : switchesTo
-                  ? t('session.queuedMessageCardRow.switchesTo', 'Switches to {{agent}}', {
-                      agent: mobileTuiAgentLabel(switchesTo)
-                    })
-                  : offline
-                    ? hostName
-                      ? t('chat.offlineQueue.waitingFor', 'Sends when {{host}} is back', {
-                          host: hostName
-                        })
-                      : t('chat.offlineQueue.waiting', 'Sends when the desktop is back')
-                    : null
+            ? written
+              ? t(
+                  'fork.offlineQueue.closedWritten',
+                  'Written {{time}}, not sent before Orca closed',
+                  {
+                    time: written
+                  }
+                )
+              : t('chat.offlineQueue.closed', 'Not sent before Orca closed')
+            : send.paused === 'old' && written
+              ? t('fork.offlineQueue.old', 'Written {{time}} — tap Send to send it', {
+                  time: written
+                })
+              : send.paused
+                ? t('chat.queuedMessages.pausedState', 'Paused')
+                : behindPaused
+                  ? t('chat.offlineQueue.behind', 'Waiting — a message ahead needs attention')
+                  : switchesTo
+                    ? t('session.queuedMessageCardRow.switchesTo', 'Switches to {{agent}}', {
+                        agent: mobileTuiAgentLabel(switchesTo)
+                      })
+                    : offline
+                      ? hostName
+                        ? t('chat.offlineQueue.waitingFor', 'Sends when {{host}} is back', {
+                            host: hostName
+                          })
+                        : t('chat.offlineQueue.waiting', 'Sends when the desktop is back')
+                      : null
       built.push({
         messageId: send.id,
         position: built.length,
@@ -85,14 +101,14 @@ export function MobileNativeChatOfflineQueue({
         // Goals are commands and use a different submission path.
         ...(send.goal ? { command: true as const } : {}),
         line: line.trim() ? line : send.files.map((file) => file.name).join(', '),
-        needsAttention: member || send.paused === 'failed' || send.paused === 'edit',
+        needsAttention: member || (send.paused !== undefined && send.paused !== 'closed'),
         caption: member
           ? t('chat.offlineQueue.member', 'Send this message in the group chat.')
           : caption
       })
     }
     return built
-  }, [agent, hostName, member, offline, queue.sends, ready, t])
+  }, [agent, hostName, member, offline, queue.sends, ready, t, uiLocale])
   if (cards.length === 0) {
     return null
   }

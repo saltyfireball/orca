@@ -14,6 +14,7 @@ import type {
   MobileNativeChatInFlightSend,
   MobileNativeChatSavedQueuedSend
 } from '../drafts/mobile-native-chat-saved-drafts'
+import { offlineWaitStart, offlineWaitTooLong, type OfflineWaitStart } from './offline-send-age'
 import { createListenerSet } from '../../../../../../src/shared/collections/listener-set'
 
 /** A message sent while the desktop was out: it waits on the phone and never sat in the composer. */
@@ -29,11 +30,15 @@ export type MobileNativeChatOfflineSend = {
   readonly skills: readonly AgentJournalSkillRef[]
   readonly skillOrigin: string | null
   readonly targetSelection?: StructuredAgentSessionTargetSelection
-  /** Set once it may only go on a tap: its send didn't go through, Orca closed before it went, or an edit was left empty. */
-  readonly paused?: 'failed' | 'closed' | 'edit'
+  /** Set once it may only go on a tap: its send didn't go through, Orca closed before it went, an edit was left empty, or it waited too long (fork BAD-2184). */
+  readonly paused?: 'failed' | 'closed' | 'edit' | 'old'
   /** On its way: it keeps its place until the send settles, but takes no new action. */
   readonly sending?: true
   readonly editKey?: string
+  /** Fork BAD-2184: when it was written; kept over a restart. */
+  readonly writtenAt?: number
+  /** Fork BAD-2184: when the person last sent it off, by both of the phone's clocks. */
+  readonly waitsSince?: OfflineWaitStart
 }
 
 const NO_SENDS: readonly MobileNativeChatOfflineSend[] = []
@@ -77,9 +82,13 @@ export function readMobileNativeChatOfflineSends(
 
 export function queueMobileNativeChatOfflineSend(
   scope: string,
-  send: Omit<MobileNativeChatOfflineSend, 'id' | 'seq' | 'editKey'>
+  send: Omit<MobileNativeChatOfflineSend, 'id' | 'seq' | 'editKey' | 'writtenAt' | 'waitsSince'>
 ): void {
-  write(scope, (current) => [...current, { ...send, id: createUuidV4(), seq: nextSeq++ }])
+  const waitsSince = offlineWaitStart()
+  write(scope, (current) => [
+    ...current,
+    { ...send, id: createUuidV4(), seq: nextSeq++, writtenAt: waitsSince.wall, waitsSince }
+  ])
 }
 
 export function removeMobileNativeChatOfflineSends(scope: string, ids: readonly string[]): void {
@@ -156,7 +165,8 @@ export function savedMobileNativeChatOfflineSends(
             skillOrigin: send.skillOrigin,
             images: send.images.map(({ path }) => ({ path })),
             files: savedMobileNativeChatFiles(send.files),
-            ...(send.targetSelection ? { targetSelection: send.targetSelection } : {})
+            ...(send.targetSelection ? { targetSelection: send.targetSelection } : {}),
+            ...(send.writtenAt === undefined ? {} : { writtenAt: send.writtenAt })
           }
         ]
   )
@@ -212,7 +222,11 @@ export function finishMobileNativeChatOfflineEdit(
           return row
         }
         const { paused: _paused, ...next } = { ...send, ...body }
-        return paused ? { ...next, paused } : next
+        if (paused) {
+          return { ...next, paused }
+        }
+        const waitsSince = offlineWaitStart()
+        return outcome === 'save' ? { ...next, writtenAt: waitsSince.wall, waitsSince } : next
       }),
     body !== undefined
   )
@@ -232,6 +246,12 @@ export function beginMobileNativeChatOfflineSend(
     (!manual && (queued.paused || sends[0] !== queued)) ||
     sends.some((send) => send.sending)
   ) {
+    return undefined
+  }
+  if (!manual && offlineWaitTooLong(queued.waitsSince)) {
+    write(scope, (current) =>
+      current.map((send) => (send === queued ? { ...send, paused: 'old' as const } : send))
+    )
     return undefined
   }
   write(scope, (current) =>
@@ -294,10 +314,12 @@ export function dropMobileNativeChatOfflineSends(scope: string): void {
   write(scope, () => NO_SENDS)
 }
 
+/** The tap sends off everything that waits here, so each one's wait starts again. */
 export function resumeMobileNativeChatOfflineSends(scope: string): void {
+  const waitsSince = offlineWaitStart()
   write(scope, (current) =>
     current.some((send) => send.paused)
-      ? current.map(({ paused: _paused, ...send }) => send)
+      ? current.map(({ paused: _paused, ...send }) => ({ ...send, waitsSince }))
       : current
   )
 }

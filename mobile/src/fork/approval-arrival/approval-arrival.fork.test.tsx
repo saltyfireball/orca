@@ -20,7 +20,10 @@ vi.mock('react-native-svg', () => {
   const more = ['Polyline', 'RadialGradient', 'Rect', 'Stop', 'default']
   return Object.fromEntries([...names, ...more].map((name) => [name, () => null]))
 })
-vi.mock('../../i18n/use-mobile-translation', () => ({ useMobileTranslation: () => translate }))
+vi.mock('../../i18n/use-mobile-translation', () => ({
+  useMobileTranslation: () => translate,
+  useMobileUiLocale: () => 'en'
+}))
 vi.mock('../../session/native-chat/transcript/message-content/MobileNativeChatMarkdown', () => ({
   MobileNativeChatMarkdown: ({ content }: { content: string }) => content
 }))
