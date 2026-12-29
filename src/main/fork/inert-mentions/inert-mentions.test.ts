@@ -7,6 +7,8 @@ import {
   connectorPlainMessages
 } from '../../../shared/connector-asker-prompt'
 import type { ConnectorAsker } from '../../../shared/connectors/connector-cloud-contract'
+import { buildFixBrokenChecksPrompt } from '#shared/source-control/checks/pr-checks-fix-prompt'
+import { buildPRCommentsResolutionPrompt } from '#shared/source-control/review-comments/pr-comments-resolution-prompt'
 import { automationRunPrompt } from '../../automations/automation-event-prompt'
 import { buildPrBabysitFixMessage } from '../pr-babysit/pr-babysit-message'
 import {
@@ -126,6 +128,67 @@ it('breaks an @ path in a CI job name and its log', () => {
     read: { checks: [check], details: { 'check-run:5': { jobs: [job] } } } as never
   })
   expect(text).toContain('Error: read ')
+  expect(namesAFile(text)).toBe(false)
+  expect(text).not.toContain(`n${SECRET}`)
+})
+
+// BAD-2205: the two prompts a person starts with a button.
+it('breaks an @ path in the Resolve comments prompt, and keeps names, emails and the file it is on', () => {
+  const comment = (path: string) => ({
+    id: 1,
+    author: `sam ${SECRET}`,
+    authorAvatarUrl: '',
+    body: `see ${SECRET}, thanks @sam (sam@example.com)\n${SECRET}\n\u001B[0m${SECRET}`,
+    createdAt: '',
+    url: 'https://github.com/acme/api/pull/12#discussion_r1',
+    path,
+    line: 4
+  })
+  const text = buildPRCommentsResolutionPrompt({
+    reviewKind: 'PR',
+    reviewNumber: 12,
+    reviewTitle: `Fix ${SECRET}`,
+    reviewUrl: 'https://github.com/acme/api/pull/12',
+    groups: [
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fields the prompt reads.
+      {
+        kind: 'thread',
+        threadId: 't1',
+        root: comment('@types/a.ts'),
+        replies: [comment('src/@modal/logo@2x.tsx'), comment(`docs/a ${SECRET}`)]
+      } as never
+    ]
+  })
+  expect(text).toContain('"path": "@types/a.ts"')
+  expect(text).toContain('"path": "src/@modal/logo@2x.tsx"')
+  expect(text).toContain('@sam (sam@example.com)')
+  expect(namesAFile(text.replace('"@types/a.ts"', ''))).toBe(false)
+  expect(text).not.toContain(`n${SECRET}`)
+})
+
+it('breaks an @ path in the Fix checks prompt: check name, link, review title and log', () => {
+  const text = buildFixBrokenChecksPrompt({
+    reviewNumber: 12,
+    reviewTitle: `Fix ${SECRET}`,
+    reviewUrl: 'https://github.com/acme/api/pull/12',
+    checks: [
+      {
+        name: `build ${SECRET}`,
+        status: 'completed',
+        conclusion: 'failure',
+        url: `https://ci.example.com/@acme/1 ${SECRET}`,
+        checkRunId: 5
+      }
+    ],
+    checkRunDetailsByCheckKey: {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fields the prompt reads.
+      'check-run:5': {
+        jobs: [{ name: 'job', logTail: `npm ERR! @acme/api ${SECRET}\n${SECRET}` }]
+      } as never
+    }
+  })
+  expect(text).toContain('npm ERR! ')
+  expect(text).toContain('https://ci.example.com/@acme/1')
   expect(namesAFile(text)).toBe(false)
   expect(text).not.toContain(`n${SECRET}`)
 })
