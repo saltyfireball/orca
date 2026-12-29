@@ -22,6 +22,7 @@ import { fenceQuotedText, joinQuotedParts } from './quoted-text-fence'
 import { slackMarkupShownText } from './connectors/slack-message-markup'
 import { formatConnectorFileLine, shownConnectorName } from './connectors/connector-file-line'
 import { sliceAtCodeUnitLimit } from './text/surrogate-safe-text-slice'
+import { forkInertMentions, forkMentionsShown } from './fork/inert-mentions'
 
 const PLACE_KINDS: Record<ConnectorAsker['place']['kind'], string> = {
   direct_message: 'direct message',
@@ -85,7 +86,9 @@ function personText(
   source: ConnectorSource,
   person: { userId: string; name?: string | undefined }
 ): string {
-  const name = shownPersonName(person.name)
+  const shown = shownPersonName(person.name)
+  // Fork (BAD-2163): a person picks their own name.
+  const name = shown && forkInertMentions(shown)
   if (source === 'slack' || (source === 'lark' && person.userId.startsWith('ou_'))) {
     const id = sourceId(person.userId)
     if (id === null) {
@@ -251,10 +254,12 @@ export function connectorPlainMessages(
   note?: string
 ): string {
   const together = messages.length > 1
+  // Fork (BAD-2163): nobody is named, so none of it counts as the owner's.
   const text = messages
     .map((message) => {
       const sent = connectorSentLine(message.sent, together)
-      return sent ? `${sent}\n${message.text}` : message.text
+      const words = forkInertMentions(message.text)
+      return sent ? `${sent}\n${words}` : words
     })
     .join('\n\n')
   return note ? `${text}\n\n${note}` : text
@@ -279,7 +284,7 @@ export function connectorAskerPrompt(
   const context = (from: ConnectorAsker) =>
     from.context.map((item) => [contextPart(source, from, item), true] as const)
   const earlier = asker.earlierOwn ? earlierOwnParts(asker.earlierOwn) : []
-  const prompt = joinQuotedParts([
+  const parts: (readonly [string, boolean])[] = [
     [connectorAskerHeader(source, asker), false],
     [NOTE, false],
     ...context(asker),
@@ -288,7 +293,11 @@ export function connectorAskerPrompt(
     ...later.flatMap(({ asker: from, sent }) =>
       from ? [...context(from), ...message(from, sent)] : []
     )
-  ])
+  ]
+  // Fork (BAD-2163): an @ in anyone else's words names no file.
+  const prompt = joinQuotedParts(
+    parts.map(([part, others]) => [others ? forkInertMentions(part) : part, others] as const)
+  )
   const notes = [asker.note, note].filter(Boolean).join('\n\n')
   return notes ? { ...prompt, text: `${prompt.text}\n\n${notes}` } : prompt
 }
@@ -322,7 +331,7 @@ export function connectorMessageShownText(text: string): string | null {
       return null
     }
     if (label === MESSAGE_LABEL) {
-      messages.push(lines.slice(index + 2, close).join('\n'))
+      messages.push(forkMentionsShown(lines.slice(index + 2, close).join('\n')))
     }
     index = close + 1
   }
