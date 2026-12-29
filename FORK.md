@@ -7517,8 +7517,15 @@ ones `SLRM-123 `).
       all safe" leaves it. When the mount table cannot be read, or the mount folder has files in it
       (it may be a plain folder), the row says Orca could not tell. Forgetting either asks a second
       time, tracked by Orca or not, and main refuses it without that yes. `orca lost-work` marks the
-      row and its JSON carries `missingDrive`. Not covered: Windows drive letters, and drives mounted
-      anywhere else.
+      row and its JSON carries `missingDrive`.
+    - Other places (BAD-2137). On Windows a path whose drive letter, or network share, is not there reads
+      as not connected, and one that cannot be read as "could not tell". On Linux a folder `/etc/fstab`
+      mounts a disk at counts too, wherever it is (the deepest one that holds the path; `noauto` entries
+      included). A disk mounted by hand at a folder such as `/data` leaves no trace, so when that whole top
+      folder is gone or empty Orca says it could not tell and keeps the workspace; one with other files in
+      it has only lost the workspace. Not covered: a disk mounted by hand deeper than that, one mounted
+      into a folder on Windows, and on macOS a disk mounted outside `/Volumes`. The Windows part is
+      proved by unit tests only.
     - Code: `lost-work-forget.ts`, `lost-work-missing-drive.ts`. Tests: `lost-work-actions.test.ts`
       (real git: two missing, a locked and a present worktree; the drive returns with its staged file),
       `lost-work-missing-drive.test.ts`, `lost-work-scan.test.ts`, `lost-work-bulk.test.ts`.
@@ -7537,7 +7544,7 @@ ones `SLRM-123 `).
     - An older window or phone shows such a row as "Couldn't check for changes" with no drive name, since
       the host sends the kinds it already knows (`git-status-error`, `git-unknown`) and the drive beside
       them.
-    - Not covered: as for Forget, Windows drive letters and drives mounted elsewhere; and a delete a
+    - Not covered: the places Forget does not cover (above); and a delete a
       person or `orca worktree rm` asks for by name of a workspace whose own checkout is on such a drive.
     - Code: `unplugged-drive.ts`, `cleanup-missing-drive.ts`, `src/shared/fork/missing-drive-words.ts`,
       `src/renderer/src/fork/cleanup-drive/`. Tests, real git with a moved folder standing for the drive:
@@ -16580,6 +16587,7 @@ Apply these in this order. Each one is a single commit.
 792. `BAD-2162 The CLI build makes #shared/ imports relative in out/shared too, so every built module loads and a release can be built from upstream v1.4.326`
 793. `BAD-2182 Live Claude chats and the model listing drop the auth variables the shell profile exports again: both child env builders share one body that strips them (BAD-1192), with the BAD-1202 and gateway exceptions kept`
 794. `BAD-2187 A branch that removed lines from a merge=union file is no longer deleted as merged: the merged-branch proof overrides Git's built-in union driver too`
+795. `BAD-2137 The missing-drive check of cleanup, Lost work and companion removals knows Windows drive letters and network shares, and on Linux the folders fstab mounts, and keeps a workspace whose whole top folder is gone or empty`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
