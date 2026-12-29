@@ -133,6 +133,8 @@ export type OwnerControlAction =
   | 'github-review'
   // BAD-2123: upstream's github.mergePR, github.setPRAutoMerge and gitlab.mergeMR, spoken by hand.
   | 'pr-merge'
+  // BAD-2186: `orca computer ... --restore-window` and `launch-app --activate`.
+  | 'computer-foreground'
 
 export type PairingPersonAction = PairingAccessAction | OwnerControlAction
 
@@ -205,7 +207,9 @@ export const PAIRING_PERSON_ACTION_TEXT: Record<PairingPersonAction, string> = {
   'github-review':
     'posting a review on a GitHub pull request with your login (approving it, asking for changes or commenting)',
   'pr-merge':
-    'merging a GitHub pull request or a GitLab merge request with your login, or changing its auto-merge'
+    'merging a GitHub pull request or a GitLab merge request with your login, or changing its auto-merge',
+  'computer-foreground':
+    'bringing an app to the front and using your own keyboard and pointer in it'
 }
 
 export function isPairingAccessAction(action: PairingPersonAction): boolean {

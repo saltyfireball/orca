@@ -85,6 +85,8 @@ function namesChatCaller(method: string): boolean {
 function namesDesktopBridgeCaller(method: string): boolean {
   return (
     method.startsWith('browser.') ||
+    // Fork (BAD-2186): the host asks a person before a chat's or terminal's agent takes the screen.
+    method.startsWith('computer.') ||
     method === 'agent.launch' ||
     method === 'agent.launchReplay' ||
     method === 'bots.googleSetup.write'

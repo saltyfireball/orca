@@ -8,6 +8,7 @@ import {
 } from '../../../../computer/sidecar-transport/sidecar-client'
 import { assertTeamAllowsComputerUse } from '../../../../computer/computer-team-policy'
 import { defineMethod } from '../../core'
+import { forkComputerForegroundPerson } from '../../../../fork/computer-foreground/computer-foreground-person'
 import {
   Click,
   ComputerObserveTarget,
@@ -81,7 +82,8 @@ export const COMPUTER_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: LaunchApp,
-    handler: async (params) => {
+    handler: async (params, ctx) => {
+      await forkComputerForegroundPerson(ctx, params)
       return await callComputerSidecarLaunchApp(params)
     }
   }),
@@ -101,7 +103,8 @@ export const COMPUTER_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: ComputerObserveTarget,
-    handler: async (params) => {
+    handler: async (params, ctx) => {
+      await forkComputerForegroundPerson(ctx, params)
       return await callComputerSidecarSnapshot(params)
     }
   }),
@@ -111,7 +114,8 @@ export const COMPUTER_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: Click,
-    handler: async (params) => {
+    handler: async (params, ctx) => {
+      await forkComputerForegroundPerson(ctx, params)
       return await callComputerSidecarAction('click', params)
     }
   }),
@@ -121,7 +125,8 @@ export const COMPUTER_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: PerformSecondaryAction,
-    handler: async (params) => {
+    handler: async (params, ctx) => {
+      await forkComputerForegroundPerson(ctx, params)
       return await callComputerSidecarAction('performSecondaryAction', params)
     }
   }),
@@ -131,7 +136,8 @@ export const COMPUTER_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: Scroll,
-    handler: async (params) => {
+    handler: async (params, ctx) => {
+      await forkComputerForegroundPerson(ctx, params)
       return await callComputerSidecarAction('scroll', params)
     }
   }),
@@ -141,7 +147,8 @@ export const COMPUTER_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: Drag,
-    handler: async (params) => {
+    handler: async (params, ctx) => {
+      await forkComputerForegroundPerson(ctx, params)
       return await callComputerSidecarAction('drag', params)
     }
   }),
@@ -151,7 +158,8 @@ export const COMPUTER_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: TypeText,
-    handler: async (params) => {
+    handler: async (params, ctx) => {
+      await forkComputerForegroundPerson(ctx, params)
       return await callComputerSidecarAction('typeText', params)
     }
   }),
@@ -161,7 +169,8 @@ export const COMPUTER_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: PressKey,
-    handler: async (params) => {
+    handler: async (params, ctx) => {
+      await forkComputerForegroundPerson(ctx, params)
       return await callComputerSidecarAction('pressKey', params)
     }
   }),
@@ -171,7 +180,8 @@ export const COMPUTER_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: Hotkey,
-    handler: async (params) => {
+    handler: async (params, ctx) => {
+      await forkComputerForegroundPerson(ctx, params)
       return await callComputerSidecarAction('hotkey', params)
     }
   }),
@@ -181,7 +191,8 @@ export const COMPUTER_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: PasteText,
-    handler: async (params) => {
+    handler: async (params, ctx) => {
+      await forkComputerForegroundPerson(ctx, params)
       return await callComputerSidecarAction('pasteText', params)
     }
   }),
@@ -191,7 +202,8 @@ export const COMPUTER_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: SetValue,
-    handler: async (params) => {
+    handler: async (params, ctx) => {
+      await forkComputerForegroundPerson(ctx, params)
       return await callComputerSidecarAction('setValue', params)
     }
   })

@@ -11,6 +11,8 @@ import {
 } from '../../../shared/orchestration/orchestration-timing-budgets'
 import { MAX_TIMER_DELAY_MS } from '../../../shared/concurrency/timer-delay'
 import { FILE_DOWNLOAD_TIMEOUT_MS } from '../../../shared/tool-output-limits'
+import { PAIRING_PERSON_CONFIRM_WAIT_MS } from '#shared/fork/pairing-person'
+import { forkTakesForeground } from '#shared/fork/takes-foreground'
 import { RuntimeClientError } from './types'
 
 const LONG_POLL_CLIENT_GRACE_MS = 10_000
@@ -50,6 +52,7 @@ export function resolveRuntimeMethodTimeoutMs(
     artifactMethodTimeoutMs(method),
     botUpdateTimeoutMs(method, params),
     workspaceMutationTimeoutMs(method, params),
+    computerForegroundTimeoutMs(method, params),
     requestTimeoutMs
   )
 }
@@ -116,6 +119,13 @@ export function botUpdateTimeoutMs(method: string, params: unknown): number {
     ('agent' in updates && updates.agent !== undefined) ||
     ('launch' in updates && updates.launch !== undefined && updates.launch !== null)
     ? AGENT_MODEL_CATALOG_REQUEST_TIMEOUT_MS
+    : 0
+}
+
+/** Fork (BAD-2186): the person's answer, then the action itself. */
+function computerForegroundTimeoutMs(method: string, params: unknown): number {
+  return forkTakesForeground({ method, params })
+    ? PAIRING_PERSON_CONFIRM_WAIT_MS + LONG_POLL_CLIENT_GRACE_MS + 60_000
     : 0
 }
 

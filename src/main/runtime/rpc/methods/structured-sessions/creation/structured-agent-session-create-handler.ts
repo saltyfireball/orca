@@ -40,6 +40,7 @@ import {
 } from './structured-agent-session-precommit-refusal'
 // Fork (SLRM-2099): refuse new chats while memory is over the threshold, when the user asked to.
 import { assertForkAgentLaunchAllowed } from '../../../../../fork/memory-truth/pressure-state'
+import { forkNotePersonFirstMessage } from '../../../../../fork/computer-foreground/chat-turn-starter'
 import {
   forkChatCreatePermissionPerson,
   forkChatForkPermissionPerson
@@ -106,6 +107,7 @@ export async function handleStructuredAgentSessionCreate(
   // Fork (BAD-1855): an agent's new chat wider than the owner's default and its own waits for a person.
   if ('worktree' in params) {
     await forkChatCreatePermissionPerson(ctx, params)
+    forkNotePersonFirstMessage(ctx, params.firstMessage?.clientMessageId)
   }
   if ('worktree' in params && params.forkFrom) {
     await ensureHostInstalled(ctx, params.agent)

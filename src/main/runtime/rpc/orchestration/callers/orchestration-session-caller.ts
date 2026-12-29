@@ -108,6 +108,10 @@ export function needsOrchestrationCallerResolution(
   if (SESSION_CALLER_METHODS.has(request.method)) {
     return request.orchestrationCompatibilityEvidence?.agentSessionId !== undefined
   }
+  // Fork (BAD-2186): only a computer action that takes the foreground asks whose chat it is.
+  if (fork.forkTakesForeground(request)) {
+    return request.orchestrationCompatibilityEvidence?.agentSessionId !== undefined
+  }
   if (!request.method.startsWith('orchestration.')) {
     return false
   }
