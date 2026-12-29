@@ -13,6 +13,7 @@ import {
   type BotTeamsLink,
   type BotTelegramLink
 } from './bot-types'
+import { forkKeepLinkMaker } from './fork/bot-link-maker'
 
 /** A link keeps the account it was made under; a new one takes the account signed in now. */
 export function stampBotLinkOwners(
@@ -46,11 +47,11 @@ export function stampBotLinkOwners(
     const was = botTelegramBots(previous).find(
       (entry) => entry.telegramBotId === link.telegramBotId
     )
-    return stamp(link, was)
+    return forkKeepLinkMaker(stamp(link, was), was)
   })
   const larkApps = botLarkApps(next).map((link): BotLarkLink => {
     const was = botLarkApps(previous).find((entry) => entry.appId === link.appId)
-    return stamp(link, was)
+    return forkKeepLinkMaker(stamp(link, was), was)
   })
   return {
     ...next,

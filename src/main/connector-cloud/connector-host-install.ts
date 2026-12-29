@@ -1,4 +1,5 @@
 // The connector and what moves with it, on any host: the desktop app, Electron `orca serve` and orcad.
+import { forkStartRemovedLinkSweep } from '../fork/removed-teammate-links/removed-teammate-links'
 import type { LocalMessageTriggers } from '../local-connectors/message-triggers'
 import { BotAvatarSync } from './bot-avatar-sync'
 import { refreshLinearLoginsIfPresent } from './connector-linear-refresh'
@@ -302,6 +303,8 @@ export function installConnectorHost({
     runtime.larkHostLifecycle = null
     larkInstall.stop()
   })
+  // Fork (BAD-2218): links of removed teammates that did not end are tried again.
+  stops.push(forkStartRemovedLinkSweep(runtime))
   // Connect Linear's login lasts a day: refresh it after startup's rush, and on wake where the host says.
   // Skip importing the Linear OAuth stack when no Linear workspace/token file exists on disk.
   let stopped = false

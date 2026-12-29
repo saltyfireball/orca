@@ -17,6 +17,7 @@ import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../co
 import { ownerOnly, requireTeamSharing } from '../access/caller-gates'
 import { removeBotShare } from '../../../../../bots/team-share/bot-share-access'
 import { sendBotInviteEmail } from '../../../../../bots/team-share/bot-invite-email'
+import { forkEndRemovedTeammateLinks } from '../../../../../fork/removed-teammate-links/removed-teammate-links'
 import { forkSyncBotShareInvitesAsOwner } from '../../../../../fork/blackfish-cloud/bot-share-invite-owner'
 import {
   forkGitHubSharesAllowed,
@@ -174,7 +175,10 @@ export const BOT_TEAM_SHARES_METHODS = [
       )
       await context.runtime.parts.workspaceRemoval.teammateWorkspaceEnding.endUnshared()
       // BAD-1957: revokes their invite; BAD-2049: only from the owner's own window or terminal.
-      const forkInviteNote = await forkSyncBotShareInvitesAsOwner(context, botId, 'remove')
+      const inviteNote = await forkSyncBotShareInvitesAsOwner(context, botId, 'remove')
+      // BAD-2218: ends the Telegram and Lark links they made.
+      const linksNote = await forkEndRemovedTeammateLinks(context.runtime, botId)
+      const forkInviteNote = [linksNote, inviteNote].filter(Boolean).join(' ')
       console.info('[bots] person removed from the share list', {
         botId,
         shareId,

@@ -44,6 +44,7 @@ import {
 } from '../../../../../telegram/telegram-token-connect'
 import type { RpcContext } from '../../../core'
 import { defineMethod } from '../../../core'
+import { forkStampLinkMaker } from '../../../../../fork/removed-teammate-links/removed-teammate-links'
 import { forkHoldTelegramBotMethods } from '../../../../../fork/pairing-person/telegram-bot-person'
 
 type TelegramRpcResult<T> = { ok: true; value: T } | { ok: false; error: string }
@@ -52,7 +53,8 @@ const fail = <T>(error: string): TelegramRpcResult<T> => ({ ok: false, error })
 
 const updateBot =
   (ctx: RpcContext) => (id: string, u: Parameters<typeof ctx.runtime.bots.update>[1]) =>
-    ctx.runtime.bots.update(id, u)
+    // Fork (BAD-2218): the link keeps who made it.
+    ctx.runtime.bots.update(id, forkStampLinkMaker(ctx, u))
 const pairingClient = (ctx: RpcContext) =>
   createTelegramPairingClient({ cloud: () => ctx.runtime.getConnectorCloud() })
 
