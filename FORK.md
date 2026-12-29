@@ -11676,11 +11676,25 @@ ones `SLRM-123 `).
     `fork-automation-caps.json`, mode 0600; 0 is none, `default`
     follows the setting). Spend is what the ledger holds for each run's chat or terminal, by
     local day, else the cost the run recorded when it finished; a reused session counts once.
-    Per run: the run's agent is paused at its turn's end (the agent is noted at launch, so a run
+    Per run: the run's agent is stopped inside its turn (BAD-2219 below; the agent is noted at launch, so a run
     started before a cap was set is not covered). Per day (the local day) and per week (the last
     7 days): a scheduled or event run is skipped, as `skipped_unavailable` with the spend and cap
     in run history, until the window moves on or the cap is raised, and a run in progress is
     paused; a person's Run now still goes, an agent's is skipped too (BAD-1543, see Pause all).
+  - **A run nobody attends stops inside its turn (BAD-2219).** A chat's cap used to be read only at
+    its turn's end, so one long turn of an automation's run could pass it many times over. Each
+    usage update (every Claude call, every Codex total) now checks the automation's caps, and a run
+    past one is stopped there and paused. Its history says which limit it was: "Stopped: this run's
+    estimated spend of $0.06 passed its spend cap of $0.05 a run." Only the turn the run's own
+    prompt started is cut: not a person's chat, not a turn a person wrote in, not a chat's own saved
+    wait. Those are checked at the turn's end as before, and so are the agent, day and Run caps of
+    any other chat. A chat an automation reuses counts each run's spend from that run's start.
+    `orca guards automation-cap <id> --time <minutes>` (1 to 1440, 0 for none, off by default, a
+    person only) also ends a run by time, for agents whose spend Orca cannot count. It is looked at
+    every 15 seconds to 2 minutes. A stopped reused chat stays paused until it is resumed, and a
+    terminal agent is stopped with Esc, which some agents ignore (the row then says so). Code:
+    `agent-guards-run-cut.ts`, `agent-guards-automation-turn.ts`, `automation-run-stops.ts`. Test:
+    `agent-guards-run-cut.test.ts`, over the real chat host, ledger, engine and store.
   - **`orca guards list`** shows, for each capped agent, every cap that covers it with its spend
     (`chat $2.00/$5.00, run $9.00/$10.00`), then the Runs with a cap and the automations with
     caps (per run, today, 7 days, "skipping runs"). `fork.guards.list` carries `runs` and
@@ -17668,6 +17682,7 @@ Apply these in this order. Each one is a single commit.
 870. `BAD-2228 A prompt sent with a new agent (Resolve comments, Fix checks, Send notes) reaches it from a server's web page and from a second desktop window on a paired server's workspace`
 871. `BAD-2230 A bot's line on Linear cards says what a worker's start takes, and tells no bot that codes itself to start one`
 872. `BAD-2135 A spend cap, a Run, automation or goal budget whose spend leaves out calls with no price says it is partly counted`
+873. `BAD-2219 An automation's run nobody attends stops inside its turn at a spend cap or an optional time limit, and its record says which`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -19193,6 +19208,8 @@ Upstream files only get short hooks, which keeps merges small:
   `automation-launch-runner.ts` calls `forkAutomationNoteLaunch` once the run's agent exists. The
   four new settings are in `ForkAgentGuardSettings`, so `fork-global-settings.ts` is untouched;
   `settings-rows-fork.generated.ts` and `rpc-params-catalog.generated.ts` are regenerated.
+  BAD-2219: `forkAutomationNoteLaunch` also gets the run's `dispatchedAt`, and `automation-service.ts`
+  wraps the result in `markDispatchResult` with `fork.forkGuardStoppedResult`.
 
 - Goal loop (BAD-682), small edits in stock files and fork files: `idle-recovery-classifier.ts`
   exports `stopClassifier` for the judge; `idle-recovery-sources.ts`, `idle-recovery-wire.ts`,

@@ -4,7 +4,11 @@ import { getOptionalStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { forkCliCallerReport } from './caller-reason'
-import { agentGuardReasonText, type AgentGuardEntry } from '../../shared/fork/agent-guards'
+import {
+  AGENT_GUARD_MAX_RUN_MINUTES,
+  agentGuardReasonText,
+  type AgentGuardEntry
+} from '../../shared/fork/agent-guards'
 import type {
   ForkGuardsAutomationCapResult,
   ForkGuardsCapResult,
@@ -95,11 +99,12 @@ function formatCapSections(result: ForkGuardsListResult): string[] {
     sections.push(
       '',
       ...table([
-        ['AUTOMATION', 'NAME', 'PER RUN', 'TODAY', '7 DAYS', ''],
+        ['AUTOMATION', 'NAME', 'PER RUN', 'RUN TIME', 'TODAY', '7 DAYS', ''],
         ...(result.automations ?? []).map((row) => [
           row.id,
           row.name.slice(0, 40),
           windowCell(row.runCapUsd, null, row.weekPartial),
+          row.runMinutes ? `${row.runMinutes}m` : '-',
           windowCell(row.dayCapUsd, row.daySpentUsd, row.dayPartial),
           windowCell(row.weekCapUsd, row.weekSpentUsd, row.weekPartial),
           row.skipping ? 'skipping runs' : ''
@@ -194,6 +199,21 @@ export function parseAutomationCapFlag(
   return usd
 }
 
+/** BAD-2219: `--time`: whole minutes from 1, or 0 for none. */
+export function parseRunTimeFlag(raw: string | undefined): number | undefined {
+  if (raw === undefined) {
+    return undefined
+  }
+  const minutes = raw.trim() === '' ? Number.NaN : Number(raw.trim())
+  if (!Number.isInteger(minutes) || minutes < 0 || minutes > AGENT_GUARD_MAX_RUN_MINUTES) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      `--time takes whole minutes from 0 (no limit) to ${AGENT_GUARD_MAX_RUN_MINUTES}.`
+    )
+  }
+  return minutes
+}
+
 export const FORK_GUARDS_HANDLERS: Record<string, CommandHandler> = {
   'guards list': async (ctx) => {
     const reply = await ctx.client
@@ -236,10 +256,11 @@ export const FORK_GUARDS_HANDLERS: Record<string, CommandHandler> = {
     const run = flag('per-run')
     const day = flag('day')
     const week = flag('week')
-    if (run === undefined && day === undefined && week === undefined) {
+    const minutes = parseRunTimeFlag(getOptionalStringFlag(ctx.flags, 'time'))
+    if ([run, day, week, minutes].every((value) => value === undefined)) {
       throw new RuntimeClientError(
         'invalid_argument',
-        'Give at least one of --per-run, --day or --week.'
+        'Give at least one of --per-run, --day, --week or --time.'
       )
     }
     const reply = await ctx.client
@@ -248,6 +269,7 @@ export const FORK_GUARDS_HANDLERS: Record<string, CommandHandler> = {
         ...(run !== undefined ? { run } : {}),
         ...(day !== undefined ? { day } : {}),
         ...(week !== undefined ? { week } : {}),
+        ...(minutes !== undefined ? { minutes } : {}),
         ...forkCliCallerReport(ctx.flags)
       })
       .catch(incompatible)
@@ -256,7 +278,7 @@ export const FORK_GUARDS_HANDLERS: Record<string, CommandHandler> = {
       reply,
       ctx.json,
       (r) =>
-        `${r.id}: per run ${cap(r.runCapUsd)}, per day ${cap(r.dayCapUsd)}, per 7 days ${cap(r.weekCapUsd)}`
+        `${r.id}: per run ${cap(r.runCapUsd)}, per day ${cap(r.dayCapUsd)}, per 7 days ${cap(r.weekCapUsd)}${r.runMinutes ? `, time limit ${r.runMinutes} min a run` : ''}`
     )
   }
 }

@@ -10,6 +10,9 @@ function label(entry: AgentGuardEntry, t: Translate): string {
   if (entry.state === 'warned') {
     return t('fork.agentGuards.markWarned', 'loop warned')
   }
+  if (entry.reason === 'time') {
+    return t('fork.agentGuards.markTime', 'paused: time limit')
+  }
   return entry.reason === 'spend'
     ? t('fork.agentGuards.markSpend', 'paused: spend cap')
     : t('fork.agentGuards.markLoop', 'paused: failure loop')

@@ -101,6 +101,7 @@ export const FORK_ORCHESTRATION_FLAG_HELP: ForkFlagHelp = {
     run: ['', "Cap the chat's whole Run: its coordinator and every worker together"]
   },
   'guards automation-cap': {
+    time: ['<minutes>', 'Time limit in minutes of one run (1 to 1440, 0 is none)'],
     id: [
       '<automation-id>',
       'Automation id, or a unique prefix of 4+ characters; also accepted positionally'

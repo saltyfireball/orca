@@ -47,6 +47,9 @@ export type AgentGuardAutomationSpend = {
   partial?: boolean
 }
 
+/** BAD-2219: an automation's run in its own running turn, with no person writing in it. */
+export type AgentGuardAutomationTurn = { runId: string; startedAt: number }
+
 export type AgentGuardEngineDeps = {
   ports: AgentGuardActPorts
   records: AgentGuardRecords
@@ -58,6 +61,11 @@ export type AgentGuardEngineDeps = {
   run?: (id: string) => AgentGuardRun | null
   /** The automation caps that cover an agent started by this automation, with their spend. */
   automationLimits?: (id: string, automationId: string) => AgentGuardAutomationSpend[]
+  /** BAD-2219: the run of this automation the agent works on now, or null when it is in no turn of
+   *  its own or a person wrote in it. */
+  automationTurn?: (id: string, automationId: string) => Promise<AgentGuardAutomationTurn | null>
+  /** BAD-2219: the time limit of one run of this automation in minutes; 0 is none. */
+  automationRunMinutes?: (automationId: string) => number
   /** Brings the ledger up to date for a terminal agent before its spend is read. */
   refreshSpend?: (id: string) => Promise<void>
   /** Told once per pause; never throws into the engine. */

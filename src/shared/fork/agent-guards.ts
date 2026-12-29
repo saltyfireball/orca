@@ -11,6 +11,8 @@ export const AGENT_GUARD_DEFAULT_REPEATS = 6
 export const AGENT_GUARD_MIN_REPEATS = 3
 export const AGENT_GUARD_MAX_REPEATS = 50
 export const AGENT_GUARD_MAX_CAP_USD = 10_000
+/** BAD-2219: the longest time limit of one automation run, a day. */
+export const AGENT_GUARD_MAX_RUN_MINUTES = 1440
 
 export type AgentGuardSpendScope = 'workers' | 'all'
 
@@ -145,7 +147,8 @@ export function agentSpendCounted(agent: string, kind: 'chat' | 'terminal'): boo
 
 // --- Entries ---
 
-export type AgentGuardReason = 'loop' | 'spend'
+/** `time` (BAD-2219): an automation's run passed the time limit set for one run. */
+export type AgentGuardReason = 'loop' | 'spend' | 'time'
 
 /**
  * What a cap counts (BAD-679):
@@ -225,6 +228,8 @@ export type AgentGuardEntry = {
   since: number
   /** Failures of the looping call, for a loop. */
   repeats?: number
+  /** The time limit a run passed, in minutes. */
+  minutes?: number
   /** Tool of the looping call, capped and stripped of control characters. */
   tool?: string
   /** Estimated USD since the cap began or was last reset, for an agent with a cap (the tightest one). */
@@ -254,6 +259,9 @@ export function agentGuardReasonText(entry: AgentGuardEntry): string {
   if (entry.reason === 'spend') {
     const whose = SCOPE_WORDS[entry.scope ?? 'chat']
     return `Paused: estimated spend ${money(entry.spentUsd)} passed ${whose} cap of ${money(entry.capUsd)}.`
+  }
+  if (entry.reason === 'time') {
+    return `Paused: its automation run passed the time limit of ${entry.minutes ?? 0} minutes.`
   }
   if (entry.reason === 'loop') {
     const tool = entry.tool ? ` (${entry.tool})` : ''

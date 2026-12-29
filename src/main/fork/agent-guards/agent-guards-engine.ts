@@ -6,6 +6,8 @@
 //   (BAD-818) goes once at resume-all.
 // - Spend: at each turn end of a chat with a cap, its estimated spend since the cap began (or
 //   since its last resume) is read; at or past the cap the chat is paused there, between turns.
+// - A run nobody attends (BAD-2219): an automation's run is checked on each usage update inside its
+//   turn, and stopped there past a cap of its automation or the time limit of a run.
 // - Held: a paused chat that starts a turn another agent asked for (mail) is stopped at once; a
 //   turn a person started lifts the pause. A paused terminal agent is left as the interrupt left it.
 import {
@@ -24,7 +26,8 @@ import {
   roundUsd,
   type AgentGuardWarned
 } from './agent-guards-entries'
-import { enforceAgentGuardSpend } from './agent-guards-enforce'
+import { enforceAgentGuardSpend, type AgentGuardEnforceHost } from './agent-guards-enforce'
+import { cutAutomationRun } from './agent-guards-run-cut'
 import { agentGuardWarnings, type AgentGuardWarnings } from './agent-guards-warning'
 import { AgentGuardLimits } from './agent-guards-limits'
 import { AgentGuardOwedStops } from './agent-guards-owed-stops'
@@ -234,7 +237,10 @@ export class AgentGuardEngine {
   }
 
   /** The ledger saw a turn start or end in a chat it counts. */
-  onTurn(sessionId: string, phase: 'start' | 'end'): Promise<void> {
+  onTurn(sessionId: string, phase: 'start' | 'end' | 'usage'): Promise<void> {
+    if (phase === 'usage') {
+      return this.checkRun(sessionId, false)
+    }
     return this.lane(sessionId, async () => {
       if (phase === 'end') {
         if (!this.isPaused(sessionId)) {
@@ -279,24 +285,42 @@ export class AgentGuardEngine {
     })
   }
 
+  private enforceHost(): AgentGuardEnforceHost {
+    return {
+      deps: this.deps,
+      caps: this.caps,
+      isPaused: (member) => this.isPaused(member),
+      metaOf: (member) => this.metaOf(member),
+      lane: (member, task) => this.lane(member, task),
+      pause: (member, meta, pause) => this.pause(member, meta, pause)
+    }
+  }
+
   private enforceSpend(id: string, interrupt: boolean): Promise<void> {
-    return enforceAgentGuardSpend(
-      {
-        deps: this.deps,
-        caps: this.caps,
-        isPaused: (member) => this.isPaused(member),
-        metaOf: (member) => this.metaOf(member),
-        lane: (member, task) => this.lane(member, task),
-        pause: (member, meta, pause) => this.pause(member, meta, pause)
-      },
-      id,
-      interrupt
-    )
+    return enforceAgentGuardSpend(this.enforceHost(), id, interrupt)
+  }
+
+  /** The agents automations started here (BAD-2219). */
+  automationAgents(): string[] {
+    return [...this.deps.records].filter(([, record]) => record.automationId).map(([id]) => id)
+  }
+
+  /** BAD-2219: stops an automation's run inside its turn, past a cap or (`time`) its time limit. */
+  checkRun(id: string, time: boolean): Promise<void> {
+    const automationId = this.deps.records.get(id)?.automationId
+    return automationId && !this.isPaused(id)
+      ? this.lane(id, () => cutAutomationRun(this.enforceHost(), id, automationId, time))
+      : Promise.resolve()
   }
 
   /** An automation started this agent: its automation caps cover it from now (BAD-679). */
-  noteAutomation(id: string, kind: 'chat' | 'terminal', automationId: string): Promise<void> {
-    return this.caps.noteAutomation(id, automationId, { ...this.metaOf(id), kind })
+  noteAutomation(
+    id: string,
+    kind: 'chat' | 'terminal',
+    automationId: string,
+    reused = false
+  ): Promise<void> {
+    return this.caps.noteAutomation(id, automationId, { ...this.metaOf(id), kind }, reused)
   }
 
   /** Lift a pause. A chat's spend counts again from now. */

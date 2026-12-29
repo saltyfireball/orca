@@ -69,3 +69,21 @@ export function newestUserMessageSource(
   }
   return null
 }
+
+/** BAD-2219: whether a person wrote in the turn that began at `since`; `own` names its prompt. */
+export function personWroteIn(
+  items: readonly AgentJournalRenderItem[],
+  since: number,
+  own: ReadonlySet<string>
+): boolean {
+  return items.some(
+    ({ body, observedAt, itemId }) =>
+      body.kind === 'message' &&
+      body.role === 'user' &&
+      !body.command &&
+      !body.from &&
+      !body.automationRun &&
+      observedAt >= since &&
+      !own.has(itemId)
+  )
+}

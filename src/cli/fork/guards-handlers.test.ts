@@ -83,6 +83,7 @@ describe('orca guards', () => {
           runCapUsd: 0,
           dayCapUsd: 4,
           weekCapUsd: 0,
+          runMinutes: 45,
           daySpentUsd: 4.5,
           weekSpentUsd: 6,
           skipping: true
@@ -91,7 +92,7 @@ describe('orca guards', () => {
     })
     expect(text).toContain('capped chat $2.00/$5.00, run $9.00/$10.00')
     expect(text).toMatch(/coord\s+Coordinator\s+3\s+\$9.00\/\$10.00/)
-    expect(text).toMatch(/auto1\s+Nightly\s+-\s+\$4.50\/\$4.00\s+-\s+skipping runs/)
+    expect(text).toMatch(/auto1\s+Nightly\s+-\s+45m\s+\$4.50\/\$4.00\s+-\s+skipping runs/)
     expect(
       formatGuardsList({
         now: 0,

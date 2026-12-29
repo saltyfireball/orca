@@ -58,13 +58,16 @@ export const FORK_GUARDS_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['guards', 'automation-cap'],
-    summary: 'Set an automation its own spend caps in USD per run, per day and per 7 days',
+    summary:
+      'Set an automation its own spend caps in USD per run, per day and per 7 days, and a time limit per run',
     usage:
-      'orca guards automation-cap <automation id> [--per-run <usd|default>] [--day <usd|default>] [--week <usd|default>] [--reason <text>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, CALLER_REASON_FLAG, 'id', 'per-run', 'day', 'week'],
+      'orca guards automation-cap <automation id> [--per-run <usd|default>] [--day <usd|default>] [--week <usd|default>] [--time <minutes>] [--reason <text>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, CALLER_REASON_FLAG, 'id', 'per-run', 'day', 'week', 'time'],
     positionalArgs: ['id'],
     notes: [
-      'A run past --per-run has its agent paused at the end of its turn. Past --day (the local day) or --week (the last 7 days) further scheduled and event runs are skipped, with the reason in run history, and a run in progress is paused; Run now still goes.',
+      "A run past --per-run is stopped inside its turn, as soon as its counted spend passes the cap, and run history names the cap. It is left to its turn's end when a person wrote in the run's turn, and when it is a chat's own saved wait.",
+      '--time stops a run that has worked for that many minutes (1 to 1440, 0 is none), for agents whose spend is not counted. It is off until set, and looked at every 15 seconds to 2 minutes.',
+      'Past --day (the local day) or --week (the last 7 days) further scheduled and event runs are skipped, with the reason in run history, and a run in progress is paused; Run now still goes.',
       'A number sets that cap (0 means none for this automation); default follows the Blackfish setting again. A flag you leave out is unchanged.',
       "Spend is what the usage ledger holds for the run's agent, else the cost the run recorded when it finished.",
       'An id is as `orca automations list` prints it; a unique prefix of 4+ characters is enough.',
@@ -72,7 +75,8 @@ export const FORK_GUARDS_COMMAND_SPECS: CommandSpec[] = [
     ],
     examples: [
       'orca guards automation-cap 7c1d --day 10',
-      'orca guards automation-cap 7c1d --per-run 2 --week default'
+      'orca guards automation-cap 7c1d --per-run 2 --week default',
+      'orca guards automation-cap 7c1d --time 45'
     ]
   }
 ]

@@ -2,7 +2,11 @@
 // desktop window's bridge for the status line. No call carries text to send: the guard's message
 // is fixed, and an answer to a paused agent goes through the Decision inbox's own answer.
 import { z } from 'zod'
-import { AGENT_GUARD_MAX_CAP_USD, type AgentGuardEntry } from './agent-guards'
+import {
+  AGENT_GUARD_MAX_CAP_USD,
+  AGENT_GUARD_MAX_RUN_MINUTES,
+  type AgentGuardEntry
+} from './agent-guards'
 import { pairingCallerReportParams } from './pairing-caller-report-params'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
@@ -45,6 +49,8 @@ export const ForkGuardsAutomationCapParams = lazyZodSchema(() =>
     run: AutomationCapValue,
     day: AutomationCapValue,
     week: AutomationCapValue,
+    /** BAD-2219: the time limit of one run in minutes; 0 or null is none. */
+    minutes: z.number().int().min(0).max(AGENT_GUARD_MAX_RUN_MINUTES).nullable().optional(),
     /** BAD-1443: who asked; an agent's change waits for a person. */
     ...pairingCallerReportParams()
   })
@@ -70,6 +76,8 @@ export type ForkGuardsAutomationRow = {
   runCapUsd: number
   dayCapUsd: number
   weekCapUsd: number
+  /** BAD-2219: the time limit of one run; absent for none. */
+  runMinutes?: number
   daySpentUsd: number
   weekSpentUsd: number
   /** BAD-2135: the spend of that window leaves out what has no price. */
@@ -92,6 +100,7 @@ export type ForkGuardsAutomationCapResult = {
   runCapUsd: number
   dayCapUsd: number
   weekCapUsd: number
+  runMinutes?: number
 }
 
 /**

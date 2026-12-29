@@ -3,7 +3,10 @@
 // with none follows the settings' defaults. BAD-1476: the file is kept with a latch
 // (`guarded-state-file.ts`), so a moved, deleted or damaged file restores the last saved caps.
 import { join } from 'node:path'
-import { AGENT_GUARD_MAX_CAP_USD } from '../../../shared/fork/agent-guards'
+import {
+  AGENT_GUARD_MAX_CAP_USD,
+  AGENT_GUARD_MAX_RUN_MINUTES
+} from '../../../shared/fork/agent-guards'
 import {
   AUTOMATION_CAPS_FILE,
   AUTOMATION_CAPS_LATCH_FILE
@@ -39,6 +42,15 @@ function readOverride(value: unknown): AutomationCapOverride | null {
     ) {
       override[key] = Math.round(usd * 100) / 100
     }
+  }
+  const minutes = raw.runMinutes
+  if (
+    typeof minutes === 'number' &&
+    Number.isInteger(minutes) &&
+    minutes > 0 &&
+    minutes <= AGENT_GUARD_MAX_RUN_MINUTES
+  ) {
+    override.runMinutes = minutes
   }
   return Object.keys(override).length > 0 ? override : null
 }
@@ -84,7 +96,12 @@ export function automationCapsFile(
 export function applyAutomationCapChange(
   overrides: AutomationCapOverrides,
   id: string,
-  change: { runUsd?: number | null; dayUsd?: number | null; weekUsd?: number | null }
+  change: {
+    runUsd?: number | null
+    dayUsd?: number | null
+    weekUsd?: number | null
+    runMinutes?: number | null
+  }
 ): AutomationCapOverride | undefined {
   const next: AutomationCapOverride = { ...overrides.get(id) }
   for (const key of KEYS) {
@@ -94,6 +111,11 @@ export function applyAutomationCapChange(
     } else if (value !== undefined) {
       next[key] = Math.round(value * 100) / 100
     }
+  }
+  if (change.runMinutes) {
+    next.runMinutes = change.runMinutes
+  } else if (change.runMinutes !== undefined) {
+    delete next.runMinutes
   }
   if (Object.keys(next).length === 0) {
     overrides.delete(id)

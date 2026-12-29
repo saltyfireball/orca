@@ -80,6 +80,9 @@ export const FORK_AGENT_GUARDS_METHODS = [
           ['per 7 days', params.week]
         ] as const
       ).flatMap(([what, usd]) => (usdText(usd) === null ? [] : [`${what} ${usdText(usd)}`]))
+      if (params.minutes !== undefined) {
+        caps.push(params.minutes ? `time limit ${params.minutes} min a run` : 'no time limit a run')
+      }
       await forkRequireOwnerPerson(
         ctx,
         'automation-cap',
@@ -89,7 +92,8 @@ export const FORK_AGENT_GUARDS_METHODS = [
       return forkAgentGuardSetAutomationCap(params.id, {
         runUsd: params.run,
         dayUsd: params.day,
-        weekUsd: params.week
+        weekUsd: params.week,
+        runMinutes: params.minutes
       })
     }
   })

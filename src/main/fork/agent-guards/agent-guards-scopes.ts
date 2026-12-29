@@ -3,7 +3,10 @@
 // them. `configureAgentGuardScopes` is given the settings, the store and an agent's own spend by
 // the service. Keep electron out of this file.
 import type { Automation } from '../../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
+import {
+  isFinalAutomationRunStatus,
+  type AutomationRun
+} from '../../../shared/automations/history/automation-run'
 import { agentGuardLabel, type AgentGuardSettings } from '../../../shared/fork/agent-guards'
 import type {
   ForkGuardsAutomationCapResult,
@@ -162,6 +165,27 @@ export function automationHasCaps(automationId: string): boolean {
   return caps !== null && anyAutomationCap(caps)
 }
 
+/** BAD-2219: the time limit of one run of this automation in minutes; 0 is none. */
+export const agentGuardAutomationRunMinutes = (automationId: string): number =>
+  capsOf(automationId)?.runMinutes ?? 0
+
+/** BAD-2219: this automation's unfinished run in this chat or terminal, with its automation. */
+export function agentGuardAutomationRun(
+  id: string,
+  automationId: string
+): { run: AutomationRun; automation: Automation } | null {
+  const store = storeOf()
+  const automation = store?.listAutomations?.().find((entry) => entry.id === automationId)
+  const run = store
+    ?.listAutomationRuns?.(automationId)
+    .find(
+      (entry) =>
+        !isFinalAutomationRunStatus(entry.status) &&
+        (entry.chatSessionId ?? entry.terminalPaneKey) === id
+    )
+  return automation && run ? { run, automation } : null
+}
+
 /** The automation caps that cover an agent one of its runs started, with their spend. */
 export function agentGuardAutomationLimits(
   id: string,
@@ -243,6 +267,7 @@ export function agentGuardAutomationRows(now: number): ForkGuardsAutomationRow[]
       runCapUsd: caps.runUsd,
       dayCapUsd: caps.dayUsd,
       weekCapUsd: caps.weekUsd,
+      ...(caps.runMinutes ? { runMinutes: caps.runMinutes } : {}),
       daySpentUsd: Math.round(windows.dayUsd * 100) / 100,
       weekSpentUsd: Math.round(windows.weekUsd * 100) / 100,
       ...(windows.dayPartial ? { dayPartial: true } : {}),
@@ -278,6 +303,7 @@ export async function setAgentGuardAutomationCap(
     runUsd?: number | null
     dayUsd?: number | null
     weekUsd?: number | null
+    runMinutes?: number | null
   }
 ): Promise<ForkGuardsAutomationCapResult> {
   if (!overridesFile) {
@@ -291,7 +317,8 @@ export async function setAgentGuardAutomationCap(
     id: automationId,
     runCapUsd: caps?.runUsd ?? 0,
     dayCapUsd: caps?.dayUsd ?? 0,
-    weekCapUsd: caps?.weekUsd ?? 0
+    weekCapUsd: caps?.weekUsd ?? 0,
+    ...(caps?.runMinutes ? { runMinutes: caps.runMinutes } : {})
   }
 }
 
@@ -299,7 +326,8 @@ export async function setAgentGuardAutomationCap(
 export function noteAgentGuardAutomationLaunch(
   engine: AgentGuardEngine | null,
   automationId: string,
-  launched: { chatSessionId?: string | null; terminalPaneKey?: string | null }
+  launched: { chatSessionId?: string | null; terminalPaneKey?: string | null },
+  dispatchedAt = 0
 ): void {
   if (!engine || !automationHasCaps(automationId)) {
     return
@@ -307,9 +335,14 @@ export function noteAgentGuardAutomationLaunch(
   const chat = launched.chatSessionId
   const id = chat ?? launched.terminalPaneKey
   if (id) {
-    void engine.noteAutomation(id, chat ? 'chat' : 'terminal', automationId).catch((error) => {
-      console.warn('[fork-agent-guards] could not note an automation run', error)
-    })
+    // BAD-2219: an agent that spent before this run started is a reused one.
+    const firstAt = forkUsageLedgerData()?.chats[id]?.firstAt
+    const reused = firstAt !== undefined && firstAt < dispatchedAt
+    void engine
+      .noteAutomation(id, chat ? 'chat' : 'terminal', automationId, reused)
+      .catch((error) => {
+        console.warn('[fork-agent-guards] could not note an automation run', error)
+      })
   }
 }
 

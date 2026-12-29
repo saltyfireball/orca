@@ -28,10 +28,12 @@ import { startForkBackoffTimer } from '../fork-backoff-timer'
 import { forkGoalBudgetWatched } from '../goal-loop/goal-budget-watch'
 import type { LimitResumeRuntime } from '../limit-resume/limit-resume-host'
 import { onForkUsageLedgerTurn } from '../usage-ledger/usage-ledger-service'
+import { liveAutomationTurn } from './agent-guards-automation-turn'
 import { liveAgentGuardActPorts } from './agent-guards-act'
 import { AgentGuardEngine } from './agent-guards-engine'
 import {
   agentGuardAutomationLimits,
+  agentGuardAutomationRunMinutes,
   agentGuardList,
   agentGuardRunOf,
   agentGuardSpendOf,
@@ -112,8 +114,9 @@ export const forkAgentGuardList = (): ForkGuardsListResult => agentGuardList(eng
 /** Hook (automation launch): the agent a run started, so its automation's caps cover it. */
 export const forkAutomationNoteLaunch = (
   automationId: string,
-  launched: Parameters<typeof noteAgentGuardAutomationLaunch>[2]
-): void => noteAgentGuardAutomationLaunch(engine, automationId, launched)
+  launched: Parameters<typeof noteAgentGuardAutomationLaunch>[2],
+  dispatchedAt?: number
+): void => noteAgentGuardAutomationLaunch(engine, automationId, launched, dispatchedAt)
 
 export function onForkAgentGuardsChanged(listener: Listener): () => void {
   listeners.add(listener)
@@ -175,6 +178,11 @@ async function pass(): Promise<boolean> {
     await engine.sweepChat(row)
   }
   await terminals.sweep(engine, rows.live, anySpendCapOn())
+  for (const id of engine.automationAgents()) {
+    if (rows.live.has(id)) {
+      await engine.checkRun(id, true)
+    }
+  }
   for (const id of engine.owedStops.ids()) {
     await engine.owedStops.retry(id)
   }
@@ -221,6 +229,8 @@ async function startEngine(): Promise<void> {
     spend: agentGuardSpendOf,
     run: agentGuardRunOf,
     automationLimits: agentGuardAutomationLimits,
+    automationTurn: liveAutomationTurn,
+    automationRunMinutes: agentGuardAutomationRunMinutes,
     refreshSpend: (id) => terminals.read(id),
     notify: (entry) =>
       notifyAgentGuardPaused(entry, settingsObject() as IdleRecoverySettingsSource),

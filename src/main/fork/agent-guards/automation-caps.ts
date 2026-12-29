@@ -7,7 +7,13 @@ import type { AgentGuardSettings } from '../../../shared/fork/agent-guards'
 import { localDayKey, totalTokens, type UsageChatRecord } from '../usage-ledger/usage-ledger-model'
 import type { UsagePricer } from '../usage-ledger/usage-report'
 
-export type AutomationCaps = { runUsd: number; dayUsd: number; weekUsd: number }
+export type AutomationCaps = {
+  runUsd: number
+  dayUsd: number
+  weekUsd: number
+  /** BAD-2219: minutes one run may take; absent is no limit. */
+  runMinutes?: number
+}
 
 /** One automation's own caps, over the defaults; a key left out follows the default, 0 is off. */
 export type AutomationCapOverride = Partial<AutomationCaps>
@@ -44,12 +50,13 @@ export function effectiveAutomationCaps(
   return {
     runUsd: override?.runUsd ?? settings.automationRunCapUsd,
     dayUsd: override?.dayUsd ?? settings.automationDayCapUsd,
-    weekUsd: override?.weekUsd ?? settings.automationWeekCapUsd
+    weekUsd: override?.weekUsd ?? settings.automationWeekCapUsd,
+    ...(override?.runMinutes ? { runMinutes: override.runMinutes } : {})
   }
 }
 
 export function anyAutomationCap(caps: AutomationCaps): boolean {
-  return caps.runUsd > 0 || caps.dayUsd > 0 || caps.weekUsd > 0
+  return caps.runUsd > 0 || caps.dayUsd > 0 || caps.weekUsd > 0 || (caps.runMinutes ?? 0) > 0
 }
 
 /** A chat's estimated USD by local day, priced like the usage report. */

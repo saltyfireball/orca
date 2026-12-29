@@ -161,7 +161,7 @@ export async function runAutomationLaunch<Target extends RunTarget>(
   }
   const launchRunTarget = launchRunTargetOf(launch)
   // Fork (BAD-679): the run's agent is covered by its automation's spend caps.
-  forkAutomationNoteLaunch(automation.id, launch)
+  forkAutomationNoteLaunch(automation.id, launch, dispatchedAt)
   if (launch.delivery) {
     // A startup dialog can hold delivery, so link the terminal while the run is still dispatching.
     const linked = ctx.transition({

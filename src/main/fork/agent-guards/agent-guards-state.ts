@@ -23,6 +23,8 @@ export type AgentGuardPause = {
   reason: AgentGuardReason
   at: number
   repeats?: number
+  /** BAD-2219: the time limit the run passed. */
+  minutes?: number
   tool?: string
   spentUsd?: number
   capUsd?: number
@@ -67,12 +69,18 @@ function readPause(value: unknown): AgentGuardPause | undefined {
     return undefined
   }
   const raw = value as Record<string, unknown>
-  if ((raw.reason !== 'loop' && raw.reason !== 'spend') || num(raw.at) === undefined) {
+  if (
+    (raw.reason !== 'loop' && raw.reason !== 'spend' && raw.reason !== 'time') ||
+    num(raw.at) === undefined
+  ) {
     return undefined
   }
   const pause: AgentGuardPause = { reason: raw.reason, at: num(raw.at) ?? 0 }
   if (num(raw.repeats) !== undefined) {
     pause.repeats = Math.round(num(raw.repeats) ?? 0)
+  }
+  if (num(raw.minutes) !== undefined) {
+    pause.minutes = num(raw.minutes)
   }
   if (typeof raw.tool === 'string') {
     pause.tool = agentGuardLabel(raw.tool)

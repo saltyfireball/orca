@@ -9,6 +9,7 @@ import { forkChainEndedRun, forkRaiseGivenUpSlots } from '../automation-chain-re
 import { forkAutomationRunSettled } from './automation-limit-hold'
 
 export { writeAutomationRunUsage } from '../../automations/run-history/run-usage-collection'
+export { forkGuardStoppedResult } from '../agent-guards/automation-run-stops'
 export { reportAutomationScheduleDrift } from '../../automations/dispatch/schedule-drift-report'
 
 /** One scheduler pass. BAD-2159: the slots whose failed starts are not tried again tell their

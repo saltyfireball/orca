@@ -46,6 +46,7 @@ export function pausedAgentGuardEntry(
     reason: pause.reason,
     since: pause.at,
     ...(pause.repeats !== undefined ? { repeats: pause.repeats } : {}),
+    ...(pause.minutes !== undefined ? { minutes: pause.minutes } : {}),
     ...(pause.tool ? { tool: pause.tool } : {}),
     ...(pause.spentUsd !== undefined ? { spentUsd: pause.spentUsd } : {}),
     ...(pause.capUsd !== undefined ? { capUsd: pause.capUsd } : {}),

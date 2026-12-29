@@ -41,10 +41,14 @@ let pushTimer: ReturnType<typeof setTimeout> | null = null
 let stopPrune: (() => void) | null = null
 const changeListeners = new Set<() => void>()
 /** SLRM-2385: told when a counted chat starts or ends a turn (agent guards read spend there). */
-export type ForkUsageLedgerTurnListener = (sessionId: string, phase: 'start' | 'end') => void
+export type ForkUsageLedgerTurnListener = (
+  sessionId: string,
+  /** `usage` (BAD-2219): the running turn's counted spend grew. */
+  phase: 'start' | 'end' | 'usage'
+) => void
 const turnListeners = new Set<ForkUsageLedgerTurnListener>()
 
-function notifyTurn(sessionId: string, phase: 'start' | 'end'): void {
+function notifyTurn(sessionId: string, phase: 'start' | 'end' | 'usage'): void {
   for (const listener of turnListeners) {
     try {
       listener(sessionId, phase)
@@ -165,6 +169,8 @@ export function forkUsageLedgerObserveClaudeEvent(event: ClaudeStructuredSession
     }
     if (observation.kind === 'turn-end') {
       notifyTurn(event.sessionId, 'end')
+    } else if (observation.kind === 'call') {
+      notifyTurn(event.sessionId, 'usage')
     }
   } catch (error) {
     // Counting must never disturb the chat itself.
@@ -271,6 +277,7 @@ export function forkUsageLedgerObserveCodexChatUsage(sessionId: string, params: 
     return
   }
   forkUsageLedgerObserveTotals(sessionId, 'codex', total)
+  notifyTurn(sessionId, 'usage')
 }
 
 /** A chat's running totals; only their growth is added, priced with the chat's model. */

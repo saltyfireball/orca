@@ -202,7 +202,10 @@ export class AutomationService {
     result: AutomationDispatchResult,
     onAccepted?: (run: AutomationRun) => void
   ): Promise<AutomationRun> {
-    const { run, committed } = await this.runs.commitRun(result, onAccepted)
+    const { run, committed } = await this.runs.commitRun(
+      fork.forkGuardStoppedResult(result),
+      onAccepted
+    )
     if (!committed) {
       return run
     }

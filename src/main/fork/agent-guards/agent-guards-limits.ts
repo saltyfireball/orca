@@ -158,12 +158,24 @@ export class AgentGuardLimits {
   }
 
   /** An automation started this agent: its automation caps cover it from now. */
-  async noteAutomation(id: string, automationId: string, meta: AgentGuardAgentMeta): Promise<void> {
+  async noteAutomation(
+    id: string,
+    automationId: string,
+    meta: AgentGuardAgentMeta,
+    reused = false
+  ): Promise<void> {
     const record = this.recordOf(id, meta)
-    if (record.automationId === automationId) {
+    if (record.automationId === automationId && !reused) {
       return
     }
     record.automationId = automationId
+    if (reused) {
+      // BAD-2219: what the chat spent before this run is not this run's.
+      record.limitBaselines = {
+        ...record.limitBaselines,
+        'automation-run': roundUsd(this.deps.spend(id).totalUsd ?? 0)
+      }
+    }
     record.at = this.deps.now()
     await this.deps.save()
     this.deps.changed()
