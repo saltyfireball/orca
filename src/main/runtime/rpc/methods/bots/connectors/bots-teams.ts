@@ -27,6 +27,7 @@ import {
   viewedAnswer
 } from '../../../../../bots/team-share/bot-share-connector-views'
 import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
+import { forkHoldConnectorSetupMethods } from '../../../../../fork/pairing-person/connector-setup-person'
 import { startConnectorTrip } from '../../../../../connector-cloud/connector-connect-trips'
 import { defineMethod, type RpcContext } from '../../../core'
 import { withHostCloudClient } from './bots-slack'
@@ -119,7 +120,7 @@ const notSaved = (accountChanged: () => boolean) => ({
   error: accountChanged() ? CONNECT_ACCOUNT_CHANGED : BOT_SLACK_DESKTOP_ERRORS.failed
 })
 
-export const BOT_TEAMS_METHODS = [
+export const BOT_TEAMS_METHODS = forkHoldConnectorSetupMethods('teams', [
   defineMethod({
     name: 'bots.teams.state',
     permission: 'accounts-admin',
@@ -262,4 +263,4 @@ export const BOT_TEAMS_METHODS = [
         )
       )
   })
-]
+])

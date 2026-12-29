@@ -1514,7 +1514,7 @@ ones `SLRM-123 `).
     asked with one, going only after Allow; each refused from a paired computer's agent; each going
     at once from the window, a paired window and a phone; a new upstream method missing from the
     list fails it).
-  - **Upstream's GitHub, Linear, Slack and Lark setup methods (BAD-1760).** Upstream's
+  - **Upstream's GitHub, Linear, Slack, Lark and Teams setup methods (BAD-1760).** Upstream's
     `bots.github.*`, `bots.linear.*`, `bots.slack.*` and `bots.lark.*` methods (`accounts-admin`)
     unlink a person's GitHub user or Linear workspace, set the default Orca bot that answers for
     them, save or forget a Slack grant, set up, hand off, adopt or remove a bot's Slack app, change
@@ -1527,11 +1527,13 @@ ones `SLRM-123 `).
     app (`connector-setup`, the question naming the method, the connector, the Orca bot and the
     user, workspace or app, never a Slack grant or a Lark app secret) and is refused on a host with
     no window and from a paired computer's agent CLI. The Orca window, a paired window and a phone
-    go at once. The reads stay open: `state`, `bots.github.users`, `bots.linear.members`,
-    `bots.slack.members` and `bots.lark.people`. Code:
+    go at once. Since upstream v1.4.326 (BAD-2162) `bots.teams.setUp`, `linkMe` and `disconnect` are
+    held too; Teams itself is off for every account its cloud does not list it for. The reads stay
+    open: `state`, `bots.github.users`, `bots.linear.members`, `bots.slack.members`,
+    `bots.lark.people` and `bots.teams.file`, `name` and `people`. Code:
     `src/main/fork/pairing-person/connector-setup-person.ts` (`FORK_CONNECTOR_SETUP_HELD` and
     `FORK_CONNECTOR_SETUP_OPEN`, which together must name every method upstream defines); upstream
-    hooks: `bots-github.ts`, `bots-linear.ts`, `bots-slack.ts` and `bots-lark.ts` (each method list
+    hooks: `bots-github.ts`, `bots-linear.ts`, `bots-slack.ts`, `bots-lark.ts` and `bots-teams.ts` (each method list
     is wrapped in `forkHoldConnectorSetupMethods`). Test: `connector-setup-person.test.ts` (per
     connector over the runtime socket: each held method refused with no window and asked with one,
     going only after Allow, the reads going at once; each held method refused from a paired

@@ -1,5 +1,5 @@
-// BAD-1760 (FORK.md "Owner-only actions"): upstream's bots.github, bots.linear, bots.slack and
-// bots.lark setup methods link and unlink a person's GitHub or Linear identity, set the default bot
+// BAD-1760 (FORK.md "Owner-only actions"): upstream's bots.github, bots.linear, bots.slack,
+// bots.lark and bots.teams setup methods link and unlink a person's GitHub or Linear identity, set the default bot
 // that answers for them, save or forget a Slack grant, set up, hand off, adopt or remove a bot's Slack
 // app, change who its Slack replies post as, and bind, re-key or drop a Lark app on a bot. No orca
 // command calls them (the app's Connectors setup does, over IPC or a paired window's pairing), so the
@@ -10,13 +10,14 @@
 import { forkHoldByHandMethods, type ByHandHold } from './rpc-by-hand-person'
 
 // BAD-1827: `links` is upstream's generic bots.links.unlink beside the GitHub and Linear unlinks.
-export type ForkSetupConnector = 'github' | 'linear' | 'slack' | 'lark' | 'links'
+export type ForkSetupConnector = 'github' | 'linear' | 'slack' | 'lark' | 'teams' | 'links'
 
 const CONNECTOR_NAME: Record<ForkSetupConnector, string> = {
   github: 'GitHub',
   linear: 'Linear',
   slack: 'Slack',
   lark: 'Lark',
+  teams: 'Teams',
   links: 'linked'
 }
 
@@ -60,6 +61,11 @@ export const FORK_CONNECTOR_SETUP_HELD: Readonly<
     'bots.lark.disconnect': 'Disconnect a Lark app from an Orca bot',
     'bots.lark.exportDiagnostics': "Export a Lark app's diagnostics"
   },
+  teams: {
+    'bots.teams.setUp': "Set up a bot's Microsoft Teams app",
+    'bots.teams.linkMe': "Link a Microsoft Teams person to this host's Orca account",
+    'bots.teams.disconnect': 'Disconnect an Orca bot from a Microsoft Teams company'
+  },
   links: {
     'bots.links.unlink': "Unlink a person's linked account from this host's Orca account"
   }
@@ -71,6 +77,7 @@ export const FORK_CONNECTOR_SETUP_OPEN: Readonly<Record<ForkSetupConnector, read
   linear: ['bots.linear.state', 'bots.linear.members'],
   slack: ['bots.slack.state', 'bots.slack.members'],
   lark: ['bots.lark.state', 'bots.lark.people', 'bots.lark.hearsApps'],
+  teams: ['bots.teams.state', 'bots.teams.file', 'bots.teams.name', 'bots.teams.people'],
   links: ['bots.links.list']
 }
 
@@ -79,6 +86,7 @@ type SetupParams = {
   userId?: unknown
   workspaceId?: unknown
   teamId?: unknown
+  companyId?: unknown
   appId?: unknown
   replaceAppId?: unknown
   sessionId?: unknown
@@ -101,6 +109,7 @@ function named(connector: ForkSetupConnector, params: unknown): string {
     field(p.userId) && `${name} user ${field(p.userId)}`,
     field(p.workspaceId) && `${workspace} ${field(p.workspaceId)}`,
     field(p.teamId) && `${workspace} ${field(p.teamId)}`,
+    field(p.companyId) && `${name} company ${field(p.companyId)}`,
     field(p.appId) && `${name} app ${field(p.appId)}`,
     field(p.replaceAppId) && `replacing the secret of ${name} app ${field(p.replaceAppId)}`,
     field(p.sessionId) && `session ${field(p.sessionId)}`,
@@ -122,8 +131,8 @@ function holdsOf(connector: ForkSetupConnector): Readonly<Record<string, ByHandH
   )
 }
 
-/** Hook in bots-github.ts, bots-linear.ts, bots-slack.ts, bots-lark.ts and bots-links.ts: each held method asks a
- *  person first when the orca CLI calls it; the reads go as they are. */
+/** Hook in bots-github.ts, bots-linear.ts, bots-slack.ts, bots-lark.ts, bots-teams.ts and
+ *  bots-links.ts: each held method asks a person first when the orca CLI calls it; the reads go as they are. */
 export function forkHoldConnectorSetupMethods<M extends readonly object[]>(
   connector: ForkSetupConnector,
   methods: M

@@ -41,7 +41,7 @@ export const PAIRING_PERSON_ACTION_VERB: Record<PairingPersonAction, string> = {
   'telegram-bot': "change or read a bot's Telegram connection",
   'host-update': 'install a build of Orca on this host through its updater',
   'discord-bot': "change or read a bot's Discord connection",
-  'connector-setup': "change a bot's GitHub, Linear, Slack or Lark connection",
+  'connector-setup': "change a bot's GitHub, Linear, Slack, Lark or Teams connection",
   'agent-cli-update': 'install a new build of an agent CLI on this host',
   'workspace-cleanup': 'change workspace cleanup or delete old Orca chats',
   'chat-permission': "widen a chat's permission mode",

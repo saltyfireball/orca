@@ -1,4 +1,4 @@
-// BAD-1760: upstream's bots.github, bots.linear, bots.slack and bots.lark setup methods, which no orca
+// BAD-1760: upstream's bots.github, bots.linear, bots.slack, bots.lark and bots.teams setup methods, which no orca
 // command calls, wait for a person when the orca CLI calls them (an agent speaking the RPC by hand,
 // on this host or over a device's pairing); the app's window, a paired window and a phone go at once,
 // and the reads (state, users, members, people) go as before. Through the runtime socket with the
@@ -16,6 +16,7 @@ import { BOT_GITHUB_METHODS } from '../../runtime/rpc/methods/bots/connectors/bo
 import { BOT_LINEAR_METHODS } from '../../runtime/rpc/methods/bots/connectors/bots-linear'
 import { BOT_SLACK_METHODS } from '../../runtime/rpc/methods/bots/connectors/bots-slack'
 import { BOT_LARK_METHODS } from '../../runtime/rpc/methods/bots/connectors/bots-lark'
+import { BOT_TEAMS_METHODS } from '../../runtime/rpc/methods/bots/connectors/bots-teams'
 import { RuntimeClient } from '../../../cli/runtime/client'
 import { setForkPairingPersonConfirm, type PairingPersonAsk } from './pairing-person-gate'
 import {
@@ -28,6 +29,7 @@ import {
 const GRANT = `xoxe-TEST_ONLY_made_up_grant_${'g'.repeat(12)}`
 const SECRET = `TEST_ONLY_made_up_secret_${'s'.repeat(12)}`
 const APP = 'cli_a0b1c2d3e4f5a6b7'
+const COMPANY = '00000000-0000-4000-8000-000000000001'
 
 type Call = [method: string, params: unknown]
 
@@ -118,6 +120,25 @@ const CONNECTORS: {
       'bots.lark.connectManual',
       `Connect a Lark app to an Orca bot with a pasted app secret (Orca bot bot-a, Lark app ${APP}, replacing the secret of Lark app ${APP}).`
     ]
+  },
+  {
+    connector: 'teams',
+    methods: BOT_TEAMS_METHODS,
+    held: [
+      ['bots.teams.setUp', { botId: 'bot-a' }],
+      ['bots.teams.linkMe', { pressed: SECRET }],
+      ['bots.teams.disconnect', { botId: 'bot-a', companyId: COMPANY }]
+    ],
+    open: [
+      ['bots.teams.state', { botId: 'bot-a' }],
+      ['bots.teams.file', { botId: 'bot-a', companyId: COMPANY }],
+      ['bots.teams.name', { botId: 'bot-a', companyId: COMPANY }],
+      ['bots.teams.people', { botId: 'bot-a', companyId: COMPANY, query: '' }]
+    ],
+    named: [
+      'bots.teams.disconnect',
+      `Disconnect an Orca bot from a Microsoft Teams company (Orca bot bot-a, Teams company ${COMPANY}).`
+    ]
   }
 ]
 
@@ -125,7 +146,8 @@ const ALL_METHODS = [
   ...BOT_GITHUB_METHODS,
   ...BOT_LINEAR_METHODS,
   ...BOT_SLACK_METHODS,
-  ...BOT_LARK_METHODS
+  ...BOT_LARK_METHODS,
+  ...BOT_TEAMS_METHODS
 ]
 
 let rpcDir: string
@@ -213,7 +235,7 @@ describe.each(CONNECTORS)(
       for (const [method, params] of held) {
         await expect(cliCall(method, params), method).rejects.toThrow(
           new RegExp(
-            `a bot's GitHub, Linear, Slack or Lark connection .* needs a person, and the orca CLI on this host, calling the ${rpc} RPC directly asked\\. This host has no Orca window`
+            `a bot's GitHub, Linear, Slack, Lark or Teams connection .* needs a person, and the orca CLI on this host, calling the ${rpc} RPC directly asked\\. This host has no Orca window`
           )
         )
       }
