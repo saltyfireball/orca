@@ -28,6 +28,10 @@ import {
 } from '../source-control/mutations/rebase-continue'
 import type { RebaseFromBaseResult } from '../../../shared/git/status/git-status-types'
 import { addWslEnvKeys } from '../../../shared/shell/wsl/wsl-env'
+import {
+  forkKeepIgnoredFiles,
+  IgnoredFilesInTheWayError
+} from '../../fork/pull-ignored-files/pull-ignored-files'
 import { headMovedOnlyByRebaseRun, newOrcaRebaseReflogAction } from './orca-rebase-reflog'
 
 export async function gitPullRebaseFromBase(
@@ -104,6 +108,11 @@ async function gitPullRebaseFromBaseUnlocked(
             isNoWriteFetchHeadUnsupportedError
           )
       )
+      // Fork (BAD-2189): a rebase replaces an ignored file such as .env without a word.
+      await forkKeepIgnoredFiles(worktreePath, rebaseRef, operationOptions, {
+        by: 'rebase',
+        replays: async () => true
+      })
       const baseContainsForkPoint =
         forkPoint !== null && (await isAncestor(forkPoint, rebaseRef, operationOptions))
       // Pull hiding is only safe when the upstream tip is already in the branch being rebased.
@@ -127,6 +136,9 @@ async function gitPullRebaseFromBaseUnlocked(
         ...(headOid ? { headOid } : {})
       }
     } catch (error) {
+      if (error instanceof IgnoredFilesInTheWayError) {
+        throw error
+      }
       if (integratedUpstreamOid && ownRun && rebaseDirAbsentBeforeSpawn) {
         await rememberPausedOrcaRebase(
           worktreePath,
