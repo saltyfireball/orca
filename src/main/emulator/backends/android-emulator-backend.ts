@@ -208,7 +208,7 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
 
   async button(deviceId: string, name: string): Promise<void> {
     if (name === 'shake') {
-      await this.withSerial(deviceId, (sdk, serial) =>
+      await this.withActingSerial(deviceId, (sdk, serial) =>
         androidShake(this.runner, sdk, serial, this.sleep)
       )
       return
@@ -261,7 +261,9 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
   }
 
   async openUrl(deviceId: string, link: string): Promise<void> {
-    await this.withSerial(deviceId, (sdk, serial) => openAndroidUrl(this.runner, sdk, serial, link))
+    await this.withActingSerial(deviceId, (sdk, serial) =>
+      openAndroidUrl(this.runner, sdk, serial, link)
+    )
   }
 
   async screenshot(deviceId: string): Promise<Buffer> {
