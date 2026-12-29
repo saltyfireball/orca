@@ -15455,7 +15455,8 @@ ones `SLRM-123 `).
     none, so it commits as before. An older host sends the contents and no list. The agent that writes
     the text runs in the checkout and is not kept from reading files itself.
   - **Tests.** `secret-files.test.ts` (real git, a custom agent that writes down its prompt),
-    `withheld-files-notice.test.ts` on the desktop and on the phone.
+    `withheld-files-notice.test.ts` on the desktop and on the phone, and `create-pr-review-stop.test.ts`
+    (the four ways the desktop creates a review with a text it just generated).
   - **Code.** `src/shared/fork/secret-files.ts`, `src/renderer/src/fork/withheld-secret-files/`,
     `mobile/src/fork/withheld-secret-files/`, and `review-guide-writer.ts`. Hooks: see the patch list's
     hook entry.
@@ -19813,7 +19814,8 @@ Upstream files only get short hooks, which keeps merges small:
   `use-create-pull-request-field-generation.ts` hold an auto-submit back (`forkLookFirst`). On the
   phone: `mobile-git-mutation-operations.ts` (the schema), `use-mobile-commit-message-generation.ts`,
   `mobile-hosted-review-create-intent.ts` and `PrCreateSheet.tsx`. The commit step and the phone's
-  schema are tested (`withheld-files-notice.test.ts`); check the other renderer hooks by eye.
+  schema are tested (`withheld-files-notice.test.ts`), and so are the review step and the three
+  `forkLookFirst` hooks (`create-pr-review-stop.test.ts`); check the commit message hook by eye.
 - Other people's @ in the button prompts (BAD-2205): `pr-comments-resolution-prompt.ts`
   (`serializeComment` and the review title) and `pr-checks-fix-prompt.ts` (title, check name, link and
   log) call `forkInertMentions` and `forkInertMentionsInPath`. A merge that drops one fails
