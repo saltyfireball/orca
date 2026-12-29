@@ -309,7 +309,15 @@ describe('runLostWorkAction', { timeout: 30_000 }, () => {
     const path = await addWorktreeOnMissingDrive(sandbox, repo.path, 'away')
     const forget = (hostMounts: () => Promise<string[]>, extra = {}) =>
       runLostWorkAction(
-        { ...deps(), mountIo: { ...FORK_HOST_MOUNT_IO, platform: 'linux', hostMounts } },
+        {
+          ...deps(),
+          mountIo: {
+            ...FORK_HOST_MOUNT_IO,
+            platform: 'linux',
+            hostMounts,
+            fstab: async () => ''
+          }
+        },
         {
           action: 'prune-worktree',
           item: item({ kind: 'missing-folder', path, branch: 'away' }),

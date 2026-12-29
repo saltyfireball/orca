@@ -70,7 +70,6 @@ describe('missingPathDrive', () => {
   it.each<[NodeJS.Platform, string, string]>([
     ['darwin', '/Volumes/Disk/wt', '/Volumes/disk'],
     ['linux', '/mnt/usb/wt', '/mnt/usb'],
-    ['linux', '/mnt/usb/wt', '/mnt'],
     ['linux', '/mnt/nas/share/wt', '/mnt/nas/share']
   ])('%s: %s with a mount at %s is just gone', async (platform, path, point) => {
     expect(await missingPathDrive(path, io(platform, point))).toBeNull()
@@ -85,7 +84,7 @@ describe('missingPathDrive', () => {
   it('does not claim a drive is unmounted when it cannot tell', async () => {
     const unknown = { path: '/mnt/usb', state: 'unknown' }
     const unreadable: MissingDriveIo = {
-      platform: 'linux',
+      ...io('linux'),
       hostMounts: () => Promise.reject(new Error('no table'))
     }
     expect(await missingPathDrive('/mnt/usb/wt', unreadable)).toEqual(unknown)
@@ -166,4 +165,45 @@ describe('missingPathDrive on Linux outside the usual mount folders', () => {
       state: 'unknown'
     })
   })
+})
+
+// BAD-2226
+describe('missingPathDrive when fstab lists a folder above the drive', () => {
+  const listing = (folder: string, ...points: string[]): MissingDriveIo => ({
+    ...io('linux', ...points),
+    fstab: async () => `/dev/disk/cloud/scratch-part1 ${folder} auto defaults,nofail 0 2`
+  })
+
+  it('names the listed folder while nothing is mounted there', async () => {
+    expect(await missingPathDrive('/mnt/usb/wt', listing('/mnt'))).toEqual({
+      path: '/mnt',
+      state: 'not-mounted'
+    })
+    await mkdir(join(disk.root, '/mnt/other'), { recursive: true })
+    expect(await missingPathDrive('/mnt/usb/wt', listing('/mnt'))).toEqual({
+      path: '/mnt',
+      state: 'unknown'
+    })
+    expect(await missingPathDrive('/mnt/usb/wt', listing('/mnt', '/mnt/usb'))).toBeNull()
+  })
+
+  it('still asks about a drive below a listed folder that is mounted', async () => {
+    const unplugged = { path: '/run/media/sam/USB', state: 'not-mounted' }
+    expect(await missingPathDrive('/run/media/sam/USB/wt', listing('/run'))).toEqual(unplugged)
+    const plugged = listing('/run', '/run/media/sam/USB')
+    expect(await missingPathDrive('/run/media/sam/USB/wt', plugged)).toBeNull()
+  })
+
+  it.each([listing('/mnt', '/mnt'), io('linux', '/mnt')])(
+    'cannot tell when a disk is at /mnt and the folder below it is gone or empty',
+    async (mounted) => {
+      const unknown = { path: '/mnt/usb', state: 'unknown' }
+      expect(await missingPathDrive('/mnt/usb/wt', mounted)).toEqual(unknown)
+      await mkdir(join(disk.root, '/mnt/usb'), { recursive: true })
+      expect(await missingPathDrive('/mnt/usb/wt', mounted)).toEqual(unknown)
+      expect(await missingPathDrive('/mnt/usb', mounted)).toBeNull()
+      await writeFile(join(disk.root, '/mnt/usb/notes.txt'), 'x')
+      expect(await missingPathDrive('/mnt/usb/wt', mounted)).toBeNull()
+    }
+  )
 })

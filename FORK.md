@@ -7680,6 +7680,13 @@ ones `SLRM-123 `).
       it has only lost the workspace. Not covered: a disk mounted by hand deeper than that, one mounted
       into a folder on Windows, and on macOS a disk mounted outside `/Volumes`. The Windows part is
       proved by unit tests only.
+    - A listed folder above the drive (BAD-2226). When `/etc/fstab` listed a parent folder and a disk was
+      there, that answered for a drive below it too: with `/run` listed, a workspace on an unplugged
+      `/run/media/sam/USB` read as deleted. The drive's own folder is now asked about as well. With a disk
+      at `/mnt` itself, whoever mounted it, a workspace whose folder below `/mnt` is gone or empty reads
+      "could not tell", since another disk may have been mounted there; it read as deleted. A listed folder
+      with nothing mounted is still the one named. The tests give their own fstab: some read the machine's,
+      and failed on GitHub's runner, which lists `/mnt`.
     - Code: `lost-work-forget.ts`, `lost-work-missing-drive.ts`. Tests: `lost-work-actions.test.ts`
       (real git: two missing, a locked and a present worktree; the drive returns with its staged file),
       `lost-work-missing-drive.test.ts`, `lost-work-scan.test.ts`, `lost-work-bulk.test.ts`.
@@ -17311,6 +17318,7 @@ Apply these in this order. Each one is a single commit.
 845. `BAD-2199 A chat's checkpoint and rewind and an automatic fetch run no hook of the checkout, from its hooks folder or its config`
 846. `BAD-2212 A diff Orca only reads never locks or rewrites the index, so a cut read leaves no index.lock behind`
 847. `BAD-2198 A chat's rewind on Windows leaves everything behind a junction alone, rewinds the rest and names the link in the chat`
+848. `BAD-2226 The missing-drive check asks about a drive below a folder fstab lists, and cannot tell when a disk is at /mnt itself and the workspace's folder below it is gone or empty; its tests no longer read the machine's fstab`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

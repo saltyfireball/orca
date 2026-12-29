@@ -234,7 +234,8 @@ describe('scanLostWork', { timeout: 30_000 }, () => {
       const mountIo = {
         ...FORK_HOST_MOUNT_IO,
         platform: 'linux' as const,
-        hostMounts: async () => points
+        hostMounts: async () => points,
+        fstab: async () => ''
       }
       const deps = { ...lostWorkTestDeps(sandbox, new Set()), mountIo }
       return byBranch((await scanLostWork([repo], settings, deps)).items, 'away')

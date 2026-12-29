@@ -35,6 +35,7 @@ import {
 } from './lost-work-scan-refs'
 import { scanWorktrees } from './lost-work-scan-worktrees'
 import type { ForkMountIo } from '../worktree-mount-stop/worktree-mount-stop'
+import type { MissingDriveIo } from './lost-work-missing-drive'
 
 export type LostWorkRepo = {
   id: string
@@ -52,7 +53,7 @@ export type LostWorkScanDeps = {
   lookupPullRequests?: LostWorkPullRequestLookup
   now?: () => number
   /** BAD-2077, BAD-2101: how mounts are read; tests pass their own. */
-  mountIo?: ForkMountIo
+  mountIo?: ForkMountIo & MissingDriveIo
 }
 
 export type LostWorkScanOptions = {

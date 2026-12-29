@@ -57,7 +57,8 @@ vi.mock('../lost-work/lost-work-missing-drive', async (importOriginal) => {
       drive.folder && path.startsWith(drive.folder)
         ? real.missingPathDrive(path.replace(drive.folder, '/mnt/made-up-drive/checkout'), {
             platform: 'linux',
-            hostMounts: async () => ['/']
+            hostMounts: async () => ['/'],
+            fstab: async () => ''
           })
         : real.missingPathDrive(path)
   }
