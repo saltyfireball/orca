@@ -217,6 +217,22 @@ export const PAUSE_ALL_WAKE_STARTERS: readonly PauseAllStarter[] = [
     }
   },
   {
+    id: 'claude-wakeup',
+    starter:
+      "A Claude chat's own wakeups, worker or not: a /loop wakeup (ScheduleWakeup) and a scheduled prompt (CronCreate), which the CLI runs as prompts by itself (BAD-2158)",
+    answer: 'held',
+    reason:
+      "The launch's UserPromptSubmit hook blocks the wakeup before any model call and the idle stop leaves the chat awake; resume-all gives the chat one turn that names each wakeup it missed. A person's message goes.",
+    gates: [
+      { file: 'src/main/fork/pause-all/pause-all-claude-self-wake.ts', calls: 1 },
+      { file: 'src/main/fork/pause-all/pause-all-wakeup-hold.ts', calls: 2 }
+    ],
+    orcad: {
+      from: 'src/main/fork/claude-launch/claude-launch-resolution-hooks.ts',
+      call: 'forkPauseAllClaudeHooks'
+    }
+  },
+  {
     id: 'slept-mail-wake',
     starter: 'Mail waking an Agent-slept terminal agent in place (BAD-1378)',
     answer: 'held',

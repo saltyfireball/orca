@@ -13468,6 +13468,21 @@ ones `SLRM-123 `).
     own turn; only Orca's 30 second fallback for them is held. Upstream hooks:
     `claude-structured-launch-resolution.ts` (the launch options, one changed line and an import)
     and `worker-background-waits.ts` (the install, and the skip in `reportChatFinish`).
+  - **A Claude chat's own wakeups (BAD-2158).** Claude also starts a turn by itself for a `/loop` wakeup
+    (`ScheduleWakeup`) and a scheduled prompt (`CronCreate`), in any chat, worker or not. The same
+    `UserPromptSubmit` hook now holds those too while the switch is engaged (row `claude-wakeup`): Claude
+    makes no model call, and at resume-all the chat gets one turn that names each wakeup it missed, with
+    how often (`pause-all-wakeup-hold.ts`). What tells a wakeup from a message is the hook's `source`
+    (`loop_wakeup`, `schedule_wakeup`). Claude Code 2.1.356 leaves `source` out, so there the
+    `command_lifecycle` frame it writes just before the hook is read (`wakeup_source`,
+    `pause-all-claude-wakeup-frames.ts`). A person's message is never held, nor a wakeup Claude joined
+    with one. The idle stop leaves a chat that is owed its turn awake (`keepAwake` in
+    `chat-sleep-sweep.ts`); a chat an agent guard paused too gets the turn when the guard's pause ends; a
+    chat closed meanwhile gets none. A `/loop` goes on only if the agent schedules its next wakeup in
+    that turn. Limits: kept in memory, so a restart while paused drops it (Claude's session-only
+    schedules end with its process too), and the task notification of a chat that is no worker still
+    runs. Upstream hook: `claude-structured-event-delivery.ts` (each frame, one line and an import).
+    Test: `pause-all-claude-self-wake.test.ts` (both hook paths, the real chat host for the turn).
   - **What it never stops.** A person's own chats, sends and launches, "Run now" on an automation,
     a person's `orca limits resume-now` and `orca chat continue`, answering the Decision inbox, and
     orchestration mail an agent sends to a chat that already exists and is not a bot's. An agent's
@@ -16892,6 +16907,7 @@ Apply these in this order. Each one is a single commit.
 815. `BAD-2176 fork-windows-junction-test.yml, a dispatch-only workflow on a hosted Windows runner, runs turn-checkpoint.test.ts with its real junction case and fails when that case is skipped; the workflow guard keeps it on`
 816. `BAD-2140 A goal that waits for a pull request goes on, or ends its wait, while its chat sleeps: the wait is looked at asleep or not, and the goal's next message wakes the chat`
 817. `BAD-2177 A permission mode picked while a Codex goal runs reaches the goal's next turn, and a goal whose mode Codex did not take is paused and the chat says so`
+818. `BAD-2158 Pause all holds a Claude chat's own loop wakeups and scheduled prompts, worker or not, and resume-all gives the chat one turn that names them`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

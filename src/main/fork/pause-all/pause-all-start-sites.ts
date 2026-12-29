@@ -60,6 +60,7 @@ const SITES: readonly [file: string, primitive: PauseAllStartPrimitive, starter:
   [`${M}fork/own-pr-loop/own-pr-loop-guard.ts`, 'runForEvent', 'automations'],
   [`${M}fork/own-pr-loop/own-pr-loop-guard.ts`, 'runForEvent', 'automations'],
   [`${M}fork/pause-all/pause-all-room-release.ts`, 'handOffGroupMentions', 'room-handoffs'],
+  [`${M}fork/pause-all/pause-all-wakeup-hold.ts`, 'idleRecoveryChatPort', 'claude-wakeup'],
   [`${M}fork/pr-babysit/pr-babysit-hooks.ts`, 'idleRecoveryChatPort', 'pr-babysit'],
   [`${M}fork/pr-nudge/pr-nudge-hooks.ts`, 'idleRecoveryChatPort', 'pr-nudge'],
   [`${M}google/google-trigger-checker.ts`, 'runForEvent', 'automations'],

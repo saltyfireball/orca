@@ -1,5 +1,6 @@
 import { ClaudePluginInputError } from '../../sdk-transport/claude-plugin-ui'
 import { claudePromptCardWritten } from '../../child-work/claude-child-work-evidence'
+import { forkClaudeCommandFrame } from '../../../fork/pause-all/pause-all-claude-wakeup-frames'
 import { forkUsageLedgerObserveClaudeEvent } from '../../../fork/usage-ledger/usage-ledger-service'
 import type {
   ClaudeAcquisitionAttempt,
@@ -64,6 +65,7 @@ export function emitClaudeStructuredSessionEvent({
   deps,
   publishChildWork
 }: ClaudeEventDelivery): void {
+  forkClaudeCommandFrame(event)
   if (event.type === 'retiring') {
     // Retire host input before publishing the logical failure to subscribers.
     deps.onEvent?.(event)

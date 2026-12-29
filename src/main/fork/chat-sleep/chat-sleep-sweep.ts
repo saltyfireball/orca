@@ -19,6 +19,7 @@ import {
   type ForkChatStallSweepHooks
 } from '../chat-stall/chat-stall-service'
 import { readForkSleepersPinned } from '../../../shared/fork/sleepers'
+import { forkChatOwesMissedWakeup } from '../pause-all/pause-all-wakeup-hold'
 import {
   attachForkSleepersSweep,
   type ForkSleepersSweep
@@ -105,7 +106,8 @@ export function forkChatSleepIdleSweep(
       return settings ? forkChatSleepIdleMinutes(settings) * 60_000 : stockIdleMs()
     },
     keepAwake: (sessionId) => {
-      if (pinned(readSettings, sessionId)) {
+      // BAD-2158: a chat owed a turn for a wakeup Pause all held keeps its process until resume-all.
+      if (pinned(readSettings, sessionId) || forkChatOwesMissedWakeup(sessionId)) {
         return true
       }
       const settings = enabledSettings()
