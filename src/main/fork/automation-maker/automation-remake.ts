@@ -1,7 +1,8 @@
 // BAD-2114 (FORK.md "A person's off switch holds"): an agent that removes its own automation while a
 // person's off holds, then makes it again, would undo the off with no question. The removal is
 // remembered, and the same maker's create of the same work waits for a person. So does a copy made
-// beside the one still off. A person's own removal, or their yes to the new one, clears the record.
+// beside the one still off, and (BAD-2134) an edit of another of its automations into that work. A
+// person's own removal, or their yes to the new one, clears the record.
 import type {
   Automation,
   AutomationCreateInput,
@@ -94,12 +95,31 @@ function whileOff(automation: Automation): RemovedWhileOff | null {
     : null
 }
 
-/** The automation a person switched off that this agent's create would make again, or null. An agent
- *  the host cannot name (it cleared its environment) may be the maker, so it is asked about too. */
+type WorkInput = Pick<AutomationCreateInput, 'prompt' | 'on' | 'rrule' | 'once'>
+
+/** BAD-2134: what the edited automation would do, or null when its prompt and trigger stay. */
+export function forkEditedWork(
+  current: Automation,
+  { prompt, on, rrule, once }: Partial<WorkInput>
+): WorkInput | null {
+  const edited = {
+    prompt: prompt ?? current.prompt,
+    on: on ?? current.on,
+    rrule: rrule ?? current.rrule,
+    once: once ?? current.once
+  }
+  const [was, will] = [automationWorkOf(current), automationWorkOf(edited)]
+  return was.prompt === will.prompt && was.trigger === will.trigger ? null : edited
+}
+
+/** The automation a person switched off that this agent's create, or its edit of `editedId`, would
+ *  make again, or null. An agent the host cannot name (it cleared its environment) may be the maker,
+ *  so it is asked about too. */
 export async function forkAutomationRemakeOf(
   caller: AgentMaker,
-  input: Pick<AutomationCreateInput, 'prompt' | 'on' | 'rrule' | 'once'>,
-  listed: () => readonly Automation[]
+  input: WorkInput,
+  listed: () => readonly Automation[],
+  editedId?: string
 ): Promise<AutomationRemakeOf | null> {
   const work = automationWorkOf(input)
   const unnamed = !caller.botId && !caller.session
@@ -109,6 +129,7 @@ export async function forkAutomationRemakeOf(
   return (
     [...off, ...removed].find(
       (entry) =>
+        entry.id !== editedId &&
         entry.maker.kind === 'agent' &&
         (unnamed || ownAutomation(caller, entry.maker)) &&
         didWork(entry, work)

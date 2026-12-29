@@ -78,17 +78,18 @@ export async function forkAutomationRemoval<T>(
 }
 
 type PermissionInput = Parameters<typeof forkAutomationPermissionPerson>[2]
+type WorkFields = Pick<Automation, 'name' | 'prompt' | 'on' | 'rrule' | 'once'>
 
 /** Fork (BAD-1129, BAD-1894): who saves the automation, once an agent's permission mode wider than
- *  the owner's default has a person's yes, and (BAD-2114) an agent's create that makes again what a
- *  person switched off. Throws the refusal; nothing is saved. */
+ *  the owner's default has a person's yes, and (BAD-2114, BAD-2134) an agent's create or edit that
+ *  makes again what a person switched off. Throws the refusal; nothing is saved. */
 export async function forkAutomationSaveMaker(
   context: RpcContext,
   callerSessionId: string | undefined,
   ownerToken: string | undefined,
   ...saved:
-    | [create: Parameters<typeof forkRequireAutomationRemakeRight>[2] & PermissionInput]
-    | [edit: PermissionInput, current: Automation]
+    | [create: WorkFields & PermissionInput]
+    | [edit: Partial<WorkFields> & PermissionInput, current: Automation]
 ) {
   const maker = await forkAutomationMakerOfCaller(
     context,
@@ -97,9 +98,7 @@ export async function forkAutomationSaveMaker(
     ownerTokenStore
   )
   await forkAutomationPermissionPerson(context, maker, saved[0], saved[1])
-  if (saved.length === 1) {
-    await forkRequireAutomationRemakeRight(context, maker, saved[0])
-  }
+  await forkRequireAutomationRemakeRight(context, maker, ...saved)
   return maker
 }
 

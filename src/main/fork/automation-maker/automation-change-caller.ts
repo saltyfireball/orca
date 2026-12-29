@@ -9,7 +9,8 @@
 // BAD-1630: and upstream's webhooks.reveal, rotate, secret and sample (`webhook-key-caller.ts`).
 // BAD-2103: an agent's own automation that a person switched off waits for a person too before the
 // agent switches it back on, by an edit or by unpausing its webhook. BAD-2114: and before the agent
-// runs it by hand, or makes it again after removing it (`automation-remake.ts`).
+// runs it by hand, or makes it again after removing it (`automation-remake.ts`), or (BAD-2134) edits
+// another of its automations into the same work.
 // The caller is read as BAD-1129's maker is: the transport and the session the dispatcher verified.
 import type {
   Automation,
@@ -34,6 +35,7 @@ import {
 } from './automation-maker-scope'
 import {
   forkAutomationRemakeOf,
+  forkEditedWork,
   forkForgetRemovedWhileOff,
   forkRemoveAutomationAs,
   ownAutomation
@@ -178,26 +180,41 @@ async function askPersonFor(
   }
 }
 
+type RemakeInput = Pick<AutomationCreateInput, 'name' | 'prompt' | 'on' | 'rrule' | 'once'>
+
 /** BAD-2114: before an agent's create saves: one that makes again an automation of its own that a
- *  person switched off waits for a person. Throws the refusal; nothing is saved. */
+ *  person switched off waits for a person. BAD-2134: so does an edit of `current` that turns its
+ *  prompt or trigger into that work. Throws the refusal; nothing is saved. */
 export async function forkRequireAutomationRemakeRight(
   context: ChangeContext,
   caller: AutomationMaker,
-  input: Pick<AutomationCreateInput, 'name' | 'prompt' | 'on' | 'rrule' | 'once'>
+  ...saved: [create: RemakeInput] | [edit: Partial<RemakeInput>, current: Automation]
 ): Promise<void> {
   if (caller.kind !== 'agent' || caller.deputy) {
     return
   }
-  const off = await forkAutomationRemakeOf(caller, input, () => context.runtime.listAutomations())
+  const [input, current] =
+    saved.length === 1 ? [saved[0]] : [forkEditedWork(saved[1], saved[0]), saved[1]]
+  if (!input) {
+    return
+  }
+  const off = await forkAutomationRemakeOf(
+    caller,
+    input,
+    () => context.runtime.listAutomations(),
+    current?.id
+  )
   if (!off) {
     return
   }
-  const name = JSON.stringify(input.name.slice(0, 80))
+  const name = JSON.stringify((current ?? saved[0]).name?.slice(0, 80))
   const was = JSON.stringify(off.name.slice(0, 80))
   const by = offByWords(off.offBy)
   await askPersonFor(context, caller, {
     action: 'automation-switched-off',
-    detail: `Make automation ${name}, which does what ${was} did; that one was switched off by ${by}.`,
+    detail: current
+      ? `Edit automation ${name} to do what ${was} did; that one was switched off by ${by}.`
+      : `Make automation ${name}, which does what ${was} did; that one was switched off by ${by}.`,
     why: `It does what automation ${was} did, which was switched off by ${by}; an agent makes it again only once a person allows it.`
   })
   await forkForgetRemovedWhileOff(off.id)

@@ -593,6 +593,51 @@ describe("the maker rule's other doors (BAD-1592)", () => {
       expect(asked).toHaveLength(2)
     })
 
+    it('waits for a person before the agent edits another of its automations into that work (BAD-2134)', async () => {
+      const h = await remakeHost()
+      const OTHER = 'Post the weekly build times.'
+      const off = await h.made({})
+      const on = await h.made({ name: 'Build times', prompt: OTHER, rrule: DAILY_NOON })
+      await h.switchOff(off)
+      const row = () => h.store.listAutomations().find(({ id }) => id === on)!
+      const edit = (updates: object, from: 'agent' | 'window' = 'agent') =>
+        h.call('automation.update', { id: on, updates }, from)
+      const asked = person(false)
+
+      const refused = await edit({ prompt: PROMPT })
+      expect(refused.ok).toBe(false)
+      expect(JSON.stringify(refused)).toContain('was switched off by the owner')
+      expect((await edit({ prompt: NEAR, rrule: DAILY_NINE })).ok).toBe(false)
+      // In two steps: the near prompt on its own trigger is free, the trigger then is not.
+      expect((await edit({ prompt: NEAR })).ok).toBe(true)
+      expect((await edit({ rrule: DAILY_NINE })).ok).toBe(false)
+      expect(row()).toMatchObject({ prompt: NEAR, rrule: DAILY_NOON, enabled: true })
+      const question =
+        'Edit automation "Build times" to do what "Sort mail" did; that one was switched off by the owner.'
+      expect(asked).toEqual([question, question, question])
+
+      // Removed, it still holds.
+      await h.remove(off)
+      expect((await edit({ prompt: PROMPT })).ok).toBe(false)
+      expect(asked).toHaveLength(4)
+
+      // Other work, and the owner's own edit, need no one.
+      expect((await edit({ prompt: OTHER, rrule: DAILY_NINE })).ok).toBe(true)
+      expect((await edit({ prompt: PROMPT }, 'window')).ok).toBe(true)
+      expect(asked).toHaveLength(4)
+
+      // A save that leaves the prompt and trigger as they are is never asked about.
+      const own = await h.made({ name: 'Build times 2', prompt: OTHER })
+      person(true)
+      expect((await h.call('automation.update', { id: own, updates: { prompt: PROMPT } })).ok).toBe(
+        true
+      )
+      const later = person(false)
+      const same = { name: 'Renamed', prompt: PROMPT, rrule: DAILY_NINE, enabled: true }
+      expect((await h.call('automation.update', { id: own, updates: same })).ok).toBe(true)
+      expect(later).toEqual([])
+    })
+
     it("asks nothing after the owner's own removal, for the owner, or past the age limit", async () => {
       const h = await remakeHost()
       const asked = person(false)
