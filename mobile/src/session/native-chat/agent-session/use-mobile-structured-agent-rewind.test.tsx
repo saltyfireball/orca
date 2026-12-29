@@ -130,3 +130,15 @@ it('drops a rewind confirmed after the view moved to the same session on another
   expect(shownToPerson).toEqual([])
   expect(await shown!.sendWithOutcome()).toBe('accepted')
 })
+
+it('names the linked folder whose files a rewind left out (BAD-2198)', async () => {
+  await show({ sourceIdentity: 'host-1', sessionId: 'session-a' })
+  await rewind()
+  await act(async () => {
+    replies.get('host-1:session-a')!.resolve({
+      status: 'accepted',
+      value: { itemId: 'user-1', epoch: 'e2', filesRestored: true, filesLeftOut: ['lib'] }
+    })
+  })
+  expect(shownToPerson).toContain('notice:Files behind a linked folder were not rewound: lib.')
+})

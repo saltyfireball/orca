@@ -10816,6 +10816,8 @@ ones `SLRM-123 `).
     `src/shared/fork/rewind-left-out.ts`. Test: `rewind-links.test.ts`, with a stand-in for the junction
     on macOS and Linux and three cases with a real one, through the real rewind service, on Windows
     only; `fork-windows-junction-test.yml` runs them too and fails when they did not run.
+    `rewind-left-out-reply.test.ts` follows the names through a real chat host's reply, and the desktop
+    and phone rewind hook tests show the notice.
   - Restore is refused while another agent of this host is `working` or `blocked` in the same
     directory; `--force` overrides (a stale row would otherwise lock the user out).
   - Retention: `forkTurnCheckpointKeep` (50) newest and `forkTurnCheckpointRetentionDays` (3)
@@ -17496,6 +17498,7 @@ Apply these in this order. Each one is a single commit.
 858. `BAD-2226 The missing-drive check asks about a drive below a folder fstab lists, and cannot tell when a disk is at /mnt itself and the workspace's folder below it is gone or empty; its tests no longer read the machine's fstab`
 859. `BAD-2227 Upstream's bot delete gate test sends the person claim the paired desktop sends, and holds that a paired client with no claim deletes no bot (BAD-1781)`
 860. `BAD-2212 A goal loop's look at its workspace never locks the index, and a test finds every git diff and reads its arguments`
+861. `BAD-2198 Tests follow the linked folders a rewind left out to the chat's notice, on the desktop and the phone`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -20083,8 +20086,8 @@ Upstream files only get short hooks, which keeps merges small:
   `leftOut`. `structured-rewind-files.ts`, `structured-agent-session-rewind.ts`,
   `structured-rewind-replay.ts`, `agent-session-rewind-completion.ts` and `agent-session-rewind.ts`
   carry it as `filesLeftOut`, and `agent-session-rewind-request.ts` says it. A merge that drops the
-  restore filter fails `rewind-links.test.ts`; the clean filter fails only on Windows, and the
-  carrying has no test.
+  restore filter fails `rewind-links.test.ts`; the clean filter and `leftOut` fail only on Windows; one
+  that drops the carrying fails `rewind-left-out-reply.test.ts`.
 - Agent creates with repository programs off (BAD-1720), small edits in stock files:
   `gitExecFileAsync` in `git-exec-file.ts` runs through `forkGitWithRepoProgramsOff` (since
   v1.4.322 from `repo-programs-off/git-exec-file-hooks.ts`);
