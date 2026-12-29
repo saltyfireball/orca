@@ -120,7 +120,13 @@ function factParts(raw: string): FactParts | null {
  * the line was rewritten, keeps its old mark or none; a new one gets `label` (null: the owner's).
  * Whatever source a changed line claims is dropped either way.
  */
-export function tagBotMemoryChanges(before: string, after: string, label: string | null): string {
+export function tagBotMemoryChanges(
+  before: string,
+  after: string,
+  label: string | null,
+  /** Fork (BAD-2174): the bot's other memory files, whose facts keep their mark when moved here. */
+  elsewhere: readonly string[] = []
+): string {
   const earlier = new Map<string, number>()
   const known = new Map<string, string | null>()
   const was = splitLines(before).lines
@@ -133,6 +139,11 @@ export function tagBotMemoryChanges(before: string, after: string, label: string
       known.set(factKey(fact.text), fact.source)
     }
   })
+  for (const fact of elsewhere.flatMap((text) => lineFacts(splitLines(text).lines))) {
+    if (fact && !known.has(factKey(fact.text))) {
+      known.set(factKey(fact.text), fact.source)
+    }
+  }
   const { lines, eol } = splitLines(after)
   const facts = lineFacts(lines)
   return lines

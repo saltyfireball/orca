@@ -34,6 +34,8 @@ import {
 } from '../turns/bot-turn-rows'
 import type { BotHomeFilesystem } from '../workspaces/bot-home'
 import { type BotMemoryRecord, tagBotMemoryFile } from './bot-memory-record'
+import { forkLatestTurnOnce } from '../../fork/bot-memory-web/latest-turn-once'
+import { forkLabelBotTopics } from '../../fork/bot-memory-web/topic-labels'
 import { readdGuard, turnEndKeepOut } from './bot-memory-readd-guard'
 import { writeBotTurnMemoryReceipt } from './bot-turn-memory-receipt'
 
@@ -125,7 +127,15 @@ async function memoryWriter(
 // the turn's edit rows.
 /** The turn end's work, for the chat's next read to wait on; null when the session isn't a bot's. */
 export function endBotTurnMemory(
-  { fs, chats, record, given, update, readTopics, compactionGeneration }: BotTurnEndMemory,
+  {
+    fs,
+    chats: journals,
+    record,
+    given,
+    update,
+    readTopics,
+    compactionGeneration
+  }: BotTurnEndMemory,
   sessionId: string,
   turnId: string,
   readItems: (since: number | null) => Promise<TurnEndedRows>,
@@ -150,6 +160,7 @@ export function endBotTurnMemory(
     .after(
       entry.botId,
       async (recorded) => {
+        const chats = forkLatestTurnOnce(journals)
         const since = given.get(sessionId)?.scannedThrough ?? entry.scannedThrough
         const journal = await readItems(since)
         const { items, cursor } = journal
@@ -169,7 +180,15 @@ export function endBotTurnMemory(
         const edited = hasEditRow(ended)
         const ownRows = since === null ? ended : turn
         const windowEdited = edited || (ownRows !== ended && hasEditRow(ownRows))
-        const topics = edited ? await readTopics(entry.folder) : new Map()
+        let topics: BotMemoryTopics = edited ? await readTopics(entry.folder) : new Map()
+        // Fork (BAD-2174): a topic file's new lines are labelled as MEMORY.md's are.
+        if (
+          edited &&
+          receiptAtStart &&
+          (await forkLabelBotTopics(fs, entry.folder, receiptAtStart, topics, label))
+        ) {
+          topics = await readTopics(entry.folder)
+        }
         // memory/ by the MEMORY.md rule, with no record: the turn's own when it ran alone, from
         // the files the agent had at its start.
         const hadTopics = given.get(sessionId)?.topics
@@ -187,7 +206,14 @@ export function endBotTurnMemory(
         const from = receiptAtStart?.version ?? entry.memoryRecord
         const guard = await readdGuard(fs, entry, record, turn)
         const keepOut = recorded === null ? undefined : turnEndKeepOut(record, entry, from, guard)
-        const tagged = await tagBotMemoryFile(fs, entry.folder, before, label, keepOut)
+        const tagged = await tagBotMemoryFile(
+          fs,
+          entry.folder,
+          before,
+          label,
+          keepOut,
+          [...(receiptAtStart?.topics.values() ?? [])].flatMap(({ text }) => text ?? [])
+        )
         await writeBotTurnMemoryReceipt(
           {
             botId: entry.botId,

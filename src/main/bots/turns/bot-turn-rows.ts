@@ -318,10 +318,23 @@ export function besideTurn(
           }))
           const peerSources =
             peerBatch.length > 0 ? await chats.sourcesAfterMany(peerBatch) : NO_BOT_MEMORY_SOURCES
+          // Fork (BAD-2174): the sources above are messages; a chat running beside this one may have
+          // written what it just read on the web.
+          const peerTurns = await Promise.all(
+            ran.slice(0, maxConcurrent).map(async (peer) => {
+              const rows = (await chats.latestTurn(peer.sessionId).catch(() => null)) ?? []
+              return botMemorySourcesOf(
+                peerTurnRows(rows, peer, opened).flatMap(({ body }) =>
+                  body.kind === 'tool-call' ? [body] : []
+                )
+              )
+            })
+          )
           return botMemorySourceLabel([
             ...(ownHistory ? [ownHistory] : []),
             turnSources(),
-            peerSources
+            peerSources,
+            ...peerTurns
           ])
         })()
       }
