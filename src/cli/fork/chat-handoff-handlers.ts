@@ -82,7 +82,8 @@ export function formatChatHistory(result: ChatHistoryResult): string {
     return `No entries in "${result.name}" before that point.`
   }
   const body = result.entries.map(
-    (entry) => `[#${entry.seq} ${entry.role}]${entry.cut ? ' (cut)' : ''} ${entry.text}`
+    (entry) =>
+      `[#${entry.seq} ${entry.role}${entry.by && entry.by !== 'owner' ? `, by: ${entry.by}` : ''}]${entry.cut ? ' (cut)' : ''} ${entry.text}`
   )
   const more =
     result.nextBefore !== null

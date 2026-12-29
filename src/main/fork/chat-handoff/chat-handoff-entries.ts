@@ -2,17 +2,23 @@
 // counts (no sub-agent rows): its requests and answers in full, and each tool call or file edit as
 // one line. Reads go through the host's `history`, the page reader every client uses, so a chat at
 // rest is read from its store without starting its agent.
-import { isAgentSessionContextClear } from '../../../shared/agent-session/conversation-context/agent-session-context-clear'
-import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
-import { isRootAgentJournalItem } from '../../../shared/agent-session/journal/agent-session-journal-producer'
-import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { AGENT_SESSION_HISTORY_MAX_LIMIT } from '../../../shared/agent-session/agent-session-wire'
-import { isStructuredAgentSessionCommandEntry } from '../../../shared/agent-session/requests/structured-agent-session-command-entry'
+import { isAgentSessionContextClear } from '#shared/agent-session/conversation-context/agent-session-context-clear'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
+import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
+import type {
+  AgentJournalMessageItem,
+  AgentJournalRenderItem
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { AGENT_SESSION_HISTORY_MAX_LIMIT } from '#shared/agent-session/agent-session-wire'
+import { isStructuredAgentSessionCommandEntry } from '#shared/agent-session/requests/structured-agent-session-command-entry'
 import {
   historyCommand,
   isChatHandoffMessage,
-  type ChatHandoffEntry
-} from '../../../shared/fork/chat-handoff-select'
+  type ChatHandoffEntry,
+  type ChatHistoryTypist
+} from '#shared/fork/chat-handoff-select'
+import { chatHandoffFenceEnd } from '#shared/fork/chat-handoff-quote'
+import { ownerTypist } from '../custom-acp-agents/custom-acp-turn-author'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 
 export type ChatHistoryHost = Pick<StructuredAgentSessionHost, 'history' | 'historyItem'>
@@ -49,6 +55,21 @@ function inputSummary(input: unknown): string {
   }
 }
 
+/** Who typed a person's message, as the host recorded its send. */
+export function chatMessageTypist(body: AgentJournalMessageItem): ChatHistoryTypist {
+  if (body.from) {
+    return 'relayed'
+  }
+  const typedBy = body.typedBy
+  if (!typedBy) {
+    return 'unknown'
+  }
+  if (typedBy.by === 'agent') {
+    return 'agent'
+  }
+  return ownerTypist(typedBy) ? 'owner' : 'person'
+}
+
 /** One journal row as an entry, or null for rows a handoff leaves out. */
 export function chatHandoffEntryOf(item: AgentJournalRenderItem): ChatHandoffEntry | null {
   if (!isRootAgentJournalItem(item)) {
@@ -66,8 +87,11 @@ export function chatHandoffEntryOf(item: AgentJournalRenderItem): ChatHandoffEnt
     if (!text) {
       return null
     }
-    const role = body.role === 'user' && isChatHandoffMessage(text) ? 'handoff' : body.role
-    return { seq: item.sequence, role, text }
+    if (body.role === 'assistant') {
+      return { seq: item.sequence, role: 'assistant', text }
+    }
+    const role = isChatHandoffMessage(text) ? 'handoff' : 'user'
+    return { seq: item.sequence, role, text, by: chatMessageTypist(body) }
   }
   if (body.kind === 'tool-call') {
     const outcome =
@@ -101,11 +125,12 @@ export function chatHandoffEntriesOf(
     if (!entry) {
       continue
     }
+    const end = item.shortened ? chatHandoffFenceEnd(entry.text, false) : ''
     entries.push(
       item.shortened && entry.role !== 'activity'
         ? {
             ...entry,
-            text: `${entry.text} [shortened; read it whole with: ${historyCommand(sourceId, entry.seq + 1, 1)}]`
+            text: `${entry.text}${end}${end ? '\n' : ' '}[shortened; read it whole with: ${historyCommand(sourceId, entry.seq + 1, 1)}]`
           }
         : entry
     )

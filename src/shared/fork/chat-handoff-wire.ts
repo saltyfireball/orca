@@ -2,7 +2,7 @@
 // `orca chat handoff` and `orca chat history`. Each host hands off and reads its own chats.
 import { z } from 'zod'
 import { CHAT_HANDOFF_MAX_REQUEST_CHARS, type ChatHandoffAgent } from './chat-handoff'
-import type { ChatHandoffEntryRole } from './chat-handoff-select'
+import type { ChatHandoffEntryRole, ChatHistoryTypist } from './chat-handoff-select'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 /** The most entries one `orca chat history` call returns. */
@@ -89,11 +89,6 @@ export type ChatHandoffStarted = {
 export type ChatHandoffResult =
   | ChatHandoffStarted
   | { status: 'refused'; reason: ChatHandoffRefusal; message: string }
-
-/** BAD-1554: who typed a person's message, as the host recorded its send. `owner` is the host's
- *  window or a phone the owner marked; `person` another device; `agent` an agent's orca CLI;
- *  `relayed` another agent's mail; `unknown` no typist kept (a host-made turn, an old row). */
-export type ChatHistoryTypist = 'owner' | 'person' | 'agent' | 'relayed' | 'unknown'
 
 export type ChatHistoryEntry = {
   seq: number

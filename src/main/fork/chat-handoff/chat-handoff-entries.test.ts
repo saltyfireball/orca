@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CHAT_HANDOFF_MARKER } from '../../../shared/fork/chat-handoff-select'
+import { CHAT_HANDOFF_MARKER } from '#shared/fork/chat-handoff-select'
 import {
   chatHandoffEntriesOf,
   chatHandoffEntryOf,
@@ -16,7 +16,8 @@ describe('chatHandoffEntryOf', () => {
     expect(chatHandoffEntryOf(said(4, 'user', 'water the ferns'))).toEqual({
       seq: 4,
       role: 'user',
-      text: 'water the ferns'
+      text: 'water the ferns',
+      by: 'unknown'
     })
     expect(chatHandoffEntryOf(said(5, 'assistant', 'done'))?.role).toBe('assistant')
     expect(chatHandoffEntryOf(said(6, 'reasoning', 'hmm'))).toBeNull()

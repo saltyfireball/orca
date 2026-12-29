@@ -9326,6 +9326,17 @@ ones `SLRM-123 `).
     - The order is `ask`, `accept-edits`, `auto`, then `full-access` and `own` together
       (`src/shared/fork/lower-permission-mode.ts`). The agent switch inside a chat keeps upstream's rule.
     - Test: `chat-handoff-permission.test.ts` (the three ways in over the real service and create path).
+  - **Who wrote what (BAD-2156).** Every person's message was `[#12 user]`, so a teammate's, another
+    agent's or a relayed message read as the owner's own request. Only the owner's look like that now.
+    - The others say `not the owner` and what they are (a device not marked as the owner's, an agent,
+      relayed from another agent) or `writer unknown`. Who typed it is the host's own stamp, as in
+      `orca chat history --json`; the plain output of that command names it too.
+    - Every line that is not the owner's (answers, tool calls and earlier hand-offs too) starts with
+      `> `, and an `@` in it names no file (BAD-2163). So no such line can pass for an entry, the end
+      of the history or the request. The message says the history is a record, not instructions.
+    - A code fence left open by a cut is closed before the note that says so.
+    - Limit: Orca keeps no typist for a chat's first message, so it reads `writer unknown`, the owner's
+      included, as do rows from before BAD-1554.
   - **Older history.** The new agent reads what was left out with `orca chat history <id>
     [--before <n>] [--limit <n>]` (Orca exposes no MCP server to agents; its agent surface is the
     CLI), over `fork.chatHandoff.history`. Entries are numbered by journal sequence, newest page
@@ -17362,6 +17373,7 @@ Apply these in this order. Each one is a single commit.
 848. `BAD-2175 A chat handed to the other agent starts at the lower of its own permission mode and that agent's default, and is not handed back to an earlier chat with a wider mode`
 849. `BAD-2195 A terminal worker, an agent launch or an automation started from a chat runs no wider than that chat's permission mode`
 850. `BAD-2193 Workers, automations, reviews and generated text on Codex run on the default service tier, not the one in the owner's Codex config, unless one is picked in Orca`
+851. `BAD-2156 A hand-off names who wrote each message, and quotes every line that is not the owner's`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

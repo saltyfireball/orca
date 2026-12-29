@@ -1,20 +1,15 @@
 // Chat handoff (FORK.md, SLRM-2391): `orca chat history`, the tool a chat that took over reads the
 // older history of the chat it came from with. Pages go newest first by entry number; a message the
 // page reader shortened is read whole from the journal, up to a cap.
-import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
-import type {
-  AgentJournalMessageItem,
-  AgentJournalRenderItem
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { AGENT_SESSION_HISTORY_MAX_LIMIT } from '../../../shared/agent-session/agent-session-wire'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { AGENT_SESSION_HISTORY_MAX_LIMIT } from '#shared/agent-session/agent-session-wire'
 import {
   CHAT_HISTORY_DEFAULT_LIMIT,
   CHAT_HISTORY_MAX_LIMIT,
-  type ChatHistoryEntry,
-  type ChatHistoryTypist
-} from '../../../shared/fork/chat-handoff-wire'
-import { ownerTypist } from '../custom-acp-agents/custom-acp-turn-author'
-import { chatHandoffEntryOf, type ChatHistoryHost } from './chat-handoff-entries'
+  type ChatHistoryEntry
+} from '#shared/fork/chat-handoff-wire'
+import { chatHandoffEntryOf, chatMessageTypist, type ChatHistoryHost } from './chat-handoff-entries'
 
 /** The longest text one entry returns; past it the entry says it was cut. */
 export const CHAT_HISTORY_MAX_ENTRY_CHARS = 100_000
@@ -50,21 +45,7 @@ function rowFacts(item: AgentJournalRenderItem): Pick<ChatHistoryEntry, 'id' | '
   if (body.kind !== 'message' || body.role !== 'user') {
     return { id: item.itemId }
   }
-  return { id: item.itemId, by: typistOf(body) }
-}
-
-function typistOf(body: AgentJournalMessageItem): ChatHistoryTypist {
-  if (body.from) {
-    return 'relayed'
-  }
-  const typedBy = body.typedBy
-  if (!typedBy) {
-    return 'unknown'
-  }
-  if (typedBy.by === 'agent') {
-    return 'agent'
-  }
-  return ownerTypist(typedBy) ? 'owner' : 'person'
+  return { id: item.itemId, by: chatMessageTypist(body) }
 }
 
 /** Up to `limit` entries numbered below `before` (the newest when absent), newest last. */

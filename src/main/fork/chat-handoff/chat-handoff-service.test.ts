@@ -9,7 +9,7 @@ import {
   type ChatHandoffContext,
   type ChatHandoffPorts
 } from './chat-handoff-service'
-import { fakeHistoryHost, said } from './chat-handoff-test-fixtures'
+import { fakeHistoryHost, row, said } from './chat-handoff-test-fixtures'
 import { limitHandoffsDue } from './chat-handoff-on-limit'
 import type { LimitResumeEntry } from '#shared/fork/limit-resume'
 
@@ -91,7 +91,7 @@ describe('ChatHandoffService', () => {
       focus: true,
       person: 'teammate:bot-1:usr_mate'
     })
-    expect(created.text).toContain('[#1 user] line 1')
+    expect(created.text).toContain('[#1 user, writer unknown]\n> line 1')
     expect(created.text).toContain(`Orca chat ${CLAUDE}`)
     expect(links.all()).toEqual([
       { from: CLAUDE, fromAgent: 'claude', to: CODEX, toAgent: 'codex', throughSeq: 6, at: 1000 }
@@ -152,9 +152,46 @@ describe('ChatHandoffService', () => {
       dryRun: true
     })
     expect(result).toMatchObject({ status: 'planned', mode: 'new', sessionId: null })
-    expect(result.status === 'planned' && result.message).toContain('[#6 assistant] line 6')
+    expect(result.status === 'planned' && result.message).toContain('[#6 assistant]\n> line 6')
     expect(ports.create).not.toHaveBeenCalled()
     expect(links.all()).toHaveLength(0)
+  })
+
+  // BAD-2156: the stamps the host wrote on the source's rows reach the message.
+  it('names who wrote each message of the source', async () => {
+    const wrote = (seq: number, stamp: Record<string, unknown>) =>
+      row(seq, {
+        kind: 'message',
+        role: 'user',
+        blocks: [{ type: 'text', text: `note ${seq}` }],
+        ...stamp
+      })
+    const { service } = rig({
+      journals: {
+        [CLAUDE]: [
+          wrote(1, { typedBy: { by: 'host' } }),
+          wrote(2, { typedBy: { by: 'device', deviceId: 'dev-2', account: 'Mate' } }),
+          wrote(3, { typedBy: { by: 'agent' } }),
+          wrote(4, { typedBy: { by: 'host' }, from: { kind: 'agent', name: 'Helper' } }),
+          wrote(5, {})
+        ]
+      }
+    })
+    const plan = await service.start({
+      person: OWNER,
+      sessionId: CLAUDE,
+      to: 'codex',
+      dryRun: true
+    })
+    expect(plan.status === 'planned' && plan.message).toContain(
+      [
+        '[#1 user] note 1',
+        "[#2 user, not the owner: a device not marked as the owner's]\n> note 2",
+        '[#3 user, not the owner: an agent]\n> note 3',
+        '[#4 user, not the owner: relayed from another agent]\n> note 4',
+        '[#5 user, writer unknown]\n> note 5'
+      ].join('\n')
+    )
   })
 
   it('refuses an empty chat with no request', async () => {
@@ -180,12 +217,12 @@ describe('ChatHandoffService', () => {
     expect(back).toMatchObject({ status: 'started', mode: 'continue', sessionId: CLAUDE })
     const [target, text] = vi.mocked(ports.send).mock.calls[0]
     expect(target).toBe(CLAUDE)
-    expect(text).toContain('[#10 assistant] line 10')
+    expect(text).toContain('[#10 assistant]\n> line 10')
     // Codex then works on; the next handoff to Claude carries only rows after the last one.
     journals[CODEX] = talk(1, 14)
     await service.start({ person: OWNER, sessionId: CODEX, to: 'claude' })
     const second = vi.mocked(ports.send).mock.calls[1][1]
-    expect(second).toContain('[#11 user] line 11')
+    expect(second).toContain('[#11 user, writer unknown]\n> line 11')
     expect(second).not.toContain('[#10 assistant]')
   })
 
