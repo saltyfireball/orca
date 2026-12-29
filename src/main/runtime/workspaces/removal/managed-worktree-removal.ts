@@ -253,6 +253,7 @@ export class ManagedWorktreeRemoval {
           ...removalPolicy,
           runHooks,
           allowFailedArchiveHook,
+          forkArchiveOutcome: options.forkArchiveOutcome,
           deleteBranch,
           ...localRemovalBranchPolicy(options),
           requestedDeleteBranch: options.deleteBranch,

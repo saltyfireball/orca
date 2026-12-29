@@ -1,3 +1,4 @@
+import type { RuntimeArchiveOutcome } from '../removal/runtime-registered-local-worktree-removal'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import {
   getRepoExecutionHostId,
@@ -60,6 +61,8 @@ export type RemoveManagedWorktreeOptions = {
   /** Replies to a CLI caller inside the target before its terminal stops (replyBeforeCallerStop).
    * Runs after `beforePtyStop` on every path that stops terminals, retries included. */
   beforeCallerStop?: BeforeCallerStop
+  /** Fork (BAD-2188): this workspace's archive hook already ran, before its nested worktrees went. */
+  forkArchiveOutcome?: RuntimeArchiveOutcome
 }
 
 export type RemovalPtyStopOptions = Pick<
