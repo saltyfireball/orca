@@ -16,7 +16,6 @@ import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-wor
 import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
 import { assertWslMoveRepoWritable } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { findPendingWorktreeRemovalConflict } from '../../../workspaces/removal/worktree-removal-table'
-import { withProjectWorktreeCreate } from '../../../workspaces/creation/worktree-create-in-flight'
 import {
   getExplicitWorktreeIdSelector,
   type RemoveManagedWorktreeOptions,
@@ -31,8 +30,7 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import type { LocalProjectGhExecOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { WORKSPACE_SELECTOR_NOT_FOUND } from '../catalog/workspace-selector-candidates'
-import { forkSettleRepoTrust } from '../../../fork/repo-trust-identity/repo-trust-identity'
-import { forkAgentSetupRequest } from '../../../fork/repo-programs-off/agent-setup-approval'
+import * as forkCreate from '../../../fork/repo-programs-off/workspace-creation-hooks'
 
 export type ArchiveManagedWorktreeResult = {
   worktreeId: string
@@ -60,7 +58,8 @@ export type RestoreArchivedWorktreeOptions = {
 
 export type RuntimeWorkspaceArchiveHost = {
   /** Fork (BAD-2030): the runtime, whose setup approvals an agent's restore reads. */
-  forkRuntime: Parameters<typeof forkAgentSetupRequest>[1]
+  forkRuntime: Parameters<typeof forkCreate.forkAgentSetupRequest>[1] &
+    Parameters<typeof forkCreate.forkProjectWorktreeRestore>[1]
   requireStore(): RuntimeStore
   resolveRemovalTarget(
     selector: string,
@@ -213,7 +212,9 @@ export class RuntimeWorkspaceArchive {
       throw new Error('This workspace is still being archived or deleted.')
     }
     // The create fence keeps the project from being removed while its checkout comes back.
-    const warning = await withProjectWorktreeCreate(repo, async () => {
+    // Fork (BAD-2192): the trust is settled first, and an agent's checkout runs no repository program.
+    const restoreScope = [options, this.host.forkRuntime, store, repo] as const
+    const warning = await forkCreate.forkProjectWorktreeRestore(...restoreScope, async () => {
       const { includeCopyWarning } = await recreateArchivedCheckout(
         store,
         repo,
@@ -228,12 +229,10 @@ export class RuntimeWorkspaceArchive {
         archivedCheckout: undefined,
         lastActivityAt: Date.now()
       })
-      // Fork (BAD-2173): Always trust ends when another repository is at the path.
-      await forkSettleRepoTrust(store, repo)
       // Archive ran the teardown hook, so setup runs on every restore; no terminal here, so in-process.
       const setup = await prepareRuntimeLocalWorktreeSetup({
         // Fork (BAD-2030): an agent's restore runs only setup the host has approved.
-        request: forkAgentSetupRequest(
+        request: forkCreate.forkAgentSetupRequest(
           {
             ...(options.setupDecision ? { setupDecision: options.setupDecision } : {}),
             ...(options.forkRepoProgramsOff ? { forkRepoProgramsOff: true as const } : {})

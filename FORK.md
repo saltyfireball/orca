@@ -14534,7 +14534,7 @@ ones `SLRM-123 `).
       - **Not covered.** Folder and group-folder workspaces keep upstream's folder rule (no hash
         and no `--setup run` skips; `--setup run` from an agent still runs the shared folder's
         setup). A remote SSH project's create runs setup on its relay, outside this check. The
-        restore path's wiring is pinned only through `forkAgentSetupRequest`, not a real restore.
+        restore's setup request is pinned only through `forkAgentSetupRequest`, not a real restore.
       - **Test.** `agent-create-setup-approval.test.ts`, the real dispatcher, runtime, git and
         setup runner with a setup that writes a marker: an agent's `worktree.create` in an untrusted
         project makes the workspace, does not run the setup and says so; `--setup run` with a hash
@@ -14622,6 +14622,15 @@ ones `SLRM-123 `).
         trusted, a new clone keeps the trust, old trust is filled in, a shallow clone goes by its
         origin. `paired-orca-yaml-trust.test.ts`: the window asks, on this computer and a paired
         server. With the check undone all but the new clone's fail.
+    - **A restore from the archive (BAD-2192).** `worktree.restore` read the caller as a create does but
+      used it only for the `orca.yaml` setup, so an agent's restore checked out an untrusted project with
+      its `post-checkout` hook, filters and fsmonitor, and whether the trusted repository was still at
+      the path (BAD-2173) was asked after the checkout. The restore now settles the trust first and
+      runs in the same scope as a create (`forkProjectWorktreeRestore` in `workspace-creation-hooks.ts`).
+      Its answer's `warning` says that the repository's hooks and filters were left off. A person's
+      restore and one in a trusted project run them as before. Not covered: `orca worktree restore`
+      from a snapshot. Test: `repo-programs-off-restore.test.ts`, the real dispatcher, runtime and git,
+      a sparse checkout and a replaced repository included; with the scope undone three cases fail.
     - **Hooks a config names (BAD-1790).** Since Git 2.54 a repository's own config can name a
       hook (`hook.NAME.event`, `hook.NAME.command`), which git runs besides the hooks folder, so the
       empty `core.hooksPath` did not stop it. The scope's config probe now also adds
@@ -17216,6 +17225,7 @@ Apply these in this order. Each one is a single commit.
 836. `BAD-2202 A permission pick during a Codex goal says it applies from the goal's next step, and a chat whose goal Codex neither moved nor paused says the goal still runs in the old mode`
 837. `BAD-2215 Pause all pauses a goal Codex, Muse or ZCode runs by itself, the chat says so, no goal is set or resumed meanwhile, and resume-all resumes only the goals it paused`
 838. `BAD-2214 On a Claude Code before 2.1.269, whose Plan does not hold a process started with Full access, a chat's Plan runs in an agent started without the flag, and the chat says that its Claude is outdated`
+839. `BAD-2192 An agent's restore of an archived workspace runs no repository hook, fsmonitor or filter unless the project is trusted, settles the trust before the checkout and says the programs were left off`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -19808,6 +19818,9 @@ Upstream files only get short hooks, which keeps merges small:
   `forkRepoProgramsOff` for an agent and `runtime-workspace-archive.ts` runs the restore's setup
   request through `forkAgentSetupRequest`. A merge that drops the create or the warning hook fails
   `agent-create-setup-approval.test.ts`.
+  BAD-2192: `runtime-workspace-archive.ts` calls `forkCreate.forkProjectWorktreeRestore` where upstream
+  calls `withProjectWorktreeCreate`; it settles the trust before the checkout. A merge that drops it
+  fails `repo-programs-off-restore.test.ts`.
   BAD-2047: `forkLaunched` (`runtime-automation-service-hooks.ts`) passes the automation through
   `forkAutomationSetupOfPerson`, and `finishLaunch` in `runtime-automation-service.ts` reports the
   setup skip from `fork.forkAutomationSetupOfPerson(request.automation)`. A merge that drops the
@@ -19828,7 +19841,7 @@ Upstream files only get short hooks, which keeps merges small:
   `orca-yaml-hook-types.ts`; `forkUpdateStoreTrustedOrcaHooks` in `mutate-trusted-orca-hooks.ts`;
   `forkSettleRepoTrustForCreate` in `register-worktree-create-handlers.ts` (the runtime's create has
   it in `workspace-creation-hooks.ts`); `forkSettleRepoTrust` in `runtime-client-ui.ts` (after an
-  Always trust), `runtime-workspace-archive.ts`, `register-worktree-hook-check-handler.ts` and
+  Always trust), `register-worktree-hook-check-handler.ts` and
   `ephemeral-vm-provision-handler.ts`; `forkSettleTrust` in the repository hooks commands
   (`create-repository-controls.ts`, `lazy-runtime-repository-review-commands.ts`,
   `runtime-repository-hooks-commands.ts`) and in `companion-setup-script.ts`, passed by
