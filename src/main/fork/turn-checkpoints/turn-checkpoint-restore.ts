@@ -9,6 +9,7 @@ import {
   type Shadow,
   type StoredCheckpoint
 } from './turn-checkpoint-shadow'
+import { ignoredNow, leftOutOfCheckpoint } from './turn-checkpoint-ignored'
 import { captureCheckpoint, listCheckpoints, treeDiff } from './turn-checkpoint-store'
 
 function isSafeRelative(path: string): boolean {
@@ -41,8 +42,19 @@ async function removeTreeFile(workTree: string, path: string): Promise<string | 
   if (!resolve(full).startsWith(`${resolve(workTree)}${sep}`)) {
     return null
   }
-  await rm(full, { force: true }).catch(() => undefined)
+  try {
+    await rm(full, { force: true })
+  } catch {
+    return null
+  }
   return dirname(full)
+}
+
+async function onDisk(workTree: string, path: string): Promise<boolean> {
+  return lstat(join(workTree, path)).then(
+    () => true,
+    () => false
+  )
 }
 
 async function pruneEmptyDirs(workTree: string, dirs: Set<string>): Promise<void> {
@@ -66,13 +78,19 @@ export type RestoreOutcome = {
   pre: StoredCheckpoint
   preCreated: boolean
   restore: StoredCheckpoint | null
+  /** Files deleted or written; skipped ones are not counted. */
   changedFiles: number
+  /** Files left as they are: ignored at the checkpoint, or ignored now and newer than it. */
+  kept: string[]
 }
 
 /**
  * Puts the working tree back to `id`: files the checkpoint lacks are deleted, the rest are written
  * back. A checkpoint of the files as they are comes first (so the restore can be undone), and one
- * of the restored state after. Ignored files and files over the size cap are never touched.
+ * of the restored state after. Left alone: a file the checkpoint left out because it was ignored or
+ * over the size cap then, although it no longer is, and an ignored file on disk that the checkpoint
+ * holds an older copy of (an undo of such a restore). A file ignored only after a checkpoint took it
+ * is still put back.
  */
 export async function restoreCheckpoint(
   git: CheckpointGit,
@@ -93,22 +111,36 @@ export async function restoreCheckpoint(
   })
   const changes = await treeDiff(git, shadow, pre.tree, target.tree)
   if (changes.length === 0) {
-    return { target, pre, preCreated, restore: null, changedFiles: 0 }
+    return { target, pre, preCreated, restore: null, changedFiles: 0, kept: [] }
   }
+  await inShadow(git, shadow, ['read-tree', target.tree])
+  const added = changes.filter((item) => item.status === 'D').map((item) => item.path)
+  const leftOut = await leftOutOfCheckpoint(git, shadow, target.id, added)
+  const isIgnoredNow = await ignoredNow(git, shadow, pre.id)
+  const kept = [...leftOut]
+  let changedFiles = 0
   const touchedDirs = new Set<string>()
-  for (const change of changes.filter((item) => item.status === 'D')) {
-    const dir = await removeTreeFile(shadow.workTree, change.path)
+  for (const path of added.filter((item) => !leftOut.has(item))) {
+    const dir = await removeTreeFile(shadow.workTree, path)
     if (dir) {
       touchedDirs.add(dir)
+      changedFiles += 1
     }
   }
   await pruneEmptyDirs(shadow.workTree, touchedDirs)
-  const writes = changes.filter((item) => item.status !== 'D').map((item) => item.path)
-  await inShadow(git, shadow, ['read-tree', target.tree])
+  const writes: string[] = []
+  for (const { path } of changes.filter((item) => item.status !== 'D')) {
+    if (isIgnoredNow(path) && (await onDisk(shadow.workTree, path))) {
+      kept.push(path)
+    } else {
+      writes.push(path)
+    }
+  }
   if (writes.length > 0) {
     await inTree(git, shadow, ['checkout-index', '-f', '-z', '--stdin'], {
       stdin: `${writes.join('\0')}\0`
     })
+    changedFiles += writes.length
   }
   const restored = await captureCheckpoint(git, shadow, {
     kind: 'restore',
@@ -122,6 +154,7 @@ export async function restoreCheckpoint(
     pre,
     preCreated,
     restore: restored.created ? restored.checkpoint : null,
-    changedFiles: changes.length
+    changedFiles,
+    kept
   }
 }

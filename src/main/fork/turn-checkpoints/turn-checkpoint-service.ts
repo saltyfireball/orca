@@ -13,7 +13,7 @@ import type {
   ForkTurnCheckpointsRestoreResult
 } from '../../../shared/fork/turn-checkpoints'
 import { diffCheckpoint } from './turn-checkpoint-diff'
-import { restoreCheckpoint } from './turn-checkpoint-restore'
+import { restoreCheckpoint, type RestoreOutcome } from './turn-checkpoint-restore'
 import type { CheckpointGit, CheckpointOrigin, Shadow } from './turn-checkpoint-shadow'
 import {
   captureCheckpoint,
@@ -49,6 +49,28 @@ export function shadowFor(root: string, workspacePath: string): Shadow {
   const workTree = resolve(workspacePath)
   const name = createHash('sha256').update(workTree).digest('hex').slice(0, 24)
   return { gitDir: join(root, `${name}.git`), workTree }
+}
+
+const NAMED_PATHS = 5
+
+function nameSome(paths: readonly string[]): string {
+  const more = paths.length - NAMED_PATHS
+  return `${paths.slice(0, NAMED_PATHS).join(', ')}${more > 0 ? ` and ${more} more` : ''}`
+}
+
+function restoreNote({ changedFiles, kept }: RestoreOutcome): string | null {
+  const lines: string[] = []
+  if (kept.length > 0) {
+    lines.push(`Left as they are (ignored, or over the size limit): ${nameSome(kept)}.`)
+  }
+  if (changedFiles === 0) {
+    lines.push(
+      lines.length > 0
+        ? 'Nothing else changed.'
+        : 'The files already match this checkpoint; nothing changed.'
+    )
+  }
+  return lines.length > 0 ? lines.join(' ') : null
 }
 
 async function isDirectory(path: string): Promise<boolean> {
@@ -203,10 +225,7 @@ export function createTurnCheckpointService(deps: TurnCheckpointServiceDeps) {
         preRestore: outcome.changedFiles > 0 ? publicCheckpoint(outcome.pre) : null,
         restore: outcome.restore ? publicCheckpoint(outcome.restore) : null,
         changedFiles: outcome.changedFiles,
-        note:
-          outcome.changedFiles === 0
-            ? 'The files already match this checkpoint; nothing changed.'
-            : null
+        note: restoreNote(outcome)
       }
     })
   }

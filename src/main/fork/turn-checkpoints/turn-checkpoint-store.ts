@@ -21,6 +21,7 @@ import {
   type StoredCheckpoint
 } from './turn-checkpoint-shadow'
 import { borrowProjectObjects, readyForGc, settleBorrowedObjects } from './turn-checkpoint-borrow'
+import { dropIgnored, recordIgnored } from './turn-checkpoint-ignored'
 
 function parseMeta(text: string): Meta | null {
   const start = text.indexOf('{')
@@ -218,6 +219,8 @@ async function writeCheckpoint(
   const existing = await listCheckpoints(git, shadow)
   const tip = existing.at(-1) ?? null
   if (options.dedupe && tip && tip.tree === tree) {
+    // The same files, but an ignored one may have come since (BAD-2157).
+    await recordIgnored(git, shadow, tip.id)
     return { checkpoint: tip, created: false }
   }
   const files = (await treeDiff(git, shadow, tip?.tree ?? EMPTY_TREE, tree)).length
@@ -241,6 +244,7 @@ async function writeCheckpoint(
     })
   ).trim()
   const id = await newRef(git, shadow, options.now)
+  await recordIgnored(git, shadow, id)
   await inShadow(git, shadow, ['update-ref', `${FORK_TURN_CHECKPOINT_REF_PREFIX}${id}`, commit])
   const checkpoint = (await listCheckpoints(git, shadow)).find((item) => item.id === id)
   if (!checkpoint) {
@@ -277,6 +281,7 @@ export async function pruneCheckpoints(
       '-d',
       `${FORK_TURN_CHECKPOINT_REF_PREFIX}${item.id}`
     ])
+    await dropIgnored(git, shadow, item.id)
   }
   return doomed.length
 }

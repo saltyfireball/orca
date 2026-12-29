@@ -10579,6 +10579,23 @@ ones `SLRM-123 `).
     `restore` checkpoint. `undo` restores the state before the latest restore; run again it is a
     redo. Files are written with `checkout-index`, which will not write through a symlinked
     folder, and deletions refuse a path through one.
+  - What a restore leaves alone (BAD-2157). A file that was ignored, or over the size cap, at a
+    checkpoint is not in its tree, so once the agent took it out of `.gitignore` (or a log or
+    database shrank under the cap) it read as a file the turn added and the restore deleted it: a
+    `.env` was lost. Each checkpoint now keeps the ignored paths (a folder ignored whole is one
+    entry) and the exclude rules of that moment in a blob under `refs/orca/checkpoint-ignored/<id>`
+    (`turn-checkpoint-ignored.ts`), renewed when a turn changed nothing else and dropped with the
+    checkpoint. A restore deletes no path that is on the target's list or that the target's own
+    rules ignore (its `.gitignore` files are laid out in a scratch folder and asked with `git
+    check-ignore --no-index`), so a `.env` made after the checkpoint is kept too, and a checkpoint
+    from an older build is judged by the rules alone. The other way round, a file on disk that is
+    ignored now is not overwritten with the checkpoint's copy: an undo never puts an older `.env`
+    over a newer one, and brings back one that is gone. A file the store already followed when the
+    agent began to ignore it is still put back. The answer's `note` names what was left, the CLI
+    prints it, and `changedFiles` counts only files deleted or written. Limits: a new file in a
+    folder that was ignored whole is kept, and ignore rules outside the project (the global excludes
+    file) are read as they are now. Tests: `turn-checkpoint.test.ts`, "files ignored at the
+    checkpoint", real git through the service.
   - Restore is refused while another agent of this host is `working` or `blocked` in the same
     directory; `--force` overrides (a stale row would otherwise lock the user out).
   - Retention: `forkTurnCheckpointKeep` (50) newest and `forkTurnCheckpointRetentionDays` (3)
@@ -16770,6 +16787,7 @@ Apply these in this order. Each one is a single commit.
 807. `BAD-2153 A Claude chat that stopped on an action Auto mode blocked reads as waiting, its alert names the action and the Decision inbox lists it, until the next turn`
 808. `BAD-2147 A skill installed or updated from a repository the safety list names is switched off as soon as the skills lock file changes, and Orca does not type an install command for one`
 809. `BAD-2183 Keep main current never overwrites an ignored file such as .env: its fast-forward passes --no-overwrite-ignore and reports the files that stopped it`
+810. `BAD-2157 A turn checkpoint keeps the list and rules of what it left out, so a restore never deletes a file that was ignored or over the size cap then, and an undo never puts an older ignored file over a newer one`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

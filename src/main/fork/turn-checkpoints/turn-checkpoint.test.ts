@@ -239,6 +239,136 @@ describe('restore and undo', () => {
   })
 })
 
+// BAD-2157: an agent that stops ignoring a file must not make a restore delete it.
+describe('files ignored at the checkpoint', () => {
+  it('keeps an ignored file the agent stopped ignoring, and deletes what the agent made', async () => {
+    const service = makeService()
+    const path = await repoWorkspace()
+    await writeFile(join(path, '.env'), 'SECRET=1\n')
+    await mkdir(join(path, 'sub', 'logs'), { recursive: true })
+    await writeFile(join(path, 'sub', '.gitignore'), '*.key\nlogs/*.log\n')
+    await writeFile(join(path, 'sub', 'a.key'), 'KEY\n')
+    await writeFile(join(path, 'sub', 'logs', 'old.log'), 'old\n')
+    await writeFile(join(path, '.git', 'info', 'exclude'), 'local.json\n')
+    await writeFile(join(path, 'local.json'), '{}\n')
+    // A tool's folder that ignores itself: no rule of it is in the checkpoint.
+    await mkdir(join(path, 'venv'))
+    await writeFile(join(path, 'venv', '.gitignore'), '*\n')
+    await writeFile(join(path, 'venv', 'token'), 'TOKEN\n')
+    await service.captureForTurn(path, 'baseline')
+    const [baseline] = (await service.list(path)).checkpoints
+    // Made after the checkpoint, so only its rules can tell.
+    await writeFile(join(path, 'sub', 'later.key'), 'LATER\n')
+
+    await writeFile(join(path, '.gitignore'), 'ignored/\n')
+    await writeFile(join(path, 'sub', '.gitignore'), '')
+    await writeFile(join(path, '.git', 'info', 'exclude'), '')
+    await rm(join(path, 'venv', '.gitignore'))
+    await writeFile(join(path, 'made.txt'), 'agent\n')
+    await writeFile(join(path, 'sub', 'logs', 'made.txt'), 'agent\n')
+    await service.captureForTurn(path, 'turn')
+
+    const restored = await service.restore(path, baseline.id)
+    expect(await read(path, '.env')).toBe('SECRET=1\n')
+    expect(await read(path, 'sub/a.key')).toBe('KEY\n')
+    expect(await read(path, 'sub/later.key')).toBe('LATER\n')
+    expect(await read(path, 'sub/logs/old.log')).toBe('old\n')
+    expect(await read(path, 'local.json')).toBe('{}\n')
+    expect(await read(path, 'venv/token')).toBe('TOKEN\n')
+    expect(existsSync(join(path, 'made.txt'))).toBe(false)
+    expect(existsSync(join(path, 'sub', 'logs', 'made.txt'))).toBe(false)
+    expect(await read(path, '.gitignore')).toBe('.env\nignored/\n')
+    // Two .gitignore files written, two made files deleted.
+    expect(restored.changedFiles).toBe(4)
+    expect(restored.note).toContain('.env')
+  })
+
+  it('knows an ignored file that came while nothing else changed', async () => {
+    const service = makeService()
+    const path = await folder()
+    await writeFile(join(path, '.gitignore'), 'venv/.gitignore\n')
+    await service.captureForTurn(path, 'baseline')
+    await mkdir(join(path, 'venv'))
+    await writeFile(join(path, 'venv', '.gitignore'), '*\n')
+    await writeFile(join(path, 'venv', 'token'), 'TOKEN\n')
+    expect(await service.captureForTurn(path, 'turn')).toBe(false)
+    const [baseline] = (await service.list(path)).checkpoints
+    await rm(join(path, 'venv', '.gitignore'))
+    await service.captureForTurn(path, 'turn')
+    await service.restore(path, baseline.id)
+    expect(await read(path, 'venv/token')).toBe('TOKEN\n')
+  })
+
+  it('keeps a file that was over the size cap and is smaller now', async () => {
+    settings = { forkTurnCheckpointMaxFileMb: 1 }
+    const service = makeService()
+    const path = await folder()
+    await writeFile(join(path, 'a.txt'), 'one\n')
+    await writeFile(join(path, 'app.db'), 'x'.repeat(1_100_000))
+    await service.captureForTurn(path, 'baseline')
+    const [baseline] = (await service.list(path)).checkpoints
+    await writeFile(join(path, 'app.db'), 'compacted')
+    await writeFile(join(path, 'a.txt'), 'two\n')
+    await service.captureForTurn(path, 'turn')
+    await service.restore(path, baseline.id)
+    expect(await read(path, 'app.db')).toBe('compacted')
+    expect(await read(path, 'a.txt')).toBe('one\n')
+  })
+
+  it('never undoes a newer ignored file back to the older copy, but brings a lost one back', async () => {
+    const service = makeService()
+    const path = await repoWorkspace()
+    await writeFile(join(path, '.env'), 'SECRET=1\n')
+    await writeFile(join(path, '.gitignore'), '.env\nother.env\nignored/\n')
+    await writeFile(join(path, 'other.env'), 'OTHER=1\n')
+    await service.captureForTurn(path, 'baseline')
+    const [baseline] = (await service.list(path)).checkpoints
+    await writeFile(join(path, '.gitignore'), 'ignored/\n')
+    await writeFile(join(path, 'a.txt'), 'changed\n')
+    await service.captureForTurn(path, 'turn')
+    await service.restore(path, baseline.id)
+    await writeFile(join(path, '.env'), 'SECRET=2\n')
+    await rm(join(path, 'other.env'))
+    const undone = await service.undo(path)
+    expect(await read(path, 'a.txt')).toBe('changed\n')
+    expect(await read(path, '.env')).toBe('SECRET=2\n')
+    expect(await read(path, 'other.env')).toBe('OTHER=1\n')
+    expect(undone.note).toContain('.env')
+  })
+
+  it('still puts back a file the agent began to ignore', async () => {
+    const service = makeService()
+    const path = await repoWorkspace()
+    await service.captureForTurn(path, 'baseline')
+    const [baseline] = (await service.list(path)).checkpoints
+    await writeFile(join(path, '.gitignore'), '.env\nignored/\na.txt\n')
+    await writeFile(join(path, 'a.txt'), 'agent\n')
+    await service.captureForTurn(path, 'turn')
+    await service.restore(path, baseline.id)
+    expect(await read(path, 'a.txt')).toBe('one\n')
+  })
+
+  it('keeps the list through a pack and drops it with its checkpoint', async () => {
+    settings = { forkTurnCheckpointKeep: 2 }
+    const service = makeService()
+    const path = await repoWorkspace()
+    await writeFile(join(path, '.env'), 'SECRET=1\n')
+    await service.captureForTurn(path, 'baseline')
+    await writeFile(join(path, 'a.txt'), 'two\n')
+    await service.captureForTurn(path, 'turn')
+    const oldest = (await service.list(path)).checkpoints.at(-1)!
+    const shadow = shadowFor(join(sandbox.root, 'store'), path)
+    await sandbox.run(shadow.gitDir, 'gc', '--prune=now', '--quiet')
+    await writeFile(join(path, '.gitignore'), 'ignored/\n')
+    await service.restore(path, oldest.id)
+    expect(await read(path, '.env')).toBe('SECRET=1\n')
+    await writeFile(join(path, 'a.txt'), 'three\n')
+    await service.captureForTurn(path, 'turn')
+    const lists = await sandbox.run(shadow.gitDir, 'for-each-ref', 'refs/orca/checkpoint-ignored/')
+    expect(lists.split('\n')).toHaveLength((await service.list(path)).checkpoints.length)
+  })
+})
+
 describe('what stays out', () => {
   it('captures no ignored files and leaves the project git untouched', async () => {
     const service = makeService()

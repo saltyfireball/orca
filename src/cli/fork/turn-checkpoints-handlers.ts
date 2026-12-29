@@ -66,7 +66,8 @@ export function formatForkTurnCheckpointRestore(result: ForkTurnCheckpointsResto
     return result.note ?? 'Nothing changed.'
   }
   const lines = [
-    `Restored ${result.changedFiles} file(s) to checkpoint ${result.restoredTo.id} (${when(result.restoredTo)}).`
+    `Restored ${result.changedFiles} file(s) to checkpoint ${result.restoredTo.id} (${when(result.restoredTo)}).`,
+    ...(result.note ? [result.note] : [])
   ]
   if (result.preRestore) {
     lines.push(`Undo with \`orca checkpoint undo\` (files before: ${result.preRestore.id}).`)
