@@ -1,3 +1,4 @@
+import { forkInertMentions, forkInertMentionsInPath } from '../../fork/inert-mentions'
 import type { PRCheckDetail, PRCheckRunDetails } from '../../github/checks/check-types'
 import { PR_CHECK_LOG_TAIL_EARLIER_SEPARATOR } from './logs/check-job-log-tail-slice'
 import { getCheckStatusLabel } from './pr-check-status-label'
@@ -132,13 +133,15 @@ export function buildFixBrokenChecksPrompt({
     brokenChecks.length > 0
       ? brokenChecks.map((check, index) => {
           const details = checkRunDetailsByCheckKey?.[getCheckDetailsPromptKey(check, index)]
+          const logTail = getLogTailForCheck(details)
           return {
-            name: check.name,
+            // BAD-2205: an `@path` in a check's name or log attaches no file of the owner's.
+            name: forkInertMentions(check.name),
             status: getCheckStatusLabel(check),
             checkRunId: check.checkRunId,
             workflowRunId: check.workflowRunId,
-            url: check.url,
-            logTail: getLogTailForCheck(details),
+            url: check.url && forkInertMentionsInPath(check.url),
+            logTail: logTail && forkInertMentions(logTail),
             logExcerptContext: details?.jobs.some((job) => job.logState === 'error')
               ? 'Some job log excerpts could not be loaded; this is missing context, not log evidence.'
               : undefined
@@ -156,7 +159,7 @@ export function buildFixBrokenChecksPrompt({
     JSON.stringify(
       {
         number: reviewNumber,
-        title: reviewTitle,
+        title: forkInertMentions(reviewTitle),
         url: reviewUrl
       },
       null,

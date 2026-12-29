@@ -15438,11 +15438,18 @@ ones `SLRM-123 `).
     with thirteen ways to hide the `@`, as an argument and pasted, and a signed webhook to a headless
     server whose automation starts Claude in a terminal of an existing and of a new workspace. The
     outsider's file was never sent; the owner's own `@path` in the same prompt was.
+  - **Prompts a person starts (BAD-2205).** Resolve comments and Fix checks, on the desktop and the
+    phone, carried a reviewer's words and a CI log as they were: `see @/some/path` attached that file and
+    nothing on screen said so. Comment bodies, author names, review titles, check names and log lines now
+    read `\@` there too (`\\@` inside the prompt's JSON). The path a comment is on and a check's link
+    keep a leading `@` (`@types/a.ts`): `claude -p` 2.1.356 reads no mention right after a quote mark
+    (tried); an `@` after a space inside a path is broken (`forkInertMentionsInPath`).
   - **Not covered.** Text an agent fetches itself (`gh`, `orca slack read`) is tool output, which
     expands nothing. Text a person pastes or sends is theirs.
     Code: `src/shared/fork/inert-mentions.ts` (`forkInertMentions`, `forkMentionsShown`). Upstream hooks:
     `connector-asker-prompt.ts` and `automation-event-prompt.ts`; the fork's own `webhook-payload.ts`,
-    `pr-nudge-message.ts` and `pr-babysit-message.ts` (`cleanPromptText`) call it too. Test:
+    `pr-nudge-message.ts` and `pr-babysit-message.ts` (`cleanPromptText`) call it too, and so do the
+    stock `pr-comments-resolution-prompt.ts` and `pr-checks-fix-prompt.ts` (BAD-2205). Test:
     `src/main/fork/inert-mentions/inert-mentions.test.ts`.
 
 - **A terminal tool's page opens as `orca <url>` with exit 0 (BAD-1869).** Upstream already sets
@@ -17099,6 +17106,7 @@ Apply these in this order. Each one is a single commit.
 828. `BAD-2185 A redirect to another server never carries the sign-in or key header of Orca's own request, on the desktop and on a headless server`
 829. `BAD-2186 An agent's --restore-window and launch-app --activate wait for a person, remembered per app and chat, and are refused in a turn no person started`
 830. `BAD-2189 Pull, Sync and the rebase on base stop before they would replace a file git ignores, such as .env, and name it`
+831. `BAD-2205 An @ path in a review comment, a review title, a check name or a CI log line names no file in the Resolve comments and Fix checks prompts`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -19749,6 +19757,10 @@ Upstream files only get short hooks, which keeps merges small:
   `forkRunAsPluginTypist`. A merge that drops the gate hook fails `plugin-caller.test.ts`; one that
   drops the frame host's fails `plugin-frame-person-press.test.ts`; one that drops the sendText
   hook fails `plugin-send-text-mark.test.ts`.
+- Other people's @ in the button prompts (BAD-2205): `pr-comments-resolution-prompt.ts`
+  (`serializeComment` and the review title) and `pr-checks-fix-prompt.ts` (title, check name, link and
+  log) call `forkInertMentions` and `forkInertMentionsInPath`. A merge that drops one fails
+  `inert-mentions.test.ts`.
 - Ignored files on a pull (BAD-2189): `remote.ts` (`gitPullWithArgs`, after a fetch of its own where
   none was made) calls `forkKeepIgnoredFilesOnPull` and `remote-rebase.ts` (after its fetch)
   `forkKeepIgnoredFiles`; both pass its error on unworded. The stock `remote-pull-collision-real-git.test.ts` expects that one fetch. A merge

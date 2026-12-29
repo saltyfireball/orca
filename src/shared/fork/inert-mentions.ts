@@ -16,6 +16,12 @@ export function forkInertMentions(text: string): string {
   return text.replace(/\r\n?/g, '\n').replace(CONTROL, '').replace(MENTION, '\\@')
 }
 
+/** A path or a URL that stands right after its quote mark, where Claude Code reads no mention
+ *  (checked with `claude -p` 2.1.356): a leading `@` (`@types/a.ts`) stays, so the path still names its file. */
+export function forkInertMentionsInPath(path: string): string {
+  return path.startsWith('@') ? `@${forkInertMentions(path.slice(1))}` : forkInertMentions(path)
+}
+
 /** The words as the chat shows and copies them; a zero-width space is how older prompts broke one. */
 export function forkMentionsShown(text: string): string {
   return text.replace(/[\\\u200B]@/g, '@')

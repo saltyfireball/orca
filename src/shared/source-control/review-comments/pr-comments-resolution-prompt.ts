@@ -1,3 +1,4 @@
+import { forkInertMentions, forkInertMentionsInPath } from '../../fork/inert-mentions'
 import type { PRComment } from '../../github/comments/comment-types'
 import type { PRCommentGroup } from './pr-comment-groups'
 
@@ -41,9 +42,10 @@ export function isResolvablePRCommentGroup(
 function serializeComment(comment: PRComment): SerializablePRComment {
   return {
     id: comment.id,
-    author: comment.author,
-    body: comment.body,
-    path: comment.path ?? null,
+    // BAD-2205: an `@path` a reviewer wrote attaches no file of the owner's.
+    author: forkInertMentions(comment.author),
+    body: forkInertMentions(comment.body),
+    path: comment.path ? forkInertMentionsInPath(comment.path) : null,
     side: comment.side ?? null,
     line: comment.line ?? null,
     startLine: comment.startLine ?? null,
@@ -71,7 +73,7 @@ function serializeGroup(group: PRCommentGroup): SerializablePRCommentGroup {
 export function buildPRCommentsResolutionPrompt({
   reviewKind,
   reviewNumber,
-  reviewTitle,
+  reviewTitle: rawReviewTitle,
   reviewUrl,
   groups,
   worktreePath
@@ -83,6 +85,7 @@ export function buildPRCommentsResolutionPrompt({
   groups: PRCommentGroup[]
   worktreePath?: string | null
 }): string {
+  const reviewTitle = forkInertMentions(rawReviewTitle)
   const selectedGroups = groups.map(serializeGroup)
   const hostResolvableThreadCount = selectedGroups.filter(
     (group) => group.kind === 'thread' && group.isHostResolvable
