@@ -153,6 +153,10 @@ export async function runCreatePrIntentBranchPrep({
     }
     message = generated.message
     updateCommitDraft(message)
+    if (generated.stop) {
+      setCreatePrIntentNotice({ tone: 'destructive', message: generated.stop })
+      return false
+    }
   }
 
   setCreatePrIntentNotice({

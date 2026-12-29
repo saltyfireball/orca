@@ -8,6 +8,7 @@ import { useCallback } from 'react'
 import { useAppStore } from '@/store'
 import { operationGitContext } from '../listing/operation-target'
 import { translate } from '@/i18n/i18n'
+import { forkWithheldFilesStop } from '@/fork/withheld-secret-files/withheld-files-notice'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { generateRuntimePullRequestFields } from '@/runtime/source-control/git/runtime-git-generation-client'
 import type { HostedReviewCreationEligibility } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
@@ -161,6 +162,11 @@ export function useSourceControlCreatePrIntentReview({
             return false
           }
           fields = resolved.fields
+          const stop = forkWithheldFilesStop(generated)
+          if (stop) {
+            setCreatePrIntentNotice(operationStore, { tone: 'destructive', message: stop })
+            return false
+          }
         } catch (error) {
           console.warn('[SourceControl] Create PR intent detail generation failed', error)
           setCreatePrIntentNotice(operationStore, {

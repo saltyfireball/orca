@@ -34,7 +34,7 @@ import type { StaleWorktreeBaseRetryResult } from '../../worktree/base-refs/stal
 import type { WorktreeAtRiskLocalFiles } from '../../worktree/removal/at-risk-local-files'
 
 export type RuntimeGenerateCommitMessageResult =
-  | { success: true; message: string; agentLabel?: string }
+  | { success: true; message: string; agentLabel?: string; withheldSecretFiles?: string[] }
   | ({ success: false; canceled?: boolean } & TextGenerationFailureFields)
 
 export type RuntimeGeneratePullRequestFieldsResult =
@@ -43,6 +43,7 @@ export type RuntimeGeneratePullRequestFieldsResult =
       fields: { base: string; title: string; body: string; draft: boolean }
       agentLabel?: string
       branchChangedByPreparation?: boolean
+      withheldSecretFiles?: string[]
     }
   | ({
       success: false

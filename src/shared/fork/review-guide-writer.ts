@@ -5,6 +5,7 @@
 import { z } from 'zod'
 import type { DiffHunkLine } from '../github/comments/pr-comment-diff-hunk'
 import type { ForkReviewGuideFile, ForkReviewGuideGroup, ForkReviewGuideStop } from './review-guide'
+import { FORK_SECRET_FILE_LEFT_OUT, forkNamedSecretFiles, isForkSecretFile } from './secret-files'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 export type ForkReviewGuidePrFile = {
@@ -104,11 +105,18 @@ function fileLine(file: ForkReviewGuidePrFile): string {
 
 const utf8 = new TextEncoder()
 
+/** BAD-2204: a file whose contents the writer does not get, by either name of a rename. */
+const mayHoldSecrets = (file: ForkReviewGuidePrFile): boolean =>
+  isForkSecretFile(file.path) || (file.oldPath !== undefined && isForkSecretFile(file.oldPath))
+
 /** The patches that fit the budget, in file order; the rest are named as left out. */
 function patchSection(files: ForkReviewGuidePrFile[], budget: number): string {
   let left = budget
   return files
     .map((file) => {
+      if (mayHoldSecrets(file)) {
+        return `--- ${file.path}\n${FORK_SECRET_FILE_LEFT_OUT}`
+      }
       if (file.patch === undefined) {
         return `--- ${file.path}\n(binary, or too large for GitHub to show)`
       }
@@ -267,7 +275,8 @@ export function normalizeForkReviewGuideAnswer(
       seen.add(ref.path)
       placed.add(ref.path)
       const lines = cleanRanges(ref.lines)
-      stopFiles.push({ path: ref.path, lines, excerpt: forkReviewGuideExcerpt(file.patch, lines) })
+      const patch = mayHoldSecrets(file) ? undefined : file.patch
+      stopFiles.push({ path: ref.path, lines, excerpt: forkReviewGuideExcerpt(patch, lines) })
     }
     const lookClosely = cleanGuideText(stop.lookClosely, 1000)
     return [
@@ -290,5 +299,9 @@ export function normalizeForkReviewGuideAnswer(
   if (rest.length > 0) {
     mechanical.push({ title: 'Other changed files', paths: rest })
   }
-  return { summary: cleanGuideText(answer.summary, 4000), stops, mechanical }
+  const secret = files.filter(mayHoldSecrets).map((file) => file.path)
+  const leftOut =
+    secret.length > 0 ? `Not read, may hold secrets: ${forkNamedSecretFiles(secret)}.` : ''
+  const summary = [cleanGuideText(answer.summary, 4000), cleanGuideText(leftOut, 1000)]
+  return { summary: summary.filter(Boolean).join('\n\n'), stops, mechanical }
 }

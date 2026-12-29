@@ -7,6 +7,8 @@ export type CommitMessageDraftContext = {
   stagedPatch: string
   /** Workspace-linked GitHub issue number. Omitted entirely when none resolves. */
   linkedIssue?: number | null
+  /** Fork (BAD-2204): files left out of the prompt because they may hold secrets. */
+  withheldSecretFiles?: string[]
 }
 
 type GeneratedCommitMessage = {

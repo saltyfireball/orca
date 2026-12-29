@@ -8,6 +8,7 @@ import {
 } from 'react'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
+import { forkWithheldFilesNotice } from '../../fork/withheld-secret-files/withheld-files-notice'
 import { translate } from '../../i18n/mobile-i18n'
 import { cancelMobileCommitMessage, requestMobileCommitMessage } from './mobile-commit-message-ai'
 import { textGenerationErrorText } from './text-generation-failure-copy'
@@ -64,6 +65,7 @@ export function useMobileCommitMessageGeneration(params: Params) {
       if (result.success) {
         // Non-whitespace text typed during generation wins over the generated message.
         setCommitMessage((current) => (current.trim().length > 0 ? current : result.message))
+        setActionError(forkWithheldFilesNotice(worktreeId, result))
       } else if (!result.canceled) {
         triggerError()
         setActionError(textGenerationErrorText(result))

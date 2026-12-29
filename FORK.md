@@ -15434,6 +15434,32 @@ ones `SLRM-123 `).
     with the reason under either approvers setting, the owner's answered). Each fails with the
     source change undone.
 
+- **Secret files stay out of generated texts (BAD-2204).** Generate put the whole staged diff in the
+  commit message's prompt, the whole branch in the pull request text's, and every patch in a review
+  guide's. A `.env` staged by mistake went to the model.
+  - **The rule.** A file whose name says it may hold secrets keeps its name in the prompt and loses its
+    contents: "(contents left out: this file may hold secrets)". One list decides, `SECRET_NAMES` in
+    `secret-files.ts`: `.env*` and `*.env`, key and keystore endings (`.pem`, `.key`, `.p12` and the
+    like), ssh's `id_*`, `credentials` and `secrets` data files, `client_secret*.json`,
+    `service-account*.json`, `.netrc`, `.pgpass`, `.pypirc` and `.htpasswd`. A template (`.env.example`,
+    `credentials.json.sample`, `example.env`) and a public key (`id_rsa.pub`) are sent. A rename counts
+    by both names. It happens where the diff is read, before the size limit, so a person's own prompt
+    with `{stagedPatch}` or `{patch}` gets the same.
+  - **The person is told.** The reply carries `withheldSecretFiles`. The desktop shows a notice with the
+    names ("Staged, and may hold secrets: .env"), the phone shows it under the text, and a guide's
+    summary ends with "Not read, may hold secrets: ...".
+  - **One-click Create PR stops once.** Where it would commit, or create the review, with a text it just
+    generated, it stops with the names, and goes on when it is started again with the same files.
+  - **Limits.** Names only: a token inside `config.ts`, `.npmrc` or `terraform.tfvars` is not looked
+    for, nor a copy of `.env` under a plain name. A Create PR with a message the person typed generates
+    none, so it commits as before. An older host sends the contents and no list. The agent that writes
+    the text runs in the checkout and is not kept from reading files itself.
+  - **Tests.** `secret-files.test.ts` (real git, a custom agent that writes down its prompt),
+    `withheld-files-notice.test.ts` on the desktop and on the phone.
+  - **Code.** `src/shared/fork/secret-files.ts`, `src/renderer/src/fork/withheld-secret-files/`,
+    `mobile/src/fork/withheld-secret-files/`, and `review-guide-writer.ts`. Hooks: see the patch list's
+    hook entry.
+
 - **Other people's @ names no file (BAD-2163).** Claude Code attaches the file an `@path` in a prompt
   names, with no tool call for a person or a command guard to see. So a stranger's message in a chat
   app, a card's text or a webhook's body could put a file of the owner's into the agent's context. In
@@ -17125,6 +17151,7 @@ Apply these in this order. Each one is a single commit.
 831. `BAD-2205 An @ path in a review comment, a review title, a check name or a CI log line names no file in the Resolve comments and Fix checks prompts`
 832. `BAD-2203 Command guard rule stop-other-processes also refuses a kill whose ids were looked up by name (pgrep, pidof, ps with grep; through a pipe, a substitution, a variable or a loop) and PowerShell's Stop-Process -Name; pgrep -P and lsof -ti :PORT still run`
 833. `BAD-2207 Command guards know Orca's own guard files in any case on macOS and Windows, with either slash on Windows; on Linux another case is another file`
+834. `BAD-2204 A generated commit message, pull request text or review guide leaves out the contents of files that may hold secrets, such as .env, names them to the person, and one-click Create PR stops once before it uses the text`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -19775,6 +19802,18 @@ Upstream files only get short hooks, which keeps merges small:
   `forkRunAsPluginTypist`. A merge that drops the gate hook fails `plugin-caller.test.ts`; one that
   drops the frame host's fails `plugin-frame-person-press.test.ts`; one that drops the sendText
   hook fails `plugin-send-text-mark.test.ts`.
+- Secret files out of generated texts (BAD-2204): `staged-commit-context.ts` and
+  `pull-request-context.ts` pass their patch through `forkWithholdSecretFiles`;
+  `source-control-text-generation-requests.ts` hands the names on (`withheldFiles`), typed in
+  `source-control-text-generation-types.ts`, `git-rpc-results.ts` and `git-operation-api.ts`. A merge
+  that drops one fails `secret-files.test.ts`. In the renderer `runtime-git-generation-client.ts` calls
+  `forkNoticeWithheldFiles` on its four replies; `use-create-pr-intent-commit-message.ts`,
+  `create-pr-intent-branch-prep.ts` and `use-create-pr-intent-review.ts` stop on
+  `forkWithheldFilesStop`; `use-pull-request-generation.ts`, `use-checks-panel-generation.tsx` and
+  `use-create-pull-request-field-generation.ts` hold an auto-submit back (`forkLookFirst`). On the
+  phone: `mobile-git-mutation-operations.ts` (the schema), `use-mobile-commit-message-generation.ts`,
+  `mobile-hosted-review-create-intent.ts` and `PrCreateSheet.tsx`. The commit step and the phone's
+  schema are tested (`withheld-files-notice.test.ts`); check the other renderer hooks by eye.
 - Other people's @ in the button prompts (BAD-2205): `pr-comments-resolution-prompt.ts`
   (`serializeComment` and the review title) and `pr-checks-fix-prompt.ts` (title, check name, link and
   log) call `forkInertMentions` and `forkInertMentionsInPath`. A merge that drops one fails

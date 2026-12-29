@@ -1,6 +1,7 @@
 import { getRuntimeGitRepoDiscoveryHostKey } from '@/runtime/source-control/git/runtime-git-client-context'
 import { resolveSourceControlAiForOperation } from '../../../../../../shared/source-control/ai/source-control-ai-operation-resolution'
 import { useCallback } from 'react'
+import { forkWithheldFilesStop } from '@/fork/withheld-secret-files/withheld-files-notice'
 import { operationGitContext } from '../listing/operation-target'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { generateRuntimeCommitMessage } from '@/runtime/source-control/git/runtime-git-generation-client'
@@ -29,6 +30,8 @@ export function useSourceControlCreatePrIntentCommitMessage({
     ): Promise<{
       ok: boolean
       message?: string
+      /** Fork (BAD-2204): commit only after the person has seen the secret files. */
+      stop?: string | null
       reason?: 'settings' | 'failed' | 'canceled'
     }> => {
       const target = getCreatePrIntentOperationTarget(token)
@@ -78,7 +81,7 @@ export function useSourceControlCreatePrIntentCommitMessage({
             }
             useAppStore.getState().recordFeatureInteraction('ai-commit-generation')
             operationStore.setState({ generateError: null })
-            return { ok: true, message: result.message }
+            return { ok: true, message: result.message, stop: forkWithheldFilesStop(result) }
           } catch (error) {
             operationStore.setState({
               generateError: readIpcErrorDetail(error) ?? 'Failed to generate commit message'
