@@ -1,4 +1,5 @@
 import { win32 as pathWin32 } from 'node:path'
+import { windowsCmdShellEnv } from '@orca/process-host/windows-system-binary'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import {
   quoteStartupArg,
@@ -151,9 +152,10 @@ export function buildWindowsPowerShellSpawnAttempts(args: {
 
 export function windowsAttemptEnv(
   env: Record<string, string>,
-  attempt: Pick<WindowsShellSpawnAttempt, 'spawnEnv'> | undefined
+  attempt: Pick<WindowsShellSpawnAttempt, 'spawnEnv'> | undefined,
+  shellPath: string
 ): Record<string, string> {
-  return attempt?.spawnEnv ? { ...env, ...attempt.spawnEnv } : env
+  return windowsCmdShellEnv(shellPath, attempt?.spawnEnv ? { ...env, ...attempt.spawnEnv } : env)
 }
 
 /** The startup line for the attempt that spawned; a fallback shell may need its own quoting. */

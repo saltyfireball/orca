@@ -171,7 +171,7 @@ function spawnLocalPrecheck(
       detached: process.platform !== 'win32',
       // Nothing writes precheck input; an open stdin pipe hangs commands that read to EOF.
       stdio: ['ignore', 'pipe', 'pipe'],
-      env: childEnv,
+      env: fork.precheckShellEnv(childEnv),
       shell: true,
       windowsHide: true
     })

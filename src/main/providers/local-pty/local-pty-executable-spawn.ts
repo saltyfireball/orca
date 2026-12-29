@@ -166,7 +166,7 @@ function spawnWindowsFallbackChain(
         cols,
         rows,
         cwd: attempt.effectiveCwd,
-        env: windowsAttemptEnv(env, attempt)
+        env: windowsAttemptEnv(env, attempt, attempt.shellPath)
       })
       console.warn(
         `[pty] Primary shell "${params.shellPath}" failed (${primaryError}), fell back to "${attempt.shellPath}"`
@@ -230,7 +230,7 @@ export function spawnShellWithFallback(params: ShellSpawnParams): ShellSpawnResu
           cols,
           rows,
           cwd,
-          env: windowsAttemptEnv(env, params.windowsFallbackAttempts?.[0]),
+          env: windowsAttemptEnv(env, params.windowsFallbackAttempts?.[0], shellPath),
           ptySpawn
         }),
         shellPath,

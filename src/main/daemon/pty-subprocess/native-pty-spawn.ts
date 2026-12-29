@@ -152,7 +152,7 @@ export async function spawnNativeDaemonPty(args: {
       args.shellPath,
       args.shellArgs,
       args.spawnCwd,
-      windowsAttemptEnv(args.env, args.windowsFallbackAttempts[0]),
+      windowsAttemptEnv(args.env, args.windowsFallbackAttempts[0], args.shellPath),
       args.primaryArgsRespawnSafe === true
     )
     return {
@@ -176,7 +176,7 @@ export async function spawnNativeDaemonPty(args: {
           attempt.shellPath,
           attempt.shellArgs,
           attempt.effectiveCwd,
-          windowsAttemptEnv(args.env, attempt),
+          windowsAttemptEnv(args.env, attempt, attempt.shellPath),
           args.primaryArgsRespawnSafe === true && !attempt.startupCommandDeliveredInShellArgs
         )
         const message = errorMessage(primaryErr)

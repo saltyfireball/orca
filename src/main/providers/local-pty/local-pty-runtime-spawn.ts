@@ -91,7 +91,7 @@ async function spawnWithRustHost(
         wrapped.file,
         wrapped.args,
         cwd,
-        windowsAttemptEnv(env, params.windowsFallbackAttempts?.[0])
+        windowsAttemptEnv(env, params.windowsFallbackAttempts?.[0], shellPath)
       )
       return {
         process: proc,
@@ -112,7 +112,7 @@ async function spawnWithRustHost(
           attempt.shellPath,
           attempt.shellArgs,
           attempt.effectiveCwd,
-          windowsAttemptEnv(env, attempt)
+          windowsAttemptEnv(env, attempt, attempt.shellPath)
         )
         return {
           process: proc,

@@ -68,3 +68,16 @@ export function windowsSystem32Binary(
 ): string {
   return pathWin32.join(windowsSystemRoot(env), 'System32', fileName)
 }
+
+const NO_CURRENT_FOLDER_LOOKUP_ENV = 'NoDefaultCurrentDirectoryInExePath'
+
+/** BAD-2222: cmd.exe runs a bare name from its folder, often a checkout, before PATH unless this is set. */
+export function windowsCmdShellEnv<T extends NodeJS.ProcessEnv>(program: string, env: T): T {
+  if (
+    pathWin32.basename(program).toLowerCase() !== 'cmd.exe' ||
+    readCaseInsensitiveEnv(env, NO_CURRENT_FOLDER_LOOKUP_ENV.toLowerCase())
+  ) {
+    return env
+  }
+  return { ...env, [NO_CURRENT_FOLDER_LOOKUP_ENV]: '1' }
+}

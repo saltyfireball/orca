@@ -783,6 +783,24 @@ ones `SLRM-123 `).
     `src/cli/server/pair.ts` (sends the marker), `src/main/index.ts` (the notice's settings). The
     desktop's question is set in `restart-guard.ts` beside Program Resume's.
 
+- **On Windows a bare name in cmd.exe never starts a file from the checkout (BAD-2222).** cmd.exe looks
+  a bare name up in its current folder before PATH, so in a pane whose shell is cmd.exe the `claude` or
+  `codex` Orca types would run a `claude.cmd` that lies in the repository.
+  - **Now.** Each cmd.exe Orca starts gets `NoDefaultCurrentDirectoryInExePath=1`, Windows' own switch
+    for that lookup: a pane (picked, or the last fallback of a PowerShell one), an automation's
+    precheck, and every cmd.exe that goes through `resolveSpawn` (a `.cmd` start script Orca cannot
+    read, a goal's judge command). PowerShell, Git Bash and WSL panes are unchanged.
+  - **What changes for a person.** In such a pane or precheck, a script in the current folder needs
+    `.\` in front (`.\build.bat`), as in PowerShell, and programs started there inherit the variable.
+    `set NoDefaultCurrentDirectoryInExePath=` in the pane brings the old lookup back.
+  - **Limits.** Not run on a Windows machine. A repository's own setup and archive scripts and VM
+    recipes keep cmd.exe's lookup: they are the repository's commands already. A pane opened before the
+    update keeps its environment.
+  - **Tests.** `cmd-current-folder.test.ts`: the environment each start hands over, through the daemon's,
+    the daemon-off and the Rust host's spawn, the precheck runner and `resolveSpawn`.
+  - **Code.** `windowsCmdShellEnv` in `src/packages/process-host/src/windows-system-binary.ts`. Hooks: see
+    the patch list's hook entry.
+
 - **The device file needs a person too (BAD-1579).** Upstream adopts an outside edit of
   `orca-devices.json` within a second: a row gone from disk stays gone, and a row that appeared on
   disk is kept. So the file was a second door past BAD-1374 and BAD-1485: deleting a row dropped the
@@ -17830,6 +17848,7 @@ Apply these in this order. Each one is a single commit.
 880. `BAD-2213 An agent dragged to another workspace keeps working in its old folder, so the worker cleanup, a bot's own removal of a worker's workspace and worktree.reclaim keep that folder while it does`
 881. `BAD-2231 An agent's orca worktree restore from a snapshot runs no repository hook unless the project is trusted, and its answer says they were left off`
 882. `BAD-2201 The usage panel of a Claude chat ignores a key the shell exports, as the chat does: a plan's limits show, and a key set in Orca still reads as billing`
+883. `BAD-2222 On Windows each cmd.exe Orca starts looks a bare name up in PATH only, so a claude.cmd in a checkout never runs for the claude Orca types`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -20750,6 +20769,12 @@ Upstream files only get short hooks, which keeps merges small:
   finds the cmd.exe attempt by name, not by index. A merge that drops the call fails
   `powershell-plain-retry.test.ts`; one that restores COMSPEC fails
   `windows-default-shell-not-comspec.test.ts`.
+- cmd.exe and the current folder (BAD-2222), small edits in stock files: `windowsAttemptEnv` in
+  `shell-fallback-chain.ts` takes the shell's path and calls `windowsCmdShellEnv`; its callers
+  `native-pty-spawn.ts`, `local-pty-executable-spawn.ts` and `local-pty-runtime-spawn.ts` pass it;
+  `spawn-resolution.ts` does the same for a cmd.exe it starts; `precheck-runner.ts` passes its env
+  through `precheckShellEnv` (`precheck-runner-hooks.ts`). A merge that drops one fails
+  `cmd-current-folder.test.ts`.
 - An item closes its card (BAD-1111), small edits in stock files: `bots/items/write-methods.ts`
   (the `set`, `done`/`cancel` and `link` handlers call `forkItemCardsAfterWrite` and
   `forkResolveItemCardRefs`), `bots/items/items-add.ts` (`--link`), `bot-items-ops.ts`,

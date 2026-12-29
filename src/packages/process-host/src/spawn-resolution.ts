@@ -10,7 +10,7 @@ import {
   resolveWindowsPathExecutable,
   resolveWindowsPathExecutableAsync
 } from './windows-path-executable'
-import { windowsComSpec } from './windows-system-binary'
+import { windowsCmdShellEnv, windowsComSpec } from './windows-system-binary'
 import type { ProcessSpec } from './process-spec'
 import { assertWslDistroAllowed } from './wsl-distro-allowlist'
 import { assertWslNotLatchedAbsent } from './wsl-not-installed-latch'
@@ -43,7 +43,9 @@ export function resolveSpawn(spec: ProcessSpec, platform: NodeJS.Platform): Reso
   const program = resolveWindowsPathExecutable(spec.program, spec.env ?? process.env, platform)
 
   if (platform !== 'win32' || !isCmdInterpretedProgram(program)) {
-    return { file: program, args, options: base }
+    const env = spec.env ?? process.env
+    const options = platform === 'win32' ? { ...base, env: windowsCmdShellEnv(program, env) } : base
+    return { file: program, args, options }
   }
 
   // Direct shim resolution avoids cmd escaping, EDR obfuscation flags, and multiline-argument limits.
@@ -66,7 +68,11 @@ export function resolveSpawn(spec: ProcessSpec, platform: NodeJS.Platform): Reso
   return {
     file: comSpec,
     args: [buildWindowsCmdShimCommandLine(program, args)],
-    options: { ...base, windowsVerbatimArguments: true }
+    options: {
+      ...base,
+      env: windowsCmdShellEnv(comSpec, spec.env ?? process.env),
+      windowsVerbatimArguments: true
+    }
   }
 }
 
