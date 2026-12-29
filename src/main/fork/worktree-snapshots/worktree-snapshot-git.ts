@@ -16,6 +16,7 @@ import {
   resolveLostWorkBase,
   tryGit
 } from '../lost-work/lost-work-git'
+import { readAutostashCommitIds } from '../../git/worktrees/removal/autostashed-edits'
 import { withFsmonitorOff } from '../../../shared/fork/git-repo-local-programs'
 import { withCheckoutFiltersOff } from '../../../shared/fork/git-checkout-filters'
 
@@ -37,6 +38,8 @@ type SnapshotMeta = {
   head: string | null
   createdAt: number
   files: number
+  /** BAD-2144: commits holding edits a paused rebase or merge set aside; also parents, so kept. */
+  autostash?: string[]
 }
 
 /** A ref-safe folder name for a worktree path. */
@@ -94,11 +97,17 @@ export type CreatedSnapshot = { id: string; ref: string; commit: string; files: 
 export async function createWorktreeSnapshot(
   plainGit: SnapshotGit,
   worktreePath: string,
-  now: number
+  now: number,
+  options: { wslDistro?: string } = {}
 ): Promise<CreatedSnapshot | null> {
   // BAD-1628: no clean or process filter the checkout's own config names, in any of these commands.
   const git = withCheckoutFiltersOff(plainGit, (args, cwd) => plainGit(args, { cwd }))
-  if (!(await worktreeHoldsWork(git, worktreePath))) {
+  let unreadStash: unknown
+  const autostash = await readAutostashCommitIds(worktreePath, options).catch((error: unknown) => {
+    unreadStash = error
+    return []
+  })
+  if (!unreadStash && autostash.length === 0 && !(await worktreeHoldsWork(git, worktreePath))) {
     return null
   }
   const head = await currentHead(git, worktreePath)
@@ -118,7 +127,14 @@ export async function createWorktreeSnapshot(
     await git(withFsmonitorOff(['add', '-A', '--', '.']), { cwd: worktreePath, env })
     const tree = (await git(withFsmonitorOff(['write-tree']), { cwd: worktreePath, env })).trim()
     const workspace = snapshotWorkspaceName(worktreePath)
-    const meta: SnapshotMeta = { path: worktreePath, branch, head, createdAt: now, files }
+    const meta: SnapshotMeta = {
+      path: worktreePath,
+      branch,
+      head,
+      createdAt: now,
+      files,
+      autostash
+    }
     const message = `orca snapshot: ${workspace}\n\n${JSON.stringify(meta)}\n`
     const commit = (
       await git(
@@ -128,6 +144,7 @@ export async function createWorktreeSnapshot(
           'commit-tree',
           tree,
           ...(head ? ['-p', head] : []),
+          ...autostash.flatMap((stash) => ['-p', stash]),
           '-F',
           '-'
         ],
@@ -136,6 +153,9 @@ export async function createWorktreeSnapshot(
     ).trim()
     const { ref, id } = await newSnapshotRef(git, worktreePath, workspace, now)
     await git(['update-ref', ref, commit], { cwd: worktreePath })
+    if (unreadStash) {
+      throw unreadStash // The rest is saved, but the caller must not take this for all of it.
+    }
     return { id, ref, commit, files }
   } finally {
     await rm(indexPath, { force: true }).catch(() => undefined)
@@ -157,7 +177,10 @@ function parseMeta(body: string): SnapshotMeta | null {
       branch: typeof meta.branch === 'string' ? meta.branch : null,
       head: typeof meta.head === 'string' ? meta.head : null,
       createdAt: meta.createdAt,
-      files: typeof meta.files === 'number' ? meta.files : 0
+      files: typeof meta.files === 'number' ? meta.files : 0,
+      autostash: Array.isArray(meta.autostash)
+        ? meta.autostash.filter((id) => typeof id === 'string' && /^[0-9a-f]{40,64}$/.test(id))
+        : []
     }
   } catch {
     return null
@@ -197,7 +220,8 @@ export async function listWorktreeSnapshots(
       commit,
       createdAt: meta.createdAt,
       expiresAt: meta.createdAt + retentionDays * DAY_MS,
-      files: meta.files
+      files: meta.files,
+      ...(meta.autostash?.length ? { autostash: meta.autostash } : {})
     })
   }
   return snapshots.sort((a, b) => b.createdAt - a.createdAt)
@@ -255,6 +279,35 @@ async function pickRestoreBranch(
 }
 
 /**
+ * BAD-2144: puts set-aside edits back in the files when nothing else is there to clash with. Else
+ * they become a stash entry, as Git's own autostash does, and never conflict markers.
+ */
+async function restoreAutostash(
+  git: SnapshotGit,
+  targetPath: string,
+  stashes: readonly string[]
+): Promise<string | null> {
+  let stored = 0
+  for (const stash of stashes) {
+    const clean = (await git(['status', '--porcelain'], { cwd: targetPath })).trim() === ''
+    if (
+      clean &&
+      (await tryGit(git, ['stash', 'apply', '-q', stash], { cwd: targetPath })) !== null
+    ) {
+      continue
+    }
+    if (clean) {
+      await git(['reset', '-q', '--hard'], { cwd: targetPath })
+    }
+    await git(['stash', 'store', '-m', 'orca snapshot: autostash', stash], { cwd: targetPath })
+    stored += 1
+  }
+  return stored > 0
+    ? 'Edits a paused rebase or merge had set aside are in git stash (git stash list), since they could not go back into these files.'
+    : null
+}
+
+/**
  * Recreates the worktree from a snapshot: the working tree as it was (changes unstaged, untracked
  * files untracked), on its branch at the head it had. Refuses a path that already exists.
  */
@@ -280,13 +333,20 @@ export async function restoreWorktreeSnapshot(
       // Mixed reset: the index and HEAD go back to the head, the files on disk stay as snapshotted.
       await git(['reset', '-q', snapshot.head], { cwd: targetPath })
     }
+    const stashNote = await restoreAutostash(git, targetPath, snapshot.autostash ?? [])
     const renamed = target && target.name !== snapshot.branch
     return {
       path: targetPath,
       branch: target?.name ?? null,
-      note: renamed
-        ? `Branch ${snapshot.branch} exists at another commit or is in use, so the worktree is on ${target.name}.`
-        : null
+      note:
+        [
+          renamed
+            ? `Branch ${snapshot.branch} exists at another commit or is in use, so the worktree is on ${target.name}.`
+            : null,
+          stashNote
+        ]
+          .filter(Boolean)
+          .join(' ') || null
     }
   } catch (error) {
     // BAD-2083: the checkout ran the repository's post-checkout hook, which may have mounted something.

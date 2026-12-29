@@ -1,5 +1,6 @@
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import type { LostWorkMissingDrive } from '../fork/lost-work'
+import type { PausedOperation } from '../fork/paused-operation'
 import type {
   WorkspaceCleanupEvaluation,
   WorkspaceCleanupKeepCause,
@@ -51,6 +52,8 @@ export type WorkspaceCleanupRunRow = WorkspaceCleanupWorkspaceRef &
     waiting?: WorkspaceCleanupWaiting
     /** Fork (BAD-2127): the drive a kept checkout is on, when it is not connected. */
     missingDrive?: LostWorkMissingDrive
+    /** Fork (BAD-2144): the Git operation paused in a kept checkout. */
+    pausedOperation?: PausedOperation
     /** Kept because the re-check right before removal found something new. */
     keptOnRecheck?: true
     /** The unmerged branch Git kept after the checkout was removed. */

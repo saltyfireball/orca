@@ -165,6 +165,7 @@ export async function buildWorkspaceCleanupCandidate(args: {
       atRiskLocalFiles: gitEvidence.atRiskLocalFiles,
       ...(gitEvidence.missingCheckout ? { missingCheckout: true } : {}),
       ...(gitEvidence.missingDrive ? { missingDrive: gitEvidence.missingDrive } : {}),
+      ...(gitEvidence.pausedOperation ? { pausedOperation: gitEvidence.pausedOperation } : {}),
       ...(stoppedWslDistro ? { stoppedWslDistro } : {}),
       ...(gitEvidence.blockersByRepo ? { blockersByRepo: gitEvidence.blockersByRepo } : {})
     },

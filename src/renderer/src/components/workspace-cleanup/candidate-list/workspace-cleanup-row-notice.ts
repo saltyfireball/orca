@@ -10,6 +10,7 @@ import {
   getWorkspaceCleanupBlockerLabel
 } from './workspace-cleanup-candidate-labels'
 import { forkCleanupDriveLabel } from '@/fork/cleanup-drive/cleanup-drive-label'
+import { forkCleanupPausedLabel } from '@/fork/cleanup-drive/cleanup-paused-label'
 import { getWorkspaceCleanupCandidateHostLabel } from './workspace-cleanup-host-label'
 import { canForgetWorkspaceCleanupCandidateLocally } from '../removal/workspace-cleanup-forget-eligibility'
 
@@ -78,7 +79,14 @@ function getLocalFileParts(candidate: WorkspaceCleanupCandidate, t: Translate): 
     blockers.includes('git-status-error') ||
     blockers.includes('unknown-base') ||
     git.checkedAt === null
-  if (blockers.includes('dirty-files') || git.clean === false) {
+  if (git.pausedOperation) {
+    parts.push(forkCleanupPausedLabel(git.pausedOperation))
+  }
+  // A paused operation counts as uncommitted work without a changed file (BAD-2144).
+  if (
+    (blockers.includes('dirty-files') || git.clean === false) &&
+    !(git.pausedOperation && git.dirtyFileCount === 0)
+  ) {
     parts.push(
       git.dirtyFileCount
         ? t('components.workspace.cleanup.row.uncommittedFiles', '{{count}} uncommitted files', {

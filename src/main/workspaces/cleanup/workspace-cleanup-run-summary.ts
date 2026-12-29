@@ -16,7 +16,7 @@ import {
 
 export type WorkspaceCleanupKeptOutcome = Pick<
   WorkspaceCleanupRunRow,
-  'outcome' | 'reason' | 'keepCause' | 'waiting' | 'missingDrive'
+  'outcome' | 'reason' | 'keepCause' | 'waiting' | 'missingDrive' | 'pausedOperation'
 >
 
 /** What the evidence already says about a row, for its label; no new Git reads. */
@@ -51,7 +51,8 @@ export function keptRunOutcome(
     keepCause: evaluation.cause,
     ...(evaluation.reason ? { reason: evaluation.reason } : {}),
     ...(evaluation.waiting ? { waiting: evaluation.waiting } : {}),
-    ...(evaluation.missingDrive ? { missingDrive: evaluation.missingDrive } : {})
+    ...(evaluation.missingDrive ? { missingDrive: evaluation.missingDrive } : {}),
+    ...(evaluation.pausedOperation ? { pausedOperation: evaluation.pausedOperation } : {})
   }
 }
 
@@ -70,6 +71,7 @@ export function isNotableWorkspaceCleanupKeptRow(row: WorkspaceCleanupRunRow): b
     (row.reason !== undefined ||
       row.keptOnRecheck === true ||
       row.missingDrive !== undefined ||
+      row.pausedOperation !== undefined ||
       (row.keepCause !== undefined && NOTABLE_KEPT_CAUSES.has(row.keepCause)))
   )
 }

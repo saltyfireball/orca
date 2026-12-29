@@ -33,6 +33,7 @@ export function combineCompanionEvidence(
     headOnRemote: isPublished(row) && isPublished(companion),
     atRiskLocalFiles: combineLocalFiles(row.atRiskLocalFiles, companion.atRiskLocalFiles, folder),
     missingDrive: row.missingDrive ?? companion.missingDrive,
+    pausedOperation: row.pausedOperation ?? companion.pausedOperation, // Fork (BAD-2144)
     stoppedWslDistro: row.stoppedWslDistro ?? companion.stoppedWslDistro,
     blockers: [...row.blockers, ...companion.blockers]
   }
