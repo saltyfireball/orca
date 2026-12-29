@@ -255,11 +255,12 @@ export async function requestAutomationDispatch(
             'The automation destination changed before this run could launch.'
           )
         }
-        const prompt = withAutomationRerunContext(automation.prompt, run)
+        // Fork (BAD-2148): the request's automation, whose prompt holds a webhook's payload.
+        const prompt = withAutomationRerunContext(request.automation.prompt, run)
         return dispatcher({
           ...request,
           // A bot's launcher adds this itself, after the run's event.
-          ...('bot' in launchTarget ? {} : { automation: { ...automation, prompt } }),
+          ...('bot' in launchTarget ? {} : { automation: { ...request.automation, prompt } }),
           target: latestTarget
         })
       }
