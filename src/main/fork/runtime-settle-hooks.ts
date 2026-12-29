@@ -18,6 +18,7 @@ import {
   type ForkWorkspaceFolderRuntime
 } from './workspace-folder/workspace-folder-path'
 import { startForkAgentGuards } from './agent-guards/agent-guards-service'
+import { startForkWakeLimit } from './wake-limit/wake-limit-live'
 import {
   startForkCommandGuards,
   type ForkCommandGuardsRuntime
@@ -73,6 +74,10 @@ export function startForkRuntimeSettleServices(
   startForkTurnCheckpoints()
   // SLRM-2385: warn and pause agents stuck in a failure loop or past their spend cap.
   startForkAgentGuards(runtime)
+  // BAD-2210: hold webhooks, agent mail and waits that woke a chat too often with nobody there.
+  if (isOrcaRuntime(runtime)) {
+    startForkWakeLimit(runtime)
+  }
   // BAD-686: deny destructive shell commands of agents whose hook can block a call.
   startForkCommandGuards(runtime)
   // BAD-1031: ...and which open agents are a bot's own finished workers, here and on paired servers.

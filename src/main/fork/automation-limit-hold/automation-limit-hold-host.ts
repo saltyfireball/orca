@@ -10,6 +10,7 @@ import type { AutomationRun } from '../../../shared/automations/history/automati
 import { captureLegacyRunTarget } from '../../automations/ownership/run-target-resolution'
 import { botHomeMailSession } from '../../bots/chats/bot-mail-chat'
 import { runAsOrcaAutomationMaker } from '../automation-maker/automation-maker-scope'
+import { setForkWakeLimitFire } from '../wake-limit/wake-limit-live'
 import { automationAccountState } from './automation-account-state'
 import { setForkAutomationLimitHoldPorts } from './automation-limit-hold'
 import {
@@ -92,6 +93,8 @@ export function bindForkAutomationLimitHold(
     listAutomations: () => store.listAutomations(),
     listRuns: (automationId) => store.listAutomationRuns(automationId)
   })
+  // BAD-2210: a bot automation's webhook call the wake limit kept starts the same way.
+  setForkWakeLimitFire((automationId, event) => fireHeldRun(service, automationId, event))
   setForkAutomationLimitStopNote(async (run, resetsAt) => {
     // Only a run still open is noted; a final result already recorded stands.
     const current = store.listAutomationRuns(run.automationId).find((entry) => entry.id === run.id)

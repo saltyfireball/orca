@@ -61,7 +61,8 @@ import {
   ForkGuardsAutomationCapParams,
   ForkGuardsCapParams,
   ForkGuardsListParams,
-  ForkGuardsTargetParams
+  ForkGuardsTargetParams,
+  ForkGuardsWakeLimitParams
 } from '../fork/agent-guards-wire'
 import {
   ForkAgentProfileResolveParams,
@@ -2272,6 +2273,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'fork.guards.cap': ForkGuardsCapParams,
   'fork.guards.list': ForkGuardsListParams,
   'fork.guards.resume': ForkGuardsTargetParams,
+  'fork.guards.wakeLimit': ForkGuardsWakeLimitParams,
   'fork.idleRecovery.answer': ForkIdleRecoveryAnswerParams,
   'fork.idleRecovery.inbox': ForkIdleRecoveryInboxParams,
   'fork.idleRecovery.pause': ForkIdleRecoveryPauseParams,

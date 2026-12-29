@@ -4,6 +4,7 @@ import { botChatWorkChoiceTexts } from '../../../bots/chats/bot-chat-work-choice
 import { chatMailPlace } from '../../../external-conversations/external-conversation-links'
 import { lazyBotMailOwner } from '../../construction/lazy-bot-runtime-hosts'
 import { chatReplyFollowUp } from '../../rpc/methods/orchestration/messaging/reply-follow-up'
+import { forkWakeLimitMailOwner } from '../../../fork/wake-limit/wake-limit-mail'
 import { localOrchestrationCliCommand } from '../workers/launch/orchestration-cli-command'
 import type { AgentMailDeps } from './agent-mail-contract'
 import type { OrchestrationMailboxNotificationCoordinator } from './notifications/mailbox-notification-coordinator'
@@ -43,6 +44,9 @@ export function createChatMailDelivery(
     senderSnapshotReader: () => parts.senderNames.snapshotReader(),
     senderSnapshot: (party, reportedDispatchId, recorded) =>
       parts.senderNames.snapshotOf(party, reportedDispatchId, recorded),
-    host: createStructuredMailboxPointerHost(lazyBotMailOwner(host.service))
+    // Fork (BAD-2210): mail between agents waits once it woke a chat too often with nobody there.
+    host: createStructuredMailboxPointerHost(
+      forkWakeLimitMailOwner(lazyBotMailOwner(host.service), () => orchestration.openedDb)
+    )
   })
 }

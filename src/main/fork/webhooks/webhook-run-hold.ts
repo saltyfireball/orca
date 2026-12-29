@@ -13,8 +13,10 @@ import { forkWebhookDeliveryAutomation } from './webhook-run-payload'
 type Delivery = {
   hookName: string
   automationId: string
-  /** Called once when the dispatch refuses the run this delivery asked for. */
-  onRefused: () => void
+  /** Called once when the dispatch refuses the run this delivery asked for; with the chat it is
+   *  held for at the wake limit (BAD-2210), which keeps the payload. */
+  onRefused: (heldFor?: string) => void
+  heldFor?: string
 }
 
 const delivery = new AsyncLocalStorage<Delivery>()
@@ -25,10 +27,10 @@ export function runAsForkWebhookDelivery<T>(input: Delivery, run: () => T): T {
   return delivery.run(
     {
       ...input,
-      onRefused: () => {
+      onRefused: (heldFor) => {
         if (!refused) {
           refused = true
-          input.onRefused()
+          input.onRefused(heldFor)
         }
       }
     },
@@ -74,6 +76,14 @@ export function forkWebhookRunRefusal(automationId: string, enabled: boolean): s
 export function forkWebhookRunRefused(automationId: string): void {
   const current = delivery.getStore()
   if (current?.automationId === automationId) {
-    current.onRefused()
+    current.onRefused(current.heldFor)
+  }
+}
+
+/** BAD-2210: the run about to be refused is a delivery's, held for this chat. */
+export function forkWebhookDeliveryHeldFor(automationId: string, chat: string): void {
+  const current = delivery.getStore()
+  if (current?.automationId === automationId) {
+    current.heldFor = chat
   }
 }

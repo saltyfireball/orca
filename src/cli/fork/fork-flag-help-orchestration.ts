@@ -100,6 +100,16 @@ export const FORK_ORCHESTRATION_FLAG_HELP: ForkFlagHelp = {
     usd: ['<usd>', 'Spend cap in USD; 0 goes back to the default; also accepted positionally'],
     run: ['', "Cap the chat's whole Run: its coordinator and every worker together"]
   },
+  'guards wake-limit': {
+    target: [
+      '<chat|automation|bot|default>',
+      'A chat or automation id, a bot, or default; also accepted positionally'
+    ],
+    limit: [
+      '<number|default>',
+      'Wakes in a row with no person (0 to 1000, 0 is no limit); also accepted positionally'
+    ]
+  },
   'guards automation-cap': {
     time: ['<minutes>', 'Time limit in minutes of one run (1 to 1440, 0 is none)'],
     'messages-per-hour': [

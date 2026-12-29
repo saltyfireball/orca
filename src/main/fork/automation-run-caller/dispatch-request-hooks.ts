@@ -17,6 +17,7 @@ export {
 export { forkLaunchUnlessHeld } from './created-workspace-hold'
 export { withForkWebhookPayload } from '../webhooks/webhook-payload'
 export { forkWebhookRunRefused } from '../webhooks/webhook-run-hold'
+export { forkWakeRunHeld } from '../wake-limit/wake-limit-runs'
 
 /** Why a run starts nothing now, or null: a manual run an agent or a webhook asked for, held as a
  *  scheduled one is (BAD-1543, BAD-1592, BAD-1685); then the spend cap (BAD-679); then Pause all

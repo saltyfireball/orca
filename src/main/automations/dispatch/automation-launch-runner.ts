@@ -22,6 +22,7 @@ import {
   type AutomationRunFailure
 } from '../../../shared/automations/history/automation-run-failure-copy'
 import { forkAutomationNoteLaunch } from '../../fork/agent-guards/agent-guards-service'
+import { forkNoteWakeRun } from '../../fork/wake-limit/wake-limit-runs'
 import { parseWslDistroHold } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { AwakeDeadlineError, withinAwakeDeadline } from '../../power/awake-deadline'
@@ -162,6 +163,7 @@ export async function runAutomationLaunch<Target extends RunTarget>(
   const launchRunTarget = launchRunTargetOf(launch)
   // Fork (BAD-679): the run's agent is covered by its automation's spend caps.
   forkAutomationNoteLaunch(automation.id, launch, dispatchedAt)
+  forkNoteWakeRun(automation, run, launch) // Fork (BAD-2210): a webhook's or a wait's wake counts.
   if (launch.delivery) {
     // A startup dialog can hold delivery, so link the terminal while the run is still dispatching.
     const linked = ctx.transition({

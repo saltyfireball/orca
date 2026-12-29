@@ -47,6 +47,9 @@ function kindLabel(item: ForkIdleRecoveryInboxItem): string {
   if (item.source === 'orchestration-db') {
     return 'db-set-aside'
   }
+  if (item.source === 'wake-limit') {
+    return 'wake-limit'
+  }
   if (item.source === 'message-limit') {
     return 'message-limit'
   }

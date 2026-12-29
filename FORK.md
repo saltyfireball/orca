@@ -6243,6 +6243,37 @@ ones `SLRM-123 `).
     resends and folds. The number is kept with the automation's caps (`fork-automation-caps.json`).
   - Test: `message-run-limit.test.ts`, heard messages through the real automation service, store,
     caps file and inbox source.
+- **Wakes with no person are limited (BAD-2210).** Two chats that mail each other, a webhook whose
+  automation reuses one chat, or a chat that sets its wait again each time could start turns all
+  night with nobody there. A chat now takes 20 such wakes in a row. Further ones are held, never
+  dropped: a webhook delivery with its payload, agent mail unread and in order, a wait still due.
+  The owner gets one Decision inbox row per chat (source `wake-limit`). A message a person types in
+  the chat, or Continue on the row, lets what is held go in order and starts the count again; what
+  goes counts as wakes again. Dismiss only takes the row off.
+  - **Counted.** Only three kinds: a webhook's run into the chat its automation reuses, mail from
+    another agent's chat (one mail card is one wake, also when it joins a running turn), and a chat's
+    own saved wait. Never counted: schedules, other events, Run now, worker reports (`worker_done`,
+    `escalation`, `merge_ready`, `heartbeat`), item mail and a person's messages.
+  - **Left out by default.** Bot chats, room members' chats, and a coordinator while a worker of its
+    Runs is live. The owner turns the limit on for one by giving the bot or the chat a number.
+  - **The number.** `orca guards wake-limit <chat|automation|bot|default> <0-1000|default>`, 0 for
+    none; 0 on an automation leaves its webhooks out. A chat's number goes before its automation's,
+    that before its bot's, and `default` is for every other chat. An agent's change waits for a
+    person (`fork.guards.wakeLimit`, action `wake-limit`), and `orca guards list` shows held chats.
+  - **The sender** of a held delivery is answered 202 with `skipped` and the reason, and the run is in
+    history as skipped. The payload is on disk before that answer, in a user-only file of its own
+    (`fork-held-wakes/<id>.txt`), as it can hold a token. Counts, held deliveries and numbers are in
+    `fork-wake-limit.json`, one of the guard files agents may not edit, so a restart keeps them.
+    Pause all, a spend cap and a switched-off automation keep a held delivery waiting, asked again
+    each minute.
+  - **Not covered.** Terminal agents as recipients, mail from a terminal agent (Orca cannot tell it
+    from a person's own send), `orca agent send`, and Claude's own `/loop` wakeups. A queued message
+    of a person releases the chat when it becomes a row of the chat, not while it waits in the queue.
+  - Code: `src/main/fork/wake-limit/`, started beside the other guards in `runtime-settle-hooks.ts`
+    on the desktop and the server. Tests: `wake-limit-webhooks.test.ts` (signed deliveries through the
+    real listener, automation service and a restart) and `wake-limit-mail.test.ts` (the real
+    orchestration database, runtime mail and chat host), with the person gate in
+    `guards-person.test.ts`.
 - **Own pull request loop limit: an automation started by your own pull requests stops when its
   runs keep opening them (BAD-819).** Since upstream v1.4.273 a `github.pr_opened from=me` rule
   starts on every pull request opened under the owner's account, the ones agents open included
@@ -17700,6 +17731,7 @@ Apply these in this order. Each one is a single commit.
 872. `BAD-2135 A spend cap, a Run, automation or goal budget whose spend leaves out calls with no price says it is partly counted`
 873. `BAD-2219 An automation's run nobody attends stops inside its turn at a spend cap or an optional time limit, and its record says which`
 874. `BAD-2206 Rules on group messages start at most 10 runs an hour per automation, or its own number; the rest are listed as skipped with one Decision inbox row`
+875. `BAD-2210 A chat that webhooks, agent mail or its own waits start 20 times in a row with no message from a person holds the next ones, with one Decision inbox row`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -19768,6 +19800,12 @@ Upstream files only get short hooks, which keeps merges small:
   (`admitEvent` asks `forkMessageRunSkip` before the gate's `reserve` and calls
   `forkMessageRunStarted` once the run is made) and `message-triggers.ts` (a matching rule that names
   its senders goes before an open one).
+- Limit on wakes with no person (BAD-2210), one call each in stock files:
+  `automation-dispatch-request.ts` (`forkWakeRunHeld` beside `forkAutomationRunHeld`),
+  `automation-due-runs.ts` (`forkWakeWaitHeld` beside `describeRefusal`),
+  `automation-launch-runner.ts` (`forkNoteWakeRun` after `forkAutomationNoteLaunch`),
+  `chat-mail-delivery.ts` (`forkWakeLimitMailOwner` around the bot mail owner) and
+  `structured-agent-session-publication-wiring.ts` (`forkWakeLimitSeesRows` in `observe`).
 
 - Own pull request loop limit (BAD-819), small edits in stock files: `connector-cloud-install.ts`
   imports `forkOwnPrLoopRun` and passes it as `runTriggerDelivery`'s `run`, and calls

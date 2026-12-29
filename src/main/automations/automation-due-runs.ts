@@ -10,6 +10,7 @@ import {
 } from '../../shared/automation-once'
 import { scheduledStartRetryDue } from '../../shared/automations/scheduling/automation-start-retry'
 import { AutomationDispatchCancelledError } from './dispatch/automation-dispatch-cancelled-error'
+import { forkWakeWaitHeld } from '../fork/wake-limit/wake-limit-runs'
 import { recordUnevaluableAutomation } from './dispatch/dispatch-refusal'
 import {
   retryScheduledStart,
@@ -195,7 +196,8 @@ export async function runOnceDue(
       return null
     }
     const target = ctx.resolveTarget(automation)
-    const refusal = await ctx.describeRefusal(target)
+    // Fork (BAD-2210): a chat's wait stays due while its chat is at the wake limit.
+    const refusal = (await ctx.describeRefusal(target)) ?? forkWakeWaitHeld(automation)
     const scheduledFor = retry.kind === 'retry' ? retry.scheduledFor : dueAt
     const trigger = retry.kind === 'retry' ? retry.trigger : 'scheduled'
     const event = retry.kind === 'retry' ? retry.event : undefined

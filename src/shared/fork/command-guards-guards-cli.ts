@@ -1,10 +1,10 @@
-// BAD-1443 (FORK.md "Owner-only actions need a person"): `orca guards resume|cap|automation-cap`
+// BAD-1443 (FORK.md "Owner-only actions need a person"): `orca guards resume|cap|automation-cap|wake-limit`
 // lift a guard pause or set a spend cap, which is the owner's; the host also asks the person when an
 // agent's call gets past this. `orca guards list` stays open.
 import type { CommandGuardVerdict } from './command-guards-rules'
 import { pairDeviceVerdict } from './command-guards-pair-device'
 
-const OWNER_VERBS = new Set(['resume', 'cap', 'automation-cap'])
+const OWNER_VERBS = new Set(['resume', 'cap', 'automation-cap', 'wake-limit'])
 
 /** The settings an agent's `orca settings set|reset|import` may not name: the command guards, the
  *  computer-use own-window switch, and (BAD-1475) the agent hooks switches, which remove the hook
@@ -29,7 +29,12 @@ export function guardsCliVerdict(
   ) {
     return null
   }
-  const what = verb === 'resume' ? 'lifts a guard pause' : 'changes a spend cap'
+  const what =
+    verb === 'resume'
+      ? 'lifts a guard pause'
+      : verb === 'wake-limit'
+        ? 'changes a wake limit'
+        : 'changes a spend cap'
   return {
     allowed: false,
     rule: 'guard-config',

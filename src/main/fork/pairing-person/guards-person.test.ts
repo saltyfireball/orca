@@ -125,6 +125,14 @@ const automationCap = () =>
     ])
   )
 
+const wakeLimit = () =>
+  FORK_GUARDS_HANDLERS['guards wake-limit'](
+    cli([
+      ['target', 'chat-1'],
+      ['limit', '0']
+    ])
+  )
+
 const unchanged = () => {
   expect(guard.paused.has('chat-1')).toBe(true)
   expect(guard.caps.get('chat-1')).toBe(5)
@@ -141,6 +149,8 @@ describe('orca guards resume, cap and automation-cap need a person (BAD-1443)', 
     await expect(automationCap()).rejects.toThrow(
       /a change to an automation's spend caps needs a person/
     )
+    // BAD-2210: an agent held at the wake limit cannot raise it.
+    await expect(wakeLimit()).rejects.toThrow(/woken with no person there needs a person/)
     unchanged()
   })
 
@@ -154,11 +164,13 @@ describe('orca guards resume, cap and automation-cap need a person (BAD-1443)', 
     await expect(resume()).rejects.toThrow(/needs a person/)
     await expect(cap()).rejects.toThrow(/needs a person/)
     await expect(automationCap()).rejects.toThrow(/needs a person/)
+    await expect(wakeLimit()).rejects.toThrow(/needs a person/)
     unchanged()
     expect(asks.map((ask) => [ask.action, ask.detail])).toEqual([
       ['guard-resume', 'Agent chat-1.'],
       ['guard-cap', 'Chat chat-1: $9000.00.'],
-      ['automation-cap', 'Automation auto-1: per day $700.00.']
+      ['automation-cap', 'Automation auto-1: per day $700.00.'],
+      ['wake-limit', 'chat-1: no limit.']
     ])
   })
 

@@ -166,7 +166,9 @@ export async function requestAutomationDispatch(
   // automation's own switch, which a person's Run now ignores.
   // BAD-685 (FORK.md "Pause all"): while the switch is engaged a scheduled or event run starts
   // nothing and says so in run history. A person's own Run now is never refused.
-  const held = fork.forkAutomationRunHeld(automation, run.trigger)
+  // Fork (BAD-2210): a webhook or a chat's own wait that woke its chat too often with nobody there waits.
+  const held =
+    fork.forkAutomationRunHeld(automation, run.trigger) ?? fork.forkWakeRunHeld(automation, run)
   if (held) {
     return refuse({ error: held })
   }

@@ -41,6 +41,9 @@ function detailLine(item: ForkIdleRecoveryInboxItem, now: number, t: Translate):
   if (item.source === 'orchestration-db') {
     return t('fork.decisionInbox.dbSetAsideDetail', 'Orchestration database set aside')
   }
+  if (item.source === 'wake-limit') {
+    return t('fork.decisionInbox.wakeLimitDetail', 'Wake limit')
+  }
   if (item.source === 'message-limit') {
     return t('fork.decisionInbox.messageLimitDetail', 'Group message limit')
   }
@@ -124,7 +127,8 @@ export function ForkDecisionInboxRow({
     title: item.title
   })
   // A held bot room chain (BAD-801) takes no words: Continue or Dismiss.
-  const hops = item.source === 'hops'
+  // So does a chat held at its wake limit (BAD-2210).
+  const hops = item.source === 'hops' || item.source === 'wake-limit'
   // A stopped own pull request loop (BAD-819) has nothing to answer: Dismiss only.
   // A set-aside orchestration database (BAD-1866) is told, not answered: Dismiss only.
   // An automation past its hourly limit of group messages (BAD-2206): Dismiss only.

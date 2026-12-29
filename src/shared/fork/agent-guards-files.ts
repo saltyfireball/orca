@@ -8,3 +8,6 @@ export const AUTOMATION_CAPS_FILE = 'fork-automation-caps.json'
 /** The last copy Orca wrote of each, kept beside it so a moved, deleted or changed file is restored. */
 export const AGENT_GUARDS_LATCH_FILE = 'fork-guard-latch.json'
 export const AUTOMATION_CAPS_LATCH_FILE = 'fork-caps-latch.json'
+/** BAD-2210: each chat's count of wakes with no person, what is held, and the owner's limits. */
+export const WAKE_LIMIT_FILE = 'fork-wake-limit.json'
+export const WAKE_LIMIT_LATCH_FILE = 'fork-wake-limit-latch.json'

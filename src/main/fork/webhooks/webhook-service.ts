@@ -12,6 +12,9 @@ import {
   type ResolvedForkWebhookSettings
 } from '../../../shared/fork/webhooks'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
+import type { Automation } from '#shared/automations/automation-definition'
+import { keepForkWebhookWake } from '../wake-limit/wake-limit-payloads'
+import { forkWakeDeliveryChat } from '../wake-limit/wake-limit-runs'
 import type { AutomationOwnerPrecondition } from '../../../shared/automations/ownership/automation-owner-precondition'
 import { WebhookStore, type StoredWebhook } from './webhook-store'
 import { startWebhookListener, type WebhookRunStart } from './webhook-listener'
@@ -24,11 +27,16 @@ import { openForkWebhookPayloads } from './webhook-run-payload'
 import { forkWebhookDeliveryHoldReason, runAsForkWebhookDelivery } from './webhook-run-hold'
 
 const SETTINGS_POLL_MS = 5_000
+const WAITING_FOR_A_PERSON =
+  'its chat is at the wake limit; the delivery is kept until a person writes there'
+
+type ListedAutomation = Pick<Automation, 'id' | 'name'> &
+  Partial<Pick<Automation, 'enabled' | 'bot'>> & { reuseSession?: boolean }
 
 export type WebhookRuntime = {
   requireStore(): {
     getSettings(): unknown
-    listAutomations?(): readonly { id: string; name: string; enabled?: boolean }[]
+    listAutomations?(): readonly ListedAutomation[]
     listAutomationRuns?(): readonly Pick<AutomationRun, 'forkWebhookPayloadId'>[]
     getProfileStorageDirectory?(): string
   }
@@ -93,14 +101,24 @@ async function startRun(
   // BAD-1627: a delivery held now queues no payload; its run is still asked for, so run history
   // records it as skipped with the hook's name, and the sender is told why.
   // BAD-1685: a switched-off automation holds its hooks' deliveries.
-  const held = forkWebhookDeliveryHoldReason(
-    hook.automationId,
-    automationEntry(host, hook.automationId)?.enabled !== false
-  )
-  if (!held) {
+  const automation = automationEntry(host, hook.automationId)
+  const held = forkWebhookDeliveryHoldReason(hook.automationId, automation?.enabled !== false)
+  // BAD-2210: its chat is at the wake limit: the delivery is kept, on disk before the sender hears.
+  const waiting = held ? null : forkWakeDeliveryChat(automation)
+  const kept = { automationId: hook.automationId, hookName: hook.name }
+  if (waiting) {
+    await keepForkWebhookWake(waiting, kept, block)
+  } else if (!held) {
     queueWebhookPayload(hook.automationId, block, Date.now())
   }
-  const drop = () => dropWebhookPayload(hook.automationId, block)
+  const drop = (heldFor?: string): void => {
+    dropWebhookPayload(hook.automationId, block)
+    if (heldFor && !waiting) {
+      void keepForkWebhookWake(heldFor, kept, block).catch((error: unknown) =>
+        console.error('[webhooks] could not keep a held delivery:', error)
+      )
+    }
+  }
   try {
     const owner = host.runtime.automationOwnerPrecondition(hook.automationId) ?? undefined
     // BAD-1592: a delivery is no person's Run now; Pause all and the caps skip it.
@@ -109,9 +127,30 @@ async function startRun(
       { hookName: hook.name, automationId: hook.automationId, onRefused: drop },
       () => host.runtime.runAutomationNow(hook.automationId, owner)
     )
-    return held ? { runId: run.id, skipped: held } : { runId: run.id }
+    const skipped = held ?? (waiting ? WAITING_FOR_A_PERSON : null)
+    return skipped ? { runId: run.id, skipped } : { runId: run.id }
   } catch (error) {
     drop()
+    throw error
+  }
+}
+
+/** BAD-2210: the run of a delivery the wake limit kept, as the delivery it was. */
+export async function startKeptForkWebhookDelivery(
+  delivery: { automationId: string; hookName: string },
+  block: string
+): Promise<{ id: string }> {
+  const { runtime } = requireHost()
+  const { automationId, hookName } = delivery
+  queueWebhookPayload(automationId, block, Date.now())
+  const onRefused = (): void => dropWebhookPayload(automationId, block)
+  try {
+    const owner = runtime.automationOwnerPrecondition(automationId) ?? undefined
+    return await runAsForkWebhookDelivery({ hookName, automationId, onRefused }, () =>
+      runtime.runAutomationNow(automationId, owner)
+    )
+  } catch (error) {
+    onRefused()
     throw error
   }
 }
@@ -204,10 +243,7 @@ function requireHost(): WebhookHost {
   return active
 }
 
-function automationEntry(
-  host: WebhookHost,
-  automationId: string
-): { name: string; enabled?: boolean } | null {
+function automationEntry(host: WebhookHost, automationId: string): ListedAutomation | null {
   try {
     return (
       host.runtime

@@ -25,6 +25,7 @@ export const PAIRING_PERSON_ACTION_VERB: Record<PairingPersonAction, string> = {
   'guard-resume': 'lift a guard pause',
   'guard-cap': "change a chat's or a Run's spend cap",
   'automation-cap': "change an automation's spend caps",
+  'wake-limit': 'change how often a chat may be woken with no person there',
   'bot-resume': 'resume a paused bot',
   'bot-pause': 'pause a bot, which drops its unread requests',
   'agent-restart': 'restart the agent of another chat',

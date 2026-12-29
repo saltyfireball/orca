@@ -3,6 +3,7 @@ import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { getOptionalStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { WAKE_LIMIT_MAX, type ForkWakeLimitResult } from '../../shared/fork/wake-limit'
 import { forkCliCallerReport } from './caller-reason'
 import {
   AGENT_GUARD_MAX_MESSAGES_PER_HOUR,
@@ -121,8 +122,23 @@ function formatCapSections(result: ForkGuardsListResult): string[] {
       ])
     )
   }
+  const held = result.wakes?.chats ?? []
   if (sections.length > 0 || hasSpendCap(result)) {
     sections.push('', NOT_COUNTED_NOTE)
+  }
+  if (held.length > 0) {
+    // BAD-2210: a message in the chat, or `orca guards wake-limit`, lets these go.
+    sections.push(
+      '',
+      ...table([
+        ['CHAT', 'NAME', 'HELD AT THE WAKE LIMIT'],
+        ...held.map((chat) => [
+          chat.chatId,
+          chat.title.slice(0, 40),
+          `after ${chat.count} wakes with no person`
+        ])
+      ])
+    )
   }
   return sections
 }
@@ -239,6 +255,16 @@ export function parseMessageLimitFlag(raw: string | undefined): number | null | 
   return limit
 }
 
+function formatWakeLimit(result: ForkWakeLimitResult): string {
+  const limit =
+    result.limit === null
+      ? 'follows the default'
+      : result.limit === 0
+        ? 'no wake limit'
+        : `${result.limit} wakes in a row with no person`
+  return `${result.name} (${result.target}): ${limit}. The default is ${result.defaultLimit === 0 ? 'no limit' : result.defaultLimit}.`
+}
+
 export const FORK_GUARDS_HANDLERS: Record<string, CommandHandler> = {
   'guards list': async (ctx) => {
     const reply = await ctx.client
@@ -257,6 +283,28 @@ export const FORK_GUARDS_HANDLERS: Record<string, CommandHandler> = {
     printResult(reply, ctx.json, (r) =>
       r.outcome === 'resumed' ? `${r.id}: resumed` : `${r.id}: was not paused`
     )
+  },
+  'guards wake-limit': async (ctx) => {
+    const target = getOptionalStringFlag(ctx.flags, 'target')?.trim()
+    const raw = getOptionalStringFlag(ctx.flags, 'limit')?.trim()
+    const limit = raw === 'default' ? null : raw ? Number(raw) : Number.NaN
+    if (
+      !target ||
+      (limit !== null && (!Number.isInteger(limit) || limit < 0 || limit > WAKE_LIMIT_MAX))
+    ) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        `Give a chat, automation or bot and a whole number from 0 (no limit) to ${WAKE_LIMIT_MAX}, or default: orca guards wake-limit <target> <number|default>.`
+      )
+    }
+    const reply = await ctx.client
+      .call<ForkWakeLimitResult>('fork.guards.wakeLimit', {
+        target,
+        limit,
+        ...forkCliCallerReport(ctx.flags)
+      })
+      .catch(incompatible)
+    printResult(reply, ctx.json, formatWakeLimit)
   },
   'guards cap': async (ctx) => {
     const usd = parseGuardsUsd(getOptionalStringFlag(ctx.flags, 'usd'))

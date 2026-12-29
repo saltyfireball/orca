@@ -6,6 +6,7 @@ import {
   forkPauseAllSeesGoal,
   installForkPauseAllGoalHold
 } from '../../../fork/pause-all/pause-all-goal-hold'
+import { forkWakeLimitSeesRows } from '../../../fork/wake-limit/wake-limit'
 import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { JournalWriterCommit } from '../../agent-session-journal/writing/journal-writer-changes'
 import { StructuredAgentSessionConversations } from './structured-agent-session-conversations'
@@ -43,6 +44,7 @@ export function createStructuredAgentSessionPublicationWiring(input: {
       }
       // Fork (BAD-2215): Pause all holds a goal the agent runs by itself.
       forkPauseAllSeesGoal(id, rows)
+      forkWakeLimitSeesRows(id, rows) // Fork (BAD-2210): a person's message lets held wakes go.
       observeChatSwitch(id, journal, rows, () => input.deps().store.getRecord(id)?.provider)
     },
     forget: (id) => {

@@ -1679,6 +1679,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'fork.guards.cap': { phone: 'refused', teammate: 'refused' },
   'fork.guards.list': { phone: 'refused', teammate: 'refused' },
   'fork.guards.resume': { phone: 'refused', teammate: 'refused' },
+  'fork.guards.wakeLimit': { phone: 'refused', teammate: 'refused' },
   'fork.idleRecovery.answer': { phone: 'refused', teammate: 'refused' },
   'fork.idleRecovery.inbox': { phone: 'refused', teammate: 'refused' },
   'fork.idleRecovery.pause': { phone: 'refused', teammate: 'refused' },

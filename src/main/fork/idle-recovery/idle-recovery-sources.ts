@@ -24,6 +24,7 @@ export type ForkInboxSource = {
     | 'orchestration-db'
     | 'blocked-action'
     | 'message-limit'
+    | 'wake-limit'
   items: () => Promise<ForkIdleRecoveryInboxItem[]>
   /** Null when the source has no row for the chat. */
   answer: (

@@ -72,6 +72,8 @@ export type OwnerControlAction =
   | 'guard-resume'
   | 'guard-cap'
   | 'automation-cap'
+  // BAD-2210: `orca guards wake-limit`.
+  | 'wake-limit'
   // BAD-1479: `orca bot set --resume` releases a paused bot's held mail; `--pause` drops its unread requests.
   | 'bot-resume'
   | 'bot-pause'
@@ -153,6 +155,7 @@ export const PAIRING_PERSON_ACTION_TEXT: Record<PairingPersonAction, string> = {
   'guard-resume': 'lifting a guard pause',
   'guard-cap': "a change to a chat's or a Run's spend cap",
   'automation-cap': "a change to an automation's spend caps",
+  'wake-limit': 'a change to how often a chat may be woken with no person there',
   'bot-resume': 'resuming a paused bot',
   'bot-pause': 'pausing a bot, which drops its unread requests',
   'agent-restart': "restarting another chat's agent",

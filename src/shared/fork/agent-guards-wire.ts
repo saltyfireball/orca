@@ -1,6 +1,7 @@
 // Agent guards (FORK.md, SLRM-2385): the fork.guards.* RPC contract behind `orca guards`, and the
 // desktop window's bridge for the status line. No call carries text to send: the guard's message
 // is fixed, and an answer to a paused agent goes through the Decision inbox's own answer.
+import { WAKE_LIMIT_MAX, type ForkWakeLimitList } from './wake-limit'
 import { z } from 'zod'
 import {
   AGENT_GUARD_MAX_CAP_USD,
@@ -59,6 +60,15 @@ export const ForkGuardsAutomationCapParams = lazyZodSchema(() =>
   })
 )
 
+/** BAD-2210: `orca guards wake-limit`; 0 is no limit, null follows the default again. */
+export const ForkGuardsWakeLimitParams = lazyZodSchema(() =>
+  z.object({
+    target: z.string().trim().min(1).max(200),
+    limit: z.number().int().min(0).max(WAKE_LIMIT_MAX).nullable(),
+    ...pairingCallerReportParams()
+  })
+)
+
 /** A Run (BAD-679): a coordinator and its workers, with a cap that covers them together. */
 export type ForkGuardsRunRow = {
   rootId: string
@@ -98,6 +108,8 @@ export type ForkGuardsListResult = {
   /** Runs with a cap, and automations with one (BAD-679); absent from an older host. */
   runs?: ForkGuardsRunRow[]
   automations?: ForkGuardsAutomationRow[]
+  /** BAD-2210: chats held at the wake limit; absent from an older host. */
+  wakes?: ForkWakeLimitList
 }
 
 export type ForkGuardsAutomationCapResult = {

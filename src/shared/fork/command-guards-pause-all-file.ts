@@ -12,7 +12,9 @@ import {
   AGENT_GUARDS_FILE,
   AGENT_GUARDS_LATCH_FILE,
   AUTOMATION_CAPS_FILE,
-  AUTOMATION_CAPS_LATCH_FILE
+  AUTOMATION_CAPS_LATCH_FILE,
+  WAKE_LIMIT_FILE,
+  WAKE_LIMIT_LATCH_FILE
 } from './agent-guards-files'
 import type { CommandGuardVerdict } from './command-guards-rules'
 import type { SimpleCommand } from './command-guards-shell'
@@ -29,7 +31,9 @@ const GUARD_FILES = [
   AGENT_GUARDS_FILE,
   AGENT_GUARDS_LATCH_FILE,
   AUTOMATION_CAPS_FILE,
-  AUTOMATION_CAPS_LATCH_FILE
+  AUTOMATION_CAPS_LATCH_FILE,
+  WAKE_LIMIT_FILE,
+  WAKE_LIMIT_LATCH_FILE
 ]
 
 const REFUSAL: CommandGuardVerdict = {

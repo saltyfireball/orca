@@ -25,6 +25,7 @@ export const CALLER_REASON_COMMANDS: ReadonlySet<string> = new Set([
   'guards resume',
   'guards cap',
   'guards automation-cap',
+  'guards wake-limit',
   'devices approve',
   'devices deny',
   'devices revoke',

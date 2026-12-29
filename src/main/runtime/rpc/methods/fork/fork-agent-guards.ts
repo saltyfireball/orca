@@ -9,6 +9,7 @@ import {
   ForkGuardsCapParams,
   ForkGuardsListParams,
   ForkGuardsTargetParams,
+  ForkGuardsWakeLimitParams,
   type ForkGuardsAutomationCapResult,
   type ForkGuardsCapResult,
   type ForkGuardsListResult,
@@ -20,6 +21,9 @@ import {
   forkAgentGuardSetAutomationCap,
   forkAgentGuardSetCap
 } from '../../../../fork/agent-guards/agent-guards-service'
+import type { ForkWakeLimitResult } from '../../../../../shared/fork/wake-limit'
+import { forkWakeLimits } from '../../../../fork/wake-limit/wake-limit'
+import { forkSetWakeLimit } from '../../../../fork/wake-limit/wake-limit-live'
 import { forkRequireOwnerPerson } from '../../../../fork/pairing-person/pairing-person-rpc'
 
 /** `$5.00`, or `default` for null (follow the setting again), for the person's question. */
@@ -35,7 +39,10 @@ export const FORK_AGENT_GUARDS_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: ForkGuardsListParams,
-    handler: async (): Promise<ForkGuardsListResult> => forkAgentGuardList()
+    handler: async (): Promise<ForkGuardsListResult> => ({
+      ...forkAgentGuardList(),
+      ...(forkWakeLimits() ? { wakes: forkWakeLimits()!.list() } : {})
+    })
   }),
   defineMethod({
     name: 'fork.guards.resume',
@@ -103,6 +110,24 @@ export const FORK_AGENT_GUARDS_METHODS = [
         runMinutes: params.minutes,
         messagesPerHour: params.messages
       })
+    }
+  }),
+  defineMethod({
+    name: 'fork.guards.wakeLimit',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: ForkGuardsWakeLimitParams,
+    // BAD-2210: an agent never raises the limit that holds it.
+    handler: async (params, ctx): Promise<ForkWakeLimitResult> => {
+      const limit =
+        params.limit === null
+          ? 'back to the default'
+          : params.limit === 0
+            ? 'no limit'
+            : `${params.limit} wakes in a row`
+      await forkRequireOwnerPerson(ctx, 'wake-limit', params, `${params.target}: ${limit}.`)
+      return forkSetWakeLimit(ctx.runtime, params.target, params.limit)
     }
   })
 ] as const

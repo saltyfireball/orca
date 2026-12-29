@@ -89,5 +89,27 @@ export const FORK_GUARDS_COMMAND_SPECS: CommandSpec[] = [
       'orca guards automation-cap 7c1d --time 45',
       'orca guards automation-cap 7c1d --messages-per-hour 30'
     ]
+  },
+  {
+    path: ['guards', 'wake-limit'],
+    summary:
+      'Set how many times in a row webhooks, mail between agents and saved waits may start a chat with no message from a person',
+    usage:
+      'orca guards wake-limit <chat id|automation id|bot|default> <number|default> [--reason <text>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, CALLER_REASON_FLAG, 'target', 'limit'],
+    positionalArgs: ['target', 'limit'],
+    notes: [
+      'A chat takes 20 such wakes in a row unless set. Further ones are kept, not dropped, with one Decision inbox row; a message from a person in the chat, or Continue on the row, lets them go and starts the count again.',
+      "Never counted: schedules, worker reports, item mail and a person's messages. Mail from a terminal agent is not counted either.",
+      'Bot chats and coordinators with live workers have no limit until you give the bot or the chat a number. 0 is no limit; for an automation it leaves its webhooks out. The number of a chat goes before its automation, and that before its bot.',
+      'default as the target sets every chat with no number of its own; default as the number removes one.',
+      'An id is a chat session id or an automation id; a unique prefix of 4+ characters is enough. A bot also goes by name.',
+      HOST_NOTE
+    ],
+    examples: [
+      'orca guards wake-limit 3f2a9c 60',
+      'orca guards wake-limit 7c1d 0',
+      'orca guards wake-limit default 40'
+    ]
   }
 ]
