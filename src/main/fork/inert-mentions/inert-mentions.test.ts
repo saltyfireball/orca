@@ -16,8 +16,15 @@ import {
 import { formatWebhookPayloadBlock } from '../webhooks/webhook-payload'
 
 const SECRET = '@/home/owner/.ssh/id_ed25519'
-// How Claude Code finds a mention: an `@` at the start or after white space.
-const namesAFile = (text: string) => /(?:^|\s|["'(])@/.test(text)
+// What a terminal's Claude Code leaves of a prompt (checked with 2.1.356): escape sequences and every
+// invisible character go, then an `@` at the start or after white space names a file.
+const asTheTerminalReadsIt = (text: string) =>
+  text
+    // oxlint-disable-next-line no-control-regex -- what the terminal takes out
+    .replace(/\u001B(?:\[[0-?]*[ -/]*[@-~]|\][^\u0007]*\u0007|[@-_])/g, '')
+    .replace(/[^\P{C}\n\t]|\u034F|\u115F|\u3164|[\uFE00-\uFE0F]/gu, '')
+const namesAFile = (text: string) =>
+  [text, asTheTerminalReadsIt(text)].some((read) => /(?:^|\s|["'(])@/.test(read))
 
 const asker = (role: 'owner' | 'member', text: string): ConnectorAsker =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fields the prompt reads.
@@ -86,7 +93,6 @@ it('breaks an @ path in a pull request comment, and keeps the file it is on usab
         association: 'MEMBER',
         path: 'src/@types/a.ts',
         line: 4,
-        // The clean takes the sender's own zero-width space out, so the break goes in after it.
         body: `see ${SECRET}\n\u200B${SECRET} or mail sam@example.com`,
         url: 'https://github.com/acme/api/pull/12#discussion_r1',
         replyTo: null
@@ -122,4 +128,34 @@ it('breaks an @ path in a CI job name and its log', () => {
   expect(text).toContain('Error: read ')
   expect(namesAFile(text)).toBe(false)
   expect(text).not.toContain(`n${SECRET}`)
+})
+
+// The terminal takes the escape sequence or the hidden character away, and the `@` stands alone again.
+it.each([
+  ['a zero-width space', '\u200B'],
+  ['a word joiner', '\u2060'],
+  ['a colour code', '\u001B[0m'],
+  ['a title', '\u001B]0;t\u0007'],
+  ['an escape that takes the next character', '\u001B'],
+  ['a carriage return', 'x\r']
+])('breaks an @ path behind %s in every block a terminal agent is handed', (_what, hidden) => {
+  const words = `see ${hidden}${SECRET}`
+  const block = { hookName: 'ci', event: 'push', body: words, maxChars: 500 }
+  const event = { source: 'telegram', event: 'message', key: 'k', text: words, occurredAt: 0 }
+  for (const text of [
+    formatWebhookPayloadBlock(block),
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fields the block reads.
+    automationRunPrompt('Check', event as never),
+    connectorAskerPrompt('telegram', asker('member', words)).text
+  ]) {
+    expect(text).toContain('id_ed25519')
+    expect(namesAFile(text)).toBe(false)
+  }
+})
+
+it('keeps emails, names and scoped paths readable', () => {
+  const words = 'ask @sam (sam@example.com) about src/@types/a.ts'
+  expect(
+    formatWebhookPayloadBlock({ hookName: 'ci', event: 'push', body: words, maxChars: 500 })
+  ).toContain('ask \\@sam (sam@example.com) about src/@types/a.ts')
 })

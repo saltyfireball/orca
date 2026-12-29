@@ -36,22 +36,17 @@ export function cleanOutsideText(text: string, max: number): string {
   return clean.length > max ? clean.slice(clean.length - max) : clean
 }
 
-/** For the agent's prompt (BAD-2163): no `@path` in it names a file. After the clean, which strips
- *  the zero-width space, and before JSON, where a line break before an `@` is no longer one. */
+/** For the agent's prompt (BAD-2163): no `@path` in it names a file. Before JSON, where a line break
+ *  before an `@` is no longer one. */
 export function cleanPromptText(text: string, max: number): string {
   return forkInertMentions(cleanOutsideText(text, max))
-}
-
-/** A path or link the agent has to use as written: an `@` right after a `/` starts no mention. */
-export function cleanPromptPath(text: string, max: number): string {
-  return cleanPromptText(text, max).replaceAll('/\u200B@', '/@')
 }
 
 function cleanCheck(check: PRCheckDetail): PRCheckDetail {
   return {
     ...check,
     name: cleanPromptText(check.name, MAX_FIELD_CHARS),
-    url: check.url && /^https:\/\//iu.test(check.url) ? cleanPromptPath(check.url, 500) : null
+    url: check.url && /^https:\/\//iu.test(check.url) ? cleanPromptText(check.url, 500) : null
   }
 }
 

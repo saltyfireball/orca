@@ -9,11 +9,7 @@ import {
   type ForkPrNudgeConflictUpdate,
   type PrNudgeComment
 } from '../../../shared/fork/pr-nudge'
-import {
-  cleanOutsideText,
-  cleanPromptPath,
-  cleanPromptText
-} from '../pr-babysit/pr-babysit-message'
+import { cleanOutsideText, cleanPromptText } from '../pr-babysit/pr-babysit-message'
 
 export const PR_NUDGE_REVIEW_MARKER = '[pr-nudge: new review comments]'
 export const PR_NUDGE_CONFLICT_MARKER = '[pr-nudge: merge conflict]'
@@ -27,7 +23,7 @@ function label(pr: PrBabysitPr): string {
 }
 
 function cleanUrl(url: string): string | null {
-  return /^https:\/\//iu.test(url) ? cleanPromptPath(url, 500) : null
+  return /^https:\/\//iu.test(url) ? cleanPromptText(url, 500) : null
 }
 
 /** A comment as the JSON the chat reads; the body keeps its start (a cut one says so). */
@@ -37,7 +33,7 @@ export function prNudgeCommentJson(comment: PrNudgeComment): Record<string, unkn
   return {
     kind: comment.kind,
     author: cleanPromptText(comment.author, MAX_FIELD_CHARS),
-    file: comment.path ? cleanPromptPath(comment.path, MAX_FIELD_CHARS) : null,
+    file: comment.path ? cleanPromptText(comment.path, MAX_FIELD_CHARS) : null,
     line: comment.line,
     inReplyTo: comment.replyTo,
     url: cleanUrl(comment.url),
