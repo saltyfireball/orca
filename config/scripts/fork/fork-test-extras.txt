@@ -213,3 +213,5 @@ src/renderer/src/runtime/repo-hooks/paired-orca-yaml-trust.test.ts
 src/main/host/electron-http-client.test.ts
 # BAD-2189: upstream's pull test, with the fork's one fetch before a pull.
 src/main/git/remotes/remote-pull-collision-real-git.test.ts
+# BAD-2220: a teammate is refused every step that would make them the owner on Telegram or Lark.
+src/main/bots/team-share/teammate-connectors.test.ts

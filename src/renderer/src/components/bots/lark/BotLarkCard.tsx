@@ -185,7 +185,8 @@ export function BotLarkCard(p: {
 
   const adminCopyLabel = t('bots.lark.setup.copyAdminLink', 'Copy admin approval link')
   const checkAgainLabel = t('bots.lark.setup.checkAgain', 'Check again')
-  const updateCredsBtn = (
+  // Fork (BAD-2220): the host refuses a teammate's setup calls.
+  const updateCredsBtn = bot.shareViewer ? undefined : (
     <Button size="xs" variant="outline" onClick={() => setUpdatingCredentials(true)}>
       {t('bots.lark.connection.updateCredentials', 'Update credentials')}
     </Button>

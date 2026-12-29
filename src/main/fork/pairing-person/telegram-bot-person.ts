@@ -3,6 +3,7 @@
 // command calls them (the app's Telegram setup does, over IPC or a paired window's pairing), so the
 // orca CLI calling one is an agent speaking the RPC by hand: it waits for a person in the app, and a
 // host with no window refuses. The question names the bot, never the pasted token.
+import { forkRefuseTeammateSetup } from '../teammate-chat-app-setup/teammate-chat-app-setup'
 import { forkHoldByHandMethods, type ByHandHold } from './rpc-by-hand-person'
 
 type TelegramParams = {
@@ -52,5 +53,5 @@ const HOLDS: Readonly<Record<string, ByHandHold>> = Object.fromEntries(
 
 /** Hook in bots-telegram.ts: every method asks a person first when the orca CLI calls it. */
 export function forkHoldTelegramBotMethods<M extends readonly object[]>(methods: M): M[number][] {
-  return forkHoldByHandMethods(methods, 'bots.telegram', HOLDS)
+  return forkRefuseTeammateSetup(forkHoldByHandMethods(methods, 'bots.telegram', HOLDS))
 }

@@ -99,7 +99,7 @@ export const ACCOUNT_CONNECTORS = BOT_CONNECTORS.filter((connector) => connector
 /** Whether an account connector can be added now on the host: Linear, GitHub and Discord also wait for its cloud. */
 export function useBotConnectorAvailable(
   hostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID,
-  /** For a teammate: only the owner sets one up over credentials this computer can't read. */
+  /** Fork (BAD-2220): a teammate connects none of these; the host refuses it. */
   teammate = false
 ): (connector: BotConnector) => boolean {
   const linear = useBotLinear(hostId)
@@ -116,8 +116,8 @@ export function useBotConnectorAvailable(
       !teammate &&
       cloudHasIt(discord.status) &&
       (discord.status !== 'ready' || discord.discord.allowed),
-    telegram: teammate ? telegram.status === 'ready' : localConnectorAvailable(telegram),
-    lark: teammate ? lark.status === 'ready' : localConnectorAvailable(lark)
+    telegram: !teammate && localConnectorAvailable(telegram),
+    lark: !teammate && localConnectorAvailable(lark)
   }
   return (connector) =>
     connector.available &&
@@ -195,7 +195,7 @@ export function useBotConnectorState(bot: Bot): {
         (connector.id !== 'webhooks' || webhooks !== null) &&
         ((connector.id !== 'telegram' && connector.id !== 'lark') ||
           accountAvailable(connector) ||
-          // A teammate keeps the row of one whose state can't be read.
+          // A teammate keeps the row of one the owner connected.
           (Boolean(bot.shareViewer) && connectorAdded(bot, connector.id)))
     ),
     available: (connector) =>
