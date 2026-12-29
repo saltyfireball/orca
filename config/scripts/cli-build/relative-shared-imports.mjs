@@ -5,13 +5,15 @@ const SHARED_LOAD = /\b(require(?:\.resolve)?|import)\((["'])#shared\/([^"']+)\2
 
 // Packaging follows and ships relative loads only, and out/ has no `imports` map.
 export function relativizeSharedImports(outDir) {
-  for (const file of globSync('{cli,main}/**/*.js', { cwd: outDir })) {
+  // Fork (BAD-2162): src/shared imports itself as #shared/ too since v1.4.326.
+  for (const file of globSync('{cli,main,shared}/**/*.js', { cwd: outDir })) {
     const target = path.join(outDir, file)
     const contents = readFileSync(target, 'utf8')
     if (!contents.includes('#shared/')) {
       continue
     }
-    const toShared = path.posix.relative(path.posix.dirname(file.replaceAll('\\', '/')), 'shared')
+    const toShared =
+      path.posix.relative(path.posix.dirname(file.replaceAll('\\', '/')), 'shared') || '.'
     const rewritten = contents.replace(SHARED_LOAD, (_match, load, quote, module) => {
       // Node's import() needs the extension that require() and require.resolve() fill in.
       const extension = load === 'import' ? '.js' : ''

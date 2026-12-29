@@ -16559,6 +16559,7 @@ Apply these in this order. Each one is a single commit.
 789. `BAD-2150 Fork sync's runner retry starts when a job GitHub gave no runner is the run's only trouble, on a scheduled run too: needs reads that job as abandoned, not cancelled, and the sync status counts it as a failed build; pinned by fork-unacquired-retry.test.mjs`
 790. `BAD-2143 Merge upstream v1.4.324: an automatic Codex or OpenCode 2 update waits the same day as Claude's, a scheduled run tried again after a failed start waits for a spent or signed-out account, an account an agent picks through the CLI is not saved as a person's pick, and device rows added from outside the app are still held`
 791. `BAD-2162 Merge upstream v1.4.326: an @ in other people's words names no file in a prompt (BAD-2163), mail behind a usage limit stays held under Pause all and an agent guard, a person-only form is never answered by typing in a chat app, Teams setup calls an agent makes by hand wait for a person, a ZCode chat's MCP form is a person's, and an MCP profile a Muse or ZCode chat cannot apply is refused`
+792. `BAD-2162 The CLI build makes #shared/ imports relative in out/shared too, so every built module loads and a release can be built from upstream v1.4.326`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -20708,6 +20709,18 @@ machine. Each file now loads the module up front (one import and its comment; si
 `automation-run-hang-recovery.test.ts`), so the waits
 time the scheduler again; nothing they check changed. In a built app the chunk loads from disk.
 
+### Upstream hook: `#shared/` in the CLI build's shared output (BAD-2162)
+
+`build:cli` turns `#shared/` imports in its output into relative ones
+(`config/scripts/cli-build/relative-shared-imports.mjs`), because `out/` has no `imports` map. Upstream
+does it for `out/cli` and `out/main` only. Since v1.4.326 four files in `src/shared` import values as
+`#shared/`, so seven modules in `out/shared` could not load. No shipped program loads them: the CLI does
+not reach them, `prunePackagedUnusedSharedFiles` drops them from the app, and the server and desktop
+bundles hold that code already resolved. `verify-built-modules-load.mjs` failed, and so did every release
+build. The fork's glob covers `shared` too, and a file directly in `out/shared` gets `./`. Upstream's main
+adds more such imports, so a CLI import of one would break the command. Drop the hook when upstream's own
+glob covers `shared`.
+
 ### Upstream hook: compile cache on a Mac build user with no GUI session (BAD-2043)
 
 `generate-node-compile-cache.cjs` (electron-builder's afterPack) launches the packaged app with
@@ -22815,7 +22828,10 @@ upstream's login shell chunk (26 alone, 29 with the fork's three), so `FORK_PRE_
 is 2. Upstream's new code in the startup chunks also took three workers past their size budgets (backend
 entry, journal and, new, the bots database); the fork's own new modules there are under 4 KB. The measured
 sizes are in `fork-chunk-budgets.ts`. Loading `main-index-hooks.ts` on ready, named in the v1.4.324 notes,
-is still what would shrink them.
+is still what would shrink them. The first landing failed the release preflight at
+`verify-built-modules-load.mjs`: see "Upstream hook: `#shared/` in the CLI build's shared output". Run
+`release-preflight.mjs run linux` before landing a merge; typecheck, tests and `build:electron-vite` do
+not load `out/shared`.
 
 Hook counts: 2,012 uses before, 2,031 after. Lower: `useAgentMenuObservation` (its dialog was deleted; the
 hooks are in the composer), `fork.describeSource` (now `fork?.describeSource`) and one `forkBrandText`
