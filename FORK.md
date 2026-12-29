@@ -8713,6 +8713,10 @@ ones `SLRM-123 `).
     - **What counts.** Claude's `permission_denied` frame with `decision_reason_type` `classifier` and
       no `agent_id`: not a rule's or a hook's refusal, and not a subagent's. Only a turn that ended
       well; a failed one already says so. A background run (BAD-795) never asks.
+      A classifier refusal that judged nothing does not count: Auto's check did not run, or Claude
+      was told to send the call again. Claude marks most with a `decision_reason_code`
+      (`auto_mode_...`, `classifier_transcript_too_long`); one during an outage has no code, and only
+      its `message` says "not a judgment".
     - **The field.** The status summary's own `blockedAction` (`itemId`, `tool`, `input`), read from the
       journal; `toolName` and `toolInput` name it too, which the rows already draw. The turn's
       completion carries it, and `agentSessionAttentionNews` reads it as blocked, so a dispatched
@@ -16921,6 +16925,7 @@ Apply these in this order. Each one is a single commit.
 817. `BAD-2177 A permission mode picked while a Codex goal runs reaches the goal's next turn, and a goal whose mode Codex did not take is paused and the chat says so`
 818. `BAD-2158 Pause all holds a Claude chat's own loop wakeups and scheduled prompts, worker or not, and resume-all gives the chat one turn that names them`
 819. `BAD-2146 A Claude chat whose agent was started again says in one line that the hooks of a skill it ran are off until the skill runs again`
+820. `BAD-2153 A refusal where Auto mode's check gave no verdict (not run, an outage, a call to send again) does not make a finished chat say Auto mode blocked it`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

@@ -224,4 +224,47 @@ describe('a Claude chat stopped by an action Auto mode blocked (BAD-2153)', () =
     chat.end()
     expect(await chat.read()).toEqual(FINISHED)
   })
+
+  // The first two are Claude Code 2.1.356's own frames, the codes are the ones its types list.
+  it.each([
+    {
+      decision_reason: 'Auto mode could not evaluate this action and is blocking it for safety',
+      message:
+        'Auto mode could not evaluate this action and is blocking it for safety. This is not a judgment that the action is unsafe. This may be transient.'
+    },
+    {
+      decision_reason_code: 'auto_mode_no_check_in_session',
+      decision_reason: 'Classifier unavailable',
+      message:
+        'Auto mode is unavailable: its safety check does not run for this session, so Bash was not run.'
+    },
+    { decision_reason_code: 'auto_mode_reissue_asked' },
+    { decision_reason_code: 'auto_mode_stop_no_check_in_session' },
+    { decision_reason_code: 'auto_mode_stop_no_result_for_calls' },
+    { decision_reason_code: 'auto_mode_stop_no_verdict' },
+    { decision_reason_code: 'classifier_transcript_too_long' }
+  ])('is finished after a refusal that judged nothing unsafe: %o', async (refusal) => {
+    const chat = await claudeChat()
+    chat.ask('go')
+    await chat.read()
+    chat.call('toolu_1', 'Bash', { command: COMMAND })
+    chat.refuse('toolu_1', refusal)
+    chat.answer('toolu_1', true)
+    chat.end()
+    expect(await chat.read()).toEqual(FINISHED)
+  })
+
+  it('still names a judged block when a later call could not be checked', async () => {
+    const chat = await claudeChat()
+    chat.ask('go')
+    await chat.read()
+    chat.call('toolu_1', 'Bash', { command: COMMAND })
+    chat.refuse('toolu_1')
+    chat.answer('toolu_1', true)
+    chat.call('toolu_2', 'Bash', { command: 'ls' })
+    chat.refuse('toolu_2', { decision_reason_code: 'auto_mode_reissue_asked' })
+    chat.answer('toolu_2', true)
+    chat.end()
+    expect(await chat.read()).toMatchObject({ row: 'waiting', action: `Bash: ${COMMAND}` })
+  })
 })
