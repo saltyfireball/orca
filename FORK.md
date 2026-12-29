@@ -16229,6 +16229,19 @@ ones `SLRM-123 `).
   - **Code.** `src/main/fork/computer-foreground/`, `src/shared/fork/takes-foreground.ts`. Hooks: see
     the patch list's hook entry.
 
+- **Dictation leaves the system microphone's level alone (BAD-2138).** Dictation asks Chromium for
+  automatic gain. In Chromium 156 (Electron 45.8.2) that also moves the input level of the operating
+  system: on a Mac it sets the device's own level, down when the voice clips, and nothing sets it back,
+  so other apps get a quieter microphone. The app now starts Chromium with
+  `WebRtcAllowInputVolumeAdjustment` off. The software gain that boosts a quiet voice in the recording
+  is a separate switch in the same Chromium code and stays on.
+  - **Limits.** From Chromium's source and other apps' reports; not measured with a microphone. It
+    covers the whole app, so a call in a browser pane no longer moves the level either, and one set too
+    high by hand stays too high.
+  - **Test.** `mic-level-switch.test.ts`: the start step's switch, beside a `--disable-features` list the
+    person passed.
+  - **Upstream hook.** One entry in `disabled-chromium-features.ts`.
+
 - **A sign-in or key never follows a redirect to another server (BAD-2185).** On the desktop, Orca's
   own requests go through Chromium's network stack, which follows a redirect with every header the
   request had: measured on Electron 45.8.2, a 301, 302 or 307 to another port or host name delivered
@@ -17849,6 +17862,7 @@ Apply these in this order. Each one is a single commit.
 881. `BAD-2231 An agent's orca worktree restore from a snapshot runs no repository hook unless the project is trusted, and its answer says they were left off`
 882. `BAD-2201 The usage panel of a Claude chat ignores a key the shell exports, as the chat does: a plan's limits show, and a key set in Orca still reads as billing`
 883. `BAD-2222 On Windows each cmd.exe Orca starts looks a bare name up in PATH only, so a claude.cmd in a checkout never runs for the claude Orca types`
+884. `BAD-2138 Dictation leaves the system microphone's level alone: Chromium starts with its input volume adjustment off, and software gain stays on`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

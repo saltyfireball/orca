@@ -6,7 +6,9 @@ const DISABLED_CHROMIUM_FEATURES = [
   // Electron has no DirectSocketsDelegate; exposed constructors kill guest renderers via ReportBadMessage instead of connecting.
   'DirectSockets',
   'DirectSocketsInSharedWorkers',
-  'DirectSocketsInServiceWorkers'
+  'DirectSocketsInServiceWorkers',
+  // Fork (BAD-2138): Chromium's gain control lowers the system microphone and leaves it low; software gain stays.
+  'WebRtcAllowInputVolumeAdjustment'
 ] as const
 
 // Chromium holds port messages after a key press until the next frame, and backend terminal output arrives on a port.
