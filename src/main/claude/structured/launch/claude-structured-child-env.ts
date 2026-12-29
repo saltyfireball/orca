@@ -102,18 +102,27 @@ async function readClaudeChildEnvSources(deps: ClaudeEnvDeps): Promise<ClaudeChi
   return { ...invocation, overlay: overlay ? cloneDefinedEnv(overlay) : undefined, inheritedEnv }
 }
 
+type DecorateEnv = (env: Record<string, string>) => Record<string, string>
+
 // Merge onto the shell environment to retain PATH; the account, not the shell, brings auth.
-export function claudeChildEnv(
+function claudeChildBaseEnv(
   sources: ClaudeChildEnvSources,
-  decorateEnv: (env: Record<string, string>) => Record<string, string> = (env) => env,
-  /** False when the session's seal pairs the CLI runtime itself, behind this app's CLI. */
-  { runtimeOnPath = true }: { runtimeOnPath?: boolean } = {}
+  decorateEnv: DecorateEnv = (env) => env
 ): Record<string, string> {
   const inherited = withoutInheritedClaudeConfigDir(sources.inheritedEnv, process.platform)
   stripInheritedAgentSessionEnv(inherited)
   // BAD-1192: a token a shell profile exports never stands in for the chat's account (FORK.md).
   stripInheritedClaudeAuth(inherited, sources.overlay, process.platform)
-  const env = decorateEnv(overlayEnvironmentVariables(inherited, sources.overlay, process.platform))
+  return decorateEnv(overlayEnvironmentVariables(inherited, sources.overlay, process.platform))
+}
+
+export function claudeChildEnv(
+  sources: ClaudeChildEnvSources,
+  decorateEnv?: DecorateEnv,
+  /** False when the session's seal pairs the CLI runtime itself, behind this app's CLI. */
+  { runtimeOnPath = true }: { runtimeOnPath?: boolean } = {}
+): Record<string, string> {
+  const env = claudeChildBaseEnv(sources, decorateEnv)
   return runtimeOnPath
     ? withCliRuntimeOnPath(sources.command, env, { platform: process.platform })
     : env
@@ -122,12 +131,10 @@ export function claudeChildEnv(
 /** Async counterpart to claudeChildEnv, keeping runtime PATH pairing off the main thread. */
 export async function claudeChildEnvAsync(
   sources: ClaudeChildEnvSources,
-  decorateEnv: (env: Record<string, string>) => Record<string, string> = (env) => env,
+  decorateEnv?: DecorateEnv,
   { runtimeOnPath = true, signal }: { runtimeOnPath?: boolean; signal?: AbortSignal } = {}
 ): Promise<Record<string, string>> {
-  const inherited = withoutInheritedClaudeConfigDir(sources.inheritedEnv, process.platform)
-  stripInheritedAgentSessionEnv(inherited)
-  const env = decorateEnv(overlayEnvironmentVariables(inherited, sources.overlay, process.platform))
+  const env = claudeChildBaseEnv(sources, decorateEnv)
   return runtimeOnPath
     ? withCliRuntimeOnPathAsync(sources.command, env, {
         platform: process.platform,

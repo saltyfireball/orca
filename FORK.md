@@ -2595,7 +2595,8 @@ ones `SLRM-123 `).
   profile (`.zshenv`, `.bashrc`) exports `CLAUDE_CODE_OAUTH_TOKEN` ran every Orca Claude chat on
   that token: chats start from the login shell's env, which Orca kept to carry PATH and proxy auth,
   and `orca account which` still said System default.
-  - **Chats.** `claudeChildEnv` removes every auth variable the inherited env holds before the
+  - **Chats.** `claudeChildEnv` and `claudeChildEnvAsync`, which live chats use, share one body
+    (`claudeChildBaseEnv`) that removes every auth variable the inherited env holds before the
     user's Claude env from Orca's settings (the per-agent overlay) is laid on and before the account
     router runs (`stripInheritedClaudeAuth`). So System default and a browser account sign in from
     their config folder only; a token account adds its one variable, as before (BAD-906); a value
@@ -2658,14 +2659,20 @@ ones `SLRM-123 `).
     once they run this build.
   - **Not covered.** A user's own `claude` shell function, or an agent command that calls Claude by
     absolute path, skips Orca's function, so a pane's startup files still win there.
+  - **Live chats missed it (BAD-2182).** Upstream's async builder (#53817, taken with v1.4.287) left the
+    strip out, so from then on a live chat, and the model listing, on System default ran on every
+    variable the shell exported, and one on a browser account on an exported `ANTHROPIC_API_KEY` or
+    `ANTHROPIC_AUTH_TOKEN`. A merge that touches `claude-structured-child-env.ts` keeps the strip in
+    the shared body.
   - **Test.** `claude-launch-auth.test.ts`: a bash login profile exporting a made-up token, captured
-    by the real login-shell probe, through the chat base env, `claudeChildEnv`, the real account
-    router and the child env builder into a stub `claude` that records its env (System default: no
-    auth; token account: only its value); the real pane function after the profile (dropped once, a
+    by the real login-shell probe, through the chat base env, the whole launch a live chat runs
+    (`claudeStructuredLaunchPart`), the real account router and the child env builder into a stub
+    `claude` that records its env (System default and a browser account: no auth; a token account on a
+    host with no login: only its value; Orca's own Claude env and a gateway's key stay); the real pane function after the profile (dropped once, a
     later typed value kept; a token account's value over the export); and a surviving provider with
     the token (stray, retired at the next message, `which` and `move` name it, a fresh one is not).
   - **Code.** `src/main/fork/claude-launch-auth/`, `src/shared/fork/claude-launch-auth.ts`.
-    Upstream hooks: `claude-structured-child-env.ts` (`claudeChildEnv` strips),
+    Upstream hooks: `claude-structured-child-env.ts` (`claudeChildBaseEnv` strips),
     `claude-structured-launch-resolution.ts` (notes the launch's auth),
     `commit-message-agent-environment.ts` (strips), `structured-agent-session-outgrown-child.ts`
     (`launchedOnStrayAuth`, reason `stray-auth`), `structured-agent-session-outgrown-retirement.ts`
@@ -16560,6 +16567,7 @@ Apply these in this order. Each one is a single commit.
 790. `BAD-2143 Merge upstream v1.4.324: an automatic Codex or OpenCode 2 update waits the same day as Claude's, a scheduled run tried again after a failed start waits for a spent or signed-out account, an account an agent picks through the CLI is not saved as a person's pick, and device rows added from outside the app are still held`
 791. `BAD-2162 Merge upstream v1.4.326: an @ in other people's words names no file in a prompt (BAD-2163), mail behind a usage limit stays held under Pause all and an agent guard, a person-only form is never answered by typing in a chat app, Teams setup calls an agent makes by hand wait for a person, a ZCode chat's MCP form is a person's, and an MCP profile a Muse or ZCode chat cannot apply is refused`
 792. `BAD-2162 The CLI build makes #shared/ imports relative in out/shared too, so every built module loads and a release can be built from upstream v1.4.326`
+793. `BAD-2182 Live Claude chats and the model listing drop the auth variables the shell profile exports again: both child env builders share one body that strips them (BAD-1192), with the BAD-1202 and gateway exceptions kept`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

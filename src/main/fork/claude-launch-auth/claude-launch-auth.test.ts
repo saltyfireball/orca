@@ -1,6 +1,6 @@
 // BAD-1192: a login shell whose profile exports a subscription token, through the real launch
-// path (login-shell capture -> chat base env -> claudeChildEnv -> account router -> child env) into
-// a stub claude that records the env it got. Made-up values only. Each test fails without the fix.
+// path (login-shell capture -> chat base env -> claudeStructuredLaunchPart, the launch live chats use,
+// with the real account router -> child env) into a stub claude that records the env it got. Made-up values only. Each test fails without the fix.
 // BAD-1202: the token is dropped only where System default has a login of its own; a host whose
 // System default folder has none signs in with it, as a plain claude there does.
 import { spawnSync } from 'node:child_process'
@@ -27,11 +27,10 @@ import {
   type ClaudeProfileRouterSettings
 } from '../../claude-accounts/profiles/routing/claude-profile-router'
 import { buildClaudeChildProcessEnv } from '../../claude/child-process/claude-child-process-environment'
-import { prepareClaudeLaunchAccount } from '../../claude/structured/launch/claude-launch-account'
-import {
-  claudeChildEnv,
-  resolveClaudeChildEnvSources
-} from '../../claude/structured/launch/claude-structured-child-env'
+import { installClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { claudeStructuredLaunchPart } from '../../claude/structured/launch/claude-structured-launch-resolution'
+import { SessionMcpTools } from '../../mcp-servers/session-mcp-tools'
+import { NO_LINKED_SKILLS } from '../../native-chat/native-chat-skill-roots'
 import { retireOutgrownStructuredAgentSessionChild } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-outgrown-child'
 import { POSIX_PROVIDER_SUPERVISOR_SCRIPT } from '../../provider-process/provider-process-supervisor'
 import { structuredAgentBaseEnvironment } from '../../runtime/agent-session/environment/structured-agent-shell-environment'
@@ -40,8 +39,7 @@ import { ClaudeAccountMoveService } from '../claude-account-move/claude-account-
 import { forkPinTerminalClaudeAccount } from '../claude-account-move/claude-terminal-account-pin'
 import { chatSurviveLaunchPrint } from '../chat-survive/chat-survive-launch-hash'
 import { registerChatSurviveBroker } from '../chat-survive/chat-survive-registry'
-import { forkClaudeShellAuth, forkClaudeStrayAuth, noteClaudeLaunchAuth } from './claude-stray-auth'
-import { restoreShellClaudeAuthOnSystemDefault } from './claude-system-shell-auth'
+import { forkClaudeShellAuth, forkClaudeStrayAuth } from './claude-stray-auth'
 import { claudeInitializationAuthError } from '../../claude/structured/startup/claude-structured-init-proof'
 import { formatWhich } from '../../../cli/fork/account-move-handlers'
 import { prepareLocalCommitMessageAgentEnv } from '../../text-generation/execution/commit-message-agent-environment'
@@ -144,7 +142,13 @@ function authRuns(out: string): string[][] {
 }
 
 /** A chat launch on `router`'s selection from a login shell's env, run in the stub claude. */
-async function launchChat(root: string, router: ClaudeProfileRouter, sessionId: string) {
+async function launchChat(
+  root: string,
+  router: ClaudeProfileRouter,
+  sessionId: string,
+  /** More the shell exports, and the Claude env set in Orca's own settings. */
+  chat: { shell?: Record<string, string>; settings?: Record<string, string> } = {}
+) {
   const home = profileHome(root)
   const claude = stubClaude(root)
   const shellEnv = await captureLoginShellEnvironment({
@@ -154,21 +158,46 @@ async function launchChat(root: string, router: ClaudeProfileRouter, sessionId: 
   })
   expect(shellEnv.status).toBe('captured')
   expect(shellEnv.env.CLAUDE_CODE_OAUTH_TOKEN).toBe(SHELL_TOKEN)
-  const sources = await resolveClaudeChildEnvSources({
-    resolveCommand: () => ({ command: join(claude.bin, 'claude'), prefixArgs: [] }),
-    resolveInheritedEnv: async () =>
-      structuredAgentBaseEnvironment({
-        shellEnv: shellEnv.env,
-        policy: { inheritAll: true, names: [] }
-      })
+  const command = join(claude.bin, 'claude')
+  const base = structuredAgentBaseEnvironment({
+    shellEnv: { ...shellEnv.env, ...chat.shell },
+    policy: { inheritAll: true, names: [] }
   })
-  const env = claudeChildEnv(sources, undefined, { runtimeOnPath: false })
-  const recipe = await prepareClaudeLaunchAccount(router, env, join(root, 'unused'), sessionId)
-  const shellAuth = await restoreShellClaudeAuthOnSystemDefault(env, sources, recipe)
-  noteClaudeLaunchAuth(sessionId, env, shellAuth)
+  const systemHome = join(root, 'home', '.claude')
+  const record = agentSessionRecordFixture({
+    sessionId,
+    provider: 'claude',
+    accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: systemHome }
+  })
+  // BAD-2182: the whole launch a live chat runs, so a step that stops dropping the auth fails here.
+  installClaudeProfileRouter(router)
+  const { env } = await claudeStructuredLaunchPart({
+    resolveLaunchArgs: () => [],
+    resolveCommand: () => ({ command, prefixArgs: [] }),
+    resolveAuthPolicy: () => ({ account: 'system', env: {} }),
+    hasTranscript: async () => false
+  })(
+    {
+      record,
+      launchDirectory: async () => root,
+      baseEnvironment: async () => base,
+      launchEnv: () => chat.settings ?? {},
+      environment: async () => base,
+      visuals: async () => null,
+      instructions: async () => null,
+      toolServers: async () => SessionMcpTools.none,
+      linkedSkills: async () => NO_LINKED_SKILLS,
+      ownSkills: async () => [],
+      linkedSkillsRefused: () => {},
+      commandSettings: () => ({}),
+      readOnly: null,
+      toolFree: false
+    },
+    stub({ sessionId, workspaceId: 'workspace-1', hostId: 'local', agent: 'claude' })
+  ).finally(() => installClaudeProfileRouter(undefined))
   const childEnv = buildClaudeChildProcessEnv(env, { inheritedEnv: {} })
   expect(childEnv.FAKE_PROFILE_RAN).toBe('1')
-  spawnSync(sources.command, [], { env: childEnv })
+  spawnSync(command, [], { env: childEnv })
   return { out: claude.out, env }
 }
 
@@ -249,11 +278,48 @@ describe.skipIf(process.platform === 'win32')('Claude launches and the shell pro
     expect(authRuns(out)).toEqual([[]])
   })
 
-  it('a token account chat starts with only its own value', async () => {
+  const EXPORTED = {
+    ANTHROPIC_API_KEY: 'shell-key-444444',
+    ANTHROPIC_AUTH_TOKEN: 'shell-bearer-555555'
+  }
+
+  it('every auth variable the shell exports goes, on System default with a login and on a browser account', async () => {
+    const root = tmp()
+    systemLogin(root)
+    await launchChat(root, routerFor(root, [], null), 'chat-all-system', { shell: EXPORTED })
+    const { out } = await launchChat(
+      root,
+      routerFor(root, [account('b1')], 'b1'),
+      'chat-all-browser',
+      { shell: EXPORTED }
+    )
+    expect(authRuns(out)).toEqual([[], []])
+  })
+
+  it('a value from Orca settings stays, and a gateway keeps the key the shell exports for it', async () => {
+    const root = tmp()
+    systemLogin(root)
+    const router = routerFor(root, [], null)
+    await launchChat(root, router, 'chat-settings', {
+      shell: EXPORTED,
+      settings: { ANTHROPIC_API_KEY: 'settings-key-666666' }
+    })
+    const { out } = await launchChat(root, router, 'chat-gateway', {
+      shell: { ...EXPORTED, ANTHROPIC_BASE_URL: 'https://gateway.example.test' }
+    })
+    const [settings, gateway] = authRuns(out)
+    expect(settings).toEqual(['ANTHROPIC_API_KEY=settings-key-666666'])
+    expect(gateway).toEqual(
+      expect.arrayContaining(Object.entries(EXPORTED).map(([key, value]) => `${key}=${value}`))
+    )
+  })
+
+  // How a headless server runs: no login anywhere, a token account chosen in Orca.
+  it('a token account chat on a host with no login starts with only its own value', async () => {
     const root = tmp()
     const command = `sh '${script(join(root, 'token.sh'), `printf '%s\\n' '${ACCOUNT_TOKEN}'`)}'`
     const router = routerFor(root, [account('t1', command)], 't1')
-    const { out } = await launchChat(root, router, 'chat-token')
+    const { out } = await launchChat(root, router, 'chat-token', { shell: EXPORTED })
     expect(authRuns(out)).toEqual([[`CLAUDE_CODE_OAUTH_TOKEN=${ACCOUNT_TOKEN}`]])
   })
 
