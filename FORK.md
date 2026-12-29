@@ -12046,6 +12046,13 @@ ones `SLRM-123 `).
     older host that cannot take it. `--all`, `--clear`, a custom ACP agent's name and the profile,
     Tidy-up and approver flags stay with the fork's handler, as does an unknown agent name on a host
     that lists custom agents.
+  - `--code-work self|workers|default`, `--questions chat|needs-you|default` and `--all-bots`
+    (BAD-2197) are upstream's own: how a bot, or every bot without its own answer, works. Every bot
+    is told to save such a wish with them, and the fork's flag list lacked them, so the command
+    answered Unknown flag. They run upstream's handler, which refuses a mix with `--agent`, `--model`
+    or `--effort`; a mix with a flag of the fork's is refused the same way, naming it.
+    `bot-set-work-choices.test.ts` fails when upstream's `bot set` has a flag the fork's list lacks or
+    does not hand to upstream's handler.
   - Agents may run it. A model is a cost choice, not a limit on what a bot may do, and upstream's
     `bots.update` already lets an agent's CLI change a launch while it keeps members and
     permissions owner-only.
@@ -17499,6 +17506,7 @@ Apply these in this order. Each one is a single commit.
 859. `BAD-2227 Upstream's bot delete gate test sends the person claim the paired desktop sends, and holds that a paired client with no claim deletes no bot (BAD-1781)`
 860. `BAD-2212 A goal loop's look at its workspace never locks the index, and a test finds every git diff and reads its arguments`
 861. `BAD-2198 Tests follow the linked folders a rewind left out to the chat's notice, on the desktop and the phone`
+862. `BAD-2197 orca bot set takes --code-work, --questions and --all-bots as upstream's does, and a test fails when upstream's command has a flag the fork's list lacks`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
