@@ -571,7 +571,7 @@ ones `SLRM-123 `).
     cases moved to BAD-1862's test). Code: `terminal-agent-typed.ts`,
     `terminal-agent-typed-methods.ts` and `caller-process-tree.ts` in
     `src/main/fork/pairing-person/`. Upstream hooks: `src/main/runtime/rpc/methods/terminal/terminal.ts`
-    (`forkWatchAgentTyping` around `TERMINAL_METHODS`), `src/main/ipc/pty/ipc/write-input.ts`
+    (`forkWatchAgentTyping` around `TERMINAL_METHODS`), `src/main/ipc/pty/delivery/write-input.ts`
     (`forkNoteRendererPaneInput` in `noteRendererPtyInput`).
     Since BAD-1862 the create and split wrappers are gone (only terminal.send is wrapped) and the
     pane start is marked where it happens, below.
@@ -1676,7 +1676,8 @@ ones `SLRM-123 `).
     raises is now marked `personOnly` (a new optional field of the journal question item, beside
     the approval item's own) where each provider builds it: Claude's `claudeElicitationForm`,
     Codex's `codexMcpFormPresentation` and ACP's generic `elicitation/create` (a dialect's own
-    question, such as Antigravity's or Copilot's ask-the-user forms, stays unmarked). A form with no
+    question, such as Antigravity's or Copilot's ask-the-user forms, stays unmarked), and since
+    v1.4.326 ZCode's `zcodeInteractionPresentation` (BAD-2162). A form with no
     fields was already a person-only approval card. `respondToQuestion` reads the item first and
     refuses the orca CLI, on this host or over a device's pairing (`isAgentRpcCaller`, as for
     approval cards), on a marked card; since
@@ -13002,9 +13003,12 @@ ones `SLRM-123 `).
     hold now asks `forkUsageLimitHeld` first, so the mail of a member that Pause all or an agent guard
     holds stays queued and is released once by the first pass after the release. A draft does not
     keep a group waiting past the 10 minutes, as upstream has it, and with nothing held that limit is
-    unchanged. Row `limited-group-mail` of the starter table. Test:
+    unchanged. Since v1.4.326 (BAD-2162) the hold also comes before upstream's try of the mail behind a
+    limit that names no reset, and such mail does not move to the bot's newly saved agent while it is
+    held (`forkLimitedMailHeld`, `structured-agent-session-queued-wiring.ts` and
+    `journal-domain-submission-consume.ts`). Row `limited-group-mail` of the starter table. Tests:
     `structured-agent-session-usage-limit-group-mail-holds.fork.test.ts` (the real sweep, mail hold
-    and switch).
+    and switch) and `bot-group-agent-switch.test.ts` (a real room and host, the agent changed).
   - **Upstream's worker auto-continue and the reviewer gate's rerun at start (BAD-1687).** When an
     Antigravity worker's turn fails with the NOT_FOUND warning, upstream sends its chat one continue
     turn per Dispatch (`runAntigravityNotFoundContinue`, caller `trusted-local:worker-auto-continue`),
@@ -15009,8 +15013,9 @@ ones `SLRM-123 `).
     every iMessage answer, which the bridge takes from the verified owner alone). Slack and
     Discord answers name no sender, so the cloud is shown the form as one only Orca answers
     (`wirePrompt` sends it as `unsupported`, with none of its words) and an answer from it is
-    refused. Plain questions and approvals keep their rules. Code:
-    `src/main/fork/bot-approvers/person-only-forms.ts`, `forkApprovalRefusal`'s `personOnly`
+    refused. Plain questions and approvals keep their rules. Since v1.4.326 a question can be answered
+    by typing in Telegram and Feishu or Lark; a person-only form is never taken as answered that way
+    (`forkPersonOnlyWithheld`, BAD-2162). Code: `src/main/fork/bot-approvers/person-only-forms.ts`, `forkApprovalRefusal`'s `personOnly`
     argument, `telegram-approvers.ts` (`owned`); upstream hooks: `agent-pending-prompt.ts` (the
     field), `external-conversation-chat-prompts.ts` (the mark and the refusal),
     `external-conversation-answer.ts` and `-seam.ts` (`byOwner`), `connector-snapshot.ts`
@@ -15022,6 +15027,17 @@ ones `SLRM-123 `).
     `telegram-approvers.test.ts` and `lark-approvers.test.ts` (a member's tap on a form refused
     with the reason under either approvers setting, the owner's answered). Each fails with the
     source change undone.
+
+- **Other people's @ names no file (BAD-2163).** Claude Code attaches the file an `@path` in a prompt
+  names, with no tool call for a person or a command guard to see. So a stranger's message in a chat
+  app, a card's text or a webhook's body could put a file of the owner's into the agent's context. In
+  words that are not the owner's, an `@` that could start a mention now gets a zero-width space before
+  it: a connector prompt's message, quoted context and names, an automation event's block and a webhook's
+  payload. An `@` inside a word (an email address) and Slack's own `<@U1>` stay as they are, the owner's
+  own message is untouched, and the chat shows and copies the words as typed.
+  Code: `src/shared/fork/inert-mentions.ts` (`forkInertMentions`, `forkMentionsShown`). Upstream hooks:
+  `connector-asker-prompt.ts` and `automation-event-prompt.ts`; the fork's own `webhook-payload.ts` calls
+  it too. Test: `src/main/fork/inert-mentions/inert-mentions.test.ts`.
 
 - **A terminal tool's page opens as `orca <url>` with exit 0 (BAD-1869).** Upstream already sets
   `BROWSER` in terminals of a headless or paired server to the orca launcher (`assembly.ts`,
@@ -15322,7 +15338,7 @@ ones `SLRM-123 `).
     and recovery pages, help. `englishTranslate` (main, server, CLI and agent copy with no catalog).
     Literals: the tray tooltip (`system-tray.ts`), the minimize-to-tray notification
     (`main-window-close-lifecycle.ts`), phone push titles (`push-dispatcher.ts`,
-    `push-badge-delivery.ts`, `mobile-push-delivery-policy.ts`), the sign-in callback page's title
+    `mobile-push-delivery-policy.ts`), the sign-in callback page's title
     (`profile-cloud-callback-page.ts`), the HTML `<title>` of `index.html`, `popout.html`,
     `space.html` and `web-index.html`, and the CLI's help (`printHelp` in `src/cli/discovery/help.ts`).
     A Blackfish phone build (BAD-1892's provider and domain) brands what the phone translates and its
@@ -16542,6 +16558,7 @@ Apply these in this order. Each one is a single commit.
 788. `BAD-2133 Blackfish on Windows has its own Open with entries for markdown and CSV files: installing, updating or uninstalling it leaves stock Orca's working, and an update from a release that shared them gives them back`
 789. `BAD-2150 Fork sync's runner retry starts when a job GitHub gave no runner is the run's only trouble, on a scheduled run too: needs reads that job as abandoned, not cancelled, and the sync status counts it as a failed build; pinned by fork-unacquired-retry.test.mjs`
 790. `BAD-2143 Merge upstream v1.4.324: an automatic Codex or OpenCode 2 update waits the same day as Claude's, a scheduled run tried again after a failed start waits for a spent or signed-out account, an account an agent picks through the CLI is not saved as a person's pick, and device rows added from outside the app are still held`
+791. `BAD-2162 Merge upstream v1.4.326: an @ in other people's words names no file in a prompt (BAD-2163), mail behind a usage limit stays held under Pause all and an agent guard, a person-only form is never answered by typing in a chat app, Teams setup calls an agent makes by hand wait for a person, a ZCode chat's MCP form is a person's, and an MCP profile a Muse or ZCode chat cannot apply is refused`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -17382,6 +17399,9 @@ Upstream files only get short hooks, which keeps merges small:
     own servers through `forkMcpAcpOwnServers` (all from `mcp-codex-acp-launch.ts`) and (BAD-1377)
     hands its `narrowHost` to `deliverHostMcpServersBesideConfig` as `narrow`, an optional field
     `session-host-mcp-delivery.ts` applies to the session's servers before anything else.
+    BAD-2162: Muse left ACP and ZCode never used it (upstream v1.4.326), so `msp-launch.ts` and
+    `zcode-structured-launch-resolution.ts` call `forkMcpOwnConfigLaunch`: a named profile refuses the
+    start and a default one says why it was skipped, as on any agent that loads its own config.
   - `automation-chat-agent-launch.ts` imports `launchBackgroundAgentOnHost as launchAgentOnHost`,
     which runs the stock launch in the background scope.
   - `rpc-method-registry.ts` spreads `FORK_MCP_PROFILE_METHODS` last and the generated
@@ -22713,3 +22733,89 @@ module (`limit-resume-settings-reader.ts` holds the one function it needs), and 
 headroom. Upstream's new `backend-entry` gets 192 KiB. It imports nothing of the fork's, but shares the
 startup chunks, and `main-index-hooks.ts` loads about 3,260 modules before the app is ready that upstream
 loads later. Loading those hooks on ready would shrink both bundles and start-up itself.
+
+## Merge notes: upstream v1.4.326 (BAD-2162)
+
+Covers v1.4.325 too. 174 files conflicted (`git merge --no-ff v1.4.326` on `main`, 1,804 commits);
+`package.json` takes the tag's version. No npm package was added. The largest move: the runtime's
+shortcut names are gone (#85464, #85852, #86091, #86647), so `runtime.foo()` is
+`runtime.parts.<part>.foo()` everywhere. An optional member hides such a break from the typecheck, so
+every optional member the runtime feeds was searched for.
+
+Fork rules the merge broke without a conflict, all fixed:
+
+- Mail behind a usage limit tried by itself under Pause all and an agent guard: upstream's new branch for
+  a limit that names no reset (fa1c9268c15) ran before the hold. The same mail also moved to the bot's
+  newly saved agent (#85577). See "A limited group member's queued mail".
+- Any message in a Telegram or Feishu or Lark group can start an automation now (#85393, #85489), so
+  BAD-2163 came with it: "Other people's @ names no file".
+- A form only a person may answer could be shown as answered by typed words (#85385).
+- The new Microsoft Teams setup calls (`bots.teams.setUp`, `linkMe`, `disconnect`) took the orca CLI.
+- A ZCode chat's MCP form was not marked for a person, and a Muse or ZCode chat ignored an MCP profile set
+  on it. Both agents have their own launch and prompt code now, outside ACP and its fork hooks.
+- The reviewer gate did not see which agent a worker's terminal runs, so "another provider reviews" failed
+  (`gate-subject.ts`, an optional member; its type now names the part).
+- The worker dock row's label lost the retry line.
+
+The card's checklist:
+
+- Group messages that start automations (#85393, #85489): Pause all, the maker and the spend caps are asked,
+  as they start through the same event run.
+- Typed answers (#85385): fixed, above. The owner-only refusals are asked as for a tap.
+- Microsoft Teams (#85554, #85946, #87305, #86918): off. Every `bots.teams` call and the connector go through
+  `withTeams`, which refuses unless the cloud lists the feature for the account, and the fork keeps Orca
+  Cloud's sign-in off.
+- MiniMax Code (#82073), Muse's new path (#87514) and ZCode (#87635): not covered by the command guards,
+  which only Claude honors, and `orca agent list`, the agent rows and the guards status say `unguarded` for
+  them. MiniMax's Ask mode edits workspace files and runs common commands without asking, as upstream's
+  permission text says. The reviewer gate picks only Claude and Codex. Their turns start through the same
+  host, so Pause all holds them; a cap shows them as not counted. Muse no longer reports an MCP form.
+- Grok goes on after its limit resets (#85358): it is the shared usage-limit continue, so
+  `forkUsageLimitHeld` holds it. Upstream only learned to read Grok's reset time.
+- Account moves (#84963, #84362, #85382, #87222): they choose and restart through the paths the fork gates
+  (`account-switch-restart`, `selected-account-continue`), and add no start of their own. A paused account
+  is still never picked.
+- An idle coordinator woken by finished work when its Run is bound (#85786): the starter row
+  `worker-reports`, allowed under Pause all; a report into a bot's chat waits as bot mail.
+- Auto-update as consent (#83577): the day's wait (BAD-1817) is asked in both the Claude and the local
+  offer after the consent check, so it holds. `agentCliUpdate.consentSet` still needs a person.
+- Workspace delete with full file checks (#85673): the snapshot and the nested repository refusal come
+  first; only Git's own arguments changed.
+- Workers closed during shutdown (#85842): reported as closed by a person (`operator_close`), so worker
+  retry leaves them alone, and only while the Dispatch is still ready, so one stop is reported once.
+- A bot posts to a group it shares with its owner (#86837): accepted, no switch. The bot must have seen a
+  message there and its owner must be a member (or have listed the group); an agent acts only as its own
+  chat's bot, Pause all refuses it, and a paired computer's post waits for a person (BAD-2051).
+- Another bot asks a bot in a Telegram group (#86836): only one the owner put on Who can ask, only by naming
+  the bot, six requests in a row until a person speaks and 20 new conversations in five minutes; a refusal
+  is silent, so two bots cannot loop. Pause all refuses the turn.
+- Tasks from GitLab, Linear and Jira sent to a bot (#84862): only the checked link and the owner's note go.
+- `CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS` (#88294): leaves out only the
+  `PermissionRequest` hook; the command guard answers on `PreToolUse`. `agentDefaultEnv` needs a person.
+- Waiting items resumed when a worker is ready (#88298) and background completions for OpenCode and Kimi
+  (#88821): the item moves state and starts nothing, and the wake is one the starter table has.
+- `git.retryStaleBase`: fetches, then fast-forwards a clean workspace with no commits of its own.
+- A push that wakes the phone (#87873): the phone only reads.
+- `pause-all-starters.test.ts` finds no start that is not in the table.
+
+Not covered, as before: a chat in Pi, which has no ACP launch either, ignores an MCP profile.
+
+Decided here: a new workspace's batch start is offered in the dialog only, not on the experimental Unified
+sidebar's start page. Upstream's own `(truncated)` line replaces the fork's count of what an approval
+prompt left out in a chat app. A pane move that is held answers `disabled`, one of upstream's closed list.
+Upstream dropped badge-only pushes, and the fork's title for them went too.
+
+Tools and tests: upstream imports with `#shared/*`, which four fork scanners did not follow, so they
+missed files (`pause-all-starters.test.ts`, `cli-chat-audience-methods.test.ts`,
+`zod-page-imports.test.ts`, `fork-main-chunk-budget.test.mjs`); they do now. `withFlatParts`
+(`src/main/fork/flat-runtime.test-fixture.ts`) lets one stand-in serve as every part. Six stale copies in
+`src/renderer/src/components/bots/` were deleted. The bot preamble's headroom is 3,200.
+`merge-lost-fork-tests.mjs` names no lost line.
+
+Hook counts: 2,012 uses before, 2,031 after. Lower: `useAgentMenuObservation` (its dialog was deleted; the
+hooks are in the composer), `fork.describeSource` (now `fork?.describeSource`) and one `forkBrandText`
+(badge pushes). Higher: the fixes above, one more read of `failureHeldChat`, `pauseAllNext`,
+`waitForPromiseWithSignal` and `forkWslTranscriptFsProcess`, and four names that are upstream's own.
+
+Settings: `botCodeWork` and `botQuestions` need a person; `experimentalUnifiedSidebar` and
+`unifiedSidebarView` are reviewed writable. The catalog is regenerated.
