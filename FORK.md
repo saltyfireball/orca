@@ -15211,18 +15211,29 @@ ones `SLRM-123 `).
 - **Other people's @ names no file (BAD-2163).** Claude Code attaches the file an `@path` in a prompt
   names, with no tool call for a person or a command guard to see. So a stranger's message in a chat
   app, a card's text or a webhook's body could put a file of the owner's into the agent's context. In
-  words that are not the owner's, an `@` that could start a mention now gets a zero-width space before
-  it: a connector prompt's message, quoted context and names, an automation event's block, a webhook's
-  payload, and what the PR nudges and the PR babysitter take from GitHub (review comments, author and
-  branch names, CI job names and log lines). A review comment's file and links keep an `@` right after a
-  `/` (`src/@types/a.ts`), which starts no mention. An `@` inside a word (an email address) and Slack's own `<@U1>` stay as they are, the owner's
-  own message is untouched, and the chat shows and copies the words as typed. Checked with Claude Code
-  2.1.356 against a stand-in API: a plain `@` and the path of a file outside the workspace sent the file's
-  content with no permission asked; with the zero-width space it did not.
-  Code: `src/shared/fork/inert-mentions.ts` (`forkInertMentions`, `forkMentionsShown`). Upstream hooks:
-  `connector-asker-prompt.ts` and `automation-event-prompt.ts`; the fork's own `webhook-payload.ts`,
-  `pr-nudge-message.ts` and `pr-babysit-message.ts` (`cleanPromptText`, after `cleanOutsideText`, which
-  strips the space) call it too. Test: `src/main/fork/inert-mentions/inert-mentions.test.ts`.
+  words that are not the owner's, an `@` that could start a mention now reads `\@`: a connector prompt's
+  message, quoted context and names, an automation event's block, a webhook's payload, and what the PR
+  nudges and the PR babysitter take from GitHub (review comments, author and branch names, CI job names
+  and log lines). An `@` inside a word (an email address), after a `/` (`src/@types/a.ts`) and in Slack's
+  own `<@U1>` stay as they are, the owner's own message is untouched, and the chat shows and copies an
+  `@` without the backslash.
+  - **Why a visible character.** It was a zero-width space at first, which held in a Claude chat and in
+    `claude -p` only. In a terminal Claude Code takes invisible characters out of the prompt before it
+    looks for files, so the `@path` was whole again. Tried on 2.1.356, typed as a launch argument and
+    pasted: soft hyphen, zero-width space and joiners, word joiner, byte order mark, direction marks,
+    variation selectors, tag characters, fillers and control characters all go, and the file is
+    attached. A pasted escape sequence goes whole, so `ESC [ 0 m @path` named a file too, and `ESC \`
+    would take the backslash; control characters are therefore removed from these words first.
+  - **Checked** with the real interactive Claude Code 2.1.356 against a stand-in API: every route above
+    with thirteen ways to hide the `@`, as an argument and pasted, and a signed webhook to a headless
+    server whose automation starts Claude in a terminal of an existing and of a new workspace. The
+    outsider's file was never sent; the owner's own `@path` in the same prompt was.
+  - **Not covered.** Text an agent fetches itself (`gh`, `orca slack read`) is tool output, which
+    expands nothing. Text a person pastes or sends is theirs.
+    Code: `src/shared/fork/inert-mentions.ts` (`forkInertMentions`, `forkMentionsShown`). Upstream hooks:
+    `connector-asker-prompt.ts` and `automation-event-prompt.ts`; the fork's own `webhook-payload.ts`,
+    `pr-nudge-message.ts` and `pr-babysit-message.ts` (`cleanPromptText`) call it too. Test:
+    `src/main/fork/inert-mentions/inert-mentions.test.ts`.
 
 - **A terminal tool's page opens as `orca <url>` with exit 0 (BAD-1869).** Upstream already sets
   `BROWSER` in terminals of a headless or paired server to the orca launcher (`assembly.ts`,
@@ -16761,6 +16772,7 @@ Apply these in this order. Each one is a single commit.
 806. `BAD-2172 Allow for this session on an edit no longer moves an Auto, Full access or Plan chat to Accept edits, and an Ask chat it does move shows Accept edits in its permission pill`
 807. `BAD-2153 A Claude chat that stopped on an action Auto mode blocked reads as waiting, its alert names the action and the Decision inbox lists it, until the next turn`
 808. `BAD-2147 A skill installed or updated from a repository the safety list names is switched off as soon as the skills lock file changes, and Orca does not type an install command for one`
+809. `BAD-2163 An @ in other people's words reads \\@ in a prompt, and their control characters go: interactive Claude in a terminal drops hidden characters, so the zero-width space let the file through`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
