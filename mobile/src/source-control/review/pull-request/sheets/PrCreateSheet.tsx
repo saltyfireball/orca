@@ -28,6 +28,7 @@ import {
   isMobileHostedReviewCommitFailure,
   runMobileHostedReviewCreateIntent
 } from '../../creation/mobile-hosted-review-create-intent-runner'
+import { forkWithheldFilesNotice } from '../../../../fork/withheld-secret-files/withheld-files-notice'
 import { cancelMobilePrFields, generateMobilePrFields } from '../../creation/mobile-pr-create-draft'
 import {
   getMobileCommitFailureStagedEntries,
@@ -187,6 +188,8 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
       }
       if (result.success) {
         update({ title: result.fields.title || fields.title, body: result.fields.body })
+        const notice = forkWithheldFilesNotice(worktreeId, result)
+        setMessage(notice ? { text: notice, error: true } : null)
       } else if (!result.canceled) {
         setMessage({ text: textGenerationErrorText(result), error: true })
       }

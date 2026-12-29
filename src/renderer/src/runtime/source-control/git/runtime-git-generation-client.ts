@@ -1,6 +1,7 @@
 import type { RpcResultByMethod } from '../../../../../shared/rpc-contract/rpc-result-by-method'
 import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
 import { TEXT_GENERATION_CLIENT_TIMEOUT_MS } from '../../../../../shared/text-generation/text-generation-client-timeout'
+import { forkNoticeWithheldFiles } from '@/fork/withheld-secret-files/withheld-files-notice'
 import { localizeTextGenerationResult } from '@/lib/text-generation/text-generation-error-copy'
 import { antigravityGenerationCompatibilityError } from './antigravity-generation-compatibility'
 import {
@@ -36,7 +37,7 @@ export async function generateRuntimeCommitMessage(
       ...(overrides?.sourceControlAi ? { sourceControlAi: overrides.sourceControlAi } : {}),
       ...(overrides?.agentCmdOverrides ? { agentCmdOverrides: overrides.agentCmdOverrides } : {})
     })
-    return localizeTextGenerationResult(result)
+    return forkNoticeWithheldFiles(context, 'staged', localizeTextGenerationResult(result))
   }
   const rpcParams = {
     worktree: toRuntimeWorktreeSelector(context.worktreeId),
@@ -64,7 +65,7 @@ export async function generateRuntimeCommitMessage(
       timeoutMs: TEXT_GENERATION_CLIENT_TIMEOUT_MS
     }
   )
-  return localizeTextGenerationResult(result)
+  return forkNoticeWithheldFiles(context, 'staged', localizeTextGenerationResult(result))
 }
 
 export async function cancelRuntimeGenerateCommitMessage(
@@ -106,7 +107,7 @@ export async function generateRuntimePullRequestFields(
       ...(overrides?.sourceControlAi ? { sourceControlAi: overrides.sourceControlAi } : {}),
       ...(overrides?.agentCmdOverrides ? { agentCmdOverrides: overrides.agentCmdOverrides } : {})
     })
-    return localizeTextGenerationResult(result)
+    return forkNoticeWithheldFiles(context, 'branch', localizeTextGenerationResult(result))
   }
   const rpcParams = {
     worktree: toRuntimeWorktreeSelector(context.worktreeId),
@@ -135,7 +136,7 @@ export async function generateRuntimePullRequestFields(
       timeoutMs: TEXT_GENERATION_CLIENT_TIMEOUT_MS
     }
   )
-  return localizeTextGenerationResult(result)
+  return forkNoticeWithheldFiles(context, 'branch', localizeTextGenerationResult(result))
 }
 
 export async function cancelRuntimeGeneratePullRequestFields(

@@ -1,3 +1,4 @@
+import { forkWithholdSecretFiles } from '#shared/fork/secret-files'
 import type { PullRequestDraftContext } from '#shared/source-control/ai/generation/pull-request-generation'
 import { fetchDespiteSubmoduleFailure } from '#shared/git/fetch/git-fetch-submodule-failure'
 import { isSafeGitRefName } from '#shared/git/status/git-status-upstream-ref'
@@ -269,6 +270,6 @@ export async function getPullRequestDraftContext(
     currentDraft: input.currentDraft,
     commitSummary,
     changeSummary,
-    patch
+    ...forkWithholdSecretFiles(patch, changeSummary)
   }
 }

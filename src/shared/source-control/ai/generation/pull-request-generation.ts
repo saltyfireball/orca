@@ -21,6 +21,8 @@ export type PullRequestDraftContext = {
   linkedIssue?: number | null
   provider?: HostedReviewProvider | null
   linkedIssueDetails?: PullRequestLinkedIssue | null
+  /** Fork (BAD-2204): files left out of the prompt because they may hold secrets. */
+  withheldSecretFiles?: string[]
 }
 
 export type PullRequestLinkedIssue = {

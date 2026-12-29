@@ -1,3 +1,4 @@
+import { forkWithholdSecretFiles } from '../../../../shared/fork/secret-files'
 import type { CommitMessageDraftContext } from '../../../../shared/source-control/ai/generation/commit-message-generation'
 
 import {
@@ -52,9 +53,11 @@ export async function getStagedCommitContext(
     )
   }
 
+  const { patch, ...withheld } = forkWithholdSecretFiles(stagedPatch, stagedSummary)
   return {
     branch: branchResult.stdout.trim() || null,
     stagedSummary,
-    stagedPatch
+    stagedPatch: patch,
+    ...withheld
   }
 }

@@ -123,7 +123,7 @@ export type GitOperationApi = {
     sourceControlAi?: SourceControlAiSettings
     agentCmdOverrides?: Partial<Record<TuiAgent, string>>
   }) => Promise<
-    | { success: true; message: string; agentLabel?: string }
+    | { success: true; message: string; agentLabel?: string; withheldSecretFiles?: string[] }
     | ({ success: false; canceled?: boolean } & TextGenerationFailureFields)
   >
   cancelGenerateCommitMessage: (args: {
@@ -151,6 +151,7 @@ export type GitOperationApi = {
         fields: { base: string; title: string; body: string; draft: boolean }
         agentLabel?: string
         branchChangedByPreparation?: boolean
+        withheldSecretFiles?: string[]
       }
     | ({
         success: false

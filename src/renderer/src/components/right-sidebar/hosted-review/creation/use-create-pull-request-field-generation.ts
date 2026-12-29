@@ -204,7 +204,8 @@ export function useCreatePullRequestFieldGeneration({
         const shownFields = applyGeneratedFields(result.fields, currentSeed.fieldRevisions)
         useAppStore.getState().recordFeatureInteraction('ai-pr-generation')
         setGenerateError(null)
-        return { result: shownFields }
+        const forkLookFirst = options?.autoSubmit && result.withheldSecretFiles?.length
+        return { result: forkLookFirst ? null : shownFields }
       } catch (error) {
         if (generationRequestIdRef.current !== requestId) {
           return { result: null }

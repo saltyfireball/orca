@@ -93,6 +93,12 @@ function fitPromptToLocalCommandLine(
   return best
 }
 
+/** Fork (BAD-2204): the person is told which files the model did not see. */
+const withheldFiles = ({
+  withheldSecretFiles
+}: Pick<CommitMessageDraftContext, 'withheldSecretFiles'>) =>
+  withheldSecretFiles ? { withheldSecretFiles } : {}
+
 export async function generateCommitMessage(input: {
   context: CommitMessageDraftContext
   params: GenerateParams
@@ -128,7 +134,8 @@ export async function generateCommitMessage(input: {
     return {
       success: true,
       message: trimGeneratedCommitMessage(splitGeneratedCommitMessage(result.rawOutput).message),
-      agentLabel: result.agentLabel
+      agentLabel: result.agentLabel,
+      ...withheldFiles(context)
     }
   } catch {
     return {
@@ -179,7 +186,8 @@ export async function generatePullRequestFields(input: {
       success: true,
       fields: parsePullRequestFieldsOutput(result.rawOutput, context, params.agentId),
       agentLabel: result.agentLabel,
-      branchChangedByPreparation: context.branchChangedByPreparation
+      branchChangedByPreparation: context.branchChangedByPreparation,
+      ...withheldFiles(context)
     }
   } catch {
     return {

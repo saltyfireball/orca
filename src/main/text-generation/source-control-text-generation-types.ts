@@ -12,7 +12,7 @@ import type { CommitMessagePlan } from '../../shared/source-control/ai/generatio
 import type { TextGenerationFailureFields } from '../../shared/text-generation/text-generation-failure-copy'
 
 export type GenerateCommitMessageResult =
-  | { success: true; message: string; agentLabel?: string }
+  | { success: true; message: string; agentLabel?: string; withheldSecretFiles?: string[] }
   | ({ success: false; canceled?: boolean } & TextGenerationFailureFields)
 
 export type DiscoverCommitMessageModelsResult =
@@ -31,6 +31,7 @@ export type GeneratePullRequestFieldsResult<TFields> =
       fields: TFields
       agentLabel?: string
       branchChangedByPreparation?: boolean
+      withheldSecretFiles?: string[]
     }
   | ({
       success: false

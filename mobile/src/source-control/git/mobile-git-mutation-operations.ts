@@ -8,7 +8,7 @@ import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rp
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 
 export type MobileGenerateCommitMessageResult =
-  | { success: true; message: string }
+  | { success: true; message: string; withheldSecretFiles?: string[] }
   | ({ success: false; canceled?: boolean } & TextGenerationFailureFields)
 
 // Preserve delivery-unknown on lost mutation replies; rejection does not prove the host did nothing.
@@ -84,14 +84,24 @@ function noMessageGeneratedMessage(): string {
   return translate('sourceControl.commitMessageAi.emptyMessage', 'No commit message generated')
 }
 
+/** Fork (BAD-2204): the files the host left out of the prompt; older hosts send none. */
+const withheldSecretFilesSchema = z.array(z.string()).optional().catch(undefined)
+const withheldFiles = (value: { withheldSecretFiles?: string[] }) =>
+  value.withheldSecretFiles?.length ? { withheldSecretFiles: value.withheldSecretFiles } : {}
+
 const generatedCommitMessageSchema: z.ZodType<MobileGenerateCommitMessageResult, unknown> = z
   .union([
     z
-      .object({ success: z.literal(true), message: z.string().min(1) })
+      .object({
+        success: z.literal(true),
+        message: z.string().min(1),
+        withheldSecretFiles: withheldSecretFilesSchema
+      })
 
       .transform((value): MobileGenerateCommitMessageResult => ({
         success: true,
-        message: value.message
+        message: value.message,
+        ...withheldFiles(value)
       })),
     z
       .object({
@@ -159,7 +169,11 @@ export type MobileGeneratedPullRequestFields = {
 }
 
 export type MobileGeneratePullRequestFieldsResult =
-  | { success: true; fields: MobileGeneratedPullRequestFields }
+  | {
+      success: true
+      fields: MobileGeneratedPullRequestFields
+      withheldSecretFiles?: string[]
+    }
   | ({ success: false; canceled?: boolean } & TextGenerationFailureFields)
 
 function noFieldsGeneratedMessage(): string {
@@ -180,11 +194,13 @@ const generatedPullRequestFieldsSchema: z.ZodType<MobileGeneratePullRequestField
             title: z.string(),
             body: z.string(),
             draft: z.boolean()
-          })
+          }),
+          withheldSecretFiles: withheldSecretFilesSchema
         })
         .transform((value): MobileGeneratePullRequestFieldsResult => ({
           success: true,
-          fields: value.fields
+          fields: value.fields,
+          ...withheldFiles(value)
         })),
       z
         .object({

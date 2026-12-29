@@ -151,6 +151,7 @@ export function useSourceControlPullRequestGeneration({
         createRunningPullRequestGenerationRecord(context, seed, fieldRevisions, options?.autoSubmit)
       )
 
+      let forkLookFirst = false
       const request = (async (): Promise<void> => {
         try {
           const result = await generateRuntimePullRequestFields(
@@ -177,6 +178,7 @@ export function useSourceControlPullRequestGeneration({
             await refreshGitStatusAfterPullRequestGeneration(context)
           }
           if (result.success) {
+            forkLookFirst = !!options?.autoSubmit && !!result.withheldSecretFiles?.length
             useAppStore.getState().recordFeatureInteraction('ai-pr-generation')
           }
           updatePullRequestGenerationRecord(generationKey, (record) => {
@@ -214,7 +216,9 @@ export function useSourceControlPullRequestGeneration({
           )
         }
       })()
-      return await settlePullRequestGenerationRequest(generationKey, requestId, request)
+      const outcome = await settlePullRequestGenerationRequest(generationKey, requestId, request)
+      // BAD-2204: the form is filled in, and Create PR waits for one more press.
+      return forkLookFirst ? { result: null } : outcome
     },
     [
       scope,

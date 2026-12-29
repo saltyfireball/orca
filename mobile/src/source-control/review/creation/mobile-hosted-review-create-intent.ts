@@ -1,3 +1,4 @@
+import { forkWithheldFilesStop } from '../../../fork/withheld-secret-files/withheld-files-notice'
 import { translate } from '../../../i18n/mobile-i18n'
 import { requestMobileCommitMessage } from '../../commits/mobile-commit-message-ai'
 import { getStageablePaths } from '../../changes/mobile-git-status'
@@ -173,6 +174,10 @@ async function ensureLocalChangesCommitted(
         committed: false,
         status: currentStatus
       }
+    }
+    const stop = forkWithheldFilesStop(worktreeId, generated)
+    if (stop) {
+      return { ok: false, error: stop, committed: false, status: currentStatus }
     }
     message = generated.message
   }
