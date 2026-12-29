@@ -12,13 +12,15 @@ import { forkOwnRemovalWorkerFacts } from './command-guards-own-worker-slot'
 
 /** What a bot's own removal reads; the runtime has all three, and a bare store has none. */
 export type OwnRemovalRuntimeSeam = {
-  showManagedWorktree?: (selector: string) => Promise<{
-    id: string
-    path: string
-    branch: string
-    isMainWorktree: boolean
-  }>
   parts?: {
+    catalog: {
+      showManagedWorktree: (selector: string) => Promise<{
+        id: string
+        path: string
+        branch: string
+        isMainWorktree: boolean
+      }>
+    }
     overview: {
       getWorktreePs: (
         limit?: number,
@@ -43,10 +45,10 @@ type SeamOwner = OwnRemovalRuntimeSeam & {
 const PS_LIMIT = 10_000
 
 function ownRemovalHost(live: SeamOwner): OwnRemovalHost | null {
-  const show = live.showManagedWorktree?.bind(live)
+  const catalog = live.parts?.catalog
   const overview = live.parts?.overview
   const store = live.requireStore()
-  if (!show || !overview || !store.getBots) {
+  if (!catalog || !overview || !store.getBots) {
     return null
   }
   const getBots = store.getBots.bind(store)
@@ -55,7 +57,7 @@ function ownRemovalHost(live: SeamOwner): OwnRemovalHost | null {
     botIdOfPane: (paneKey) => live.botChatTreeIndex?.botOfPane(paneKey) ?? null,
     botIdOfSession: (sessionId) => live.botChatTreeIndex?.botOfSession(sessionId) ?? null,
     botIdOfWorktree: (worktreeId) => live.botChatTreeIndex?.botOfWorktree(worktreeId) ?? null,
-    resolveWorktree: show,
+    resolveWorktree: (selector) => catalog.showManagedWorktree(selector),
     psRows: async (worktreeId) =>
       (await overview.getWorktreePs(PS_LIMIT, true, false, worktreeId)).worktrees,
     workerFacts: forkOwnRemovalWorkerFacts()

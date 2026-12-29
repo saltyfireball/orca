@@ -258,7 +258,7 @@ describe.skipIf(process.platform === 'win32')('deletes beside the workspace dele
     await writeFile(join(checkout, 'data', 'precious.txt'), 'lives on another disk\n')
     const point = join(checkout, 'data')
     const clean = () =>
-      cleanupLocalOrphanedWorktreeDirectory(repo, checkout, options, async () => {})
+      cleanupLocalOrphanedWorktreeDirectory(repo, checkout, options, null, async () => {})
 
     madeUpMounts.points = ['/', point]
     await expect(clean()).rejects.toThrow(`something is mounted inside it (${point})`)

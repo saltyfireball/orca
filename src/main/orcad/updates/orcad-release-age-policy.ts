@@ -1,5 +1,5 @@
-import { isPerfPrereleaseAppVersion } from '../../../shared/app-lifecycle/identity/app-version'
-import { normalizeTagToVersion } from '../../../shared/updater/release-channel'
+import { isPerfPrereleaseAppVersion } from '#shared/app-lifecycle/identity/app-version'
+import { normalizeTagToVersion } from '#shared/updater/release-channel'
 import { forkOrcadReleaseRepo } from '../../fork/server-update/orcad-fork-release'
 import {
   compareVersions,

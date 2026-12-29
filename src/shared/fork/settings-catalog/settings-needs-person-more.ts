@@ -33,5 +33,10 @@ export const FORK_SETTINGS_NEEDS_PERSON_MORE: readonly (keyof GlobalSettings)[] 
   'nativeChatPromptSuggestionsFallback',
   'nativeChatPromptSuggestionPredictor',
   // BAD-2102: runs terminals under a separate macOS identity, whose privacy grants are its own.
-  'experimentalMacTerminalHostIdentity'
+  'experimentalMacTerminalHostIdentity',
+  // v1.4.326 merge (BAD-2162): how every bot works and where it asks its owner, which upstream also
+  // keeps for the owner, and the saved commands set aside because this version lacks their agent.
+  'botCodeWork',
+  'botQuestions',
+  'terminalQuickCommandsUnavailable'
 ]

@@ -1,12 +1,7 @@
 import type { CommandHandler } from '../../dispatch/dispatch'
 import { printResult } from '../../output/command-result-output'
 import { printOrchestrationResult } from '../agent-view'
-import {
-  TASK_LIST_VIEW,
-  TASK_RECEIPT_VIEW,
-  type TaskListResult,
-  type TaskReceiptResult
-} from './task-agent-views'
+import { TASK_LIST_VIEW, TASK_RECEIPT_VIEW, type TaskReceiptResult } from './task-agent-views'
 import {
   getOptionalStringFlag,
   getPresentNonBlankStringFlag,
@@ -27,6 +22,7 @@ import {
   resolveCoordinatorTerminalHandle,
   runScopedSessionCaller
 } from '../identity/terminal-identity'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 const TASK_STATUS_VALUES = [
   'pending',
@@ -58,7 +54,7 @@ export const ORCHESTRATION_TASK_HANDLERS: Record<string, CommandHandler> = {
       ...readForkDoneContractFlags(flags, cwd)
     }
     const callerTerminalHandle = await resolveCoordinatorTerminalHandle(flags, client)
-    const result = await callOrchestrationMutation<TaskReceiptResult>(
+    const result = await callOrchestrationMutation<RpcResultByMethod['orchestration.taskCreate']>(
       client,
       flags,
       'orchestration.taskCreate',
@@ -78,13 +74,16 @@ export const ORCHESTRATION_TASK_HANDLERS: Record<string, CommandHandler> = {
     const callerTerminalHandle = run
       ? runScopedSessionCaller(flags)
       : await resolveCoordinatorTerminalHandle(flags, client)
-    const result = await client.call<TaskListResult>('orchestration.taskList', {
-      status,
-      ready: flags.has('ready') ? true : undefined,
-      brief: brief ? true : undefined,
-      run,
-      callerTerminalHandle
-    })
+    const result = await client.call<RpcResultByMethod['orchestration.taskList']>(
+      'orchestration.taskList',
+      {
+        status,
+        ready: flags.has('ready') ? true : undefined,
+        brief: brief ? true : undefined,
+        run,
+        callerTerminalHandle
+      }
+    )
     // Only hosts that omit spec_truncated need client-side abbreviation.
     const needsClientAbbreviation =
       brief && result.result.tasks.some((task) => task.spec_truncated === undefined)

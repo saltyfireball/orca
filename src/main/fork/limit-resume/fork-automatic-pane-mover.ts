@@ -90,7 +90,8 @@ export class ForkAutomaticPaneMover extends AutomaticPaneMover {
     this.calls.set(ptyId, call)
     try {
       const result = await super.movePane(provider, terminal, pane, options)
-      return call.refusal ? { moved: false, reason: call.refusal } : result
+      // Upstream's move reasons are a closed list since v1.4.326; a held pane reads as switched off.
+      return call.refusal ? { moved: false, reason: 'disabled' } : result
     } finally {
       if (this.calls.get(ptyId) === call) {
         this.calls.delete(ptyId)

@@ -89,9 +89,12 @@ async function wrappedClaude(wrapperText: string) {
     if (result.origin === 'unknown') {
       throw new Error('no listing')
     }
-    return result.models
-      .filter((model) => model.id.startsWith('claude-opus'))
-      .map(({ id, label, isDefault }) => ({ id, label, isDefault }))
+    return (
+      result.models
+        // Upstream lists its own built-in Opus beside the CLI's since v1.4.326.
+        .filter((model) => model.id.startsWith('claude-opus') && model.isDefault)
+        .map(({ id, label, isDefault }) => ({ id, label, isDefault }))
+    )
   }
   return {
     install,

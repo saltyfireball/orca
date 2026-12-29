@@ -167,6 +167,7 @@ describe('a background run whose agent refused to start', () => {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tidy-up reads MEMORY.md and the pilot marker only.
         fs: { readText: async () => '- A fact.\n', statFile: async () => null } as never,
         memoryFiles: async () => [],
+        ownSkills: async () => '',
         homeFolder: () => '/home/fern',
         noteTidied: () => {}
       })

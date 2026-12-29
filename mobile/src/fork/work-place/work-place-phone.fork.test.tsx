@@ -306,7 +306,7 @@ function agentEntry(fields: {
 }
 
 it("names the bot and the card of a bot's worker in the phone's agents list", () => {
-  const bot = { id: 'bot-1', name: 'Pilot', avatar: null }
+  const bot = { id: 'bot-1', name: 'Pilot', avatar: null, chatSessionId: null }
   const input: AgentListInput = {
     hosts: [{ id: 'host-1' }],
     hostStates: { 'host-1': 'connected' },
@@ -337,7 +337,6 @@ it("names the bot and the card of a bot's worker in the phone's agents list", ()
       footer: 'workspace',
       nameDesktop: false,
       hosts: [],
-      now: 3_000,
       handlers: {
         onOpen: () => {},
         onLongPress: () => {},

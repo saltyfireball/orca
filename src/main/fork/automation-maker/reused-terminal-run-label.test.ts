@@ -10,6 +10,7 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { AutomationRepoRunTarget } from '../../automations/ownership/run-target-resolution'
 import { createAutomationLaunchGate } from '../../automations/launch/automation-launch-gate'
 import { launchAutomationTerminalAgent } from '../../automations/launch/automation-terminal-launch'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 
 const typed = vi.hoisted(() => [] as string[])
 
@@ -52,7 +53,7 @@ function previousRun(): AutomationRun {
 }
 
 function runtime() {
-  return {
+  return withFlatParts({
     resolveManagedTerminalWorkspaceTarget: async () => ({
       scope: { folderWorkspace: null },
       managedWorktree: {
@@ -83,7 +84,7 @@ function runtime() {
     launchedAgentHostProvesAgent: () => true,
     waitForTerminal: async () => ({ satisfied: true }),
     requireStore: () => ({ getSettings: () => ({}) })
-  }
+  })
 }
 
 function launch(fields: Partial<Automation>, trigger: AutomationRun['trigger'] = 'scheduled') {

@@ -29,6 +29,7 @@ import type {
 import { acpAuthorOrigin } from '../custom-acp-agents/custom-acp-author-log'
 import { attachForkOwnerDeviceMarks, resetForkOwnerDeviceMarksForTests } from './owner-device-marks'
 import { resetForkDelegatedOwnerMarksForTests } from './delegated-owner-marks'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 
 let dir = ''
 beforeEach(() => {
@@ -52,11 +53,11 @@ function server(hostAccount: string | null = null) {
   ])
   attachForkOwnerDeviceMarks({ getDeviceRegistry: () => registry }, dir)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the method reads only these runtime members.
-  const runtime = {
+  const runtime = withFlatParts({
     getRuntimeId: () => 'test-runtime',
     getConnectorCloud: () => (hostAccount ? { signedInAccount: () => hostAccount } : null),
     pairedDeviceAccount: () => null
-  } as unknown as OrcaRuntimeService
+  }) as unknown as OrcaRuntimeService
   const dispatcher = new RpcDispatcher({ runtime, methods: [...FORK_DEVICE_APPROVAL_METHODS] })
   const call = (method: string, params: unknown, context: Partial<RpcContext>) => {
     const request: RpcRequest = { id: 'req-1', authToken: 'tok', method, params }

@@ -36,7 +36,9 @@ type CardLinear = {
   comments: Pick<RuntimeLinearCommands['comments'], 'linearIssueAddComment'>
 }
 
-export type ItemCardRuntime = { loadLinearCommands: () => Promise<CardLinear> }
+export type ItemCardRuntime = {
+  parts: { commands: { loadLinearCommands: () => Promise<CardLinear> } }
+}
 type CardStore = Pick<BotItemsRemote, 'forkItemCards' | 'eventsBefore' | 'forkItemsOnCard'>
 /** A work card the item links (BAD-2035): its key for the answer, its URL (organization and key) for
  *  every Linear call, so a card in a workspace this computer has not connected is refused. */
@@ -125,7 +127,7 @@ async function doneOnCard(
 ): Promise<string> {
   let moved: string | null = null
   try {
-    const linear = await runtime.loadLinearCommands()
+    const linear = await runtime.parts.commands.loadLinearCommands()
     const signal = AbortSignal.timeout(CARD_CALL_MS)
     const target = await linear.read.resolveLinearAgentWriteTarget({ input: url }, signal)
     const state = target.issue.state
@@ -183,7 +185,7 @@ async function waitingOnCards(
   const lines: string[] = []
   for (const { key, url } of keys) {
     try {
-      const linear = await runtime.loadLinearCommands()
+      const linear = await runtime.parts.commands.loadLinearCommands()
       const signal = AbortSignal.timeout(CARD_CALL_MS)
       const target = await linear.read.resolveLinearAgentWriteTarget({ input: url }, signal)
       if (isClosedCardState(target.issue.state?.type)) {

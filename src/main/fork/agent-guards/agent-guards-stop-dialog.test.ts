@@ -76,7 +76,7 @@ async function guardedPane(title = WORKING) {
     subscribeStatusFreshness: () => () => {}
   })
   cleanups.push(detach, () => db.close())
-  await runtime.listTerminals()
+  await runtime.parts.queries.listTerminals()
   let sequence = 0
   const paint = async (lines: readonly string[]): Promise<void> => {
     runtime.parts.ingestion.onPtyData(
@@ -84,7 +84,7 @@ async function guardedPane(title = WORKING) {
       `\x1b[H\x1b[2J${title}${lines.join('\r\n')}`,
       ++sequence
     )
-    await runtime.serializeMainTerminalBuffer(PTY_ID)
+    await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
   }
   const engine = new AgentGuardEngine({
     ports: liveAgentGuardActPorts(() => runtime),

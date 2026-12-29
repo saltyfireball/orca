@@ -10,6 +10,7 @@ import { runtimeBotChats, startBotSession } from '../../bots/chats/bot-chat-sess
 import { runtimeBotAutomationSessions } from '../../bots/runs/bot-automation-sessions'
 import { botGroupTurnBody } from '../../bots/groups/bot-group-turn-body'
 import { AutomationService } from '../../automations/automation-service'
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { createBotAutomationDispatcher } from '../../automations/bot-automation-launch'
 import { fakeResults, seedBotAutomation } from '../../automations/bot-automation.test-fixture'
 import { closeTestStores, testState } from '../../persistence/persistence-test-harness'
@@ -327,7 +328,9 @@ it("names each turn's author to a custom ACP agent from Orca's record, never its
     tickMs: 60_000,
     botDispatcher: createBotAutomationDispatcher(
       runtimeBotAutomationSessions(runtime),
-      fakeResults().results
+      fakeResults().results,
+      undefined,
+      () => BOT_WORK_CHOICE_DEFAULTS
     )
   })
   await service.runNow(automation.id)
@@ -358,7 +361,8 @@ it("names each turn's author to a custom ACP agent from Orca's record, never its
     [],
     new Map(),
     { id: 'post-0', text: 'faraway question words', author: { kind: 'owner' } },
-    { groupId: 'room-harbor', name: 'Harbor' }
+    { groupId: 'room-harbor', name: 'Harbor' },
+    () => null
   )
   const snapshot = JSON.parse(
     peerMailSenderSnapshot('Harbor on Studio', { name: 'Harbor', computer: 'Studio' })!
@@ -398,6 +402,7 @@ it("names each turn's author to a custom ACP agent from Orca's record, never its
         message: post,
         original: post,
         member: { botId: bot.id, botName: 'Lantern' },
+        peerNames: [],
         roomName: 'Harbor',
         context: ''
       }),

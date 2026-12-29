@@ -58,6 +58,7 @@ import { FORK_FLEET_HANDLERS } from '../../../cli/fork/fleet-handlers'
 import { FORK_BOT_ITEM_ANSWER_HANDLERS } from '../../../cli/fork/bot-item-answer'
 import { FORK_CHAT_HANDOFF_HANDLERS } from '../../../cli/fork/chat-handoff-handlers'
 import { FORK_CHAT_HANDOFF_METHODS } from '../../runtime/rpc/methods/fork/fork-chat-handoff'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 import type { ChatHistoryResult } from '../../../shared/fork/chat-handoff-wire'
 import type { HandlerContext } from '../../../cli/dispatch/dispatch'
 
@@ -123,12 +124,12 @@ async function start() {
   const tokens = new OwnerTokenStore(paths.userData)
   const dispatcher = new RpcDispatcher({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these methods read only bots and botItems.
-    runtime: {
+    runtime: withFlatParts({
       getRuntimeId: () => 'local',
       bots: { assertEnabled: () => {}, enabled: () => true, list: () => bots },
       botItems: items,
       ensureStructuredAgentSessionHost: async () => {}
-    } as unknown as OrcaRuntimeService,
+    }) as unknown as OrcaRuntimeService,
     methods: [
       ...BOT_ITEMS_METHODS,
       ...forkOwnerTokenMethods(() => tokens),

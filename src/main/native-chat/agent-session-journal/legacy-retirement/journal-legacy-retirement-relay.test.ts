@@ -93,6 +93,7 @@ it('relays a headless outcome through paired client events only with consent, on
       subscriptions.set(id, cleanup),
     getClientSettings: () => ({}),
     clientEventHeard: () => true,
+    getTerminalSleepClientEventSnapshot: () => [],
     getNativeChatLaunchDraftResolutionClientEventSnapshot: () => [],
     bots: { list: () => [] }
   })
@@ -314,7 +315,7 @@ it.each([true, false])(
     try {
       const dispatcher = new RpcDispatcher({
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the claim uses only the runtime identity.
-        runtime: { getRuntimeId: () => 'host' } as unknown as OrcaRuntimeService,
+        runtime: withFlatParts({ getRuntimeId: () => 'host' }) as unknown as OrcaRuntimeService,
         methods: CLIENT_EVENT_METHODS
       })
       const reporter = new LegacyJournalRetirementReporter(
@@ -490,6 +491,7 @@ it('does not offer legacy-journal retirement to a bot-share teammate desktop', a
     getClientSettings: () => ({}),
     readAgentWorkspaceSet: async () => null,
     clientEventHeard: () => true,
+    getTerminalSleepClientEventSnapshot: () => [],
     getNativeChatLaunchDraftResolutionClientEventSnapshot: () => [],
     bots: { list: () => [] }
   })
@@ -604,7 +606,7 @@ it('tags local outcomes as local and remote outcomes with remote runtime and hos
     stopRelay = installLegacyJournalRetirementRelay()
     const dispatcher = new RpcDispatcher({
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the claim uses only the runtime identity.
-      runtime: { getRuntimeId: () => 'host' } as unknown as OrcaRuntimeService,
+      runtime: withFlatParts({ getRuntimeId: () => 'host' }) as unknown as OrcaRuntimeService,
       methods: CLIENT_EVENT_METHODS
     })
     const remoteReporter = new LegacyJournalRetirementReporter(

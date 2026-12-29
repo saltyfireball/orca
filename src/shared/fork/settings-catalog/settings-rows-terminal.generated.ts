@@ -27,6 +27,8 @@ export const FORK_SETTINGS_ROWS_TERMINAL = {
     '{"t":{"k":"boolean"},"d":"Enables OSC 52 clipboard writes for TUIs (tmux/Zellij/nvim, incl. over SSH); default on. Clipboard *queries* stay blocked and payload size is capped, so this is write-only exposure."}',
   terminalAllowOsc52ClipboardDefaultedOnForAllUsers:
     '{"t":{"k":"boolean"},"d":"One-shot stamp: profiles saved under the old off default get flipped on once, after which an explicit opt-out sticks.","o":true}',
+  terminalAnimateSplits:
+    '{"t":{"k":"boolean"},"d":"Animate terminal panes as they split and close.","o":true}',
   terminalAttentionDeprecationNotice:
     '{"t":{"k":"enum","values":["done","notice-pending"]},"d":"One-time notice for profiles that had the retired Terminal attention experiment on; pending until shown.","o":true}',
   terminalBackgroundOpacity:
@@ -64,6 +66,10 @@ export const FORK_SETTINGS_ROWS_TERMINAL = {
     '{"t":{"k":"number"},"d":"Thickness in pixels of the line between terminal panes."}',
   terminalDroppedImagesPreview:
     '{"t":{"k":"boolean"},"d":"Show a preview of images dropped onto a terminal pane.","o":true}',
+  terminalEqualizeSplits:
+    '{"t":{"k":"boolean"},"d":"Give terminal panes equal sizes when one is split off or closed.","o":true}',
+  terminalEqualizeSplitsNoticePending:
+    '{"t":{"k":"boolean"},"d":"Kept by Orca: the notice about equal terminal pane sizes is still to be shown.","o":true}',
   terminalFastScrollSensitivity:
     '{"t":{"k":"number"},"d":"Scroll speed multiplier while the fast-scroll key is held."}',
   terminalFocusFollowsMouse:
@@ -118,6 +124,8 @@ export const FORK_SETTINGS_ROWS_TERMINAL = {
     '{"t":{"k":"array","of":{"k":"object","fields":{"id":{"k":"string"},"colors":{"k":"record","of":{"k":"string"}}}}},"d":"Palettes of the selected plugin terminal themes, so main, headless serve and relays resolve them without the plugin loaded. Only selected themes are kept.","o":true}',
   terminalQuickCommands:
     '{"t":{"k":"array","of":{"k":"union","of":[{"k":"object","fields":{"id":{"k":"string"},"label":{"k":"string"},"scope":{"k":"union","of":[{"k":"unknown"},{"k":"unknown"}],"optional":true},"action":{"k":"enum","values":["agent-prompt"]},"agent":{"k":"enum","values":["aider","amp","ante","antigravity","aug","autohand","claude","claude-agent-teams","cline","codebuddy","codebuff","codex","command-code","continue","copilot","crush","cursor","custom-acp","devin","droid","dsh","freebuff","gemini","goose","grok","hermes","jcode","kilo","kimi","kiro","mimo-code","minimax-code","mistral-vibe","muse","omp","openclaude","openclaw","opencode","opencode2","pi","prime-agent","qoder","qoder-cn","qwen-code","reasonix","rovo","trae","zcode"]},"prompt":{"k":"string"}}},{"k":"object","fields":{"id":{"k":"string"},"label":{"k":"string"},"scope":{"k":"union","of":[{"k":"unknown"},{"k":"unknown"}],"optional":true},"action":{"k":"enum","values":["terminal-command"],"optional":true},"command":{"k":"string"},"appendEnter":{"k":"boolean"}}}]}},"d":"Saved commands and prompts offered in the terminal quick menu.","o":true}',
+  terminalQuickCommandsUnavailable:
+    '{"t":{"k":"array","of":{"k":"unknown"}},"d":"Saved commands whose agent this version can\'t run; each load tries them again.","o":true}',
   terminalRemotePredictiveEcho:
     '{"t":{"k":"enum","values":["always","auto","off"]},"d":"Remote terminal predictive local echo mode; unset defaults to \'off\'.","o":true}',
   terminalRemotePredictiveEchoStyle:

@@ -63,7 +63,8 @@ function fakeHosts(overrides: Record<string, unknown> = {}) {
     'worktree.create': {
       worktree: {
         id: 'repo-dst::/srv/repo',
-        git: { path: '/srv/repo', branch: 'refs/heads/feature' }
+        path: '/srv/repo',
+        branch: 'refs/heads/feature'
       }
     },
     'fork.worktreeMove.import': {

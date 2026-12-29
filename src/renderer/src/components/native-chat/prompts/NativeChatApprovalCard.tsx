@@ -60,7 +60,7 @@ export type NativeChatApprovalCardProps = {
   /** SLRM-2397: fork hook, the risk grade's context (FORK.md "Approval triage"). */
   forkTriage?: ForkApprovalTriage
   wrapOptions?: boolean
-  /** A reply line in the card's footer beside the choices; its words go with the decline. */
+  /** A reply field above the choices; its words go with the decline. */
   declineWords?: NativeChatApprovalDeclineWords
 }
 
@@ -104,6 +104,8 @@ export function NativeChatApprovalCard({
   const withWords = declineWords?.value.trim() ? declineWords : undefined
   const stacked = placement !== 'composer'
   const joined = placement === 'dock'
+  // Takes a reply in the chat's own slot, where it has room to space its parts out.
+  const roomy = declineWords !== undefined && !stacked
   // A tool call's prompt reads as a quiet transcript row; plan reviews, sign-ins and prompts read
   // off a terminal screen keep the full card.
   const quiet = !parsedFromTerminal && url === null && !isPlanApprovalSubject(approval.subject)
@@ -135,7 +137,7 @@ export function NativeChatApprovalCard({
     approval.detail
   ])
   const escape = onCancel ?? (isSubmitting ? undefined : onCollapse)
-  const frame = useApprovalCardFrameClasses({ stacked, joined, quiet })
+  const frame = useApprovalCardFrameClasses({ stacked, joined, quiet, roomy })
 
   const renderOption = (
     opt: ChatApproval['options'][number],
@@ -153,7 +155,7 @@ export function NativeChatApprovalCard({
         enterHint={declineWords !== undefined && look.primary}
         enterModifier={sendsWords ? getNativeChatSendModifierLabel(sendShortcut) : undefined}
         describedBy={hasContext ? contentId : undefined}
-        quiet={quiet}
+        quiet={quiet || roomy}
         disabled={fork.hold(
           opt.send,
           newerSubject || isSubmitting || (opensUrl && readApprovalUrl(url) === null)
@@ -227,6 +229,7 @@ export function NativeChatApprovalCard({
                   neededPath={neededPath}
                   newerSubject={newerSubject}
                   quiet={quiet}
+                  roomy={roomy}
                   joined={joined}
                   stacked={stacked}
                   contentId={contentId}
@@ -241,6 +244,7 @@ export function NativeChatApprovalCard({
                       open: quietDetailOpen,
                       cut: showsQuietDetailToggle && !quietDetailOpen
                     }}
+                    roomy={roomy}
                     quietDetailRef={quietDetailRef}
                     quietOtherArgumentsRef={quietOtherArgumentsRef}
                     scrollContainerRef={contentRef}
@@ -252,7 +256,6 @@ export function NativeChatApprovalCard({
                 url={url}
                 declineWords={declineWords}
                 quiet={quiet}
-                joined={joined}
                 stacked={stacked}
                 wrapOptions={wrapOptions}
                 renderOption={renderOption}

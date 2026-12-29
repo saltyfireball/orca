@@ -25,15 +25,20 @@ export function forkRepoProgramsOffActive(): boolean {
 }
 
 type TrustReader = {
-  getUIState?: () => { trustedOrcaHooks?: PersistedTrustedOrcaHooks }
-  listRepos?: () => readonly { id: string }[]
+  parts: {
+    commands: { getCommittedTrustedOrcaHooks: () => PersistedTrustedOrcaHooks }
+    catalog: { listRepos: () => readonly { id: string }[] }
+  }
 }
 
 /** The person's "Always trust" of the project's hooks on this host; anything else is untrusted. */
 function forkRepoTrusted(runtime: TrustReader, repo: { id: string }): boolean {
   try {
-    const trust = runtime.getUIState?.()?.trustedOrcaHooks
-    return trust ? canUseRepoWideTrust(trust, runtime.listRepos?.() ?? [repo], repo.id) : false
+    return canUseRepoWideTrust(
+      runtime.parts.commands.getCommittedTrustedOrcaHooks(),
+      runtime.parts.catalog.listRepos(),
+      repo.id
+    )
   } catch {
     return false
   }

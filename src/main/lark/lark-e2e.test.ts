@@ -42,6 +42,7 @@ function makeSeamAndOutbox() {
       listeners.add(l)
       return () => listeners.delete(l)
     },
+    receipts: { known: () => false, run: (...args: unknown[]) => (args[4] as () => unknown)() },
     linkedChat: (key: { externalId: string }) =>
       linked.has(key.externalId) ? { sessionId: `sess_${key.externalId}` } : null,
     start: async (
@@ -708,7 +709,7 @@ describe('Feishu/Lark connector end-to-end (fake WS + REST + QR registration)', 
       )
       expect(projectedHuge.summary).toContain('Run long migration script')
       expect(projectedHuge.summary).toContain('```\npython3 -c')
-      expect(projectedHuge.summary?.endsWith('\n```')).toBe(true)
+      expect(projectedHuge.summary).toMatch(/\n```\n\S+ \(truncated\)$/)
     }
 
     emit({

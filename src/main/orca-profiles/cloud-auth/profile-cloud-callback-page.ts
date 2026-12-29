@@ -1,5 +1,5 @@
-import type { ConnectCurrentOrcaProfileResult } from '../../../shared/orca-profiles/orca-profiles'
-import { englishTranslate } from '../../../shared/i18n/english-translate'
+import type { ConnectCurrentOrcaProfileResult } from '#shared/orca-profiles/orca-profiles'
+import { englishTranslate } from '#shared/i18n/english-translate'
 import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 import { forkCloudCallbackCopy } from '../../fork/blackfish-cloud/host-cloud'
 import { forkBrandText } from '../../../shared/fork/brand/fork-brand'

@@ -1,5 +1,7 @@
 // BAD-1873: a reversible ask goes ahead with its recommended answers after its time, through the real
 // items store (the bots DB worker's one call per pass) with a fake clock: `now` is passed in.
+import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { botItemEventId } from '../../../shared/bots/items/bot-items'
 import { forkSettingNeedsPerson } from '../../../shared/fork/settings-catalog/settings-access'
@@ -136,7 +138,10 @@ describe('a reversible ask goes ahead after its time', () => {
         replacedBy: null
       })
     ])
-    const mail = botItemChangeMail(store.owedMail(0).mails.at(-1)!.changes)!
+    const mail = botItemChangeMail(
+      store.owedMail(0).mails.at(-1)!.changes,
+      botWorkChoiceTexts(BOT_WORK_CHOICE_DEFAULTS)
+    )!
     expect(mail.subject).toContain('Orca')
     expect(mail.body).toContain('nobody answered within 30 minutes')
   })
@@ -341,7 +346,10 @@ describe('the owner answering first, and both together', () => {
     expect(store.forkGoAheadTaken([AGENT.botId], due)[0]?.replacedBy).toBe(
       botItemEventId(owners!.id)
     )
-    const mail = botItemChangeMail(store.owedMail(0).mails.at(-1)!.changes)!
+    const mail = botItemChangeMail(
+      store.owedMail(0).mails.at(-1)!.changes,
+      botWorkChoiceTexts(BOT_WORK_CHOICE_DEFAULTS)
+    )!
     expect(mail.body).toContain('this answer replaces that one')
     // A retry of the same press makes no second comment.
     store.ownerComment(uid, 'Summary', OWNER, [], due, 'press-1', askId)

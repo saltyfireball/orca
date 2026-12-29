@@ -27,6 +27,7 @@ import { createRootDispatch } from '../../runtime/orchestration/db/root-dispatch
 import { forkRecordStartedByBot } from '../worker-archive/worker-started-by-bot'
 import type { HandlerContext } from '../../../cli/dispatch/dispatch'
 import { RuntimeClientError } from '../../../cli/runtime/connection/types'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 
 const paths = vi.hoisted(() => ({ userData: '', botsRoot: '' }))
 vi.mock('../../orca-profiles/profile-storage-paths', () => ({
@@ -92,13 +93,13 @@ async function serverHost() {
   const tokens = new OwnerTokenStore(paths.userData)
   const dispatcher = new RpcDispatcher({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these methods read only bots, botItems and the orchestration database.
-    runtime: {
+    runtime: withFlatParts({
       getRuntimeId: () => 'server',
       bots: { assertEnabled: () => {}, enabled: () => true, list: () => bots },
       botItems: host,
       getOrchestrationDb: () => orchestration,
       ensureStructuredAgentSessionHost: async () => {}
-    } as unknown as OrcaRuntimeService,
+    }) as unknown as OrcaRuntimeService,
     methods: [...BOT_ITEMS_METHODS, ...forkOwnerTokenMethods(() => tokens)]
   })
   return { items: host, dispatcher, token: (await tokens.mint()).token }
@@ -109,7 +110,7 @@ function localHost() {
   const method = FORK_QUICK_TASK_METHODS.find((m) => m.name === FORK_FLEET_OWNER_ASKS_METHOD)!
   const dispatcher = new RpcDispatcher({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the method reads only the orchestration database.
-    runtime: { getRuntimeId: () => 'local', getOrchestrationDb: () => db } as never,
+    runtime: withFlatParts({ getRuntimeId: () => 'local', getOrchestrationDb: () => db }) as never,
     methods: [method]
   })
   return { db, dispatcher }
@@ -172,12 +173,12 @@ function claimsHost(bots: ClaimBot[], repos: string[]) {
   const method = FORK_QUICK_TASK_METHODS.find((m) => m.name === FORK_CARD_ROUTE_CLAIMS_METHOD)!
   return new RpcDispatcher({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the claims read only bots and repos.
-    runtime: {
+    runtime: withFlatParts({
       getRuntimeId: () => 'local',
       bots: { enabled: () => true, list: () => records },
       listRepos: () =>
         repos.map((name) => ({ id: `repo-${name}`, displayName: name, path: `/src/${name}` }))
-    } as unknown as OrcaRuntimeService,
+    }) as unknown as OrcaRuntimeService,
     methods: [method]
   })
 }

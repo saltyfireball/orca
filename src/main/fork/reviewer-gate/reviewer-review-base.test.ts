@@ -354,7 +354,9 @@ describe.skipIf(process.platform === 'win32')(
 
 function runtimeOf(store: ReturnType<typeof memoryStore>) {
   return {
-    resolveRuntimeFileTarget: async () => ({ executionHostId: 'local' as const }),
+    parts: {
+      commands: { resolveRuntimeFileTarget: async () => ({ executionHostId: 'local' as const }) }
+    },
     requireStore: () => store as never
   }
 }

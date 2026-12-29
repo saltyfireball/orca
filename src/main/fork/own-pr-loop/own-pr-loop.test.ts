@@ -2,6 +2,7 @@
 // machine, handed each raw delivery by the poll client's dispatchDelivery, into a real store,
 // AutomationService, run writer, bot dispatcher and orchestration database. Only the workspace read
 // (a worktree's branch) stands in.
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { randomUUID } from 'node:crypto'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -40,6 +41,7 @@ import {
 import { OWN_PR_CAP_REASON, OWN_PR_LOOP_REASON, OWN_PR_WINDOW_MS } from './own-pr-loop-guard'
 import { ownPrLoopInbox } from './own-pr-loop-inbox'
 import { runWorktrees } from './own-pr-loop-run'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },
@@ -174,7 +176,12 @@ describe('own pull requests through the connector run hook', () => {
     const { results } = fakeResults()
     const service = new AutomationService(store, {
       tickMs: 60_000,
-      botDispatcher: createBotAutomationDispatcher(sessions, results)
+      botDispatcher: createBotAutomationDispatcher(
+        sessions,
+        results,
+        undefined,
+        () => BOT_WORK_CHOICE_DEFAULTS
+      )
     })
     const branches = new Map<string, string>()
     const opens = (chatSessionId: string, branch: string, placed: 'here' | 'paired' = 'here') => {
@@ -182,7 +189,7 @@ describe('own pull requests through the connector run hook', () => {
       startWorker(chatSessionId, worktreeId, placed)
       branches.set(`id:${worktreeId}`, branch)
     }
-    const runtime = {
+    const runtime = withFlatParts({
       runAutomationForEvent: (...args: Parameters<AutomationService['runForEvent']>) =>
         service.runForEvent(...args),
       onBotsWritten: () => () => {},
@@ -196,7 +203,7 @@ describe('own pull requests through the connector run hook', () => {
         }
         return { branch }
       }
-    }
+    })
     const cloud = createConnectorCloud({
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a trigger delivery reaches only these runtime members; the rest of the host is read lazily for other kinds.
       runtime: runtime as unknown as ConnectorCloudHost['runtime'],

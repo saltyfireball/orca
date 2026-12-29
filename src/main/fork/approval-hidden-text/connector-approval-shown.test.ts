@@ -1,5 +1,5 @@
 // BAD-1856: through pendingChatPrompt, the prompt Slack, Telegram and Feishu or Lark receive marks
-// hidden characters, warns, says how much a cut left out and stays within the prompt limit.
+// hidden characters, warns, says when it is cut and stays within the prompt limit.
 import { describe, expect, it } from 'vitest'
 import type { ConnectorSource } from '../../../shared/connectors/external-conversation-link'
 import { CONNECTOR_PROMPT_LIMITS } from '../../../shared/connector-prompt-contract'
@@ -61,13 +61,13 @@ describe('connector approval prompt', () => {
     )
   })
 
-  it('says how much a cut command leaves out and stays within the limit', () => {
+  it('says that a command is cut and stays within the limit', () => {
     const command = `echo ${'x'.repeat(CONNECTOR_PROMPT_LIMITS.maxTextBytes)}`
     const summary = prompt('slack', command)
     expect(Buffer.byteLength(summary, 'utf-8')).toBeLessThanOrEqual(
       CONNECTOR_PROMPT_LIMITS.maxTextBytes
     )
-    expect(summary).toMatch(/\(\d+ more characters not shown\. Open the chat in Orca/)
+    expect(summary).toContain('(truncated)')
   })
 
   it('leaves a plain command as upstream wrote it', () => {

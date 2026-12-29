@@ -23,6 +23,7 @@ import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/wor
 import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { withInMemorySessions } from '../../../construction/test-context/in-memory-session-store-fixture'
+import { noClientBrowserPages } from '../../testing/no-client-browser-pages.test-fixtures'
 import type * as AutomationChangeCaller from '../../../../fork/automation-maker/automation-change-caller'
 
 // Fork (BAD-1542): the fork's maker gate refuses an agent's edit of an automation with no recorded
@@ -137,6 +138,7 @@ describe('group room seat automation caller authorization', () => {
     const runtimeFields = {
       bots: { list: () => [BOT_A, BOT_B] },
       getRuntimeId: () => 'test-runtime',
+      parts: { browser: noClientBrowserPages },
       getOrchestrationDb: () => db,
       getExistingOrchestrationDb: () => db,
       listAutomations: () => [],

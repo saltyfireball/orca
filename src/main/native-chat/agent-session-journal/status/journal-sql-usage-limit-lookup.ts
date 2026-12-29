@@ -1,11 +1,8 @@
 import type { SqliteRow } from '../../../sqlite/sqlite-statement'
 // O(1) indexed SQLite lookups and bounded boundary merging for usage-limit status cuts.
 import type Database from '../../../sqlite/sync-database'
-import { nativeChatUsageLimitOfRow } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
-import {
-  forkUsageLimitOfRow,
-  type ForkUsageLimitOfRow
-} from '../../../../shared/fork/limit-stop-row'
+import { nativeChatUsageLimitOfRow } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import { forkUsageLimitOfRow, type ForkUsageLimitOfRow } from '#shared/fork/limit-stop-row'
 import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
 import type { JournalStatusItem } from './journal-status-items'

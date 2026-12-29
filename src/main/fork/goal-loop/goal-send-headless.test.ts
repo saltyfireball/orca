@@ -72,7 +72,7 @@ async function headlessRuntime() {
     undefined,
     store as never
   )
-  runtime.setOrchestrationDb(new OrchestrationDb(':memory:'))
+  runtime.parts.crew.setOrchestrationDb(new OrchestrationDb(':memory:'))
   return runtime
 }
 
@@ -83,7 +83,7 @@ async function openTerminal(
   runtime: Awaited<ReturnType<typeof headlessRuntime>>,
   command?: string
 ): Promise<Created> {
-  const made = (await runtime.createTerminal(
+  const made = (await runtime.parts.launches.createTerminal(
     `id:r1::${work}`,
     command ? { command } : {}
   )) as unknown as Created
@@ -105,7 +105,7 @@ async function screenOf(
   let text = ''
   await vi.waitFor(
     async () => {
-      const read = await runtime.readTerminal(handle, { screen: true, limit: 40 })
+      const read = await runtime.parts.queries.readTerminal(handle, { screen: true, limit: 40 })
       text = read.tail.join('\n')
       expect(text).toMatch(until)
     },
@@ -163,7 +163,7 @@ describe('the goal loop sends to a terminal agent on a headless runtime', () => 
     expect(taken).toBe(false)
     // ast-grep-ignore: test-no-real-time-wait -- gives a stray write time to echo; nothing signals none.
     await new Promise((resolve) => setTimeout(resolve, 1000))
-    const read = await runtime.readTerminal(shell.handle, { screen: true, limit: 40 })
+    const read = await runtime.parts.queries.readTerminal(shell.handle, { screen: true, limit: 40 })
     expect(read.tail.join('\n')).not.toContain('should-not-run-1234')
   }, 60_000)
 })

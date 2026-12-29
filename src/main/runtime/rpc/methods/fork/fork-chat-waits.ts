@@ -6,7 +6,7 @@ import {
   ForkChatWaitCreateParams
 } from '../../../../../shared/fork/chat-waits'
 import { forkCreateChatWait } from '../../../../fork/chat-waits/chat-wait-create'
-import { automationForClient } from '../../google-rules-for-client'
+import { automationForClient } from '../../automation-rules-for-client'
 import { ownerTokenStore } from './fork-owner-token'
 
 export const FORK_CHAT_WAIT_METHODS = [

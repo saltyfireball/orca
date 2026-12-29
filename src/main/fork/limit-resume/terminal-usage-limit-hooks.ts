@@ -5,7 +5,9 @@ import { noteLocalTerminalLimit as upstreamNoteLocalTerminalLimit } from '../../
 import { forkAccountSwitchStreakEndOn } from './account-switch-restart'
 
 export const noteLocalTerminalLimit: typeof upstreamNoteLocalTerminalLimit = (...args) => {
-  const [, paneKey, , adapter, limit, , isTurnEnd] = args
-  forkAccountSwitchStreakEndOn(Boolean(isTurnEnd && adapter?.terminal && !limit), paneKey)
+  const [, row, adapter, limit, , isTurnEnd] = args
+  if (row) {
+    forkAccountSwitchStreakEndOn(Boolean(isTurnEnd && adapter?.terminal && !limit), row.paneKey)
+  }
   return upstreamNoteLocalTerminalLimit(...args)
 }

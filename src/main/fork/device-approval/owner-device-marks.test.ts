@@ -21,6 +21,7 @@ import { forkCustomAcpTurnMeta } from '../custom-acp-agents/custom-acp-turn-auth
 import { attachForkDeviceApproval } from './device-approval-service'
 import { OWNER_DEVICES_FILE, resetForkOwnerDeviceMarksForTests } from './owner-device-marks'
 import { forkItemMailCommentBy } from '../bot-items/item-comment-by'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 
 let dir = ''
 beforeEach(() => {
@@ -45,7 +46,9 @@ function setup() {
     runtime: { requireStore: () => ({ getSettings: () => ({}) }) }
   })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these methods read no runtime member; the dispatcher reads its id.
-  const runtime = { getRuntimeId: () => 'test-runtime' } as unknown as OrcaRuntimeService
+  const runtime = withFlatParts({
+    getRuntimeId: () => 'test-runtime'
+  }) as unknown as OrcaRuntimeService
   const dispatcher = new RpcDispatcher({ runtime, methods: [...FORK_DEVICE_APPROVAL_METHODS] })
   const call = (
     method: string,

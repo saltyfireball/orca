@@ -172,14 +172,15 @@ export function TabBarQuickCommandsButton({
     void useAppStore.getState().deleteTerminalQuickCommand(entry.hostId, command.id)
   }
 
-  const handleRun = (entry: HostedTerminalQuickCommand): void => {
-    runQuickCommandInNewTab({
-      command: entry.command,
-      worktreeId,
-      groupId,
-      historyId: entry.key
-    })
-  }
+  const handleRun = (entry: HostedTerminalQuickCommand): boolean =>
+    Boolean(
+      runQuickCommandInNewTab({
+        command: entry.command,
+        worktreeId,
+        groupId,
+        historyId: entry.key
+      })
+    )
   const editorPromptMaxLength = useAppStoreWithHostStatuses((_state, statuses) =>
     editor ? getTerminalQuickCommandHostPromptMaxLength(statuses, editor.hostId) : undefined
   )

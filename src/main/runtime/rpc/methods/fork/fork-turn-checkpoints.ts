@@ -34,7 +34,7 @@ async function localWorkspacePath(ctx: RpcContext, selector: string) {
 }
 
 async function localWorktreePath(ctx: RpcContext, selector: string): Promise<string> {
-  const worktree = await ctx.runtime.showManagedWorktree(selector)
+  const worktree = await ctx.runtime.parts.catalog.showManagedWorktree(selector)
   if ((worktree.hostId ?? LOCAL_EXECUTION_HOST_ID) !== LOCAL_EXECUTION_HOST_ID) {
     throw new Error(ON_ANOTHER_HOST)
   }

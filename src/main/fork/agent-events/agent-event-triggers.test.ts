@@ -1,5 +1,6 @@
 // agent.* triggers through the real wiring: the chat host's turn-completion feed emits, the source
 // matches against automations in a real store, and AutomationService starts the runs.
+import { testBotDispatcher } from './bot-dispatcher.test-fixture'
 import '../../runtime/rpc/dispatch/testing/unused-default-rpc-methods.test-fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -10,11 +11,9 @@ import { removeTreeSync } from '../../../shared/file-write/windows-transient-loc
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { closeTestStores, createStore, testState } from '../../persistence/persistence-test-harness'
 import { AutomationService } from '../../automations/automation-service'
-import { createBotAutomationDispatcher } from '../../automations/bot-automation-launch'
 import { automationRunPrompt } from '../../automations/automation-event-prompt'
 import { chainDepthOfRun } from '../../automations/automation-chain-runs'
 import {
-  fakeResults,
   fakeSessions,
   seedBot,
   seedBotAutomation
@@ -40,6 +39,7 @@ import type { RpcCallerIdentity } from '../../runtime/rpc/callers/rpc-caller-ide
 import { AUTOMATION_METHODS } from '../../runtime/rpc/methods/automations/automations'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { mailAgentEventNotice } from './agent-event-trip-notice'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },
@@ -110,7 +110,7 @@ describe('agent.* automation triggers', () => {
     const newService = () =>
       new AutomationService(store, {
         tickMs: 60_000,
-        botDispatcher: createBotAutomationDispatcher(sessions, fakeResults().results)
+        botDispatcher: testBotDispatcher(sessions)
       })
     let service = newService()
     const feed = new StructuredAgentSessionTurnCompletionFeed({
@@ -198,11 +198,11 @@ describe('agent.* automation triggers', () => {
     // automation.runNow over the real RPC method, as the window, the phone or an agent's CLI calls it.
     const dispatcher = new RpcDispatcher({
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runNow reads only these runtime members (showAutomation since v1.4.316's WSL move check).
-      runtime: {
+      runtime: withFlatParts({
         getRuntimeId: () => 'test-runtime',
         showAutomation: (id: string) => store.listAutomations().find((entry) => entry.id === id),
         runAutomationNow: (id: string) => service.runNow(id)
-      } as never,
+      }) as never,
       methods: [...AUTOMATION_METHODS]
     })
     const runNowAs = async (

@@ -187,7 +187,9 @@ type RepoRow = {
 }
 
 export type ForkWorktreePortsRuntime = {
-  onWorktreeLifecycle: (listener: (event: LifecycleEvent) => void) => () => void
+  parts: {
+    events: { onWorktreeLifecycle: (listener: (event: LifecycleEvent) => void) => () => void }
+  }
   requireStore: () => { getRepos: () => readonly RepoRow[] }
 }
 
@@ -255,7 +257,7 @@ export async function startForkWorktreePorts(runtime: ForkWorktreePortsRuntime):
     return
   }
   followed.add(runtime)
-  runtime.onWorktreeLifecycle(forkWorktreePortsLifecycle)
+  runtime.parts.events.onWorktreeLifecycle(forkWorktreePortsLifecycle)
   const range = config()
   if (range.enabled) {
     void current.refreshSpare(range)

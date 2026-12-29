@@ -15,7 +15,6 @@ import { BrowserError } from '../../browser/browser-error'
 import { orcadClientPageCommand } from '../../orcad/browser-providers/orcad-client-page-commands'
 import { explainMissingEngineTab } from '../../orcad/browser-providers/orcad-hidden-engine-refusal'
 import { BROWSER_HOST_WEBVIEW_CAPABILITY } from '../browser-host/leases/browser-host-capability-selection'
-import { getBrowserHostLeaseRegistry } from '../browser-host/leases/browser-host-lease-registry-instance'
 import { getBrowserHostRequestRegistry } from '../browser-host/leases/browser-host-request-registry'
 import {
   browserUnavailableError,
@@ -98,7 +97,7 @@ function connectVolunteerDesktop(
   const createdPages: string[] = []
   const navigatedUrls: string[] = []
   const requests = getBrowserHostRequestRegistry(runtime)
-  const leases = getBrowserHostLeaseRegistry(runtime)
+  const leases = runtime.parts.browser.hostLeases
   let leaseDetach: (() => void) | undefined
 
   const unregister = requests.register({
@@ -590,7 +589,7 @@ describe('WSL managed host browser routing (#52523)', () => {
     const { runtime, dispatcher } = createRuntime()
     const executionHostSpy = executionHost.resolve
     const requests = getBrowserHostRequestRegistry(runtime)
-    const leases = getBrowserHostLeaseRegistry(runtime)
+    const leases = runtime.parts.browser.hostLeases
     const createdPages: string[] = []
     let pendingRequestId: string | undefined
     const unregister = requests.register({
@@ -678,7 +677,7 @@ describe('WSL managed host browser routing (#52523)', () => {
     setDesktopBrowserBridgeHostEnabled(false)
     installEngineFreeOrcadCommands()
     const { runtime } = createRuntime()
-    const leases = getBrowserHostLeaseRegistry(runtime)
+    const leases = runtime.parts.browser.hostLeases
 
     expect(runtime.getStatus().degradations).toEqual(
       expect.arrayContaining([

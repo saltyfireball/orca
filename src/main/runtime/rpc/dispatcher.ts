@@ -220,18 +220,18 @@ export class RpcDispatcher {
   ): Promise<unknown> {
     const { runtime, pinnedCallerScope: scope } = this
     const context = guardedRpcCallContext(runtime, request, options, scope, caller, params)
-    // Runtime test fakes may omit client-hosted browser routing.
-    const clientHostedBrowser = await (runtime.browserRpcRouting?.routeToClientPages(
+    const { browserRpcRouting } = runtime.parts.browser
+    const clientHostedBrowser = await browserRpcRouting.routeToClientPages(
       request.method,
       params,
       context.caller
-    ) ?? { handled: false as const })
+    )
     if (clientHostedBrowser.handled) {
       const { result } = clientHostedBrowser
       recordRuntimeFeatureInteraction(runtime, request.method, result, undefined, request.params)
       return result
     }
-    const desktopBrowser = await (runtime.browserRpcRouting?.routeToDesktopBridge(
+    const desktopBrowser = await browserRpcRouting.routeToDesktopBridge(
       request.method,
       params,
       request.orchestrationCompatibilityEvidence
@@ -240,7 +240,7 @@ export class RpcDispatcher {
             orchestrationCompatibilityEvidence: request.orchestrationCompatibilityEvidence
           }
         : context
-    ) ?? { handled: false as const })
+    )
     if (desktopBrowser.handled) {
       return desktopBrowser.result
     }
@@ -313,7 +313,7 @@ export class RpcDispatcher {
     )
     if (request.method.startsWith('orchestration.')) {
       queueMicrotask(() => {
-        void runtime.refreshAgentSenderAssociations?.().catch((error) => {
+        void runtime.parts.tabs.refreshAgentSenderAssociations().catch((error) => {
           console.warn('[runtime] Sender identity publication failed', error)
         })
       })

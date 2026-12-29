@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import type { BotItemBotActor } from './items/bot-items-input'
 import { botItemChangeMail } from './items/bot-items-mail-text'
 import { BotItemsStore } from './items/bot-items-store'
@@ -123,7 +125,10 @@ describe('owner steps in the items store', () => {
     expect(() => store.ownerStep(uid, { set, index: 1, state: 'failed' }, owner)).toThrow(/Paste/)
     store.ownerStep(uid, { set, index: 1, state: 'failed', error: 'permission denied' }, owner)
 
-    const mail = botItemChangeMail(store.owedMail(0).mails.at(-1)!.changes)!
+    const mail = botItemChangeMail(
+      store.owedMail(0).mails.at(-1)!.changes,
+      botWorkChoiceTexts(BOT_WORK_CHOICE_DEFAULTS)
+    )!
     expect(mail.body).toContain('step 2')
     expect(mail.body).toContain('permission denied')
     expect(store.get(uid)?.status).toBe('working')

@@ -38,14 +38,19 @@ describe('shared fork code stays out of the chat projection', () => {
 // BAD-2126: the skill kill list took plugin-discovery.ts into the desktop's boot code, which only the
 // full main build refused. This follows the same roots and list through the sources' static imports.
 function staticImports(file) {
-  const statements = /^(?:import|export)\s+(?!type\b)(?:([^'";]*?)\sfrom\s+)?'(\.[^']+)'/gm
+  const statements =
+    /^(?:import|export)\s+(?!type\b)(?:([^'";]*?)\sfrom\s+)?'((?:\.|#shared\/)[^']+)'/gm
   return [...read(file).matchAll(statements)]
     .filter(([, names]) => {
       const listed = /^\{([\s\S]*)\}$/.exec(names?.trim() ?? '')?.[1].split(',')
       const named = listed?.map((name) => name.trim()).filter(Boolean)
       return !named?.length || named.some((name) => !name.startsWith('type '))
     })
-    .map(([, , spec]) => path.join(path.dirname(file), spec))
+    .map(([, , spec]) =>
+      spec.startsWith('#shared/')
+        ? path.join('src', spec.slice(1))
+        : path.join(path.dirname(file), spec)
+    )
     .flatMap((base) =>
       [`${base}.ts`, `${base}.tsx`, `${base}/index.ts`]
         .filter((name) => existsSync(path.join(root, name)))

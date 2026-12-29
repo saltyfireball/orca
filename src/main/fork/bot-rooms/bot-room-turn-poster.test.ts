@@ -106,6 +106,7 @@ function authorOf(message: BotGroupMessage, original: BotGroupMessage = message)
     message,
     original,
     member: { botId: 'bot-d', botName: 'Di' },
+    peerNames: [],
     roomName: 'Harbor',
     context: '[]'
   })

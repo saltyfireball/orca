@@ -142,7 +142,7 @@ describe('orca pair needs a person when an agent asks (BAD-1374)', () => {
 
   it('asks the person when the terminal the CLI ran in hosts an agent, with no marker in its shell', async () => {
     vi.stubEnv('ORCA_TERMINAL_HANDLE', 'term_agent')
-    vi.spyOn(runtime, 'getTerminalAgentStatus').mockImplementation(async (handle) => ({
+    vi.spyOn(runtime.parts.agents, 'getTerminalAgentStatus').mockImplementation(async (handle) => ({
       handle,
       isRunningAgent: handle === 'term_agent',
       status: 'working'

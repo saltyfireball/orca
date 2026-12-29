@@ -27,6 +27,7 @@ import type { HandlerContext } from '../../../cli/dispatch/dispatch'
 import { RuntimeClientError } from '../../../cli/runtime/connection/types'
 import type { BotRequestRecord } from '../../bots/requests/bot-request-view'
 import { testOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 import type { Bot } from '../../../shared/bot-types'
 
 const osHome = vi.hoisted(() => ({ dir: '' }))
@@ -96,13 +97,13 @@ describe('orca bot set --name | --pause | --resume | --purpose', () => {
       forgetBot: vi.fn()
     })
     db = new OrchestrationDb(join(testState.dir, 'orchestration.db'))
-    const runtime = {
+    const runtime = withFlatParts({
       bots,
       getOrchestrationDb: () => db,
       listRepos: () => [],
       getRuntimeId: () => 'test',
       notifyMessageArrived: vi.fn()
-    }
+    })
     const update = BOT_METHODS.find((method) => method.name === 'bots.update')!
     dispatcher = new RpcDispatcher({
       runtime: runtime as never,

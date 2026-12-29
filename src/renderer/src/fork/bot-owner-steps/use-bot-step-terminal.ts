@@ -4,6 +4,7 @@
 // opens the same terminal and presses Enter too; on a paired server the server opens it (BAD-1068, BAD-1069).
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { buildSidebarHostOptions } from '@/components/sidebar/worktree-list/controls/sidebar-host-options'
@@ -52,11 +53,11 @@ export type BotStepTerminal =
 const MAX_LABEL = 40
 
 export function useBotStepTerminal(bot: Bot): (step: BotItemStep) => BotStepTerminal {
-  const settings = useAppStore((s) => s.settings)
-  const repos = useAppStore((s) => s.repos)
-  const sshTargetLabels = useAppStore((s) => s.sshTargetLabels)
-  const sshConnectionStates = useAppStore((s) => s.sshConnectionStates)
-  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
+  const settings = useAppStoreKey('settings')
+  const repos = useAppStoreKey('repos')
+  const sshTargetLabels = useAppStoreKey('sshTargetLabels')
+  const sshConnectionStates = useAppStoreKey('sshConnectionStates')
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const runtimeStatusByEnvironmentId = useRuntimeStatusByEnvironmentId()
   const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
   const enabled = readForkBotOwnerStepsOpenInTerminal(settings)
@@ -184,7 +185,7 @@ export function useBotStepTerminal(bot: Bot): (step: BotItemStep) => BotStepTerm
           ...(pasteAndRun ? { pasteAndRun: true } : { typeOnly: true }),
           quietHostFailure: true
         })
-        if (!opened) {
+        if (typeof opened === 'boolean') {
           return {
             error: translate(
               'fork.botSteps.terminalNotOpened',

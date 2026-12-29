@@ -105,7 +105,9 @@ const SITES: readonly [file: string, primitive: PauseAllStartPrimitive, starter:
     'ensureRestoredPaneStarted',
     'restored-pane-open'
   ],
-  // A layout command's start and Reopen, the workspace wake, and Start on a held WSL pane.
+  // A layout command's start and Reopen, the workspace wake, Start on a held WSL pane, and an open
+  // pane refused while its project was offline.
+  [RESTORED_PANES, 'ensureRestoredPaneStarted', 'restored-pane-open'],
   [RESTORED_PANES, 'ensureRestoredPaneStarted', 'restored-pane-open'],
   [RESTORED_PANES, 'ensureRestoredPaneStarted', 'restored-pane-open'],
   [

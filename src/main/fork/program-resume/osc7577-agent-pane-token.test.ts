@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import type { PtySpawnIpcArgs, PtySpawnIpcDeps } from '../../ipc/pty/ipc/spawn-types'
+import type { PtySpawnIpcArgs, PtySpawnIpcDeps } from '../../ipc/pty/spawn/spawn-types'
 
 vi.mock('../../ipc/pty/ipc/spawn-env-codex', () => ({
   assemblePtyIpcSpawnCodexEnv: async () => {}

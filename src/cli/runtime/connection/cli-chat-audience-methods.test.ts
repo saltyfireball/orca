@@ -55,10 +55,11 @@ function sourceFiles(dir: string): string[] {
 }
 
 function resolveImport(from: string, specifier: string): string | null {
-  if (!specifier.startsWith('.')) {
+  const shared = specifier.startsWith('#shared/')
+  if (!shared && !specifier.startsWith('.')) {
     return null
   }
-  const base = resolve(dirname(from), specifier)
+  const base = shared ? join(SRC, specifier.slice(1)) : resolve(dirname(from), specifier)
   for (const candidate of [`${base}.ts`, `${base}.tsx`, join(base, 'index.ts')]) {
     if (existsSync(candidate)) {
       return candidate
@@ -143,7 +144,7 @@ function gatedHostMethods(): HostMethod[] {
       if (constant) {
         const source = imports.get(constant)?.[0] ?? file
         const value = readFileSync(source, 'utf8').match(
-          new RegExp(`const\\s+${constant}\\s*=\\s*'([^']+)'`)
+          new RegExp(`const\\s+${constant}(?:\\s*:[^=]+)?\\s*=\\s*'([^']+)'`)
         )
         name = value![1]
       }

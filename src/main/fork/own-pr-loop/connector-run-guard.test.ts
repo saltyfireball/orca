@@ -6,6 +6,7 @@
 // BAD-2031: a github.ci_failed rule whose agent keeps dispatching an always-failing workflow is held
 // after a few starts on that workflow and commit, says so in the Decision inbox, and starts again after
 // Dismiss or on a new commit; scheduled failures days apart on one commit still each start it.
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { randomUUID } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, writeFileSync } from 'node:fs'
@@ -50,6 +51,7 @@ import { structuredWorkerProcessIncarnation } from '../../runtime/orchestration/
 import { ciRunCommits, ciRunCommitsOf, forkObserveCiRunCalls } from './ci-run-commits'
 import { CI_LOOP_REASON, CI_LOOP_STARTS } from './own-pr-loop-guard'
 import { CI_FIX_LOOP_REASON } from './ci-fix-loop-guard'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },
@@ -128,9 +130,14 @@ async function setup(rules: AutomationEventTrigger[]) {
   const { results } = fakeResults()
   const service = new AutomationService(store, {
     tickMs: 60_000,
-    botDispatcher: createBotAutomationDispatcher(sessions, results)
+    botDispatcher: createBotAutomationDispatcher(
+      sessions,
+      results,
+      undefined,
+      () => BOT_WORK_CHOICE_DEFAULTS
+    )
   })
-  const runtime = {
+  const runtime = withFlatParts({
     runAutomationForEvent: (...args: Parameters<AutomationService['runForEvent']>) =>
       service.runForEvent(...args),
     onBotsWritten: () => () => {},
@@ -143,7 +150,7 @@ async function setup(rules: AutomationEventTrigger[]) {
       }
       return worktree
     }
-  }
+  })
   const cloud = createConnectorCloud({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a trigger delivery reaches only these runtime members; the rest of the host is read lazily for other kinds.
     runtime: runtime as unknown as ConnectorCloudHost['runtime'],

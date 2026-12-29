@@ -2,11 +2,13 @@ import { posix } from 'node:path'
 import { throwIfSignalAborted } from '../../../shared/concurrency/abort-signal-reason'
 import { runProcess } from '@orca/process-host'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
-import { lstat, stat, readFile, realpath } from 'node:fs/promises'
+import { lstat, stat, realpath } from 'node:fs/promises'
+import { readCheckoutMetadata } from '../../filesystem/checkout-marker-file'
 import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
 import { buildWslExecArgs } from '../../../shared/shell/wsl/wsl-login-shell-command'
 import {
   buildWslMarkerLastScript,
+  wslCheckoutMetadataRead,
   parseWslCheckoutMarkerOutput,
   wslCheckoutMarkerReadBody
 } from './wsl-worktree-marker-script'
@@ -26,7 +28,11 @@ import type { WorktreeProofAccess } from './worktree-orphan-gitdir-proof'
 import { signalWslDistroLaunched } from '../../wsl/discovery/wsl-distro-launch-signal'
 import { forkRefuseMountsBelow } from '../../fork/worktree-mount-stop/worktree-mount-stop'
 
-export type LocalWorktreeFilesystemOptions = { wslDistro?: string; recognizeAnnexLink?: boolean }
+export type LocalWorktreeFilesystemOptions = {
+  wslDistro?: string
+  recognizeAnnexLink?: boolean
+  checkoutRootId?: string
+}
 
 export type CheckoutMarkerState =
   | { kind: 'absent' }
@@ -146,7 +152,7 @@ export function getLocalWorktreePathAccess(
       },
       readPath: (path) => {
         const distro = distroFor(path)
-        return distro ? createWslProofAccess(distro).readPath(path) : readFile(path, 'utf8')
+        return distro ? createWslProofAccess(distro).readPath(path) : readCheckoutMetadata(path)
       },
       realPath: (path) => {
         const distro = distroFor(path)
@@ -198,10 +204,7 @@ function createWslProofAccess(distro: string): WorktreeProofAccess {
       return resolved
     },
     readPath: async (path) => {
-      return inspect(
-        path,
-        guestCommand(path, (target) => `LC_ALL=C cat -- ${target}`)
-      )
+      return inspect(path, guestCommand(path, wslCheckoutMetadataRead))
     }
   }
 }
@@ -292,7 +295,10 @@ export async function removeLocalWorktreePath(
   await forkRefuseMountsBelow(targetPath, undefined, distro ?? undefined)
   if (!distro) {
     await (markerLast
-      ? removeUnregisteredHostCheckout(targetPath, signal, markerOptions)
+      ? removeUnregisteredHostCheckout(targetPath, signal, {
+          ...markerOptions,
+          checkoutRootId: markerOptions.forbidAnyMarker ? options.checkoutRootId : undefined
+        })
       : removeHostTree(targetPath, { signal, identifyBlockingProcesses: true }))
     return
   }

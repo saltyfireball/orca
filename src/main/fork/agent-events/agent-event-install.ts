@@ -73,10 +73,10 @@ export function installAgentEventTriggers(
     stopChats?.()
     stopChats = followChats()
   })
-  const stopPanes = runtime.agentTransitions.subscribe((change) => {
+  const stopPanes = runtime.parts.agents.agentTransitions.subscribe((change) => {
     void source
       .terminalChange(change, {
-        latestRow: (paneKey) => runtime.agentTransitions.latestRow(paneKey),
+        latestRow: (paneKey) => runtime.parts.agents.agentTransitions.latestRow(paneKey),
         handleOf: (paneKey) => runtime.getTerminalHandleForPaneKey(paneKey),
         folderOf: forkLocalWorkspaceFolder
       })

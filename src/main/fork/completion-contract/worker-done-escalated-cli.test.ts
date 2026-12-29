@@ -69,7 +69,7 @@ async function setup(peer: boolean): Promise<Setup> {
   const { OrcaRuntimeService } = await import('../../runtime/orca-runtime')
   const runtime = new OrcaRuntimeService(createStore() as never)
   const db = new OrchestrationDb(':memory:')
-  runtime.setOrchestrationDb(db)
+  runtime.parts.crew.setOrchestrationDb(db)
   // On a paired start the worker's Run is the home's, admitted on the server that runs it.
   const runId = peer
     ? db.peerRuns.admitPeerRun({

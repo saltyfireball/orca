@@ -2,8 +2,8 @@ import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-
 import { acquire, release } from '../../execution/github-operation-slots'
 import { runAsDefaultWslCliUserAct } from '../../../git/command-runner/hosted-cli/default-wsl-cli-fallback'
 import { noteRateLimitSpend, rateLimitGuard } from '../../api/rate-limit'
-import { errorMessage } from '../../../../shared/errors/error-message'
-import { FORK_REPO } from '../../../../shared/fork/brand/fork-links'
+import { errorMessage } from '#shared/errors/error-message'
+import { FORK_REPO } from '#shared/fork/brand/fork-links'
 // Fork (BAD-1953): the star prompts check and star Blackfish's repository, not upstream's.
 export const ORCA_REPO = FORK_REPO
 

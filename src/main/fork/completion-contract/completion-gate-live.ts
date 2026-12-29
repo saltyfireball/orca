@@ -145,7 +145,8 @@ function liveGateDeps(runtime: OrcaRuntimeService, db: OrchestrationDb): GateDep
       }
       const resolved = await resolveGateWorkspace(
         {
-          resolveRuntimeFileTarget: (selector) => runtime.resolveRuntimeFileTarget(selector),
+          resolveRuntimeFileTarget: (selector) =>
+            runtime.parts.commands.resolveRuntimeFileTarget(selector),
           store: () => runtime.requireStore()
         },
         worktreeId

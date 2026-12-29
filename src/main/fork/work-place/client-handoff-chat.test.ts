@@ -28,7 +28,7 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'orca-handoff-chat-'))
   db = new OrchestrationDb(join(dir, 'b.db'))
   runtime = new OrcaRuntimeService(null)
-  runtime.setOrchestrationDb(db)
+  runtime.parts.crew.setOrchestrationDb(db)
   receiveBotHomeMail(runtime, botChat('Pilot', HOME))
 })
 

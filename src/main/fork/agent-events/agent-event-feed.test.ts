@@ -24,6 +24,7 @@ import {
   agentEventFeedSettled,
   setActiveAgentEventFeed
 } from './agent-event-feed'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 
 const location = { kind: 'local' } as const
 
@@ -117,7 +118,7 @@ function setup() {
   observe(state('t0', 'success'))
   const dispatcher = new RpcDispatcher({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the method reads no runtime member.
-    runtime: { getRuntimeId: () => 'test-runtime' } as never,
+    runtime: withFlatParts({ getRuntimeId: () => 'test-runtime' }) as never,
     methods: [...FORK_AGENT_EVENT_METHODS]
   })
   /** `orca agent events <flags> --json`, its call answered by the dispatcher. */

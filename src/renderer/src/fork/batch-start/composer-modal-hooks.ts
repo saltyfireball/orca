@@ -1,4 +1,4 @@
-// Fork hooks for NewWorkspaceComposerModal.tsx (batch start, SLRM-2395, FORK.md). That upstream file
+// Fork hooks for NewWorkspaceComposerBody.tsx (batch start, SLRM-2395, FORK.md). That upstream file
 // sits at the 400-line limit, so batch start's switch, box and mode come through one namespace
 // import there, with six of the file's own one-name imports (BAD-1640).
 export { ForkBatchStartModeSwitch, useForkBatchStartMode } from './ForkBatchStartModeSwitch'

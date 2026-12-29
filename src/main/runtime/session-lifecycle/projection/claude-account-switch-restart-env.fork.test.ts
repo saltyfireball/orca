@@ -42,7 +42,7 @@ let folder: string
 const runtimes: OrcaRuntimeService[] = []
 afterEach(() => {
   for (const runtime of runtimes.splice(0)) {
-    runtime.onPtyExit(PTY, 0)
+    runtime.parts.exits.onPtyExit(PTY, 0)
   }
   vi.restoreAllMocks()
   rmSync(folder, { recursive: true, force: true })
@@ -116,7 +116,7 @@ async function runtimeWithClaudeTerminal() {
   )
   const runtime = new OrcaRuntimeService(store)
   runtimes.push(runtime)
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: () => true,
     kill: () => true,
     stopAndWait: async () => true,

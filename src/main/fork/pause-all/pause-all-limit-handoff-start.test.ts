@@ -41,7 +41,7 @@ it('hands off a held stop once resume-all releases the switch', async () => {
   // The start does nothing under a test runner unless told otherwise.
   vi.stubEnv('VITEST', '')
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: every reader of the runtime is faked.
-  startForkChatHandoffOnLimit({ chatTabPerson: () => 'owner' } as never)
+  startForkChatHandoffOnLimit({ parts: { chats: { chatTabPerson: () => 'owner' } } } as never)
   vi.unstubAllEnvs()
   await writeForkPauseAll(true, { by: 'cli' })
   faked.changed!([

@@ -6,6 +6,8 @@ import DashboardAgentRow from '@/components/dashboard/DashboardAgentRow'
 import { useNow } from '@/lib/window-activity/use-now'
 import { useAgentPresentation, useWorktreeAgentRow } from './useWorktreeAgentRows'
 import { useHostRootKeys } from './use-worktree-agent-host-roots'
+import { useUnarchivedAgentKeys } from '../../threads/unified/unarchived-agent-rows'
+import { dismissAgent, useRowArchive } from '../../threads/unified/use-row-archive'
 import { KeyedSummary } from './worktree-card-agent-keyed-summary'
 import { isAgentRowUnvisited } from './worktree-card-agent-ack-inputs'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
@@ -50,7 +52,9 @@ export default React.memo(function WorktreeCardAgents({
     useCallback((p) => p.display.roots(worktreeId), [worktreeId])
   )
   // SLRM-2269: fork hook, snoozed chats leave the card (FORK.md "Snooze").
-  const roots = useForkWithoutSnoozedPanes(useHostRootKeys(worktreeId, executionHostId, allRoots))
+  const roots = useForkWithoutSnoozedPanes(
+    useUnarchivedAgentKeys(worktreeId, useHostRootKeys(worktreeId, executionHostId, allRoots))
+  )
   return roots.length ? (
     <WorktreeCardAgentsGate
       worktreeId={worktreeId}
@@ -127,7 +131,7 @@ function WorktreeCardAgentsBody({
   const t = useTranslate()
   const focusedPaneKey = useFocusedAgentPaneKey(worktreeId)
   const onActivate = useWorktreeAgentActivation(worktreeId, executionHostId)
-  const { dropAgentStatus: onDismiss, sendPromptToSidebarAgentTarget: send } = appStoreActions
+  const { sendPromptToSidebarAgentTarget: send } = appStoreActions
   const targets = useWorktreeAgentSendTargets(worktreeId)
   const onSend = useCallback(
     (key: string) => {
@@ -146,7 +150,7 @@ function WorktreeCardAgentsBody({
       expansion,
       focusedPaneKey,
       onActivate,
-      onDismiss,
+      onDismiss: dismissAgent,
       targets,
       onSend,
       toggleLineage,
@@ -160,7 +164,6 @@ function WorktreeCardAgentsBody({
       expansion,
       focusedPaneKey,
       onActivate,
-      onDismiss,
       targets,
       onSend,
       toggleLineage,
@@ -272,6 +275,7 @@ const AgentBranch = React.memo(function AgentBranch({
     )
   )
   const acknowledgedAt = useAppStoreEntry('acknowledgedAgentsByPaneKey', paneKey) ?? 0
+  const archive = useRowArchive(paneKey)
   const t = useTranslate()
   if (!row) {
     return null
@@ -328,12 +332,14 @@ const AgentBranch = React.memo(function AgentBranch({
                 : undefined
             }
             cacheTimerActive={timerActive}
+            onArchive={archive.onArchive}
           />
         ) : (
           <DashboardAgentRow
             {...common}
             now={context.now}
-            onDismiss={context.onDismiss}
+            onDismiss={archive.onArchive ?? context.onDismiss}
+            dismissAs={archive.dismissAs}
             stateDotSize="sm"
             hideExpand
             hideLineageConnectors

@@ -14,19 +14,19 @@ const SKIPPED = new Set([
   'aug',
   'kilo',
   'mimo-code',
+  'minimax-code',
   'gemini',
   'droid',
   'qwen-code',
   'cline',
   'devin',
   'codebuddy',
-  'muse',
   // Fork (FORK.md "Custom ACP agents").
   'custom-acp',
   'dsh',
   'qoder-cn'
 ])
-const NATIVE = new Set(['grok', 'antigravity'])
+const NATIVE = new Set(['grok', 'antigravity', 'muse', 'zcode'])
 
 export function chatAgentNamingPath(agent: string): ChatAgentNamingPath {
   return SKIPPED.has(agent) ? 'skipped' : NATIVE.has(agent) ? 'native' : 'cli'

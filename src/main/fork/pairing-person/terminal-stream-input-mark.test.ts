@@ -77,8 +77,8 @@ beforeEach(async () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the watch reads ptyId only.
     (handle: string) => ({ ptyId: handle }) as never
   )
-  vi.spyOn(runtime, 'getDriver').mockReturnValue({ kind: 'idle' } as never)
-  vi.spyOn(runtime, 'sendTerminal').mockImplementation(async (handle, action) => {
+  vi.spyOn(runtime.parts.views, 'getDriver').mockReturnValue({ kind: 'idle' } as never)
+  vi.spyOn(runtime.parts.input, 'sendTerminal').mockImplementation(async (handle, action) => {
     writePtyFromRuntimeController({}, handle, action.text ?? '', 'driving')
     return { handle, accepted: true, bytesWritten: action.text?.length ?? 0 } as never
   })

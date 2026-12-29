@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { mkdtempSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -183,7 +184,12 @@ describe('automations chained on a run ending', () => {
     const { results } = fakeResults()
     const service = new AutomationService(store, {
       tickMs: 60_000,
-      botDispatcher: createBotAutomationDispatcher(sessions, results)
+      botDispatcher: createBotAutomationDispatcher(
+        sessions,
+        results,
+        undefined,
+        () => BOT_WORK_CHOICE_DEFAULTS
+      )
     })
     const make = (name: string, on: AutomationEventTrigger[]) =>
       seedBotAutomation(store, bot, {}, { name, ...EVENT_ONLY_SCHEDULE, on })

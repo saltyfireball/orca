@@ -29,6 +29,7 @@ import {
   type AutomationRunOperations
 } from '../../persistence/scheduling-automations/automation-run-operations'
 import { forkAutomationRunNotes } from '../../../shared/fork/automation-run-auto-close'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 
 const live = vi.hoisted(() => ({ host: undefined as unknown }))
 vi.mock('../../native-chat/agent-session-wire/host/structured-agent-session-registry', () => ({
@@ -94,10 +95,10 @@ function launch(
   forkBusyChat?: 'steer',
   fields: Record<string, unknown> = {}
 ) {
-  const runtime = {
+  const runtime = withFlatParts({
     openAgentSessionRecordStore: async () => current.store,
     ensureStructuredAgentSessionHost: async () => undefined
-  }
+  })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reuse reads only these fields.
   const request = {
     automation: {

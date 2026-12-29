@@ -5,7 +5,7 @@ import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
-import { toWorktreeRemovalTarget } from '../../../../shared/worktree/removal/removal'
+import { toWorktreeRemovalTarget } from '@/lib/workspace/ownership/worktree-operation-route'
 import type {
   LostWorkAction,
   LostWorkActionArgs,
@@ -84,7 +84,7 @@ export async function deleteLostWork(
   const force = confirmedLoss || item.dirtyFiles === null || (item.dirtyFiles ?? 0) > 0
   const result = await useAppStore
     .getState()
-    .removeWorktree(toWorktreeRemovalTarget(tracked), force)
+    .removeWorktree(toWorktreeRemovalTarget(useAppStore.getState(), tracked), force)
   return result.ok ? { ok: true } : { ok: false, error: result.error }
 }
 

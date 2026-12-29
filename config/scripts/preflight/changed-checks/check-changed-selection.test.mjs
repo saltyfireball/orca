@@ -18,10 +18,6 @@ describe('injected-context ratchet selection', () => {
   it('runs when only a path it measures changes', () => {
     for (const file of [
       'skills/orca-cli/SKILL.md',
-      'skill-stubs/orca-cli.md',
-      'skill-stubs/_shared/cli-resolution.md',
-      'skill-guides/orca-cli.md',
-      'skill-guides/orca-cli/references/artifacts.md',
       'src/main/runtime/orchestration/workers/launch/worker-dispatch-preamble.ts',
       'config/injected-context-baseline.txt'
     ]) {

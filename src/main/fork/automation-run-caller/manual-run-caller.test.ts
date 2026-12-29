@@ -2,6 +2,7 @@
 // is; a person's is not. Through the real automation.runNow method and dispatcher, the real
 // AutomationService, store and bot dispatch (the chat start is a fake), the real Pause all switch in
 // a temporary data folder, and the real cap scopes and usage ledger.
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import '../../runtime/rpc/dispatch/testing/unused-default-rpc-methods.test-fixture'
 import { mkdtempSync } from 'node:fs'
 import { join } from 'node:path'
@@ -35,6 +36,7 @@ import {
 } from '../usage-ledger/usage-ledger-service'
 import { assistantFrame } from '../usage-ledger/usage-ledger-fixtures'
 import { runAsForkDeputy } from '../deputy/deputy-grant'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },
@@ -91,15 +93,20 @@ async function setup() {
   const sessions = fakeSessions()
   const service = new AutomationService(store, {
     tickMs: 60_000,
-    botDispatcher: createBotAutomationDispatcher(sessions, fakeResults().results)
+    botDispatcher: createBotAutomationDispatcher(
+      sessions,
+      fakeResults().results,
+      undefined,
+      () => BOT_WORK_CHOICE_DEFAULTS
+    )
   })
   const dispatcher = new RpcDispatcher({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runNow reads only these runtime members (showAutomation since v1.4.316's WSL move check).
-    runtime: {
+    runtime: withFlatParts({
       getRuntimeId: () => 'test-runtime',
       showAutomation: (id: string) => store.listAutomations().find((entry) => entry.id === id),
       runAutomationNow: (id: string) => service.runNow(id)
-    } as never,
+    }) as never,
     methods: [...AUTOMATION_METHODS]
   })
   configureAgentGuardScopes({

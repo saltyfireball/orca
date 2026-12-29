@@ -244,8 +244,6 @@ const NEEDS_PERSON: SettingsKey[] = [
   'forkReviewerGateAllTasks',
   'forkReviewerGateMaxRounds',
   'forkCompletionContractLaterPushHours',
-  // BAD-1577: skips the app's confirmation before a Claude usage reset is spent.
-  'skipClaudeRateLimitResetConfirm',
   // BAD-1582: switches that widen what agents may run, spend or merge. Bots on (an agent turns back
   // on what a person switched off), Claude agent teams, the babysitter's auto-merge and the repos it
   // watches, the order accounts are switched in and a limited chat's moves onto another account,

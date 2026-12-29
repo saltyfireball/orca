@@ -70,7 +70,7 @@ beforeEach(async () => {
   const { OrcaRuntimeService } = await import('../../runtime/orca-runtime')
   runtime = new OrcaRuntimeService(createStore() as never)
   db = new OrchestrationDb(':memory:')
-  runtime.setOrchestrationDb(db)
+  runtime.parts.crew.setOrchestrationDb(db)
   dispatcher = new RpcDispatcher({ runtime, methods: await loadAllRpcMethods() })
 })
 

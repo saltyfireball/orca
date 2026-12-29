@@ -6,6 +6,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { afterEach, describe, expect, it } from 'vitest'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { removeTempDirs } from '../../../shared/testing/remove-temp-dirs.test-support'
 import { parseOrcaYaml } from '../../../shared/workspace-setup/orca-yaml'
 import { getSetupTrustContent } from '../../../shared/workspace-setup/hooks/orca-hook-setup-config'
@@ -170,21 +171,28 @@ describe('a worker start with --setup run (BAD-2030)', () => {
 })
 
 describe('the setup request of an automation run or a restore (BAD-2030)', () => {
-  const runtime = (ui: object) => ({ getUIState: () => ui, listRepos: () => [{ id: 'r' }] })
+  const runtime = (
+    trust: ReturnType<OrcaRuntimeService['parts']['commands']['getCommittedTrustedOrcaHooks']>
+  ) => ({
+    parts: {
+      commands: { getCommittedTrustedOrcaHooks: () => trust },
+      catalog: { listRepos: () => [{ id: 'r' }] }
+    }
+  })
   const unattended = { setupDecision: 'run' as const, forkRepoProgramsOff: true as const }
 
   it('setup run with no saved hash gets only the host approvals', () => {
     expect(forkAgentSetupRequest(unattended, runtime({}), { id: 'r' })).toMatchObject({
       approvedSetupHashes: []
     })
-    const approved = { trustedOrcaHooks: { r: { setup: { contentHash: 'abc' } } } }
+    const approved = { r: { setup: { contentHash: 'abc', approvedAt: 1 } } }
     expect(forkAgentSetupRequest(unattended, runtime(approved), { id: 'r' })).toMatchObject({
       approvedSetupHashes: ['abc']
     })
   })
 
   it('a trusted project, a saved hash and a person are left as they asked', () => {
-    const trusted = runtime({ trustedOrcaHooks: { r: { all: true } } })
+    const trusted = runtime({ r: { all: { approvedAt: 1 } } })
     expect(forkAgentSetupRequest(unattended, trusted, { id: 'r' })).toBe(unattended)
     const saved = { ...unattended, approvedSetupHash: 'abc' }
     expect(forkAgentSetupRequest(saved, runtime({}), { id: 'r' })).toBe(saved)

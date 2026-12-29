@@ -142,6 +142,8 @@ export const FORK_REVIEWED_APP: readonly ReviewedGroup[] = [
       'showBotsSection',
       'showProjectsSection',
       'showThreadsSection',
+      'experimentalUnifiedSidebar',
+      'unifiedSidebarView',
       'experimentalWorktreeCardV2',
       'experimentalWslHosts'
     ]

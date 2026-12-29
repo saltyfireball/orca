@@ -5,6 +5,7 @@
 // from a replay built from the stored row; a hand-off and a remote question keep the same order, and
 // an automation's name cannot add a line or close its quotes. Faked: only the chat host that takes
 // the turn.
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -118,7 +119,12 @@ async function host() {
   }
   const service = new AutomationService(store, {
     tickMs: 60_000,
-    botDispatcher: createBotAutomationDispatcher(sessions, fakeResults().results)
+    botDispatcher: createBotAutomationDispatcher(
+      sessions,
+      fakeResults().results,
+      undefined,
+      () => BOT_WORK_CHOICE_DEFAULTS
+    )
   })
   /** An automation in the room, made by `maker`. */
   const make = (name: string, maker: AutomationMaker, prompt = PROMPT): Automation => {
@@ -167,6 +173,7 @@ function replayOf(post: BotGroupMessage, botId = 'bot-a') {
     message: post,
     original: post,
     member: { botId, botName: 'Ada' },
+    peerNames: [],
     roomName: 'Harbor',
     context: '[]'
   })
@@ -302,6 +309,7 @@ describe('other turns on a room automation run', () => {
       message: { ...post, id: 'reply-1', mentioned: true },
       original: post,
       member: { botId: 'bot-b', botName: 'Ada' },
+      peerNames: [],
       roomName: 'Harbor',
       context: '[]'
     })
@@ -327,7 +335,8 @@ describe('other turns on a room automation run', () => {
       [],
       new Map(),
       post,
-      { groupId: h.r.group.id, name: 'Harbor' }
+      { groupId: h.r.group.id, name: 'Harbor' },
+      () => null
     )
     const remote = [...(asked?.bodies.values() ?? [])][0]!.split('\n')
     expect(remote[0]).toMatch(/^You are answering in the shared group "Harbor" as "Osprey"/)

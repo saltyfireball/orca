@@ -8,7 +8,6 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/executio
 import { readLimitScreen } from '../../../shared/fork/limit-resume-parse'
 import { sleeperChatSessionId, sleeperTitle } from '../../../shared/fork/sleepers-ps-sources'
 import { isTuiAgent } from '../../../shared/agent-launch/catalog/tui-agent-config'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { createLaunchedAgentWriteGuard } from '../../runtime/terminal/wait/launched-agent-write-guard'
 import {
   idleRecoveryTerminalPort,
@@ -23,8 +22,7 @@ export const LIMIT_RESUME_AGENTS: readonly string[] = ['claude', 'codex']
 const SCREEN_ROWS = 60
 
 export type LimitResumeRuntime = IdleRecoveryTerminalRuntime &
-  Pick<OrcaRuntimeService, 'sendTerminal'> &
-  ForkRuntimeParts<{ overview: 'getWorktreePs'; mail: 'refusesTurnStop' }>
+  ForkRuntimeParts<{ overview: 'getWorktreePs'; mail: 'refusesTurnStop'; input: 'sendTerminal' }>
 
 export type LimitResumeRows = {
   terminals: LimitResumeTerminalRow[]
@@ -81,7 +79,10 @@ export function liveLimitResumePorts(
       return null
     }
     try {
-      const read = await live.readTerminal(bound.handle, { screen: true, limit: SCREEN_ROWS })
+      const read = await live.parts.queries.readTerminal(bound.handle, {
+        screen: true,
+        limit: SCREEN_ROWS
+      })
       return read.source === 'screen' ? read.tail : null
     } catch {
       return null
@@ -117,7 +118,7 @@ export function liveLimitResumePorts(
       const guard = createLaunchedAgentWriteGuard(live, agent, { unprovableHost: 'refuse' })
       let admitted = false
       try {
-        const sent = await live.sendTerminal(
+        const sent = await live.parts.input.sendTerminal(
           bound.handle,
           { text: '\x1b', enter: false },
           {

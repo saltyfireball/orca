@@ -33,7 +33,7 @@ import {
   noopPtyIpcSurface,
   setPtyHostBindings,
   type PtyIpcSurface
-} from '../../ipc/pty/pty-host-bindings'
+} from '../../runtime/terminal/pty/pty-host-bindings'
 import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { C, O, rig, settleTeammateRig, TEAMMATE } from './teammate-tabs.test-support'
 import { openTerminal, startTerminalsOnTheHost } from './teammate-terminals.test-support'
@@ -49,6 +49,9 @@ vi.mock('../../fork/memory-truth/process-source', () => ({
 vi.mock('../../fork/memory-truth/system-memory', async (importOriginal) => ({
   ...(await importOriginal<typeof SystemMemory>()),
   readLinuxPss: async () => new Map<number, number>()
+}))
+vi.mock('../../memory/linux-process-cpu-collector', () => ({
+  applyLinuxProcessCpu: async () => {}
 }))
 vi.mock('../../memory/host-memory', () => ({
   collectHostMemory: async () => ({

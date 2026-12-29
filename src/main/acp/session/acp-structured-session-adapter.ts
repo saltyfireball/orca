@@ -21,7 +21,11 @@ import * as adapterDeps from './acp-structured-session-adapter-deps'
 import { readAcpLiveOptions } from '../options/acp-live-options'
 import * as perm from '../options/acp-deferred-permission-mode'
 import { trackAcpBackgroundWrite } from '../options/acp-resume-cursor-sync'
-import { acpControlsSettled, applyAcpSessionOption } from '../options/acp-session-option-write'
+import {
+  acpControlsSettled,
+  adoptSentAcpMode,
+  applyAcpSessionOption
+} from '../options/acp-session-option-write'
 import { reportAcpModelOptionSwitch } from '../timeline/acp-session-event-routing'
 import { acpOptionWriteBound, withAcpModelFallback } from '../turns/acp-model-command'
 import * as childStop from '../turns/acp-structured-child-stop'
@@ -33,8 +37,7 @@ import { AcpTextTasks } from '../text-task/acp-text-task'
 import { supportsAcpStructuredLocation } from './acp-structured-location-support'
 import { acpAcquireFailure } from './start/acp-startup-outcome'
 import { openAcpStart } from './start/acp-structured-start-open'
-// Fork (BAD-1146, BAD-1152): the mail notice import comes through the fork hook module.
-import { forkAcpInput, forkAcpMeta, orchestrationMailNotice } from '../../fork/acp-adapter-hooks'
+import { forkAcpInput, forkAcpMeta } from '../../fork/acp-adapter-hooks'
 import { AcpSessionDispatchGates } from './acp-dispatch-gates'
 
 type SessionAdapter = adapterTypes.StructuredAgentSessionAdapter
@@ -113,8 +116,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
       return rejectedAcpDispatch(lost)
     }
     const session = this.live(input.sessionId)
-    const mail = orchestrationMailNotice(input.body.from) !== null
-    return this.dispatchGates.track(session, mail, () => this.dispatchTo(session, input, mail))
+    return this.dispatchGates.track(session, input, (mail) => this.dispatchTo(session, input, mail))
   }
 
   private async dispatchTo(
@@ -168,6 +170,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
       const commit = fallback.admitting(() => {
         msgOptions.assertAcpConfirmedModel(session, prepared.confirmedModel)
         assertLiveInputTurn(liveTurnId, session.lane.openTurnId)
+        const fresh = !session.turns.running
         session.turns.dispatch(
           {
             clientMessageId: input.clientMessageId,
@@ -180,6 +183,9 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
           },
           mail ? 'mail' : acpSteerMode(session, input.body)
         )
+        if (fresh) {
+          adoptSentAcpMode(session.options)
+        }
         this.children.staleModels.admitted(sessionId, session.options)
       })
       return admitAcpDispatch(session, input.admitFreshInput, isCurrent, commit, signal)
@@ -277,6 +283,9 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
 
   capturePendingOutput: SessionAdapter['capturePendingOutput'] = (input) =>
     this.children.capturePendingOutput?.(input)
+
+  usageLimitResetRead = (id: string, turnItemId: string) =>
+    this.children.sessions.get(id)?.resetReads?.get(turnItemId)?.ready
 
   holdsDispatch = (id: string): boolean => {
     const s = this.session(id)

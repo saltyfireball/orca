@@ -1,6 +1,7 @@
 // BAD-1112: an agent.* rule saved the way the CLI saves it, over the real automation.create (its
 // params schema and the bot connector check), for a bot with no connectors; one agent finish then
 // starts it once through the real source and run service, and the ledger file is written.
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import '../../runtime/rpc/dispatch/testing/unused-default-rpc-methods.test-fixture'
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -90,7 +91,12 @@ describe('an agent.* rule for a bot with no connectors', () => {
 
     const service = new AutomationService(store, {
       tickMs: 60_000,
-      botDispatcher: createBotAutomationDispatcher(fakeSessions(), fakeResults().results)
+      botDispatcher: createBotAutomationDispatcher(
+        fakeSessions(),
+        fakeResults().results,
+        undefined,
+        () => BOT_WORK_CHOICE_DEFAULTS
+      )
     })
     const ledgerPath = join(testState.dir, AGENT_EVENT_LEDGER_FILE_NAME)
     const ledger = new AgentEventLedger(ledgerPath)

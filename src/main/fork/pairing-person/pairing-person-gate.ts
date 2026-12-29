@@ -101,7 +101,7 @@ export type PairingCallerEvidence = {
 
 async function terminalHostsAgent(ctx: GateContext, handle: string): Promise<boolean> {
   try {
-    return (await ctx.runtime.getTerminalAgentStatus(handle)).isRunningAgent
+    return (await ctx.runtime.parts.agents.getTerminalAgentStatus(handle)).isRunningAgent
   } catch {
     // A handle this host does not know is no terminal of its agents.
     return false

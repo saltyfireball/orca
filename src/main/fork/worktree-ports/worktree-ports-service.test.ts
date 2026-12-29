@@ -123,15 +123,19 @@ describe('forkWorktreePortKeep', () => {
     let listener: ((event: { kind: 'created' | 'removed'; worktreeId: string }) => void) | null =
       null
     const runtime = {
-      onWorktreeLifecycle: vi.fn((next: NonNullable<typeof listener>) => {
-        listener = next
-        return () => {}
-      }),
+      parts: {
+        events: {
+          onWorktreeLifecycle: vi.fn((next: NonNullable<typeof listener>) => {
+            listener = next
+            return () => {}
+          })
+        }
+      },
       requireStore: () => ({ getRepos: () => [{ id: 'other', path: '/nowhere-on-this-host' }] })
     }
     await startForkWorktreePorts(runtime)
     await startForkWorktreePorts(runtime)
-    expect(runtime.onWorktreeLifecycle).toHaveBeenCalledTimes(1)
+    expect(runtime.parts.events.onWorktreeLifecycle).toHaveBeenCalledTimes(1)
     expect(registry.list().map((block) => block.worktreeId)).toEqual(['other::/w/b'])
     listener!({ kind: 'removed', worktreeId: 'other::/w/b' })
     expect(registry.list()).toEqual([])

@@ -37,7 +37,7 @@ function formatHelp(specs: CommandSpec[], commandPath: string[]): string {
   if (commandPath.length > 0) {
     const { nextSteps } = unknownCommandData(specs, commandPath)
     const recovery = nextSteps.map((step) => `Next step: ${withInvokedCliCommand(step)}`).join('\n')
-    return `Unknown command: ${commandPath.join(' ')}${recovery ? `\n${recovery}` : ''}\n\n${withInvokedCliCommand(rootHelp(specs))}`
+    return `Unknown command: ${commandPath.join(' ')}${recovery ? `\n${recovery}` : ''}`
   }
 
   return withInvokedCliCommand(rootHelp(specs))

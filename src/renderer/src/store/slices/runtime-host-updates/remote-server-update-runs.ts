@@ -140,7 +140,6 @@ export function createRemoteServerUpdateRuns(
       // A check in flight is about to replace the targets; starting now would act on a stale cohort.
       const state = get()
       if (
-        state.remoteServerUpdatesRunning ||
         state.remoteServerUpdatesChecking ||
         (expectedCheck && expectedCheck.revision !== state.remoteServerUpdatesCheckRevision)
       ) {
@@ -152,6 +151,7 @@ export function createRemoteServerUpdateRuns(
         : state.remoteServerUpdateCheckOptions
       const entries = [...state.remoteServerUpdates.values()].filter(
         (entry) =>
+          !inFlight.runOwners.has(entry.environmentId) &&
           (selected.size === 0
             ? isRemoteServerBatchUpdatable(entry)
             : (entry.phase === 'available' || entry.phase === 'failed') &&
@@ -174,12 +174,19 @@ export function createRemoteServerUpdateRuns(
         remoteServerUpdates: new Map([...state.remoteServerUpdates, ...queued]),
         remoteServerUpdatesRunning: true
       }))
+      const runOwner = {}
+      const release = (environmentId: string): void => {
+        if (inFlight.runOwners.get(environmentId) === runOwner) {
+          inFlight.runOwners.delete(environmentId)
+        }
+      }
       // Every row the batch owns, queued or finished, not just the ones running right now.
       for (const entry of entries) {
         const pinned = pairings.get(entry.environmentId)
         if (pinned !== undefined) {
           inFlight.batchPairings.set(entry.environmentId, pinned)
         }
+        inFlight.runOwners.set(entry.environmentId, runOwner)
       }
       try {
         await runRemoteServerUpdateBatch(
@@ -205,13 +212,27 @@ export function createRemoteServerUpdateRuns(
                 ...(pastLiveTerminals ? { pastLiveTerminals } : {})
               }
             )
-            const done = await observer.watch(run, () => ownsEntry(get, shown)())
-            fork.forkFollowHeldInstall(done, get, set, createTransport(pairings)) // Fork (BAD-1246)
+            try {
+              const done = await observer.watch(run, () => ownsEntry(get, shown)())
+              fork.forkFollowHeldInstall(done, get, set, createTransport(pairings)) // Fork (BAD-1246)
+            } finally {
+              // Before the batch ends, so a failed server can be retried while others still update.
+              release(entry.environmentId)
+            }
           }
         )
       } finally {
-        inFlight.batchPairings.clear()
-        set({ remoteServerUpdatesRunning: false, remoteServerUpdatesLastCheckedAt: Date.now() })
+        for (const entry of entries) {
+          release(entry.environmentId)
+          // A server still owned here is in a newer run, which pinned it again.
+          if (!inFlight.runOwners.has(entry.environmentId)) {
+            inFlight.batchPairings.delete(entry.environmentId)
+          }
+        }
+        set({
+          remoteServerUpdatesRunning: inFlight.runOwners.size > 0,
+          remoteServerUpdatesLastCheckedAt: Date.now()
+        })
         runOwedRecheck(get, set)
       }
     },

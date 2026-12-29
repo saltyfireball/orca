@@ -36,6 +36,10 @@ import {
   readJournalDomainTurnAttributions,
   type JournalTurnAttribution
 } from './journal-domain-turn-attribution'
+import {
+  readJournalDomainUsageLimitedWorkflows,
+  type JournalUsageLimitedWorkflow
+} from './journal-domain-usage-limited-workflows'
 export type JournalConsumerRead =
   | { kind: 'naming-prompt'; hostStartedAt?: number }
   | { kind: 'automation-run'; messageId: string; inputIds: readonly string[] }
@@ -58,6 +62,7 @@ export type JournalConsumerRead =
   | { kind: 'first-submitted-prompt'; sinceMs: number }
   /** Fork (BAD-1621): when the owner last typed into the chat, at or after `sinceMs`. */
   | { kind: 'fork-owner-typed-at'; sinceMs: number }
+  | { kind: 'usage-limited-workflows' }
 
 export type JournalConsumerReadResult =
   | { kind: 'naming-prompt'; prompt: string }
@@ -81,6 +86,7 @@ export type JournalConsumerReadResult =
   | { kind: 'accepted-send-of-row'; submission: AgentJournalSubmission | null }
   | { kind: 'first-submitted-prompt'; first: JournalFirstSubmittedPrompt }
   | { kind: 'fork-owner-typed-at'; at: number | null }
+  | { kind: 'usage-limited-workflows'; runs: JournalUsageLimitedWorkflow[] }
 
 /** Consumer-specific populations never hydrate an unrelated conversation. */
 export function readJournalDomainConsumer(
@@ -119,6 +125,9 @@ export function readJournalDomainConsumer(
   }
   if (operation.kind === 'automation-result-notes') {
     return { kind: operation.kind, snapshot: readAutomationResultNotes(scope, floor) }
+  }
+  if (operation.kind === 'usage-limited-workflows') {
+    return { kind: operation.kind, runs: readJournalDomainUsageLimitedWorkflows(scope, floor) }
   }
   switch (operation.kind) {
     case 'operation-window':

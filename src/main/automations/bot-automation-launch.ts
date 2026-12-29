@@ -1,3 +1,5 @@
+import type { BotWorkChoices } from '#shared/bots/settings/bot-work-choices'
+import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
 import type {
   Automation,
   AutomationBotResultsTo
@@ -160,6 +162,7 @@ function threadResults(
     sessionId,
     agent: target.bot.agent,
     bot: { kind: 'bot', botId: target.bot.id },
+    account: event?.account,
     ...(slackPlace ? { slackPlace } : {})
   }
   return event?.conversation && threads?.adopt(event.conversation, chat, run.title)
@@ -171,7 +174,9 @@ function threadResults(
 export function createBotAutomationDispatcher(
   sessions: BotAutomationSessions,
   results: BotRunResults,
-  threads?: BotRunThreads
+  threads: BotRunThreads | undefined,
+  /** How the bot works now, the host's default included. */
+  workChoices: (bot: Bot) => BotWorkChoices
 ): AutomationBotLauncher {
   return async ({ automation, run, target, gate }) => {
     const asker = run.event ? automationEventAsker(run.event, target.bot.members) : null
@@ -238,7 +243,14 @@ export function createBotAutomationDispatcher(
           ? { kind: 'bot-chat', chatId: chosenChat }
           : { kind: 'chat' }
     // Fork (BAD-1129, BAD-1146, BAD-1592): the run's text says who made it, framed for where it goes.
-    const message = fork.runMessage(automation, run, asker, destination, target)
+    const message = fork.runMessage(
+      automation,
+      run,
+      asker,
+      destination,
+      target,
+      botWorkChoiceTexts(workChoices(target.bot)).questions.expiredWait
+    )
     const { text, automationRun } = message
     const fields: BotRunFields = {
       memorySource: message.memorySource,

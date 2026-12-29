@@ -18,6 +18,7 @@ import {
   type QueuedMessageTestRig
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { createAutomationLaunchGate } from '../../automations/launch/automation-launch-gate'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 
 const live = vi.hoisted(() => ({ host: undefined as unknown }))
 vi.mock('../../native-chat/agent-session-wire/host/structured-agent-session-registry', () => ({
@@ -42,10 +43,10 @@ afterEach(async () => {
 })
 
 function launch(current: QueuedMessageTestRig, wakeChat: string) {
-  const runtime = {
+  const runtime = withFlatParts({
     openAgentSessionRecordStore: async () => current.store,
     ensureStructuredAgentSessionHost: async () => undefined
-  }
+  })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the chat launch reads only these fields.
   const request = {
     automation: {

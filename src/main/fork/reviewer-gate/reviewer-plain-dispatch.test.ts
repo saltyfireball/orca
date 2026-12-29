@@ -101,7 +101,7 @@ async function plainDispatchDone(options: Plain = {}) {
   const db = new OrchestrationDb(':memory:')
   dbs.push(db)
   const runtime = new OrcaRuntimeService(partialRuntimeStore({}))
-  runtime.setOrchestrationDb(db)
+  runtime.parts.crew.setOrchestrationDb(db)
   const ctx = { runtime } satisfies RpcContext
   const runId = db.runs.createRun({
     objective: 'review a plain dispatch',
@@ -111,7 +111,7 @@ async function plainDispatchDone(options: Plain = {}) {
   vi.spyOn(runtime, 'getTerminalProcessIncarnation').mockImplementation((handle) =>
     handle.startsWith('term_') ? `runtime_test:${handle}:1` : null
   )
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: vi.fn(),
     kill: vi.fn(),
     getForegroundProcess: async () => options.terminalAgent ?? 'zsh'
@@ -132,11 +132,13 @@ async function plainDispatchDone(options: Plain = {}) {
   vi.spyOn(runtime, 'getLiveTerminalPaneKey').mockImplementation((handle) =>
     runtime.getTerminalPaneKey(handle)
   )
-  vi.spyOn(runtime, 'sendTerminalAgentPrompt').mockImplementation(async (handle, prompt) => ({
-    handle,
-    accepted: true,
-    bytesWritten: prompt.length
-  }))
+  vi.spyOn(runtime.parts.input, 'sendTerminalAgentPrompt').mockImplementation(
+    async (handle, prompt) => ({
+      handle,
+      accepted: true,
+      bytesWritten: prompt.length
+    })
+  )
 
   const { task } = (await call(
     'orchestration.taskCreate',
@@ -172,13 +174,15 @@ async function plainDispatchDone(options: Plain = {}) {
     getProjectGroups: () => []
   } as never)
   const looked: string[] = []
-  vi.spyOn(runtime, 'resolveRuntimeFileTarget').mockImplementation(async (selector) => {
-    looked.push(selector)
-    return {
-      worktree: { repoId: 'repo_1', path: folder, git: { branch: 'main' } },
-      executionHostId: 'local'
-    } as never
-  })
+  vi.spyOn(runtime.parts.commands, 'resolveRuntimeFileTarget').mockImplementation(
+    async (selector) => {
+      looked.push(selector)
+      return {
+        worktree: { repoId: 'repo_1', path: folder, git: { branch: 'main' } },
+        executionHostId: 'local'
+      } as never
+    }
+  )
 
   const gated = await forkGateWorkerDone(
     runtime,

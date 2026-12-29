@@ -1,6 +1,7 @@
 # Renderer Object.keys/values/entries over a per-workspace tab map, per file.
-# This is a RATCHET: counts may only go DOWN. A viewed teammate workspace lives in these maps
-# under a person key; walk them through ownWorkspaceEntries/Values/Keys instead.
+# This is a RATCHET: counts may only go DOWN. A viewed teammate workspace lives in these maps too.
+# *ByWorktree: walk ownWorkspaceEntries/Values/Keys. *ByTabId: those skip nothing there; read by
+# the id of each tab in this window's own workspaces.
 # Prune after a fix: pnpm check:whole-workspace-map-walk-ratchet --prune
 1 src/renderer/src/app-shell/ipc-events/browser/browser-automation-bootstrap-lease.ts
 1 src/renderer/src/app-shell/ipc-events/browser/browser-request-handlers.ts
@@ -19,7 +20,7 @@
 2 src/renderer/src/components/settings/terminal/session-management/ManageSessionsSection.tsx
 1 src/renderer/src/components/sidebar/workspace-card/activity/use-worktree-activity-status.ts
 2 src/renderer/src/components/status-bar/accounts/codex-restart-status-summary.ts
-5 src/renderer/src/components/status-bar/resources/pty/resource-pty-view-model.ts
+4 src/renderer/src/components/status-bar/resources/pty/resource-pty-view-model.ts
 1 src/renderer/src/components/status-bar/resources/session-actions/resource-session-navigation.ts
 1 src/renderer/src/components/status-bar/resources/workspace-attribution/merge-snapshot-and-sessions.ts
 4 src/renderer/src/components/status-bar/resources/workspace-attribution/resource-session-bindings.ts
@@ -135,6 +136,5 @@
 1 src/renderer/src/store/terminals/tabs/presentation/renamable-unified-tab.ts
 1 src/renderer/src/store/terminals/tabs/presentation/terminal-tab-appearance.ts
 1 src/renderer/src/store/terminals/tabs/terminal-tab-navigation.ts
-1 src/renderer/src/store/terminals/terminal-ephemeral-state.ts
 2 src/renderer/src/store/workspace-layout/frames/workspace-layout-frame-slices.ts
 1 src/renderer/src/store/workspace-layout/frames/workspace-layout-frame-store-view.ts

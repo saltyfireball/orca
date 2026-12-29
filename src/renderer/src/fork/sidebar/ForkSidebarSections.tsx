@@ -19,7 +19,15 @@ export function ForkSidebarSections(): React.JSX.Element {
 }
 
 /** Upstream's cards intro notice, then the workspace tag filter. */
-export function IntroNoticeAndTagFilter(): React.JSX.Element {
+export function IntroNoticeAndTagFilter({
+  threadListOnly
+}: {
+  threadListOnly: boolean
+}): React.JSX.Element | null {
+  // Upstream v1.4.326's thread-only list has no worktree cards to introduce or filter.
+  if (threadListOnly) {
+    return null
+  }
   return (
     <>
       <WorktreeCardsIntroNotice />

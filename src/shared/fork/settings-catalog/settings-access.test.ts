@@ -63,7 +63,6 @@ describe('keys that widen what agents may run, spend or merge need a person', ()
     'forkReviewerGateMaxRounds',
     'forkCompletionContractLaterPushHours',
     // BAD-1577 and BAD-1582: reset confirmations, bots, teams, auto-merge, billing and account order.
-    'skipClaudeRateLimitResetConfirm',
     'skipCodexRateLimitResetConfirm',
     'botsEnabled',
     'claudeAgentTeamsMode',

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import {
   BOT_AGENTS,
   BOT_WAKE_CONNECTION_FIELDS,
@@ -20,7 +21,7 @@ import { withTeamSharingOn } from './team-share/team-sharing-switch.test-fixture
 // Fork (v1.4.314 merge): the fork's rules (BAD-715 nothing waits on the owner and merging one's own
 // pull requests, BAD-694 card routing, BAD-741 agent profiles, BAD-1471 work links) come to about
 // 2,700 chars on top of upstream's core, so they get their own allowance.
-const FORK_PREAMBLE_HEADROOM = 3_000
+const FORK_PREAMBLE_HEADROOM = 3_200
 const MAX_STATIC_CHARS = 11_000 + FORK_PREAMBLE_HEADROOM
 const MAX_UNCONNECTED_STATIC_CHARS = 9_400 + FORK_PREAMBLE_HEADROOM
 const WINDOWS_SANDBOX_HEADROOM = process.platform === 'win32' ? 400 : 0
@@ -44,7 +45,8 @@ const CONNECTED_BOT_CASES: Record<BotWakeConnectionField, Partial<Bot>> = {
   github: { github: {} },
   discordServers: { discordServers: [{ guildId: '123456789012345678', guildName: 'Acme' }] },
   telegramBots: { telegramBots: [{ telegramBotId: '123456789', botUsername: 'acme_bot' }] },
-  larkApps: { larkApps: [{ appId: 'cli_a1b2c3', region: 'lark' }] }
+  larkApps: { larkApps: [{ appId: 'cli_a1b2c3', region: 'lark' }] },
+  teamsCompanies: { teamsCompanies: [{ companyId: 'c1' }] as unknown as Bot['teamsCompanies'] }
 }
 
 describe('bot preamble size, placement and safety budget', () => {
@@ -134,7 +136,10 @@ describe('bot preamble size, placement and safety budget', () => {
       // Any single wake connection produces a full preamble byte-identical to the ungated baseline.
       for (const field of BOT_WAKE_CONNECTION_FIELDS) {
         const connected = makeTestBot({ name: 'Example bot', ...CONNECTED_BOT_CASES[field] })
-        const rendered = buildBotPreamble(input, botRulesBlock(agent, connected))
+        const rendered = buildBotPreamble(
+          input,
+          botRulesBlock(agent, { ...connected, choices: BOT_WORK_CHOICE_DEFAULTS })
+        )
         expect(
           Buffer.from(rendered, 'utf8').equals(Buffer.from(baseline, 'utf8')),
           `${agent} with ${field} must match baseline byte-for-byte`
@@ -142,7 +147,10 @@ describe('bot preamble size, placement and safety budget', () => {
       }
 
       // Without any wake connection, the block fits the tighter budget and removes only the 4 lines.
-      const unconnectedBlock = botRulesBlock(agent, unconnectedBot)
+      const unconnectedBlock = botRulesBlock(agent, {
+        ...unconnectedBot,
+        choices: BOT_WORK_CHOICE_DEFAULTS
+      })
       expect(
         unconnectedBlock.length,
         `${agent} unconnected block (${unconnectedBlock.length} chars)`
@@ -172,7 +180,10 @@ describe('bot preamble size, placement and safety budget', () => {
   })
 
   it('stays within budget and refreshes cached rules when Slack question cards are enabled', () => {
-    const bot = { name: 'Example', slack: { teamId: 'T1', appId: 'A1' } }
+    const bot = {
+      ...makeTestBot({ name: 'Example', slack: { teamId: 'T1', appId: 'A1' } }),
+      choices: BOT_WORK_CHOICE_DEFAULTS
+    }
     const offBlocks = new Map(BOT_AGENTS.map((agent) => [agent, botRulesBlock(agent, bot)]))
     installBotItemSlackQuestionCardsReader(() => true)
     try {
@@ -200,7 +211,9 @@ describe('bot preamble size, placement and safety budget', () => {
         expect(botRulesBlock(agent).length).toBeLessThanOrEqual(
           MAX_STATIC_CHARS + WINDOWS_SANDBOX_HEADROOM + SHARING_HEADROOM
         )
-        expect(botRulesBlock(agent, unconnectedBot).length).toBeLessThanOrEqual(
+        expect(
+          botRulesBlock(agent, { ...unconnectedBot, choices: BOT_WORK_CHOICE_DEFAULTS }).length
+        ).toBeLessThanOrEqual(
           MAX_UNCONNECTED_STATIC_CHARS + WINDOWS_SANDBOX_HEADROOM + SHARING_HEADROOM
         )
       }

@@ -113,7 +113,7 @@ export function bindCardRouteCalls(ctx: HandlerContext): CardRouteCalls {
             context: ask.context,
             questions: [{ prompt: ask.question, options: ask.options, recommended: 0 }]
           }
-          await client.call('bots.items.set', {
+          await client.call<unknown>('bots.items.set', {
             ...callerChat(),
             item: String(added.result.item.number),
             status: botItemStatusFromCli('needs-you'),

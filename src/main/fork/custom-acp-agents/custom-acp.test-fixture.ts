@@ -133,7 +133,7 @@ export async function customAcpRuntime(appRoot: string, work: string) {
   const { OrcaRuntimeService } = await import('../../runtime/orca-runtime')
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the test store is the persistence store the app uses.
   const runtime = new OrcaRuntimeService(store as never)
-  runtime.setOrchestrationDb(new OrchestrationDb(':memory:'))
+  runtime.parts.crew.setOrchestrationDb(new OrchestrationDb(':memory:'))
   await installForkCustomAcpAgentsOnHost({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the host reads only forkCustomAcpAgents of the settings.
     readSettings: () => store.getSettings() as never,

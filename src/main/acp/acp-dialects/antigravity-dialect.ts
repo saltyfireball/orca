@@ -3,6 +3,7 @@ import {
   ANTIGRAVITY_VERIFICATION_REQUIRED,
   isAntigravityVerificationNotice
 } from '../../../shared/agent-accounts/antigravity/antigravity-account-verification'
+import { toolCallHasSideEffects } from '#shared/agent-session/requests/tool-call-side-effects'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import { AcpAgentError, acpErrorDataWords } from '../transport/acp-errors'
@@ -16,6 +17,7 @@ import {
 } from './antigravity-question-requests'
 import { acpReplyNoticeFailure } from './acp-reply-notice-failure'
 import { antigravityChildToolAgentId, antigravityChildUpdate } from './antigravity-child-sessions'
+import { antigravityContextWindow } from './antigravity-context-window'
 import { ANTIGRAVITY_AGENT_TASK_KILL } from './antigravity-task-kill'
 import {
   ANTIGRAVITY_LOST_MODELS_MESSAGE,
@@ -245,6 +247,8 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   // Schedules and workflows start asynchronously in agy and survive non-cancel turn errors;
   // backgrounded run_command calls are already tracked by inTurnBackgroundExecute.
   canOutliveFailedTurn: (call) => call.name === 'schedule' || call.name === 'run_workflow',
+  // Judged by name alone: a command that only reads (`tail -f`) can still detach.
+  canOutliveTurn: (call) => toolCallHasSideEffects(call.name, undefined),
   // Fork (BAD-1575): before 1.5.26 agy acp saved the MCP headers and tokens Orca hands it into
   // conversations and forks. BAD-1440: before 1.5.24 its default and accept-edits modes skipped
   // protected paths, Ask rules and force_ask hooks. Before 1.5.15 the turn ended while subagents ran.
@@ -338,6 +342,7 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   compactCommandIsOptional: true,
   // agy's compaction usage_update carries the summarization call's pre-compaction total.
   compactionUsageIsStale: true,
+  workingContextWindow: antigravityContextWindow,
   structuredPlanTasks: true,
   familyEfforts: antigravityFamilyEfforts,
   modelVariantFamilies: ANTIGRAVITY_MODEL_VARIANT_FAMILIES,

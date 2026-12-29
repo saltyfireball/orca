@@ -5,6 +5,7 @@
 // counts, a paired server takes the act only when the deputy's host relays it, everything done is
 // recorded as the deputy's for the owner (the automation, its runs, the new bot, the log), and the
 // hard gates stay shut under the grant.
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -141,7 +142,12 @@ function machine(store: Store) {
   const sessions = fakeSessions()
   const service = new AutomationService(store, {
     tickMs: 60_000,
-    botDispatcher: createBotAutomationDispatcher(sessions, fakeResults().results)
+    botDispatcher: createBotAutomationDispatcher(
+      sessions,
+      fakeResults().results,
+      undefined,
+      () => BOT_WORK_CHOICE_DEFAULTS
+    )
   })
   runtime.setAutomationService(service)
   return {

@@ -47,6 +47,8 @@ export const FORK_SETTINGS_ROWS_EXPERIMENTAL = {
     '{"t":{"k":"boolean"},"d":"Legacy persisted key from before the sidekick -> pet rename; read only during migration, new writes use experimentalPet.","o":true}',
   experimentalSlackQuestionCards:
     '{"t":{"k":"boolean"},"d":"Experimental: bots post Slack question cards for qualifying Needs you items. Host-owned; default off.","o":true}',
+  experimentalUnifiedSidebar:
+    '{"t":{"k":"boolean"},"d":"Experimental: threads and workspaces share one sidebar list. Unset means no choice, so a later default can still apply.","o":true}',
   experimentalWorktreeCardV2:
     '{"t":{"k":"boolean"},"d":"Minimal (v2) worktree card layout (when experimentalNewWorktreeCardStyle is on).","o":true}',
   experimentalWslHosts:

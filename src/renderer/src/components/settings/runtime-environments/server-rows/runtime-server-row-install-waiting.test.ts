@@ -26,6 +26,7 @@ function line(remoteUpdate: RemoteServerUpdateEntry) {
     row: {
       accessRevoked: false,
       serverReplaced: false,
+      effectiveDetails: undefined,
       problem: null,
       probeFailed: false,
       compatibilityBlocked: false

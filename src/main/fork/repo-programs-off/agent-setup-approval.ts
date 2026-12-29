@@ -23,7 +23,12 @@ type Marked = { forkSetupNeedsHostApproval?: true }
 /** The request with the host's approved setup hashes when an unwatched create sent none. */
 export function forkAgentSetupRequest<R extends SetupRequest>(
   request: R,
-  runtime: Parameters<typeof readUnattendedSetupTrustContext>[0],
+  runtime: {
+    parts: {
+      commands: Parameters<typeof readUnattendedSetupTrustContext>[0]
+      catalog: Parameters<typeof readUnattendedSetupTrustContext>[1]
+    }
+  },
   repo: { id: string }
 ): R & Marked {
   if (
@@ -33,7 +38,7 @@ export function forkAgentSetupRequest<R extends SetupRequest>(
   ) {
     return request
   }
-  const trust = readUnattendedSetupTrustContext(runtime)
+  const trust = readUnattendedSetupTrustContext(runtime.parts.commands, runtime.parts.catalog)
   const hooks = trust?.trustedOrcaHooks
   if (hooks && canUseRepoWideTrust(hooks, trust.repos ?? [repo], repo.id)) {
     return request

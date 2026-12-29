@@ -14,7 +14,11 @@ import { toggleAgentDashboardFromShortcut } from './agent-dashboard-command'
 import { toggleNeedsYou } from '@/fork/needs-you/needs-you-store'
 import { openNewWorkspaceFromShortcut } from './new-workspace-command'
 import { toggleQuickOpenFromShortcut } from './quick-open-command'
-import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
+import {
+  selectGroupIdBehindStartPage,
+  selectPendingCreationShown
+} from '@/lib/workspace/creation/worktree-creation-surface'
+import { selectStartPageShown } from '@/store/slices/ui/start-page-state'
 import { canNavigateWorktreeHistory } from '@/app-shell/chrome/titlebar-worktree-history-controls'
 import { registerUnmountedWorkspaceCycleShortcutListener } from './unmounted-workspace-cycle-shortcut'
 import { moveActiveTabToNewWindow } from '@/lib/workspace/ownership/move-active-tab-to-new-window'
@@ -63,6 +67,10 @@ export function jumpToWorktreeIndexFromShortcut(index: number): void {
   const visibleTargets = getVisibleWorktreeShortcutTargets()
   const target = visibleTargets[index]
   if (target) {
+    if (target.open) {
+      target.open()
+      return
+    }
     if (target.focusWindowKey) {
       void focusWindowByKey(target.focusWindowKey)
       return
@@ -77,8 +85,15 @@ export function jumpToWorktreeIndexFromShortcut(index: number): void {
 }
 
 export function jumpToTabIndexFromShortcut(index: number): void {
+  const store = useAppStore.getState()
   // Why: main already consumed the key, so drop it while Cmd+J or any modal covers the tabs.
-  if (useAppStore.getState().activeModal === 'worktree-palette' || isModalBackdropShown()) {
+  if (store.activeModal === 'worktree-palette' || isModalBackdropShown()) {
+    return
+  }
+  if (selectStartPageShown(store)) {
+    if (selectGroupIdBehindStartPage(store) !== null && activateTabNumberShortcut(index)) {
+      store.leaveStartPage()
+    }
     return
   }
   activateTabNumberShortcut(index)
@@ -87,7 +102,7 @@ export function jumpToTabIndexFromShortcut(index: number): void {
 export function navigateWorktreeHistoryFromShortcut(direction: 'back' | 'forward'): void {
   const store = useAppStore.getState()
   // Why: mirror the title-bar arrows and in-renderer shortcut availability across all platforms.
-  if (selectWorktreeCreationSurfaceShown(store) || !canNavigateWorktreeHistory(store)) {
+  if (selectPendingCreationShown(store) || !canNavigateWorktreeHistory(store)) {
     return
   }
   if (direction === 'back') {

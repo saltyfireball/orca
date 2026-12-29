@@ -1,5 +1,5 @@
 import { mainSessionFetch } from '../../network/main-session-fetch'
-import type { ChangelogData } from '../../../shared/updater/update-status-types'
+import type { ChangelogData } from '#shared/updater/update-status-types'
 import { forkChangelogPageUrl, forkFeedUrl } from '../../fork/blackfish-share/blackfish-share-hosts'
 import { compareVersions } from './updater-fallback'
 

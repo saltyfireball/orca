@@ -240,7 +240,7 @@ function MobileNativeChatPermissionImpl({
       onPress={() => respond(option, opensUrl)}
     >
       <Text
-        numberOfLines={split ? 2 : undefined}
+        numberOfLines={split ? 3 : undefined}
         style={[
           askStyles.rowTitle,
           styles.optionTitle,

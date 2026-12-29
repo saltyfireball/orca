@@ -118,6 +118,8 @@ export function bindMainProcessPluginRuntimeAndEvents(input: {
     })
   )
   // Fork (SLRM-2383): reserve and release the workspace's port block (FORK.md).
-  registerRollback(runtime.onWorktreeLifecycle(withForkWorktreePorts(emitPluginWorktreeLifecycle)))
+  registerRollback(
+    runtime.parts.events.onWorktreeLifecycle(withForkWorktreePorts(emitPluginWorktreeLifecycle))
+  )
   bindDesktopPluginNotices(pluginService, store)
 }

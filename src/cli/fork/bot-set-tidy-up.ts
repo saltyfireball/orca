@@ -15,7 +15,6 @@ import { getOptionalStringFlag } from '../arguments/flags'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
-import type { BotsListResult } from '../bots/bot'
 
 export const BOT_TIDY_UP_VALUES = ['on', 'off', 'night', 'week'] as const
 
@@ -114,7 +113,7 @@ export const FORK_BOT_SHOW_HANDLERS: Record<string, CommandHandler> = {
     if (!selector) {
       throw invalid('Name the bot with --bot <name>.')
     }
-    const listed = await ctx.client.call<BotsListResult>('bots.list')
+    const listed = await ctx.client.call('bots.list')
     const key = selector.toLowerCase()
     const bot =
       listed.result.bots.find((entry) => entry.id === selector) ??

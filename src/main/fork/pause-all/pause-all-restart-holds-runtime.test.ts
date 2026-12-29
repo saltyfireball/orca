@@ -93,7 +93,7 @@ async function appStart() {
   const { OrcaRuntimeService } = await import('../../runtime/orca-runtime')
   const runtime = new OrcaRuntimeService(store as never)
   const db = new OrchestrationDb(dbFile)
-  runtime.setOrchestrationDb(db)
+  runtime.parts.crew.setOrchestrationDb(db)
   const reopen = vi
     .spyOn(runtime.parts.mobileTerminals, 'resumeAgentSessionInWorkspace')
     .mockResolvedValue({ ok: true, handle: 'term_resumed' } as never)

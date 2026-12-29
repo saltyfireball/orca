@@ -25,7 +25,7 @@ export async function forkResolveItemCardRefs(
   if (!refs.some(isBareItemCardKey)) {
     return [...refs]
   }
-  const loaded = runtime.loadLinearCommands()
+  const loaded = runtime.parts.commands.loadLinearCommands()
   // Each key reports its own failure, a missing connection included.
   loaded.catch(() => undefined)
   return Promise.all(

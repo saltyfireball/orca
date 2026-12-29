@@ -65,7 +65,7 @@ const pullRequests = createGoalPullRequests({
       return null
     }
     const store = runtime.requireStore()
-    const target = await runtime.resolveRuntimeFileTarget(`id:${worktreeId}`)
+    const target = await runtime.parts.commands.resolveRuntimeFileTarget(`id:${worktreeId}`)
     const workspace = await prWatchWorkspaceSources({
       resolveRuntimeFileTarget: async () => target,
       store: () => runtime.requireStore()

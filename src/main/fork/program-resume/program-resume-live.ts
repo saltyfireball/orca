@@ -128,7 +128,9 @@ type ProgramResumeStore = {
 
 export type ForkProgramResumeRuntime = {
   requireStore: () => ProgramResumeStore
-  writeTerminalPreviewInput: (ptyId: string, data: string) => Promise<boolean>
+  parts: {
+    input: { writeTerminalPreviewInput: (ptyId: string, data: string) => Promise<boolean> }
+  }
 }
 
 function anySession(
@@ -221,7 +223,7 @@ export function startForkProgramResume(runtime: ForkProgramResumeRuntime): void 
     paneExists: (paneKey) => paneInLayouts(store, paneKey),
     hasOwnResume: (paneKey) => paneHasOwnResume(store, paneKey),
     confirm: confirm ? (offer) => confirm!(offer) : null,
-    write: (ptyId, data) => runtime.writeTerminalPreviewInput(ptyId, data),
+    write: (ptyId, data) => runtime.parts.input.writeTerminalPreviewInput(ptyId, data),
     onPauseAllReleased: (listener) =>
       onForkPauseAllChanged((state) => {
         if (!state.engaged) {

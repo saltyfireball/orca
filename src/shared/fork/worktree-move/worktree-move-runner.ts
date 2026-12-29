@@ -4,7 +4,7 @@
 import { errorMessage } from '../../errors/error-message'
 import type { RpcMethodName } from '../../rpc-contract/rpc-params-catalog.generated'
 import type { ProjectHostSetup } from '../../project/project-types'
-import type { RuntimeWorktreeCreateResult } from '../../worktree/catalog/runtime-worktree-contracts'
+import type { RpcResultByMethod } from '../../rpc-contract/rpc-result-by-method'
 import { structuredAgentSessionCreateParams } from '../../agent-session/lifecycle/operations/structured-agent-session-create'
 import { createOrcaSessionId } from '../../agent-session/identity/orca-session-address'
 import {
@@ -181,12 +181,12 @@ export async function runWorktreeMove(args: WorktreeMoveRunArgs): Promise<Worktr
         branchNameOverride: plan.branch,
         branchIntent: 'open-existing-v2',
         forkRepoProgramsOff: true
-      })) as RuntimeWorktreeCreateResult
+      })) as RpcResultByMethod['worktree.create']
   )
   const target = {
     worktreeId: created.worktree.id,
-    path: created.worktree.git.path,
-    branch: created.worktree.git.branch || null
+    path: created.worktree.path,
+    branch: created.worktree.branch || null
   }
   done.push(`created ${target.path} on the target`)
   const targetSelector = `id:${target.worktreeId}`

@@ -26,6 +26,8 @@ export type WindowsShellSpawnAttempt = {
   effectiveCwd: string
   validationCwd: string
   startupCommandDeliveredInShellArgs: boolean
+  /** Extra variables shellArgs reads; add them to this shell's spawn only. */
+  spawnEnv?: Record<string, string>
   /** Set when this shell needs a different startup line than the requested one; deliver it instead. */
   startupCommand?: string
 }
@@ -99,7 +101,8 @@ function toAttempt(
     shellArgs: resolved.shellArgs,
     effectiveCwd: resolved.effectiveCwd,
     validationCwd: resolved.validationCwd,
-    startupCommandDeliveredInShellArgs: resolved.startupCommandDeliveredInShellArgs === true
+    startupCommandDeliveredInShellArgs: resolved.startupCommandDeliveredInShellArgs === true,
+    ...(resolved.spawnEnv ? { spawnEnv: resolved.spawnEnv } : {})
   }
 }
 
@@ -144,6 +147,13 @@ export function buildWindowsPowerShellSpawnAttempts(args: {
   })
   // BAD-1995: a plain PowerShell retry runs before cmd.exe when every encoded launch is refused.
   return withPlainPowerShellRetries(attempts)
+}
+
+export function windowsAttemptEnv(
+  env: Record<string, string>,
+  attempt: Pick<WindowsShellSpawnAttempt, 'spawnEnv'> | undefined
+): Record<string, string> {
+  return attempt?.spawnEnv ? { ...env, ...attempt.spawnEnv } : env
 }
 
 /** The startup line for the attempt that spawned; a fallback shell may need its own quoting. */

@@ -50,7 +50,7 @@ export async function forkChatLabel(runtime: NamesRuntime, id: string): Promise<
 
 async function terminalLabel(runtime: NamesRuntime, handle: string): Promise<string | null> {
   try {
-    const terminal = await runtime.showTerminal(handle)
+    const terminal = await runtime.parts.queries.showTerminal(handle)
     const title = shown(terminal.paneTitle ?? terminal.title)
     const workspace = shown(terminal.worktreePath ? basename(terminal.worktreePath) : null)
     if (title && workspace) {

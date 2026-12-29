@@ -28,6 +28,7 @@ import {
   forkAutomationCapRefusal,
   loadAgentGuardScopeState
 } from './agent-guards-scopes'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 
 // Only Date is fixed, so the wall clock cannot change a result; timers stay real.
 beforeEach(() => {
@@ -68,7 +69,7 @@ async function setCap(id: string, flags: { run?: number | null; day?: number | n
 async function runCli(...argv: string[]): Promise<string> {
   const dispatcher = new RpcDispatcher({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the guards methods read no runtime; the dispatcher reads its id.
-    runtime: { getRuntimeId: () => 'runtime-1' } as unknown as OrcaRuntimeService,
+    runtime: withFlatParts({ getRuntimeId: () => 'runtime-1' }) as unknown as OrcaRuntimeService,
     methods: FORK_AGENT_GUARDS_METHODS
   })
   const client = {

@@ -1,5 +1,7 @@
 // BAD-1986: an item title's hidden and direction characters show as [U+XXXX] marks in item mail, built
 // from the real items store's owed mail, and in the ask banner. The stored title stays as written.
+import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { afterEach, expect, it, vi } from 'vitest'
 import SyncDatabase from '../sqlite/sync-database'
 import { makeTestBot } from '../../shared/bots/core/bot.test-fixture'
@@ -48,7 +50,10 @@ function setup() {
 it("quotes the marked title in an owner comment's mail, and keeps the stored title", () => {
   const { store, uid } = setup()
   store.ownerComment(uid, 'Looks good.', OWNER, [], 2_000)
-  const mail = botItemChangeMail(store.owedMail(0).mails.at(-1)!.changes)!
+  const mail = botItemChangeMail(
+    store.owedMail(0).mails.at(-1)!.changes,
+    botWorkChoiceTexts(BOT_WORK_CHOICE_DEFAULTS)
+  )!
   expect(mail.subject).toBe(`Your owner commented (item 1 "${MARKED}")`)
   expect(mail.body).toContain(`item 1 "${MARKED}"`)
   expect(`${mail.subject}${mail.body}`).not.toMatch(RAW)

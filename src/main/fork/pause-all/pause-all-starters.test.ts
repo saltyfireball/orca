@@ -181,8 +181,11 @@ function orcadClosure(): Set<string> {
     }
     seen.add(file)
     const text = readFileSync(join(ROOT, file), 'utf8')
-    for (const match of text.matchAll(/(?:from\s+|import\s*\(\s*|import\s+)'(\.{1,2}\/[^']+)'/g)) {
-      const base = join(dirname(file), match[1]!)
+    for (const match of text.matchAll(
+      /(?:from\s+|import\s*\(\s*|import\s+)'((?:\.{1,2}|#shared)\/[^']+)'/g
+    )) {
+      const spec = match[1]!
+      const base = spec.startsWith('#') ? join('src', spec.slice(1)) : join(dirname(file), spec)
       const found = [`${base}.ts`, join(base, 'index.ts'), base].find(
         (candidate) => candidate.endsWith('.ts') && existsSync(join(ROOT, candidate))
       )

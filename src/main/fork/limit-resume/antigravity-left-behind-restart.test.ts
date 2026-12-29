@@ -71,7 +71,7 @@ beforeEach(() => {
 
 afterEach(() => {
   for (const runtime of runtimes.splice(0)) {
-    PANES.forEach(({ ptyId }) => runtime.onPtyExit(ptyId, 0))
+    PANES.forEach(({ ptyId }) => runtime.parts.exits.onPtyExit(ptyId, 0))
   }
   AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
   vi.restoreAllMocks()
@@ -137,7 +137,7 @@ async function limitedTerminals(panes: readonly Pane[], onStop?: () => Promise<u
   )
   runtimes.push(runtime)
   const stopped: string[] = []
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: () => true,
     kill: () => true,
     stopAndWait: async (ptyId: string) => {
@@ -160,7 +160,7 @@ async function limitedTerminals(panes: readonly Pane[], onStop?: () => Promise<u
       return { tab: { status: 'ready', ptyId } }
     }
   )
-  vi.spyOn(runtime.agentTransitions, 'phaseOf').mockReturnValue('done')
+  vi.spyOn(runtime.parts.agents.agentTransitions, 'phaseOf').mockReturnValue('done')
   vi.spyOn(runtime.parts.agents, 'getAgentStatusRowsForPane').mockImplementation((paneKey) =>
     panes
       .filter((pane) => keyOf(pane) === paneKey)
@@ -255,7 +255,7 @@ it("goes through the fork's gate in limit recovery, and resume-all restarts the 
   const { stopped, restarts, switchAccount, recoverPane } = await limitedTerminals([ONE])
   await writeForkPauseAll(true, { by: 'cli' })
   await switchAccount(async () =>
-    expect(await recoverPane(ONE)).toEqual({ moved: false, reason: 'pause-all' })
+    expect(await recoverPane(ONE)).toEqual({ moved: false, reason: 'disabled' })
   )
   expect(stopped).toEqual([])
   expect(forkPauseAllHeldAccountSwitchRestarts()).toBe(1)

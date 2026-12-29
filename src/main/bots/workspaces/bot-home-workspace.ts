@@ -1,9 +1,9 @@
 import { dirname, join, relative, resolve } from 'node:path'
-import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 import {
   isPathInsideOrEqual,
   normalizeRuntimePathForComparison
-} from '../../../shared/file-access/cross-platform-path'
+} from '#shared/file-access/cross-platform-path'
 import {
   ForkBotHomeMountRefusal,
   forkRefuseBotHomeMounts

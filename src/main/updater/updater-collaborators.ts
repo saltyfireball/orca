@@ -1,4 +1,4 @@
-import type { UpdateCheckOptions } from '../../shared/updater/update-status-types'
+import type { UpdateCheckOptions } from '#shared/updater/update-status-types'
 import { ForkUpdateCheckWatch } from '../fork/dev-update/update-check-watch'
 import { ChosenBuildChecks } from './checks/chosen-build-checks'
 import { UpdateCheckFailures } from './checks/update-check-failures'

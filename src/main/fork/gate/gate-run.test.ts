@@ -24,10 +24,11 @@ import { COMMAND_SPECS } from '../../../cli/specs'
 import { specPaths } from '../../../cli/discovery/command-spec'
 import { forkGateCommandHead, forkGateCommandTail } from '../../../cli/fork/gate-specs'
 import { runForkGate, startForkGateChild } from '../../../cli/fork/gate-run'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 
 const dispatcher = new RpcDispatcher({
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the gate methods read no runtime state.
-  runtime: { getRuntimeId: () => 'test-runtime' } as unknown as OrcaRuntimeService,
+  runtime: withFlatParts({ getRuntimeId: () => 'test-runtime' }) as unknown as OrcaRuntimeService,
   methods: [...FORK_GATE_METHODS]
 })
 

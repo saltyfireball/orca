@@ -14,7 +14,8 @@ import {
 /** `insertContentAt`'s position and content for `paths`, each reference followed by a space. */
 export function forkFileReferencesAt(
   state: EditorState,
-  paths: readonly string[]
+  paths: readonly string[],
+  staged = false
 ): [number, JSONContent[]] {
   const { doc, selection } = state
   const caret = promptTextOffset(doc, selection.from)
@@ -24,7 +25,7 @@ export function forkFileReferencesAt(
     [
       ...(at.space ? [{ type: 'text', text: ' ' }] : []),
       ...paths.flatMap((path, index) => [
-        fileReferenceContent(path),
+        fileReferenceContent(path, staged),
         ...(index < paths.length - 1 || at.spaceAfter ? [{ type: 'text', text: ' ' }] : [])
       ])
     ]

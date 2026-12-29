@@ -1,4 +1,4 @@
-// BAD-1577: spending a Claude usage reset or a Codex reset credit waits for a person when the orca
+// BAD-1577: spending a Codex reset credit waits for a person when the orca
 // CLI calls the RPC (an agent on this host, or over a device's pairing); the app's window, a paired
 // window and a phone spend at once. Through the runtime socket with the owner's token, the RPC
 // admission and the real accounts methods; only the services that would spend are stand-ins.
@@ -15,13 +15,7 @@ import { ACCOUNT_METHODS } from '../../runtime/rpc/methods/accounts/accounts'
 import { RuntimeClient } from '../../../cli/runtime/client'
 import { setForkPairingPersonConfirm, type PairingPersonAsk } from './pairing-person-gate'
 
-type RateLimits = ReturnType<OrcaRuntimeService['requireUsageRateLimits']>
-
 const SPENDS: [string, unknown][] = [
-  [
-    'accounts.useClaudeResetGrant',
-    { accountId: 'account-1', grantId: 'grant-1', requestId: 'request-1' }
-  ],
   [
     'accounts.consumeCodexResetCredit',
     {
@@ -45,13 +39,6 @@ beforeEach(async () => {
   rpcDir = mkdtempSync(join(tmpdir(), 'orca-reset-spend-person-'))
   runtime = new OrcaRuntimeService()
   spent = []
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the method calls only useClaudeResetGrant.
-  vi.spyOn(runtime, 'requireUsageRateLimits').mockReturnValue({
-    useClaudeResetGrant: async () => {
-      spent.push('claude')
-      return { ok: true }
-    }
-  } as unknown as RateLimits)
   vi.spyOn(runtime, 'consumeCodexRateLimitResetCredit').mockImplementation(async () => {
     spent.push('codex')
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the method returns it as is.
@@ -109,14 +96,13 @@ describe('spending a usage reset needs a person (BAD-1577)', () => {
     }
     expect(spent).toEqual([])
     expect(asks.map((ask) => [ask.action, ask.detail])).toEqual([
-      ['spend-usage-reset', 'Claude usage reset.'],
       ['spend-usage-reset', 'Codex reset credit.']
     ])
     allow = true
     for (const [method, params] of SPENDS) {
       await cliCall(method, params)
     }
-    expect(spent).toEqual(['claude', 'codex'])
+    expect(spent).toEqual(['codex'])
   })
 
   it("refuses a paired computer's orca CLI on the host that owns the account", async () => {
@@ -143,7 +129,7 @@ describe('spending a usage reset needs a person (BAD-1577)', () => {
         expect(response.ok, `${method} ${options.caller.deviceId ?? 'desktop'}`).toBe(true)
       }
     }
-    expect(spent).toHaveLength(6)
+    expect(spent).toHaveLength(3)
     expect(confirm).not.toHaveBeenCalled()
   })
 })

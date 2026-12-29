@@ -16,6 +16,7 @@ import { inProcessBotsDbWorker } from '../../../../bots/db-worker/bots-db-worker
 import { OWNER_TOKEN_FILE, OwnerTokenStore } from '../../../../fork/owner-token/owner-token-store'
 import { BOT_ITEMS_METHODS } from '../bots/items/bots-items'
 import { forkOwnerTokenMethods } from './fork-owner-token'
+import { withFlatParts } from '../../../../fork/flat-runtime.test-fixture'
 
 const paths = vi.hoisted(() => ({ userData: '' }))
 vi.mock('../../../../orca-profiles/profile-storage-paths', () => ({
@@ -95,13 +96,13 @@ function setup() {
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the host reads only these fields of the work runtime and database.
   host = new BotItemsHost(deps as unknown as BotItemsHostDeps)
-  const runtime = {
+  const runtime = withFlatParts({
     getRuntimeId: () => 'test-runtime',
     bots: { assertEnabled: () => {}, enabled: () => true, list: () => bots },
     botItems: host,
     getOrchestrationDb: () => db,
     ensureStructuredAgentSessionHost: async () => {}
-  }
+  })
   const tokens = new OwnerTokenStore(paths.userData)
   const dispatcher = new RpcDispatcher({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these methods read only bots, botItems and the orchestration database, which the stub provides.

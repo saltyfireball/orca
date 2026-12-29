@@ -1,6 +1,8 @@
 // BAD-2132: the fork builds a run's text itself (BAD-1640), so upstream's notice that a wait ran out
 // after 7 days, not at a deadline somebody set, has to survive here: the bot reads it to decide
 // whether to wait again.
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
+import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
 import { expect, it } from 'vitest'
 import { WAIT_EXPIRY_MS } from '../../../shared/automation-once'
 import { runMessage } from './automation-run-framing'
@@ -27,7 +29,8 @@ function textOf(once: { by?: number }, scheduledFor: number): string {
     null,
     { kind: 'chat' },
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as above.
-    { bot: { id: 'bot-1' } } as Args[4]
+    { bot: { id: 'bot-1' } } as Args[4],
+    botWorkChoiceTexts(BOT_WORK_CHOICE_DEFAULTS).questions.expiredWait
   ).text
 }
 

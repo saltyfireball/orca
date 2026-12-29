@@ -11,6 +11,7 @@ import { EVENT_ONLY_SCHEDULE } from '../../../shared/automation-event-triggers'
 import { removeTreeSync } from '../../../shared/file-write/windows-transient-lock-removal'
 import { closeTestStores, createStore, testState } from '../../persistence/persistence-test-harness'
 import { AutomationService } from '../../automations/automation-service'
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { createBotAutomationDispatcher } from '../../automations/bot-automation-launch'
 import {
   fakeResults,
@@ -93,16 +94,21 @@ describe("a thread's owning chat that is a room member session (BAD-1140)", () =
     }
     const service = new AutomationService(store, {
       tickMs: 60_000,
-      botDispatcher: createBotAutomationDispatcher(sessions, fakeResults().results, {
-        adopt: () => false,
-        // The cloud names the member session as the chat that owns the thread.
-        ownerChat: async () => ({
-          worktreeId: 'folder:harbor',
-          sessionId: memberSession('bot-a'),
-          agent: 'claude',
-          bot: { kind: 'bot', botId: 'bot-a' }
-        })
-      })
+      botDispatcher: createBotAutomationDispatcher(
+        sessions,
+        fakeResults().results,
+        {
+          adopt: () => false,
+          // The cloud names the member session as the chat that owns the thread.
+          ownerChat: async () => ({
+            worktreeId: 'folder:harbor',
+            sessionId: memberSession('bot-a'),
+            agent: 'claude',
+            bot: { kind: 'bot', botId: 'bot-a' }
+          })
+        },
+        () => BOT_WORK_CHOICE_DEFAULTS
+      )
     })
     const made = seedBotAutomation(
       store,

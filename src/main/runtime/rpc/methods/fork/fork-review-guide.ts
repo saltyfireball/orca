@@ -44,7 +44,7 @@ async function resolve(
   if (!params.worktree) {
     throw new Error('Name a workspace or a project.')
   }
-  const worktree = await ctx.runtime.showManagedWorktree(params.worktree)
+  const worktree = await ctx.runtime.parts.catalog.showManagedWorktree(params.worktree)
   if ((worktree.hostId ?? LOCAL_EXECUTION_HOST_ID) !== LOCAL_EXECUTION_HOST_ID) {
     throw new Error(
       'Review guides are written on the machine that holds the checkout; this workspace is on another host.'

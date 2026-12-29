@@ -2,7 +2,7 @@
 // BAD-2032 on the phone: the Hide notification previews switch (off by default) goes to each host
 // in the push registration filter, and a tap on a push sent with previews hidden still opens the
 // chat that asked, read from the host's replay buffer once the computer is connected.
-import { createElement } from 'react'
+import { createElement, type ReactNode } from 'react'
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { sha256 } from '@noble/hashes/sha256'
 import { bytesToHex } from '@noble/hashes/utils'
@@ -37,7 +37,7 @@ vi.mock('../../components/controls/MobileSwitch', () => ({
 }))
 // The settings page frame reaches native navigation; the section draws its rows in a plain view.
 vi.mock('../../settings/settings-screen-frame', () => ({
-  SettingsSection: ({ children }: { children: unknown }) => createElement('View', null, children)
+  SettingsSection: ({ children }: { children: ReactNode }) => createElement('View', null, children)
 }))
 type FakeHost = {
   sendRequest: ReturnType<typeof vi.fn>

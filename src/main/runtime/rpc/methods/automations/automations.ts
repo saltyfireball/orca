@@ -12,6 +12,7 @@ import {
   AutomationCreate,
   AutomationId,
   AutomationList,
+  AutomationRerun,
   AutomationRunNow,
   AutomationRunRef,
   AutomationRuns,
@@ -20,14 +21,14 @@ import {
 import { recordAutomationSavedCard } from '../../../automation-saved-card'
 import { deleteAutomationRecordingCancelledWait } from '../../../../bots/automations/bot-wait-cancel'
 import { LOOK_AROUND_REFUSAL } from '../../../../bots/bot-look-around-policy'
-import { automationForClient } from '../../google-rules-for-client'
+import { automationForClient } from '../../automation-rules-for-client'
 import {
   assertBotGroupRoomAutomationCaller,
   targetInCallerChat,
   withCallerHome
 } from './runs-in-caller-chat'
 import { rememberClientWrite } from '../client-writes/client-write-answers'
-import { firedWaits, triggerOmissions } from './automation-trigger-omissions'
+import { firedWaits, hearingNotes, triggerOmissions } from './automation-trigger-omissions'
 import { withLiveBotChatTitle } from './live-bot-chat-title'
 import { getAppEnvironment } from '../../../../../shared/app-lifecycle/app-environment'
 import {
@@ -159,7 +160,8 @@ export const AUTOMATION_METHODS = [
       recordAutomationSavedCard(caller, 'created', automation)
       return {
         automation: automationForClient(withLiveBotChatTitle(automation), context),
-        ...(await triggerOmissions(context, [automation]))
+        ...(await triggerOmissions(context, [automation])),
+        ...(await hearingNotes(context, automation))
       }
     }
   }),
@@ -198,7 +200,8 @@ export const AUTOMATION_METHODS = [
       recordAutomationSavedCard(caller, 'updated', automation)
       return {
         automation: automationForClient(withLiveBotChatTitle(automation), context),
-        ...(await triggerOmissions(context, [automation]))
+        ...(await triggerOmissions(context, [automation])),
+        ...(params.updates.on ? await hearingNotes(context, automation) : {})
       }
     }
   }),
@@ -245,24 +248,25 @@ export const AUTOMATION_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
-    params: AutomationRunRef,
-    handler: async (params, context) => {
-      // Fork (BAD-2108): Rerun follows Run now: an agent's own automation only (BAD-1542), its rerun
-      // held by Pause all and the caps (BAD-1543), a person's resetting the event streak (BAD-1097).
-      await fork.forkAutomationChangeGate(context, { ...params, id: params.automationId }, 'run')
-      assertWslMoveAutomationRunsHere(
-        context.runtime.showAutomation(params.automationId),
-        userDataPath
-      )
-      const run = await fork.forkManualRun(context, params.automationId, () =>
-        context.runtime.rerunAutomation(
-          params.automationId,
-          params.runId,
-          mutationOwner(params.automationId, params.expectedOwner, context)
+    params: AutomationRerun,
+    handler: (params, context) =>
+      rememberClientWrite('automation.rerun', params.clientWriteId, context, async () => {
+        // Fork (BAD-2108): Rerun follows Run now: an agent's own automation only (BAD-1542), its rerun
+        // held by Pause all and the caps (BAD-1543), a person's resetting the event streak (BAD-1097).
+        await fork.forkAutomationChangeGate(context, { ...params, id: params.automationId }, 'run')
+        assertWslMoveAutomationRunsHere(
+          context.runtime.showAutomation(params.automationId),
+          userDataPath
         )
-      )
-      return { run }
-    }
+        const run = await fork.forkManualRun(context, params.automationId, () =>
+          context.runtime.rerunAutomation(
+            params.automationId,
+            params.runId,
+            mutationOwner(params.automationId, params.expectedOwner, context)
+          )
+        )
+        return { run }
+      })
   }),
   defineMethod({
     name: 'automation.cancelRun',
@@ -314,7 +318,8 @@ export const AUTOMATION_METHODS = [
             ...page,
             runs: await attachAutomationRunsWaiting(page.runs, waitingDeps)
           },
-          remoteRpcContentBudget(requestId ?? '')
+          remoteRpcContentBudget(requestId ?? ''),
+          params.omitOutput
         )
       }
       if (params.limit !== undefined || params.cursor !== undefined) {

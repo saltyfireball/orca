@@ -3,6 +3,7 @@
 // in the bot's own chat, in the room post a member reads, in the run's own room turn and in a
 // member's hand-off turn; a bot's own automation reads as its own, Orca's built-in ones as Orca's, an
 // event-started run adds its source, and an automation saved before makers reads as made before them.
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -159,7 +160,12 @@ async function host() {
   const { results } = fakeResults()
   const service = new AutomationService(store, {
     tickMs: 60_000,
-    botDispatcher: createBotAutomationDispatcher(sessions, results)
+    botDispatcher: createBotAutomationDispatcher(
+      sessions,
+      results,
+      undefined,
+      () => BOT_WORK_CHOICE_DEFAULTS
+    )
   })
   const create = async (
     name: string,
@@ -296,6 +302,7 @@ function roomViews(automationRun: AutomationRunMessage, text: string, readerBotI
       message,
       original: post,
       member: { botId: readerBotId, botName: 'Pelican' },
+      peerNames: [],
       roomName: 'Harbor',
       context: ''
     }).blocks[0]
@@ -790,7 +797,12 @@ describe('a wait from a paired computer', () => {
     // upstream does.
     const ticker = new AutomationService(h.store, {
       tickMs: 20,
-      botDispatcher: createBotAutomationDispatcher(h.sessions, h.results)
+      botDispatcher: createBotAutomationDispatcher(
+        h.sessions,
+        h.results,
+        undefined,
+        () => BOT_WORK_CHOICE_DEFAULTS
+      )
     })
     ticker.once = waitEndEffects(
       {

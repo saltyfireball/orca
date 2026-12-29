@@ -53,7 +53,7 @@ afterEach(async () => {
 })
 
 const cliCall = (params: unknown) =>
-  new RuntimeClient(rpcDir, 10_000, null, null).call('repo.update', params)
+  new RuntimeClient(rpcDir, 10_000, null, null).call<unknown>('repo.update', params)
 
 const dispatch = (params: unknown, options: Parameters<RpcDispatcher['dispatch']>[1]) =>
   new RpcDispatcher({ runtime, methods: REPO_METHODS }).dispatch(

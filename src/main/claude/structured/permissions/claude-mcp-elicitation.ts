@@ -1,8 +1,8 @@
 import { forkMcpFormPresentation } from '../../../fork/mcp-forms/mcp-form-person'
 import { z } from 'zod'
 import type { ElicitationRequest, ElicitationResult } from '@anthropic-ai/claude-agent-sdk'
-import type { AgentSessionPromptResponse } from '../../../../shared/agent-session/requests/prompts/agent-session-question-answer'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import type { AgentSessionPromptResponse } from '#shared/agent-session/requests/prompts/agent-session-question-answer'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   pendingAcpResolution,
   type AcpRequestPresentation
@@ -13,7 +13,7 @@ import {
 } from '../../../acp/requests/acp-form-elicitation'
 import { acpUrlElicitationPresentation } from '../../../acp/requests/acp-url-elicitation'
 import type { ClaudeElicitationForm } from './claude-prompt-registry'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const ACCEPT_ID = 'accept'
 const DECLINE_ID = 'decline'

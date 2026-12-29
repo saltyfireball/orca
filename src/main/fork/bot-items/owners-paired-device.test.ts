@@ -3,6 +3,8 @@
 // account), so the last tick answers the ask; another account's desktop still reads as a teammate.
 // Through the real dispatcher, runtime, items store and owner device marks on a real registry; only
 // the device account claims (each connection's own report) and the mail's delivery are stubbed.
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
+import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -87,7 +89,8 @@ async function setup() {
     botItemChangeMail(
       (await store.owedMail(0)).mails.find((entry) =>
         entry.changes.some(({ event }) => event.kind === 'steps_done')
-      )?.changes ?? []
+      )?.changes ?? [],
+      botWorkChoiceTexts(BOT_WORK_CHOICE_DEFAULTS)
     )?.body
   return { phone, desk, stranger, tick, mailText }
 }

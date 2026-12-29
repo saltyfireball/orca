@@ -94,7 +94,10 @@ describe('a delete of a workspace holding a separate repository', () => {
     vi.spyOn(runtime.parts.host, 'getLocalProvider').mockReturnValue(provider)
     const selector = `id:${repo.id}::${checkout}`
     const run = () =>
-      runtime.removeManagedWorktree(selector, { ...options, waitForBackgroundRemoval: true })
+      runtime.parts.workspaces.removeManagedWorktree(selector, {
+        ...options,
+        waitForBackgroundRemoval: true
+      })
     return { runtime, run }
   }
 

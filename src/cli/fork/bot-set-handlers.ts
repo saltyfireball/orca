@@ -13,7 +13,6 @@ import type { CommandHandler } from '../dispatch/dispatch'
 import { getOptionalStringFlag, getOptionalStringFlagAllowingEmpty } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
-import type { BotsListResult } from '../bots/bot'
 import { readForkBotAgentPick, type ForkBotAgentPick } from './custom-acp-bot-agent'
 import {
   assertBotRenameFree,
@@ -190,7 +189,7 @@ export const FORK_BOT_SET_HANDLERS: Record<string, CommandHandler> = {
         `${agentFlag} is a custom ACP agent, which picks its own model; leave out --model, --effort and --clear.`
       )
     }
-    const listed = await ctx.client.call<BotsListResult>('bots.list')
+    const listed = await ctx.client.call('bots.list')
     const chosen = selectBotsToSet(
       listed.result.bots,
       {

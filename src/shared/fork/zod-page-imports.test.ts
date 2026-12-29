@@ -1,13 +1,14 @@
 // BAD-681: the mobile web bundle fails when a file the page reaches has `import { z } from 'zod'`
-// (63 locale tables reach the page). This follows the relative imports from mobile/src and fails
-// on such a file under src/shared/fork (upstream files do it and build, so only the fork's are held to it), before a release build does.
+// (63 locale tables reach the page). This follows the relative and `#shared/` imports from mobile/src
+// and fails on such a file under src/shared/fork (upstream files do it and build, so only the fork's
+// are held to it), before a release build does.
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 const ROOT = resolve(__dirname, '../../..')
 const IMPORT =
-  /^\s*(?:import|export)\s+(?!type\b)[^'"]*?from\s+['"](\.[^'"]+)['"]|^\s*import\s+['"](\.[^'"]+)['"]/gm
+  /^\s*(?:import|export)\s+(?!type\b)[^'"]*?from\s+['"]((?:\.|#shared\/)[^'"]+)['"]|^\s*import\s+['"]((?:\.|#shared\/)[^'"]+)['"]/gm
 const NAMED_Z = /^\s*import\s*\{[^}]*\bz\b[^}]*\}\s*from\s*['"]zod['"]/m
 
 function walk(dir: string, out: string[]): string[] {
@@ -25,7 +26,9 @@ function walk(dir: string, out: string[]): string[] {
 }
 
 function resolveImport(from: string, spec: string): string | null {
-  const base = resolve(dirname(from), spec)
+  const base = spec.startsWith('#')
+    ? join(ROOT, 'src', spec.slice(1))
+    : resolve(dirname(from), spec)
   for (const candidate of [base, `${base}.ts`, `${base}.tsx`, join(base, 'index.ts')]) {
     if (existsSync(candidate) && statSync(candidate).isFile()) {
       return candidate

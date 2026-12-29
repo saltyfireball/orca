@@ -35,7 +35,7 @@ beforeEach(() => {
   written = []
   runtime = new OrcaRuntimeService()
   // As installPtyRuntimeController does: the runtime's writes go through the pty writer.
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: (ptyId: string, data: string, inputKind) => {
       written.push(data)
       writePtyFromRuntimeController({}, ptyId, data, inputKind)

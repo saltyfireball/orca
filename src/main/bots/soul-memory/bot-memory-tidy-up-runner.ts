@@ -223,7 +223,11 @@ export class BotTidyUpRunner {
       // the run, and only its end frees the slot, so no cut-off run can start late beside others.
       reads = new TidyUpReads(this.deps.power, TIDY_UP_RUN_LIMIT_MS)
       // Memory is read with the slot held, so a long wait never works from an old copy.
-      const { memory, files, pilot, names } = await fork.readTidyUpHome(reads, this.deps, folder)
+      const { memory, files, skills, pilot, names } = await fork.readTidyUpHome(
+        reads,
+        this.deps,
+        folder
+      )
       // A Tidy now that waited reads again, so chats spoken while it waited are in it.
       if (waiting.now && this.deps.now() > readAt) {
         readAt = this.deps.now()
@@ -251,10 +255,11 @@ export class BotTidyUpRunner {
       }
       const activeReads = reads
       const stripChats = this.deps.stripExpiredAttachments
-      // Strip expired upload paths only from the budgeted chats section so MEMORY.md stays verbatim.
+      // Strip expired upload paths only from the budgeted skills and chats so MEMORY.md stays verbatim.
       const format = await fork.prepareTidyUpFormat({
         memory,
         files,
+        skills,
         chats,
         today: botMemoryDate(new Date(this.deps.now())),
         pilot,

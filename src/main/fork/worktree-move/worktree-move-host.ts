@@ -48,7 +48,7 @@ export function worktreeMoveService(runtime: OrcaRuntimeService): WorktreeMoveSe
     claudeHome: () => join(homedir(), '.claude'),
     codexHome: () => getSystemCodexHomePath(),
     now: () => new Date(),
-    showWorktree: (selector) => runtime.showManagedWorktree(selector),
+    showWorktree: (selector) => runtime.parts.catalog.showManagedWorktree(selector),
     git: async (args, options) =>
       (await gitExecFileAsync(args, { ...options, maxBuffer: MAX_GIT_BUFFER })).stdout,
     gitBuffer: async (args, options) =>

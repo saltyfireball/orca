@@ -7,10 +7,7 @@ import { dirname, resolve } from 'node:path'
 import { app, BrowserWindow, nativeImage } from 'electron'
 // BAD-1950: Blackfish's art for every built-in icon (FORK.md "Blackfish art").
 import { FORK_APP_ICON_PATHS, FORK_MAC_DOCK_ICON_PATHS } from '../../fork/brand/fork-brand-icons'
-import {
-  CUSTOM_APP_ICON_ID,
-  normalizeAppIconId
-} from '../../../shared/app-lifecycle/identity/app-icon'
+import { CUSTOM_APP_ICON_ID, normalizeAppIconId } from '#shared/app-lifecycle/identity/app-icon'
 import { getCustomAppIconPath, getCustomAppIconRevision, hasCustomAppIcon } from './custom-app-icon'
 import { fitAppIconToPlatformShape } from './platform-app-icon-shape'
 import { toError } from '#shared/errors/to-error'

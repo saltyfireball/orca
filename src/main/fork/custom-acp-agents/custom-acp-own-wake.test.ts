@@ -12,6 +12,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vite
 import { startBotSession } from '../../bots/chats/bot-chat-session'
 import { runtimeBotAutomationSessions } from '../../bots/runs/bot-automation-sessions'
 import { AutomationService } from '../../automations/automation-service'
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { createBotAutomationDispatcher } from '../../automations/bot-automation-launch'
 import { fakeResults } from '../../automations/bot-automation.test-fixture'
 import { closeTestStores, testState } from '../../persistence/persistence-test-harness'
@@ -127,7 +128,9 @@ it('wakes a custom ACP bot with its own wait as its own, naming it and this comp
     tickMs: 100,
     botDispatcher: createBotAutomationDispatcher(
       runtimeBotAutomationSessions(runtime),
-      fakeResults().results
+      fakeResults().results,
+      undefined,
+      () => BOT_WORK_CHOICE_DEFAULTS
     )
   })
   service.start()

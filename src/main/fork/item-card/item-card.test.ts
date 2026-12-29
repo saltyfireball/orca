@@ -13,6 +13,7 @@ import type { BotWriteTurn } from '../../bots/access/bot-owner-writes'
 import { BOT_ITEMS_OWNER_METHODS } from '../../runtime/rpc/methods/bots/items/owner-methods'
 import type * as OwnerPerson from '../../runtime/rpc/methods/bots/items/owner-person'
 import { itemCardLinesOf } from '../../../shared/fork/item-card'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 
 const BOT = { kind: 'bot', botId: 'b1', chatId: 'chat-1' } as const
 
@@ -181,7 +182,7 @@ function setup(options: { linear?: boolean } = {}) {
   const loads = { count: 0 }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the item write handlers read only these runtime fields.
   const context = {
-    runtime: {
+    runtime: withFlatParts({
       botItems: { store: () => remote, changed: () => {}, sendOwedMail: async () => {} },
       getOrchestrationDb: () => ({ getDispatchContextById: () => undefined }),
       bots: { list: () => [] },
@@ -194,7 +195,7 @@ function setup(options: { linear?: boolean } = {}) {
         }
         return commands
       }
-    }
+    })
   } as unknown as Parameters<(typeof BOT_ITEMS_WRITE_METHODS)[number]['handler']>[1]
   const add = (title: string) =>
     store.add(

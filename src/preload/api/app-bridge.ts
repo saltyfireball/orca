@@ -24,6 +24,7 @@ import { prepareAndInvokeAppRestart } from '../renderer/restart/renderer-restart
 import {
   awaitBeforeUnloadCheckpoint,
   invokeRendererRequestedReload,
+  onAutomaticUnload,
   startupDiagnosticsEnabled
 } from '../renderer/renderer-runtime'
 import { isForkRestartHeld, type ForkRestartHeld } from '../../shared/fork/restart-guard-held'
@@ -107,6 +108,7 @@ export const appApi = {
     }
   },
   awaitBeforeUnloadCheckpoint: () => awaitBeforeUnloadCheckpoint(),
+  onAutomaticUnload,
   awaitFirstWindowStartupServices: (): Promise<void> =>
     ipcRenderer.invoke('app:awaitFirstWindowStartupServices'),
   awaitGitEnvironmentStartupBarrier: (): Promise<void> =>

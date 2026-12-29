@@ -65,7 +65,7 @@ it('snapshots a checkout a cleanup pass removes, before Git deletes it', async (
     expect(await git(['for-each-ref', 'refs/orca/snapshots'])).toBe('')
 
     // What deleteCheckedWorkspace passes: never forced, waiting for the removal to finish.
-    await runtime.removeManagedWorktree(`path:${canonicalPath}`, {
+    await runtime.parts.workspaces.removeManagedWorktree(`path:${canonicalPath}`, {
       waitForBackgroundRemoval: true,
       beforePtyStop: async () => {}
     })

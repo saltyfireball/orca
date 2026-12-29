@@ -74,6 +74,7 @@ export type LocalSkillInstallInput = {
   expectedVersionId?: string
   sourceBundleDigest?: string
   conflictResolution?: 'replace-unmodified' | 'replace-and-discard-local' | 'cancel'
+  knownDigests?: readonly string[]
   filesystem?: SkillInstallFilesystem
   wslDistro?: string
   signal?: AbortSignal
@@ -122,6 +123,7 @@ export async function previewLocalExtractedSkillPackage(
       canonicalPath,
       manifest: extracted.manifest,
       receipt,
+      knownDigests: input.knownDigests,
       filesystem: input.filesystem
     })
   }
@@ -174,6 +176,7 @@ export async function installLocalExtractedSkillPackage(
       canonicalPath,
       manifest: extracted.manifest,
       receipt: previous,
+      knownDigests: input.knownDigests,
       filesystem
     })
     let receipt = createSkillInstallReceipt({
@@ -233,6 +236,7 @@ export async function installLocalExtractedSkillPackage(
       canonicalPath,
       manifest: extracted.manifest,
       receipt: previous,
+      knownDigests: input.knownDigests,
       filesystem
     })
     if (JSON.stringify(commitState) !== JSON.stringify(state)) {

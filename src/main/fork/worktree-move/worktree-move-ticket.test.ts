@@ -92,7 +92,11 @@ function workspace(id: string, repoId: string, branch: string) {
     isWslPath: () => false,
     sleep: async () => undefined,
     moveBase: worktreeMoveBaseDeps({
-      resolveRuntimeFileTarget: async () => ({ executionHostId: 'local' as const }),
+      parts: {
+        commands: {
+          resolveRuntimeFileTarget: async () => ({ executionHostId: 'local' as const })
+        }
+      },
       requireStore: () => store as never
     })
   })

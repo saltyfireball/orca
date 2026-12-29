@@ -121,7 +121,11 @@ function host(accountHome: string, rows: unknown[]) {
   )!
   const runtime = {
     structuredAgentModelCatalog: async () => catalog,
-    modelCatalogWorkspaceFolder: { resolve: async () => null }
+    parts: {
+      chats: {
+        modelCatalogWorkspaceFolder: { resolve: async () => null }
+      }
+    }
   }
   /** A paired caller (the app or the CLI) names the capabilities it sent; this host's own caller none. */
   const call = (params: unknown, clientCapabilities?: readonly string[]) =>

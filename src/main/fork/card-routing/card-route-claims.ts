@@ -114,7 +114,7 @@ export function runtimeCardRouteClaims(runtime: OrcaRuntimeService) {
       {
         bots: () => (runtime.bots.enabled() ? runtime.bots.list() : []),
         repos: () =>
-          runtime
+          runtime.parts.catalog
             .listRepos()
             .filter((repo) => getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID),
         soul: (bot) => filesystem.readText(join(botHomeFolder(bot), 'SOUL.md')),

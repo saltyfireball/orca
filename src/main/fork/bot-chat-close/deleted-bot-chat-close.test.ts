@@ -97,6 +97,7 @@ async function setup(settings: Record<string, unknown>) {
         getBotsIncludingPending: () => []
       }),
       chatTabPeople: () => ['owner'],
+      teammateChatTabSessionIds: () => new Set<string>(),
       chatTabPersonOf: () => 'owner' as const,
       closeChatTabs: async () => ({ hostList: true }),
       captureStructuredAgentSessionPresentation: () => ({ raw: null, saved: [] }),

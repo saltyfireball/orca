@@ -152,7 +152,7 @@ describe('a service mails a worker and gets its answer in a bot chat', () => {
       undefined
     )
     vi.spyOn(runtime.parts.mail, 'notifyMessageArrived').mockImplementation(() => {})
-    runtime.setOrchestrationDb(db)
+    runtime.parts.crew.setOrchestrationDb(db)
     return {
       db,
       runtime,

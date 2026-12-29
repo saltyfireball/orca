@@ -15,7 +15,7 @@ export const FORK_WORKTREE_PORTS_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: ForkWorktreePortsGetParams,
     handler: async (params, { runtime }): Promise<ForkWorktreePortsGetResult> => {
-      const worktree = await runtime.showManagedWorktree(params.worktree)
+      const worktree = await runtime.parts.catalog.showManagedWorktree(params.worktree)
       return { worktreeId: worktree.id, ...readForkWorktreePortBlock(worktree.id) }
     }
   })

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
@@ -47,9 +47,10 @@ type DockProps = {
     /** The room is on screen. */
     visible?: boolean
   }
+  onShownSession?: (sessionId: string | null) => void
 }
 
-function ApprovalDock({ group, bots, sessions, composer }: DockProps) {
+function ApprovalDock({ group, bots, sessions, composer, onShownSession }: DockProps) {
   const styles = useThemedStyles(groupStylesSheet)
   const t = useMobileTranslation()
   const [approvalBot, setApprovalBot] = useState<string | null>(null)
@@ -70,6 +71,11 @@ function ApprovalDock({ group, bots, sessions, composer }: DockProps) {
   })
   const requestMember = waiting.find((member) => member.botId === approvalBot) ?? waiting[0]
   const request = requestMember && sessions.get(requestMember.sessionId)
+  const shownId = request ? requestMember.sessionId : null
+  useEffect(() => {
+    onShownSession?.(shownId)
+    return () => onShownSession?.(null)
+  }, [onShownSession, shownId])
   const activePrompt = activeMobileNativeChatPrompt({
     surfaceId: requestMember?.sessionId,
     permission: request?.permission,

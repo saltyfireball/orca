@@ -171,7 +171,7 @@ it('runs an upstream quick command in a server workspace through the server, fla
     groupId: 'group-2'
   })
   noLocalTabs()
-  expect(result && 'host' in result).toBe(true)
+  expect(typeof result === 'object' && 'host' in result).toBe(true)
   await act(async () => {
     await (result as { host: Promise<unknown> }).host
   })

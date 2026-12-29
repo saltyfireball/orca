@@ -1,6 +1,7 @@
 // Completion contract (BAD-676, BAD-763): who a worker_done is gated for. A worker started on this
 // host has a Dispatch; a worker a paired computer started here has only an attachment, and its
 // done goes home as a relay. Both are read into one shape, so one gate serves both.
+import type { ForkRuntimeParts } from '../runtime-parts'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { RemoteDispatchAttachmentRow } from '../../runtime/orchestration/db/orchestration-records'
 
@@ -37,8 +38,7 @@ export type TerminalWorktreeReader = {
   /** BAD-1588: the agent running in a terminal, the one its status and hooks read. */
   getLivePtyIdForPaneKey?(paneKey: string): string | null
   getTerminalPtyIdForHandle?(handle: string): string | null
-  getPaneTerminalAgent?(ptyId: string | null | undefined): string | null
-}
+} & ForkRuntimeParts<{ agents: 'getPaneTerminalAgent' }>
 
 function terminalAgentOf(
   terminals: TerminalWorktreeReader | undefined,
@@ -49,7 +49,7 @@ function terminalAgentOf(
     const ptyId =
       (paneKey ? terminals?.getLivePtyIdForPaneKey?.(paneKey) : null) ??
       (handle ? terminals?.getTerminalPtyIdForHandle?.(handle) : null)
-    return ptyId ? (terminals?.getPaneTerminalAgent?.(ptyId) ?? null) : null
+    return ptyId ? (terminals?.parts.agents.getPaneTerminalAgent(ptyId) ?? null) : null
   } catch {
     // A reloading terminal graph is unknown: the review keeps the default reviewer.
     return null

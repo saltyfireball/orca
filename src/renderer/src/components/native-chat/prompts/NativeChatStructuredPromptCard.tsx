@@ -61,27 +61,30 @@ export function NativeChatStructuredPromptCard({
     return (
       <>
         <NativeChatDockDetachedCardSlot card={joined} />
-        <NativeChatApprovalCard
-          approval={chatApprovalFromJournal(prompt.body, sayNativeChatApprovalTranslated)}
-          memoryKey={promptKey}
-          onChoose={(optionId) =>
-            awaitingAuthority || void promptResponse.respond(prompt, { kind: 'option', optionId })
-          }
-          isSubmitting={busy}
-          onCancel={awaitingAuthority ? () => {} : onCancel}
-          shouldFocus={shouldFocus}
-          // SLRM-2397: fork hook (FORK.md "Approval triage")
-          forkTriage={{
-            cwd: promptResponse.forkCwd ?? null,
-            sessionSends: forkSessionSends(prompt.body),
-            opened: linked === prompt.itemId
-          }}
-          declineWords={
-            declineWords && awaitingAuthority
-              ? { ...declineWords, disabled: true, onSend: () => {} }
-              : declineWords
-          }
-        />
+        {/* The dock fit measures the card through the boxless wrappers above it. */}
+        <div data-native-chat-dock-contents className="contents">
+          <NativeChatApprovalCard
+            approval={chatApprovalFromJournal(prompt.body, sayNativeChatApprovalTranslated)}
+            memoryKey={promptKey}
+            onChoose={(optionId) =>
+              awaitingAuthority || void promptResponse.respond(prompt, { kind: 'option', optionId })
+            }
+            isSubmitting={busy}
+            onCancel={awaitingAuthority ? () => {} : onCancel}
+            shouldFocus={shouldFocus}
+            // SLRM-2397: fork hook (FORK.md "Approval triage")
+            forkTriage={{
+              cwd: promptResponse.forkCwd ?? null,
+              sessionSends: forkSessionSends(prompt.body),
+              opened: linked === prompt.itemId
+            }}
+            declineWords={
+              declineWords && awaitingAuthority
+                ? { ...declineWords, disabled: true, onSend: () => {} }
+                : declineWords
+            }
+          />
+        </div>
       </>
     )
   }

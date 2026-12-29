@@ -26,7 +26,7 @@ beforeEach(async () => {
   db = new OrchestrationDb(':memory:')
   db.db.exec('PRAGMA foreign_keys = OFF')
   runtime = new OrcaRuntimeService(partialRuntimeStore({}))
-  runtime.setOrchestrationDb(db)
+  runtime.parts.crew.setOrchestrationDb(db)
   registerBoundPty(runtime, 'pty-g', 'wt', null, {
     tabId: 'tab_g',
     leafId: LEAF,
@@ -88,9 +88,9 @@ async function endTerminal(
 ): Promise<void> {
   if (how === 'closed') {
     // What a close through Orca (the window, the phone, `orca terminal close`) records first.
-    runtime.markPtyStopRequested('pty-g')
+    runtime.parts.ptyHost.markPtyStopRequested('pty-g')
   }
-  await runtime.onPtyExit(
+  await runtime.parts.exits.onPtyExit(
     'pty-g',
     how === 'exited' ? 1 : 0,
     undefined,

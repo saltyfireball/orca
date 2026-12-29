@@ -46,6 +46,7 @@ import type { HandlerContext } from '../../../cli/dispatch/dispatch'
 import { RuntimeClientError } from '../../../cli/runtime/connection/types'
 import type { Bot } from '../../../shared/bot-types'
 import { resetForkPauseAllCacheForTests } from '../pause-all/pause-all-state'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -102,12 +103,12 @@ describe('orca bot set --tidy-up and orca bot show', () => {
       filesystem: localBotHomeFilesystem,
       forgetBot: vi.fn()
     })
-    const runtime = {
+    const runtime = withFlatParts({
       bots,
       listRepos: () => [],
       getRuntimeId: () => 'test',
       notifyMessageArrived: vi.fn()
-    }
+    })
     const update = BOT_METHODS.find((method) => method.name === 'bots.update')!
     dispatcher = new RpcDispatcher({ runtime: runtime as never, methods: [update] })
     printed = []
@@ -169,6 +170,7 @@ describe('orca bot set --tidy-up and orca bot show', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a run that never starts reads no files.
       fs: { readText: async () => '', statFile: async () => null } as never,
       memoryFiles: async () => [],
+      ownSkills: async () => '',
       homeFolder: () => osHome.dir,
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runner calls only startConversation and release here.
       sessions: { startConversation, sendToChat: vi.fn(), release: async () => {} } as never,

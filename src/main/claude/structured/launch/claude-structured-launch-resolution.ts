@@ -287,10 +287,11 @@ export function claudeStructuredLaunchPart(
           ...(await Fork.botOptions(basis, cwd, userArgs, linked, delivered, flags)),
           ...(promptSuggestions ? { promptSuggestions } : {}),
           extraArgs: {
+            // Before the user's Arguments for Claude, so their own --thinking-display wins.
+            ...thinkingDisplayArgs,
             ...discovery.extraArgs,
             ...CLAUDE_STRUCTURED_BASE_OPTIONS.extraArgs,
             ...permission.extraArgs,
-            ...thinkingDisplayArgs,
             ...chromeArgs,
             ...forkMcp.args,
             ...allowSwitch

@@ -21,7 +21,7 @@ import {
 } from '../arguments/flags'
 import { readTextOrFileFlag } from '../arguments/command-body-input'
 import { printResult } from '../output/command-result-output'
-import { callBots, findBot, type BotsListResult } from '../bots/bot'
+import { callBots, findBot } from '../bots/bot'
 import { readOwnerToken } from './bot-item-answer'
 import { readForkRowColorFlag } from './bot-set-profile'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -36,7 +36,7 @@ import {
 type Names = ReadonlyMap<string, string>
 
 async function botNames(client: HandlerContext['client']): Promise<Names> {
-  const { result } = await callBots<BotsListResult>(client, 'bots.list')
+  const { result } = await callBots(client, 'bots.list')
   return new Map(result.bots.map((bot) => [bot.id, bot.name]))
 }
 

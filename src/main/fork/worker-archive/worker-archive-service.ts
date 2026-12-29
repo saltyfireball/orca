@@ -66,13 +66,10 @@ const gh: WorkerCleanupGh = async (args, options) =>
 
 function isArchiveRuntime(runtime: unknown): runtime is ArchiveRuntime {
   // The hook receives the runtime through a narrower type; the real one has these methods.
+  const parts = (runtime as Partial<ArchiveRuntime> | null | undefined)?.parts
   return (
-    typeof runtime === 'object' &&
-    runtime !== null &&
-    'listManagedWorktrees' in runtime &&
-    typeof runtime.listManagedWorktrees === 'function' &&
-    'removeManagedWorktree' in runtime &&
-    typeof runtime.removeManagedWorktree === 'function'
+    typeof parts?.catalog?.listManagedWorktrees === 'function' &&
+    typeof parts.workspaces?.removeManagedWorktree === 'function'
   )
 }
 
@@ -110,7 +107,10 @@ async function buildDeps(
 ): Promise<WorkerArchiveDeps> {
   const store = runtime.requireStore?.()
   const repos = store?.getRepos() ?? []
-  const listed = await runtime.listManagedWorktrees(undefined, Number.MAX_SAFE_INTEGER)
+  const listed = await runtime.parts.catalog.listManagedWorktrees(
+    undefined,
+    Number.MAX_SAFE_INTEGER
+  )
   const byId = new Map(listed.worktrees.map((entry) => [entry.id, entry]))
   const db = runtime.getOrchestrationDb()
   const records = listWorkerWorkspaceRecords(db)
@@ -158,7 +158,7 @@ async function buildDeps(
         selector,
         removalHostId,
         { deleteBranch: false, force },
-        () => runtime.resolveWorktreeRemovalTarget(selector, removalHostId),
+        () => runtime.parts.workspaces.resolveWorktreeRemovalTarget(selector, removalHostId),
         (target, removal) =>
           nested.length > 0
             ? removeWithLandedNested(
@@ -171,7 +171,7 @@ async function buildDeps(
                   waitForBackgroundRemoval: true
                 }
               )
-            : runtime.removeManagedWorktree(selector, {
+            : runtime.parts.workspaces.removeManagedWorktree(selector, {
                 ...removal,
                 resolvedTarget: target,
                 waitForBackgroundRemoval: true

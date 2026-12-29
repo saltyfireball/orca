@@ -25,9 +25,24 @@ import { createDesktopRelayServiceInstaller } from '../../runtime/mobile-cloud-r
 vi.mock('../../runtime/mobile-cloud-relay/session-lifecycle/relay-session-broker', async () => {
   const { ReconnectingRelayBroker: Broker } =
     await import('../../runtime/mobile-cloud-relay/testing/reconnecting-relay-broker.test-fixture')
-  class RelaySessionBroker extends Broker {
+  class RelaySessionBroker {
+    readonly line = new Broker()
+    readonly hostId = this.line.hostId
+    readonly ownerIdentityKey = this.line.ownerIdentityKey
+    readonly endpoint = this.line.endpoint
+    readonly controlRecovery = null
+    readonly controlFailure = null
     static async connect(): Promise<RelaySessionBroker> {
       return new RelaySessionBroker()
+    }
+    isLive(): boolean {
+      return this.line.isLive()
+    }
+    closeNow(): void {
+      this.line.closeNow()
+    }
+    async createPairingRelay(relayDeviceId: string) {
+      return { relay: await this.line.createPairingRelay(relayDeviceId), now: () => Date.now() }
     }
   }
   return { RelaySessionBroker }

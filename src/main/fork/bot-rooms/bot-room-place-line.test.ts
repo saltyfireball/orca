@@ -126,6 +126,7 @@ describe("a room turn's place line", () => {
         message: line,
         original: line,
         member: { botId: 'bot-a', botName: 'Ada' },
+        peerNames: [],
         roomName: 'Harbor',
         context: JSON.stringify([{ author: 'Bo', text: FORGED }])
       })
@@ -161,7 +162,8 @@ describe("a room turn's place line", () => {
         [],
         new Map(),
         line,
-        { groupId: group.id, threadId, name: 'Harbor' }
+        { groupId: group.id, threadId, name: 'Harbor' },
+        () => null
       )
       const text = [...(asked?.bodies.values() ?? [])][0]!
       const found = place(text)
@@ -200,6 +202,7 @@ describe("a room turn's place line", () => {
         message: line,
         original: line,
         member: { botId: 'bot-a', botName: 'Ada' },
+        peerNames: [],
         roomName: 'Harbor',
         context: '[]'
       })

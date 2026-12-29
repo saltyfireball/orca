@@ -69,8 +69,10 @@ export function createPairingParts(host: PairingPartsHost) {
     identity,
     nativeChatDefault: (agent) => isStructuredNativeChatDefaultFor(runtime, agent),
     savedSessionOf: (hostId) => runtime.parts.sessions.getWorkspaceSessionForHost(hostId),
+    events: runtime.parts.events,
     sidebar: runtime.parts.sidebar,
     workers: runtime.parts.workers,
+    workspaces: runtime.parts.workspaces,
     runtime
   })
 
@@ -79,7 +81,7 @@ export function createPairingParts(host: PairingPartsHost) {
     credentials,
     relayPairing,
     sockets,
-    forgetNavigationState: (deviceId) => runtime.forgetClientNavigationState(deviceId),
+    forgetNavigationState: (deviceId) => runtime.parts.tabs.forgetClientNavigationState(deviceId),
     forgetPairedComputer: (device) => {
       settleRemovedClient(device)
       // Fork (FORK.md, BAD-1303 follow-up): the bot homes that pairing announced go with it.
@@ -111,7 +113,7 @@ export function createPairingParts(host: PairingPartsHost) {
     queueRelayDeviceRevoke: credentials.queueRelayRevoke,
     removePhoneCredential: (phone) => phoneCredentials.remove(phone),
     relayDemandChanged: () => relayPairing.demandChanged(),
-    forgetNavigationState: (deviceId) => runtime.forgetClientNavigationState(deviceId),
+    forgetNavigationState: (deviceId) => runtime.parts.tabs.forgetClientNavigationState(deviceId),
     settleRemovedClient
   })
 

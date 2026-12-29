@@ -204,24 +204,34 @@ function claudeLine(): string {
 /** A plain terminal, where the user then types `claude` at the prompt. */
 async function typedClaude(runtime: Runtime): Promise<void> {
   const made = stub<{ processId: number; handle: string }>(
-    await runtime.createTerminal(`id:r1::${work}`, { env: paneEnv() })
+    await runtime.parts.launches.createTerminal(`id:r1::${work}`, { env: paneEnv() })
   )
   started.push(made.processId)
   // Typed at the shell's prompt, once its startup files have run.
   await vi.waitFor(
     async () => {
-      const read = await runtime.readTerminal(made.handle, { screen: true, limit: 40 })
+      const read = await runtime.parts.queries.readTerminal(made.handle, {
+        screen: true,
+        limit: 40
+      })
       expect(read.tail.join('\n')).toMatch(/\$\s*$/)
     },
     { timeout: 20_000, interval: 100 }
   )
-  await runtime.sendTerminal(made.handle, { text: `${claudeLine()}\r` }, { inputKind: 'driving' })
+  await runtime.parts.input.sendTerminal(
+    made.handle,
+    { text: `${claudeLine()}\r` },
+    { inputKind: 'driving' }
+  )
 }
 
 /** An agent launch Orca makes in a pane for the selected account. */
 async function agentLaunch(runtime: Runtime): Promise<void> {
   const made = stub<{ processId: number }>(
-    await runtime.createTerminal(`id:r1::${work}`, { command: claudeLine(), env: paneEnv() })
+    await runtime.parts.launches.createTerminal(`id:r1::${work}`, {
+      command: claudeLine(),
+      env: paneEnv()
+    })
   )
   started.push(made.processId)
 }

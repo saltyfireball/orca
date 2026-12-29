@@ -1,24 +1,60 @@
 import { clipboard } from 'electron'
 import { recordDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import { loadMainWindow } from '../../window/createMainWindow'
+import type { RendererRecoveryExhaustion } from '../../window/main-window/main-window-contracts'
 import { probeRendererLaunchCapacity } from '../../window/renderer-recovery/renderer-launch-failure-probe'
-import {
-  presentRendererRecoveryPrompt,
-  type RendererRecoveryPromptFailure
-} from '../../window/renderer-recovery/renderer-recovery-prompt'
+import { presentRendererRecoveryPrompt } from '../../window/renderer-recovery/renderer-recovery-prompt'
 import { mainProcessState as state } from '../main-process-state'
-import { mainWindow } from '../../window/app-window-registry'
+import { fullAppWindows, mainWindow } from '../../window/app-window-registry'
+import { installedBundleRestart, isQuittingOrUpdating } from '../quit/installed-bundle-restart'
 import { describeInstallDirAclPoison } from '../windows-install-permissions/windows-install-dir-acl-recovery'
 import { quitFromUserCommand, showMessageBoxOnMainWindow } from './main-window-actions'
 import { forkAskRendererRecovery } from '../../fork/unprompted-question/recovery-question'
 
-// After automatic recovery stops, only main-process dialogs can offer retry/quit on a blank window.
+function restartForWindow({ webContentsId, launchState, dismiss }: RendererRecoveryExhaustion) {
+  return {
+    dismissIfStale: () => {
+      if (
+        state.isQuitting ||
+        mainWindow()?.webContents.id !== webContentsId ||
+        launchState?.() === 'recovered'
+      ) {
+        dismiss()
+        return true
+      }
+      return false
+    },
+    available: () => {
+      const contents = mainWindow()?.webContents
+      return (
+        !isQuittingOrUpdating() &&
+        !installedBundleRestart.isRestarting() &&
+        launchState?.() === 'exhausted' &&
+        contents?.id === webContentsId &&
+        contents.isCrashed() &&
+        contents.getOSProcessId() === 0 &&
+        fullAppWindows().length === 1
+      )
+    },
+    run: async () => {
+      await installedBundleRestart.requestRestart('renderer-launch-failed')
+      // A vetoed quit releases the reload hold and can raise a fresh prompt.
+      dismiss()
+    }
+  }
+}
+
 export async function showRendererRecoveryPrompt(
-  recentRecoveryCount: number,
-  failure?: RendererRecoveryPromptFailure,
-  retry?: () => void,
-  availableCommitMB?: number
+  recovery: RendererRecoveryExhaustion
 ): Promise<void> {
+  const { details, recentRecoveryCount, cause: failure, retry, lowCommit } = recovery
+  const availableCommitMB = lowCommit?.availableCommitMB
+  // Losing the Linux renderer launcher can leave normal spawns working but every reload failing.
+  const offerRestart =
+    process.platform === 'linux' &&
+    !state.isServeMode &&
+    failure === 'launch-failed' &&
+    details.exitCode === 1002
   await presentRendererRecoveryPrompt({
     recentRecoveryCount,
     ...(failure ? { failure } : {}),
@@ -26,6 +62,7 @@ export async function showRendererRecoveryPrompt(
     isQuitting: () => state.isQuitting,
     diagnose: describeInstallDirAclPoison,
     probeLaunchCapacity: () => probeRendererLaunchCapacity(),
+    ...(offerRestart ? { restart: restartForWindow(recovery) } : {}),
     // Fork (BAD-2131): with no visible window this box would stop the whole app on macOS.
     showMessageBox: (options) => forkAskRendererRecovery(options, showMessageBoxOnMainWindow),
     copyToClipboard: (text) => clipboard.writeText(text),

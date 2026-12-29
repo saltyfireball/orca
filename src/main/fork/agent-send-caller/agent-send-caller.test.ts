@@ -149,9 +149,9 @@ it("keeps a person's send from a plain terminal as upstream: the person's, as ty
 
 it('reads a send from a terminal that hosts an agent as the agent, with no marker', async () => {
   const { send, hostSend, runtime } = await start()
-  vi.spyOn(runtime, 'getTerminalAgentStatus').mockResolvedValue({
+  vi.spyOn(runtime.parts.agents, 'getTerminalAgentStatus').mockResolvedValue({
     isRunningAgent: true
-  } as Awaited<ReturnType<typeof runtime.getTerminalAgentStatus>>)
+  } as Awaited<ReturnType<typeof runtime.parts.agents.getTerminalAgentStatus>>)
   accepted(await send({ ORCA_TERMINAL_HANDLE: 'term_agent_pane' }, 'hello'))
 
   expect(sentText(hostSend)).toMatchObject({ personsMessage: undefined, from: { kind: 'agent' } })

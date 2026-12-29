@@ -1,6 +1,7 @@
 import { REPO_CREATE_METHODS } from './repo-create-methods'
 import * as fork from '../../../../fork/pairing-person/repo-methods-hooks' // Fork BAD-2020 (FORK.md)
 import { notShared, defineMethod } from '../../core'
+import { projectRemovalRpcCaller } from '../../callers/rpc-caller-identity'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { isRepoHidden } from '../../../../../shared/project/catalog/hidden-projects'
 import { projectCatalogIcons } from '../../workspace-client-views/deferred-catalog-icons'
@@ -50,7 +51,7 @@ export const REPO_METHODS = fork.forkHoldRepoGhAccount([
       context.runtime.parts.projects.enrichMissingRepoGitRemoteIdentities()
       // Kept before the snapshot id is taken, so a workspace teammate's id is of their own reply.
       const listed = (await teammateWorkspaceLists(context))?.set.repoIds
-      const repos = context.runtime
+      const repos = context.runtime.parts.catalog
         .listVisibleRepos()
         .filter((repo) => !listed || listed.has(repo.id))
         .map((repo) => projectRepoVisibilityForClient(repo, context))
@@ -205,7 +206,8 @@ export const REPO_METHODS = fork.forkHoldRepoGhAccount([
     ...notShared('workspace'),
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: RepoSelector,
-    handler: async (params, { runtime }) => runtime.removeProject(params.repo)
+    handler: async (params, context) =>
+      context.runtime.removeProject(params.repo, projectRemovalRpcCaller(context))
   }),
   defineMethod({
     name: 'repo.reorder',

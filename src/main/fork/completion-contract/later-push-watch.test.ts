@@ -268,7 +268,7 @@ describe('a push after a --require-pr-checks Task settled', () => {
       vi.spyOn(runtime.parts.orchestration, 'orchestrationDbPath').mockReturnValue(path)
       vi.spyOn(runtime.parts.host, 'requireStore').mockImplementation(stand.requireStore)
       vi.spyOn(runtime.parts.commands, 'resolveRuntimeFileTarget').mockImplementation(
-        stand.resolveRuntimeFileTarget
+        stand.parts.commands.resolveRuntimeFileTarget
       )
       const db = runtime.getOrchestrationDb()
       dbs.push(db)

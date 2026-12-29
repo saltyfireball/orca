@@ -7,6 +7,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
 import type { GitHubPRRefreshCandidate } from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 import type { IdleRecoveryCandidate } from '../idle-recovery/idle-recovery-types'
@@ -104,7 +105,7 @@ async function start() {
     getGitHubCache: () => ({ pr: cache, issue: {} })
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the loop reads only these of the runtime.
-  const runtime = {
+  const runtime = withFlatParts({
     requireStore: () => store,
     resolveRuntimeFileTarget: async () => ({
       worktree: {
@@ -118,7 +119,7 @@ async function start() {
     }),
     getExistingOrchestrationDb: () => null,
     startupWorkerAuthority: { isPending: () => false }
-  } as unknown as GoalLoopRuntime
+  }) as unknown as GoalLoopRuntime
   live.startForkGoalLoop(runtime)
   const service = live.goalLoopService()
   return {

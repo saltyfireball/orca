@@ -129,7 +129,7 @@ beforeEach(async () => {
     kind: 'git'
   } as never)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the launch context the start reads.
-  vi.spyOn(h.runtime, 'detectProjectLaunchContext').mockResolvedValue({
+  vi.spyOn(h.runtime.parts.catalog, 'detectProjectLaunchContext').mockResolvedValue({
     agents: ['claude']
   } as never)
   vi.spyOn(h.runtime.parts.workers, 'validateOrchestrationAgentLauncher').mockReturnValue(undefined)

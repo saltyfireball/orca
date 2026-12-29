@@ -50,7 +50,9 @@ export function agentLaunchWorkspaceFactory(
   return {
     createFolderWorkspace: agentLaunchFolderWorkspaceCreator(context, agent),
     createRecoveryShell: async (worktreeId) => {
-      await context.runtime.createTerminal(`id:${worktreeId}`, { surfaceOwner: false })
+      await context.runtime.parts.launches.createTerminal(`id:${worktreeId}`, {
+        surfaceOwner: false
+      })
     },
     createWorktree: async ({
       create,

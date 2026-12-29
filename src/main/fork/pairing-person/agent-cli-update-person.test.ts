@@ -13,6 +13,7 @@ import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
 import { STATUS_METHODS } from '../../runtime/rpc/methods/host-management/status'
+import * as agentCliAutoUpdateModule from '../../runtime/construction/runtime-agent-cli-auto-update'
 import { AGENT_CLI_UPDATE_METHODS } from '../../runtime/rpc/methods/host-management/agent-cli-update'
 import { RuntimeClient } from '../../../cli/runtime/client'
 import { setForkPairingPersonConfirm, type PairingPersonAsk } from './pairing-person-gate'
@@ -67,11 +68,11 @@ beforeEach(async () => {
       return null
     }
   }
-  vi.spyOn(runtime, 'agentCliAutoUpdate').mockReturnValue({
+  vi.spyOn(agentCliAutoUpdateModule, 'agentCliAutoUpdate').mockReturnValue({
     dispose: () => {},
     ready: Promise.resolve(),
     get: async () => runner
-  } as unknown as ReturnType<OrcaRuntimeService['agentCliAutoUpdate']>)
+  } as unknown as ReturnType<typeof agentCliAutoUpdateModule.agentCliAutoUpdate>)
   server = new OrcaRuntimeRpcServer({
     runtime,
     methods: [...STATUS_METHODS, ...AGENT_CLI_UPDATE_METHODS],

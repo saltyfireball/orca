@@ -115,6 +115,7 @@ describe('rooms by owner token', () => {
         message: woken!,
         original: line,
         member: { botId: 'bot-b', botName: 'Bo' },
+        peerNames: [],
         roomName: 'Harbor',
         context: '[]'
       })
@@ -179,6 +180,7 @@ describe("the owner's post through the owner token (BAD-1123)", () => {
         message,
         original,
         member: { botId: `bot-${botName}`, botName },
+        peerNames: [],
         roomName: 'Harbor',
         context: '[]'
       })

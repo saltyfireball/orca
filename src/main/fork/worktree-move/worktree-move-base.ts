@@ -79,7 +79,11 @@ function ticketNamesWorkspace(
 }
 
 export type WorktreeMoveBaseRuntime = {
-  resolveRuntimeFileTarget(selector: string): Promise<{ executionHostId: ExecutionHostId }>
+  parts: {
+    commands: {
+      resolveRuntimeFileTarget(selector: string): Promise<{ executionHostId: ExecutionHostId }>
+    }
+  }
   requireStore(): {
     getWorktreeMetaForHost?(
       worktreeId: string,
@@ -132,7 +136,9 @@ export function worktreeMoveBaseDeps(
   ): Promise<boolean>
 } {
   const metaOf = async (worktreeId: string) => {
-    const { executionHostId } = await runtime.resolveRuntimeFileTarget(`id:${worktreeId}`)
+    const { executionHostId } = await runtime.parts.commands.resolveRuntimeFileTarget(
+      `id:${worktreeId}`
+    )
     const store = runtime.requireStore()
     return {
       store,

@@ -9,7 +9,7 @@ import {
   type ChatHandoffSettings
 } from '../../../shared/fork/chat-handoff'
 import type { LimitResumeEntry } from '../../../shared/fork/limit-resume'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { ForkRuntimeParts } from '../runtime-parts'
 import { onForkLimitResumeChanged } from '../limit-resume/limit-resume-service'
 import { forkPauseAllHoldsLimitHandoff } from '../pause-all/pause-all-limit-handoff'
 import { onForkPauseAllChanged } from '../pause-all/pause-all-state'
@@ -48,10 +48,14 @@ export function limitHandoffsDue(
 /** An automatic hand-off's new chat is the source chat's person's; a background (no-one) chat's
  *  goes to the owner (BAD-1657). */
 export function limitHandoffRequest(
-  runtime: Pick<OrcaRuntimeService, 'chatTabPerson'>,
+  runtime: ForkRuntimeParts<{ chats: 'chatTabPerson' }>,
   due: LimitHandoff
 ): ChatHandoffRequest {
-  return { sessionId: due.sessionId, to: due.to, person: runtime.chatTabPerson(due.sessionId) }
+  return {
+    sessionId: due.sessionId,
+    to: due.to,
+    person: runtime.parts.chats.chatTabPerson(due.sessionId)
+  }
 }
 
 let started = false

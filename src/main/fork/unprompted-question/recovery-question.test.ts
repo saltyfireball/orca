@@ -58,6 +58,16 @@ import { registerAppWindow, resetAppWindowRegistryForTests } from '../../window/
 import { StandInWindow } from './app-window.test-fixture'
 
 const { showMessageBox } = electron
+
+const recovery = (retry: () => void) =>
+  ({
+    details: { reason: 'crashed', exitCode: 1 },
+    webContentsId: 1,
+    recentRecoveryCount: 3,
+    cause: 'crash-loop',
+    retry,
+    dismiss: () => {}
+  }) as Parameters<typeof showRendererRecoveryPrompt>[0]
 const RELOAD = { response: 0, checkboxChecked: false }
 const realPlatform = process.platform
 
@@ -92,7 +102,7 @@ describe('the page keeps failing to load', () => {
     const window = openMainWindow(false)
     crash(window)
     const retry = vi.fn()
-    const asked = showRendererRecoveryPrompt(3, 'crash-loop', retry)
+    const asked = showRendererRecoveryPrompt(recovery(retry))
     await settle()
     expect(showMessageBox).not.toHaveBeenCalled()
     expect(retry).not.toHaveBeenCalled()
@@ -106,7 +116,7 @@ describe('the page keeps failing to load', () => {
     const window = openMainWindow(false)
     crash(window)
     const retry = vi.fn()
-    const asked = showRendererRecoveryPrompt(3, 'crash-loop', retry)
+    const asked = showRendererRecoveryPrompt(recovery(retry))
     await settle()
     window.emit('closed')
     await asked
@@ -120,7 +130,7 @@ describe('the page keeps failing to load', () => {
     const window = openMainWindow(false)
     crash(window)
     const retry = vi.fn()
-    const asked = showRendererRecoveryPrompt(3, 'crash-loop', retry)
+    const asked = showRendererRecoveryPrompt(recovery(retry))
     await settle()
     window.webContents.emit('did-finish-load')
     await asked
@@ -136,14 +146,14 @@ describe('the page keeps failing to load', () => {
     vi.stubEnv('ORCA_E2E_HEADLESS', '')
     const window = openMainWindow(false)
     crash(window)
-    await showRendererRecoveryPrompt(3, 'crash-loop', () => {})
+    await showRendererRecoveryPrompt(recovery(() => {}))
     expect(showMessageBox.mock.calls.map(([parent]) => parent)).toEqual([window])
   })
 
   it.each(['linux', 'win32'] as const)('asks at once on %s', async (platform) => {
     onPlatform(platform)
     openMainWindow(false)
-    await showRendererRecoveryPrompt(3, 'crash-loop', () => {})
+    await showRendererRecoveryPrompt(recovery(() => {}))
     expect(showMessageBox.mock.calls.map((call) => call.length)).toEqual([1])
   })
 })

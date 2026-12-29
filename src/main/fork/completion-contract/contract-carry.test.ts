@@ -17,6 +17,7 @@ import { forkStartCarriesContract, forkTaskContractWire } from './contract-carry
 import { showWithServerEvidence } from './contract-show'
 import { readContract, saveContract } from './contract-store'
 import { readReviewGate, saveReviewGate } from '../reviewer-gate/reviewer-store'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 
 const dirs: string[] = []
 afterEach(() => {
@@ -141,7 +142,7 @@ describe('a Task started on a paired server is checked there', () => {
       .run(dispatch.id)
 
     // The server's project is a plain folder: the checks must still run, in that folder.
-    const runtime = {
+    const runtime = withFlatParts({
       requireStore: () => ({
         getSettings: () => settings,
         getRepo: () => ({ id: 'repo_1', kind: 'folder', path: folder }),
@@ -152,7 +153,7 @@ describe('a Task started on a paired server is checked there', () => {
         worktree: { repoId: 'repo_1', path: folder, git: { branch: '' } },
         executionHostId: 'local'
       })
-    } as unknown as OrcaRuntimeService
+    }) as unknown as OrcaRuntimeService
     const attachment = server.remoteAttachments.getRemoteDispatchAttachment(dispatch.id)!
     const report = () =>
       sendRemoteMessage({

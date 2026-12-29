@@ -1,11 +1,11 @@
 import { mainSessionFetch } from '../../../network/main-session-fetch'
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { E2EEKeypair } from '../../rpc/server/pairing/e2ee-keypair'
 import { forkRelayHostProof } from '../../../fork/blackfish-cloud/relay-host-proof'
 import { cancelUnreadResponseBody } from '../../../lib/unread-response-body'
-import { parseRetryAfterHeaderMs } from '../../../../shared/network/retry-after-header'
+import { parseRetryAfterHeaderMs } from '#shared/network/retry-after-header'
 import {
   RelayAssignAbortedError,
   RelayAssignRateLimitedError,

@@ -14,10 +14,10 @@ import {
   loadedBotMemoryLines,
   onlyBotMemoryFactsChanged,
   unknownBotMemoryLineCount
-} from '../../../shared/bot-memory-lines'
-import { inlineUntrusted } from '../../../shared/quoted-text-fence'
-import { forkFencedQuote } from '../../../shared/fork/ride-along-fence'
-import { quoteBotRoomFrameLookalikes } from '../../../shared/fork/bot-room-frame-lookalikes'
+} from '#shared/bot-memory-lines'
+import { inlineUntrusted } from '#shared/quoted-text-fence'
+import { forkFencedQuote } from '#shared/fork/ride-along-fence'
+import { quoteBotRoomFrameLookalikes } from '#shared/fork/bot-room-frame-lookalikes'
 import type { BotHomeFilesystem } from '../workspaces/bot-home'
 import { quotedBotMemory } from '../turns/bot-preamble'
 

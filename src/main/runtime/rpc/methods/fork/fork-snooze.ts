@@ -78,7 +78,7 @@ async function resolveTarget(
     const worktreeId = selector.startsWith('id:') ? selector.slice(3) : selector
     return { target: { kind: 'workspace', worktreeId, hostId }, label: worktreeId }
   }
-  const worktree = await ctx.runtime.showManagedWorktree(selector)
+  const worktree = await ctx.runtime.parts.catalog.showManagedWorktree(selector)
   return {
     target: { kind: 'workspace', worktreeId: worktree.id, hostId: LOCAL_EXECUTION_HOST_ID },
     label: worktree.displayName || worktree.id

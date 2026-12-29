@@ -91,6 +91,7 @@ function turnText(message: BotGroupMessage, original: BotGroupMessage, botId: st
     message,
     original,
     member: { botId, botName: { 'bot-b': 'Bo', 'bot-c': 'Cy', 'bot-d': 'Di' }[botId]! },
+    peerNames: [],
     roomName: 'Harbor',
     context: '[]'
   })
@@ -104,7 +105,8 @@ function remoteText(post: BotGroupMessage): string {
     [],
     new Map(),
     post,
-    { groupId: 'room-1', name: 'Harbor' }
+    { groupId: 'room-1', name: 'Harbor' },
+    () => null
   )
   return [...(asked?.bodies.values() ?? [])][0]!
 }

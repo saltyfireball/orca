@@ -71,7 +71,7 @@ export function liveAgentGuardActPorts(
       if (live.parts.mail.refusesTurnStop(bound.binding.ptyId)) {
         return false
       }
-      const sent = await live.sendTerminal(
+      const sent = await live.parts.input.sendTerminal(
         bound.handle,
         { text: '\x1b', enter: false },
         {

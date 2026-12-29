@@ -207,7 +207,7 @@ describe('launches over the paired WebSocket (BAD-800)', () => {
   })
 
   it.each(LAUNCHES)('%s applies a --profile MCP limit and mode', async (method, agent) => {
-    await client.call(method, {
+    await client.call<unknown>(method as string, {
       ...agent,
       forkAgentProfile: 'nightly',
       forkMcpProfile: 'review-tools'
@@ -221,7 +221,7 @@ describe('launches over the paired WebSocket (BAD-800)', () => {
     '%s refuses an unknown MCP profile, launching nothing',
     async (method, agent) => {
       await expect(
-        client.call(method, { ...agent, forkMcpProfile: 'no-such-profile' })
+        client.call<unknown>(method as string, { ...agent, forkMcpProfile: 'no-such-profile' })
       ).rejects.toThrow(/Unknown MCP profile "no-such-profile"/)
       expect(standInLaunches).toEqual([])
     }

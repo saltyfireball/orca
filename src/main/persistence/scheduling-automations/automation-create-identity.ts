@@ -1,7 +1,4 @@
-import type {
-  Automation,
-  AutomationCreateInput
-} from '../../../shared/automations/automation-definition'
+import type { Automation, AutomationCreateInput } from '#shared/automations/automation-definition'
 import { forkAutomationCreateMcpProfile } from '../../fork/mcp-profiles/mcp-automation-create-scope'
 import { forkAutomationCreateMaker } from '../../fork/automation-maker/automation-maker-scope'
 import { forkAutomationCreateBusyChat } from '../../fork/automation-busy-chat/automation-busy-chat-write'

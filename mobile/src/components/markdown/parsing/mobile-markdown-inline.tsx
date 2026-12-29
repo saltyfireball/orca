@@ -52,7 +52,7 @@ export function openMarkdownHref(
   href: string,
   ctx: Pick<
     MarkdownInlineContext,
-    'onOpenFile' | 'onOpenItem' | 'onOpenLink' | 'onOpenAnchor' | 'onOpenWork'
+    'onOpenFile' | 'onOpenItem' | 'onOpenLink' | 'onOpenAnchor' | 'onOpenWork' | 'chatMath'
   >
 ): void {
   // Fork (BAD-1471): a worker or chat link never routes as a file or a web page.
@@ -61,7 +61,7 @@ export function openMarkdownHref(
     ctx.onOpenWork?.(work)
     return
   }
-  const route = routeMarkdownHref(href)
+  const route = routeMarkdownHref(href, ctx.chatMath)
   if (route.kind === 'none' && href.startsWith('#')) {
     ctx.onOpenAnchor?.(href.slice(1))
     return

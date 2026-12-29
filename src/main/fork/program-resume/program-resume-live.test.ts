@@ -150,7 +150,10 @@ async function appStart(serve: boolean, window = new StandInWindow(true)) {
   // A start loads the switch before anything gated runs (BAD-1643).
   await pauseAll.refreshForkPauseAll()
   const write = vi.fn(async () => true)
-  live.startForkProgramResume({ requireStore: () => store, writeTerminalPreviewInput: write })
+  live.startForkProgramResume({
+    requireStore: () => store,
+    parts: { input: { writeTerminalPreviewInput: write } }
+  })
   live.stampForkProgramResumeToken({}, PANE)
   live.forkProgramResumeSpawnCommitted({
     paneKey: PANE,

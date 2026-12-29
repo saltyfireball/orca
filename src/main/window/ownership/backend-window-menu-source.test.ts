@@ -373,7 +373,7 @@ describe('backend-mode Window menu, localized labels, live OS titles, and restar
       activeRpc = peer1.mainRpc
       visibility.connectionChanged(true)
       bridge.onBackendConnectionChanged(true, 'inc-1')
-      peer1.runtime.noteWindowLayoutSubscriptionOpened(MAIN_WINDOW_KEY)
+      peer1.runtime.parts.layout.noteWindowLayoutSubscriptionOpened(MAIN_WINDOW_KEY)
 
       const beforeMenu = buildWindowMenuState()
       expect(beforeMenu.canMoveWorkspaceToNewWindow).toBe(true)
@@ -382,7 +382,7 @@ describe('backend-mode Window menu, localized labels, live OS titles, and restar
       await vi.waitFor(() => expect(harness.openedWindows.size).toBe(1))
       const [secKey, secWin] = [...harness.openedWindows.entries()][0]!
       wireAutoRelease(secWin)
-      peer1.runtime.noteWindowLayoutSubscriptionOpened(secKey)
+      peer1.runtime.parts.layout.noteWindowLayoutSubscriptionOpened(secKey)
 
       await vi.waitFor(() => {
         expect(secWin.title).toBe(`Alpha Repo — ${FORK_PRODUCT_NAME}`)
@@ -481,8 +481,8 @@ describe('backend-mode Window menu, localized labels, live OS titles, and restar
         mainControl: forwarder.handleRuntimeControl
       })
       activeRpc = peer2.mainRpc
-      peer2.runtime.noteWindowLayoutSubscriptionOpened(MAIN_WINDOW_KEY)
-      peer2.runtime.noteWindowLayoutSubscriptionOpened(secKey)
+      peer2.runtime.parts.layout.noteWindowLayoutSubscriptionOpened(MAIN_WINDOW_KEY)
+      peer2.runtime.parts.layout.noteWindowLayoutSubscriptionOpened(secKey)
       visibility.connectionChanged(true, true)
       bridge.onBackendConnectionChanged(true, 'inc-2')
       await vi.waitFor(() => {

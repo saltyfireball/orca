@@ -60,11 +60,11 @@ async function codexPane() {
     },
     size: { cols: 100, rows: 30 }
   })
-  await runtime.listTerminals()
+  await runtime.parts.queries.listTerminals()
   let sequence = 0
   const paint = async (lines: readonly string[]): Promise<void> => {
     runtime.parts.ingestion.onPtyData(PTY_ID, `\x1b[H\x1b[2J${lines.join('\r\n')}`, ++sequence)
-    await runtime.serializeMainTerminalBuffer(PTY_ID)
+    await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
   }
   const row = {
     paneKey: PANE_KEY,
@@ -117,7 +117,7 @@ it('sends nothing when the screen cannot be read before the key', async () => {
   const pane = await codexPane()
   await pane.paint(SWITCH)
   pane.whileProving(async () => {
-    vi.spyOn(pane.runtime, 'readTerminal').mockRejectedValue(new Error('gone'))
+    vi.spyOn(pane.runtime.parts.queries, 'readTerminal').mockRejectedValue(new Error('gone'))
   })
   await pane.pass()
   expect(pane.write).not.toHaveBeenCalled()

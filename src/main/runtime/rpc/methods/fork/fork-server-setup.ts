@@ -64,7 +64,7 @@ export function forkServerSetupRunDeps(ctx: RpcContext): ForkServerSetupRunDeps 
     settings: () => settings(ctx),
     listEnvironments: () => listEnvironments(getAppEnvironment().getPath('userData')),
     listProjects: () => ctx.runtime.listProjects(),
-    listRepos: () => ctx.runtime.listRepos(),
+    listRepos: () => ctx.runtime.parts.catalog.listRepos(),
     callEnvironment: (environmentId, method, callParams, timeoutMs) =>
       ctx.runtime.callOrchestrationWorkerServer(environmentId, method, callParams, timeoutMs)
   }

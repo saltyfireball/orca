@@ -1,7 +1,7 @@
 import {
   describeTerminalExitCause,
   OPERATOR_CLOSE_EXIT_CAUSE
-} from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+} from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
 
 // Fork (BAD-681): pty-exit-worker-observation.ts's exit kinds, through this import for its line cap.
 export * as fork from '../../../../shared/fork/worker-retry'

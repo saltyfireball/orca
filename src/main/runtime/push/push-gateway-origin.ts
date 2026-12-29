@@ -1,5 +1,5 @@
-import { cleanCloudServiceOrigin } from '../../../shared/network/cloud-service-url'
-import { ORCA_CLOUD_SERVICE_URLS } from '../../../shared/fork/stably-cloud'
+import { cleanCloudServiceOrigin } from '#shared/network/cloud-service-url'
+import { ORCA_CLOUD_SERVICE_URLS } from '#shared/fork/stably-cloud'
 import { currentForkCloudServiceUrl } from '../../fork/stably-cloud/stably-cloud-source'
 
 export function resolvePushGatewayOrigin(env: NodeJS.ProcessEnv, packaged: boolean): string {

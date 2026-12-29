@@ -1,8 +1,8 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { workerDockClearable } from '../../../../../../../shared/orchestration/dock/worker-dock'
-// Fork (BAD-2016): ForkGatePanelBody draws the build slots line above the rows (FORK.md).
-import { ForkGatePanelBody, workerDockRowTitle, type WorkerDockRowView } from './WorkerDockRow'
+import { type WorkerDockRowView, ForkGatePanelBody } from './WorkerDockRow'
+import { workerDockRowTitle } from './worker-dock-row-words'
 import type { WorkerDockExpandedDetail } from './worker-dock-open'
 import { WorkerDockGroupedRows } from './WorkerDockGroupedRows'
 import { useLatestHandler } from '@/lib/use-latest-handler'

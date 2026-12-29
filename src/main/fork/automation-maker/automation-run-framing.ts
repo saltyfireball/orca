@@ -26,7 +26,8 @@ export function runMessage(
   run: Launch['run'],
   asker: ReturnType<typeof automationEventAsker>,
   destination: BotRunChat,
-  target: Launch['target']
+  target: Launch['target'],
+  expiredWait: string
 ) {
   const maker = automationVoiceOf(automation)
   const onceDue = onceDueAt(automation)
@@ -44,7 +45,8 @@ export function runMessage(
           automation.prompt,
           onceDue,
           Boolean(automation.on?.length),
-          automation.once?.by === undefined
+          automation.once?.by === undefined,
+          expiredWait
         )
       : automationRunEventBlock(run.event, asker),
     {

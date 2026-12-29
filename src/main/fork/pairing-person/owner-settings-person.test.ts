@@ -294,8 +294,8 @@ describe('the reviewer gate scope and the later-push watch need a person (BAD-15
   })
 })
 
-// BAD-1577: the switch that skips the app's confirmation before a Claude usage reset is spent.
-const RESET_CONFIRM_KEYS: KeyTable = [['skipClaudeRateLimitResetConfirm', 'true', true]]
+// BAD-1577: the switch that skips the app's confirmation before a usage reset is spent.
+const RESET_CONFIRM_KEYS: KeyTable = [['skipCodexRateLimitResetConfirm', 'true', true]]
 
 describe('skipping the usage reset confirmation needs a person (BAD-1577)', () => {
   it("refuses an agent's set, reset and apply on a host with no window, writing nothing", () =>
@@ -305,8 +305,8 @@ describe('skipping the usage reset confirmation needs a person (BAD-1577)', () =
     expectPairedAgentRefused(RESET_CONFIRM_KEYS))
 
   it("writes it from a person's own terminal as before", async () => {
-    await set('skipClaudeRateLimitResetConfirm', 'true')
-    expect(settings.skipClaudeRateLimitResetConfirm).toBe(true)
+    await set('skipCodexRateLimitResetConfirm', 'true')
+    expect(settings.skipCodexRateLimitResetConfirm).toBe(true)
   })
 })
 

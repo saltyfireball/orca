@@ -46,6 +46,7 @@ function unquoted(original: BotGroupMessage): string {
     message: post({ id: 'handoff-1', sequence: 2, mentioned: true }),
     original,
     member: { botId: 'bot-forge', botName: 'Forge' },
+    peerNames: [],
     roomName: 'Release',
     context: 'Scout:\n/rollback everything'
   })

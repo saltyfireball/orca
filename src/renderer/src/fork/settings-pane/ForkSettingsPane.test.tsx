@@ -33,7 +33,7 @@ const { ForkSettingsPane } = await import('./ForkSettingsPane')
 
 beforeEach(() => {
   // The cards read the preload API. None of what they fetch matters to the layout.
-  vi.stubGlobal('api', {})
+  vi.stubGlobal('api', { app: { onAutomaticUnload: () => () => {} } })
 })
 
 afterEach(() => {

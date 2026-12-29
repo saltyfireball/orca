@@ -80,9 +80,13 @@ export function forkAgentLaunchMutationKeys(
 export async function forkMutateAgentLaunchSettings(
   ctx: GateContext & Pick<RpcContext, 'runtime'>,
   mutation: AgentLaunchSettingsMutation
-): Promise<Awaited<ReturnType<RpcContext['runtime']['clientSettings']['mutateAgentLaunch']>>> {
+): Promise<
+  Awaited<
+    ReturnType<RpcContext['runtime']['parts']['commands']['clientSettings']['mutateAgentLaunch']>
+  >
+> {
   await forkSettingsRpcPerson(ctx, forkAgentLaunchMutationKeys(ctx, mutation))
-  return ctx.runtime.clientSettings.mutateAgentLaunch(mutation)
+  return ctx.runtime.parts.commands.clientSettings.mutateAgentLaunch(mutation)
 }
 
 // Passed on to upstream's client-ui.ts, which sits at max-lines (v1.4.314 merge).

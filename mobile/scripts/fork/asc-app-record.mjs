@@ -58,7 +58,7 @@ export async function ensureBundleId({
   token,
   bundleId,
   name,
-  capabilities = [],
+  capabilities = /** @type {string[]} */ ([]),
   fetchImpl = fetch
 }) {
   const query = `filter[identifier]=${encodeURIComponent(bundleId)}&filter[platform]=IOS&include=bundleIdCapabilities`

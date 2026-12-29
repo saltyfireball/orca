@@ -2,9 +2,9 @@
 // type. Do not edit: run `pnpm run generate:fork-settings-catalog`.
 export const FORK_SETTINGS_ROWS_GENERAL = {
   accountCooldowns:
-    '{"t":{"k":"object","fields":{"antigravity":{"k":"record","of":{"k":"number"},"optional":true},"claude":{"k":"record","of":{"k":"number"},"optional":true},"codex":{"k":"record","of":{"k":"number"},"optional":true},"devin":{"k":"record","of":{"k":"number"},"optional":true},"opencode":{"k":"record","of":{"k":"number"},"optional":true}}},"d":"Saved accounts resting after a usage limit, per provider, until a set time.","o":true}',
+    '{"t":{"k":"object","fields":{"antigravity":{"k":"record","of":{"k":"number"},"optional":true},"claude":{"k":"record","of":{"k":"number"},"optional":true},"codex":{"k":"record","of":{"k":"number"},"optional":true},"devin":{"k":"record","of":{"k":"number"},"optional":true},"muse":{"k":"record","of":{"k":"number"},"optional":true},"opencode":{"k":"record","of":{"k":"number"},"optional":true}}},"d":"Saved accounts resting after a usage limit, per provider, until a set time.","o":true}',
   accountFallbackCooldowns:
-    '{"t":{"k":"object","fields":{"antigravity":{"k":"record","of":{"k":"number"},"optional":true},"claude":{"k":"record","of":{"k":"number"},"optional":true},"codex":{"k":"record","of":{"k":"number"},"optional":true},"devin":{"k":"record","of":{"k":"number"},"optional":true},"opencode":{"k":"record","of":{"k":"number"},"optional":true}}},"d":"Account rests Orca guessed because the usage limit named no reset, per provider.","o":true}',
+    '{"t":{"k":"object","fields":{"antigravity":{"k":"record","of":{"k":"number"},"optional":true},"claude":{"k":"record","of":{"k":"number"},"optional":true},"codex":{"k":"record","of":{"k":"number"},"optional":true},"devin":{"k":"record","of":{"k":"number"},"optional":true},"muse":{"k":"record","of":{"k":"number"},"optional":true},"opencode":{"k":"record","of":{"k":"number"},"optional":true}}},"d":"Account rests Orca guessed because the usage limit named no reset, per provider.","o":true}',
   aiVaultSearch:
     '{"t":{"k":"object","fields":{"enabled":{"k":"boolean"},"historyDays":{"k":"number","nullable":true}}},"d":"Transcript full-text search consent + retention. Absent means off; nothing indexes until the user opts in.","o":true}',
   allowedUncHosts:
@@ -16,11 +16,11 @@ export const FORK_SETTINGS_ROWS_GENERAL = {
   artifactsEnabled:
     '{"t":{"k":"boolean"},"d":"Deprecated: Artifacts are always available. Use showArtifactsButton for sidebar visibility.","o":true}',
   automaticAccountSwitchFloors:
-    '{"t":{"k":"object","fields":{"antigravity":{"k":"number","optional":true},"claude":{"k":"number","optional":true},"codex":{"k":"number","optional":true},"devin":{"k":"number","optional":true},"opencode":{"k":"number","optional":true}}},"d":"When a person last picked the host account or turned switching off, per provider.","o":true}',
+    '{"t":{"k":"object","fields":{"antigravity":{"k":"number","optional":true},"claude":{"k":"number","optional":true},"codex":{"k":"number","optional":true},"devin":{"k":"number","optional":true},"muse":{"k":"number","optional":true},"opencode":{"k":"number","optional":true}}},"d":"When a person last picked the host account or turned switching off, per provider.","o":true}',
   automaticAccountSwitchHandledCuts:
-    '{"t":{"k":"object","fields":{"antigravity":{"k":"array","of":{"k":"string"},"optional":true},"claude":{"k":"array","of":{"k":"string"},"optional":true},"codex":{"k":"array","of":{"k":"string"},"optional":true},"devin":{"k":"array","of":{"k":"string"},"optional":true},"opencode":{"k":"array","of":{"k":"string"},"optional":true}}},"d":"Usage limit stops already acted on by automatic account switching, per provider.","o":true}',
+    '{"t":{"k":"object","fields":{"antigravity":{"k":"array","of":{"k":"string"},"optional":true},"claude":{"k":"array","of":{"k":"string"},"optional":true},"codex":{"k":"array","of":{"k":"string"},"optional":true},"devin":{"k":"array","of":{"k":"string"},"optional":true},"muse":{"k":"array","of":{"k":"string"},"optional":true},"opencode":{"k":"array","of":{"k":"string"},"optional":true}}},"d":"Usage limit stops already acted on by automatic account switching, per provider.","o":true}',
   automaticAccountSwitchHistory:
-    '{"t":{"k":"object","fields":{"antigravity":{"k":"object","fields":{"through":{"k":"unknown","optional":true}},"optional":true},"claude":{"k":"object","fields":{"through":{"k":"unknown","optional":true}},"optional":true},"codex":{"k":"object","fields":{"through":{"k":"unknown","optional":true}},"optional":true},"devin":{"k":"object","fields":{"through":{"k":"unknown","optional":true}},"optional":true},"opencode":{"k":"object","fields":{"through":{"k":"unknown","optional":true}},"optional":true}}},"d":"Kept by Orca: the automatic account switches made so far, per provider.","o":true}',
+    '{"t":{"k":"object","fields":{"antigravity":{"k":"object","fields":{"through":{"k":"unknown","optional":true}},"optional":true},"claude":{"k":"object","fields":{"through":{"k":"unknown","optional":true}},"optional":true},"codex":{"k":"object","fields":{"through":{"k":"unknown","optional":true}},"optional":true},"devin":{"k":"object","fields":{"through":{"k":"unknown","optional":true}},"optional":true},"muse":{"k":"object","fields":{"through":{"k":"unknown","optional":true}},"optional":true},"opencode":{"k":"object","fields":{"through":{"k":"unknown","optional":true}},"optional":true}}},"d":"Kept by Orca: the automatic account switches made so far, per provider.","o":true}',
   automaticAccountSwitching:
     '{"t":{"k":"boolean"},"d":"Per provider, switch to another saved account when one hits its usage limit.","o":true}',
   automaticUpdateMode:
@@ -29,8 +29,12 @@ export const FORK_SETTINGS_ROWS_GENERAL = {
     '{"t":{"k":"boolean"},"d":"Download and install updates on their own; off by default.","o":true}',
   avatarGenerationAgent:
     '{"t":{"k":"enum","values":["antigravity","codex","grok"]},"d":"The agent the avatar Generate tab used last; it opens on that agent while it can still run.","o":true}',
+  botCodeWork:
+    '{"t":{"k":"enum","values":["self","workers"]},"d":"Who does the code work of every bot here: worker agents, or the bot itself.","o":true}',
   botFollowUps:
     '{"t":{"k":"enum","values":["queue","steer"]},"d":"A person\'s message to a busy bot in Orca: `steer` joins its running turn, `queue` waits for it to end. Absent means steer.","o":true}',
+  botQuestions:
+    '{"t":{"k":"enum","values":["chat","needs-you"]},"d":"Where every bot here asks its owner: as items under Needs you, or in the chat.","o":true}',
   botsEnabled:
     '{"t":{"k":"boolean"},"d":"Bots (Settings Bots), on unless turned off. Off hides every bot surface and skips bot runs; bot folders stay on disk. The first-bot card\'s Skip turns this off too, so Enable bots is the one switch that brings them back.","o":true}',
   bunAotRolloutEnrolledChannels:
@@ -70,7 +74,7 @@ export const FORK_SETTINGS_ROWS_GENERAL = {
   orcaChatHistoryNoticeEligible:
     '{"t":{"k":"boolean"},"d":"Frozen on first load: true only for profiles that existed before this notice shipped.","o":true}',
   pausedAccounts:
-    '{"t":{"k":"object","fields":{"antigravity":{"k":"array","of":{"k":"string"},"optional":true},"claude":{"k":"array","of":{"k":"string"},"optional":true},"codex":{"k":"array","of":{"k":"string"},"optional":true},"devin":{"k":"array","of":{"k":"string"},"optional":true},"opencode":{"k":"array","of":{"k":"string"},"optional":true}}},"d":"Saved accounts left out of automatic account switching, per provider, until resumed.","o":true}',
+    '{"t":{"k":"object","fields":{"antigravity":{"k":"array","of":{"k":"string"},"optional":true},"claude":{"k":"array","of":{"k":"string"},"optional":true},"codex":{"k":"array","of":{"k":"string"},"optional":true},"devin":{"k":"array","of":{"k":"string"},"optional":true},"muse":{"k":"array","of":{"k":"string"},"optional":true},"opencode":{"k":"array","of":{"k":"string"},"optional":true}}},"d":"Saved accounts left out of automatic account switching, per provider, until resumed.","o":true}',
   perfNoticesOff:
     '{"t":{"k":"array","of":{"k":"string"}},"d":"Notices turned off with Don\'t show again; Settings > Notifications turns each back on. Ids this build doesn\'t know are kept, so a newer build\'s opt-outs survive a downgrade.","o":true}',
   prAutoRefresh:
@@ -93,8 +97,6 @@ export const FORK_SETTINGS_ROWS_GENERAL = {
     '{"t":{"k":"boolean"},"d":"Frozen on first load. Only existing profiles retain the Skills page and sharing UI.","o":true}',
   skipBotAgentSwitchConfirm:
     '{"t":{"k":"boolean"},"d":"Switching the agent in a bot\'s own Home Chat switches without asking, once Don\'t ask again was ticked.","o":true}',
-  skipClaudeRateLimitResetConfirm:
-    '{"t":{"k":"boolean"},"d":"A Claude rate-limit reset spends a saved reset grant on the live account; applies only when one kind fits."}',
   skipNewHomeChatConfirm:
     '{"t":{"k":"boolean"},"d":"Legacy preference kept optional for backwards compatibility with existing settings files.","o":true}',
   skipRemoveAccessConfirm:
@@ -105,6 +107,8 @@ export const FORK_SETTINGS_ROWS_GENERAL = {
     '{"t":{"k":"enum","values":["done","legacy","pending"]},"d":"Profile-owned defaults; legacy profiles keep their shortcuts without writing the shared file.","o":true}',
   threadRowDisplay:
     '{"t":{"k":"object","fields":{"projectBadge":{"k":"boolean","optional":true},"workspaceName":{"k":"boolean","optional":true},"projectName":{"k":"boolean","optional":true},"agentIcon":{"k":"boolean","optional":true},"timestamp":{"k":"boolean","optional":true},"status":{"k":"boolean","optional":true}}},"d":"What each thread row in the threads view shows: project badge, workspace and project name, agent icon, time and status.","o":true}',
+  unifiedSidebarView:
+    '{"t":{"k":"object","fields":{"workspaceName":{"k":"boolean","optional":true},"projectName":{"k":"boolean","optional":true},"agentIcon":{"k":"boolean","optional":true},"timestamp":{"k":"boolean","optional":true},"status":{"k":"boolean","optional":true},"workspaces":{"k":"boolean","optional":true},"showProjectsSection":{"k":"boolean","optional":true},"threadGroupBy":{"k":"enum","values":["agent-status","none","pr-status","repo"],"optional":true},"plainTerminals":{"k":"boolean","optional":true},"closedThreads":{"k":"boolean","optional":true},"reviews":{"k":"boolean","optional":true},"newChatsStartIn":{"k":"enum","values":["last","new"],"optional":true}}},"d":"Absent until a choice is made in the Unified sidebar.","o":true}',
   voice:
     '{"t":{"k":"object","fields":{"enabled":{"k":"boolean"},"sttModel":{"k":"string"},"modelsDir":{"k":"string"},"dictationLanguage":{"k":"string"},"dictationMode":{"k":"enum","values":["hold","toggle"]},"dictationHoldToRecord":{"k":"boolean"},"removeFillerWords":{"k":"boolean"},"terminalConfirmBeforeInsert":{"k":"boolean"},"openAiApiKeyConfigured":{"k":"boolean"},"microphoneDeviceId":{"k":"string","nullable":true},"microphoneDeviceLabel":{"k":"string","nullable":true},"unloadModelAfterMinutes":{"k":"number","nullable":true},"stopAfterSilenceSeconds":{"k":"number","nullable":true,"optional":true},"speechGpu":{"k":"enum","values":["auto","off"],"optional":true},"dictationTerms":{"k":"array","of":{"k":"object","fields":{"term":{"k":"string"},"heardAs":{"k":"string","optional":true},"hint":{"k":"enum","values":[true],"optional":true}}},"optional":true},"dictationRepoNameHint":{"k":"boolean","optional":true},"aiCleanup":{"k":"boolean","optional":true},"aiCleanupConsentAgent":{"k":"string","optional":true},"aiCleanupInstructions":{"k":"string","optional":true},"dictationCorrectionWord":{"k":"string","optional":true}}},"d":"Voice/dictation settings; persistence merge hydrates getDefaultSettings() values for older profiles.","o":true}',
   voiceDictationModeDefaultedToAuto:

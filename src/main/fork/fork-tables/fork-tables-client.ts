@@ -67,7 +67,9 @@ function queueRunner(path: string, factory: WorkerThreadFactory): Runner {
         CALL_TIMEOUT_MS
       )
       if (!response.ok) {
-        throw new Error(response.error)
+        throw new Error(
+          response.fallbackToWriter ? 'fork tables: no reader answered' : response.error
+        )
       }
       return response.value
     },

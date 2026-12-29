@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import { buildAgentStartupPlan } from '../../../../shared/agent-launch/startup/tui-agent-startup'
-import { withFreshOmpLaunch } from '../../../../shared/agent-launch/startup/omp-fresh-launch'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { buildAgentStartupPlan } from '#shared/agent-launch/startup/tui-agent-startup'
+import { withFreshOmpLaunch } from '#shared/agent-launch/startup/omp-fresh-launch'
 import {
   buildWindowsPowerShellSpawnAttempts,
   convertPowerShellStartupCommandToCmd,
@@ -121,6 +121,35 @@ describe('Windows PowerShell agent prompt quotes', () => {
 })
 
 describe('Windows PowerShell spawn chain startup command', () => {
+  // Typing a command this long crashes PSReadLine (#31540).
+  it('hands each PowerShell a prompt too long for its arguments through its own environment', () => {
+    const task = '每日推进缺陷。 '.repeat(1_000)
+    const attempts = buildWindowsPowerShellSpawnAttempts({
+      shellPath: 'pwsh.exe',
+      cwd: 'C:\\repo',
+      defaultCwd: 'C:\\Users\\alice',
+      startupCommand: `gemini --prompt-interactive 'say "hi" ${task}'`,
+      launchAgent: 'gemini',
+      resolveOptions
+    })
+
+    const envs = attempts.map((attempt) => attempt.spawnEnv)
+    expect(envs.slice(0, 2)).toEqual([
+      { ORCA_POWERSHELL_STARTUP_COMMAND: `gemini --prompt-interactive 'say "hi" ${task}'` },
+      { ORCA_POWERSHELL_STARTUP_COMMAND: `gemini --prompt-interactive 'say \\"hi\\" ${task}'` }
+    ])
+    // Fork (BAD-1995): plain PowerShell retries follow, with no command of their own.
+    expect(envs.slice(2).every((env) => env === undefined)).toBe(true)
+    for (const attempt of attempts.slice(0, 2)) {
+      expect(attempt.startupCommandDeliveredInShellArgs).toBe(true)
+      expect(`"${attempt.shellPath}" ${attempt.shellArgs.join(' ')}`.length).toBeLessThan(32_767)
+      const script = Buffer.from(attempt.shellArgs.at(-1)!, 'base64').toString('utf16le')
+      expect(script.split('\n').at(-1)).toBe(
+        'Invoke-Expression ((& { $env:ORCA_POWERSHELL_STARTUP_COMMAND; $env:ORCA_POWERSHELL_STARTUP_COMMAND = $null }) + "`n`$Global:__OrcaStartupOk = `$?"); if (-not $Global:__OrcaStartupOk) { Write-Error "failure" -ea ignore }'
+      )
+    }
+  })
+
   it('re-quotes an Orca-built PowerShell launch line for the cmd.exe fallback only', () => {
     const plan = buildAgentStartupPlan({
       agent: 'claude',

@@ -17,10 +17,6 @@ export type MobilePushFilter = {
   onlyWhenDesktopAway?: boolean
   onlyWhenAgentNeedsInput?: boolean
   sound?: boolean
-  /** The phone app keeps its icon count current, so it can be sent one. */
-  badge?: boolean
-  /** The iOS app clears its icon badge on open, so live lease renewals need not resend unchanged counts. */
-  clearBadgeOnOpen?: boolean
   /** Fork (BAD-2032): this phone's pushes carry only generic text and an opaque id. The host keeps
    *  it with the registration; the gateway never sees the filter. An older host drops it. */
   hidePreviews?: boolean
@@ -68,8 +64,6 @@ function parseFilter(value: unknown): MobilePushFilter | null {
     (filter.onlyWhenAgentNeedsInput !== undefined &&
       typeof filter.onlyWhenAgentNeedsInput !== 'boolean') ||
     (filter.sound !== undefined && typeof filter.sound !== 'boolean') ||
-    (filter.badge !== undefined && typeof filter.badge !== 'boolean') ||
-    (filter.clearBadgeOnOpen !== undefined && typeof filter.clearBadgeOnOpen !== 'boolean') ||
     (filter.hidePreviews !== undefined && typeof filter.hidePreviews !== 'boolean')
   ) {
     return null
@@ -82,10 +76,6 @@ function parseFilter(value: unknown): MobilePushFilter | null {
       ? { onlyWhenAgentNeedsInput: filter.onlyWhenAgentNeedsInput }
       : {}),
     ...(typeof filter.sound === 'boolean' ? { sound: filter.sound } : {}),
-    ...(typeof filter.badge === 'boolean' ? { badge: filter.badge } : {}),
-    ...(typeof filter.clearBadgeOnOpen === 'boolean'
-      ? { clearBadgeOnOpen: filter.clearBadgeOnOpen }
-      : {}),
     ...(filter.hidePreviews === true ? { hidePreviews: true } : {})
   }
 }

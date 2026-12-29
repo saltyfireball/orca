@@ -2,6 +2,8 @@
 // answer, but the tick is theirs: the step records them, and their last tick does not answer the ask
 // as the owner's done or tell the agent that its owner ticked every step. Through the real
 // dispatcher, runtime, items store and teammate admission; only the mail's delivery is held.
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
+import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
 import { afterEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { teammateMethodClass } from './teammate-rules'
@@ -94,7 +96,7 @@ it('records a teammate’s last tick as theirs, without answering the ask as the
     kind: 'owner',
     person: { accountId: TEAMMATE.accountId }
   })
-  const text = botItemChangeMail(mail?.changes ?? [])
+  const text = botItemChangeMail(mail?.changes ?? [], botWorkChoiceTexts(BOT_WORK_CHOICE_DEFAULTS))
   // Since v1.4.304 upstream names the acting person at the head of the mail.
   expect(text?.body).toContain('Mate changed item 1')
   expect(text?.body).toContain("Your owner's teammate ticked every step, not your owner")

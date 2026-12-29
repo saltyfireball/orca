@@ -3,6 +3,7 @@
 // service and store, the real AutomationService and dispatch (the chat start is a fake), the real
 // Pause all switch and the real cap scopes and usage ledger: under Pause all or past the cap it is
 // skipped with the hook's name, and nothing is caught up after release.
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import '../../runtime/rpc/dispatch/testing/unused-default-rpc-methods.test-fixture'
 import { createHmac } from 'node:crypto'
 import { mkdtempSync } from 'node:fs'
@@ -88,7 +89,12 @@ async function setup(beforeRun?: () => void) {
   const sessions = fakeSessions()
   const service = new AutomationService(store, {
     tickMs: 60_000,
-    botDispatcher: createBotAutomationDispatcher(sessions, fakeResults().results)
+    botDispatcher: createBotAutomationDispatcher(
+      sessions,
+      fakeResults().results,
+      undefined,
+      () => BOT_WORK_CHOICE_DEFAULTS
+    )
   })
   configureAgentGuardScopes({
     settings: () => readAgentGuardSettings(store.getSettings()),

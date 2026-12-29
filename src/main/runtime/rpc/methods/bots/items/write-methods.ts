@@ -1,4 +1,5 @@
 // `bots.items.*` writes: only from a bot's own chat on this host, authored by that bot.
+import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
 import {
   BotItemsAdd,
   BotItemsCancel,
@@ -47,7 +48,13 @@ import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-
 import { closingChatActsFor } from './close-acts-for'
 import { checkBotItemCloseGuard } from './close-guard'
 import { shouldSuppressSlackOriginAsk } from '../../orchestration/messaging/bot-turn-origin'
-import { parseWritableItemLink, resolveItem, writeResult, writerOf } from './write-support'
+import {
+  lostItemOf,
+  parseWritableItemLink,
+  resolveItem,
+  writeResult,
+  writerOf
+} from './write-support'
 
 const ADD = defineMethod({
   name: 'bots.items.add',
@@ -67,7 +74,7 @@ const SET = defineMethod({
   handler: async (params, context) => {
     const writer = writerOf(params, context)
     const store = context.runtime.botItems.store()
-    const item = await resolveItem(store, params.item)
+    const item = await resolveItem(store, params.item, () => lostItemOf(context, writer.bot))
     const { expectedVersion, title, description, doneMeans, status, note, reason, force } = params
     // Fork BAD-747: steps for the owner; with the setting off they join the comment as a numbered list.
     const resolved = forkSetItemSteps(context.runtime, params.steps, params)
@@ -162,8 +169,18 @@ const SET = defineMethod({
     }
     // A tip back to the bot when its ask may be hard to read; the ask is already posted as written.
     const asking = status === 'needs_you' && result.eventId !== null
+    const wrote = outcome.asked || Boolean(comment?.trim()) || ask !== undefined
+    const { needsYouTip: tip } = botWorkChoiceTexts(
+      context.runtime.bots.workChoices(writer.bot)
+    ).questions
+    const stock =
+      asking && !result.advice && wrote
+        ? tip
+          ? { codes: [], tip }
+          : botItemAskAdvice({ comment, ask })
+        : null
     // Fork BAD-747: commands in prose, outside steps and fenced blocks, get a tip naming --steps-file.
-    const advice = forkSetItemAdvice(asking, asking ? botItemAskAdvice({ comment, ask }) : null, {
+    const advice = forkSetItemAdvice(asking && !result.advice, stock, {
       steps: params.steps,
       comment,
       ask
@@ -181,7 +198,7 @@ const COMMENT = defineMethod({
   handler: async (params, context) => {
     const writer = writerOf(params, context)
     const store = context.runtime.botItems.store()
-    const item = await resolveItem(store, params.item)
+    const item = await resolveItem(store, params.item, () => lostItemOf(context, writer.bot))
     const isMaker = item.ownerBotId !== writer.bot.id && item.madeBy?.botId === writer.bot.id
     if (params.files?.length && !isMaker && item.ownerBotId !== writer.bot.id) {
       assertBotItemOwnerWrite(item, writer.actor)
@@ -216,7 +233,7 @@ async function closeBotItem(
 ) {
   const writer = writerOf(params, context)
   const store = context.runtime.botItems.store()
-  const item = await resolveItem(store, params.item)
+  const item = await resolveItem(store, params.item, () => lostItemOf(context, writer.bot))
   const { note, reason, force } = params
   const guard = await checkBotItemCloseGuard({ context, writer, item, to, note, reason, force })
   const actsFor = await closingChatActsFor(context, writer, item.uid)
@@ -270,7 +287,7 @@ const LINK = defineMethod({
   handler: async (params, context) => {
     const writer = writerOf(params, context)
     const store = context.runtime.botItems.store()
-    const item = await resolveItem(store, params.item)
+    const item = await resolveItem(store, params.item, () => lostItemOf(context, writer.bot))
     const db = context.runtime.getOrchestrationDb()
     const refs = await itemCard.forkResolveItemCardRefs(context.runtime, params.refs)
     const requested = refs.map((ref) => parseWritableItemLink(ref, item.number))

@@ -31,9 +31,13 @@ const RUN_WORKERS_READ = 20
 
 export type OwnPrLoopHost = {
   runtime: Pick<OrcaRuntimeService, 'runAutomationForEvent' | 'getOrchestrationDb'> & {
-    showManagedTerminalWorkspace(
-      worktreeSelector: string
-    ): Promise<{ branch?: string | null; path?: string }>
+    parts: {
+      catalog: {
+        showManagedTerminalWorkspace(
+          worktreeSelector: string
+        ): Promise<{ branch?: string | null; path?: string }>
+      }
+    }
   }
   store: OwnPrLoopDeps['store'] & {
     listAutomations(): readonly Pick<Automation, 'id' | 'name' | 'on'>[]
@@ -154,7 +158,7 @@ async function runFolders(host: OwnPrLoopHost, run: AutomationRun): Promise<RunF
     unknown: unknown || chat.unknown
   }
   for (const worktreeId of new Set([...worktrees, ...chatMadeWorktrees(host, run)])) {
-    const workspace = await host.runtime
+    const workspace = await host.runtime.parts.catalog
       .showManagedTerminalWorkspace(`id:${worktreeId}`)
       .catch(() => null)
     if (workspace?.path) {
@@ -278,7 +282,7 @@ function hostDeps(host: OwnPrLoopHost): OwnPrLoopDeps {
       let unread = unknown
       const branches: string[] = []
       for (const worktreeId of worktrees) {
-        const workspace = await runtime
+        const workspace = await runtime.parts.catalog
           .showManagedTerminalWorkspace(`id:${worktreeId}`)
           .catch(() => null)
         if (workspace?.branch) {

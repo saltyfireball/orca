@@ -98,7 +98,7 @@ export const FORK_SETTINGS_ROWS_CHAT = {
   nativeChatSendShortcut:
     '{"t":{"k":"enum","values":["enter","mod-enter","shift-enter"]},"d":"With `mod-enter` or `shift-enter`, that chord sends and Enter adds a line. Absent means `enter`.","o":true}',
   nativeChatSessionOptions:
-    '{"t":{"k":"record","of":{"k":"object","fields":{"model":{"k":"string","optional":true},"valuesByModel":{"k":"record","of":{"k":"record","of":{"k":"union","of":[{"k":"string"},{"k":"boolean"}]}},"optional":true},"interactive":{"k":"object","fields":{"model":{"k":"string","optional":true},"valuesByModel":{"k":"record","of":{"k":"unknown"},"optional":true}},"optional":true}}}},"d":"Last explicit native-chat model + option selections; live panes need an applied/dispatched record before showing a value.","o":true}',
+    '{"t":{"k":"record","of":{"k":"object","fields":{"model":{"k":"string","optional":true},"valuesByModel":{"k":"record","of":{"k":"record","of":{"k":"union","of":[{"k":"string"},{"k":"boolean"}]}},"optional":true},"interactive":{"k":"object","fields":{"model":{"k":"string","optional":true},"valuesByModel":{"k":"record","of":{"k":"unknown"},"optional":true}},"optional":true},"interactiveByAccount":{"k":"record","of":{"k":"object","fields":{"model":{"k":"string","optional":true},"valuesByModel":{"k":"unknown","optional":true}}},"optional":true}}}},"d":"Last explicit native-chat model + option selections; live panes need an applied/dispatched record before showing a value.","o":true}',
   nativeChatShellEnvironmentVariables:
     '{"t":{"k":"array","of":{"k":"string"}},"d":"Login-shell variable names structured chat inherits while the whole environment is off.","o":true}',
   nativeChatTurnDiffSummary:

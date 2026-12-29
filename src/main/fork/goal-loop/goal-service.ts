@@ -44,12 +44,11 @@ export type GoalLoopRuntime = IdleRecoveryTerminalRuntime &
   Pick<
     OrcaRuntimeService,
     | 'requireStore'
-    | 'resolveRuntimeFileTarget'
     | 'getExistingOrchestrationDb'
     | 'getAgentStatusSnapshotFn'
     | 'startupWorkerAuthority'
   > &
-  ForkRuntimeParts<{ overview: 'getWorktreePs' }>
+  ForkRuntimeParts<{ overview: 'getWorktreePs'; commands: 'resolveRuntimeFileTarget' }>
 
 /** Everything the service reads of this process, so tests pass a fake agent. */
 export type GoalServiceDeps = GoalSpend & {

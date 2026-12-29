@@ -83,7 +83,8 @@ describe('remote room questions', () => {
       [],
       new Map(),
       original,
-      { groupId: 'room-1', name: 'Harbor' }
+      { groupId: 'room-1', name: 'Harbor' },
+      () => null
     )
     const body = [...(asked?.bodies.values() ?? [])][0]!
     // An agent's automation's prompt is fenced as its maker's words (BAD-1139), and any other post
@@ -103,6 +104,7 @@ describe('remote room questions', () => {
       message: { ...original, id: 'reply-1' },
       original,
       member: { botId: 'bot-osprey', botName: 'Osprey' },
+      peerNames: [],
       roomName: 'Harbor',
       context: ''
     }).blocks[0]

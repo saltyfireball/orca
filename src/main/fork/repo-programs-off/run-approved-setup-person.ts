@@ -46,11 +46,14 @@ export async function forkRunApprovedSetupPerson(ctx: RpcContext, params: Params
   if (isPersonCaller(ctx) && !ctx.plugin) {
     return
   }
-  const worktree = await ctx.runtime.showManagedWorktree(params.worktree, undefined, {
+  const worktree = await ctx.runtime.parts.catalog.showManagedWorktree(params.worktree, undefined, {
     matchFolders: true
   })
   const ownerId = hookOwnerId(ctx, worktree.repoId)
-  const trust = readUnattendedSetupTrustContext(ctx.runtime)
+  const trust = readUnattendedSetupTrustContext(
+    ctx.runtime.parts.commands,
+    ctx.runtime.parts.catalog
+  )
   const hooks = trust?.trustedOrcaHooks
   if (
     ownerId &&

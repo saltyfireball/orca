@@ -128,10 +128,10 @@ export class PaneRestartAttempt {
 
   stopRequest(command: ResumeCommand, starter: PaneStarter): StopRequest {
     const { pty, paneRef, ptyController } = this.pane
-    const { agent, providerSession, manualMove, useSelectedAccount } = this.session
+    const { agent, providerSession, manualMove, useSelectedAccount, pinDestination } = this.session
     return {
       ptyController,
-      useCodexAccountPrep: Boolean(useSelectedAccount && agent === 'codex'),
+      useCodexAccountPrep: Boolean((pinDestination || useSelectedAccount) && agent === 'codex'),
       intentionalPtyStops: this.deps.records.intentionalPtyStops,
       pty,
       tabId: paneRef.tabId,
@@ -141,7 +141,9 @@ export class PaneRestartAttempt {
       command: command.command,
       launchEnv: command.env,
       worker: this.worker,
+      onHold: this.session.onHold,
       manual: manualMove,
+      pinDestination,
       checkBeforeStop: () => this.refusalBeforeStop(),
       claimReplacement: () => {
         this.finishReplacement = starter.claimReplacement(paneRef, pty.ptyId)
@@ -153,7 +155,7 @@ export class PaneRestartAttempt {
   private refusalBeforeStop(): AgentPaneRestartRefusal | null {
     const { records, ptyHost, restoredPanes } = this.deps
     const { pty, paneRef, ptyController } = this.pane
-    const { agent, manualMove } = this.session
+    const { agent, manualMove, pinDestination } = this.session
     if (isHostStoppingOrShuttingDown() || ptyHost.ptyController !== ptyController) {
       return 'busy'
     }
@@ -164,9 +166,10 @@ export class PaneRestartAttempt {
       current.incarnationId !== this.incarnation ||
       records.paneOfPty(current).paneKey !== this.paneKey
     ) {
-      return 'not_local'
+      return this.session.onHold ? 'superseded' : 'not_local'
     }
-    if (manualMove && agent === 'codex' && !ptyController.prepareCodexAccountRestart) {
+    const requiresPrep = pinDestination || (manualMove && agent === 'codex')
+    if (requiresPrep && !ptyController.prepareCodexAccountRestart) {
       return 'restart_unavailable'
     }
     if (manualMove && !restoredPanes.isRestoredPaneBoundTo(paneRef, pty.ptyId)) {
@@ -192,7 +195,12 @@ export class PaneRestartAttempt {
     if (this.session.manualMove?.current() === false) {
       throw new Error('pane_restart_superseded')
     }
-    this.worker?.assertCreate()
+    try {
+      this.worker?.assertCreate()
+    } catch (error) {
+      this.session.onHold?.('superseded')
+      throw error
+    }
   }
 
   /** The prompt the new terminal continues with, unless a manual move finds nothing was interrupted. */
@@ -245,12 +253,18 @@ export class PaneRestartAttempt {
       agent: session.agent,
       prompt,
       beforePaste: session.followupBeforePaste,
+      onHold: session.onHold,
       workerBound: successor?.ready.promise ?? worker?.workerBound,
       ...(successor && { manualContinuation: session.manualMove }),
       assertBeforePromptWrite: () => {
         successor?.assertCurrent()
         session.assertBeforeFollowup?.()
-        worker?.assertPrompt()
+        try {
+          worker?.assertPrompt()
+        } catch (error) {
+          session.onHold?.('superseded')
+          throw error
+        }
       },
       onSettled: accepted.resolve
     }
@@ -258,6 +272,7 @@ export class PaneRestartAttempt {
 
   private noteDispatched(): void {
     if (this.session.sameAccount?.() === false) {
+      this.session.onHold?.('superseded')
       throw new Error('pane_restart_account_changed')
     }
     this.assertMayCreate()

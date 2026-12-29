@@ -86,6 +86,6 @@ export async function openQuickTaskChat(
     return false
   }
   // In the list of whom the chat was created for: the owner, who submitted the task here.
-  await showBotSessionTab(runtime, bot, chatId, { activate: true })
+  await showBotSessionTab(runtime.parts.chats, bot, chatId, { activate: true })
   return true
 }

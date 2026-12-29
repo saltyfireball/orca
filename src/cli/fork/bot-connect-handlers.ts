@@ -10,6 +10,7 @@ import {
   type BotLinear
 } from '../../shared/bot-types'
 import { botOfAddress } from '../../shared/bot-roster'
+import { errorMessage } from '../../shared/errors/error-message'
 import type {
   ConnectorLinearState,
   ConnectorLinearWorkspace
@@ -21,7 +22,6 @@ import type { CommandHandler } from '../dispatch/dispatch'
 import { getOptionalStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
-import type { BotsListResult } from '../bots/bot'
 
 /** A host read: its answer, or why it could not be read. */
 export type HostRead<T> = { ok: true; state: T } | { ok: false; message: string }
@@ -201,7 +201,7 @@ async function readHost<T>(
   } catch (error) {
     return {
       ok: false,
-      message: error instanceof Error ? error.message : String(error)
+      message: errorMessage(error)
     }
   }
 }
@@ -210,7 +210,7 @@ export const FORK_BOT_CONNECT_HANDLERS: Record<string, CommandHandler> = {
   'bot connect': async (ctx) => {
     const wants = readBotConnectWants(ctx.flags)
     // bots.list is the asked host's own bots: a paired server's bots never come with --all.
-    const listed = await ctx.client.call<BotsListResult>('bots.list')
+    const listed = await ctx.client.call('bots.list')
     const chosen = selectBotsToConnect(listed.result.bots, {
       bot: getOptionalStringFlag(ctx.flags, 'bot'),
       all: ctx.flags.has('all')
@@ -238,10 +238,7 @@ export const FORK_BOT_CONNECT_HANDLERS: Record<string, CommandHandler> = {
             updates: plan.updates
           })
         } catch (error) {
-          row.notes = [
-            ...row.notes,
-            `not saved: ${error instanceof Error ? error.message : String(error)}`
-          ]
+          row.notes = [...row.notes, `not saved: ${errorMessage(error)}`]
           row.linked = []
         }
       }

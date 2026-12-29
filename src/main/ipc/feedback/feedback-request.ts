@@ -3,8 +3,8 @@ import { mainSessionFetch } from '../../network/main-session-fetch'
 import type {
   FeedbackImageAttachment,
   FeedbackRequestFailure
-} from '../../../shared/feedback/feedback-submit-contract'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/feedback/feedback-submit-contract'
+import { errorMessage } from '#shared/errors/error-message'
 
 // Main-process HTTP avoids CORS preflights rejected by feedback when packaged renderers use file origins.
 const FEEDBACK_REQUEST_TIMEOUT_MS = 10_000

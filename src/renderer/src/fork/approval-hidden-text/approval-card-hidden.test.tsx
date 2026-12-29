@@ -3,7 +3,7 @@
 // much a cut preview leaves out, and its choice sends only the option id.
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { NativeChatApprovalCard } from '../../components/native-chat/prompts/NativeChatApprovalCard'
 import type { ChatApproval } from '../../../../shared/native-chat/input/native-chat-interactive-prompt'
 
@@ -19,6 +19,7 @@ beforeEach(() => {
 
 afterEach(() => {
   act(() => root.unmount())
+  vi.restoreAllMocks()
   container.remove()
 })
 
@@ -73,6 +74,9 @@ it('leaves right-to-left text as written and shows no warning', () => {
 })
 
 it('says how much a cut detail leaves out', () => {
+  // No layout here: the clamp shows three lines of the ten.
+  vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(200)
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(60)
   const detail = Array.from({ length: 10 }, (_, line) => `line ${line}`).join('\n')
   render({ title: 'Run a command?', detail, options }, () => {})
   const note = container.querySelector('[data-fork-approval-cut],[data-fork-approval-size]')

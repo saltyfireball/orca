@@ -70,6 +70,7 @@ function terminalRuntime(state: { inTurn: boolean; endTurnAtWrite?: boolean }) {
     readTerminalMailHold: () => null,
     readTerminal: async () => ({ source: 'screen', tail: ['> '], draft: '' }),
     subscribeToTerminalData: () => () => {},
+    launchedAgentTerminalIdentity: () => 'p1',
     readLaunchedAgentForeground: async () => {
       // The turn ends while the write is being checked.
       if (state.endTurnAtWrite) {

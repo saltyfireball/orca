@@ -144,14 +144,13 @@ export function idleRecoveryChatPort(
 
 export type IdleRecoveryTerminalRuntime = Pick<
   OrcaRuntimeService,
-  | 'getTerminalHandleForPaneKey'
-  | 'getTerminalPromptRequestBinding'
-  | 'sendTerminalAgentPrompt'
-  | 'readTerminalMailHold'
-  | 'readTerminal'
-  | 'terminalRunFacts'
+  'getTerminalHandleForPaneKey' | 'readTerminalMailHold' | 'terminalRunFacts'
 > &
-  ForkRuntimeParts<{ workers: 'isWorkerAgentInTurn' }> &
+  ForkRuntimeParts<{
+    workers: 'isWorkerAgentInTurn'
+    input: 'getTerminalPromptRequestBinding' | 'sendTerminalAgentPrompt'
+    queries: 'readTerminal'
+  }> &
   LaunchedAgentWriteGuardRuntime
 
 let terminalRuntime: () => IdleRecoveryTerminalRuntime | null = () => null
@@ -174,7 +173,8 @@ export function idleRecoveryTerminalPort(
         if (!runtime || !handle) {
           return null
         }
-        const { ptyId, processIncarnation } = runtime.getTerminalPromptRequestBinding(handle)
+        const { ptyId, processIncarnation } =
+          runtime.parts.input.getTerminalPromptRequestBinding(handle)
         return { handle, binding: { ptyId, processIncarnation } }
       } catch {
         return null
@@ -193,7 +193,7 @@ export function idleRecoveryTerminalPort(
         }
         if (untouchedSince !== undefined) {
           // Typed keys may sit in a composer the screen reader does not know: leave it to the user.
-          const { ptyId } = runtime.getTerminalPromptRequestBinding(handle)
+          const { ptyId } = runtime.parts.input.getTerminalPromptRequestBinding(handle)
           const typedAt = runtime.terminalRunFacts.readLastDrivingInputAt(ptyId)
           if (typedAt !== null && typedAt > untouchedSince) {
             return 'typed-since-idle'
@@ -205,7 +205,10 @@ export function idleRecoveryTerminalPort(
           return hold.kind
         }
         // That gate forgets a draft after ten minutes; the screen itself never does.
-        const screen = await runtime.readTerminal(handle, { screen: true, limit: SCREEN_ROWS })
+        const screen = await runtime.parts.queries.readTerminal(handle, {
+          screen: true,
+          limit: SCREEN_ROWS
+        })
         if (screen.source !== 'screen') {
           return 'screen-unreadable'
         }
@@ -225,7 +228,7 @@ export function idleRecoveryTerminalPort(
       try {
         const receipt = await sendAgentTurn({
           kind: 'terminal',
-          runtime,
+          input: runtime.parts.input,
           handle: bound.handle,
           turn: { purpose: 'external-message', body: text, operationId: randomUUID() },
           expectedBinding: bound.binding,

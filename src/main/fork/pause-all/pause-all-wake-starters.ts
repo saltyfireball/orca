@@ -245,7 +245,7 @@ export const PAUSE_ALL_WAKE_STARTERS: readonly PauseAllStarter[] = [
   {
     id: 'restored-pane-open',
     starter:
-      'A restored terminal pane started because someone opened, restarted, woke or wrote to it (a tab open, a phone, Restart, a workspace wake, a terminal send that names it)',
+      'A restored terminal pane started because someone opened, restarted, woke or wrote to it (a tab open, a phone, Restart, a workspace wake, a terminal send that names it), or opened while its project was offline and started once it is back',
     answer: 'allowed',
     reason:
       'It brings the agent back at rest in its own conversation and gives it no turn; the recovery that adds a prompt is reboot-recovery.',
