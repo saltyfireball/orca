@@ -15601,6 +15601,24 @@ ones `SLRM-123 `).
     `mobile/src/fork/withheld-secret-files/`, and `review-guide-writer.ts`. Hooks: see the patch list's
     hook entry.
 
+- **An answer sent through a cloud has its keys taken out (BAD-2196).** A post the computer itself sends
+  to Telegram, Lark or iMessage goes through `redactPostText`, which takes out GitHub, Slack, AWS and API
+  keys and login tokens. An answer sent through a connector cloud was masked only when it was over the
+  length limit, and the Blackfish connector Worker had no such rules, so a bot that repeated a token
+  posted it readable on a GitHub issue, a Linear issue or a Slack thread.
+  - **On the computer.** Whatever the length and whichever cloud: a turn's answer, a reply (as an event
+    and through `/replies`), its review notes, the running turn's text and steps, and a bot's own post
+    (`post`). An answer or reply saved to disk before the update is masked when it is sent. Ids stay as
+    they are. Keys go before local paths are shortened, since a shortened webhook URL no longer reads as
+    one.
+  - **In the Worker.** `postReply` masks again with the same
+    `src/shared/connectors/connector-post-redaction.ts`, so an older Orca's answers are covered once the
+    Worker is deployed (`cloud/apps/blackfish-connector/scripts/deploy.mjs`).
+  - **Not masked.** A Slack card's fields, an item ask and the title of an issue a bot opens.
+  - **Test.** `cloud-post-masking.test.ts` (the real `ConnectorTurnEvents`, its file and the reply calls);
+    the Worker's `post-masking.test.ts` posts an unmasked text for GitHub, Slack and Linear and reads the
+    marker at the stand-in service. Each fails with its side undone.
+
 - **Other people's @ names no file (BAD-2163).** Claude Code attaches the file an `@path` in a prompt
   names, with no tool call for a person or a command guard to see. So a stranger's message in a chat
   app, a card's text or a webhook's body could put a file of the owner's into the agent's context. In
@@ -17311,6 +17329,7 @@ Apply these in this order. Each one is a single commit.
 845. `BAD-2199 A chat's checkpoint and rewind and an automatic fetch run no hook of the checkout, from its hooks folder or its config`
 846. `BAD-2212 A diff Orca only reads never locks or rewrites the index, so a cut read leaves no index.lock behind`
 847. `BAD-2198 A chat's rewind on Windows leaves everything behind a junction alone, rewinds the rest and names the link in the chat`
+848. `BAD-2196 A bot's answer, reply or post sent through a connector cloud has keys and login tokens taken out on the computer whatever its length, and again in the Blackfish connector Worker`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -20002,6 +20021,10 @@ Upstream files only get short hooks, which keeps merges small:
   (`serializeComment` and the review title) and `pr-checks-fix-prompt.ts` (title, check name, link and
   log) call `forkInertMentions` and `forkInertMentionsInPath`. A merge that drops one fails
   `inert-mentions.test.ts`.
+- Keys out of cloud posts (BAD-2196): `connector-event-wire.ts` (`answerWords` in `toConnectorEvent` and
+  `answerFor`, and the activity event) and `connector-slack-text.ts` (`slackReplyBody`,
+  `slackBotPostBody`) call `redactPostText` for every source. A merge that drops one fails
+  `cloud-post-masking.test.ts`.
 - Ignored files on a pull (BAD-2189): `remote.ts` (`gitPullWithArgs`, after a fetch of its own where
   none was made) calls `forkKeepIgnoredFilesOnPull` and `remote-rebase.ts` (after its fetch)
   `forkKeepIgnoredFiles`; both pass its error on unworded. The stock `remote-pull-collision-real-git.test.ts` expects that one fetch. `commit-actions.ts`

@@ -17,8 +17,16 @@ import { CONNECTOR_LONG_ANSWER_BYTES } from '../../shared/connectors/connector-t
 import { SLACK_MIRROR_FEATURE } from '../../shared/connectors/connector-slack-mirror-contract'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import { capAnswer, jsonBytes, unsupported, wirePrompt } from './connector-snapshot'
+import { redactPostStrings, redactPostText } from '#shared/connectors/connector-post-redaction'
 import { redactLocalPaths } from '../../shared/connectors/slack-local-paths'
 import { isSlackConversation } from './connector-slack-text'
+
+/** An answer's words with keys and tokens out (BAD-2196), whatever cloud takes them; first, since a
+ *  shortened webhook URL no longer reads as one. */
+function answerWords(conversation: { source: string }, text: string): string {
+  const masked = redactPostText(text)
+  return isSlackConversation(conversation) ? redactLocalPaths(masked) : masked
+}
 
 /** Within the per-event cap. */
 function promptEvent(event: Extract<ConnectorEvent, { kind: 'prompt' }>): ConnectorEvent {
@@ -92,9 +100,7 @@ export function toConnectorEvent(
               ? {
                   // Kept whole to the long cap: what goes is cut to the cloud it goes to.
                   lastAssistantMessage: capAnswer(
-                    isSlackConversation(conversation)
-                      ? redactLocalPaths(event.lastAssistantMessage)
-                      : event.lastAssistantMessage,
+                    answerWords(conversation, event.lastAssistantMessage),
                     CONNECTOR_LONG_ANSWER_BYTES
                   )
                 }
@@ -135,8 +141,8 @@ export function toConnectorEvent(
             conversation,
             paneKey,
             turnId: event.turnId,
-            ...(event.text === undefined ? {} : { text: event.text }),
-            ...(event.steps?.length ? { steps: event.steps } : {})
+            ...(event.text === undefined ? {} : { text: redactPostText(event.text) }),
+            ...(event.steps?.length ? { steps: redactPostStrings(event.steps) } : {})
           }
         : null
   }
@@ -161,9 +167,7 @@ export function answerFor(
   // One already within the cap goes as the same object: what binds to a sent event still finds it.
   if (event.kind === 'turn-ended' && event.lastAssistantMessage !== undefined) {
     // Again here: a turn end saved to disk before it was scrubbed is sent from there.
-    const said = isSlackConversation(event.conversation)
-      ? redactLocalPaths(event.lastAssistantMessage)
-      : event.lastAssistantMessage
+    const said = answerWords(event.conversation, event.lastAssistantMessage)
     const lastAssistantMessage = answerTextFor(said, cloudFeatures)
     return lastAssistantMessage === event.lastAssistantMessage
       ? event
@@ -178,9 +182,7 @@ export function answerFor(
     return { ...event, outcome: 'withdrawn' }
   }
   if (event.kind === 'reply' && event.prose !== undefined) {
-    const said = isSlackConversation(event.conversation)
-      ? redactLocalPaths(event.prose)
-      : event.prose
+    const said = answerWords(event.conversation, event.prose)
     const prose = answerTextFor(said, cloudFeatures)
     return prose === event.prose ? event : { ...event, prose }
   }
