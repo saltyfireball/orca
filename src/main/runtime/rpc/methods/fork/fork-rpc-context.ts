@@ -9,4 +9,7 @@ export type ForkRpcContext = {
   forkSocketPeerPid?: () => Promise<number | null>
   // Fork (BAD-2107): the spawn token the local socket's CLI sent (BAD-1132); null when it sent none.
   forkCallerSpawnToken?: string | null
+  // Fork (BAD-2191): aborts when the caller's connection closes, for every method (`signal` is only
+  // for those upstream stops); a person's question asked for the caller ends with it.
+  forkCallerGone?: AbortSignal
 }
