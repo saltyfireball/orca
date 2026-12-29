@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { BUNDLED_SKILL_GUIDES } from '../skills/bundled-skill-guides'
 import { formatPooledLimits } from './limits-usage-handler'
+import { FORK_LIMITS_COMMAND_SPECS } from './limits-specs'
 
 const NOW = 1_000_000
 
@@ -52,4 +54,17 @@ describe('formatPooledLimits', () => {
       'off'
     )
   })
+})
+
+it('a coordinator is told of the command as it is, and of what it says when off (BAD-2171)', () => {
+  const guide = BUNDLED_SKILL_GUIDES.find(({ name }) => name === 'orchestration')?.markdown ?? ''
+  const told = guide.split('\n- ').find((line) => line.includes('ORCA limits usage')) ?? ''
+  const spec = FORK_LIMITS_COMMAND_SPECS.find(({ path }) => path.join(' ') === 'limits usage')
+  expect(told).toContain('--refresh')
+  expect(spec?.allowedFlags).toContain('refresh')
+  const off = 'pooled limits are off'
+  expect(told).toContain(off)
+  expect(
+    formatPooledLimits({ now: NOW, off: true, providers: [], machines: [] }).toLowerCase()
+  ).toContain(off)
 })

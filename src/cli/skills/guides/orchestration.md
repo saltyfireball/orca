@@ -93,6 +93,9 @@ that the CLI is installed; a missing one fails as an `agent_readiness` timeout.
   current workspace's project runs where you are, with no host check.
 - Add `--model` only if the user named one. If it is not one of your agent's models, run `ORCA agent models` to find the installed agent that has it, and use that agent.
 - `ORCA profiles list` shows saved agent profiles; add `--profile <name>` when one fits.
+- Before you start several workers, run `ORCA limits usage` (paired servers included; add `--refresh`
+  when it shows no usage). When an account is nearly used up, prefer an agent, profile or server whose
+  account has room, unless the user chose. If it says pooled limits are off, start without it.
 - To get data back instead of prose, add `--result-schema-file <schema.json>` (JSON Schema,
   draft-07); `worker-read --dispatch <id> --json` returns the checked value as `forkResult`.
 - If `worker-start` fails with a `failedStage`, do not rerun it; open the

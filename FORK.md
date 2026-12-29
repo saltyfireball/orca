@@ -9455,6 +9455,9 @@ ones `SLRM-123 `).
     provider with two or more accounts. `/usage-limits` in a native chat opens a dialog with every
     provider, each account and the machines. `orca limits usage [--refresh] [--local] [--json]`
     prints the same.
+  - **Coordinators (BAD-2171).** The orchestration guide tells a coordinator to run it before it
+    starts several workers and to prefer an agent, profile or server whose account has room, unless
+    the user chose; when it says pooled limits are off, to start without it.
   - Code is in `src/shared/fork/pooled-limits.ts`, `src/main/fork/pooled-limits/`,
     `src/cli/fork/limits-usage-handler.ts` and `src/renderer/src/fork/pooled-limits/`.
 
@@ -17615,6 +17618,7 @@ Apply these in this order. Each one is a single commit.
 865. `BAD-2194 orca artifacts share and update refuse an agent's file that holds a key, naming the lines and never the value, and Share as artifact shows a person the same with Share anyway`
 866. `BAD-2197 orca bot set takes --code-work, --questions and --all-bots as upstream's does, and a test fails when upstream's command has a flag the fork's list lacks`
 867. `BAD-2181 A worker's done waits for its pull request's first check for two minutes after the push, then passes as no checks reported, and names required checks that never reported; the pull request card does not say passed without them`
+868. `BAD-2171 The orchestration guide tells a coordinator to run orca limits usage before it starts several workers, and what to do when pooled limits are off`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -20365,6 +20369,9 @@ Upstream files only get short hooks, which keeps merges small:
   `forkRequiredChecks` (a field in `repository-merge-metadata-cache.ts`);
   `pull-request-lookup-hydration.ts` passes the rollup through `forkRollupWithUnreported`. A merge that
   drops one fails `required-checks.test.ts`.
+- Usage before placement (BAD-2171): `src/cli/skills/guides/orchestration.md` has one bullet on
+  `ORCA limits usage`, and `bundled-skill-guides.ts` is regenerated. A merge that drops it fails
+  `limits-usage-handler.test.ts`.
 - Ignored files on a pull (BAD-2189): `remote.ts` (`gitPullWithArgs`, after a fetch of its own where
   none was made) calls `forkKeepIgnoredFilesOnPull` and `remote-rebase.ts` (after its fetch)
   `forkKeepIgnoredFiles`; both pass its error on unworded. The stock `remote-pull-collision-real-git.test.ts` expects that one fetch. `commit-actions.ts`
