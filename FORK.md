@@ -17268,6 +17268,7 @@ Apply these in this order. Each one is a single commit.
 841. `BAD-2209 The runtime's port goes back to 127.0.0.1 when the last device paired over the network is removed, without dropping open connections`
 842. `BAD-2223 Deleting a workspace with nested worktrees proves its terminals and chats stopped before any nested worktree is deleted, so one that will not stop refuses with all of them still there`
 843. `BAD-2200 Cherry-pick and Revert stop before they would replace a file git ignores, such as .env, and name it`
+844. `BAD-2190 A turn checkpoint restore's note names only files that exist, not the made-up name its rule check passes to git`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
