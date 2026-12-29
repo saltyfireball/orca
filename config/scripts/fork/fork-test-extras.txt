@@ -220,3 +220,5 @@ src/main/git/remotes/remote-pull-collision-real-git.test.ts
 src/main/bots/team-share/teammate-connectors.test.ts
 # BAD-2227: upstream's bot delete gate; the paired desktop sends the person claim (BAD-1781).
 src/main/runtime/rpc/methods/bots/access/delete-owner-gate.test.ts
+# BAD-2230: upstream's check of the commands a bot is told; the fork adds lines to those rules.
+src/main/bots/turns/bot-command-quoting.test.ts

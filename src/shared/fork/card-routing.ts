@@ -259,9 +259,10 @@ export function isCardChatSubject(subject: string): boolean {
   return CARD_SUBJECT.test(subject)
 }
 
-/** The bot preamble's line on cards, after its Linear line. */
+/** The bot preamble's line on cards. A bot that codes itself reads it too, so it names no
+ *  worker command (BAD-2230). */
 export function forkCardToolLine(cli: string): string {
-  return `- A Linear card to route (assigned to Orca, created with a \`bot:<name>\` label, or a task naming its key): \`${cli} card route <KEY> --hand-off\`, never a guess. It starts the bot the card's label, the project map or the configured default names, in a chat titled "KEY: summary", comments on the card with that chat's id and prints the chat id and machine. The receiving bot finishes the card end to end and reports back to the bot that handed it off. Only when no bot can be chosen at all does it post a choice for your owner: then run it again with \`--bot <their choice>\`. Work for a card: \`worker-start ... --card <KEY>\`, so its workspace lists under the card; when its PR opens, \`${cli} linear comment add <KEY> --body 'PR: <url>'\`.`
+  return `- A Linear card to route (assigned to Orca, created with a \`bot:<name>\` label, or a task naming its key): \`${cli} card route <KEY> --hand-off\`, never a guess. It starts the bot the card's label, the project map or the configured default names, in a chat titled "KEY: summary", comments on the card with that chat's id and prints the chat id and machine. The receiving bot finishes the card end to end and reports back to the bot that handed it off. Only when no bot can be chosen at all does it post a choice for your owner: then run it again with \`--bot <their choice>\`. When you start a worker for a card, add \`--card <KEY>\` to its start, so its workspace lists under the card; when a card's PR opens, \`${cli} linear comment add <KEY> --body 'PR: <url>'\`.`
 }
 
 /** The comment a card gets when a bot takes it: the receiving bot's own chat, by id and title. */

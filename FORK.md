@@ -12194,7 +12194,7 @@ ones `SLRM-123 `).
     choice from its own chat. The answer is handed off with `--bot <choice>`.
   - `--label-only` acts only when a `bot:` label decides: for an automation on new cards
     (`linear.issue_created`), so a card made with that label goes to its bot in one step.
-  - Every bot's tools name `card route` and `worker-start --card`, and the quick task router's
+  - Every bot's tools name `card route`, and `--card` for a worker it starts; the quick task router's
     brief sends a task naming a card key to `card route` first.
   - `orchestration worker-start --card <KEY>` links a new workspace (new-child or new-top-level)
     to the card (`linkedLinearIssue`, the field `worktree ps` lists), so its agent lists under the
@@ -17657,6 +17657,7 @@ Apply these in this order. Each one is a single commit.
 868. `BAD-2171 The orchestration guide tells a coordinator to run orca limits usage before it starts several workers, and what to do when pooled limits are off`
 869. `BAD-2174 A bot's memory names the web page or search a fact came from, in MEMORY.md, its topic files and the memory history`
 870. `BAD-2228 A prompt sent with a new agent (Resolve comments, Fix checks, Send notes) reaches it from a server's web page and from a second desktop window on a paired server's workspace`
+871. `BAD-2230 A bot's line on Linear cards says what a worker's start takes, and tells no bot that codes itself to start one`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -19040,7 +19041,9 @@ Upstream files only get short hooks, which keeps merges small:
     passes it to `createManagedWorktree` as `linkedLinearIssue`.
   - `botRequestChatTitle` (`bot-request-view.ts`, which `bot-request-conversation.ts` calls) titles
     a request whose subject `isCardChatSubject` with the subject alone.
-  - `bot-preamble.ts` adds `forkCardToolLine(BOT_ORCA_CLI)` after the Linear tools line.
+  - `bot-preamble.ts` adds `forkCardToolLine(BOT_ORCA_CLI)` after the Linear tools line. Every bot
+    reads it, so it does not name `worker-start` (BAD-2230): upstream's `bot-command-quoting.test.ts`
+    fails when a bot that does code work itself is told of a worker command.
   - `FORK_QUICK_TASK_METHODS` (`fork-quick-task.ts`) also defines `fork.cardRoute.start`, so
     `rpc-method-registry.ts` is untouched; `rpc-params-catalog.generated.ts` is regenerated.
   - `forkCardRoutes` is intersected in `fork-global-settings.ts`; `settings-rows-*.generated.ts`
