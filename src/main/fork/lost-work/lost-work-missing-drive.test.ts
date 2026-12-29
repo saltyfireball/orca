@@ -11,7 +11,7 @@ import { missingPathDrive, type MissingDriveIo } from './lost-work-missing-drive
 const disk = vi.hoisted(() => ({ root: '' }))
 vi.mock('node:fs/promises', async (importOriginal) => {
   const real = await importOriginal<typeof FsPromises>()
-  const at = (path: string) => (path.startsWith(disk.root) ? path : `${disk.root}${path}`)
+  const at = (path: string) => (path.startsWith(disk.root) ? path : `${disk.root}/${path}`)
   return {
     ...real,
     lstat: (path: string) => real.lstat(at(path)),
@@ -25,7 +25,19 @@ vi.mock('node:os', async (importOriginal) => ({
 
 const io = (platform: NodeJS.Platform, ...points: string[]): MissingDriveIo => ({
   platform,
-  hostMounts: async () => ['/', '/run', ...points]
+  hostMounts: async () => ['/', '/run', ...points],
+  fstab: async () => ''
+})
+
+const FSTAB = `# <file system> <mount point> <type> <options> <dump> <pass>
+UUID=0000-aaaa /                 ext4  defaults 0 1
+UUID=0000-bbbb none              swap  sw       0 0
+UUID=0000-cccc /srv              ext4  defaults 0 2
+UUID=0000-dddd /srv/work\\040disk ext4  noauto   0 2
+`
+const fstabIo = (...points: string[]): MissingDriveIo => ({
+  ...io('linux', ...points),
+  fstab: async () => FSTAB
 })
 
 beforeEach(async () => {
@@ -86,9 +98,72 @@ describe('missingPathDrive', () => {
   })
 
   it('says nothing for other folders and other platforms', async () => {
+    await mkdir(join(disk.root, '/home/sam'), { recursive: true })
     expect(await missingPathDrive('/home/sam/wt', io('linux'))).toBeNull()
-    expect(await missingPathDrive('/mnt2/usb/wt', io('linux'))).toBeNull()
-    expect(await missingPathDrive('/Volumes/Disk/wt', io('linux'))).toBeNull()
+    expect(await missingPathDrive('/home/sam/wt', io('darwin'))).toBeNull()
+    expect(await missingPathDrive('\\\\wsl.localhost\\Ubuntu\\home\\wt', io('win32'))).toBeNull()
+  })
+})
+
+// BAD-2137
+describe('missingPathDrive on Windows', () => {
+  it('names the drive letter of a drive that is offline, and nothing for one that is there', async () => {
+    await mkdir(join(disk.root, 'C:\\'))
+    expect(await missingPathDrive('D:\\work\\wt', io('win32'))).toEqual({
+      path: 'D:',
+      state: 'not-mounted'
+    })
+    expect(await missingPathDrive('d:/work/wt', io('win32'))).toEqual({
+      path: 'd:',
+      state: 'not-mounted'
+    })
     expect(await missingPathDrive('C:\\work\\wt', io('win32'))).toBeNull()
+  })
+
+  it('names a network share that does not answer', async () => {
+    const path = '\\\\nas\\work\\wt'
+    expect(await missingPathDrive(path, io('win32'))).toEqual({
+      path: '\\\\nas\\work',
+      state: 'not-mounted'
+    })
+  })
+})
+
+// BAD-2137
+describe('missingPathDrive on Linux outside the usual mount folders', () => {
+  it('names an unmounted fstab folder, the deepest one that holds the path', async () => {
+    await mkdir(join(disk.root, '/srv/other'), { recursive: true })
+    const work = { path: '/srv/work disk', state: 'not-mounted' }
+    expect(await missingPathDrive('/srv/work disk/wt', fstabIo('/srv'))).toEqual(work)
+    expect(
+      await missingPathDrive('/srv/work disk/wt', fstabIo('/srv', '/srv/work disk'))
+    ).toBeNull()
+    expect(await missingPathDrive('/srv/other/wt', fstabIo('/srv'))).toBeNull()
+    expect(await missingPathDrive('/srv/other/wt', fstabIo())).toEqual({
+      path: '/srv',
+      state: 'unknown'
+    })
+  })
+
+  it('cannot tell when the whole top folder is gone or empty, and can when it holds files', async () => {
+    const unknown = { path: '/data', state: 'unknown' }
+    expect(await missingPathDrive('/data/wt', io('linux'))).toEqual(unknown)
+    await mkdir(join(disk.root, '/data'))
+    expect(await missingPathDrive('/data/wt', io('linux'))).toEqual(unknown)
+    expect(await missingPathDrive('/data/wt', io('linux', '/data'))).toBeNull()
+    await writeFile(join(disk.root, '/data/notes.txt'), 'x')
+    expect(await missingPathDrive('/data/wt', io('linux'))).toBeNull()
+  })
+
+  it('cannot tell when fstab cannot be read', async () => {
+    const unreadable: MissingDriveIo = {
+      ...io('linux'),
+      fstab: () => Promise.reject(new Error('denied'))
+    }
+    await mkdir(join(disk.root, '/srv/other'), { recursive: true })
+    expect(await missingPathDrive('/srv/wt', unreadable)).toEqual({
+      path: '/srv/wt',
+      state: 'unknown'
+    })
   })
 })
