@@ -136,9 +136,9 @@ const ZOD_ISOLATED_CLOSURE_BUDGETS: Readonly<
   >
 > = {
   'runtime-environment-store-worker-entry': 1650 * 1024,
-  'bots-db-worker-entry': 1700 * 1024 + fork.FORK_BOTS_DB_WORKER_CLOSURE_HEADROOM,
+  'bots-db-worker-entry': 1700 * 1024,
   'foreign-sqlite-reader-entry': 1900 * 1024,
-  'journal-sql-worker-entry': 2850 * 1024 + fork.FORK_JOURNAL_WORKER_CLOSURE_HEADROOM,
+  'journal-sql-worker-entry': 2850 * 1024,
   // Main was 350 bytes under the limit; profile reopen and ZCode history import add shared code.
   'journal-sql-reader-entry': 2750 * 1024 + fork.FORK_JOURNAL_READER_CLOSURE_HEADROOM,
   // Own node-cli-profile-startup chunk keeps unrelated CLI startup code out (~2,170 KiB closure).
@@ -146,7 +146,7 @@ const ZOD_ISOLATED_CLOSURE_BUDGETS: Readonly<
 }
 
 const PACKED_WORKER_CLOSURE_BUDGETS: Readonly<Record<string, number>> = {
-  'backend-entry': 3.5 * 1024 * 1024 + fork.FORK_BACKEND_CLOSURE_HEADROOM,
+  'backend-entry': 3.5 * 1024 * 1024,
   'usage-scan-worker-entry': 5 * 1024 * 1024,
   'codex-account-copies-worker-entry': 5 * 1024 * 1024,
   'claude-conversation-fork-worker-entry': 5 * 1024 * 1024,

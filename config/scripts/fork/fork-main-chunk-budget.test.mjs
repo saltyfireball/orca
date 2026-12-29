@@ -58,6 +58,41 @@ function staticImports(file) {
     )
 }
 
+// BAD-2151: the fork's app hooks made the app load 3,404 modules before it was ready.
+describe('the fork adds next to nothing to what loads before the app is ready', () => {
+  const HOOKS = 'src/main/fork/main-index-hooks.ts'
+  // main-index-hooks.ts re-exports it; upstream's index.ts loads it anyway.
+  const STARTS = ['src/main/index.ts', 'src/main/startup/quit/main-process-quit.ts']
+  const loaded = (follow) => {
+    const seen = new Set(STARTS)
+    for (const file of seen) {
+      for (const next of follow(file) ? staticImports(file) : []) {
+        seen.add(next)
+      }
+    }
+    return seen
+  }
+
+  it('loads few modules through fork files, and the app hooks only on ready', () => {
+    const all = loaded(() => true)
+    const upstream = loaded((file) => !file.includes('/fork/'))
+    // The walk follows imports, and reaches the file that used to pull the rest in.
+    expect(upstream.size).toBeGreaterThan(1000)
+    expect(all.has(HOOKS)).toBe(true)
+    const throughFork = [...all].filter((file) => !upstream.has(file))
+    // 14 on v1.4.326. Move a hook that needs more to main-app-hooks.ts rather than raise this.
+    expect(throughFork.length, throughFork.join('\n')).toBeLessThan(40)
+  })
+
+  it('has every hook on before index.ts starts the store, the runtime or a window', () => {
+    const index = read('src/main/index.ts')
+    const waits = index.indexOf('await Promise.all([wslHostsGateReady, forkHooksReady])')
+    expect(index).toContain('const forkHooksReady = installMainProcessQuitHandlers()')
+    expect(waits).toBeGreaterThan(0)
+    expect(index.indexOf('await initializeMainProcessReady(')).toBeGreaterThan(waits)
+  })
+})
+
 describe('the desktop boot code stays independent of plugins', () => {
   it('imports no deferred plugin module statically, however far down', () => {
     const forbidden = new Set(
