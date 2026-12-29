@@ -2006,7 +2006,8 @@ ones `SLRM-123 `).
     sends the person claim), and the window
     fixtures of `bots/requests/remote-offers.test.ts`, `bot-share-call-admission.test.ts`,
     `wsl-browser-routing.test.ts`, `journal-legacy-retirement-relay.test.ts` and
-    `paired-desktop-mobile-offers.test.ts` send the claim the real desktop sends. Limits: a paired desktop older than v1.4.266 is now an agent here; the
+    `paired-desktop-mobile-offers.test.ts` send the claim the real desktop sends (and, since BAD-2227,
+    `delete-owner-gate.test.ts`: the paired desktop deletes a bot, a client with no claim does not). Limits: a paired desktop older than v1.4.266 is now an agent here; the
     window claim is still the client's own word, so a script that copies the desktop's list is
     read as a window; leaving claims out no longer gains anything.
   - **A paired client that shows no person asks too (BAD-1824).** BAD-1781 made an unclaimed
@@ -17478,6 +17479,7 @@ Apply these in this order. Each one is a single commit.
 855. `BAD-2220 A teammate may not connect Telegram, Feishu or Lark to a bot shared with them, since whoever connects it counts as its owner there`
 856. `BAD-2218 Removing a teammate from a bot disconnects the Telegram and Lark links they made, tries a failed one again, and names links whose maker is unknown`
 857. `BAD-2155 A reply to an approval's own message in Telegram or Lark refuses it, with the words as Claude's reason or Codex's next message, under the same rule as its buttons`
+858. `BAD-2227 Upstream's bot delete gate test sends the person claim the paired desktop sends, and holds that a paired client with no claim deletes no bot (BAD-1781)`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

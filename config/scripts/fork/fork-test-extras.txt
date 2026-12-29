@@ -216,3 +216,5 @@ src/main/host/electron-http-client.test.ts
 src/main/git/remotes/remote-pull-collision-real-git.test.ts
 # BAD-2220: a teammate is refused every step that would make them the owner on Telegram or Lark.
 src/main/bots/team-share/teammate-connectors.test.ts
+# BAD-2227: upstream's bot delete gate; the paired desktop sends the person claim (BAD-1781).
+src/main/runtime/rpc/methods/bots/access/delete-owner-gate.test.ts
