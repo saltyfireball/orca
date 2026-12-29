@@ -247,7 +247,12 @@ export async function deleteGitCheckpointRefs(
   }
   if (refs.size > 0) {
     const stdin = [...refs].map((ref) => `delete ${ref}\0\0`).join('')
-    await runCheckpointGit(gitTarget, [...gitDirArgs, 'update-ref', '--stdin', '-z'], { stdin })
+    await runCheckpointGit(
+      // Fork (BAD-2199): the delete runs no hook the checkout names either.
+      await forkCaptureFiltersOff(gitTarget),
+      [...gitDirArgs, 'update-ref', '--stdin', '-z'],
+      { stdin }
+    )
   }
   if (!wslDistro && resolvedCommonDir) {
     if (options.removeScopeIndexes && options.removeScopeIndexes.length > 0) {

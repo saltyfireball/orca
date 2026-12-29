@@ -14380,8 +14380,14 @@ ones `SLRM-123 `).
     repository `remote.<name>.uploadpack` refuses the automatic fetch with an error naming the key.
     A fetch, pull or push a person starts keeps all of these. A broken `GIT_CONFIG_COUNT` in Orca's
     own environment refuses the automatic fetch instead of guessing.
-  - **Limits.** Not covered: hooks (a fetch runs `reference-transaction`); a `credential.helper`
-    passed in a caller's own `GIT_CONFIG_COUNT` entries is reset with the repository's (`-c` ones
+  - **Hooks (BAD-2199).** A fetch runs the `reference-transaction` hook for each ref it updates, so an
+    agent that writes one had it run outside its permission mode by the next automatic fetch. That
+    fetch now also gets `core.hooksPath=/dev/null` and `hook.NAME.enabled=false` for each hook the
+    checkout's config names (Git 2.54 or newer), whatever `core.hooksPath` says anywhere. A fetch,
+    pull, commit or push a person starts runs its hooks as before.
+  - **Limits.** Not covered: what Orca runs after an automatic fetch (Keep main current's own merge or
+    `update-ref` still runs the checkout's hooks), and the snapshot before a removal; a
+    `credential.helper` passed in a caller's own `GIT_CONFIG_COUNT` entries is reset with the repository's (`-c` ones
     are kept). A remote host's relay runs its own git.
   - **Test.** `src/main/git/command-runner/repo-local-programs.test.ts`, real git: a marker script
     as `core.fsmonitor` runs on a plain `git status` and not on the status reader, the runner's
@@ -14436,6 +14442,13 @@ ones `SLRM-123 `).
     `diff-files` and the clean-HEAD look no longer run `git status` inside a submodule; the submodule
     is captured as its own repository. The lost-work, worker archive and stash diffs pass
     `NO_DIFF_PROGRAM_ARGS` (`--no-ext-diff --no-textconv`).
+    - **Hooks (BAD-2199).** A checkpoint writes its ref in the project's repository, which ran the
+      checkout's `reference-transaction` hook, and its git on a scratch index ran
+      `post-index-change`; a rewind's `git restore` runs `post-checkout`. The same `-c` arguments now
+      hold `core.hooksPath=/dev/null` and `hook.NAME.enabled=false` for each hook the config names, for
+      the capture, a copied checkpoint, the rewind and the deletion of old checkpoint refs. A hook
+      name with `=` refuses them and is named. Dropping a checkpoint ref whose commit is gone
+      (`dangling-checkpoint-ref-recovery.ts`, in a person's fetch or pull) still runs hooks.
     - **Limits.** Upstream's status poll is unchanged (see "Not covered" above). The lost-work patch
       of uncommitted edits (`git diff HEAD`) can still run a clean filter on a changed file. Git
       before 2.26 cannot say where a key was set, so its filters stay on. A filter name with `=`
@@ -14444,7 +14457,10 @@ ones `SLRM-123 `).
       clean, process and smudge marker in the checkout's config is not run and the bytes on disk come
       back, an old checkpoint leaves such a file alone, a git-lfs file round-trips, a global filter
       still runs, and a submodule's own filter is not run. `lost-work-actions.test.ts`: a textconv
-      marker is not run. With the overrides removed these fail with the marker written.
+      marker is not run. With the overrides removed these fail with the marker written. BAD-2199:
+      hooks in the folder and in the config run in no checkpoint, copy, rewind or cleanup, and in a
+      commit by hand; `repo-local-programs.test.ts` has the same for both automatic fetches of
+      `RuntimeRemoteFetchController` and a person's `gitFetch`.
   - **Smudge filters on Orca's own checkouts, and the cleanup fetch (BAD-1684).** The override
     above covered `clean`, `process` and `required` only, so a `filter.NAME.smudge` the repository's
     config names still ran when Orca wrote files itself: `orca worktree restore` checks the snapshot
@@ -14631,8 +14647,8 @@ ones `SLRM-123 `).
       the git command; only names are read, never printed commands. Older git ignores the key. The
       turn-checkpoint shadow is unchanged: its git runs with `GIT_DIR` on Orca's own store, so the
       project's config is never read (pinned by a test). The removal snapshot, a restore, a move's
-      import and the unattended fetch never set `core.hooksPath` either: their hooks, folder or
-      config, are the limit already named for BAD-1586.
+      import never set `core.hooksPath` either: their hooks, folder or config, still run. The
+      unattended fetch does since BAD-2199.
 
       not probed (recursion is off instead). The project's `orca.yaml` setup keeps its own trust rule.
 
@@ -17223,6 +17239,7 @@ Apply these in this order. Each one is a single commit.
 838. `BAD-2214 On a Claude Code before 2.1.269, whose Plan does not hold a process started with Full access, a chat's Plan runs in an agent started without the flag, and the chat says that its Claude is outdated`
 839. `BAD-2200 Cherry-pick and Revert stop before they would replace a file git ignores, such as .env, and name it`
 840. `BAD-2190 A turn checkpoint restore's note names only files that exist, not the made-up name its rule check passes to git`
+841. `BAD-2199 A chat's checkpoint and rewind and an automatic fetch run no hook of the checkout, from its hooks folder or its config`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -19783,8 +19800,8 @@ Upstream files only get short hooks, which keeps merges small:
 - Chat checkpoints with the checkout's filters off (BAD-2161), small edits in stock files under
   `src/main/native-chat/checkpoints/`: `runCheckpointGit` in `git-checkpoint-env.ts` puts
   `target.forkFilters.args` before every command but `config` (`-lfs-stage`, `-seed` and
-  `-file-identity`, which start git themselves, spread it too); `-capture` and `-cleanup` take their
-  target from `forkCaptureFiltersOff`, `-restore` and `-restore-context` (per submodule) from
+  `-file-identity`, which start git themselves, spread it too); `-capture` and `-cleanup` (the copy, and the
+  delete's `update-ref` since BAD-2199) take their target from `forkCaptureFiltersOff`, `-restore` and `-restore-context` (per submodule) from
   `forkRestoreFiltersOff`; `-capture` and `-wsl-capture` call `forkRereadRawFiles` before `git add`;
   `-seed` skips its clean-HEAD shortcut and `-capture-config` keys its kept index when files are
   stored raw; `-tree`, `-wsl-capture` and `-commit-metadata` write and read the trailer; `-seed` and
