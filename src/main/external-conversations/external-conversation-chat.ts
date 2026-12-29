@@ -48,9 +48,12 @@ export type ConversationChat = StructuredAgentTurnHost &
     willAskAgain?: StructuredAgentSessionHost['willAskAgain']
     deps: {
       store: {
-        getConversation(
-          sessionId: string
-        ): { currentFence: number; provider?: string; asyncQuestionsSkippedThrough?: string } | null
+        getConversation(sessionId: string): {
+          currentFence: number
+          provider?: string
+          asyncQuestionsSkippedThrough?: string
+          location?: { workspaceId: string }
+        } | null
         getRecord?(sessionId: string): ConversationSwitchRecord | null
       }
       journalDatabase?: Pick<

@@ -20,3 +20,7 @@ export function forkMessageFields() {
     forkItemCommentBy: z.enum(['owner', 'owner-token', 'device', 'bot', 'unknown']).optional()
   }
 }
+
+/** `typedBy`'s share stamps (BAD-2165), on a device's and an agent's message. */
+export const forkMessageShares = () =>
+  z.array(z.object({ botId: z.string(), accountId: z.string() })).optional()

@@ -1,3 +1,4 @@
+import { installForkQueuedSenderAccess } from '../../../fork/queued-sender-access/install-queued-sender-access'
 import type { RuntimeBots } from '../runtime-bots-contract'
 import type { agentModelCatalogDeps } from '../../session-tabs/chat/agent-model-catalog-deps'
 import type { botChatHostDeps } from '../../session-tabs/chat/bot-chat-host-deps'
@@ -125,6 +126,7 @@ export async function ensureRuntimeStructuredAgentSessionHost(
   // Built only when this call installs: deps run install-time work such as each bot's tool-secret sweep.
   await installStructuredAgentSessionHost(() => {
     installs = true
+    installForkQueuedSenderAccess(() => context.requireStore().getBots())
     const logger = createStructuredAgentSessionLogger()
     const nameChat = createStructuredChatNamingHandler(
       structuredChatNamingDeps(

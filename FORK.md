@@ -15693,6 +15693,26 @@ ones `SLRM-123 `).
     the Worker's `post-masking.test.ts` posts an unmasked text for GitHub, Slack and Linear and reads the
     marker at the stand-in service. Each fails with its side undone.
 
+- **A waiting message is checked again before its turn (BAD-2165).** Who may ask a bot was checked only
+  as a message arrived. One that waited behind a long turn ran later all the same, after its sender had
+  been removed from Telegram's or Lark's Who can ask, or after the bot was no longer shared with the
+  teammate who wrote it.
+  - **One check.** As a queued message is handed to the agent its senders are looked up again: a
+    Telegram or Feishu or Lark person (and anyone whose unsent message it carries) in the bot's people
+    and groups, a teammate in the bot's shares. The message of someone who lost access is not sent. The
+    chat keeps it, unsent, with the reason and the name. It is not carried by the next message either.
+  - **The owner's messages always go**, whoever's words they carry, and so does everyone's who still has
+    access.
+  - **Not covered.** A message the agent joins into its running turn at once is already handed over. A
+    teammate's message queued before this build does not say which share it came through, so it runs.
+    "Send all" with a removed person's message in it goes back to the queue whole. Slack, GitHub, Linear
+    and Discord keep their lists in their clouds, which are not asked again.
+  - **Test.** `queued-sender-access.test.ts` removes the person between queueing and the turn, for
+    Telegram, Lark and a teammate, through the real queue. It fails with the check undone.
+    Code: `src/main/fork/queued-sender-access/`. The lookup (`removed-sender.ts`) is handed in at startup by
+    `install-queued-sender-access.ts`: imported from the chat's code it would join the journal workers'
+    bundles and pass their size limit. Upstream hooks below.
+
 - **Other people's @ names no file (BAD-2163).** Claude Code attaches the file an `@path` in a prompt
   names, with no tool call for a person or a command guard to see. So a stranger's message in a chat
   app, a card's text or a webhook's body could put a file of the owner's into the agent's context. In
@@ -17409,6 +17429,7 @@ Apply these in this order. Each one is a single commit.
 851. `BAD-2156 A hand-off names who wrote each message, and quotes every line that is not the owner's`
 852. `BAD-2152 An Antigravity chat on a home Orca owns gets the user's own deny and ask rules`
 853. `BAD-2196 A bot's answer, reply or post sent through a connector cloud has keys and login tokens taken out on the computer whatever its length, and again in the Blackfish connector Worker`
+854. `BAD-2165 A queued message from a Telegram or Lark person or a teammate who has since lost the bot is not sent, and the chat says why; the owner's always goes`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -20104,6 +20125,13 @@ Upstream files only get short hooks, which keeps merges small:
   `answerFor`, and the activity event) and `connector-slack-text.ts` (`slackReplyBody`,
   `slackBotPostBody`) call `redactPostText` for every source. A merge that drops one fails
   `cloud-post-masking.test.ts`.
+- Waiting messages checked again (BAD-2165): `structured-agent-session-input-readiness.ts` calls
+  `forkAssertSenderMayAsk` before the turn's waits; `runtime-structured-agent-session-bootstrap.ts`
+  installs the bots it reads; `external-conversation-returned-carry.ts` leaves out a removed person's
+  card (`forkRemovedSender`); `rpc-caller-typed-by.ts` adds `forkSharesOf` to a teammate's message,
+  kept by `agent-journal-typed-by.ts`, `journal-storage-schema.ts` and
+  `journal-domain-queue-batch-body.ts` (`forkCombinedShares`). A merge that drops one fails
+  `queued-sender-access.test.ts`.
 - Ignored files on a pull (BAD-2189): `remote.ts` (`gitPullWithArgs`, after a fetch of its own where
   none was made) calls `forkKeepIgnoredFilesOnPull` and `remote-rebase.ts` (after its fetch)
   `forkKeepIgnoredFiles`; both pass its error on unworded. The stock `remote-pull-collision-real-git.test.ts` expects that one fetch. `commit-actions.ts`

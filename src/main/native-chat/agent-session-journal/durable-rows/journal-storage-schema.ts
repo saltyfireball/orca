@@ -1,4 +1,9 @@
-import { forkMessageFields, lazyZodSchema, z } from '../../../fork/journal-storage-fork-fields'
+import {
+  forkMessageFields,
+  forkMessageShares,
+  lazyZodSchema,
+  z
+} from '../../../fork/journal-storage-fork-fields'
 import {
   AgentJournalKnownSchemas,
   AgentJournalRenderItemSchema
@@ -147,12 +152,14 @@ export const storedMessageBody = lazyZodSchema(() =>
           accountId: z.string().optional(),
           own: z.boolean().optional(),
           computer: z.string().optional(),
-          phone: z.string().optional()
+          phone: z.string().optional(),
+          shares: forkMessageShares()
         }),
         z.object({
           by: z.literal('agent'),
           deviceId: z.string().optional(),
-          own: z.boolean().optional()
+          own: z.boolean().optional(),
+          shares: forkMessageShares()
         })
       ])
       .optional(),

@@ -16,8 +16,13 @@ export type AgentJournalTypedBy =
       own?: boolean
       computer?: string
       phone?: string
+      shares?: ForkMessageShare[]
     }
-  | { by: 'agent'; deviceId?: string; own?: boolean }
+  | { by: 'agent'; deviceId?: string; own?: boolean; shares?: ForkMessageShare[] }
+
+/** Fork (BAD-2165): the bot share a teammate's message came through, by the host's own scope for the
+ *  call; several on messages joined into one. */
+type ForkMessageShare = { botId: string; accountId: string }
 
 /** A person's message typed on a paired computer, as its sender line draws it: `accountId` is whose,
  *  `own` the host's comparison of it with the host's account (see `AgentJournalTypedBy`). */

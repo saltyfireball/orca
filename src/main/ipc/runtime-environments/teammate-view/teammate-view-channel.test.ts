@@ -375,7 +375,8 @@ it('stamps what the owner types in a teammate’s workspace as his own', () => {
   // Their own device still types as them.
   expect(typedByOf({ ...view, callerScope: { kind: 'bot-share', ...TEAMMATE } })).toEqual({
     by: 'device',
-    deviceId: 'owner-view:k'
+    deviceId: 'owner-view:k',
+    shares: [{ botId: TEAMMATE.botId, accountId: TEAMMATE.accountId }]
   })
 })
 
