@@ -16454,6 +16454,18 @@ ones `SLRM-123 `).
     Code: `src/main/fork/queued-sender-access/`. The lookup (`removed-sender.ts`) is handed in at startup by
     `install-queued-sender-access.ts`: imported from the chat's code it would join the journal workers'
     bundles and pass their size limit. Upstream hooks below.
+  - **Comments on a bot's items (BAD-2262).** A comment reaches the bot as item mail, which named no
+    writer, so a removed teammate's comment written during a long turn still arrived. The item's record
+    and the mail now say whose share it came through. The share is looked up when the mail is chosen,
+    when its card's turn comes and when the agent runs `orca orchestration check`. A comment whose writer
+    lost the bot is dropped from the mail, stays on the item, and a line after it says it was not sent.
+    The owner's comment in the same card still goes, in a card of its own.
+    - **Not covered.** A teammate's change without a comment (a status move and its note) still goes. So
+      does an answer given on a card in Slack, Telegram or Lark, a comment by a paired account that is no
+      share, and one mailed before this build. `orca bot item show` still prints the comment, with the
+      line after it.
+    - **Test.** `item-mail-writer.test.ts`: the owner panel's actor, the item store, the mail, the check
+      and the chat's queue. It fails with any one hook undone. Code: `item-mail-writer.ts`.
 
 - **A teammate can't connect Telegram or Lark (BAD-2220).** Upstream v1.4.326 let a teammate a bot is
   shared with run its Telegram and Feishu or Lark setup. Whoever finishes that setup is the link's
@@ -18356,6 +18368,7 @@ Apply these in this order. Each one is a single commit.
 919. `BAD-2277 Which agent an Orca terminal belongs to follows the order of the lines typed there, also on a slow machine and over a restart, and a caller that cannot be told yet is refused`
 920. `BAD-2278 A Claude model list behind a launcher script is no longer read again at each quarter of an hour on the clock, also seconds after it was made; it is still read again after 15 minutes`
 921. `BAD-2281 The late import check parses only the files that have an import below other code, so it ends in about 4 s instead of 25 s and stays within its time limit on a busy machine`
+922. `BAD-2262 A comment on a bot's item from a teammate who has since lost the bot is not handed to the bot, and the item says so; the owner's always goes`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -21181,6 +21194,12 @@ Upstream files only get short hooks, which keeps merges small:
   kept by `agent-journal-typed-by.ts`, `journal-storage-schema.ts` and
   `journal-domain-queue-batch-body.ts` (`forkCombinedShares`). A merge that drops one fails
   `queued-sender-access.test.ts`.
+- Item comments checked again (BAD-2262), one small edit each in stock files: `owner-person.ts` puts
+  `share` on a teammate's actor and `bot-items-rows.ts` reads it back; `items-mail.ts` adds
+  `forkItemMailWriter` to the payload; `chat-mail-delivery.ts` wraps the bot mail owner in
+  `forkItemMailWriterOwner`, whose `dropped` (`structured-mailbox-pointer-host-contract.ts`) makes a card
+  stale in `structured-mail-owner-narrowing.ts`; `check-methods.ts` calls `forkDropRemovedWriterMail`
+  first. A merge that drops one fails `item-mail-writer.test.ts`.
 - Teammates and chat app setup (BAD-2220): the fork's `telegram-bot-person.ts` and
   `connector-setup-person.ts` wrap the setup methods in `forkRefuseTeammateSetup`;
   `bot-share-connector-views.ts` leaves `pairingCode` out; `bot-connectors.ts`, `BotAppsRows.tsx`,

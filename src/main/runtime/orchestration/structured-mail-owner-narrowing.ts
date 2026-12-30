@@ -89,5 +89,5 @@ export function ownerAdjustedOwed(
   if (narrowed.held) {
     return 'unavailable'
   }
-  return narrowed.ended.length === rows.length ? 'stale' : owed
+  return narrowed.dropped || narrowed.ended.length === rows.length ? 'stale' : owed
 }

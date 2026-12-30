@@ -90,7 +90,8 @@ export type StructuredMailOwner = {
     sessionId: string,
     messages: T[],
     mailboxHandle?: string
-  ) => { messages: T[]; ended: string[]; held?: true }
+    /** Fork (BAD-2262) `dropped`: some of it was refused for good, so a card that carries it is stale. */
+  ) => { messages: T[]; ended: string[]; held?: true; dropped?: true }
   beforeSend: (input: Parameters<StructuredMailboxPointerHost['send']>[0]) => void
   /** The session takes no mail now (a paused bot's chat): it stays unread, and waiting cards stay queued. */
   mailHeld: (sessionId: string, mailboxHandle?: string) => boolean

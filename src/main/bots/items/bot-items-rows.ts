@@ -132,12 +132,13 @@ function actorOf(value: unknown): BotItemActor {
     const person = record(fields.person)
     const accountId = str(person?.accountId)
     const name = str(person?.name)
+    const share = str(person?.share) // Fork (BAD-2262)
     return {
       kind: 'owner',
       ...(device ? { device } : {}),
       // Fork (BAD-1152): this computer's own window, as the owner panel recorded it.
       ...(!device && fields.window === true ? { window: true as const } : {}),
-      ...(accountId && name ? { person: { accountId, name } } : {})
+      ...(accountId && name ? { person: { accountId, name, ...(share ? { share } : {}) } } : {})
     }
   }
   return { kind: 'orca', why: str(fields?.why) ?? 'orca' }
