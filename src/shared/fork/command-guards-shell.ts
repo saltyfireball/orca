@@ -12,11 +12,13 @@ import {
   pipelineStart,
   type IdFlow
 } from './command-guards-id-sources'
+import { isOrcaVariable, noteOrcaVariables, ruledName } from './command-guards-orca-names'
 import { BracketPlaces, changeFolder, joinFolder, type Place } from './command-guards-place'
 import { stopsProcesses } from './command-guards-stop-processes'
 import { tokenize, type Segment } from './command-guards-tokens'
 import { substitutionsIn } from './command-guards-substitutions'
 import {
+  ASSIGNMENT,
   COMPOUND_ENDS,
   COMPOUND_WORDS,
   VARIABLE_SETTERS,
@@ -28,10 +30,9 @@ import {
   functionNames,
   isLiteral,
   isShellReader,
-  plainName,
   type Vars
 } from './command-guards-words'
-import { ASSIGNMENT, shellScripts, unwrap } from './command-guards-wrappers'
+import { shellScripts, unwrap } from './command-guards-wrappers'
 
 export type SimpleCommand = {
   /** The command's base name: `/bin/rm` is `rm`. */
@@ -102,6 +103,8 @@ type ReadState = {
   tooMany: boolean
   /** The functions the whole call defines: a substitution may run one (BAD-2178). */
   functions: ReadonlySet<string>
+  /** BAD-2279: the variables the whole call sets to the orca CLI. */
+  orcaVars: Set<string>
 }
 
 function fail(state: ReadState, why: string, part: string, scope: string, gaveUp = true): void {
@@ -184,6 +187,7 @@ function read(
     }
     const bare = raw.slice(raw.findIndex((word) => !COMPOUND_WORDS.has(word) && word !== '!'))
     const assigned = bare.length > 0 && bare.every((word) => ASSIGNMENT.test(word))
+    noteOrcaVariables(state.orcaVars, bare)
     const exported = bare[0] === 'export' || bare[0] === 'readonly' ? bare.slice(1) : null
     for (const word of assigned ? bare : (exported ?? [])) {
       const eq = word.indexOf('=')
@@ -270,7 +274,8 @@ function read(
     const [first, ...rest] = unwrapped.words
     const args = rest.map((arg) => expandKnown(arg, vars))
     // BAD-1622: Homebrew's grm, gsed and gfind meet the rules by their plain names.
-    const name = plainName(baseName(first))
+    // BAD-2279: and the orca CLI by `orca`, whatever name it was started by.
+    const name = isOrcaVariable(state.orcaVars, first) ? 'orca' : ruledName(first)
     // BAD-1622: a runner moved the working directory (runuser -l, pnpm -r), so relative paths in
     // this command are unknown.
     // BAD-1723: in a container it starts in the container's working directory, and its home
@@ -336,7 +341,8 @@ export function readShellCommands(
     problem: null,
     root: command,
     tooMany: false,
-    functions: functionNames(command)
+    functions: functionNames(command),
+    orcaVars: new Set()
   }
   read(command, startCwd, state, 0, false, new Map(), null)
   return {

@@ -118,6 +118,94 @@ describe('command guards at the Claude PreToolUse hook', () => {
     }
   })
 
+  // BAD-2279: each rule asked for a program named exactly `orca`, so the other names ran freely.
+  describe('the orca CLI by its other names', () => {
+    const NAMES = [
+      'orca',
+      'orca-ide',
+      'orca-dev',
+      '/opt/Orca/resources/bin/orca-ide',
+      '"/srv/my data/cli/bin/orca"',
+      '$ORCA_CLI_COMMAND',
+      '"$ORCA_CLI_COMMAND"',
+      '${ORCA_CLI_COMMAND}',
+      '"${ORCA_CLI_COMMAND:-orca}"',
+      '${ORCA_CLI_COMMAND:-orca}',
+      'sudo $ORCA_CLI_COMMAND',
+      '$(command -v orca-ide)',
+      'CLI="${ORCA_CLI_COMMAND:-orca}"; "$CLI"',
+      '[ -n "$X" ] && CLI=orca-ide || CLI=orca; $CLI',
+      'node config/scripts/development/launch/orca-dev.mjs',
+      'node /srv/app/out/cli/index.js'
+    ]
+    const RULES: [string, string][] = [
+      ['worktree rm --worktree id:abc --force', 'remove-worktree'],
+      ['account select --agent claude --account system', 'select-claude-account'],
+      ['settings set forkCommandGuards false', 'guard-config'],
+      ['command-guards allow force-push', 'guard-config'],
+      ['guards resume abcd1234', 'guard-config'],
+      ['bot set --bot Beacon --resume', 'guard-config'],
+      ['agent hooks off', 'guard-config'],
+      ['inbox pause abcd1234 --resume', 'guard-config'],
+      ['pair', 'pair-device'],
+      ['devices approve abcd1234', 'pair-device']
+    ]
+
+    async function decision(command: string): Promise<string> {
+      const reply = await bash(command)
+      return reply.status === 204
+        ? 'allow'
+        : JSON.parse(reply.body).hookSpecificOutput.permissionDecisionReason
+    }
+
+    it.each(NAMES)('holds every rule for %s', async (name) => {
+      for (const [args, rule] of RULES) {
+        expect(await decision(`${name} ${args}`), args).toContain(`(${rule})`)
+      }
+      expect(await decision(`${name} worktree list`)).toBe('allow')
+      const typed = 'terminal create --command "rm -rf /opt/data"'
+      expect(await decision(`${name} ${typed}`)).toContain('(delete-outside-workspace)')
+      expect(await decision(`${name} worktree rm --help`)).toBe('allow')
+    })
+
+    it.each([
+      'orca-tools',
+      'orcad',
+      'orca-ide-helper',
+      '/srv/orca/bin/tool',
+      '$HOME/orca/tool',
+      '"${ORCA_CLI_COMMAND:-orca}"-helper',
+      '${TOOL:-/srv/orca/tool}',
+      '$(orca bot tool)',
+      'TOOL=orca-tools; $TOOL'
+    ])('leaves %s alone', async (name) => {
+      expect(await decision(`${name} worktree rm --worktree id:abc --force`)).toBe('allow')
+      expect(await decision(`${name} pair`)).toBe('allow')
+    })
+
+    it.each([
+      'orca.exe',
+      'ORCA-IDE.CMD',
+      "& 'C:\\Apps\\Orca\\resources\\bin\\orca.exe'",
+      '& "C:\\Program Files\\Orca\\resources\\bin\\orca.cmd"',
+      '& $env:ORCA_CLI_COMMAND',
+      '& "${env:ORCA_CLI_COMMAND}"'
+    ])('holds the rules on Windows for %s', async (name) => {
+      const real = process.platform
+      Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+      try {
+        const reply = await toolCall('PowerShell', {
+          command: `${name} worktree rm --worktree id:a`
+        })
+        expect(reply.body).toContain('(remove-worktree)')
+        const helper = await toolCall('PowerShell', { command: 'orca-tools.exe worktree rm' })
+        expect(helper.status).toBe(204)
+      } finally {
+        Object.defineProperty(process, 'platform', { value: real, configurable: true })
+      }
+    })
+  })
+
   it('denies git push --force until the project allows the rule', async () => {
     expect((await bash('git push --force origin feature')).status).toBe(200)
     useSettings({ forkCommandGuardProjectRules: { 'repo-1': 'force-push' } })
