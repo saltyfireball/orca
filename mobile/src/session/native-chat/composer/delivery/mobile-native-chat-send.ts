@@ -7,6 +7,7 @@ import {
   nativeChatTerminalWrite,
   nativeChatTerminalDraftRead
 } from '../../../../terminal/session/mobile-session-terminal-operations'
+import { forkQuestionIsOver } from '../../../../../../src/shared/fork/question-request'
 import { typeAgentTuiCommand } from '../../../../../../src/shared/agent-launch/startup/agent-tui-command-typing'
 import { readTerminalSendAcknowledgment } from '../../../../../../src/shared/terminal/pty/lifecycle/terminal-send-acknowledgment'
 import {
@@ -41,6 +42,9 @@ type MobileNativeChatSendArgs = {
   requireStartupDialog?: string
   /** Fork BAD-2221: the approval this choice answers; the host refuses it once another is open. */
   requireApproval?: string
+  /** Fork BAD-2261: the question these keys answer or cancel; the host refuses them once it is over. */
+  requireQuestion?: string
+  onQuestionOver?: () => void
 }
 
 // Unknown delivery must not be called definite failure; structured queued drafts render as cards, not transcript echoes.
@@ -149,6 +153,7 @@ export async function sendMobileNativeChatMessageWithOutcome(
           ? { requireStartupDialog: args.requireStartupDialog }
           : {}),
         ...(args.requireApproval !== undefined ? { requireApproval: args.requireApproval } : {}),
+        ...(args.requireQuestion !== undefined ? { requireQuestion: args.requireQuestion } : {}),
         ...(args.resolvedLaunchDraft ? { resolvedLaunchDraft: args.resolvedLaunchDraft } : {}),
         ...(args.mobileClient ? { client: args.mobileClient } : {})
       },
@@ -161,6 +166,9 @@ export async function sendMobileNativeChatMessageWithOutcome(
         return 'unknown'
       }
       if (acknowledgment === 'refused') {
+        if (forkQuestionIsOver(response.result)) {
+          args.onQuestionOver?.()
+        }
         return 'rejected'
       }
     }

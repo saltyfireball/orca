@@ -7,6 +7,7 @@ import type {
 import type { AgentStatusEntry } from '../../../../../../src/shared/agent-status/contracts/agent-status-types'
 import type { MobileNativeChatController } from '../../mobile-native-chat-controller-contract'
 import type { useMobileBridgeChatPromptWrites } from './use-mobile-bridge-chat-prompt-writes'
+import { FORK_ANY_QUESTION } from '../../../../../../src/shared/fork/question-request'
 import { useTerminalAskWait } from './mobile-native-chat-prompt-drafts'
 import { useMobileNativeChatAskDismiss } from './use-mobile-native-chat-ask-dismiss'
 import { useMobileNativeChatPromptCards } from './use-mobile-native-chat-prompt-cards'
@@ -126,7 +127,10 @@ export function useMobileNativeChatPromptController({
     },
     onSendResolved
   )
-  const cancelAsk = useNativeChatAcceptedAction(terminal.cancelAsk, onSendResolved)
+  const cancelAsk = useNativeChatAcceptedAction(
+    () => terminal.cancelAsk(nativeChatAskPrompt?.forkRequest ?? FORK_ANY_QUESTION),
+    onSendResolved
+  )
   // A folded ask keeps the card's cancel on its strip: the agent waits, so the composer shows no Stop.
   const stopFoldedAsk = async (): Promise<boolean> => {
     const accepted = await cancelAsk()

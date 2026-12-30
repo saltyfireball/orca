@@ -1,4 +1,5 @@
 import { parseNativeChatApprovalEnvelope } from '#shared/native-chat/input/approvals/native-chat-approval-envelope'
+import { forkQuestionTakesKeys } from '#shared/fork/question-takes-keys'
 import { claimIdleShellPrompt } from '../../terminal/input/idle-shell-prompt-claim'
 import type { PaneAgentIdentities } from './pane-agent-identities'
 import type { PaneAgentsDeps } from './pane-agents-contract'
@@ -43,6 +44,16 @@ export class PaneScreenClaims {
       readPane?.(paneKey).some(
         (row) => parseNativeChatApprovalEnvelope(row.interactivePrompt)?.id === requestId
       )
+    )
+  }
+
+  /** Fork BAD-2261: succeeds only while the pane's row still shows the question `request` names. */
+  questionTakesKeys(ptyId: string, request: string): boolean {
+    const readPane = this.deps.host.inputs.getAgentStatusSnapshotForPane
+    const paneKeys = [...this.deps.records.ptyPaneKeys.collect(ptyId)]
+    return forkQuestionTakesKeys(
+      paneKeys.flatMap((paneKey) => readPane?.(paneKey) ?? []),
+      request
     )
   }
 

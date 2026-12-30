@@ -138,6 +138,7 @@ export const ptySessionControlApi = {
       requireWriteSettlement?: true
       requireStartupDialog?: string
       requireApproval?: string
+      requireQuestion?: string
     }
   ): Promise<boolean> => invokePty('pty:writeAccepted', { id, data, inputKind, ...options }),
   evaluateDraftHook: (

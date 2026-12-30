@@ -18,6 +18,8 @@ import {
   acquireMobileNativeChatTerminalWrite,
   releaseMobileNativeChatTerminalWrite
 } from '../../composer/delivery/mobile-native-chat-terminal-write-lock'
+import { FORK_ANY_QUESTION } from '../../../../../../src/shared/fork/question-request'
+import { forkQuestionOverText } from '../../../../fork/question-request/question-over-text'
 import {
   nativeChatAskRequiresTerminal,
   shouldStepNativeChatAskAnswer
@@ -115,6 +117,9 @@ export function useMobileNativeChatAnswerSend(args: {
       cancelPending()
       const generation = generationRef.current
       let sawUnknownOutcome = false
+      let questionOver = false
+      // Fork BAD-2261: the first keys can settle the question themselves, so the rest only stay out of an approval.
+      let requireQuestion = prompt.forkRequest ?? FORK_ANY_QUESTION
       let sawAcceptedGroup = false
       let predecessorSafe = true
       try {
@@ -154,6 +159,10 @@ export function useMobileNativeChatAnswerSend(args: {
             text: body,
             enter,
             requireWriteSettlement: true,
+            requireQuestion,
+            onQuestionOver: () => {
+              questionOver = true
+            },
             deadline,
             ...(deviceTokenRef.current
               ? { mobileClient: { id: deviceTokenRef.current, type: 'mobile' } }
@@ -164,6 +173,7 @@ export function useMobileNativeChatAnswerSend(args: {
           }
           if (outcome === 'accepted') {
             sawAcceptedGroup = true
+            requireQuestion = FORK_ANY_QUESTION
           }
           return outcome === 'accepted'
         }
@@ -197,7 +207,9 @@ export function useMobileNativeChatAnswerSend(args: {
                       'chat.promptSend.answerUnconfirmed',
                       'Answer unconfirmed — check chat before retrying'
                     )
-                  : translate('chat.promptSend.answerNotSent', 'Answer not sent')
+                  : questionOver
+                    ? forkQuestionOverText()
+                    : translate('chat.promptSend.answerNotSent', 'Answer not sent')
             )
           }
           return false

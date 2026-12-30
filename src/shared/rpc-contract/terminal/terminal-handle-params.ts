@@ -204,6 +204,8 @@ export const TerminalSend = lazyZodSchema(() =>
       .optional(),
     // Fork BAD-2221: an approval card's choice, refused unless the pane still waits on this request. Older hosts strip it.
     requireApproval: z.string().min(1).max(AGENT_STATUS_INTERACTIVE_PROMPT_MAX_LENGTH).optional(),
+    // Fork BAD-2261: a question card's answer or cancel, refused once that question is over. Older hosts strip it.
+    requireQuestion: z.string().min(1).max(AGENT_STATUS_INTERACTIVE_PROMPT_MAX_LENGTH).optional(),
     // Why: terminal-generated replies are valid input but must not transfer the shared terminal floor.
     inputKind: z.enum(['query-reply']).optional(),
     // Identify the driver; older clients fall back to the latest mobile actor.

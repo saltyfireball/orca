@@ -29,6 +29,8 @@ export type PtyWritePayload = {
   requireStartupDialog?: string
   /** Fork BAD-2221: the approval this choice answers; refused once the pane waits on another. */
   requireApproval?: string
+  /** Fork BAD-2261: the question this answer or cancel is for; refused once it is over. */
+  requireQuestion?: string
 }
 export type PtyViewportClaimPayload = { id: string; cols: number; rows: number }
 
@@ -77,6 +79,12 @@ export function createPtyWriteInput(deps: {
     if (
       args.requireApproval !== undefined &&
       !runtime?.parts.agents.paneWaitsOnApproval(id, args.requireApproval)
+    ) {
+      return false
+    }
+    if (
+      args.requireQuestion !== undefined &&
+      !runtime?.parts.agents.paneQuestionTakesKeys(id, args.requireQuestion)
     ) {
       return false
     }
@@ -200,7 +208,10 @@ export function createPtyWriteInput(deps: {
       typeof value.requireStartupDialog === 'string') &&
     (!('requireApproval' in value) ||
       value.requireApproval === undefined ||
-      typeof value.requireApproval === 'string')
+      typeof value.requireApproval === 'string') &&
+    (!('requireQuestion' in value) ||
+      value.requireQuestion === undefined ||
+      typeof value.requireQuestion === 'string')
 
   const isPtyViewportClaimPayload = (value: unknown): value is PtyViewportClaimPayload =>
     typeof value === 'object' &&

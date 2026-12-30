@@ -225,3 +225,5 @@ src/main/runtime/rpc/methods/bots/access/delete-owner-gate.test.ts
 src/main/bots/turns/bot-command-quoting.test.ts
 # BAD-1132: upstream's guard test, where a look-around run's read through another chat is refused.
 src/main/runtime/rpc/methods/connectors/connector-act-routing.test.ts
+# BAD-2261: upstream's test; a status question names itself.
+src/shared/native-chat/input/questions/omp-ask-form-input.test.ts
