@@ -22,6 +22,7 @@ import {
 } from './pull-request-lookup-data'
 import { lookupPRByBranchName } from './pr-branch-lookup'
 import { lookupPRByNumber } from './pr-number-lookup'
+import { forkLinkedPROfBranch } from '../../../fork/linked-pr-repository/linked-pr-repository'
 import { derivePRRefreshData } from './branch-lookup-derived-data'
 import {
   assemblePRRefreshFoundOutcome,
@@ -63,17 +64,16 @@ export async function resolvePRForBranchOutcome(input: {
     localGitOptions
   )
   const { headRepo } = resolved
-  const candidates = exactRepositoryCandidates(
-    resolved.candidates,
+  const pinnedRepository =
     options.exactRepository ??
-      (await linkedPRUrlRepository(
-        repoPath,
-        options.linkedPRUrl,
-        linkedPRNumber,
-        connectionId,
-        localGitOptions
-      ))
-  )
+    (await linkedPRUrlRepository(
+      repoPath,
+      options.linkedPRUrl,
+      linkedPRNumber,
+      connectionId,
+      localGitOptions
+    ))
+  const candidates = exactRepositoryCandidates(resolved.candidates, pinnedRepository)
   const reads = { checkPageLimit: options.checkPageLimit, userRefresh: options.userRefresh }
   // Without local cwd, unresolved connection-backed lookups could follow ambient GH_REPO/GH_HOST.
   if (
@@ -163,6 +163,23 @@ export async function resolvePRForBranchOutcome(input: {
       number: linkedPRNumber,
       reads: { ...reads, batchSidebar: true }
     }))
+    if (!pinnedRepository) {
+      // Fork (BAD-2254): each repository has its own number; the branch's own pull request wins.
+      ;({ data, dataRepo } = await forkLinkedPROfBranch(
+        { data, dataRepo },
+        {
+          repoPath,
+          branchName,
+          headOid: explicitCurrentHeadOid,
+          connectionId,
+          localGitOptions,
+          headRepo,
+          candidates
+        },
+        (repository) =>
+          lookupPRByNumber({ ...lookupOptions, candidates: [repository], number: linkedPRNumber })
+      ))
+    }
   } else if (branchName) {
     defaultBranchPRContext.checkedOut = await readCheckedOutPR(defaultBranchPRContext, options)
     // During a rebase (detached HEAD) branch is empty; an empty --head filter makes gh return an arbitrary PR.

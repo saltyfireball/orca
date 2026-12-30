@@ -1,4 +1,5 @@
 import type { GitHubPRMergeMethod } from '../../../../shared/github/pull-requests/pull-request-types'
+import type { GitHubRepositoryIdentity } from '../../../../shared/github/repositories/repository-identity'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
@@ -39,6 +40,15 @@ export function getPullRequestMergeConfirmationTitle(
         { number }
       )
   }
+}
+
+/** The confirmation's text, led by the repository: a fork and its upstream can share a number (BAD-2254). */
+export function getPullRequestMergeConfirmationDescription(
+  repository: Pick<GitHubRepositoryIdentity, 'owner' | 'repo'> | null,
+  number: number,
+  text: string
+): string {
+  return repository ? `${repository.owner}/${repository.repo}#${number}. ${text}` : text
 }
 
 /** A merge the host only added to GitHub's merge queue: the pull request is still open. */
