@@ -3,8 +3,6 @@ import type { CodexStateDbBackfillPollStatus } from '../../codex/history/index/c
 
 /** As long as a chat's server and the usage read wait for the same answer. */
 const CODEX_START_LIMIT_MS = 30_000
-/** Failing took the whole start limit, so the next request may soon try again. */
-export const CODEX_START_FAILURE_HOLD_MS = 5_000
 const FIRST_CLAIM_LIMIT_MS = 2 * 60_000
 
 class CodexAppServerStartTimeoutError extends CodexAppServerTimeoutError {}
@@ -13,7 +11,7 @@ export function isCodexStartTimeout(error: unknown): boolean {
   return error instanceof CodexAppServerStartTimeoutError
 }
 
-/** Bounds only the wait for `initialize`: a listing with no deadline may take as long as it needs. */
+/** Bounds only the wait for `initialize`; the rest of a listing has the limit every agent's has. */
 export async function forkWithinCodexStart<T>(
   session: { command: string; timeoutMs: number | null },
   end: (error: Error) => void,

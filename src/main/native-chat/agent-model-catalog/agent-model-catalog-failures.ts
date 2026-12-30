@@ -6,16 +6,15 @@ import { errorMessage } from '../../../shared/errors/error-message'
 import { AgentModelCatalogUnavailableError } from './agent-model-catalog-unavailable'
 import { AgentModelCatalogProbeError } from './agent-model-catalog-probe-runner'
 import { providerExecutableMissing } from '../../provider-process/provider-executable-missing'
-import {
-  CODEX_START_FAILURE_HOLD_MS,
-  isCodexStartTimeout
-} from '../../fork/codex-hung-start/codex-start-limit'
+import { isCodexStartTimeout } from '../../fork/codex-hung-start/codex-start-limit'
 import { isAgentSessionPreSpawnError } from '../agent-session-wire/providers/structured-agent-session-adapter-errors'
 
 // Probes and Command lookups establish chat unavailability; live listings cannot replace it.
 
 export const AGENT_MODEL_CATALOG_FAILURE_TTL_MS = 30_000
 export const AGENT_MODEL_CATALOG_MAX_FAILURE_TTL_MS = 15 * 60_000
+/** Fork (BAD-2239): a hung listing already took its whole limit, so the next request may soon try again. */
+const TIMED_OUT_HOLD_MS = 5_000
 const MAX_TRACKED_FAILURE_BACKOFFS = 256
 
 /** A chat here would be refused the same way, so a read says why instead of listing nothing. */
@@ -23,6 +22,13 @@ export function agentModelCatalogCommandRefusal(error: unknown): AgentSessionUna
   return isAgentSessionPreSpawnError(error) && error.reason === 'agentCommandNotRunnable'
     ? { reason: error.reason }
     : null
+}
+
+function listingTimedOut(error: unknown): boolean {
+  return (
+    isCodexStartTimeout(error) ||
+    (error instanceof AgentModelCatalogProbeError && error.reason === 'timeout')
+  )
 }
 
 function probeExecutableMissing(error: unknown): boolean {
@@ -192,8 +198,8 @@ export class AgentModelCatalogFailures {
     const unavailable = agentModelCatalogProbeUnavailability(error)
     let holdMs = AGENT_MODEL_CATALOG_FAILURE_TTL_MS
     // Each recheck of a missing CLI spawns a login shell; an install changes its inputs, ending the hold.
-    if (isCodexStartTimeout(error)) {
-      holdMs = CODEX_START_FAILURE_HOLD_MS
+    if (listingTimedOut(error)) {
+      holdMs = TIMED_OUT_HOLD_MS
     } else if (unavailable && !probeExecutableMissing(error)) {
       this.consecutiveFailures.delete(fingerprint)
     } else {

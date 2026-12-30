@@ -13,6 +13,7 @@ import type {
 } from './agent-model-catalog-entry'
 import type { AgentModelCatalogProgress } from './agent-model-catalog-discovery'
 import type { AgentModelCatalogStore } from './agent-model-catalog-store'
+import { forkModelListingLimit } from '../../fork/model-listing-limit/model-listing-limit'
 
 /** Pin listings to the spawned child's account so later selections cannot receive its results. */
 export type AgentModelCatalogSessionAccess = {
@@ -31,7 +32,7 @@ export type AgentModelCatalogListModels = (
 /** Covers the gap between one waiting read and the next, so a following reader keeps its place. */
 const AGENT_MODEL_CATALOG_RELEASE_GRACE_MS = 5_000
 
-/** Queued listings need a holder; admitted probes run until completion or retirement. */
+/** Queued listings need a holder; admitted probes run until completion, retirement or the quiet limit. */
 export type AgentModelCatalogListingBudget = {
   /** Queue expiry withdraws unadmitted work only. */
   deadline?: number
@@ -180,6 +181,7 @@ export function refreshAgentModelCatalogListing(input: {
   const span = startSpan('agentModelCatalog.discovery', { attributes: { agent, lister: 'probe' } })
   void Promise.resolve().then(async () => {
     let release: (() => void) | undefined
+    const limit = forkModelListingLimit(agent, stopped.signal)
     let entry: AgentModelCatalogEntry | null = null
     let lastSuccess: AgentModelCatalogSuccess | undefined
     let lastAccountKnown = false
@@ -191,6 +193,7 @@ export function refreshAgentModelCatalogListing(input: {
       if (!current() || stopped.signal.aborted || success.models.length === 0) {
         return
       }
+      limit.progressed()
       const key = JSON.stringify([success, accountKnown])
       if (key === published) {
         if (settled) {
@@ -216,6 +219,7 @@ export function refreshAgentModelCatalogListing(input: {
     const progress: AgentModelCatalogProgress = Object.assign(publish, {
       defer: (read: () => AgentModelCatalogSuccess, known: (model: string) => boolean) => {
         if (current() && !stopped.signal.aborted) {
+          limit.progressed()
           deferred = { read, known }
         }
       },
@@ -245,8 +249,8 @@ export function refreshAgentModelCatalogListing(input: {
       held = true
       setDeadline(undefined)
       const owner: StructuredAgentResolutionOperation = {
-        current: () => current() && !stopped.signal.aborted,
-        signal: stopped.signal
+        current: () => current() && !limit.signal.aborted,
+        signal: limit.signal
       }
       let targets = flight.targets.size > 0 ? [...flight.targets] : undefined
       const tried = new Set<string>()
@@ -254,7 +258,8 @@ export function refreshAgentModelCatalogListing(input: {
         for (const target of targets ?? []) {
           tried.add(target)
         }
-        const success = await listModels(targets, owner, progress)
+        limit.progressed()
+        const success = await limit.within(listModels(targets, owner, progress))
         if (!current()) {
           span.end()
           return
@@ -275,12 +280,14 @@ export function refreshAgentModelCatalogListing(input: {
         targets = [...flight.targets].filter(
           (target) => !tried.has(target) && input.targetDue(target)
         )
-      } while (targets.length > 0 && current() && !stopped.signal.aborted)
+      } while (targets.length > 0 && current() && !limit.signal.aborted)
       if (current()) {
         flight.finish(entry)
       }
       span.end()
-    } catch (error) {
+    } catch (cause) {
+      const timedOut = limit.timedOut()
+      const error = timedOut ?? cause
       if (
         !current() ||
         stopped.signal.aborted ||
@@ -303,11 +310,16 @@ export function refreshAgentModelCatalogListing(input: {
           lastAccountKnown,
           true
         )
+        if (timedOut) {
+          // Without this, a list cut short waits for a changed setup before it is read again.
+          input.failed(timedOut)
+        }
         flight.finish(entry)
         return
       }
       input.failed(error)
     } finally {
+      limit.finish()
       retire()
       release?.()
     }
