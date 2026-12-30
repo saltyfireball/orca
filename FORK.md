@@ -15966,6 +15966,22 @@ ones `SLRM-123 `).
   - **Code.** The id: `interactive-tool.ts` and `native-chat-approval-envelope.ts`. The check:
     `approvalOpen` in `pane-screen-claims.ts`.
 
+- **A chat shows every command when the model uses a tool id a second time (BAD-2263).** Some models
+  number their tool calls anew each turn (`functions.bash:0`). The chat keyed a call's row by that id
+  alone, so the second turn's command wrote over the first one's row: it was missing from its own turn,
+  its approval was filed under the earlier turn, and its diff replaced the earlier diff.
+  - **The rows.** The first call keeps the row key it had. A call a later turn starts under the same id
+    gets a row of its own (`#2`, `#3` on the record id). An update goes to the row of the newest call
+    under that id. The journal decides, from the turn each row belongs to, so it holds after a restart.
+  - **A replayed session.** Its calls are numbered the same way by turn, so each command shows once,
+    whether the chat had seen them live or not.
+  - **Limits.** An id used twice within one turn is still one row, as is one in a child session (its
+    rows belong to no turn). A background task that still runs keeps its id. Shown by replaying two
+    turns with the same id; no model that does this was tried.
+  - **Test.** `reused-tool-id.test.ts` (two turns in one run and across a restart, a late update, two
+    diffs of one file, an unseen history replayed twice, a live chat replayed).
+  - **Code.** `src/main/fork/reused-tool-id/`.
+
 - **A message that waited offline for a long time asks before the phone sends it (BAD-2184).** A
   message written on the phone while its computer is away waits in a queue and went by itself as
   soon as the computer was back, however old it was: "yes, go on" from last night could answer
@@ -18115,6 +18131,7 @@ Apply these in this order. Each one is a single commit.
 899. `BAD-2257 orca gmail send holds a mail with a key in it and saves a copy without it; an agent's Linear, Jira, GitHub, GitLab and review texts, the notify webhook and phone pushes have keys and login tokens taken out; a person's text from the app stays`
 900. `BAD-2264 orca skills share refuses an agent's skill that holds a key, naming the file and line and never the value; a person sees them in the terminal or the app and may go on; .env files are left out unless a person adds them`
 901. `BAD-2271 A test holds an agent a chat starts with orca worktree create --agent to that chat's permission mode, and the five starts are listed together`
+902. `BAD-2263 A command whose tool id an earlier turn used is shown in a row of its own, live and in a replayed session`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -20743,6 +20760,13 @@ Upstream files only get short hooks, which keeps merges small:
   `mobile-native-chat-permission-send.ts`, `use-mobile-bridge-chat-prompt-writes.ts` and
   `use-mobile-native-chat-prompt-presentation.ts`. A merge that drops the id or a host check fails
   `terminal-approval-answer.test.ts`; the carrying in the cards has no test.
+- A tool id used again (BAD-2263), small edits in stock files: `acp-tool-timeline.ts`,
+  `acp-session-update.ts`, `acp-tool-companion-events.ts` and `acp-tool-background-handoff.ts` say on
+  each event whether it starts a call or goes on with one (`forkToolId`), typed in
+  `provider-timeline-event.ts`; `journal-timeline-resolution.ts` picks the row through
+  `forkReusedToolRow` and `forkReusedScopeRow`, `provider-timeline-item-decisions.ts` keeps room for the
+  number, and `acp-history-catch-up.ts` calls `forkNumberReplayedToolRows`. A merge that drops one fails
+  `reused-tool-id.test.ts`.
 - An old offline message asks (BAD-2184), small edits in the phone's stock files:
   `mobile-native-chat-offline-sends.ts` stamps `writtenAt` and `waitsSince` (queue, edit, resume),
   and `beginMobileNativeChatOfflineSend` pauses as `old` when `offlineWaitTooLong`;

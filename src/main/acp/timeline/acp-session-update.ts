@@ -224,6 +224,7 @@ export function acpSessionUpdate(
           at
         )
       }
+      tools.noteStart(update, turn)
       const backgrounded = tools.backgroundTask(update, dialect, at, (id) =>
         backgroundTasks.hasTask(id)
       )

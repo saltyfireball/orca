@@ -7,7 +7,7 @@ import type {
 } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { BoundedMap } from '../../../shared/collections/bounded-map'
 import type { AcpBackgroundTaskUpdate, AcpDialect } from '../acp-dialects/acp-dialect'
-import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
+import type { SessionUpdate, ToolCallUpdate } from '../generated/acp-protocol.generated'
 import { nativeChatToolSavedImages } from '../../../shared/native-chat/tools/native-chat-tool-viewed-images'
 import {
   AcpToolBackgroundHandoff,
@@ -58,12 +58,27 @@ export class AcpToolTimeline {
   // Ownership remembers only the latest ended turn; late updates may name older calls.
   private readonly endedCalls = new BoundedMap<string, true>({ maxEntries: 512 })
 
+  /** Fork BAD-2263: the turn each announced call began in, by its id. */
+  private readonly startedIn = new BoundedMap<string, string>({ maxEntries: 512 })
+
   private storeImages = true
 
   constructor(private readonly owners: AcpItemOwnership) {}
 
   skipImageStore(): void {
     this.storeImages = false
+  }
+
+  /** Fork BAD-2263: a new call in a live turn is not the finished background task its id once named. */
+  noteStart(update: SessionUpdate, turn: string | undefined): void {
+    if (update.sessionUpdate !== 'tool_call' || turn === undefined || !this.owners.isLive(turn)) {
+      return
+    }
+    const { toolCallId } = update
+    if (this.startedIn.get(toolCallId) !== turn && this.turn(toolCallId) !== turn) {
+      this.backgrounded.forgetSettled(toolCallId)
+    }
+    this.startedIn.set(toolCallId, turn)
   }
 
   /** Close running calls as launched; each that `detaches` continues as a background task.
@@ -92,7 +107,8 @@ export class AcpToolTimeline {
         type: 'item.close',
         item: `tool:${callId}`,
         body: { ...snapshot.body, input, state: 'completed' },
-        join: { ...join, scopeItems: [`tool:${callId}`] }
+        join: { ...join, scopeItems: [`tool:${callId}`] },
+        forkToolId: 'continues'
       })
       if (options?.detaches?.({ name: snapshot.body.name }) === false) {
         continue
@@ -225,15 +241,18 @@ export class AcpToolTimeline {
     if (state !== 'running') {
       this.unseen.delete(update.toolCallId)
     }
+    const forkToolId =
+      turn !== undefined && this.startedIn.get(update.toolCallId) === turn ? 'starts' : 'continues'
     return [
       {
         type: state === 'running' ? (previous ? 'item.update' : 'item.open') : 'item.close',
         item: `tool:${update.toolCallId}`,
         body,
         join,
+        forkToolId,
         ...(unseen ? { keepsSavedCall: true as const } : {})
       },
-      ...toolCompanionEvents(update, body, dialect, join)
+      ...toolCompanionEvents(update, body, dialect, join, forkToolId)
     ]
   }
 
@@ -276,5 +295,6 @@ export class AcpToolTimeline {
     this.unseen.clear()
     this.backgrounded.clear()
     this.endedCalls.clear()
+    this.startedIn.clear()
   }
 }

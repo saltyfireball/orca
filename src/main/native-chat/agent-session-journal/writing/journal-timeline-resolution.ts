@@ -35,6 +35,11 @@ import {
 } from '../../agent-session-timeline/agent-journal-turn-failure-revision'
 import { resolveClaudeBackgroundTaskIdentity } from '../../../claude/background-tasks/claude-background-task-identity'
 import { isBackgroundTaskBlock } from '../../../../shared/native-chat/native-chat-types'
+import {
+  forkReusedScopeRow,
+  forkReusedToolRow,
+  type ForkReusableToolId
+} from '../../../fork/reused-tool-id/reused-tool-id'
 import { nativeChatToolSavedImages } from '../../../../shared/native-chat/tools/native-chat-tool-viewed-images'
 import { backgroundTaskJournalBody } from '../../../../shared/native-chat/input/task-lists/native-chat-background-task-row'
 import {
@@ -55,6 +60,7 @@ type TimelineItemResolution =
       body: AgentJournalItemBody
       change: 'open' | 'update' | 'close'
       keepsSavedCall?: true
+      forkToolId?: ForkReusableToolId
     }
   | helperTool.CodexHelperToolWrite
   | replay.KeptSnapshotItem
@@ -136,8 +142,14 @@ export function resolveJournalTimelineItem(
   reservedBytes: number
 ): JournalTimelineItemResult {
   let scope = placement
+  // Fork BAD-2263: a call whose id an earlier turn used has a row, and a place, of its own.
+  if (resolution.kind === 'guarded-item' && resolution.forkToolId) {
+    const { forkToolId, ...rest } = resolution
+    const identity = forkReusedToolRow(view, resolution.identity, placement, forkToolId)
+    resolution = { ...rest, identity, scopeItemIds: [agentJournalItemKey(identity)] }
+  }
   for (const key of resolution.scopeItemIds ?? []) {
-    const item = view.item(key)
+    const item = forkReusedScopeRow(view, key, placement)
     if (item) {
       scope = item.turnScope ?? AGENT_JOURNAL_THREAD_SCOPE
       break
