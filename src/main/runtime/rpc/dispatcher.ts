@@ -22,6 +22,7 @@ import { createDispatcherStreamingFeatureEmitter } from './dispatch/dispatcher-s
 import { recordRuntimeFeatureInteraction } from './dispatch/runtime-feature-interaction'
 import type { RpcCallerScope } from './callers/rpc-caller-scope'
 import { runWithActiveRpcCaller, withForkMcpLaunchScope } from './callers/active-call'
+import { forkMaskAgentText } from '../../fork/agent-text-mask/agent-text-mask'
 import { forkPaneStarterCall } from '../../fork/pairing-person/pane-starter-judge'
 import { activeRpcDesktopBridgeRequester } from '../desktop-browser-bridge/desktop-browser-bridge-requester'
 import { admitRpcRequest } from './dispatch/rpc-request-admission-prologue'
@@ -216,11 +217,13 @@ export class RpcDispatcher {
   }
 
   private async invokeUnary(
-    { request, method, params, caller }: AdmittedUnaryCall,
+    { request, method, params: sent, caller }: AdmittedUnaryCall,
     options: RpcDispatchStreamingOptions | undefined
   ): Promise<unknown> {
     const { runtime, pinnedCallerScope: scope } = this
-    const context = guardedRpcCallContext(runtime, request, options, scope, caller, params)
+    const context = guardedRpcCallContext(runtime, request, options, scope, caller, sent)
+    // Fork (BAD-2257): an agent's words to an issue tracker or review host leave without keys.
+    const params = forkMaskAgentText(request.method, sent, context)
     // Fork (BAD-2141): a look-around run that hid its id is found by its process.
     const asking = refuseLookAroundProcess(context, request.method)
     if (asking) {

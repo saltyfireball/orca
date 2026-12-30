@@ -5,6 +5,7 @@
 // failing target is logged without its address or output and never stops the others or the
 // sweep. Never throws.
 import { spawnProcess } from '@orca/process-host'
+import { redactPostStrings, redactPostText } from '#shared/connectors/connector-post-redaction'
 import { killCheckTree } from '../completion-contract/check-runner'
 import { shellLineSpec } from '../shell-line-spec'
 import type { IdleRecoverySettings } from '../../../shared/fork/idle-recovery-settings'
@@ -43,9 +44,9 @@ export function idleRecoveryNotifyPayload(items: readonly ForkIdleRecoveryInboxI
     count: items.length,
     items: items.map((item) => ({
       id: item.chatId,
-      title: clip(item.title),
+      title: clip(redactPostText(item.title)),
       kind: item.kind,
-      question: clip(item.question)
+      question: clip(redactPostText(item.question))
     }))
   })
 }
@@ -189,7 +190,9 @@ export async function sendForkNotifyTargets(
     if (desktop && desktopNotifier) {
       jobs.push(guarded(logTag, 'desktop', () => sendDesktop(desktop, desktopNotifier)))
     }
-    const payload = webhookUrl || command ? message.payload() : ''
+    // Fork (BAD-2257): keys come out of every string, whichever feature wrote it; ids stay.
+    const payload =
+      webhookUrl || command ? JSON.stringify(redactPostStrings(JSON.parse(message.payload()))) : ''
     if (webhookUrl) {
       jobs.push(
         guarded(logTag, 'webhook', () =>

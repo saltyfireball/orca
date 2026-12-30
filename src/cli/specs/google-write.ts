@@ -54,7 +54,8 @@ export const GOOGLE_WRITE_COMMAND_SPECS: CommandSpec[] = [
     positionalArgs: ['ref'],
     notes: [
       AS_OWNER,
-      'Sends from your owner’s address, as written. Send when the person asked you to send ("send it"); an automation drafts for your owner instead, unless its instructions say to send.'
+      'Sends from your owner’s address, as written. Send when the person asked you to send ("send it"); an automation drafts for your owner instead, unless its instructions say to send.',
+      'A mail that looks like it holds a key or login token is not sent; a copy without it is saved as a new draft.'
     ],
     examples: ['orca gmail send gmail:draft:r-123']
   },

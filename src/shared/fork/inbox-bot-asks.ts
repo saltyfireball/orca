@@ -3,6 +3,7 @@
 // notify targets once each. Pure: the settings, the wire of the window's report to the main
 // process, the key that dedupes a notice and the text the targets get.
 import { z } from 'zod'
+import { redactPostText } from '../connectors/connector-post-redaction'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 export type ForkInboxBotAsksSettings = {
@@ -73,7 +74,7 @@ function clip(value: string): string {
 
 /** A row title: the bot's name and the item's title. */
 export function forkBotAskTitle(ask: Pick<ForkBotAskNotice, 'bot' | 'title'>): string {
-  return clip(ask.bot ? `${ask.bot}: ${ask.title}` : ask.title)
+  return clip(redactPostText(ask.bot ? `${ask.bot}: ${ask.title}` : ask.title))
 }
 
 /**
@@ -88,7 +89,7 @@ export function forkBotAsksNotifyPayload(asks: readonly ForkBotAskNotice[]): str
       id: ask.key,
       title: forkBotAskTitle(ask),
       kind: 'bot-ask',
-      question: clip(ask.question)
+      question: clip(redactPostText(ask.question))
     }))
   })
 }

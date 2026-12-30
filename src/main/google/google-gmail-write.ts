@@ -9,6 +9,7 @@ import type {
   GmailSendView,
   GmailTrashDraftView
 } from '../../shared/google/google-write-types'
+import { errorMessage } from '#shared/errors/error-message'
 import { formatMegabytes, TOOL_DOWNLOAD_MAX_BYTES } from '../../shared/tool-output-limits'
 import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
 import {
@@ -25,6 +26,7 @@ import { randomBytes } from 'node:crypto'
 import { splitAddresses } from '../../shared/google/email-address-list'
 import { mapWithConcurrencyUntilFailure } from '../../shared/concurrency/map-with-concurrency'
 import { buildMimeMessage } from './gmail-mime-message'
+import { forkMaskedMail } from '../fork/agent-text-mask/held-mail'
 
 const UPLOAD = 'https://gmail.googleapis.com/upload/gmail/v1/users/me'
 
@@ -84,10 +86,11 @@ async function readDraft(api: GoogleApi, id: string, format: 'full' | 'metadata'
   return draft
 }
 
-/** Saves a new draft, or revises one with --draft; never sends. */
+/** Saves a new draft, or revises one with --draft (`asCopy`: beside it, as a new one); never sends. */
 export async function saveGmailDraft(
   api: GoogleApi,
-  args: GmailDraftArgs
+  args: GmailDraftArgs,
+  asCopy = false
 ): Promise<GmailDraftView> {
   if (args.replyTo && args.forward) {
     throw new GoogleToolError('Pick one: --reply-to answers a message, --forward passes it on.')
@@ -102,6 +105,7 @@ export async function saveGmailDraft(
     )
   }
   const existing = draftId ? await readDraft(api, draftId, 'full') : null
+  const revisedId = asCopy ? undefined : draftId
   const composed = existing
     ? await composeRevision(api, args, existing.message)
     : args.replyTo
@@ -121,15 +125,15 @@ export async function saveGmailDraft(
   }
   const mime = { ...composed.mime, attachments }
   const metadata = {
-    ...(draftId ? { id: draftId } : {}),
+    ...(revisedId ? { id: revisedId } : {}),
     message: composed.threadId ? { threadId: composed.threadId } : {}
   }
   const upload = multipartUpload(metadata, buildMimeMessage(mime))
   const saved = await api.send(
     'gmail',
     {
-      method: draftId ? 'PUT' : 'POST',
-      url: `${UPLOAD}/drafts${draftId ? `/${draftId}` : ''}?uploadType=multipart`,
+      method: revisedId ? 'PUT' : 'POST',
+      url: `${UPLOAD}/drafts${revisedId ? `/${revisedId}` : ''}?uploadType=multipart`,
       raw: upload
     },
     parseGoogleJson(DraftSchema)
@@ -144,7 +148,7 @@ export async function saveGmailDraft(
     bcc: mime.bcc,
     subject: mime.subject,
     kind: composed.kind,
-    updated: draftId !== undefined,
+    updated: revisedId !== undefined,
     ...(composed.answersSpam ? { answersSpam: true } : {}),
     attachments: attachments.map((file) => file.name),
     link: draftLink(api.email, saved.message.id)
@@ -171,10 +175,32 @@ export async function trashGmailDraft(api: GoogleApi, ref: string): Promise<Gmai
   return { account: api.email, ref: `gmail:draft:${id}`, ...mailOf(message) }
 }
 
+/** Fork (BAD-2257): a mail with a key in it is not sent. A copy without the key is saved beside it;
+ *  the draft itself stays, since a person may have written it. */
+async function holdMailWithKey(api: GoogleApi, id: string, message: Message): Promise<void> {
+  const masked = await forkMaskedMail(api, message)
+  if (!masked) {
+    return
+  }
+  const { where, subject, body } = masked
+  const held = `Not sent: the ${where} of that draft looks like it holds a key or login token.`
+  const people = { to: [], cc: [], bcc: [], attachments: [] }
+  const copy = await saveGmailDraft(api, { ...people, draft: id, subject, body }, true).catch(
+    (error: unknown) => {
+      throw new GoogleToolError(
+        `${held} A copy without it could not be saved: ${errorMessage(error)}`
+      )
+    }
+  )
+  throw new GoogleToolError(
+    `${held} A copy with it taken out is saved as ${copy.ref}; the draft is unchanged. Read the copy, then send it with \`orca gmail send ${copy.ref}\`. Only a person can send the draft as it is, from Gmail.`
+  )
+}
+
 /** Sends a saved draft as it is. */
 export async function sendGmailDraft(api: GoogleApi, ref: string): Promise<GmailSendView> {
   const id = parseDraftRef(ref)
-  const { message } = await readDraft(api, id, 'metadata')
+  const { message } = await readDraft(api, id, 'full')
   if (message.labelIds?.includes('TRASH')) {
     throw new GoogleToolError(
       'That draft is in Trash, so it was not sent. Move to Inbox in Gmail brings it back.'
@@ -186,6 +212,7 @@ export async function sendGmailDraft(api: GoogleApi, ref: string): Promise<Gmail
       'That draft has no recipients. Add them with `orca gmail draft --draft <ref> --to …`.'
     )
   }
+  await holdMailWithKey(api, id, message)
   const sent = await api.send(
     'gmail',
     { method: 'POST', url: `${GMAIL}/drafts/send`, json: { id } },

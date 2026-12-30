@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readIdleRecoverySettings } from '../../../shared/fork/idle-recovery-settings'
 import type { ForkIdleRecoveryInboxItem } from '../../../shared/fork/idle-recovery-wire'
-import { notifyIdleRecoveryWaiting } from './idle-recovery-notify'
+import { notifyIdleRecoveryWaiting, sendForkNotifyTargets } from './idle-recovery-notify'
 
 function item(n: number): ForkIdleRecoveryInboxItem {
   return {
@@ -67,6 +67,27 @@ afterEach(async () => {
 })
 
 describe('notifyIdleRecoveryWaiting', () => {
+  it('takes a key out of what the webhook and the command get, before the text is cut', async () => {
+    // Made up, and put together at runtime so no secret scanner takes it for a real one.
+    const key = ['ghp', 'FAKE1'.repeat(8).slice(0, 36)].join('_')
+    const url = await startServer()
+    const asked = { ...item(1), title: `Rotate ${key}`, question: `${'a '.repeat(240)}${key}` }
+    const settings = readIdleRecoverySettings({ forkInboxNotifyWebhookUrl: url })
+    await notifyIdleRecoveryWaiting([asked], settings)
+    // Another feature's message through the same targets, which masked nothing itself.
+    await sendForkNotifyTargets({
+      logTag: 'sample',
+      desktop: null,
+      webhookUrl: url,
+      command: null,
+      payload: () => JSON.stringify({ id: key, text: `"${key}"\nnext` })
+    })
+    const [first, second] = bodies.map((body) => JSON.parse(body.slice(body.indexOf('{'))))
+    expect(first.items[0].title).toBe('Rotate [GitHub token removed]')
+    expect(first.items[0].question).not.toContain('ghp_')
+    expect(second).toEqual({ id: key, text: '"[GitHub token removed]"\nnext' })
+  })
+
   it('does nothing with every channel off', async () => {
     const notifier = vi.fn()
     await notifyIdleRecoveryWaiting([item(1)], readIdleRecoverySettings({}), {

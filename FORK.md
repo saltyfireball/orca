@@ -16200,6 +16200,33 @@ ones `SLRM-123 `).
     and the Worker's `post-masking.test.ts` (what the stand-in GitHub, Linear and Slack get). Each fails with
     its side undone.
 
+- **What has keys taken out before it leaves (BAD-2257).** Chat app posts were masked; a mail, a Linear
+  or Jira comment, a GitHub or GitLab text, the notify webhook and a phone push were not, so an agent that
+  pasted a log with a token in it sent the token to other people. This guards against accidents: an agent
+  with a shell can send by other tools. This is the one list; a new way out goes in it.
+  - **What counts.** `redactPostText`: GitHub, GitLab and Slack tokens, `sk-` API keys, AWS key ids, private
+    keys, JWTs, bearer headers and Orca webhook links of their known shapes. A sha, an id, a plain link or a
+    long random word stays.
+  - **Masked, whoever wrote it:** what a bot or its turn sends to a chat app, GitHub or Linear through
+    a connector cloud, Telegram, Lark or iMessage (BAD-2196, BAD-2243); what every notify target gets, the
+    webhook and the command's stdin (idle recovery, bot asks, guards, goals, pairing questions, server
+    health); a push's title and body as they go to the push gateway.
+  - **Masked for an agent, as typed for a person:** titles, comments, descriptions, review texts and pull
+    request bodies written through Orca's runtime to Linear, Jira, GitHub, GitLab and the other review hosts
+    (`FORK_MASKED_WRITES`). An agent is every caller but a window, a phone or a paired window: the `orca`
+    CLI, also when a person types it, a plugin, and a call from a paired Orca. What a person sends from the
+    app is not changed, also when an agent drafted it.
+  - **Held:** `orca gmail send` of a mail with a key in its subject, text or HTML sends nothing and fails.
+    It saves a copy without the key as a new draft in the same thread, in plain text, and names it. The draft
+    itself stays, since a person may have written it: only Gmail sends that one.
+  - **Refused:** an agent's artifact with a key in it (BAD-2194), by its own, wider rules.
+  - **Not masked:** what is in an attached file, or its name; Google Docs, Sheets, Drive and Calendar
+    writes; a Slack item ask; a search's words; the desktop notification; a phone's own live connection to
+    this computer; git commits and pushes; `gh`, `glab`, `curl` and every other tool in a shell.
+  - **Test.** `agent-text-mask.test.ts` (the real dispatcher and methods, as an agent and as a person; it
+    also fails for a new tracker or review call with words that is not listed), `held-mail.test.ts`,
+    `push-text-mask.test.ts` and `idle-recovery-notify.test.ts`. Each fails with its call undone.
+
 - **A waiting message is checked again before its turn (BAD-2165).** Who may ask a bot was checked only
   as a message arrived. One that waited behind a long turn ran later all the same, after its sender had
   been removed from Telegram's or Lark's Who can ask, or after the bot was no longer shared with the
@@ -18058,6 +18085,7 @@ Apply these in this order. Each one is a single commit.
 896. `BAD-2266 An agent a chat starts with orca terminal create and a bare agent command runs no wider than that chat's permission mode`
 897. `BAD-2259 The owner token and the cloud auth token are taken out of what agents inherit, and done checks, automation prechecks and workspace hooks get no host credential`
 898. `BAD-2243 A bot's own post and edit commands have keys and login tokens taken out of text, titles, lists, buttons and Slack cards on the computer, and of text again in the Blackfish connector Worker; post ids stay`
+899. `BAD-2257 orca gmail send holds a mail with a key in it and saves a copy without it; an agent's Linear, Jira, GitHub, GitLab and review texts, the notify webhook and phone pushes have keys and login tokens taken out; a person's text from the app stays`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -20814,6 +20842,12 @@ Upstream files only get short hooks, which keeps merges small:
 - Keys out of a bot's own posts (BAD-2243): `actAsBot` in `connector-act.ts` takes its `args` from
   `redactPostFields(request.args, WORDS)`. A new field of `ConnectorActionArgs` that people read goes in
   `WORDS`. A merge that drops it fails `connector-act-session.test.ts`.
+- Keys out of what an agent sends (BAD-2257), small edits in stock files: `invokeUnary` in
+  `rpc/dispatcher.ts` takes its `params` from `forkMaskAgentText`; `sendGmailDraft` in
+  `google-gmail-write.ts` reads the draft in full and calls `holdMailWithKey`, and `saveGmailDraft` has
+  `asCopy`; `planSend` in `push-dispatcher.ts` masks the event before `mobilePushAlertContent` cuts it. A new
+  upstream call that writes words to a tracker goes in `FORK_MASKED_WRITES`. A merge that drops one fails
+  the tests in `src/main/fork/agent-text-mask/`.
 - Waiting messages checked again (BAD-2165): `structured-agent-session-input-readiness.ts` calls
   `forkAssertSenderMayAsk` before the turn's waits; `runtime-structured-agent-session-bootstrap.ts`
   installs the bots it reads; `external-conversation-returned-carry.ts` leaves out a removed person's

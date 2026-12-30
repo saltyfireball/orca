@@ -30,6 +30,7 @@ import {
   type PushDispatcherRegistry,
   type PushTarget
 } from './push-target-registry'
+import { redactPostFields } from '#shared/connectors/connector-post-redaction'
 import { forkBrandText } from '../../../shared/fork/brand/fork-brand'
 import {
   FORK_PUSH_PAYLOAD_MODES,
@@ -195,7 +196,8 @@ export class PushDispatcher {
         })
       }
     }
-    const content = mobilePushAlertContent(event)
+    // Fork (BAD-2257): keys come out before the text is cut to a push's length.
+    const content = mobilePushAlertContent(redactPostFields(event, ['title', 'body']))
     if (!content) {
       return null
     }
