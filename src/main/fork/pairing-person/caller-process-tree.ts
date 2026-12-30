@@ -9,7 +9,7 @@ import { basename } from 'node:path'
 import { listRegisteredPtys } from '../../memory/pty-registry'
 import { recognizeAgentProcessFromCommandLine } from '../../../shared/agent-status/process/agent-process-recognition'
 import { forkIsSshLogin, forkIsTerminalHost } from './caller-process-anchors'
-import { forkPaneAgentTyped } from './terminal-agent-typed'
+import { forkPaneAgentTyped, forkPaneNotRegistered } from './terminal-agent-typed'
 import { forkHostStarterOf } from './host-started-programs'
 
 /** `executable` is the program's real name where the host reads one (Linux); argv can be any name.
@@ -194,7 +194,7 @@ export async function forkCallerProcessAgent(pid: number): Promise<string | null
     if (agent) {
       return `an agent (the orca CLI runs under ${agent.processName}, process ${current})`
     }
-    const pane = paneRoots.get(current)
+    const pane = paneRoots.get(current) ?? (await forkPaneNotRegistered(current))
     if (pane !== undefined) {
       // BAD-1825: a pane an agent typed into, or started with a command, is not the person's.
       const typedBy = await forkPaneAgentTyped(pane, path)

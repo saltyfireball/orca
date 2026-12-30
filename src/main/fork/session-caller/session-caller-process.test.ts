@@ -48,7 +48,11 @@ import {
   forkDropPaneMarksInMemory,
   forkMarkPaneAgentTyped,
   forkNoteRendererPaneInput,
-  forkRestorePaneMarks
+  forkNoteRuntimePaneWrite,
+  forkPaneMarksKept,
+  forkRestorePaneMarks,
+  forkRunAsPaneStarter,
+  type PaneStarterJudge
 } from '../pairing-person/terminal-agent-typed'
 import { agentShell, OPEN_PANE, paneWithJob } from './session-caller-panes.test-fixture'
 import { FINCH, WREN, WRITES } from './session-caller-writes.test-fixture'
@@ -361,7 +365,7 @@ describe('an agent in an Orca terminal (BAD-2107)', () => {
     }
     await check()
     await vi.waitFor(async () =>
-      expect((await forkLoadPaneMarks())['pane-1']).toMatchObject({ chat: WREN })
+      expect(forkLoadPaneMarks()['pane-1']).toMatchObject({ chat: WREN })
     )
     forkDropPaneMarksInMemory()
     await forkRestorePaneMarks(['pane-1'], true)
@@ -427,12 +431,8 @@ describe('an agent in an Orca terminal (BAD-2107)', () => {
     }
     return { two, namesWren }
   }
+  // At once: what the host knew when it sent the line must be on disk (BAD-2277).
   const restart = async () => {
-    await vi.waitFor(async () =>
-      expect((await forkLoadPaneMarks())['pane-1']?.held?.procs).toMatchObject([
-        { pid: JOB, chat: WREN }
-      ])
-    )
     forkDropPaneMarksInMemory()
     await forkRestorePaneMarks(['pane-1'], true)
   }
@@ -449,11 +449,63 @@ describe('an agent in an Orca terminal (BAD-2107)', () => {
         expect(await namesWren(JOB)).toEqual({ ok: true })
         expect(two.effects).toEqual(['post as bot-wren'])
       }
+      // First a restart as soon as the line was sent, then one after it was asked about.
+      await restart()
       await check()
       await restart()
       await check()
     }
   )
+
+  it('takes none after a restart before the terminal is registered again, and still the job', async () => {
+    const { two, namesWren } = await wrenLeft({}, 'bash')
+    const line = { terminal: 'pane-1', text: 'ls\r' }
+    expect(await second['another chat'](two, line)).toEqual({ ok: true })
+    forkDropPaneMarksInMemory()
+    unregisterPty('pane-1')
+    // Another terminal's mark is made and saved meanwhile.
+    forkMarkPaneAgentTyped('pane-3', 'an agent', Date.now(), FINCH)
+    expect(await namesWren(NEW_COMMAND)).toMatchObject({ code: OTHER_CHAT })
+    expect(await namesWren(JOB)).toEqual({ ok: true })
+    await forkPaneMarksKept()
+    await restart()
+    expect(await namesWren(NEW_COMMAND)).toMatchObject({ code: OTHER_CHAT })
+  })
+
+  // BAD-2277: a line whose typist is found out only after it was sent.
+  const lineOf = (chat: string) => {
+    const found = Promise.withResolvers<string | null>()
+    const judge: PaneStarterJudge = Object.assign(() => found.promise, { chat })
+    forkRunAsPaneStarter(judge, () => forkNoteRuntimePaneWrite('pane-1', 'driving', 'ls\r'))
+    return { isKnown: () => found.resolve(`an agent (${chat})`) }
+  }
+
+  it("takes no command for a chat's while it is not known who typed the line before", async () => {
+    const { namesWren } = await wrenLeft({}, 'bash')
+    expect(await namesWren(NEW_COMMAND)).toEqual({ ok: true })
+    const finch = lineOf(FINCH)
+    const call = namesWren(NEW_COMMAND)
+    const early = new Promise((resolve) => setTimeout(resolve, 300, 'not answered yet'))
+    expect(await Promise.race([call, early])).toBe('not answered yet')
+    finch.isKnown()
+    expect(await call).toMatchObject({ code: OTHER_CHAT })
+    expect(await namesWren(JOB)).toEqual({ ok: true })
+    const wren = lineOf(WREN)
+    const own = namesWren(NEW_COMMAND)
+    wren.isKnown()
+    expect(await own).toEqual({ ok: true })
+  })
+
+  it('takes none after a restart that came before that was known, and still the job', async () => {
+    const { namesWren } = await wrenLeft({}, 'bash')
+    lineOf(FINCH)
+    await vi.waitFor(() =>
+      expect(forkLoadPaneMarks()['pane-1']).toMatchObject({ chat: null, held: { by: /wren/i } })
+    )
+    await restart()
+    expect(await namesWren(NEW_COMMAND)).toMatchObject({ code: OTHER_CHAT })
+    expect(await namesWren(JOB)).toEqual({ ok: true })
+  })
 
   it.each([
     ['a shell that reads the terminal', { foreground: true }, 'bash', 'ls\r', false],

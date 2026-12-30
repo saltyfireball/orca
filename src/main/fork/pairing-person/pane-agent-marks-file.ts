@@ -2,7 +2,8 @@
 // marks are kept in the app's data folder too, so a pane that survives a restart (its process held
 // by the terminal daemon) is registered again with its mark and with what the agent left running.
 // Keep electron out of this file: orcad loads it.
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { readFileSync } from 'node:fs'
+import { mkdir, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import type { HeldProcess } from './pane-process-snapshot'
@@ -19,6 +20,8 @@ export type PaneMarkRecord = {
   chat?: string | null
   since?: number
   held?: { by: string; chat?: string | null; procs: HeldProcess[] }
+  /** BAD-2277: the process the pane is rooted at. */
+  shell?: HeldProcess
 }
 export type PaneMarkRecords = Record<string, PaneMarkRecord>
 
@@ -43,39 +46,39 @@ function marksFile(): string | null {
 const isChat = (value: unknown): boolean =>
   value === undefined || value === null || typeof value === 'string'
 
+const isProcess = (value: HeldProcess | undefined): boolean =>
+  Number.isInteger(value?.pid) && typeof value?.started === 'string'
+
 function isRecord(value: unknown): value is PaneMarkRecord {
   if (typeof value !== 'object' || value === null) {
     return false
   }
-  const { by, chat, since, held } = value as PaneMarkRecord
+  const { by, chat, since, held, shell } = value as PaneMarkRecord
   const procs = held?.procs
   return (
     (by === undefined || typeof by === 'string') &&
     isChat(chat) &&
+    (shell === undefined || isProcess(shell)) &&
     (since === undefined || (typeof since === 'number' && Number.isFinite(since))) &&
     (held === undefined ||
       (typeof held.by === 'string' &&
         isChat(held.chat) &&
         Array.isArray(procs) &&
         procs.every(
-          (p) =>
-            Number.isInteger(p?.pid) &&
-            typeof p?.started === 'string' &&
-            (p.by === undefined || typeof p.by === 'string') &&
-            isChat(p.chat)
+          (p) => isProcess(p) && (p.by === undefined || typeof p.by === 'string') && isChat(p.chat)
         )))
   )
 }
 
-/** The kept marks; none when the file is missing or unreadable. */
-export async function forkLoadPaneMarks(): Promise<PaneMarkRecords> {
+/** The kept marks; none when the file is missing or unreadable. Read at once (BAD-2277), so nothing
+ *  is judged or saved before they are known. */
+export function forkLoadPaneMarks(): PaneMarkRecords {
   const file = marksFile()
-  const raw = file ? await readFile(file, 'utf8').catch(() => null) : null
-  if (!raw) {
+  if (!file) {
     return {}
   }
   try {
-    const panes = (JSON.parse(raw) as { panes?: unknown }).panes
+    const panes = (JSON.parse(readFileSync(file, 'utf8')) as { panes?: unknown }).panes
     const out: PaneMarkRecords = {}
     if (typeof panes === 'object' && panes !== null) {
       for (const [ptyId, record] of Object.entries(panes)) {
@@ -92,15 +95,19 @@ export async function forkLoadPaneMarks(): Promise<PaneMarkRecords> {
 
 let writing: Promise<void> = Promise.resolve()
 
-/** Writes the marks (in order, replacing the file whole); resolves once this write is on disk. */
-export function forkSavePaneMarks(records: PaneMarkRecords): Promise<void> {
+/** Resolves once what was saved so far is on disk. */
+export const forkPaneMarksOnDisk = (): Promise<void> => writing
+
+/** Writes the marks `read` gives (in order, replacing the file whole); resolves once this write is
+ *  on disk. */
+export function forkSavePaneMarks(read: () => Promise<PaneMarkRecords>): Promise<void> {
   const file = marksFile()
   if (!file) {
     return writing
   }
-  const body = `${JSON.stringify({ version: 1, panes: records })}\n`
   writing = writing
     .then(async () => {
+      const body = `${JSON.stringify({ version: 1, panes: await read() })}\n`
       await mkdir(dirname(file), { recursive: true })
       const temp = `${file}.${process.pid}.tmp`
       await writeFile(temp, body, { mode: 0o600 })

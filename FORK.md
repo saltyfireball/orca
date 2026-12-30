@@ -584,9 +584,9 @@ ones `SLRM-123 `).
     upstream's `isPersonCaller` and does not come from this host's CLI (a paired computer, an
     orchestration run, a plugin) is an agent's too. When the walk ends at a marked pane the CLI is an
     agent's (`the orca CLI in an Orca terminal where an agent (...) typed`), so the person is asked
-    in the window as for any agent and a host with no window refuses. A walk that ends at an unmarked
-    pane while an agent's create with a command is in flight waits for it (10 s at most), so a
-    command that runs before the create answers is still caught. The mark is cleared when a person
+    in the window as for any agent and a host with no window refuses. A walk that ends at a
+    pane whose last line or start is still being judged waits for it (5 s at most since BAD-2277,
+    below), so a command that runs before the create answers is still caught. The mark is cleared when a person
     submits a line in the pane: the window's own keys (`driving` input with a return; a startup
     command, which the window writes as `launch`, does not count), and a send from the window, a
     phone, a paired window or a person's own shell. Ordinary agent use of create and send is
@@ -625,8 +625,8 @@ ones `SLRM-123 `).
     marks the pane before the write) and a tab the window is asked to open (`terminal:requestTabCreate`,
     which the window spawns over its own IPC outside the call: `forkWatchWindowTabCreates` around
     `getRuntimeDesktopSurface` notes the reply's tab id under the call, and the window's spawn in that
-    tab, before or up to 15 s after the reply, is marked). A walk that ends at an unmarked pane waits
-    for these marks while they are being judged (10 s at most). A new RPC method that starts a pane
+    tab, before or up to 15 s after the reply, is marked). A walk that ends at a pane waits
+    for its marks while they are being judged (5 s at most since BAD-2277, below). A new RPC method that starts a pane
     is covered with no list to update. The person's own start stays theirs: the window's keys and
     tabs (its IPC spawn runs under no call), a phone, a paired window, and the orca CLI in a
     person's own shell. Limits: a pane the person opens later still runs a startup file
@@ -714,6 +714,23 @@ ones `SLRM-123 `).
     `src/main/fork/pairing-person/`. Upstream hooks: `src/main/memory/hydrate-local-pty-registry.ts`
     (`forkRestorePaneMarks` after the surviving panes are registered) and
     `src/main/ipc/pty/provider/state-cleanup.ts` (`forkForgetPaneMarks` after `unregisterPty`).
+  - **Marks keep the order of the lines (BAD-2277).** Whose a pane is no longer depends on how fast
+    the host is. The lines typed in one pane apply in the order they were typed. While it is still
+    being found out who typed one, a caller in that pane waits, 5 s at most, and is then refused with
+    `it is not known yet who typed last (try again shortly)`; a judgment that fails, or takes over
+    30 s, counts as an agent's of no known chat until the next line. A pane with no such line, and
+    any other pane, waits for nothing. What an agent left running is told by its process as before,
+    so a chat's own background job still passes. A pane's agent and what is held there are saved in
+    one write; an agent's `terminal.send` that changes them waits for that write (2 s at most), a
+    person's line does not. A record the host left while it was still finding out restores as no
+    known chat's. The kept marks are read before the first use after a start, so a pane has its mark
+    before the surviving panes are listed, and an early save keeps the others. A record also names
+    the process its pane is rooted at (`pane-kept-shells.ts`), so a caller in a surviving pane is
+    placed there before the host has registered that pane. A shell held since an
+    earlier line goes to each agent that types at it. Test: `pane-held-owners.test.ts`,
+    `terminal-agent-mark-lasts.test.ts` and `session-caller-process.test.ts` force each order without
+    load, and fail with the change undone. Code: `forkPaneAfterLine` in `pane-held-owners.ts` is the
+    rule, `terminal-agent-typed.ts` keeps the lines. No new upstream hook.
     **macOS fix (the live check).** On macOS the pane's registered process is the
     `/usr/bin/login -flpq ...` wrapper and the person's interactive shell its child, so the first
     build held that shell itself as a process the agent left running, and after an agent typed one
@@ -18336,6 +18353,7 @@ Apply these in this order. Each one is a single commit.
 916. `BAD-2273 A rebase continued on Git 2.43 keeps the commit message's lines that start with a custom comment character, and a discard names what it refuses in the order asked for; five tests no longer depend on the machine's speed or on a missing await`
 917. `BAD-2280 The Linear token command card's test loads its test server with the file, not inside a hook whose time limit a busy machine passes`
 918. `BAD-2279 The command guard's orca rules hold under every name of the CLI: orca-ide, orca-dev, .exe and .cmd, a full path, ORCA_CLI_COMMAND and a variable set to one; a bot still removes its own finished workspace under each`
+919. `BAD-2277 Which agent an Orca terminal belongs to follows the order of the lines typed there, also on a slow machine and over a restart, and a caller that cannot be told yet is refused`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

@@ -2,7 +2,12 @@
 import { spawn } from 'node:child_process'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { registerPty, unregisterPty } from '../../memory/pty-registry'
-import { forkHeldAfterLine, forkRunsGivenScript } from './pane-held-owners'
+import {
+  FORK_TYPIST_PENDING,
+  forkHeldAfterLine,
+  forkRunsGivenScript,
+  type PaneAgent
+} from './pane-held-owners'
 import {
   forkProcessesBelow,
   setForkPaneProcessTable,
@@ -11,6 +16,7 @@ import {
 import { setForkPaneMarksFile } from './pane-agent-marks-file'
 import { forkRunAsPaneStarter, type PaneStarterJudge } from './pane-starter-context'
 import {
+  forkClearPaneAgentTyped,
   forkForgetPaneMarks,
   forkMarkPaneAgentTyped,
   forkNoteRuntimePaneWrite,
@@ -104,6 +110,73 @@ describe('a pane two agents type in', () => {
     forkRunAsPaneStarter(judge, () => forkNoteRuntimePaneWrite('pty-two', 'driving', '\x1ba'))
     await noted()
     expect(await chatAt(105, 103)).toBe('finch')
+  })
+
+  // BAD-2277: the order the lines were typed in counts, not the order their typists are found out.
+  function twoLines() {
+    const rows = [{ ...row(100, 1, false), at: 0 }]
+    setForkPaneMarksFile(null)
+    setForkPaneProcessTable({
+      rows: () => rows,
+      started: async (pid) => `s${pid}`,
+      runs: () => true,
+      command: () => 'bash'
+    })
+    registerPty({ ptyId: 'pty-two', worktreeId: null, sessionId: null, paneKey: null, pid: 100 })
+    const typed = (agent: PaneAgent, read: () => Promise<string | null>) =>
+      forkRunAsPaneStarter(Object.assign(read, { chat: agent.chat }), () =>
+        forkNoteRuntimePaneWrite('pty-two', 'driving', 'ls\r')
+      )
+    const chatAt = async (...path: number[]) => (await forkPaneAgentMark('pty-two', path))?.chat
+    return { rows, typed, chatAt }
+  }
+
+  it("keeps an agent's command its own when the next agent is known first", async () => {
+    const { rows, typed, chatAt } = twoLines()
+    forkMarkPaneAgentTyped('pty-two', wren.by, 0, wren.chat)
+    const finchKnown = Promise.withResolvers<string | null>()
+    typed(finch, () => finchKnown.promise)
+    rows.push({ ...row(104, 100, false), at: Date.now() + 5_000 })
+    forkMarkPaneAgentTyped('pty-two', wren.by, Date.now(), wren.chat)
+    finchKnown.resolve(finch.by)
+    expect(await chatAt(105, 104)).toBe('finch')
+    expect(await chatAt(105)).toBe('wren')
+  })
+
+  it('refuses for certain once a typist stays unknown, and a judgment never waits for its own line', async () => {
+    const { typed, chatAt } = twoLines()
+    forkMarkPaneAgentTyped('pty-two', wren.by, 0, wren.chat)
+    const seen: unknown[] = []
+    typed(finch, async () => {
+      seen.push(await chatAt(105))
+      return finch.by
+    })
+    expect(await chatAt(105)).toBe('finch')
+    expect(seen).toEqual(['wren'])
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      typed(wren, () => new Promise(() => {}))
+      const asked = forkPaneAgentMark('pty-two', [105])
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(await asked).toMatchObject(FORK_TYPIST_PENDING)
+      // A line nobody can be found for is no chat's from then on, until the next one.
+      await vi.advanceTimersByTimeAsync(25_000)
+      expect(await chatAt(105)).toBeNull()
+      forkMarkPaneAgentTyped('pty-two', wren.by, Date.now(), wren.chat)
+      expect(await chatAt(105)).toBe('wren')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('gives a shell held since an earlier line to each agent that types at it', async () => {
+    const { rows, chatAt } = twoLines()
+    rows.push({ ...row(101, 100, true), at: 1_000 })
+    forkMarkPaneAgentTyped('pty-two', wren.by, 0, wren.chat)
+    forkClearPaneAgentTyped('pty-two')
+    forkMarkPaneAgentTyped('pty-two', finch.by, 5_000, finch.chat)
+    forkMarkPaneAgentTyped('pty-two', wren.by, 6_000, wren.chat)
+    expect(await chatAt(105, 101)).toBe('wren')
   })
 })
 

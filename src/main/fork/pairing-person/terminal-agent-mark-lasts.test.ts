@@ -277,8 +277,11 @@ describe.runIf(posix)('a background job an agent left in a pane', () => {
     })
     // The app restarts: its memory is gone, and the surviving panes are registered again.
     forkDropPaneMarksInMemory()
-    expect(await marked.run()).toMatchObject({ ok: true })
-    await forkRestorePaneMarks(['pty-held', 'pty-marked'], true)
+    // BAD-2277: the marks count before the surviving panes are listed, and a new one saves them too.
+    pane('pty-new')
+    await agentTypes('pty-new')
+    expect((await marked.run()).ok).toBe(false)
+    await forkRestorePaneMarks(['pty-held', 'pty-marked', 'pty-new'], true)
     expect((await marked.run()).ok).toBe(false)
     expect(await job.run()).toMatchObject({ ok: true, result: { done: true } })
     expect(refused(await job.releaseJob())).toBe(true)

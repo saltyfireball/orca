@@ -33,6 +33,46 @@ export function forkHeldAfterLine(
   return [...after.values()]
 }
 
+/** Whose a pane is: the agent whose line is the last there, since when (epoch ms), and what agents
+ *  left running there. */
+export type PaneOwner = PaneAgent & { since: number }
+export type PaneState = { owner?: PaneOwner; held: HeldProcess[] }
+
+/** A line somebody submitted at `since`, and what ran in the pane just before it. */
+export type PaneLine = { since: number; below: PaneProcess[] | null }
+
+/** BAD-2277: stands for whoever typed a line while that is still being found out, and in a record
+ *  the host left like that when it stopped. */
+export const FORK_TYPIST_PENDING: PaneAgent = {
+  by: 'somebody this host is still finding out about',
+  chat: null
+}
+export const FORK_TYPIST_LOST: PaneAgent = { by: 'somebody this host could not name', chat: null }
+
+/** The pane after a line of `typist` (null: a person, whose line makes the pane theirs). */
+export function forkPaneAfterLine(
+  state: PaneState,
+  { since, below }: PaneLine,
+  typist: PaneAgent | null
+): PaneState {
+  const { owner, held } = state
+  if (!typist) {
+    return owner ? { held: forkHeldAfterLine(held, below, owner, null) } : state
+  }
+  const { by, chat } = typist
+  const another = owner !== undefined && (owner.by !== by || owner.chat !== chat)
+  if (owner && !another && since >= owner.since && held.length === 0) {
+    return state
+  }
+  return {
+    owner:
+      !owner || another || since < owner.since
+        ? { by, chat, since: Math.min(since, owner?.since ?? since) }
+        : owner,
+    held: another || held.length > 0 ? forkHeldAfterLine(held, below, owner, typist) : held
+  }
+}
+
 // `sh`, `bash`, `-zsh`, `node`, `python3.12`: programs that run a script, or read commands when given none.
 const INTERPRETER = /^-?(?:(?:ba|z|da|k|fi)?sh|node|python[\d.]*)$/
 

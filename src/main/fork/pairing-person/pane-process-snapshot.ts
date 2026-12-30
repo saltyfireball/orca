@@ -263,8 +263,12 @@ function nearInput(rows: ProcessRow[]): Set<number> {
  *  at once (before the person's line reaches the shell): every process below the pane's own shell
  *  that did not surely start before `since` (epoch ms; the agent's mark), and that is not that
  *  shell. A process started before is the person's (their shell, a prompt helper); one whose start
- *  the host cannot tell is kept. */
-export function forkProcessesBelow(rootPid: number | null, since = 0): PaneProcess[] {
+ *  the host cannot tell is kept, and so is one of `held`, an agent's from an earlier line. */
+export function forkProcessesBelow(
+  rootPid: number | null,
+  since = 0,
+  held: readonly HeldProcess[] = []
+): PaneProcess[] {
   const read = table()
   const rows = rootPid === null ? null : readRows(read)
   if (!rows || rootPid === null) {
@@ -284,7 +288,10 @@ export function forkProcessesBelow(rootPid: number | null, since = 0): PaneProce
       }
       seen.add(child.pid)
       queue.push(child.pid)
-      const before = child.at !== undefined && child.at + resolution <= since
+      const before =
+        child.at !== undefined &&
+        child.at + resolution <= since &&
+        !held.some(({ pid }) => pid === child.pid)
       if (!chain.has(child.pid) && !before) {
         const readsLine = near.has(child.pid) && !forkRunsGivenScript(read?.command?.(child.pid))
         below.push({ pid: child.pid, started: child.started, readsLine })
@@ -300,8 +307,16 @@ export function forkProcessRunsNow(pid: number): boolean {
   return read !== null && read.runs(pid)
 }
 
+/** When the process that runs as `pid` now started, or null when none does or that is not told. */
+export async function forkProcessStart(pid: number): Promise<string | null> {
+  return (
+    (await table()
+      ?.started(pid)
+      .catch(() => null)) ?? null
+  )
+}
+
 /** Whether `held` is still the process running as its pid (same start time). */
 export async function forkHeldProcessRuns(held: HeldProcess): Promise<boolean> {
-  const read = table()
-  return read !== null && (await read.started(held.pid).catch(() => null)) === held.started
+  return (await forkProcessStart(held.pid)) === held.started
 }

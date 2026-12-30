@@ -21,6 +21,7 @@ import { OrchestrationError } from '../../runtime/orchestration/orchestration-er
 import type { RpcContext, RpcRequest } from '../../runtime/rpc/core'
 import type { RpcDispatchStreamingOptions } from '../../runtime/rpc/dispatch/dispatcher-stream-options'
 import { forkCallerProcessReader } from '../pairing-person/caller-process-tree'
+import { FORK_TYPIST_PENDING } from '../pairing-person/pane-held-owners'
 import { forkPaneAgentMark } from '../pairing-person/terminal-agent-typed'
 import {
   agentPid,
@@ -58,6 +59,10 @@ async function paneOwnership(
   const mark = await forkPaneAgentMark(ptyId, path.slice(0, -1))
   if (!mark) {
     return { unknown: ended }
+  }
+  if (mark.by === FORK_TYPIST_PENDING.by) {
+    const pending = 'an Orca terminal where it is not known yet who typed last (try again shortly)'
+    return { other: pending, how: `${mark.by} typed in terminal ${ptyId}` }
   }
   if (mark.chat === undefined) {
     return { unknown: `${ended} that an agent used, and nothing says which chat that agent is` }

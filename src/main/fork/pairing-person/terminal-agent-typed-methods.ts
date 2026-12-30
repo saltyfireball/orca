@@ -7,7 +7,11 @@ import type { RpcContext } from '../../runtime/rpc/core'
 import { forkChatOfCaller } from '../session-caller/session-caller-process'
 import { forkPaneTypist } from './pane-starter-judge'
 import { forkMaySubmitLine, forkSubmitsLine } from './pane-line-keys'
-import { forkClearPaneAgentTyped, forkMarkPaneAgentTyped } from './terminal-agent-typed'
+import {
+  forkClearPaneAgentTyped,
+  forkMarkPaneAgentTyped,
+  forkPaneMarksKept
+} from './terminal-agent-typed'
 
 type Run = () => Promise<unknown>
 type Watch = (params: unknown, ctx: RpcContext, run: Run) => Promise<unknown>
@@ -35,6 +39,8 @@ const send: Watch = async (params, ctx, run) => {
     if (agent) {
       const chat = await forkChatOfCaller(ctx).catch(() => undefined)
       forkMarkPaneAgentTyped(ptyId, agent, Date.now(), chat)
+      // BAD-2277: on disk before the line runs; at once when the mark did not change.
+      await forkPaneMarksKept()
     } else if (forkSubmitsLine(p.text, p.enter) || forkSubmitsLine(draft)) {
       forkClearPaneAgentTyped(ptyId)
     }

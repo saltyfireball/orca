@@ -12,6 +12,7 @@ import {
 } from '../../runtime/agent-session/ownership/agent-session-process-identity-probe'
 import { canonicalOrcaSessionId } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { forkCallerProcessReader } from '../pairing-person/caller-process-tree'
+import { forkPaneNotRegistered } from '../pairing-person/terminal-agent-typed'
 
 const MAX_HOPS = 64
 
@@ -73,7 +74,7 @@ export async function walkUp(pid: number, stopAt: number | null): Promise<Walk> 
       includeHeadlessOneShot: true
     })
     agent ??= program && `${program.processName}, process ${current}`
-    const ptyId = panes.get(current)
+    const ptyId = panes.get(current) ?? (await forkPaneNotRegistered(current))
     if (ptyId !== undefined) {
       return { path, ended: 'it runs in an Orca terminal', agent, ptyId }
     }
