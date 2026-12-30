@@ -2,8 +2,9 @@
 // done, the pull request of the workspace's branch must be at the commit the workspace has checked out
 // (pushed, not just committed), open or merged there (BAD-2232), and every required check on that
 // commit green. A check still running is "pending", not a failure, and so is a required check that has
-// not reported, or no check at all in the first minutes after the push (BAD-2181). Reads go through gh
-// in the workspace; a push after the Task settled is judged by the later-push watch (later-push-watch.ts).
+// not reported, or no check at all in the first minutes after the push (BAD-2181), or, with none
+// required, a green list that changed a moment ago (BAD-2249). Reads go through gh in the workspace; a
+// push after the Task settled is judged by the later-push watch (later-push-watch.ts).
 import type { ForkDoneCheckResult } from '../../../shared/fork/completion-contract'
 import { tailLines } from '../../../shared/fork/completion-contract'
 import {
@@ -15,7 +16,14 @@ import {
 } from '../required-checks/required-checks'
 import { errorMessage } from '#shared/errors/error-message'
 import type { GitHubRepositoryIdentity } from '#shared/github/repositories/repository-identity'
-import { CHECKS_START_MS, checksMayStillStart } from './pr-checks-settle'
+import {
+  CHECKS_SETTLE_LIMIT_MS,
+  CHECKS_SETTLE_MS,
+  CHECKS_START_MS,
+  checksMayStillFollow,
+  checksMayStillStart,
+  checksStillRunning
+} from './pr-checks-settle'
 import { findPr, PR_URL, type PrView } from './pr-lookup'
 
 export const PR_CHECKS_LABEL = 'pr-checks'
@@ -143,6 +151,8 @@ export type PrHeadRead = {
   green: number
   /** No check has reported, and the push is too recent to say none will. */
   starting?: boolean
+  /** None is required and all are green, but the list changed too recently to call it complete. */
+  settling?: boolean
 }
 
 export async function readPrHeadChecks(port: PrChecksPort, pr: PrView): Promise<PrHeadRead> {
@@ -171,6 +181,18 @@ export async function readPrHeadChecks(port: PrChecksPort, pr: PrView): Promise<
       branch: String(view.headRefName ?? ''),
       openedAt: String(view.mergedAt || view.createdAt || '')
     }))
+  if (running.length > 0) {
+    checksStillRunning(pr)
+  }
+  const settling =
+    scope === 'all' &&
+    checks.length > 0 &&
+    failed.length === 0 &&
+    pending.length === 0 &&
+    Array.isArray(view.statusCheckRollup) &&
+    checksMayStillFollow(pr, view.statusCheckRollup) &&
+    // An older gh does not say which checks are required; where some are, they alone decide.
+    !((await requiredNames(port, view)).names ?? []).length
   return {
     number,
     url: pr.url,
@@ -180,33 +202,20 @@ export async function readPrHeadChecks(port: PrChecksPort, pr: PrView): Promise<
     failed,
     pending,
     green: checks.length - failed.length - running.length,
-    ...(starting ? { starting } : {})
+    ...(starting ? { starting } : {}),
+    ...(settling ? { settling } : {})
   }
 }
 
-/** Required checks with no report yet. When GitHub blocks the merge and will not say what it
- *  requires, one unnamed entry stands for them, unless a review explains the block. A merged pull
- *  request has no merge state to fall back on, so there the entry stands whenever the rules are unread. */
-async function unreportedRequired(
+/** The checks the base branch's rules require; without `names` GitHub did not say, and `why`. */
+async function requiredNames(
   port: PrChecksPort,
-  { view, state }: PrView,
-  checks: readonly CheckLine[]
-): Promise<string[]> {
-  const merged = state === 'MERGED'
-  const mergeState =
-    !merged && typeof view.mergeStateStatus === 'string' ? view.mergeStateStatus : null
+  view: PrView['view']
+): Promise<{ names?: string[]; why: string }> {
   const [, host, owner, repo] = PR_URL.exec(String(view.url ?? '')) ?? []
-  const rows = [...checks, ...rollupChecks(view.statusCheckRollup)]
-  const base = String(view.baseRefName ?? '')
-  const unread = (why: string): string =>
-    `the checks that base branch "${base}" requires (GitHub did not say: ${why})`
-  if (!host || !owner || !repo) {
-    return merged ? [unread('the pull request has no readable URL')] : []
+  if (!host) {
+    return { why: 'the pull request has no readable URL' }
   }
-  if (forkRequirementsMet(mergeState)) {
-    return []
-  }
-  let why = 'the branch is gone, or this login cannot read it'
   try {
     const reply = asRecord(
       JSON.parse(
@@ -222,16 +231,43 @@ async function unreportedRequired(
           '-f',
           `repo=${repo}`,
           '-f',
-          `base=refs/heads/${base}`
+          `base=refs/heads/${String(view.baseRefName ?? '')}`
         ])
       )
     )
     const ref = asRecord(asRecord(reply?.data)?.repository)?.ref
     if (asRecord(ref)) {
-      return forkUnreportedChecks(forkRequiredCheckNames(ref), rows, mergeState)
+      return { names: forkRequiredCheckNames(ref), why: '' }
     }
   } catch (error) {
-    why = tailLines(errorMessage(error), 1)
+    return { why: tailLines(errorMessage(error), 1) }
+  }
+  return { why: 'the branch is gone, or this login cannot read it' }
+}
+
+/** Required checks with no report yet. When GitHub blocks the merge and will not say what it
+ *  requires, one unnamed entry stands for them, unless a review explains the block. A merged pull
+ *  request has no merge state to fall back on, so there the entry stands whenever the rules are unread. */
+async function unreportedRequired(
+  port: PrChecksPort,
+  { view, state }: PrView,
+  checks: readonly CheckLine[]
+): Promise<string[]> {
+  const merged = state === 'MERGED'
+  const mergeState =
+    !merged && typeof view.mergeStateStatus === 'string' ? view.mergeStateStatus : null
+  const rows = [...checks, ...rollupChecks(view.statusCheckRollup)]
+  const unread = (why: string): string =>
+    `the checks that base branch "${String(view.baseRefName ?? '')}" requires (GitHub did not say: ${why})`
+  if (!PR_URL.test(String(view.url ?? ''))) {
+    return merged ? [unread('the pull request has no readable URL')] : []
+  }
+  if (forkRequirementsMet(mergeState)) {
+    return []
+  }
+  const { names, why } = await requiredNames(port, view)
+  if (names) {
+    return forkUnreportedChecks(names, rows, mergeState)
   }
   if (merged) {
     return [unread(why)]
@@ -271,6 +307,14 @@ export function prReadResult(read: PrHeadRead, outputLines: number): ForkDoneChe
     return result(
       false,
       `${summary}\nNo check has reported on this commit yet. Orca gives the first one ${CHECKS_START_MS / 60_000} minutes from the push: wait that long, then report done again. With still no check then, it passes.`,
+      true,
+      pr
+    )
+  }
+  if (read.settling) {
+    return result(
+      false,
+      `${summary}\nThis repository requires no check, and the list of checks changed less than ${CHECKS_SETTLE_MS / 1000} seconds ago, so another one can still start. Orca waits until the list has stayed the same for ${CHECKS_SETTLE_MS / 1000} seconds, at most ${CHECKS_SETTLE_LIMIT_MS / 60_000} minutes: wait a minute, then report done again.`,
       true,
       pr
     )

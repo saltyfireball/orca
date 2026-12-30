@@ -2,6 +2,7 @@
 // its first one. Counted from when the branch reached GitHub, or the pull request opened if later (or
 // merged, BAD-2232: the push to the base branch can start checks on the same commit);
 // where git kept no record of the push, from Orca's first look at that commit.
+// BAD-2249: and how long, where the base branch requires no check, an all-green list may still grow.
 import type { PrChecksPort } from './pr-checks'
 
 /** The goal loop's own wait for a first check (GOAL_PR_SETTLE_MS). */
@@ -62,4 +63,45 @@ export async function checksMayStillStart(
   const opened = Date.parse(pr.openedAt)
   const since = pushed === null || Number.isNaN(opened) ? seen : Math.max(pushed, opened)
   return now - since < CHECKS_START_MS
+}
+
+/** How long an all-green list must stay the same where no check is required (BAD-2249). */
+export const CHECKS_SETTLE_MS = 60_000
+/** The longest an all-green list that keeps changing is waited for. */
+export const CHECKS_SETTLE_LIMIT_MS = 10 * 60_000
+
+const settleKey = (pr: { number: number; head: string }): string => `settle:${pr.number}:${pr.head}`
+
+/** A check is running, so a later all-green list is waited for afresh. */
+export function checksStillRunning(pr: { number: number; head: string }): void {
+  firstLooks.delete(settleKey(pr))
+}
+
+/** True while an all-green list changed too recently to say no further check follows. */
+export function checksMayStillFollow(
+  pr: { number: number; head: string },
+  rollup: readonly unknown[]
+): boolean {
+  const now = Date.now()
+  const at = (row: unknown, key: string): number => {
+    const value = typeof row === 'object' && row !== null ? Reflect.get(row, key) : undefined
+    const time = typeof value === 'string' ? Date.parse(value) : Number.NaN
+    return Number.isNaN(time) ? 0 : time
+  }
+  const spans = rollup.map((row) => ({ start: at(row, 'startedAt'), end: at(row, 'completedAt') }))
+  const key = settleKey(pr)
+  // GitHub dates every check; a row without a date counts from the first look at the list.
+  const dated = spans.every(({ start, end }) => start > 0 || end > 0)
+  const changed = dated
+    ? Math.max(...spans.flatMap(({ start, end }) => [start, end]))
+    : firstLook(`${key}:${JSON.stringify(rollup)}`, now)
+  if (now - changed >= CHECKS_SETTLE_MS) {
+    firstLooks.delete(key)
+    return false
+  }
+  // A check that itself ran long ends an earlier wait: what follows it gets the whole limit.
+  const longEnded = spans
+    .filter(({ start, end }) => start > 0 && end - start >= CHECKS_SETTLE_MS && end <= now)
+    .map(({ end }) => end)
+  return now - Math.max(firstLook(key, now), ...longEnded) < CHECKS_SETTLE_LIMIT_MS
 }
