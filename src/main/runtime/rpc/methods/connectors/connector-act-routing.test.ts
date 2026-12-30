@@ -110,15 +110,15 @@ describe('connector.act scoped routing', () => {
     ).rejects.toMatchObject({ code: 'look_around_reads_only' })
     expect(postConnectorAction).not.toHaveBeenCalled()
 
-    await CONNECTOR_ACT_METHOD.handler(
-      {
-        sessionId: HOME_CHAT,
-        verb: 'read',
-        ref: 'slack:T1:C1',
-        args: {}
-      },
-      makeVerifiedContext(LOOK_SESSION)
-    )
+    // Fork (BAD-1132): a read through another chat is refused too; from its own chat it goes.
+    const read = (sessionId: string) =>
+      CONNECTOR_ACT_METHOD.handler(
+        { sessionId, verb: 'read', ref: 'slack:T1:C1', args: {} },
+        makeVerifiedContext(LOOK_SESSION)
+      )
+    await expect(read(HOME_CHAT)).rejects.toMatchObject({ code: 'connector_refused' })
+    expect(postConnectorAction).not.toHaveBeenCalled()
+    await read(LOOK_SESSION)
     expect(postConnectorAction).toHaveBeenCalledTimes(1)
 
     await expect(

@@ -1387,7 +1387,8 @@ ones `SLRM-123 `).
       ordinary chat's reply is unchanged. Test: `session-caller-process.test.ts` (both runs, both ways
       to name the chat; the look-around cases fail with the call undone, and a tidy-up run is also
       refused every call by the dispatcher; and a look-around run's `connector.act` read, which
-      upstream lets through).
+      upstream lets through). Upstream's `connector-act-routing.test.ts` expected that read
+      to go; it now expects the refusal, and is in `fork-test-extras.txt` (BAD-2243).
     - **Where `connector.act`'s rule lives.**
       Code: `src/main/fork/connector-act-caller/connector-act-caller.ts` (`forkConnectorActCaller`);
       upstream hook: `connector-act-scope.ts` (`dispatchLocalConnectorAction` calls it once the local

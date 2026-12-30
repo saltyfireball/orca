@@ -223,3 +223,5 @@ src/main/bots/team-share/teammate-connectors.test.ts
 src/main/runtime/rpc/methods/bots/access/delete-owner-gate.test.ts
 # BAD-2230: upstream's check of the commands a bot is told; the fork adds lines to those rules.
 src/main/bots/turns/bot-command-quoting.test.ts
+# BAD-1132: upstream's guard test, where a look-around run's read through another chat is refused.
+src/main/runtime/rpc/methods/connectors/connector-act-routing.test.ts
