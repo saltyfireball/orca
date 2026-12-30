@@ -35,7 +35,10 @@ import {
   toLarkAppStatus
 } from '../../../../../lark/lark-setup-service'
 import { SHARE_SCOPED } from '#shared/bots/sharing/bot-share-rpc-methods'
-import { holdToSharedAgent } from '../../../../../bots/team-share/bot-share-chats'
+import {
+  holdToSharedAgent,
+  endSignInWithAccess
+} from '../../../../../bots/team-share/bot-share-chats'
 import { viewedAnswer } from '../../../../../bots/team-share/bot-share-connector-views'
 import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
 import { defineMethod } from '../../../core'
@@ -43,6 +46,7 @@ import { fail, larkAppsLinkedWith, larkRpc, ok } from './lark-rpc'
 import { forkStampLinkMaker } from '../../../../../fork/removed-teammate-links/removed-teammate-links'
 import { forkHoldConnectorSetupMethods } from '../../../../../fork/pairing-person/connector-setup-person'
 import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
+import { MEMBER_FILTERED } from '../../../callers/rpc-method-callers'
 
 type ApprovalAdds<Field extends keyof ConnectorLarkCheckApprovalResult> = AddedReplyField<
   ConnectorLarkCheckApprovalResult,
@@ -55,7 +59,7 @@ export const BOT_LARK_METHODS = forkHoldConnectorSetupMethods('lark', [
     name: 'bots.lark.state',
     permission: 'accounts-admin',
     share: SHARE_SCOPED,
-    callers: { phone: 'refused', teammate: { class: 'filtered', hostWindow: 'none' } },
+    callers: { phone: 'refused', teammate: MEMBER_FILTERED },
     params: null,
     handler: async (_params, ctx): Promise<ConnectorLarkResult<ConnectorLarkState>> =>
       viewedAnswer(
@@ -76,7 +80,14 @@ export const BOT_LARK_METHODS = forkHoldConnectorSetupMethods('lark', [
     handler: ({ botId, region }, ctx): Promise<ConnectorLarkResult<ConnectorLarkQrStartResult>> =>
       larkRpc.withSetupHost(ctx, async (host, recovery) => {
         const bot = ctx.runtime.parts.bots.records.list().find((entry) => entry.id === botId)
-        return bot ? startLarkQrSession(bot, region, host ?? recovery) : fail('bot_not_found')
+        if (!bot) {
+          return fail('bot_not_found')
+        }
+        const started = await startLarkQrSession(bot, region, host ?? recovery)
+        if (started.ok) {
+          endSignInWithAccess(ctx, () => cancelLarkQrSession(started.value.sessionId))
+        }
+        return started
       })
   }),
   defineMethod({
@@ -154,6 +165,9 @@ export const BOT_LARK_METHODS = forkHoldConnectorSetupMethods('lark', [
         if (!LARK_APP_ID_PATTERN.test(params.appId)) {
           return ok({ status: 'auth_error', error: 'invalid_credentials' })
         }
+        // Stops it before the secret is saved, as a cancelled scan: past that, linking has to finish.
+        const ended = new AbortController()
+        endSignInWithAccess(ctx, () => ended.abort(new Error('denied')))
         try {
           const res = await saveAndConnectLarkApp(
             host,
@@ -168,7 +182,8 @@ export const BOT_LARK_METHODS = forkHoldConnectorSetupMethods('lark', [
                   }
                 : {})
             },
-            recovery
+            recovery,
+            ended.signal
           )
           if (res.status === 'auth_error') {
             return ok(res)

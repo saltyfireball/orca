@@ -81,6 +81,9 @@ function claudeAccountService(root: string): InstanceType<typeof ClaudeAccountSe
       getSettings: () => settings,
       updateSettings: (patch) => {
         settings = { ...settings, ...patch }
+      },
+      updateSettingsAndFlush: async (patch) => {
+        settings = { ...settings, ...patch }
       }
     },
     {

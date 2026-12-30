@@ -140,6 +140,9 @@ describe('profiles on a host', () => {
       '../../shared/app-lifecycle/app-environment': {
         getAppEnvironment: () => stand({ getPath: () => userData })
       },
+      '../agent-hooks/installation/agent-hook-birth-proof': {
+        ensureAgentHookBirthProof: async () => undefined
+      },
       '../orcad/diagnostics/orcad-startup-timing': {
         createOrcadStartupTimingForHost: () => ({
           time: (_name: string, run: () => unknown) => run(),

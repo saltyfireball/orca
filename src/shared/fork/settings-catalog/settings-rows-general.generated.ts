@@ -43,6 +43,10 @@ export const FORK_SETTINGS_ROWS_GENERAL = {
     '{"t":{"k":"object","fields":{"next":{"k":"boolean","optional":true},"stable":{"k":"boolean","optional":true}}},"d":"Channel-scoped flag set once a remote rollout policy enrolls this install so disabled profiles skip boot disk I/O.","o":true}',
   checkAgentCliUpdates:
     '{"t":{"k":"boolean"},"d":"Whether Orca checks for updates to installed agent CLIs; absent/true enables checks.","o":true}',
+  customAcpAgents:
+    '{"t":{"k":"array","of":{"k":"object","fields":{"id":{"k":"string"},"name":{"k":"string"},"command":{"k":"string"},"args":{"k":"array","of":{"k":"string"}},"env":{"k":"record","of":{"k":"string"},"optional":true},"fullAccessArgs":{"k":"array","of":{"k":"string"},"optional":true},"permissionModes":{"k":"object","fields":{"ask":{"k":"string"},"accept-edits":{"k":"string","optional":true},"auto":{"k":"string","optional":true},"full-access":{"k":"string","optional":true}},"optional":true},"loginCommand":{"k":"array","of":{"k":"string"},"optional":true},"iconUrl":{"k":"string","optional":true},"iconMonochrome":{"k":"boolean","optional":true},"registry":{"k":"object","fields":{"id":{"k":"string"},"version":{"k":"string"},"distribution":{"k":"enum","values":["binary","npx","uvx"]},"icon":{"k":"string","optional":true}},"optional":true}}}},"d":"Upstream\'s own custom ACP agents: a name, a command and its env per agent, which this computer runs for a chat.","o":true}',
+  customCliAgents:
+    '{"t":{"k":"array","of":{"k":"object","fields":{"id":{"k":"string"},"name":{"k":"string"},"command":{"k":"string"},"args":{"k":"array","of":{"k":"string"}},"detectCmd":{"k":"string","optional":true},"expectedProcess":{"k":"string","optional":true},"env":{"k":"record","of":{"k":"string"},"optional":true},"promptInjectionMode":{"k":"enum","values":["argv","flag-prompt","stdin-after-start"],"optional":true},"promptFlag":{"k":"string","optional":true},"hookPreset":{"k":"enum","values":["claude-hooks","http-status","none","osc-7501","pi-extension"],"optional":true},"iconUrl":{"k":"string","optional":true},"iconMonochrome":{"k":"boolean","optional":true}}}},"d":"Upstream\'s own custom terminal agents: a name, a command, its arguments and env per agent, which this computer runs in a terminal.","o":true}',
   defaultWorktreeHostId:
     '{"t":{"k":"string","nullable":true},"d":"Default execution host pre-selected in the New Worktree sheet; null follows the active workspace.","o":true}',
   deleteAgentTranscriptsWithWorkspace:
@@ -75,6 +79,8 @@ export const FORK_SETTINGS_ROWS_GENERAL = {
     '{"t":{"k":"enum","values":["done","legacy","pending"]},"d":"The later Windows/Linux rollout must not reuse the Mac cohort.","o":true}',
   orcaChatHistoryNoticeEligible:
     '{"t":{"k":"boolean"},"d":"Frozen on first load: true only for profiles that existed before this notice shipped.","o":true}',
+  paneHeaderHiddenButtons:
+    '{"t":{"k":"array","of":{"k":"enum","values":["hand_off","resume_in_chat","split"]}},"d":"Buttons hidden from every terminal and chat header. Absent means none.","o":true}',
   pausedAccounts:
     '{"t":{"k":"object","fields":{"antigravity":{"k":"array","of":{"k":"string"},"optional":true},"claude":{"k":"array","of":{"k":"string"},"optional":true},"codex":{"k":"array","of":{"k":"string"},"optional":true},"devin":{"k":"array","of":{"k":"string"},"optional":true},"muse":{"k":"array","of":{"k":"string"},"optional":true},"opencode":{"k":"array","of":{"k":"string"},"optional":true}}},"d":"Saved accounts left out of automatic account switching, per provider, until resumed.","o":true}',
   perfNoticesOff:

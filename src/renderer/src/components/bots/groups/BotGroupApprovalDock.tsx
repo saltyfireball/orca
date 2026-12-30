@@ -135,6 +135,7 @@ export function BotGroupApprovalDock({
       {prompt ? (
         <Request
           key={member.sessionId}
+          sessionId={member.sessionId}
           session={session}
           prompt={prompt}
           opened={prompt.itemId === opened}
@@ -160,10 +161,12 @@ export function BotGroupApprovalDock({
 }
 
 function Request({
+  sessionId,
   session,
   prompt,
   opened
 }: {
+  sessionId: string
   session: BotGroupSession
   prompt: StructuredPromptItem
   opened: boolean
@@ -189,9 +192,11 @@ function Request({
     )
   }
   if (prompt.body.kind === 'question') {
+    const key = JSON.stringify([sessionId, session.epoch, prompt.itemId, prompt.revision])
     return (
       <NativeChatStructuredQuestionCard
-        key={`${prompt.itemId}:${prompt.revision}`}
+        key={key}
+        memoryKey={key}
         questions={agentSessionPromptQuestions(prompt.body)}
         onAnswer={(response) => void hold.respond(prompt, response)}
         isSubmitting={hold.holds(prompt)}

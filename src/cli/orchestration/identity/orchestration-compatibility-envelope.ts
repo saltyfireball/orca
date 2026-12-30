@@ -5,6 +5,7 @@ import {
   BOT_ITEM_READ_METHOD_NAMES,
   BOT_ITEM_WRITE_METHOD_NAMES
 } from '../../../shared/bots/items/bot-items'
+import { memberMayNotRun } from '#shared/bots/sharing/member-refused-commands'
 import { CONNECTOR_POST_METHOD_NAMES } from '../../../shared/connectors/connector-action-metadata'
 import { FORK_DEPUTY_SESSION_METHODS } from '../../../shared/fork/deputy-methods'
 import type { RuntimeOrchestrationEnvelope } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -71,8 +72,15 @@ const SESSION_EVIDENCE_METHODS: ReadonlySet<string> = new Set([
 ])
 
 const NAMES_ANY_CALLER: ReadonlySet<string> = new Set([
+  'automation.runNow',
+  'folderWorkspace.delete',
+  'projectHostSetup.clone',
+  'projectHostSetup.setupExistingFolder',
+  'repo.add',
   'terminal.create',
   'terminal.split',
+  'worktree.create',
+  'worktree.rm',
   'bots.update',
   'settings.update'
 ])
@@ -153,8 +161,13 @@ export class OrchestrationRequestEvidence {
     if (namesDesktopBridgeCaller(method) && !request.remote && this.bridgeCaller) {
       return { orchestrationCompatibilityEvidence: this.bridgeCaller }
     }
-    return namesChatCaller(method) && !request.remote && this.chatCaller
+    if (request.remote || !this.chatCaller) {
+      return {}
+    }
+    return namesChatCaller(method)
       ? { orchestrationCompatibilityEvidence: this.chatCaller }
-      : {}
+      : memberMayNotRun(method)
+        ? { memberCheckChat: this.chatCaller.agentSessionId }
+        : {}
   }
 }

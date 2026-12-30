@@ -33,6 +33,9 @@ export type AcpTurnSend = {
   adopted?: true
   /** `_meta` Orca adds to this prompt's session/prompt and steering call (fork BAD-1146). */
   meta?: Record<string, unknown>
+  /** The applied OMP selection, as sent and as resolved by the agent. */
+  promptSelection?: () => AcpTurnSend['answeringFor']
+  answeringFor?: { input: string; original: string }
   commandSelection?: (
     options: SessionConfigOption[]
   ) => StructuredAgentSessionOptionsReportedEvent['commandSelection']

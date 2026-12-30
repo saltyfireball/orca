@@ -145,7 +145,7 @@ function limitedMember({ resetless = false } = {}) {
         reobserveTurnEnd: async () => {}
       },
       conversationDelivery: { hasPendingWake: () => false },
-      runtimeState: { hasDeliveryWork: () => false }
+      runtimeState: { hasDeliveryWork: () => false, hasDirectActivity: () => false }
     }
   )
   const passesAt = async (at: number, count = 4) => {

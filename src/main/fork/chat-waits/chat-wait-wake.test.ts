@@ -46,6 +46,10 @@ afterEach(async () => {
 function launch(current: QueuedMessageTestRig, wakeChat: string) {
   const runtime = withFlatParts({
     openAgentSessionRecordStore: async () => current.store,
+    resolveManagedTerminalWorkspaceTarget: async () => ({
+      scope: {},
+      managedWorktree: { id: HOST_TEST_LOCATION.workspaceId, hostId: 'local' }
+    }),
     ensureStructuredAgentSessionHost: async () => undefined
   })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the chat launch reads only these fields.

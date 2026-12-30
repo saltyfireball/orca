@@ -108,17 +108,13 @@ describe('readNativeChatVisualFile with image files', () => {
     })
   })
 
-  it('refuses images when the setting is off, at the reader and the RPC params', async () => {
+  it("answers upstream's page, without the bytes, when the setting is off", async () => {
     settings = { forkVisualFallback: false }
     await writeFile(join(folder, 'photo.png'), PNG)
-    expect(await readNativeChatVisualFile(folder, 'photo.png')).toEqual({
-      ok: false,
-      error: 'outside_folder'
-    })
-    expect(
-      ReadVisualParams.safeParse({ sessionId: 'session-alpha', file: 'photo.png' }).success
-    ).toBe(false)
-    settings = {}
+    const result = await readNativeChatVisualFile(folder, 'photo.png')
+    const html = result.ok && 'html' in result ? result.html : ''
+    expect(html).toContain('<img src="photo.png"')
+    expect(html).not.toContain('base64')
     expect(
       ReadVisualParams.safeParse({ sessionId: 'session-alpha', file: 'photo.png' }).success
     ).toBe(true)

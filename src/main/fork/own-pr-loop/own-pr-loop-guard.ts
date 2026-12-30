@@ -276,6 +276,6 @@ export async function skipOutsideStart(
   return await deps.runForEvent(automationId, own, {
     reserve: async () => ({ refused: true, skipped: reason }),
     created: () => {},
-    skip: reason
+    forkSkip: reason
   })
 }

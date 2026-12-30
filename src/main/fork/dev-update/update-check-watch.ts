@@ -205,6 +205,9 @@ export class ForkUpdateCheckWatch {
   }
 
   private forkKeepScheduleSoon(): void {
+    if (!this.forkWatchOn) {
+      return
+    }
     // After the caller has armed (or chosen not to arm) its own next check.
     setTimeout(() => this.forkKeepSchedule('settled'), 0).unref?.()
   }

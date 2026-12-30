@@ -323,7 +323,7 @@ it('a check whose attempt another status ended before it launched does not stop 
   expect(pinnedNextDev()).toBe(true)
   const repaired = (await breadcrumbs()).find((crumb) => crumb.name === 'updater_check_repaired')
   expect(repaired?.data).toMatchObject({
-    repaired: 'orphaned-launch,timer',
+    repaired: 'orphaned-launch',
     launch_pending: true
   })
   expect(
@@ -335,8 +335,8 @@ it('a background check that a Check for Updates click joined still arms the next
   const updater = launch()
   const releaseDevList = hold(DEV_LIST)
   await vi.advanceTimersByTimeAsync(10 * MINUTE + 1000)
-  // The click joins the running check, which then ends user-initiated: stock Orca arms no timer
-  // after a user-initiated check, and this one's timer had already fired.
+  // The click joins the running check, which then ends user-initiated. Since v1.4.328 stock Orca
+  // arms the next check itself, so the watch has nothing to repair.
   updater.checkForUpdatesFromMenu()
   releaseDevList()
   await vi.advanceTimersByTimeAsync(2000)
@@ -344,9 +344,7 @@ it('a background check that a Check for Updates click joined still arms the next
   publishNextDevBuild()
   await vi.advanceTimersByTimeAsync(10 * MINUTE)
   expect(pinnedNextDev()).toBe(true)
-  expect(
-    (await breadcrumbs()).find((crumb) => crumb.name === 'updater_check_repaired')?.data
-  ).toMatchObject({ repaired: 'timer', timer_armed: false })
+  expect((await breadcrumbs()).some((crumb) => crumb.name === 'updater_check_repaired')).toBe(false)
 })
 
 it('a skipped check is traced with what held it, once per reason an hour', async () => {
@@ -367,7 +365,7 @@ it('a skipped check is traced with what held it, once per reason an hour', async
   await vi.advanceTimersByTimeAsync(1000)
 })
 
-it('a download that never ends holds every later check, and the watch traces the overdue check with why', async () => {
+it('a download that never ends is given up (v1.4.328), so later checks go on and none is overdue', async () => {
   const download = jsUpdater.downloadUpdate
   jsUpdater.downloadUpdate = () => new Promise<never[]>(() => {})
   try {
@@ -378,18 +376,11 @@ it('a download that never ends holds every later check, and the watch traces the
       state: 'downloading',
       version: NEXT_DEV.version
     })
-    // The 10 minute checks are skipped while it downloads; the update nudge poll (every 30
-    // minutes) finds no check started for three intervals.
     await vi.advanceTimersByTimeAsync(55 * MINUTE)
     const crumbs = await breadcrumbs()
-    expect(crumbs.filter((crumb) => crumb.name === 'updater_check_started')).toHaveLength(1)
-    expect(crumbs.find((crumb) => crumb.name === 'updater_check_skipped')?.data).toMatchObject({
-      state: 'downloading'
-    })
-    expect(crumbs.find((crumb) => crumb.name === 'updater_check_overdue')?.data).toMatchObject({
-      state: 'downloading',
-      channel: 'dev'
-    })
+    const started = crumbs.filter((crumb) => crumb.name === 'updater_check_started')
+    expect(started.length).toBeGreaterThan(1)
+    expect(crumbs.some((crumb) => crumb.name === 'updater_check_overdue')).toBe(false)
   } finally {
     jsUpdater.downloadUpdate = download
   }

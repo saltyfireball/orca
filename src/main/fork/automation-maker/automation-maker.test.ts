@@ -619,7 +619,7 @@ describe('automation makers', () => {
       ]
     })
     expect(hooked.forkMaker).toEqual({ kind: 'owner', machine: MACHINE })
-    vi.spyOn(h.runtime, 'getWebhooks').mockReturnValue({
+    vi.spyOn(h.runtime.parts.commands.automations, 'getWebhooks').mockReturnValue({
       automationOf: () => h.store.listAutomations().find((a) => a.id === made.id)!,
       lifecyclePending: async () => false
     } as never)
@@ -655,8 +655,9 @@ describe('automation makers', () => {
     // The Composio events automation needs Orca Cloud's webhooks; the maker its create would store
     // is read at the runtime's create, inside the agent's call.
     const createdAs: unknown[] = []
-    const create = h.runtime.createAutomation.bind(h.runtime)
-    vi.spyOn(h.runtime, 'createAutomation').mockImplementationOnce(async () => {
+    const automations = h.runtime.parts.commands.automations
+    const create = automations.create.bind(automations)
+    vi.spyOn(automations, 'create').mockImplementationOnce(async () => {
       createdAs.push(forkAutomationCreateMaker().forkMaker)
       return { id: 'composio-1', on: [] } as never
     })
@@ -664,7 +665,7 @@ describe('automation makers', () => {
       () => undefined
     )
     expect(createdAs).toEqual([{ kind: 'orca' }])
-    vi.mocked(h.runtime.createAutomation).mockImplementation(create)
+    vi.mocked(automations.create).mockImplementation(create)
     await runAsForkAutomationMaker(agent, () =>
       botShareCreateDeps(h.runtime).createPausedSchedule(h.bot, {
         name: 'Shared digest',
@@ -808,10 +809,10 @@ describe('a wait from a paired computer', () => {
     })
     ticker.once = waitEndEffects(
       {
-        showAutomation: (id) => h.runtime.showAutomation(id),
-        listAutomationRuns: (id) => h.runtime.listAutomationRuns(id),
-        removeEndedWait: (id) => h.runtime.removeEndedWait(id),
-        parts: { bots: { botItems: { waitEnded: async () => undefined } } }
+        parts: {
+          commands: h.runtime.parts.commands,
+          bots: { botItems: { waitEnded: async () => undefined } }
+        }
       },
       async () => undefined
     )

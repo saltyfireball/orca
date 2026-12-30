@@ -201,7 +201,7 @@ export async function forkRequireAutomationRemakeRight(
   const off = await forkAutomationRemakeOf(
     caller,
     input,
-    () => context.runtime.listAutomations(),
+    () => context.runtime.parts.commands.automations.list(),
     current?.id
   )
   if (!off) {
@@ -234,7 +234,7 @@ export async function forkRequireAutomationChangeRight(
   }
   let automation: Automation
   try {
-    automation = context.runtime.showAutomation(automationId)
+    automation = context.runtime.parts.commands.automations.show(automationId)
   } catch {
     // No such automation: the method itself says so.
     return 'free'
@@ -274,7 +274,10 @@ export async function forkAutomationChangeAs<T>(
   const byItsAgent = right === 'free' && caller.kind === 'agent' && !caller.deputy
   return forkRemoveAutomationAs(
     byItsAgent ? 'its-agent' : 'person',
-    () => context.runtime.listAutomations().find((entry) => entry.id === automationId) ?? null,
+    () =>
+      context.runtime.parts.commands.automations
+        .list()
+        .find((entry) => entry.id === automationId) ?? null,
     write
   )
 }

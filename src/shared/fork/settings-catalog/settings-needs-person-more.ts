@@ -12,10 +12,8 @@ export const FORK_SETTINGS_NEEDS_PERSON_MORE: readonly (keyof GlobalSettings)[] 
   // BAD-2108: whether a restart carries on the turns it cut off, unasked. Upstream v1.4.323 keeps it on
   // the host that restarts, and each turn it starts there spends quota.
   'nativeChatResumeWorkOnRestart',
-  // BAD-1998: who a bot item's question is put to (Slack question cards let a choice pressed in the
-  // Slack thread answer it), and a harness compaction prepared alongside a running turn (a helper
-  // Pi process for Pi), model work the harness starts on its own. Upstream keeps both on the host.
-  'experimentalSlackQuestionCards',
+  // BAD-1998: a harness compaction prepared alongside a running turn (a helper
+  // Pi process for Pi), model work the harness starts on its own. Upstream keeps it on the host.
   'nativeChatBackgroundCompaction',
   // BAD-2017: the app's shortcut overrides and the editor's bindings, so the keys the owner uses to
   // stop agents (Pause all among them) stay where the owner put them.
@@ -38,5 +36,14 @@ export const FORK_SETTINGS_NEEDS_PERSON_MORE: readonly (keyof GlobalSettings)[] 
   // keeps for the owner, and the saved commands set aside because this version lacks their agent.
   'botCodeWork',
   'botQuestions',
-  'terminalQuickCommandsUnavailable'
+  'terminalQuickCommandsUnavailable',
+  // v1.4.328 merge (BAD-2255): upstream's custom ACP and terminal agents. Each is a program this
+  // host runs, as `forkCustomAcpAgents` is, so an agent's save of one waits for a person (BAD-2053).
+  'customAcpAgents',
+  'customCliAgents',
+  // v1.4.328 merge (BAD-2255): what Escape does to a running turn, one of the keys the owner stops
+  // agents with, and which MCP servers' own pages open in a chat, with the ones the owner hid.
+  'nativeChatEscapeToStop',
+  'nativeChatMcpApps',
+  'nativeChatHiddenMcpAppServers'
 ]

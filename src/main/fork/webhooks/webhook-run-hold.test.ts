@@ -63,9 +63,15 @@ afterEach(async () => {
   attachForkWebhooks({
     userDataPath: testState.dir,
     runtime: {
-      runAutomationNow: async () => ({ id: 'none' }),
-      automationOwnerPrecondition: () => null,
-      parts: { host: { requireStore: () => ({ getSettings: () => ({}) }) } }
+      parts: {
+        commands: {
+          automations: {
+            runNow: async () => ({ id: 'none' }),
+            ownerPrecondition: () => null
+          }
+        },
+        host: { requireStore: () => ({ getSettings: () => ({}) }) }
+      }
     }
   })
   await writeForkPauseAll(false, { by: 'test' })
@@ -105,12 +111,16 @@ async function setup(beforeRun?: () => void) {
   attachForkWebhooks({
     userDataPath: testState.dir,
     runtime: {
-      runAutomationNow: (id) => {
-        beforeRun?.()
-        return service.runNow(id)
-      },
-      automationOwnerPrecondition: () => null,
       parts: {
+        commands: {
+          automations: {
+            runNow: (id) => {
+              beforeRun?.()
+              return service.runNow(id)
+            },
+            ownerPrecondition: () => null
+          }
+        },
         host: {
           requireStore: () => ({
             getSettings: () => ({ forkWebhooks: { enabled: true, bindHost: '127.0.0.1', port } }),

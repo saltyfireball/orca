@@ -145,13 +145,27 @@ const AGENT_STATES = ['working', 'blocked', 'waiting', 'done', 'working', 'done'
 const LIST_STATUS = ['working', 'blocked', 'waiting', 'done', 'monitoring', 'failed'] as const
 
 function agentSource(shape: Shape, worktreeId: string, index: number): RuntimeWorktreeAgentSource {
+  const paneKey = `tab-${index}:${index}`
+  const state = AGENT_STATES[index % AGENT_STATES.length]!
+  const agentType = ['claude', 'codex', null, 'gemini'][index % 4] ?? null
+  const prompt = shape.title('Write the release notes', index)
   return {
-    paneKey: `tab-${index}:${index}`,
+    status: {
+      paneKey,
+      worktreeId,
+      connectionId: null,
+      state,
+      agentType: agentType ?? undefined,
+      prompt,
+      receivedAt: NOW,
+      stateStartedAt: NOW - index * MINUTE
+    },
+    paneKey,
     worktreeId,
     connectionId: null,
-    state: AGENT_STATES[index % AGENT_STATES.length]!,
-    agentType: ['claude', 'codex', null, 'gemini'][index % 4] ?? null,
-    prompt: shape.title('Write the release notes', index),
+    state,
+    agentType,
+    prompt,
     lastAssistantMessage: shape.maybe(shape.text('Finished the Orca changes')),
     toolName: index % 3 === 0 ? 'Bash' : null,
     toolInput: index % 3 === 0 ? shape.text('rg -n "Orca" src') : null,

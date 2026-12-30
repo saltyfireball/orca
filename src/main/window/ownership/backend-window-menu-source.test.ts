@@ -18,6 +18,7 @@ import {
   BACKEND_RUNTIME_RPC_LIMITS,
   BackendRuntimeCoreIpcInvokeParamsSchema
 } from '../../../shared/backend/backend-runtime-contract'
+import type { BackendWindowRestore } from '../../../shared/backend/backend-window-host-contract'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toSshExecutionHostId
@@ -185,6 +186,7 @@ function attachBackend(args: {
   readonly titleForRepo: () => string
   readonly mainActiveWorkspace: () => WindowWorkspaceRef | null
   readonly mainControl: (method: string, params: unknown) => Promise<unknown>
+  readonly windowRestore?: BackendWindowRestore
 }) {
   const store = createStore()
   store.addRepo(
@@ -240,7 +242,8 @@ function attachBackend(args: {
     runtime,
     store,
     registrar: coreIpc.registrar,
-    callHost: (p) => backendRpc.call(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, p)
+    callHost: (p) => backendRpc.call(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, p),
+    windowRestore: args.windowRestore
   })
   return {
     runtime,
@@ -284,7 +287,8 @@ describe('backend-mode Window menu, localized labels, live OS titles, and restar
       async callRuntimeControl(_method, params) {
         payloads.push(params)
         return null
-      }
+      },
+      readRuntimeControl: async () => null
     })
     try {
       harness.translations = {
@@ -326,10 +330,9 @@ describe('backend-mode Window menu, localized labels, live OS titles, and restar
       workspaceKey: 'folder::r1'
     }
     let mainActive: WindowWorkspaceRef | null = wsRef
-    const backendClient = {
-      callRuntimeControl: async (m: string, p: unknown, s?: AbortSignal) =>
-        activeRpc ? activeRpc.call(m, p, s) : Promise.reject(new Error('backend disconnected'))
-    }
+    const call = async (m: string, p: unknown, s?: AbortSignal) =>
+      activeRpc ? activeRpc.call(m, p, s) : Promise.reject(new Error('backend disconnected'))
+    const backendClient = { callRuntimeControl: call, readRuntimeControl: call }
     const forwarder = createBackendRuntimeForwarder(backendClient)
     const bridge = createBackendWindowHostBridge({
       backend: backendClient,
@@ -373,6 +376,7 @@ describe('backend-mode Window menu, localized labels, live OS titles, and restar
       activeRpc = peer1.mainRpc
       visibility.connectionChanged(true)
       bridge.onBackendConnectionChanged(true, 'inc-1')
+      await bridge.restoreStartupWindows(asWin(mainWin), Promise.resolve([]))
       peer1.runtime.parts.layout.noteWindowLayoutSubscriptionOpened(MAIN_WINDOW_KEY)
 
       const beforeMenu = buildWindowMenuState()
@@ -478,7 +482,8 @@ describe('backend-mode Window menu, localized labels, live OS titles, and restar
       peer2 = attachBackend({
         titleForRepo: () => repoTitle,
         mainActiveWorkspace: () => mainActive,
-        mainControl: forwarder.handleRuntimeControl
+        mainControl: forwarder.handleRuntimeControl,
+        windowRestore: bridge.readWindowRestore()
       })
       activeRpc = peer2.mainRpc
       peer2.runtime.parts.layout.noteWindowLayoutSubscriptionOpened(MAIN_WINDOW_KEY)

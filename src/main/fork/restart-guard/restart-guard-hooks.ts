@@ -12,8 +12,6 @@ export type ForkRestartGuardHooks = {
     deferred: () => Promise<void>
   ) => Promise<void | ForkRestartHeld>
   guardUpdateInstall: (install: () => void) => Promise<void>
-  /** BAD-945: an install the updater starts by itself runs once no chat is busy. */
-  guardAutomaticInstall: (install: () => void) => void
   /** BAD-1227: an install a phone or paired client asks for; returns what it waits on, or null. */
   guardRemoteInstall: (install: () => void) => RemoteServerUpdateInstallWait | null
   /** BAD-1246: the update wait a paired client sees, or null when none holds an install. */
@@ -55,21 +53,8 @@ export async function guardForkUpdateInstall(install: () => void): Promise<void>
 }
 
 /**
- * Wraps the install an automatic update starts itself (BAD-945): it waits, without a dialog, until
- * no chat is mid-turn, so a download that finishes mid-turn never cuts one.
- */
-export function guardForkAutomaticInstall(install: () => void): void {
-  if (hooks) {
-    hooks.guardAutomaticInstall(install)
-    return
-  }
-  install()
-}
-
-/**
- * Wraps the install a phone or paired client asks for over updater.install (BAD-1227): like an
- * automatic install it waits, without a dialog, until no chat is mid-turn and no terminal agent
- * works. Returns what it waits on, for the caller's answer, or null when it installs now.
+ * Wraps the install a phone or paired client asks for over updater.install (BAD-1227): it
+ * waits, without a dialog, until no chat is mid-turn and no terminal agent works. Returns what it waits on, for the caller's answer, or null when it installs now.
  */
 export function guardForkRemoteInstall(install: () => void): RemoteServerUpdateInstallWait | null {
   if (hooks) {

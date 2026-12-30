@@ -30,6 +30,22 @@ vi.mock('../../orca-profiles/profile-storage-paths', async (importOriginal) => (
   ...(await importOriginal<object>()),
   getProfileUserDataPath: () => tmpdir()
 }))
+vi.mock('../../acp/registry/custom-acp-registry-install', () => ({
+  installCustomAcpRegistryAgent: async ({ registryId }: { registryId: string }) => {
+    reached.push(`acp install ${registryId}`)
+    return {}
+  },
+  removeCustomAcpRegistryRuntime: async (_dir: string, registryId: string) => {
+    reached.push(`acp remove ${registryId}`)
+    return {}
+  }
+}))
+vi.mock('../../acp/registry/acp-registry-probe', () => ({
+  probeCustomAcpAgent: async ({ command }: { command: string }) => {
+    reached.push(`acp run ${command}`)
+    return {}
+  }
+}))
 vi.mock('../restart-guard/restart-guard-hooks', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   resolveForkRemoteInstallWait: (choice: string) => {
@@ -48,6 +64,7 @@ import { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
 import { STATUS_METHODS } from '../../runtime/rpc/methods/host-management/status'
 import { MANAGED_RUNTIME_INSTALL_METHODS } from '../../runtime/rpc/methods/host-management/managed-runtime-install'
+import { ACP_REGISTRY_METHODS } from '../../runtime/rpc/methods/acp-registry/acp-registry-methods'
 import { BOT_LINKS_METHODS } from '../../runtime/rpc/methods/bots/connectors/bots-links'
 import { FORK_SERVER_UPDATE_METHODS } from '../../runtime/rpc/methods/fork/fork-server-update'
 import { RuntimeClient } from '../../../cli/runtime/client'
@@ -58,6 +75,7 @@ import { FORK_CONNECTOR_SETUP_HELD, FORK_CONNECTOR_SETUP_OPEN } from './connecto
 const METHODS = [
   ...MANAGED_RUNTIME_INSTALL_METHODS,
   ...BOT_LINKS_METHODS,
+  ...ACP_REGISTRY_METHODS,
   ...FORK_SERVER_UPDATE_METHODS
 ]
 
@@ -70,7 +88,15 @@ const HELD: Call[] = [
     { source: 'linear', workspaceId: 'ws-1', userId: 'user-1' },
     'bots.links.unlink'
   ],
-  ['fork.updateInstallWait.resolve', { choice: 'now' }, 'install-wait now']
+  ['fork.updateInstallWait.resolve', { choice: 'now' }, 'install-wait now'],
+  // v1.4.328: installing or running an ACP agent's program, beside a custom agent's save (BAD-2053).
+  ['acpRegistry.install', { registryId: 'acme', distribution: 'npx' }, 'acp install acme'],
+  [
+    'acpRegistry.probe',
+    { command: '/tmp/any-program', args: ['--serve'], env: { TOKEN: 'made-up' } },
+    'acp run /tmp/any-program'
+  ],
+  ['acpRegistry.removeRuntime', { registryId: 'acme' }, 'acp remove acme']
 ]
 
 let rpcDir: string
@@ -155,7 +181,13 @@ describe('methods beside held ones need a person when an agent calls them (BAD-1
       [
         'host-update',
         'Restart this host now to install the update it holds for busy agents, cutting their turns (fork.updateInstallWait.resolve).'
-      ]
+      ],
+      ['custom-acp-agent', 'Install acme (npx) from the ACP registry on this host.'],
+      [
+        'custom-acp-agent',
+        'Run on this host, to see whether it is an ACP agent: /tmp/any-program --serve\nSets env: TOKEN'
+      ],
+      ['custom-acp-agent', 'Delete the installed program of acme (ACP registry) from this host.']
     ])
     allow = true
     for (const [method, params] of HELD) {
@@ -182,7 +214,7 @@ describe('methods beside held ones need a person when an agent calls them (BAD-1
     const confirm = vi.fn(async () => false)
     setForkPairingPersonConfirm(confirm)
     for (const options of [
-      { caller: { kind: 'desktop' } },
+      { caller: { kind: 'desktop' }, clientKind: undefined },
       {
         caller: { kind: 'paired-device', deviceId: 'window-1' },
         clientKind: 'runtime',
@@ -191,11 +223,15 @@ describe('methods beside held ones need a person when an agent calls them (BAD-1
       { caller: { kind: 'paired-device', deviceId: 'phone-1' }, clientKind: 'mobile' }
     ] as const) {
       reached.length = 0
-      for (const [method, params] of HELD) {
+      // Upstream refuses a phone the ACP registry.
+      const open = HELD.filter(
+        ([method]) => options.clientKind !== 'mobile' || !method.startsWith('acpRegistry.')
+      )
+      for (const [method, params] of open) {
         const response = await dispatch(method, params, options)
         expect(response.ok, `${method} ${JSON.stringify(options.caller)}`).toBe(true)
       }
-      expect(reached).toEqual(HELD.map(([, , reaches]) => reaches))
+      expect(reached).toEqual(open.map(([, , reaches]) => reaches))
     }
     expect(confirm).not.toHaveBeenCalled()
   })

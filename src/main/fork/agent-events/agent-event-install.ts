@@ -55,7 +55,7 @@ export function installAgentEventTriggers(
     runsOf: (automationId) => store.listAutomationRuns(automationId),
     bots: () => store.getBots(),
     runForEvent: (automationId, event, gate) =>
-      runtime.runAutomationForEvent(automationId, event, gate),
+      runtime.parts.commands.automations.runForEvent(automationId, event, gate),
     maxDepth: () => hostChainMaxDepth(store.getSettings()),
     parentOf: agentRunParentOf,
     now: () => Date.now()

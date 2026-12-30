@@ -18,6 +18,7 @@ import {
 import { openBotAutomation } from '../automations/bot-automation-open'
 import { forkServerWorkerOpen } from '@/fork/bot-server-worker/fork-server-worker-open'
 import { ForkBotWorkerRetryLine } from '@/fork/worker-retry/bot-worker-retry-line'
+import { botMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { WorkerActivityRow } from '../work/WorkerActivityRow'
 import { useBotUsageLimitStopIndex } from '../core/use-bot-usage-limit-stops'
@@ -134,6 +135,9 @@ export function botChatTreeWorkerOpen(
     return forkOpen
   }
   const { run, dispatchId, worktreeId } = worker
+  if (botMemberReason(bot)) {
+    return undefined
+  }
   if (run) {
     return () => openBotAutomation(bot.hostId, run.automationId, run.runId)
   }
@@ -216,7 +220,7 @@ export function BotChatTreeWorkerRow({
       coordinator={bot.name}
       workspaceId={worktreeId ?? null}
       worker={null}
-      canStop={running && Boolean(dispatchId)}
+      canStop={running && Boolean(dispatchId) && !botMemberReason(bot)}
       target={botTarget(bot)}
       agent={worker.agent}
       summary={worker.summary}

@@ -12,6 +12,7 @@ import { defineMethod } from '../../../core'
 import { forkHoldConnectorSetupMethods } from '../../../../../fork/pairing-person/connector-setup-person'
 import { withHostCloudClient } from './bots-slack'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { MEMBER_FILTERED } from '../../../callers/rpc-method-callers'
 
 // Fork (BAD-1760): the orca CLI calling a setup method by hand asks a person first; reads go as before.
 export const BOT_LINEAR_METHODS = forkHoldConnectorSetupMethods('linear', [
@@ -19,7 +20,7 @@ export const BOT_LINEAR_METHODS = forkHoldConnectorSetupMethods('linear', [
     name: 'bots.linear.state',
     permission: 'accounts-admin',
     share: SHARE_SCOPED,
-    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_FILTERED },
     params: null,
     handler: async (_params, context): Promise<RpcResultByMethod['bots.linear.state']> =>
       viewedAnswer(

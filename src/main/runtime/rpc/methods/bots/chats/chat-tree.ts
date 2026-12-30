@@ -36,6 +36,7 @@ import {
 } from '../../../../../bots/chat-tree/bot-chat-tree-viewer'
 import type { RpcContext } from '../../../core'
 import type { BotChatHostWork } from '../../../../../bots/team-share/bot-share-chats'
+import { MEMBER_FILTERED, MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
 
 /** Each Home's person and every Dispatch under each chat, by host chat id, as the host tree has them. */
 function hostWorkOf(parts: BotChatTreeParts): BotChatHostWork {
@@ -111,7 +112,7 @@ export const BOT_CHAT_TREE_METHODS = [
     name: 'bots.chatTree',
     permission: 'workspace',
     share: SHARE_BY_BOT,
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: BotChatTreeRead,
     handler: async (params, context) => {
       const { runtime } = context
@@ -139,7 +140,7 @@ export const BOT_CHAT_TREE_METHODS = [
     name: 'bots.chats.own',
     permission: 'workspace',
     share: SHARE_SCOPED,
-    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_FILTERED },
     params: BotChatsOwn,
     handler: async (params, context) => {
       context.runtime.parts.bots.records.assertEnabled()
@@ -156,7 +157,7 @@ export const BOT_CHAT_TREE_METHODS = [
     name: 'bots.chats.search',
     permission: 'workspace',
     share: SHARE_BY_BOT,
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: BotChatSearch,
     handler: async (params, context) => {
       context.runtime.parts.bots.records.assertEnabled()

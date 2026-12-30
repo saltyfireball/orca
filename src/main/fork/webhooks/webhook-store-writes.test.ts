@@ -37,12 +37,16 @@ async function start(enabled = true): Promise<void> {
   attachForkWebhooks({
     userDataPath: dir,
     runtime: {
-      runAutomationNow: async () => {
-        runs += 1
-        return { id: `run-${runs}` }
-      },
-      automationOwnerPrecondition: () => null,
       parts: {
+        commands: {
+          automations: {
+            runNow: async () => {
+              runs += 1
+              return { id: `run-${runs}` }
+            },
+            ownerPrecondition: () => null
+          }
+        },
         host: {
           requireStore: () => ({
             getSettings: () =>

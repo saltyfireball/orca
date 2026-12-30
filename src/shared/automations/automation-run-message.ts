@@ -77,6 +77,7 @@ const EVENT_SOURCES: Record<AutomationRunEvent['source'], true> = {
   linear: true,
   lark: true,
   telegram: true,
+  teams: true,
   webhook: true,
   gmail: true,
   calendar: true,

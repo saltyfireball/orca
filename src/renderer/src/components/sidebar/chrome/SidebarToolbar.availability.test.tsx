@@ -31,8 +31,7 @@ function renderToolbar(options: { appRail: boolean; boardAvailable: boolean }): 
     },
     // Eligible for the one-time "moved" hint, so a new profile proves it never sees it.
     persistedUIReady: true,
-    featureInteractions: { 'workspace-board': { firstInteractedAt: 1, interactionCount: 1 } },
-    workspaceBoardUsedBeforeLaunch: true
+    featureInteractions: { 'workspace-board': { firstInteractedAt: 1, interactionCount: 1 } }
   })
   const { container } = render(
     <TooltipProvider>

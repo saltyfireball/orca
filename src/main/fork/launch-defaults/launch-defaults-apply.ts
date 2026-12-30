@@ -1,6 +1,7 @@
 // Fork launch defaults (FORK.md "Launch defaults"): fill the model and effort a launch runs when
 // the caller chose none. Each upstream launch point calls one of these through a one-line hook.
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '../../../shared/agent-launch/catalog/tui-agent-config'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import { automationCanonicalLaunchSetup } from '../../../shared/automations/launch/automation-canonical-launch-setup'
 import { automationLaunchInputs } from '../../../shared/automations/launch/automation-launch-choices'
@@ -81,6 +82,10 @@ export function withForkAutomationLaunchDefault(
   runtime: ForkLaunchSettingsHost,
   automation: Automation
 ): Automation {
+  // A bot's custom ACP agent has no launch default.
+  if (!isTuiAgent(automation.agentId)) {
+    return automation
+  }
   const setup = automationCanonicalLaunchSetup(automation)
   const chosen = automationLaunchInputs(automation.agentId, setup).sessionOptions
   const choice = resolveForkLaunchChoice({

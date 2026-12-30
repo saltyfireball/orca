@@ -4,7 +4,7 @@ import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/st
 import type { ForkAgentFile } from '../../fork/rewind-hand-made/rewind-agent-made'
 import { listRewindUnsureFiles } from '../../fork/rewind-hand-made/rewind-unsure-files'
 import { rewindHandMade } from '../../fork/rewind-hand-made/rewind-hand-made'
-import { hasGitCheckpointRef } from './git-checkpoint-restore'
+import { hasGitCheckpointRef } from './git/git-checkpoint-restore'
 import {
   BASELINE_CAPTURE_BUDGET_MS,
   checkpointScopeRefPrefix,

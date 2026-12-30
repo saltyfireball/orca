@@ -25,7 +25,6 @@ export function installForkHeadlessInstallWait(readSettings: () => unknown): () 
     menuItems: () => [],
     guardRestart: async (_kind, proceed) => proceed(),
     guardUpdateInstall: async (install) => install(),
-    guardAutomaticInstall: (install) => install(),
     guardRemoteInstall: wait.guardRemoteInstall,
     remoteInstallWaiting: wait.remoteInstallWaiting,
     resolveRemoteInstallWait: wait.resolveRemoteInstallWait,

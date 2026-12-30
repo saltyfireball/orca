@@ -21,9 +21,8 @@ vi.mock('../ownership/orcad-fenced-automation', () => ({
 }))
 vi.mock('./dispatch-refusal', () => ({
   canDispatchTo: () => true,
-  describeOfflineWslRefusal: () => null,
   describeScheduledRefusal: () => null,
-  describeStoppedWslDistroRefusal: async () => null
+  describeWslRefusal: async () => null
 }))
 
 afterEach(() => {

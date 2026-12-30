@@ -249,7 +249,8 @@ function importWorkerState(
     dispatchId: dispatch.id,
     agent: dispatch.agent,
     worktreeId: dispatch.worktreeId,
-    earlierDispatchId: dispatch.followUpOf ?? dispatch.creatorDispatchId
+    earlierDispatchId: dispatch.followUpOf ?? dispatch.creatorDispatchId,
+    followUpOf: dispatch.followUpOf
   })
   fork.forkRemoteFollowUps.imported(db, dispatch)
   // The server's Dispatch and worker never leave a terminal state, so an item behind one already

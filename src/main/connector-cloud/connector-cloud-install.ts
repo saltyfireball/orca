@@ -103,7 +103,8 @@ export function createConnectorCloud({
   const migratePlaces = botPlaceMigrationOnHello(
     {
       list: () => store.listAutomations(),
-      update: (id, patch, unchangedSince) => runtime.updateAutomation(id, patch, { unchangedSince })
+      update: (id, patch, unchangedSince) =>
+        runtime.parts.commands.automations.update(id, patch, { unchangedSince })
     },
     () => runtime.parts.bots.getConnectorCloud()?.refResolver() ?? null
   )
@@ -172,7 +173,7 @@ export function createConnectorCloud({
         )
     }
   }
-  const slackDrain = installRuntimeBotItemSlackDrain(runtime, store)
+  const slackDrain = installRuntimeBotItemSlackDrain(runtime)
   return new ConnectorCloud({
     userDataPath,
     ...access,
@@ -226,7 +227,8 @@ export function createConnectorCloud({
         turnAutomations(store.listAutomations(), store.getBots(), entries, {
           takes: (id, event) =>
             takingAutomation(store, id, event) !== null && !eventRun(store, id, event),
-          run: (id, event, inTurn) => runtime.runAutomationForEvent(id, event, inTurn)
+          run: (id, event, inTurn) =>
+            runtime.parts.commands.automations.runForEvent(id, event, inTurn)
         }),
       // Connectors off: no seam, so no bot thread to mute.
       threadMute: (delivery, record, carriedBefore) =>
@@ -274,7 +276,6 @@ export function createConnectorCloud({
       },
       itemAnswer: (delivery) =>
         handleBotItemAnswerDelivery(runtimeBotItemAnswerDeps(runtime), delivery),
-      itemAskCardsEnabled: () => store.getSettings().experimentalSlackQuestionCards === true,
       helloAnswered: (answer, webhookEndsTo) => {
         webhooks.helloAnswered(answer, webhookEndsTo)
         migratePlaces()

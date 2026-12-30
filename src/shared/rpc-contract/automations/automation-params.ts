@@ -15,6 +15,8 @@ import {
   requiredNumber,
   requiredString
 } from '../rpc-param-primitives'
+import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
+import { isValidCustomAcpAgentId } from '../../acp/custom-acp-agents'
 import { refuseUnknownNamedZone } from './automation-timezone-param'
 import { FORK_AUTOMATION_BUSY_CHAT_CHOICES } from '../../fork/automation-busy-chat'
 import {
@@ -26,7 +28,6 @@ import {
   OptionalNullablePlainString,
   SetupDecision,
   TaskSourceContext,
-  TuiAgent,
   WorkspaceRunContext
 } from './automation-selector-params'
 
@@ -103,6 +104,12 @@ export const AutomationLaunchSetupPatch = lazyZodSchema(() =>
     })
 )
 
+const AutomationAgentId = lazyZodSchema(() =>
+  z
+    .string()
+    .refine((id) => isTuiAgent(id) || isValidCustomAcpAgentId(id), 'Invalid automation agent')
+)
+
 export const AutomationCreate = lazyZodSchema(() =>
   z
     .object({
@@ -110,7 +117,7 @@ export const AutomationCreate = lazyZodSchema(() =>
       name: requiredString('Missing automation name'),
       prompt: requiredString('Missing automation prompt'),
       precheck: AutomationPrecheck,
-      agentId: TuiAgent,
+      agentId: AutomationAgentId,
       extraAgentArgs: ExtraAgentArgs,
       launchSetupPatch: AutomationLaunchSetupPatch.optional(),
       runContext: WorkspaceRunContext,
@@ -143,7 +150,16 @@ export const AutomationCreate = lazyZodSchema(() =>
       // Fork (BAD-1826): what a run into its busy reused chat does.
       forkBusyChat: z.enum(FORK_AUTOMATION_BUSY_CHAT_CHOICES).optional()
     })
-    .superRefine(refuseUnknownNamedZone)
+    .superRefine((value, ctx) => {
+      refuseUnknownNamedZone(value, ctx)
+      if (!value.bot && !isTuiAgent(value.agentId)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['agentId'],
+          message: `Custom ACP agent "${value.agentId}" is only supported on bot automations.`
+        })
+      }
+    })
 )
 
 export const AutomationUpdateFields = lazyZodSchema(() =>
@@ -152,7 +168,7 @@ export const AutomationUpdateFields = lazyZodSchema(() =>
       name: OptionalString,
       prompt: OptionalString,
       precheck: AutomationPrecheck,
-      agentId: TuiAgent.optional(),
+      agentId: AutomationAgentId.optional(),
       extraAgentArgs: ExtraAgentArgs,
       launchSetupPatch: AutomationLaunchSetupPatch.optional(),
       runContext: WorkspaceRunContext,
@@ -173,6 +189,7 @@ export const AutomationUpdateFields = lazyZodSchema(() =>
       rrule: AutomationSchedule.optional(),
       dtstart: requiredNumber('Missing trigger start time').optional(),
       enabled: OptionalBoolean,
+      keepDueRun: OptionalBoolean,
       missedRunGraceMinutes: OptionalPositiveInt,
       // Fork (BAD-1826): `wait` clears a saved `steer`.
       forkBusyChat: z.enum(FORK_AUTOMATION_BUSY_CHAT_CHOICES).optional()

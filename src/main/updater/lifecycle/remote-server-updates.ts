@@ -139,7 +139,7 @@ export class RemoteServerUpdates {
       runtimeId
     }
     // No local window asked, so main must back up editors and save state before the restart.
-    // Fork (BAD-1227): it waits for busy chats and terminal agents, as an automatic install does.
+    // Fork (BAD-1227): it waits for busy chats and terminal agents.
     const waiting = guardForkRemoteInstall(() => installs.request('remote'))
     return waiting ? { ...result, waiting } : result
   }

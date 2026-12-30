@@ -27,6 +27,7 @@ import {
   showSlackMentionTokens,
   type ChatPeople
 } from '../../../../../src/shared/connectors/slack-mention-tokens'
+import { replaceMdastEmojiShortcodes } from '../../../../../src/shared/markdown/chat-emoji-shortcodes'
 
 const NO_DIRECTIVES: NativeChatVisualDirective[] = []
 const NO_CARDS: NativeChatDirectiveBotCard[] = []
@@ -101,6 +102,7 @@ export type MobileMarkdownTreeLinks = {
   slackPeople?: ChatPeople | null
   /** Fork (BAD-1471): the screen opens workers and chats, so the ids the text names are links. */
   workLinks?: boolean
+  emojiShortcodes?: boolean
 }
 
 function isStarredEmphasis(node: { type: string; data?: EmphasisData }): boolean {
@@ -124,7 +126,8 @@ export function useMobileMarkdownTree(
     githubRepo,
     slackMentions = false,
     slackPeople = null,
-    workLinks = false
+    workLinks = false,
+    emojiShortcodes = false
   }: MobileMarkdownTreeLinks,
   documentImages = false
 ): {
@@ -157,8 +160,19 @@ export function useMobileMarkdownTree(
       if (githubRepo) {
         linkGitHubReferences(tree, githubRepo === 'qualified-only' ? null : githubRepo)
       }
+      if (emojiShortcodes) {
+        replaceMdastEmojiShortcodes(tree)
+      }
     },
-    [fileLinkExists, fileLinkRootName, githubRepo, slackMentions, slackPeople, workLinks]
+    [
+      emojiShortcodes,
+      fileLinkExists,
+      fileLinkRootName,
+      githubRepo,
+      slackMentions,
+      slackPeople,
+      workLinks
+    ]
   )
   // Streaming text grows a little each frame; blocks it finished earlier are not parsed again.
   const cache = useRef<MobileMarkdownTreeCache | null>(null)

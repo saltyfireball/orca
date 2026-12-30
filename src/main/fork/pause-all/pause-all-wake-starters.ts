@@ -154,7 +154,7 @@ export const PAUSE_ALL_WAKE_STARTERS: readonly PauseAllStarter[] = [
     gates: [{ file: 'src/main/runtime/terminal/recovery/rebooted-terminal-turns.ts', calls: 2 }],
     orcad: {
       from: 'src/main/backend/core-runtime-activation.ts',
-      call: 'scheduleRebootRecovery'
+      call: 'recoverRestoredTerminals'
     }
   },
   {

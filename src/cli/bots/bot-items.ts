@@ -23,6 +23,7 @@ import {
   botItemStatusFromCli
 } from './bot-item-cli-status'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { tryReadMetadata } from '../runtime/profile/metadata'
 import { callerChat } from '../automations/automation-caller-chat'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { callBots, findBot } from './bot-client'
@@ -274,6 +275,9 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
         `Item ${result.result.item.number} is not ${bot.name}'s. \`orca bot item list --bot ${bot.name}\` lists its items.`
       )
     }
-    print(result, json, formatBotItemShow)
+    // `item:<n>` opens on the chat's own computer, where another computer's number is another item.
+    const localId = tryReadMetadata(client.userDataPath)?.runtimeId
+    const isHere = !client.isRemote || (!!localId && localId === result._meta?.runtimeId)
+    print(result, json, (view) => formatBotItemShow(view, Date.now(), isHere))
   }
 }

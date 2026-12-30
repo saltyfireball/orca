@@ -11,6 +11,7 @@ import { defineMethod } from '../../../core'
 import { withHostCloudClient } from './bots-slack'
 import { forkHoldDiscordBotMethods } from '../../../../../fork/pairing-person/discord-bot-person'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { MEMBER_FILTERED } from '../../../callers/rpc-method-callers'
 
 // Fork (BAD-1742): the orca CLI calling any of these by hand asks a person first.
 export const BOT_DISCORD_METHODS = forkHoldDiscordBotMethods([
@@ -19,7 +20,7 @@ export const BOT_DISCORD_METHODS = forkHoldDiscordBotMethods([
     permission: 'accounts-admin',
     share: SHARE_SCOPED,
     // Gated on bots.chat-app-people.v1; older hosts refuse it here.
-    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_FILTERED },
     params: null,
     handler: async (_params, context): Promise<RpcResultByMethod['bots.discord.state']> =>
       viewedAnswer(

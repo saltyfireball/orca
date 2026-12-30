@@ -4,6 +4,7 @@ import type { Automation } from '#shared/automations/automation-definition'
 import { automationMakerOf, type AutomationMaker } from '#shared/fork/automation-maker'
 import type { AutomationLaunchSetupPatch } from '#shared/automations/launch/automation-launch-types'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { applyAutomationLaunchSetupPatch } from '#shared/automations/launch/automation-launch-setup'
 import { automationLaunchInputs } from '#shared/automations/launch/automation-launch-choices'
 import { automationCanonicalLaunchSetup } from '#shared/automations/launch/automation-canonical-launch-setup'
@@ -35,7 +36,7 @@ type GateContext = Parameters<typeof forkRequirePairingPerson>[0] & {
   }
 }
 type LaunchFields = {
-  agentId?: TuiAgent
+  agentId?: Automation['agentId']
   extraAgentArgs?: string
   launchSetupPatch?: AutomationLaunchSetupPatch
 }
@@ -103,7 +104,8 @@ function lowerToCallingChat(
   if (
     !limit ||
     !forkPermissionModeLimits(limit) ||
-    !agent ||
+    // A custom ACP agent runs only as a bot, in the bot's mode; upstream refuses it anywhere else.
+    !isTuiAgent(agent) ||
     (input.bot ?? current?.bot) ||
     (current && (!changesWork || automationMakerOf(current).kind !== 'agent'))
   ) {
@@ -163,7 +165,7 @@ async function askForWiderMode(
     return
   }
   const agent = input.agentId ?? current?.agentId
-  if (!agent) {
+  if (!isTuiAgent(agent)) {
     return
   }
   let asked: string | undefined
@@ -177,9 +179,10 @@ async function askForWiderMode(
   if (asked === undefined || !forkPermissionModeWidens(agent, fallback, asked)) {
     return
   }
-  const had = current
-    ? launchMode(current.agentId, automationCanonicalLaunchSetup(current))
-    : undefined
+  const had =
+    current && isTuiAgent(current.agentId)
+      ? launchMode(current.agentId, automationCanonicalLaunchSetup(current))
+      : undefined
   if (had !== undefined && !forkPermissionModeWidens(agent, had, asked)) {
     return
   }

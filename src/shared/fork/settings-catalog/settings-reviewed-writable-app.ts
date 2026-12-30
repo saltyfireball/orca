@@ -120,7 +120,6 @@ export const FORK_REVIEWED_APP: readonly ReviewedGroup[] = [
     reason:
       'a preview feature of the app; the preview that switches plugin frame isolation is held',
     keys: [
-      'experimentalActivity',
       'experimentalActivityCenter',
       'experimentalAgentDashboardEverEnabled',
       'experimentalAgentDashboardMode',

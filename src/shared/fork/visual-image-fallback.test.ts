@@ -32,7 +32,6 @@ describe('visual fallback grammar (SLRM-2349)', () => {
 
   it('keeps every name rule', () => {
     for (const file of [
-      'logo.svg',
       '../a.png',
       'a/b.png',
       'a\\b.png',
@@ -63,7 +62,9 @@ describe('visual fallback grammar (SLRM-2349)', () => {
 
   it('goes back to the stock grammar when the setting is off', () => {
     setForkVisualFallbackSettingsReader(() => ({ forkVisualFallback: false }))
-    expect(parseNativeChatVisualDirectiveLine('::orca-visual{file="a.png"}')).toBeNull()
+    // Upstream v1.4.328 takes quoted image names itself.
+    expect(parseNativeChatVisualDirectiveLine('::orca-visual{file="a.png"}')?.file).toBe('a.png')
+    expect(parseNativeChatVisualDirectiveLine('::orca-visual{file=a.png}')).toBeNull()
     expect(parseNativeChatVisualDirectiveLine('::orca-visual{file=chart.html}')).toBeNull()
     expect(parseNativeChatVisualDirectiveLine('::orca-visual{file="chart.html"}')).toEqual({
       file: 'chart.html',

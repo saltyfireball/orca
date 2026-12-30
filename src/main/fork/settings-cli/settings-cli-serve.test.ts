@@ -114,7 +114,7 @@ vi.mock('../../startup/runtime-startup/runtime-launch-activation', () => ({
 vi.mock('../../ipc/runtime-environments/runtime-environments', () => ({
   startSavedRuntimeEnvironments: async () => {}
 }))
-vi.mock('../../ipc/repos/repos-changed-notification', () => ({
+vi.mock('../../runtime/events/repos-changed-notification', () => ({
   setRepoRemoteClientNotifier: () => {}
 }))
 vi.mock('../../ipc/worktrees/listing/lazy-folder-repo-git-upgrade', () => ({

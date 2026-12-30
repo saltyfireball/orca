@@ -194,7 +194,7 @@ describe("the maker rule's other doors (BAD-1592)", () => {
     const h = await host()
     const owners = await h.create('Owner job', 'window')
     const automation = () => h.store.listAutomations().find((a) => a.id === owners.id)!
-    vi.spyOn(h.runtime, 'getWebhooks').mockReturnValue({
+    vi.spyOn(h.runtime.parts.commands.automations, 'getWebhooks').mockReturnValue({
       automationOf: automation,
       lifecyclePending: async () => false
     } as never)
@@ -248,7 +248,9 @@ describe("the maker rule's other doors (BAD-1592)", () => {
         setSecret: vi.fn(async () => ({ secret: 'whsec_new' })),
         sample: vi.fn(async () => ({ callId: 'call-1' }))
       }
-      vi.spyOn(h.runtime, 'getWebhooks').mockReturnValue(service as never)
+      vi.spyOn(h.runtime.parts.commands.automations, 'getWebhooks').mockReturnValue(
+        service as never
+      )
       return { ...h, service }
     }
 
@@ -315,9 +317,9 @@ describe("the maker rule's other doors (BAD-1592)", () => {
     async function shellHost() {
       const h = await host()
       const owners = await h.create('Owner job', 'window')
-      await h.runtime.updateAutomation(owners.id, { enabled: false })
+      await h.runtime.parts.commands.automations.update(owners.id, { enabled: false })
       const automation = () => h.store.listAutomations().find((a) => a.id === owners.id)
-      vi.spyOn(h.runtime, 'getWebhooks').mockReturnValue({
+      vi.spyOn(h.runtime.parts.commands.automations, 'getWebhooks').mockReturnValue({
         automationOf: () => automation()!,
         lifecyclePending: async () => false
       } as never)
@@ -382,7 +384,7 @@ describe("the maker rule's other doors (BAD-1592)", () => {
       const h = await host()
       const { id } = await h.create('Pelican job', 'agent')
       const automation = () => h.store.listAutomations().find((a) => a.id === id)!
-      vi.spyOn(h.runtime, 'getWebhooks').mockReturnValue({
+      vi.spyOn(h.runtime.parts.commands.automations, 'getWebhooks').mockReturnValue({
         automationOf: automation,
         lifecyclePending: async () => false
       } as never)
@@ -445,11 +447,11 @@ describe("the maker rule's other doors (BAD-1592)", () => {
       expect((await h.pause(true)).ok).toBe(true)
       expect((await h.pause(false)).ok).toBe(true)
       // Orca's own upkeep writes outside any call.
-      await h.runtime.updateAutomation(h.id, { enabled: false })
+      await h.runtime.parts.commands.automations.update(h.id, { enabled: false })
       expect(h.automation().forkSwitchedOffBy).toEqual({ kind: 'orca' })
       expect((await h.edit({ enabled: true })).ok).toBe(true)
       // A row switched off before the record existed names nobody.
-      await h.runtime.updateAutomation(h.id, { enabled: false })
+      await h.runtime.parts.commands.automations.update(h.id, { enabled: false })
       delete h.automation().forkSwitchedOffBy
       expect((await h.edit({ enabled: true })).ok).toBe(true)
       expect(h.automation().enabled).toBe(true)
@@ -584,7 +586,7 @@ describe("the maker rule's other doors (BAD-1592)", () => {
         on: [{ id: webhookRuleId('wh_PelicanHookAbCdE'), source: 'webhook', event: 'call', rev: 0 }]
       }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: webhooks.delete reads only these members.
-      vi.spyOn(h.runtime, 'getWebhooks').mockReturnValue({
+      vi.spyOn(h.runtime.parts.commands.automations, 'getWebhooks').mockReturnValue({
         automationOf: () => automation,
         lifecyclePending: async () => false
       } as never)
@@ -667,7 +669,7 @@ describe("the maker rule's other doors (BAD-1592)", () => {
     it('waits for a person before Run now by its agent, and only for what a person switched off', async () => {
       const h = await remakeHost()
       const run = vi
-        .spyOn(h.runtime, 'runAutomationNow')
+        .spyOn(h.runtime.parts.commands.automations, 'runNow')
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler only returns the run.
         .mockImplementation(async () => ({ id: 'run-1' }) as never)
       const id = await h.made({})
@@ -677,8 +679,8 @@ describe("the maker rule's other doors (BAD-1592)", () => {
       await h.switchOff(id, 'agent')
       expect((await runNow()).ok).toBe(true)
       // Orca's own off, written outside any call.
-      await h.runtime.updateAutomation(id, { enabled: true })
-      await h.runtime.updateAutomation(id, { enabled: false })
+      await h.runtime.parts.commands.automations.update(id, { enabled: true })
+      await h.runtime.parts.commands.automations.update(id, { enabled: false })
       expect((await runNow()).ok).toBe(true)
       expect(asked).toEqual([])
       expect(run).toHaveBeenCalledTimes(2)

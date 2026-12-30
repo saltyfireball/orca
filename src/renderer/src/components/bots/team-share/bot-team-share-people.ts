@@ -4,6 +4,7 @@ import { botAccountDisplayName } from '../../../../../shared/bots/chats/bot-home
 import type { useTranslate } from '@/i18n/use-translate'
 import {
   BotShareEmailSchema,
+  botShareUnemailed,
   normalizeShareEmail,
   type BotShare
 } from '../../../../../shared/bots/sharing/bot-team-shares'
@@ -23,6 +24,8 @@ export type TeamSharePerson =
       email: string
       /** Their answer to the share; unset reads as accepted. */
       answer?: TeamShareAnswer
+      /** Its invite email never went out, so Resend still sends it. */
+      emailed?: false
     }
   | {
       kind: 'invite'
@@ -50,6 +53,14 @@ export function teamSharePersonWaiting(person: TeamSharePerson): boolean {
   return person.kind !== 'account' || (person.answer ?? 'accepted') !== 'accepted'
 }
 
+/** An invite, or an account not in yet whose invite email never went out. */
+export function teamShareResendable(person: TeamSharePerson): boolean {
+  return (
+    person.kind === 'invite' ||
+    (person.kind === 'account' && person.answer === 'pending' && person.emailed === false)
+  )
+}
+
 /** Where someone not in yet stands, the same on every list of people. */
 export function teamShareWaitingStatus(
   person: TeamSharePerson,
@@ -61,7 +72,7 @@ export function teamShareWaitingStatus(
   if (person.kind === 'github') {
     return t('bots.teamShare.invitedGitHub', 'Invited by GitHub username')
   }
-  return person.kind === 'invite' && !person.emailed
+  return person.emailed === false
     ? t('bots.teamShare.emailNotSent', 'Email not sent')
     : t('bots.teamShare.invited', 'Invited')
 }
@@ -88,7 +99,8 @@ export function teamSharePeople(shares: readonly BotShare[] | undefined): TeamSh
               ? 'declined'
               : share.acceptedAt !== undefined
                 ? 'accepted'
-                : 'pending'
+                : 'pending',
+          ...(botShareUnemailed(share) ? { emailed: false } : {})
         }
       : share.kind === 'github'
         ? { kind: 'github', key: share.shareId, login: share.githubLogin }

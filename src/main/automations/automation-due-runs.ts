@@ -12,6 +12,7 @@ import { scheduledStartRetryDue } from '../../shared/automations/scheduling/auto
 import { AutomationDispatchCancelledError } from './dispatch/automation-dispatch-cancelled-error'
 import { forkWakeWaitHeld } from '../fork/wake-limit/wake-limit-runs'
 import { recordUnevaluableAutomation } from './dispatch/dispatch-refusal'
+import { isAutomationMovingToWsl } from '../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
 import {
   retryScheduledStart,
   runScheduledOccurrence,
@@ -37,6 +38,10 @@ export async function runDueAutomations(input: {
   for (const automation of tracked) {
     if (!input.isActive()) {
       break
+    }
+    // Stays due: it runs here if the move stops, else on the WSL host.
+    if (isAutomationMovingToWsl(automation)) {
+      continue
     }
     const runs = runsByAutomation
       ? (runsByAutomation.get(automation.id) ?? [])
@@ -196,10 +201,14 @@ export async function runOnceDue(
       return null
     }
     const target = ctx.resolveTarget(automation)
-    // Fork (BAD-2210): a chat's wait stays due while its chat is at the wake limit.
-    const refusal = (await ctx.describeRefusal(target)) ?? forkWakeWaitHeld(automation)
     const scheduledFor = retry.kind === 'retry' ? retry.scheduledFor : dueAt
     const trigger = retry.kind === 'retry' ? retry.trigger : 'scheduled'
+    // Fork (BAD-2210): a chat's wait stays due while its chat is at the wake limit.
+    const refusal =
+      (await ctx.describeRefusal(target, automation, trigger)) ?? forkWakeWaitHeld(automation)
+    if (isAutomationMovingToWsl(automation)) {
+      return null
+    }
     const event = retry.kind === 'retry' ? retry.event : undefined
     // A refused once run claims nothing, so the next tick tries again; an unchanged refusal
     // short-circuits here without rescanning history or re-publishing.

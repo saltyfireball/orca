@@ -40,7 +40,7 @@ import {
   syncSideChatPill
 } from './native-chat-side-chat-node'
 import { resyncSourcePill } from './native-chat-source-node'
-import { forkFileReferencesAt } from '../../../../fork/attachment-insert/file-reference-insert'
+import { forkFileReferencePosition } from '../../../../fork/attachment-insert/file-reference-insert'
 import type { useNativeChatPromptOpeningState } from './use-native-chat-prompt-opening-state'
 
 type TextPositions = ReturnType<typeof useNativeChatPromptOpeningState>['textPositions']
@@ -297,8 +297,16 @@ export function createNativeChatPromptInput({
       editor.view.dispatch(closeHistory(editor.state.tr))
     }),
     insertFileReferences: whenLive((paths, staged) => {
-      // Fork (BAD-1470): never inside a word or URL; at its end, after a space.
-      editor.commands.insertContentAt(...forkFileReferencesAt(editor.state, paths, staged))
+      if (paths.length === 0) {
+        return
+      }
+      const { tr } = editor.state
+      const nodes = paths.map((path) =>
+        editor.schema.nodeFromJSON(fileReferenceContent(path, staged))
+      )
+      // Fork (BAD-1470): never inside a word or URL; at its end.
+      insertPromptPills(tr, inlinePosition(forkFileReferencePosition(editor.state)), nodes, true)
+      editor.view.dispatch(tr)
     })
   }
   return input

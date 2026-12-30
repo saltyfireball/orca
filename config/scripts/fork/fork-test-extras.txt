@@ -87,8 +87,8 @@ mobile/src/session/native-chat/agent-session/use-mobile-structured-agent-rewind.
 
 # BAD-1682: upstream tests of what the fork's turn checkpoints and worktree removal snapshot lean on,
 # recorded in fork-test-records.txt. The Fork tests runner meets their needs (`fork-tests.mjs needs`).
-src/main/native-chat/checkpoints/git-checkpoint-safety.test.ts
-src/main/native-chat/checkpoints/git-checkpoint-core-attributes.test.ts
+src/main/native-chat/checkpoints/git/git-checkpoint-safety.test.ts
+src/main/native-chat/checkpoints/git/git-checkpoint-core-attributes.test.ts
 src/main/git/worktrees/removal/worktree-removal-real-git.test.ts
 
 # BAD-1693: upstream Antigravity tests that flaked on Linux, fixed in upstream files the fork changed;

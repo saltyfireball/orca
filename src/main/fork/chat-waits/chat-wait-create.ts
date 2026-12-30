@@ -54,7 +54,7 @@ export async function forkCreateChatWait(
   await forkRequireAutomationRemakeRight(context, maker, wait)
   const automation = await runAsForkAutomationMaker(maker, () =>
     runAsForkChatWaitCreate(chat, () =>
-      context.runtime.createAutomation({
+      context.runtime.parts.commands.automations.create({
         ...wait,
         agentId,
         launchSetupPatch: { surface: 'chat' },

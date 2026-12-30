@@ -1,10 +1,7 @@
 import { forkWithPersonNestedRepoWaiver } from '../../../fork/nested-repo-work/nested-repo-waiver'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { getLocalWorktreeCatalogVersion } from '../../../workspaces/catalog/local-worktree-scan-generation'
-import {
-  keptForCheckoutAtPath,
-  type RemoveWorktreeResult
-} from '../../../../shared/worktree/create-types'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
 import {
   StructuredSessionTeardownRefusedError,
   type WorktreeRemovalRefusedReply
@@ -25,7 +22,7 @@ import {
   getWorktreeRemovalOptionsKey
 } from '../../../workspaces/removal/execution/worktree-removal-coordinator'
 import { resolveRepoForExecutionHost } from '../../../workspaces/removal/repo-host-ownership'
-import { withNestedPreservedBranches } from '../../../workspaces/removal/nested-worktree-removal-plan'
+import { withNestedBranchContext } from '../../../workspaces/removal/nested-worktree-removal-plan'
 import {
   finishAcceptedWorktreeRemoval,
   waitForPendingWorktreeRemoval,
@@ -84,27 +81,30 @@ export function registerWorktreeRemovalHandlers(
 
     // Coalesce concurrent UI requests so only one operation touches Git and disk.
     const removal = withWorktreeSpan({ stage: 'remove', path: worktreePath }, async () => {
-      const nested = args.approvedNestedWorktrees
-        ? await removeApprovedNestedWorktrees({
-            context,
-            repo,
-            worktreePath,
-            hostId: removalHostId,
-            removalArgs: args,
-            remove
-          })
-        : { preserved: [], parent: undefined, archiveOutcome: undefined }
+      const {
+        parent,
+        archiveOutcome,
+        ...nested
+      }: Partial<Awaited<ReturnType<typeof removeApprovedNestedWorktrees>>> =
+        args.approvedNestedWorktrees
+          ? await removeApprovedNestedWorktrees({
+              context,
+              repo,
+              worktreePath,
+              hostId: removalHostId,
+              removalArgs: args,
+              remove
+            })
+          : {}
       if (nested.replacementCheckoutAtPath) {
         return {
-          ...keptForCheckoutAtPath(nested),
-          ...(nested.preserved.length > 0 ? { nestedPreservedBranches: nested.preserved } : {}),
+          ...nested,
           catalogVersion: getLocalWorktreeCatalogVersion(repoId)
         }
       }
-      const nestedPreservedBranches = nested.preserved
       // Fork (BAD-2188): the workspace's archive hook ran by now and may have moved its branch.
       const expectedCheckout =
-        nested.parent ??
+        parent ??
         args.approvedNestedWorktrees?.find((item) => areWorktreePathsEqual(item.path, worktreePath))
       const executionArgs = expectedCheckout ? { ...args, expectedCheckout } : args
       const accept = async (): Promise<RemoveWorktreeResult> => {
@@ -120,7 +120,7 @@ export function registerWorktreeRemovalHandlers(
           repoId,
           worktreePath,
           removalHostId,
-          nested.archiveOutcome
+          archiveOutcome
         )
       }
       // Read before the purge drops the row; listeners hear `removed` after it.
@@ -133,7 +133,7 @@ export function registerWorktreeRemovalHandlers(
           : runSerializedWorktreeRemovalAcceptance(repo.path, accept))
         result = await finishAcceptedWorktreeRemoval(accepted, args.worktreeId, removalHostId)
       } catch (error) {
-        throw withNestedPreservedBranches(error, nestedPreservedBranches)
+        throw withNestedBranchContext(error, nested)
       }
       if (!accepted.removing && !result.replacementCheckoutAtPath) {
         options?.onWorktreeLifecycle?.({
@@ -146,7 +146,7 @@ export function registerWorktreeRemovalHandlers(
       // Stamp inside the shared promise so coalesced callers receive the same resulting catalog.
       return {
         ...result,
-        ...(nestedPreservedBranches.length > 0 ? { nestedPreservedBranches } : {}),
+        ...nested,
         catalogVersion: getLocalWorktreeCatalogVersion(repoId)
       }
     })

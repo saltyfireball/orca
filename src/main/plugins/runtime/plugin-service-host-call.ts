@@ -24,6 +24,7 @@ import type {
   PluginSurface
 } from '../../../shared/plugins/frames/plugin-protocol'
 import { getPluginHostRendererActions } from '../view/plugin-host-renderer-actions'
+import { getPluginWslHosts } from '../workers/host-api/plugin-wsl-hosts'
 import type { PluginServiceOptions } from '../plugin-service-options'
 import { forkPersonPressOnce } from '../../fork/plugin-caller/plugin-caller'
 
@@ -135,6 +136,7 @@ export function resolvePluginServiceHostCallPolicy(input: {
             desktop: input.desktop,
             panels: input.panels,
             renderer: getPluginHostRendererActions(),
+            wslHosts: getPluginWslHosts(),
             declaredSettings: plugin?.manifest.contributes.settings,
             statusBar: input.sinks.statusBar,
             appearance: input.sinks.appearance,

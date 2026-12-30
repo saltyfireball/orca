@@ -249,6 +249,7 @@ export async function sendRequest<TResult>(
           orchestrationRequestId: orchestration?.orchestrationRequestId,
           compatibilityInvocationId: orchestration?.compatibilityInvocationId,
           orchestrationCompatibilityEvidence: orchestration?.orchestrationCompatibilityEvidence,
+          memberCheckChat: orchestration?.memberCheckChat,
           expectedRuntimeSource,
           // Fork (BAD-1731): the host reads who started this process, not only its environment.
           callerProcessId: process.pid,

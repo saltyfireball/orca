@@ -26,6 +26,7 @@ import { DeliveryReceipts } from '../../external-conversations/external-conversa
 import type { ConversationWatchListener } from '../../external-conversations/external-conversation-events'
 import type { ExternalConversationLinkStore } from '../../external-conversations/external-conversation-links'
 import { ExternalConversationSeam } from '../../external-conversations/external-conversation-seam'
+import { quietSeamDeps } from '../../external-conversations/external-conversation-seam-deps.test-fixture'
 import { createIMessageBridge, type BridgeDeps } from '../../imessage/imessage-bridge'
 import { disconnect } from '../../imessage/imessage-state'
 import { workerCommands } from '../../imessage/imessage-worker'
@@ -234,13 +235,15 @@ describe('iMessage turns under Pause all (BAD-1789)', () => {
       getWorktreeMeta: () => undefined,
       setWorktreeMeta: vi.fn()
     }
-    const seam = new ExternalConversationSeam({
-      store,
-      receipts: new DeliveryReceipts(() => db),
-      onWorkspaceRemoved: () => () => {},
-      readHookRow: () => null,
-      onAgentPaneChange: () => () => {}
-    })
+    const seam = new ExternalConversationSeam(
+      quietSeamDeps({
+        store,
+        receipts: new DeliveryReceipts(() => db),
+        onWorkspaceRemoved: () => () => {},
+        readHookRow: () => null,
+        onAgentPaneChange: () => () => {}
+      })
+    )
     const ensureChat = vi.fn(async () => 'bot-chat-1')
     const startSession = vi.fn(async () => 'thread-chat-1')
     const host = {

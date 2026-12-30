@@ -64,6 +64,10 @@ it('adds and selects a token account, and later selects and removes still answer
       getSettings: () => settings,
       updateSettings: (patch) => {
         settings = { ...settings, ...patch }
+      },
+      updateSettingsAndFlush: async (patch, options) => {
+        settings = { ...settings, ...patch, ...options?.deriveUpdates?.(settings) }
+        return settings
       }
     },
     {

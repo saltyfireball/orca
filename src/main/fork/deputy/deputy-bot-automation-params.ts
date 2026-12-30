@@ -9,7 +9,8 @@ import { AutomationBotTarget } from '../../../shared/rpc-contract/automation-bot
 import type { AutomationBotTarget as BotTarget } from '../../../shared/automation-bot-target'
 import type { Bot } from '../../../shared/bot-types'
 import { getCompiledSchema } from '../../schema-validation/zod-schema-compilation'
-import { formatZodError, InvalidArgumentError, type RpcContext } from '../../runtime/rpc/core'
+import { formatZodError, InvalidArgumentError } from '../../runtime/rpc/core'
+import type { RuntimeAutomationCommands } from '../../runtime/integrations/automations/runtime-automation-commands'
 import { botAutomationAgent } from '../../runtime/integrations/automations/runtime-automation-target'
 
 /** What the bot supplies for a bot automation: its agent and launch choices, session and folder. */
@@ -39,8 +40,9 @@ function withoutBotOwned(fields: Record<string, unknown>): Record<string, unknow
   return kept
 }
 
-type BotParamsRuntime = Pick<RpcContext['runtime'], 'showAutomation'> &
-  ForkRuntimeParts<{ host: 'requireStore' }>
+type BotParamsRuntime = ForkRuntimeParts<{ host: 'requireStore' }> & {
+  parts: { commands: { automations: Pick<RuntimeAutomationCommands, 'show'> } }
+}
 
 /** The shortest start of an id that names a bot, as a short id is shown. */
 const MIN_ID_PREFIX = 8
@@ -99,7 +101,7 @@ function isBotAutomation(runtime: BotParamsRuntime, id: unknown): boolean {
     return false
   }
   try {
-    return Boolean(runtime.showAutomation(id).bot)
+    return Boolean(runtime.parts.commands.automations.show(id).bot)
   } catch {
     // An unknown id is the handler's own error to give.
     return false

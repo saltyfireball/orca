@@ -9,7 +9,7 @@ import type {
   AutomationRunsPage,
   ReadonlyAutomationRun
 } from '../../../shared/automations/history/automation-run'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { RuntimeAutomationCommands } from '../../runtime/integrations/automations/runtime-automation-commands'
 import { ENDED_WAIT_KEEP_MS, forkEndedWait, forkEndedWaitRuns } from './ended-wait-archive'
 
 type RunsQuery = {
@@ -25,11 +25,13 @@ type RunsRead =
   | AutomationRunsPage
   | { runs: readonly ReadonlyAutomationRun[] }
 
-type Runtime = Pick<OrcaRuntimeService, 'showAutomation' | 'listAutomationRuns'>
+type Runtime<Used extends keyof RuntimeAutomationCommands> = {
+  parts: { commands: { automations: Pick<RuntimeAutomationCommands, Used> } }
+}
 
-function storeHas(runtime: Pick<Runtime, 'showAutomation'>, id: string): boolean {
+function storeHas(runtime: Runtime<'show'>, id: string): boolean {
   try {
-    runtime.showAutomation(id)
+    runtime.parts.commands.automations.show(id)
     return true
   } catch {
     return false
@@ -38,7 +40,7 @@ function storeHas(runtime: Pick<Runtime, 'showAutomation'>, id: string): boolean
 
 /** The runs a query reads when an ended wait is part of it; null for the store's own answer. */
 export async function forkEndedWaitRunsRead(
-  runtime: Runtime,
+  runtime: Runtime<'show' | 'listRuns'>,
   query: RunsQuery,
   preview: (page: AutomationRunsPage) => AutomationRunsPage
 ): Promise<RunsRead | null> {
@@ -63,7 +65,9 @@ export async function forkEndedWaitRunsRead(
     if (kept.length === 0) {
       return null
     }
-    runs = [...runtime.listAutomationRuns(), ...kept].sort(compareAutomationRunsNewestFirst)
+    runs = [...runtime.parts.commands.automations.listRuns(), ...kept].sort(
+      compareAutomationRunsNewestFirst
+    )
   }
   if (query.preview) {
     return preview(paginateAutomationRuns(runs, query.limit, query.cursor))
@@ -75,7 +79,7 @@ export async function forkEndedWaitRunsRead(
 
 /** `automation.show` for an ended wait the store no longer has: the record, and when it ended. */
 export async function forkEndedWaitShow(
-  runtime: Pick<Runtime, 'showAutomation'>,
+  runtime: Runtime<'show'>,
   id: string
 ): Promise<{
   automation: Automation

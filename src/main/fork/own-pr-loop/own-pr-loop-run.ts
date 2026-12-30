@@ -11,7 +11,7 @@ import { unknownField } from '../../../shared/fork/unknown-field'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { createChatOrcaSessionIdResolver } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { RuntimeAutomationCommands } from '../../runtime/integrations/automations/runtime-automation-commands'
 import { notifyForkInboxSourceChanged } from '../idle-recovery/idle-recovery-sources'
 import {
   CI_LOOP_WINDOW_MS,
@@ -43,16 +43,16 @@ const RUN_WORKERS_READ = 20
 const OTHER_RUNS_READ = 20
 
 export type OwnPrLoopHost = {
-  runtime: Pick<OrcaRuntimeService, 'runAutomationForEvent'> &
-    ForkRuntimeParts<{ orchestration: 'getOrchestrationDb' }> & {
-      parts: {
-        catalog: {
-          showManagedTerminalWorkspace(
-            worktreeSelector: string
-          ): Promise<{ branch?: string | null; path?: string }>
-        }
+  runtime: ForkRuntimeParts<{ orchestration: 'getOrchestrationDb' }> & {
+    parts: {
+      commands: { automations: Pick<RuntimeAutomationCommands, 'runForEvent'> }
+      catalog: {
+        showManagedTerminalWorkspace(
+          worktreeSelector: string
+        ): Promise<{ branch?: string | null; path?: string }>
       }
     }
+  }
   store: OwnPrLoopDeps['store'] & {
     listAutomations(): readonly Pick<Automation, 'id' | 'name' | 'on' | 'workspaceMode'>[]
     getAllWorktreeMeta(): Readonly<Record<string, object>>
@@ -387,7 +387,8 @@ function hostDeps(host: OwnPrLoopHost): OwnPrLoopDeps {
     runMadeCommit: (run, failure) => runMadeCommit(host, run, failure.headSha),
     otherRunMadeCommit: (failure, previous) => otherRunMadeCommit(host, failure, previous),
     lastPassAt: ghLastCiPassAt,
-    runForEvent: (id, event, gate) => runtime.runAutomationForEvent(id, event, gate),
+    runForEvent: (id, event, gate) =>
+      runtime.parts.commands.automations.runForEvent(id, event, gate),
     stopped: notifyForkInboxSourceChanged,
     releasedAt: (automationId) => ownPrLoopReleasedAt(host.userDataPath, automationId)
   }

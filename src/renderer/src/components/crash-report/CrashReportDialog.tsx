@@ -1,11 +1,12 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useMountedRef } from '@/hooks/useMountedRef'
+import { isModalShownAboveDefaultLayer } from '@/lib/overlay-interaction/visible-overlay'
 import {
   REACT_ERROR_BOUNDARY_REPORT_AVAILABLE_EVENT,
   takePendingReactErrorBoundaryReport
 } from '@/diagnostics/crash-reporting/react-error-boundary-reporting'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { forkFeedbackEndpoint } from '../../../../shared/fork/feedback-endpoint'
 import type { CrashReportRecord } from '../../../../shared/crash-reporting/crash-reporting'
 
@@ -22,8 +23,11 @@ export function CrashReportDialog(): React.JSX.Element | null {
   const [report, setReport] = useState<CrashReportRecord | null>(null)
   const [loading, setLoading] = useState(false)
   // Fork (BAD-895): with no feedback address a crash report stays local, so startup does not prompt to send it.
-  const settingsLoaded = useAppStore((s) => s.settings !== null)
-  const feedbackOn = useAppStore((s) => forkFeedbackEndpoint(s.settings) !== null)
+  const settingsLoaded = useAppStoreKey('settings', (settings) => settings !== null)
+  const feedbackOn = useAppStoreKey(
+    'settings',
+    (settings) => forkFeedbackEndpoint(settings) !== null
+  )
 
   const openCrashReport = useCallback((nextReport: CrashReportRecord): void => {
     setReport(nextReport)
@@ -77,6 +81,9 @@ export function CrashReportDialog(): React.JSX.Element | null {
 
   useEffect(() => {
     return window.api.ui.onOpenCrashReport(() => {
+      if (isModalShownAboveDefaultLayer()) {
+        return
+      }
       setReport(null)
       setOpen(true)
       void loadCrashReport(false)

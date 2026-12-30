@@ -48,5 +48,5 @@ it("the Accounts screen's System default row takes its subtitle from the hook", 
     new URL('../../accounts/MobileAccountsScreen.tsx', import.meta.url),
     'utf8'
   )
-  expect(screen).toMatch(/subtitle=\{forkDefaultSubtitle\(snapshot, provider, t\)\}/)
+  expect(screen).toMatch(/subtitle=\{\[\s*forkDefaultSubtitle\(snapshot, provider, t\),/)
 })

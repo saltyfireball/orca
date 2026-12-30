@@ -17,7 +17,12 @@ import {
   botShareLocalConnectorAnswer,
   viewedAnswer
 } from '../../../../../bots/team-share/bot-share-connector-views'
-import { botShareScopeOf, holdToSharedAgent } from '../../../../../bots/team-share/bot-share-chats'
+import {
+  botShareScopeOf,
+  holdToSharedAgent,
+  endSignInWithAccess,
+  requireStillFullAccess
+} from '../../../../../bots/team-share/bot-share-chats'
 import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
 import { createLocalConnectorRpc } from '../../../../../connector-cloud/local-connector-host-rpc'
 import {
@@ -47,6 +52,7 @@ import { defineMethod } from '../../../core'
 import { forkStampLinkMaker } from '../../../../../fork/removed-teammate-links/removed-teammate-links'
 import { forkHoldTelegramBotMethods } from '../../../../../fork/pairing-person/telegram-bot-person'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { MEMBER_FILTERED } from '../../../callers/rpc-method-callers'
 
 type TelegramRpcResult<T> = { ok: true; value: T } | { ok: false; error: string }
 const ok = <T>(value: T): TelegramRpcResult<T> => ({ ok: true, value })
@@ -54,9 +60,15 @@ const fail = <T>(error: string): TelegramRpcResult<T> => ({ ok: false, error })
 
 const updateBot =
   (ctx: RpcContext) =>
-  (id: string, u: Parameters<typeof ctx.runtime.parts.bots.records.update>[1]) =>
+  async (id: string, u: Parameters<typeof ctx.runtime.parts.bots.records.update>[1]) => {
     // Fork (BAD-2218): the link keeps who made it.
-    ctx.runtime.parts.bots.records.update(id, forkStampLinkMaker(ctx, u))
+    const stamped = forkStampLinkMaker(ctx, u)
+    // Asked in its turn, as the edit is made: it may have waited.
+    return await ctx.runtime.parts.bots.records.update(id, (saved) => {
+      requireStillFullAccess(ctx)
+      return typeof stamped === 'function' ? stamped(saved) : stamped
+    })
+  }
 const pairingClient = (ctx: RpcContext) =>
   createTelegramPairingClient({ cloud: () => ctx.runtime.parts.bots.getConnectorCloud() })
 
@@ -79,7 +91,7 @@ export const BOT_TELEGRAM_METHODS = forkHoldTelegramBotMethods([
     name: 'bots.telegram.state',
     permission: 'accounts-admin',
     share: SHARE_SCOPED,
-    callers: { phone: 'refused', teammate: { class: 'filtered', hostWindow: 'none' } },
+    callers: { phone: 'refused', teammate: MEMBER_FILTERED },
     params: null,
     handler: async (_p, ctx): Promise<RpcResultByMethod['bots.telegram.state']> =>
       viewedAnswer(
@@ -102,12 +114,20 @@ export const BOT_TELEGRAM_METHODS = forkHoldTelegramBotMethods([
       telegramRpc.withSetupHost(ctx, async () => {
         const bot = ctx.runtime.parts.bots.records.list().find((e) => e.id === botId)
         const account = ctx.runtime.parts.bots.getConnectorCloud()?.knownAccount?.()
-        return bot
-          ? startTelegramPairing(pairingClient(ctx), bot, replaceTelegramBotId, undefined, {
-              account,
-              profilePhotoJpeg
-            })
-          : fail('bot_not_found')
+        if (!bot) {
+          return fail('bot_not_found')
+        }
+        const started = await startTelegramPairing(
+          pairingClient(ctx),
+          bot,
+          replaceTelegramBotId,
+          undefined,
+          { account, profilePhotoJpeg }
+        )
+        if (started.ok) {
+          endSignInWithAccess(ctx, () => cancelTelegramPairing(started.value.pairingId))
+        }
+        return started
       })
   }),
   defineMethod({

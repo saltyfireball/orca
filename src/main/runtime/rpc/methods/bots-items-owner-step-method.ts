@@ -19,7 +19,10 @@ export const STEP = defineMethod({
   name: 'bots.items.owner.step',
   permission: 'workspace',
   share: SHARE_BY_BOT,
-  callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+  callers: {
+    phone: 'execution-host',
+    teammate: { class: 'scoped', hostWindow: 'none', member: false }
+  },
   params: BotItemsOwnerStep,
   handler: async (params, context) => {
     const actor = ownerActor(context)

@@ -20,9 +20,6 @@ import {
   useMobileForkServerSetup
 } from '../server-setup/MobileForkServerSetup'
 
-// Upstream's own, through this import so the modal (at max-lines) keeps one import line for the fork.
-export { useDesktopDefaultWorktreeHost } from '../../../new-workspace/creation/runtime/use-desktop-default-worktree-host'
-
 type StockRepositories = ReturnType<typeof useStockRepositories>
 
 /** What the fork's server setup needs from the repositories hook, and its reread. */
@@ -70,7 +67,7 @@ export function useModalFork(
     runtimeSettings: runtime.runtimeSettings,
     agentOptions: agentSelection.picker.options,
     selectedAgent: agentSelection.selectedAgent,
-    onClose: props.onClose
+    onClose: () => props.onClose('started')
   })
   const setup = useMobileForkServerSetup({
     desktopClient: props.client,
@@ -99,12 +96,12 @@ export function useModalFork(
   }
 }
 
-/** Upstream's form sheet with batch start's switch and box. */
+/** Upstream's form sheet with batch start's switch and box; `fork` is null where neither applies. */
 export function NewWorktreeFormSheet({
   fork,
   ...props
-}: Parameters<typeof StockFormSheet>[0] & { fork: ModalFork }) {
-  return <StockFormSheet {...props} {...fork.sheet} />
+}: Parameters<typeof StockFormSheet>[0] & { fork: ModalFork | null }) {
+  return <StockFormSheet {...props} {...fork?.sheet} />
 }
 
 /** Upstream's drawers with the "Set up on SERVER..." rows after the run targets. */

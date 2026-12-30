@@ -186,6 +186,10 @@ describe('gate, price, permission and card route settings need a person (BAD-148
 
 // BAD-1549: what upstream's settings.update refuses to an agent caller, orca settings does not
 // write for one either (the dispatcher check in settings-update-refusals.test.ts keeps it so).
+const VALID_VALUES: Partial<Record<string, string>> = {
+  customAcpAgents: '[]',
+  customCliAgents: '[]'
+}
 const UPSTREAM_AGENT_REFUSED_KEYS: KeyTable = [
   ['automaticAccountSwitching', 'true', true],
   ['orchestrationWorkerAutoReleaseEnabled', 'false', false],
@@ -203,7 +207,9 @@ describe('settings upstream keeps from agents need a person in orca settings too
     vi.stubEnv('CODEX_THREAD_ID', 'thread-1')
     for (const key of PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS) {
       const current = settings[key]
-      const value = typeof current === 'number' ? String(current + 1) : String(current !== true)
+      const value =
+        VALID_VALUES[key] ??
+        (typeof current === 'number' ? String(current + 1) : String(current !== true))
       await expect(set(key, value), key).rejects.toThrow(/needs a person|Settings screen/)
     }
     expect(settingsWrites).toEqual([])

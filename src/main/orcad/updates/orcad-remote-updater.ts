@@ -140,13 +140,16 @@ export async function createOrcadRemoteUpdaterController(
       }
       const resolved = await resolveRelease({ arch, targetTag, signal })
       signal.throwIfAborted()
-      if (
-        !resolved.available ||
-        compareAppVersions(resolved.release.version, getAppVersion()) <= 0
-      ) {
+      const currentVersion = getAppVersion()
+      if (!resolved.available) {
         checkedRelease = null
         // Fork (BAD-1876): a newer version with no fork server package names the fork's own update.
-        status = fork.forkOrcadNotAvailableStatus(targetTag, resolved, getAppVersion())
+        status = fork.forkOrcadNotAvailableStatus(targetTag, resolved, currentVersion)
+        return
+      }
+      if (compareAppVersions(resolved.release.version, currentVersion) <= 0) {
+        checkedRelease = null
+        status = { state: 'not-available', userInitiated: true }
         return
       }
       // A copy: the resolver's object is not ours to trust later.

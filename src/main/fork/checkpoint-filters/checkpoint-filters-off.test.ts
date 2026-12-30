@@ -10,12 +10,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   captureGitCheckpoint,
   warmGitCheckpointIndex
-} from '../../native-chat/checkpoints/git-checkpoint-capture'
+} from '../../native-chat/checkpoints/git/git-checkpoint-capture'
 import {
   copyGitCheckpointRefIfUnchanged,
   restoreGitCheckpoint
-} from '../../native-chat/checkpoints/git-checkpoint-restore'
-import { deleteGitCheckpointRefs } from '../../native-chat/checkpoints/git-checkpoint-cleanup'
+} from '../../native-chat/checkpoints/git/git-checkpoint-restore'
+import { deleteGitCheckpointRefs } from '../../native-chat/checkpoints/git/git-checkpoint-cleanup'
 
 const run = promisify(execFile)
 const REF = 'refs/orca/checkpoints/test'

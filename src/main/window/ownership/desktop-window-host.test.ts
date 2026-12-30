@@ -15,7 +15,7 @@ import {
   OWNERSHIP_HELD_INPUT_SETTLED_CHANNEL,
   type OtherWindowTabOverview
 } from '../../../shared/window-ownership/window-ownership-contracts'
-import type { MainHeldPtyInputSegment } from '../../ipc/pty/delivery/pty-window-holder-bridge'
+import type { MainHeldPtyInputSegment } from '../../runtime/terminal/pty/pty-window-holder-bridge'
 import { registerAppWindow, resetAppWindowRegistryForTests } from '../app-window-registry'
 import type { SecondaryAppWindowKind } from '../window-list/window-list-types'
 

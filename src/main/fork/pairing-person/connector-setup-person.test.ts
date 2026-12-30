@@ -16,6 +16,7 @@ import { BOT_GITHUB_METHODS } from '../../runtime/rpc/methods/bots/connectors/bo
 import { BOT_LINEAR_METHODS } from '../../runtime/rpc/methods/bots/connectors/bots-linear'
 import { BOT_SLACK_METHODS } from '../../runtime/rpc/methods/bots/connectors/bots-slack'
 import { BOT_LARK_METHODS } from '../../runtime/rpc/methods/bots/connectors/bots-lark'
+import { BOT_PLUGIN_METHODS } from '../../runtime/rpc/methods/bots/connectors/bots-plugin'
 import { BOT_TEAMS_METHODS } from '../../runtime/rpc/methods/bots/connectors/bots-teams'
 import { RuntimeClient } from '../../../cli/runtime/client'
 import { setForkPairingPersonConfirm, type PairingPersonAsk } from './pairing-person-gate'
@@ -146,6 +147,27 @@ const CONNECTORS: {
       'bots.teams.disconnect',
       `Disconnect an Orca bot from a Microsoft Teams company (Orca bot bot-a, Teams company ${COMPANY}).`
     ]
+  },
+  {
+    connector: 'plugin',
+    methods: BOT_PLUGIN_METHODS,
+    held: [
+      [
+        'bots.plugin.connect',
+        { botId: 'bot-a', pluginKey: 'acme.chat', app: 'chat', login: { token: SECRET } }
+      ],
+      ['bots.plugin.retry', { botId: 'bot-a', accountId: 'acct-1' }],
+      ['bots.plugin.disconnect', { botId: 'bot-a', accountId: 'acct-1' }]
+    ],
+    open: [
+      ['bots.plugin.state', undefined],
+      ['bots.plugin.claimState', { botId: 'bot-a', accountId: 'acct-1' }],
+      ['bots.plugin.people', { botId: 'bot-a', accountId: 'acct-1', query: '' }]
+    ],
+    named: [
+      'bots.plugin.connect',
+      "Connect a plugin's chat app to an Orca bot with a pasted login (Orca bot bot-a, plugin acme.chat)."
+    ]
   }
 ]
 
@@ -154,7 +176,8 @@ const ALL_METHODS = [
   ...BOT_LINEAR_METHODS,
   ...BOT_SLACK_METHODS,
   ...BOT_LARK_METHODS,
-  ...BOT_TEAMS_METHODS
+  ...BOT_TEAMS_METHODS,
+  ...BOT_PLUGIN_METHODS
 ]
 
 let rpcDir: string
@@ -183,6 +206,14 @@ beforeEach(async () => {
     recoverWith: async () => ({ status: 'off' }) as const,
     credentialFilePath: () => ''
   }
+  // No plugin chat app host either.
+  runtime.parts.bots.chatAppHostLifecycle = {
+    ...runtime.parts.bots.larkHostLifecycle,
+    ensureStarted: async () => {
+      reached.add(calling)
+      return { status: 'off' } as const
+    }
+  } as never
   server = new OrcaRuntimeRpcServer({
     runtime,
     methods: [...STATUS_METHODS, ...ALL_METHODS],

@@ -7,9 +7,10 @@ import {
   type RewindHandMade
 } from '../../fork/rewind-hand-made/rewind-hand-made'
 import { forkLeftOutNames, type RewindLinks } from '../../fork/rewind-links/rewind-links'
-import { isGitIndexLockedError, type CheckpointGitTarget } from './git-checkpoint-env'
-import { RawWorkspaceBackup } from './git-checkpoint-raw-backup'
-import { hasGitCheckpointRef, restoreGitCheckpoint } from './git-checkpoint-restore'
+import { isGitIndexLockedError, type CheckpointGitTarget } from './git/git-checkpoint-env'
+import { lostNotebookOutputs } from './git/git-checkpoint-notebook-outputs'
+import { RawWorkspaceBackup } from './git/git-checkpoint-raw-backup'
+import { hasGitCheckpointRef, restoreGitCheckpoint } from './git/git-checkpoint-restore'
 import {
   RESTORE_MUTATION_TIMEOUT_MS,
   type RewindCheckpointWorkspaceBusyCheck,
@@ -84,6 +85,18 @@ export async function executeRewindCheckpointRestore(input: {
   target.cwd = workspace.cwd
   const backupRoot = await resolveSameDeviceBackupRoot({ ...row, cwd: target.cwd })
   let backup: RawWorkspaceBackup | null = null
+  const keepBackup = async (kept: RawWorkspaceBackup) => {
+    const showPath = (hostPath: string) =>
+      rewindCheckpointPathOffLetter(hostPath, row.cwd, folderTarget)
+    await kept.writeFileList(showPath).catch((listError: unknown) =>
+      logger.warn('could not list the files in the kept backup', {
+        scope: 'rewind-checkpoint-rollback',
+        sessionId: input.sessionId,
+        error: listError
+      })
+    )
+    return { folder: showPath(row.cwd), backupDir: showPath(kept.backupDir) }
+  }
   let keptFilesOfUnknownAge = false
   try {
     backup = await RawWorkspaceBackup.create(backupRoot, input.operationId)
@@ -98,6 +111,23 @@ export async function executeRewindCheckpointRestore(input: {
     }
     // The backup is the only copy of anything the last writes replaced in another folder.
     await assertFolderHolds()
+    const outputsLost = await lostNotebookOutputs(target, backup.replacedFiles()).catch(
+      (error: unknown) => {
+        logger.warn('could not check notebooks for lost outputs; raw backup kept', {
+          scope: 'rewind-checkpoint-restore',
+          sessionId: input.sessionId,
+          error
+        })
+        return true
+      }
+    )
+    if (outputsLost) {
+      return {
+        ok: false,
+        reason: 'file-restore-failed',
+        partlyRestored: await keepBackup(backup)
+      }
+    }
     await backup.cleanup()
     const kept = forkHandMade && rewindUnsureFiles(forkHandMade)
     const leftOut = await forkLeftOutNames(row.cwd, forkLinks).catch(() => [...forkLinks.found])
@@ -124,16 +154,7 @@ export async function executeRewindCheckpointRestore(input: {
       if (outcome.failed === 0) {
         await backup.cleanup()
       } else {
-        const showPath = (hostPath: string) =>
-          rewindCheckpointPathOffLetter(hostPath, row.cwd, folderTarget)
-        partlyRestored = { folder: showPath(row.cwd), backupDir: showPath(backup.backupDir) }
-        await backup.writeFileList(showPath).catch((listError: unknown) =>
-          logger.warn('could not list the files in the kept backup', {
-            scope: 'rewind-checkpoint-rollback',
-            sessionId: input.sessionId,
-            error: listError
-          })
-        )
+        partlyRestored = await keepBackup(backup)
         // Keep the raw backup directory on disk as the only copy of the user's pre-rewind files.
         logger.warn('failed to roll back workspace after rewind failure; raw backup kept', {
           scope: 'rewind-checkpoint-rollback',

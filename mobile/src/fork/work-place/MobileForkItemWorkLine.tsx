@@ -28,12 +28,11 @@ export type MobileForkItemWork = {
 export function forkGroupItemWork(
   computer: string,
   openWorker: (worker: BotChatTreeWorker, current: () => boolean) => void,
-  showing: { current: { visible: boolean; item: string | null } }
+  visit: () => () => boolean
 ): MobileForkItemWork {
   return {
     computer,
-    onOpenWorker: (worker) =>
-      openWorker(worker, () => showing.current.visible && showing.current.item === null)
+    onOpenWorker: (worker) => openWorker(worker, visit())
   }
 }
 

@@ -133,7 +133,7 @@ it('sends atomic setupEdit for agent/model/effort, handles resets and older-host
       ok: false,
       error: { code: 'invalid_argument', message: expect.stringContaining('automations') }
     })
-    expect(await set('--agent', 'not-a-real-agent')).toMatchObject({
+    expect(await set('--agent', 'Not a real agent')).toMatchObject({
       ok: false,
       error: { code: 'invalid_argument', message: expect.stringContaining('claude') }
     })

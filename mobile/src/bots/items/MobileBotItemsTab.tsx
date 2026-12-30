@@ -264,6 +264,7 @@ export function MobileBotItemsTab({
           id={id}
           items={groups[id]}
           total={id === 'closed' ? Math.max(closedTotal, groups.closed.length) : groups[id].length}
+          online={online}
           onMoreClosed={id === 'closed' && !filter.needsYou ? items.loadMoreClosed : null}
           isUnseen={(item) => isBotItemUnseen(item, seenEventId)}
           renderItem={(item) => row(item, id)}
@@ -327,6 +328,7 @@ export function ItemGroup({
   id,
   items,
   total,
+  online,
   onMoreClosed,
   isUnseen,
   renderItem,
@@ -335,6 +337,7 @@ export function ItemGroup({
   id: BotItemGroupId
   items: BotItem[]
   total: number
+  online: boolean
   onMoreClosed: (() => Promise<unknown>) | null
   /** Changed since its bot's Items were last opened. */
   isUnseen: (item: BotItem) => boolean
@@ -359,7 +362,7 @@ export function ItemGroup({
       loaded: items.length,
       total
     })
-    if (next.read && onMoreClosed) {
+    if (next.read && online && onMoreClosed) {
       setReading(true)
       await onMoreClosed().catch(() => {})
       setReading(false)
@@ -404,6 +407,7 @@ export function ItemGroup({
                     key="more"
                     title={t('bots.items.group.showMore', 'Show {{count}} more', { count: more })}
                     busy={reading}
+                    disabled={!online && listed === items.length}
                     leading={<View />}
                     onPress={() => void showMore()}
                   />

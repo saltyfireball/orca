@@ -56,6 +56,10 @@ function build() {
       getSettings: () => settings,
       updateSettings: (patch) => {
         settings = { ...settings, ...patch }
+      },
+      updateSettingsAndFlush: async (patch, options) => {
+        settings = { ...settings, ...patch, ...options?.deriveUpdates?.(settings) }
+        return settings
       }
     },
     {

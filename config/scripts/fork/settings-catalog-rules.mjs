@@ -70,6 +70,10 @@ export function areaOf(key) {
 
 /** Descriptions for keys whose type carries no doc comment. A key with neither fails the build. */
 export const DESCRIPTIONS = {
+  customAcpAgents:
+    "Upstream's own custom ACP agents: a name, a command and its env per agent, which this computer runs for a chat.",
+  customCliAgents:
+    "Upstream's own custom terminal agents: a name, a command, its arguments and env per agent, which this computer runs in a terminal.",
   showBotsSection: 'Show the Bots section in the main sidebar; on unless false.',
   showThreadsSection: 'Show the Threads section in the main sidebar; off unless true.',
   threadRowDisplay:

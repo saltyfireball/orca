@@ -159,13 +159,11 @@ export function createTerminalPaneCreatedHandler(
       settingsRef,
       refs,
       linkDeps: context.linkDeps,
-      fileOpenLinkHint: context.fileOpenLinkHint,
       requestOpenLinksInAppPreference: context.requestOpenLinksInAppPreference,
       getHttpLinkSourceOwnerForPane: context.getHttpLinkSourceOwnerForPane,
       getHttpLinkActionDestinations: context.getHttpLinkActionDestinations,
       getLinkActionContext: context.getLinkActionContext,
       getPaneLinkCwd: context.getPaneLinkCwd,
-      getUrlOpenLinkHint: context.getUrlOpenLinkHint,
       onShowSessionRestoredBanner: context.onShowSessionRestoredBanner,
       ptyStartup: ptyDeps.startup
     })

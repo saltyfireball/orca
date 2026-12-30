@@ -29,8 +29,6 @@ export const FORK_SETTINGS_ROWS_TERMINAL = {
     '{"t":{"k":"boolean"},"d":"One-shot stamp: profiles saved under the old off default get flipped on once, after which an explicit opt-out sticks.","o":true}',
   terminalAnimateSplits:
     '{"t":{"k":"boolean"},"d":"Animate terminal panes as they split and close.","o":true}',
-  terminalAttentionDeprecationNotice:
-    '{"t":{"k":"enum","values":["done","notice-pending"]},"d":"One-time notice for profiles that had the retired Terminal attention experiment on; pending until shown.","o":true}',
   terminalBackgroundOpacity:
     '{"t":{"k":"number"},"d":"Opacity of the terminal background, from 0 to 1.","o":true}',
   terminalBoldBrightColors:

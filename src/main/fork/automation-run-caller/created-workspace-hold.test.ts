@@ -128,6 +128,7 @@ async function dispatchRun(
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the dispatch reads only these members.
   const deps = {
     store: {
+      getSettings: () => project.runtime.parts.host.requireStore().getSettings(),
       listAutomations: () => [automation],
       listAutomationRuns: () => [run],
       flushPendingOrThrowAsync: async () => {}
