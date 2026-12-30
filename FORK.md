@@ -10962,6 +10962,26 @@ ones `SLRM-123 `).
   - Test: `src/main/fork/removable-paths/removable-paths.test.ts`, through the RPC dispatcher on a real
     checkout.
 
+- **A discard stops at a separate repository with work in it (BAD-2248).** A folder that is its own
+  clone is one untracked row in Source Control, and Discard on it runs `git clean -ffdx`, which deletes
+  the clone with commits that were never pushed.
+  - Now Discard, on one row or on all, first reads each selected untracked folder with BAD-2120's reader.
+    A repository with uncommitted files, a commit or stash on no remote or a paused operation, and one
+    that cannot be read, is kept; the refusal names it and its newest three such commits. The other rows
+    are still discarded. A clone that is pushed and unchanged goes after the usual question.
+  - The Orca window then asks a second time with those names, Keep focused, and Delete anyway discards
+    them. The host takes that yes (`forkDiscardNestedRepos`) only from a caller it does not read as an
+    agent. A phone shows the refusal and has no way past it. An older window shows it as an error.
+  - It holds over SSH and on a paired computer once the server there has it, since that server runs the
+    same discard; an older one deletes as before. In WSL it uses the workspace's distro as BAD-2120
+    does. Neither was run on a real SSH host or distro.
+  - Limits: BAD-2120's (ignored files of the repository, a bare one, depth in dependency and build
+    folders). A check over 10 seconds counts as unreadable. The state can change between the second
+    question and the yes.
+  - Code: `src/main/fork/nested-repo-work/nested-repo-discard.ts`,
+    `src/shared/fork/nested-repo-discard.ts`, `src/renderer/src/fork/nested-repo-discard/`. Test:
+    `nested-repo-discard.test.ts`, real git through the RPC dispatcher.
+
 - **A workspace delete stops at a mounted disk (BAD-2007).** A disk image, a second volume or a bind
   mount (a container's host folder) mounted inside a worktree was emptied when the workspace was
   deleted: `git worktree remove` walks into every directory it finds, so the files on the other disk
@@ -18130,6 +18150,7 @@ Apply these in this order. Each one is a single commit.
 900. `BAD-2264 orca skills share refuses an agent's skill that holds a key, naming the file and line and never the value; a person sees them in the terminal or the app and may go on; .env files are left out unless a person adds them`
 901. `BAD-2271 A test holds an agent a chat starts with orca worktree create --agent to that chat's permission mode, and the five starts are listed together`
 902. `BAD-2250 files.delete and files.rename refuse the workspace folder itself and its .git, in every spelling macOS and Windows open as that folder`
+903. `BAD-2248 Discard keeps a separate repository inside the workspace that holds work or cannot be read and names its commits; only a person's second yes in the window discards it`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -21168,6 +21189,14 @@ Upstream files only get short hooks, which keeps merges small:
   `normalizeRemovableRuntimePath`, which `deleteFileExplorerPath` and `renameFileExplorerPath`
   (`file-mutations.ts`) pass to `resolveFileExplorerPaths` (`file-target.ts`, new last argument). A
   merge that drops it fails `removable-paths.test.ts`.
+- Separate repositories inside a discarded folder (BAD-2248): `findNestedWorktreeRefusals`
+  (`nested-worktree-discard-guard.ts`) adds `forkFindNestedRepoDiscardRefusals`' rows. The person's
+  waiver wraps the discard in `filesystem-git-index-handlers.ts` and the `git.discard` and
+  `git.bulkDiscard` handlers (`git.ts`); `git.discard` takes `GitDiscard` (`git-params.ts`).
+  `forkDiscardNestedRepos` is in both params, `git-operation-api.ts`, `git-bridge.ts`, `web-git-api.ts`
+  and `runtime-git-working-tree-client.ts`; `use-entry-mutations.ts` passes it on.
+  `use-discard-confirmation.ts` asks the second question, which `discard-dialog.tsx` draws. A merge
+  that drops the guard's or a handler's part fails `nested-repo-discard.test.ts`.
 - Separate repositories inside a deleted workspace (BAD-2120): `forkRefuseNestedRepoWork` is called in
   `registered-local-worktree-preflight.ts` (after the preflight and at the end of `verifyBeforeDelete`),
   `remove-unregistered-worktree.ts` and `runtime-unregistered-worktree-removal.ts` (before terminals

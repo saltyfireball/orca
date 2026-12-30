@@ -5,6 +5,7 @@ import {
   mapWithConcurrency
 } from '#shared/concurrency/map-with-concurrency'
 import type { RefusedDiscard } from '#shared/source-control/listing/source-control-discard-all-sequence'
+import { forkFindNestedRepoDiscardRefusals } from '../../../fork/nested-repo-work/nested-repo-discard'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 import { ancestorDirectories } from '../../repositories/discovery/repo-git-marker-scan'
 import { listWorktreesStrict } from '../../worktrees/catalog/worktree-listing'
@@ -65,5 +66,8 @@ export async function findNestedWorktreeRefusals(
       })
     }
   }
-  return refused
+  const held = new Set(refused.map(({ path: refusedPath }) => refusedPath))
+  const rest = [...folders.keys()].filter((filePath) => !held.has(filePath))
+  // Fork (BAD-2248): and folders with a separate repository whose work would be lost.
+  return [...refused, ...(await forkFindNestedRepoDiscardRefusals(worktreePath, rest, options))]
 }

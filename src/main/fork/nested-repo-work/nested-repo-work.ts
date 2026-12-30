@@ -62,6 +62,34 @@ async function clonedCommit(git: Git, dir: string): Promise<string[]> {
   return / clone: from /.test(first) ? [first.slice(0, first.indexOf(' '))] : []
 }
 
+const NAMED_COMMITS = 3
+
+/** `label` when `revs` selects a commit, with the newest ones named on request; null when unreadable. */
+async function commitsOnlyHere(
+  git: Git,
+  dir: string,
+  revs: string[],
+  label: string,
+  nameCommits: boolean
+): Promise<string[] | null> {
+  const output = ['-n', String(nameCommits ? NAMED_COMMITS + 1 : 1)]
+  const format = nameCommits ? ['--format=%h %s'] : []
+  const listed = await git(['rev-list', ...output, ...format, ...revs], dir)
+  if (listed === null || !listed.trim()) {
+    return listed === null ? null : []
+  }
+  if (!nameCommits) {
+    return [label]
+  }
+  // rev-list prints a `commit <id>` line before each formatted one.
+  const names = listed
+    .split('\n')
+    .filter((_, index) => index % 2 === 1)
+    .map((line) => line.replace(/\p{C}/gu, ' ').trim().slice(0, 80))
+  const more = names.length > NAMED_COMMITS ? '; and more' : ''
+  return [`${label}: ${names.slice(0, NAMED_COMMITS).join('; ')}${more}`]
+}
+
 /** A status shows neither a paused operation nor what its autostash holds (BAD-2144). */
 async function readPausedWork(dir: string, wslDistro: string | undefined): Promise<string[]> {
   const paused = await readPausedOperation(dir, { wslDistro }).catch(() => undefined)
@@ -72,7 +100,8 @@ async function readNestedWork(
   git: Git,
   root: string,
   path: string,
-  wslDistro: string | undefined
+  wslDistro: string | undefined,
+  nameCommits: boolean
 ): Promise<string[]> {
   const dir = join(root, path)
   const [gitDir, commonDir, prefix] =
@@ -99,30 +128,24 @@ async function readNestedWork(
   const commonPath = common && (await realpath(common).catch(() => null))
   // A linked worktree of a repository elsewhere leaves its commits there; a loose HEAD may be pruned.
   if (gitDir !== commonDir && commonPath && !isPathInsideOrEqual(root, commonPath)) {
-    const loose = await git(
-      ['rev-list', '-n', '1', 'HEAD', '--not', '--branches', '--tags', '--remotes'],
-      dir
+    const loose = await commitsOnlyHere(
+      git,
+      dir,
+      ['HEAD', '--not', '--branches', '--tags', '--remotes'],
+      'commits on no branch',
+      nameCommits
     )
-    return loose?.trim() ? [...work, 'commits on no branch'] : work
+    return [...work, ...(loose ?? [])]
   }
   // The move reads HEAD only; a delete also loses the other branches and the stash.
-  const unpushed = await git(
-    [
-      'rev-list',
-      '-n',
-      '1',
-      '--exclude=refs/tags/*',
-      '--all',
-      '--not',
-      '--remotes',
-      ...(await clonedCommit(git, dir))
-    ],
-    dir
+  const unpushed = await commitsOnlyHere(
+    git,
+    dir,
+    ['--exclude=refs/tags/*', '--all', '--not', '--remotes', ...(await clonedCommit(git, dir))],
+    'commits or a stash on no remote',
+    nameCommits
   )
-  if (unpushed === null) {
-    return [...work, 'unreadable']
-  }
-  return unpushed.trim() ? [...work, 'commits or a stash on no remote'] : work
+  return [...work, ...(unpushed ?? ['unreadable'])]
 }
 
 /** Each checkout below `worktreePath` holding work a delete would lose. Throws when it cannot tell. */
@@ -133,11 +156,14 @@ export async function readNestedRepoWork(
     signal: AbortSignal
     skipSubmodules?: boolean
     approvedWorktrees?: readonly string[]
+    /** BAD-2248: only this folder of the workspace, as Git prints its path. */
+    within?: string
+    nameCommits?: boolean
   }
 ): Promise<NestedRepoWork[]> {
   const host = resolveWorktreeHostPath(worktreePath, options) ?? worktreePath
   const root = await realpath(host)
-  const found = await findNestedCheckouts(root, options.signal)
+  const found = await findNestedCheckouts(root, options.signal, options.within)
   if (found.length === 0) {
     return []
   }
@@ -164,7 +190,7 @@ export async function readNestedRepoWork(
     path,
     work: skipped.has(path)
       ? await readPausedWork(join(root, path), options.wslDistro)
-      : await readNestedWork(git, root, path, options.wslDistro)
+      : await readNestedWork(git, root, path, options.wslDistro, options.nameCommits === true)
   }))
   return repos.filter(({ work }) => work.length > 0)
 }

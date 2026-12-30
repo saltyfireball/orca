@@ -21,6 +21,11 @@ import {
 } from './source-control-entry-failure-toast'
 import type { PendingDiscardConfirmation } from './discard-dialog'
 import type { SourceControlEntryGroups } from '../../../../../../shared/source-control/listing/source-control-section-order'
+import {
+  collectNestedRepoRefusals,
+  nestedRepoDiscardRefusalOf
+} from '@/fork/nested-repo-discard/nested-repo-discard-refusals'
+import { useIsWorktreeShown } from '@/fork/nested-repo-discard/use-shown-worktree'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { runGitPathMutationWithEditorsHeld } from './git-path-mutation-editor-hold'
 import type { SourceControlBulkOperation } from './use-bulk-actions'
@@ -42,8 +47,8 @@ export function useSourceControlDiscardConfirmation({
   grouped: SourceControlEntryGroups
   isExecutingBulk: boolean
   bulkOperation: SourceControlBulkOperation
-  discardMany: (paths: string[]) => Promise<BulkDiscardResult>
-  discardSingle: (path: string) => Promise<void>
+  discardMany: (paths: string[], discardNestedRepos?: boolean) => Promise<BulkDiscardResult>
+  discardSingle: (path: string, discardNestedRepos?: boolean) => Promise<void>
   refreshActiveGitStatusAfterMutation: () => Promise<void>
 }) {
   const scope = useSourceControlScope()
@@ -55,12 +60,19 @@ export function useSourceControlDiscardConfirmation({
     setPendingDiscard(null)
   }
 
+  const isWorktreeShown = useIsWorktreeShown(activeWorktreeId) // Fork (BAD-2248)
+
   const handleDiscard = useCallback(
-    async (entry: GitStatusEntry): Promise<void> => {
+    async (entry: GitStatusEntry, discardNestedRepos = false): Promise<void> => {
       // Catch only discard; later refresh failure must not claim a successful discard failed.
       try {
-        await discardSingle(entry.path)
+        await discardSingle(entry.path, discardNestedRepos)
       } catch (error) {
+        const refusal = nestedRepoDiscardRefusalOf(error)
+        if (refusal && isWorktreeShown(activeWorktreeId)) {
+          setPendingDiscard({ kind: 'entry', entry, nestedRepoRefusals: [refusal] })
+          return
+        }
         console.error('[SourceControl] discard failed', error)
         // Bulk callers aggregate discardSingle failures into their own single toast.
         showSourceControlEntryFailureToast({
@@ -76,12 +88,22 @@ export function useSourceControlDiscardConfirmation({
       dismissSourceControlEntryFailureToast(activeWorktreeId)
       await refreshActiveGitStatusAfterMutation()
     },
-    [activeWorktreeId, discardSingle, refreshActiveGitStatusAfterMutation, worktreePath]
+    [
+      activeWorktreeId,
+      discardSingle,
+      isWorktreeShown,
+      refreshActiveGitStatusAfterMutation,
+      worktreePath
+    ]
   )
 
   // Bulk discard preserves unresolved/local resolutions; shared sequencing also supports older SSH per-file fallback.
   const handleRevertAllInArea = useCallback(
-    async (area: DiscardAllArea, confirmedPaths?: readonly string[]) => {
+    async (
+      area: DiscardAllArea,
+      confirmedPaths?: readonly string[],
+      discardNestedRepos = false
+    ) => {
       if (!worktreePath || !activeWorktreeId || isExecutingBulk) {
         return
       }
@@ -95,6 +117,10 @@ export function useSourceControlDiscardConfirmation({
           const connectionId = sourceControlConnectionId(scope, activeWorktreeId)
           // Aggregate per-file errors into one toast rather than spamming partial failures.
           const errors: unknown[] = []
+          const nested = collectNestedRepoRefusals({
+            discardMany: (filePaths) => discardMany(filePaths, discardNestedRepos),
+            discardOne: (filePath) => discardSingle(filePath, discardNestedRepos)
+          })
           const result = await runDiscardAllForArea(area, paths, {
             // Pending autosaves land first so the host's status read counts them as unstaged edits.
             discardStaged: (filePaths) =>
@@ -112,13 +138,24 @@ export function useSourceControlDiscardConfirmation({
                     filePaths
                   )
               ),
-            discardMany,
-            discardOne: discardSingle,
+            discardMany: nested.discardMany,
+            discardOne: nested.discardOne,
             onError: (error) => {
               errors.push(error)
               console.error('[SourceControl] discard-all failure', error)
             }
           })
+          if (isWorktreeShown(activeWorktreeId)) {
+            const kept = nested.take(result, errors)
+            if (kept.length > 0) {
+              setPendingDiscard({
+                kind: 'area',
+                area,
+                paths: kept.map(({ path }) => path),
+                nestedRepoRefusals: kept.map(({ reason }) => reason)
+              })
+            }
+          }
           if (result.aborted) {
             toast.error(
               translate(
@@ -182,6 +219,7 @@ export function useSourceControlDiscardConfirmation({
       activeWorktreeId,
       grouped,
       isExecutingBulk,
+      isWorktreeShown,
       bulkOperation,
       discardMany,
       discardSingle,
@@ -229,10 +267,14 @@ export function useSourceControlDiscardConfirmation({
     }
     setPendingDiscard(null)
     if (pending.kind === 'entry') {
-      void handleDiscard(pending.entry)
+      void handleDiscard(pending.entry, pending.nestedRepoRefusals !== undefined)
       return
     }
-    void handleRevertAllInArea(pending.area, pending.paths)
+    void handleRevertAllInArea(
+      pending.area,
+      pending.paths,
+      pending.nestedRepoRefusals !== undefined
+    )
   }, [handleDiscard, handleRevertAllInArea, pendingDiscard])
 
   return {

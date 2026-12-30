@@ -11,10 +11,14 @@ const LISTED = 5
 
 export type NestedRepoWork = { path: string; work: string[] }
 
-export function nestedRepoRemovalMessage(found: readonly NestedRepoWork[]): string {
+export function nestedRepoRows(found: readonly NestedRepoWork[]): string {
   const rows = found.slice(0, LISTED).map(({ path, work }) => `${path} (${work.join(', ')})`)
   const more = found.length > LISTED ? `, and ${found.length - LISTED} more` : ''
-  return `${NESTED_REPO_REMOVAL_PREFIX} hold work a delete would lose: ${rows.join(', ')}${more}. ${NOTHING_DELETED}`
+  return `${rows.join(', ')}${more}`
+}
+
+export function nestedRepoRemovalMessage(found: readonly NestedRepoWork[]): string {
+  return `${NESTED_REPO_REMOVAL_PREFIX} hold work a delete would lose: ${nestedRepoRows(found)}. ${NOTHING_DELETED}`
 }
 
 /** `nested` goes in the same message, so a person who forces past it has read all of it. */

@@ -35,6 +35,28 @@ export function forkWithPersonNestedRepoWaiver<T>(
   )
 }
 
+type DiscardRequest = { forkDiscardNestedRepos?: boolean }
+
+/** BAD-2248: the Orca window's own discard, after its second question named the repositories. */
+export function forkWithPersonDiscardWaiver<T>(
+  request: DiscardRequest,
+  run: () => Promise<T>
+): Promise<T> {
+  return waivers.run({ nested: request.forkDiscardNestedRepos === true, submodules: false }, run)
+}
+
+/** A discard over RPC: the waiver counts only for a caller the host does not read as an agent. */
+export async function forkWithCallerDiscardWaiver<T>(
+  ctx: GateContext,
+  request: DiscardRequest,
+  run: () => Promise<T>
+): Promise<T> {
+  const waived =
+    request.forkDiscardNestedRepos === true &&
+    !('forkRepoProgramsOff' in (await forkAgentCreateProgramsOff(ctx, {})))
+  return forkWithPersonDiscardWaiver({ forkDiscardNestedRepos: waived }, run)
+}
+
 /** A delete over RPC: the waiver counts only for a caller the host does not read as an agent. */
 export async function forkWithCallerNestedRepoWaiver<T>(
   ctx: GateContext,

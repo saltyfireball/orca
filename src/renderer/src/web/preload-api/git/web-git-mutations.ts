@@ -9,12 +9,14 @@ import {
 export async function mutateGitPath(
   method: string,
   worktreePath: string,
-  filePath: string
+  filePath: string,
+  extra: Record<string, unknown> = {}
 ): Promise<void> {
   const file = await resolveRuntimeFilePath(filePath, worktreePath)
   await callRuntimeResult(method, {
     worktree: toRuntimeWorktreeSelector(file.worktree.id),
-    filePath: file.relativePath
+    filePath: file.relativePath,
+    ...extra
   })
 }
 

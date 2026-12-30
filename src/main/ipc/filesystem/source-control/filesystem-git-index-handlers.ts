@@ -11,6 +11,7 @@ import {
   discardChanges,
   bulkDiscardChanges
 } from '../../../git/source-control/mutations/discard-changes'
+import { forkWithPersonDiscardWaiver } from '../../../fork/nested-repo-work/nested-repo-waiver'
 import { discardStagedChanges } from '../../../git/source-control/mutations/discard-staged-changes'
 import type { BulkDiscardReply } from '../../../../shared/source-control/listing/source-control-discard-all-sequence'
 import { resolveRegisteredWorktreePath } from '../../../workspaces/authorized-roots/registered-worktree-roots-cache'
@@ -103,7 +104,12 @@ export function registerFilesystemGitIndexHandlers(
     'git:discard',
     async (
       _event,
-      args: { worktreePath: string; filePath: string; connectionId?: string }
+      args: {
+        worktreePath: string
+        filePath: string
+        connectionId?: string
+        forkDiscardNestedRepos?: boolean
+      }
     ): Promise<void> => {
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
@@ -113,7 +119,9 @@ export function registerFilesystemGitIndexHandlers(
         args.worktreePath,
         worktreePath
       )
-      await discardChanges(worktreePath, filePath, { ...gitOptions, admissionTier: 'interactive' })
+      await forkWithPersonDiscardWaiver(args, () =>
+        discardChanges(worktreePath, filePath, { ...gitOptions, admissionTier: 'interactive' })
+      )
     }
   )
 
@@ -126,6 +134,7 @@ export function registerFilesystemGitIndexHandlers(
         filePaths: string[]
         connectionId?: string
         stagedPaths?: string[]
+        forkDiscardNestedRepos?: boolean
       }
     ): Promise<BulkDiscardReply> => {
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
@@ -150,10 +159,12 @@ export function registerFilesystemGitIndexHandlers(
           discardedStaged: true
         }
       }
-      const { refused } = await bulkDiscardChanges(worktreePath, validatedPaths, {
-        ...gitOptions,
-        admissionTier: 'interactive'
-      })
+      const { refused } = await forkWithPersonDiscardWaiver(args, () =>
+        bulkDiscardChanges(worktreePath, validatedPaths, {
+          ...gitOptions,
+          admissionTier: 'interactive'
+        })
+      )
       return {
         refused: refused.map(({ path, reason }) => ({
           path: requestedPaths[validatedPaths.indexOf(path)],
