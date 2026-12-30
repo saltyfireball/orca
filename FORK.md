@@ -2978,6 +2978,23 @@ ones `SLRM-123 `).
     pane as on a host; the real turn hook then marks the follow-up's turn (removed) or a turn after
     the last report (kept), and an `in-review` workspace is kept until its status moves on.
 
+- **A server answers the guard in time beside a diverged upstream (BAD-2235).** A bot's `orca worktree
+  rm --environment <server>` of its own finished workspace was refused as `target-not-owned` though
+  `worktree ps` named the bot. The guard asks the server's worker cleanup (a dry run of that one
+  workspace) and waits 4 s; in a checkout with a fork and an upstream remote the server ran `git
+  cherry` against every base, and against an upstream far from the fork that took about 5 s, after
+  the fork's own main had already shown nothing unlanded. The lost answer then read as "no owner".
+  - **The rule.** The landing check reads the nearest base first (fewest commits of HEAD it lacks)
+    and stops at one that has them all. A server that does not answer, or not in time, is refused as
+    `owner-unread`, which says so and to try again; a server that names another bot, or none, is
+    still `target-not-owned`. A branch with work on no base is still compared with every base.
+  - **Servers** need this build to answer sooner; the refusal's wording is the asking machine's.
+  - **Test.** `command-guards-own-worker.test.ts`, the cases that name BAD-2235: the guard's real hook
+    entry point and the server's real pass over real git, with the comparison against the upstream
+    never ending.
+  - **Code.** `worker-archive-git.ts` (`nearestFirst`), `command-guards-own-removal.ts` in
+    `src/main/fork/command-guards` and `src/shared/fork`.
+
 - **A workspace under a bot home is that bot's, worker or not (BAD-1303).** A workspace created on a
   paired server with a parent in another Orca store (`orca worktree create --environment <server>
   --parent-worktree <a bot's home> --parent-environment <the home machine>`, as a chat bridge does)
@@ -11368,6 +11385,7 @@ ones `SLRM-123 `).
     firm denial in the command, `git worktree remove`, the main checkout and folder workspaces. The
     check runs inside the hook's 8 s wait; a check that does not finish in 6 s refuses. A refusal
     names the failed condition (`caller-has-no-bot`, `target-unresolved`, `target-not-owned`,
+    `owner-unread` (BAD-2235: a paired server did not say who owns it),
     `caller-inside-target`, `agent-running`, `uncommitted-changes`, `branch-not-merged`,
     `timed-out`). Every allowed removal is a line in `fork-command-guard-audit.json` (`orca
     command-guards list` marks it `ALLOWED`) with the bot, workspace, branch, whether the branch
@@ -17937,6 +17955,7 @@ Apply these in this order. Each one is a single commit.
 887. `BAD-2234 Tests: a local Worker whose port was taken between the pick and the start is started again on new ports, so the Blackfish Cloud tests step no longer fails on "Address already in use"`
 888. `BAD-2233 A rewind keeps files the chat's agent did not make or change, or lists them and asks first; orca checkpoint restore keeps files the checkpoint lacks unless --delete-new`
 889. `BAD-2233 A rewind asks before it deletes a hand-made file the agent edited or moved, and names the agent's own files it deletes; a plain orca checkpoint restore keeps a file an earlier restore brought back`
+890. `BAD-2235 A bot can remove its own finished workspace on a paired server whose checkout has a diverged upstream: the landing check stops at the first base that holds the work, and a server that does not answer in time is named as the reason`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

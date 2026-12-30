@@ -92,8 +92,18 @@ function homeRuntime(): OrcaRuntimeService {
   return withFlatParts({
     getOrchestrationDb: () => homeDb,
     isWorkerAgentInTurn: () => inTurn,
-    callOrchestrationWorkerServer: (id: string, method: string, params: unknown) =>
-      serverCall(id, method, params),
+    callOrchestrationWorkerServer: (
+      id: string,
+      method: string,
+      params: unknown,
+      timeoutMs: number
+    ) =>
+      Promise.race([
+        serverCall(id, method, params),
+        new Promise((_resolve, reject) => {
+          setTimeout(() => reject(new Error('timed out')), timeoutMs).unref()
+        })
+      ]),
     bots: {
       list: () => TEST_BOTS.map((bot) => ({ ...bot, folderWorkspaceId: `home-${bot.id}` }))
     },
@@ -209,6 +219,9 @@ describe('a workspace a bot started on a paired server (case 2)', () => {
   let serverRepo: string
   let workspace: { id: string; path: string }
   let serverAgents: OwnRemovalPsAgent[]
+  /** The bot the server's own records name for the worker; null when it was started from elsewhere. */
+  let serverBot: (typeof TEST_BOTS)[number] | null
+  let serverGit: LostWorkSandbox['git']
 
   /** The server's own fork.workerCleanup.run: the real pass over its database and checkout. */
   async function serverCleanup(raw: unknown) {
@@ -233,9 +246,8 @@ describe('a workspace a bot started on a paired server (case 2)', () => {
             : undefined,
         turnStartedAt: () => undefined,
         focused: new Set(),
-        // The server knows no bot: the worker was started from another machine.
-        botOf: () => null,
-        landing: (worktree) => readWorkerArchiveLanding(sandbox.git, worktree.path, undefined),
+        botOf: () => serverBot,
+        landing: (worktree) => readWorkerArchiveLanding(serverGit, worktree.path, undefined),
         remove: async () => undefined
       },
       {
@@ -265,6 +277,8 @@ describe('a workspace a bot started on a paired server (case 2)', () => {
     await sandbox.run(path, 'fetch', '-q', 'origin')
     workspace = { id: `repo-lab::${path}`, path }
     serverAgents = []
+    serverBot = null
+    serverGit = sandbox.git
 
     const dispatchId = botDispatch(homeDb)
     homeDb.db
@@ -351,6 +365,47 @@ describe('a workspace a bot started on a paired server (case 2)', () => {
     expect(message(await ask(`${remove.replace(SERVER.name, 'other-server')}`))).toContain(
       'target-unresolved'
     )
+  })
+
+  describe('when only the server knows whose worker it was (BAD-2235)', () => {
+    const remove = (): string =>
+      `orca worktree rm --worktree id:${workspace.id} --environment ${SERVER.name}`
+
+    beforeEach(() => {
+      homeDb.db.prepare('DELETE FROM federated_dispatches').run()
+      serverBot = TEST_BOTS[0]
+      start({ psBot: { [home.id]: 'Pixie' }, paneOf: panes })
+    })
+
+    it('answers in time for a branch on the fork while the upstream has moved far away', async () => {
+      const fork = join(sandbox.root, 'team.git')
+      await sandbox.run(sandbox.root, 'init', '-q', '--bare', '-b', 'main', fork)
+      await sandbox.run(serverRepo, 'remote', 'add', 'team', fork)
+      await sandbox.run(workspace.path, 'push', '-q', 'team', 'bad-7-lab-work:main')
+      await sandbox.run(serverRepo, 'fetch', '-q', 'team')
+      await sandbox.run(serverRepo, 'remote', 'set-head', 'team', 'main')
+      // Comparing patches with a diverged upstream outlasts the guard's wait.
+      serverGit = (args, options) =>
+        args[0] === 'cherry' && args[1] === 'origin/main'
+          ? new Promise(() => undefined)
+          : sandbox.git(args, options)
+      expect(await ask(remove())).toBeNull()
+      expect(message(await ask(remove(), 'tab:2'))).toContain('target-not-owned')
+      expect(message(await ask(`${remove()} --force`))).toContain('without --force')
+      serverBot = null
+      expect(message(await ask(remove()))).toContain('target-not-owned')
+    })
+
+    it('still refuses when the server does not answer, and says that is why', async () => {
+      const answering = serverCall
+      serverCall = (id, method, params) =>
+        method === 'fork.workerCleanup.run'
+          ? Promise.reject(new Error('timed out'))
+          : answering(id, method, params)
+      const refused = message(await ask(remove()))
+      expect(refused).toContain('owner-unread')
+      expect(refused).not.toContain('target-not-owned')
+    })
   })
 
   it('refuses work that is not on the base, and lets leftovers through (case 3, BAD-1165)', async () => {

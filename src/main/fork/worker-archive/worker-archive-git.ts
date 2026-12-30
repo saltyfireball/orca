@@ -77,7 +77,28 @@ export async function workerArchiveBases(
   return bases
 }
 
-/** Commits on HEAD that no base has, by patch: the fewest over the bases; null when unreadable. */
+/** The bases by how many commits HEAD has that each lacks, fewest first; unreadable ones last. */
+async function nearestFirst(
+  git: LostWorkGit,
+  cwd: string,
+  bases: readonly string[],
+  signal?: AbortSignal
+): Promise<string[]> {
+  const ahead = await Promise.all(
+    bases.map(async (base) => {
+      const out = await tryGit(git, ['rev-list', '--count', `${base}..HEAD`], { cwd, signal })
+      const count = Number.parseInt(out?.trim() ?? '', 10)
+      return { base, count: Number.isFinite(count) ? count : Number.MAX_SAFE_INTEGER }
+    })
+  )
+  return ahead.sort((a, b) => a.count - b.count).map(({ base }) => base)
+}
+
+/**
+ * Commits on HEAD that no base has, by patch: the fewest over the bases; null when unreadable.
+ * Stops at a base that has them all: `git cherry` against a diverged upstream takes seconds, more
+ * than the command guard waits for this answer (BAD-2235).
+ */
 async function countUnlanded(
   git: LostWorkGit,
   cwd: string,
@@ -85,10 +106,13 @@ async function countUnlanded(
   signal?: AbortSignal
 ): Promise<{ count: number; base: string } | null> {
   let best: { count: number; base: string } | null = null
-  for (const base of bases) {
+  for (const base of await nearestFirst(git, cwd, bases, signal)) {
     const count = await countUnmergedCommits(git, cwd, base, 'HEAD', signal)
     if (count !== null && (best === null || count < best.count)) {
       best = { count, base }
+    }
+    if (count === 0) {
+      break
     }
   }
   return best

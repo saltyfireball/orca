@@ -9,6 +9,8 @@ export type OwnWorktreeRemovalFacts = {
   target: { id: string; branch: string } | null
   /** The bot that owns the target workspace (under its home, or made by a worker it started). */
   targetBot: string | null
+  /** BAD-2235: the paired server did not say who owns the workspace. */
+  ownerUnread?: boolean
   /** The calling agent runs in the target workspace itself. */
   callerInsideTarget: boolean
   /** Agents open in the target workspace, besides the bot's own finished, idle workers (BAD-1031). */
@@ -30,6 +32,7 @@ export type OwnWorktreeRemovalCondition =
   | 'caller-has-no-bot'
   | 'target-unresolved'
   | 'target-not-owned'
+  | 'owner-unread'
   | 'caller-inside-target'
   | 'agent-running'
   | 'uncommitted-changes'
@@ -68,6 +71,12 @@ export function decideOwnWorktreeRemoval(
     return refuse(
       'target-unresolved',
       'Orca could not resolve the workspace this command removes, so it cannot check who owns it.'
+    )
+  }
+  if (targetBot === null && facts.ownerUnread) {
+    return refuse(
+      'owner-unread',
+      `${facts.server ?? 'The host'} did not answer who owns the workspace, or not in time, so Orca cannot tell it is this bot's (${callerBot}). Try again.`
     )
   }
   if (targetBot !== callerBot) {
