@@ -5,12 +5,13 @@ import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-s
 import { isPlainRecord } from '#shared/validation/plain-record'
 import { parseAgentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { companionDiffCallIdForItemId } from '#shared/native-chat/tools/native-chat-companion-diff'
+import type { NativeChatEditPatch } from '#shared/native-chat/native-chat-types'
 import { editFilesFromToolPair } from '#shared/native-chat/tools/native-chat-edit-normalize'
 import { isNativeChatFileCountPath } from '#shared/native-chat/tools/native-chat-edit-patch-files'
 import {
   agentPatched,
+  agentRewrote,
   agentSwapped,
-  agentWroteWhole,
   type ForkAgentTextEdit
 } from './rewind-agent-text'
 import type { AgentSessionJournalReads } from '../../native-chat/agent-session-journal/journal-reads'
@@ -35,13 +36,11 @@ export type ForkAgentFileChange = {
   made?: boolean
   /** Where the agent moved the file from. */
   from?: string
-  /** The file was there before the agent said it made it or moved another over it. */
-  existed?: boolean
-  sequence?: number
+  sequence: number
   /** What the edit made of the file's text; unset when the chat does not say. */
   text?: ForkAgentTextEdit
 }
-type Change = ForkAgentFileChange
+type Change = Omit<ForkAgentFileChange, 'sequence'>
 
 function field(input: unknown, name: string): string | null {
   const value: unknown =
@@ -57,13 +56,21 @@ function writtenFile(input: unknown): string | null {
   return cut ? String(JSON.parse(cut)) : named
 }
 
-function writtenText(input: unknown): ForkAgentTextEdit | undefined {
-  const entries: unknown =
-    isPlainRecord(input) && Array.isArray(input.edits) ? input.edits : [input]
-  const content = field(input, 'content') ?? field(input, 'file_text')
+function writtenText(
+  input: unknown,
+  editPatch: NativeChatEditPatch | undefined
+): ForkAgentTextEdit | undefined {
+  const [patch] =
+    (editPatch?.hunks.length &&
+      editFilesFromToolPair({ name: 'Edit', input, state: 'completed', result: { editPatch } })) ||
+    []
+  const patched = patch && agentPatched(patch)
+  const call = isPlainRecord(input) ? input : {}
+  const content = typeof call.content === 'string' ? call.content : field(input, 'file_text')
   if (content !== null) {
-    return agentWroteWhole(content)
+    return agentRewrote(content, patched)
   }
+  const entries: unknown = Array.isArray(call.edits) ? call.edits : [input]
   if (!Array.isArray(entries)) {
     return undefined
   }
@@ -72,7 +79,9 @@ function writtenText(input: unknown): ForkAgentTextEdit | undefined {
     to: field(entry, 'new_string') ?? '',
     all: isPlainRecord(entry) && entry.replace_all === true
   }))
-  return agentSwapped(swaps)
+  const swapped = agentSwapped(swaps)
+  // Claude also finds a snippet that differs a little from the file; its patch has the file's own rows.
+  return (before) => swapped(before) ?? patched?.(before) ?? null
 }
 
 function editedFiles(pair: Parameters<typeof editFilesFromToolPair>[0]): Change[] {
@@ -111,7 +120,9 @@ function changesOf(body: AgentJournalItemBody): Change[] {
   if (FILE_TOOLS.has(body.name)) {
     const path = body.editPatch?.filePath ?? writtenFile(body.input)
     const made = CREATED.test(body.output?.head ?? '')
-    return path ? [{ path, ...(made ? { made } : {}), text: writtenText(body.input) }] : []
+    return path
+      ? [{ path, ...(made ? { made } : {}), text: writtenText(body.input, body.editPatch) }]
+      : []
   }
   const changes = editedFiles({
     name: body.name,
@@ -133,7 +144,7 @@ export async function forkAgentFilesSince(
   if (since === undefined) {
     return []
   }
-  const found: { changes: Change[]; call: string | null; own?: string }[] = []
+  const found: { changes: ForkAgentFileChange[]; call: string | null; own?: string }[] = []
   const finished = new Set<string>()
   await reads.visitItems(
     { kinds: ['tool-call', 'diff'], ...(signal ? { signal } : {}) },

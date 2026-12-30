@@ -17,18 +17,13 @@ import type { CheckpointGitTarget } from '../../native-chat/checkpoints/git-chec
 import { resolveContainedHostTarget } from '../../native-chat/checkpoints/git-checkpoint-path-containment'
 import type { SeededRestoreContext } from '../../native-chat/checkpoints/git-checkpoint-restore-context'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
-import type { ForkAgentFileChange } from './rewind-agent-files'
+import type { ForkAgentFile } from './rewind-agent-made'
 import { holdsAgentText } from './rewind-agent-text'
 
 const STAT_CONCURRENCY = 32
 
-/** `text`: what the file holds after the agent's edits; null when not known. */
-type AgentWritten = { made: boolean; text: string | null }
-
 export type RewindHandMade = {
-  /** The chat's folder as its agent knows it, which may be a link to the real one. */
-  chatFolder: string
-  agentFiles: readonly ForkAgentFileChange[]
+  agentFiles: readonly ForkAgentFile[]
   agreed: ReadonlySet<string>
   /** The agent's files that the window named; unset while the window is being made. */
   named?: ReadonlySet<string>
@@ -36,18 +31,16 @@ export type RewindHandMade = {
   found: Map<string, { deletes: boolean; own: boolean }>
   /** The agent's own files that a rewind deletes, by name. */
   removes: Set<string>
-  /** Set by the project's own repository, before its submodules. */
-  folder?: { root: string; written: ReadonlyMap<string, AgentWritten> }
+  /** Set by the project's own repository, before its submodules. `written`: each file's `text`. */
+  folder?: { root: string; written: ReadonlyMap<string, string | null> }
 }
 
 export function rewindHandMade(
-  chatFolder: string,
-  agentFiles: readonly ForkAgentFileChange[],
+  agentFiles: readonly ForkAgentFile[],
   agreed: readonly string[] = [],
   named?: ReadonlySet<string>
 ): RewindHandMade {
   return {
-    chatFolder,
     agentFiles,
     agreed: new Set(agreed),
     ...(named ? { named } : {}),
@@ -57,7 +50,7 @@ export function rewindHandMade(
 }
 
 /** Git inside WSL answers with Linux paths on a Windows host. */
-const pathsOf = (folder: string) => (folder.startsWith('/') ? path.posix : path)
+export const pathsOf = (folder: string) => (folder.startsWith('/') ? path.posix : path)
 
 function fileKey(folder: string, file: string): string {
   const full = pathsOf(folder).resolve(folder, file)
@@ -72,31 +65,6 @@ export function agentFileInChat(chatFolder: string, file: string): string | null
   const outside =
     inKnown === '..' || inKnown.startsWith(`..${paths.sep}`) || paths.isAbsolute(inKnown)
   return outside ? null : inKnown.split(paths.sep).join('/')
-}
-
-/** The files the agent wrote. One it moved is its own only if it made it. */
-function agentWritten(handMade: RewindHandMade, root: string): Map<string, AgentWritten> {
-  const keyOf = (file: string) => fileKey(root, agentFileInChat(handMade.chatFolder, file) ?? file)
-  const written = new Map<string, AgentWritten>()
-  for (const { path: file, gone, made, from, existed, text } of handMade.agentFiles) {
-    const key = keyOf(file)
-    if (gone) {
-      written.delete(key)
-      continue
-    }
-    const source = from ? keyOf(from) : key
-    const before = written.get(source)
-    if (from) {
-      written.delete(source)
-    }
-    written.set(key, {
-      made: from
-        ? before?.made === true && !existed
-        : (before?.made ?? (made === true && !existed)),
-      text: text?.(before?.text ?? null) ?? null
-    })
-  }
-  return written
 }
 
 /** The files below `folder`, or null when it holds a repository, whose files are never listed. */
@@ -138,7 +106,10 @@ export function rewindHandMadeKeeper(
   }
   if (!handMade.folder) {
     const root = pathsOf(topLevel).join(topLevel, cwdPrefix)
-    handMade.folder = { root, written: agentWritten(handMade, root) }
+    const written = new Map(
+      handMade.agentFiles.map((file) => [fileKey(root, file.path), file.text])
+    )
+    handMade.folder = { root, written }
   }
   const { root, written } = handMade.folder
   const holds = async (relFromTop: string, text: string | null): Promise<boolean> => {
@@ -157,8 +128,7 @@ export function rewindHandMadeKeeper(
       return false
     }
     const wrote = written.get(fileKey(topLevel, relFromTop))
-    const own =
-      wrote !== undefined && (!deletes || (wrote.made && (await holds(relFromTop, wrote.text))))
+    const own = wrote !== undefined && (!deletes || (await holds(relFromTop, wrote)))
     if (!own || (deletes && handMade.named?.has(name) === false)) {
       handMade.found.set(name, { deletes, own })
       return true

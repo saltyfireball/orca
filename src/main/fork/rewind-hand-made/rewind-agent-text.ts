@@ -6,16 +6,25 @@ import type {
   NativeChatEditLine
 } from '#shared/native-chat/tools/native-chat-edit-model'
 
-/** The text after an edit; null when it cannot be known. */
+/** The text after an edit of `before`, null for a new file; null when it cannot be known. */
 export type ForkAgentTextEdit = (before: string | null) => string | null
 
 const plain = (text: string) => text.replaceAll('\r\n', '\n')
 const linesOf = (text: string) => plain(text).replace(/\n$/, '').split('\n')
 
-export const agentWroteWhole =
-  (text: string): ForkAgentTextEdit =>
-  () =>
-    text
+const isSameText = (a: string, b: string) => linesOf(a).join('\n') === linesOf(b).join('\n')
+
+/** A whole new text. Over an older one it shows nothing of what was there, so the edit's own patch
+ *  must lead from the text known to the new one. */
+export function agentRewrote(text: string, patched?: ForkAgentTextEdit): ForkAgentTextEdit {
+  return (before) => {
+    if (before === null) {
+      return text
+    }
+    const led = patched ? patched(before) : before
+    return led !== null && isSameText(led, text) ? text : null
+  }
+}
 
 /** The snippets an edit tool swapped, as its input names them. */
 export function agentSwapped(
@@ -48,13 +57,18 @@ function regionsOf(lines: readonly NativeChatEditLine[]): NativeChatEditLine[][]
   return regions.filter((region) => region.length > 0)
 }
 
+const rowText = (line: NativeChatEditLine) => line.text.replace(/\r$/, '')
+
+/** Always with a last newline, or a blank last row would be taken for one. */
+const textOf = (rows: readonly string[]) => rows.map((row) => `${row}\n`).join('')
+
 /** The rows of a patch, put on the text before it. */
 export function agentPatched(file: NativeChatEditFile): ForkAgentTextEdit {
   if (file.truncated) {
     return () => null
   }
   if (file.changeKind === 'added') {
-    return agentWroteWhole(file.lines.map((line) => line.text).join('\n'))
+    return agentRewrote(textOf(file.lines.map(rowText)))
   }
   return (before) => {
     if (before === null) {
@@ -64,22 +78,23 @@ export function agentPatched(file: NativeChatEditFile): ForkAgentTextEdit {
     let next = 0
     let shift = 0
     for (const region of regionsOf(file.lines)) {
-      const old = region.filter((line) => line.kind !== 'add').map((line) => line.text)
-      const now = region.filter((line) => line.kind !== 'del').map((line) => line.text)
+      const old = region.filter((line) => line.kind !== 'add').map(rowText)
+      const now = region.filter((line) => line.kind !== 'del').map(rowText)
       const numbered = region.find((line) => line.oldLineNumber !== null)?.oldLineNumber
       const fits = (at: number) => old.every((line, index) => text[at + index] === line)
       let at = numbered ? numbered - 1 + shift : next
       while (!numbered && at < text.length && !fits(at)) {
         at += 1
       }
-      if (old.length === 0 || !fits(at)) {
+      if (old.length === 0 ? before !== '' : !fits(at)) {
         return null
       }
-      text.splice(at, old.length, ...now)
+      // An empty file still splits into one row.
+      text.splice(at, before === '' ? 1 : old.length, ...now)
       next = at + now.length
       shift += now.length - old.length
     }
-    return text.join('\n')
+    return textOf(text)
   }
 }
 
@@ -90,5 +105,5 @@ export async function holdsAgentText(hostPath: string, text: string): Promise<bo
   if (!stats.isFile() || stats.size > Buffer.byteLength(text) * 2 + 2) {
     return false
   }
-  return linesOf(await readFile(hostPath, 'utf8')).join('\n') === linesOf(text).join('\n')
+  return isSameText(await readFile(hostPath, 'utf8'), text)
 }

@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
+import { structuredPatch } from 'diff'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
@@ -20,6 +21,8 @@ import {
   hostTestOperationId
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { journalPayload } from '../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
+import { turnCheckpointRef } from '../../native-chat/checkpoints/rewind-checkpoint-budget'
+import { claudeJournalEditPatch } from '../../native-chat/transcript-decoding/claude-edit-patch'
 import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 
 installRealWorkerThreadChildProcesses()
@@ -93,6 +96,28 @@ const agentMoved = (from: string, to: string) =>
     },
     state: 'completed'
   })
+
+/** Claude's Write as it runs: the file on disk, its answer, and its patch from what the disk held. */
+async function agentWrites(name: string, content: string, { patch = true } = {}) {
+  const originalFile = existsSync(at(name)) ? await read(name) : null
+  await writeFile(at(name), content)
+  const input = { file_path: at(name), content }
+  const { hunks } = structuredPatch(name, name, originalFile ?? content, content)
+  const editPatch = claudeJournalEditPatch(
+    { tool_use_result: { filePath: at(name), content, structuredPatch: hunks, originalFile } },
+    input
+  )
+  await row({
+    kind: 'tool-call',
+    name: 'Write',
+    input,
+    state: 'completed',
+    output: journalPayload(
+      originalFile === null ? `${CREATED}${at(name)}` : `The file ${at(name)} has been updated.`
+    ),
+    ...(editPatch && patch ? { editPatch } : {})
+  })
+}
 
 /** A turn is sent and answered; the checkpoint is taken before it. Returns the message's id. */
 async function turn(): Promise<string> {
@@ -390,4 +415,125 @@ it('a second rewind does not take a hand-made file for one the first took away',
   })
   expect(await rewind(first)).toMatchObject({ ok: true, value: { filesRestored: true } })
   expect(await read('notes.txt')).toBe('by hand\n')
+})
+
+const PLAN = '# Plan\n\n- one\n- two\n- three\n- four\n- five\n'
+
+it("asks about a file with a person's text for good, also once the agent rewrote it whole (BAD-2236)", async () => {
+  const itemId = await turn()
+  for (const name of ['paragraph.md', 'line.md', 'moved-over.md', 'dropped.md', 'again.md']) {
+    await agentWrites(name, PLAN)
+  }
+  await writeFile(at('paragraph.md'), `${PLAN}\nWritten by hand.\n`)
+  await writeFile(at('line.md'), PLAN.replace('- three', '- three, by hand'))
+  await writeFile(at('mine.md'), 'by hand\n')
+  await rename(at('mine.md'), at('moved-over.md'))
+  await writeFile(at('dropped.md'), `${PLAN}\nWritten by hand.\n`)
+  await writeFile(at('again.md'), `${PLAN}\nWritten by hand.\n`)
+  await turn()
+  await agentWrites('paragraph.md', `${PLAN.replace('# Plan', '# New')}\nWritten by hand.\n`)
+  await agentWrites(
+    'line.md',
+    PLAN.replace('- three', '- three, by hand').replace('# Plan', '# New')
+  )
+  await agentWrites('moved-over.md', '# New\nby hand\n')
+  await agentWrites('dropped.md', PLAN)
+  // Taken away and made anew under the same name, with the person's text copied.
+  await rm(at('again.md'))
+  await turn()
+  await agentWrites('again.md', `# New\n\nWritten by hand.\n`)
+  await turn()
+  await agentWrites('paragraph.md', `# Newer\n\nWritten by hand.\n`)
+
+  const names = ['again.md', 'dropped.md', 'line.md', 'moved-over.md', 'paragraph.md']
+  expect(await check(itemId)).toEqual({
+    canRestoreFiles: true,
+    filesUnsure: names.map((name) => ({ path: name, deletes: true }))
+  })
+  expect(await rewind(itemId)).toMatchObject({
+    ok: true,
+    value: { filesRestored: true, filesHandMade: names }
+  })
+  expect(await read('paragraph.md')).toBe('# Newer\n\nWritten by hand.\n')
+})
+
+it('asks about a file a person changed in the middle of a turn, once the agent rewrote it (BAD-2236)', async () => {
+  const itemId = await turn()
+  // The person's text far from the agent's change, in its rows, and dropped again by the agent.
+  for (const name of ['far.md', 'near.md', 'dropped.md', 'no-patch.md']) {
+    await agentWrites(name, PLAN)
+  }
+  await writeFile(at('far.md'), `${PLAN}\nWritten by hand.\n`)
+  await writeFile(at('near.md'), PLAN.replace('- one', '- one, by hand'))
+  await writeFile(at('dropped.md'), `${PLAN}\nWritten by hand.\n`)
+  await agentWrites('far.md', `${PLAN.replace('# Plan', '# New')}\nWritten by hand.\n`)
+  await agentWrites('near.md', PLAN.replace('- one', '- one, by hand').replace('# Plan', '# New'))
+  await agentWrites('dropped.md', PLAN)
+  // The chat does not say what the rewrite replaced.
+  await agentWrites('no-patch.md', '# New\n', { patch: false })
+
+  expect(await check(itemId)).toEqual({
+    canRestoreFiles: true,
+    filesUnsure: ['dropped.md', 'far.md', 'near.md', 'no-patch.md'].map((name) => ({
+      path: name,
+      deletes: true
+    }))
+  })
+  await rewind(itemId)
+  expect(await read('far.md')).toBe(`${PLAN.replace('# Plan', '# New')}\nWritten by hand.\n`)
+})
+
+it("asks about the agent's files when a snapshot after them failed (BAD-2236)", async () => {
+  const itemId = await turn()
+  await agentWrites('before.md', PLAN)
+  const failed = await turn()
+  await agentWrites('after.md', PLAN)
+  await turn()
+  await agentWrites('last.md', PLAN)
+  git('update-ref', '-d', turnCheckpointRef(SESSION, failed))
+
+  expect(await check(itemId)).toEqual({
+    canRestoreFiles: true,
+    filesUnsure: [
+      { path: 'after.md', deletes: true },
+      { path: 'before.md', deletes: true }
+    ],
+    filesAgentMade: ['last.md']
+  })
+})
+
+it('asks nothing about files that only the agent made and edited, over many turns (BAD-2236)', async () => {
+  const commit = ['-c', 'user.name=T', '-c', 'user.email=t@example.test', 'commit', '-q']
+  const source = path.join(path.dirname(repo), 'nested')
+  git('clone', '-q', repo, source)
+  git('-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', source, 'nested')
+  git(...commit, '-m', 'a submodule')
+  const itemId = await turn()
+  await mkdir(at('docs'))
+  const names = ['a.md', 'b.md', 'c.md', 'docs/d.md', 'e.md', 'f.md', 'nested/g.md']
+  for (const name of names) {
+    await agentWrites(name, name === 'e.md' ? '' : PLAN)
+  }
+  await agentWrites('b.md', PLAN.replace('# Plan', '# New'))
+  await turn()
+  await agentWrites('b.md', PLAN.replace('- five', '- six\n\t- tab  \n'))
+  await agentWrites('c.md', PLAN)
+  await agentWrites('e.md', PLAN)
+  await writeFile(at('f.md'), PLAN.replace('- two', '- 2'))
+  await row({
+    kind: 'tool-call',
+    name: 'Edit',
+    input: { file_path: at('f.md'), old_string: '- two', new_string: '- 2' },
+    state: 'completed'
+  })
+  await turn()
+  await agentWrites('b.md', '# Newer, no last line end')
+  await agentWrites('docs/d.md', 'other\n')
+  await agentWrites('f.md', PLAN)
+  await agentWrites('nested/g.md', 'other\n')
+  await turn()
+
+  expect(await check(itemId)).toEqual({ canRestoreFiles: true, filesAgentMade: names })
+  await rewind(itemId)
+  expect(names.filter((name) => existsSync(at(name)))).toEqual([])
 })

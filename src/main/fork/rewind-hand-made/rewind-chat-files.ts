@@ -2,8 +2,8 @@
 // the snapshots of the messages after it.
 import type { AgentSessionJournalReads } from '../../native-chat/agent-session-journal/journal-reads'
 import type { RewindCheckpointStorage } from '../../native-chat/checkpoints/rewind-checkpoint-storage'
-import { forkAgentFilesSince, type ForkAgentFileChange } from './rewind-agent-files'
-import { forkCheckAgentMade } from './rewind-agent-made'
+import { forkAgentFilesSince } from './rewind-agent-files'
+import { forkReplayAgentFiles, type ForkAgentFile } from './rewind-agent-made'
 
 export async function forkAgentFilesOfChat(input: {
   reads: Pick<AgentSessionJournalReads, 'canonicalItemId' | 'item' | 'visitItems'>
@@ -11,12 +11,9 @@ export async function forkAgentFilesOfChat(input: {
   sessionId: string
   itemId: string
   signal?: AbortSignal
-}): Promise<ForkAgentFileChange[]> {
+}): Promise<ForkAgentFile[]> {
   const { reads, storage, sessionId, itemId, signal } = input
   const changes = await forkAgentFilesSince(reads, itemId, signal)
-  if (!changes.some(({ made, from }) => made || from)) {
-    return changes
-  }
   const sequenceOf = async (id: string) =>
     (await reads.item(await reads.canonicalItemId(id)))?.sequence
   const since = await sequenceOf(itemId)
@@ -27,16 +24,18 @@ export async function forkAgentFilesOfChat(input: {
   if (!target || since === undefined) {
     return []
   }
-  const snapshots: { ref: string; sequence: number }[] = []
+  const snapshots: { ref: string | null; sequence: number }[] = []
   for (const row of rows) {
-    if (row.status === 'ready' && row.cwd === target.cwd && row.wslDistro === target.wslDistro) {
-      const sequence = await sequenceOf(row.itemId)
-      if (sequence !== undefined && sequence > since) {
-        snapshots.push({ ref: row.checkpointRef, sequence })
-      }
+    const sequence = await sequenceOf(row.itemId)
+    if (sequence !== undefined && sequence > since) {
+      const ofFolder = row.cwd === target.cwd && row.wslDistro === target.wslDistro
+      snapshots.push({
+        ref: ofFolder && row.status === 'ready' ? row.checkpointRef : null,
+        sequence
+      })
     }
   }
-  return forkCheckAgentMade(changes, {
+  return forkReplayAgentFiles(changes, {
     cwd: target.cwd,
     linkedFolder: target.linkedFolder,
     wslDistro: target.wslDistro,

@@ -7,7 +7,7 @@ import type {
   StructuredAgentSessionHostSession
 } from '../agent-session-wire/host/structured-agent-session-host-types'
 import { hostStructuredAgentSessionCurrentWork } from '../agent-session-wire/observations/structured-agent-session-host-current-work'
-import type { ForkAgentFileChange } from '../../fork/rewind-hand-made/rewind-agent-files'
+import type { ForkAgentFile } from '../../fork/rewind-hand-made/rewind-agent-made'
 import { forkAgentFilesOfChat } from '../../fork/rewind-hand-made/rewind-chat-files'
 import { rewindCheckpointStorage } from './rewind-checkpoint-storage'
 import { RewindCheckpointService, type RewindFileRestoreOutcome } from './rewind-checkpoint-service'
@@ -214,7 +214,7 @@ export function createStructuredAgentSessionRewindCheckpoints(
     sessionId: string,
     itemId: string,
     signal?: AbortSignal
-  ): Promise<readonly ForkAgentFileChange[]> => {
+  ): Promise<readonly ForkAgentFile[]> => {
     const { deps, sessions } = readHost()
     const reads = sessions.get(sessionId)?.journal.reads
     try {

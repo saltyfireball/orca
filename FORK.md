@@ -11083,13 +11083,26 @@ ones `SLRM-123 `).
     a snapshot that has the file or cannot be read, the file is asked about. A file the agent moved
     is its own only if it made it. BAD-2236: such a file must also still hold what the agent wrote. The
     chat keeps each finished edit whole, so its edits are replayed and compared with the disk
-    (`rewind-agent-text.ts`); where they differ, or cannot be replayed, the file is asked about. That
-    covers a hand-made file moved over the agent's by a command, a person's own lines in it, and also a
+    (`rewind-agent-text.ts`); where they differ, or cannot be replayed, the file is asked about. A file
+    that ever held anything else is asked about for the rest of the chat, whatever is written over it or
+    under its name later, since the agent may have kept a person's text in its new version. So the
+    replay (`rewind-agent-made.ts`) is also compared with the snapshot of every message on the way, by
+    git's blob names (`rewind-agent-snapshots.ts`), and a rewrite of a whole file counts only when the
+    patch in Claude's answer leads from the replayed text to the new one, which shows an edit in the
+    middle of a turn. A failed snapshot, or a rewrite without a whole patch, counts as something else.
+    That covers a hand-made file moved over the agent's by a command, a person's own lines in it, and also a
     formatter's changes. The files that go without a tick are named too (`filesAgentMade`), and the host
     remembers those names: a rewind deletes no other, so when the list was cut at 10 s or 200 names, or
     no window was open, the rest is kept, and the chat names it, the agent's first.
     Limits: a file that was there at the message and that the agent also edited is rewound whole, with
     the person's edits in it, and the window says so; a Codex file past 2,000 lines is asked about.
+    Not seen: a person's text that the agent puts into a file of its own (from a message, or from another
+    file); text a person adds and takes away again with no snapshot and no rewrite in between; a changed
+    last newline or line ends; a hand-made file that Codex overwrites in the turn it was made in and calls
+    added. A message sent into a running turn, or by an automation, has no snapshot, so there only the
+    patches tell. Asked about though all the agent's own: files a shell command or a formatter changed,
+    removed or renamed, a rewrite whose patch passes 2,000 rows or 36 KB, one by an agent that gives no patch
+    (Codex "adds" a file that is there), and files git stores through a filter such as LFS.
     `orca checkpoint restore` has no chat to read, so it keeps every file the checkpoint lacks, names
     them and says how to delete them: `--delete-new`, which an undo reverses. That holds for a file an
     earlier restore or undo brought back too. Nothing that stays is removed to put a file back; that file
@@ -17962,6 +17975,7 @@ Apply these in this order. Each one is a single commit.
 889. `BAD-2233 A rewind asks before it deletes a hand-made file the agent edited or moved, and names the agent's own files it deletes; a plain orca checkpoint restore keeps a file an earlier restore brought back`
 890. `BAD-2235 A bot can remove its own finished workspace on a paired server whose checkout has a diverged upstream: the landing check stops at the first base that holds the work, and a server that does not answer in time is named as the reason`
 891. `BAD-2236 A rewind asks before it deletes a file that no longer holds just what the agent wrote, and deletes none its window did not name; an undo after a restore that changed nothing reverses no older one`
+892. `BAD-2236 A rewind asks for good about a file that once held text the agent's edits do not account for`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

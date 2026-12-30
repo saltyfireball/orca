@@ -1,63 +1,111 @@
-// BAD-2233 (FORK.md "Turn checkpoints"): checks an agent's word that a file is new. Codex reports an
-// overwrite as an added file too, so the snapshot taken before that turn decides.
-import { runCheckpointGit } from '../../native-chat/checkpoints/git-checkpoint-env'
+// BAD-2236 (FORK.md "Turn checkpoints"): which files hold only what the agent's own edits put there.
+// Its edits are replayed in order and checked at every step that shows what a file held: the snapshot
+// before each turn, and the old rows an edit names. A file that ever differs stays unaccounted for,
+// since the agent may have copied a person's text into its next version.
 import type { ForkAgentFileChange } from './rewind-agent-files'
+import { isBlobOfText, readSnapshotFiles, type AgentFileFolder } from './rewind-agent-snapshots'
 import { agentFileInChat } from './rewind-hand-made'
 
-const LOOK_MS = 10_000
+/** A file the agent wrote and did not delete or move away since. */
+export type ForkAgentFile = {
+  /** From the chat's folder with forward slashes, or as the agent gave it when outside. */
+  path: string
+  /** What the agent's edits, and nothing else, made of a file it created; null for any other. */
+  text: string | null
+}
 
-/** Marks each new or moved file that the snapshot before its turn already has. */
-export async function forkCheckAgentMade(
+/** `blob`: the snapshot content last found to be `text`. */
+type Replayed =
+  | { made: false; gone: boolean }
+  | { made: true; gone: boolean; text: string; blob?: string }
+
+export async function forkReplayAgentFiles(
   changes: readonly ForkAgentFileChange[],
-  input: {
-    cwd: string
+  input: AgentFileFolder & {
     /** The real folder when `cwd` is a link; an agent may name files by either. */
     linkedFolder?: string | null
-    wslDistro: string | null
-    /** The snapshots of the messages after the one rewound to. */
-    snapshots: readonly { ref: string; sequence: number }[]
-    signal?: AbortSignal
+    /** The snapshots of the messages after the one rewound to; `ref` is null for a failed one. */
+    snapshots: readonly { ref: string | null; sequence: number }[]
   }
-): Promise<ForkAgentFileChange[]> {
-  const newestFirst = input.snapshots.toSorted((a, b) => b.sequence - a.sequence)
-  const asked = changes.map((change) => {
-    const ref =
-      change.made || change.from
-        ? newestFirst.find(({ sequence }) => sequence < (change.sequence ?? 0))?.ref
-        : undefined
-    const file =
-      agentFileInChat(input.cwd, change.path) ??
-      (input.linkedFolder ? agentFileInChat(input.linkedFolder, change.path) : null)
-    return { change, ref, file: file && !file.includes('\n') ? file : null }
-  })
-  const refs = [...new Set(asked.flatMap(({ ref }) => (ref ? [ref] : [])))]
-  if (refs.length === 0) {
-    return [...changes]
-  }
-  const names = [
-    ...refs.map((ref) => `${ref}^{tree}`),
-    ...asked.flatMap(({ ref, file }) => (ref && file ? [`${ref}:./${file}`] : []))
-  ]
-  const { stdout } = await runCheckpointGit(
-    {
-      cwd: input.cwd,
-      wslDistro: input.wslDistro,
-      timeoutMs: LOOK_MS,
-      ...(input.signal ? { signal: input.signal } : {})
-    },
-    ['cat-file', '--batch-check=%(objecttype)'],
-    { stdin: `${names.join('\n')}\n` }
-  )
-  const answers = stdout.split('\n')
-  const readable = new Set(refs.filter((_ref, index) => answers[index] === 'tree'))
-  let next = refs.length
-  return asked.map(({ change, ref, file }) => {
-    if (!ref) {
-      return change
+): Promise<ForkAgentFile[]> {
+  const nameOf = (file: string) =>
+    agentFileInChat(input.cwd, file) ??
+    (input.linkedFolder ? agentFileInChat(input.linkedFolder, file) : null) ??
+    file
+  const keyOf = (name: string) =>
+    process.platform === 'win32' && !input.cwd.startsWith('/') ? name.toLowerCase() : name
+  const names = new Map<string, string>()
+  const mayBeOwn = new Set<string>()
+  const steps = changes.map((change) => {
+    const key = keyOf(nameOf(change.path))
+    names.set(key, nameOf(change.path))
+    if (change.made || change.from) {
+      mayBeOwn.add(key)
     }
-    const answer = file ? answers[next++] : undefined
-    // A snapshot that cannot be read proves nothing.
-    const isNew = readable.has(ref) && (answer === 'tree' || answer?.endsWith(' missing'))
-    return isNew ? change : { ...change, existed: true }
+    return { change, key, source: change.from ? keyOf(nameOf(change.from)) : key }
   })
+  const snapshots = input.snapshots.toSorted((a, b) => a.sequence - b.sequence)
+  const inSnapshot = await readSnapshotFiles(
+    input,
+    snapshots.flatMap(({ ref }) => ref ?? []),
+    [...mayBeOwn].map((key) => names.get(key)!)
+  )
+
+  const files = new Map<string, Replayed>()
+  /** Not there as far as is known, but the last snapshot could not tell. */
+  const unseen = new Set<string>()
+  const compare = (ref: string | null) => {
+    for (const key of mayBeOwn) {
+      const file = files.get(key)
+      if (file && !file.made) {
+        continue
+      }
+      const blob = ref === null ? undefined : inSnapshot(ref, names.get(key)!)
+      if (file && !file.gone) {
+        if (blob && (blob === file.blob || isBlobOfText(blob, file.text))) {
+          file.blob = blob
+        } else {
+          files.set(key, { made: false, gone: false })
+        }
+      } else if (blob) {
+        files.set(key, { made: false, gone: true })
+      } else if (blob === null) {
+        unseen.delete(key)
+      } else {
+        unseen.add(key)
+      }
+    }
+  }
+  const replay = ({ change, key, source }: (typeof steps)[number]) => {
+    const before = files.get(source)
+    const held = before?.made && !before.gone ? before.text : null
+    if (change.gone) {
+      const whole = held !== null && change.text?.(held) === ''
+      files.set(key, whole ? { made: true, gone: true, text: '' } : { made: false, gone: true })
+      return
+    }
+    if (source !== key) {
+      files.set(source, held === null ? { made: false, gone: true } : { ...before!, gone: true })
+    }
+    const there = files.get(key)
+    const free = !there || (there.made && there.gone)
+    const isNew = free && !unseen.has(key)
+    // An edit of a file already there goes by what it held; a new file has nothing before it.
+    const own = source === key && !free ? held !== null : isNew && (held !== null || change.made)
+    const text = own ? (change.text?.(held) ?? null) : null
+    files.set(key, text === null ? { made: false, gone: false } : { made: true, gone: false, text })
+  }
+  let next = 0
+  for (const step of steps) {
+    for (; next < snapshots.length && snapshots[next].sequence < step.change.sequence; next += 1) {
+      compare(snapshots[next].ref)
+    }
+    replay(step)
+  }
+  for (; next < snapshots.length; next += 1) {
+    compare(snapshots[next].ref)
+  }
+  return [...files].flatMap(([key, file]) =>
+    file.gone ? [] : [{ path: names.get(key)!, text: file.made ? file.text : null }]
+  )
 }

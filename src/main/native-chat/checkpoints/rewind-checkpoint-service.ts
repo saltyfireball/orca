@@ -1,7 +1,7 @@
 import type { AgentSessionRewindCheckpointAvailability } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { AgentSessionRewindReason } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind-reasons'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/structured-agent-session-logger'
-import type { ForkAgentFileChange } from '../../fork/rewind-hand-made/rewind-agent-files'
+import type { ForkAgentFile } from '../../fork/rewind-hand-made/rewind-agent-made'
 import { listRewindUnsureFiles } from '../../fork/rewind-hand-made/rewind-unsure-files'
 import { rewindHandMade } from '../../fork/rewind-hand-made/rewind-hand-made'
 import { hasGitCheckpointRef } from './git-checkpoint-restore'
@@ -193,7 +193,7 @@ export class RewindCheckpointService {
     checkpointFolderHolds?: (sessionId: string, cwd: string) => boolean
     signal?: AbortSignal
     /** Fork (BAD-2233): also list the files a rewind would keep, going by what the agent wrote. */
-    forkAgentFiles?: () => Promise<readonly ForkAgentFileChange[]>
+    forkAgentFiles?: () => Promise<readonly ForkAgentFile[]>
   }): Promise<AgentSessionRewindCheckpointAvailability> {
     if (this.storage.isClosed || input.signal?.aborted) {
       return { canRestoreFiles: false, reason: 'checkpoint-unavailable' }
@@ -297,7 +297,7 @@ export class RewindCheckpointService {
     checkpointFolderHolds?: (sessionId: string, cwd: string) => boolean
     /** Fork (BAD-2233): keep every file but the agent's and the agreed ones; unset is upstream's rule. */
     fork?: {
-      agentFiles: readonly ForkAgentFileChange[]
+      agentFiles: readonly ForkAgentFile[]
       agreed: readonly string[]
       named: ReadonlySet<string>
     }
@@ -327,7 +327,7 @@ export class RewindCheckpointService {
           row,
           logger: this.logger,
           ...(fork
-            ? { forkHandMade: rewindHandMade(row.cwd, fork.agentFiles, fork.agreed, fork.named) }
+            ? { forkHandMade: rewindHandMade(fork.agentFiles, fork.agreed, fork.named) }
             : {})
         })
       },
