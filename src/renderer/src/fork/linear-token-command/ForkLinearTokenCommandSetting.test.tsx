@@ -70,17 +70,19 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
   }
 }))
 
+// Loaded here, not in a hook: it is most of the main process, and a hook has a time limit (BAD-2280).
+const { openLinearTokenCommandTestServer } = (await import(/* @vite-ignore */ SERVER_FIXTURE)) as {
+  openLinearTokenCommandTestServer: (dir: string) => TestServer
+}
+
 function serverLine(): string {
   const list = screen.getByRole('list', { name: 'Linear on each host' })
   return within(list).getByText('Example Server').parentElement?.textContent ?? ''
 }
 
-beforeEach(async () => {
+beforeEach(() => {
   host.dir = mkdtempSync(join(tmpdir(), 'linear-token-command-card-'))
-  const fixture = (await import(/* @vite-ignore */ SERVER_FIXTURE)) as {
-    openLinearTokenCommandTestServer: (dir: string) => TestServer
-  }
-  host.server = fixture.openLinearTokenCommandTestServer(host.dir)
+  host.server = openLinearTokenCommandTestServer(host.dir)
   localCalls.length = 0
 })
 
