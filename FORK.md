@@ -12773,6 +12773,13 @@ ones `SLRM-123 `).
     required check that never reported as running, so it does not say passed (its read of the base
     branch's rules, kept 10 minutes, now asks for the required checks too), and a goal or a CI watch
     waits with it. The task page's own list and preview still show only what reported.
+  - **More checks can follow (BAD-2249).** Where nothing is required, a bot's quick status or the
+    first of two jobs read as all green while the rest had not started. A green list is now held as
+    pending until it has stayed the same for 60 seconds, by the times GitHub gives its checks (Orca's
+    first look at the list where a check has no time). A list that keeps changing is held at most 10
+    minutes, counted again after a check that itself ran for a minute or more. The message says so.
+    A failed check still refuses at once, and where the base branch requires a check, those alone
+    decide, with no such wait. The later-push watch reads by the same rule.
   - **Which pull request (BAD-2232).** In a checkout with an upstream and a fork remote `gh` asks
     upstream, so it missed a pull request inside the fork, and a later read by number got upstream's
     pull request of that number. Orca now asks the repositories the branch was pushed to (each remote
@@ -18322,6 +18329,7 @@ Apply these in this order. Each one is a single commit.
 915. `BAD-2276 A $name in a history handed over to Codex, or in what Codex reads to write PR text, a commit message or a review guide, loads no skill`
 916. `BAD-2273 A rebase continued on Git 2.43 keeps the commit message's lines that start with a custom comment character, and a discard names what it refuses in the order asked for; five tests no longer depend on the machine's speed or on a missing await`
 917. `BAD-2280 The Linear token command card's test loads its test server with the file, not inside a hook whose time limit a busy machine passes`
+918. `BAD-2249 With no check required, a worker's done waits until its pull request's green list has stayed the same for 60 seconds, at most 10 minutes`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

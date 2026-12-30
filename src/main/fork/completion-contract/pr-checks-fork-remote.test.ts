@@ -14,7 +14,7 @@ type FakePr = {
   head: string
   /** Set when the branch lives in another repository than the pull request. */
   headOwner?: string
-  checks?: { name: string; conclusion: string }[]
+  checks?: { name: string; conclusion: string; completedAt?: string }[]
   /** Commit statuses, which a landing service posts on the merged commit. */
   statuses?: { context: string; state: string }[]
   required?: string[]
@@ -68,8 +68,12 @@ function fakeGh(args: string[]): string {
     createdAt: '2026-01-05T12:00:00Z',
     mergeStateStatus: 'UNKNOWN',
     statusCheckRollup: [
-      ...checks.map((check) => ({ ...check, status: 'COMPLETED' })),
-      ...(pr.statuses ?? [])
+      ...checks.map((check) => ({
+        completedAt: '2026-01-05T12:01:00Z',
+        ...check,
+        status: 'COMPLETED'
+      })),
+      ...(pr.statuses ?? []).map((status) => ({ startedAt: '2026-01-05T12:01:00Z', ...status }))
     ]
   })
 }
@@ -127,6 +131,16 @@ describe('a pull request in the fork the branch was pushed to (BAD-2232)', () =>
       'acme/app': [{ number: 9, head, headOwner: 'dev', checks: green }]
     }))
     expect(await done()).toMatchObject({ ok: true })
+  })
+
+  it('turns a done back between a job and the one that needs it, with none required (BAD-2249)', async () => {
+    const completedAt = new Date().toISOString()
+    const { done } = await worker((head) => ({
+      'dev/app': [{ number: 7, head, checks: [{ ...green[0], completedAt }] }]
+    }))
+    const held = await done()
+    expect(held.ok).toBe(false)
+    expect(held.text).toContain('This repository requires no check')
   })
 
   it('settles on a pull request merged at the commit of the workspace', async () => {

@@ -142,7 +142,8 @@ describe('checks that have not reported (BAD-2181)', () => {
           : `${HEAD}\n`,
     repositoryOf: async () => null
   })
-  const green = [{ name: 'lint', status: 'COMPLETED', conclusion: 'SUCCESS' }]
+  const undated = [{ name: 'lint', status: 'COMPLETED', conclusion: 'SUCCESS' }]
+  const green = [{ ...undated[0], completedAt: new Date(minutesAgo(30)).toISOString() }]
   const check = (port: PrChecksPort) => evaluatePrChecks(port, 'feature/x', 40)
 
   it('holds a done right after the push, and passes a repository with no CI after the wait', async () => {
@@ -209,6 +210,51 @@ describe('checks that have not reported (BAD-2181)', () => {
     expect(await check(unreadable({}))).toMatchObject({ ok: false, pending: true })
     expect(await check(unreadable({ reviewDecision: 'REVIEW_REQUIRED' }))).toMatchObject({
       ok: true
+    })
+  })
+
+  describe('with none required, a green list can still grow (BAD-2249)', () => {
+    const ago = (seconds: number) => new Date(Date.now() - seconds * 1000).toISOString()
+    const run = (name: string, started: number, ended: number) => ({
+      name,
+      status: 'COMPLETED',
+      conclusion: 'SUCCESS',
+      startedAt: ago(started),
+      completedAt: ago(ended)
+    })
+    const clean = (number: number, statusCheckRollup: unknown[], required: string[] = []) =>
+      check(remote({ number, mergeStateStatus: 'CLEAN', statusCheckRollup }, { required }))
+
+    it('holds between a job and the one that needs it, and says what it waits for', async () => {
+      const between = await clean(20, [run('build', 900, 5)])
+      expect(between).toMatchObject({ ok: false, pending: true })
+      expect(between.output).toContain('has stayed the same for 60 seconds, at most 10 minutes')
+
+      const failed = { ...run('test', 4, 1), conclusion: 'FAILURE' }
+      expect((await clean(20, [run('build', 900, 5), failed])).pending).toBeUndefined()
+    })
+
+    it('passes one quick check once it is a minute old, and required checks at once', async () => {
+      expect(await clean(21, [run('lint', 65, 59)])).toMatchObject({ pending: true })
+      expect(await clean(21, [run('lint', 66, 60)])).toMatchObject({ ok: true })
+      expect(await clean(21, [run('lint', 5, 1)], ['lint'])).toMatchObject({ ok: true })
+    })
+
+    it('counts a check without a date from the first look at the list', async () => {
+      expect(await clean(22, undated)).toMatchObject({ pending: true })
+      vi.setSystemTime(NOW + 60_000)
+      expect(await clean(22, undated)).toMatchObject({ ok: true })
+    })
+
+    it('stops waiting after ten minutes of a list that keeps changing', async () => {
+      const posted = () => [{ context: 'bot', state: 'SUCCESS', startedAt: ago(1) }]
+      expect(await clean(23, posted())).toMatchObject({ pending: true })
+      vi.setSystemTime(NOW + 10 * 60_000 - 1)
+      expect(await clean(23, posted())).toMatchObject({ pending: true })
+      // What follows a check that itself ran long gets a wait of its own.
+      vi.setSystemTime(NOW + 10 * 60_000)
+      expect(await clean(23, [run('build', 540, 2)])).toMatchObject({ pending: true })
+      expect(await clean(23, posted())).toMatchObject({ ok: true })
     })
   })
 })
