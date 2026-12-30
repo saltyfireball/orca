@@ -6473,8 +6473,11 @@ ones `SLRM-123 `).
   goes counts as wakes again. Dismiss only takes the row off.
   - **Counted.** Only three kinds: a webhook's run into the chat its automation reuses, mail from
     another agent's chat (one mail card is one wake, also when it joins a running turn), and a chat's
-    own saved wait. Never counted: schedules, other events, Run now, worker reports (`worker_done`,
-    `escalation`, `merge_ready`, `heartbeat`), item mail and a person's messages.
+    own saved wait. Never counted: schedules, other events, Run now, worker reports, item mail and a
+    person's messages.
+  - **A report is a worker's own (BAD-2269).** `worker_done`, `escalation`, `merge_ready`, `dispatch` and
+    `heartbeat` mail is not counted only when Orca recorded the sender's Dispatch with it. Any chat can
+    send these types, so two chats could pass the limit by the word they chose; theirs now counts.
   - **Left out by default.** Bot chats, room members' chats, and a coordinator while a worker of its
     Runs is live. The owner turns the limit on for one by giving the bot or the chat a number.
   - **The number.** `orca guards wake-limit <chat|automation|bot|default> <0-1000|default>`, 0 for
@@ -18369,6 +18372,7 @@ Apply these in this order. Each one is a single commit.
 920. `BAD-2278 A Claude model list behind a launcher script is no longer read again at each quarter of an hour on the clock, also seconds after it was made; it is still read again after 15 minutes`
 921. `BAD-2281 The late import check parses only the files that have an import below other code, so it ends in about 4 s instead of 25 s and stays within its time limit on a busy machine`
 922. `BAD-2262 A comment on a bot's item from a teammate who has since lost the bot is not handed to the bot, and the item says so; the owner's always goes`
+923. `BAD-2269 Two chats that mail each other are held by the wake limit whatever type the mail has; only a real worker's reports are not counted`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

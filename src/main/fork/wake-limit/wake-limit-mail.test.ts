@@ -11,7 +11,10 @@ import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db
 import '../../runtime/orchestration/db/contract-constants'
 import '../../runtime/orchestration/db/messages/mailbox-routing-page'
 import '../../runtime/orchestration/db/dispatch-row-writer'
-import type { MessageType } from '../../runtime/orchestration/db/orchestration-records'
+import {
+  MESSAGE_TYPES,
+  type MessageType
+} from '../../runtime/orchestration/db/orchestration-records'
 import { OrchestrationStructuredMailboxPointerDelivery } from '../../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-delivery'
 import type { StructuredMailboxPointerHost } from '../../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
 import { forkWakeLimits, setForkWakeLimits, WakeLimits, type WakeLimitPorts } from './wake-limit'
@@ -116,16 +119,41 @@ async function settle(): Promise<void> {
   }
 }
 
-async function mail(from: string, to: string, type: MessageType = 'question'): Promise<string> {
+/** `dispatchId`: the sender's own Dispatch, as the send method records it for a worker. */
+async function mail(
+  from: string,
+  to: string,
+  type: MessageType = 'question',
+  dispatchId?: string
+): Promise<string> {
   const { id } = db.messages.insertMessage({
     from: box(from),
     to: box(to),
     subject: 'over to you',
-    type
+    type,
+    // A plain status waits a moment for more; an urgent one goes at once.
+    ...(type === 'status' ? { priority: 'urgent' as const } : {}),
+    senderDispatchId: dispatchId
   })
   delivery.deliverForHandle(box(to))
   await settle()
   return id
+}
+
+/** A worker of a Run that no chat here coordinates. */
+function workerDispatch(): string {
+  const run = db.runs.createRun({
+    objective: 'work',
+    coordinatorHandle: 'term_coord',
+    coordinatorPaneKey: null
+  })
+  const task = db.tasks.createTask({ runId: run.id, spec: 'work' })
+  return db.dispatches.createDispatchContext({
+    taskId: task.id,
+    assigneeHandle: 'term_worker',
+    creator: { kind: 'system' },
+    maxDepth: Number.MAX_SAFE_INTEGER
+  }).id
 }
 
 it('two chats that mail each other stop at the limit; reports still go, and the held mail goes on release', async () => {
@@ -149,13 +177,46 @@ it('two chats that mail each other stop at the limit; reports still go, and the 
   expect(countForkWakeHeldMail(db, stopped!.chatId)).toBe(2)
   expect(db.inbox.getMessageById(late)?.read).toBe(0)
 
-  const report = await mail(other, stopped!.chatId, 'worker_done')
+  const report = await mail(other, stopped!.chatId, 'worker_done', workerDispatch())
   expect(cards.get(stopped!.chatId)!.at(-1)).toEqual([report])
   forkWakeLimits()!.release(stopped!.chatId)
   await settle()
   expect(cards.get(stopped!.chatId)!.at(-1)).toHaveLength(2)
   expect(cards.get(stopped!.chatId)!.at(-1)).toContain(late)
   expect(db.inbox.getMessageById(late)?.read).toBe(1)
+})
+
+// A heartbeat is stored as read and wakes no chat.
+const WAKING = MESSAGE_TYPES.filter((type) => type !== 'heartbeat')
+const REPORTS: readonly MessageType[] = ['worker_done', 'escalation', 'merge_ready', 'dispatch']
+
+it.each(WAKING)('two chats that send each other %s mail are held at the limit', async (type) => {
+  for (let n = 0; n < 25; n += 1) {
+    await mail(BO, ADA, type)
+    await mail(ADA, BO, type)
+  }
+  expect([cards.get(ADA)!.length, cards.get(BO)!.length]).toEqual([20, 20])
+  expect(
+    forkWakeLimits()!
+      .list()
+      .chats.map(({ chatId }) => chatId)
+      .toSorted()
+  ).toEqual([ADA, BO])
+  expect(countForkWakeHeldMail(db, ADA)).toBe(5)
+})
+
+it.each(REPORTS)("a real worker's %s mail is never counted or held", async (type) => {
+  const dispatchId = workerDispatch()
+  for (let n = 0; n < 25; n += 1) {
+    await mail(BO, ADA, type, dispatchId)
+  }
+  expect(cards.get(ADA)).toHaveLength(25)
+  expect(forkWakeLimits()!.list().chats).toEqual([])
+})
+
+it('a heartbeat wakes no chat', async () => {
+  await mail(BO, ADA, 'heartbeat')
+  expect(cards.get(ADA)).toEqual([])
 })
 
 it('a bot chat and a coordinator with a live worker have no limit until the owner sets one', async () => {

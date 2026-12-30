@@ -1,12 +1,14 @@
 // BAD-2210: mail from another agent's chat is a wake that counts. At the limit it stays unread in the
 // orchestration database, in order, while worker reports, item mail and Orca's own mail go on.
 // A Dispatch's own mailbox (a worker's instructions) and a Run's (its reports) are never held.
+// BAD-2269: a report type alone says nothing, as any chat can send it: only a worker's own is a report.
 import {
   orchestrationMailNotice,
   type AgentMessageSource
 } from '../../../shared/agent-session/journal/agent-session-message-source'
 import { parseOrcaSessionAddress } from '../../../shared/agent-session/identity/orca-session-address'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
+import { readMessageSenderDispatch } from '../../runtime/orchestration/db/messages/message-sender-dispatch'
 import type { MessageType } from '../../runtime/orchestration/db/orchestration-records'
 import type { StructuredMailOwner } from '../../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
 import { forkWakeLimits, forkWakeLimitsLoading } from './wake-limit'
@@ -19,7 +21,7 @@ const REPORTS = new Set<MessageType>([
   'dispatch'
 ])
 
-/** Mail another agent's chat wrote to this chat itself, and no report. */
+/** Mail another agent's chat wrote to this chat itself, and no report from a real Dispatch. */
 function counts(
   db: OrchestrationDb | null,
   message: { id: string; from_handle: string },
@@ -29,7 +31,10 @@ function counts(
     return false
   }
   const type = db?.inbox.getMessageById(message.id)?.type
-  return type !== undefined && !REPORTS.has(type)
+  return (
+    type !== undefined &&
+    !(db && REPORTS.has(type) && readMessageSenderDispatch(db, message.id) !== null)
+  )
 }
 
 /** Unread mail held for this chat, for its inbox row. */
