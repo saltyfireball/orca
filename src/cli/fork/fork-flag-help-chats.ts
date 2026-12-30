@@ -265,7 +265,7 @@ export const FORK_CHAT_FLAG_HELP: ForkFlagHelp = {
     plain: ['', 'Comment without answering the question'],
     bot: ['<name>', 'Refuse an item of any other bot'],
     'request-id': ['<id>', 'A retry with the same id returns the comment already made'],
-    'owner-token-file': ['<path>', 'File with the owner token (mode 600); else ORCA_OWNER_TOKEN']
+    'owner-token-file': ['<path>', 'File with the owner token (mode 600)']
   },
   'bot room members': {
     room: ['<room>', 'Group room id, thread id or group name; also accepted positionally'],
@@ -276,7 +276,7 @@ export const FORK_CHAT_FLAG_HELP: ForkFlagHelp = {
     thread: ['<id>', "One of the group's threads"],
     before: ['<sequence>', 'Lines before this sequence'],
     limit: ['<n>', 'How many lines, newest first (default 40, at most 200)'],
-    'owner-token-file': ['<path>', 'File with the owner token (mode 600); else ORCA_OWNER_TOKEN']
+    'owner-token-file': ['<path>', 'File with the owner token (mode 600)']
   },
   'bot room post': {
     room: ['<room>', 'Group room id, thread id or group name; also accepted positionally'],
@@ -285,18 +285,18 @@ export const FORK_CHAT_FLAG_HELP: ForkFlagHelp = {
     thread: ['<id>', "One of the group's threads"],
     'as-bot': ['<name>', 'Post as this member bot instead of the owner'],
     'request-id': ['<id>', 'A retry with the same id returns the post already made'],
-    'owner-token-file': ['<path>', 'File with the owner token (mode 600); else ORCA_OWNER_TOKEN']
+    'owner-token-file': ['<path>', 'File with the owner token (mode 600)']
   },
   'bot room stop': {
     room: ['<room>', 'Group room id, thread id or group name; also accepted positionally'],
     thread: ['<id>', "One of the group's threads"],
     bot: ['<name>', 'Stop this member only'],
-    'owner-token-file': ['<path>', 'File with the owner token (mode 600); else ORCA_OWNER_TOKEN']
+    'owner-token-file': ['<path>', 'File with the owner token (mode 600)']
   },
   'bot room color': {
     room: ['<room>', 'Group room id, thread id or group name; also accepted positionally'],
     color: ['<color>', 'Its sidebar row color: a palette name, #hex or none'],
-    'owner-token-file': ['<path>', 'File with the owner token (mode 600); else ORCA_OWNER_TOKEN']
+    'owner-token-file': ['<path>', 'File with the owner token (mode 600)']
   },
   digest: {
     since: ['<when>', 'How far back (90m, 12h, 2d, 1w) or a date and time; at most 90 days']

@@ -5,6 +5,7 @@ import { spawnProcess } from '@orca/process-host'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
 import type { ChildProcess } from 'node:child_process'
 import type { ForkDoneCheckResult } from '../../../shared/fork/completion-contract'
+import { processEnvWithoutAgentSession } from '#shared/agent-launch/startup/parent-agent-session-env'
 import { tailLines } from '../../../shared/fork/completion-contract'
 
 /** Where a workspace's commands run. `ssh` and `wsl` are decided by the workspace's own repo. */
@@ -107,7 +108,8 @@ export const localCheckRunner: CheckRunner = (target, command, timeoutMs) =>
         program: file,
         args,
         cwd,
-        env: { ...process.env, CI: process.env.CI ?? '1' },
+        // BAD-2259: an agent may name the command and reads its output, so no host credential.
+        env: { ...processEnvWithoutAgentSession(), CI: process.env.CI ?? '1' },
         stdio: ['ignore', 'pipe', 'pipe'],
         // Its own process group off Windows, so the deadline can end the whole command.
         detached: process.platform !== 'win32'

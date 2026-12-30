@@ -12582,6 +12582,17 @@ ones `SLRM-123 `).
     `src/shared/fork/owner-token.ts`, `src/main/fork/card-routing/card-route-claims.ts`,
     `src/main/fork/owner-token/`, `src/main/runtime/rpc/methods/fork/fork-owner-token.ts` and
     `src/renderer/src/fork/owner-token/`.
+  - **No agent finds it in its environment (BAD-2259).** With `ORCA_OWNER_TOKEN` set where Orca starts,
+    every agent had it and could act as the owner. It and `ORCA_CLOUD_AUTH_TOKEN` are now taken out with
+    Orca's six host credentials (`ORCA_HOST_CREDENTIAL_ENV_KEYS`) from every chat and terminal. Three
+    runners that passed the whole environment now pass the cleaned one: a done check, an automation's
+    precheck and a workspace hook. `GH_TOKEN`, a Claude or Codex sign-in token and every other variable
+    of the user are passed on as before.
+    - The commands still read the variable from the shell they run in, and `--owner-token-file` as
+      before. The help names the file first and says not to export the token in a shell profile.
+    - **A login shell that exports the token brings it back.** Orca cleans what it hands a terminal, and
+      the shell in it then reads the user's own profile. Keep the token in the file.
+    - Test: `agent-env-credentials.test.ts` (the three real runners, a chat, a terminal).
 
 - **Tasks GitHub list: one slow project cannot block the rest (BAD-703).** The Tasks > GitHub
   list (PRs and Issues, All projects) merged every project's answer with one `Promise.all`, and
@@ -18030,6 +18041,7 @@ Apply these in this order. Each one is a single commit.
 894. `BAD-2239 A model listing whose CLI stops answering is ended with its process tree after 2 minutes without a result, for every agent, and the next request lists again`
 895. `BAD-2260 Pause all pressed while a terminal worker's worktree is made starts no agent: the start is refused as before it, the worktree stays and a retry uses it`
 896. `BAD-2266 An agent a chat starts with orca terminal create and a bare agent command runs no wider than that chat's permission mode`
+897. `BAD-2259 The owner token and the cloud auth token are taken out of what agents inherit, and done checks, automation prechecks and workspace hooks get no host credential`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -21094,6 +21106,10 @@ Upstream files only get short hooks, which keeps merges small:
   defer, waits through `within`, and records `timedOut` as the failure even when a partial list was
   published; `agent-model-catalog-failures.ts` holds a `timeout` for 5 s in `probeFailed`. A merge that
   drops one fails `src/main/fork/model-listing-limit/`.
+- Credentials kept from agents (BAD-2259): `parent-agent-session-env.ts` lists
+  `ORCA_CLOUD_AUTH_TOKEN` and `FORK_OWNER_TOKEN_ENV`; `precheck-runner.ts` and `hooks.ts` start from
+  `processEnvWithoutAgentSession()` where upstream spreads `process.env`. A merge that drops one fails
+  `agent-env-credentials.test.ts`.
 - A chat's `terminal create` (BAD-2266): `terminal-lifecycle-methods.ts` wraps the `terminal.create`
   handler in `forkWithinCallerMode`, and `forkMcpTerminal` (`terminal-startup-hooks.ts`) calls
   `limitBareAgentLaunch` first. A merge that drops one fails `starter-permission.test.ts`.

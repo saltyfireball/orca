@@ -11,12 +11,18 @@ describe('stripInheritedAgentSessionEnv host credential boundary', () => {
       ORCA_AZURE_DEVOPS_ACCESS_TOKEN: 'secret-3',
       ORCA_GITEA_TOKEN: 'secret-4',
       ORCA_BITBUCKET_ACCESS_TOKEN: 'secret-5',
-      ORCA_BITBUCKET_API_TOKEN: 'secret-6'
+      ORCA_BITBUCKET_API_TOKEN: 'secret-6',
+      ORCA_CLOUD_AUTH_TOKEN: 'secret-7',
+      ORCA_OWNER_TOKEN: 'secret-8',
+      GH_TOKEN: 'mine',
+      CLAUDE_CODE_OAUTH_TOKEN: 'mine-too'
     }
     stripInheritedAgentSessionEnv(posixEnv, { platform: 'linux' })
     expect(posixEnv).toEqual({
       PATH: '/usr/bin',
-      ORCA_AZURE_DEVOPS_API_BASE_URL: 'https://tfs.example'
+      ORCA_AZURE_DEVOPS_API_BASE_URL: 'https://tfs.example',
+      GH_TOKEN: 'mine',
+      CLAUDE_CODE_OAUTH_TOKEN: 'mine-too'
     })
 
     const winEnv: NodeJS.ProcessEnv = {
@@ -26,7 +32,9 @@ describe('stripInheritedAgentSessionEnv host credential boundary', () => {
       ORCA_AZURE_DEVOPS_ACCESS_TOKEN: 'secret-3',
       Orca_Gitea_Token: 'secret-4',
       orca_bitbucket_access_token: 'secret-5',
-      orca_bitbucket_api_token: 'secret-6'
+      orca_bitbucket_api_token: 'secret-6',
+      orca_cloud_auth_token: 'secret-7',
+      Orca_Owner_Token: 'secret-8'
     }
     stripInheritedAgentSessionEnv(winEnv, { platform: 'win32' })
     expect(winEnv).toEqual({ PATH: 'C:\\Windows' })

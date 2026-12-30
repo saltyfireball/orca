@@ -1,4 +1,5 @@
 import { CLAUDE_ENTRYPOINT_ENV } from './claude-chat-entrypoint'
+import { FORK_OWNER_TOKEN_ENV } from '../../fork/owner-token-env'
 import { stripAutoAppliedWindowsCompatLayers } from './windows-compat-layer-env'
 
 // A launching Claude or Codex task's identity, messaging access and runtime selection do not belong to independent processes.
@@ -29,14 +30,17 @@ export const PARENT_AGENT_SESSION_STAMP_ENV_KEYS = [
   'CODEX_WINDOWS_REGISTERED_CORE'
 ] as const
 
-// Host-owned integration tokens read by Orca itself; child agents, chats, and terminals should not inherit them.
+// Host-owned tokens read by Orca itself or its CLI; child agents, chats, and terminals should not inherit them.
 export const ORCA_HOST_CREDENTIAL_ENV_KEYS = [
   'ORCA_AZURE_DEVOPS_TOKEN',
   'ORCA_AZURE_DEVOPS_PAT',
   'ORCA_AZURE_DEVOPS_ACCESS_TOKEN',
   'ORCA_GITEA_TOKEN',
   'ORCA_BITBUCKET_ACCESS_TOKEN',
-  'ORCA_BITBUCKET_API_TOKEN'
+  'ORCA_BITBUCKET_API_TOKEN',
+  'ORCA_CLOUD_AUTH_TOKEN',
+  // Fork (BAD-2259): whoever holds it acts as the owner on items, rooms and automations.
+  FORK_OWNER_TOKEN_ENV
 ] as const
 
 // Each agent forces these on its shell tool; any other value, or no such parent, is the user's own choice.

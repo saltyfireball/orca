@@ -14,10 +14,7 @@ const OWNER_CHAT: ForkFlagHelpLine = [
   '<id>',
   "The chat the owner's message is in (orca_session_id); default the chat this runs in"
 ]
-const OWNER_TOKEN_FILE: ForkFlagHelpLine = [
-  '<path>',
-  'File with the owner token (mode 600); else ORCA_OWNER_TOKEN'
-]
+const OWNER_TOKEN_FILE: ForkFlagHelpLine = ['<path>', 'File with the owner token (mode 600)']
 
 export const FORK_FLEET_FLAG_HELP: ForkFlagHelp = {
   'fleet owners': {

@@ -35,6 +35,7 @@ import {
   classifyHookProcessResult,
   type HookProcessOutcome
 } from './hook-process-result'
+import { processEnvWithoutAgentSession } from '#shared/agent-launch/startup/parent-agent-session-env'
 import { archiveProjectEnv, type ArchiveProjectStore } from './archive-project-env'
 
 const HOOK_TIMEOUT = 120_000
@@ -236,7 +237,11 @@ export async function runHook(
     return PROJECT_ENV_FAILURE
   }
   const hideOutput = Object.keys(grant?.env ?? {}).length > 0
-  const shellHookEnv: NodeJS.ProcessEnv = { ...process.env, ...grant?.env, ...options.extraEnv }
+  const shellHookEnv: NodeJS.ProcessEnv = {
+    ...processEnvWithoutAgentSession(), // Fork (BAD-2259): no host credential, no owner token
+    ...grant?.env,
+    ...options.extraEnv
+  }
   applyHostHookOrcaCliEnv(shellHookEnv)
   Object.assign(shellHookEnv, getSetupEnvVars(repo, cwd, options.identity))
   dropIncoherentCondaActivationEnv(shellHookEnv)

@@ -11,8 +11,7 @@ export const FORK_OWNER_TOKEN_REVOKE_METHOD = 'fork.ownerToken.revoke'
 /** `orca bot item answer`: bots.items.owner.comment, authorized by the token. */
 export const FORK_OWNER_ITEM_ANSWER_METHOD = 'fork.botItems.ownerAnswer'
 
-/** The environment variable `orca bot item answer` reads the token from. */
-export const FORK_OWNER_TOKEN_ENV = 'ORCA_OWNER_TOKEN'
+export { FORK_OWNER_TOKEN_ENV } from './owner-token-env'
 export const FORK_OWNER_TOKEN_PREFIX = 'orcaown_'
 /** The device an owner-token answer records, so the thread and the log tell it apart. */
 export const FORK_OWNER_TOKEN_DEVICE = 'owner-token'

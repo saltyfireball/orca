@@ -15,7 +15,7 @@ import {
   type ForkOwnerItemAnswerResult
 } from '../../shared/fork/owner-token'
 
-const NO_TOKEN = `No owner token: pass --owner-token-file <path> or set ${FORK_OWNER_TOKEN_ENV}. Your owner mints one in Settings > Blackfish > Owner token.`
+const NO_TOKEN = `No owner token: pass --owner-token-file <path> (or set ${FORK_OWNER_TOKEN_ENV} for this one command). Your owner mints one in Settings > Blackfish > Owner token.`
 
 /** The token from --owner-token-file (owner-only mode, never group or world readable) or the env. */
 export async function readOwnerToken(

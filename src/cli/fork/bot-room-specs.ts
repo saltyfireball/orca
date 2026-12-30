@@ -3,7 +3,7 @@ import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-
 import type { CommandSpec } from '../discovery/command-spec'
 
 const TOKEN_NOTE =
-  "read, post and stop need the owner token: --owner-token-file <path> (a file only its owner can read, mode 600) or ORCA_OWNER_TOKEN. Your owner mints it in Settings > Blackfish > Owner token. It is never taken on the command line. Without it they are refused; a bot's own room turn answers in the room by its reply, not by this command."
+  "read, post and stop need the owner token: --owner-token-file <path> (a file only its owner can read, mode 600). Keep it in the file. ORCA_OWNER_TOKEN is read too, for one command in your own terminal; do not export it in a shell profile, since every agent started from that shell could then act as the owner. Your owner mints it in Settings > Blackfish > Owner token. It is never taken on the command line. Without it they are refused; a bot's own room turn answers in the room by its reply, not by this command."
 const ROOM_NOTE =
   "<room> is a group room id, a thread id, the group's name (any case), or the first 8 or more characters of one id, as `orca bot room list` prints them. A prefix more than one id starts with is refused with the full ids. --thread <id> picks one of the group's threads."
 

@@ -164,7 +164,7 @@ function spawnLocalPrecheck(
     let timeout: ReturnType<typeof setTimeout> | null = null
     let unsubscribeShutdown: (() => void) | undefined
 
-    const childEnv = { ...process.env, ...env }
+    const childEnv = { ...fork.processEnvWithoutAgentSession(), ...env } // Fork (BAD-2259)
     applyHostHookOrcaCliEnv(childEnv)
     const child = spawn(command, {
       cwd: target.cwd,
