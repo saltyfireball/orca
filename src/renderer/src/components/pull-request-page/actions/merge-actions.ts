@@ -8,6 +8,7 @@ import {
   requestPullRequestMerge
 } from '@/components/github/pull-request-merge-requests'
 import {
+  getPullRequestMergeConfirmationDescription,
   getPullRequestMergeConfirmationTitle,
   getPullRequestMergeMethodLabel,
   getPullRequestQueuedMessage,
@@ -137,9 +138,13 @@ export async function mergePullRequest(args: {
   const label = getPullRequestMergeMethodLabel(args.method)
   const confirmed = await args.confirm({
     title: getPullRequestMergeConfirmationTitle(args.method, args.item.number),
-    description: translate(
-      'auto.components.PullRequestPage.a63b3c159c',
-      'This will update the pull request on GitHub.'
+    description: getPullRequestMergeConfirmationDescription(
+      args.prRepo,
+      args.item.number,
+      translate(
+        'auto.components.PullRequestPage.a63b3c159c',
+        'This will update the pull request on GitHub.'
+      )
     ),
     confirmLabel: label
   })

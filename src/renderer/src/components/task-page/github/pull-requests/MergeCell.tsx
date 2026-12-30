@@ -9,6 +9,7 @@ import { useShallow } from '@/store/shallow'
 import { getGitHubRepoRoutingTarget } from '@/lib/work-items/github/github-source-runtime-context'
 import { useTranslate } from '@/i18n/use-translate'
 import {
+  getPullRequestMergeConfirmationDescription,
   getPullRequestMergeConfirmationTitle,
   getPullRequestMergeMethodLabel
 } from '@/components/github/pull-request-confirmation-copy'
@@ -81,9 +82,10 @@ export function PRMergeCell({
     const label = getPullRequestMergeMethodLabel(method)
     const confirmed = await confirm({
       title: getPullRequestMergeConfirmationTitle(method, item.number),
-      description: t(
-        'auto.components.TaskPage.0506a78337',
-        'This will update the pull request on GitHub.'
+      description: getPullRequestMergeConfirmationDescription(
+        prRepo,
+        item.number,
+        t('auto.components.TaskPage.0506a78337', 'This will update the pull request on GitHub.')
       ),
       confirmLabel: label
     })

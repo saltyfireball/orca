@@ -17,6 +17,7 @@ import {
 import { getGitLabHostedReviewRepoSelector } from './hosted-review-gitlab-actions'
 import { translate } from '@/i18n/i18n'
 import { getHostedReviewStateChangeCopy } from './hosted-review-state-change-copy'
+import { getPullRequestMergeConfirmationDescription } from '@/components/github/pull-request-confirmation-copy'
 import { buildGitHubPRStackMergeConfirmation } from './github-pr-stack-confirmation'
 import { useReadyHostedReviewAction } from './use-ready-hosted-review-action'
 import type { HostedReviewActionState } from './use-hosted-review-action-state'
@@ -89,14 +90,20 @@ export function useHostedReviewActions({
       if (!isGitLab && githubPR?.stack) {
         const usesMergeQueue =
           review.mergeQueueRequired === true || githubPR.mergeQueueRequired === true
-        const confirmed = await confirm(
-          buildGitHubPRStackMergeConfirmation({
-            stack: githubPR.stack,
-            currentPRNumber: review.number,
-            method,
-            usesMergeQueue
-          })
-        )
+        const copy = buildGitHubPRStackMergeConfirmation({
+          stack: githubPR.stack,
+          currentPRNumber: review.number,
+          method,
+          usesMergeQueue
+        })
+        const confirmed = await confirm({
+          ...copy,
+          description: getPullRequestMergeConfirmationDescription(
+            githubPR.prRepo ?? null,
+            review.number,
+            copy.description ?? ''
+          )
+        })
         if (!confirmed) {
           return
         }
