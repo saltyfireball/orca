@@ -14855,14 +14855,17 @@ ones `SLRM-123 `).
 
 - **What a chat starts never runs wider than that chat (BAD-2195).** With Full access as the owner's
   default, a chat on Ask could start work that ran on Full access. Each start now takes the lower of the
-  chat's mode and the mode it would have had, with no question. The four starts:
+  chat's mode and the mode it would have had, with no question. The five starts:
   - a worker that opens as a terminal (`worker-start`);
   - `orca agent launch`;
   - an automation the chat makes or edits;
   - `orca terminal create --command codex` (or any bare agent command), since BAD-2266. Orca reads the
     bare name as that agent and plans it with the owner's defaults, so it is held once the plan knows
     the agent. A command with arguments of its own runs as typed: it is never made wider, nor lowered,
-    and the shell command the chat asks about shows its mode.
+    and the shell command the chat asks about shows its mode;
+  - `orca worktree create --agent`. It sends `agent.launch` with a workspace to make, so the launch hook
+    holds it; the new workspace's first terminal is planned in that scope (BAD-2271 checked it on a
+    server and added its test).
 
   - A start runs in a scope that holds the calling chat's mode
     (`src/main/fork/starter-permission/starter-permission-scope.ts`). The terminal plan and chat
@@ -14878,8 +14881,9 @@ ones `SLRM-123 `).
   - Also as before: an automation that runs as a bot uses the bot's own mode; an agent with no
     permission modes; a permission flag inside the owner's command override; and, for an automation
     that runs in a terminal, a permission flag in the owner's Arguments.
-  - Not limited yet: `orca worktree create --agent`, whose call does not name the chat.
-  - Test: `starter-permission.test.ts` (the four starts, the resume, Auto, Full, own, a terminal).
+  - Also not limited: `orca worktree create --agent` against a host too old for that launch, or from an
+    older command line that sends `worktree.create`. That call names no chat, so the owner's default holds.
+  - Test: `starter-permission.test.ts` (the five starts, the resume, Auto, Full, own, a terminal).
 - **Background Codex work runs on the default tier (BAD-2193).** A `service_tier = "priority"` in the
   owner's Codex config, there for their own chats, also set the tier and the price of every worker,
   automation, review and generated text. Work no person is waiting on now names the default tier.
@@ -18124,7 +18128,8 @@ Apply these in this order. Each one is a single commit.
 898. `BAD-2243 A bot's own post and edit commands have keys and login tokens taken out of text, titles, lists, buttons and Slack cards on the computer, and of text again in the Blackfish connector Worker; post ids stay`
 899. `BAD-2257 orca gmail send holds a mail with a key in it and saves a copy without it; an agent's Linear, Jira, GitHub, GitLab and review texts, the notify webhook and phone pushes have keys and login tokens taken out; a person's text from the app stays`
 900. `BAD-2264 orca skills share refuses an agent's skill that holds a key, naming the file and line and never the value; a person sees them in the terminal or the app and may go on; .env files are left out unless a person adds them`
-901. `BAD-2255 Upstream v1.4.328 merged: an agent's install, probe or removal of an ACP registry program and a plugin chat app's setup wait for a person, and a .deb or .rpm never registers or follows upstream's package repository`
+901. `BAD-2271 A test holds an agent a chat starts with orca worktree create --agent to that chat's permission mode, and the five starts are listed together`
+902. `BAD-2255 Upstream v1.4.328 merged: an agent's install, probe or removal of an ACP registry program and a plugin chat app's setup wait for a person, and a .deb or .rpm never registers or follows upstream's package repository`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
