@@ -12,7 +12,7 @@ const NAMED_KIND = 'password or token'
 const LONG_RUN = /[A-Za-z0-9+/=_.-]{4096,}/g
 
 const PLACEHOLDER =
-  /^[$%[{(]|\$\{|\{\{|\w\(|[<>…]|\.\.\.|x{4,}|example|placeholder|changeme|redacted|dummy|sample|your[-_]/i
+  /^[$%[{(]|\$\{|\{\{|\w\(|[<>\u2026]|\.\.\.|x{4,}|example|placeholder|changeme|redacted|dummy|sample|your[-_]/i
 // A link, a path, a style color or a name in code, not a value.
 const REFERENCE =
   /^(?:[a-z][a-z0-9+.-]*:\/\/|[./#~]|(?:process|import|env|this|self|config|settings|req)\.)/i

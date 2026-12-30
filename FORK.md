@@ -24865,6 +24865,9 @@ upstream's new page shows the image, where before nothing did.
 Tools and tests: `withFlatParts` maps the automation calls to their old flat names. Tests upstream deleted
 and the fork keeps were moved to upstream's new behavior.
 
+The server bundle refuses a non-ASCII character in a regex now (`orcad-entry-build.mjs`), so fork code writes
+one as `\uXXXX`; `artifact-secrets.ts` had one.
+
 Upstream tests that fail because of a fork rule, as in v1.4.327: three cases of `rewind-checkpoint-service`
 (BAD-2161, BAD-2233), and one of `claude-profile-wsl-router`, which counts the second pointer file the fork
 writes for terminals (BAD-1372).
