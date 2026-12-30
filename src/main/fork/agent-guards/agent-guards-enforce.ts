@@ -2,7 +2,8 @@
 // spend cap it reached, and a whole Run when the cap is the Run's. The engine passes in its lanes
 // and its pause.
 import type { AgentGuardLimit } from '../../../shared/fork/agent-guards'
-import { noteAutomationRunStop, runCapStopText } from './automation-run-stops'
+import { stopRunTerminal } from './agent-guards-run-cut'
+import { runCapStopText } from './automation-run-stops'
 import type { AgentGuardLimits } from './agent-guards-limits'
 import type { AgentGuardPause } from './agent-guards-state'
 import type { AgentGuardAgentMeta, AgentGuardEngineDeps, AgentGuardRun } from './agent-guards-types'
@@ -32,13 +33,15 @@ export async function enforceAgentGuardSpend(
   }
   const meta = host.metaOf(id)
   const automationId = host.deps.records.get(id)?.automationId
-  if (interrupt && automationId && hit.scope.startsWith('automation')) {
-    const run = await host.deps.automationTurn?.(id, automationId)
-    if (run) {
-      noteAutomationRunStop(run.runId, runCapStopText(hit))
-    }
-  }
-  const stopped = interrupt ? await host.deps.ports.stopTerminal(id, meta.agent) : true
+  const turn =
+    interrupt && automationId && hit.scope.startsWith('automation')
+      ? await host.deps.automationTurn?.(id, automationId)
+      : null
+  const stopped = !interrupt
+    ? true
+    : automationId && turn
+      ? await stopRunTerminal(host, id, automationId, turn.runId, runCapStopText(hit))
+      : await host.deps.ports.stopTerminal(id, meta.agent)
   await host.pause(id, meta, {
     reason: 'spend',
     at: host.deps.now(),

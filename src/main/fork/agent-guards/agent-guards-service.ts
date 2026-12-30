@@ -26,7 +26,7 @@ import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestrati
 import type { AgentToolCallOwner } from '../../agent-hooks/tool-events/agent-tool-call-reader'
 import { startForkBackoffTimer } from '../fork-backoff-timer'
 import { forkGoalBudgetWatched } from '../goal-loop/goal-budget-watch'
-import type { LimitResumeRuntime } from '../limit-resume/limit-resume-host'
+import type { RunTerminalRuntime } from './agent-guards-run-terminal'
 import { onForkUsageLedgerTurn } from '../usage-ledger/usage-ledger-service'
 import { liveAutomationTurn } from './agent-guards-automation-turn'
 import { liveAgentGuardActPorts } from './agent-guards-act'
@@ -54,7 +54,7 @@ import { openAgentGuardFiles, type AgentGuardFiles } from './agent-guards-files-
 export const FORK_AGENT_GUARDS_SWEEP_MS = 15_000
 export const FORK_AGENT_GUARDS_IDLE_SWEEP_MS = 2 * 60_000
 
-export type AgentGuardsServiceRuntime = LimitResumeRuntime & {
+export type AgentGuardsServiceRuntime = RunTerminalRuntime & {
   parts: {
     /** BAD-766: the orchestration database, for who started a worker. */
     orchestration: { getExistingOrchestrationDb?: () => OrchestrationDb | null }

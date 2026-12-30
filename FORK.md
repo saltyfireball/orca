@@ -12099,6 +12099,18 @@ ones `SLRM-123 `).
     terminal agent is stopped with Esc, which some agents ignore (the row then says so). Code:
     `agent-guards-run-cut.ts`, `agent-guards-automation-turn.ts`, `automation-run-stops.ts`. Test:
     `agent-guards-run-cut.test.ts`, over the real chat host, ledger, engine and store.
+  - **A stopped terminal run leaves nothing running unseen (BAD-2247).** Esc ends only the agent's turn,
+    so a server or loop the agent had started ran on for days with nobody told. After Esc, Orca now ends
+    the terminal when the run opened it itself: Orca saw its process start, no other kept run of the
+    automation used it, and nobody typed in it. The stop is Orca's own terminal stop, which ends the
+    process tree and process groups of that terminal (the job object on Windows), and nothing by name. An
+    agent that can sleep is put to sleep, so its session opens again from the pane.
+    Any other terminal, such as a reused one, is left as it is, and the run's text says commands it
+    started there may still be running. Not covered: a command that left the terminal's tree and groups (a
+    daemon, or `setsid`, whose parent ended) is not found, and the run's text says that too. After an Orca
+    restart a terminal counts as one Orca did not see start, so it only gets the words. Code:
+    `agent-guards-run-terminal.ts`. Test: `agent-guards-run-terminal.test.ts`, a real process and PTY, on
+    macOS and Linux; the Windows path is upstream's stop and was not run here.
   - **`orca guards list`** shows, for each capped agent, every cap that covers it with its spend
     (`chat $2.00/$5.00, run $9.00/$10.00`), then the Runs with a cap and the automations with
     caps (per run, today, 7 days, "skipping runs"). `fork.guards.list` carries `runs` and
@@ -18338,6 +18350,7 @@ Apply these in this order. Each one is a single commit.
 916. `BAD-2273 A rebase continued on Git 2.43 keeps the commit message's lines that start with a custom comment character, and a discard names what it refuses in the order asked for; five tests no longer depend on the machine's speed or on a missing await`
 917. `BAD-2280 The Linear token command card's test loads its test server with the file, not inside a hook whose time limit a busy machine passes`
 918. `BAD-2242 A failed automation run stays under Needs attention, on the desktop and the phone, while only checks with nothing to do or missed times came after it`
+919. `BAD-2247 A limit that stops an automation's terminal run also ends the terminal the run opened itself, with the commands left in it; a reused terminal's run says they may go on`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -21508,6 +21521,11 @@ Upstream files only get short hooks, which keeps merges small:
   `MobileHomeAutomationRows.tsx` show `automationAttentionText`, and `MobileHomeAutomationsTab.tsx` draws
   the group. A merge that drops the first fails `automation-attention.test.ts`; the phone's group has no
   test.
+- Ending a stopped run's terminal (BAD-2247): `markDispatchResult` in `automation-service.ts` awaits
+  `forkGuardStoppedResult` when it gives a promise, so the run's text waits for the terminal's end. The
+  stop calls `sleepTerminalBesideOthers`, then `stopExactTerminalsForWorktree` (`targetOnly`), and reads
+  `terminalRunFacts` and `runOwnHandle`. A merge that drops any of it fails
+  `agent-guards-run-terminal.test.ts`.
 
 `config/electron-builder.config.cjs` is upstream's. Commit 1 edited it and commit 7 restores
 it, so the series leaves it as upstream has it, except one line (BAD-971): `ORCA_MAC_TEAM_ID` reads
