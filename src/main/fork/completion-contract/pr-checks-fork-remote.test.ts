@@ -88,7 +88,10 @@ const red = [{ name: 'ci', conclusion: 'FAILURE' }]
 
 describe('a pull request in the fork the branch was pushed to (BAD-2232)', () => {
   beforeEach(() => void (github.repos = {}))
-  afterEach(removeRigFolders)
+  afterEach(() => {
+    vi.useRealTimers()
+    removeRigFolders()
+  })
 
   /** A worker's Task with `--require-pr-checks`; its checkout has both remotes and a pushed branch. */
   async function worker(repos: (head: string, base: string) => Record<string, FakePr[]>) {
@@ -134,7 +137,8 @@ describe('a pull request in the fork the branch was pushed to (BAD-2232)', () =>
   })
 
   it('turns a done back between a job and the one that needs it, with none required (BAD-2249)', async () => {
-    const completedAt = new Date().toISOString()
+    const completedAt = '2026-01-05T12:30:00Z'
+    vi.useFakeTimers({ now: Date.parse(completedAt) + 5000, toFake: ['Date'] })
     const { done } = await worker((head) => ({
       'dev/app': [{ number: 7, head, checks: [{ ...green[0], completedAt }] }]
     }))
