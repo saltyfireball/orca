@@ -4,6 +4,7 @@ import {
   type AutomationRun,
   type AutomationRunStatus
 } from './automation-run'
+import { automationRunToList } from '../../automation-last-run'
 import type { SetupTrustMismatch } from '../../worktree/create-types'
 
 export type AutomationUsageSummary = {
@@ -17,10 +18,11 @@ export type AutomationUsageSummary = {
   estimatedCostUsd: number | null
   /** Some runs' tokens have no price, so `estimatedCostUsd` leaves them out. Older projections omit it. */
   hasUnpricedModels?: true
-  /** Newest retained run's status, so list filters never fetch run history. Optional: older projections omit it. */
+  /** Newest retained run's status, so list filters never fetch run history. Fork (BAD-2242): the last
+   *  failed run's while only checks with nothing to do came after it. Older projections omit it. */
   lastRunStatus?: AutomationRunStatus | null
   lastRunAt?: number | null
-  /** The newest run's listed time (its scheduled slot); older projections omit it. */
+  /** That run's listed time (its scheduled slot); older projections omit it. */
   lastRunListedAt?: number | null
   /** The newest run skipped setup because its branch's setup differs from the approved one. */
   lastRunSetupSkipped?: true
@@ -68,6 +70,7 @@ export function summarizeAutomationRunUsage(
     }
   }
 
+  const listed = automationRunToList(runs)
   return {
     knownRuns,
     unavailableRuns,
@@ -78,9 +81,9 @@ export function summarizeAutomationRunUsage(
     totalTokens,
     estimatedCostUsd: hasKnownCost ? estimatedCostUsd : null,
     ...(hasUnpricedModels ? { hasUnpricedModels } : {}),
-    lastRunStatus: latest?.status ?? null,
-    lastRunAt: latest ? getAutomationRunLastRunAt(latest) : null,
-    lastRunListedAt: latest ? getAutomationRunListedAt(latest) : null,
+    lastRunStatus: listed?.status ?? null,
+    lastRunAt: listed ? getAutomationRunLastRunAt(listed) : null,
+    lastRunListedAt: listed ? getAutomationRunListedAt(listed) : null,
     ...(latest?.setupSkippedReason === 'setup-changed'
       ? {
           lastRunSetupSkipped: true,

@@ -9567,6 +9567,21 @@ ones `SLRM-123 `).
     second stop and the resumed turn, and a `notSignedIn` refusal. `agent-event-limit-errors.test.ts`
     runs the real turn-completion feed into the agent event source. All fail with the fix undone.
 
+- **A failed automation run stays under Needs attention behind checks that had nothing to do
+  (BAD-2242).** The Automations list spoke only for the newest run, so a failure left Needs attention
+  as soon as the next precheck found nothing to do or a time was missed. With a precheck every hour it
+  showed for an hour.
+  - **Which run.** When the newest run was skipped by its precheck or missed, and the newest run that
+    really started failed, the list names that failed run: its group, its Last run words ("Failed 3h
+    ago") and its time. A later run that started ends it: one that worked, or one still working. Any
+    other row is as before, and opening the automation does not clear it, as it never did.
+  - **The phone** had no such group. Home's Automations tab now has Needs attention above Scheduled, and
+    a row there and on the Automations page starts with what happened and when, in red.
+  - **Versions.** The host decides, in the `lastRun*` fields it always sent, so an older desktop reads
+    it too. A phone on an older host shows that host's newest run.
+  - **Code.** `automationRunToList` in `src/shared/automation-last-run.ts`, and
+    `mobile/src/automations/automation-attention.ts`. Tests: `automation-attention.test.ts` (a real store
+    and the list it projects) and `automation-attention.fork.test.ts` (the phone, from a list reply).
 - **Limit stops: a chat stopped at its usage limit is seen, and continued from the CLI (BAD-1266).**
   A bot's chats stopped on a weekly limit of one model with a reset days off. Its other chats ran on
   other models and kept working, so nothing showed the stopped ones: `orca agent show` said only
@@ -18322,6 +18337,7 @@ Apply these in this order. Each one is a single commit.
 915. `BAD-2276 A $name in a history handed over to Codex, or in what Codex reads to write PR text, a commit message or a review guide, loads no skill`
 916. `BAD-2273 A rebase continued on Git 2.43 keeps the commit message's lines that start with a custom comment character, and a discard names what it refuses in the order asked for; five tests no longer depend on the machine's speed or on a missing await`
 917. `BAD-2280 The Linear token command card's test loads its test server with the file, not inside a hook whose time limit a busy machine passes`
+918. `BAD-2242 A failed automation run stays under Needs attention, on the desktop and the phone, while only checks with nothing to do or missed times came after it`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -21485,6 +21501,13 @@ Upstream files only get short hooks, which keeps merges small:
   `federated-worker-agent-launch.ts` wrap their `createWorktree` in `forkCreateHeldWorkerWorktree`; the
   agent is held at BAD-2217's `forkStartupUnlessHeld` hooks. A merge that drops the first fails
   `pause-all-new-worktree-worker.test.ts`.
+- A failed run behind later checks (BAD-2242): `automation-usage-summary.ts` takes `lastRunStatus`,
+  `lastRunAt` and `lastRunListedAt` from `automationRunToList`; `automation-list-groups.ts` reads
+  `ATTENTION_RUN_STATUSES` from `automation-last-run.ts`, where the phone reads it too. On the phone
+  `automation-reply-schema.ts` keeps `lastRunListedAt`, `AutomationList.tsx` and
+  `MobileHomeAutomationRows.tsx` show `automationAttentionText`, and `MobileHomeAutomationsTab.tsx` draws
+  the group. A merge that drops the first fails `automation-attention.test.ts`; the phone's group has no
+  test.
 
 `config/electron-builder.config.cjs` is upstream's. Commit 1 edited it and commit 7 restores
 it, so the series leaves it as upstream has it, except one line (BAD-971): `ORCA_MAC_TEAM_ID` reads

@@ -17,6 +17,7 @@ import { useHostStatusGates } from '../../transport/connection/host-status-gates
 import { useAutomationCatalog } from '../../automations/use-automation-catalog'
 import { useAutomationRuns } from '../../automations/use-automation-runs'
 import { useAutomationProjectNames } from '../../automations/use-automation-project-names'
+import { automationNeedsAttention } from '../../automations/automation-attention'
 import { automationsEmptyMessage, automationsEmptyTitle } from '../../automations/AutomationList'
 import { describeLoadError } from '../../components/feedback/load-error-description'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
@@ -258,28 +259,47 @@ function HostAutomations(props: {
     )
   }
   const runs = history.runs.slice(0, RECENT_RUN_LIMIT)
+  const attention = catalog.rows.filter(automationNeedsAttention)
+  const scheduled = catalog.rows.filter((row) => !automationNeedsAttention(row))
+  const rowGroup = (rows: readonly MobileAutomationRow[]) => (
+    <View style={list.group}>
+      {rows.map((row, index) => (
+        <Fragment key={row.automation.id}>
+          {index > 0 ? <View style={[list.separator, list.fullSeparator]} /> : null}
+          <MobileHomeAutomationRow
+            row={row}
+            project={projectName(row.automation)}
+            enabled={enabled.valueOf(row)}
+            disabled={!catalog.connected || catalog.busy}
+            onToggle={enabled.toggle}
+            onOpen={props.onOpen}
+          />
+        </Fragment>
+      ))}
+    </View>
+  )
   return (
     <Animated.View entering={reducedMotion ? undefined : FadeIn.duration(180)}>
-      <MobileHomeSectionHeading
-        title={t('home.automationsTab.scheduled', 'Scheduled')}
-        count={catalog.rows.length}
-        first={false}
-      />
-      <View style={list.group}>
-        {catalog.rows.map((row, index) => (
-          <Fragment key={row.automation.id}>
-            {index > 0 ? <View style={[list.separator, list.fullSeparator]} /> : null}
-            <MobileHomeAutomationRow
-              row={row}
-              project={projectName(row.automation)}
-              enabled={enabled.valueOf(row)}
-              disabled={!catalog.connected || catalog.busy}
-              onToggle={enabled.toggle}
-              onOpen={props.onOpen}
-            />
-          </Fragment>
-        ))}
-      </View>
+      {attention.length > 0 ? (
+        <>
+          <MobileHomeSectionHeading
+            title={t('worktree.agentRowDisplay.permission', 'Needs attention')}
+            count={attention.length}
+            first={false}
+          />
+          {rowGroup(attention)}
+        </>
+      ) : null}
+      {scheduled.length > 0 ? (
+        <>
+          <MobileHomeSectionHeading
+            title={t('home.automationsTab.scheduled', 'Scheduled')}
+            count={scheduled.length}
+            first={false}
+          />
+          {rowGroup(scheduled)}
+        </>
+      ) : null}
       {runs.length > 0 ? (
         <>
           <MobileHomeSectionHeading

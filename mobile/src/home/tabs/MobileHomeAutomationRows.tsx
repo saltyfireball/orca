@@ -11,6 +11,7 @@ import {
   automationRunStatusLabel,
   runMatchesOutcome
 } from '../../automations/automation-run-presentation'
+import { automationNeedsAttention } from '../../automations/automation-attention'
 import { automationRowSubtitle } from '../../automations/AutomationList'
 import { AgentSpinner } from '../../agents/presentation/AgentSpinner'
 import { MobileSwitch } from '../../components/controls/MobileSwitch'
@@ -59,7 +60,11 @@ export const MobileHomeAutomationRow = memo(function MobileHomeAutomationRow(pro
         <View style={styles.subtitleLine}>
           {orphan ? null : <MobileAgentIcon agentId={automation.agentId} size={12} />}
           <Text
-            style={[list.subtitle, styles.subtitle, orphan && { color: colors.statusRed }]}
+            style={[
+              list.subtitle,
+              styles.subtitle,
+              (orphan || automationNeedsAttention(props.row)) && { color: colors.statusRed }
+            ]}
             numberOfLines={1}
           >
             {subtitle}
