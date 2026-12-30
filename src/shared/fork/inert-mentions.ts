@@ -32,3 +32,10 @@ export function forkMentionsShown(text: string): string {
 export function forkMentionsAnswered(raw: string): string {
   return raw.replace(/\\+@/g, '@')
 }
+
+/** BAD-2258: Codex loads the skill any `$name` in a turn names, in quotes, a fence or behind a backslash
+ *  too (checked with 0.169.1), so the `$` is its JSON escape. Built from JSON text, the JSON still reads
+ *  the same. An invisible character after the `$` counts as none: a terminal may take it out. */
+export function forkInertSkills(text: string): string {
+  return text.replace(/\$(?=\p{C}*[\w:-])/gu, '\\u0024')
+}

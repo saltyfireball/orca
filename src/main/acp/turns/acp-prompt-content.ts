@@ -240,7 +240,8 @@ function escapeQuoted(
   return escaped + text.slice(at)
 }
 
-function withEscapedCommands(
+/** Exported for Codex, whose `$name` needs the same (fork, BAD-2258). */
+export function withEscapedCommands(
   body: AgentJournalMessageItem,
   context: AgentSessionPrependedContext | undefined,
   escape: ((text: string) => string) | undefined

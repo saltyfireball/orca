@@ -16514,6 +16514,22 @@ ones `SLRM-123 `).
     `source-control-text-generation-requests.ts` through `inert-generation-context.ts` (BAD-2251). Test:
     `src/main/fork/inert-mentions/inert-mentions.test.ts`.
 
+- **Other people's $name loads no skill in Codex (BAD-2258).** Codex loads the skill any `$name` in a turn
+  names. Tried with 0.169.1, a test skill `greet` and a stand-in API: `$greet` loaded it from a JSON
+  string, a fenced quote, a code block, inside a word and behind a backslash; `\u0024greet` and
+  `${greet}` did not. So in words that are not the owner's the `$` before a name reads `\u0024`, as
+  `quotedFor` already had it; `${VAR}`, `$(cmd)` and `5$` stay.
+  - **In a Codex chat** the spans a message marks as someone else's (`quoted`: a connector message, its
+    thread, an automation's event, a room's history) are escaped as the turn is sent, so the chat still
+    shows them as written. A connector message nobody is named for is such a span as a whole. A `$name`
+    the owner types still loads its skill.
+  - **For every agent,** since the prompt is made before its reader is known: Resolve comments, Fix checks,
+    the PR nudges and the babysitter, where it stands in JSON and reads the same, and a webhook's payload.
+  - **Not covered.** A handed-over chat history, and Generate PR text, Generate commit message and the
+    review guide when Codex writes them.
+    Code: `forkInertSkills` in `src/shared/fork/inert-mentions.ts`. Test:
+    `src/main/fork/inert-mentions/inert-skills.test.ts`.
+
 - **A terminal tool's page opens as `orca <url>` with exit 0 (BAD-1869).** Upstream already sets
   `BROWSER` in terminals of a headless or paired server to the orca launcher (`assembly.ts`,
   `routeBrowserOpensToClient`, keeping a `BROWSER` the person set), and `orca <http(s) url>` opens
@@ -18287,6 +18303,7 @@ Apply these in this order. Each one is a single commit.
 910. `BAD-2261 An answer to or cancel of a terminal agent's question names that question, and the host types nothing once it is over; the phone and the desktop say so`
 911. `BAD-2241 An approval keeps the whole command up to 128 KB, says how many characters its card cannot show and then offers no Allow for this session; a chat app offers only Deny for one it had to cut`
 912. `BAD-2251 An @ path in an issue, a commit, a patch or a pull request names no file in Generate PR text, Generate commit message and the review guide`
+913. `BAD-2258 A $name in a comment, a connector message, an automation event, a CI log or a webhook loads no skill in Codex`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -21085,6 +21102,11 @@ Upstream files only get short hooks, which keeps merges small:
   `forkInertPullRequestContext` (every template variable too) and read the answer through
   `forkMentionsAnswered`. A text field upstream adds to a context goes in there. A merge that drops one
   fails `inert-mentions.test.ts`.
+- Other people's $name (BAD-2258): `turnInputFor` in `codex-structured-message-options.ts` reads its
+  blocks through `withEscapedCommands` (exported from `acp-prompt-content.ts`), `plainTurn` in
+  `external-conversation-chat-send.ts` marks a message without an asker as quoted, and the JSON of
+  `pr-comments-resolution-prompt.ts` and `pr-checks-fix-prompt.ts` goes through `forkInertSkills`. A merge
+  that drops one fails `inert-skills.test.ts`, `plainTurn` excepted: check that one by eye.
 - Keys out of cloud posts (BAD-2196): `connector-event-wire.ts` (`answerWords` in `toConnectorEvent` and
   `answerFor`, and the activity event) and `connector-slack-text.ts` (`slackReplyBody`,
   `slackBotPostBody`) call `redactPostText` for every source. A merge that drops one fails

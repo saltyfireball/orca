@@ -128,6 +128,12 @@ function isAsyncQuestionStale(
   return summary !== undefined && summary?.awaitsQuestion?.itemId !== questionId
 }
 
+/** Fork (BAD-2258): nobody is named for it, so all of it counts as someone else's words. */
+const plainTurn = (text: string): ReturnType<typeof connectorAskerPrompt> => ({
+  text,
+  quoted: text ? [[0, text.length]] : []
+})
+
 async function sendConnectorTurn(
   chat: ConversationChat,
   link: ExternalConversationLink,
@@ -138,7 +144,7 @@ async function sendConnectorTurn(
   const { asker, note, signal } = delivery
   const { text, quoted } = asker
     ? connectorAskerPrompt(link.source, asker, note, delivery)
-    : { text: connectorPlainMessages([delivery, ...(delivery.later ?? [])], note), quoted: [] }
+    : plainTurn(connectorPlainMessages([delivery, ...(delivery.later ?? [])], note))
   // Its text follows the carried messages' words, as the agent's escaping reads them.
   const carriedWords = messageWords(carried)
   const shift = carriedWords ? carriedWords.length + 1 : 0

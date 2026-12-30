@@ -1,10 +1,11 @@
+import { withEscapedCommands } from '../../../acp/turns/acp-prompt-content'
+import { forkInertSkills } from '#shared/fork/inert-mentions'
 import { codexAcquireCatalogListing } from '../catalog/codex-structured-catalog-entry'
 import { listCodexModelPages } from '../catalog/codex-structured-model-catalog'
 import { checkDispatchAuthority } from './codex-structured-dispatch-authority'
 import { codexRunningOrOpeningTurn } from './codex-structured-turn-open-wait'
 import { pickedSkillsInText } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { NativeChatBlock } from '../../../../shared/native-chat/native-chat-types'
 import type { CodexTurnHost, CodexTurnInput } from './codex-structured-turn-contract'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
@@ -171,7 +172,9 @@ export function turnInputFor(
     ? [{ type: 'text', text: mcpAppContext }]
     : []
   let text = ''
-  for (const block of body.blocks as NativeChatBlock[]) {
+  // Fork (BAD-2258): a `$name` in words that are not the owner's loads no skill.
+  const inert = withEscapedCommands(body, undefined, forkInertSkills)
+  for (const block of inert.blocks) {
     if (block.type === 'text' && block.text.length > 0) {
       input.push({ type: 'text', text: block.text })
       text += `${block.text}\n`

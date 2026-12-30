@@ -2,7 +2,7 @@
 // (comment text, author names, paths, links, branch names) is outside text: it is cleaned of control
 // and invisible characters and of anything that reads as a tag, kept short, sits only inside the
 // JSON of a block marked data-trust="untrusted", and the trusted lines around it say it is data.
-import { forkInertMentions } from '#shared/fork/inert-mentions'
+import { forkInertMentions, forkInertSkills } from '#shared/fork/inert-mentions'
 import type { PrBabysitPr } from '../../../shared/fork/pr-babysit'
 import {
   PR_MESSAGE_MERGE_LINE,
@@ -62,7 +62,7 @@ export function buildPrNudgeReviewMessage(input: {
     input.comments.length > shown.length
       ? [`${input.comments.length - shown.length} more comment(s) are on the pull request page.`]
       : []
-  let json = JSON.stringify(shown.map(prNudgeCommentJson), null, 2)
+  let json = forkInertSkills(JSON.stringify(shown.map(prNudgeCommentJson), null, 2))
   const room = PR_NUDGE_MAX_MESSAGE_CHARS - head.length - tail.length - 300
   if (json.length > room) {
     json = `${json.slice(0, room)}\n[comments cut]`
@@ -88,7 +88,9 @@ export function buildPrNudgeConflictMessage(input: {
   update?: ForkPrNudgeConflictUpdate
 }): string {
   const { pr } = input
-  const base = input.baseRef ? cleanPromptText(input.baseRef, MAX_FIELD_CHARS) : null
+  const base = input.baseRef
+    ? forkInertSkills(cleanPromptText(input.baseRef, MAX_FIELD_CHARS))
+    : null
   const rebase = input.update === 'rebase'
   const how = rebase
     ? 'Rebase this branch onto the base branch, resolve the conflicts keeping the intent of both sides, run the checks that cover the files you touched, then push to this pull request branch. If you rebased your own branch, push with --force-with-lease; never a plain --force.'
