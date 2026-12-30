@@ -194,6 +194,32 @@ describe('ChatHandoffService', () => {
     )
   })
 
+  // BAD-2276: Codex loads the skill any `$name` in a turn names, a quoted one too.
+  it('names no skill to Codex in the history, only in the request typed for it', async () => {
+    const words = 'run $greet in $HOME, ${PATH} costs 5$'
+    const mine = row(1, {
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: words }],
+      typedBy: { by: 'host' }
+    })
+    const codexChat = chat({ sessionId: CODEX, agent: 'codex', name: 'Use $greet' })
+    const planned = async (from: string, to: 'codex' | 'claude') => {
+      const { service } = rig({
+        chats: [chat({ name: 'Use $greet' }), codexChat],
+        journals: { [from]: [mine, said(2, 'assistant', words)] }
+      })
+      const ask = { person: OWNER, sessionId: from, to, dryRun: true, request: 'Now use $greet' }
+      const plan = await service.start(ask)
+      return plan.status === 'planned' ? (plan.message ?? '') : ''
+    }
+    const toCodex = await planned(CLAUDE, 'codex')
+    expect(toCodex).toContain('[#1 user] run \\u0024greet in \\u0024HOME, ${PATH} costs 5$')
+    expect(toCodex.match(/\$[\w:-]+/g)).toEqual(['$greet'])
+    expect(toCodex.endsWith('Now use $greet')).toBe(true)
+    expect(await planned(CODEX, 'claude')).toContain(`> ${words}`)
+  })
+
   it('refuses an empty chat with no request', async () => {
     const { service } = rig({ journals: { [CLAUDE]: [] } })
     expect(await service.start({ person: OWNER, sessionId: CLAUDE, to: 'codex' })).toMatchObject({

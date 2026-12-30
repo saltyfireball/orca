@@ -10,6 +10,14 @@ import { botMessageBody } from '../../bots/runs/bot-run-message-body'
 import { turnInputFor } from '../../codex/structured/turns/codex-structured-message-options'
 import { buildPrNudgeReviewMessage } from '../pr-nudge/pr-nudge-message'
 import { formatWebhookPayloadBlock } from '../webhooks/webhook-payload'
+import {
+  buildForkReviewGuidePrompt,
+  parseForkReviewGuideAnswer
+} from '#shared/fork/review-guide-writer'
+import {
+  generateCommitMessage,
+  generatePullRequestFields
+} from '../../text-generation/requests/source-control-text-generation-requests'
 
 /** As Codex finds one: a `$` right before a name. */
 const picksASkill = (text: string) => /\$[\w:-]/.test(text)
@@ -90,4 +98,116 @@ it('breaks a $name in a review comment, a check log and a webhook, and the JSON 
   expect(picksASkill(nudge)).toBe(false)
   const block = { hookName: 'ci', event: 'push', body: `$\u200Bgreet ${WORDS}`, maxChars: 500 }
   expect(formatWebhookPayloadBlock(block)).not.toMatch(/\$\p{C}*[\w:-]/u)
+})
+
+// BAD-2276: the texts Orca has an agent write. `codex exec` loads a skill from its prompt just the same.
+type Generation = Parameters<typeof generatePullRequestFields>[0]
+/** The prompt `generate` sends when `agentId` writes, and what it makes of `answer`. */
+async function written<T>(
+  agentId: 'codex' | 'claude' | 'custom',
+  answer: string,
+  generate: (run: Pick<Generation, 'params' | 'target' | 'spawnAgent'>) => Promise<T>
+) {
+  let sent = ''
+  const result = await generate({
+    params: {
+      agentId,
+      model: { codex: 'gpt-5.4', claude: 'haiku', custom: '' }[agentId],
+      customPrompt: 'Follow $style',
+      ...(agentId === 'custom' ? { customAgentCommand: 'codex exec -' } : {})
+    },
+    target: {
+      kind: 'remote',
+      cwd: '/repo',
+      missingBinaryLocation: 'remote host',
+      execute: async (plan) => {
+        sent = [...plan.args, plan.stdinPayload].join('\n')
+        return { stdout: answer, stderr: '', exitCode: 0, timedOut: false }
+      }
+    },
+    spawnAgent: () => {
+      throw new Error('remote targets never spawn locally')
+    }
+  })
+  return { sent, others: sent.replace('Follow $style', ''), result }
+}
+
+it.each(['codex', 'custom'] as const)(
+  'names no skill in the pull request text and commit message %s writes, but for the instructions',
+  async (agentId) => {
+    const pull = await written(
+      agentId,
+      '{"base":"main","title":"Read \\\\u0024HOME","body":"Use \\u0024greet","draft":false}',
+      (run) =>
+        generatePullRequestFields({
+          context: {
+            branch: '$greet',
+            base: 'main',
+            branchChangedByPreparation: false,
+            currentTitle: WORDS,
+            currentBody: WORDS,
+            currentDraft: false,
+            commitSummary: WORDS,
+            changeSummary: WORDS,
+            patch: `+${WORDS}`,
+            linkedIssueDetails: { provider: 'github', number: 3, title: WORDS, description: WORDS }
+          },
+          ...run
+        })
+    )
+    expect(pull.sent).toContain('Follow $style')
+    expect(pull.others).toContain('\\u0024HOME ${PATH} $(id)')
+    expect(picksASkill(pull.others)).toBe(false)
+    expect(pull.result).toMatchObject({ fields: { title: 'Read $HOME', body: 'Use $greet' } })
+    const context = { branch: '$greet', stagedSummary: WORDS, stagedPatch: `+${WORDS}` }
+    const commit = await written(agentId, 'Read \\u0024HOME', (run) =>
+      generateCommitMessage({ context, ...run })
+    )
+    expect(commit.sent).toContain('Follow $style')
+    expect(picksASkill(commit.others)).toBe(false)
+    expect(commit.result).toMatchObject({ message: 'Read $HOME' })
+  }
+)
+
+it('leaves a $name and an escape as they are when Claude writes', async () => {
+  const context = { branch: 't', stagedSummary: 'M a.sh', stagedPatch: '+echo $HOME' }
+  const { sent, result } = await written('claude', 'Escape it as \\u0024', (run) =>
+    generateCommitMessage({ context, ...run })
+  )
+  expect(sent).toContain('+echo $HOME')
+  expect(result).toMatchObject({ message: 'Escape it as \\u0024' })
+})
+
+it('names no skill in the review guide Codex writes', () => {
+  const file = {
+    path: '$greet.ts',
+    status: 'added',
+    additions: 1,
+    deletions: 0,
+    patch: `+${WORDS}`
+  }
+  const prompt = buildForkReviewGuidePrompt({
+    pr: {
+      owner: 'acme',
+      repo: 'api',
+      number: 7,
+      baseRef: 'main',
+      headSha: 'abcdef1',
+      title: WORDS,
+      body: WORDS,
+      author: '$greet',
+      headRef: '$greet',
+      files: [file]
+    },
+    instructions: 'Follow $style',
+    maxPatchBytes: 10_000,
+    marker: 'm',
+    agentId: 'codex'
+  })
+  expect(prompt).toContain('Follow $style')
+  expect(picksASkill(prompt.replace('Follow $style', ''))).toBe(false)
+  const answer = '{"stops":[{"title":"t","files":[{"path":"\\\\u0024greet.ts"}]}]}'
+  expect(parseForkReviewGuideAnswer(answer, 'codex')).toMatchObject({
+    answer: { stops: [{ files: [{ path: '$greet.ts' }] }] }
+  })
 })

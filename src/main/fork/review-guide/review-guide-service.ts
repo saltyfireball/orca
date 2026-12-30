@@ -200,7 +200,8 @@ export class ForkReviewGuideService {
       pr,
       instructions: settings.instructions,
       maxPatchBytes: settings.maxPatchBytes,
-      marker: randomBytes(12).toString('hex')
+      marker: randomBytes(12).toString('hex'),
+      agentId: resolved.params.agentId
     })
     const result = await this.deps.runAgent({
       params: resolved.params,
@@ -219,7 +220,7 @@ export class ForkReviewGuideService {
       }
       throw new Error(result.error)
     }
-    const parsed = parseForkReviewGuideAnswer(result.rawOutput)
+    const parsed = parseForkReviewGuideAnswer(result.rawOutput, resolved.params.agentId)
     if (!parsed.ok) {
       throw new Error(parsed.error)
     }

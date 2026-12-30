@@ -16533,10 +16533,16 @@ ones `SLRM-123 `).
     the owner types still loads its skill.
   - **For every agent,** since the prompt is made before its reader is known: Resolve comments, Fix checks,
     the PR nudges and the babysitter, where it stands in JSON and reads the same, and a webhook's payload.
-  - **Not covered.** A handed-over chat history, and Generate PR text, Generate commit message and the
-    review guide when Codex writes them.
-    Code: `forkInertSkills` in `src/shared/fork/inert-mentions.ts`. Test:
-    `src/main/fork/inert-mentions/inert-skills.test.ts`.
+  - **A history handed over to Codex (BAD-2276)** has it throughout, the owner's old words and the chat's
+    name too: history is no new request. The request typed for the handoff keeps its `$name`. It is done
+    before the history is measured, so the budget holds.
+  - **Texts Codex writes (BAD-2276).** `codex exec` loads a skill from its prompt too (tried with 0.169.1).
+    Generate PR text, Generate commit message and the review guide have it in all they read when Codex
+    writes, or a custom command, which may run Codex; the person's instructions keep their `$name`. The
+    answer gets its `$` back before it is parsed. Another agent reads and answers as before.
+    Code: `forkInertSkills` in `src/shared/fork/inert-mentions.ts`, `inert-generation-context.ts` and
+    `readBy` in `chat-handoff-service.ts`. Tests: `src/main/fork/inert-mentions/inert-skills.test.ts` and
+    `chat-handoff-service.test.ts`.
 
 - **A terminal tool's page opens as `orca <url>` with exit 0 (BAD-1869).** Upstream already sets
   `BROWSER` in terminals of a headless or paired server to the orca launcher (`assembly.ts`,
@@ -18313,6 +18319,7 @@ Apply these in this order. Each one is a single commit.
 912. `BAD-2251 An @ path in an issue, a commit, a patch or a pull request names no file in Generate PR text, Generate commit message and the review guide`
 913. `BAD-2258 A $name in a comment, a connector message, an automation event, a CI log or a webhook loads no skill in Codex`
 914. `BAD-2256 orca terminal send types no prompt into an agent's terminal left in shell mode, also after a restart`
+915. `BAD-2276 A $name in a history handed over to Codex, or in what Codex reads to write PR text, a commit message or a review guide, loads no skill`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -21108,8 +21115,8 @@ Upstream files only get short hooks, which keeps merges small:
   `inert-mentions.test.ts`.
 - Other people's @ in generated texts (BAD-2251): `generateCommitMessage` and `generatePullRequestFields`
   in `source-control-text-generation-requests.ts` build their prompt from `forkInertCommitContext` and
-  `forkInertPullRequestContext` (every template variable too) and read the answer through
-  `forkMentionsAnswered`. A text field upstream adds to a context goes in there. A merge that drops one
+  `forkInertPullRequestContext` (every template variable too), told which agent writes (BAD-2276), and read the
+  answer through `forkWriterAnswer`. A text field upstream adds to a context goes in there. A merge that drops one
   fails `inert-mentions.test.ts`.
 - Other people's $name (BAD-2258): `turnInputFor` in `codex-structured-message-options.ts` reads its
   blocks through `withEscapedCommands` (exported from `acp-prompt-content.ts`), `plainTurn` in

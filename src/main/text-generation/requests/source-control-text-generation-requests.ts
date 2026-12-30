@@ -26,9 +26,9 @@ import { isCustomAgentId } from '../../../shared/source-control/ai/generation/co
 import { planCommitMessageGeneration } from '../../../shared/source-control/ai/generation/commit-message-plan'
 import {
   forkInertCommitContext,
-  forkInertPullRequestContext
+  forkInertPullRequestContext,
+  forkWriterAnswer
 } from '#shared/fork/inert-generation-context'
-import { forkMentionsAnswered } from '#shared/fork/inert-mentions'
 import type { ResolvedSourceControlAiGenerationParams } from '../../../shared/source-control/ai/source-control-ai-operation-resolution'
 import { formatLinkedIssueTemplateValue } from '../../../shared/source-control/ai/recipes/source-control-ai-action-variables'
 import { renderSourceControlActionCommandTemplate } from '../../../shared/source-control/ai/recipes/source-control-ai-actions'
@@ -114,8 +114,8 @@ export async function generateCommitMessage(input: {
   spawnAgent: SpawnSourceControlAgent
 }): Promise<GenerateCommitMessageResult> {
   const { context, params } = input
-  // Fork (BAD-2251): no @ in what the model reads names a file.
-  const read = forkInertCommitContext(context)
+  // Fork (BAD-2251): no @ in what the model reads names a file, and no $ a skill (BAD-2276).
+  const read = forkInertCommitContext(context, params.agentId)
   const prompt = fitPromptToLocalCommandLine(params, input.target, (diffBudget) =>
     params.commandInputTemplate !== undefined
       ? renderSourceControlActionCommandTemplate(params.commandInputTemplate, {
@@ -147,7 +147,7 @@ export async function generateCommitMessage(input: {
     return {
       success: true,
       message: trimGeneratedCommitMessage(
-        splitGeneratedCommitMessage(forkMentionsAnswered(result.rawOutput)).message
+        splitGeneratedCommitMessage(forkWriterAnswer(result.rawOutput, params.agentId)).message
       ),
       agentLabel: result.agentLabel,
       ...withheldFiles(context)
@@ -167,8 +167,8 @@ export async function generatePullRequestFields(input: {
   spawnAgent: SpawnSourceControlAgent
 }): Promise<GeneratePullRequestFieldsResult<GeneratedPullRequestFields>> {
   const { context, params } = input
-  // Fork (BAD-2251): no @ in what the model reads names a file.
-  const read = forkInertPullRequestContext(context)
+  // Fork (BAD-2251): no @ in what the model reads names a file, and no $ a skill (BAD-2276).
+  const read = forkInertPullRequestContext(context, params.agentId)
   const prompt = fitPromptToLocalCommandLine(params, input.target, (diffBudget) =>
     params.commandInputTemplate !== undefined
       ? renderSourceControlActionCommandTemplate(params.commandInputTemplate, {
@@ -203,7 +203,7 @@ export async function generatePullRequestFields(input: {
     return {
       success: true,
       fields: parsePullRequestFieldsOutput(
-        forkMentionsAnswered(result.rawOutput),
+        forkWriterAnswer(result.rawOutput, params.agentId),
         context,
         params.agentId
       ),

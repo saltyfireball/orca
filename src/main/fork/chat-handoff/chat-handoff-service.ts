@@ -23,6 +23,7 @@ import type {
 } from '#shared/fork/chat-handoff-wire'
 import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-values'
 import { agentChatPermissionModeCopy } from '#shared/agent-session/options/permissions/structured-agent-session-permission-option'
+import { forkInertSkills } from '#shared/fork/inert-mentions'
 import { forkLowerPermissionMode } from '#shared/fork/lower-permission-mode'
 import type { TabPerson } from '../../bots/team-share/teammate-rules'
 import type { ChatHandoffRead } from './chat-handoff-entries'
@@ -101,6 +102,11 @@ const refuse = (reason: ChatHandoffRefusal, message: string): ChatHandoffResult 
   message
 })
 
+/** BAD-2276: Codex loads the skill any `$name` names. History is no new request, so none in it does,
+ *  the owner's old words included; the request typed for this handoff keeps its own. */
+const readBy = (to: ChatHandoffAgent): ((text: string) => string) =>
+  to === 'codex' ? forkInertSkills : (text) => text
+
 export class ChatHandoffService {
   private readonly inFlight = new Set<string>()
 
@@ -156,7 +162,7 @@ export class ChatHandoffService {
     }
     const message = buildChatHandoffMessage({
       mode: plan.mode,
-      source: { id: source.sessionId, name, agent: source.agent },
+      source: { id: source.sessionId, name: readBy(input.to)(name), agent: source.agent },
       selection: plan.selection,
       ...(plan.permissionMode ? { permission: modeWords(input.to, plan.permissionMode) } : {}),
       ...(input.request ? { request: input.request } : {})
@@ -256,7 +262,7 @@ export class ChatHandoffService {
         freshReason = 'permission'
       } else {
         const read = await this.ports.rows(source.sessionId, partner.seenThrough)
-        const selection = this.select(read, source.sessionId, settings.budgetTokens, read.complete)
+        const selection = this.select(read, source.sessionId, settings.budgetTokens, input.to)
         const context = await this.ports.context(target.sessionId)
         const room = chatHandoffRoom({
           windowTokens: context.windowTokens,
@@ -279,7 +285,7 @@ export class ChatHandoffService {
       mode: 'new',
       target: null,
       permissionMode,
-      selection: this.select(read, source.sessionId, settings.budgetTokens, read.complete),
+      selection: this.select(read, source.sessionId, settings.budgetTokens, input.to),
       throughSeq: newestSeq(read, 0),
       ...(freshReason ? { freshReason } : {})
     }
@@ -289,12 +295,14 @@ export class ChatHandoffService {
     read: ChatHandoffRead,
     sourceId: string,
     budget: number,
-    complete: boolean
+    to: ChatHandoffAgent
   ): ChatHandoffSelection {
-    return selectChatHandoffHistory(chatHandoffEntriesOf(read.items, sourceId), budget, {
-      sourceId,
-      complete
-    })
+    const words = readBy(to)
+    const entries = chatHandoffEntriesOf(read.items, sourceId).map((entry) => ({
+      ...entry,
+      text: words(entry.text)
+    }))
+    return selectChatHandoffHistory(entries, budget, { sourceId, complete: read.complete })
   }
 }
 
