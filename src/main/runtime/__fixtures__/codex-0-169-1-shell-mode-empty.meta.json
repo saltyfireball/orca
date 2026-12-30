@@ -1,0 +1,8 @@
+{
+  "capturedAt": "2026-12-30T17:30:00.000Z",
+  "platform": "linux",
+  "command": ["codex"],
+  "cols": 100,
+  "rows": 30,
+  "note": "codex 0.169.1, real terminal in a throwaway config: only ! typed. Input box and footer only; cursor where the terminal left it."
+}

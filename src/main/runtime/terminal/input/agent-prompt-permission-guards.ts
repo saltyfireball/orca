@@ -16,6 +16,7 @@ import type {
   RuntimeHeadlessTerminal
 } from '../records/runtime-terminal-state-records'
 import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
+import { isTerminalComposerInShellMode } from '#shared/terminal/input/terminal-composer-draft'
 import type { TerminalScreens } from '../output/terminal-screens'
 import type { TerminalRunFactsRegister } from '../lifecycle/terminal-run-facts'
 import type { HeldPromptDrafts } from './held-prompt-drafts'
@@ -91,7 +92,9 @@ export class AgentPromptPermissionGuards {
       assertAgentPromptPermissionSafe(baseline, current)
       if (
         options.refuseComposerDraft &&
-        (options.refuseComposerDraft !== 'person-typed' || this.runFacts.isPersonTyping(ptyId)) &&
+        (options.refuseComposerDraft !== 'person-typed' ||
+          this.runFacts.isPersonTyping(ptyId) ||
+          this.isInShellMode(ptyId)) &&
         this.holdsUnsentDraft(ptyId)
       ) {
         throw composerOccupiedRefusal(handle)
@@ -120,6 +123,13 @@ export class AgentPromptPermissionGuards {
   /** Whether a prompt written now would be refused with `agent_prompt_blocked`. */
   refusesOnPermission(handle: string, ptyId: string): boolean {
     return this.host.getActivity(handle, ptyId).status === 'permission'
+  }
+
+  /** Fork (BAD-2256): whoever left the `!`, the prompt would run as a command. After a restart Orca no
+   *  longer knows a person typed it. */
+  private isInShellMode(ptyId: string): boolean {
+    const screen = this.screens.wholeModel(ptyId)
+    return isTerminalComposerInShellMode(screen?.emulator.getCursorLineContext())
   }
 
   holdsUnsentDraft(ptyId: string): boolean {

@@ -31,7 +31,7 @@ export function agentComposerProvablyOccupied(
 export function composerOccupiedRefusal(handle: string): OrchestrationError {
   return new OrchestrationError(
     COMPOSER_OCCUPIED,
-    `The agent in terminal ${handle} has unsent text in its input box, so the task was not typed there. Submit or clear that text, or use another terminal, then dispatch again.`
+    `The agent in terminal ${handle} has unsent text in its input box, so the task was not typed there. Submit or clear that text (a lone ! there is shell mode, which Backspace leaves), or use another terminal, then dispatch again.`
   )
 }
 

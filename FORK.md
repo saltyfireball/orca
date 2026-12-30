@@ -16514,6 +16514,14 @@ ones `SLRM-123 `).
     `source-control-text-generation-requests.ts` through `inert-generation-context.ts` (BAD-2251). Test:
     `src/main/fork/inert-mentions/inert-mentions.test.ts`.
 
+- **No prompt is typed into an agent's shell mode (BAD-2256).** Upstream #91779 (v1.4.328) counts a lone
+  `!` in Claude's and Codex's input box as unsent text, so mail, a task and an automation that reuses the
+  terminal wait or are refused. `orca terminal send` refused only when Orca had seen a person type, which
+  it forgets on a restart: the prompt then ran as a command. It is now refused in shell mode whoever left
+  the `!`, and the refusal names shell mode and the key that leaves it.
+  Code: `isInShellMode` in `agent-prompt-permission-guards.ts`. Tests: `dispatch-occupied-composer.test.ts`
+  and `unsent-composer-text.test.ts`, with screens of Claude 2.1.356 and Codex 0.169.1.
+
 - **Other people's $name loads no skill in Codex (BAD-2258).** Codex loads the skill any `$name` in a turn
   names. Tried with 0.169.1, a test skill `greet` and a stand-in API: `$greet` loaded it from a JSON
   string, a fenced quote, a code block, inside a word and behind a backslash; `\u0024greet` and
@@ -18304,6 +18312,7 @@ Apply these in this order. Each one is a single commit.
 911. `BAD-2241 An approval keeps the whole command up to 128 KB, says how many characters its card cannot show and then offers no Allow for this session; a chat app offers only Deny for one it had to cut`
 912. `BAD-2251 An @ path in an issue, a commit, a patch or a pull request names no file in Generate PR text, Generate commit message and the review guide`
 913. `BAD-2258 A $name in a comment, a connector message, an automation event, a CI log or a webhook loads no skill in Codex`
+914. `BAD-2256 orca terminal send types no prompt into an agent's terminal left in shell mode, also after a restart`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -21107,6 +21116,8 @@ Upstream files only get short hooks, which keeps merges small:
   `external-conversation-chat-send.ts` marks a message without an asker as quoted, and the JSON of
   `pr-comments-resolution-prompt.ts` and `pr-checks-fix-prompt.ts` goes through `forkInertSkills`. A merge
   that drops one fails `inert-skills.test.ts`, `plainTurn` excepted: check that one by eye.
+- Shell mode (BAD-2256): `assertSafe` in `agent-prompt-permission-guards.ts` also refuses a
+  `person-typed` send when `isInShellMode`. A merge that drops it fails `dispatch-occupied-composer.test.ts`.
 - Keys out of cloud posts (BAD-2196): `connector-event-wire.ts` (`answerWords` in `toConnectorEvent` and
   `answerFor`, and the activity event) and `connector-slack-text.ts` (`slackReplyBody`,
   `slackBotPostBody`) call `redactPostText` for every source. A merge that drops one fails

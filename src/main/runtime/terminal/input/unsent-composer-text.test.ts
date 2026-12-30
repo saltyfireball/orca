@@ -155,6 +155,11 @@ it('counts only text a person typed as unsent, whatever else the composer shows'
       '\x1b[1m!\x1b[0m \x1b7\r\n\r\n  gpt-5.4 default · ~\r\n  Shell mode\x1b8'
     ],
     ['claude-shell', 'claude', CLAUDE_SHELL],
+    // BAD-2256: the installed versions' own screens, with only `!` typed and after leaving it again.
+    ['claude-bang', 'claude', capture('claude-2-1-356-shell-mode-empty')],
+    ['claude-bang-left', 'claude', capture('claude-2-1-356-shell-mode-left')],
+    ['codex-bang', 'codex', capture('codex-0-169-1-shell-mode-empty')],
+    ['codex-bang-left', 'codex', capture('codex-0-169-1-shell-mode-left')],
     ['codex-tall-draft', 'codex', CODEX_TALL_DRAFT],
     ['codex-placeholder', 'codex', capture('codex-0-137-0-rotating-placeholder')],
     ['agy-draft', 'antigravity', capture('antigravity-1-4-11-draft-with-background-task')],
@@ -171,6 +176,8 @@ it('counts only text a person typed as unsent, whatever else the composer shows'
     'codex-shell',
     'codex-shell-empty',
     'claude-shell',
+    'claude-bang',
+    'codex-bang',
     'codex-tall-draft',
     'agy-draft'
   ])

@@ -1,0 +1,6 @@
+[?1049h[?25l[25;1H[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;5;220m⚠ ~/.claude/CLAUDE.md and ~/.claude/rules no longer load here because CLAUDE_CONFIG_DIR is set ·[39m
+  [38;5;220mto keep using CLAUDE.md, add @~/.claude/CLAUDE.md to ~/example/claudehome/CLAUDE.md[39m
+  [38;5;220m⏵⏵ auto mode on[38;5;248m (shift+tab to cycle) · ← for agents[39m[26;3H

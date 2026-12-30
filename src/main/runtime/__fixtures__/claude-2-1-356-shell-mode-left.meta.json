@@ -1,0 +1,8 @@
+{
+  "capturedAt": "2026-12-30T17:30:00.000Z",
+  "platform": "linux",
+  "command": ["claude"],
+  "cols": 100,
+  "rows": 30,
+  "note": "claude 2.1.356, real terminal in a throwaway config: ! typed, then Backspace. Input box and footer only; cursor where the terminal left it."
+}

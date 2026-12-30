@@ -165,3 +165,27 @@ it('refuses a CLI prompt over a draft a person typed, not over one the CLI typed
     await pane.exit()
   }
 })
+
+// Fork (BAD-2256): after a restart Orca no longer knows a person typed the `!`.
+it('refuses a CLI prompt in shell mode whoever left it there, and sends it once shell mode is left', async () => {
+  const pane = await startHeldPromptPane({
+    agent: 'claude',
+    idleScreen: claude('').replace('❯ ', '!\u00a0'),
+    afterPaste: `${claude('Build is green.')}\x1b[?25h`,
+    onEnter: () => claude('')
+  })
+  const send = () =>
+    pane.send('Build is green.', { inputKind: 'driving', refuseComposerDraft: 'person-typed' })
+  try {
+    await expect(send()).rejects.toMatchObject({
+      code: 'agent_prompt_composer_not_empty',
+      message: expect.stringContaining('shell mode')
+    })
+    expect(pane.writes).toEqual([])
+    await pane.paint(claude(''))
+    await send()
+    expect(pane.writes[0]).toContain('Build is green.')
+  } finally {
+    await pane.exit()
+  }
+})
