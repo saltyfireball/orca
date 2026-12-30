@@ -247,9 +247,11 @@ describe('env, flock and prlimit options, and verbs the raw text hides (BAD-1480
     expect(rule(`${'nohup '.repeat(13)}'r'm -rf /opt/data`)).toBe('unreadable-command')
     expect(rule(`${'nohup '.repeat(13)}ls`)).toBe('unreadable-command')
     // A quote left open elsewhere: a command word a variable or a substitution builds is refused.
-    expect(rule(`X=r; \${X}m -rf /opt/data; echo "oops`)).toBe('unreadable-command')
+    expect(rule(`"$CMD" /opt/data; echo "oops`)).toBe('unreadable-command')
     expect(rule(`$(printf r)m -rf /opt/data; echo "oops`)).toBe('unreadable-command')
-    expect(rule(`"$CMD" -rf /opt/data; echo "oops`)).toBe('unreadable-command')
+    // BAD-2282: these two are read, and meet the delete rule.
+    expect(rule(`X=r; \${X}m -rf /opt/data; echo "oops`)).toBe('delete-outside-workspace')
+    expect(rule(`"$CMD" -rf /opt/data; echo "oops`)).toBe('delete-outside-workspace')
     // The reader takes the quotes out of a word it reads, so this one meets the delete rule.
     expect(rule(`'r'm -rf /opt/data; echo "oops`)).toBe('delete-outside-workspace')
   })
