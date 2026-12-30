@@ -12787,6 +12787,14 @@ ones `SLRM-123 `).
     for a pull request opened from there (`owner:branch`). Of several it takes the one at the
     workspace's commit, an open one first. With no such remote it asks as before. The result keeps
     the pull request's URL, and the later-push watch reads that URL.
+  - **A linked number, in the panel (BAD-2254).** `orca worktree set --pr 12` in a fork checkout showed
+    upstream's 12, since upstream is asked first. When the one found is not of the workspace's branch,
+    Orca now also asks the repositories the branch was pushed to (the rule above, so a fork under any
+    remote name counts) and origin, and shows the one whose head is that branch. With none it keeps
+    the first hit, so a number only upstream has is still found. A repository that fails to answer is
+    an error, not upstream's pull request; one this login may not read is passed over. A saved
+    pull request link names its repository and is read there alone. The merge confirmations on the
+    task page, the pull request page, the dialog and for a stack name `owner/repo#number`.
   - **Merged (BAD-2232).** A pull request merged with its head at the workspace's commit is judged
     like an open one: a failed check refuses the done, a running or unreported one holds it, and with
     no check at all it passes two minutes after the merge (the push to the base branch can start
@@ -18330,6 +18338,7 @@ Apply these in this order. Each one is a single commit.
 916. `BAD-2273 A rebase continued on Git 2.43 keeps the commit message's lines that start with a custom comment character, and a discard names what it refuses in the order asked for; five tests no longer depend on the machine's speed or on a missing await`
 917. `BAD-2280 The Linear token command card's test loads its test server with the file, not inside a hook whose time limit a busy machine passes`
 918. `BAD-2249 With no check required, a worker's done waits until its pull request's green list has stayed the same for 60 seconds, at most 10 minutes`
+919. `BAD-2254 A linked pull request number that upstream and the fork both have shows the one of the workspace's branch, and the merge confirmation names the repository`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -21178,6 +21187,11 @@ Upstream files only get short hooks, which keeps merges small:
   `forkRequiredChecks` (a field in `repository-merge-metadata-cache.ts`);
   `pull-request-lookup-hydration.ts` passes the rollup through `forkRollupWithUnreported`. A merge that
   drops one fails `required-checks.test.ts`.
+- A linked number in a fork checkout (BAD-2254): `branch-lookup-resolution.ts` names the pinned
+  repository (`pinnedRepository`) and, without one, passes the linked lookup through
+  `forkLinkedPROfBranch`. A merge that drops it fails `linked-pr-repository.test.ts`. The merge
+  confirmations in `MergeCell.tsx`, `merge-actions.ts`, `use-pull-request-merge.ts` and
+  `use-hosted-review-actions.ts` take their text from `getPullRequestMergeConfirmationDescription`.
 - Usage before placement (BAD-2171): `src/cli/skills/guides/orchestration.md` has one bullet on
   `ORCA limits usage`, and `bundled-skill-guides.ts` is regenerated. A merge that drops it fails
   `limits-usage-handler.test.ts`.

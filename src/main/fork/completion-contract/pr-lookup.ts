@@ -85,8 +85,8 @@ export async function findPr(
 
 /** Where the branch was pushed: remotes with a copy of it (at the workspace's commit first), then the
  *  remote its git config pushes to. */
-async function pushedRepositories(
-  port: PrChecksPort,
+export async function pushedRepositories(
+  port: Pick<PrChecksPort, 'git' | 'repositoryOf'>,
   branch: string,
   local: string
 ): Promise<(GitHubRepositoryIdentity & { host: string })[]> {

@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 import type { GitHubPRMergeMethod } from '#shared/github/pull-requests/pull-request-types'
 import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import {
+  getPullRequestMergeConfirmationDescription,
   getPullRequestMergeConfirmationTitle,
   getPullRequestMergeMethodLabel,
   getPullRequestQueuedMessage
@@ -49,9 +50,13 @@ export function usePullRequestMerge({
     }
     const confirmed = await confirm({
       title: getPullRequestMergeConfirmationTitle(method, address.item.number),
-      description: t(
-        'auto.components.GitHubItemDialog.a27ee5ca1a',
-        'This will update the pull request on GitHub.'
+      description: getPullRequestMergeConfirmationDescription(
+        address.prRepo,
+        address.item.number,
+        t(
+          'auto.components.GitHubItemDialog.a27ee5ca1a',
+          'This will update the pull request on GitHub.'
+        )
       ),
       confirmLabel: getPullRequestMergeMethodLabel(method)
     })
