@@ -10,7 +10,7 @@ import {
 } from '../../../shared/fork/limit-resume'
 import { readLimitScreen } from '../../../shared/fork/limit-resume-parse'
 import type { ForkLimitsActionOutcome } from '../../../shared/fork/limit-resume-wire'
-import type { LimitResumeMemo, LimitResumeMemos } from './limit-resume-memos'
+import type { LimitResumeMemo, LimitResumeMemos, LimitResumeStop } from './limit-resume-memos'
 
 /** A row reported working with no update for this long may be stuck on a limit message. */
 export const LIMIT_RESUME_STALE_WORKING_MS = 2 * 60_000
@@ -105,7 +105,9 @@ export class LimitResumeSweep {
       }
     }
     for (const [paneKey, memo] of this.deps.memos) {
-      if (!present.has(paneKey) && now - memo.at > MEMO_KEEP_MS) {
+      // A weekly stop outlasts a day: its reading is kept until a day after its reset.
+      const keptFrom = Math.max(memo.at, memo.stop?.resetsAt ?? 0)
+      if (!present.has(paneKey) && now - keptFrom > MEMO_KEEP_MS) {
         this.deps.memos.delete(paneKey)
         this.dirty = true
       }
@@ -115,6 +117,7 @@ export class LimitResumeSweep {
         if (this.deps.memos.get(row.paneKey)?.resumedAt !== undefined) {
           this.worked.add(row.paneKey)
         }
+        this.dropStop(row.paneKey)
         continue
       }
       await this.look(row, settings, now)
@@ -146,7 +149,10 @@ export class LimitResumeSweep {
       return
     }
     if (read.kind === 'none' || read.selfContinue) {
-      this.parks.delete(row.paneKey)
+      // Only a stop seen since the start: a restored pane can be blank before its screen is back.
+      if (this.parks.delete(row.paneKey)) {
+        this.dropStop(row.paneKey)
+      }
       // A turn that ended after the last resume, without a limit: the streak is over.
       if (read.kind === 'none' && memo?.resumedAt !== undefined && this.worked.has(row.paneKey)) {
         this.endStreak(row.paneKey, null)
@@ -184,6 +190,20 @@ export class LimitResumeSweep {
     this.dirty = true
   }
 
+  private dropStop(paneKey: string): void {
+    const memo = this.deps.memos.get(paneKey)
+    if (!memo?.stop) {
+      return
+    }
+    const { stop: _gone, ...rest } = memo
+    if (rest.tries === 0 && rest.answeredLine === undefined) {
+      this.deps.memos.delete(paneKey)
+    } else {
+      this.deps.memos.set(paneKey, rest)
+    }
+    this.dirty = true
+  }
+
   private park(
     row: LimitResumeTerminalRow,
     read: { line: string; occurrences: number; resetsAt: number | null },
@@ -194,16 +214,25 @@ export class LimitResumeSweep {
   ): Park {
     const tries = memo?.tries ?? 0
     const existing = this.parks.get(row.paneKey)
-    const same = existing?.line === read.line && existing.occurrences === read.occurrences
-    const detectedAt = same ? existing.detectedAt : now
-    // "Try again in 2 hours" counts from when it was printed: keep the first reading.
-    const resetsAt = same ? existing.resetsAt : read.resetsAt
+    const line = read.line.slice(0, 1000)
+    // "Try again in 2 hours" counts from when it was printed: keep the first reading, over a restart
+    // too (BAD-2267).
+    const isThis = (stop: LimitResumeStop | undefined): boolean =>
+      stop?.line === line && stop.occurrences === read.occurrences
+    const first = isThis(existing) ? existing : isThis(memo?.stop) ? memo?.stop : undefined
+    const detectedAt = first?.detectedAt ?? now
+    const resetsAt = first ? first.resetsAt : read.resetsAt
+    if (!isThis(memo?.stop)) {
+      const stop = { line, occurrences: read.occurrences, resetsAt, detectedAt }
+      this.deps.memos.set(row.paneKey, { ...(memo ?? { tries: 0 }), stop, at: now })
+      this.dirty = true
+    }
     const park: Park = {
       paneKey: row.paneKey,
       worktreeId: row.worktreeId,
       agent: row.agent,
       title: row.title,
-      line: read.line.slice(0, 1000),
+      line,
       occurrences: read.occurrences,
       resetsAt,
       detectedAt,
@@ -213,7 +242,7 @@ export class LimitResumeSweep {
         forced ??
         (tries >= settings.maxTries
           ? 'exhausted'
-          : same && existing.state === 'held'
+          : first === existing && existing?.state === 'held'
             ? 'held'
             : 'parked')
     }

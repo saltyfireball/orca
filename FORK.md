@@ -9473,6 +9473,13 @@ ones `SLRM-123 `).
       are kept. A streak of at most `forkLimitResumeMaxTries` (5) resumes, counted before each
       send, ends once the agent works and stops again without a limit. The counts are kept in
       `fork-limit-resume.json` in the data folder (mode 0600), so a restart keeps them.
+    - The first reading of a stop is kept in the same file until the stop is answered or gone, so it
+      survives a restart (BAD-2267). It was only in memory, and `resets 3pm` read again after 3pm means
+      tomorrow: an agent whose reset passed while Orca was closed waited another day, or a week for a
+      weekday. Now it is due at once. Another line, one more of the same line, or the same words after
+      the agent worked is read as new; Pause all and the most resumes in a row hold as before. Not covered:
+      a stop Orca had not looked at yet (it looks every 30 s to 2 min) or one made while Orca was closed
+      is first read after the start. Test: `limit-resume-sweep.test.ts`, a real file and a second sweep.
   - **Codex model-switch menu** (`forkLimitResumeCodexSwitchPrompt`, `dismiss`). Between turns
     Codex may hold its pane on "Approaching rate limits ... Keep current model"; Blackfish presses
     Esc once per appearance, which keeps the model, so the pane does not freeze overnight.
@@ -18493,6 +18500,7 @@ Apply these in this order. Each one is a single commit.
 930. `BAD-2242 A failed automation run stays under Needs attention, on the desktop and the phone, while only checks with nothing to do or missed times came after it`
 931. `BAD-2247 A limit that stops an automation's terminal run also ends the terminal the run opened itself, with the commands left in it; a reused terminal's run says they may go on`
 932. `BAD-2253 The usage-limit hold asks about the agent a bot automation's run will start on, the one picked in the bot's Home included`
+933. `BAD-2267 A terminal agent's limit reset survives a restart: the first reading of the stop is kept in fork-limit-resume.json`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -21702,6 +21710,8 @@ Upstream files only get short hooks, which keeps merges small:
 - The hold's agent (BAD-2253): no stock edit. `automation-limit-hold-host.ts` repeats the condition of
   `bot-automation-launch.ts` (a new conversation, no `agentSetup`) before `botForFreshRun`; if upstream
   changes when a run follows Home's pick, change both. `automation-limit-hold.test.ts` covers it.
+- A limit reset over a restart (BAD-2267): fork files only (`limit-resume-sweep.ts`,
+  `limit-resume-memos.ts`); no stock edit. An older build ignores the new `stop` field.
 
 `config/electron-builder.config.cjs` is upstream's. Commit 1 edited it and commit 7 restores
 it, so the series leaves it as upstream has it, except one line (BAD-971): `ORCA_MAC_TEAM_ID` reads

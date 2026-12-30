@@ -12,6 +12,14 @@ export const LIMIT_RESUME_FILE = 'fork-limit-resume.json'
 const MAX_MEMOS = 2000
 const MAX_TEXT = 1000
 
+/** A limit stop as first read (BAD-2267): "resets 3pm" read again after 3pm would name tomorrow. */
+export type LimitResumeStop = {
+  line: string
+  occurrences: number
+  resetsAt: number | null
+  detectedAt: number
+}
+
 export type LimitResumeMemo = {
   /** Automatic resumes in a row; dropped once a turn ends without a limit. */
   tries: number
@@ -22,6 +30,8 @@ export type LimitResumeMemo = {
   cancelled?: boolean
   /** Epoch ms of the last resume sent. */
   resumedAt?: number
+  /** The stop it waits on, until that is answered or gone. */
+  stop?: LimitResumeStop
   /** Epoch ms the memo last changed; old memos of panes gone are dropped. */
   at: number
 }
@@ -34,6 +44,22 @@ export function limitResumeMemosPath(stateDirectory: string): string {
 
 const count = (value: unknown): number | undefined =>
   typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : undefined
+
+function parseStop(value: unknown): LimitResumeStop | undefined {
+  if (typeof value !== 'object' || value === null) {
+    return undefined
+  }
+  const raw = value as Record<string, unknown>
+  const occurrences = count(raw.occurrences)
+  const detectedAt = count(raw.detectedAt)
+  const resetsAt = raw.resetsAt === null ? null : count(raw.resetsAt)
+  return typeof raw.line === 'string' &&
+    occurrences !== undefined &&
+    detectedAt !== undefined &&
+    resetsAt !== undefined
+    ? { line: raw.line.slice(0, MAX_TEXT), occurrences, resetsAt, detectedAt }
+    : undefined
+}
 
 export function parseLimitResumeMemos(text: string): LimitResumeMemos {
   const memos: LimitResumeMemos = new Map()
@@ -53,6 +79,7 @@ export function parseLimitResumeMemos(text: string): LimitResumeMemos {
     const raw = value as Record<string, unknown>
     const line =
       typeof raw.answeredLine === 'string' ? raw.answeredLine.slice(0, MAX_TEXT) : undefined
+    const stop = parseStop(raw.stop)
     memos.set(paneKey, {
       tries: count(raw.tries) ?? 0,
       ...(line !== undefined ? { answeredLine: line } : {}),
@@ -61,6 +88,7 @@ export function parseLimitResumeMemos(text: string): LimitResumeMemos {
         : {}),
       ...(raw.cancelled === true ? { cancelled: true } : {}),
       ...(count(raw.resumedAt) !== undefined ? { resumedAt: count(raw.resumedAt) } : {}),
+      ...(stop ? { stop } : {}),
       at: count(raw.at) ?? 0
     })
   }
