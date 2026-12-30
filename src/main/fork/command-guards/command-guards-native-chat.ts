@@ -74,6 +74,7 @@ export function forkChatGuardOptions<T extends Pick<Options, 'hooks'>>(
       command,
       workspaceId,
       root: cwd,
+      cwd: input.cwd,
       sessionId
     })
     return reason ? denial(reason) : {}

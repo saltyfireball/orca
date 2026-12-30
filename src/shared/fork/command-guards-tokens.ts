@@ -31,7 +31,12 @@ export type Segment = {
   end: string
   /** Inside a `<(...)` or `>(...)` process substitution. */
   proc: boolean
+  /** The innermost bracket it is inside of: a `cd` in one ends with it (BAD-2252). */
+  bracket: Bracket | null
 }
+
+/** An open `(`, linked to the one around it, so a long run of them costs one step each. */
+export type Bracket = { outer: Bracket | null; depth: number }
 
 export type Tokens = {
   segments: Segment[]
@@ -136,6 +141,10 @@ export function tokenize(input: string): Tokens {
   let arith = 0
   let param = 0
   let proc = 0
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a wider type only; the closures below assign it, which the compiler does not follow.
+  let bracket = null as Bracket | null
+  /** At the start of a `case` branch, whose pattern ends in a `)` that closes no bracket. */
+  let casePattern = false
   let openSubstitutionAt = -1
   const ends: ScanEnds = new Map()
   const takeExpansion = (at: number, taken: Expansion): number => {
@@ -169,7 +178,8 @@ export function tokenize(input: string): Tokens {
   const endSegment = (end: string): void => {
     endWord()
     if (words.length > 0 || docs.length > 0) {
-      segments.push({ words, docs, runs, end, proc: proc > 0 })
+      segments.push({ words, docs, runs, end, proc: proc > 0, bracket })
+      casePattern = words.includes('case') && words.at(-1) === 'in'
     } else if (end === '|' || end === '|&') {
       const last = segments.at(-1)
       if (last && last.end !== '|') {
@@ -269,11 +279,17 @@ export function tokenize(input: string): Tokens {
     } else if (SEPARATORS.has(c)) {
       const doubled = (c === '&' || c === '|') && input[i + 1] === c
       const piped = c === '|' && !doubled
+      const closesPattern =
+        c === ')' &&
+        ((casePattern && word !== 'esac' && words[0] !== 'esac') ||
+          (words.includes('case') && words.includes('in')))
       endSegment(doubled ? c + c : piped && input[i + 1] === '&' ? '|' : c)
       if (doubled || (piped && input[i + 1] === '&')) {
         i += 1
       }
       if (c === '(') {
+        bracket = { outer: bracket, depth: (bracket?.depth ?? 0) + 1 }
+        casePattern = false
         if (arith > 0 || input[i - 1] === '(') {
           arith += arith > 0 ? 1 : 2
         }
@@ -281,11 +297,15 @@ export function tokenize(input: string): Tokens {
           proc += 1
         }
       } else if (c === ')') {
+        bracket = closesPattern ? bracket : (bracket?.outer ?? null)
+        casePattern = false
         arith = Math.max(0, arith - 1)
         proc = Math.max(0, proc - 1)
       } else if (c === '\n' && pending.length > 0) {
         i = readBodies(input, i, pending)
         pending = []
+      } else if (c === ';' && input[i - 1] === ';') {
+        casePattern = true
       }
     } else {
       word += c

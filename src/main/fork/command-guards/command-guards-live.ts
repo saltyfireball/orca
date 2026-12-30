@@ -5,7 +5,7 @@
 // is read as text. Not a sandbox. Keep electron out of this file.
 import { realpath } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
-import { basename } from 'node:path'
+import { basename, isAbsolute, join, relative, sep } from 'node:path'
 import {
   COMMAND_GUARD_RULES,
   commandGuardOffRules,
@@ -30,6 +30,7 @@ import type { AgentHookSource } from '../../../shared/agent-hook-listener/transp
 import type { Repo } from '../../../shared/repository/repo-types'
 import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
 import {
+  readAgentHookCwd,
   readAgentToolCall,
   type AgentToolCallOwner
 } from '../../agent-hooks/tool-events/agent-tool-call-reader'
@@ -126,6 +127,20 @@ function denyAnswer(reason: string): string {
   })
 }
 
+/** Where the command starts: `cwd` spelled from `root` when it is inside it, since an agent may name
+ *  the folder behind a link. */
+async function startFolder(root: string, cwd: unknown): Promise<string> {
+  if (typeof cwd !== 'string' || !isAbsolute(cwd) || cwd === root) {
+    return root
+  }
+  const [realRoot, realCwd] = await Promise.all(
+    [root, cwd].map((folder) => realpath(folder).catch(() => folder))
+  )
+  const below = relative(realRoot, realCwd)
+  const outside = below === '..' || below.startsWith(`..${sep}`) || isAbsolute(below)
+  return outside ? cwd : join(root, below)
+}
+
 type GuardedShellCall = {
   agent: string
   surface: CommandGuardSurface
@@ -134,6 +149,8 @@ type GuardedShellCall = {
   workspaceId: string
   /** The folder the agent works in. */
   root: string
+  /** The folder its shell is in now, as the hook says (BAD-2252); unset, the command starts in `root`. */
+  cwd?: unknown
   /** Who is asking, for a bot's own removal (BAD-892). */
   paneKey?: string
   sessionId?: string
@@ -150,9 +167,11 @@ export async function guardShellCommand(call: GuardedShellCall): Promise<string 
       return null
     }
     const temp = settled.allowTempDeletes ? await tempRoots() : []
+    const start = await startFolder(call.root, call.cwd)
     const verdict = await evaluateWithGitState((gitState) =>
       evaluateCommandGuard(call.command, {
         workspaceRoot: call.root,
+        startFolder: start,
         home: homedir() || null,
         deleteRoots: [...settled.deleteRoots, ...temp],
         protectedBranches: settled.protectedBranches,
@@ -235,6 +254,7 @@ export async function forkCommandGuardAnswer(
       command,
       workspaceId: moved?.workspaceId ?? owner.worktreeId,
       root,
+      cwd: readAgentHookCwd(body),
       paneKey: owner.paneKey
     })
     return reason ? denyAnswer(reason) : null

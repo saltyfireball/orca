@@ -11736,6 +11736,20 @@ ones `SLRM-123 `).
     `Stop-Process -Id (Get-Process node).Id`, `(Get-Process node).Kill()`, and WMI. Code:
     `command-guards-id-sources.ts`(which commands the ids come from, noted by the shell reader as`idsFrom`) and `findsByName`in`command-guards-stop-processes.ts`. Tests: the BAD-2203 rows in the
     same two files.
+    **The folder a command runs in (BAD-2252).** The reader starts in the folder Claude Code's hook
+    names (its shell keeps a `cd`from one call to the next), spelled from the workspace when it is
+    inside it behind a link; without one, in the workspace. A`cd`inside`( )`or`<( )`ends at the
+    closing bracket (a`case`pattern's`)`closes none).`popd`goes back to what`pushd`left in the
+    same command.`cd -`, `pushd +1`, `cd -2`, a bare `pushd`, a `popd`with nothing to go back to and`~-`or`~user`leave the folder unknown.`env -C`and`sudo -D`move the one command they run. In
+    an unknown folder deletes are refused, as before, and now`git reset --hard`, `git rebase`and`git
+    commit --amend`too, with a reason that says so and names`git -C /full/path`; reads, plain commits
+    and pushes run. After `cd "$(git rev-parse --show-toplevel)"`the branch is still known, the folder
+    for deletes is not. Checked on 65,000 commands from agents' own sessions: one verdict changed, a
+    history rewrite in a`$(mktemp -d)`folder. Still open: a`cd` in a list sent to the background
+    (`cd sub && make & rm -rf ../x`) or in one part of a pipe is read as if it stayed, a `cd`that fails
+    as if it worked, and`systemd-run --working-directory`is not read. Code:`command-guards-place.ts`,
+    `bracket`in`command-guards-tokens.ts`, `chdirOf`in`command-guards-wrappers.ts`, `startFolder`in`command-guards-live.ts`; `readAgentHookCwd`in the stock`agent-tool-call-reader.ts`. Tests:
+    `command-guards-place.test.ts`and the last block of`command-guards-live.test.ts`.
   - **Overrides.** `forkCommandGuardDisabledRules` (comma list, every project) and
     `orca command-guards allow|disallow <rule> [--project NAME|PATH|ID]` (per project, kept in
     `forkCommandGuardProjectRules` by project id). All are `orca settings` keys too.
@@ -18170,6 +18184,7 @@ Apply these in this order. Each one is a single commit.
 903. `BAD-2248 Discard keeps a separate repository inside the workspace that holds work or cannot be read and names its commits; only a person's second yes in the window discards it`
 904. `BAD-2255 Upstream v1.4.328 merged: an agent's install, probe or removal of an ACP registry program and a plugin chat app's setup wait for a person, and a .deb or .rpm never registers or follows upstream's package repository`
 905. `BAD-2244 Turn checkpoints and the command guard act on the folder an agent works in after it was moved to another workspace, and on that folder's project's allow list`
+906. `BAD-2252 The command guard follows the folder through pushd, popd, a subshell, env -C and sudo -D, starts from the folder the hook names, and refuses a history rewrite in a folder it cannot tell`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

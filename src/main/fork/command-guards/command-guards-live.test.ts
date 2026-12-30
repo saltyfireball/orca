@@ -1,11 +1,13 @@
 // Proof for COMMAND_GUARD_SURFACE_PROOFS.terminal: the terminal hook's answer denies a force push
 // to the default branch and the block lands in the audit list.
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import type { Options } from '@anthropic-ai/claude-agent-sdk'
+import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import { installForkWorkspaceFolders } from '../workspace-folder/workspace-folder-path'
+import { forkChatGuardOptions } from './command-guards-native-chat'
 import { listCommandGuardAudit } from './command-guards-audit'
 import { forkCommandGuardAnswer, startForkCommandGuards } from './command-guards-live'
 import { forkCommandGuardStatus } from './command-guards-status'
@@ -183,5 +185,71 @@ describe('command guard git state through the terminal hook', () => {
     checkout(side, 'feature')
     expect(await ask(join(side, 'src'), 'git reset --hard HEAD~1')).toBeNull()
     expect(await ask(root, `git -C ${join(side, 'src')} rebase main`)).toBeNull()
+  })
+})
+
+// BAD-2252: Claude Code names the folder its shell is in, which an earlier call may have changed.
+describe('the folder the hook names', () => {
+  const ask = (command: string, cwd?: string): Promise<string | null> =>
+    forkCommandGuardAnswer(
+      'claude',
+      {
+        payload: JSON.stringify({
+          hook_event_name: 'PreToolUse',
+          tool_name: 'Bash',
+          tool_input: { command },
+          cwd
+        })
+      },
+      { paneKey: 'tab:1', worktreeId: `repo1::${join(root, 'app')}`, hookEventName: 'PreToolUse' },
+      true
+    )
+
+  beforeEach(() => {
+    mkdirSync(join(root, 'app', '.git'), { recursive: true })
+    mkdirSync(join(root, 'app', 'sub'))
+    writeFileSync(join(root, 'app', '.git', 'HEAD'), 'ref: refs/heads/feature\n')
+    const store = { getSettings: () => ({ forkCommandGuardAllowTempDeletes: false }) }
+    startForkCommandGuards({ parts: { host: { requireStore: () => store } } })
+  })
+
+  it('is where relative paths and the branch are read from', async () => {
+    expect(await ask('rm -rf ../dist')).toContain('delete-outside-workspace')
+    expect(await ask('rm -rf ../dist', join(root, 'app', 'sub'))).toBeNull()
+    expect(await ask('rm -rf dist', root)).toContain('delete-outside-workspace')
+    expect(await ask('git reset --hard')).toBeNull()
+    expect(await ask('git reset --hard', root)).toContain('default-branch-rewrite')
+    expect(await ask('cd - && git reset --hard')).toContain('cannot tell which folder')
+  })
+
+  it('is read from a native chat too', async () => {
+    const { hooks } = forkChatGuardOptions<Pick<Options, 'hooks'>>({}, 'c1', join(root, 'app'))
+    const hook = hooks!.PreToolUse![0]!.hooks[0]!
+    const chatAsk = async (cwd: string) =>
+      JSON.stringify(
+        await hook(
+          {
+            hook_event_name: 'PreToolUse',
+            tool_name: 'Bash',
+            tool_input: { command: 'git reset --hard' },
+            tool_use_id: 'use-1',
+            session_id: 'c1',
+            transcript_path: '',
+            cwd
+          },
+          'use-1',
+          { signal: new AbortController().signal }
+        )
+      )
+    expect(await chatAsk(join(root, 'app'))).toBe('{}')
+    expect(await chatAsk(root)).toContain('default-branch-rewrite')
+  })
+
+  it.skipIf(process.platform === 'win32')('may be named behind a link', async () => {
+    symlinkSync(join(root, 'app'), join(root, 'link'))
+    expect(await ask('rm -rf dist', join(root, 'link', 'sub'))).toBeNull()
+    expect(await ask('rm -rf ../../dist', join(root, 'link', 'sub'))).toContain(
+      'delete-outside-workspace'
+    )
   })
 })

@@ -21,6 +21,8 @@ export type Unwrapped = {
   unread: string | null
   /** BAD-1622: a runner moved the working directory (runuser -l, pnpm -r), so it is unknown. */
   cwdUnknown?: boolean
+  /** BAD-2252: the folders env -C and sudo -D start the command in, each seen from the one before. */
+  chdir?: string[]
   /** BAD-1723: the command runs in a container that sees these host folders. */
   container?: ContainerRead
 } | null
@@ -245,6 +247,23 @@ function flock(words: string[]): string[] | Unread {
     : after
 }
 
+/** The option that names the folder a wrapper starts its command in (BAD-2252). */
+const CHDIR_LETTER: Readonly<Record<string, string>> = { env: 'C', sudo: 'D' }
+
+function chdirOf(name: string, words: string[]): string[] {
+  const letter = CHDIR_LETTER[name]
+  if (!letter) {
+    return []
+  }
+  const read = readWrapperOptions(
+    words.filter((word, index) => index === 0 || word !== '-'),
+    WRAPPER_OPTIONS[name]
+  )
+  const given =
+    'rest' in read ? read.values.filter(([key]) => key === letter || key === '--chdir') : []
+  return given.slice(-1).map(([, value]) => value)
+}
+
 const MAX_WRAPPERS = 12
 /** Wrappers read by their own code; the rest are in WRAPPER_OPTIONS. */
 const WRAPPERS = new Set(['env', 'flock', 'screen', 'tmux'])
@@ -254,13 +273,15 @@ export function unwrap(input: string[]): Unwrapped {
   let words = input
   let stdinArgs = false
   let cwdUnknown = false
+  const chdir: string[] = []
   let container: ContainerRead | undefined
   const done = (
-    rest: Omit<NonNullable<Unwrapped>, 'stdinArgs' | 'cwdUnknown' | 'container'>
+    rest: Omit<NonNullable<Unwrapped>, 'stdinArgs' | 'cwdUnknown' | 'chdir' | 'container'>
   ): Unwrapped => ({
     ...rest,
     stdinArgs,
     ...(cwdUnknown ? { cwdUnknown } : {}),
+    ...(chdir.length > 0 ? { chdir } : {}),
     ...(container ? { container } : {})
   })
   for (let count = 0; ; count += 1) {
@@ -289,6 +310,7 @@ export function unwrap(input: string[]): Unwrapped {
         unread: `it nests more than ${MAX_WRAPPERS} wrappers`
       })
     }
+    chdir.push(...chdirOf(name, words))
     let next: string[] | Unread | { words: string[] }
     if (name === 'env') {
       next = env(words)

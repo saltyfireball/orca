@@ -11,6 +11,7 @@ import {
 } from './command-guards-own-removal-request'
 import { GUARD_SETTING_ARG, ownerCommandVerdict } from './command-guards-guards-cli'
 import { pauseAllVerdicts } from './command-guards-pause-all-file'
+import { isTopLevel } from './command-guards-place'
 import { DELETERS, baseName, plainName } from './command-guards-words'
 import { containerTargets } from './command-guards-containers'
 import { stopProcessesVerdict } from './command-guards-stop-processes'
@@ -27,6 +28,8 @@ export type CommandGuardGit = {
 
 export type CommandGuardContext = {
   workspaceRoot: string
+  /** The folder the command starts in, when it is not the workspace's own (BAD-2252). */
+  startFolder?: string
   home: string | null
   /** Folders where deleting is fine besides the workspace (temp folders, the user's own list). */
   deleteRoots: readonly string[]
@@ -161,12 +164,16 @@ function checkDelete(call: SimpleCommand, ctx: CommandGuardContext): CommandGuar
 type GitCall = { sub: string; rest: string[]; dir: string | null }
 
 function readGit(call: SimpleCommand, ctx: CommandGuardContext): GitCall | null {
-  let dir = call.cwd
+  let dir = call.cwd ?? call.repo ?? null
+  let at = call.cwd
   const args = call.args
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i]
     if (arg === '-C') {
-      dir = args[i + 1] === undefined ? null : resolveWord(args[i + 1], dir, ctx)
+      if (!isTopLevel(args[i + 1] ?? '')) {
+        at = args[i + 1] === undefined ? null : resolveWord(args[i + 1], at, ctx)
+        dir = at
+      }
       i += 1
     } else if (GIT_VALUE_OPTIONS.has(arg)) {
       dir = arg === '-c' || arg === '--namespace' ? dir : null
@@ -199,7 +206,11 @@ const asksOnlyForHelp = (args: readonly string[]): boolean =>
 const firstName = (rest: readonly string[]): string | undefined =>
   rest.find((arg) => !arg.startsWith('-'))
 
-function checkGit(git: GitCall, ctx: CommandGuardContext): CommandGuardVerdict | null {
+function checkGit(
+  git: GitCall,
+  ctx: CommandGuardContext,
+  inContainer: boolean
+): CommandGuardVerdict | null {
   const { sub, rest } = git
   if (sub === 'push') {
     const forced =
@@ -231,6 +242,21 @@ function checkGit(git: GitCall, ctx: CommandGuardContext): CommandGuardVerdict |
   }
   if (sub === 'filter-branch' || sub === 'filter-repo') {
     return deny('default-branch-rewrite', `git ${sub} rewrites history.`)
+  }
+  const rewrite =
+    sub === 'reset' && rest.includes('--hard')
+      ? 'reset --hard'
+      : sub === 'commit' && rest.includes('--amend')
+        ? 'commit --amend'
+        : sub === 'rebase'
+          ? 'rebase'
+          : null
+  // BAD-2252: a container's unknown folder is not this machine's, and stays as it was.
+  if (rewrite && git.dir === null && !inContainer && !asksOnlyForHelp(rest)) {
+    return deny(
+      'default-branch-rewrite',
+      `git ${rewrite} rewrites history, and Orca cannot tell which folder it runs in (a variable, cd - or the shell's folder list), so not whether the default branch is checked out there. With the folder written out (git -C /full/path ${rewrite}) it is judged by its branch.`
+    )
   }
   const { names, onIt } = protectedOn(git, ctx)
   const here = onIt ? 'the default branch is checked out' : null
@@ -310,14 +336,18 @@ export function evaluateCommandGuard(
   command: string,
   ctx: CommandGuardContext
 ): CommandGuardVerdict {
-  const { commands, problem } = readShellCommands(command, ctx.workspaceRoot, ctx.home)
+  const { commands, problem } = readShellCommands(
+    command,
+    ctx.startFolder ?? ctx.workspaceRoot,
+    ctx.home
+  )
   const verdicts: (CommandGuardVerdict | null)[] = commands.map((call) => {
     if (DELETERS.has(call.name) || call.name === 'find') {
       return checkDelete(call, ctx)
     }
     if (call.name === 'git') {
       const git = readGit(call, ctx)
-      return git ? checkGit(git, ctx) : null
+      return git ? checkGit(git, ctx, call.container !== undefined) : null
     }
     return call.name === 'orca' ? checkOrca(call) : stopProcessesVerdict(call)
   })

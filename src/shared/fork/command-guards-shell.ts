@@ -12,6 +12,7 @@ import {
   pipelineStart,
   type IdFlow
 } from './command-guards-id-sources'
+import { BracketPlaces, changeFolder, joinFolder, type Place } from './command-guards-place'
 import { stopsProcesses } from './command-guards-stop-processes'
 import { tokenize, type Segment } from './command-guards-tokens'
 import { substitutionsIn } from './command-guards-substitutions'
@@ -38,6 +39,8 @@ export type SimpleCommand = {
   args: string[]
   /** The directory the call starts in, after the `cd`s before it; null when a `cd` was unreadable. */
   cwd: string | null
+  /** BAD-2252: a folder of the same checkout, when only `cwd` is unknown (`cd` to its top level). */
+  repo?: string
   /** The arguments also come from standard input (xargs), so the paths are unknown. */
   stdinArgs: boolean
   /** BAD-1723: the command runs in a container with host folders in it; `cwd` is then the
@@ -87,17 +90,6 @@ function withoutRedirects(words: string[]): string[] {
     kept.push(words[i])
   }
   return kept
-}
-
-function joinCwd(cwd: string | null, target: string | undefined): string | null {
-  if (target === undefined || /[$`*?[]/.test(target) || target === '-') {
-    return null
-  }
-  // BAD-1723: an absolute folder needs no known start (a container's unknown working directory).
-  if (target.startsWith('/')) {
-    return target
-  }
-  return cwd === null ? null : `${cwd.replace(/\/+$/, '')}/${target}`
 }
 
 type ReadState = {
@@ -170,7 +162,8 @@ function read(
   const vars: Vars = new Map(inherited)
   const functions = new Set([...state.functions, ...functionNames(input)])
   let compound = false
-  let cwd = startCwd
+  let place: Place = { cwd: startCwd, repo: startCwd, stack: [] }
+  const brackets = new BracketPlaces()
   const idVars = new Map(flow.vars)
   const outAt: number[] = []
   const dynamic = segments.some((seg) => {
@@ -179,6 +172,9 @@ function read(
   })
   segments.forEach((seg, index) => {
     outAt.push(state.out.length)
+    // BAD-2252: a `cd` inside brackets ends with them.
+    place = brackets.placeIn(seg.bracket, place)
+    const { cwd } = place
     const raw = withoutRedirects(seg.words)
     const unwrapped = unwrap(raw)
     const previous = segments[index - 1]?.end ?? ''
@@ -279,24 +275,21 @@ function read(
     // this command are unknown.
     // BAD-1723: in a container it starts in the container's working directory, and its home
     // is the container's, which the reader does not know.
-    const at = unwrapped.cwdUnknown ? null : started ? started.workdir : cwd
     const home = view ? null : state.home
-    if (name === 'cd' || name === 'pushd') {
+    const from = started ? started.workdir : cwd
+    // BAD-2252: env -C and sudo -D name the folder the command runs in.
+    const at = unwrapped.cwdUnknown
+      ? null
+      : (unwrapped.chdir ?? []).reduce<string | null>(
+          (folder, dir) => joinFolder(folder, expandKnown(dir, vars), home),
+          from
+        )
+    if (name === 'cd' || name === 'pushd' || name === 'popd') {
       // BAD-2180: `CD` is a program that moves nothing in a POSIX shell, and `cd` in PowerShell.
-      if (exactName(first) !== name) {
-        cwd = null
-        return
-      }
-      const target = args.find((arg) => !arg.startsWith('-'))
-      cwd = unwrapped.cwdUnknown
-        ? null
-        : target === undefined || target === '~'
-          ? home
-          : target.startsWith('~/') && home
-            ? `${home}${target.slice(1)}`
-            : view && target.startsWith('~')
-              ? null
-              : joinCwd(cwd, target)
+      place =
+        exactName(first) !== name || unwrapped.cwdUnknown
+          ? { cwd: null, repo: null, stack: [] }
+          : changeFolder(name, args, place, home)
       return
     }
     const inner: IdFlow = { feed: piped.length > 0 ? piped : flow.feed, vars: idVars }
@@ -316,6 +309,9 @@ function read(
       name,
       args,
       cwd: at,
+      ...(at === null && from === null && !view && !unwrapped.cwdUnknown && place.repo
+        ? { repo: place.repo }
+        : {}),
       stdinArgs: unwrapped.stdinArgs,
       ...(view ? { container: view } : {}),
       ...(idsFrom.length > 0 ? { idsFrom } : {})
