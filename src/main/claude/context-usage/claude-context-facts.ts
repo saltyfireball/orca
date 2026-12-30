@@ -255,7 +255,12 @@ export class ClaudeContextFacts {
     report: AgentSessionContextReport,
     askedAt: number
   ): void {
-    const window = { tokens: report.windowTokens, capturedAt: report.capturedAt }
+    const { autoCompactAtTokens } = report
+    const window = {
+      tokens: report.windowTokens,
+      ...(autoCompactAtTokens === undefined ? {} : { autoCompactAtTokens }),
+      capturedAt: report.capturedAt
+    }
     // Keep the response-model baseline so a later root-model switch is still caught.
     if (this.servedModel === STALE) {
       this.servedModel = null

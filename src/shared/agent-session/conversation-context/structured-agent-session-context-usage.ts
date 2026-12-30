@@ -23,6 +23,8 @@ export type StructuredAgentContextUsage = {
   percentage: number
   /** True when the count comes from the last response rather than a report. */
   estimated: boolean
+  /** Fork (BAD-2246): where the agent compacts by itself; absent when it does not say or will not. */
+  autoCompactAtTokens?: number
   /** The provider's breakdown; empty for an estimate. */
   categories: readonly AgentSessionContextUsageCategory[]
 }
@@ -125,6 +127,7 @@ function summarizeStructuredAgentContextFacts({
       windowTokens: fact.windowTokens,
       percentage: fact.percentage,
       estimated: false,
+      ...autoCompactPart(fact.autoCompactAtTokens),
       categories: fact.categories
     }
   }
@@ -151,6 +154,11 @@ function summarizeStructuredAgentContextFacts({
     windowTokens: window.tokens,
     percentage: Math.round((usedTokens / window.tokens) * 100),
     estimated: true,
+    ...autoCompactPart(window.autoCompactAtTokens),
     categories: []
   }
+}
+
+function autoCompactPart(tokens: number | undefined): { autoCompactAtTokens?: number } {
+  return tokens === undefined ? {} : { autoCompactAtTokens: tokens }
 }

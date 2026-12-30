@@ -8,6 +8,8 @@ export type NativeChatContextUsageSummary = {
   windowTokens: number | null
   percentage: number
   estimated: boolean
+  /** Fork (BAD-2246): where the agent compacts by itself, and how much is left until then. */
+  autoCompact?: { atTokens: number; leftTokens: number; percentage: number }
   /** Largest first, as a share of the window; empty rows are dropped, and deferred rows sit outside the used total. */
   rows: readonly {
     id?: string
@@ -77,6 +79,23 @@ export function contextUsageRowGroup(
   return row.id === 'autocompact_buffer' || row.id === 'compact_buffer' ? 'reserved' : 'used'
 }
 
+function autoCompactPoint({
+  usedTokens,
+  windowTokens,
+  autoCompactAtTokens: atTokens
+}: StructuredAgentContextUsage): Pick<NativeChatContextUsageSummary, 'autoCompact'> {
+  if (!atTokens || usedTokens === null || windowTokens === null || atTokens > windowTokens) {
+    return {}
+  }
+  return {
+    autoCompact: {
+      atTokens,
+      leftTokens: Math.max(0, atTokens - usedTokens),
+      percentage: rowPercentage(atTokens, windowTokens)
+    }
+  }
+}
+
 export function summarizeContextUsage(
   usage: StructuredAgentContextUsage
 ): NativeChatContextUsageSummary {
@@ -85,6 +104,7 @@ export function summarizeContextUsage(
     windowTokens: usage.windowTokens,
     percentage: usage.percentage,
     estimated: usage.estimated,
+    ...autoCompactPoint(usage),
     rows: usage.categories
       .filter((row) => row.tokens > 0)
       .map((row) => {
