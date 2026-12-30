@@ -229,6 +229,8 @@ const NEEDS_PERSON: SettingsKey[] = [
   // Use) or the managed agent hooks away from agents. The command guards of new terminals answer
   // from the hook server, so hooks off, or one agent's hooks off, removes them for that agent.
   'agentBrowserUseEnabled',
+  // BAD-2240: the question before an agent uses a person's browser tab or reads cookies.
+  'forkBrowserTabAsk',
   'agentStatusHooksEnabled',
   'disabledTuiAgents',
   // BAD-2008: upstream v1.4.315's hook consent (each agent's answer, the whole-computer answer and

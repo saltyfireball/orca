@@ -12,6 +12,8 @@ export class AgentBrowserSession {
   private process: ChildProcess | null = null
   // agent-browser keeps the `snapshot --delta` baseline in this session's daemon.
   private deltaBaseline = false
+  // Fork (BAD-2240): a `set` command changed the page (headers, location, media) for as long as the debugger is attached.
+  private pageSettings = false
   private offlineState: AgentBrowserOfflineState | undefined
   // True while `exec frame` has scoped agent-browser to a child iframe; clears on cross-document did-navigate or `frame main`.
   private childFrameScope = false
@@ -42,6 +44,17 @@ export class AgentBrowserSession {
 
   get offline(): AgentBrowserOfflineState | undefined {
     return this.offlineState
+  }
+
+  /** Fork (BAD-2240): letting go of the debugger would undo something an agent set. */
+  get keepsPageState(): boolean {
+    return (
+      this.capturing || this.pageSettings || this.routes.hasInstalled || Boolean(this.offlineState)
+    )
+  }
+
+  notePageSetting(commandArgs: readonly string[]): void {
+    this.pageSettings ||= commandArgs[0] === 'set' && commandArgs[1] !== 'offline'
   }
 
   get scopedToChildFrame(): boolean {

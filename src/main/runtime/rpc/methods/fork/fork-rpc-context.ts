@@ -12,4 +12,6 @@ export type ForkRpcContext = {
   // Fork (BAD-2191): aborts when the caller's connection closes, for every method (`signal` is only
   // for those upstream stops); a person's question asked for the caller ends with it.
   forkCallerGone?: AbortSignal
+  // Fork (BAD-2240): the caller's TCP port when its connection comes from this computer itself.
+  forkSameComputerPort?: number
 }

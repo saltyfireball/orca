@@ -125,6 +125,8 @@ export const FORK_SETTINGS_ROWS_FORK = {
     '{"t":{"k":"boolean"},"d":"Branch clashes: ask paired servers for their branches too; unset is on.","o":true}',
   forkBranchClashesUncommitted:
     '{"t":{"k":"boolean"},"d":"Branch clashes: count uncommitted changes in each worktree too; unset is on.","o":true}',
+  forkBrowserTabAsk:
+    '{"t":{"k":"boolean"},"d":"An agent waits for your yes before it uses a browser tab you opened or reads cookies; chats on Full access are not asked; unset is on.","o":true}',
   forkCardAskOwner:
     '{"t":{"k":"boolean"},"d":"Card routing (BAD-715): when no label or map entry names a bot, post a choice to the owner instead of using the default bot; unset is false.","o":true}',
   forkCardDefaultBot:

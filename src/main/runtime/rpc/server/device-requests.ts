@@ -14,6 +14,7 @@ import {
   olderWindowTerminalStreamEnd
 } from '../../../../shared/terminal/stream/terminal-stream-end-verdict'
 import { homeAnswerToView } from '../../../bots/team-share/teammate-view-caller'
+import { forkSameComputerPeer } from '../../../fork/browser-tab-person/same-computer-peer'
 import type { RpcCallerScope } from '../callers/rpc-caller-scope'
 import { parseRuntimeClientCapabilities } from '../callers/runtime-client-capabilities'
 import type { RpcRequest, RpcResponse } from '../core'
@@ -164,6 +165,7 @@ export class DeviceRequests {
         capabilitySource: channel?.capabilities ?? authenticatedSocket?.capabilitySource,
         pairing: socketPairingRpcContext(this.host.relayPairing.provider, authenticatedSocket),
         ...paired,
+        ...forkSameComputerPeer(authenticatedSocket, callerScope),
         signal,
         sendBinary: channel?.sendBinary ?? sendBinary,
         registerBinaryStreamHandler: (streamId, handler) =>

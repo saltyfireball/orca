@@ -23,6 +23,7 @@ import { recordRuntimeFeatureInteraction } from './dispatch/runtime-feature-inte
 import type { RpcCallerScope } from './callers/rpc-caller-scope'
 import { runWithActiveRpcCaller, withForkMcpLaunchScope } from './callers/active-call'
 import { forkMaskAgentText } from '../../fork/agent-text-mask/agent-text-mask'
+import { forkBrowserTabPerson } from '../../fork/browser-tab-person/browser-tab-person'
 import { forkPaneStarterCall } from '../../fork/pairing-person/pane-starter-judge'
 import { activeRpcDesktopBridgeRequester } from '../desktop-browser-bridge/desktop-browser-bridge-requester'
 import { admitRpcRequest } from './dispatch/rpc-request-admission-prologue'
@@ -181,6 +182,11 @@ export class RpcDispatcher {
       // Fork BAD-1862: a pane any handler starts or types into is judged by this call's caller.
       const { runtime, pinnedCallerScope: scope } = this
       const context = rpcCallContext(runtime, request, options, scope, caller, params)
+      const evidence = request.orchestrationCompatibilityEvidence
+      const asked = forkBrowserTabPerson(context, request.method, params, evidence)
+      if (asked) {
+        await asked
+      }
       const result = await forkPaneStarterCall(method.handler, params, context, emit)
       recordRuntimeFeatureInteraction(
         this.runtime,
@@ -223,12 +229,17 @@ export class RpcDispatcher {
     const { runtime, pinnedCallerScope: scope } = this
     const context = guardedRpcCallContext(runtime, request, options, scope, caller, sent)
     // Fork (BAD-2257): an agent's words to an issue tracker or review host leave without keys.
-    const params = forkMaskAgentText(request.method, sent, context)
+    let params = forkMaskAgentText(request.method, sent, context)
     // Fork (BAD-2141): a look-around run that hid its id is found by its process.
     const asking = refuseLookAroundProcess(context, request.method)
     if (asking) {
       await asking
     }
+    // Fork (BAD-2240): an agent waits for a person before it uses their tab or reads cookies.
+    const evidence = request.orchestrationCompatibilityEvidence
+    const asked = forkBrowserTabPerson(context, request.method, params, evidence)
+    const browserCall = asked && (await asked)
+    params = browserCall ? browserCall.params : params
     const { browserRpcRouting } = runtime.parts.browser
     const clientHostedBrowser = await browserRpcRouting.routeToClientPages(
       request.method,
@@ -237,6 +248,7 @@ export class RpcDispatcher {
     )
     if (clientHostedBrowser.handled) {
       const { result } = clientHostedBrowser
+      browserCall?.done(result)
       recordRuntimeFeatureInteraction(runtime, request.method, result, undefined, request.params)
       return result
     }
@@ -327,6 +339,7 @@ export class RpcDispatcher {
         })
       })
     }
+    browserCall?.done(result)
     recordRuntimeFeatureInteraction(runtime, request.method, result, undefined, request.params)
     return result
   }

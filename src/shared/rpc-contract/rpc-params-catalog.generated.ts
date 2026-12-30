@@ -100,6 +100,10 @@ import {
 } from '../fork/bot-rooms'
 import { ForkBotPurposeSetParams, ForkBotUnreadRequestsParams } from '../fork/bot-soul-purpose'
 import { ForkClashesLocalParams, ForkClashesScanParams } from '../fork/branch-clashes-wire'
+import {
+  ForkBrowserTabGrantForgetParams,
+  ForkBrowserTabGrantListParams
+} from '../fork/browser-tab-ask'
 import { ForkCardRouteClaimsParams, ForkCardRouteStartParams } from '../fork/card-routing'
 import { ForkChatHandoffStartParams, ForkChatHistoryParams } from '../fork/chat-handoff-wire'
 import { ForkChatWaitCreateParams } from '../fork/chat-waits'
@@ -2279,6 +2283,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'fork.botRooms.stop': ForkBotRoomStopParams,
   'fork.bots.purpose.set': ForkBotPurposeSetParams,
   'fork.bots.unreadRequests': ForkBotUnreadRequestsParams,
+  'fork.browserTabs.allowed': ForkBrowserTabGrantListParams,
+  'fork.browserTabs.forget': ForkBrowserTabGrantForgetParams,
   'fork.cardRoute.claims': ForkCardRouteClaimsParams,
   'fork.cardRoute.start': ForkCardRouteStartParams,
   'fork.chat.continue': ForkChatContinueParams,

@@ -14,6 +14,7 @@ import type { RegisteredBrowserPages } from '../session-routing/registered-brows
 import type { AgentBrowserCleanupOptions } from './agent-browser-cleanup-options'
 import { AGENT_BROWSER_CLEANUP_TIMEOUT_MS } from './agent-browser-cleanup-options'
 import { AgentBrowserSession } from './agent-browser-session'
+import { AgentDebuggerRelease } from '../../fork/agent-debugger-release'
 
 const AGENT_BROWSER_CLEANUP_CONCURRENCY = 4
 
@@ -24,7 +25,7 @@ type AgentBrowserSessionsHost = {
     AgentBrowserHelperProcess,
     'cancel' | 'closeStaleSession' | 'run' | 'sweepOrphans' | 'waitForSessionExit'
   >
-  queues: Pick<AgentPageQueues, 'rejectForClosedSession'>
+  queues: Pick<AgentPageQueues, 'add' | 'process' | 'rejectForClosedSession' | 'runningCommand'>
   watchPopupClose: (webContentsId: number) => void
   forgetAllInterceptRoutes: () => void
 }
@@ -36,6 +37,23 @@ export class AgentBrowserSessions {
   // Await the old close before reusing its session name, or it can close the replacement.
   private readonly pendingDestruction = new Map<string, Promise<void>>()
   private shutdownStarted = false
+
+  // Fork (BAD-2240): the debugger is let go when the helper has ended and when a person takes the page.
+  private readonly release = new AgentDebuggerRelease({
+    sessionOfGuest: (guestId) =>
+      [...this.sessions].find(([, session]) => session.webContentsId === guestId)?.[0],
+    running: (sessionName) => this.host.queues.runningCommand(sessionName) !== undefined,
+    keepsPageState: (sessionName) => this.sessions.get(sessionName)?.keepsPageState === true,
+    inPageTurn: (sessionName, execute) => {
+      this.host.queues.add(sessionName, { execute, resolve: () => {}, reject: () => {} })
+      void this.host.queues.process(sessionName)
+    },
+    release: (sessionName) =>
+      this.destroy(sessionName, {
+        closeTimeoutMs: AGENT_BROWSER_CLEANUP_TIMEOUT_MS,
+        keepQueuedCommands: true
+      })
+  })
 
   constructor(private readonly host: AgentBrowserSessionsHost) {}
 
@@ -69,6 +87,7 @@ export class AgentBrowserSessions {
 
     const existing = this.sessions.get(sessionName)
     if (existing?.webContentsId === webContentsId) {
+      this.release.used(sessionName)
       return
     }
     if (existing) {
@@ -114,6 +133,7 @@ export class AgentBrowserSessions {
       const cdpEndpoint = await proxy.start()
 
       this.sessions.set(sessionName, new AgentBrowserSession(proxy, cdpEndpoint, webContentsId))
+      this.release.used(sessionName)
       this.host.watchPopupClose(webContentsId)
     }
 
@@ -156,6 +176,7 @@ export class AgentBrowserSessions {
     }
 
     this.sessions.delete(sessionName)
+    this.release.ended(sessionName)
     session.endFrameScopeWatch()
     this.pendingCreation.delete(sessionName)
 
