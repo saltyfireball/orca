@@ -15,6 +15,10 @@ import {
   ownerRepoFromPullRequestUrl,
   type GhExecOptions
 } from './../github-exec-scope'
+import {
+  forkRequiredChecksOf,
+  forkRollupWithUnreported
+} from '../../../fork/required-checks/required-checks'
 import { resolvePullRequestLookupCandidates } from './../pull-request-lookup-candidates'
 import { detectRepositoryMergeMetadata } from './../detect/repository-merge-metadata'
 import { getCachedGitHubPRStackSummary } from './../lookup/pr-stack-summary-cache'
@@ -43,16 +47,26 @@ async function withCompletePRChecks(
   repository: GitHubApiRepository | null,
   number: number,
   options: GhExecOptions,
-  { includeChecksSummary = true }: PRWorkItemReadOptions
+  { includeChecksSummary = true }: PRWorkItemReadOptions,
+  executionScope: string
 ): Promise<MainWorkItem> {
   const source = repository ?? ownerRepoFromPullRequestUrl(item.url)
-  const rollup =
-    includeChecksSummary && source && item.number === number
-      ? await readCompletePRCheckObservation(source, number, item.headSha, options)
+  const readsChecks = includeChecksSummary && source && item.number === number
+  // Fork (BAD-2265): one shared read per base branch, the one the merge settings use.
+  const [rollup, required] = await Promise.all([
+    readsChecks ? readCompletePRCheckObservation(source, number, item.headSha, options) : undefined,
+    readsChecks && repository
+      ? forkRequiredChecksOf(item, () =>
+          detectRepositoryMergeMetadata(repository, item.baseRefName, options, executionScope)
+        )
       : undefined
+  ])
   return {
     ...item,
-    checksSummary: rollup === undefined ? undefined : summarizePRCheckRollup(rollup)
+    checksSummary:
+      rollup === undefined
+        ? undefined
+        : summarizePRCheckRollup(forkRollupWithUnreported(rollup, required, item.mergeStateStatus))
   }
 }
 export async function fetchIssueWorkItem(
@@ -173,7 +187,8 @@ export async function fetchPullRequestWorkItem(
         ownerRepo,
         number,
         ghOptions,
-        readOptions
+        readOptions,
+        executionScope
       )
       const baseRefName = typeof item.baseRefName === 'string' ? item.baseRefName : undefined
       if (readOptions.omitMergeSettings) {
@@ -232,7 +247,8 @@ export async function fetchPullRequestWorkItem(
         ownerRepo,
         number,
         ghOptions,
-        readOptions
+        readOptions,
+        executionScope
       )
       const reviewFields = await fetchPullRequestReviewFields(number, ownerRepo, ghOptions)
       return { ...mapped, ...reviewFields }
@@ -253,7 +269,8 @@ export async function fetchPullRequestWorkItem(
     null,
     number,
     ghOptions,
-    readOptions
+    readOptions,
+    githubPRStackExecutionScope(connectionId, localGitOptions)
   )
 }
 

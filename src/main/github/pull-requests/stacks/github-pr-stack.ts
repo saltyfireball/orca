@@ -12,6 +12,8 @@ import { codeHostReadExecutionScope as githubReadExecutionScope } from '../../..
 import { githubHostExecOptions } from '../../repositories/github-repository-host'
 import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
 import type { GitHubRepoExecOptions } from '../../repositories/github-api-repository'
+import { forkUnreportedChecks } from '../../../fork/required-checks/required-checks'
+import { detectRepositoryMergeMetadata } from '../../client/detect/repository-merge-metadata'
 import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../../api/rate-limit'
 
 const STACK_CACHE_TTL_MS = 30_000
@@ -36,7 +38,10 @@ type GraphQLStackEntry = {
     mergeable?: unknown
     reviewDecision?: unknown
     mergeStateStatus?: unknown
-    statusCheckRollup?: { state?: unknown } | null
+    statusCheckRollup?: {
+      state?: unknown
+      contexts?: { pageInfo?: { hasNextPage?: unknown }; nodes?: unknown[] | null } | null
+    } | null
   } | null
 }
 
@@ -119,7 +124,30 @@ function mapReviewDecision(value: unknown): PRReviewDecision | null | undefined 
   return undefined
 }
 
-function mapStackEntry(entry: GraphQLStackEntry): GitHubPRStackEntry | null {
+/** Fork (BAD-2265): a required check that never reported keeps an open entry pending. */
+function forkStackCheckStatus(
+  pr: NonNullable<GraphQLStackEntry['pullRequest']>,
+  required: readonly string[]
+): CheckStatus {
+  const status = mapStackCheckStatus(pr.statusCheckRollup?.state)
+  const contexts = pr.statusCheckRollup?.contexts
+  if (
+    status === 'failure' ||
+    mapStackPRState(pr.state, pr.isDraft) !== 'open' ||
+    contexts?.pageInfo?.hasNextPage === true
+  ) {
+    return status
+  }
+  const mergeState = typeof pr.mergeStateStatus === 'string' ? pr.mergeStateStatus : null
+  return forkUnreportedChecks(required, contexts?.nodes ?? [], mergeState).length > 0
+    ? 'pending'
+    : status
+}
+
+function mapStackEntry(
+  entry: GraphQLStackEntry,
+  required: readonly string[]
+): GitHubPRStackEntry | null {
   const pr = entry.pullRequest
   if (
     typeof entry.position !== 'number' ||
@@ -137,7 +165,7 @@ function mapStackEntry(entry: GraphQLStackEntry): GitHubPRStackEntry | null {
     url: pr.url,
     ...(typeof pr.updatedAt === 'string' ? { updatedAt: pr.updatedAt } : {}),
     state: mapStackPRState(pr.state, pr.isDraft),
-    checksStatus: mapStackCheckStatus(pr.statusCheckRollup?.state),
+    checksStatus: forkStackCheckStatus(pr, required),
     mergeable: mapStackMergeable(pr.mergeable),
     ...(reviewDecision !== undefined ? { reviewDecision } : {}),
     ...(typeof pr.mergeStateStatus === 'string' ? { mergeStateStatus: pr.mergeStateStatus } : {}),
@@ -150,14 +178,15 @@ function parseStackDetails(
   response: GraphQLStackResponse,
   expectedStackNumber: number,
   fallbackBaseRefName: string,
-  fallbackSize: number
+  fallbackSize: number,
+  required: readonly string[]
 ): Omit<GitHubPRStack, 'position'> | null {
   const stack = response.data?.repository?.pullRequest?.stack
   if (!stack || stack.number !== expectedStackNumber) {
     return null
   }
   const entries = (stack.entries?.nodes ?? [])
-    .flatMap((entry) => (entry ? [mapStackEntry(entry)] : []))
+    .flatMap((entry) => (entry ? [mapStackEntry(entry, required)] : []))
     .filter((entry): entry is GitHubPRStackEntry => entry !== null)
     .sort((a, b) => a.position - b.position)
   return {
@@ -191,7 +220,13 @@ query($owner: String!, $repo: String!, $pr: Int!) {
               mergeable
               reviewDecision
               mergeStateStatus
-              statusCheckRollup { state }
+              statusCheckRollup {
+                state
+                contexts(first: 100) {
+                  pageInfo { hasNextPage }
+                  nodes { ... on CheckRun { name } ... on StatusContext { context } }
+                }
+              }
             }
           }
         }
@@ -204,12 +239,20 @@ async function fetchStackDetails(
   repository: GitHubApiRepository,
   prNumber: number,
   summary: GitHubPRStack,
-  ghOptions: GitHubRepoExecOptions
+  ghOptions: GitHubRepoExecOptions,
+  executionScope: string
 ): Promise<Omit<GitHubPRStack, 'position'> | null> {
   if (repositoryRateLimitGuard(repository, 'graphql', ghOptions).blocked) {
     return null
   }
   noteRepositoryRateLimitSpend(repository, 'graphql', 1, ghOptions)
+  // The panel reads the same base branch's rules, so this is its kept answer or its read in flight.
+  const rules = detectRepositoryMergeMetadata(
+    repository,
+    summary.baseRefName,
+    ghOptions,
+    executionScope
+  ).catch(() => undefined)
   const { stdout } = await ghExecFileAsync(
     [
       'api',
@@ -229,7 +272,8 @@ async function fetchStackDetails(
     JSON.parse(stdout) as GraphQLStackResponse,
     summary.number,
     summary.baseRefName,
-    summary.size
+    summary.size,
+    (await rules)?.forkRequiredChecks ?? []
   )
 }
 
@@ -260,7 +304,9 @@ export async function hydrateGitHubPRStack(
     const value = await existing
     return value ? { ...value, position: summary.position, baseSha: summary.baseSha } : summary
   }
-  const request = fetchStackDetails(repository, prNumber, summary, execution).catch(() => null)
+  const request = fetchStackDetails(repository, prNumber, summary, execution, executionScope).catch(
+    () => null
+  )
   stackDetailsInFlight.set(key, request)
   try {
     const value = await request

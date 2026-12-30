@@ -1,5 +1,7 @@
 import type { GhAccountBinding } from '../../../shared/github/accounts/account-binding'
 import {
+  ghRepoExecOptions,
+  githubRepoContext,
   withGitHubRepoExecution,
   type LocalGitExecOptions
 } from '../repositories/github-repository-identity'
@@ -9,7 +11,16 @@ import type { GitHubWorkItemDetails } from '../../../shared/github/work-items/wo
 import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
 import { getPRChecksObservation } from '../client/check/get-pr-checks'
 import type { PRChecksObservation } from '../client/check/pr-checks-last-outcome'
-import { ownerRepoFromPullRequestUrl } from '../client/github-exec-scope'
+import {
+  githubPRStackExecutionScope,
+  ownerRepoFromPullRequestUrl
+} from '../client/github-exec-scope'
+import { detectRepositoryMergeMetadata } from '../client/detect/repository-merge-metadata'
+import {
+  forkRequiredChecksOf,
+  forkSummaryWithUnreported,
+  forkUnreportedChecks
+} from '../../fork/required-checks/required-checks'
 import { getAvailablePRComments } from '../client/fetch/get-pr-comments'
 import {
   getWorkItemWithRepository,
@@ -17,6 +28,7 @@ import {
 } from '../client/fetch/get-work-item'
 import { acquire, release } from '../execution/github-operation-slots'
 
+import { githubHostExecOptions } from '../repositories/github-repository-host'
 import { resolveGitHubRepoExecution } from '../repositories/github-api-repository'
 import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../shared/github/repositories/repository-identity'
 import { isValidGitHubApiRepository } from '../repositories/github-api-repository-validation'
@@ -284,6 +296,21 @@ export async function getWorkItemDetails(
         )
       ])
 
+      // Fork (BAD-2265): the answer the item's own read just kept, so the page and its row agree.
+      const requiredChecks =
+        resolvedRepository &&
+        (await forkRequiredChecksOf(item, () =>
+          detectRepositoryMergeMetadata(
+            resolvedRepository,
+            item.baseRefName,
+            {
+              ...ghRepoExecOptions(githubRepoContext(repoPath, connectionId, localGitOptions)),
+              ...githubHostExecOptions(resolvedRepository)
+            },
+            githubPRStackExecutionScope(connectionId, localGitOptions)
+          )
+        ))
+
       return {
         item: enrichItemDisplayAvatars(
           {
@@ -294,7 +321,10 @@ export async function getWorkItemDetails(
               item.number === number &&
               summary.headSha === normalizePRCheckHeadSha(headSha) &&
               summary.headSha === normalizePRCheckHeadSha(item.headSha)
-                ? summary.value
+                ? forkSummaryWithUnreported(
+                    summary.value,
+                    forkUnreportedChecks(requiredChecks ?? [], checks, item.mergeStateStatus).length
+                  )
                 : undefined
           },
           mentionParticipants
