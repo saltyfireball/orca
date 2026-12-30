@@ -9,7 +9,9 @@ export class ForkUsageLimitAccountHolds extends UsageLimitAccountHolds {
   /** A draft holds the send only for a while past the reset the cut waits for; it is asked again each pass. */
   override readiness(...args: Parameters<UsageLimitAccountHolds['readiness']>) {
     const [id, cut, now] = args
-    return forkUsageLimitHeld(id, now - this.verdict(id, cut, now).resetsAt)
+    // Most chats have no draft, and the reset is costly to work out for each of them.
+    return forkUsageLimitHeld(id, -Infinity) &&
+      forkUsageLimitHeld(id, now - this.verdict(id, cut, now).resetsAt)
       ? 'send_refused'
       : super.readiness(...args)
   }

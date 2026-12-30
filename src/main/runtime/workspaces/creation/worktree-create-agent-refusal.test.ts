@@ -31,8 +31,10 @@ it('answers a create refused for a Windows-only agent with its reason, not an un
   const forAgent = vi
     .fn()
     .mockRejectedValue(new WslHostWindowsOnlyAgentError('claude is installed only on Windows'))
+  const requireStore = () => ({ getSettings: () => ({}), getRepos: () => [] })
   const host = {
-    requireStore: () => ({ getSettings: () => ({}), getRepos: () => [] }),
+    forkRuntime: { parts: { host: { requireStore } } },
+    requireStore,
     resolveRepo: async () => ({ id: 'repo', path: '/home/dev/app' }),
     getLifecycle: () => null
   }

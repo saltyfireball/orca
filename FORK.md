@@ -18514,6 +18514,7 @@ Apply these in this order. Each one is a single commit.
 934. `BAD-2283 orca terminal send says when a person's unsent text refuses the prompt, without showing the text`
 935. `BAD-2284 Tests: upstream's tests of a teammate's chat app setup and of a Telegram tap on an item's card expect the fork's rules (BAD-2220, BAD-1868), its tests of a precheck and of an agent in a stopped distro name the automation's maker (BAD-2108, BAD-1542), and the Fork tests step runs all five`
 936. `BAD-2286 A mode, account, model or tools picked within a minute of the last change take effect before the chat's next message; the message comes back unsent when no launch brings them`
+937. `BAD-2286 Nine upstream tests expect the fork's rules and the Fork tests step runs them, and the draft hold works out a reset only for a chat with a draft`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -25393,6 +25394,10 @@ one as `\uXXXX`; `artifact-secrets.ts` had one.
 Upstream tests that fail because of a fork rule, as in v1.4.327: three cases of `rewind-checkpoint-service`
 (BAD-2161, BAD-2233), and one of `claude-profile-wsl-router`, which counts the second pointer file the fork
 writes for terminals (BAD-1372).
+BAD-2286 found eleven such files on main and fixed them all: they expect the fork's rules and run in the
+Fork tests step, so the next merge has no such list to carry. Two showed a fault of the fork: a new pick of
+mode, account or tools within a minute (above, BAD-1316), and the draft hold, which worked out the reset of
+every waiting chat on each pass and now does so only for a chat with a draft.
 
 Hook counts, counted as for v1.4.327: 2,368 uses in 976 files before, 2,372 in 980 after. Fewer:
 `guardForkAutomaticInstall` (above), `forkFileReferencesAt` (now `forkFileReferencePosition`) and

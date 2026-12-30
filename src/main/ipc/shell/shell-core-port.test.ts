@@ -112,8 +112,8 @@ async function buildIsolatedBackendBundle(hostPath: typeof NodePath): Promise<vo
         "export { createBackendCoreIpcHost } from './backend-core-ipc-host'",
         "export { registerBackendDesktopCoreCalls } from './backend-desktop-core-ipc-registration'",
         "export { Store } from '../persistence/loading-store/store'",
-        "export { resolveLocalFileRequestPath } from '../../filesystem/access/local-file-access-resolution'",
-        "export { isApprovedUncHost } from '../../filesystem/access/unc-host-approval'"
+        "export { resolveLocalFileRequestPath } from '../filesystem/access/local-file-access-resolution'",
+        "export { isApprovedUncHost } from '../filesystem/access/unc-host-approval'"
       ].join('\n'),
       resolveDir: hostPath.join(process.cwd(), 'src', 'main', 'backend'),
       loader: 'ts'

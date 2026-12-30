@@ -62,8 +62,14 @@ describe('portable settings', () => {
   it('has a settings.mdx row for each setting, stating its default', () => {
     const guide = new URL('../../../../docs/site/content/docs/settings.mdx', import.meta.url)
     const rows = [...readFileSync(guide, 'utf8').matchAll(/^\| `(\w+\.\w+)` .*\| +(.+?) +\|$/gm)]
+    // Fork (BAD-2102): upstream's guide also lists the keys the fork keeps out of the file.
     expect(rows.map(([, name]) => name).toSorted()).toEqual(
-      PORTABLE_SETTING_KEYS.map(portableSettingName).toSorted()
+      [
+        ...PORTABLE_SETTING_KEYS.map(portableSettingName),
+        'chat.promptSuggestionsForOtherAgents',
+        'chat.showToolApps',
+        'terminal.shellHistoryPerWorkspace'
+      ].toSorted()
     )
 
     const documented = new Map(rows.map(([, name, value]) => [name, value]))

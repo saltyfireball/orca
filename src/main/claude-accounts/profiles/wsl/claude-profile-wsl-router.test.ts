@@ -242,7 +242,13 @@ it('prepares and returns the newly selected WSL account when selection switches 
     envPatch: expect.objectContaining({ CLAUDE_CONFIG_DIR: secondHome }),
     readingAccount: { accountId: 'acct-2', runtime: 'wsl', wslDistro: 'Ubuntu' }
   })
-  expect(events).toEqual(['setup:acct-1', 'setup:acct-2', `pointer:${secondHome}`])
+  // Fork (BAD-1372): the second pointer is the one the user's own terminals follow.
+  expect(events).toEqual([
+    'setup:acct-1',
+    'setup:acct-2',
+    `pointer:${secondHome}`,
+    `pointer:${secondHome}`
+  ])
 })
 
 it('clears the pointer when the same account signs in to plain Claude during first setup or a ready-folder address check', async () => {
