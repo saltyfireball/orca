@@ -57,7 +57,8 @@ type CodexAppServerBaseOptions = {
   signal?: AbortSignal
   onSpawnError?: (error: Error) => void
   onContact?: (contact: CodexProbeContact) => void
-  terminate: () => Promise<void>
+  /** `hung`: it was given up on unanswered, so it may ignore a polite stop. */
+  terminate: (hung: boolean) => Promise<void>
 }
 
 type CodexAppServerRpcResult =
@@ -100,7 +101,7 @@ function runCodexAppServerRequest(
       options.onContact?.(classifyCodexProbeContact(result, requestId !== null))
       cleanupListeners()
       if (kill) {
-        void options.terminate().then(
+        void options.terminate(result.kind === 'timeout' || result.kind === 'aborted').then(
           () => resolve(result),
           () => resolve(result)
         )

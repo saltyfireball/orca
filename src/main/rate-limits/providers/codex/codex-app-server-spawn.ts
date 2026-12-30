@@ -30,6 +30,7 @@ import { resolveCodexCommandAsync } from '../../../codex-cli/command'
 // Import the pure helper directly so CLI-command mocks do not replace it.
 import { withCliRuntimeOnPath } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { terminateCodexProbeChild } from '../../../codex-cli/codex-probe-termination'
+import { forkStopHungCodexProbe } from '../../../fork/codex-hung-start/codex-probe-tree'
 import { spawnProcessOnWorkerThread } from '../../../worker-thread-child-process/worker-thread-child-process'
 import { resolveWslInteropSpawnCwd } from '../../../wsl/execution/wsl-interop-spawn-directory'
 import { isManagedHostCodexHome } from './codex-rpc-proxy-env'
@@ -143,7 +144,7 @@ export async function runCodexAppServerProbe<T>(
     initTimeoutMs: number
     rpcTimeoutMs: number
     onSpawnError: (error: Error) => void
-    terminate: () => Promise<void>
+    terminate: (hung: boolean) => Promise<void>
   }) => Promise<T>
 ): Promise<T> {
   const codexHomePath = options.codexHomePath
@@ -184,7 +185,10 @@ export async function runCodexAppServerProbe<T>(
         initTimeoutMs: wslCodex ? WSL_RPC_INIT_TIMEOUT_MS : RPC_INIT_TIMEOUT_MS,
         rpcTimeoutMs: wslCodex ? WSL_RPC_TIMEOUT_MS : options.rpcTimeoutMs,
         onSpawnError: (error) => (spawnError ??= error),
-        terminate: () => terminateCodexProbeChild(child)
+        terminate: (hung) =>
+          hung
+            ? forkStopHungCodexProbe(child.pid, () => terminateCodexProbeChild(child))
+            : terminateCodexProbeChild(child)
       })
       return { ok: true as const, result, spawnError }
     } catch (error) {

@@ -18,6 +18,7 @@ import {
 } from './codex-backfill-wsl-gate'
 import { withCodexBackfillSupervisorLock } from './codex-state-db-backfill-supervisor-lock'
 import { wslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
+import { forkCodexNeverClaimedBackfill } from '../../../fork/codex-hung-start/codex-start-limit'
 import { initialBackfillRecoveryOutcome } from './codex-state-db-backfill-recovery-decision'
 import {
   forgetCodexStateDbBackfillRead,
@@ -102,6 +103,7 @@ export async function runCodexStateDbBackfillRecovery(
       dependencies.spawnProcess,
       dependencies.resolveCommand
     )
+    const spawnedAt = dependencies.now()
     let terminating = false
     const terminate = (): Promise<void> => {
       terminating = true
@@ -135,6 +137,13 @@ export async function runCodexStateDbBackfillRecovery(
         if (status.kind === 'complete' || status.kind === 'unreadable') {
           await terminate()
           return finish(status.kind === 'complete' ? 'completed' : 'unreadable', spawnCount)
+        }
+        if (
+          forkCodexNeverClaimedBackfill(status, dependencies.now() - spawnedAt, spawnCount) &&
+          !childDown
+        ) {
+          await terminate()
+          childDown = true
         }
       }
     } catch (error) {

@@ -6,6 +6,10 @@ import { errorMessage } from '../../../shared/errors/error-message'
 import { AgentModelCatalogUnavailableError } from './agent-model-catalog-unavailable'
 import { AgentModelCatalogProbeError } from './agent-model-catalog-probe-runner'
 import { providerExecutableMissing } from '../../provider-process/provider-executable-missing'
+import {
+  CODEX_START_FAILURE_HOLD_MS,
+  isCodexStartTimeout
+} from '../../fork/codex-hung-start/codex-start-limit'
 import { isAgentSessionPreSpawnError } from '../agent-session-wire/providers/structured-agent-session-adapter-errors'
 
 // Probes and Command lookups establish chat unavailability; live listings cannot replace it.
@@ -188,7 +192,9 @@ export class AgentModelCatalogFailures {
     const unavailable = agentModelCatalogProbeUnavailability(error)
     let holdMs = AGENT_MODEL_CATALOG_FAILURE_TTL_MS
     // Each recheck of a missing CLI spawns a login shell; an install changes its inputs, ending the hold.
-    if (unavailable && !probeExecutableMissing(error)) {
+    if (isCodexStartTimeout(error)) {
+      holdMs = CODEX_START_FAILURE_HOLD_MS
+    } else if (unavailable && !probeExecutableMissing(error)) {
       this.consecutiveFailures.delete(fingerprint)
     } else {
       const count = (this.consecutiveFailures.get(fingerprint)?.count ?? 0) + 1

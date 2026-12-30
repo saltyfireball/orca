@@ -24,6 +24,7 @@ import {
 import { createProviderRecordReader } from '../../provider-process/provider-record-reader'
 import { oversizedLineError } from './codex-app-server-frame-size-error'
 import { withHiddenProbeCwdRecovery } from '../../lib/hidden-probe-cwd'
+import { forkWithinCodexStart } from '../../fork/codex-hung-start/codex-start-limit'
 
 export type CodexAppServerInvocation = {
   command: string
@@ -293,10 +294,12 @@ async function runCodexAppServerSessionOnce<T>(
 
   try {
     const session = async (): Promise<T> => {
-      const initializeResult = await requestRpc('initialize', {
-        clientInfo: { name: 'orca_desktop', title: 'Orca', version: '0.0.0' },
-        ...(invocation.experimentalApi ? { capabilities: { experimentalApi: true } } : {})
-      })
+      const initializeResult = await forkWithinCodexStart(invocation, endSession, () =>
+        requestRpc('initialize', {
+          clientInfo: { name: 'orca_desktop', title: 'Orca', version: '0.0.0' },
+          ...(invocation.experimentalApi ? { capabilities: { experimentalApi: true } } : {})
+        })
+      )
       notify('initialized')
       return body({ request: requestRpc, notify, signal: lifetime.signal, initializeResult })
     }

@@ -65,6 +65,27 @@ ones `SLRM-123 `).
 
 ## What the fork changes
 
+- **A Codex server that hangs as it starts is ended and replaced (BAD-2238).** Orca lists Codex models
+  through a short-lived `codex app-server`, once at app start and then when asked. That listing had no
+  time limit, and every later request joins the listing already running. So a codex that hung before
+  it read anything (a system that holds the file at launch does that) kept its process for good, no
+  other was started, and `orca agent models --agent codex` timed out each time until an app restart.
+  - **The start limit.** A Codex session with no deadline of its own must answer `initialize` within
+    30 s, as long as a chat's server and the usage read already waited. Past that it is ended with its
+    whole process tree, by force when it ignores the polite stop, and its listing is released. The
+    next request starts a new one, after a hold of 5 s that does not grow. Once Codex has answered,
+    a listing may still take as long as it needs.
+  - **The usage read** had its limits, but its stop reached only the launcher: a Codex behind an npm or
+    shell launcher that ignored it was left running. A read given up on now ends what the launcher
+    started too, before the account's lock is released.
+  - **The index rebuild server** is never asked anything, and a hung one was kept for the hour the
+    rebuild may take, after which the rebuild was given up until a restart. Codex claims the rebuild as
+    it starts, so a server that has not after 2 minutes is replaced, each next one after twice as long.
+  - **Not covered.** A Codex that answers `initialize` and then hangs, the model listings of the other
+    agents, which have no limit either, and a rebuild that an earlier Codex claimed before it died.
+  - **Test.** `src/main/fork/codex-hung-start/`: a stand-in codex, real processes, and the real catalog
+    service, usage read and rebuild.
+
 - **An item closes its card (BAD-1111, BAD-2033, BAD-2034, BAD-2035).** A bot item could link a Linear card only as a plain URL,
   and closing the item left the card open, so finished cards sat in Linear until someone moved them.
   - **Linking.** `orca bot item link <n> ABC-12` (and `bot item add --link ABC-12`) reads the card
@@ -17976,6 +17997,7 @@ Apply these in this order. Each one is a single commit.
 890. `BAD-2235 A bot can remove its own finished workspace on a paired server whose checkout has a diverged upstream: the landing check stops at the first base that holds the work, and a server that does not answer in time is named as the reason`
 891. `BAD-2236 A rewind asks before it deletes a file that no longer holds just what the agent wrote, and deletes none its window did not name; an undo after a restore that changed nothing reverses no older one`
 892. `BAD-2236 A rewind asks for good about a file that once held text the agent's edits do not account for`
+893. `BAD-2238 A Codex app-server that hangs as it starts is ended with its process tree and replaced on the next request, for the model list, the usage read and the index rebuild`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -21029,6 +21051,12 @@ Upstream files only get short hooks, which keeps merges small:
   target (`expandWrapperBaseDir`; the Pi catalog's and Codex's executable stamps gain it too), and
   exports `launchWrapperTarget` and `MAX_WRAPPER_BYTES`. The file is at max-lines, so the payload
   spreads `installPackage`. A merge that drops one fails `claude-wrapped-cli-update.test.ts`.
+- A hung Codex start (BAD-2238): `codex-app-server-session.ts` sends `initialize` inside
+  `forkWithinCodexStart`; `agent-model-catalog-failures.ts` gives `isCodexStartTimeout` its own hold in
+  `probeFailed`; `codex-rpc-rate-limit-probe.ts` passes `terminate` whether the read was given up on, and
+  `codex-app-server-spawn.ts` then stops it through `forkStopHungCodexProbe`;
+  `codex-state-db-backfill-recovery.ts` asks `forkCodexNeverClaimedBackfill` after each poll. A merge that
+  drops one fails the tests in `src/main/fork/codex-hung-start/`.
 
 `config/electron-builder.config.cjs` is upstream's. Commit 1 edited it and commit 7 restores
 it, so the series leaves it as upstream has it, except one line (BAD-971): `ORCA_MAC_TEAM_ID` reads
