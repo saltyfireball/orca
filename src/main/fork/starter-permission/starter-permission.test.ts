@@ -1,5 +1,6 @@
 // BAD-2195: what a chat starts never runs wider than that chat. With Full access as the owner's
-// default, a chat on Ask starts a worker, runs `agent launch`, creates a terminal and saves an automation; the terminal's
+// default, a chat on Ask starts a worker, runs `agent launch`, creates a terminal, saves an automation
+// and makes a worktree with an agent; the terminal's
 // real command line and the saved launch setup must ask. Real CLI evidence, RPC dispatcher and
 // methods, chat host, store and terminal plan; only the PTY spawn is stood in for.
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -27,6 +28,7 @@ import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
 import { AGENT_LAUNCH_METHODS } from '../../runtime/rpc/methods/agent-launch/agent-launch'
 import { AUTOMATION_METHODS } from '../../runtime/rpc/methods/automations/automations'
 import { TERMINAL_LIFECYCLE_METHODS } from '../../runtime/rpc/methods/terminal/terminal-lifecycle-methods'
+import { resolveManagedWorktreeCreateStartup } from '../../runtime/workspaces/startup/managed-worktree-create-startup'
 import { startWorker } from '../../runtime/rpc/methods/orchestration/worker/worker-start-method'
 import { reopenWorkerTerminal } from '../../runtime/rpc/methods/orchestration/worker/follow-up/worker-follow-up-placement'
 import { createWorkerReleaseFixture } from '../../runtime/rpc/methods/orchestration/worker/release/worker-release.test-fixture'
@@ -124,6 +126,23 @@ async function host(mode: AgentChatPermissionChoice, settings: Record<string, un
       return { handle: 'term_worker', worktreeId: WORKTREE, title: 'worker' }
     }
   )
+  // The checkout is stood in for; the new workspace's agent command is planned for real.
+  vi.spyOn(runtime.parts.workspaceCreation, 'createManagedWorktree').mockImplementation(
+    async (args) => {
+      const repo = store.getRepo('r1')!
+      const plans = runtime.parts.startupPrompts.startupPlans
+      const planned = await resolveManagedWorktreeCreateStartup(args, store.getSettings(), {
+        agent: (...inputs) => plans.forAgent(repo, ...inputs),
+        draft: (...inputs) => plans.forDraft(repo, ...inputs)
+      })
+      commands.push(planned.effectiveStartup?.command ?? '')
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a launch reads only the workspace id and its first terminal.
+      return {
+        worktree: { id: WORKTREE },
+        startupTerminal: { handle: 'term_worker', paneKey: 'tab:pane' }
+      } as never
+    }
+  )
   const call = (
     methods: readonly unknown[],
     method: string,
@@ -194,6 +213,12 @@ async function host(mode: AgentChatPermissionChoice, settings: Record<string, un
     expect(reply.ok, JSON.stringify(reply)).toBe(true)
     return commands.at(-1) ?? ''
   }
+  /** `orca worktree create --agent <agent>`, as the CLI sends it to a host that takes agent.launch. */
+  const worktree = (agent: string, env?: Record<string, string>): Promise<string> =>
+    launch(
+      { agent, target: { kind: 'create-worktree', create: { repo: 'id:r1', name: 'x' } } },
+      env
+    )
   const saved = (): Automation => store.listAutomations()[0]!
   const automate = async (extra: Record<string, unknown> = {}): Promise<Automation> => {
     const reply = await call(AUTOMATION_METHODS, 'automation.create', {
@@ -214,7 +239,7 @@ async function host(mode: AgentChatPermissionChoice, settings: Record<string, un
     expect(reply.ok, JSON.stringify(reply)).toBe(true)
     return saved()
   }
-  return { launch, worker, terminal, automate, edit }
+  return { launch, worker, terminal, worktree, automate, edit }
 }
 
 describe('a chat on Ask, with Full access as the owner default (BAD-2195)', () => {
@@ -242,6 +267,17 @@ describe('a chat on Ask, with Full access as the owner default (BAD-2195)', () =
     async (agent) => {
       const h = await host('ask')
       const [held, person] = [await h.terminal(agent), await h.terminal(agent, {})]
+      expect(person).toMatch(FULL)
+      expect(held).toContain(agent)
+      expect(held).not.toMatch(FULL)
+    }
+  )
+
+  it.each(['codex', 'claude'])(
+    'makes a worktree with the agent %s on Ask (BAD-2271)',
+    async (agent) => {
+      const h = await host('ask')
+      const [held, person] = [await h.worktree(agent), await h.worktree(agent, {})]
       expect(person).toMatch(FULL)
       expect(held).toContain(agent)
       expect(held).not.toMatch(FULL)
@@ -326,6 +362,7 @@ it.each(['full-access', 'own'] as const)('a chat on %s starts work as before', a
   expect(await h.worker('chat')).toContain(YOLO)
   expect(await h.launch()).toContain(YOLO)
   expect(await h.terminal('codex')).toContain(YOLO)
+  expect(await h.worktree('codex')).toContain(YOLO)
   expect((await h.automate()).launchPreferences).toBeUndefined()
 })
 
