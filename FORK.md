@@ -11775,6 +11775,19 @@ ones `SLRM-123 `).
     as if it worked, and`systemd-run --working-directory`is not read. Code:`command-guards-place.ts`,
     `bracket`in`command-guards-tokens.ts`, `chdirOf`in`command-guards-wrappers.ts`, `startFolder`in`command-guards-live.ts`; `readAgentHookCwd`in the stock`agent-tool-call-reader.ts`. Tests:
     `command-guards-place.test.ts`and the last block of`command-guards-live.test.ts`.
+    **Every name of the orca CLI (BAD-2279).** The rules on orca commands asked for a program named
+    exactly `orca`, so an agent's `orca-ide worktree rm --force`and`$ORCA_CLI_COMMAND worktree rm
+    --force`deleted a workspace, and each other orca rule was open the same way. All of them now hold
+    for`orca`, `orca-ide`and`orca-dev`, with `.exe`or`.cmd`, by name or full path; for
+    `ORCA_CLI_COMMAND` in any spelling (`"$X"`, `${X:-orca}`, PowerShell's `$env:X`, cmd's `%X%`); for
+    a variable the same command sets to one of these; for `$(command -v orca-ide)`; and for `node`with`orca-dev.mjs`or`out/cli/index.js`. A bot's own plain removal passes under each. A name that only
+    starts with orca (`orca-tools`, `orcad`) is another program. The text of `orca terminal create
+    --command`is read as shell text under every name; before, only the names the guard did not know
+    were read that way. Checked on 50,000 commands from agents' own sessions: no verdict changed. Still
+    open: a CLI name set by a loop or`read`, a variable that holds the name and its arguments, a
+    function or alias, a link to the CLI under another name, and the packaged runtime started by hand
+    (`orca-runtime --orca-internal-child cli`, or the app's program with `cli/index.js`). Code:
+    `command-guards-orca-names.ts`. Tests: the BAD-2279 cases of `server-claude-command-guard.test.ts`and`command-guards-own-removal-wiring.test.ts`.
   - **Overrides.** `forkCommandGuardDisabledRules` (comma list, every project) and
     `orca command-guards allow|disallow <rule> [--project NAME|PATH|ID]` (per project, kept in
     `forkCommandGuardProjectRules` by project id). All are `orca settings` keys too.
@@ -18321,6 +18334,7 @@ Apply these in this order. Each one is a single commit.
 914. `BAD-2256 orca terminal send types no prompt into an agent's terminal left in shell mode, also after a restart`
 915. `BAD-2276 A $name in a history handed over to Codex, or in what Codex reads to write PR text, a commit message or a review guide, loads no skill`
 916. `BAD-2273 A rebase continued on Git 2.43 keeps the commit message's lines that start with a custom comment character, and a discard names what it refuses in the order asked for; five tests no longer depend on the machine's speed or on a missing await`
+917. `BAD-2279 The command guard's orca rules hold under every name of the CLI: orca-ide, orca-dev, .exe and .cmd, a full path, ORCA_CLI_COMMAND and a variable set to one; a bot still removes its own finished workspace under each`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

@@ -9,7 +9,13 @@ import { scanOptions, type OptionScan } from './command-guards-options'
 import { RUNNERS } from './command-guards-runners'
 import { laterCommands } from './command-guards-unknown'
 import { WRAPPER_OPTIONS, afterOptions, readWrapperOptions } from './command-guards-wrapper-options'
-import { NEXT_WORD_SHELLS, POSIX_SHELLS, baseName, plainName } from './command-guards-words'
+import {
+  ASSIGNMENT,
+  NEXT_WORD_SHELLS,
+  POSIX_SHELLS,
+  baseName,
+  plainName
+} from './command-guards-words'
 
 export type Unwrapped = {
   words: string[]
@@ -209,7 +215,6 @@ function screen(words: readonly string[]): { words: string[] } | Unread {
   return { words: words.slice(i) }
 }
 
-export const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/
 const KEYWORDS = new Set(['if', 'then', 'else', 'elif', 'do', 'while', 'until', '!', '{', '}'])
 
 /** env: -S (--split-string) is a command line of its own, options included; else the words after.

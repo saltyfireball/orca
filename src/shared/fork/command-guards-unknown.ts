@@ -5,8 +5,9 @@
 // of a --run or --command option is read as shell text. Commands that only print or search their
 // arguments, and those that run them on another machine or in a container, are left as they were.
 
+import { isOrcaCli, ruledName } from './command-guards-orca-names'
 import { stopsProcesses } from './command-guards-stop-processes'
-import { COMPOUND_WORDS, FILE_WRITERS, SHELLS, baseName, plainName } from './command-guards-words'
+import { COMPOUND_WORDS, FILE_WRITERS, SHELLS } from './command-guards-words'
 
 /** Commands the rules read by name: they are the command, not a runner of one. */
 const RULED = new Set([...FILE_WRITERS, 'git', 'orca', 'sed', 'perl'])
@@ -46,9 +47,12 @@ const RUN_TEXT = /^--(run|command)(=|$)/
 const MAX_LINES = 8
 
 /** The command lines hidden in an unknown command's words: each later watched word with the words
- *  after it, and the text of --run/--command. [] for a command the guard knows. */
+ *  after it, and the text of --run/--command. [] for a command the guard knows; the orca CLI's
+ *  other words are its own. */
 export function laterCommands(words: readonly string[]): string[] {
-  if (words.length < 2 || !isUnknownCommand(plainName(baseName(words[0])))) {
+  // BAD-2279: `orca terminal create --command TEXT` types the text into a shell.
+  const orca = isOrcaCli(words[0] ?? '')
+  if (words.length < 2 || (!orca && !isUnknownCommand(ruledName(words[0])))) {
     return []
   }
   const lines: string[] = []
@@ -60,7 +64,7 @@ export function laterCommands(words: readonly string[]): string[] {
       if (text) {
         lines.push(text)
       }
-    } else if (isWatched(plainName(baseName(word)))) {
+    } else if (!orca && isWatched(ruledName(word))) {
       lines.push(words.slice(i).map(quote).join(' '))
     }
   }
