@@ -26,7 +26,6 @@ const STRIP = `sed -e 's/"outputs":\\[[^]]*]/"outputs":[]/' -e 's/"id":"[^"]*"/"
 
 /** Rewinds after the agent changed a notebook from `before` to `after` and deleted `.gitattributes`. */
 async function rewindNotebook(input: { attributes: string; before: string; after: string }) {
-  vi.stubEnv('GIT_CONFIG_GLOBAL', process.platform === 'win32' ? 'NUL' : '/dev/null')
   vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1')
   const repo = await mkdtemp(path.join(tmpdir(), 'orca-rewind-notebook-'))
   cleanups.push(() => rm(repo, { recursive: true, force: true, maxRetries: 5 }))
@@ -34,10 +33,15 @@ async function rewindNotebook(input: { attributes: string; before: string; after
     execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args], {
       cwd: repo
     })
+  // Fork (BAD-2161): a rewind runs no filter the checkout's own config names, so this one is global.
+  const config = await mkdtemp(path.join(tmpdir(), 'orca-rewind-notebook-config-'))
+  cleanups.push(() => rm(config, { recursive: true, force: true, maxRetries: 5 }))
+  const globalConfig = path.join(config, 'gitconfig')
+  vi.stubEnv('GIT_CONFIG_GLOBAL', globalConfig)
   const file = path.join(repo, 'lab', 'run.ipynb')
   git('init', '-q', '-b', 'main')
-  git('config', 'filter.strip.clean', STRIP)
-  git('config', 'filter.strip.smudge', 'cat')
+  git('config', '--file', globalConfig, 'filter.strip.clean', STRIP)
+  git('config', '--file', globalConfig, 'filter.strip.smudge', 'cat')
   await mkdir(path.dirname(file))
   await writeFile(path.join(repo, '.gitattributes'), `*.ipynb filter=strip ${input.attributes}\n`)
   await writeFile(file, input.before)

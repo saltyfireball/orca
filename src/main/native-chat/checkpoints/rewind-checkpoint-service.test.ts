@@ -93,6 +93,8 @@ const notBusy = async () => false
 function isolateProcessGitConfig(): void {
   vi.stubEnv('GIT_CONFIG_GLOBAL', process.platform === 'win32' ? 'NUL' : '/dev/null')
   vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1')
+  // Without a config Git still reads the person's own ~/.config/git/ignore.
+  vi.stubEnv('XDG_CONFIG_HOME', path.join(tmpdir(), 'orca-rewind-no-config'))
 }
 
 async function fileExists(target: string): Promise<boolean> {
@@ -676,8 +678,13 @@ describe('RewindCheckpointService', () => {
     })
     await writeFile(path.join(repo, 'tracked.txt'), 'edited\n', 'utf8')
     await writeFile(path.join(repo, 'z.flt'), 'edited\n', 'utf8')
-    await git(repo, ['config', 'filter.broken.smudge', 'exit 1'])
-    await git(repo, ['config', 'filter.broken.required', 'true'])
+    // Fork (BAD-2161): a rewind runs no filter the checkout's own config names, so this one is global.
+    const config = await mkdtemp(path.join(tmpdir(), 'orca-rewind-config-'))
+    cleanupDirs.push(config)
+    const globalConfig = path.join(config, 'gitconfig')
+    await git(repo, ['config', '--file', globalConfig, 'filter.broken.smudge', 'exit 1'])
+    await git(repo, ['config', '--file', globalConfig, 'filter.broken.required', 'true'])
+    vi.stubEnv('GIT_CONFIG_GLOBAL', globalConfig)
 
     const restored = await service.restoreForRewind({
       sessionId: 'sess-1',
