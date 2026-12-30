@@ -13,7 +13,11 @@ import type {
   ForkTurnCheckpointsRestoreResult
 } from '../../../shared/fork/turn-checkpoints'
 import { diffCheckpoint } from './turn-checkpoint-diff'
-import { restoreCheckpoint, type RestoreOutcome } from './turn-checkpoint-restore'
+import {
+  restoreCheckpoint,
+  type RestoreFailure,
+  type RestoreOutcome
+} from './turn-checkpoint-restore'
 import type {
   CheckpointGit,
   CheckpointOrigin,
@@ -66,12 +70,17 @@ function nameSome(paths: readonly string[]): string {
 }
 
 function restoreNote(outcome: RestoreOutcome): string | null {
-  const { target, pre, changedFiles, kept, links, keptNew, deleted, blocked } = outcome
+  const { target, pre, changedFiles, kept, links, keptNew, deleted, blocked, unsaved } = outcome
   const lines: string[] = []
   if (links.length > 0) {
     lines.push(
       `Not restored, because it is a link to another folder: ${nameSome(links)}. ` +
         'Remove the link and restore again.'
+    )
+  }
+  if (unsaved.length > 0) {
+    lines.push(
+      `Left as they are, because Orca could not read them and so not save them first: ${nameSome(unsaved)}.`
     )
   }
   if (kept.length > 0) {
@@ -101,6 +110,30 @@ function restoreNote(outcome: RestoreOutcome): string | null {
     )
   }
   return lines.length > 0 ? lines.join(' ') : null
+}
+
+/** What a restore that stopped part way did, did not do, and how to go on (BAD-2268). */
+function failureText(outcome: RestoreOutcome, failure: RestoreFailure): string {
+  const { target, deleted, changedFiles, unsaved } = outcome
+  const { why, written, partly, notDone, unsure } = failure
+  const named: [string, readonly string[]][] = [
+    ['Changed', written],
+    ['Deleted', deleted],
+    ['Changed only in part', partly],
+    ['Not changed', notDone],
+    ['Left as they are, because Orca could not read them', unsaved],
+    ['May be changed, Orca could not check', unsure]
+  ]
+  return [
+    `The restore did not finish: ${why.replace(/\.$/, '')}.`,
+    ...named.flatMap(([label, paths]) =>
+      paths.length > 0 ? [`${label}: ${nameSome(paths)}.`] : []
+    ),
+    changedFiles === 0 && unsure.length === 0
+      ? 'Nothing was changed.'
+      : 'To put the files back as they were before it: orca checkpoint undo.',
+    `To try again: orca checkpoint restore ${target.id}.`
+  ].join(' ')
 }
 
 async function isDirectory(path: string): Promise<boolean> {
@@ -253,6 +286,9 @@ export function createTurnCheckpointService(deps: TurnCheckpointServiceDeps) {
         undo: options.undo,
         gitFollowsLinks: deps.gitFollowsLinks
       })
+      if (outcome.failure) {
+        throw new Error(failureText(outcome, outcome.failure))
+      }
       return {
         restoredTo: publicCheckpoint(outcome.target),
         preRestore: outcome.changedFiles > 0 ? publicCheckpoint(outcome.pre) : null,
@@ -276,7 +312,7 @@ export function createTurnCheckpointService(deps: TurnCheckpointServiceDeps) {
       throw new Error('There is no restore to undo.')
     }
     const treeBefore = (item: StoredCheckpoint) => all.find(({ id }) => id === item.undoTo)?.tree
-    if (treeBefore(latest) === latest.tree) {
+    if (!latest.unfinished && treeBefore(latest) === latest.tree) {
       const older = restores.findLast((item) => {
         const tree = treeBefore(item)
         return tree !== undefined && tree !== item.tree

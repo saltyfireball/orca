@@ -11217,6 +11217,17 @@ ones `SLRM-123 `).
     overwritten, and an undo brings them back.
     Tests: `rewind-hand-made.test.ts`, real git through a real chat host, and `turn-checkpoint.test.ts`,
     the cases that name BAD-2233 or BAD-2236.
+  - A restore that fails half way (BAD-2268), on a locked file or a full disk, was in no list, so the next
+    undo reversed an older restore over newer work. A restore is now noted before it changes a file
+    (`beginRestore`, a `restore` checkpoint marked `unfinished`), and the note gives way to the usual record
+    at the end. If that record cannot be written, or Orca quits in between, the note stays and `undo` goes
+    by it. The command fails with git's reason and names what it changed, deleted, changed in part and did
+    not change, with the commands to undo it and to try again. A file that would not be deleted counts as a
+    failure too; it was passed over in silence. A file Orca cannot read is not in the checkpoint made before
+    a restore, so writing over or deleting it lost its text: such files, and any on disk in a folder Orca
+    cannot list, are left alone and named (`turn-checkpoint-unsaved.ts`). Not covered: a turn's own
+    checkpoint keeps the older copy of a file it could not read, as before, and says nothing. Tests:
+    `turn-checkpoint-failed-restore.test.ts`, real git and real file modes, so not on Windows or as root.
   - Restore is refused while another agent of this host is `working` or `blocked` in the same
     directory; `--force` overrides (a stale row would otherwise lock the user out).
   - Retention: `forkTurnCheckpointKeep` (50) newest and `forkTurnCheckpointRetentionDays` (3)
@@ -18185,6 +18196,7 @@ Apply these in this order. Each one is a single commit.
 904. `BAD-2255 Upstream v1.4.328 merged: an agent's install, probe or removal of an ACP registry program and a plugin chat app's setup wait for a person, and a .deb or .rpm never registers or follows upstream's package repository`
 905. `BAD-2244 Turn checkpoints and the command guard act on the folder an agent works in after it was moved to another workspace, and on that folder's project's allow list`
 906. `BAD-2252 The command guard follows the folder through pushd, popd, a subshell, env -C and sudo -D, starts from the folder the hook names, and refuses a history rewrite in a folder it cannot tell`
+907. `BAD-2268 An undo after a checkpoint restore that failed half way reverses that restore, whose text says what it changed and what not; a restore leaves and names files it could not read and save first`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

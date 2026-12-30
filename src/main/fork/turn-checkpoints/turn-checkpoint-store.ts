@@ -50,7 +50,8 @@ function parseMeta(text: string): Meta | null {
       ...(typeof meta.agent === 'string' ? { agent: meta.agent } : {}),
       ...(typeof meta.prompt === 'string' ? { prompt: meta.prompt } : {}),
       ...(typeof meta.restoredFrom === 'string' ? { restoredFrom: meta.restoredFrom } : {}),
-      ...(typeof meta.undoTo === 'string' ? { undoTo: meta.undoTo } : {})
+      ...(typeof meta.undoTo === 'string' ? { undoTo: meta.undoTo } : {}),
+      ...(meta.unfinished === true ? { unfinished: true } : {})
     }
   } catch {
     return null
@@ -94,7 +95,8 @@ export async function listCheckpoints(
       commit,
       tree,
       prev: meta.prev,
-      head: meta.head
+      head: meta.head,
+      ...(meta.unfinished ? { unfinished: true } : {})
     })
   }
   return result
@@ -210,6 +212,49 @@ export async function captureCheckpoint(
   return result
 }
 
+async function commitMeta(
+  git: CheckpointGit,
+  shadow: Shadow,
+  tree: string,
+  meta: Meta
+): Promise<string> {
+  const out = await inShadow(git, shadow, ['commit-tree', tree], {
+    stdin: `orca checkpoint\n\n${JSON.stringify(meta)}\n`
+  })
+  return out.trim()
+}
+
+/** Notes a restore before it changes a file, so an undo finds it however it ends (BAD-2268). */
+export async function beginRestore(
+  git: CheckpointGit,
+  shadow: Shadow,
+  restore: { from: StoredCheckpoint; pre: StoredCheckpoint; now: number }
+): Promise<string> {
+  const { from, pre, now } = restore
+  const commit = await commitMeta(git, shadow, pre.tree, {
+    kind: 'restore',
+    createdAt: now,
+    files: 0,
+    prev: pre.id,
+    head: pre.head,
+    restoredFrom: from.id,
+    undoTo: pre.id,
+    unfinished: true
+  })
+  const id = await newRef(git, shadow, now)
+  await inShadow(git, shadow, ['update-ref', `${FORK_TURN_CHECKPOINT_REF_PREFIX}${id}`, commit])
+  return id
+}
+
+export async function dropCheckpoint(
+  git: CheckpointGit,
+  shadow: Shadow,
+  id: string
+): Promise<void> {
+  await inShadow(git, shadow, ['update-ref', '-d', `${FORK_TURN_CHECKPOINT_REF_PREFIX}${id}`])
+  await dropIgnored(git, shadow, id)
+}
+
 async function writeCheckpoint(
   git: CheckpointGit,
   shadow: Shadow,
@@ -217,7 +262,7 @@ async function writeCheckpoint(
 ): Promise<{ checkpoint: StoredCheckpoint; created: boolean }> {
   const tree = await stageWorkTree(git, shadow, options.maxFileBytes)
   const existing = await listCheckpoints(git, shadow)
-  const tip = existing.at(-1) ?? null
+  const tip = existing.findLast((item) => !item.unfinished) ?? null
   if (options.dedupe && tip && tip.tree === tree) {
     // The same files, but an ignored one may have come since (BAD-2157).
     await recordIgnored(git, shadow, tip.id)
@@ -238,11 +283,7 @@ async function writeCheckpoint(
     ...(origin.restoredFrom ? { restoredFrom: origin.restoredFrom } : {}),
     ...(origin.undoTo ? { undoTo: origin.undoTo } : {})
   }
-  const commit = (
-    await inShadow(git, shadow, ['commit-tree', tree], {
-      stdin: `orca checkpoint\n\n${JSON.stringify(meta)}\n`
-    })
-  ).trim()
+  const commit = await commitMeta(git, shadow, tree, meta)
   const id = await newRef(git, shadow, options.now)
   await recordIgnored(git, shadow, id)
   await inShadow(git, shadow, ['update-ref', `${FORK_TURN_CHECKPOINT_REF_PREFIX}${id}`, commit])
@@ -276,12 +317,7 @@ export async function pruneCheckpoints(
 ): Promise<number> {
   const doomed = expiredCheckpoints(await listCheckpoints(git, shadow), limits)
   for (const item of doomed) {
-    await inShadow(git, shadow, [
-      'update-ref',
-      '-d',
-      `${FORK_TURN_CHECKPOINT_REF_PREFIX}${item.id}`
-    ])
-    await dropIgnored(git, shadow, item.id)
+    await dropCheckpoint(git, shadow, item.id)
   }
   return doomed.length
 }

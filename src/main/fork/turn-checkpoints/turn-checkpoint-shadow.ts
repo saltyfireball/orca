@@ -31,6 +31,8 @@ export type StoredCheckpoint = ForkTurnCheckpoint & {
   prev: string | null
   /** The project's HEAD when it was taken; null for a folder or a repository with no commit. */
   head: string | null
+  /** A restore that has begun and not been recorded at its end: it failed, or Orca quit (BAD-2268). */
+  unfinished?: true
 }
 
 export type Meta = {
@@ -44,6 +46,7 @@ export type Meta = {
   prompt?: string
   restoredFrom?: string
   undoTo?: string
+  unfinished?: true
 }
 
 export type CheckpointOrigin = {

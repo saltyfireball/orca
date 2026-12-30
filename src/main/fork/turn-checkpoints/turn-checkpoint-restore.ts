@@ -1,6 +1,7 @@
 // BAD-678 (FORK.md "Turn checkpoints"): putting the working tree back to a checkpoint.
 import { lstat, readdir, rm, rmdir } from 'node:fs/promises'
 import { dirname, join, resolve, sep } from 'node:path'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   inShadow,
   inTree,
@@ -10,7 +11,14 @@ import {
   type StoredCheckpoint
 } from './turn-checkpoint-shadow'
 import { ignoredNow, leftOutOfCheckpoint } from './turn-checkpoint-ignored'
-import { captureCheckpoint, listCheckpoints, treeDiff } from './turn-checkpoint-store'
+import {
+  beginRestore,
+  captureCheckpoint,
+  dropCheckpoint,
+  listCheckpoints,
+  treeDiff
+} from './turn-checkpoint-store'
+import { readUnsaved } from './turn-checkpoint-unsaved'
 
 function isSafeRelative(path: string): boolean {
   return (
@@ -107,6 +115,33 @@ export type RestoreOutcome = {
   deleted: string[]
   /** Files not put back, since a file or folder that stays is in their place. */
   blocked: string[]
+  /** Files left as they are, since they could not be read and so not saved before (BAD-2268). */
+  unsaved: string[]
+  failure: RestoreFailure | null
+}
+
+/** How far a restore came that did not finish (BAD-2268). */
+export type RestoreFailure = {
+  why: string
+  written: string[]
+  /** Neither as before nor as in the checkpoint. */
+  partly: string[]
+  notDone: string[]
+  /** Files it set out to change, when what became of them could not be read. */
+  unsure: string[]
+}
+
+type Progress = Pick<RestoreOutcome, 'kept' | 'keptNew' | 'deleted' | 'blocked' | 'unsaved'> & {
+  links: Set<string>
+  /** Files that would not go. */
+  undeleted: string[]
+  writes: string[]
+}
+
+/** Git's own words about what went wrong, without the command it ran. */
+function gitReason(error: unknown): string {
+  const text = errorMessage(error)
+  return (/(?:error|fatal): .+/.exec(text)?.[0] ?? text.split('\n')[0]).trim()
 }
 
 /** Blobs the restore that an undo to `before` reverses wrote back; it may delete them while unchanged. */
@@ -130,6 +165,9 @@ async function broughtBack(
   const source = checkpoints.find((item) => item.id === latest.restoredFrom)
   if (!source) {
     return after
+  }
+  if (latest.unfinished) {
+    return added(source.tree)
   }
   // A file someone made while the restore ran is in the tree after it, not in the one it restored.
   const restored = await added(source.tree)
@@ -203,9 +241,33 @@ export async function restoreCheckpoint(
     dedupe: true,
     origin: options.origin
   })
-  // Written also when nothing changed, or the next undo would reverse an older restore (BAD-2236).
-  const recordRestore = async () =>
-    (
+  const unsaved = await readUnsaved(git, shadow)
+  const begun = await beginRestore(git, shadow, { from: target, pre, now: options.now + 1 })
+  const progress: Progress = {
+    kept: [],
+    links: new Set(),
+    keptNew: [],
+    deleted: [],
+    blocked: [],
+    unsaved: [...unsaved.known],
+    undeleted: [],
+    writes: []
+  }
+  let failed: { error: unknown } | null = null
+  try {
+    await changeFiles(git, shadow, { ...options, gitFollowsLinks }, progress, {
+      target,
+      pre,
+      checkpoints,
+      isUnsaved: unsaved.isUnsaved
+    })
+  } catch (error) {
+    failed = { error }
+  }
+  let after: StoredCheckpoint | null = null
+  try {
+    // Written also when nothing changed, or the next undo would reverse an older restore (BAD-2236).
+    after = (
       await captureCheckpoint(git, shadow, {
         kind: 'restore',
         now: options.now + 1,
@@ -214,21 +276,96 @@ export async function restoreCheckpoint(
         origin: { ...options.origin, restoredFrom: target.id, undoTo: pre.id }
       })
     ).checkpoint
-  const changes = await treeDiff(git, shadow, pre.tree, target.tree)
-  if (changes.length === 0) {
-    await recordRestore()
-    return {
-      target,
-      pre,
-      preCreated,
-      restore: null,
-      changedFiles: 0,
-      kept: [],
-      links: [],
-      keptNew: [],
-      deleted: [],
-      blocked: []
+    await dropCheckpoint(git, shadow, begun)
+  } catch (error) {
+    // What `beginRestore` noted stays, so an undo still goes back to `pre`.
+    failed ??= { error }
+  }
+  const { links, undeleted, writes, ...left } = progress
+  const failure =
+    failed || undeleted.length > 0
+      ? await readFailure(git, shadow, { failed, progress, target, pre, after })
+      : null
+  const written = failure ? failure.written.length + failure.partly.length : writes.length
+  const changedFiles = left.deleted.length + written
+  return {
+    target,
+    pre,
+    preCreated,
+    restore: changedFiles > 0 ? after : null,
+    changedFiles,
+    ...left,
+    links: [...links],
+    failure
+  }
+}
+
+async function readFailure(
+  git: CheckpointGit,
+  shadow: Shadow,
+  found: {
+    failed: { error: unknown } | null
+    progress: Progress
+    target: StoredCheckpoint
+    pre: StoredCheckpoint
+    after: StoredCheckpoint | null
+  }
+): Promise<RestoreFailure> {
+  const { failed, progress, target, pre, after } = found
+  const { writes, undeleted } = progress
+  const why = failed ? gitReason(failed.error) : 'some files could not be deleted'
+  const differs = async (tree: string) =>
+    after ? new Set((await treeDiff(git, shadow, tree, after.tree)).map(({ path }) => path)) : null
+  const [open, touched] = await Promise.all([differs(target.tree), differs(pre.tree)]).catch(() => [
+    null,
+    null
+  ])
+  if (!open || !touched) {
+    return { why, written: [], partly: [], notDone: undeleted, unsure: writes }
+  }
+  return {
+    why,
+    written: writes.filter((path) => !open.has(path)),
+    partly: writes.filter((path) => open.has(path) && touched.has(path)),
+    notDone: [...undeleted, ...writes.filter((path) => open.has(path) && !touched.has(path))],
+    unsure: []
+  }
+}
+
+/** Deletes and writes the files, noting each step in `progress`, which a failure leaves as it was. */
+async function changeFiles(
+  git: CheckpointGit,
+  shadow: Shadow,
+  options: { deleteNew?: boolean; undo?: boolean; gitFollowsLinks: boolean },
+  progress: Progress,
+  from: {
+    target: StoredCheckpoint
+    pre: StoredCheckpoint
+    checkpoints: readonly StoredCheckpoint[]
+    isUnsaved: (path: string, inPre: boolean) => Promise<boolean>
+  }
+): Promise<void> {
+  const { target, pre, checkpoints } = from
+  const { gitFollowsLinks } = options
+  const { kept, keptNew, deleted, blocked, links, unsaved } = progress
+  const isIgnoredNow = await ignoredNow(git, shadow, pre.id)
+  const changes: Awaited<ReturnType<typeof treeDiff>> = []
+  const unread = new Set(unsaved)
+  for (const item of await treeDiff(git, shadow, pre.tree, target.tree)) {
+    if (
+      !unread.has(item.path) &&
+      !isIgnoredNow(item.path) &&
+      (await from.isUnsaved(item.path, item.status !== 'A'))
+    ) {
+      unread.add(item.path)
+      unsaved.push(item.path)
     }
+    if (!unread.has(item.path)) {
+      changes.push(item)
+    }
+  }
+  if (changes.length === 0) {
+    return
   }
   await inShadow(git, shadow, ['read-tree', target.tree])
   const added = changes.filter((item) => item.status === 'D')
@@ -243,27 +380,24 @@ export async function restoreCheckpoint(
     : new Map<string, string>()
   const isNew = (item: (typeof added)[number]) =>
     !options.deleteNew && restored.get(item.path) !== item.oldSha
-  const isIgnoredNow = await ignoredNow(git, shadow, pre.id)
-  const kept = [...leftOut]
+  kept.push(...leftOut)
   const removable = added.filter((item) => !leftOut.has(item.path))
-  const keptNew = removable.filter(isNew).map((item) => item.path)
-  const staying = new Set([...kept, ...keptNew])
-  const deleted: string[] = []
-  const blocked: string[] = []
-  const links = new Set<string>()
-  let changedFiles = 0
+  keptNew.push(...removable.filter(isNew).map((item) => item.path))
+  const staying = new Set([...kept, ...keptNew, ...unsaved])
   const touchedDirs = new Set<string>()
   for (const { path } of removable.filter((item) => !staying.has(item.path))) {
     const dir = await removeTreeFile(shadow.workTree, path)
     if (dir) {
       touchedDirs.add(dir)
       deleted.push(path)
-      changedFiles += 1
       continue
     }
     const link = gitFollowsLinks ? await linkedParent(shadow.workTree, path) : null
     if (link) {
       links.add(link)
+    } else if (await onDisk(shadow.workTree, path)) {
+      progress.undeleted.push(path)
+      staying.add(path)
     }
   }
   await pruneEmptyDirs(shadow.workTree, touchedDirs)
@@ -281,22 +415,9 @@ export async function restoreCheckpoint(
     }
   }
   if (writes.length > 0) {
+    progress.writes = writes
     await inTree(git, shadow, ['checkout-index', '-f', '-z', '--stdin'], {
       stdin: `${writes.join('\0')}\0`
     })
-    changedFiles += writes.length
-  }
-  const after = await recordRestore()
-  return {
-    target,
-    pre,
-    preCreated,
-    restore: changedFiles > 0 ? after : null,
-    changedFiles,
-    kept,
-    links: [...links],
-    keptNew,
-    deleted,
-    blocked
   }
 }
