@@ -12,6 +12,7 @@ import type { RuntimeStore } from '../runtime/construction/runtime-store-contrac
 import type { TerminalCreateOptions } from '../runtime/terminal/launch/terminal-create-options'
 import type { TerminalWorkspaceLaunchScope } from '../runtime/orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import { forkMcpTerminalLaunch } from './mcp-profiles/mcp-terminal-launch'
+import { limitBareAgentLaunch } from './starter-permission/starter-permission-scope'
 
 export { forkAgentProfileTerminalLaunch } from './agent-profiles/agent-profile-launch-apply'
 // Upstream's own, re-exported so runtime-agent-terminal-startup.ts keeps it on its fork import line.
@@ -26,7 +27,8 @@ type PlanHost = {
   ) => Record<string, SessionOptionValue> | undefined
 }
 
-/** A Claude terminal with an MCP profile loads only its servers. */
+/** A Claude terminal with an MCP profile loads only its servers. Before that (BAD-2266) an agent named
+ *  only by its bare command is held to the calling chat's mode. */
 export function forkMcpTerminal(
   workspace: TerminalWorkspaceLaunchScope,
   opts: TerminalCreateOptions,
@@ -36,6 +38,7 @@ export function forkMcpTerminal(
   host: PlanHost,
   sessionOptions: Readonly<Record<string, SessionOptionValue>> | undefined
 ): Promise<TerminalCreateOptions> {
+  opts = limitBareAgentLaunch(opts, agent)
   return forkMcpTerminalLaunch(opts, agent, {
     workspace,
     wslDistro: runtime.pty.terminalWindowsWslDistro,

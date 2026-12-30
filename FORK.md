@@ -14807,9 +14807,16 @@ ones `SLRM-123 `).
     `FORK_CARD_ROUTE_COMMAND_SPECS` and the handlers in `FORK_HANDLER_GROUPS`.
 
 - **What a chat starts never runs wider than that chat (BAD-2195).** With Full access as the owner's
-  default, a chat on Ask could start a terminal worker, run `orca agent launch` or save an automation
-  that ran on Full access. Each now starts at the lower of the chat's mode and the mode it would have
-  had, with no question.
+  default, a chat on Ask could start work that ran on Full access. Each start now takes the lower of the
+  chat's mode and the mode it would have had, with no question. The four starts:
+  - a worker that opens as a terminal (`worker-start`);
+  - `orca agent launch`;
+  - an automation the chat makes or edits;
+  - `orca terminal create --command codex` (or any bare agent command), since BAD-2266. Orca reads the
+    bare name as that agent and plans it with the owner's defaults, so it is held once the plan knows
+    the agent. A command with arguments of its own runs as typed: it is never made wider, nor lowered,
+    and the shell command the chat asks about shows its mode.
+
   - A start runs in a scope that holds the calling chat's mode
     (`src/main/fork/starter-permission/starter-permission-scope.ts`). The terminal plan and chat
     creation read it last, so it also holds a `--profile`'s mode and a permission flag in the launch's
@@ -14819,12 +14826,13 @@ ones `SLRM-123 `).
     (BAD-1894), and that yes stands. Another maker's automation keeps its mode: that edit already asks.
   - A chat or bot on Full access, or on the agent's own settings, starts work exactly as before.
   - Not limited, because the caller's mode is not known: a coordinator or launch in a terminal, and
-    `agent launch` or an automation from a paired computer. They take the owner's default, as before.
-    So does a terminal worker started over the older attach to a paired server.
+    `agent launch`, `terminal create` or an automation from a paired computer. They take the owner's
+    default, as before. So does a terminal worker started over the older attach to a paired server.
   - Also as before: an automation that runs as a bot uses the bot's own mode; an agent with no
     permission modes; a permission flag inside the owner's command override; and, for an automation
     that runs in a terminal, a permission flag in the owner's Arguments.
-  - Test: `starter-permission.test.ts` (the three starts, the resume, Auto, Full, own, a terminal).
+  - Not limited yet: `orca worktree create --agent`, whose call does not name the chat.
+  - Test: `starter-permission.test.ts` (the four starts, the resume, Auto, Full, own, a terminal).
 - **Background Codex work runs on the default tier (BAD-2193).** A `service_tier = "priority"` in the
   owner's Codex config, there for their own chats, also set the tier and the price of every worker,
   automation, review and generated text. Work no person is waiting on now names the default tier.
@@ -18021,6 +18029,7 @@ Apply these in this order. Each one is a single commit.
 893. `BAD-2238 A Codex app-server that hangs as it starts is ended with its process tree and replaced on the next request, for the model list, the usage read and the index rebuild`
 894. `BAD-2239 A model listing whose CLI stops answering is ended with its process tree after 2 minutes without a result, for every agent, and the next request lists again`
 895. `BAD-2260 Pause all pressed while a terminal worker's worktree is made starts no agent: the start is refused as before it, the worktree stays and a retry uses it`
+896. `BAD-2266 An agent a chat starts with orca terminal create and a bare agent command runs no wider than that chat's permission mode`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -21085,6 +21094,9 @@ Upstream files only get short hooks, which keeps merges small:
   defer, waits through `within`, and records `timedOut` as the failure even when a partial list was
   published; `agent-model-catalog-failures.ts` holds a `timeout` for 5 s in `probeFailed`. A merge that
   drops one fails `src/main/fork/model-listing-limit/`.
+- A chat's `terminal create` (BAD-2266): `terminal-lifecycle-methods.ts` wraps the `terminal.create`
+  handler in `forkWithinCallerMode`, and `forkMcpTerminal` (`terminal-startup-hooks.ts`) calls
+  `limitBareAgentLaunch` first. A merge that drops one fails `starter-permission.test.ts`.
 - Pause all while a worker's worktree is made (BAD-2260): `worker-start-agent-placement.ts` and
   `federated-worker-agent-launch.ts` wrap their `createWorktree` in `forkCreateHeldWorkerWorktree`; the
   agent is held at BAD-2217's `forkStartupUnlessHeld` hooks. A merge that drops the first fails

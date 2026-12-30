@@ -1,5 +1,5 @@
-// FORK.md "A start never runs wider than the chat that asked" (BAD-2195): a worker or `agent launch`
-// from a chat runs in a scope holding that chat's permission mode. The two places every launch goes
+// FORK.md "A start never runs wider than the chat that asked" (BAD-2195): a worker, `agent launch`
+// or `terminal create` from a chat runs in a scope holding that chat's permission mode. The two places every launch goes
 // through (the terminal plan, chat creation) read it last, after a `--profile`'s own mode. A caller
 // that is no chat of this host (a terminal, a paired computer) has no known mode and sets no limit.
 import { AsyncLocalStorage } from 'node:async_hooks'
@@ -71,9 +71,11 @@ export function forkCallingChatMode(
     : undefined
 }
 
+type CallerContext = Pick<RpcContext, 'caller' | 'orchestrationCompatibilityEvidence' | 'runtime'>
+
 /** Hook in agent-launch.ts around the launch itself. */
 export function withinCallingChatMode<T>(
-  context: Pick<RpcContext, 'caller' | 'orchestrationCompatibilityEvidence' | 'runtime'>,
+  context: CallerContext,
   run: () => Promise<T>
 ): Promise<T> {
   return runWithinStarterPermission(
@@ -154,6 +156,34 @@ export function limitTerminalLaunch<O extends TerminalLaunch, S>(launch: {
   return sessionOptions
     ? { opts, sessionOptions: { ...sessionOptions, [MODE]: mode } }
     : { opts: { ...opts, launchPreferences: { ...opts.launchPreferences, mode } }, sessionOptions }
+}
+
+/** `orca terminal create --command codex`: a bare agent name the terminal plan read as that agent. It
+ *  names no agent itself, so it is held here, once the plan knows it. */
+export function limitBareAgentLaunch<O extends TerminalLaunch>(opts: O, agent: TuiAgent): O {
+  if (opts.startupAgent) {
+    return opts
+  }
+  const { launchPreferences, agentArgs } = limitTerminalLaunch({
+    opts: {
+      startupAgent: agent,
+      launchPreferences: opts.launchPreferences,
+      agentArgs: opts.agentArgs
+    },
+    sessionOptions: undefined
+  }).opts
+  return {
+    ...opts,
+    ...(launchPreferences ? { launchPreferences } : {}),
+    ...(agentArgs === undefined ? {} : { agentArgs })
+  }
+}
+
+/** Hook around an RPC handler that starts a terminal for its caller. */
+export function forkWithinCallerMode<P, C extends CallerContext, R>(
+  handler: (params: P, context: C) => Promise<R>
+): (params: P, context: C) => Promise<R> {
+  return (params, context) => withinCallingChatMode(context, () => handler(params, context))
 }
 
 /** A finished worker's conversation resumed for a follow-up: held to the chat that sent it now. */

@@ -26,6 +26,7 @@ import {
 } from '../../../../../shared/rpc-contract/terminal/terminal-unary-params'
 import { TerminalSplit } from '../../../../../shared/rpc-contract/terminal/terminal-split-params'
 import { TerminalResizeForClient } from '../../../../../shared/rpc-contract/terminal/terminal-stream-params'
+import { forkWithinCallerMode } from '../../../../fork/starter-permission/starter-permission-scope'
 
 export const TERMINAL_LIFECYCLE_METHODS = [
   defineMethod({
@@ -50,7 +51,8 @@ export const TERMINAL_LIFECYCLE_METHODS = [
       teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
     },
     params: TerminalCreateParams,
-    handler: async (params, context) => {
+    // Fork (BAD-2266): an agent a chat starts here runs no wider than that chat.
+    handler: forkWithinCallerMode(async (params, context) => {
       const { runtime, pairedDeviceId, clientId, clientKind } = context
       // Paired viewers create in the background; only caller-local session-tab navigation may select it, never the host renderer.
       const pairedViewer = clientKind !== undefined
@@ -168,7 +170,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
       const publicTerminal = { ...terminal }
       delete publicTerminal.savedStartupCwd
       return { terminal: publicTerminal }
-    }
+    })
   }),
   defineLayoutWriteMethod({
     name: 'terminal.split',

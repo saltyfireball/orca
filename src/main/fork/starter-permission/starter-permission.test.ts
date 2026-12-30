@@ -1,5 +1,5 @@
 // BAD-2195: what a chat starts never runs wider than that chat. With Full access as the owner's
-// default, a chat on Ask starts a worker, runs `agent launch` and saves an automation; the terminal's
+// default, a chat on Ask starts a worker, runs `agent launch`, creates a terminal and saves an automation; the terminal's
 // real command line and the saved launch setup must ask. Real CLI evidence, RPC dispatcher and
 // methods, chat host, store and terminal plan; only the PTY spawn is stood in for.
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -26,6 +26,7 @@ import '../../runtime/orchestration/db/attempt-outcome-projection'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
 import { AGENT_LAUNCH_METHODS } from '../../runtime/rpc/methods/agent-launch/agent-launch'
 import { AUTOMATION_METHODS } from '../../runtime/rpc/methods/automations/automations'
+import { TERMINAL_LIFECYCLE_METHODS } from '../../runtime/rpc/methods/terminal/terminal-lifecycle-methods'
 import { startWorker } from '../../runtime/rpc/methods/orchestration/worker/worker-start-method'
 import { reopenWorkerTerminal } from '../../runtime/rpc/methods/orchestration/worker/follow-up/worker-follow-up-placement'
 import { createWorkerReleaseFixture } from '../../runtime/rpc/methods/orchestration/worker/release/worker-release.test-fixture'
@@ -42,6 +43,7 @@ vi.mock('../../telemetry/client', () => ({ track: vi.fn() }))
 const CHAT = testOrcaSessionId('4a1f6c2e-8b3d-4e7a-9c15-0d2b6e8f1a37')
 const WORKTREE = 'repo::worktree'
 const YOLO = '--dangerously-bypass-approvals-and-sandbox'
+const FULL = /--dangerously-(bypass-approvals-and-sandbox|skip-permissions)|bypassPermissions/
 const ASKS = /'?-a'? '?on-request'? '?-s'? '?read-only'?/
 
 let rig: QueuedMessageTestRig | undefined
@@ -89,7 +91,8 @@ async function host(mode: AgentChatPermissionChoice, settings: Record<string, un
     id: WORKTREE,
     path: '/tmp',
     connectionId: null,
-    repo: null,
+    // `terminal create` reads a bare agent name only in a project's workspace.
+    repo: { id: 'r1', path: '/repo' },
     folderWorkspace: null
   }
   vi.spyOn(runtime.parts.catalog, 'showTerminalWorkspaceLaunchScope').mockResolvedValue(
@@ -180,6 +183,17 @@ async function host(mode: AgentChatPermissionChoice, settings: Record<string, un
     )
     return commands.at(-1) ?? ''
   }
+  /** `orca terminal create --command <command>`, as the CLI sends it. */
+  const terminal = async (command: string, env?: Record<string, string>): Promise<string> => {
+    const reply = await call(
+      TERMINAL_LIFECYCLE_METHODS,
+      'terminal.create',
+      { worktree: `id:${WORKTREE}`, command },
+      env
+    )
+    expect(reply.ok, JSON.stringify(reply)).toBe(true)
+    return commands.at(-1) ?? ''
+  }
   const saved = (): Automation => store.listAutomations()[0]!
   const automate = async (extra: Record<string, unknown> = {}): Promise<Automation> => {
     const reply = await call(AUTOMATION_METHODS, 'automation.create', {
@@ -200,7 +214,7 @@ async function host(mode: AgentChatPermissionChoice, settings: Record<string, un
     expect(reply.ok, JSON.stringify(reply)).toBe(true)
     return saved()
   }
-  return { launch, worker, automate, edit }
+  return { launch, worker, terminal, automate, edit }
 }
 
 describe('a chat on Ask, with Full access as the owner default (BAD-2195)', () => {
@@ -221,6 +235,33 @@ describe('a chat on Ask, with Full access as the owner default (BAD-2195)', () =
       expect(command, JSON.stringify(extra)).toMatch(ASKS)
       expect(command, JSON.stringify(extra)).not.toContain(YOLO)
     }
+  })
+
+  it.each(['codex', 'claude'])(
+    'creates a terminal with the bare command %s on Ask (BAD-2266)',
+    async (agent) => {
+      const h = await host('ask')
+      const [held, person] = [await h.terminal(agent), await h.terminal(agent, {})]
+      expect(person).toMatch(FULL)
+      expect(held).toContain(agent)
+      expect(held).not.toMatch(FULL)
+    }
+  )
+
+  it('creates a terminal on Ask when the owner Arguments carry the full access flag', async () => {
+    const h = await host('ask', {
+      agentPermissionDefault: 'own',
+      agentDefaultArgs: { codex: `${YOLO} --search` }
+    })
+    const command = await h.terminal('codex')
+    expect(command).toMatch(ASKS)
+    expect(command).not.toContain(YOLO)
+    expect(command).toContain('--search')
+  })
+
+  it('leaves a command that names its own mode as it was typed', async () => {
+    const h = await host('ask')
+    expect(await h.terminal('codex -a untrusted')).toBe('codex -a untrusted')
   })
 
   it("asks when the owner's own Arguments carry the full access flag", async () => {
@@ -273,7 +314,7 @@ describe('a chat on Ask, with Full access as the owner default (BAD-2195)', () =
 
 it('a chat on Auto starts its agents on Auto', async () => {
   const h = await host('auto')
-  for (const command of [await h.worker('chat'), await h.launch()]) {
+  for (const command of [await h.worker('chat'), await h.launch(), await h.terminal('codex')]) {
     expect(command).toContain('--approve-for-me')
     expect(command).not.toContain(YOLO)
   }
@@ -284,6 +325,7 @@ it.each(['full-access', 'own'] as const)('a chat on %s starts work as before', a
   const h = await host(mode)
   expect(await h.worker('chat')).toContain(YOLO)
   expect(await h.launch()).toContain(YOLO)
+  expect(await h.terminal('codex')).toContain(YOLO)
   expect((await h.automate()).launchPreferences).toBeUndefined()
 })
 
