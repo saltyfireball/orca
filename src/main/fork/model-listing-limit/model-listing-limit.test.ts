@@ -86,8 +86,9 @@ function standIn(agent: Agent) {
   onTestFinished(() => service.stop())
   return {
     ...cli,
-    read: async () => {
-      const answer = await service.read({ agent, waitForListing: true })
+    /** Unless it waits, it answers at once with what is listed so far. */
+    read: async (waitForListing = true) => {
+      const answer = await service.read({ agent, waitForListing })
       return answer.origin === 'unknown' ? [] : answer.models.map((model) => model.id)
     }
   }
@@ -121,7 +122,7 @@ it.skipIf(process.platform === 'win32').each<[string, Agent, string[]]>([
     const first = cli.read()
     await vi.waitFor(() => expect(cli.isStuck()).toBe(true), REAL_WAIT)
     if (answers.includes('orca-model-discovery')) {
-      await vi.waitFor(async () => expect(await cli.read()).toEqual(LISTED), REAL_WAIT)
+      await vi.waitFor(async () => expect(await cli.read(false)).toEqual(LISTED), REAL_WAIT)
     }
     await vi.advanceTimersByTimeAsync(LIMIT_MS - 20_000)
     expect(cli.alive()).toHaveLength(2)
@@ -149,7 +150,7 @@ it.skipIf(process.platform === 'win32')(
     await vi.waitFor(() => expect(cli.starts()).toHaveLength(1), REAL_WAIT)
     await vi.advanceTimersByTimeAsync(LIMIT_MS - 20_000)
     cli.answer('version', 'orca-model-discovery')
-    await vi.waitFor(async () => expect(await cli.read()).toEqual(LISTED), REAL_WAIT)
+    await vi.waitFor(async () => expect(await cli.read(false)).toEqual(LISTED), REAL_WAIT)
     await vi.advanceTimersByTimeAsync(LIMIT_MS - 20_000)
     expect(cli.alive()).not.toEqual([])
     cli.answer('all')

@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process'
 import {
   chmodSync,
   existsSync,
@@ -44,8 +45,10 @@ export function createStandInCodex() {
     command,
     `#!/bin/sh
 if [ -e '${hang}' ]; then
-  (trap '' TERM INT HUP; exec sleep 120) &
-  echo "$$ $!" >> '${started}'
+  (trap '' TERM INT HUP; : > '${root}'/ready.$$; exec sleep 120) &
+  child=$!
+  while [ ! -e '${root}'/ready.$$ ]; do sleep 0.02; done
+  echo "$$ $child" >> '${started}'
   wait
   exit
 fi
@@ -73,12 +76,9 @@ exec '${process.execPath}' '${join(root, 'server.cjs')}'
       starts()
         .flat()
         .filter((pid) => {
-          try {
-            process.kill(pid, 0)
-            return true
-          } catch {
-            return false
-          }
+          // A killed process stays a zombie until its parent collects it.
+          const state = spawnSync('ps', ['-o', 'stat=', '-p', String(pid)], { encoding: 'utf8' })
+          return /^[^Z]/.test(state.stdout.trim())
         }),
     dispose: () => rmSync(root, { recursive: true, force: true })
   }
