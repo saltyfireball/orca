@@ -47,7 +47,8 @@ describe('OMP ask form input', () => {
 
     expect(parseInteractivePrompt(JSON.stringify(input), 'ask', 'omp')).toEqual({
       kind: 'question',
-      prompt
+      // Fork (BAD-2261): a status question names itself for its answer.
+      prompt: { ...prompt, forkRequest: expect.any(String) }
     })
     expect(parseAskFromToolInput('ask', input)).toEqual(prompt)
   })

@@ -17,6 +17,7 @@ import {
   isTerminalInputTooLargeWithYield
 } from '../../../../../shared/terminal/input/terminal-input'
 import { isPersonTypedTerminalInput } from '../../../../../shared/terminal/input/terminal-untyped-input'
+import { FORK_QUESTION_OVER } from '#shared/fork/question-request'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import { isDesktopBrowserBridgeHostEnabled } from '../../../desktop-browser-bridge/desktop-browser-bridge-host-state'
 import { noteDesktopBrowserBridgeInputRequester } from '../../../desktop-browser-bridge/desktop-browser-bridge-requester'
@@ -224,8 +225,11 @@ export async function commitMobileInputFloorClaim(
 
 export function getTerminalSendGuardRefusedReason(
   error: unknown
-): 'no-agent' | 'permission' | 'approval-unseen' | undefined {
+): RuntimeTerminalSend['refusedReason'] {
   const message = errorMessage(error)
+  if (message.includes('terminal_guard_question_over')) {
+    return FORK_QUESTION_OVER
+  }
   if (message.includes('terminal_guard_permission')) {
     return 'permission'
   }

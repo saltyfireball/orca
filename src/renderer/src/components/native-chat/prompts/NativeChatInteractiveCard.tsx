@@ -109,7 +109,7 @@ export function NativeChatInteractiveCard({
           setCancelling(true)
           submittingRef.current = true
           setSubmitting(true)
-          void cancelAsk()
+          void cancelAsk(card.prompt)
             .catch(() => false)
             .then((delivered) => {
               if (!activeRef.current || attempt !== attemptRef.current) {

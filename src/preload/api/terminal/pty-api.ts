@@ -135,6 +135,7 @@ export type PtyApi = PtyPaneAttachApi &
         requireWriteSettlement?: true
         requireStartupDialog?: string
         requireApproval?: string
+        requireQuestion?: string
       }
     ) => Promise<boolean>
     evaluateDraftHook?: (

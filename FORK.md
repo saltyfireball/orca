@@ -16056,6 +16056,26 @@ ones `SLRM-123 `).
   - **Code.** The id: `interactive-tool.ts` and `native-chat-approval-envelope.ts`. The check:
     `approvalOpen` in `pane-screen-claims.ts`.
 
+- **An answer to a terminal agent's question goes to that question or nowhere (BAD-2261).** A question's
+  answer and its cancel are typed keys too, and BAD-2221 covered approvals only. A question answered in
+  the terminal, then an approval, then a tap on the old question card: the digit picked a choice of the
+  approval, and Escape refused it.
+  - **The check.** The answer and the cancel name their question: Claude's own tool id where the hook has
+    one, else the question's words. Right before the first key is typed the host looks at the pane's
+    status, and types nothing when that question is no longer the open one. The first key can settle the
+    question by itself, so the later keys of the same answer only stay out of an open approval; so does
+    an answer from a card only the transcript shows. The check is one read of memory.
+  - **What the person sees.** "This question is over. Nothing was sent.", in the phone's card and as a
+    notice on the desktop, where the card closes with the question.
+  - **Older apps.** One that names no question works as before, with no check; an older host drops the
+    name and types the keys.
+  - **Limits.** As for approvals, the status is what is checked: with several Claude requests queued it
+    names the newest. A question with no id that is asked again in the same words counts as the same. An
+    agent that takes a pasted answer may still get the keys that clear an image left in its input line.
+  - **Test.** `terminal-approval-answer.test.ts` (as above, for answers and cancels, on both ways in);
+    `question-over.fork.test.ts` (the phone's answer and cancel hooks, their words, an odd host).
+  - **Code.** `src/shared/fork/question-request.ts`, `question-takes-keys.ts`.
+
 - **A chat shows every command when the model uses a tool id a second time (BAD-2263).** Some models
   number their tool calls anew each turn (`functions.bash:0`). The chat keyed a call's row by that id
   alone, so the second turn's command wrote over the first one's row: it was missing from its own turn,
@@ -18229,6 +18249,7 @@ Apply these in this order. Each one is a single commit.
 907. `BAD-2268 An undo after a checkpoint restore that failed half way reverses that restore, whose text says what it changed and what not; a restore leaves and names files it could not read and save first`
 908. `BAD-2272 The fork's refusals reach the orca command and agents with their own codes instead of runtime_error: pairing_needs_person, paused_by_pause_all, reply_no_route, fork_bot_homes_refused and github_source_timeout, and a test finds the next one that is missing`
 909. `BAD-2263 A command whose tool id an earlier turn used is shown in a row of its own, live and in a replayed session`
+910. `BAD-2261 An answer to or cancel of a terminal agent's question names that question, and the host types nothing once it is over; the phone and the desktop say so`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -20856,6 +20877,18 @@ Upstream files only get short hooks, which keeps merges small:
   `mobile-native-chat-permission-send.ts`, `use-mobile-bridge-chat-prompt-writes.ts` and
   `use-mobile-native-chat-prompt-presentation.ts`. A merge that drops the id or a host check fails
   `terminal-approval-answer.test.ts`; the carrying in the cards has no test.
+- A question's name and its check (BAD-2261), small edits beside those of BAD-2221: `interactive-tool.ts`
+  puts `id` in the question's JSON, `parseInteractivePrompt` sets `forkRequest` on the card's `AskPrompt`,
+  `requireQuestion` is checked in `terminal-send-method.ts` (refused as `question-over` by
+  `terminal-input-delivery.ts`) and `write-input.ts` through `paneQuestionTakesKeys`, and carried by the
+  same contract, preload and `runtime-terminal-verified-input.ts`; on the desktop by
+  `native-chat-runtime-send.ts`, `native-chat-observed-send.ts`, `native-chat-input-clear.ts`,
+  `use-native-chat-interactive-send.ts` and `NativeChatInteractiveCard.tsx` (`cancelAsk` takes the
+  prompt); on the phone by `mobile-native-chat-send.ts`, `use-mobile-native-chat-answer-send.ts`,
+  `use-mobile-native-chat-cancel-ask.ts`, `use-mobile-bridge-chat-prompt-writes.ts` and
+  `use-mobile-native-chat-prompt-controller.ts`. A merge that drops the id or a host check fails
+  `terminal-approval-answer.test.ts`, the phone's hooks `question-over.fork.test.ts`; the desktop's
+  carrying has no test.
 - A tool id used again (BAD-2263), small edits in stock files: `acp-tool-timeline.ts`,
   `acp-session-update.ts`, `acp-tool-companion-events.ts` and `acp-tool-background-handoff.ts` say on
   each event whether it starts a call or goes on with one (`forkToolId`), typed in

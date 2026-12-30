@@ -4,6 +4,7 @@ import { parseAgentHookJson } from './request-body'
 import { readString, toolUpdate } from './tool-input-preview'
 import { normalizeHookEventName } from './provider-event-names'
 import { createNonSecureContextUuid } from '../identifiers/non-secure-context-uuid'
+import { isPlainRecord } from '../validation/plain-record'
 import { ellipsizeCodeUnits } from '../text/surrogate-safe-text-slice'
 
 /** Clear failed-tool metadata so compact rows show the error instead of an in-flight tool. */
@@ -55,7 +56,9 @@ export function deriveInteractivePrompt(
     toolInput !== null
   ) {
     try {
-      return JSON.stringify(toolInput)
+      // Fork BAD-2261: tells this question from the next, so a late answer cannot reach another one.
+      const id = approvalFacts?.requestId
+      return JSON.stringify(id && isPlainRecord(toolInput) ? { ...toolInput, id } : toolInput)
     } catch {
       // Unserializable input must not throw on the hook hot path.
       return undefined

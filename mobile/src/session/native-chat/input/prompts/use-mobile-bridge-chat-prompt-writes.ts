@@ -19,7 +19,7 @@ export function useMobileBridgeChatPromptWrites(args: {
   onSendError: (message: string) => void
 }): {
   answerAsk: MobileNativeChatAnswerSend['answerAsk']
-  cancelAsk: () => Promise<boolean>
+  cancelAsk: (requireQuestion: string) => Promise<boolean>
   respondPermission: (
     send: string,
     requireStartupDialog?: string,

@@ -29,6 +29,7 @@ export async function sendRuntimePtyInputVerified(
     requireWriteSettlement?: true
     requireStartupDialog?: string
     requireApproval?: string
+    requireQuestion?: string
     owner?: RemotePtyOwner
     isCancelled?: () => boolean
     onAdmitted?: () => void
@@ -59,7 +60,8 @@ export async function sendRuntimePtyInputVerified(
       accepted = await window.api.pty.writeAccepted(ptyId, data, inputKind, {
         requireWriteSettlement: true,
         requireStartupDialog: options.requireStartupDialog,
-        requireApproval: options.requireApproval
+        requireApproval: options.requireApproval,
+        requireQuestion: options.requireQuestion
       })
     } else {
       // Direct SSH refuses this write unsent; its input leaves with the fallback below.
@@ -107,6 +109,9 @@ export async function sendRuntimePtyInputVerified(
           : {}),
         ...(options?.requireApproval !== undefined
           ? { requireApproval: options.requireApproval }
+          : {}),
+        ...(options?.requireQuestion !== undefined
+          ? { requireQuestion: options.requireQuestion }
           : {})
       },
       {

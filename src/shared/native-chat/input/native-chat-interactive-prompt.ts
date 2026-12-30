@@ -3,6 +3,7 @@ import {
   parseNativeChatFolderTrustEnvelope,
   parseNativeChatStartupMenuEnvelope
 } from './approvals/native-chat-approval-envelope'
+import { forkQuestionRequest } from '../../fork/question-request'
 import { formatAgentTypeLabel } from '../../agent-status/presentation/agent-type-label'
 import type {
   AgentJournalApprovalItem,
@@ -168,8 +169,10 @@ export function parseInteractivePrompt(
   say?: NativeChatApprovalSay
 ): InteractivePromptCard {
   const prompt = parseAskFromStatus(interactivePrompt, toolName)
-  if (prompt) {
-    return { kind: 'question', prompt }
+  if (prompt && interactivePrompt) {
+    // Fork BAD-2261: the answer names its question.
+    const forkRequest = forkQuestionRequest(interactivePrompt, prompt)
+    return { kind: 'question', prompt: { ...prompt, forkRequest } }
   }
   const approval = parseApprovalFromStatus(interactivePrompt, agent, say)
   return approval ? { kind: 'approval', approval } : null

@@ -1,6 +1,7 @@
 import { sendRuntimePtyInputVerified } from '@/runtime/hosted-terminals/input/runtime-terminal-verified-input'
 import { readRuntimePtySubmitInput } from '@/runtime/hosted-terminals/input/runtime-terminal-submit-input'
 import { isRuntimeRequestUnsent } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { FORK_ANY_QUESTION } from '#shared/fork/question-request'
 import { enqueueNativeChatPtySend } from './native-chat-pty-send-queue'
 import {
   clearConfirmDurationMs,
@@ -80,6 +81,10 @@ export function sendNativeChatObservedWrites(
           markWriteStarted()
           void sendRuntimePtyInputVerified(ptyId, data, 'driving', {
             ...writeOptions,
+            // The first key can settle the question itself, so the rest only stay out of an approval.
+            ...(options.requireQuestion === undefined
+              ? {}
+              : { requireQuestion: index === 0 ? options.requireQuestion : FORK_ANY_QUESTION }),
             isCancelled,
             onAdmitted:
               write.afterPasteOf !== undefined
