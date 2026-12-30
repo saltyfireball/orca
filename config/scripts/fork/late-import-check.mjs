@@ -74,8 +74,27 @@ function loadTimeIdentifiers(statement, into) {
   visit(statement)
 }
 
+// Blanks, comments, a directive and whole import statements, from the top of a file.
+const LEADING_IMPORTS =
+  /(?:\s+|\/\/[^\n]*|\/\*[\s\S]*?\*\/|(['"])use \w+\1;?|import\s*(?:type\s+)?(?:[\w$*{},\s]+?\sfrom\s*)?(['"])[^'"\n]*\2;?)/y
+const IMPORT_WORD = /\bimport\b(?!\s*[(.])/
+
+/** False when no import can follow other code. Parsing all of the source took over 30 s on a busy
+ *  machine (BAD-2281), and few files need it; a word in a comment or a string only costs a parse. */
+function mayImportLate(text) {
+  LEADING_IMPORTS.lastIndex = 0
+  let end = 0
+  while (LEADING_IMPORTS.test(text)) {
+    end = LEADING_IMPORTS.lastIndex
+  }
+  return IMPORT_WORD.test(text.slice(end))
+}
+
 /** Each late import in one file's text: `{ line, name }` for a binding used at load above it. */
 export function findLateImports(fileName, text) {
+  if (!mayImportLate(text)) {
+    return []
+  }
   const source = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, false)
   const usedAbove = new Set()
   const found = []

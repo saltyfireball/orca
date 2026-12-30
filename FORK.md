@@ -18355,6 +18355,7 @@ Apply these in this order. Each one is a single commit.
 918. `BAD-2279 The command guard's orca rules hold under every name of the CLI: orca-ide, orca-dev, .exe and .cmd, a full path, ORCA_CLI_COMMAND and a variable set to one; a bot still removes its own finished workspace under each`
 919. `BAD-2277 Which agent an Orca terminal belongs to follows the order of the lines typed there, also on a slow machine and over a restart, and a caller that cannot be told yet is refused`
 920. `BAD-2278 A Claude model list behind a launcher script is no longer read again at each quarter of an hour on the clock, also seconds after it was made; it is still read again after 15 minutes`
+921. `BAD-2281 The late import check parses only the files that have an import below other code, so it ends in about 4 s instead of 25 s and stays within its time limit on a busy machine`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

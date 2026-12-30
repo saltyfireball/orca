@@ -29,6 +29,22 @@ describe('late import check', () => {
     ])
   })
 
+  it('flags an import below code that itself follows comments, a directive and imports', () => {
+    const text = lines(
+      '/* import */',
+      "'use strict'",
+      "import './setup'",
+      "import type { Only } from './only'",
+      'import {',
+      '  one, // a word',
+      '  two',
+      "} from './numbers'",
+      'export const made = make(one, two)',
+      "import { make } from './make'"
+    )
+    expect(findLateImports('leading.ts', text)).toEqual([{ line: 10, name: 'make' }])
+  })
+
   it('passes a late import used only in function bodies, instance fields or types', () => {
     const text = lines(
       'export function run(): Later { return later() }',
