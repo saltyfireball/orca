@@ -1,5 +1,7 @@
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { forkMissesPickedMode } from '../../../fork/mode-restart/repeat-replacement'
 import { forkRestartedMode } from '../../../fork/mode-restart/submission-restart-mode'
+import { refuseLiveInput } from '../providers/structured-agent-session-dispatch-input'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   structuredAgentSessionPermissionRequiresAcquisition,
@@ -55,8 +57,6 @@ export function createFreshInputAdmission(
       const mode = deps.immediatePermission?.(sessionId)
       if (
         mode &&
-        // Fork (BAD-1316): the mode this submission already restarted for once never acquires again.
-        mode !== forkRestartedMode(next) &&
         structuredAgentSessionPermissionRequiresAcquisition(
           deps.adapter,
           sessionId,
@@ -64,7 +64,19 @@ export function createFreshInputAdmission(
           mode
         )
       ) {
-        return { kind: 'acquire' as const, reason: 'permission' as const }
+        // Fork (BAD-1316): the mode this submission already restarted for once never acquires again.
+        if (mode !== forkRestartedMode(next)) {
+          return { kind: 'acquire' as const, reason: 'permission' as const }
+        }
+        // Fork (BAD-2286): the message comes back when no launch brought that mode.
+        const launched = getBinding().permissionMode
+        // The mode it was launched for is what was asked of it, not proof that it runs so.
+        const running =
+          deps.adapter.runningPermissionMode?.(sessionId) ??
+          (launched === mode ? undefined : launched)
+        if (forkMissesPickedMode(running, mode)) {
+          refuseLiveInput()
+        }
       }
       // A new turn after Orca changed the bot's tools starts a child that has them; a send that
       // joins work still owed goes to this child with the tools it has.

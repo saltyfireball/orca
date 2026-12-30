@@ -229,6 +229,7 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
           ? false
           : (kept ?? (await launchTools?.changed(sessionId)) === true)
       },
+      launchToolsPicked: () => launchTools?.outdated(sessionId) === true,
       launchCliOutdated: async () => {
         if (session?.child?.phase !== 'ready') {
           return false
