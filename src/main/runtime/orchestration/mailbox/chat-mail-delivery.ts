@@ -4,6 +4,7 @@ import { botChatWorkChoiceTexts } from '../../../bots/chats/bot-chat-work-choice
 import { chatMailPlace } from '../../../external-conversations/external-conversation-links'
 import { lazyBotMailOwner } from '../../construction/lazy-bot-runtime-hosts'
 import { chatReplyFollowUp } from '../../rpc/methods/orchestration/messaging/reply-follow-up'
+import { forkItemMailWriterOwner } from '../../../fork/queued-sender-access/item-mail-writer'
 import { forkWakeLimitMailOwner } from '../../../fork/wake-limit/wake-limit-mail'
 import { chatOrcaCli } from '../workers/launch/orchestration-cli-command'
 import type { AgentMailDeps } from './agent-mail-contract'
@@ -45,8 +46,12 @@ export function createChatMailDelivery(
     senderSnapshot: (party, reportedDispatchId, recorded) =>
       parts.senderNames.snapshotOf(party, reportedDispatchId, recorded),
     // Fork (BAD-2210): mail between agents waits once it woke a chat too often with nobody there.
+    // Fork (BAD-2262): a comment whose writer lost the bot is dropped first.
     host: createStructuredMailboxPointerHost(
-      forkWakeLimitMailOwner(lazyBotMailOwner(host.service), () => orchestration.openedDb)
+      forkWakeLimitMailOwner(
+        forkItemMailWriterOwner(lazyBotMailOwner(host.service), bots, () => orchestration.openedDb),
+        () => orchestration.openedDb
+      )
     )
   })
 }

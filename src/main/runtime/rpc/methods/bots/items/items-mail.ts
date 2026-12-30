@@ -21,6 +21,7 @@ import {
   itemCommentUploads
 } from '../../../../../bots/items/bot-item-attachment-claims'
 import { forkItemMailCommentBy } from '../../../../../fork/bot-items/item-comment-by'
+import { forkItemMailWriter } from '../../../../../fork/queued-sender-access/item-mail-writer'
 import {
   getAgentSessionAttachmentClaimer,
   getAgentSessionAttachmentStore
@@ -267,7 +268,8 @@ export async function sendBotItemMail(
       // checks it is that chat (conversation-ask-answer.ts).
       ...(asker ? { askedInConversation: asker } : {}),
       // Fork (BAD-1152): who wrote its comments, for a custom ACP agent's turn author.
-      ...forkItemMailCommentBy(owed.changes)
+      ...forkItemMailCommentBy(owed.changes),
+      ...forkItemMailWriter(owed.changes) // Fork (BAD-2262)
     })
     const to = `orca_session_id:${sessionId}`
     db.messages.insertMessage({

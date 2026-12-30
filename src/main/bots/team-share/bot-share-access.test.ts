@@ -201,7 +201,11 @@ describe('teammate access from the share list', () => {
         callerScope: { kind: 'bot-share', botId: 'bot-1', accountId: 'acct-carol' }
       } as never
     )
-    expect(actor.person).toEqual({ accountId: 'acct-carol', name: 'Teammate' })
+    expect(actor.person).toEqual({
+      accountId: 'acct-carol',
+      name: 'Teammate',
+      share: 'bot-1'
+    })
 
     // 3. Mirrored Slack post author uses pairedDeviceTypist -> typedByOf -> postSlackMirrorMessage.
     const dir = mkdtempSync(join(tmpdir(), 'bot-share-slack-mirror-'))

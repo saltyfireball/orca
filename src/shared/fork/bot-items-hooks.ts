@@ -1,12 +1,14 @@
 // Fork hooks for bot-items.ts, the bot items wire shape. That upstream file sits at max-lines, so the
 // fork's fields join its types as intersections and its event kinds join the list in one wrap
 // (BAD-1640).
+import type { BotChatPerson as UpstreamBotChatPerson } from '../bots/chat-tree/bot-chat-tree'
 import type { BotItemStepsView } from '../bots/bot-item-steps'
 import type { BotItemDescriptionFields } from '../bots/items/bot-item-description-snippet'
 import type { ForkBotItemServerWorker } from './bot-server-worker'
 
-// bot-items.ts (at max-lines) takes upstream's own BotChatPerson through this import.
-export type { BotChatPerson } from '../bots/chat-tree/bot-chat-tree'
+/** bot-items.ts (at max-lines) takes upstream's BotChatPerson through this import. BAD-2262: `share` is
+ *  the bot whose share a teammate acted through; absent for a paired account and on older events. */
+export type BotChatPerson = UpstreamBotChatPerson & { share?: string }
 
 /** BAD-642: a paired server runs the linked worker as its own; absent for every other worker. */
 export type ForkBotItemDispatchFields = { server?: ForkBotItemServerWorker }

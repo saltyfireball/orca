@@ -1,6 +1,7 @@
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { CheckParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
+import { forkDropRemovedWriterMail } from '../../../../../fork/queued-sender-access/item-mail-writer'
 import { parseMessageTypes } from '../routing'
 import { checkRunMailbox } from './check-run'
 import { checkWorkerMailbox } from './check-worker'
@@ -62,6 +63,7 @@ export const ORCHESTRATION_CHECK_METHODS = [
       }
     ) => {
       const db = runtime.parts.orchestration.getOrchestrationDb()
+      forkDropRemovedWriterMail(runtime.parts.bots, db) // Fork (BAD-2262)
       const handle = params.terminal ?? 'unknown'
       const typeFilter = parseMessageTypes(params.types)
 

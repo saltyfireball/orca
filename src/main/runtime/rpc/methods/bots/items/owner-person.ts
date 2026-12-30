@@ -59,7 +59,8 @@ export function ownerActor(context: RpcContext): BotItemOwnerActor {
         name: botShareGivenName(
           context.runtime.parts.bots.records.list().find((bot) => bot.id === share.botId) ?? {},
           share.accountId
-        )
+        ),
+        share: share.botId // Fork (BAD-2262)
       }
     : pairedPersonOf(context)
   return {
