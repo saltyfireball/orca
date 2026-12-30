@@ -30,7 +30,10 @@ import {
 import { appliedSavedArguments } from '../launch/worker-saved-arguments'
 import { recordWorkerLaunchObservation } from '../../../../../../orchestration/workers/launch/worker-launch-observation'
 import { resolveWorkerPlacementStartupPrompt } from '../launch/windows-worker-startup-prompt'
-import { forkRefuseTerminalWorkerWhilePaused } from '../../../../../../../fork/pause-all/pause-all-terminal-worker-start'
+import {
+  forkCreateHeldWorkerWorktree,
+  forkRefuseTerminalWorkerWhilePaused
+} from '../../../../../../../fork/pause-all/pause-all-terminal-worker-start'
 
 /** Name only the two required fields so untyped worktree accessors cannot introduce any into unions. */
 type PlacedWorktree = { id: string; repoId: string }
@@ -189,7 +192,9 @@ async function launchWorkerAgent(
             tabId: shell.tabId
           })
         },
-        createWorktree: async ({ startupAgent, promisedAgentChat, onWorkspaceCreated }) => {
+        // Fork (BAD-2260): paused while the worktree is made, its terminal agent does not start.
+        createWorktree: forkCreateHeldWorkerWorktree(async (request) => {
+          const { startupAgent, promisedAgentChat, onWorkspaceCreated } = request
           // Fork (BAD-799): a startup agent is a terminal worker, refused while paused.
           if (startupAgent !== undefined) {
             forkRefuseTerminalWorkerWhilePaused()
@@ -227,7 +232,7 @@ async function launchWorkerAgent(
             startupTerminalHandle: created.terminalHandle,
             startupTerminalCreation: created.terminalCreation
           }
-        }
+        })
       },
       surfaces: workerSurfaceFactory(
         args,

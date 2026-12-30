@@ -23,6 +23,7 @@ import {
 import type { FederationAttachStartInput } from '../../../../shared/rpc-contract/orchestration/orchestration-federation-start-params'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { repoWorktreeHostScope } from '../terminal-authority/release/terminal-less-worker-release'
+import { forkCreateHeldWorkerWorktree } from '../../../fork/pause-all/pause-all-terminal-worker-start'
 
 const TERMINAL_ONLY_MESSAGE = 'A federated worker starts a terminal agent only.'
 
@@ -75,7 +76,8 @@ export async function launchFederatedWorkerAgent(args: {
     onStage: (stage) =>
       args.onStage(stage === 'worktree_create' ? 'worktree_create' : 'terminal_create'),
     workspaces: {
-      createWorktree: async ({ startupAgent }) => {
+      // Fork (BAD-2260): paused while the worktree is made, its terminal agent does not start.
+      createWorktree: forkCreateHeldWorkerWorktree(async ({ startupAgent }) => {
         // Agent-first is the only create here; a structured pre-flight must not reach it.
         if (startupAgent === undefined) {
           throw new Error(TERMINAL_ONLY_MESSAGE)
@@ -200,7 +202,7 @@ export async function launchFederatedWorkerAgent(args: {
         )
         appendFederationSetupEffect(effects, setup)
         return { worktreeId: result.worktree.id, startupTerminalHandle: terminalHandle }
-      }
+      })
     },
     surfaces: {
       createStructuredSession: () => {

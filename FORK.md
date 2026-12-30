@@ -13739,6 +13739,15 @@ ones `SLRM-123 `).
     ended by then, so the text says to use Run now or wait for the next run. A setup script that was already asked
     for still runs. Code: `src/main/fork/automation-run-caller/created-workspace-hold.ts` (an async
     scope around the launch, so no other launch is held). Test: `created-workspace-hold.test.ts`.
+  - **While a terminal worker's worktree is made (BAD-2260).** Its start asked before the worktree was
+    made and not again. It is now asked once more when the worktree exists, just before the agent
+    starts. Paused, no agent starts, the Dispatch fails with the same refusal as before the start and
+    the worktree stays: `worker-start --task <id> --retry-of <dispatch>` starts the Task in it. A setup
+    script that was already asked for still runs. The older attach to a paired server asks again too.
+    A worker that opens as a chat waits in the launch queue, as before.
+    - Limit: an agent whose terminal already waits for its setup script to end starts when it ends.
+    - Code: `forkCreateHeldWorkerWorktree` (`pause-all-terminal-worker-start.ts`), in the scope above.
+      Test: `pause-all-new-worktree-worker.test.ts`.
   - **How gates read it (BAD-1643).** From memory, not the file: a gate ran a synchronous stat
     on every check, which `check:main-blocking-helper-ratchet` charged to every caller. Each
     runtime loads the switch at start (`installForkPauseAllState`: the desktop's
@@ -18011,6 +18020,7 @@ Apply these in this order. Each one is a single commit.
 892. `BAD-2236 A rewind asks for good about a file that once held text the agent's edits do not account for`
 893. `BAD-2238 A Codex app-server that hangs as it starts is ended with its process tree and replaced on the next request, for the model list, the usage read and the index rebuild`
 894. `BAD-2239 A model listing whose CLI stops answering is ended with its process tree after 2 minutes without a result, for every agent, and the next request lists again`
+895. `BAD-2260 Pause all pressed while a terminal worker's worktree is made starts no agent: the start is refused as before it, the worktree stays and a retry uses it`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -21075,6 +21085,10 @@ Upstream files only get short hooks, which keeps merges small:
   defer, waits through `within`, and records `timedOut` as the failure even when a partial list was
   published; `agent-model-catalog-failures.ts` holds a `timeout` for 5 s in `probeFailed`. A merge that
   drops one fails `src/main/fork/model-listing-limit/`.
+- Pause all while a worker's worktree is made (BAD-2260): `worker-start-agent-placement.ts` and
+  `federated-worker-agent-launch.ts` wrap their `createWorktree` in `forkCreateHeldWorkerWorktree`; the
+  agent is held at BAD-2217's `forkStartupUnlessHeld` hooks. A merge that drops the first fails
+  `pause-all-new-worktree-worker.test.ts`.
 
 `config/electron-builder.config.cjs` is upstream's. Commit 1 edited it and commit 7 restores
 it, so the series leaves it as upstream has it, except one line (BAD-971): `ORCA_MAC_TEAM_ID` reads
