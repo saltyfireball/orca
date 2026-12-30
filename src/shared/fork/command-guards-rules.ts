@@ -12,9 +12,10 @@ import {
 import { GUARD_SETTING_ARG, ownerCommandVerdict } from './command-guards-guards-cli'
 import { pauseAllVerdicts } from './command-guards-pause-all-file'
 import { isTopLevel } from './command-guards-place'
-import { DELETERS, baseName, plainName } from './command-guards-words'
+import { DELETERS, baseName, brief, plainName } from './command-guards-words'
 import { containerTargets } from './command-guards-containers'
 import { stopProcessesVerdict } from './command-guards-stop-processes'
+import { deletesByForce } from './command-guards-unseen'
 import { unreadableVerdict } from './command-guards-unreadable'
 
 export { readOwnWorktreeRemoval }
@@ -331,6 +332,23 @@ function checkOrca(call: SimpleCommand): CommandGuardVerdict | null {
     : ownerCommandVerdict(call.args, words)
 }
 
+/** BAD-2282: a program the command does not show is judged only by words that say what they do. */
+function checkUnseen(call: SimpleCommand, ctx: CommandGuardContext): CommandGuardVerdict | null {
+  const git = readGit(call, ctx)
+  const orca = checkOrca(call)
+  const verdict =
+    (git && checkGit(git, ctx, call.container !== undefined)) ??
+    // `$ADB pair HOST` is another program's word.
+    (orca && !orca.allowed && orca.rule !== 'pair-device' ? orca : null) ??
+    (deletesByForce(call.args) ? checkDelete({ ...call, name: 'rm' }, ctx) : null)
+  return verdict && !verdict.allowed
+    ? {
+        ...verdict,
+        reason: `The command does not show which program ${brief(call.unseen ?? call.name)} is, and the words after it are ones this rule refuses. ${verdict.reason} Write the program's name out if it is another one.`
+      }
+    : null
+}
+
 /** Allow or deny one shell command the agent is about to run in the workspace. */
 export function evaluateCommandGuard(
   command: string,
@@ -348,6 +366,9 @@ export function evaluateCommandGuard(
     if (call.name === 'git') {
       const git = readGit(call, ctx)
       return git ? checkGit(git, ctx, call.container !== undefined) : null
+    }
+    if (call.unseen !== undefined) {
+      return checkUnseen(call, ctx)
     }
     return call.name === 'orca' ? checkOrca(call) : stopProcessesVerdict(call)
   })

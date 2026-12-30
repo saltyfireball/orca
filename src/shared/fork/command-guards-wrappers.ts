@@ -274,7 +274,7 @@ const MAX_WRAPPERS = 12
 const WRAPPERS = new Set(['env', 'flock', 'screen', 'tmux'])
 
 /** Looks through `sudo`, `env`, `xargs` and friends to the command they run. */
-export function unwrap(input: string[]): Unwrapped {
+export function unwrap(input: string[], expand?: (word: string) => string[][]): Unwrapped {
   let words = input
   let stdinArgs = false
   let cwdUnknown = false
@@ -305,7 +305,7 @@ export function unwrap(input: string[]): Unwrapped {
       !Object.hasOwn(RUNNERS, name)
     ) {
       // BAD-1674: a command with no table reads its later deleters, writers and shells too.
-      return done({ words, scripts: laterCommands(words), unread: null })
+      return done({ words, scripts: laterCommands(words, expand), unread: null })
     }
     if (count === MAX_WRAPPERS) {
       // BAD-1442: past the limit the command is not known, so say so (as the nesting limit does).
@@ -330,7 +330,7 @@ export function unwrap(input: string[]): Unwrapped {
       // BAD-1622: npm, pnpm and bun run a command only through exec, x or dlx.
       if ('words' in read && read.words === words) {
         // BAD-1674: so does a package manager's own subcommand (pnpm NAME, yarn NAME runs a bin).
-        return done({ words, scripts: laterCommands(words), unread: null })
+        return done({ words, scripts: laterCommands(words, expand), unread: null })
       }
       stdinArgs ||= 'stdinArgs' in read && read.stdinArgs
       cwdUnknown ||= read.cwdUnknown === true
