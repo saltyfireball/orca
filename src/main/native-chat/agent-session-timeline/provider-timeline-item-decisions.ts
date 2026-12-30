@@ -12,6 +12,7 @@ import type {
   ProviderTimelineDecision,
   ProviderTimelineDecisionInput
 } from './provider-timeline-decision'
+import { FORK_REUSED_ID_BYTES } from '../../fork/reused-tool-id/reused-tool-id'
 import { providerKey, turnOf } from './provider-timeline-rows'
 import type { ProviderTimelineOpenItem } from './provider-timeline-state'
 
@@ -44,7 +45,8 @@ export function decideItem(
       {
         reservedBytes:
           estimateStructuredAgentSessionItemBytes(row.identity, event.body) +
-          (event.keepsSavedCall ? SAVED_CALL_BYTES : 0),
+          (event.keepsSavedCall ? SAVED_CALL_BYTES : 0) +
+          (event.forkToolId ? FORK_REUSED_ID_BYTES : 0),
         lifecycle: change !== 'update',
         options: { ...event.producer, turnScope: scope },
         resolution: {
@@ -54,6 +56,7 @@ export function decideItem(
           body: event.body,
           change,
           ...(event.keepsSavedCall ? { keepsSavedCall: true as const } : {}),
+          ...(event.forkToolId ? { forkToolId: event.forkToolId } : {}),
           scopeItemIds: providerTimelineScopeItemIds(context, event.join)
         },
         onResolved: (outcome) => {

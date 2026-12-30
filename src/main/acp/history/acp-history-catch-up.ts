@@ -14,6 +14,7 @@ import {
   createHistoryCatchUpBatches
 } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up-batches'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
+import { forkNumberReplayedToolRows } from '../../fork/reused-tool-id/reused-tool-id'
 import { acpNativeFollowupItems } from './acp-history-native-followups'
 import {
   acpHistoryTurns,
@@ -53,12 +54,14 @@ export async function catchUpAcpHistory(input: AcpHistoryCatchUpInput): Promise<
     readView: (history) => readAcpHistoryJournal(input, history, candidates ?? []),
     prepare: async ({ view, history, check, yieldTurn }) => {
       // Derive source keys once without saved facts, then capture before any saved read or yield.
-      candidates ??= acpHistoryTurns(input.frames, input.identity, check)
-        .filter((turn): turn is AcpIdentifiedHistoryTurn => turn.turn !== null)
-        .map((source) => ({
-          source,
-          items: translateHistoryTurn(input, source, check)
-        }))
+      candidates ??= forkNumberReplayedToolRows(
+        acpHistoryTurns(input.frames, input.identity, check)
+          .filter((turn): turn is AcpIdentifiedHistoryTurn => turn.turn !== null)
+          .map((source) => ({
+            source,
+            items: translateHistoryTurn(input, source, check)
+          }))
+      )
       const baseline = await view()
       const { kind } = matchAcpHistoryTurns(
         input,

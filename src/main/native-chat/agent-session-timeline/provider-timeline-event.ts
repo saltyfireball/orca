@@ -15,6 +15,7 @@ import type {
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
 import type { AgentJournalTurnOutcome } from '../../../shared/agent-status/lifecycle/agent-turn-outcome'
+import type { ForkReusableToolId } from '../../fork/reused-tool-id/reused-tool-id'
 import type { StructuredAgentSessionTurnVerdict } from '../agent-session-wire/termination/structured-agent-session-stale-turn-verdict'
 
 /** The assembler owns turn rows; prompts travel as requests. */
@@ -53,7 +54,11 @@ type Produced = {
 type Joined = { join?: ProviderTimelineJoin }
 /** A call update whose start this run never read (its replay was cut): the saved row's name and
  *  input stand, as does its output when the update has none. */
-type SavedCall = { keepsSavedCall?: true }
+type SavedCall = {
+  keepsSavedCall?: true
+  /** Fork BAD-2263: the item belongs to a tool call whose id a later turn may use again. */
+  forkToolId?: ForkReusableToolId
+}
 
 export type ProviderTimelineEvent =
   /** Bind the send to an unclaimed open turn, otherwise the next; join.turn names its opener. */
