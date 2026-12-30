@@ -16172,6 +16172,23 @@ ones `SLRM-123 `).
     diffs of one file, an unseen history replayed twice, a live chat replayed).
   - **Code.** `src/main/fork/reused-tool-id/`.
 
+- **The context meter shows where Claude compacts by itself (BAD-2246).** Claude reports the token count at
+  which it compacts a chat on its own. Orca saved it for idle compaction and showed it nowhere, so a chat
+  could be compacted at 72% with no warning.
+  - **What it shows.** A mark at that point on the ring and on the bar of its card, and one line in the card:
+    "Compacts by itself at 87k, 27k to go", or "Past 87k, where it compacts by itself". The line is part of
+    the ring's spoken label too.
+  - **Between reports.** Claude reports once a turn ends; while it works the meter counts by itself. The point
+    is saved with the size of the window, so the mark stays through the next turn.
+  - **No mark.** With auto-compact off, when Claude names no point, and for every other agent. A chat saved
+    before this shows its mark after its next turn.
+  - **The phone.** The Context page of a chat's options has the same mark and line. The small ring beside the
+    composer and the line that shows near the limit are as before on purpose: too small for a second mark.
+  - **Limits.** For a smaller window Claude already reports that window as the full size, so the percentage
+    follows it; the mark shows the earlier point where it compacts.
+  - **Test.** `compact-mark.test.ts` (the real translator and journal, with the answers Claude Code 2.1.356
+    gave). The drawing has the fixture `smallerAutoCompactWindow`.
+
 - **A message that waited offline for a long time asks before the phone sends it (BAD-2184).** A
   message written on the phone while its computer is away waits in a queue and went by itself as
   soon as the computer was back, however old it was: "yes, go on" from last night could answer
@@ -18402,6 +18419,7 @@ Apply these in this order. Each one is a single commit.
 925. `BAD-2249 With no check required, a worker's done waits until its pull request's green list has stayed the same for 60 seconds, at most 10 minutes`
 926. `BAD-2254 A linked pull request number that upstream and the fork both have shows the one of the workspace's branch, and the merge confirmation names the repository`
 927. `BAD-2265 The task list, the preview and the stack map show a pull request as pending while a required check has not reported, as its card does`
+928. `BAD-2246 The context meter of a Claude chat marks the point where Claude compacts by itself and says how much is left, on the desktop and in the phone's chat options`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -21063,6 +21081,13 @@ Upstream files only get short hooks, which keeps merges small:
   `forkReusedToolRow` and `forkReusedScopeRow`, `provider-timeline-item-decisions.ts` keeps room for the
   number, and `acp-history-catch-up.ts` calls `forkNumberReplayedToolRows`. A merge that drops one fails
   `reused-tool-id.test.ts`.
+- Where Claude compacts by itself (BAD-2246), small edits in stock files: `AgentSessionContextWindow` has
+  `autoCompactAtTokens` (type, schema, both comparisons), set by `recordReport` in
+  `claude-context-facts.ts` and counted in `agent-journal-turn-row-revision.ts`;
+  `structured-agent-session-context-usage.ts` passes it on and `native-chat-context-usage-summary.ts`
+  turns it into `autoCompact`, which `NativeChatContextUsageRing.tsx` and the phone's
+  `MobileNativeChatContextUsage.tsx` draw. A merge that drops the saving or the passing on fails
+  `compact-mark.test.ts`; the drawing has no test.
 - An old offline message asks (BAD-2184), small edits in the phone's stock files:
   `mobile-native-chat-offline-sends.ts` stamps `writtenAt` and `waitsSince` (queue, edit, resume),
   and `beginMobileNativeChatOfflineSend` pauses as `old` when `offlineWaitTooLong`;

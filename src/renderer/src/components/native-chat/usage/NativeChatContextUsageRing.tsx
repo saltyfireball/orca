@@ -123,6 +123,22 @@ const RESERVED_FILL =
 /** Below this share a gap would hide the segment itself. */
 const SEGMENT_GAP_MIN_PERCENTAGE = 2
 
+function autoCompactText(
+  t: Translate,
+  { atTokens, leftTokens }: NonNullable<NativeChatContextUsageSummary['autoCompact']>
+): string {
+  const at = formatContextTokenCount(atTokens)
+  return leftTokens > 0
+    ? t(
+        'fork.nativeChat.contextUsage.autoCompact',
+        'Compacts by itself at {{at}}, {{left}} to go',
+        { at, left: formatContextTokenCount(leftTokens) }
+      )
+    : t('fork.nativeChat.contextUsage.autoCompactDue', 'Past {{at}}, where it compacts by itself', {
+        at
+      })
+}
+
 type KeyedRow = ReturnType<typeof keyContextUsageRows>[number]
 
 function rowColor(row: KeyedRow['row']): string {
@@ -184,6 +200,7 @@ function ContextUsageCard({
   const deferred = inGroup('deferred')
   const { windowTokens } = usage
   const share = (row: KeyedRow['row']): string => `${(row.tokens / (windowTokens || 1)) * 100}%`
+  const { autoCompact } = usage
   // Categories without a color of their own share one gray, so they sit together at the end.
   const segments = [
     ...used.filter(({ row }) => row.id && CATEGORY_COLORS.has(row.id)),
@@ -205,40 +222,55 @@ function ContextUsageCard({
             <span className={cn('font-semibold', critical && 'text-destructive')}>{percent}%</span>
           </span>
         </div>
-        <div
-          role="progressbar"
-          aria-label={label}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={filled}
-          aria-valuetext={`${percent}%`}
-          className="mt-2.5 flex h-2.5 overflow-hidden rounded-xs bg-popover-foreground/10"
-        >
-          {windowTokens && used.length > 0 ? (
-            segments.map(({ key, row }) => (
+        <div className="relative mt-2.5">
+          <div
+            role="progressbar"
+            aria-label={label}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={filled}
+            aria-valuetext={`${percent}%`}
+            className="flex h-2.5 overflow-hidden rounded-xs bg-popover-foreground/10"
+          >
+            {windowTokens && used.length > 0 ? (
+              segments.map(({ key, row }) => (
+                <span
+                  key={key}
+                  className={cn(
+                    'shrink-0',
+                    rowColor(row),
+                    row.percentage > SEGMENT_GAP_MIN_PERCENTAGE &&
+                      'border-r-2 border-transparent bg-clip-padding'
+                  )}
+                  style={{ width: share(row) }}
+                />
+              ))
+            ) : (
+              <span className="shrink-0 bg-primary" style={{ width: `${filled}%` }} />
+            )}
+            {windowTokens && reserved.length > 0 ? (
               <span
-                key={key}
-                className={cn(
-                  'shrink-0',
-                  rowColor(row),
-                  row.percentage > SEGMENT_GAP_MIN_PERCENTAGE &&
-                    'border-r-2 border-transparent bg-clip-padding'
-                )}
-                style={{ width: share(row) }}
+                className={cn('ml-auto shrink-0', RESERVED_FILL)}
+                style={{
+                  width: `${(reserved.reduce((sum, { row }) => sum + row.tokens, 0) / windowTokens) * 100}%`
+                }}
               />
-            ))
-          ) : (
-            <span className="shrink-0 bg-primary" style={{ width: `${filled}%` }} />
-          )}
-          {windowTokens && reserved.length > 0 ? (
+            ) : null}
+          </div>
+          {autoCompact ? (
             <span
-              className={cn('ml-auto shrink-0', RESERVED_FILL)}
-              style={{
-                width: `${(reserved.reduce((sum, { row }) => sum + row.tokens, 0) / windowTokens) * 100}%`
-              }}
+              aria-hidden
+              data-native-chat-auto-compact={autoCompact.percentage}
+              className="absolute -inset-y-1 w-0.5 -translate-x-1/2 rounded-full bg-popover-foreground"
+              style={{ left: `${autoCompact.percentage}%` }}
             />
           ) : null}
         </div>
+        {autoCompact ? (
+          <p className="mt-2.5 text-xs text-muted-foreground tabular-nums">
+            {autoCompactText(t, autoCompact)}
+          </p>
+        ) : null}
       </div>
       {rows.length > 0 || usage.estimated ? (
         <div
@@ -320,7 +352,8 @@ export function NativeChatContextUsageRing({
   const t = useTranslate()
   const { filled, critical, tokens } = contextUsageRingReadout(usage)
   const percent = String(Math.round(usage.percentage * 10) / 10)
-  const label = tokens
+  const { autoCompact } = usage
+  const usedLabel = tokens
     ? t(
         'components.native-chat.contextUsage.label',
         'Context {{used}} of {{window}} tokens, {{percent}}% used',
@@ -329,6 +362,7 @@ export function NativeChatContextUsageRing({
     : t('components.native-chat.contextUsage.percentLabel', 'Context {{percent}}% used', {
         percent
       })
+  const label = autoCompact ? `${usedLabel}. ${autoCompactText(t, autoCompact)}` : usedLabel
   const { open, setOpen, setOpenAfterHover } = useContextCardOpen()
   const cardScroller = useRef<HTMLDivElement>(null)
   return (
@@ -395,6 +429,18 @@ export function NativeChatContextUsageRing({
                 strokeDasharray={RING_CIRCUMFERENCE}
                 strokeDashoffset={RING_CIRCUMFERENCE * (1 - filled / 100)}
               />
+              {autoCompact ? (
+                <line
+                  data-native-chat-auto-compact={autoCompact.percentage}
+                  x1={RING_SIZE - RING_STROKE * 2}
+                  x2={RING_SIZE}
+                  y1={RING_SIZE / 2}
+                  y2={RING_SIZE / 2}
+                  stroke="currentColor"
+                  strokeWidth={1.5}
+                  transform={`rotate(${autoCompact.percentage * 3.6} ${RING_SIZE / 2} ${RING_SIZE / 2})`}
+                />
+              ) : null}
             </svg>
           </button>
         </PopoverTrigger>
