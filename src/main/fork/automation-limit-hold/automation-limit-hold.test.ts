@@ -10,6 +10,17 @@ import { tmpdir } from 'node:os'
 import { AutomationService } from '../../automations/automation-service'
 // Loaded up front: the service imports it lazily, which fake timers would never let settle.
 import '../../automations/dispatch/automation-dispatch-request'
+import { createBotAutomationDispatcher } from '../../automations/bot-automation-launch'
+import {
+  fakeResults,
+  fakeSessions,
+  seedBot,
+  seedBotAutomation
+} from '../../automations/bot-automation.test-fixture'
+import type { AutomationBotTarget } from '#shared/automations/automation-definition'
+import { botHomeSwitchKey } from '#shared/bots/settings/bot-agent-setup'
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { Store } from '../../persistence/loading-store/store'
 // v1.4.290 spreads each hourly run up to 3 minutes past its slot.
@@ -37,10 +48,16 @@ vi.mock('../pause-all/pause-all-state', () => ({
   forkPauseAllRefusal: () => (pause.engaged ? 'Paused by pause-all: test' : null)
 }))
 
+const chatHost = vi.hoisted((): { store?: object } => ({}))
+vi.mock('../../native-chat/agent-session-wire/host/structured-agent-session-registry', () => ({
+  getStructuredAgentSessionHost: () => chatHost.store && { deps: { store: chatHost.store } },
+  onStructuredAgentSessionHostChanged: () => () => {}
+}))
+
 const HOUR = 60 * 60_000
 const RESET = Date.parse('2026-11-09T10:30:00Z')
 
-type Account = { spent: boolean; needsSignIn: boolean }
+type Account = { spent: boolean; needsSignIn: boolean; codexSpent?: boolean }
 
 function snapshot(account: Account) {
   return {
@@ -69,7 +86,19 @@ function snapshot(account: Account) {
         extraUsage: null,
         updatedAt: Date.now()
       },
-      codex: null,
+      codex:
+        account.codexSpent === undefined
+          ? null
+          : {
+              status: 'ok',
+              session: {
+                usedPercent: account.codexSpent ? 100 : 10,
+                resetsAt: RESET,
+                windowMinutes: 300
+              },
+              weekly: null,
+              updatedAt: Date.now()
+            },
       inactiveClaudeAccounts: [],
       inactiveCodexAccounts: []
     }
@@ -108,6 +137,48 @@ async function setup(account: Account) {
   return { store, automation, launch, service, ownerNotices }
 }
 
+/** A bot on Claude whose Home has Codex picked and confirmed, with nothing sent since. */
+async function botSetup(account: Account, target: Partial<AutomationBotTarget> = {}) {
+  const store = await createStore()
+  const bot = seedBot(store, { agent: 'claude', chatAgent: 'claude', chatSessionId: 'home-1' })
+  const automation = seedBotAutomation(store, bot, target, { timezone: 'UTC', rrule: '0 * * * *' })
+  chatHost.store = {
+    deletedChats: { hasSession: () => false },
+    getRecord: (id: string) =>
+      id === 'home-1'
+        ? {
+            provider: 'claude',
+            location: { workspaceId: folderWorkspaceKey(bot.folderWorkspaceId) },
+            confirmedHomeKey: botHomeSwitchKey(bot, 'codex'),
+            stagedTargetSelection: { agent: 'codex', options: {} }
+          }
+        : null
+  }
+  const sessions = fakeSessions()
+  const service = new AutomationService(store, {
+    botDispatcher: createBotAutomationDispatcher(
+      sessions,
+      fakeResults().results,
+      undefined,
+      () => BOT_WORK_CHOICE_DEFAULTS
+    )
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what the hold's host reads
+  const runtime = withFlatParts({
+    accounts: { getSnapshot: async () => snapshot(account) },
+    bots: { list: () => [bot] },
+    requireStore: () => store
+  }) as unknown as OrcaRuntimeService
+  bindForkAutomationLimitHold(service, store, runtime)
+  service.start()
+  await vi.advanceTimersByTimeAsync(SCHEDULED_START_WINDOW_MS + 60_000)
+  service.stop()
+  return {
+    startedOn: sessions.startConversation.mock.calls.map(([runBot]) => runBot.agent),
+    codes: runsOf(store, automation.id).map((run) => run.errorCode ?? null)
+  }
+}
+
 function runsOf(store: Store, id: string) {
   return [...store.listAutomationRuns(id)].sort((a, b) => a.createdAt - b.createdAt)
 }
@@ -122,6 +193,7 @@ describe('automation limit hold', () => {
 
   afterEach(async () => {
     setForkAutomationLimitHoldPorts(null)
+    chatHost.store = undefined
     await closeTestStores()
     vi.useRealTimers()
     rmSync(testState.dir, { recursive: true, force: true })
@@ -247,6 +319,23 @@ describe('automation limit hold', () => {
     expect(store.listAutomations().find((entry) => entry.id === automation.id)?.enabled).toBe(true)
     expect(ownerNotices).toEqual([])
     service.stop()
+  })
+
+  // BAD-2253: the bot's saved agent is Claude, and its next run starts on the Codex picked in Home
+  // unless the automation has an agent of its own.
+  const own = { agentSetup: { agent: 'claude' as const } }
+  it.each([
+    ['starts on the Codex picked in Home', 'claude', {}, ['codex'], null],
+    ['is held for the Codex picked in Home', 'codex', {}, [], AUTOMATION_HELD_CODE],
+    ['is held for its own agent', 'claude', own, [], AUTOMATION_HELD_CODE],
+    ['starts on its own agent', 'codex', own, ['claude'], null]
+  ])('a bot run %s while %s is at its limit', async (_what, spent, target, startedOn, code) => {
+    const account = {
+      spent: spent === 'claude',
+      codexSpent: spent === 'codex',
+      needsSignIn: false
+    }
+    expect(await botSetup(account, target)).toEqual({ startedOn, codes: [code] })
   })
 
   it('fires a hold recorded before a restart at its reset', async () => {
