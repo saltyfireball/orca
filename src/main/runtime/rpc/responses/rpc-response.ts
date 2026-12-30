@@ -49,6 +49,7 @@ import {
   AGENT_SKILL_BUNDLE_NAME_TAKEN_CODE,
   AGENT_SKILL_SHARING_UNSUPPORTED_ENVIRONMENT_CODE
 } from '../../../../shared/skills/sharing/agent-skill-sharing-contract'
+import { SKILL_SHARE_HOLDS_KEY_CODE } from '#shared/fork/skill-share-keys'
 import {
   SKILL_INSTALL_RPC_ERROR_CODE,
   classifySkillInstallFailureCode
@@ -188,6 +189,8 @@ const STRUCTURED_RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
   BOTS_DISABLED_CODE,
   SHARING_UNAVAILABLE_ON_HOST_CODE,
   AGENT_SKILL_NOT_SHAREABLE_CODE,
+  // Fork (BAD-2264): the CLI asks a person about the lines in its data.
+  SKILL_SHARE_HOLDS_KEY_CODE,
   AGENT_SKILL_SELECTOR_AMBIGUOUS_CODE,
   AGENT_SKILL_SELECTOR_NOT_FOUND_CODE,
   AGENT_SKILL_SHARING_BLOCKED_BY_TEAM_CODE,

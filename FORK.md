@@ -5425,8 +5425,10 @@ ones `SLRM-123 `).
   - **An agent cannot answer for the person.** The host refuses both choices from a caller whose processes
     lead to an agent. Where it cannot read them (Windows) only the CLI's own check holds.
   - **Limits.** A binary file is not looked through. What the artifact check misses is missed here.
-  - **Test.** `skill-share-keys.test.ts`: the real CLI handler, `skills.share` and archive, as an agent and
-    as a person, reading what the cloud was sent. The app's notice has a fixture (`SkillShareKeyNotice`).
+  - **The refusal keeps its code.** `rpc-response.ts` passes `agent_skill_holds_key` on with its lines and
+    next steps. Without that the CLI got a bare `runtime_error` and never asked the person.
+  - **Test.** `skill-share-keys.test.ts`: the real CLI handler, dispatcher and its error mapping,
+    `skills.share` and archive, as an agent and as a person, reading what the cloud was sent. The app's notice has a fixture (`SkillShareKeyNotice`).
   - **Code.** `src/shared/fork/skill-share-keys.ts`, `src/main/fork/skill-share-keys/`,
     `src/cli/fork/skill-share-keys.ts` and `src/renderer/src/fork/skill-share-keys/`.
 
@@ -20812,7 +20814,8 @@ Upstream files only get short hooks, which keeps merges small:
   `skill-share-preparation.ts` puts in the preview; `skill-package-identity.ts` has `skipFile`;
   `publishDiscoveredSkillsFromAgent` calls `forkAssertShareHoldsNoKey` before any upload;
   `skills-share-method.ts` calls `forkRequirePersonForShareChoice`; the CLI's `skill-sharing.ts` calls the
-  host inside `shareSkillsWithPerson`; `SkillShareDialog.tsx` and `SkillShareReviewContent.tsx` draw
+  host inside `shareSkillsWithPerson`; `rpc-response.ts` lists `SKILL_SHARE_HOLDS_KEY_CODE` among the codes
+  it passes on; `SkillShareDialog.tsx` and `SkillShareReviewContent.tsx` draw
   `SkillShareKeyNotice`. A merge that drops one outside the dialog fails `skill-share-keys.test.ts`; check
   the dialog by eye.
 - The phone's artifact share host (BAD-2229), small edits in stock files: `artifacts.mobileList` in
