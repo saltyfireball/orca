@@ -120,6 +120,11 @@ export class AcpToolBackgroundHandoff {
 
   has = (toolCallId: string): boolean => this.active.has(toolCallId) || this.settled.has(toolCallId)
 
+  /** Fork BAD-2263: a later call took this id; only a task still running keeps it. */
+  forgetSettled(toolCallId: string): void {
+    this.settled.delete(toolCallId)
+  }
+
   isSyntheticIdleHoldActive(taskId: string, now = Date.now()): boolean {
     const entry = this.active.get(taskId)
     return entry?.state === 'running' && (entry.holdUntil === undefined || now < entry.holdUntil)

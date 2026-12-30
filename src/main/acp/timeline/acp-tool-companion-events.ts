@@ -6,6 +6,7 @@ import type {
   ProviderTimelineEvent,
   ProviderTimelineJoin
 } from '../../native-chat/agent-session-timeline/provider-timeline-event'
+import type { ForkReusableToolId } from '../../fork/reused-tool-id/reused-tool-id'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 
@@ -14,7 +15,8 @@ export function toolCompanionEvents(
   update: ToolCallUpdate,
   body: AgentJournalToolCallItem,
   dialect: AcpDialect,
-  join: ProviderTimelineJoin
+  join: ProviderTimelineJoin,
+  forkToolId: ForkReusableToolId
 ): ProviderTimelineEvent[] {
   const blocks = update.content ?? []
   const diffCount = blocks.filter((content) => content.type === 'diff').length
@@ -34,7 +36,8 @@ export function toolCompanionEvents(
           path: content.path,
           patch: journalPayload(boundedPatch(content.path, oldText, content.newText))
         },
-        join
+        join,
+        forkToolId
       })
     } else if (
       content.type === 'terminal' ||
