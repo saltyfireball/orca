@@ -137,6 +137,8 @@ export type OwnerControlAction =
   | 'pr-merge'
   // BAD-2186: `orca computer ... --restore-window` and `launch-app --activate`.
   | 'computer-foreground'
+  // BAD-2240: `orca` browser commands on a tab a person opened, or reading cookies.
+  | 'browser-tab'
 
 export type PairingPersonAction = PairingAccessAction | OwnerControlAction
 
@@ -212,7 +214,8 @@ export const PAIRING_PERSON_ACTION_TEXT: Record<PairingPersonAction, string> = {
   'pr-merge':
     'merging a GitHub pull request or a GitLab merge request with your login, or changing its auto-merge',
   'computer-foreground':
-    'bringing an app to the front and using your own keyboard and pointer in it'
+    'bringing an app to the front and using your own keyboard and pointer in it',
+  'browser-tab': 'using a browser tab an agent did not open itself, or reading its cookies'
 }
 
 export function isPairingAccessAction(action: PairingPersonAction): boolean {

@@ -35,6 +35,7 @@ import { buildRuntimeRequestEnvelope } from './connection/runtime-request-envelo
 import type { RemoteRuntimeCompatGate } from './connection/remote-runtime-compat-gate'
 import { OrchestrationRequestEvidence } from '../orchestration/identity/orchestration-compatibility-envelope'
 import {
+  forkWithPersonsAnswer,
   resolveLocalReplyTimeoutMs,
   resolveRemoteReplyTimeoutMs,
   resolveRuntimeMethodTimeoutMs
@@ -138,7 +139,9 @@ export class RuntimeClient {
     options?: RuntimeCallOptions
   ): Promise<RuntimeRpcSuccess<TResult>> {
     const effectiveTimeoutMs =
-      options?.timeoutMs ?? resolveRuntimeMethodTimeoutMs(method, params, this.requestTimeoutMs)
+      options?.timeoutMs === undefined
+        ? resolveRuntimeMethodTimeoutMs(method, params, this.requestTimeoutMs)
+        : forkWithPersonsAnswer(method, options.timeoutMs)
     const orchestrationMutation = isOrchestrationMutation(method, params)
     const terminalPromptMutation = isTerminalPromptMutation(method, params)
     const legacyTerminalPrompt = options?.legacyTerminalPrompt === true && terminalPromptMutation

@@ -11,6 +11,7 @@ export type RpcDispatchStreamingOptions = Pick<
   | 'forkSocketCallerPid'
   | 'forkSocketPeerPid'
   | 'forkCallerSpawnToken'
+  | 'forkSameComputerPort'
   | 'connectionId'
   | 'windowKey'
   | 'signal'
@@ -90,6 +91,7 @@ export function rpcContextFromTransport(
     forkSocketCallerPid: options?.forkSocketCallerPid,
     forkSocketPeerPid: options?.forkSocketPeerPid,
     forkCallerSpawnToken: options?.forkCallerSpawnToken,
+    forkSameComputerPort: options?.forkSameComputerPort,
     forkCallerGone: options?.connectionSignal ?? options?.signal,
     pairing: options?.pairing,
     pairingDirectEndpoints: options?.pairingDirectEndpoints,

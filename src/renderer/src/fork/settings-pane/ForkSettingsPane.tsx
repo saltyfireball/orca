@@ -46,6 +46,7 @@ import { ForkAutoPlacementSetting } from '../auto-placement/ForkAutoPlacementSet
 import { ForkBatchStartSetting } from '../batch-start/ForkBatchStartSetting'
 import { ForkBestOfSetting } from '../best-of/ForkBestOfSetting'
 import { ForkComputerOwnWindowSetting } from '../computer-own-window/ForkComputerOwnWindowSetting'
+import { ForkBrowserTabAskSetting } from '../browser-tab-ask/ForkBrowserTabAskSetting'
 import { ForkEndpointFailoverSetting } from '../endpoint-failover/ForkEndpointFailoverSetting'
 import { ForkWorktreeMoveSettings } from '../worktree-move/ForkWorktreeMoveSettings'
 import { ForkApfsCloneSetting } from '../apfs-clone/ForkApfsCloneSetting'
@@ -122,7 +123,8 @@ const SECTION_CARDS: Record<
     ['agent-guards', ForkAgentGuardsSetting],
     ['batch-start', ForkBatchStartSetting],
     ['best-of', ForkBestOfSetting],
-    ['computer-own-window', ForkComputerOwnWindowSetting]
+    ['computer-own-window', ForkComputerOwnWindowSetting],
+    ['browser-tab-ask', ForkBrowserTabAskSetting]
   ],
   'idle-recovery': [
     ['idle-recovery', ForkIdleRecoverySetting],
