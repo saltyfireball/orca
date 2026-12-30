@@ -17,7 +17,7 @@ import {
 
 // Config files are small; anything larger keeps the cheaper file-identity stamp.
 export const MAX_HASHED_CONFIG_BYTES = 1024 * 1024
-export const MAX_WRAPPER_BYTES = 16384
+const MAX_WRAPPER_BYTES = 16384
 const PACKAGE_SUBDIRS = new Set(['bundle', 'dist', 'bin', 'lib', 'cli', 'build', 'out'])
 const CATALOG_ENV =
   /^(OPENAI|CODEX|ANTHROPIC|CLAUDE|OPENCODE|PI|GROK|XAI|GEMINI|GOOGLE|AWS|AZURE|ANTIGRAVITY|AGY|GOOSE|KIMI|KILO|MIMOCODE)_|_(API_KEY|AUTH_TOKEN|ACCESS_TOKEN|BASE_URL|ENDPOINT)$/i
@@ -154,7 +154,7 @@ async function cachedWrapperTarget(
 }
 
 /** The file a small launch wrapper runs; `home` expands the `$HOME` or `~` it may start with. */
-export const launchWrapperTarget = (entry: FileIdentity, home = '') =>
+const launchWrapperTarget = (entry: FileIdentity, home = '') =>
   cachedWrapperTarget(
     entry,
     (t, p) => parseWrapperTarget(t, p, home) ?? parseJsStubTarget(t, p),

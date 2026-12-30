@@ -90,7 +90,9 @@ function standIn(agent: Agent) {
     read: async (waitForListing = true) => {
       const answer = await service.read({ agent, waitForListing })
       return answer.origin === 'unknown' ? [] : answer.models.map((model) => model.id)
-    }
+    },
+    isListing: async () =>
+      (await service.read({ agent, waitForListing: false })).listingInProgress === true
   }
 }
 
@@ -144,6 +146,8 @@ it.skipIf(process.platform === 'win32').each<[string, Agent, string[]]>([
 it.skipIf(process.platform === 'win32')(
   'keeps a slow listing that is still answering',
   async () => {
+    // Over a quarter of an hour on the clock, which once counted as a changed CLI (BAD-2278).
+    vi.setSystemTime(Date.UTC(2026, 0, 15, 12, 14))
     const cli = standIn('claude')
     cli.answer('version')
     void cli.read()
@@ -155,6 +159,8 @@ it.skipIf(process.platform === 'win32')(
     expect(cli.alive()).not.toEqual([])
     cli.answer('all')
     await vi.waitFor(() => expect(cli.alive()).toEqual([]), REAL_WAIT)
+    // A read before the listing has ended joins it and proves nothing.
+    await vi.waitFor(async () => expect(await cli.isListing()).toBe(false), REAL_WAIT)
     expect(await cli.read()).toEqual(LISTED)
     expect(cli.starts()).toHaveLength(1)
   },

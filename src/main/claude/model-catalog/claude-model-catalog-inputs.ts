@@ -1,6 +1,5 @@
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { claudeLauncherClock } from '../../fork/claude-model-catalog/claude-launcher-clock'
 import { agentModelCatalogInputStamp } from '../../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
 
 export async function claudeModelCatalogInputStamp(
@@ -55,5 +54,5 @@ export async function claudeModelCatalogInputStamp(
     input.onSettings?.('')
   }
   settings.forEach((text) => input.onSettings?.(text ?? ''))
-  return `${stamp}${await claudeLauncherClock(input)}`
+  return stamp
 }

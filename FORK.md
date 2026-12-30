@@ -4390,9 +4390,9 @@ ones `SLRM-123 `).
     wrapper to the CLI it runs (`$HOME`, `${HOME}` and `~` included; a Windows `.cmd` shim and the
     owning `package.json` too), so the next read after an update lists again, with the CLI's own
     default marked. A launcher whose CLI cannot be found (a version manager's shim, a script that
-    picks the CLI as it runs) lists again on a 15-minute clock (`claudeLauncherClock`,
-    `src/main/fork/claude-model-catalog/claude-launcher-clock.ts`). A directly launched CLI has no
-    clock, as upstream. Not covered: a `--settings` file argument (upstream keeps no stamp for it), and
+    picks the CLI as it runs) lists again 15 minutes after its last listing, as upstream does for
+    every Claude catalog since v1.4.320. The fork's own clock in the stamp is gone since BAD-2278: it
+    turned at each quarter of an hour, so a list made just before one was read again at once. Not covered: a `--settings` file argument (upstream keeps no stamp for it), and
     a terminal chat's model menu already open in a window, which upstream reads once. Test:
     `claude-wrapped-cli-update.test.ts` (the real probe, service and store; the CLI's reply comes
     from the file installed at that moment).
@@ -18354,6 +18354,7 @@ Apply these in this order. Each one is a single commit.
 917. `BAD-2280 The Linear token command card's test loads its test server with the file, not inside a hook whose time limit a busy machine passes`
 918. `BAD-2279 The command guard's orca rules hold under every name of the CLI: orca-ide, orca-dev, .exe and .cmd, a full path, ORCA_CLI_COMMAND and a variable set to one; a bot still removes its own finished workspace under each`
 919. `BAD-2277 Which agent an Orca terminal belongs to follows the order of the lines typed there, also on a slow machine and over a restart, and a caller that cannot be told yet is refused`
+920. `BAD-2278 A Claude model list behind a launcher script is no longer read again at each quarter of an hour on the clock, also seconds after it was made; it is still read again after 15 minutes`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -21490,11 +21491,9 @@ Upstream files only get short hooks, which keeps merges small:
   says it (`fork.usageLimit.metaRetriesAt`); a merge that drops it fails
   `MobileNativeChatUsageLimitStatus.retry.fork.test.tsx`.
 - Claude catalog behind a wrapper (BAD-2062): `claude-model-catalog-inputs.ts` passes
-  `inspectInstallPackage: true` and appends `claudeLauncherClock` to the stamp;
-  `agent-model-catalog-input-stamp.ts` expands a leading `$HOME`, `${HOME}` or `~` in a wrapper's
-  target (`expandWrapperBaseDir`; the Pi catalog's and Codex's executable stamps gain it too), and
-  exports `launchWrapperTarget` and `MAX_WRAPPER_BYTES`. The file is at max-lines, so the payload
-  spreads `installPackage`. A merge that drops one fails `claude-wrapped-cli-update.test.ts`.
+  `inspectInstallPackage: true`; `agent-model-catalog-input-stamp.ts` expands a leading `$HOME`,
+  `${HOME}` or `~` in a wrapper's target (`expandWrapperBaseDir`; the Pi catalog's and Codex's
+  executable stamps gain it too). The file is at max-lines, so the payload spreads `installPackage`. A merge that drops one fails `claude-wrapped-cli-update.test.ts`.
 - A hung Codex start (BAD-2238): `codex-app-server-session.ts` sends `initialize` inside
   `forkWithinCodexStart`; `agent-model-catalog-failures.ts` gives `isCodexStartTimeout` its own hold in
   `probeFailed`; `codex-rpc-rate-limit-probe.ts` passes `terminate` whether the read was given up on, and
