@@ -49,7 +49,10 @@ const MAX_LINES = 8
 /** The command lines hidden in an unknown command's words: each later watched word with the words
  *  after it, and the text of --run/--command. [] for a command the guard knows; the orca CLI's
  *  other words are its own. */
-export function laterCommands(words: readonly string[]): string[] {
+export function laterCommands(
+  words: readonly string[],
+  expand: (word: string) => string[][] = (word) => [[word]]
+): string[] {
   // BAD-2279: `orca terminal create --command TEXT` types the text into a shell.
   const orca = isOrcaCli(words[0] ?? '')
   if (words.length < 2 || (!orca && !isUnknownCommand(ruledName(words[0])))) {
@@ -64,8 +67,13 @@ export function laterCommands(words: readonly string[]): string[] {
       if (text) {
         lines.push(text)
       }
-    } else if (!orca && isWatched(ruledName(word))) {
-      lines.push(words.slice(i).map(quote).join(' '))
+    } else if (!orca) {
+      // BAD-2282: a variable that holds a program counts; one that holds a sentence is text.
+      for (const [name = '', ...more] of expand(word)) {
+        if (more.length === 0 && isWatched(ruledName(name))) {
+          lines.push([name, ...words.slice(i + 1)].map(quote).join(' '))
+        }
+      }
     }
   }
   return lines
