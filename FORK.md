@@ -10948,6 +10948,20 @@ ones `SLRM-123 `).
     `readWorktreeMoveNestedRepo`), `src/shared/fork/nested-repo-removal.ts`,
     `src/renderer/src/fork/nested-repo-removal/`.
 
+- **A file delete or rename never takes the workspace folder or its `.git` (BAD-2250).** `files.delete`
+  with `/` cleaned the path to an empty text, which means the workspace root: with `recursive` it
+  deleted the whole folder. `.git` was taken too, and `files.rename` moved either one away. No Orca
+  screen sends that; a phone, a teammate in scope or a faulty client can.
+  - Now both methods refuse with `invalid_relative_path` when the cleaned path is empty or its first
+    part is `.git`, in any case and in the other spellings macOS and Windows open as that folder. A
+    rename is refused from and to such a path. `.gitignore` and `.github` are not affected, and
+    reading or listing the root is unchanged.
+  - The check is on the text, in `normalizeRemovableRuntimePath`. An SSH host's own server runs the same
+    method, so it holds there once that server is updated. Not covered: a path through a symlink back
+    to the workspace, a `.git` further down (`sub/.git`), and writes or copies into `.git`.
+  - Test: `src/main/fork/removable-paths/removable-paths.test.ts`, through the RPC dispatcher on a real
+    checkout.
+
 - **A workspace delete stops at a mounted disk (BAD-2007).** A disk image, a second volume or a bind
   mount (a container's host folder) mounted inside a worktree was emptied when the workspace was
   deleted: `git worktree remove` walks into every directory it finds, so the files on the other disk
@@ -18115,6 +18129,7 @@ Apply these in this order. Each one is a single commit.
 899. `BAD-2257 orca gmail send holds a mail with a key in it and saves a copy without it; an agent's Linear, Jira, GitHub, GitLab and review texts, the notify webhook and phone pushes have keys and login tokens taken out; a person's text from the app stays`
 900. `BAD-2264 orca skills share refuses an agent's skill that holds a key, naming the file and line and never the value; a person sees them in the terminal or the app and may go on; .env files are left out unless a person adds them`
 901. `BAD-2271 A test holds an agent a chat starts with orca worktree create --agent to that chat's permission mode, and the five starts are listed together`
+902. `BAD-2250 files.delete and files.rename refuse the workspace folder itself and its .git, in every spelling macOS and Windows open as that folder`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -21149,6 +21164,10 @@ Upstream files only get short hooks, which keeps merges small:
   `forkArchiveOutcome` instead of running it again. Both pass `stopTerminals` (BAD-2223), the runtime's
   through `stopPtys` in `workspace-removal-part.ts`. A merge that drops one fails
   `parent-before-nested.test.ts`.
+- Paths a file delete or rename refuses (BAD-2250): `runtime-relative-paths.ts` adds
+  `normalizeRemovableRuntimePath`, which `deleteFileExplorerPath` and `renameFileExplorerPath`
+  (`file-mutations.ts`) pass to `resolveFileExplorerPaths` (`file-target.ts`, new last argument). A
+  merge that drops it fails `removable-paths.test.ts`.
 - Separate repositories inside a deleted workspace (BAD-2120): `forkRefuseNestedRepoWork` is called in
   `registered-local-worktree-preflight.ts` (after the preflight and at the end of `verifyBeforeDelete`),
   `remove-unregistered-worktree.ts` and `runtime-unregistered-worktree-removal.ts` (before terminals
