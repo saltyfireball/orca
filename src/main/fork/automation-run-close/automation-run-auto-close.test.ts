@@ -23,6 +23,7 @@ import {
   automationRunAutoCloseDeps,
   sweepAutomationRunAutoCloseWith
 } from './automation-run-auto-close-service'
+import { withFlatParts } from '../flat-runtime.test-fixture'
 import { runAutomationRunAutoClosePass } from './automation-run-auto-close'
 import { closeAgentChat } from './agent-chat-close'
 import { resetAutomationRunCloseDecisionsForTest } from './automation-run-close-decisions'
@@ -261,11 +262,11 @@ describe('auto-close of finished automation run chats', () => {
     const value = { ...deps(ENDED_AT + 3 * 24 * 60 * MIN), working: async () => false }
     expect(await sweepAutomationRunAutoCloseWith(value)).toBe(false)
     const method = AUTOMATION_METHODS.find((entry) => entry.name === 'automation.runs')!
-    const runtime = {
+    const runtime = withFlatParts({
       listAutomationRuns: () => store.listAutomationRuns(),
       listAutomationRunsPage: () => ({ runs: store.listAutomationRuns(), nextCursor: null }),
       showAutomationRun: () => store.listAutomationRuns()[0]
-    }
+    })
     const listed = (await method.handler({}, { runtime } as never)) as {
       runs: ReturnType<Store['listAutomationRuns']>
     }

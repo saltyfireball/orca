@@ -18,6 +18,7 @@ import { DeliveryReceipts } from '../../external-conversations/external-conversa
 import type { ExternalConversationHost } from '../../external-conversations/external-conversation-host'
 import type { ExternalConversationLinkStore } from '../../external-conversations/external-conversation-link-index'
 import { ExternalConversationSeam } from '../../external-conversations/external-conversation-seam'
+import { quietSeamDeps } from '../../external-conversations/external-conversation-seam-deps.test-fixture'
 import { wirePrompt } from '../../connector-cloud/connector-snapshot'
 
 const SESSION_ID = 'form-chat-1'
@@ -127,14 +128,16 @@ function rig(prompts: AgentJournalRenderItem[]) {
       workLinks: async () => []
     }
   }
-  const seam = new ExternalConversationSeam({
-    store,
-    receipts: new DeliveryReceipts(() => db),
-    onWorkspaceRemoved: () => () => {},
-    readHookRow: () => null,
-    onAgentPaneChange: () => () => {},
-    promptsAudience: () => true
-  })
+  const seam = new ExternalConversationSeam(
+    quietSeamDeps({
+      store,
+      receipts: new DeliveryReceipts(() => db),
+      onWorkspaceRemoved: () => () => {},
+      readHookRow: () => null,
+      onAgentPaneChange: () => () => {},
+      promptsAudience: () => true
+    })
+  )
   cleanup = () => {
     seam.dispose('connectors_disabled')
     db.close()

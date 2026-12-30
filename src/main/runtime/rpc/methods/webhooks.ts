@@ -30,7 +30,7 @@ import {
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 function webhooks(runtime: OrcaRuntimeService): WebhookHostService {
-  const service = runtime.getWebhooks()
+  const service = runtime.parts.commands.automations.getWebhooks()
   if (!service) {
     throw new Error('webhooks_unavailable')
   }
@@ -146,7 +146,7 @@ export const WEBHOOK_METHODS = [
       const { runtime } = context
       const automation = webhooks(runtime).automationOf(hookId)
       await asCaller(context, automation.id, paused ? 'webhook-pause' : 'webhook-unpause', () =>
-        runtime.updateAutomation(automation.id, { enabled: !paused })
+        runtime.parts.commands.automations.update(automation.id, { enabled: !paused })
       )
       return { paused, pending: await webhooks(runtime).lifecyclePending(hookId) }
     }
@@ -163,7 +163,7 @@ export const WEBHOOK_METHODS = [
       const automation = webhooks(runtime).automationOf(hookId)
       await asCaller(context, automation.id, 'webhook-remove', () =>
         dropWebhookRule<Promise<unknown>>(automation, {
-          setTriggers: async (id, on) => runtime.updateAutomation(id, { on }),
+          setTriggers: async (id, on) => runtime.parts.commands.automations.update(id, { on }),
           remove: (id) => deleteAutomationRecordingCancelledWait(runtime, id, undefined)
         })
       )

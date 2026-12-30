@@ -6,6 +6,7 @@ import { wslMovedChatFolder } from '../../../persistence/moving-wsl-projects/des
 import { isWslGuestProcessAsync } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
 import { forkPaneMover } from '../../../fork/limit-resume/structured-agent-host-hooks'
 import type { AgentUsageLimitsDeps } from '../agent-usage-limits-contract'
+import { tellPaneHeld } from './held-pane-notice'
 import {
   hostShellEnvironment,
   hostShellEnvironmentRevision
@@ -93,11 +94,11 @@ export function createAutomaticSwitch(
 }
 
 function createPaneMover(
-  { window, agents, input, recovery, restarts, records }: AgentUsageLimitsDeps,
+  { window, events, agents, input, recovery, restarts, records }: AgentUsageLimitsDeps,
   settings: () => AccountSwitchSettings
 ) {
   // Fork (BAD-1670): the fork's gate in front of each restart.
-  return forkPaneMover(settings, input, () => window.notifier, {
+  return forkPaneMover(settings, input, (...held) => tellPaneHeld({ window, events }, ...held), {
     readTypedInputRevision: (ptyId) => records.terminalRunFacts.readTypedInputRevision(ptyId),
     paneRestartDispatchId: (paneKey) => recovery.paneRestartDispatchId(paneKey),
     capturePaneRestartWorker: (pane) => recovery.capturePaneRestartWorker(pane),

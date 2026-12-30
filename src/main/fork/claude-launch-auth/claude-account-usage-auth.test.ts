@@ -113,6 +113,7 @@ function host(options: {
   const panel = () =>
     readClaudeAccountUsage(
       stub({
+        host: { deps: { store: { getRecord: () => null, hostId: 'local' } } },
         record: agentSessionRecordFixture({
           sessionId: 'chat-usage',
           provider: 'claude',

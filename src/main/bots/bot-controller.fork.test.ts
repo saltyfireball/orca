@@ -38,7 +38,8 @@ describe('BotController (fork)', () => {
       teardownFolderWorkspacePtys: vi.fn(async () => undefined),
       acquireFileWatcherRemoval: vi.fn(async () => ({ finish: async () => undefined })),
       cleanupRemovedFolderWorkspaceState: vi.fn(),
-      emitWorktreeLifecycle: vi.fn()
+      emitWorktreeLifecycle: vi.fn(),
+      assertNoLiveChildWorker: () => {}
     })
     const createFolderWorkspace: BotControllerDependencies['createFolderWorkspace'] = async (
       input
@@ -46,6 +47,7 @@ describe('BotController (fork)', () => {
     bots = new BotController({
       getStore: () => store,
       notifyBotsWritten: vi.fn(),
+      shareRolesFile: () => join(testState.dir, 'bot-share-roles.json'),
       createFolderWorkspace,
       deleteFolderWorkspace: vi.fn(async (id: string) => ({
         deleted: store.removeFolderWorkspace(id)

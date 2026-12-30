@@ -135,7 +135,7 @@ describe('NewWorktreeModal fork hooks (BAD-1650)', () => {
       runtimeSettings: RUNTIME.runtimeSettings,
       agentOptions: AGENTS.picker.options,
       selectedAgent: AGENTS.selectedAgent,
-      onClose: PROPS.onClose
+      onClose: expect.any(Function)
     })
   })
 

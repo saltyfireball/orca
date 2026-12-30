@@ -213,7 +213,8 @@ it('a Dev build that is the newest dev build checks without an error when GitHub
 })
 
 it('a release build still takes the stable fallback, and its failure is traced with the request that failed', async () => {
-  // A release build whose feed fails (503) goes on to the latest-release lookup, which gets no answer.
+  // A release build asks for the latest release first (v1.4.328), gets no answer, and goes on to the
+  // feed, which fails (503).
   appVersion = '1.4.500000'
   installForkDevUpdateSource(() => ({ forkUpdateChannel: 'release' }))
   answers = {
@@ -233,11 +234,11 @@ it('a release build still takes the stable fallback, and its failure is traced w
   expect(failed[0].data).toMatchObject({
     message: 'Unable to resolve a ready stable release on GitHub',
     user_initiated: true,
-    stage: 'latest-release',
-    url: `${REPO}/releases/latest`,
-    http_status: null,
-    request_error: 'no answer (timeout or network error)',
-    earlier_1: `release-feed ${REPO}/releases.atom: HTTP 503`
+    stage: 'release-feed',
+    url: `${REPO}/releases.atom`,
+    http_status: 503,
+    request_error: null,
+    earlier_1: `latest-release ${REPO}/releases/latest: no answer (timeout or network error)`
   })
 }, 20_000)
 

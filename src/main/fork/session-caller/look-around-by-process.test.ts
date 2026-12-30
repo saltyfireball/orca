@@ -82,7 +82,10 @@ describe('a look-around run that cleared its chat id', () => {
   it('is refused each writing call, and still reads', async () => {
     const { two, call } = await runningAs('look')
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: CREATE is the same input automation.create takes here.
-    const { id } = await two.runtime.createAutomation({ ...CREATE, enabled: true } as never)
+    const { id } = await two.runtime.parts.commands.automations.create({
+      ...CREATE,
+      enabled: true
+    } as never)
     const before = effectsOf(two)
     const writes: [string, Record<string, unknown>][] = [
       ['automation.create', { ...CREATE, name: 'Orchard' }],

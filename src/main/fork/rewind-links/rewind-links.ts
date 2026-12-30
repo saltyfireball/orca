@@ -7,7 +7,7 @@ import path from 'node:path'
 import {
   checkpointWslDistro,
   type CheckpointGitTarget
-} from '../../native-chat/checkpoints/git-checkpoint-env'
+} from '../../native-chat/checkpoints/git/git-checkpoint-env'
 
 export type RewindLinks = {
   /** Full paths of the linked folders whose files were left out. */

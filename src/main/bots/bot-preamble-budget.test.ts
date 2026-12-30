@@ -9,10 +9,6 @@ import {
 import { starterSoul } from '../../shared/bot-soul'
 import { makeTestBot } from './core/bot.test-fixture'
 import { BOT_MEMORY_SEED } from './workspaces/bot-home'
-import {
-  BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED,
-  installBotItemSlackQuestionCardsReader
-} from './items/bot-item-question-origin-card'
 import { botRulesBlock, buildBotPreamble } from './turns/bot-preamble'
 import { withTeamSharingOn } from './team-share/team-sharing-switch.test-fixture'
 
@@ -46,8 +42,18 @@ const CONNECTED_BOT_CASES: Record<BotWakeConnectionField, Partial<Bot>> = {
   discordServers: { discordServers: [{ guildId: '123456789012345678', guildName: 'Acme' }] },
   telegramBots: { telegramBots: [{ telegramBotId: '123456789', botUsername: 'acme_bot' }] },
   larkApps: { larkApps: [{ appId: 'cli_a1b2c3', region: 'lark' }] },
-  teamsCompanies: { teamsCompanies: [{ companyId: 'c1' }] as unknown as Bot['teamsCompanies'] }
+  teamsCompanies: { teamsCompanies: [{ companyId: 'c1' }] as unknown as Bot['teamsCompanies'] },
+  pluginAccounts: {
+    pluginAccounts: [{ id: 'acme:chat:A1', pluginKey: 'acme.chat', appName: 'Acme Chat' }]
+  }
 }
+
+const QUESTION_CARD_APPS = new Set<BotWakeConnectionField>([
+  'slack',
+  'slackApps',
+  'telegramBots',
+  'larkApps'
+])
 
 describe('bot preamble size, placement and safety budget', () => {
   it('keeps static rules within budget and preserves top delegation, end persona, and safety guards', () => {
@@ -121,7 +127,7 @@ describe('bot preamble size, placement and safety budget', () => {
     }
   })
 
-  it('hides only the 4 wake-only lines for unconnected bots and keeps connected preambles byte-identical', () => {
+  it('hides only the 4 wake-only lines for unconnected bots and keeps connected preambles whole', () => {
     const unconnectedBot = makeTestBot({ name: 'Example bot' })
     for (const agent of BOT_AGENTS) {
       const input = {
@@ -132,17 +138,19 @@ describe('bot preamble size, placement and safety budget', () => {
       }
       const baseline = buildBotPreamble(input)
 
-      // Any single wake connection produces a full preamble byte-identical to the ungated baseline.
+      // Any single wake connection produces the ungated baseline, but for the question card rule.
       for (const field of BOT_WAKE_CONNECTION_FIELDS) {
         const connected = makeTestBot({ name: 'Example bot', ...CONNECTED_BOT_CASES[field] })
         const rendered = buildBotPreamble(
           input,
           botRulesBlock(agent, { ...connected, choices: BOT_WORK_CHOICE_DEFAULTS })
         )
-        expect(
-          Buffer.from(rendered, 'utf8').equals(Buffer.from(baseline, 'utf8')),
-          `${agent} with ${field} must match baseline byte-for-byte`
-        ).toBe(true)
+        const lines = baseline.split('\n')
+        const changed = rendered.split('\n').filter((line, index) => line !== lines[index])
+        // Upstream v1.4.328: Orca posts question cards in these apps, so the question rule says so.
+        expect(changed, `${agent} with ${field}`).toHaveLength(
+          QUESTION_CARD_APPS.has(field) ? 1 : 0
+        )
       }
 
       // Without any wake connection, the block fits the tighter budget and removes only the 4 lines.
@@ -175,29 +183,6 @@ describe('bot preamble size, placement and safety budget', () => {
       expect(unconnectedFull).toContain('Attribution & reviews:')
       expect(unconnectedFull).toContain('`google-setup`')
       expect(unconnectedFull).toContain('open guide `automations` first')
-    }
-  })
-
-  it('stays within budget and refreshes cached rules when Slack question cards are enabled', () => {
-    const bot = {
-      ...makeTestBot({ name: 'Example', slack: { teamId: 'T1', appId: 'A1' } }),
-      choices: BOT_WORK_CHOICE_DEFAULTS
-    }
-    const offBlocks = new Map(BOT_AGENTS.map((agent) => [agent, botRulesBlock(agent, bot)]))
-    installBotItemSlackQuestionCardsReader(() => true)
-    try {
-      for (const agent of BOT_AGENTS) {
-        const block = botRulesBlock(agent, bot)
-        expect(
-          block.length,
-          `${agent} static block with Slack question cards on (${block.length} chars / ~${Math.round(block.length / 4)} tok)`
-        ).toBeLessThanOrEqual(MAX_STATIC_CHARS + WINDOWS_SANDBOX_HEADROOM)
-        expect(block).not.toBe(offBlocks.get(agent))
-        expect(block).toContain('Orca posts a question card there itself')
-        expect(block).toContain('other items stay in Orca')
-      }
-    } finally {
-      installBotItemSlackQuestionCardsReader(() => BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED)
     }
   })
 

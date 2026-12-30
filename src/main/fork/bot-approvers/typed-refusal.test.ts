@@ -28,6 +28,7 @@ import type { ConversationWatchListener } from '../../external-conversations/ext
 import type { ExternalConversationHost } from '../../external-conversations/external-conversation-host'
 import type { ExternalConversationLinkStore } from '../../external-conversations/external-conversation-link-index'
 import { ExternalConversationSeam } from '../../external-conversations/external-conversation-seam'
+import { quietSeamDeps } from '../../external-conversations/external-conversation-seam-deps.test-fixture'
 import type { ConversationKey } from '../../external-conversations/external-conversation-types'
 import type { LarkAppCredential } from '../../lark/lark-credential-store'
 import type { LarkRestClient } from '../../lark/lark-rest-client'
@@ -140,14 +141,16 @@ function chatWith(key: ConversationKey, body: AgentJournalApprovalItem) {
       workLinks: async () => []
     }
   }
-  const seam = new ExternalConversationSeam({
-    store,
-    receipts: new DeliveryReceipts(() => db),
-    onWorkspaceRemoved: () => () => {},
-    readHookRow: () => null,
-    onAgentPaneChange: () => () => {},
-    promptsAudience: () => true
-  })
+  const seam = new ExternalConversationSeam(
+    quietSeamDeps({
+      store,
+      receipts: new DeliveryReceipts(() => db),
+      onWorkspaceRemoved: () => () => {},
+      readHookRow: () => null,
+      onAgentPaneChange: () => () => {},
+      promptsAudience: () => true
+    })
+  )
   cleanups.push(() => {
     seam.dispose('connectors_disabled')
     db.close()

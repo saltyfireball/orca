@@ -30,11 +30,9 @@ const NAME_LISTS: Record<string, string> = {
   'src/main/git/source-control/mutations/staged-commit-context.ts': COMMITS,
   'src/main/git/source-control/status/status-index-past-limit.ts': COMMITS,
   'src/main/runtime/workspaces/task-folder/reviewed-member-action.ts': COMMITS,
-  'src/main/source-control/original-folder-diff.ts': COMMITS,
   'src/main/text-generation/pull-request-context/pull-request-context.ts': COMMITS,
   'src/shared/git/branches/git-branch-target-proof.ts': COMMITS,
   'src/shared/git/diff/git-change-list.ts': COMMITS,
-  'src/main/git/source-control/mutations/intent-to-add-discard.ts': "a person's discard follows",
   'src/shared/git/paths/git-stage-worktree-scope.ts': "a person's stage follows"
 }
 

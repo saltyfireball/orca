@@ -270,6 +270,7 @@ function SingleAgentMessageCard({
       }
       // An item update carries an item's ask or comment words.
       preview={isItemMail ? forkShownText(preview.line) : preview.line}
+      workerReply={heading === 'worker'}
       more={
         (unfoldedForFind && canCopy) ||
         preview.more ||

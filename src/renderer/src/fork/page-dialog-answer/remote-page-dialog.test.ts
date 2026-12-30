@@ -3,7 +3,7 @@ import {
   createHarness,
   openStreamAndConfirmReady,
   settle
-} from '@/components/browser-pane/stream-remote/remote-browser-stream-lifecycle-test-harness'
+} from '@/components/browser-pane/stream-remote/stream/remote-browser-stream-lifecycle-test-harness'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 
 // BAD-2154: the remote view of a page answers the dialog it showed, never the page's next one.

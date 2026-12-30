@@ -30,7 +30,7 @@ import {
   materializeOrcadArtifact,
   resetOrcadArtifactMaterializationsForTests
 } from '../../orcad/artifact-slots/orcad-artifact-materializer'
-import { bundledManagedOrcadVersion } from '../../managed-server/lifecycle/orcad-managed-auto-update'
+import { bundledManagedOrcadVersion } from '../../managed-server/lifecycle/updates/orcad-managed-auto-update'
 import { RELEASE_ORCAD_TEMPLATE_CACHE_DIR } from './dev-build-orcad-template'
 import {
   ReleaseOrcadTemplateFetchError,

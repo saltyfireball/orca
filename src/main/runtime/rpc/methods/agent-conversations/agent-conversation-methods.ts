@@ -29,6 +29,7 @@ import { waitForAgentSend } from '../../../agent-conversations/agent-conversatio
 import { forkWaitForAgentSendSettled } from '../../../../fork/agent-wait-settled/agent-wait-settled'
 import type { ForkAgentWaitSettledResult } from '../../../../../shared/fork/agent-wait-settled'
 import { forkAgentWaitWithMcpDown } from '../../../../fork/mcp-down/mcp-down-hooks'
+import { MEMBER_FILTERED } from '../../callers/rpc-method-callers'
 
 // Listing reads every workspace's open agents, so no workspace page may hide one.
 const AGENT_LIST_WORKTREE_LIMIT = 10_000
@@ -41,7 +42,7 @@ export const AGENT_CONVERSATION_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     // Agent ids, chat records and transcripts live on the host that runs the agent.
-    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_FILTERED },
     params: AgentListParams,
     handler: async (params, { runtime }): Promise<AgentListResult> => {
       const list = projectAgentConversationList(

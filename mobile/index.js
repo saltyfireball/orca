@@ -1,5 +1,6 @@
 // Fork (BAD-1993): ES2023 copying array methods for a phone engine without them, before anything runs.
 import './src/fork/runtime/install-array-copy-methods'
+import './src/platform/native-built-in-polyfills'
 // Before any module that builds i18next plural rules; kept out of mobile-i18n so desktop tests need no mobile deps.
 import './src/i18n/plural-rules-polyfill'
 // Headless notification launches do not mount the router layout.

@@ -328,8 +328,8 @@ describe('the extras list', () => {
 
 /** The recorded tests the fork's turn checkpoints and worktree removal snapshot lean on. */
 const RECORDED_IN_LANE = [
-  'src/main/native-chat/checkpoints/git-checkpoint-safety.test.ts',
-  'src/main/native-chat/checkpoints/git-checkpoint-core-attributes.test.ts',
+  'src/main/native-chat/checkpoints/git/git-checkpoint-safety.test.ts',
+  'src/main/native-chat/checkpoints/git/git-checkpoint-core-attributes.test.ts',
   'src/main/git/worktrees/removal/worktree-removal-real-git.test.ts'
 ]
 

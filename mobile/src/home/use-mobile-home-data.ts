@@ -40,6 +40,8 @@ import { homeStatsQuery } from '../stats/home-stats-summary-read'
 import { totalHomeStats, type HomeStatsRow } from '../stats/home-stats-total'
 import { useForkAgentLiveActivity } from '../components/fork/live-activity/use-fork-agent-live-activity'
 import { useHomeBots } from './bots/use-home-bots'
+import { useSettledBotsList } from './bots/use-settled-bots-list'
+import { useAppInForeground } from './use-app-in-foreground'
 import { botAskCount, feedAskRows } from './feed-ask-rows'
 import { useFeedAsks } from './use-feed-asks'
 import { clearFeedPreviewLayout, recordFeedPreviewLayout } from './feed-preview-layout'
@@ -293,6 +295,19 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
   )
   const activityNeedsYou =
     agentsNeedingYou.length + useActivityBotCount(bots.rows, allClients, homeFocused, now)
+  const watching = useAppInForeground(homeFocused)
+  const { asks, askingBotIds, unfetchedItemsByBot } = needsYou
+  const liveBotsList = useMemo(
+    () => ({ bots, asks, askingBotIds, unfetchedItemsByBot, now, botAsks, activityNeedsYou }),
+    [bots, asks, askingBotIds, unfetchedItemsByBot, now, botAsks, activityNeedsYou]
+  )
+  const settledBotsList = useSettledBotsList({
+    current: liveBotsList,
+    scope: bots.scope,
+    settled: hostCatalogLoaded && bots.settled,
+    loading: needsYou.loading,
+    watching
+  })
 
   // Fork (SLRM-2387): the Live Activity and the agents widget follow Home's agent reads.
   useForkAgentLiveActivity(agentList, sortedHosts)
@@ -300,10 +315,13 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
   return {
     ...connections,
     hostStates,
-    activityNeedsYou,
+    activityNeedsYou: settledBotsList?.activityNeedsYou ?? 0,
     needsYou,
     /** The Bots tab's badge: the asks its Needs you lists. */
-    botAsks,
+    botAsks: settledBotsList?.botAsks ?? 0,
+    /** What the Bots tab lists; `bots` itself is always the live answer. */
+    botsList: settledBotsList ?? liveBotsList,
+    botsListReady: settledBotsList !== null,
     accountsByHost,
     applyAgentActivity: agentActivity.apply,
     activeAgents,

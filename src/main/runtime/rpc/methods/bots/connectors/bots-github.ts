@@ -13,6 +13,7 @@ import { forkHoldConnectorSetupMethods } from '../../../../../fork/pairing-perso
 import { withHostCloudClient } from './bots-slack'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { ConnectorGitHubState } from '#shared/connector-bot-github-contract'
+import { MEMBER_FILTERED } from '../../../callers/rpc-method-callers'
 
 // Fork (BAD-1760): the orca CLI calling a setup method by hand asks a person first; reads go as before.
 export const BOT_GITHUB_METHODS = forkHoldConnectorSetupMethods('github', [
@@ -20,7 +21,7 @@ export const BOT_GITHUB_METHODS = forkHoldConnectorSetupMethods('github', [
     name: 'bots.github.state',
     permission: 'accounts-admin',
     share: SHARE_SCOPED,
-    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_FILTERED },
     params: null,
     // What the owner sees is what the next hello says, so a finished install reaches GitHub at once.
     handler: async (_params, context): Promise<RpcResultByMethod['bots.github.state']> => {

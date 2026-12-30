@@ -1,8 +1,8 @@
 // BAD-2233 (FORK.md "Turn checkpoints"): what the rewind dialog asks about, read without a write.
 import type { ForkRewindUnsure } from '#shared/fork/rewind-hand-made'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
-import type { CheckpointGitTarget } from '../../native-chat/checkpoints/git-checkpoint-env'
-import { restoreGitCheckpoint } from '../../native-chat/checkpoints/git-checkpoint-restore'
+import type { CheckpointGitTarget } from '../../native-chat/checkpoints/git/git-checkpoint-env'
+import { restoreGitCheckpoint } from '../../native-chat/checkpoints/git/git-checkpoint-restore'
 import type { RewindCheckpointRow } from '../../native-chat/checkpoints/rewind-checkpoint-storage'
 import type { ForkAgentFile } from './rewind-agent-made'
 import { rewindHandMade, rewindUnsureFiles } from './rewind-hand-made'

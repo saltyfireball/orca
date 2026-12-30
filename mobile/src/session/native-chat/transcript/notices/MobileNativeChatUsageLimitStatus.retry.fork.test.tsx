@@ -8,7 +8,7 @@ import { agentSessionFailureWords } from '../../../../../../src/shared/agent-ses
 import type { AgentJournalRenderItem } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionLatestTurn } from '../../../../../../src/shared/agent-session/agent-session-wire'
 import type { NativeChatTextBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
-import { mountFixture } from '../../../../test-support/rpc-recording/react-mounting/recorder-fixture-shape'
+import { mountFixture } from '../../../../test-support/mount-fixture'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../../../../transport/rpc/rpc-wire-types'
 import { mobileStructuredSessionStatusFeed } from '../../agent-session/mobile-structured-session-status-feed'

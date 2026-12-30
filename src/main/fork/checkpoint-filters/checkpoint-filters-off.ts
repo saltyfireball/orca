@@ -16,17 +16,17 @@ import {
   checkoutFilterOverrideArgs,
   configHookOffArgs
 } from '#shared/fork/git-checkout-filters'
-import { readCheckpointCommitMetadata } from '../../native-chat/checkpoints/git-checkpoint-commit-metadata'
+import { readCheckpointCommitMetadata } from '../../native-chat/checkpoints/git/git-checkpoint-commit-metadata'
 import {
   CHECKPOINT_INDEX_CONFIG,
   runCheckpointGit,
   type CheckpointGitTarget
-} from '../../native-chat/checkpoints/git-checkpoint-env'
+} from '../../native-chat/checkpoints/git/git-checkpoint-env'
 import {
   disableLfsFilterConfigArgs,
   listLfsFilterNames,
   readFilterAttributeValues
-} from '../../native-chat/checkpoints/git-checkpoint-lfs-filters'
+} from '../../native-chat/checkpoints/git/git-checkpoint-lfs-filters'
 
 const INDEX_LIST_MAX_BUFFER = 256 * 1024 * 1024
 

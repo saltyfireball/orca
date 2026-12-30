@@ -1,9 +1,6 @@
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
-import {
-  keptForCheckoutAtPath,
-  type RemoveWorktreeResult
-} from '../../../../shared/worktree/create-types'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
 import type { NestedWorktreeRemovalApproval } from '../../../../shared/worktree/removal/nested-removal'
 import {
   getRepoExecutionHostId,
@@ -195,7 +192,7 @@ async function removeRuntimeApprovedNestedWorktrees(args: {
     {
       assertNestedWorktreeRemovalApproval,
       removeNestedWorktreePlanChildren,
-      withNestedPreservedBranches
+      withNestedBranchContext
     }
   ] = await Promise.all([
     previewRuntimeNestedWorktreeRemoval(args.store, args.target, args.hostId),
@@ -245,20 +242,17 @@ async function removeRuntimeApprovedNestedWorktrees(args: {
     }
   )
   if (children.replacementCheckoutAtPath) {
-    return children.preserved.length > 0
-      ? { ...keptForCheckoutAtPath(children), nestedPreservedBranches: children.preserved }
-      : keptForCheckoutAtPath(children)
+    return children
   }
-  const { preserved } = children
   try {
     const parentCheckout = checked.plan.at(-1)
     if (parentCheckout) {
       await assertRuntimeCheckoutUnchanged(args.store, args.target, args.hostId, parentCheckout)
     }
     const result = await args.removeTarget(checked.archiveOutcome)
-    return preserved.length > 0 ? { ...result, nestedPreservedBranches: preserved } : result
+    return { ...result, ...children }
   } catch (error) {
-    throw withNestedPreservedBranches(error, preserved)
+    throw withNestedBranchContext(error, children)
   }
 }
 

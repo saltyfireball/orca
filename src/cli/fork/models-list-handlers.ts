@@ -6,6 +6,7 @@ import { getOptionalStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { AgentSessionModelCatalogResult } from '../../shared/agent-session/agent-session-wire'
+// oxlint-disable-next-line no-restricted-imports -- prints each model's class, not picker sections
 import { classifyAgentModels } from '../../shared/agent-session/options/model-catalog/legacy-agent-models'
 
 // The host waits up to 30s for a first listing; leave room past it for the reply.

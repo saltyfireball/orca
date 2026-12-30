@@ -23,7 +23,12 @@ const SITES: readonly [file: string, primitive: PauseAllStartPrimitive, starter:
   [`${M}bots/groups/bot-group-woken-reply.ts`, 'handOffGroupMentions', 'room-handoffs'],
   [`${M}bots/look-around/bot-look-around-runner.ts`, 'startConversation', 'look-around'],
   [`${M}bots/soul-memory/bot-memory-tidy-up-reply.ts`, 'startConversation', 'tidy-up'],
+  // v1.4.328: the wiring below calls the automations part by the primitive's own name.
+  [`${M}connector-cloud/connector-cloud-install.ts`, 'runForEvent', 'automations'],
   [`${M}connector-cloud/connector-cloud-install.ts`, 'seam.send', 'pr-waker'],
+  [`${M}connector-cloud/connector-host-install.ts`, 'runForEvent', 'automations'],
+  [`${M}connector-cloud/connector-host-install.ts`, 'runForEvent', 'automations'],
+  [`${M}fork/agent-events/agent-event-install.ts`, 'runForEvent', 'automations'],
   [`${M}connector-cloud/connector-deliveries.ts`, 'seam.start', 'connector-turns'],
   [`${M}connector-cloud/connector-deliveries.ts`, 'seam.send', 'connector-turns'],
   // v1.4.322: a typed answer to a bot's open question; `seam.send` asks the same connector gate.
@@ -59,11 +64,13 @@ const SITES: readonly [file: string, primitive: PauseAllStartPrimitive, starter:
   // BAD-2031's CI loop and BAD-2001's outside-start skip: the same automation service start.
   [`${M}fork/own-pr-loop/own-pr-loop-guard.ts`, 'runForEvent', 'automations'],
   [`${M}fork/own-pr-loop/own-pr-loop-guard.ts`, 'runForEvent', 'automations'],
+  [`${M}fork/own-pr-loop/own-pr-loop-run.ts`, 'runForEvent', 'automations'],
   [`${M}fork/pause-all/pause-all-room-release.ts`, 'handOffGroupMentions', 'room-handoffs'],
   [`${M}fork/pause-all/pause-all-wakeup-hold.ts`, 'idleRecoveryChatPort', 'claude-wakeup'],
   [`${M}fork/pr-babysit/pr-babysit-hooks.ts`, 'idleRecoveryChatPort', 'pr-babysit'],
   [`${M}fork/pr-nudge/pr-nudge-hooks.ts`, 'idleRecoveryChatPort', 'pr-nudge'],
   [`${M}google/google-trigger-checker.ts`, 'runForEvent', 'automations'],
+  [`${M}google/google-trigger-runtime.ts`, 'runForEvent', 'automations'],
   [
     `${M}runtime/integrations/automations/runtime-automation-controller.ts`,
     'runForEvent',

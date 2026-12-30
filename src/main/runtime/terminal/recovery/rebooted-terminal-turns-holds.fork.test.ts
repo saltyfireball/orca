@@ -1,5 +1,5 @@
 // BAD-2080: Pause all and an agent guard's pause over upstream's recovery of terminal agents a host
-// reboot cut. The real `scheduleRebootRecovery` and recovery on the real runtime, with the real
+// reboot cut. The real `recoverRestoredTerminals` and recovery on the real runtime, with the real
 // switch, guard file and held note in a temporary data folder. Stood in for: the agent processes,
 // the composer wait and the typing of the prompt, which a test cannot spawn.
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -38,7 +38,7 @@ import {
   resetForkPauseAllCacheForTests,
   writeForkPauseAll
 } from '../../../fork/pause-all/pause-all-state'
-import { scheduleRebootRecovery } from '../../../startup/pty-startup/reboot-recovery'
+import { recoverRestoredTerminals } from '../../../startup/pty-startup/reboot-recovery'
 import { withBoundPane } from '../layout/bind-first-pane.test-fixture'
 import {
   setupLayoutOwnerRuntime,
@@ -127,22 +127,24 @@ function rebootedHost(tabIds: readonly string[]) {
     getWorktreeMeta: () => undefined,
     getFolderWorkspace: () => undefined,
     getProjectGroups: () => [],
-    getSettings: () => settings
+    getSettings: () => settings,
+    getWorkspaceSession: () => ({})
   }
   const start = (
     cut: readonly EnrichedAgentHookEventPayload[],
     restored: readonly EnrichedAgentHookEventPayload[] = cut
   ) =>
-    scheduleRebootRecovery(
+    recoverRestoredTerminals(
       runtime,
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the store reads the recovery makes.
       recoveryStore as never,
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the two reads of the hook server the recovery makes.
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the calls to the hook server the recovery makes.
       {
         takeRebootedTurns: () => cut,
-        listUnconfirmedRestoredStatuses: () => restored
+        listUnconfirmedRestoredStatuses: () => restored,
+        reconcileEndedProcessForPaneKeys: () => []
       } as never,
-      { probePtyLiveness: async (id) => id.startsWith('new-') }
+      { probePtyLiveness: async (id: string) => id.startsWith('new-') }
     )
   return {
     start,

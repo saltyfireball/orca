@@ -1,4 +1,9 @@
 import { forkAccountPickCause } from '../../fork/account-pick/agent-account-pick'
+import {
+  resolveRuntimeSelection,
+  selectWslAccount,
+  accountDistroKey
+} from '#shared/agent-accounts/runtime-selection'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import {
   withMatchingHostPick,
@@ -47,23 +52,16 @@ export function getSelectedCodexAccountIdForTarget(
 ): string | null {
   const selection = normalizeCodexRuntimeSelection(settings)
   const normalizedTarget = normalizeCodexAccountSelectionTarget(target)
-  if (normalizedTarget.runtime === 'host') {
-    return selection.host
-  }
-  if (normalizedTarget.wslDistro) {
-    return selection.wsl[getWslSelectionKey(normalizedTarget.wslDistro)] ?? null
-  }
-  const selectedIds = Array.from(new Set(Object.values(selection.wsl).filter(Boolean)))
-  return (
-    selection.wsl[getWslSelectionKey(null)] ?? (selectedIds.length === 1 ? selectedIds[0] : null)
-  )
+  const result = resolveRuntimeSelection(selection, normalizedTarget)
+  return result.kind === 'selected' ? result.accountId : null
 }
 
 export function setSelectedCodexAccountIdForTarget(
   selection: CodexManagedAccountRuntimeSelection,
   accountId: string | null,
   target?: CodexAccountSelectionTarget | null,
-  by?: HostAccountPickCause
+  by?: HostAccountPickCause,
+  write: 'switch' | 'registration' = 'switch'
 ): CodexManagedAccountRuntimeSelection {
   const normalizedTarget = normalizeCodexAccountSelectionTarget(target)
   if (normalizedTarget.runtime === 'host') {
@@ -71,7 +69,13 @@ export function setSelectedCodexAccountIdForTarget(
     const nextPick = cause ? { id: accountId, by: cause } : selection.hostPick
     return withMatchingHostPick(accountId, { ...selection.wsl }, nextPick)
   }
-  if (accountId === null && normalizedTarget.wslDistro === null) {
+  if (write === 'registration' && !by) {
+    const current = resolveRuntimeSelection(selection, normalizedTarget)
+    if (current.kind === 'conflict' || current.accountId === accountId) {
+      return selection
+    }
+  }
+  if (write === 'switch' && accountId === null && normalizedTarget.wslDistro === null) {
     return withMatchingHostPick(
       selection.host,
       Object.fromEntries(Object.keys(selection.wsl).map((key) => [key, null])),
@@ -80,10 +84,9 @@ export function setSelectedCodexAccountIdForTarget(
   }
   return withMatchingHostPick(
     selection.host,
-    {
-      ...selection.wsl,
-      [getWslSelectionKey(normalizedTarget.wslDistro)]: accountId
-    },
+    write === 'registration'
+      ? { ...selection.wsl, [getWslSelectionKey(normalizedTarget.wslDistro)]: accountId }
+      : selectWslAccount(selection.wsl, normalizedTarget.wslDistro, accountId),
     selection.hostPick
   )
 }
@@ -117,7 +120,7 @@ export function pruneInvalidCodexRuntimeSelection(
     nextWsl[distroKey] =
       account &&
       account.managedHomeRuntime === 'wsl' &&
-      getWslSelectionKey(account.wslDistro) === distroKey
+      accountDistroKey(account.wslDistro) === accountDistroKey(distroKey)
         ? accountId
         : null
   }

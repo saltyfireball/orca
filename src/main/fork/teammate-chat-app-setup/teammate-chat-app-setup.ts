@@ -19,7 +19,10 @@ export const FORK_OWNER_ONLY_SETUP: ReadonlySet<string> = new Set([
   'bots.lark.pollQr',
   'bots.lark.cancelQr',
   'bots.lark.connectManual',
-  'bots.lark.completePairing'
+  'bots.lark.completePairing',
+  // v1.4.328: a plugin's chat app is claimed the same way (behind upstream's hidden switch).
+  'bots.plugin.connect',
+  'bots.plugin.claimState'
 ])
 
 /** Hook in telegram-bot-person.ts and connector-setup-person.ts, outside their question: a refused

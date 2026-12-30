@@ -164,6 +164,7 @@ export const createWorkItemAggregateActions = (
             limit: perRepoLimit,
             query: query || undefined,
             page,
+            ...(options?.skipExhausted ? { skipExhausted: true } : {}),
             ...(options?.noCache ? { noCache: true } : {}),
             ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
           })

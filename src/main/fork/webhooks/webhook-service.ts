@@ -34,9 +34,13 @@ type ListedAutomation = Pick<Automation, 'id' | 'name'> &
   Partial<Pick<Automation, 'enabled' | 'bot'>> & { reuseSession?: boolean }
 
 export type WebhookRuntime = {
-  runAutomationNow(id: string, expectedOwner?: AutomationOwnerPrecondition): Promise<{ id: string }>
-  automationOwnerPrecondition(id: string): AutomationOwnerPrecondition | null
   parts: {
+    commands: {
+      automations: {
+        runNow(id: string, expectedOwner?: AutomationOwnerPrecondition): Promise<{ id: string }>
+        ownerPrecondition(id: string): AutomationOwnerPrecondition | null
+      }
+    }
     host: {
       requireStore(): {
         getSettings(): unknown
@@ -126,12 +130,13 @@ async function startRun(
     }
   }
   try {
-    const owner = host.runtime.automationOwnerPrecondition(hook.automationId) ?? undefined
+    const owner =
+      host.runtime.parts.commands.automations.ownerPrecondition(hook.automationId) ?? undefined
     // BAD-1592: a delivery is no person's Run now; Pause all and the caps skip it.
     // BAD-1627: a run the dispatch refuses later (the state changed since) drops the payload too.
     const run = await runAsForkWebhookDelivery(
       { hookName: hook.name, automationId: hook.automationId, onRefused: drop },
-      () => host.runtime.runAutomationNow(hook.automationId, owner)
+      () => host.runtime.parts.commands.automations.runNow(hook.automationId, owner)
     )
     const skipped = held ?? (waiting ? WAITING_FOR_A_PERSON : null)
     return skipped ? { runId: run.id, skipped } : { runId: run.id }
@@ -151,9 +156,9 @@ export async function startKeptForkWebhookDelivery(
   queueWebhookPayload(automationId, block, Date.now())
   const onRefused = (): void => dropWebhookPayload(automationId, block)
   try {
-    const owner = runtime.automationOwnerPrecondition(automationId) ?? undefined
+    const owner = runtime.parts.commands.automations.ownerPrecondition(automationId) ?? undefined
     return await runAsForkWebhookDelivery({ hookName, automationId, onRefused }, () =>
-      runtime.runAutomationNow(automationId, owner)
+      runtime.parts.commands.automations.runNow(automationId, owner)
     )
   } catch (error) {
     onRefused()

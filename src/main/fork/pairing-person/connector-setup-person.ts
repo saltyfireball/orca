@@ -11,7 +11,15 @@ import { forkRefuseTeammateSetup } from '../teammate-chat-app-setup/teammate-cha
 import { forkHoldByHandMethods, type ByHandHold } from './rpc-by-hand-person'
 
 // BAD-1827: `links` is upstream's generic bots.links.unlink beside the GitHub and Linear unlinks.
-export type ForkSetupConnector = 'github' | 'linear' | 'slack' | 'lark' | 'teams' | 'links'
+// v1.4.328: `plugin` is upstream's chat apps that plugins bring, behind its hidden switch.
+export type ForkSetupConnector =
+  | 'github'
+  | 'linear'
+  | 'slack'
+  | 'lark'
+  | 'teams'
+  | 'links'
+  | 'plugin'
 
 const CONNECTOR_NAME: Record<ForkSetupConnector, string> = {
   github: 'GitHub',
@@ -19,7 +27,8 @@ const CONNECTOR_NAME: Record<ForkSetupConnector, string> = {
   slack: 'Slack',
   lark: 'Lark',
   teams: 'Teams',
-  links: 'linked'
+  links: 'linked',
+  plugin: 'chat app'
 }
 
 /** bots.links names its connector in the params' `source`. */
@@ -71,6 +80,11 @@ export const FORK_CONNECTOR_SETUP_HELD: Readonly<
   },
   links: {
     'bots.links.unlink': "Unlink a person's linked account from this host's Orca account"
+  },
+  plugin: {
+    'bots.plugin.connect': "Connect a plugin's chat app to an Orca bot with a pasted login",
+    'bots.plugin.retry': "Reconnect an Orca bot's account in a plugin's chat app",
+    'bots.plugin.disconnect': "Disconnect an Orca bot from a plugin's chat app"
   }
 }
 
@@ -88,7 +102,8 @@ export const FORK_CONNECTOR_SETUP_OPEN: Readonly<Record<ForkSetupConnector, read
     'bots.teams.name',
     'bots.teams.people'
   ],
-  links: ['bots.links.list']
+  links: ['bots.links.list'],
+  plugin: ['bots.plugin.state', 'bots.plugin.claimState', 'bots.plugin.people']
 }
 
 type SetupParams = {
@@ -98,6 +113,8 @@ type SetupParams = {
   teamId?: unknown
   companyId?: unknown
   appId?: unknown
+  pluginKey?: unknown
+  accountId?: unknown
   replaceAppId?: unknown
   sessionId?: unknown
   expectedAccountId?: unknown
@@ -121,6 +138,8 @@ function named(connector: ForkSetupConnector, params: unknown): string {
     field(p.teamId) && `${workspace} ${field(p.teamId)}`,
     field(p.companyId) && `${name} company ${field(p.companyId)}`,
     field(p.appId) && `${name} app ${field(p.appId)}`,
+    field(p.pluginKey) && `plugin ${field(p.pluginKey)}`,
+    field(p.accountId) && `account ${field(p.accountId)}`,
     field(p.replaceAppId) && `replacing the secret of ${name} app ${field(p.replaceAppId)}`,
     field(p.sessionId) && `session ${field(p.sessionId)}`,
     field(p.expectedAccountId) && `Orca account ${field(p.expectedAccountId)}`,
@@ -141,8 +160,8 @@ function holdsOf(connector: ForkSetupConnector): Readonly<Record<string, ByHandH
   )
 }
 
-/** Hook in bots-github.ts, bots-linear.ts, bots-slack.ts, bots-lark.ts, bots-teams.ts and
- *  bots-links.ts: each held method asks a person first when the orca CLI calls it; the reads go as they are. */
+/** Hook in bots-github.ts, bots-linear.ts, bots-slack.ts, bots-lark.ts, bots-teams.ts,
+ *  bots-links.ts and bots-plugin.ts: each held method asks a person first when the orca CLI calls it; the reads go as they are. */
 export function forkHoldConnectorSetupMethods<M extends readonly object[]>(
   connector: ForkSetupConnector,
   methods: M

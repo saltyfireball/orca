@@ -78,7 +78,8 @@ it("marks the open question's reply rows, and a pick sends the reply's own words
       onPick={onPick}
       onOther={() => {}}
       onAnswerInBox={() => {}}
-    />
+    />,
+    { wrapper: TooltipProvider }
   )
   expect(container.textContent).toContain('Ship[U+200B] it')
   expect(container.textContent).toContain('Deploys[U+202E] now')
@@ -170,7 +171,8 @@ it("names the open question's reply rows by the marked question", () => {
       onPick={() => {}}
       onOther={() => {}}
       onAnswerInBox={() => {}}
-    />
+    />,
+    { wrapper: TooltipProvider }
   )
   const group = container.querySelector('[role="group"]')!
   expect(group.getAttribute('aria-label')).toBe('Deploy the [U+2066][U+202E]esac[U+2069] build?')

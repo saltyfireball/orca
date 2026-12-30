@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Pressable, Text } from 'react-native'
+import { Keyboard, Platform, Pressable, Text, useWindowDimensions, View } from 'react-native'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { MobileNativeChatPermission } from '../session/native-chat/input/prompts/MobileNativeChatPermission'
@@ -19,7 +19,11 @@ import type { PhoneBot } from './core/host-bots-operations'
 import type { MobileBotGroupSession } from './MobileBotGroupReader'
 import { groupStylesSheet } from './mobile-bot-group-styles'
 import { useKeyboardOcclusion } from '../platform/keyboard/keyboard-occlusion'
+import { useKeyboardPersistingTaps } from '../platform/keyboard/keyboard-persisting-taps'
 import { useThemedStyles } from '../theme/themed-styles'
+
+// Above the keyboard, less than this leaves a card no room over the message box.
+const MIN_CARD_ROOM = 300
 
 /** The room's waiting permission or question, one member's at a time, as the desktop's approval dock;
  *  "· N pending" opens the others. */
@@ -87,21 +91,37 @@ function ApprovalDock({ group, bots, sessions, composer, onShownSession }: DockP
     activePrompt?.id ?? null,
     composerFocused || composerHasDraft || composerBusy
   )
-  const keyboardOpen = useKeyboardOcclusion() > 0
+  const keyboardHeight = useKeyboardOcclusion()
+  const keyboardOpen = keyboardHeight > 0
+  const { width, height } = useWindowDimensions()
+  const keepFocusRef = useKeyboardPersistingTaps('always')
   if (!request || !requestMember) {
     return null
   }
   // As in the chat, a typed answer may take the whole conversation area.
   const answering = keyboardOpen && !composerFocused && !request.permission
-  return (
-    <MobileNativeChatPromptCardSlot answering={answering}>
+  // In a browser, useWindowDimensions already leaves the keyboard out; innerHeight still counts it.
+  const windowHeight = Platform.OS === 'web' ? window.innerHeight : height
+  const folded =
+    composerFocused &&
+    keyboardOpen &&
+    width > windowHeight &&
+    windowHeight - keyboardHeight < MIN_CARD_ROOM
+  const botName = bots.find((bot) => bot.id === requestMember.botId)?.name
+  // Folding only hides the card, so picks, a typed answer and a pending send stay.
+  const dock = (
+    <MobileNativeChatPromptCardSlot collapsed={folded} answering={answering}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={t('bots.groups.pendingRequests', 'Pending requests')}
+        style={styles.waitingLine}
         onPress={() => setListing(true)}
       >
-        <Text style={styles.notice}>
-          {bots.find((bot) => bot.id === requestMember.botId)?.name}{' '}
+        <Text numberOfLines={1} style={[styles.label, styles.waitingName]}>
+          {botName}
+        </Text>
+        <Text style={[styles.label, styles.waitingStatus]}>
+          {' '}
           {t('bots.groups.needsYou', '· Needs you')}
           {waiting.length > 1
             ? t('bots.groups.valuePending', ' · {{value0}} pending', {
@@ -153,5 +173,24 @@ function ApprovalDock({ group, bots, sessions, composer, onShownSession }: DockP
         onClose={() => setListing(false)}
       />
     </MobileNativeChatPromptCardSlot>
+  )
+  return (
+    <>
+      {folded && activePrompt ? (
+        // A tap that blurred the message box first would unfold the card before the press lands.
+        <View ref={keepFocusRef}>
+          <MobileNativeChatPromptStrip
+            prompt={{
+              title: [botName, activePrompt.title].filter(Boolean).join(' · '),
+              expand: () => {
+                typingDeferral.expand()
+                Keyboard.dismiss()
+              }
+            }}
+          />
+        </View>
+      ) : null}
+      {dock}
+    </>
   )
 }

@@ -1,9 +1,11 @@
 // Outbound Telegram delivery (HTML chunking, reply.md, inline buttons) and callback helpers.
 import { redactPostText } from '#shared/connectors/connector-post-redaction'
 import { refusedText } from '../local-connectors/sender-role'
+import { formatNativeChatDuration } from '#shared/native-chat/transcript/turns/native-chat-duration'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
+import { localItemCards, parseBotItemCardKey } from '../bots/items/bot-item-local-cards'
 import type { ConnectorPromptCards } from '../external-conversations/connector-prompt-cards'
 import { forkTelegramTap } from '../fork/bot-approvers/telegram-approvers'
 import type { StopTarget } from '../local-connectors/turn-ui'
@@ -19,6 +21,7 @@ import {
   cutTelegramPrompt,
   promptWithStatus,
   retireTelegramPrompts,
+  telegramItemCardRef,
   type PendingTelegramPrompt
 } from './telegram-prompt-format'
 import type { TelegramBotApiClient } from './telegram-bot-api'
@@ -37,6 +40,7 @@ export { telegramReplyAccount } from './telegram-addressing'
 export {
   buildStopKeyboard,
   handleTelegramPromptSeamEvent,
+  putTelegramItemCard,
   type PendingTelegramPrompt
 } from './telegram-prompt-format'
 
@@ -66,6 +70,20 @@ function callbackExternalId(botId: string, msg: TelegramMessage, store?: Telegra
     )
   }
   return chain
+}
+
+const answerItemCard = async (cb: TelegramRoutedCallback): Promise<boolean | undefined> => {
+  const { message } = cb.query
+  return localItemCards()?.answer({
+    key: cb.token,
+    index: cb.optionIndex ?? -1,
+    ref: message ? telegramItemCardRef(message.chat.id, message.message_id) : '',
+    account: telegramReplyAccount(cb.botRef.telegramBotId),
+    botId: cb.bot.id,
+    userId: cb.senderId,
+    name: cb.senderName,
+    role: cb.role === 'owner' ? 'owner' : 'member'
+  })
 }
 
 export async function resolveTelegramCallback(params: {
@@ -106,6 +124,10 @@ export async function resolveTelegramCallback(params: {
   }
   if (!allowed || forkRefusal) {
     await answer(forkRefusal ?? refusedText('answer'), true)
+    return
+  }
+  if (parseBotItemCardKey(cb.token)) {
+    await answer((await answerItemCard(cb)) ? undefined : 'This prompt is no longer pending.')
     return
   }
   const pending = prompts.find(cb.token)
@@ -218,7 +240,7 @@ export async function deliverTelegramAnswer(p: {
   fromChunk?: number
   onChunkSent?: () => void | Promise<void>
 }): Promise<TelegramMessage[]> {
-  const dur = p.durationSec !== undefined ? ` · ${p.durationSec}s` : ''
+  const dur = p.durationSec !== undefined ? ` · ${formatNativeChatDuration(p.durationSec)}` : ''
   const footer = isPrivateTelegramChatId(p.target.chatId)
     ? ''
     : `
@@ -247,6 +269,12 @@ export async function deliverTelegramAnswer(p: {
       return await post(chatId, undefined)
     }
   }
+  // The new chat numbers its messages itself: such a number in the old conversation names another one.
+  const noteInThread = async ({ message_id: id }: TelegramMessage): Promise<void> => {
+    if (chatId === p.target.chatId) {
+      await p.stateStore.addMessageToThread(p.target.telegramBotId, p.externalId, id)
+    }
+  }
   if ((p.fromChunk ?? 0) === 0 && shouldAttachReplyDocument(p.markdown, chunks)) {
     let docMsg: TelegramMessage | null = null
     try {
@@ -260,7 +288,7 @@ export async function deliverTelegramAnswer(p: {
       console.warn('[telegram-bridge] reply.md refused; falling back to text:', error.description)
     }
     if (docMsg) {
-      await p.stateStore.addMessageToThread(p.target.telegramBotId, p.externalId, docMsg.message_id)
+      await noteInThread(docMsg)
       return [docMsg]
     }
   }
@@ -279,7 +307,7 @@ export async function deliverTelegramAnswer(p: {
     )
     await p.onChunkSent?.()
     sent.push(msg)
-    await p.stateStore.addMessageToThread(p.target.telegramBotId, p.externalId, msg.message_id)
+    await noteInThread(msg)
   }
   return sent
 }

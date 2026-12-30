@@ -6,7 +6,8 @@ import { lstat, open, realpath, type FileHandle } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import {
   NATIVE_CHAT_VISUAL_MAX_BYTES,
-  isNativeChatVisualFileName
+  isNativeChatVisualPageFileName,
+  isNativeChatVisualImageFileName
 } from '#shared/native-chat/visuals/native-chat-visual-directive'
 import type {
   AgentSessionReadVisualResult,
@@ -14,7 +15,10 @@ import type {
 } from '#shared/rpc-contract/structured-agent-session/agent-session-visual-params'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
 import { readLocalFileBounded } from '../../filesystem/local-file-io/local-regular-file-read'
-import { forkVisualFileMaxBytes } from '../../../shared/fork/visual-image-fallback'
+import {
+  forkIsVisualImageFileName,
+  forkVisualFileMaxBytes
+} from '../../../shared/fork/visual-image-fallback'
 import { forkVisualImageDocument } from '../../fork/visual-image/visual-image-document'
 
 // O_NOFOLLOW prevents final-component swaps; Windows relies on lstat and post-open identity checks.
@@ -151,12 +155,18 @@ export function nativeChatVisualRevision(buffer: Buffer): string {
   return createHash('sha256').update(buffer).digest('hex').slice(0, REVISION_HEX_LENGTH)
 }
 
+/** A page showing one image; clients fill in its bytes as for any image a page names. */
+function imagePage(file: string): string {
+  return `<!doctype html><html><body style="margin:0"><img src="${file}" alt="${file}" style="display:block;max-width:100%;height:auto;margin:0 auto"></body></html>`
+}
+
 async function readContained(
   folder: string,
   file: string,
   knownRevision: string | undefined
 ): Promise<AgentSessionReadVisualResult> {
-  if (!isNativeChatVisualFileName(file)) {
+  const isImage = !isNativeChatVisualPageFileName(file)
+  if (isImage && !isNativeChatVisualImageFileName(file)) {
     refuse('outside_folder')
   }
   const folderReal = await canonicalFolder(folder)
@@ -164,6 +174,8 @@ async function readContained(
   if (dirname(candidate) !== folderReal) {
     refuse('outside_folder')
   }
+  // Fork: the images it draws itself go in the page; the client fetches only the other kinds.
+  const page = isImage && !forkIsVisualImageFileName(file)
   const maxBytes = forkVisualFileMaxBytes(file, NATIVE_CHAT_VISUAL_MAX_BYTES)
   const handle = await openVisual(candidate)
   try {
@@ -171,20 +183,22 @@ async function readContained(
     if (!stats.isFile()) {
       refuse('not_a_file')
     }
-    if (stats.size > maxBytes) {
+    if (!page && stats.size > maxBytes) {
       refuse('too_large')
     }
     await assertStillContained(folder, candidate, folderReal, file, stats)
     let buffer: Buffer
     try {
-      buffer = await readLocalFileBounded(handle, maxBytes, stats.size)
+      buffer = page
+        ? Buffer.from(imagePage(file), 'utf8')
+        : await readLocalFileBounded(handle, maxBytes, stats.size)
     } catch (error) {
       if (error instanceof Error && error.message.startsWith('File too large')) {
         refuse('too_large')
       }
       throw error
     }
-    const image = forkVisualImageDocument(file, buffer)
+    const image = page ? null : forkVisualImageDocument(file, buffer)
     if (image && 'refusal' in image) {
       refuse(image.refusal)
     }

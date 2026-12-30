@@ -18,6 +18,8 @@ import { sendRecipientRefusal } from './legacy-attachment-recipient-refusal'
 import { sendPointToPointMessage } from './send-point-to-point'
 import { sendGroupMessage } from './send-group'
 import { sendWorkerControlMail, withUnavailableSendInterrupt } from './worker-turn-interrupt'
+import { joinsWorkersItMails } from '../../../../../bots/turns/bot-read-for'
+import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { orchestrationCallerIdentity } from '../runs/run-scope'
 import { unlinkedOnPairedComputer, withQuestionLink } from '../worker/start/worker-question-link'
 import { withSendDispatchQuestion } from './send-question-link'
@@ -154,6 +156,11 @@ export const ORCHESTRATION_SEND_METHODS = [
         params
       )
       const sentSessionRequest = capture && (await capture)
+      // A worker's own report is no work it hands on.
+      const joining = isDispatchMutationMessageType(params.type)
+        ? undefined
+        : joinsWorkersItMails(runtime, sessionCallerOf(orchestrationCaller)?.sessionId)
+      const joinWorker = joining && (await joining)
       if (!isGroupAddress(to) && !to.startsWith('run:') && !to.startsWith('dispatch:')) {
         const recipient = resolveBareOrchestrationRecipient({
           runtime,
@@ -289,7 +296,8 @@ export const ORCHESTRATION_SEND_METHODS = [
           sentSessionRequest: federatedTarget ? null : sentSessionRequest,
           mutationReceiptKey: context.orchestrationMutation,
           withSendWarnings: (s) => finished?.receipt(withSendReceipt(s)) ?? withSendReceipt(s),
-          bindGroupMail
+          bindGroupMail,
+          joinWorker
         })
         // Fork (BAD-1222): a service's mail to a worker keeps where its answer goes.
         await fork.forkRecordServiceMail(sent.receipt, service)
@@ -308,7 +316,8 @@ export const ORCHESTRATION_SEND_METHODS = [
         legacyCoordinatorRunId: context.legacyCoordinatorRunId,
         revalidateLegacyCoordinator,
         recordMutationReceipt,
-        withSendWarnings
+        withSendWarnings,
+        joinWorker
       })
     })
   })

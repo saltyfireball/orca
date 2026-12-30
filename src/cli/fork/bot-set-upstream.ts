@@ -4,7 +4,7 @@
 // fork's handler keeps --all, --clear, a custom ACP agent and its profile, Tidy-up and approver flags.
 // BAD-2197: how a bot works (--code-work, --questions, --all-bots) is upstream's alone.
 import { CLI_GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
-import { isBotAgent } from '../../shared/bot-types'
+import { isBuiltInBotAgent } from '../../shared/bots/core/bot-agents'
 import { CUSTOM_ACP_AGENT } from '../../shared/fork/custom-acp-agents/custom-acp-agent-types'
 import type { ForkCustomAcpAgentsListResult } from '../../shared/fork/custom-acp-agents/custom-acp-agents-wire'
 import type { HandlerContext } from '../dispatch/dispatch'
@@ -23,11 +23,18 @@ export const UPSTREAM_BOT_SET_FLAGS: ReadonlySet<string> = new Set([
   ...WORK_CHOICE_FLAGS
 ])
 
-/** Whether the host lists custom ACP agents at all; a host without them answers no list. */
-async function listsCustomAcpAgents(ctx: Pick<HandlerContext, 'client'>): Promise<boolean> {
+/** Whether the fork saved a custom ACP agent of this name on the host; one without them has none. */
+async function isForkCustomAcpAgent(
+  ctx: Pick<HandlerContext, 'client'>,
+  name: string
+): Promise<boolean> {
   try {
-    await callCustomAcp<ForkCustomAcpAgentsListResult>(ctx, 'fork.customAcpAgents.list', {})
-    return true
+    const { result } = await callCustomAcp<ForkCustomAcpAgentsListResult>(
+      ctx,
+      'fork.customAcpAgents.list',
+      {}
+    )
+    return result.agents.some((agent) => agent.name === name)
   } catch {
     return false
   }
@@ -55,10 +62,10 @@ export async function isUpstreamBotSet(
   if (agent === CUSTOM_ACP_AGENT) {
     return false
   }
-  if (!agent || agent === 'bot' || isBotAgent(agent)) {
+  if (!agent || agent === 'bot' || isBuiltInBotAgent(agent)) {
     return true
   }
-  // Any other name is a custom agent's, or the fork's refusal naming both kinds; a host with no
-  // custom agents gives upstream's refusal.
-  return !(await listsCustomAcpAgents(ctx))
+  // Since v1.4.328 any well-formed name passes `isBotAgent`: one the fork saved is the fork's, any
+  // other goes to upstream's handler, whose host checks it against its own custom agents.
+  return !(await isForkCustomAcpAgent(ctx, agent))
 }

@@ -201,6 +201,8 @@ export type StructuredAgentSessionStatusProjection = Pick<
   turnOutcome?: AgentTurnOutcome
   statusStartedAt?: number
   /** Set only by the host's journal reads. */
+  attentionTurnAt?: number
+  /** Set only by the host's journal reads. */
   personSentAt?: number
   /** The newest async question still waiting for the person's next message; set by the host's
    *  journal reads and folded with the person's Skip into the published `awaitsAnswer`. */

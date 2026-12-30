@@ -27,11 +27,17 @@ function OutdatedNotice({ setup }: { setup: NativeChatHostSetup }): React.JSX.El
   )
 }
 
+/** The card draws the first sentence as its title, without its full stop. */
+const joined = (card: HTMLElement): string => (card.textContent ?? '').replace(/\s+/g, '')
+const plain = (notice: string): string => notice.replace(/\. /, '').replace(/\s+/g, '')
+
 function renderNotice(host: RuntimeClientTarget | undefined): string {
   cleanup()
   useAppStore.setState({ runtimeEnvironments: pairedServer })
-  render(<OutdatedNotice setup={{ signIn: null, install: null, update: null, host }} />)
-  return screen.getByText(/Antigravity CLI is older than 1\.5\.26/).textContent ?? ''
+  const { container } = render(
+    <OutdatedNotice setup={{ signIn: null, install: null, update: null, host }} />
+  )
+  return joined(container)
 }
 
 afterEach(() => {
@@ -41,19 +47,19 @@ afterEach(() => {
 describe('the outdated agy notice', () => {
   it('names the paired server whose agy is old', () => {
     expect(renderNotice({ kind: 'environment', environmentId: 'env_build' })).toBe(
-      `On build box: ${NOTICE}`
+      plain(`On build box: ${NOTICE}`)
     )
   })
 
   it('says an unnamed server is a server, not this computer', () => {
     expect(renderNotice({ kind: 'environment', environmentId: 'env_unnamed' })).toMatch(
-      /^On .+: Your Antigravity CLI/
+      /^On.+:YourAntigravityCLI/
     )
   })
 
   it('stays as it was on this computer', () => {
-    expect(renderNotice({ kind: 'local' })).toBe(NOTICE)
-    expect(renderNotice(undefined)).toBe(NOTICE)
+    expect(renderNotice({ kind: 'local' })).toBe(plain(NOTICE))
+    expect(renderNotice(undefined)).toBe(plain(NOTICE))
   })
 })
 
@@ -69,21 +75,23 @@ function CopilotNotice({ setup }: { setup: NativeChatHostSetup }): React.JSX.Ele
 describe('the outdated copilot notice', () => {
   const COPILOT = AGENT_SESSION_HOST_STATUS_COPY['copilot-outdated']
 
-  function renderCopilot(host: RuntimeClientTarget | undefined): HTMLElement {
+  function renderCopilot(host: RuntimeClientTarget | undefined): string {
     cleanup()
     useAppStore.setState({ runtimeEnvironments: pairedServer })
-    render(<CopilotNotice setup={{ signIn: null, install: null, update: null, host }} />)
-    return screen.getByText(/Copilot CLI is older than 1\.0\.121/)
+    const { container } = render(
+      <CopilotNotice setup={{ signIn: null, install: null, update: null, host }} />
+    )
+    return joined(container)
   }
 
   it('names the paired server whose copilot is old, and offers no agy update', () => {
-    expect(renderCopilot({ kind: 'environment', environmentId: 'env_build' }).textContent).toBe(
-      `On build box: ${COPILOT}`
+    expect(renderCopilot({ kind: 'environment', environmentId: 'env_build' })).toBe(
+      plain(`On build box: ${COPILOT}`)
     )
     expect(screen.queryByRole('button')).toBeNull()
   })
 
   it('stays as it is on this computer', () => {
-    expect(renderCopilot({ kind: 'local' }).textContent).toBe(COPILOT)
+    expect(renderCopilot({ kind: 'local' })).toBe(plain(COPILOT))
   })
 })

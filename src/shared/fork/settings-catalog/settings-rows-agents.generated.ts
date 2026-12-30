@@ -55,10 +55,6 @@ export const FORK_SETTINGS_ROWS_AGENTS = {
     '{"t":{"k":"boolean"},"d":"One-shot guard: repos saved before per-repo trust decisions were pinned to pre-trust.","o":true}',
   agentYoloDefaultsMigrated:
     '{"t":{"k":"boolean"},"d":"One-shot guard for adding yolo-mode default args to untouched agent launch profiles.","o":true}',
-  agentsSidebarIntroShown:
-    '{"t":{"k":"boolean"},"d":"Set after the one-time legacy Agents tab introduction has been acknowledged.","o":true}',
-  agentsSidebarMigratedFromExperimental:
-    '{"t":{"k":"boolean"},"d":"True when the profile previously opted into the legacy Agents view.","o":true}',
   antigravityAccountSwitchRunningSessions:
     '{"t":{"k":"enum","values":["ask","keep","restart"]},"d":"What a switch of agy\'s login does with agy running in terminals; absent means \'ask\'.","o":true}',
   antigravityChatAuth:

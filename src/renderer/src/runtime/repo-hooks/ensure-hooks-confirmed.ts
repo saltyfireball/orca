@@ -273,7 +273,7 @@ export async function ensureHooksApproved(
       return content.approval
     }
 
-    return confirmScriptContent(
+    const approval = await confirmScriptContent(
       state,
       repoId,
       scriptKind,
@@ -287,5 +287,6 @@ export async function ensureHooksApproved(
       paired.trust,
       paired.pairing
     )
+    return content.unreadable ? { ...approval, unreadable: true } : approval
   })
 }

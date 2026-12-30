@@ -139,7 +139,7 @@ describe('host-owned settings an agent may write alone are each judged (BAD-1998
     ).toEqual([])
   })
 
-  it.each(['experimentalSlackQuestionCards', 'nativeChatBackgroundCompaction'])(
+  it.each(['customAcpAgents', 'customCliAgents', 'nativeChatBackgroundCompaction'])(
     '%s needs a person',
     (key) => {
       expect(forkSettingNeedsPerson(key)).toBe(true)

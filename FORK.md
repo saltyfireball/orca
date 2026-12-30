@@ -1201,7 +1201,9 @@ ones `SLRM-123 `).
     `NEEDS_PERSON` or judged before it ships. `nativeChatIdleCompaction` stays reviewed: it compacts
     a chat about to go cache-cold and holds under Pause all (BAD-1546). Tests:
     `owner-actions-person.test.ts` (an agent refused, writing nothing; a person, and an agent after
-    Allow), `settings-access.test.ts`.
+    Allow), `settings-access.test.ts`. Upstream v1.4.328 (BAD-2255) removed the Slack switch (a question
+    card is posted for every bot now, and only the people the bot answers can press one) and added
+    `nativeChatHiddenMcpAppServers`, `customAcpAgents` and `customCliAgents`, which wait for a person too.
   - **Key bindings (BAD-2017).** `keybindings` (the app's shortcut overrides kept in settings;
     new ones go to `~/.orca/keybindings.json`) and `editorKeybindings` (the editor's default or
     vim bindings) were reviewed-writable, so an agent's `orca settings set` could move the keys the
@@ -1661,7 +1663,10 @@ ones `SLRM-123 `).
     user, workspace or app, never a Slack grant or a Lark app secret) and is refused on a host with
     no window and from a paired computer's agent CLI. The Orca window, a paired window and a phone
     go at once. Since upstream v1.4.326 (BAD-2162) `bots.teams.setUp`, `linkMe` and `disconnect` are
-    held too; Teams itself is off for every account its cloud does not list it for. The reads stay
+    held too; Teams itself is off for every account its cloud does not list it for. Since v1.4.328
+    (BAD-2255) so are `bots.plugin.connect`, `retry` and `disconnect` for a chat app a plugin adds
+    (`bots-plugin.ts`; the feature is off without `ORCA_CHAT_APP_PLUGINS=1`), and a teammate may not
+    connect one to a shared bot (`teammate-chat-app-setup.ts`). The reads stay
     open: `state`, `bots.github.users`, `bots.linear.members`, `bots.slack.members`,
     `bots.lark.people` and `bots.teams.file`, `name` and `people`. Code:
     `src/main/fork/pairing-person/connector-setup-person.ts` (`FORK_CONNECTOR_SETUP_HELD` and
@@ -7685,6 +7690,15 @@ ones `SLRM-123 `).
       refused with no window and the bot check then refuses its name; its `--replace`, `env set`
       and `env unset` are refused when the person says no and change nothing; an allowed add saves;
       a person's add saves at once. With the host gate undone the two refusal cases fail.
+    - **Upstream's own custom agents (BAD-2255).** Upstream v1.4.328 has custom ACP agents
+      (`customAcpAgents`), custom terminal agents (`customCliAgents`) and an ACP registry of its own.
+      Both settings hold a program the host runs and its env values, so an agent's `orca settings` write
+      waits for a person and their values are never printed (`settings-access.ts`,
+      `settings-needs-person-more.ts`). Settings calls `acpRegistry.install`, `probe` and
+      `removeRuntime`; the orca CLI calling one waits for a person (action `custom-acp-agent`) and is
+      refused on a host with no window (`acp-registry-person.ts`, hook in `acp-registry-methods.ts`).
+      `orca bot set --agent NAME` takes a name saved with `orca agent custom add` through the fork's path
+      and any other well-formed name through upstream's, whose host checks that it can run.
     - **The question shows all of it (BAD-2078).** The add's question named only the command and
       arguments, cut at 300 characters, so a variable such as `NODE_OPTIONS`, the working folder or
       the end of a long command went unseen. It now has the whole command, the working folder and
@@ -18110,6 +18124,7 @@ Apply these in this order. Each one is a single commit.
 898. `BAD-2243 A bot's own post and edit commands have keys and login tokens taken out of text, titles, lists, buttons and Slack cards on the computer, and of text again in the Blackfish connector Worker; post ids stay`
 899. `BAD-2257 orca gmail send holds a mail with a key in it and saves a copy without it; an agent's Linear, Jira, GitHub, GitLab and review texts, the notify webhook and phone pushes have keys and login tokens taken out; a person's text from the app stays`
 900. `BAD-2264 orca skills share refuses an agent's skill that holds a key, naming the file and line and never the value; a person sees them in the terminal or the app and may go on; .env files are left out unless a person adds them`
+901. `BAD-2255 Upstream v1.4.328 merged: an agent's install, probe or removal of an ACP registry program and a plugin chat app's setup wait for a person, and a .deb or .rpm never registers or follows upstream's package repository`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -18317,9 +18332,8 @@ Upstream files only get short hooks, which keeps merges small:
   `installMainProcessQuitHandlers()` in `src/main/index.ts`; `guardForkRestart` wraps the
   `app:relaunch` and `app:restart` handlers in `src/main/ipc/app.ts`; `guardForkUpdateInstall`
   wraps `updater:quitAndInstall` in `src/main/updater/lifecycle/updater-ipc-handlers.ts`;
-  `guardForkAutomaticInstall` wraps the `quitAndInstall('automatic')` call in
-  `src/main/updater/lifecycle/update-downloads.ts` (BAD-945), so an automatic update
-  installs once no chat is mid-turn; `guardForkRemoteInstall` wraps the `quitAndInstall('remote')`
+  since v1.4.328 an automatic update never restarts the app, so BAD-945's
+  `guardForkAutomaticInstall` is gone; `guardForkRemoteInstall` wraps the `quitAndInstall('remote')`
   call in `installRemoteServerUpdate` (`src/main/updater/lifecycle/remote-server-updates.ts`,
   BAD-1227) and its answer goes out as the install result's optional `waiting`
   (`RemoteServerUpdateInstallWait`, `remote-server-update.ts`); the shared install stage
@@ -20271,8 +20285,8 @@ Upstream files only get short hooks, which keeps merges small:
   declares it.
 - Automation makers (BAD-1129), small edits in stock files: `automation-definition.ts` adds
   `forkMaker` to `Automation` and `AutomationUpdateInput`; `automation-create-identity.ts` spreads
-  `forkAutomationCreateMaker()`; `automation-definition-update.ts` (`updateAutomation` and
-  `updateAutomations`) writes the merged record `forkStampAutomationMaker` returns; `bots/sharing/share-create-deps.ts` and
+  `forkAutomationCreateMaker()`; `automation-definition-update.ts` (the runtime's
+  `parts.commands.automations.update`) writes the merged record `forkStampAutomationMaker` returns; `bots/sharing/share-create-deps.ts` and
   `bots/composio/composio-ingress.ts` create in `runAsOrcaAutomationMaker`; `botGroupTurnBody` takes
   `member: { botId, botName }` (`bot-group-delivery.ts` passes the turn) in place of `botName`, and
   `botGroupPostLabel` takes the reader's bot id (null for a remote member);
@@ -20357,7 +20371,7 @@ Upstream files only get short hooks, which keeps merges small:
   intersects `ForkUpdateChannelSettings`; `ForkSettingsPane.tsx` lists the card and
   `third-party-notices-search-entry.ts` adds its search entry to the About section. The settings
   catalog is regenerated. No RPC params change.
-  BAD-1602: `update-check-schedule.ts` (`scheduleAutomaticUpdateCheck`) passes its delay through
+  BAD-1602: `updater/checks/update-check-schedule.ts` (`scheduleAutomaticUpdateCheck`) passes its delay through
   `forkDevUpdateCheckDelayMs` before arming the timer.
   BAD-1854: `resolve-default-release-feed.ts` returns not available before the stable fallback
   when `forkDevBuildNewerThanReleases`; `update-check-failures.ts` (`sendCheckFailureStatus`)
@@ -20368,8 +20382,8 @@ Upstream files only get short hooks, which keeps merges small:
   stays referenced) and then takes a failure's label and tooltip from `updateFailurePill`, and
   `SidebarUpdatePill.test.tsx` expects them.
   BAD-1990: `remote-server-updates.ts` extends `ForkUpdateCheckWatch` (one import, the extends
-  line) in place of `UpdaterNudge`; `update-check-schedule.ts` (`scheduleAutomaticUpdateCheck`)
-  clears `autoUpdateCheckTimer` when the timer fires.
+  line) in place of `UpdaterNudge`. Since v1.4.328 `createUpdaterCollaborators` installs the watch over
+  the parts it wraps, and upstream clears a fired timer itself.
 
 - Blackfish share links and feeds (BAD-1890), small edits in stock files, each a call to
   `src/main/fork/blackfish-share/blackfish-share-hosts.ts`: `artifact-cloud-config.ts` takes its
@@ -20546,7 +20560,7 @@ Upstream files only get short hooks, which keeps merges small:
   `initialize` advertises `embeddedContext`. `NativeChatPromptEditor.tsx` (`insertFileReferences`),
   `native-chat-composer-image-references.ts` (`insertImageReferences`) and
   `use-native-chat-resolved-path-attachments.ts` (the no-editor fallback) place the insertion with
-  `attachmentInsertionPoint` (the editor through one spread, `forkFileReferencesAt` in
+  `attachmentInsertionPoint` (the editor through `forkFileReferencePosition` in
   `src/renderer/src/fork/attachment-insert/file-reference-insert.ts`, since BAD-1640).
 - Idle repositories (BAD-1203): `worktree-scan-admin-budget.ts` (where upstream v1.4.314 moved
   `staggeredReconcileCeilingMs` from `repo-worktree-admin-fingerprint.ts`) imports `STATE_CACHE_MS`
@@ -20695,7 +20709,7 @@ Upstream files only get short hooks, which keeps merges small:
   BAD-1628 adds `--no-recurse-submodules` to the background fetch in
   `runtime-remote-fetch-controller.ts`; the filter overrides are in fork files only.
 - Chat checkpoints with the checkout's filters off (BAD-2161), small edits in stock files under
-  `src/main/native-chat/checkpoints/`: `runCheckpointGit` in `git-checkpoint-env.ts` puts
+  `src/main/native-chat/checkpoints/git/`: `runCheckpointGit` in `git-checkpoint-env.ts` puts
   `target.forkFilters.args` before every command but `config` (`-lfs-stage`, `-seed` and
   `-file-identity`, which start git themselves, spread it too); `-capture` and `-cleanup` (the copy, and the
   delete's `update-ref` since BAD-2199) take their target from `forkCaptureFiltersOff`, `-restore` and `-restore-context` (per submodule) from
@@ -21297,9 +21311,9 @@ any chat is busy, and asks first. The code is `src/main/fork/restart-guard/`.
 - **Update installs count terminal agents (BAD-1136):** an agent working in one of this host's
   terminal panes is listed and waited for too ("running TOOL" or "working on a turn"). Every
   decision is in the trace as `restart_guard_decision` (kind, outcome, reason, counts).
-- **Automatic updates (BAD-945):** an update that installs by itself (Settings > About, automatic
-  updates) waits, with no dialog, until no chat is busy (the dock bar and the update card show the
-  wait as for Restart When Idle; Restart Now and Stop Waiting work the same), then installs.
+- **Automatic updates (BAD-945, changed by upstream v1.4.328):** an automatic update downloads in the
+  background and installs when the app quits (on Windows only when a person asks). It restarts
+  nothing by itself, so there is no wait to hold; the quit asks the restart guard as any quit does.
 - **Installs a phone or paired client asks for (BAD-1227):** Restart Orca on the phone's Update
   Orca sheet, or any client's `updater.install`, waits the same way: with no dialog, until no chat
   is mid-turn and no terminal agent works (the update card shows the wait here, with Restart Now
@@ -24768,3 +24782,103 @@ uses in 972 files before, 2,242 in 977 after. No name has fewer uses. Higher: th
 
 Settings: `botWorkIntro` and `unifiedSidebarIntro` are markers the app keeps itself;
 `experimentalNewAgentLoader` is reviewed writable. The catalog is regenerated.
+
+## Merge notes: upstream v1.4.328 (BAD-2255)
+
+285 files conflicted (`git merge --no-ff v1.4.328` on `main`, 1,785 commits); `package.json` takes the tag's
+version. v1.4.327 is a release branch, so it is not an ancestor of v1.4.328 and Git picks an older base:
+merging the content with `--merge-base=v1.4.327` leaves 162 conflicts, and the commit keeps both parents.
+The largest moves: the runtime's automation calls are in
+`runtime.parts.commands.automations.{create,update,list,show,runForEvent,...}`, the checkpoint Git files in
+`native-chat/checkpoints/git/`, the update checks in `updater/checks/`, and the phone's new workspace form
+is a launcher.
+
+Fork rules the merge broke without a conflict, all fixed:
+
+- Upstream's ACP registry downloads and runs programs on the host, and the orca CLI could call it by hand.
+  See "Upstream's own custom agents".
+- A .deb or .rpm shipped upstream's archive key, so its install script registered upstream's package
+  repository. See "Linux packages never follow upstream's repository" below.
+- Memory upkeep reads group chats now (d882aa89622), and found where the owner's words begin by
+  upstream's room layout. The fork's adds the room id and a line after it, so other members' words
+  counted as the owner's (`bot-group-turn-words.ts`).
+- A supervised server's check for a version with no fork package said to try again later, not to use
+  `orca servers update` (BAD-1876): upstream answers that case earlier now.
+- `isBotAgent` takes any well-formed name now, so the fork's checks for a built-in agent ask
+  `isBuiltInBotAgent`, and `orca bot set` sends each name to the host that can check it.
+- The update watch (BAD-1990) set a timer before start-up had armed its own.
+- An item's step made by a teammate's call (`bots.items.owner.step`) is not open to members.
+
+**Linux packages never follow upstream's repository.** Upstream's .deb and .rpm (fab25fc5ec4) carry its
+archive key, `after-install.sh` registers its APT or RPM repository when the key is there, and the updater
+then leaves updates to that repository, whose package has this one's name: its next release would replace
+the fork. `config/electron-builder.config.cjs` ships no key, so nothing is registered, and
+`FORK_LINUX_REPO_UPDATES_THIS_BUILD` (`src/main/fork/linux-repo/linux-repo-updates.ts`, used in
+`linux-update-package-type.ts`) is false, so a repository a machine already has never counts as this
+build's updater.
+
+The card's checklist:
+
+- Upstream's custom ACP and terminal agents (3f94ef9436c): fixed. `customAcpAgents` and `customCliAgents`
+  need a person (`settings-needs-person-more.ts`), beside BAD-2053.
+- Members of a shared bot (7b59eac277b): holds. `memberTurnRefuses` and `withCallerHome` sit beside the
+  fork's teammate gates, and no fork gate in those files has fewer uses.
+- An automation keeps the access of its person (b4a171d8626): not in this tag.
+- Automations started by Teams messages (95d93df3779): holds. They go through `runForEvent`, so Pause all,
+  the maker and the caps are asked. Off, as the cloud lists no `triggers.teams`.
+- Plugins that connect a chat app (349ac2a4774): off without `ORCA_CHAT_APP_PLUGINS=1`. Their setup calls
+  are held for a person and refused to a teammate all the same.
+- Chats that move to another account with commands running (0275bf09394), and one more retry of a held Codex
+  chat (a4ed9115d57): hold. Both go through the usage-limit continue and its account holds.
+- A late answer continues a finished worker (c32d9595b00): holds. It starts through
+  `startWorkerFollowUp`, so Pause all and the task's profile are asked, and `forkRelayedReplyGate` is still
+  first in `reply-method.ts`. A paired server's report wakes a room (ea4cc87c8ce): holds. It only binds the
+  follow-up to the room's request.
+- Automation results from a saved outbox (b87162c9a05): holds.
+- Switches for agent hooks (03592dcb19c): hold. Only the app's window sets them; `agentHookAdmission` and
+  `agentStatusHooksEnabled` need a person in `orca settings`.
+- Updates that install by themselves (27cb712e950): hold. They download in the background and install on
+  quit, so BAD-945's guard has nothing left to hold and is removed. The day's wait is unchanged.
+- Linux packages with upstream's repository (fab25fc5ec4): fixed, above.
+- Deletes: a VM with its last workspace (f1a3b295935) and a multi-repo workspace with a missing member
+  (816325ec923): hold. The missing-drive, nested repository and snapshot checks still come first.
+- More rewind changes (cb6a774db84): hold. `forkKeeper.keepBesides` also takes upstream's files of unknown
+  age and respelled names, and every Git call still runs with the checkout's filters off.
+
+Looked at beyond the card:
+
+- Slack question cards for everyone (9ec4bf56f06) and item question cards in Telegram and Lark
+  (bf7a3c8543c): the owner or someone on Who can ask presses one, and the answer is saved under their name.
+  In Telegram `forkTelegramTap` still judges the tap first.
+- `chatMove.*` and `threads.change`: refused to anyone but a person, and `chatMove.create` starts no turn.
+  `bots.resultPlaces`, `bots.slack.ownerSignInOffered` and `diagnostics.hostLoad` only read.
+- A status webhook for custom terminal agents (633e14523c2): the local hook server and its token, status
+  only.
+- `pause-all-starters.test.ts` finds no start that is not in the table; its sites name `runForEvent`.
+
+Not covered: a Microsoft Teams company a teammate set up stays on the bot after they are removed, as
+`teamsCompanies` records no maker. No teammate can set one up while Teams is off.
+
+Decided here: an image is still drawn in the page by the fork while its setting is on; with it off,
+upstream's new page shows the image, where before nothing did.
+
+Tools and tests: `withFlatParts` maps the automation calls to their old flat names. Tests upstream deleted
+and the fork keeps were moved to upstream's new behavior.
+
+Upstream tests that fail because of a fork rule, as in v1.4.327: three cases of `rewind-checkpoint-service`
+(BAD-2161, BAD-2233), and one of `claude-profile-wsl-router`, which counts the second pointer file the fork
+writes for terminals (BAD-1372).
+
+Hook counts, counted as for v1.4.327: 2,368 uses in 976 files before, 2,372 in 980 after. Fewer:
+`guardForkAutomaticInstall` (above), `forkFileReferencesAt` (now `forkFileReferencePosition`) and
+`useDesktopDefaultWorktreeHost` (the launcher picks the host). `forkIsVisualImageFileName` moved from the
+grammar to the file read. More: the two holds and the Linux switch above, and three in the phone's launcher.
+
+Main chunk budgets (`fork-chunk-budgets.ts`): upstream's shared worker chunks grew to the edge of their
+budgets. The journal reader's headroom is 40 KiB, and the Codex trust worker and the Warp theme parser get
+8 KiB each. The worktree catalog worker has 562 bytes left, so the next fork line in a chunk it shares may
+need the same.
+
+Settings: `customAcpAgents`, `customCliAgents`, `nativeChatEscapeToStop`, `nativeChatMcpApps` and
+`nativeChatHiddenMcpAppServers` need a person; `paneHeaderHiddenButtons` is reviewed writable. The catalog
+is regenerated.

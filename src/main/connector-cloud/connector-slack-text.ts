@@ -230,8 +230,7 @@ const shown = (s: string) => forkShownText(redactLocalPaths(s))
 const cleanField = (s: string, max: number) => shown(s).trim().slice(0, max).trim()
 
 /** Redacts local paths and trims an item-ask card title to the wire length limit. */
-export const sanitizeSlackItemAskTitle = (title: string): string =>
-  cleanField(title, L.maxTitleChars)
+const sanitizeSlackItemAskTitle = (title: string): string => cleanField(title, L.maxTitleChars)
 
 /** Redacts local paths in every item-ask transport field (title, prompts, labels, details, prose),
  *  omits structured supplemental context/images/hidden fields, and fails closed on collisions. */

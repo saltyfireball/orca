@@ -365,6 +365,9 @@ const SECRETS: SettingsKey[] = [
   'opencodeSessionCookie',
   'httpProxyUrl',
   'agentDefaultEnv',
+  // v1.4.328 merge: each agent's env, kept in the setting itself, can hold an API key.
+  'customAcpAgents',
+  'customCliAgents',
   'forkInboxNotifyWebhookUrl',
   // SLRM-2311: a heartbeat address usually carries the monitor's check token.
   'forkServerHeartbeatUrl'

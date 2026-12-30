@@ -41,9 +41,15 @@ afterEach(async () => {
   attachForkWebhooks({
     userDataPath: testState.dir,
     runtime: {
-      runAutomationNow: async () => ({ id: 'none' }),
-      automationOwnerPrecondition: () => null,
-      parts: { host: { requireStore: () => ({ getSettings: () => ({}) }) } }
+      parts: {
+        commands: {
+          automations: {
+            runNow: async () => ({ id: 'none' }),
+            ownerPrecondition: () => null
+          }
+        },
+        host: { requireStore: () => ({ getSettings: () => ({}) }) }
+      }
     }
   })
   vi.restoreAllMocks()
@@ -75,9 +81,13 @@ async function start(store: Store) {
   attachForkWebhooks({
     userDataPath: testState.dir,
     runtime: {
-      runAutomationNow: (id) => service.runNow(id),
-      automationOwnerPrecondition: () => null,
       parts: {
+        commands: {
+          automations: {
+            runNow: (id) => service.runNow(id),
+            ownerPrecondition: () => null
+          }
+        },
         host: {
           requireStore: () => ({
             getSettings: () => ({ forkWebhooks: { enabled: true, bindHost: '127.0.0.1', port } }),

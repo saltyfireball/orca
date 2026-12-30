@@ -101,6 +101,9 @@ function thisComputer() {
       getSettings: () => settings,
       updateSettings: (patch) => {
         settings = { ...settings, ...patch }
+      },
+      updateSettingsAndFlush: async (patch) => {
+        settings = { ...settings, ...patch }
       }
     },
     {

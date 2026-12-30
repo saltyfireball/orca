@@ -1,6 +1,6 @@
 import { showWorktreeCreateWarningToast } from './worktree-create-warning-toast'
 import { forkAskCreateAnyway } from '@/fork/low-disk-create/fork-create-anyway'
-import { reviewSetupTrustMismatch } from './created-worktree-setup-trust'
+import { reviewSetupTrustMismatch, warnSetupNotChecked } from './created-worktree-setup-trust'
 import { runtimeRpcTargetForAuthorityKey } from '@/runtime/rpc/targets/runtime-client-target'
 import { repoHostId } from '../listing/worktree-host-ownership'
 import {
@@ -183,6 +183,10 @@ export function createCreateWorktree(
             target,
             options?.hookTrustContext
           )
+          // After a mismatch the host did read a script, and the review above offers it.
+          if (options?.setupNotChecked && !result.setupTrustMismatch) {
+            warnSetupNotChecked(get(), repoId, creationHostId, options.setupNotChecked)
+          }
           showCreatedWorktreeBaseRefNotices(result, target, creationHostId, get)
           return { ...result, worktree: adoptedWorktree }
         } catch (error) {

@@ -9,6 +9,7 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 // Fork (FORK.md "MCP profiles"): automation chats launch in the background launch scope.
 import { launchBackgroundAgentOnHost as launchAgentOnHost } from '../../fork/mcp-profiles/mcp-background-launch'
 import { reuseAutomationChat } from './automation-chat-session-reuse'
+import { resolveLocalExistingWorkspace } from './automation-existing-workspace'
 import { AutomationLaunchWithdrawnError, type AutomationLaunchGate } from './automation-launch-gate'
 import { buildHeadlessAutomationWorkspaceNaming } from './automation-workspace-create'
 import type { AutomationRepoRunTarget } from '../ownership/run-target-resolution'
@@ -21,6 +22,7 @@ import {
 } from './automation-agent-run-result'
 import { automationRunOperationId, AUTOMATION_AGENT_CALLER } from './automation-run-operation'
 import { createAutomationDispatchToken } from '../ownership/dispatch-tokens'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { tuiAgentDisplayName } from '../../../shared/agent-launch/catalog/tui-agent-display-names'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import {
@@ -57,6 +59,9 @@ export async function launchAutomationChatAgent(
   runtime: OrcaRuntimeService,
   request: AutomationChatLaunchRequest
 ): Promise<AutomationChatAgentLaunch> {
+  if (request.automation.workspaceMode === 'existing') {
+    await resolveLocalExistingWorkspace(runtime, request.automation, request.target)
+  }
   try {
     const accepted = await launchChat(runtime, request)
     // Display lookups after this never fail a run whose prompt the agent took.
@@ -111,6 +116,10 @@ async function launchChat(
   request: AutomationChatLaunchRequest
 ): Promise<AutomationChatAgentLaunch> {
   const { automation, run, target, gate } = request
+  if (!isTuiAgent(automation.agentId)) {
+    throw new Error(`Unsupported automation agent "${automation.agentId}".`)
+  }
+  const agent = automation.agentId
   let published: AutomationChatAgentLaunch | undefined
   if (automation.reuseSession && automation.workspaceId) {
     // Fork (BAD-1861): a chat's wait goes into the chat that made it, or fails saying it was closed.
@@ -120,13 +129,13 @@ async function launchChat(
     }
   }
   const setup = automationCanonicalLaunchSetup(automation)
-  const views = automationLaunchInputs(automation.agentId, setup)
+  const views = automationLaunchInputs(agent, setup)
   const operationId = automationRunOperationId(run, 'fresh-launch')
   gate.check()
   try {
     const result = await launchAgentOnHost(
       {
-        agent: automation.agentId,
+        agent,
         operationId,
         surface: 'chat',
         ...(views.chatSessionOptions !== undefined

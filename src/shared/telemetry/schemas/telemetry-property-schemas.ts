@@ -211,7 +211,6 @@ export const SETTINGS_CHANGED_WHITELIST = [
   'experimentalMobile',
   'experimentalPet',
   'browserExtensionsEnabled',
-  'experimentalActivity',
   'experimentalActivityCenter',
   'experimentalAppRail',
   'experimentalAgentDashboardPopout',

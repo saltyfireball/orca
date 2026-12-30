@@ -1,6 +1,7 @@
 import { BotGroupDb } from '../runtime/orchestration/db/bot-groups/bot-group-store-db'
 import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { noClientBrowserPages } from '../runtime/rpc/testing/no-client-browser-pages.test-fixtures'
+import type { RuntimeAutomationCommands } from '../runtime/integrations/automations/runtime-automation-commands'
 import type { RuntimeParts } from '../runtime/parts/runtime-part-list'
 import SyncDatabase from '../sqlite/sync-database'
 
@@ -21,10 +22,30 @@ const DATABASE_STORES = [
   'workerStops'
 ] as const
 
+// Upstream v1.4.328 moved the runtime's automation methods to `parts.commands.automations`.
+const AUTOMATION_METHODS: Record<string, string> = {
+  list: 'listAutomations',
+  show: 'showAutomation',
+  create: 'createAutomation',
+  update: 'updateAutomation',
+  delete: 'deleteAutomation',
+  runNow: 'runAutomationNow',
+  rerun: 'rerunAutomation',
+  runForEvent: 'runAutomationForEvent',
+  cancelRun: 'cancelAutomationRun',
+  listRuns: 'listAutomationRuns',
+  listRunsPage: 'listAutomationRunsPage',
+  showRun: 'showAutomationRun',
+  ownerPrecondition: 'automationOwnerPrecondition',
+  setService: 'setAutomationService'
+}
+
 type FlatParts<T> = {
   [Name in keyof RuntimeParts]: Name extends 'bots'
     ? T & { records: T extends { bots: infer Bots } ? Bots : undefined }
-    : T
+    : Name extends 'commands'
+      ? T & { automations: RuntimeAutomationCommands }
+      : T
 }
 
 export function withFlatParts<T extends object>(fake: T): T & { parts: FlatParts<T> } {
@@ -46,9 +67,23 @@ export function withFlatParts<T extends object>(fake: T): T & { parts: FlatParts
     get: (target, name) =>
       Reflect.get(target, name === 'records' && !('records' in target) ? 'bots' : name)
   })
+  const automations = new Proxy(fake, {
+    get: (target, name) => {
+      const flat = typeof name === 'string' ? AUTOMATION_METHODS[name] : undefined
+      return Reflect.get(target, flat && flat in target ? flat : name)
+    }
+  })
+  const commands = new Proxy(fake, {
+    get: (target, name) =>
+      name === 'automations' && !('automations' in target) ? automations : Reflect.get(target, name)
+  })
+  const answers: Record<string, object> = { browser, bots, commands }
   const parts = new Proxy(
     {},
-    { get: (_, part) => (part === 'browser' ? browser : part === 'bots' ? bots : fake) }
+    {
+      get: (_, part) =>
+        typeof part === 'string' && Object.hasOwn(answers, part) ? answers[part] : fake
+    }
   )
   Object.defineProperty(fake, 'parts', { value: parts, configurable: true, enumerable: true })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the proxies above answer as every part.

@@ -18,8 +18,6 @@ export type BotsDbWorkerRequest = {
   inodeKey?: string
   op: string
   args: unknown[]
-  /** Live host toggle for Slack item-question intents on items calls. */
-  slackIntentsEnabled?: boolean
 }
 
 export type BotsDbWorkerResponse =

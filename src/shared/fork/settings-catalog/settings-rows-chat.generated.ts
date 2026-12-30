@@ -63,6 +63,10 @@ export const FORK_SETTINGS_ROWS_CHAT = {
     '{"t":{"k":"boolean"},"d":"Spellcheck and autocorrect (system text replacement) in the chat composer; absent means on.","o":true}',
   nativeChatContinueInTerminalButton:
     '{"t":{"k":"boolean"},"d":"The chat header\'s Open a copy in terminal button; off for new profiles, on for older ones.","o":true}',
+  nativeChatEscapeToStop:
+    '{"t":{"k":"enum","values":["confirm","ignore","stop"]},"d":"What pressing Escape in the chat box does while a turn runs. Absent means `confirm`.","o":true}',
+  nativeChatHiddenMcpAppServers:
+    '{"t":{"k":"array","of":{"k":"string"}},"d":"MCP servers whose apps the person hid: their calls start without the app.","o":true}',
   nativeChatIdleCompaction:
     '{"t":{"k":"boolean"},"d":"On by default: compact a long idle Claude chat before its prompt cache expires.","o":true}',
   nativeChatIdleStopMinutes:
@@ -77,6 +81,8 @@ export const FORK_SETTINGS_ROWS_CHAT = {
     '{"t":{"k":"boolean"},"d":"Hovering a web link in chat or a terminal fetches the page to preview it; absent means on. GitHub cards ignore this.","o":true}',
   nativeChatMarkNewMessages:
     '{"t":{"k":"boolean"},"d":"A \\"New\\" line above what arrived while the reader was away. Absent follows the default below.","o":true}',
+  nativeChatMcpApps:
+    '{"t":{"k":"boolean"},"d":"MCP Apps open under the tool calls that return them; off leaves each a press away. Absent means on.","o":true}',
   nativeChatOpenedPullRequests:
     '{"t":{"k":"boolean"},"d":"A card under a chat turn that opened a pull request; absent means on.","o":true}',
   nativeChatPermissionMode:

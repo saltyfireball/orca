@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { app } from 'electron'
 import {
@@ -20,6 +21,7 @@ import { takingOverSkills } from '../host-takeover/known-skill-digests'
 import { installHandingOverSkillReceipts } from '../host-takeover/wsl-host-skill-takeover'
 import { forkRefuseListedSkills } from '../../fork/skill-kill-list/skill-install-gate'
 import { skillInstallFailureFromError } from '../install/skill-install-operation-error'
+import { throwIfSkillTransferCancelled } from '../runtime-transfer/skill-transfer-rpc-retry'
 import { getSkillRuntimeCapabilities } from '../runtime-transfer/skill-runtime-capability'
 import { recordSkillCapabilityAbsence } from '../observability/skill-operation-observability'
 import {
@@ -85,8 +87,9 @@ export async function installSkillBundleCloudGrant(
   if (!('skills' in manifest)) {
     throw new Error('skill-bundle-cloud-manifest-required')
   }
+  // Late host cancellation must never address a retry with the same desktop ID.
   const request: SkillBundleInstallRequest = {
-    operationId: input.operationId,
+    operationId: input.environmentId ? randomUUID() : input.operationId,
     package: {
       packageId: grant.version.packageId,
       versionId: grant.version.versionId,
@@ -105,11 +108,12 @@ export async function installSkillBundleCloudGrant(
     if (!environmentId) {
       return {
         status: 'ok' as const,
-        value: await runtime.installSharedSkillBundleRequest(request, undefined, onProgress)
+        value: await runtime.installSharedSkillBundleRequest(request, signal, onProgress)
       }
     }
     const userDataPath = app.getPath('userData')
     const capabilities = await getSkillRuntimeCapabilities(userDataPath, environmentId)
+    throwIfSkillTransferCancelled(signal)
     if (!capabilities.includes(SKILL_BUNDLE_INSTALL_CAPABILITY)) {
       recordSkillCapabilityAbsence({
         capability: SKILL_BUNDLE_INSTALL_CAPABILITY,
@@ -130,6 +134,7 @@ export async function installSkillBundleCloudGrant(
         .map((skill) => skill.name)
     }
     const handedOver = await takingOverSkills(skills, request, capabilities)
+    throwIfSkillTransferCancelled(signal)
     return {
       status: 'ok' as const,
       value: await installHandingOverSkillReceipts(
@@ -165,7 +170,7 @@ export async function installSkillCloudGrant(
   signal?: AbortSignal
 ) {
   const request: SkillInstallRequest = {
-    operationId: input.operationId,
+    operationId: input.environmentId ? randomUUID() : input.operationId,
     package: {
       packageId: grant.version.packageId,
       versionId: grant.version.versionId,
@@ -185,10 +190,14 @@ export async function installSkillCloudGrant(
   const { environmentId } = input
   try {
     if (!environmentId) {
-      return { status: 'ok' as const, value: await runtime.installSharedSkillRequest(request) }
+      return {
+        status: 'ok' as const,
+        value: await runtime.installSharedSkillRequest(request, signal)
+      }
     }
     const userDataPath = app.getPath('userData')
     const capabilities = await getSkillRuntimeCapabilities(userDataPath, environmentId)
+    throwIfSkillTransferCancelled(signal)
     if (!capabilities.includes(SKILL_INSTALL_CAPABILITY)) {
       recordSkillCapabilityAbsence({
         capability: SKILL_INSTALL_CAPABILITY,
@@ -206,6 +215,7 @@ export async function installSkillCloudGrant(
       names: [grant.version.name]
     }
     const handedOver = await takingOverSkills(skills, request, capabilities)
+    throwIfSkillTransferCancelled(signal)
     return {
       status: 'ok' as const,
       value: await installHandingOverSkillReceipts(

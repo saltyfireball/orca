@@ -151,7 +151,7 @@ function machine(store: Store) {
       () => BOT_WORK_CHOICE_DEFAULTS
     )
   })
-  runtime.setAutomationService(service)
+  runtime.parts.commands.automations.setService(service)
   return {
     store,
     runtime,

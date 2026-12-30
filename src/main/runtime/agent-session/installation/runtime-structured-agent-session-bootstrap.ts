@@ -1,4 +1,8 @@
 import { installForkQueuedSenderAccess } from '../../../fork/queued-sender-access/install-queued-sender-access'
+import {
+  openCodeProfileStatus,
+  replacementOpenCodeHome
+} from '../../../opencode/accounts/opencode-account-removal'
 import type { RuntimeBots } from '../runtime-bots-contract'
 import type { agentModelCatalogDeps } from '../../session-tabs/chat/agent-model-catalog-deps'
 import type { botChatHostDeps } from '../../session-tabs/chat/bot-chat-host-deps'
@@ -30,7 +34,6 @@ import {
 import { resolveStructuredWorkerIdentityForRoot } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import { structuredAgentSettingGates } from '../launch/structured-agent-setting-gates'
 import { structuredChatWorkspaceTrustDecision } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
-import { claudeCliFlagSupport } from '../../../claude/cli-capabilities/claude-cli-flag-support'
 import { keepOpenClaudeConversations } from '../../../claude/transcripts/claude-open-chat-retention'
 import { forkChatSleepIdleSweepFor } from '../../../fork/chat-sleep/chat-sleep-sweep'
 import type { prWatchWorkspaceSources } from '../lifecycle/pr-watch-workspace-sources'
@@ -167,7 +170,6 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         () => context.requireStore(),
         botStructuredSessionWiring
       ),
-      claudeCliFlags: claudeCliFlagSupport,
       usageLimitAutoContinue: context.usageLimitAutoContinueHostDeps(),
       isWorkspaceGone: (workspaceId, hostId) =>
         workspaceRecordGone(context.requireStore(), workspaceId, hostId),
@@ -193,8 +195,11 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       },
       launchAccountHome: (record, purpose) =>
         context.resolveStructuredAgentLaunchAccountHome(record, purpose),
-      resolveSwitchAccountHome: (agent, record, permissionMode) =>
-        context.resolveStructuredAgentSwitchAccountHome(agent, record, permissionMode),
+      openCodeProfileStatus,
+      resolveSwitchAccountHome: async (agent, record, permissionMode, model) =>
+        agent === record.provider
+          ? replacementOpenCodeHome(context.requireStore().getSettings(), model, record.accountHome)
+          : context.resolveStructuredAgentSwitchAccountHome(agent, record, permissionMode),
       canSwitchAntigravityAccount: (record) =>
         hostAntigravityChatCanSwitchAccount(
           record,

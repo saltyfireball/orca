@@ -13,6 +13,7 @@ import type {
   SignOutCurrentOrcaProfileArgs,
   SignOutCurrentOrcaProfileResult
 } from '../../shared/orca-profiles/orca-profiles'
+import { loadCloudSessionOnMiss } from './cloud-session/profile-cloud-session-owner'
 import { getProfileUserDataPath } from './profile-storage-paths'
 import {
   connectCurrentOrcaProfile,
@@ -26,7 +27,7 @@ import {
   startCurrentOrcaAccountDeletion
 } from './cloud-auth/account-deletion-service'
 import { refreshCurrentOrcaProfileAuth } from './cloud-auth/profile-cloud-capability-refresh'
-import { openOrcaCloudConsole } from './cloud-console/cloud-console-link'
+import { openOrcaCloudConsole, type OpenAccountBrowser } from './cloud-console/cloud-console-link'
 import type {
   OrcaCloudConsoleOpenResult,
   OrcaCloudConsoleSection
@@ -53,7 +54,7 @@ export type OrcaAccountLifecycleHooks = {
 
 export type OrcaAccountServicePorts = {
   /** Hosts without a browser (orcad) never start the loopback flow, so they pass a refusing opener. */
-  openBrowser: (url: string) => Promise<void>
+  openBrowser: OpenAccountBrowser
   userDataPath?: () => string
   hooks?: OrcaAccountLifecycleHooks
   /** Links other features made under an account; while they exist, only that account may be
@@ -78,7 +79,7 @@ export type AccountBoundLinks = {
 
 /** One Orca account per host; Electron-free so desktop and orcad share it. */
 export class OrcaAccountService {
-  private readonly openBrowser: (url: string) => Promise<void>
+  private readonly openBrowser: OpenAccountBrowser
   private readonly userDataPath: () => string
   private readonly hooks: OrcaAccountLifecycleHooks
   private readonly accountBoundLinks: AccountBoundLinks | undefined
@@ -109,6 +110,15 @@ export class OrcaAccountService {
 
   // Fork (BAD-1908): which cloud provider each of the person's accounts is on.
   private readonly forkCloudAccounts = new ForkCloudAccounts(() => this.userDataPath())
+
+  readAuthStatus(): OrcaProfileAuthStatus | Promise<OrcaProfileAuthStatus> {
+    const auth = this.getAuthStatus()
+    const load =
+      auth.cloud && auth.persistence === 'none'
+        ? loadCloudSessionOnMiss(auth.activeProfileId, this.userDataPath())
+        : undefined
+    return load ? load.then(() => this.getAuthStatus()) : auth
+  }
 
   getAuthStatus(): OrcaProfileAuthStatus {
     return getCurrentOrcaProfileAuthStatus(this.userDataPath())
@@ -194,7 +204,8 @@ export class OrcaAccountService {
   async refreshAuth(options?: {
     notifyUnchanged?: boolean
   }): Promise<RefreshCurrentOrcaProfileAuthResult> {
-    const previous = options?.notifyUnchanged === false ? this.getAuthStatus() : undefined
+    const status = options?.notifyUnchanged === false ? this.readAuthStatus() : undefined
+    const previous = status instanceof Promise ? await status : status
     const result = await refreshCurrentOrcaProfileAuth(this.userDataPath())
     const statusChanged =
       result.status === 'refreshed' ||

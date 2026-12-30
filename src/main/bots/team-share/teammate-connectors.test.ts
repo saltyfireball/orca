@@ -38,8 +38,11 @@ import { startTelegramPairing } from '../../telegram/telegram-setup-service'
 import { FORK_OWNER_ONLY_SETUP } from '../../fork/teammate-chat-app-setup/teammate-chat-app-setup'
 import { FORK_OWNER_CONNECTS_CHAT_APPS } from '#shared/fork/teammate-chat-app-setup'
 import { DECLARED_RPC_CALLERS } from '../../runtime/rpc/callers/declared-rpc-callers.generated'
+import { runBotsDbWorkerInProcess } from '../work/bot-work-worker.test-fixture'
+import { closeBotsDbStores } from '../db-worker/bots-db-worker-entry'
 import { withInMemorySessions } from '../../runtime/construction/test-context/in-memory-session-store-fixture'
 
+vi.hoisted(() => void (process.env.ORCA_CHAT_APP_PLUGINS = '1'))
 const ALL_RPC_METHODS = await loadAllRpcMethods()
 
 // Setup Homes kept in a folder of the test's own, as a restart reads them back.
@@ -78,7 +81,8 @@ vi.mock('../../lark/lark-register-client', async (importOriginal) => ({
     verificationUriComplete: 'https://accounts.example/qr',
     intervalSec: 5,
     expiresAt: 4_000_000_000_000,
-    region: 'lark'
+    region: 'lark',
+    pollRegion: 'feishu'
   }))
 }))
 vi.mock('../tools/bot-tools-host', async (importOriginal) => ({
@@ -128,7 +132,7 @@ const device: BotShareDevice = {
   botId: AGENT.id,
   accountId: 'acct-mate'
 }
-const TEAMMATE = botShareCallerScopeOf(device, [BOTS_SHARE_WORKSPACES_CAPABILITY])
+const TEAMMATE = botShareCallerScopeOf(device, [BOTS_SHARE_WORKSPACES_CAPABILITY], 'full')
 
 let runtime: OrcaRuntimeService
 let dispatcher: RpcDispatcher
@@ -141,6 +145,7 @@ function fake<T>(value: unknown): T {
 
 const hasBots = (...bots: Bot[]) => vi.mocked(runtime.parts.bots.records.list).mockReturnValue(bots)
 beforeEach(() => {
+  runBotsDbWorkerInProcess()
   runtime = new OrcaRuntimeService(
     fake(withInMemorySessions({ getBots: () => [AGENT], getSettings: () => ({}) }))
   )
@@ -156,6 +161,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers()
+  closeBotsDbStores()
   vi.restoreAllMocks()
 })
 
@@ -417,11 +423,7 @@ it('refuses a teammate “It’s me” in Teams, which links the owner’s accou
   // Called straight, whatever a screen hides.
   expect(await refusalOf('bots.teams.linkMe', { pressed: 'sealed' })).toBe('refused')
   expect(handled).not.toHaveBeenCalled()
-  const company = {
-    companyId: '11111111-0000-4000-8000-000000000000',
-    state: 'installed',
-    since: 1
-  }
+  const company = { companyId: OTHER_COMPANY, state: 'installed', since: 1 }
   const bot = makeTestBot({
     ...AGENT,
     teamsCompanies: [fake({ ...company, domain: 'acme.example' })]
@@ -539,6 +541,7 @@ it('answers a pressed card only in the presser’s Home, and holds an app for on
 
 // Each value the owner's record or host holds that no teammate may read says SECRET.
 const TEAMS_COMPANY = '11111111-1111-4111-8111-111111111111'
+const OTHER_COMPANY = '22222222-2222-4222-8222-222222222222'
 const LINKS: { [Field in BotWakeConnectionField]-?: Bot[Field] } = {
   slack: { appId: 'A1', teamId: 'T1', ownerUserId: 'SECRET' },
   slackApps: [{ appId: 'A1', teamId: 'T1', ownerUserId: 'SECRET' }],
@@ -550,15 +553,14 @@ const LINKS: { [Field in BotWakeConnectionField]-?: Bot[Field] } = {
     { companyId: TEAMS_COMPANY, state: 'installed', since: 1, ownerUserId: 'SECRET' }
   ],
   telegramBots: [{ telegramBotId: '7001', botUsername: 'scout_bot', ownerUserId: 'SECRET' }],
-  larkApps: [{ appId: 'cli_shared', region: 'lark', ownerUserId: 'SECRET' }]
+  larkApps: [{ appId: 'cli_shared', region: 'lark', ownerUserId: 'SECRET' }],
+  pluginAccounts: [{ id: 'acme.my-app/my-app//7', pluginKey: 'acme.my-app', appName: 'My App' }]
 }
 const OTHER: Bot = makeTestBot({
   id: 'owners-other-agent',
   telegramBots: [{ telegramBotId: '7002', botUsername: 'other_bot' }],
   larkApps: [{ appId: 'cli_other', region: 'lark' }],
-  teamsCompanies: [
-    { companyId: '22222222-2222-4222-8222-222222222222', state: 'installed', since: 1 }
-  ]
+  teamsCompanies: [{ companyId: OTHER_COMPANY, state: 'installed', since: 1 }]
 })
 const LINKED: Bot = { ...AGENT, ...LINKS }
 
@@ -645,20 +647,18 @@ it('reads the shared agent’s Telegram and Lark links alone, with no key or err
 
 it('answers a teammate’s Check again without Lark’s own words when Lark fails', async () => {
   twoLinkedAgents()
-  const refused = { httpStatus: 500, code: 1, apiMessage: 'SECRET words', path: '/bot/v3/info' }
-  const probeAccess = vi.fn().mockRejectedValue(new LarkApiError(refused))
+  const failure = { httpStatus: 500, code: 1, apiMessage: 'SECRET words', path: '/bot/v3/info' }
+  const probeAccess = vi.fn().mockRejectedValue(new LarkApiError(failure))
   Reflect.set(runtime.parts.bots.larkHost!, 'getRestClient', () => ({ probeAccess }))
   const answer = { ok: false, error: 'connect_failed' }
-  expect(await call(TEAMMATE, 'bots.lark.checkApproval', { appId: 'cli_shared' })).toEqual(answer)
+  const check = () => call(TEAMMATE, 'bots.lark.checkApproval', { appId: 'cli_shared' })
+  expect(await check()).toEqual(answer)
   // Orca's own code stays: the setup window stops asking on it.
   probeAccess.mockRejectedValueOnce(new Error('not_connected'))
-  expect(await call(TEAMMATE, 'bots.lark.checkApproval', { appId: 'cli_shared' })).toEqual({
-    ok: false,
-    error: 'not_connected'
-  })
+  expect(await check()).toEqual({ ok: false, error: 'not_connected' })
   // A code nobody at Orca gave, too.
   probeAccess.mockRejectedValue(new Error('secret_proxy_7'))
-  expect(await call(TEAMMATE, 'bots.lark.checkApproval', { appId: 'cli_shared' })).toEqual(answer)
+  expect(await check()).toEqual(answer)
 })
 
 it('holds every connector call a teammate may make to the shared agent', async () => {
@@ -806,10 +806,9 @@ it('never lets a teammate overwrite unreadable credentials, which every agent sh
   Reflect.set(runtime.parts.bots, 'larkHostLifecycle', lifecycle)
   hasBots(LINKED)
   const refused = { ok: false, error: FORK_OWNER_CONNECTS_CHAT_APPS }
-  expect(await call(TEAMMATE, 'bots.telegram.startPairing', { botId: LINKED.id })).toEqual(refused)
-  expect(await call(TEAMMATE, 'bots.lark.startQr', { botId: LINKED.id, region: 'lark' })).toEqual(
-    refused
-  )
+  for (const method of ['bots.telegram.startPairing', 'bots.lark.startQr']) {
+    expect(await call(TEAMMATE, method, { botId: LINKED.id, region: 'lark' })).toEqual(refused)
+  }
   expect(recoverWith).not.toHaveBeenCalled()
 })
 
@@ -842,7 +841,9 @@ it('refuses every step by which a teammate would become the owner on Telegram or
     'bots.lark.pollQr': { sessionId },
     'bots.lark.cancelQr': { sessionId },
     'bots.lark.connectManual': { ...agent, region: 'lark', appId: 'cli_new', appSecret: 'made-up' },
-    'bots.lark.completePairing': { appId: 'cli_shared' }
+    'bots.lark.completePairing': { appId: 'cli_shared' },
+    'bots.plugin.connect': { ...agent, pluginKey: 'made-up', app: 'chat', login: {} },
+    'bots.plugin.claimState': { ...agent, accountId: 'a' }
   }
   expect(Object.keys(params).sort()).toEqual([...FORK_OWNER_ONLY_SETUP].sort())
   const refused = { ok: false, error: FORK_OWNER_CONNECTS_CHAT_APPS }

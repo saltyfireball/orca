@@ -204,7 +204,6 @@ export function installForkRestartGuard(): void {
     menuItems,
     guardRestart,
     guardUpdateInstall: updateWait.guardInstall,
-    guardAutomaticInstall,
     guardRemoteInstall,
     remoteInstallWaiting: () => remoteInstallWaitOf(guard?.getProgress() ?? null),
     resolveRemoteInstallWait,
@@ -259,18 +258,8 @@ export function installForkRestartGuard(): void {
   })
 }
 
-/** Runs the install now when no chat is busy, else when the last busy chat is idle (BAD-945). */
-function guardAutomaticInstall(install: () => void): void {
-  try {
-    getGuard().whenIdle('update', install)
-  } catch (error) {
-    logError(error)
-    install()
-  }
-}
-
 /**
- * BAD-1227: an install a phone or paired client asks for waits as an automatic one does. A second
+ * BAD-1227: an install a phone or paired client asks for waits for busy work. A second
  * ask joins the update wait already on; one made while a quit or restart waits, or a guard dialog
  * is open, is refused, so the caller is never told an install is coming that nothing will run.
  */

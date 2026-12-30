@@ -23,8 +23,9 @@ export const FORK_TOTAL_CHUNK_HEADROOM = FORK_UNPACKED_CHUNK_HEADROOM
 // with v1.4.320, 2,861,536 bytes (about 195 KB over: about 70 KB more, spread over the shared chunks
 // it already had, no new one), so it is 208 KiB.
 // BAD-2151: the fork's app hooks load on ready, so their modules left the startup chunks it shares:
-// 2,815,068 bytes, under upstream's budget by 932, so it is 32 KiB.
-export const FORK_JOURNAL_READER_CLOSURE_HEADROOM = 32 * 1024
+// 2,815,068 bytes, under upstream's budget by 932, so it was 32 KiB; with v1.4.328, 2,862,294 (about
+// 35 KB over 2760 KiB), so it is 40 KiB.
+export const FORK_JOURNAL_READER_CLOSURE_HEADROOM = 40 * 1024
 
 // The same shared code in the journal SQL worker's closure: with upstream v1.4.322 the fork's main
 // build came to 2,918,981 bytes there against 2850 KiB, 581 over (upstream alone is 2,709,511); with
@@ -32,3 +33,8 @@ export const FORK_JOURNAL_READER_CLOSURE_HEADROOM = 32 * 1024
 // v1.4.326, 3,022,045, about 101 KB over, so it was 128 KiB. BAD-2151 took it to 2,830,966, 87 KB
 // under (upstream alone is 2,791,429), so it has none now. The bots database worker, the desktop
 // backend entry and the count of chunks loaded before the app is ready need none since then either.
+
+// Small workers load the same shared chunks. With upstream v1.4.328 the fork's main build came to
+// 1,058,157 bytes in the Codex project trust worker against 1032 KiB (1,389 over) and 527,588 in the
+// Warp theme parser against 512 KiB (3,300 over). The worktree catalog worker has 562 bytes left.
+export const FORK_SHARED_CHUNK_WORKER_HEADROOM = 8 * 1024

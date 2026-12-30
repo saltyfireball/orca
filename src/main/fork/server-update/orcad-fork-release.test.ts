@@ -208,7 +208,6 @@ describe('a supervised server install waits for chats mid-turn (BAD-1876)', () =
       menuItems: () => [],
       guardRestart: async (_kind, proceed) => proceed(),
       guardUpdateInstall: async (install) => install(),
-      guardAutomaticInstall: (install) => install(),
       ...wait,
       onUpdaterStatus: () => {}
     })

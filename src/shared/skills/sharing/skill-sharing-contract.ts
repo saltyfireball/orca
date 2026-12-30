@@ -96,6 +96,7 @@ export type SkillPackageVersionInstallInput = Omit<SkillShareInstallInput, 'shar
 }
 
 export type SkillShareInstallOperation =
+  | { status: 'cancelled' }
   | { status: 'ok'; value: SkillInstallResult }
   | { status: 'unconfigured'; message: string }
   | { status: 'reconnect-required' }
@@ -125,6 +126,7 @@ export type SkillBundlePackageVersionInstallInput = Omit<
 }
 
 export type SkillBundleShareInstallOperation =
+  | { status: 'cancelled' }
   | { status: 'ok'; value: SkillBundleInstallResult }
   | { status: 'unconfigured'; message: string }
   | { status: 'reconnect-required' }

@@ -179,8 +179,14 @@ describe('orca bot set --bot <name> --agent <custom>', () => {
     await expect(
       FORK_BOT_SET_HANDLERS['bot set']!(context({ bot: 'Lantern', agent: 'pebble', model: 'm' }))
     ).rejects.toThrow('picks its own model')
+    // v1.4.328: any other well-formed name may be one of upstream's custom agents; the host checks it.
+    await FORK_BOT_SET_HANDLERS['bot set']!(context({ bot: 'Lantern', agent: 'gravel' }))
+    expect(calls.at(-1)).toEqual({
+      method: 'bots.update',
+      params: { botId: 'bot-lantern', updates: { setupEdit: { agent: 'gravel' } } }
+    })
     await expect(
-      FORK_BOT_SET_HANDLERS['bot set']!(context({ bot: 'Lantern', agent: 'gravel' }))
-    ).rejects.toThrow('neither a bot agent nor a custom agent')
+      FORK_BOT_SET_HANDLERS['bot set']!(context({ bot: 'Lantern', agent: 'Gravel pit!' }))
+    ).rejects.toThrow("Bots can't run on Gravel pit!")
   })
 })

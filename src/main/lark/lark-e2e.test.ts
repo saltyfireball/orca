@@ -179,7 +179,7 @@ describe('Feishu/Lark connector end-to-end (fake WS + REST + QR registration)', 
         JSON.stringify({
           client_id: APP_SCOUT,
           client_secret: 'sec_scout_e2e',
-          user_info: { open_id: 'ou_owner_maya' }
+          user_info: { open_id: 'ou_owner_maya', tenant_brand: 'lark' }
         }),
         { status: 200 }
       )
@@ -194,7 +194,7 @@ describe('Feishu/Lark connector end-to-end (fake WS + REST + QR registration)', 
     })
     expect(switched).toMatchObject({ status: 'domain_switched', region: 'lark' })
     const completed = await pollLarkRegistration(
-      { ...session, region: 'lark' },
+      { ...session, region: 'lark', pollRegion: 'lark' },
       { fetchImpl: mockFetch, now: () => 1_700_000_010_000 }
     )
     expect(completed).toMatchObject({

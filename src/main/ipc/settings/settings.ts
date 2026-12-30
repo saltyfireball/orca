@@ -1,5 +1,4 @@
 import { app, BrowserWindow, ipcMain, nativeTheme, type IpcMainInvokeEvent } from 'electron'
-import { AGENT_HOOK_NOTICE_CHANNEL } from '../../../shared/agent-hook-listener/configuration/agent-hook-notice'
 import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { registerLazySettingsImportAndAppIconHandlers } from './lazy-settings-import-and-app-icon-ipc'
@@ -11,6 +10,8 @@ import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/ca
 import { forkCaptureSettingsSet } from '../../fork/settings-cli/settings-cli-apply'
 import { registerSettingsGetSyncHandler } from './settings-get-sync-handler'
 import {
+  deliverAgentHookSettingsEditNotice,
+  registerSharedAgentHookSettingsHandlers,
   registerSharedSettingsHandlers,
   settingsChangedPayload,
   windowSettings
@@ -21,7 +22,6 @@ import {
   readSettingsFileStatus
 } from '../../settings-file/settings-file-ipc'
 import { settingsFileFor } from '../../settings-file/settings-file-startup'
-import { managedAgentHookEvents } from '../../agent-hooks/installation/managed-agent-hook-status-report'
 
 const registryRoot = getRuntimeEnvironmentRegistryRoot
 
@@ -43,7 +43,7 @@ export function registerSettingsHandlers(
     }
   })
 
-  managedAgentHookEvents.on('changed', () => {
+  registerSharedAgentHookSettingsHandlers(store, ipcMain, () => {
     for (const window of BrowserWindow.getAllWindows()) {
       try {
         window.webContents.send('agentHooks:changed')
@@ -120,18 +120,6 @@ export function registerSettingsHandlers(
     app.on('browser-window-focus', () => void settingsFile.refresh().catch(() => {}))
   }
 
-  ipcMain.handle('settings:set-agent-hook-enabled', async (_event, args: unknown) => {
-    const { setAgentHookRow } =
-      await import('../../agent-hooks/installation/agent-hook-enable-result')
-    return setAgentHookRow(store, args)
-  })
-
-  ipcMain.handle('settings:get-agent-hook-rows', async (_event, agents: unknown) => {
-    const { readAgentHookRows } =
-      await import('../../agent-hooks/installation/agent-hook-enable-result')
-    return readAgentHookRows(store, agents)
-  })
-
   ipcMain.handle('settings:listFonts', async () => {
     const { listSystemFontFamilies } = await import('../../window/desktop-integration/system-fonts')
     return listSystemFontFamilies()
@@ -169,20 +157,16 @@ export function createSettingsSetHandler(
         applySideEffects: applySettingsUpdateSideEffects
       }
     )
-    if (hookResult) {
-      const { noteAgentHookSettingsEdit } =
-        await import('../../agent-hooks/installation/first-cli-launch-hook-notice')
-      const turnedOn = sanitizedArgs.agentStatusHooksEnabled === true
-      const finish = noteAgentHookSettingsEdit(store, before, result, turnedOn)
-      void hookResult.then((statuses) =>
-        finish(statuses, (next) => {
-          // Fork: an `orca settings` write has no window behind it to tell.
-          if (event.sender.isDestroyed?.() === false) {
-            event.sender.send(AGENT_HOOK_NOTICE_CHANNEL, next)
-          }
-        })
-      )
-    }
+    const { sender } = event
+    await deliverAgentHookSettingsEditNotice(
+      store,
+      {
+        // Fork: an `orca settings` write has no window behind it to tell.
+        isDestroyed: () => sender.isDestroyed?.() !== false,
+        send: (channel, ...sent) => sender.send(channel, ...sent)
+      },
+      { sanitizedArgs, before, result, hookResult }
+    )
     if ('appIcon' in sanitizedArgs && before.appIcon !== result.appIcon) {
       const { applyAppIcon } = await import('../../window/desktop-integration/app-icon')
       applyAppIcon(result.appIcon)

@@ -2,8 +2,8 @@
 // files, by git's own names for the contents, so that no content is read.
 import { createHash } from 'node:crypto'
 import { lstat } from 'node:fs/promises'
-import { runCheckpointGit } from '../../native-chat/checkpoints/git-checkpoint-env'
-import { resolveContainedHostTarget } from '../../native-chat/checkpoints/git-checkpoint-path-containment'
+import { runCheckpointGit } from '../../native-chat/checkpoints/git/git-checkpoint-env'
+import { resolveContainedHostTarget } from '../../native-chat/checkpoints/git/git-checkpoint-path-containment'
 import { pathsOf } from './rewind-hand-made'
 
 const LOOK_MS = 10_000

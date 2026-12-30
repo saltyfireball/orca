@@ -88,11 +88,13 @@ describe('orca bot set --tidy-up and orca bot show', () => {
       teardownFolderWorkspacePtys: vi.fn(async () => undefined),
       acquireFileWatcherRemoval: vi.fn(async () => ({ finish: async () => undefined })),
       cleanupRemovedFolderWorkspaceState: vi.fn(),
-      emitWorktreeLifecycle: vi.fn()
+      emitWorktreeLifecycle: vi.fn(),
+      assertNoLiveChildWorker: () => {}
     })
     bots = new BotController({
       getStore: () => store,
       notifyBotsWritten: vi.fn(),
+      shareRolesFile: () => join(testState.dir, 'bot-share-roles.json'),
       createFolderWorkspace: async (input) =>
         (await projectGroups.createFolderWorkspace(input)).folderWorkspace,
       deleteFolderWorkspace: vi.fn(async () => ({ deleted: true })) as never,

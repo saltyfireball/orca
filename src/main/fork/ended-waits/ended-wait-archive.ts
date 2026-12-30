@@ -10,6 +10,7 @@ import { randomUUID } from 'node:crypto'
 import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type { ReadonlyAutomationRun } from '../../../shared/automations/history/automation-run'
+import type { RuntimeAutomationCommands } from '../../runtime/integrations/automations/runtime-automation-commands'
 
 export const ENDED_WAITS_FILE_NAME = 'fork-ended-waits.json'
 export const ENDED_WAIT_KEEP_MS = 7 * 24 * 60 * 60 * 1000
@@ -126,16 +127,13 @@ export async function forkKeepEndedWait(
 /** A wait's record and runs read before its delete drops them; null when they can't be read. */
 export function forkReadEndedWait(
   runtime: {
-    showAutomation: (id: string) => Automation
-    listAutomationRuns: (id: string) => readonly ReadonlyAutomationRun[]
+    parts: { commands: { automations: Pick<RuntimeAutomationCommands, 'show' | 'listRuns'> } }
   },
   automationId: string
 ): { automation: Automation; runs: readonly ReadonlyAutomationRun[] } | null {
+  const { automations } = runtime.parts.commands
   try {
-    return {
-      automation: runtime.showAutomation(automationId),
-      runs: runtime.listAutomationRuns(automationId)
-    }
+    return { automation: automations.show(automationId), runs: automations.listRuns(automationId) }
   } catch {
     return null
   }

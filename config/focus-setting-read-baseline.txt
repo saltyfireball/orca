@@ -25,8 +25,8 @@
 1 src/renderer/src/components/bots/create/bot-create-hosts.ts # New bot opens on the default host (bot-create-default-host.ts)
 1 src/renderer/src/components/bots/items/BotItemStepsPanel.tsx # fork (BAD-1068): useBotStepTerminal lists every host for the step's host picker
 1 src/renderer/src/components/bots/sidebar/BotSidebarOptionsMenu.tsx # Hosts reuses the projects' host list, which names the default host
+1 src/renderer/src/components/browser-pane/stream-remote/stream/use-remote-browser-stream-activation.ts
 1 src/renderer/src/components/browser-pane/stream-remote/use-remote-browser-page-stream.ts
-1 src/renderer/src/components/browser-pane/stream-remote/use-remote-browser-stream-activation.ts
 2 src/renderer/src/components/cmd-j/quick-action-context.ts
 2 src/renderer/src/components/editor/EditorContent.tsx
 1 src/renderer/src/components/editor/csv/csv-link-routing.ts
@@ -155,9 +155,6 @@
 1 src/renderer/src/components/terminal-pane/layout/close/retire-unbound-runtime-terminal-pane.ts
 2 src/renderer/src/components/terminal-pane/layout/close/terminal-pane-close-admission.ts
 2 src/renderer/src/components/terminal-pane/layout/close/use-terminal-pane-close-actions.ts
-1 src/renderer/src/components/terminal-pane/links/terminal-link-open-hints.ts
-1 src/renderer/src/components/terminal-pane/mounting/terminal-pane-mount-preparation.ts
-1 src/renderer/src/components/terminal-pane/mounting/use-terminal-pane-mount-lifecycle.ts
 1 src/renderer/src/components/terminal-pane/pty-connection/pane-connection-context.ts
 1 src/renderer/src/components/terminal-pane/viewport/terminal-fit-restore.ts
 1 src/renderer/src/components/terminal/tab-lifecycle/terminal-tab-actions.ts

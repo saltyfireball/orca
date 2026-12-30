@@ -1,4 +1,5 @@
 import type { TuiAgent } from '../agent-launch/catalog/tui-agent'
+import type { BotAgent } from '../bot-types'
 import type { SetupDecision } from '../worktree/create-types'
 import type { TaskSourceContext, WorkspaceRunContext } from '../work-items/task-source-context'
 import type {
@@ -55,7 +56,7 @@ export type Automation = {
   prompt: string
   /** Hosts before v1.4.36 omit it. */
   precheck?: AutomationPrecheck | null
-  agentId: TuiAgent
+  agentId: TuiAgent | BotAgent
   surface?: 'chat' | 'terminal'
   launchSetup?: AutomationLaunchSetup
   launchPreferences?: AutomationLaunchPreferences
@@ -134,7 +135,7 @@ export type AutomationCreateInput = {
   name: string
   prompt: string
   precheck?: AutomationPrecheck | null
-  agentId: TuiAgent
+  agentId: TuiAgent | BotAgent
   launchSetupPatch?: AutomationLaunchSetupPatch
   /** Empty or whitespace means no extras. */
   extraAgentArgs?: string
@@ -163,7 +164,11 @@ export type AutomationCreateInput = {
   forkMcpProfile?: string
 }
 
-export type AutomationUpdateInput = { launchSetupPatch?: AutomationLaunchSetupPatch } & Partial<
+export type AutomationUpdateInput = {
+  launchSetupPatch?: AutomationLaunchSetupPatch
+  /** Turning it on keeps a run that came due while it was off; never saved. */
+  keepDueRun?: boolean
+} & Partial<
   Pick<
     Automation,
     | 'name'

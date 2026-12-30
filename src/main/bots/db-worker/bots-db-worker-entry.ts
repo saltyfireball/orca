@@ -40,7 +40,6 @@ type OpenStore = {
   inodeKey?: string
   readerReady?: boolean
   call: (op: string, args: readonly unknown[]) => { found: boolean; value?: unknown }
-  setSlackIntentsEnabled?: (enabled: boolean) => void
   takePendingWaitingAsks?: () => PendingWaitingAsk[]
   /** Runs one bounded retention batch when due; returns true when a full batch was deleted. */
   prune?: (now: number) => boolean
@@ -48,8 +47,8 @@ type OpenStore = {
   dispose: () => void
 }
 
-function openItems(path: string, slackIntentsEnabled?: boolean): OpenStore {
-  const store = BotItemsStore.open(path, { slackIntentsEnabled })
+function openItems(path: string): OpenStore {
+  const store = BotItemsStore.open(path)
   return {
     readerReady: store.readerReady,
     call: (op, args) => {
@@ -63,14 +62,13 @@ function openItems(path: string, slackIntentsEnabled?: boolean): OpenStore {
         ? { found: true, value: callBotItemsOp(store, op, args) }
         : { found: false }
     },
-    setSlackIntentsEnabled: (enabled) => store.setSlackIntentsEnabled(enabled),
     shrinkMemory: () => store.shrinkMemory(),
     dispose: () => store.dispose()
   }
 }
 
-function openItemsReadOnly(path: string, slackIntentsEnabled?: boolean): OpenStore | null {
-  const store = BotItemsStore.openReadOnly(path, { slackIntentsEnabled })
+function openItemsReadOnly(path: string): OpenStore | null {
+  const store = BotItemsStore.openReadOnly(path)
   if (!store) {
     return null
   }
@@ -79,7 +77,6 @@ function openItemsReadOnly(path: string, slackIntentsEnabled?: boolean): OpenSto
       isBotItemsReadOnlyOp(op)
         ? { found: true, value: callBotItemsOp(store, op, args) }
         : { found: false },
-    setSlackIntentsEnabled: (enabled) => store.setSlackIntentsEnabled(enabled),
     takePendingWaitingAsks: () => store.takePendingWaitingAsks(),
     shrinkMemory: () => store.shrinkMemory(),
     dispose: () => store.dispose()
@@ -115,12 +112,11 @@ function openWork(path: string): OpenStore {
 }
 
 /** Each store this worker hosts, by the name requests carry. */
-const STORES: Record<BotsDbStoreName, (path: string, slackIntentsEnabled?: boolean) => OpenStore> =
-  {
-    items: openItems,
-    work: openWork,
-    fork: openForkTables // Fork (BAD-1645)
-  }
+const STORES: Record<BotsDbStoreName, (path: string) => OpenStore> = {
+  items: openItems,
+  work: openWork,
+  fork: openForkTables // Fork (BAD-1645)
+}
 
 const opened = new Map<string, OpenStore>()
 
@@ -130,7 +126,7 @@ function fileKey(path: string): string | undefined {
 }
 
 function storeFor(request: BotsDbWorkerRequest, readOnly: boolean): OpenStore | null {
-  const { store: name, path, slackIntentsEnabled } = request
+  const { store: name, path } = request
   const key = `${readOnly ? 'ro' : 'rw'}\0${name}\0${path}`
   const file = name === 'items' && path !== ':memory:'
   const inodeKey = file ? fileKey(path) : undefined
@@ -147,9 +143,7 @@ function storeFor(request: BotsDbWorkerRequest, readOnly: boolean): OpenStore | 
   if (store && store.inodeKey === inodeKey) {
     return store
   }
-  const next = readOnly
-    ? openItemsReadOnly(path, slackIntentsEnabled)
-    : STORES[name](path, slackIntentsEnabled)
+  const next = readOnly ? openItemsReadOnly(path) : STORES[name](path)
   if (!next) {
     return null
   }
@@ -198,9 +192,6 @@ export function handleBotsDbRequest(
       if (!store) {
         return { id: request.id, ok: false, fallbackToWriter: true }
       }
-      if (typeof request.slackIntentsEnabled === 'boolean') {
-        store.setSlackIntentsEnabled?.(request.slackIntentsEnabled)
-      }
       const result = store.call(request.op, request.args)
       if (!result.found) {
         return { id: request.id, ok: false, fallbackToWriter: true }
@@ -235,9 +226,6 @@ export function handleBotsDbRequest(
     const store = storeFor(request, false)
     if (!store) {
       return { id: request.id, ok: true, value: undefined }
-    }
-    if (request.store === 'items' && typeof request.slackIntentsEnabled === 'boolean') {
-      store.setSlackIntentsEnabled?.(request.slackIntentsEnabled)
     }
     const result = store.call(request.op, request.args)
     if (!result.found) {

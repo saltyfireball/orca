@@ -17,7 +17,7 @@ export function botShareCreateDeps(
     createPausedSchedule: async (bot, schedule) => {
       // Fork (BAD-1129): Orca makes it from the share the owner reviewed.
       await runAsOrcaAutomationMaker(() =>
-        runtime.createAutomation(
+        runtime.parts.commands.automations.create(
           {
             name: schedule.name,
             prompt: schedule.prompt,

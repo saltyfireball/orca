@@ -5,6 +5,7 @@
 !include "${__FILEDIR__}\orca-other-install-check.nsh"
 !include "${__FILEDIR__}\orca-install-directory.nsh"
 !include "${__FILEDIR__}\orca-daemon-host-stop.nsh"
+!include "${__FILEDIR__}\orca-app-data-delete.nsh"
 
 !ifndef BUILD_UNINSTALLER
   Var /GLOBAL orcaPreviousDisplayVersion
@@ -296,4 +297,5 @@
     !insertmacro FORK_REMOVE_KEPT_PROGID "Orca.Tabular"
   !endif
   System::Call "shell32::SHChangeNotify(i,i,i,i) (0x08000000, 0x1000, 0, 0)"
+  !insertmacro ORCA_DELETE_APP_DATA
 !macroend

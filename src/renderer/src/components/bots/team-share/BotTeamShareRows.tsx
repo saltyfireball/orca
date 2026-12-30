@@ -17,6 +17,7 @@ import { GitHubIcon } from '../../icons/GitHubIcon'
 import {
   teamSharePersonName,
   teamSharePersonWaiting,
+  teamShareResendable,
   teamShareWaitingStatus,
   type TeamShareOwner,
   type TeamSharePerson,
@@ -96,8 +97,8 @@ export function TeamSharePersonRow({
 }: {
   person: TeamSharePerson
   onRemove: (person: TeamSharePerson) => void
-  /** Only an invite's row offers Resend. */
-  onResend?: (person: Extract<TeamSharePerson, { kind: 'invite' }>) => void
+  /** Only a row whose invite email can go out offers Resend. */
+  onResend?: (person: TeamSharePerson) => void
   /** Only a declined account's row offers Share again. */
   onShareAgain?: (person: Extract<TeamSharePerson, { kind: 'account' }>) => void
 }): React.JSX.Element {
@@ -123,6 +124,12 @@ export function TeamSharePersonRow({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
+          {teamShareResendable(person) && onResend ? (
+            <DropdownMenuItem onSelect={() => onResend(person)}>
+              <Mail />
+              {t('bots.teamShare.resendInvite', 'Resend invite')}
+            </DropdownMenuItem>
+          ) : null}
           {answer === 'declined' && person.kind === 'account' && onShareAgain ? (
             <DropdownMenuItem onSelect={() => onShareAgain(person)}>
               <UserPlus />
@@ -195,7 +202,7 @@ export function TeamSharePeopleList({
   owner: TeamShareOwner | null
   people: readonly TeamSharePerson[]
   onRemove: (person: TeamSharePerson) => void
-  onResend: (person: Extract<TeamSharePerson, { kind: 'invite' }>) => void
+  onResend: (person: TeamSharePerson) => void
   onShareAgain: (person: Extract<TeamSharePerson, { kind: 'account' }>) => void
   className?: string
 }): React.JSX.Element {
