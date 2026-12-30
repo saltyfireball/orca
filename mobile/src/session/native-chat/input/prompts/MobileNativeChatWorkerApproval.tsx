@@ -111,6 +111,7 @@ function useWorkerApprovalCard(
           toolName: tool,
           ...(summary.reason ? { decisionReason: summary.reason } : {}),
           ...(summary.detail ? { detail: summary.detail } : {}),
+          ...(entry.approval.forkCut ? { forkCut: entry.approval.forkCut } : {}),
           options: offeredActions.map((decision) =>
             decision === 'allow'
               ? {

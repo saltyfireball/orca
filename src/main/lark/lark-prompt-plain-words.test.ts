@@ -29,7 +29,7 @@ type Approval = Parameters<typeof formatConnectorApprovalSummary>[0]
 
 function approval(body: Approval): ConnectorPrompt {
   const tool = body.displayName ?? body.title
-  const summary = formatConnectorApprovalSummary(body, tool, { markdown: true })
+  const { summary } = formatConnectorApprovalSummary(body, tool, { markdown: true })
   return {
     kind: 'approval',
     promptId: 'p_1',

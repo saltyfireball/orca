@@ -1,3 +1,4 @@
+import type { ForkShownDetail } from '../../../fork/approval-cut/whole-tool-input'
 import { fileChangeApprovalDetail } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-file-change-approval-detail'
 import { MAX_CODEX_DETAIL_BYTES } from '../journal/codex-structured-journal-limits'
 import {
@@ -5,7 +6,7 @@ import {
   readCodexItemStreamString
 } from '../items/codex-structured-item-stream-events'
 
-export function codexFileChangeApprovalDetail(changes: unknown): string | null {
+export function codexFileChangeApprovalDetail(changes: unknown): ForkShownDetail | null {
   if (!Array.isArray(changes)) {
     return null
   }

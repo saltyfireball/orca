@@ -1,4 +1,5 @@
 import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { ForkShownDetail } from '../../../fork/approval-cut/whole-tool-input'
 import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { cancelledJournalPromptBody } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-prompt-body-bounds'
 import {
@@ -37,7 +38,7 @@ export class CodexJournalPrompts {
     private readonly deps: Pick<CodexJournalTranslatorDeps, 'sink' | 'bindPromptItemId'> & {
       attributionFor: CodexRowAttribution
     },
-    private readonly detailFor: (threadId: string, itemId: string) => string | null,
+    private readonly detailFor: (threadId: string, itemId: string) => ForkShownDetail | null,
     private readonly activeTurn: (threadId: string) => string | null
   ) {}
 

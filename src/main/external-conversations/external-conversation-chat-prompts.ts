@@ -5,6 +5,7 @@ import {
 } from '#shared/connectors/external-conversation-link'
 import type { PendingPrompt } from '../../shared/agent-status/contracts/agent-pending-prompt'
 import type {
+  AgentJournalApprovalItem,
   AgentJournalQuestion,
   AgentJournalRenderItem
 } from '../../shared/agent-session/journal/agent-session-journal-types'
@@ -47,6 +48,7 @@ import {
   forkPersonOnlyMark,
   forkPersonOnlyWithheld
 } from '../fork/bot-approvers/person-only-forms'
+import { forkChatOptions, forkToolCut } from '../fork/approval-cut/chat-app-approval'
 import { forkRefusalFields, forkRefuseMark } from '../fork/bot-approvers/typed-refusal'
 
 /** The first pending prompt as of the chat's last status publish. */
@@ -119,6 +121,17 @@ const ORCA_WORDED_AGENTS = new Set(['claude', 'codex', 'pi'])
 // Options travel by position: a journal option id can be longer than the wire's ids allow.
 const optionWireId = (index: number): string => String(index + 1)
 
+/** An approval as its app shows it, and how much of it the app leaves out. */
+function approvalShown(body: AgentJournalApprovalItem, link: ExternalConversationLink) {
+  const tool = body.displayName || body.title
+  return formatConnectorApprovalSummary(
+    body,
+    tool,
+    { markdown: link.source !== 'telegram' && link.source !== 'imessage' },
+    forkToolCut(tool, link.source)
+  )
+}
+
 /** Approvals and one-pick questions are answerable here; anything else only Orca's chat view can answer. */
 export function pendingChatPrompt(
   chat: ConversationChat | null,
@@ -176,16 +189,18 @@ export function pendingChatPrompt(
     (sessionId) => chat?.deps?.store?.getConversation(sessionId)?.provider,
     link
   )
-  const summary = formatConnectorApprovalSummary(body, tool, {
-    markdown: link.source !== 'telegram' && link.source !== 'imessage'
-  })
+  const { summary, missing } = approvalShown(body, link)
+  const options = forkChatOptions(body, missing)
+  if (missing > 0 && options.length === 0) {
+    return { kind: 'unsupported', promptId, ...(summary ? { text: summary } : {}) }
+  }
   return {
     kind: 'approval',
     promptId,
     tool: approvalVisibleText(tool).text,
     ...(summary ? { summary } : {}),
     ...forkRefuseMark(body, typesHere(link)),
-    options: body.options.map((option) => {
+    options: options.map((option) => {
       const { id, label, description } = option
       const own = ORCA_WORDED_AGENTS.has(agent) ? approvalJournalOwnOption(option) : undefined
       return { id, label, ...(description ? { description } : {}), ...(own ? { own } : {}) }
@@ -222,7 +237,11 @@ function answerFields(
     const option = item.body.options.find(
       ({ id }) => id === optionId || connectorWireId(id) === optionId
     )
-    return option ? { kind: 'approval' as const, fields: { ...target, optionId: option.id } } : null
+    // Fork (BAD-2241): what the card did not offer is no answer, whoever sends it.
+    const { missing } = approvalShown(redactPostStrings(item.body), link)
+    return option && forkChatOptions(item.body, missing).includes(option)
+      ? { kind: 'approval' as const, fields: { ...target, optionId: option.id } }
+      : null
   }
   const question = buttonQuestion(item)
   const option = question?.options.find((_, index) => optionWireId(index) === optionId)

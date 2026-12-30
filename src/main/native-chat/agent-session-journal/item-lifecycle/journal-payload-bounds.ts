@@ -25,6 +25,9 @@ export const JOURNAL_RUNNING_PREVIEW_LIMITS: JournalPayloadLimits = {
   inlineHeadBytes: 16 * 1024
 }
 
+// Agent prompt content permits larger bounds than client replies but must still fit settlement batches.
+export const JOURNAL_PROMPT_TEXT_LIMITS: JournalPayloadLimits = { inlineHeadBytes: 128 * 1024 }
+
 // Unmodeled provider traffic keeps bounded disclosure, not canonical conversation content.
 export const PROVIDER_FRAME_PAYLOAD_LIMITS: JournalPayloadLimits = { inlineHeadBytes: 16 * 1024 }
 

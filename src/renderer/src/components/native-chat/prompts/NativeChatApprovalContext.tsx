@@ -171,7 +171,9 @@ export function NativeChatApprovalRequest({
       >
         {quietDetail.text}
       </div>
-      {quietDetail.cut ? <ForkApprovalSizeNote text={quietDetail.text} /> : null}
+      {quietDetail.cut ? (
+        <ForkApprovalSizeNote text={quietDetail.text} missing={Boolean(approval.forkCut)} />
+      ) : null}
       {quietDetail.otherArguments !== null ? (
         <div
           ref={quietOtherArgumentsRef}
@@ -185,6 +187,10 @@ export function NativeChatApprovalRequest({
       ) : null}
     </div>
   ) : approval.detail ? (
-    <NativeChatApprovalDetail detail={approval.detail} scrollContainerRef={scrollContainerRef} />
+    <NativeChatApprovalDetail
+      detail={approval.detail}
+      missing={Boolean(approval.forkCut)}
+      scrollContainerRef={scrollContainerRef}
+    />
   ) : null
 }

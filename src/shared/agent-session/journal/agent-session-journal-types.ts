@@ -251,6 +251,8 @@ export type AgentJournalApprovalItem = {
   personOnly?: true
   /** Its decline (the `reject_once` option) also carries the person's words to the agent. */
   declineFeedback?: true
+  /** Fork BAD-2241: how many characters of the request the item does not hold. */
+  forkCut?: number
   detail: string | null
   options: AgentJournalPromptOption[]
   resolution: AgentJournalResolution

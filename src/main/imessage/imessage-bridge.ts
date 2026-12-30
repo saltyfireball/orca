@@ -157,14 +157,13 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
     } else if (decision.kind !== 'admit') {
       // Rate-limited paused message: still acknowledged below so resume never replays it.
     } else if (control) {
-      if (open && open.code === control[2].toUpperCase()) {
-        const result = await seam.answer(
-          host,
-          key,
-          open.prompt.promptId,
-          open.prompt.options[Number(control[1]) - 1].id,
-          { deliveryId: row.key, asker, reply: replyStamp }
-        )
+      const picked = open?.prompt.options[Number(control[1]) - 1]
+      if (open && picked && open.code === control[2].toUpperCase()) {
+        const result = await seam.answer(host, key, open.prompt.promptId, picked.id, {
+          deliveryId: row.key,
+          asker,
+          reply: replyStamp
+        })
         if (result.outcome === 'refused') {
           return 'retry'
         }

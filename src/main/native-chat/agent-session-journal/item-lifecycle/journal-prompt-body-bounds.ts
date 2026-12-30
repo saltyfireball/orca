@@ -8,15 +8,14 @@ import type {
   AgentJournalFreeTextInput
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { isPlanApprovalSubject } from '../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
-import { boundInlineText, boundPayload } from './journal-payload-bounds'
+import { forkApprovalWithCut, forkCutCharacters } from '#shared/fork/approval-cut'
+import { boundInlineText, boundPayload, JOURNAL_PROMPT_TEXT_LIMITS } from './journal-payload-bounds'
 
 export const MAX_JOURNAL_PROMPT_OPTIONS = 64
 export const MAX_JOURNAL_GROUPED_PROMPT_QUESTIONS = 4
 
 const JOURNAL_PROMPT_OPTION_LIMITS = { inlineHeadBytes: 1024 }
 const JOURNAL_PROMPT_OPTION_PREVIEW_LIMITS = { inlineHeadBytes: 8 * 1024 }
-// Agent prompt content permits larger bounds than client replies but must still fit settlement batches.
-const JOURNAL_PROMPT_TEXT_LIMITS = { inlineHeadBytes: 128 * 1024 }
 const JOURNAL_PROMPT_ID_MAX_BYTES = 1024
 
 export function cancelledJournalPromptBody(
@@ -48,7 +47,7 @@ export function boundJournalPromptBody(
   body: AgentJournalApprovalItem | AgentJournalQuestionItem
 ): AgentJournalApprovalItem | AgentJournalQuestionItem {
   if (body.kind === 'approval') {
-    return {
+    const bounded: AgentJournalApprovalItem = {
       ...body,
       title: boundPromptText(body.title),
       ...(body.displayName === undefined ? {} : { displayName: boundPromptText(body.displayName) }),
@@ -86,6 +85,11 @@ export function boundJournalPromptBody(
       detail: body.detail === null ? null : boundPromptText(body.detail),
       options: boundPromptOptions(body.options)
     }
+    // A plan's card draws its subject, not its detail.
+    const [asked, shown] = isPlanApprovalSubject(body.subject)
+      ? [body.subject.text, boundPromptText(body.subject.text)]
+      : [body.detail ?? '', bounded.detail ?? '']
+    return forkApprovalWithCut(bounded, forkCutCharacters(asked, shown))
   }
   return {
     ...body,

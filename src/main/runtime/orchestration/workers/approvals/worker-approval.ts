@@ -12,6 +12,7 @@ import {
   type WorkerApprovalOutcome,
   type WorkerApprovalPayload
 } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
+import { forkCutCharacters } from '#shared/fork/approval-cut'
 import { ellipsizeCodeUnits } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { replaceWrappedDispatchCapabilities } from '../../terminal-authority/views/worker-terminal-redaction'
 
@@ -172,6 +173,9 @@ export function workerApprovalPayload(input: {
   const { item, outcome } = input
   const detailMask = item.detail === null ? null : replaceWrappedDispatchCapabilities(item.detail)
   const detail = detailMask ? ellipsizeCodeUnits(detailMask.value, SUMMARY_DETAIL_MAX_CHARS) : null
+  // Fork BAD-2241: a card that cannot show all of it offers no answer beyond this one request.
+  const missing =
+    (item.forkCut ?? 0) + (detailMask ? forkCutCharacters(detailMask.value, detail ?? '') : 0)
   const rawTitle = item.displayName ? `Allow ${item.displayName}?` : item.title
   const titleMask = replaceWrappedDispatchCapabilities(rawTitle)
   const reasonMask =
@@ -182,7 +186,7 @@ export function workerApprovalPayload(input: {
   const actions = workerApprovalActions(item.options)
   // Emit allowForSession only alongside at least one v1 action so older clients never see an empty card.
   const allowForSession =
-    !wrapped && actions.length > 0 && workerApprovalAllowsForSession(item.options)
+    !wrapped && missing === 0 && actions.length > 0 && workerApprovalAllowsForSession(item.options)
   const open: WorkerApprovalPayload = {
     v: 1,
     approvalId: input.approvalId,
@@ -197,6 +201,7 @@ export function workerApprovalPayload(input: {
     // Refuse automatic allow whenever cross-line capability redaction touched the prompt text.
     allowedActions: wrapped ? actions.filter((action) => action === 'deny') : actions,
     ...(allowForSession ? { allowForSession: true as const } : {}),
+    ...(missing > 0 ? { forkCut: missing } : {}),
     ...(item.personOnly || wrapped ? { personOnly: true } : {})
   }
   return outcome ? redactWorkerApprovalPayload(closedApproval(open, outcome)) : open

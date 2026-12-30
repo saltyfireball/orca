@@ -709,7 +709,7 @@ describe('Feishu/Lark connector end-to-end (fake WS + REST + QR registration)', 
       )
       expect(projectedHuge.summary).toContain('Run long migration script')
       expect(projectedHuge.summary).toContain('```\npython3 -c')
-      expect(projectedHuge.summary).toMatch(/\n```\n[^`]*\(truncated\)$/)
+      expect(projectedHuge.summary).toMatch(/\n```\n[^`]*\(truncated\)\n\n\d+ more [^`]*$/)
     }
 
     emit({
