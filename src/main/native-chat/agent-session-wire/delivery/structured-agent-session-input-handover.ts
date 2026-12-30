@@ -297,7 +297,7 @@ export async function beginStructuredAgentSessionInputHandover(
                       liveWorkBlocksReplacement
                     )
                   : undefined
-                await (deps.stopPermissionTransitionChild && reason !== 'tools'
+                const retired = await (deps.stopPermissionTransitionChild && reason !== 'tools'
                   ? deps.stopPermissionTransitionChild(sessionId, `input-${reason}`, next, onlyIf)
                   : deps.retireOutgrownChild(sessionId, next.clientMessageId, next))
                 signal?.throwIfAborted()
@@ -313,6 +313,10 @@ export async function beginStructuredAgentSessionInputHandover(
                 }
                 // Work that began since the refresh fell due keeps its agent; admission decides again.
                 if (reason === 'tools' && isCurrent()) {
+                  // Fork (BAD-2286): the repeat guard kept it, so asking admission again would never end.
+                  if (retired === 'current' && (await toolsDue())) {
+                    return { kind: 'held' as const }
+                  }
                   return { kind: 'done' as const, claim: null }
                 }
                 const ended = session.lastEndedChild
@@ -338,6 +342,10 @@ export async function beginStructuredAgentSessionInputHandover(
             )
             if (step.kind === 'unverifiable') {
               return { kind: 'failed', fence: binding.fence, outcome: liveInputNotDelivered() }
+            }
+            if (step.kind === 'held') {
+              // oxlint-disable-next-line typescript/return-await -- this already records the failure; the catch must not record a second one
+              return restartFailed()
             }
             if (step.kind === 'wait') {
               await waitForWorkChange(step.waitVersion)

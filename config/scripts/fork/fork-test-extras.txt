@@ -250,3 +250,6 @@ src/main/bots/items/bot-item-local-cards.test.ts
 src/main/automations/dispatch/bot-automation-precheck-env.test.ts
 # BAD-2284: upstream's test of an agent in a stopped distro; it runs its own automation (BAD-1542).
 src/main/runtime/agent-conversations/agent-message-to-stopped-distro.test.ts
+# BAD-2286: upstream's permission changes, two of them within the minute of BAD-1316's restart guard.
+src/main/native-chat/agent-session-wire/host/testing/structured-agent-session-permission-delivery.test.ts
+src/main/native-chat/agent-session-wire/host/testing/structured-agent-session-switch-permission-state.test.ts

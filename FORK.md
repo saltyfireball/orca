@@ -14694,13 +14694,18 @@ ones `SLRM-123 `).
     chat: the agent is then replaced once for it and the message goes to the replacement.
   - **Rule.** An outgrown check that finds the same reason again within 60 s of replacing the agent
     for it leaves the new agent running and logs "not replacing an agent again". The send's own
-    permission restart is made once per mode. A later change of the same kind, after the window, is
-    a new change.
-  - **Upstream hooks.** `structured-agent-session-outgrown-child.ts` (`replacedForSameReasonJustNow`
-    before the stop), `structured-agent-session-input-handover.ts` (`forkModeRestart` in its
+    permission restart is made once per mode.
+  - **A new pick is no repeat (BAD-2286).** Another mode, account, model or tools picked within those
+    60 s takes effect before the next message; a second change of tools used to leave the message
+    waiting. When no launch brings the picked mode or the changed tools, the message comes back
+    unsent with the reason. Tools are tried five times a minute at most.
+  - **Upstream hooks.** `structured-agent-session-outgrown-child.ts` (`forkReplacedForThisJustNow`
+    before the stop, `forkNoteReplaced` after it, `forkReplacementSettled` when nothing differs), `structured-agent-session-input-handover.ts` (`forkModeRestart` in its
     permission restart check) and upstream's `createFreshInputAdmission`
     (`structured-agent-session-fresh-input-admission.ts`, `forkRestartedMode`). Since the v1.4.311
     merge the mode is kept per submission in `fork/mode-restart/submission-restart-mode.ts`.
+  - The guard is `fork/mode-restart/repeat-replacement.ts`; `picked-before-next-message.test.ts` beside it
+    makes each change through the real host.
   - Code is tested in `src/main/acp/session/acp-tool-free-permission-restart.test.ts`, which runs the
     real host, ACP adapter and a scripted agent whose launch never matches the chat's mode.
 
@@ -18522,6 +18527,7 @@ Apply these in this order. Each one is a single commit.
 934. `BAD-2283 orca terminal send says when a person's unsent text refuses the prompt, without showing the text`
 935. `BAD-2284 Tests: upstream's tests of a teammate's chat app setup and of a Telegram tap on an item's card expect the fork's rules (BAD-2220, BAD-1868), its tests of a precheck and of an agent in a stopped distro name the automation's maker (BAD-2108, BAD-1542), and the Fork tests step runs all five`
 936. `BAD-2282 The command guard reads a program named by a variable as what the command sets it to, for every rule, with its arguments; one whose value is not shown is refused only beside words a rule refuses, such as push --force`
+937. `BAD-2286 A mode, account, model or tools picked within a minute of the last change take effect before the chat's next message; the message comes back unsent when no launch brings them`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

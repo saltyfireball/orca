@@ -26,6 +26,7 @@ import {
   usageLimitContinueTag
 } from './structured-agent-session-usage-limit-chain'
 import { childHasResetLaunchOptions } from '../options/structured-agent-session-launch-reset'
+import * as fork from '../../../fork/mode-restart/repeat-replacement'
 
 type OutgrownChildReading = Pick<
   StructuredAgentSessionHostSession,
@@ -155,6 +156,8 @@ export async function retireOutgrownStructuredAgentSessionChild(
     launchAuthRetired?: () => boolean
     launchAuthSwitched?: () => boolean
     launchToolsChanged?: () => Promise<boolean>
+    /** Fork (BAD-2286): Orca changed the tools since this child launched. */
+    launchToolsPicked?: () => boolean
     /** BAD-1192: the child signs in with auth its account did not set (a shell's token). */
     launchedOnStrayAuth?: () => boolean
     launchCliOutdated?: () => Promise<boolean>
@@ -258,6 +261,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
                       ? 'cli-upgrade'
                       : null
   if (reason === null) {
+    fork.forkReplacementSettled(session)
     return 'current'
   }
   const spentAccount = reason === 'usage-limit' || reason === 'signed-out'
@@ -294,7 +298,12 @@ export async function retireOutgrownStructuredAgentSessionChild(
   if (owes()) {
     return 'deferred'
   }
-  if (replacedForSameReasonJustNow(session, reason, Date.now())) {
+  const cause = {
+    reason,
+    wanted: await wantedFor(reason, deps),
+    toolsPicked: reason === 'tools' && deps.launchToolsPicked?.() === true
+  }
+  if (fork.forkReplacedForThisJustNow(session, cause, Date.now())) {
     deps.logger.warn('not replacing an agent again for the reason it was just replaced for', {
       scope: 'outgrown-child',
       sessionId,
@@ -314,30 +323,35 @@ export async function retireOutgrownStructuredAgentSessionChild(
       ? () => deps.accountReplaced?.(reason === 'usage-limit' ? 'spent' : undefined)
       : undefined
   )
-  return session.child === child ? 'deferred' : 'retired'
+  if (session.child === child) {
+    return 'deferred'
+  }
+  fork.forkNoteReplaced(session, cause, Date.now())
+  return 'retired'
 }
 
-/** Fork (BAD-1316): a replacement agent that is outgrown for the very reason the one before it was
- *  replaced for was not fixed by a launch, and replacing it again only adds a provider handle each
- *  time until the chat's chain is full (a Tidy-up restarted its agent 257 times in 200 s). Only a
- *  repeat within this window counts: a later change of the same kind is a new one. */
-const REPLACED_AGAIN_WINDOW_MS = 60_000
-/** A session object, held only as an identity key. */
-type SessionKey = WeakKey
-const lastReplaced = new WeakMap<SessionKey, { reason: string; at: number }>()
-
-function replacedForSameReasonJustNow(session: SessionKey, reason: string, at: number): boolean {
-  // Upstream 1.4.304: a launch clear replaces the agent once more after the sends queued before it,
-  // and each re-arm uses one of those sends up, so it cannot loop.
-  if (reason === 'options-reset') {
-    return false
+/** Fork (BAD-2286): what was picked that a launch should bring, so another pick is no repeat. */
+async function wantedFor(
+  reason: string,
+  deps: Pick<
+    Parameters<typeof retireOutgrownStructuredAgentSessionChild>[2],
+    'launchPermission' | 'launchAccountHome' | 'launchAccountKey' | 'next'
+  >
+): Promise<string | null> {
+  switch (reason) {
+    case 'permission-mode':
+      return (await deps.launchPermission?.()) ?? null
+    case 'account':
+    case 'usage-limit':
+    case 'signed-out': {
+      const home = (await deps.launchAccountHome?.().catch(() => null)) ?? null
+      return JSON.stringify([home, deps.launchAccountKey?.() ?? null])
+    }
+    case 'model':
+      return JSON.stringify(deps.next?.options ?? null)
+    default:
+      return null
   }
-  const last = lastReplaced.get(session)
-  if (last && last.reason === reason && at - last.at < REPLACED_AGAIN_WINDOW_MS) {
-    return true
-  }
-  lastReplaced.set(session, { reason, at })
-  return false
 }
 
 function stopOutgrown(
