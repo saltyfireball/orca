@@ -156,11 +156,18 @@ it('shows a command exactly, whichever agent asks and whatever its description s
       .body
   ]
   for (const body of asked) {
+    // BAD-1856: a lone carriage return can hide text, so the fork warns above the command.
+    const warning = JSON.stringify(body).includes('\\r')
+      ? 'Warning: this request holds 1 hidden or direction-changing character, shown as [U+...].\n\n'
+      : ''
     for (const source of ['slack', 'discord', 'lark'] as const) {
       const shown = await shownIn(source, body)
       expect(endsInCodeBlock(shown)).toBe(false)
+      expect(shown.slice(0, warning.length)).toBe(warning)
       // Outside a block these apps take the stars for bold type.
-      expect(shown).toMatch(/^```\n(?:run command: )?echo '\*\*sample\*\*' \\ \n```(?:\n\n|$)/)
+      expect(shown.slice(warning.length)).toMatch(
+        /^```\n(?:run command: )?echo '\*\*sample\*\*' \\ \n```(?:\n\n|$)/
+      )
     }
     expect(await shownIn('telegram', body)).toContain(command.trim())
     expect(await shownIn('imessage', body)).toContain(command.trim())

@@ -25030,7 +25030,7 @@ description, and a window's tab list says whether the window is open.
 Upstream tests that fail because of a fork rule, as in v1.4.326: `shell-core-port`, two cases of
 `rewind-checkpoint-service` and one of `connector-act-routing`. Two are new: a rewind with a filter that
 fails now succeeds, as no filter runs (BAD-2161), and `cut-prompt-text` meets the fork's line about hidden
-characters (BAD-1856).
+characters (BAD-1856). BAD-2241 made that test expect the line, and the Fork tests step runs it.
 
 Tools and tests: `withFlatParts` answers `parts.bots.records` from `bots`, and
 `getOrchestrationDispatchAuthority` with nobody. Test stand-ins that named flat members now use it or name

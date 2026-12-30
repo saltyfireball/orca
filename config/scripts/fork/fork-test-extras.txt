@@ -229,5 +229,7 @@ src/main/runtime/rpc/methods/connectors/connector-act-routing.test.ts
 src/shared/native-chat/input/questions/omp-ask-form-input.test.ts
 # BAD-2241: upstream's test; a cut approval keeps only its refusals.
 src/main/external-conversations/local-connector-post-redaction.test.ts
+# BAD-2241: upstream's test; the fork warns above a command when a hidden character is marked (BAD-1856).
+src/main/external-conversations/cut-prompt-text.test.ts
 src/main/runtime/terminal/input/dispatch-occupied-composer.test.ts
 src/main/runtime/terminal/input/unsent-composer-text.test.ts
