@@ -227,3 +227,5 @@ src/main/bots/turns/bot-command-quoting.test.ts
 src/main/runtime/rpc/methods/connectors/connector-act-routing.test.ts
 # BAD-2261: upstream's test; a status question names itself.
 src/shared/native-chat/input/questions/omp-ask-form-input.test.ts
+# BAD-2241: upstream's test; a cut approval keeps only its refusals.
+src/main/external-conversations/local-connector-post-redaction.test.ts

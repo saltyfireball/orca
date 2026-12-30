@@ -33,6 +33,8 @@ export type ChatApproval = {
   blockedPath?: string
   subject?: AgentJournalApprovalSubject
   detail?: string
+  /** Fork BAD-2241: how many characters of the request the card cannot show. */
+  forkCut?: number
   /** `declines`: the choice refuses the request (a deny), drawn as such. */
   options: { label: string; send: string; declines?: true; intent?: AgentJournalPromptIntent }[]
   /** The screen-read startup dialog envelope this card answers; the host writes a choice only while its screen still reads as it. */
@@ -58,6 +60,7 @@ export function chatApprovalFromJournal(
     ...(body.blockedPath ? { blockedPath: body.blockedPath } : {}),
     ...(body.subject ? { subject: body.subject } : {}),
     ...(body.detail ? { detail: body.detail } : {}),
+    ...(body.forkCut ? { forkCut: body.forkCut } : {}),
     options: body.options.map((option) => ({
       label: approvalJournalOptionLabel(option, say),
       send: option.id,
@@ -154,6 +157,7 @@ export function parseApprovalFromStatus(
   return {
     title: say('title', { value0: envelope.tool }),
     detail: envelope.summary,
+    ...(envelope.cut ? { forkCut: envelope.cut } : {}),
     ...(envelope.id ? { requestId: envelope.id } : {}),
     options: [
       { label: say('allow'), send: envelope.allowSend },

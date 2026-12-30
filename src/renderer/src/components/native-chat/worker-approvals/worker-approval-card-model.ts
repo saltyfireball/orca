@@ -21,6 +21,7 @@ export function workerApprovalCard(approval: WorkerApprovalPayload, t: Translate
     title,
     ...(reason ? { decisionReason: reason } : {}),
     ...(detail ? { detail } : {}),
+    ...(approval.forkCut ? { forkCut: approval.forkCut } : {}),
     options: workerApprovalOfferedDecisions(approval).map((decision) => ({
       label:
         decision === 'allow'

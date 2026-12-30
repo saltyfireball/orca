@@ -8,6 +8,8 @@ export type NativeChatApprovalEnvelope = {
   noAlways?: true
   /** Fork BAD-2221: names this one request; absent from hosts that predate it. */
   id?: string
+  /** Fork BAD-2241: how many characters `summary` leaves out. */
+  cut?: number
   /** Keys that answer the agent's default TUI approval prompt. */
   allowSend: string
   denySend: string
@@ -56,6 +58,9 @@ export function parseNativeChatApprovalEnvelope(
     ...('noAlways' in approval && approval.noAlways === true ? { noAlways: true } : {}),
     ...('id' in approval && typeof approval.id === 'string' && approval.id.length > 0
       ? { id: approval.id }
+      : {}),
+    ...('cut' in approval && typeof approval.cut === 'number' && approval.cut > 0
+      ? { cut: approval.cut }
       : {}),
     allowSend: nativeChatApprovalAcceptKey(agent),
     denySend: ESCAPE

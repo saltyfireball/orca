@@ -24,6 +24,8 @@ import {
   encodeCodexJournalQuestionOptionId
 } from './codex-prompt-registry-bounds'
 import { codexMcpToolApprovalDecisions } from './codex-mcp-tool-approval'
+import { forkApprovalWithCut } from '#shared/fork/approval-cut'
+import { forkShownText, type ForkShownDetail } from '../../../fork/approval-cut/whole-tool-input'
 import { codexFileChangeApprovalDetail } from './codex-file-change-approval-detail'
 
 const APPROVAL_DECISION_LABELS: Record<CodexApprovalDecision, string> = {
@@ -77,10 +79,6 @@ function readString(source: Record<string, unknown>, key: string): string | null
   return typeof value === 'string' && value.length > 0 ? value : null
 }
 
-function boundNullablePromptText(value: string | null): string | null {
-  return value === null ? null : boundJournalPromptText(value)
-}
-
 function boundPromptOptionText(value: string): string {
   return boundInlineText(value, PROMPT_OPTION_LIMITS).text
 }
@@ -106,7 +104,7 @@ export function codexApprovalItem(input: {
   method: string
   params: unknown
   /** Fallback from the announced item when the approval request omits its detail. */
-  detail: string | null
+  detail: ForkShownDetail | null
 }): AgentJournalApprovalItem {
   const params = readParams(input.params)
   if (input.method === CODEX_MCP_ELICITATION_METHOD) {
@@ -115,35 +113,39 @@ export function codexApprovalItem(input: {
   if (input.method === CODEX_FILE_CHANGE_APPROVAL_METHOD) {
     const reason = readString(params, 'reason')
     const grantRoot = readString(params, 'grantRoot')
-    return {
+    const changes = codexFileChangeApprovalDetail(params.changes) ?? input.detail
+    const body: AgentJournalApprovalItem = {
       kind: 'approval',
       title: 'Apply file changes?',
       ...(reason ? { decisionReason: boundJournalPromptText(reason) } : {}),
       ...(grantRoot ? { description: boundJournalPromptText(`Write access: ${grantRoot}`) } : {}),
-      detail: boundNullablePromptText(
-        codexFileChangeApprovalDetail(params.changes) ?? input.detail
-      ),
+      detail: changes?.detail ?? null,
       // Relayed worker approval cards do not carry description, so do not relay session-wide grantRoot writes.
       options: codexApprovalOptions(input.params, !grantRoot),
       resolution: { ...PENDING }
     }
+    return forkApprovalWithCut(body, changes?.missing ?? 0)
   }
-  return {
+  const asked = approvalDetail(params)
+  const shown = asked === null ? input.detail : forkShownText(asked)
+  const body: AgentJournalApprovalItem = {
     kind: 'approval',
     title:
       input.method === CODEX_COMMAND_APPROVAL_METHOD ? CODEX_COMMAND_TITLE : 'Approve this action?',
-    detail: boundNullablePromptText(approvalDetail(params) ?? input.detail),
+    detail: shown?.detail ?? null,
     options: codexApprovalOptions(input.params),
     resolution: { ...PENDING }
   }
+  return forkApprovalWithCut(body, shown?.missing ?? 0)
 }
 
 function codexMcpToolApprovalItem(params: Record<string, unknown>): AgentJournalApprovalItem {
   const toolParams = readParams(params._meta).tool_params
-  return {
+  const shown = toolParams === undefined ? null : forkShownText(JSON.stringify(toolParams))
+  const body: AgentJournalApprovalItem = {
     kind: 'approval',
     title: boundJournalPromptText(readString(params, 'message') ?? 'Allow this tool call?'),
-    detail: toolParams === undefined ? null : boundJournalPromptText(JSON.stringify(toolParams)),
+    detail: shown?.detail ?? null,
     options: codexMcpToolApprovalDecisions(params).map((decision) => ({
       id: decision,
       // MCP cancel skips only this call and the turn continues, so it reads as Deny, not Stop.
@@ -154,6 +156,7 @@ function codexMcpToolApprovalItem(params: Record<string, unknown>): AgentJournal
     })),
     resolution: { ...PENDING }
   }
+  return forkApprovalWithCut(body, shown?.missing ?? 0)
 }
 
 function approvalDetail(params: Record<string, unknown>): string | null {

@@ -13,6 +13,7 @@ import {
 } from '../../../../../../src/shared/fork/approval-visible-text'
 import {
   MobileForkApprovalHiddenWarning,
+  MobileForkApprovalMissing,
   mobileForkShowAllLabel
 } from '../../../../fork/approval-hidden-text/MobileForkApprovalHiddenWarning'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -65,6 +66,7 @@ export function MobileNativeChatPermissionContext({
   return (
     <View testID="native-chat-approval-content" style={styles.content}>
       {marked > 0 ? <MobileForkApprovalHiddenWarning count={marked} /> : null}
+      {permission.forkCut ? <MobileForkApprovalMissing count={permission.forkCut} /> : null}
       {permission.description ? (
         <Text style={styles.description}>{permission.description}</Text>
       ) : null}
@@ -86,6 +88,7 @@ export function MobileNativeChatPermissionContext({
           detail={permission.detail}
           toolName={permission.toolName}
           description={permission.description}
+          missing={Boolean(permission.forkCut)}
         />
       ) : null}
       {neededPath ? (
@@ -163,11 +166,13 @@ export function MobileNativeChatPermissionContext({
 function MobileNativeChatPermissionDetail({
   detail,
   toolName,
-  description
+  description,
+  missing
 }: {
   detail: string
   toolName: string | undefined
   description: string | undefined
+  missing: boolean
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -210,7 +215,7 @@ function MobileNativeChatPermissionDetail({
             <Text style={styles.disclosureText}>
               {expanded
                 ? t('chat.permission.showLess', 'Less')
-                : mobileForkShowAllLabel(t, approvalCutAmount(text, preview))}
+                : mobileForkShowAllLabel(t, approvalCutAmount(text, preview), missing)}
             </Text>
           </Pressable>
         ) : null}

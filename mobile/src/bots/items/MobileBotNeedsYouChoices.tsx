@@ -4,6 +4,7 @@ import { useRef, useState } from 'react'
 import { Pressable, Text, View, type HostInstance } from 'react-native'
 import { AlertTriangle, ChevronDown, Ellipsis, Pencil } from 'lucide-react-native'
 import { approvalBlockedPathToShow } from '../../../../src/shared/agent-session/requests/prompts/agent-session-approval-blocked-path'
+import { MobileForkApprovalMissing } from '../../fork/approval-hidden-text/MobileForkApprovalHiddenWarning'
 import { approvalDetailPreview } from '../../../../src/shared/agent-session/requests/prompts/agent-session-approval-detail-preview'
 import { readShellApprovalDetail } from '../../../../src/shared/agent-session/requests/prompts/agent-session-approval-shell-detail'
 import { nativeChatQuestionOptionLabel } from '../../../../src/shared/native-chat/input/questions/native-chat-question-option-label'
@@ -37,6 +38,7 @@ export type InlineApprovalConsent = {
   decisionReason?: string
   blockedPath?: string
   detail?: string
+  forkCut?: number
 }
 
 export const sent = (t: Translate, label: string): string =>
@@ -70,6 +72,7 @@ export function NeedsYouApprovalContext({ consent }: { consent: InlineApprovalCo
   }
   return (
     <View testID="needs-you-approval-context" style={styles.context}>
+      {consent.forkCut ? <MobileForkApprovalMissing count={consent.forkCut} /> : null}
       {consent.description ? <Text style={styles.line}>{consent.description}</Text> : null}
       {consent.decisionReason ? (
         <Text style={styles.line}>

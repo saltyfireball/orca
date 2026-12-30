@@ -11,14 +11,14 @@ import {
   agentSessionProviderQuestionAnswers,
   type AgentSessionPromptResponse
 } from '#shared/agent-session/requests/prompts/agent-session-question-answer'
+import { forkApprovalWithCut } from '#shared/fork/approval-cut'
+import { forkShownText, forkWholeToolInput } from '../../../fork/approval-cut/whole-tool-input'
 import { forkMcpFormPresentation } from '../../../fork/mcp-forms/mcp-form-person'
 import type { ProviderTimelineRequestBody } from '../../../native-chat/agent-session-timeline/provider-timeline-event'
 import {
   asJsonRecord as asRecord,
   readNonEmptyString as readString
 } from '../../app-server/zcode-json-record'
-
-const TOOL_INPUT_HEAD_BYTES = 4 * 1024
 
 export type ZcodeSubagentOrigin = {
   childSessionId: string
@@ -43,25 +43,6 @@ function pendingResolution(): AgentJournalResolution {
     selectedOptionId: null,
     resolvedBy: null,
     resolvedAt: null
-  }
-}
-
-function toolInputDetail(input: unknown): string | null {
-  if (input === undefined || input === null) {
-    return null
-  }
-  try {
-    const serialized = typeof input === 'string' ? input : JSON.stringify(input, null, 2)
-    if (!serialized) {
-      return null
-    }
-    const bytes = Buffer.byteLength(serialized, 'utf8')
-    if (bytes <= TOOL_INPUT_HEAD_BYTES) {
-      return serialized
-    }
-    return `${Buffer.from(serialized, 'utf8').subarray(0, TOOL_INPUT_HEAD_BYTES).toString('utf8')}…`
-  } catch {
-    return null
   }
 }
 
@@ -173,17 +154,22 @@ function permissionPresentation(
   }
 
   const reason = readString(record.reason)
-  const body: AgentJournalApprovalItem = {
+  const { detail, missing } =
+    typeof record.input === 'string'
+      ? forkShownText(record.input)
+      : forkWholeToolInput(record.input)
+  const asked: AgentJournalApprovalItem = {
     kind: 'approval',
     title: `Allow ${toolName}?`,
     displayName: toolName,
     toolName,
     ...(reason ? { description: reason } : {}),
     declineFeedback: true,
-    detail: toolInputDetail(record.input),
+    detail: detail || null,
     options: optionEntries.map((entry) => entry.journal),
     resolution: pendingResolution()
   }
+  const body = forkApprovalWithCut(asked, missing)
 
   return {
     body,

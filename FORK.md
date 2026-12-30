@@ -15767,8 +15767,8 @@ ones `SLRM-123 `).
     (`approvalShownFields`). Under the title a warning says how many marks the request holds.
   - **Cut text.** The full card's preview says how many characters and lines it leaves out and that
     Details shows them; the quiet command card, clamped by lines, says its whole size beside
-    Details; the phone's Show all says how many characters are left; a chat app's prompt that had
-    to be cut ends `(N more characters not shown. Open the chat in Orca to read all of it.)`.
+    Details; the phone's Show all says how many characters are left. What a card cannot hold at all
+    is BAD-2241, below.
   - **Where.** The desktop card (`NativeChatApprovalCard`, title, description, reason, path and
     detail), the phone's card (`MobileNativeChatPermission` and its context) and the approval
     prompt Slack, Telegram and Feishu or Lark receive (`pendingChatPrompt`: the tool name and the
@@ -15903,6 +15903,31 @@ ones `SLRM-123 `).
     only. Upstream hook: that file. Test: `mobile/src/fork/approval-hidden-text/item-row-hidden.fork.test.tsx`
     (the real row: a right-to-left override in the title and the Waiting line, a zero-width space in
     the question, and plain words unchanged); the marked cases fail with the hook undone.
+
+- **An approval that cannot show the whole request says so (BAD-2241).** A Claude approval kept only the
+  first 4,000 characters of the call, so Details "showed all of it" with the end missing, and Telegram,
+  Feishu or Lark and Slack got about 1,500 bytes and still offered every answer. A person could allow,
+  for the whole session, a command whose end they never saw.
+  - **Whole up to 128 KB.** Claude's, Kimi's, ZCode's and the other ACP agents' requests are kept whole up
+    to the limit Codex had. Past it the command goes first and is cut last (`forkWholeToolInput`), and
+    the approval carries how many characters are left out (`forkCut`).
+  - **On a card that does not hold all of it** a line says how many characters are missing, Details and
+    Show all no longer claim to show everything, and no answer that outlives the request is offered
+    (every `allow_always` option goes, "Allow for this session" among them). A worker's card in its
+    coordinator's chat, cut at 2,000 characters, and a terminal agent's card, cut at 200, say it too.
+  - **In a chat app** a request over the limit offers only its refusals, and the message ends with the
+    count and "To allow it, open it in Orca and read all of it." An Allow sent anyway, from an older
+    message or made up, is refused. With no plain refusal to offer, it says to answer in Orca. iMessage
+    takes such a one-answer prompt too.
+  - **As before.** A request that fits. One whose description alone is cut, since the whole command is
+    shown. A plan, which chat apps still cut with their one line and let a person approve.
+  - **Limits.** The count for a chat app is of the text as drawn there. Slack's own message is drawn by
+    the cloud from the options and text it is sent. A reason cut at 512 characters is not counted, nor
+    is what a terminal worker's card leaves out. The line in a chat app is English only.
+  - **Test.** `approval-cut.test.ts` (each agent's real approval, the journal's schema, the worker's and
+    the terminal agent's card, what Telegram and Lark post and the answers they send back);
+    `approval-card-hidden.test.tsx` and `approval-hidden.fork.test.tsx` draw both cards.
+  - **Code.** `src/shared/fork/approval-cut.ts`, `src/main/fork/approval-cut/`.
 
 - **An approval that just appeared takes no answer for half a second (BAD-2096).** An approval card
   took a click at once, and with an empty message box its default answer took the focus, so a click
@@ -18153,6 +18178,7 @@ Apply these in this order. Each one is a single commit.
 901. `BAD-2271 A test holds an agent a chat starts with orca worktree create --agent to that chat's permission mode, and the five starts are listed together`
 902. `BAD-2263 A command whose tool id an earlier turn used is shown in a row of its own, live and in a replayed session`
 903. `BAD-2261 An answer to or cancel of a terminal agent's question names that question, and the host types nothing once it is over; the phone and the desktop say so`
+904. `BAD-2241 An approval keeps the whole command up to 128 KB, says how many characters its card cannot show and then offers no Allow for this session; a chat app offers only Deny for one it had to cut`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -20781,6 +20807,21 @@ Upstream files only get short hooks, which keeps merges small:
   `mobile-native-chat-permission-send.ts`, `use-mobile-bridge-chat-prompt-writes.ts` and
   `use-mobile-native-chat-prompt-presentation.ts`. A merge that drops the id or a host check fails
   `terminal-approval-answer.test.ts`; the carrying in the cards has no test.
+- What an approval leaves out (BAD-2241), small edits in stock files: `forkCut` in
+  `agent-session-journal-types.ts`, its schema, `ChatApproval` and `worker-approval-payload.ts`, and `cut`
+  in a terminal approval's envelope (`interactive-tool.ts`, `native-chat-approval-envelope.ts`).
+  `claude-structured-prompt-items.ts`, `codex-structured-prompt-items.ts`, `codex-structured-journal-items.ts`,
+  `codex-file-change-approval-detail.ts`, `journal-file-change-approval-detail.ts`,
+  `acp-timeline-requests.ts`, `kimi-dialect.ts`, `zcode-structured-interactions.ts` and
+  `journal-prompt-body-bounds.ts` count through `forkApprovalWithCut`, as `worker-approval.ts` does.
+  `formatWithin` in `external-conversation-approval-summary.ts` returns `missing`, and
+  `external-conversation-chat-prompts.ts` offers and takes only `forkChatOptions`; `imessage-prompt.ts`
+  and `imessage-bridge.ts` take one answer. The cards: `NativeChatApprovalContext.tsx`,
+  `NativeChatApprovalDetail.tsx`, `worker-approval-card-model.ts`, and on the phone
+  `MobileNativeChatPermissionContext.tsx`, `MobileNativeChatWorkerApproval.tsx`,
+  `MobileBotWorkerApprovalAnswers.tsx` and `MobileBotNeedsYouChoices.tsx`. A new place that cuts an
+  approval's text must count it. A merge that drops one of the agents or the chat apps' part fails
+  `approval-cut.test.ts`; the worker cards' and iMessage bridge's carrying has no test.
 - A question's name and its check (BAD-2261), small edits beside those of BAD-2221: `interactive-tool.ts`
   puts `id` in the question's JSON, `parseInteractivePrompt` sets `forkRequest` on the card's `AskPrompt`,
   `requireQuestion` is checked in `terminal-send-method.ts` (refused as `question-over` by

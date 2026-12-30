@@ -88,7 +88,7 @@ describe('worker approval session relay', () => {
         grantRoot: '/repo',
         availableDecisions: ['accept', 'acceptForSession', 'decline']
       },
-      detail: 'edit README.md'
+      detail: { detail: 'edit README.md', missing: 0 }
     })
     expect(openPayload(withGrantRoot).allowForSession).toBeUndefined()
     expect(workerApprovalOption(withGrantRoot.options, 'allowForSession')).toBeNull()
