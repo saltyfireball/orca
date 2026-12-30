@@ -6,7 +6,8 @@ import {
   limitResumeMemosPath,
   parseLimitResumeMemos,
   readLimitResumeMemos,
-  writeLimitResumeMemos
+  writeLimitResumeMemos,
+  type LimitResumeMemos
 } from './limit-resume-memos'
 
 let dir: string | null = null
@@ -21,8 +22,9 @@ describe('limit resume memos', () => {
   it('round-trips through the file, private to the user', async () => {
     dir = await mkdtemp(join(tmpdir(), 'limit-resume-'))
     const path = limitResumeMemosPath(dir)
-    const memos = new Map([
-      ['a:1', { tries: 2, answeredLine: 'x', answeredOccurrences: 1, resumedAt: 5, at: 6 }]
+    const stop = { line: 'y', occurrences: 1, resetsAt: null, detectedAt: 4 }
+    const memos: LimitResumeMemos = new Map([
+      ['a:1', { tries: 2, answeredLine: 'x', answeredOccurrences: 1, resumedAt: 5, stop, at: 6 }]
     ])
     await writeLimitResumeMemos(path, memos)
     expect(await readLimitResumeMemos(path)).toEqual(memos)
@@ -38,7 +40,12 @@ describe('limit resume memos', () => {
     expect((await readLimitResumeMemos(path)).size).toBe(0)
     expect(
       parseLimitResumeMemos(
-        JSON.stringify({ panes: { 'a:1': { tries: -1, cancelled: 'yes', at: 3 }, '': {} } })
+        JSON.stringify({
+          panes: {
+            'a:1': { tries: -1, cancelled: 'yes', stop: { line: 'y', resetsAt: 'x' }, at: 3 },
+            '': {}
+          }
+        })
       )
     ).toEqual(new Map([['a:1', { tries: 0, at: 3 }]]))
   })

@@ -1,6 +1,14 @@
-import { describe, expect, it, vi } from 'vitest'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readLimitResumeSettings } from '../../../shared/fork/limit-resume'
-import type { LimitResumeMemos } from './limit-resume-memos'
+import {
+  limitResumeMemosPath,
+  readLimitResumeMemos,
+  writeLimitResumeMemos,
+  type LimitResumeMemos
+} from './limit-resume-memos'
 import {
   LimitResumeSweep,
   type LimitResumePorts,
@@ -168,5 +176,93 @@ describe('LimitResumeSweep', () => {
     const leave = setup([{ row: row(), screen: menu }])
     await leave.sweep.pass(readLimitResumeSettings({ forkLimitResumeCodexSwitchPrompt: 'leave' }))
     expect(leave.dismissed).toEqual([])
+  })
+})
+
+// BAD-2267: the reading is kept in the file, so a clock time that passed while Orca was closed is
+// due, not tomorrow's. A real file and a second sweep stand for the restart; the clock is fixed.
+describe('LimitResumeSweep over a restart', () => {
+  const HOUR = 60 * 60_000
+  const PANE = 'tab-1:leaf-1'
+  // 2026-11-17 is a Tuesday; NOW is 15:00 UTC.
+  const TODAY = "You've hit your session limit \u00b7 resets 4pm (UTC)"
+  let dir = ''
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'limit-resume-restart-'))
+  })
+  afterEach(() => rm(dir, { recursive: true, force: true }))
+
+  /** One run of Orca from the saved file, `after` NOW. */
+  async function start(after: number, screen: string[], overrides = {}) {
+    const path = limitResumeMemosPath(dir)
+    const memos = await readLimitResumeMemos(path)
+    const sent: string[] = []
+    const pane = { screen, row: row({ agent: 'claude', ...overrides }), gone: false }
+    const clock = { now: NOW + after }
+    const sweep = new LimitResumeSweep({
+      ports: {
+        rows: async () => (pane.gone ? [] : [pane.row]),
+        screen: async () => pane.screen,
+        refusal: async () => null,
+        send: async (_pane, _agent, text) => {
+          sent.push(text)
+          return 'sent'
+        },
+        dismissSwitchPrompt: async () => 'refused'
+      },
+      memos,
+      saveMemos: () => writeLimitResumeMemos(path, memos),
+      now: () => clock.now
+    })
+    return { sweep, sent, pane, clock, entry: () => sweep.entries(settings)[0] }
+  }
+
+  it.each([
+    ['a clock time', TODAY, HOUR],
+    ['a weekday', "You've hit your weekly limit \u00b7 resets Thu 9am (UTC)", 42 * HOUR]
+  ])('resumes at once after %s that passed while closed', async (_what, line, reset) => {
+    const before = await start(0, [line])
+    await before.sweep.pass(settings)
+    expect(before.entry()?.resetsAt).toBe(NOW + reset)
+    const after = await start(reset + HOUR, [line])
+    // The panes come back after the first look, and a pane can be blank before its screen is.
+    after.pane.gone = true
+    await after.sweep.pass(settings)
+    Object.assign(after.pane, { gone: false, screen: [''] })
+    await after.sweep.pass(settings)
+    after.pane.screen = [line]
+    await after.sweep.pass({ ...settings, delaySeconds: 2 * 3600 })
+    expect(after.entry()).toMatchObject({
+      resetsAt: NOW + reset,
+      resumeAt: NOW + reset + 2 * HOUR,
+      state: 'parked'
+    })
+    await after.sweep.pass(settings)
+    expect(after.sent).toEqual(['continue'])
+  })
+
+  it('reads a new limit line, or the same words after more work, as new', async () => {
+    await (await start(0, [TODAY])).sweep.pass(settings)
+    const later = "You've hit your session limit \u00b7 resets 9pm (UTC)"
+    const other = await start(2 * HOUR, [TODAY, 'work', later])
+    await other.sweep.pass(settings)
+    expect(other.entry()?.resetsAt).toBe(NOW + 6 * HOUR)
+
+    const again = await start(3 * HOUR, [later], { working: true, updatedAt: NOW + 3 * HOUR })
+    await again.sweep.pass(settings)
+    again.clock.now = NOW + 7 * HOUR
+    again.pane.row = row({ agent: 'claude', updatedAt: NOW + 7 * HOUR })
+    await again.sweep.pass(settings)
+    expect(again.entry()?.resetsAt).toBe(NOW + 30 * HOUR)
+  })
+
+  it('keeps the tries, so a restart does not pass the most resumes in a row', async () => {
+    const path = limitResumeMemosPath(dir)
+    await writeLimitResumeMemos(path, new Map([[PANE, { tries: settings.maxTries, at: NOW }]]))
+    await (await start(0, [TODAY])).sweep.pass(settings)
+    const after = await start(2 * HOUR, [TODAY])
+    await after.sweep.pass(settings)
+    expect(after.sent).toEqual([])
+    expect(after.entry()).toMatchObject({ state: 'exhausted', resetsAt: NOW + HOUR })
   })
 })
