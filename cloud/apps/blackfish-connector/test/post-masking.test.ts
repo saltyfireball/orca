@@ -1,4 +1,4 @@
-// BAD-2196: the Worker takes keys out of what it posts, for a computer whose Orca does not yet.
+// BAD-2196, BAD-2243: the Worker takes keys out of what it posts, for a computer whose Orca does not yet.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { hostApi, helloBody } from './connector-client'
 import { startFakeSources, type FakeSources } from './fake-sources'
@@ -102,7 +102,25 @@ async function answered({ api, rev }: Awaited<ReturnType<typeof hostOn>>) {
   throw new Error('no delivery')
 }
 
-describe('postReply', () => {
+/** BAD-2243: a bot's own post, then an edit of it, as an older host sends them. */
+async function postedAndEdited({ api }: Awaited<ReturnType<typeof hostOn>>, ref: string) {
+  const act = (verb: string, at: string, args: Record<string, unknown>) =>
+    api.call('POST', '/v1/connector/actions', { v: 1, botId: 'bot-1', verb, ref: at, args })
+  const text = `The log says ${KEY}.`
+  const before = sources.posted.length
+  const first = await act('post', ref, { text, postId: `own-${ref}` })
+  expect(first.json).toMatchObject({ ok: true })
+  // The same post again, after a lost answer, is the first one.
+  expect((await act('post', ref, { text, postId: `own-${ref}` })).json).toEqual(first.json)
+  expect(sources.posted).toHaveLength(before + 1)
+  const made = (first.json as { result: { target: { ref: string } } }).result.target.ref
+  expect((await act('edit', made, { text })).json).toMatchObject({ ok: true })
+  return [sources.posted.at(-1)?.text, sources.edited.at(-1)?.text]
+}
+
+const MASKED = 'The log says [GitHub token removed].'
+
+describe('postReply, and a post and edit of its own', () => {
   it('takes a key out of a GitHub comment', async () => {
     sources.github.installations.push({
       id: FIXTURE.installationId,
@@ -128,6 +146,10 @@ describe('postReply', () => {
       source: 'github',
       text: 'The log says [GitHub token removed].'
     })
+    expect(await postedAndEdited(host, `github:${FIXTURE.installationId}:7700301:12`)).toEqual([
+      MASKED,
+      MASKED
+    ])
   })
 
   it('takes a key out of a Slack message', async () => {
@@ -150,6 +172,7 @@ describe('postReply', () => {
       source: 'slack',
       text: 'The log says [GitHub token removed].'
     })
+    expect(await postedAndEdited(host, 'slack:TMASK1:CROOM')).toEqual([MASKED, MASKED])
   })
 
   it('takes a key out of a Linear comment', async () => {
@@ -176,5 +199,6 @@ describe('postReply', () => {
       source: 'linear',
       text: 'The log says [GitHub token removed].'
     })
+    expect(await postedAndEdited(host, 'linear:org-mask-1:SMP-9')).toEqual([MASKED, MASKED])
   })
 })

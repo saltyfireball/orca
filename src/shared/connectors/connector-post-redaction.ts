@@ -51,3 +51,14 @@ export const redactPostStrings = <T>(value: T): T =>
   JSON.parse(JSON.stringify(value), (key, entry) =>
     typeof entry === 'string' && !/id$/i.test(key) ? redactPostText(entry) : entry
   )
+
+/** The same object with keys and tokens out of the named fields, nested ones too. */
+export function redactPostFields<T extends object>(value: T, fields: readonly string[]): T {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the same names, each with a value of the same shape.
+  return Object.fromEntries(
+    Object.entries(value).map(([name, entry]) => [
+      name,
+      entry !== undefined && fields.includes(name) ? redactPostStrings(entry) : entry
+    ])
+  ) as T
+}

@@ -16180,10 +16180,25 @@ ones `SLRM-123 `).
   - **In the Worker.** `postReply` masks again with the same
     `src/shared/connectors/connector-post-redaction.ts`, so an older Orca's answers are covered once the
     Worker is deployed (`cloud/apps/blackfish-connector/scripts/deploy.mjs`).
-  - **Not masked.** A Slack card's fields, an item ask and the title of an issue a bot opens.
+  - **Not masked.** An item ask. A bot's own post and edit commands: see the next entry.
   - **Test.** `cloud-post-masking.test.ts` (the real `ConnectorTurnEvents`, its file and the reply calls);
     the Worker's `post-masking.test.ts` posts an unmasked text for GitHub, Slack and Linear and reads the
     marker at the stand-in service. Each fails with its side undone.
+
+- **A bot's own post and edit commands have keys taken out too (BAD-2243).** `orca github`, `orca linear`
+  and `orca slack` post, edit and the rest reach `connector.act`, which sent the words on as they were for
+  every cloud app, and the connector Worker's post and edit wrote them as given. Only Telegram and Lark text
+  was masked there.
+  - **On the computer.** `connector.act` runs `redactPostFields` over the text (a file's comment too), the
+    title of a new issue, a list's items, a reply's buttons and every field of a Slack card, for every app.
+    A link in a card that holds a key no longer works. Ids stay as they are, so a retried post still finds
+    the first one by its post id.
+  - **In the Worker.** `postAt` and `editAt` mask again, which covers an older Orca once the Worker is
+    deployed. This Worker takes no cards, titles or files.
+  - **Not masked.** What is in an attached file, a file's name, the words of a search, and an item ask.
+  - **Test.** `connector-act-session.test.ts` (the real dispatcher and `connector.act`, what the cloud gets)
+    and the Worker's `post-masking.test.ts` (what the stand-in GitHub, Linear and Slack get). Each fails with
+    its side undone.
 
 - **A waiting message is checked again before its turn (BAD-2165).** Who may ask a bot was checked only
   as a message arrived. One that waited behind a long turn ran later all the same, after its sender had
@@ -18042,6 +18057,7 @@ Apply these in this order. Each one is a single commit.
 895. `BAD-2260 Pause all pressed while a terminal worker's worktree is made starts no agent: the start is refused as before it, the worktree stays and a retry uses it`
 896. `BAD-2266 An agent a chat starts with orca terminal create and a bare agent command runs no wider than that chat's permission mode`
 897. `BAD-2259 The owner token and the cloud auth token are taken out of what agents inherit, and done checks, automation prechecks and workspace hooks get no host credential`
+898. `BAD-2243 A bot's own post and edit commands have keys and login tokens taken out of text, titles, lists, buttons and Slack cards on the computer, and of text again in the Blackfish connector Worker; post ids stay`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -20795,6 +20811,9 @@ Upstream files only get short hooks, which keeps merges small:
   `answerFor`, and the activity event) and `connector-slack-text.ts` (`slackReplyBody`,
   `slackBotPostBody`) call `redactPostText` for every source. A merge that drops one fails
   `cloud-post-masking.test.ts`.
+- Keys out of a bot's own posts (BAD-2243): `actAsBot` in `connector-act.ts` takes its `args` from
+  `redactPostFields(request.args, WORDS)`. A new field of `ConnectorActionArgs` that people read goes in
+  `WORDS`. A merge that drops it fails `connector-act-session.test.ts`.
 - Waiting messages checked again (BAD-2165): `structured-agent-session-input-readiness.ts` calls
   `forkAssertSenderMayAsk` before the turn's waits; `runtime-structured-agent-session-bootstrap.ts`
   installs the bots it reads; `external-conversation-returned-carry.ts` leaves out a removed person's

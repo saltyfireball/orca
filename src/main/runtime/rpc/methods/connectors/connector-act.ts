@@ -27,6 +27,7 @@ import { chatPaneKey } from '../../../../external-conversations/external-convers
 import type { ReplyTarget } from '../../../../external-conversations/external-conversation-types'
 import { defineMethod, type RpcContext } from '../../core'
 import type { z } from 'zod'
+import { redactPostFields } from '#shared/connectors/connector-post-redaction'
 import type { BotActingTurn } from '../../../../bots/access/bot-request-asker'
 import { botTurnFor } from '../../../../bots/turns/bot-turn-for'
 import { sessionCallerOf } from '../../../orchestration/addressing/orchestration-caller-identity'
@@ -67,6 +68,9 @@ function searchedWorkspace(target: ReplyTarget | null | undefined): string {
 }
 
 type ActRequest = z.infer<typeof ConnectorAct>
+
+// Fork (BAD-2243): the words people read. A postId stays as it is, so a retry finds its first post.
+const WORDS = ['text', 'title', 'items', 'choices', 'card']
 
 /** A look-around run only reads; its tidy-up run only replies. */
 function refuseLookAroundRun(
@@ -137,7 +141,8 @@ async function noteReplyFiles({ sessionId, args, localPath }: ActRequest, queued
 
 /** `turn`: the chat's running turn when the caller already read it, so it is not read again. */
 export async function actAsBot(request: ActRequest, context: RpcContext, turn?: BotActingTurn) {
-  const { sessionId, source, verb, ref, args } = request
+  const { sessionId, source, verb, ref } = request
+  const args = redactPostFields(request.args, WORDS)
   const { runtime } = context
   const bot = runtime.parts.bots.records.enabled()
     ? botOfSession(runtime.parts.bots.records, sessionId)

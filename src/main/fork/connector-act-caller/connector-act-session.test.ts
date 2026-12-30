@@ -117,10 +117,17 @@ async function chat(
   vi.spyOn(state.runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(
     undefined
   )
-  const reached: { botId: string; verb: string; ref?: string; conversation?: unknown }[] = []
+  const reached: {
+    botId: string
+    verb: string
+    ref?: string
+    conversation?: unknown
+    args?: unknown
+  }[] = []
   const replies: string[] = []
   const cloud = {
-    cloudFeatures: () => new Set(['actions', 'actions.source', 'files.direct', 'reply.files']),
+    cloudFeatures: () =>
+      new Set(['actions', 'actions.source', 'files.direct', 'reply.files', 'post.card', 'create']),
     status: () => 'ok',
     isIdle: () => false,
     call: async (_path: string, body: (typeof reached)[number]) => {
@@ -186,6 +193,61 @@ async function chat(
     replies
   }
 }
+
+// Made up, and put together at runtime so no secret scanner takes it for a real one.
+const KEY = ['ghp', 'FAKE1'.repeat(8).slice(0, 36)].join('_')
+const GONE = '[GitHub token removed]'
+
+describe("a bot's own post and edit leave without keys (BAD-2243)", () => {
+  it.each([
+    ['github', 'github:1:2:12', 'github:1:2:12:34'],
+    ['linear', 'linear:org-1:issue-1', 'linear:org-1:issue-1::comment-1'],
+    ['slack', 'slack:T1:C1', 'slack:T1:C1::1712.1']
+  ])('takes a key out for %s and keeps the post id', async (source, place, message) => {
+    const { act, reached } = await chat(null)
+    const text = `The log says ${KEY}.`
+    // An id that looks like a key: a changed one would post twice on a retry.
+    await act({ source, verb: 'post', ref: place, args: { text, postId: KEY } })
+    await act({ source, verb: 'edit', ref: message, args: { text } })
+    expect(reached).toMatchObject([
+      { verb: 'post', ref: place, args: { text: `The log says ${GONE}.`, postId: KEY } },
+      { verb: 'edit', ref: message, args: { text: `The log says ${GONE}.` } }
+    ])
+  })
+
+  it("takes a key out of a new issue's title, a Slack card and a file's comment", async () => {
+    const { act, reached } = await chat(null)
+    await act({
+      source: 'linear',
+      verb: 'post',
+      ref: 'linear:org-1:team-1',
+      args: { title: `Rotate ${KEY}`, text: KEY, postId: 'p1' }
+    })
+    const card = {
+      title: `Found ${KEY}`,
+      blocks: [{ type: 'fields', fields: [{ label: 'Token', value: KEY }] }]
+    }
+    await act({ source: 'slack', verb: 'post', ref: 'slack:T1:C1', args: { card, postId: 'p2' } })
+    await act({
+      source: 'slack',
+      verb: 'attach',
+      ref: 'slack:T1:C1',
+      args: { text: `From ${KEY}`, files: ['p3'], postId: 'p4' }
+    })
+    expect(reached).toMatchObject([
+      { args: { title: `Rotate ${GONE}`, text: GONE } },
+      {
+        args: {
+          card: {
+            title: `Found ${GONE}`,
+            blocks: [{ type: 'fields', fields: [{ label: 'Token', value: GONE }] }]
+          }
+        }
+      },
+      { args: { text: `From ${GONE}` } }
+    ])
+  })
+})
 
 describe("a bot's own chats act with no person asked (BAD-2075)", () => {
   it.each(['slack', 'linear', 'github'] as const)(
