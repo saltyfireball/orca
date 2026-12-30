@@ -3,6 +3,8 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { temporaryDirectories } from '../../orchestration/mailbox/terminal-pointer/orchestration-mailbox-notification-test-harness'
 import { RpcDispatcher } from '../../rpc/dispatcher'
 import { TERMINAL_SEND_METHODS } from '../../rpc/methods/terminal/terminal-send-method'
+import { terminalSendHandler } from '../../../../cli/terminals/terminal-send'
+import { RuntimeClient } from '../../../../cli/runtime/client'
 import { startHeldPromptPane } from './held-agent-prompt-pane.test-support'
 
 afterEach(() => {
@@ -186,6 +188,75 @@ it('refuses a CLI prompt in shell mode whoever left it there, and sends it once 
     await send()
     expect(pane.writes[0]).toContain('Build is green.')
   } finally {
+    await pane.exit()
+  }
+})
+
+it('prints why a prompt in shell mode was refused and how to leave it, in text and in --json', async () => {
+  const pane = await startHeldPromptPane({
+    agent: 'claude',
+    idleScreen: claude('').replace('❯ ', '!\u00a0'),
+    afterPaste: `${claude('Build is green.')}\x1b[?25h`,
+    onEnter: () => claude('')
+  })
+  const { runtime, handle, writes } = pane
+  const rpc = new RpcDispatcher({ runtime, methods: TERMINAL_SEND_METHODS })
+  const client = Object.assign(new RuntimeClient('/nonexistent'), {
+    getCliStatus: async () => ({
+      id: 'status',
+      ok: true,
+      result: {
+        app: { running: true, pid: 1 },
+        runtime: { state: 'ready', reachable: true, runtimeId: 'r' },
+        graph: { state: 'ready' }
+      },
+      _meta: { runtimeId: 'r' }
+    }),
+    call: async (method: string, params: unknown) => {
+      const response = await rpc.dispatch({ id: 'send', authToken: 'token', method, params })
+      if (!response.ok) {
+        throw new Error(response.error.message)
+      }
+      return response
+    }
+  })
+  const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+  const exitCode = process.exitCode
+  const printed = async (json: boolean): Promise<string> => {
+    log.mockClear()
+    const flags = new Map<string, string | boolean>([
+      ['terminal', handle],
+      ['text', 'Build is green.'],
+      ['enter', true]
+    ])
+    await terminalSendHandler({ flags, client, cwd: '/', json })
+    return log.mock.calls.flat().join('\n')
+  }
+  const why =
+    "The agent's input box is in shell mode (it starts with !), where the text would run as a command, so nothing was typed. Press Backspace in that terminal until the ! is gone, then send again."
+  try {
+    expect(await printed(false)).toBe(`Input refused by ${handle}: shell-mode.\n${why}`)
+    expect(JSON.parse(await printed(true))).toMatchObject({
+      result: {
+        send: {
+          handle,
+          accepted: false,
+          bytesWritten: 0,
+          refusedReason: 'shell-mode',
+          refusedMessage: why
+        }
+      }
+    })
+    expect(writes).toEqual([])
+    await pane.paint(claude(''))
+    await pane.send('Build is green.', {
+      inputKind: 'driving',
+      refuseComposerDraft: 'person-typed'
+    })
+    expect(writes[0]).toContain('Build is green.')
+  } finally {
+    process.exitCode = exitCode
+    log.mockRestore()
     await pane.exit()
   }
 })

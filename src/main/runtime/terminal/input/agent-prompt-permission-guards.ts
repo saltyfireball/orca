@@ -10,7 +10,11 @@ import type {
   AgentPromptWaitTextCache
 } from './agent-prompt-submission-verification'
 import { isHeadlessScreenLagging } from '../wait/blocked-tail-screen-clear'
-import { agentComposerProvablyOccupied, composerOccupiedRefusal } from './occupied-agent-composer'
+import {
+  agentComposerProvablyOccupied,
+  composerOccupiedRefusal,
+  shellModeRefusal
+} from './occupied-agent-composer'
 import type {
   RuntimeVisibleTerminalState,
   RuntimeHeadlessTerminal
@@ -97,7 +101,7 @@ export class AgentPromptPermissionGuards {
           this.isInShellMode(ptyId)) &&
         this.holdsUnsentDraft(ptyId)
       ) {
-        throw composerOccupiedRefusal(handle)
+        throw this.isInShellMode(ptyId) ? shellModeRefusal(handle) : composerOccupiedRefusal(handle)
       }
     }
     assertSafe(baseline)
