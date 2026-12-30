@@ -11868,10 +11868,23 @@ ones `SLRM-123 `).
     starts with orca (`orca-tools`, `orcad`) is another program. The text of `orca terminal create
     --command`is read as shell text under every name; before, only the names the guard did not know
     were read that way. Checked on 50,000 commands from agents' own sessions: no verdict changed. Still
-    open: a CLI name set by a loop or`read`, a variable that holds the name and its arguments, a
-    function or alias, a link to the CLI under another name, and the packaged runtime started by hand
+    open: a CLI name set by`read`, a function or alias, a link to the CLI under another name, and the packaged runtime started by hand
     (`orca-runtime --orca-internal-child cli`, or the app's program with `cli/index.js`). Code:
     `command-guards-orca-names.ts`. Tests: the BAD-2279 cases of `server-claude-command-guard.test.ts`and`command-guards-own-removal-wiring.test.ts`.
+    **A program named by a variable (BAD-2282).** `R=rm; $R -rf /outside`met no rule. A variable the
+    same command sets is now read as what it holds, for every rule: plain, quoted,`${R}`, with a
+    default (`${R:-rm}`), with arguments in it (`R="rm -rf"`, an array), built from other variables,
+    looked up (`$(command -v rm)`), behind a wrapper, and as the wrapper or the shell. One set in a
+    branch, a loop or a subshell counts with every value it may have there. A later plain
+    assignment replaces the value.
+    **Its value is not shown** (from the environment, a file, a script it sources): the command runs,
+    unless the words after it are ones a rule refuses whichever program it is: git's (`$X push --force`),
+    orca's (`$X worktree rm`), or `-r`with`-f` and a path outside. Refusing every such command would
+    stop ordinary scripts (`$PYTHON /opt/x.py`), and passing them all would let `$GIT push --force`through, whose words leave no doubt. So`$X /opt/data`, `$X -9 1`and`$X pair`run, the last
+    because`adb`has it too. Checked on 100,000 commands from agents' own sessions, 1,300 of them
+    starting with a variable: one verdict changed, a pnpm option that is refused when pnpm is written
+    out as well. Still open: a value from`read`, `printf -v` or a case change (`${R,,}`), `$1`, and one
+    a loop sets after its use. Code: `command-guards-command-vars.ts`(the values) and`command-guards-unseen.ts`. Tests: the BAD-2282 cases of `server-claude-command-guard.test.ts`.
   - **Overrides.** `forkCommandGuardDisabledRules` (comma list, every project) and
     `orca command-guards allow|disallow <rule> [--project NAME|PATH|ID]` (per project, kept in
     `forkCommandGuardProjectRules` by project id). All are `orca settings` keys too.
@@ -18504,6 +18517,7 @@ Apply these in this order. Each one is a single commit.
 932. `BAD-2253 The usage-limit hold asks about the agent a bot automation's run will start on, the one picked in the bot's Home included`
 933. `BAD-2267 A terminal agent's limit reset survives a restart: the first reading of the stop is kept in fork-limit-resume.json`
 934. `BAD-2283 orca terminal send says when a person's unsent text refuses the prompt, without showing the text`
+935. `BAD-2282 The command guard reads a program named by a variable as what the command sets it to, for every rule, with its arguments; one whose value is not shown is refused only beside words a rule refuses, such as push --force`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

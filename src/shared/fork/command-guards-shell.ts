@@ -12,7 +12,9 @@ import {
   pipelineStart,
   type IdFlow
 } from './command-guards-id-sources'
-import { isOrcaVariable, noteOrcaVariables, ruledName } from './command-guards-orca-names'
+import { ruledName } from './command-guards-orca-names'
+import { commandReadings, noteCommandVars, type CommandVars } from './command-guards-command-vars'
+import { isUnseenProgram } from './command-guards-unseen'
 import { BracketPlaces, changeFolder, joinFolder, type Place } from './command-guards-place'
 import { stopsProcesses } from './command-guards-stop-processes'
 import { tokenize, type Segment } from './command-guards-tokens'
@@ -32,7 +34,7 @@ import {
   isShellReader,
   type Vars
 } from './command-guards-words'
-import { shellScripts, unwrap } from './command-guards-wrappers'
+import { shellScripts, unwrap, type Unwrapped } from './command-guards-wrappers'
 
 export type SimpleCommand = {
   /** The command's base name: `/bin/rm` is `rm`. */
@@ -47,6 +49,9 @@ export type SimpleCommand = {
   /** BAD-1723: the command runs in a container with host folders in it; `cwd` is then the
    *  container's. Absent: it runs on this machine. */
   container?: CommandContainer
+  /** BAD-2282: the program is a variable or substitution whose value the call does not show: the word
+   *  as written. */
+  unseen?: string
   /** BAD-2203: on a command that stops processes, the commands its process ids come from. */
   idsFrom?: SimpleCommand[]
 }
@@ -103,8 +108,8 @@ type ReadState = {
   tooMany: boolean
   /** The functions the whole call defines: a substitution may run one (BAD-2178). */
   functions: ReadonlySet<string>
-  /** BAD-2279: the variables the whole call sets to the orca CLI. */
-  orcaVars: Set<string>
+  /** BAD-2282: what the whole call shows each variable to hold. */
+  commandVars: CommandVars
 }
 
 function fail(state: ReadState, why: string, part: string, scope: string, gaveUp = true): void {
@@ -179,7 +184,7 @@ function read(
     place = brackets.placeIn(seg.bracket, place)
     const { cwd } = place
     const raw = withoutRedirects(seg.words)
-    const unwrapped = unwrap(raw)
+    const readings = commandReadings(raw, state.commandVars)
     const previous = segments[index - 1]?.end ?? ''
     const settled = ['', ';', '\n'].includes(previous) && ['', ';', '\n', '&&'].includes(seg.end)
     if (COMPOUND_WORDS.has(seg.words[0] ?? '') || seg.end === '(' || seg.proc) {
@@ -187,7 +192,8 @@ function read(
     }
     const bare = raw.slice(raw.findIndex((word) => !COMPOUND_WORDS.has(word) && word !== '!'))
     const assigned = bare.length > 0 && bare.every((word) => ASSIGNMENT.test(word))
-    noteOrcaVariables(state.orcaVars, bare)
+    const certain = depth === 0 && settled && !compound && seg.bracket === null
+    noteCommandVars(state.commandVars, segments, index, raw, certain)
     const exported = bare[0] === 'export' || bare[0] === 'readonly' ? bare.slice(1) : null
     for (const word of assigned ? bare : (exported ?? [])) {
       const eq = word.indexOf('=')
@@ -210,16 +216,16 @@ function read(
     }
     // BAD-1723: a container with host folders in it; one started inside another container sees
     // that container's paths, so its host folders are unknown.
-    const started = unwrapped?.container
-    const view: CommandContainer | null = started
-      ? {
-          mounts: started.mounts.map((mount) => ({
-            guest: mount.guest,
-            host: container || mount.host === null ? null : expandKnown(mount.host, vars)
-          })),
-          hostCwd: unwrapped?.cwdUnknown ? null : cwd
-        }
-      : container
+    const viewOf = (reading: NonNullable<Unwrapped> | undefined): CommandContainer | null =>
+      reading?.container
+        ? {
+            mounts: reading.container.mounts.map((mount) => ({
+              guest: mount.guest,
+              host: container || mount.host === null ? null : expandKnown(mount.host, vars)
+            })),
+            hostCwd: reading.cwdUnknown ? null : cwd
+          }
+        : container
     for (const text of seg.runs) {
       read(text, cwd, state, depth + SUBSTITUTION_DEPTH, exec, vars, container, {
         feed: flow.feed,
@@ -233,12 +239,11 @@ function read(
       exec ||
       seg.proc ||
       COMPOUND_ENDS.has(seg.words[0] ?? '') ||
-      (unwrapped !== null &&
-        (isShellReader(unwrapped.words, vars) || functions.has(unwrapped.words[0]))) ||
+      readings.some(({ words }) => isShellReader(words, vars) || functions.has(words[0])) ||
       feedsShell(segments, index, vars)
     for (const doc of seg.docs) {
       if (runs || doc.unterminated) {
-        read(doc.body, cwd, state, depth + 1, true, new Map(), view)
+        read(doc.body, cwd, state, depth + 1, true, new Map(), viewOf(readings[0]))
       } else if (doc.kind === 'heredoc') {
         dataRanges.push(doc.range)
       }
@@ -253,74 +258,83 @@ function read(
         }
       }
     }
-    if (!unwrapped) {
-      return
-    }
-    if (state.out.length >= MAX_COMMANDS) {
-      // BAD-1442: the commands past the limit go unread, so the whole call is unreadable. This
-      // problem replaces an earlier one, whose scope may not hold the verb a dropped command uses.
-      if (!state.tooMany) {
-        state.tooMany = true
-        state.readable = false
-        state.problem = {
-          why: `it holds more than ${MAX_COMMANDS} commands`,
-          part: brief(raw.join(' ')),
-          scope: state.root,
-          gaveUp: true
+    const told = new Set<string>()
+    for (const unwrapped of readings) {
+      if (state.out.length >= MAX_COMMANDS) {
+        // BAD-1442: the commands past the limit go unread, so the whole call is unreadable. This
+        // problem replaces an earlier one, whose scope may not hold the verb a dropped command uses.
+        if (!state.tooMany) {
+          state.tooMany = true
+          state.readable = false
+          state.problem = {
+            why: `it holds more than ${MAX_COMMANDS} commands`,
+            part: brief(raw.join(' ')),
+            scope: state.root,
+            gaveUp: true
+          }
         }
+        return
       }
-      return
+      const { container: started } = unwrapped
+      const view = viewOf(unwrapped)
+      const [first, ...rest] = unwrapped.words
+      const args = rest.map((arg) => expandKnown(arg, vars))
+      // BAD-1622: Homebrew's grm, gsed and gfind meet the rules by their plain names.
+      // BAD-2279: and the orca CLI by `orca`, whatever name it was started by.
+      const name = ruledName(first)
+      // BAD-1622: a runner moved the working directory (runuser -l, pnpm -r), so relative paths in
+      // this command are unknown.
+      // BAD-1723: in a container it starts in the container's working directory, and its home
+      // is the container's, which the reader does not know.
+      const home = view ? null : state.home
+      const from = started ? started.workdir : cwd
+      // BAD-2252: env -C and sudo -D name the folder the command runs in.
+      const at = unwrapped.cwdUnknown
+        ? null
+        : (unwrapped.chdir ?? []).reduce<string | null>(
+            (folder, dir) => joinFolder(folder, expandKnown(dir, vars), home),
+            from
+          )
+      if (name === 'cd' || name === 'pushd' || name === 'popd') {
+        // BAD-2180: `CD` is a program that moves nothing in a POSIX shell, and `cd` in PowerShell.
+        place =
+          exactName(first) !== name || unwrapped.cwdUnknown || readings.length > 1
+            ? { cwd: null, repo: null, stack: [] }
+            : changeFolder(name, args, place, home)
+        continue
+      }
+      // BAD-2282: `${ORCA_CLI_COMMAND:-orca}` has two values and is one command.
+      const same = JSON.stringify([name, args, at, unwrapped.stdinArgs])
+      if (told.has(same)) {
+        continue
+      }
+      told.add(same)
+      const inner: IdFlow = { feed: piped.length > 0 ? piped : flow.feed, vars: idVars }
+      for (const script of [...unwrapped.scripts, ...shellScripts(name, args)]) {
+        read(script, at, state, depth + 1, true, vars, view, inner)
+      }
+      if (name === 'eval') {
+        read(args.join(' '), at, state, depth + 1, true, vars, view, inner)
+      }
+      if (unwrapped.unread) {
+        fail(state, unwrapped.unread, raw.join(' '), blank(input, dataRanges))
+      }
+      const idsFrom = stopsProcesses(name)
+        ? idSources(args, own, piped, { feed: flow.feed, vars: idVars })
+        : []
+      state.out.push({
+        name,
+        args,
+        cwd: at,
+        ...(at === null && from === null && !view && !unwrapped.cwdUnknown && place.repo
+          ? { repo: place.repo }
+          : {}),
+        stdinArgs: unwrapped.stdinArgs,
+        ...(name !== 'orca' && isUnseenProgram(first) ? { unseen: first } : {}),
+        ...(view ? { container: view } : {}),
+        ...(idsFrom.length > 0 ? { idsFrom } : {})
+      })
     }
-    const [first, ...rest] = unwrapped.words
-    const args = rest.map((arg) => expandKnown(arg, vars))
-    // BAD-1622: Homebrew's grm, gsed and gfind meet the rules by their plain names.
-    // BAD-2279: and the orca CLI by `orca`, whatever name it was started by.
-    const name = isOrcaVariable(state.orcaVars, first) ? 'orca' : ruledName(first)
-    // BAD-1622: a runner moved the working directory (runuser -l, pnpm -r), so relative paths in
-    // this command are unknown.
-    // BAD-1723: in a container it starts in the container's working directory, and its home
-    // is the container's, which the reader does not know.
-    const home = view ? null : state.home
-    const from = started ? started.workdir : cwd
-    // BAD-2252: env -C and sudo -D name the folder the command runs in.
-    const at = unwrapped.cwdUnknown
-      ? null
-      : (unwrapped.chdir ?? []).reduce<string | null>(
-          (folder, dir) => joinFolder(folder, expandKnown(dir, vars), home),
-          from
-        )
-    if (name === 'cd' || name === 'pushd' || name === 'popd') {
-      // BAD-2180: `CD` is a program that moves nothing in a POSIX shell, and `cd` in PowerShell.
-      place =
-        exactName(first) !== name || unwrapped.cwdUnknown
-          ? { cwd: null, repo: null, stack: [] }
-          : changeFolder(name, args, place, home)
-      return
-    }
-    const inner: IdFlow = { feed: piped.length > 0 ? piped : flow.feed, vars: idVars }
-    for (const script of [...unwrapped.scripts, ...shellScripts(name, args)]) {
-      read(script, at, state, depth + 1, true, vars, view, inner)
-    }
-    if (name === 'eval') {
-      read(args.join(' '), at, state, depth + 1, true, vars, view, inner)
-    }
-    if (unwrapped.unread) {
-      fail(state, unwrapped.unread, raw.join(' '), blank(input, dataRanges))
-    }
-    const idsFrom = stopsProcesses(name)
-      ? idSources(args, own, piped, { feed: flow.feed, vars: idVars })
-      : []
-    state.out.push({
-      name,
-      args,
-      cwd: at,
-      ...(at === null && from === null && !view && !unwrapped.cwdUnknown && place.repo
-        ? { repo: place.repo }
-        : {}),
-      stdinArgs: unwrapped.stdinArgs,
-      ...(view ? { container: view } : {}),
-      ...(idsFrom.length > 0 ? { idsFrom } : {})
-    })
   })
   const scope = blank(input, dataRanges)
   for (const { why, part } of trouble) {
@@ -342,7 +356,7 @@ export function readShellCommands(
     root: command,
     tooMany: false,
     functions: functionNames(command),
-    orcaVars: new Set()
+    commandVars: new Map()
   }
   read(command, startCwd, state, 0, false, new Map(), null)
   return {
