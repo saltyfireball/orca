@@ -2,10 +2,17 @@
 // message. Only a finished edit call counts: a refused or failed one changed nothing, and a shell
 // command does not say which files it made.
 import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { parseAgentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { companionDiffCallIdForItemId } from '#shared/native-chat/tools/native-chat-companion-diff'
 import { editFilesFromToolPair } from '#shared/native-chat/tools/native-chat-edit-normalize'
 import { isNativeChatFileCountPath } from '#shared/native-chat/tools/native-chat-edit-patch-files'
+import {
+  agentPatched,
+  agentSwapped,
+  agentWroteWhole,
+  type ForkAgentTextEdit
+} from './rewind-agent-text'
 import type { AgentSessionJournalReads } from '../../native-chat/agent-session-journal/journal-reads'
 
 /** Tools whose input names the one file they write. */
@@ -31,6 +38,8 @@ export type ForkAgentFileChange = {
   /** The file was there before the agent said it made it or moved another over it. */
   existed?: boolean
   sequence?: number
+  /** What the edit made of the file's text; unset when the chat does not say. */
+  text?: ForkAgentTextEdit
 }
 type Change = ForkAgentFileChange
 
@@ -48,6 +57,24 @@ function writtenFile(input: unknown): string | null {
   return cut ? String(JSON.parse(cut)) : named
 }
 
+function writtenText(input: unknown): ForkAgentTextEdit | undefined {
+  const entries: unknown =
+    isPlainRecord(input) && Array.isArray(input.edits) ? input.edits : [input]
+  const content = field(input, 'content') ?? field(input, 'file_text')
+  if (content !== null) {
+    return agentWroteWhole(content)
+  }
+  if (!Array.isArray(entries)) {
+    return undefined
+  }
+  const swaps = entries.map((entry: unknown) => ({
+    from: field(entry, 'old_string') ?? '',
+    to: field(entry, 'new_string') ?? '',
+    all: isPlainRecord(entry) && entry.replace_all === true
+  }))
+  return agentSwapped(swaps)
+}
+
 function editedFiles(pair: Parameters<typeof editFilesFromToolPair>[0]): Change[] {
   return (editFilesFromToolPair(pair) ?? []).flatMap((file) =>
     file.path === UNNAMED
@@ -57,7 +84,8 @@ function editedFiles(pair: Parameters<typeof editFilesFromToolPair>[0]): Change[
             path: file.path,
             ...(file.changeKind === 'deleted' ? { gone: true } : {}),
             ...(file.changeKind === 'added' ? { made: true } : {}),
-            ...(file.oldPath ? { from: file.oldPath } : {})
+            ...(file.oldPath ? { from: file.oldPath } : {}),
+            text: agentPatched(file)
           }
         ]
   )
@@ -82,7 +110,8 @@ function changesOf(body: AgentJournalItemBody): Change[] {
   }
   if (FILE_TOOLS.has(body.name)) {
     const path = body.editPatch?.filePath ?? writtenFile(body.input)
-    return path ? [{ path, ...(CREATED.test(body.output?.head ?? '') ? { made: true } : {}) }] : []
+    const made = CREATED.test(body.output?.head ?? '')
+    return path ? [{ path, ...(made ? { made } : {}), text: writtenText(body.input) }] : []
   }
   const changes = editedFiles({
     name: body.name,
@@ -128,17 +157,21 @@ export async function forkAgentFilesSince(
     }
   )
   const done = found.filter(({ call }) => call === null || finished.has(call))
-  // The diff beside a call can be the one that says the file is new.
-  const madeIn = new Set(
-    done.flatMap(({ changes, call }) =>
-      call === null ? [] : changes.flatMap(({ path, made }) => (made ? [`${call}\0${path}`] : []))
-    )
-  )
-  return done.flatMap(({ changes, own }) =>
-    changes.map((change) =>
-      own && !change.gone && !change.from && madeIn.has(`${own}\0${change.path}`)
-        ? { ...change, made: true }
-        : change
+  // Both rows of one edit tell of it: the call's counts when it says the file is new, else the diff's.
+  const beside = new Set<string>()
+  const madeByCall = new Set<string>()
+  for (const { changes, call, own } of done) {
+    for (const { path, made } of changes) {
+      if (call !== null) {
+        beside.add(`${call}\0${path}`)
+      } else if (own && made) {
+        madeByCall.add(`${own}\0${path}`)
+      }
+    }
+  }
+  return done.flatMap(({ changes, call, own }) =>
+    changes.filter(({ path, made }) =>
+      call === null ? made || !beside.has(`${own}\0${path}`) : !madeByCall.has(`${call}\0${path}`)
     )
   )
 }

@@ -253,6 +253,29 @@ describe('restore and undo', () => {
     }
   )
 
+  it('an undo after a restore that changed nothing does not reverse an older one (BAD-2236)', async () => {
+    const service = makeService()
+    const path = await repoWorkspace()
+    await writeFile(join(path, 'my-notes.txt'), 'by hand\n')
+    await service.captureForTurn(path, 'baseline')
+    const [t1] = (await service.list(path)).checkpoints
+    await rm(join(path, 'my-notes.txt'))
+    const first = await service.restore(path, t1.id)
+    expect((await service.restore(path, t1.id)).changedFiles).toBe(0)
+
+    const undone = await service.undo(path)
+    expect(await read(path, 'my-notes.txt')).toBe('by hand\n')
+    expect(undone.changedFiles).toBe(0)
+    expect(undone.note).toContain('nothing to undo')
+    expect(undone.note).toContain(`orca checkpoint restore ${first.preRestore!.id}.`)
+
+    // One that only kept files changed nothing either.
+    await writeFile(join(path, 'later.txt'), 'by hand\n')
+    await service.restore(path, t1.id)
+    expect((await service.undo(path)).note).toContain('nothing to undo')
+    expect(await read(path, 'my-notes.txt')).toBe('by hand\n')
+  })
+
   it('undo and redo take away only what the restore they reverse brought back (BAD-2233)', async () => {
     const service = makeService()
     const path = await repoWorkspace()

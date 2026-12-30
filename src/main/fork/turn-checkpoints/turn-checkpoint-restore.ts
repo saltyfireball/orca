@@ -203,8 +203,20 @@ export async function restoreCheckpoint(
     dedupe: true,
     origin: options.origin
   })
+  // Written also when nothing changed, or the next undo would reverse an older restore (BAD-2236).
+  const recordRestore = async () =>
+    (
+      await captureCheckpoint(git, shadow, {
+        kind: 'restore',
+        now: options.now + 1,
+        maxFileBytes: options.maxFileBytes,
+        dedupe: false,
+        origin: { ...options.origin, restoredFrom: target.id, undoTo: pre.id }
+      })
+    ).checkpoint
   const changes = await treeDiff(git, shadow, pre.tree, target.tree)
   if (changes.length === 0) {
+    await recordRestore()
     return {
       target,
       pre,
@@ -274,18 +286,12 @@ export async function restoreCheckpoint(
     })
     changedFiles += writes.length
   }
-  const after = await captureCheckpoint(git, shadow, {
-    kind: 'restore',
-    now: options.now + 1,
-    maxFileBytes: options.maxFileBytes,
-    dedupe: true,
-    origin: { ...options.origin, restoredFrom: target.id, undoTo: pre.id }
-  })
+  const after = await recordRestore()
   return {
     target,
     pre,
     preCreated,
-    restore: after.created ? after.checkpoint : null,
+    restore: changedFiles > 0 ? after : null,
     changedFiles,
     kept,
     links: [...links],

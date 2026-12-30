@@ -1,7 +1,7 @@
 // BAD-2233 (FORK.md "Turn checkpoints"): upstream's rewind puts every file back, a person's own too,
 // and keeps no backup once it worked. Here a file is put back only if the chat's journal shows that
-// its agent wrote it since the message, deleted only if it shows that the agent made it, or either way
-// if the person agreed to it by name.
+// its agent wrote it since the message, deleted only if it shows that the agent made it and that it still
+// holds what the agent wrote, or either way if the person agreed to it by name.
 import type { Dirent } from 'node:fs'
 import { lstat, readdir } from 'node:fs/promises'
 import path from 'node:path'
@@ -18,36 +18,41 @@ import { resolveContainedHostTarget } from '../../native-chat/checkpoints/git-ch
 import type { SeededRestoreContext } from '../../native-chat/checkpoints/git-checkpoint-restore-context'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 import type { ForkAgentFileChange } from './rewind-agent-files'
+import { holdsAgentText } from './rewind-agent-text'
 
 const STAT_CONCURRENCY = 32
+
+/** `text`: what the file holds after the agent's edits; null when not known. */
+type AgentWritten = { made: boolean; text: string | null }
 
 export type RewindHandMade = {
   /** The chat's folder as its agent knows it, which may be a link to the real one. */
   chatFolder: string
   agentFiles: readonly ForkAgentFileChange[]
   agreed: ReadonlySet<string>
-  /** What was left alone, by name: whether a rewind would have deleted it. */
-  found: Map<string, boolean>
+  /** The agent's files that the window named; unset while the window is being made. */
+  named?: ReadonlySet<string>
+  /** What was left alone, by name: whether a rewind would have deleted it, and if it is the agent's. */
+  found: Map<string, { deletes: boolean; own: boolean }>
   /** The agent's own files that a rewind deletes, by name. */
   removes: Set<string>
-  /** Files that go back to what the message's snapshot has. */
-  putBack: Set<string>
   /** Set by the project's own repository, before its submodules. */
-  folder?: { root: string; written: ReadonlyMap<string, string | null> }
+  folder?: { root: string; written: ReadonlyMap<string, AgentWritten> }
 }
 
 export function rewindHandMade(
   chatFolder: string,
   agentFiles: readonly ForkAgentFileChange[],
-  agreed: readonly string[] = []
+  agreed: readonly string[] = [],
+  named?: ReadonlySet<string>
 ): RewindHandMade {
   return {
     chatFolder,
     agentFiles,
     agreed: new Set(agreed),
+    ...(named ? { named } : {}),
     found: new Map(),
-    removes: new Set(),
-    putBack: new Set()
+    removes: new Set()
   }
 }
 
@@ -69,25 +74,27 @@ export function agentFileInChat(chatFolder: string, file: string): string | null
   return outside ? null : inKnown.split(paths.sep).join('/')
 }
 
-/**
- * The files the agent wrote, each with the file its content came from: null when the agent made it,
- * itself when it was there before the agent's first change, or the one the agent moved.
- */
-function agentWritten(handMade: RewindHandMade, root: string): Map<string, string | null> {
+/** The files the agent wrote. One it moved is its own only if it made it. */
+function agentWritten(handMade: RewindHandMade, root: string): Map<string, AgentWritten> {
   const keyOf = (file: string) => fileKey(root, agentFileInChat(handMade.chatFolder, file) ?? file)
-  const written = new Map<string, string | null>()
-  for (const { path: file, gone, made, from, existed } of handMade.agentFiles) {
+  const written = new Map<string, AgentWritten>()
+  for (const { path: file, gone, made, from, existed, text } of handMade.agentFiles) {
     const key = keyOf(file)
     if (gone) {
       written.delete(key)
-    } else if (from) {
-      const source = keyOf(from)
-      const origin = written.get(source)
-      written.delete(source)
-      written.set(key, existed ? key : origin === undefined ? source : origin)
-    } else if (!written.has(key)) {
-      written.set(key, made && !existed ? null : key)
+      continue
     }
+    const source = from ? keyOf(from) : key
+    const before = written.get(source)
+    if (from) {
+      written.delete(source)
+    }
+    written.set(key, {
+      made: from
+        ? before?.made === true && !existed
+        : (before?.made ?? (made === true && !existed)),
+      text: text?.(before?.text ?? null) ?? null
+    })
   }
   return written
 }
@@ -134,25 +141,32 @@ export function rewindHandMadeKeeper(
     handMade.folder = { root, written: agentWritten(handMade, root) }
   }
   const { root, written } = handMade.folder
+  const holds = async (relFromTop: string, text: string | null): Promise<boolean> => {
+    const host = resolveContainedHostTarget(topLevel, relFromTop, wslDistro)?.hostPath
+    return host && text !== null ? holdsAgentText(host, text).catch(() => false) : false
+  }
   /** Whether the file stays; notes its name when it does. */
-  const stays = (relFromTop: string, deletes: boolean): boolean => {
+  const stays = async (relFromTop: string, deletes: boolean): Promise<boolean> => {
     const paths = pathsOf(topLevel)
     const full = paths.resolve(topLevel, relFromTop)
     const name = paths.relative(root, full).split(paths.sep).join('/')
     if (handMade.found.has(name)) {
       return true
     }
-    const origin = written.get(fileKey(topLevel, relFromTop))
-    // A moved file may go when the one it was goes back.
-    const mayGo = deletes ? origin === null || handMade.putBack.has(origin ?? '') : true
-    if (handMade.agreed.has(name) || (origin !== undefined && mayGo)) {
-      if (deletes) {
-        handMade.removes.add(name)
-      }
+    if (handMade.agreed.has(name)) {
       return false
     }
-    handMade.found.set(name, deletes)
-    return true
+    const wrote = written.get(fileKey(topLevel, relFromTop))
+    const own =
+      wrote !== undefined && (!deletes || (wrote.made && (await holds(relFromTop, wrote.text))))
+    if (!own || (deletes && handMade.named?.has(name) === false)) {
+      handMade.found.set(name, { deletes, own })
+      return true
+    }
+    if (deletes) {
+      handMade.removes.add(name)
+    }
+    return false
   }
   const kinds = new Map<string, Promise<'folder' | 'file' | 'none'>>()
   const kindOf = (relFromTop: string) => {
@@ -176,37 +190,40 @@ export function rewindHandMadeKeeper(
       const above = relFromTop.slice(0, slash)
       const kind = await kindOf(above)
       if (kind !== 'folder') {
-        return kind === 'none' || !stays(above, true)
+        return kind === 'none' || !(await stays(above, true))
       }
       slash = relFromTop.indexOf('/', slash + 1)
     }
     const kind = await kindOf(relFromTop)
     if (kind !== 'folder') {
-      return kind === 'none' || !stays(relFromTop, false)
+      return kind === 'none' || !(await stays(relFromTop, false))
     }
     // A folder took the file's name, so all in it would go.
     const host = resolveContainedHostTarget(topLevel, relFromTop, wslDistro)
     const inside = host ? await filesBelow(host.hostPath).catch(() => null) : null
     if (inside === null) {
-      return !stays(relFromTop, true)
+      return !(await stays(relFromTop, true))
     }
-    return inside.filter((file) => stays(`${relFromTop}/${file}`, true)).length === 0
+    const staying = await mapWithConcurrency(inside, STAT_CONCURRENCY, (file) =>
+      stays(`${relFromTop}/${file}`, true)
+    )
+    return !staying.includes(true)
   }
   return {
     leaveOut: async (entries) => {
       const may = await mapWithConcurrency(entries, STAT_CONCURRENCY, (entry) =>
         mayPutBack(entry.relFromTop)
       )
-      const back = entries.filter((_entry, index) => may[index])
-      for (const { relFromTop } of back) {
-        handMade.putBack.add(fileKey(topLevel, relFromTop))
-      }
-      return back
+      return entries.filter((_entry, index) => may[index])
     },
     keepBesides: (find, prefix) => async (files) => {
       const kept = new Set(await find?.(files))
-      for (const file of files) {
-        if (!kept.has(file) && stays(`${prefix}${file}`, true)) {
+      const asked = files.filter((file) => !kept.has(file))
+      const staying = await mapWithConcurrency(asked, STAT_CONCURRENCY, (file) =>
+        stays(`${prefix}${file}`, true)
+      )
+      for (const [index, file] of asked.entries()) {
+        if (staying[index]) {
           kept.add(file)
         }
       }
@@ -217,9 +234,15 @@ export function rewindHandMadeKeeper(
 
 /** The files found and the agent's own to delete, cut to what a person can be shown. */
 export function rewindUnsureFiles({ found, removes }: RewindHandMade): ForkRewindUnsure {
+  // The agent's own come first: a person was told that such files go.
   const files: ForkRewindUnsureFile[] = [...found]
-    .map(([file, deletes]) => ({ path: file, deletes }))
-    .toSorted((a, b) => Number(b.deletes) - Number(a.deletes) || (a.path < b.path ? -1 : 1))
+    .toSorted(
+      ([a, one], [b, two]) =>
+        Number(two.own && two.deletes) - Number(one.own && one.deletes) ||
+        Number(two.deletes) - Number(one.deletes) ||
+        (a < b ? -1 : 1)
+    )
+    .map(([file, { deletes }]) => ({ path: file, deletes }))
   const more = files.length - FORK_REWIND_MAX_NAMES
   const made = [...removes].toSorted()
   const moreMade = made.length - FORK_REWIND_MAX_NAMES

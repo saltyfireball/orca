@@ -166,7 +166,5 @@ it('sends the names the person agreed to and shows the files a rewind kept (BAD-
       value: { itemId: 'user-1', epoch: 'e2', filesRestored: true, filesHandMade: ['notes.txt'] }
     })
   })
-  expect(shownToPerson).toContain(
-    "notice:Kept, because Orca can't tell that it is the agent's: notes.txt."
-  )
+  expect(shownToPerson).toContain('notice:Kept, as it may be yours or was not listed: notes.txt.')
 })

@@ -99,13 +99,14 @@ export async function executeRewindCheckpointRestore(input: {
     // The backup is the only copy of anything the last writes replaced in another folder.
     await assertFolderHolds()
     await backup.cleanup()
-    const handMade = forkHandMade && rewindUnsureFiles(forkHandMade).filesUnsure
+    const kept = forkHandMade && rewindUnsureFiles(forkHandMade)
     const leftOut = await forkLeftOutNames(row.cwd, forkLinks).catch(() => [...forkLinks.found])
     return {
       ok: true,
       ...(keptFilesOfUnknownAge ? { keptFilesOfUnknownAge } : {}),
       ...(leftOut ? { leftOut } : {}),
-      ...(handMade ? { handMade: handMade.map((file) => file.path) } : {})
+      ...(kept?.filesUnsure ? { handMade: kept.filesUnsure.map((file) => file.path) } : {}),
+      ...(kept?.filesUnsureMore ? { handMadeMore: kept.filesUnsureMore } : {})
     }
   } catch (error) {
     const reason: AgentSessionRewindReason = isGitIndexLockedError(error)

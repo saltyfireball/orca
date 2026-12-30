@@ -206,6 +206,9 @@ export function createStructuredAgentSessionRewindCheckpoints(
     return false
   }
 
+  // Fork (BAD-2236): the agent's files that each chat's last rewind window named; a rewind deletes no other.
+  const forkNamed = new Map<string, { itemId: string; files: ReadonlySet<string> }>()
+
   // Fork (BAD-2233): with no journal to read, every file counts as one the agent may not have made.
   const forkAgentFiles = async (
     sessionId: string,
@@ -282,15 +285,20 @@ export function createStructuredAgentSessionRewindCheckpoints(
         signal
       })
     },
-    checkRewindCheckpoint: (sessionId, itemId, signal) =>
-      getService().checkRewindCheckpoint({
+    checkRewindCheckpoint: async (sessionId, itemId, signal) => {
+      const answer = await getService().checkRewindCheckpoint({
         sessionId,
         itemId,
         isWorkspaceBusy,
         checkpointFolderHolds,
         signal,
         forkAgentFiles: () => forkAgentFiles(sessionId, itemId, signal)
-      }),
+      })
+      if (answer.canRestoreFiles && !signal?.aborted) {
+        forkNamed.set(sessionId, { itemId, files: new Set(answer.filesAgentMade) })
+      }
+      return answer
+    },
     preflightRestoreForRewind: (sessionId, itemId) =>
       getService().preflightRestoreForRewind({
         sessionId,
@@ -300,6 +308,8 @@ export function createStructuredAgentSessionRewindCheckpoints(
       }),
     restoreForRewind: async (sessionId, itemId, operationId, agreedFiles = []) => {
       const workspaceId = readHost().deps.store.getRecord(sessionId)?.location.workspaceId
+      const named = forkNamed.get(sessionId)
+      forkNamed.delete(sessionId)
       return getService().restoreForRewind({
         sessionId,
         itemId,
@@ -307,7 +317,11 @@ export function createStructuredAgentSessionRewindCheckpoints(
         ...(workspaceId !== undefined ? { workspaceId } : {}),
         isWorkspaceBusy,
         checkpointFolderHolds,
-        fork: { agentFiles: await forkAgentFiles(sessionId, itemId), agreed: agreedFiles }
+        fork: {
+          agentFiles: await forkAgentFiles(sessionId, itemId),
+          agreed: agreedFiles,
+          named: named?.itemId === itemId ? named.files : new Set()
+        }
       })
     },
     pruneAfterRewind: (sessionId, removedItemIds) =>

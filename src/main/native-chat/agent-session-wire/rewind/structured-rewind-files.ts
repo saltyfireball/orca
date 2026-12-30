@@ -53,6 +53,7 @@ export async function finalizeStructuredRewindFiles(
     | 'filesPartlyRestored'
     | 'filesLeftOut'
     | 'filesHandMade'
+    | 'filesHandMadeMore'
   >
 > {
   const { store } = context.deps
@@ -77,6 +78,7 @@ export async function finalizeStructuredRewindFiles(
       ? { filesKeptOfUnknownAge: true }
       : {}),
     ...(restored.ok && restored.handMade ? { filesHandMade: restored.handMade } : {}),
+    ...(restored.ok && restored.handMadeMore ? { filesHandMadeMore: restored.handMadeMore } : {}),
     // Fork (BAD-2198)
     ...(restored.ok && restored.leftOut ? { filesLeftOut: restored.leftOut } : {}),
     ...(filesPartlyRestored ? { filesRollbackIncomplete: true, filesPartlyRestored } : {})
