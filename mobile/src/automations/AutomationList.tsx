@@ -14,6 +14,7 @@ import { ListGroup, ListRow } from '../components/list/ListGroup'
 import { mobileTuiAgentLabel } from '../agents/mobile-tui-agents'
 import { BoldMatches } from '../bots/MobileBotPreviewMatches'
 import { buildAutomationSearchIndex, searchAutomations } from './automation-list-search'
+import { automationAttentionText, automationNeedsAttention } from './automation-attention'
 import { automationScheduleText } from './automation-schedule-label'
 import { automationBotPausedLabel } from './automation-next-run-label'
 import type { MobileAutomationRow } from './automation-reply-schema'
@@ -90,6 +91,7 @@ export function AutomationList(props: {
         const { row, promptSnippet: snippet } = match
         const { automation } = row
         const orphan = row.item.selector.kind === 'orphan'
+        const failed = automationNeedsAttention(row)
         const line = snippet?.text ?? match.fields.subtitle
         const lineRanges = snippet?.ranges ?? match.subtitleRanges
         return (
@@ -107,7 +109,7 @@ export function AutomationList(props: {
               lineRanges.length > 0 ? <BoldMatches text={line} ranges={lineRanges} /> : undefined
             }
             subtitleLines={1}
-            subtitleColor={orphan && !snippet ? colors.statusRed : undefined}
+            subtitleColor={(orphan || failed) && !snippet ? colors.statusRed : undefined}
             subtitleIcon={
               orphan || snippet ? undefined : (
                 <MobileAgentIcon agentId={automation.agentId} size={12} />
@@ -187,6 +189,7 @@ export function automationRowSubtitle(
     ? { subtitle: automationOrphanIssueText(item.selector.issue, t), orphan: true }
     : {
         subtitle: [
+          automationAttentionText(row, t, intlLocale),
           automationScheduleText(automation, t, intlLocale),
           pausedBot && automationBotPausedLabel(pausedBot, t),
           project

@@ -1,4 +1,4 @@
-import type { AutomationRunStatus } from '../../../../../shared/automations/history/automation-run'
+import { ATTENTION_RUN_STATUSES } from '#shared/automation-last-run'
 import { pendingAutomationSetupReviewFromSummary } from '../authoring/automation-setup-review'
 import type { AutomationListViewItem } from './automation-list-view'
 
@@ -8,13 +8,6 @@ export type AutomationListGroup = {
   id: AutomationListGroupId
   items: AutomationListViewItem[]
 }
-
-/** Last-run outcomes that need a person: the run failed, or could not start without help. */
-const ATTENTION_RUN_STATUSES: ReadonlySet<AutomationRunStatus> = new Set([
-  'dispatch_failed',
-  'skipped_needs_interactive_auth',
-  'skipped_unavailable'
-])
 
 const GROUP_ORDER: readonly AutomationListGroupId[] = ['attention', 'active', 'paused']
 

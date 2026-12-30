@@ -53,7 +53,13 @@ const ownerItemSchema = z.object({
   // An unreadable summary reads as none, as on desktop, so it never costs the row.
   usageSummary: salvagedOptional(
     'usageSummary',
-    z.object({ lastRunStatus: z.string().nullish(), lastRunAt: z.number().nullish() }).nullable()
+    z
+      .object({
+        lastRunStatus: z.string().nullish(),
+        lastRunAt: z.number().nullish(),
+        lastRunListedAt: z.number().nullish()
+      })
+      .nullable()
   )
 })
 // Read row by row like the desktop reader: a row this build can't read is left out, never the list.
