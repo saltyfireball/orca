@@ -5425,12 +5425,26 @@ ones `SLRM-123 `).
   - **An agent cannot answer for the person.** The host refuses both choices from a caller whose processes
     lead to an agent. Where it cannot read them (Windows) only the CLI's own check holds.
   - **Limits.** A binary file is not looked through. What the artifact check misses is missed here.
-  - **The refusal keeps its code.** `rpc-response.ts` passes `agent_skill_holds_key` on with its lines and
-    next steps. Without that the CLI got a bare `runtime_error` and never asked the person.
+  - **The refusal keeps its code.** `agent_skill_holds_key` is in the list of the next entry. Without that
+    the CLI got a bare `runtime_error` and never asked the person.
   - **Test.** `skill-share-keys.test.ts`: the real CLI handler, dispatcher and its error mapping,
     `skills.share` and archive, as an agent and as a person, reading what the cloud was sent. The app's notice has a fixture (`SkillShareKeyNotice`).
   - **Code.** `src/shared/fork/skill-share-keys.ts`, `src/main/fork/skill-share-keys/`,
     `src/cli/fork/skill-share-keys.ts` and `src/renderer/src/fork/skill-share-keys/`.
+
+- **The fork's refusals reach a caller with their own codes (BAD-2272).** The host passes on only the error
+  codes it lists; any other arrives as `runtime_error`. Five fork codes were missing, among them
+  `pairing_needs_person`, which the computer-use guide tells agents to look for.
+  - **The list.** `FORK_RPC_ERROR_CODES`: `agent_skill_holds_key` (BAD-2264), `fork_bot_homes_refused`,
+    `github_source_timeout`, `pairing_needs_person`, `paused_by_pause_all` and `reply_no_route`.
+    `github_source_timeout` is thrown only in the window today, so no caller gets it yet.
+  - **What else a caller sees.** The message and data are what they were. No caller that acts on
+    `runtime_error` gets one of these: the `orca` CLI prints the code, in `--json` and in its error line.
+  - **Test.** `fork-rpc-error-codes.test.ts` sends each refusal through the real dispatcher, and reads every
+    file in a `fork` folder of `src/main` and `src/shared` for the codes its errors carry. A code that would
+    arrive as `runtime_error` fails it by file and line. It does not see a code the fork adds in a stock
+    file, or one held in a variable.
+  - **Code.** `src/main/fork/rpc-error-codes/`.
 
 - **The plugin kill list keeps upstream's entries (BAD-1914).** On the Blackfish provider the kill
   list came from the share Worker's static file, an empty list dated 2026-12-16. Upstream's service
@@ -18197,6 +18211,7 @@ Apply these in this order. Each one is a single commit.
 905. `BAD-2244 Turn checkpoints and the command guard act on the folder an agent works in after it was moved to another workspace, and on that folder's project's allow list`
 906. `BAD-2252 The command guard follows the folder through pushd, popd, a subshell, env -C and sudo -D, starts from the folder the hook names, and refuses a history rewrite in a folder it cannot tell`
 907. `BAD-2268 An undo after a checkpoint restore that failed half way reverses that restore, whose text says what it changed and what not; a restore leaves and names files it could not read and save first`
+908. `BAD-2272 The fork's refusals reach the orca command and agents with their own codes instead of runtime_error: pairing_needs_person, paused_by_pause_all, reply_no_route, fork_bot_homes_refused and github_source_timeout, and a test finds the next one that is missing`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -20843,10 +20858,12 @@ Upstream files only get short hooks, which keeps merges small:
   `skill-share-preparation.ts` puts in the preview; `skill-package-identity.ts` has `skipFile`;
   `publishDiscoveredSkillsFromAgent` calls `forkAssertShareHoldsNoKey` before any upload;
   `skills-share-method.ts` calls `forkRequirePersonForShareChoice`; the CLI's `skill-sharing.ts` calls the
-  host inside `shareSkillsWithPerson`; `rpc-response.ts` lists `SKILL_SHARE_HOLDS_KEY_CODE` among the codes
-  it passes on; `SkillShareDialog.tsx` and `SkillShareReviewContent.tsx` draw
+  host inside `shareSkillsWithPerson`; `SkillShareDialog.tsx` and `SkillShareReviewContent.tsx` draw
   `SkillShareKeyNotice`. A merge that drops one outside the dialog fails `skill-share-keys.test.ts`; check
   the dialog by eye.
+- The fork's error codes (BAD-2272), one line in a stock file: `STRUCTURED_RUNTIME_PASSTHROUGH_CODES` in
+  `rpc-response.ts` spreads `FORK_RPC_ERROR_CODES`. A merge that drops it fails
+  `fork-rpc-error-codes.test.ts` and `skill-share-keys.test.ts`.
 - The phone's artifact share host (BAD-2229), small edits in stock files: `artifacts.mobileList` in
   `artifacts.ts` spreads `forkPhoneShareOrigin()`, and the phone's `artifact-list.ts` checks each page
   with `UPSTREAM_PAGE` or `isPageOnNamedShareHost`. A new upstream share host goes into
