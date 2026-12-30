@@ -106,6 +106,7 @@ installRealWorkerThreadChildProcesses()
 const cleanups: (() => Promise<void> | void)[] = []
 
 afterEach(async () => {
+  vi.unstubAllEnvs()
   share.root = null
   distro.calls = 0
   distro.stopsAfter = Infinity
@@ -228,9 +229,14 @@ describe.skipIf(!hasGnuTools)('Linux links that the agent or the user made', () 
     await rm(path.join(repo, 'second-link'))
     await symlink('elsewhere', path.join(repo, 'second-link'))
     await writeFile(path.join(repo, 'z.txt'), 'agent\n')
-    git('config', 'filter.broken.smudge', 'exit 1')
-    git('config', 'filter.broken.clean', 'cat')
-    git('config', 'filter.broken.required', 'true')
+    // Fork (BAD-2161): a rewind runs no filter the checkout's own config names, so this one is global.
+    const config = await mkdtemp(path.join(tmpdir(), 'orca-distro-links-config-'))
+    cleanups.push(() => rm(config, { recursive: true, force: true }))
+    const globalConfig = path.join(config, 'gitconfig')
+    git('config', '--file', globalConfig, 'filter.broken.smudge', 'exit 1')
+    git('config', '--file', globalConfig, 'filter.broken.clean', 'cat')
+    git('config', '--file', globalConfig, 'filter.broken.required', 'true')
+    vi.stubEnv('GIT_CONFIG_GLOBAL', globalConfig)
 
     await expect(rewind()).resolves.toEqual({ ok: false, reason: 'file-restore-failed' })
     share.root = null
