@@ -52,6 +52,7 @@ export type SkillsApi = {
     bundleName: string
     target?: SkillDiscoveryTarget
     packageId?: string
+    includeEnvFiles?: boolean
   }) => Promise<SkillSharePreview>
   publishShare: (input: SkillSharePublishInput) => Promise<SkillSharePublishOperation>
   cancelShare: (preparationId: string) => Promise<void>

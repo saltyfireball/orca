@@ -164,7 +164,9 @@ export async function observeSkillPackage(
   platform: NodeJS.Platform = process.platform,
   inferShebangExecutables = false,
   /** A folder this answers true for is left out unread: none of its files count against the limits. */
-  skipDirectory?: (absolutePath: string) => Promise<boolean>
+  skipDirectory?: (absolutePath: string) => Promise<boolean>,
+  /** Fork (BAD-2264): a file or link this answers true for is left out, and never read. */
+  skipFile?: (path: string) => boolean
 ): Promise<ObservedSkillPackage> {
   const files = await walkSkillPackage(packageRoot, limits, {
     executablePaths,
@@ -172,6 +174,7 @@ export async function observeSkillPackage(
     platform,
     inferShebangExecutables,
     skipDirectory,
+    skipFile,
     readContents: true
   })
   // Identity hashes complete paths in code-unit order (ICU-independent), the order manifest validators require.
@@ -210,6 +213,7 @@ async function walkSkillPackage(
     platform: NodeJS.Platform
     inferShebangExecutables: boolean
     skipDirectory?: (absolutePath: string) => Promise<boolean>
+    skipFile?: (path: string) => boolean
     /** false: sizes come from lstat and no file is read, so no identities are returned. */
     readContents: boolean
     onUnreadFile?: (path: string, size: number) => void
@@ -276,6 +280,9 @@ async function walkSkillPackage(
       }
       caseFoldedPaths.set(folded, manifestPath)
       const fileStat = await lstat(absolutePath)
+      if (!fileStat.isDirectory() && options.skipFile?.(manifestPath)) {
+        continue
+      }
       if (fileStat.isSymbolicLink()) {
         throw new Error('skill-package-link')
       }

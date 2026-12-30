@@ -6,6 +6,7 @@ import {
 } from '#shared/skills/sharing/agent-skill-sharing-contract'
 import { discoverSkillsOnTarget } from '../../../../skills/discovery/skill-discovery-target'
 import { runAsWslUserAct, wslDistroForPath } from '../../../../wsl/filesystem/wsl-unc-access-gate'
+import { forkRequirePersonForShareChoice } from '../../../../fork/skill-share-keys/skill-share-keys'
 import { resolveDiscoveryTarget } from './skills-discovery-target'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
@@ -15,11 +16,10 @@ export const SKILLS_SHARE_METHOD = defineMethod({
   share: 'not-shared',
   callers: { phone: 'refused', teammate: 'refused' },
   params: AgentSkillShareRequestSchema,
-  handler: async (
-    params,
-    { runtime, signal, clientKind }
-  ): Promise<RpcResultByMethod['skills.share']> => {
+  handler: async (params, context): Promise<RpcResultByMethod['skills.share']> => {
+    const { runtime, signal, clientKind } = context
     runtime.assertAgentSkillSharingAllowed()
+    await forkRequirePersonForShareChoice(params, context)
     if (clientKind !== undefined) {
       throw new AgentSkillSharingError(
         AGENT_SKILL_SHARING_UNSUPPORTED_ENVIRONMENT_CODE,

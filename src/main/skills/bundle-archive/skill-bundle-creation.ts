@@ -27,6 +27,11 @@ import {
 import { writeSkillTarGzip, type SkillTarWriteEntry } from '../package-archive/skill-package-tar'
 import { startSkillPhaseOperation } from '../observability/skill-operation-observability'
 import { copyPath } from '#shared/copy-path'
+import { isSkillEnvFileName, type SkillShareKey } from '#shared/fork/skill-share-keys'
+import {
+  forkCopiesSkillEntry,
+  forkStagedSkillKeys
+} from '../../fork/skill-share-keys/skill-share-keys'
 import { renameWithWindowsRetry } from '../../filesystem/windows-rename-retry'
 
 export type SkillBundleSource = {
@@ -41,6 +46,9 @@ export type CreatedSkillBundle = {
   archivePath: string
   archiveSha256: string
   compressedBytes: number
+  /** Fork (BAD-2264): where the bundle looks like it holds a key, and the .env files left out. */
+  keys: SkillShareKey[]
+  leftOutEnvFiles: string[]
 }
 
 export type SkillBundleCreationDependencies = { afterSourcesObserved?: () => Promise<void> }
@@ -76,7 +84,8 @@ async function stageSkill(input: {
   skillsRoot: string
   name: string
   description: string
-}): Promise<SkillBundleEntry> {
+  includeEnvFiles: boolean
+}): Promise<{ entry: SkillBundleEntry; keys: SkillShareKey[] }> {
   const stagedDirectory = join(input.skillsRoot, input.name)
   // Why: verbatimSymlinks would recreate a linked source (provider alias) as a link: a relative
   // POSIX alias dangles in staging and Windows needs symlink privilege to create it (EPERM).
@@ -88,7 +97,8 @@ async function stageSkill(input: {
     recursive: true,
     verbatimSymlinks: true,
     force: false,
-    errorOnExist: true
+    errorOnExist: true,
+    ...(input.includeEnvFiles ? {} : { filter: forkCopiesSkillEntry })
   })
   const stagedObservation = await observeSkillPackage(
     stagedDirectory,
@@ -110,12 +120,13 @@ async function stageSkill(input: {
   ) {
     throw new Error('skill-package-source-changed-during-staging')
   }
-  return bundleEntry({
+  const entry = bundleEntry({
     id: input.source.id ?? input.name,
     name: input.name,
     description: input.description,
     observed: stagedObservation
   })
+  return { entry, keys: await forkStagedSkillKeys(stagedDirectory, entry) }
 }
 
 async function createSkillBundleArchiveUnobserved(
@@ -127,6 +138,7 @@ async function createSkillBundleArchiveUnobserved(
     bundleName: string
     description?: string
     createdAt?: string
+    includeEnvFiles?: boolean
   },
   dependencies: SkillBundleCreationDependencies = {}
 ): Promise<CreatedSkillBundle> {
@@ -135,10 +147,13 @@ async function createSkillBundleArchiveUnobserved(
   }
   const sourceObservations: ObservedSkillPackage[] = []
   const summaries: { name: string; description: string }[] = []
+  const includeEnvFiles = input.includeEnvFiles === true
+  const leftOut: string[][] = input.sources.map(() => [])
   for (let offset = 0; offset < input.sources.length; offset += SOURCE_OBSERVATION_CONCURRENCY) {
     const batch = input.sources.slice(offset, offset + SOURCE_OBSERVATION_CONCURRENCY)
     const observed = await Promise.all(
-      batch.map(async (source) => {
+      batch.map(async (source, index) => {
+        const skipped = leftOut[offset + index]!
         const [observation, markdown] = await Promise.all([
           observeSkillPackage(
             source.sourceDirectory,
@@ -146,7 +161,11 @@ async function createSkillBundleArchiveUnobserved(
             source.executablePaths,
             undefined,
             process.platform,
-            process.platform === 'win32'
+            process.platform === 'win32',
+            undefined,
+            includeEnvFiles
+              ? undefined
+              : (path) => isSkillEnvFileName(path.split('/').at(-1)!) && skipped.push(path) > 0
           ),
           readFile(join(source.sourceDirectory, 'SKILL.md'), 'utf8')
         ])
@@ -180,14 +199,17 @@ async function createSkillBundleArchiveUnobserved(
   try {
     await mkdir(skillsRoot, { recursive: true })
     const skills: SkillBundleEntry[] = []
+    const keys: SkillShareKey[] = []
     for (const [index, source] of input.sources.entries()) {
-      const skill = await stageSkill({
+      const staged = await stageSkill({
         source,
         sourceObservation: sourceObservations[index],
         skillsRoot,
+        includeEnvFiles,
         ...summaries[index]
       })
-      skills.push(skill)
+      skills.push(staged.entry)
+      keys.push(...staged.keys)
     }
     skills.sort((left, right) => left.name.localeCompare(right.name, 'en-US'))
     const manifest = parseSkillBundleManifest({
@@ -241,7 +263,17 @@ async function createSkillBundleArchiveUnobserved(
       expectedVersionId: manifest.versionId
     })
     await renameWithWindowsRetry(temporaryArchive, input.archivePath)
-    return { pluginManifest, manifest, archivePath: input.archivePath, ...archiveIdentity }
+    const leftOutEnvFiles = leftOut.flatMap((paths, index) =>
+      paths.map((path) => `${summaries[index]!.name}/${path}`)
+    )
+    return {
+      pluginManifest,
+      manifest,
+      archivePath: input.archivePath,
+      ...archiveIdentity,
+      keys,
+      leftOutEnvFiles
+    }
   } finally {
     await rm(workDirectory, { recursive: true, force: true })
     await rm(temporaryArchive, { force: true }).catch(() => undefined)
@@ -257,6 +289,7 @@ export async function createSkillBundleArchive(
     bundleName: string
     description?: string
     createdAt?: string
+    includeEnvFiles?: boolean
   },
   dependencies: SkillBundleCreationDependencies = {}
 ): Promise<CreatedSkillBundle> {

@@ -12,6 +12,7 @@ import type { SkillCloudOperation } from '#shared/skills/sharing/skill-cloud-con
 import type { SkillDiscoveryResult } from '#shared/skills/discovery/skills'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { getPresentNonBlankRepeatedStringFlag } from '../arguments/flags'
+import { shareSkillsWithPerson } from '../fork/skill-share-keys'
 import { printResult } from '../output/command-result-output'
 import {
   publishingHostSignInError,
@@ -35,6 +36,7 @@ type SharedSkillSummary = {
   versionId: string
   bundleName: string
   skills: AgentSkillShareResult['selectedSkills']
+  leftOutEnvFiles?: string[]
 }
 
 function stringFlag(ctx: HandlerContext, name: string): string | undefined {
@@ -111,12 +113,16 @@ function sharedSummary(result: AgentSkillShareResult): SharedSkillSummary {
     packageId: result.version.packageId,
     versionId: result.version.versionId,
     bundleName: result.version.name,
-    skills: result.selectedSkills
+    skills: result.selectedSkills,
+    ...(result.leftOutEnvFiles ? { leftOutEnvFiles: result.leftOutEnvFiles } : {})
   }
 }
 
 function formatSharedSkill(result: SharedSkillSummary): string {
-  return `Shared ${result.skills.length} skill${result.skills.length === 1 ? '' : 's'}: ${result.url}`
+  const shared = `Shared ${result.skills.length} skill${result.skills.length === 1 ? '' : 's'}: ${result.url}`
+  return result.leftOutEnvFiles
+    ? `${shared}\nLeft out: ${result.leftOutEnvFiles.join(', ')}`
+    : shared
 }
 
 async function callShare(
@@ -126,6 +132,8 @@ async function callShare(
     bundleName: string
     releaseNotes: string
     target: { cwd: string }
+    includeEnvFiles?: true
+    keysSeen?: string
   }
 ): Promise<RuntimeRpcSuccess<AgentSkillShareOperation>> {
   try {
@@ -175,12 +183,17 @@ export const SKILL_SHARING_HANDLERS: Record<string, CommandHandler> = {
       )
     }
     await preflightPublishCapability(ctx)
-    const response = await callShare(ctx, {
-      skillSelectors,
-      bundleName,
-      releaseNotes: stringFlag(ctx, 'release-notes') ?? '',
-      target: { cwd: ctx.cwd }
-    })
+    // Fork (BAD-2264): anyone with the link can read the skill, a key in it too.
+    const includeEnvFiles = ctx.flags.get('include-env-files') === true
+    const response = await shareSkillsWithPerson({ json: ctx.json, includeEnvFiles }, (choice) =>
+      callShare(ctx, {
+        skillSelectors,
+        bundleName,
+        releaseNotes: stringFlag(ctx, 'release-notes') ?? '',
+        target: { cwd: ctx.cwd },
+        ...choice
+      })
+    )
     const value = sharedSummary(await requireCloudOperation(ctx, response.result))
     printResult({ ...response, result: value }, ctx.json, formatSharedSkill)
   })

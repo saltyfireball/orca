@@ -29,16 +29,19 @@ export const SKILL_COMMAND_SPECS: CommandSpec[] = [
     rootHelp: { section: 'Skills', summary: 'Publish selected skills behind one unlisted link' },
     usage:
       'orca skills share --skill <selector> [--skill <selector> ...] --bundle-name <name> ' +
-      '[--release-notes <text>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'skill', 'bundle-name', 'release-notes'],
+      '[--release-notes <text>] [--include-env-files] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'skill', 'bundle-name', 'release-notes', 'include-env-files'],
     repeatableFlags: ['skill'],
+    booleanFlags: ['include-env-files'],
     notes: [
       'Share only when the user explicitly asks to share skills through Orca, and only the skills they named: a skill folder can hold scripts, configuration or credentials.',
       'Requires the default-off permission in Settings → Share Skills.',
       'The bundle name may be human-readable; Orca converts it to a portable lowercase package name.',
       'Selectors are exact discovery IDs or unambiguous names from `orca skills installed`.',
       'Only discovered skill directories can be selected; arbitrary paths and --all are not supported.',
-      'The resulting link is unlisted. Anyone with it can inspect and install the bundle.'
+      'The resulting link is unlisted. Anyone with it can inspect and install the bundle.',
+      'A skill that looks like it holds a key, token or password is refused with its files and line numbers and nothing is uploaded. Take the value out and run the command again; only a person can share it as it is.',
+      '.env files are left out; only a person can add them, with --include-env-files.'
     ],
     examples: [
       'orca skills share --skill frontend --bundle-name "Frontend Skills"',

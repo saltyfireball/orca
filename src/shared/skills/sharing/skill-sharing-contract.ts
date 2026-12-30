@@ -1,3 +1,4 @@
+import type { SkillShareKey } from '../../fork/skill-share-keys'
 import type {
   SkillCloudOperation,
   SkillCloudPublishResult,
@@ -45,6 +46,9 @@ export type SkillSharePreview = {
   scriptPaths: string[]
   executablePaths: string[]
   expiresAt: string
+  /** Fork (BAD-2264): where it looks like it holds a key, and the .env files left out. */
+  keys: SkillShareKey[]
+  leftOutEnvFiles: string[]
 }
 
 export type SkillSharePublishInput = {

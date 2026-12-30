@@ -70,7 +70,8 @@ function registerSharingHandlers(runtime: OrcaRuntimeService, discover: SkillSha
       bundleName: input.bundleName,
       description:
         skills.length === 1 ? (skills[0].description ?? '') : `${skills.length} shared skills`,
-      packageId: input.packageId
+      packageId: input.packageId,
+      includeEnvFiles: input.includeEnvFiles
     })
   })
   handleMainWindowSkillIpc('skills:publishShare', async (event, value: unknown) => {

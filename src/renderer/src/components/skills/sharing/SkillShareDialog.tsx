@@ -82,6 +82,8 @@ export function SkillShareDialog({
   const [preparation, setPreparation] = useState(0)
   const installUndecided = useRef(false)
   const keepReleaseNotes = useRef(false)
+  // Fork (BAD-2264): .env files are left out until the person adds them.
+  const includeEnvFiles = useRef(false)
   const publishButtonRef = useRef<HTMLButtonElement>(null)
   const openSettingsPage = appStoreActions.openSettingsPage
   const openSettingsTarget = appStoreActions.openSettingsTarget
@@ -115,6 +117,7 @@ export function SkillShareDialog({
         // Only these folders' roots may start a stopped WSL distro.
         skillDirectories: selectedSkills.map((skill) => skill.directoryPath),
         bundleName,
+        includeEnvFiles: includeEnvFiles.current,
         ...(managedInstall ? { packageId: managedInstall.packageId } : {})
       })
       retainedPreparationId = nextPreview.preparationId
@@ -188,13 +191,15 @@ export function SkillShareDialog({
 
   // Focus the primary action once preview loads so Enter can publish without filling another field.
   useEffect(() => {
-    if (preview && !shareUrl) {
+    // Fork (BAD-2264): with a key in it, publishing takes a deliberate press.
+    if (preview && !shareUrl && preview.keys.length === 0) {
       publishButtonRef.current?.focus()
     }
   }, [preview, shareUrl])
 
   const close = async (): Promise<void> => {
     generation.current += 1
+    includeEnvFiles.current = false
     onOpenChange(false)
     if (!preview || shareUrl) {
       return
@@ -305,6 +310,11 @@ export function SkillShareDialog({
               releaseNotes={releaseNotes}
               publishingNewVersion={publishingNewVersion}
               onReleaseNotesChange={setReleaseNotes}
+              onIncludeEnvFiles={() => {
+                includeEnvFiles.current = true
+                keepReleaseNotes.current = true
+                setPreparation((count) => count + 1)
+              }}
               onSubmit={() => void publish()}
             />
           ) : shareUrl && preview ? (
@@ -358,11 +368,19 @@ export function SkillShareDialog({
                   onClick={() => void publish()}
                 >
                   <Share2 className="size-4" />
-                  {publishingNewVersion
-                    ? t('auto.components.skills.SkillShareDialog.7aa4ba0dba', 'Publish new version')
-                    : selectedSkills.length > 1
-                      ? t('auto.components.skills.SkillShareDialog.publishBundle', 'Publish bundle')
-                      : t('auto.components.skills.SkillShareDialog.0f07fa2a79', 'Publish skill')}
+                  {preview && preview.keys.length > 0
+                    ? t('fork.skillShareKeys.shareAnyway', 'Share anyway')
+                    : publishingNewVersion
+                      ? t(
+                          'auto.components.skills.SkillShareDialog.7aa4ba0dba',
+                          'Publish new version'
+                        )
+                      : selectedSkills.length > 1
+                        ? t(
+                            'auto.components.skills.SkillShareDialog.publishBundle',
+                            'Publish bundle'
+                          )
+                        : t('auto.components.skills.SkillShareDialog.0f07fa2a79', 'Publish skill')}
                 </Button>
               )
             ) : null}

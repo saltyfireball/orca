@@ -60,7 +60,9 @@ function preview(id: string, value: Preparation): SkillSharePreview {
     compressedBytes: value.created.compressedBytes,
     scriptPaths: files.filter((file) => file.path.startsWith('scripts/')).map((file) => file.path),
     executablePaths: files.filter((file) => file.executable).map((file) => file.path),
-    expiresAt: new Date(value.expiresAt).toISOString()
+    expiresAt: new Date(value.expiresAt).toISOString(),
+    keys: value.created.keys,
+    leftOutEnvFiles: value.created.leftOutEnvFiles
   }
 }
 
@@ -88,6 +90,7 @@ export class SkillSharePreparationService {
     bundleName?: string
     description?: string
     packageId?: string
+    includeEnvFiles?: boolean
   }): Promise<SkillSharePreview> {
     await this.initialize()
     await this.prune()
@@ -139,7 +142,8 @@ export class SkillSharePreparationService {
         description: input.description,
         archivePath: join(directory, 'package.tar.gz'),
         packageId: input.packageId ?? (await this.packageIdForName(bundleName)),
-        versionId: randomUUID()
+        versionId: randomUUID(),
+        includeEnvFiles: input.includeEnvFiles
       })
       const value: Preparation = {
         created,

@@ -22,6 +22,9 @@ ORCA skills share --skill <selector> [--skill <selector> ...] --bundle-name <nam
   intentionally unsupported; name every skill the user asked to publish.
 - Skill folders can contain scripts, configuration, or credentials. The permission is
   authority, not intent: publish only the skills the user named and never widen the set.
+- `agent_skill_holds_key` names files and lines that look like they hold a key or password; nothing
+  was uploaded. Take the value out and run it again. Only the user can share it as it is, or share
+  `.env` files, which are left out.
 - A denied command fails with `agent_skill_sharing_disabled`. Do not retry; the user turned
   the permission off. Mention the switch only if they asked to share skills through Orca.
 - A host too old to share fails with `sharing_unavailable_on_host`. Do not retry; the user must

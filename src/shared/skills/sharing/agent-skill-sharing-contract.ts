@@ -18,7 +18,10 @@ export const AgentSkillShareRequestSchema = lazyZodSchema(() =>
       skillSelectors: z.array(z.string().trim().min(1).max(4_096)).min(1).max(512),
       bundleName: z.string().regex(/^(?!.*(?:--|\.\.))[a-z0-9](?:[a-z0-9.-]{0,62}[a-z0-9])?$/),
       releaseNotes: z.string().max(10_000).default(''),
-      target: SkillDiscoveryTargetSchema.optional()
+      target: SkillDiscoveryTargetSchema.optional(),
+      // Fork (BAD-2264): a person's choices, refused from an agent. `keysSeen` is the list they were shown.
+      includeEnvFiles: z.literal(true).optional(),
+      keysSeen: z.string().max(100_000).optional()
     })
     .strict()
 )
@@ -33,6 +36,8 @@ export type AgentSkillShareSelectedSkill = {
 
 export type AgentSkillShareResult = SkillCloudPublishResult & {
   selectedSkills: AgentSkillShareSelectedSkill[]
+  /** Fork (BAD-2264); absent when none were. */
+  leftOutEnvFiles?: string[]
 }
 
 export type AgentSkillShareOperation = SkillCloudOperation<AgentSkillShareResult>

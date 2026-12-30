@@ -10,6 +10,7 @@ import type {
 import { SkillSharePackageSummary } from './SkillSharePackageSummary'
 import { SkillShareReleaseNotesField } from './SkillShareReleaseNotesField'
 import { shortDigest } from './skill-package-digest'
+import { SkillShareKeyNotice } from '@/fork/skill-share-keys/SkillShareKeyNotice'
 import { ShareLinkCopyRow } from './ShareLinkCopyRow'
 
 /** Keep dialog description presence aligned with the header to satisfy Radix accessibility checks. */
@@ -98,6 +99,7 @@ export function SkillSharePreparationReview({
   releaseNotes,
   publishingNewVersion,
   onReleaseNotesChange,
+  onIncludeEnvFiles,
   onSubmit
 }: {
   preview: SkillSharePreview
@@ -105,11 +107,13 @@ export function SkillSharePreparationReview({
   releaseNotes: string
   publishingNewVersion: boolean
   onReleaseNotesChange: (notes: string) => void
+  onIncludeEnvFiles: () => void
   onSubmit: () => void
 }): React.JSX.Element {
   return (
     <div className="space-y-4">
       <SkillSharePackageSummary preview={preview} />
+      <SkillShareKeyNotice preview={preview} onIncludeEnvFiles={onIncludeEnvFiles} />
       <SkillShareAccessSummary hasCloudAccount={hasCloudAccount} />
       <SkillShareReleaseNotesField
         value={releaseNotes}

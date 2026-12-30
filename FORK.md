@@ -5403,6 +5403,27 @@ ones `SLRM-123 `).
   - **Code.** `src/shared/fork/artifact-secrets.ts`, `src/cli/fork/artifact-key-check.ts` and
     `src/renderer/src/fork/artifact-keys/`.
 
+- **A skill with a key in it is not shared by accident (BAD-2264).** `orca skills share` and Share in the
+  app put a whole skill folder behind a public link. Every file went along, a `.env` too, and the preview
+  named scripts but no keys.
+  - **An agent is refused.** The host looks through every text file of the bundle as it was staged, and the
+    release notes, with the artifact check's rules (BAD-2194). With a find it answers
+    `agent_skill_holds_key` with the file, the line and what it looks like, never the value, and uploads
+    nothing.
+  - **A person goes on after seeing it.** `orca skills share` at a terminal shows the lines and asks. The yes
+    counts for just those lines: a new find asks again. In the app the preview shows them, the button reads
+    Share anyway, and Enter no longer publishes at once.
+  - **`.env` files stay behind.** `.env` and `.env.<name>`, not `.env.example`, `.sample`, `.template` or
+    `.dist`, and not a folder of that name. The preview and the CLI name what was left out. A person adds
+    them with Include or `--include-env-files`, and they are then looked through too.
+  - **An agent cannot answer for the person.** The host refuses both choices from a caller whose processes
+    lead to an agent. Where it cannot read them (Windows) only the CLI's own check holds.
+  - **Limits.** A binary file is not looked through. What the artifact check misses is missed here.
+  - **Test.** `skill-share-keys.test.ts`: the real CLI handler, `skills.share` and archive, as an agent and
+    as a person, reading what the cloud was sent. The app's notice has a fixture (`SkillShareKeyNotice`).
+  - **Code.** `src/shared/fork/skill-share-keys.ts`, `src/main/fork/skill-share-keys/`,
+    `src/cli/fork/skill-share-keys.ts` and `src/renderer/src/fork/skill-share-keys/`.
+
 - **The plugin kill list keeps upstream's entries (BAD-1914).** On the Blackfish provider the kill
   list came from the share Worker's static file, an empty list dated 2026-12-16. Upstream's service
   keeps the newest list by `generatedAt`, so that file replaced a cached upstream list whole, and a
@@ -16219,7 +16240,8 @@ ones `SLRM-123 `).
   - **Held:** `orca gmail send` of a mail with a key in its subject, text or HTML sends nothing and fails.
     It saves a copy without the key as a new draft in the same thread, in plain text, and names it. The draft
     itself stays, since a person may have written it: only Gmail sends that one.
-  - **Refused:** an agent's artifact with a key in it (BAD-2194), by its own, wider rules.
+  - **Refused:** an agent's artifact (BAD-2194) or shared skill (BAD-2264) with a key in it, by their own,
+    wider rules.
   - **Not masked:** what is in an attached file, or its name; Google Docs, Sheets, Drive and Calendar
     writes; a Slack item ask; a search's words; the desktop notification; a phone's own live connection to
     this computer; git commits and pushes; `gh`, `glab`, `curl` and every other tool in a shell.
@@ -18086,6 +18108,7 @@ Apply these in this order. Each one is a single commit.
 897. `BAD-2259 The owner token and the cloud auth token are taken out of what agents inherit, and done checks, automation prechecks and workspace hooks get no host credential`
 898. `BAD-2243 A bot's own post and edit commands have keys and login tokens taken out of text, titles, lists, buttons and Slack cards on the computer, and of text again in the Blackfish connector Worker; post ids stay`
 899. `BAD-2257 orca gmail send holds a mail with a key in it and saves a copy without it; an agent's Linear, Jira, GitHub, GitLab and review texts, the notify webhook and phone pushes have keys and login tokens taken out; a person's text from the app stays`
+900. `BAD-2264 orca skills share refuses an agent's skill that holds a key, naming the file and line and never the value; a person sees them in the terminal or the app and may go on; .env files are left out unless a person adds them`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -20728,6 +20751,14 @@ Upstream files only get short hooks, which keeps merges small:
   its note, and `publishArtifactFromSurface` in `artifact-publish-flow.ts` adds `artifactKeyNotice` to
   the notice it holds. A merge that drops one of the calls fails `artifact-key-check.test.ts` or
   `artifact-key-notice.test.ts`.
+- A key in a shared skill (BAD-2264), small edits in stock files: `skill-bundle-creation.ts` leaves `.env`
+  files out of the look and the copy and returns `keys` and `leftOutEnvFiles`, which
+  `skill-share-preparation.ts` puts in the preview; `skill-package-identity.ts` has `skipFile`;
+  `publishDiscoveredSkillsFromAgent` calls `forkAssertShareHoldsNoKey` before any upload;
+  `skills-share-method.ts` calls `forkRequirePersonForShareChoice`; the CLI's `skill-sharing.ts` calls the
+  host inside `shareSkillsWithPerson`; `SkillShareDialog.tsx` and `SkillShareReviewContent.tsx` draw
+  `SkillShareKeyNotice`. A merge that drops one outside the dialog fails `skill-share-keys.test.ts`; check
+  the dialog by eye.
 - The phone's artifact share host (BAD-2229), small edits in stock files: `artifacts.mobileList` in
   `artifacts.ts` spreads `forkPhoneShareOrigin()`, and the phone's `artifact-list.ts` checks each page
   with `UPSTREAM_PAGE` or `isPageOnNamedShareHost`. A new upstream share host goes into

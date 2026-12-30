@@ -57,6 +57,7 @@ export const skillsApi = {
     bundleName: string
     target?: SkillDiscoveryTarget
     packageId?: string
+    includeEnvFiles?: boolean
   }): Promise<SkillSharePreview> => ipcRenderer.invoke('skills:prepareShare', input),
   publishShare: (input: SkillSharePublishInput): Promise<SkillSharePublishOperation> =>
     ipcRenderer.invoke('skills:publishShare', input),

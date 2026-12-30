@@ -17,6 +17,7 @@ import type { DiscoveredSkill } from '../../../../shared/skills/discovery/skills
 import { SharingUnavailableOnHostError } from '../../../../shared/remote-runtime/host-status/sharing-unavailable-on-host'
 import { SKILL_SHARE_NAME_TAKEN_ERROR } from '../../../../shared/skills/sharing/skill-sharing-contract'
 import { selectDiscoveredSkills } from '../../../skills/sharing/agent-skill-selection'
+import { forkAssertShareHoldsNoKey } from '../../../fork/skill-share-keys/skill-share-keys'
 import { SkillSharePreparationService } from '../../../skills/sharing/skill-share-preparation'
 import { readActiveProfileCloud } from '../../../orca-profiles/profile-index-store'
 import { RuntimeSkillInstallQueries } from './runtime-skill-install-queries'
@@ -120,7 +121,8 @@ export class RuntimeSkillCommands
             description:
               selected.length === 1
                 ? (selected[0].description ?? '')
-                : `${selected.length} shared skills`
+                : `${selected.length} shared skills`,
+            includeEnvFiles: request.includeEnvFiles
           })
           .catch((error: unknown) => {
             if (
@@ -137,6 +139,8 @@ export class RuntimeSkillCommands
             throw error
           })
         preparationId = preview.preparationId
+        // Fork (BAD-2264): an unlisted link is still a public one.
+        forkAssertShareHoldsNoKey(preview.keys, request.releaseNotes, request.keysSeen)
         await assertWritable()
         // Checked after the account read: an abort during it finds no upload to cancel.
         if (signal?.aborted) {
@@ -151,6 +155,9 @@ export class RuntimeSkillCommands
               status: 'ok',
               value: {
                 ...published.value,
+                ...(preview.leftOutEnvFiles.length > 0
+                  ? { leftOutEnvFiles: preview.leftOutEnvFiles }
+                  : {}),
                 selectedSkills: selected.map(({ id, name, description }) => ({
                   id,
                   name,
