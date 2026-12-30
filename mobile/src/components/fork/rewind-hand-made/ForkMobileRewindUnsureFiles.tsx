@@ -28,7 +28,7 @@ export function ForkMobileRewindUnsureFiles({
   return (
     <View style={styles.card}>
       <Text style={styles.title}>
-        {t('fork.rewindHandMade.title', "Orca can't tell that these files are the agent's")}
+        {t('fork.rewindHandMade.title', 'These files may hold work that is not from the agent')}
       </Text>
       {files.map((file) => (
         <Text key={file.path} style={styles.note}>
@@ -80,14 +80,16 @@ export function ForkMobileRewindAgentMadeFiles({
       ))}
       {more > 0 ? (
         <Text style={styles.note}>
-          {t('fork.rewindHandMade.agentMadeMore', '+{{count}} more', { count: more })}
+          {t('fork.rewindHandMade.agentMadeMore', '+{{count}} more, which are kept', {
+            count: more
+          })}
         </Text>
       ) : null}
       {filesListCut ? (
         <Text style={styles.note}>
           {t(
             'fork.rewindHandMade.listCut',
-            'Orca could not list every file. More files the agent made may be deleted.'
+            'Orca could not list every file. Files it did not list are kept.'
           )}
         </Text>
       ) : null}

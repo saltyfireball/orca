@@ -106,7 +106,13 @@ async function turn(): Promise<string> {
   )!.itemId
 }
 
+/** As the window does: what it named is known to the host before the person answers. */
 async function rewind(itemId: string, agreedFiles?: string[]) {
+  await check(itemId)
+  return confirm(itemId, agreedFiles)
+}
+
+async function confirm(itemId: string, agreedFiles?: string[]) {
   const { epoch } = await rig.journal().reads.cursor()
   const fields = {
     itemId,
@@ -179,7 +185,7 @@ it('rewinds only the files agreed to by name, not one made after the question', 
   const agreed = asked.canRestoreFiles ? asked.filesUnsure!.map((file) => file.path) : []
   await writeFile(at('later.txt'), 'by hand\n')
 
-  expect(await rewind(itemId, agreed)).toMatchObject({
+  expect(await confirm(itemId, agreed)).toMatchObject({
     ok: true,
     value: { filesRestored: true, filesHandMade: ['later.txt'] }
   })
@@ -253,16 +259,72 @@ it('keeps and names a hand-made file the agent edited later, until the person ag
   expect(existsSync(at('whole.txt'))).toBe(false)
 })
 
-it('names a file the agent made that the person edited later, and takes it away', async () => {
+it('names a file the agent made and edited, and takes it away while it holds only that', async () => {
   const itemId = await turn()
-  await agentWrote('made.txt')
-  await writeFile(at('made.txt'), 'agent\nby hand\n')
-  await turn()
-  await agentEdited('made.txt')
+  for (const name of ['made.txt', 'shared.txt']) {
+    await agentWrote(name)
+    await row({
+      kind: 'tool-call',
+      name: 'Edit',
+      input: { file_path: at(name), old_string: 'gent', new_string: 'gent $& two' },
+      state: 'completed'
+    })
+  }
+  await writeFile(at('made.txt'), 'agent $& two\n')
+  await writeFile(at('shared.txt'), 'agent $& two\nby hand\n')
 
-  expect(await check(itemId)).toEqual({ canRestoreFiles: true, filesAgentMade: ['made.txt'] })
+  expect(await check(itemId)).toEqual({
+    canRestoreFiles: true,
+    filesUnsure: [{ path: 'shared.txt', deletes: true }],
+    filesAgentMade: ['made.txt']
+  })
   await rewind(itemId)
   expect(existsSync(at('made.txt'))).toBe(false)
+  expect(await read('shared.txt')).toBe('agent $& two\nby hand\n')
+})
+
+it('keeps and names a hand-made file that a command moved over one the agent made (BAD-2236)', async () => {
+  const itemId = await turn()
+  await writeFile(at('my-notes.txt'), 'by hand\n')
+  await writeFile(at('agent-new.txt'), 'agent\n')
+  await agentWrote('agent-new.txt')
+  await rename(at('my-notes.txt'), at('agent-new.txt'))
+  await row({
+    kind: 'tool-call',
+    name: 'Bash',
+    input: { command: 'mv -f my-notes.txt agent-new.txt' },
+    state: 'completed'
+  })
+
+  expect(await check(itemId)).toEqual({
+    canRestoreFiles: true,
+    filesUnsure: [{ path: 'agent-new.txt', deletes: true }]
+  })
+  expect(await rewind(itemId)).toMatchObject({
+    ok: true,
+    value: { filesRestored: true, filesHandMade: ['agent-new.txt'] }
+  })
+  expect(await read('agent-new.txt')).toBe('by hand\n')
+})
+
+it('deletes nothing that a list cut short did not name, and says what it kept (BAD-2236)', async () => {
+  const itemId = await turn()
+  await writeFile(at('app.txt'), 'agent\n')
+  await agentWrote('app.txt', 'completed', 'Updated: ')
+  await writeFile(at('made.txt'), 'agent\n')
+  await agentWrote('made.txt')
+  await writeFile(at('a-hand-made.txt'), 'by hand\n')
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(AbortSignal.abort())
+  const shown = await check(itemId)
+  timeout.mockRestore()
+  expect(shown).toEqual({ canRestoreFiles: true, filesListCut: true })
+
+  expect(await confirm(itemId)).toMatchObject({
+    ok: true,
+    value: { filesRestored: true, filesHandMade: ['made.txt', 'a-hand-made.txt'] }
+  })
+  expect(await read('made.txt')).toBe('agent\n')
+  expect(await read('app.txt')).toBe('one\n')
 })
 
 it('does not believe an agent that calls a file new when the snapshot before the turn has it', async () => {
@@ -291,7 +353,7 @@ it('does not believe an agent that calls a file new when the snapshot before the
   expect(existsSync(at('made.txt'))).toBe(false)
 })
 
-it('keeps a hand-made file the agent moved, and takes back the move of a file the message had', async () => {
+it('asks about a file the agent moved, and puts the one the message had back', async () => {
   const itemId = await turn()
   await writeFile(at('my-notes.txt'), 'by hand\n')
   await turn()
@@ -302,10 +364,12 @@ it('keeps a hand-made file the agent moved, and takes back the move of a file th
 
   expect(await check(itemId)).toEqual({
     canRestoreFiles: true,
-    filesUnsure: [{ path: 'renamed.txt', deletes: true }],
-    filesAgentMade: ['main.txt']
+    filesUnsure: [
+      { path: 'main.txt', deletes: true },
+      { path: 'renamed.txt', deletes: true }
+    ]
   })
-  await rewind(itemId)
+  await rewind(itemId, ['main.txt'])
   expect(await read('renamed.txt')).toBe('by hand\n')
   expect(await read('app.txt')).toBe('one\n')
   expect(existsSync(at('main.txt'))).toBe(false)

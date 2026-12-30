@@ -296,7 +296,11 @@ export class RewindCheckpointService {
     isWorkspaceBusy: RewindCheckpointWorkspaceBusyCheck
     checkpointFolderHolds?: (sessionId: string, cwd: string) => boolean
     /** Fork (BAD-2233): keep every file but the agent's and the agreed ones; unset is upstream's rule. */
-    fork?: { agentFiles: readonly ForkAgentFileChange[]; agreed: readonly string[] }
+    fork?: {
+      agentFiles: readonly ForkAgentFileChange[]
+      agreed: readonly string[]
+      named: ReadonlySet<string>
+    }
   }): Promise<RewindFileRestoreOutcome> {
     if (this.storage.isClosed) {
       return { ok: false, reason: 'checkpoint-unavailable' }
@@ -322,7 +326,9 @@ export class RewindCheckpointService {
           ...input,
           row,
           logger: this.logger,
-          ...(fork ? { forkHandMade: rewindHandMade(row.cwd, fork.agentFiles, fork.agreed) } : {})
+          ...(fork
+            ? { forkHandMade: rewindHandMade(row.cwd, fork.agentFiles, fork.agreed, fork.named) }
+            : {})
         })
       },
       {

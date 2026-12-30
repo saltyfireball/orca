@@ -21,7 +21,8 @@ export function completedStructuredRewind(
         ...(prior.filesRollbackIncomplete ? { filesRollbackIncomplete: true } : {}),
         ...(prior.filesPartlyRestored ? { filesPartlyRestored: prior.filesPartlyRestored } : {}),
         ...(prior.filesLeftOut ? { filesLeftOut: prior.filesLeftOut } : {}),
-        ...(prior.filesHandMade ? { filesHandMade: prior.filesHandMade } : {})
+        ...(prior.filesHandMade ? { filesHandMade: prior.filesHandMade } : {}),
+        ...(prior.filesHandMadeMore ? { filesHandMadeMore: prior.filesHandMadeMore } : {})
       }
     : null
 }

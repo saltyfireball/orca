@@ -190,7 +190,5 @@ it('a rewind names the linked folder and the hand-made files it left (BAD-2198, 
   await act(() => result.current.request('user-1', confirm))
   const said = toast.getHistory().map((shown) => 'title' in shown && shown.title)
   expect(said.join(' ')).toContain('Files behind a linked folder were not rewound: lib.')
-  expect(said.join(' ')).toContain(
-    "Kept, because Orca can't tell that it is the agent's: notes.txt."
-  )
+  expect(said.join(' ')).toContain('Kept, as it may be yours or was not listed: notes.txt.')
 })

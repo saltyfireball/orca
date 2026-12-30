@@ -14,7 +14,12 @@ import type {
 } from '../../../shared/fork/turn-checkpoints'
 import { diffCheckpoint } from './turn-checkpoint-diff'
 import { restoreCheckpoint, type RestoreOutcome } from './turn-checkpoint-restore'
-import type { CheckpointGit, CheckpointOrigin, Shadow } from './turn-checkpoint-shadow'
+import type {
+  CheckpointGit,
+  CheckpointOrigin,
+  Shadow,
+  StoredCheckpoint
+} from './turn-checkpoint-shadow'
 import {
   captureCheckpoint,
   listCheckpoints,
@@ -264,11 +269,28 @@ export function createTurnCheckpointService(deps: TurnCheckpointServiceDeps) {
     options: { force?: boolean } = {}
   ): Promise<ForkTurnCheckpointsRestoreResult> {
     const shadow = shadowFor(deps.root, workspacePath)
-    const latest = (await enqueue(workspacePath, () => listCheckpoints(deps.git, shadow))).findLast(
-      (item) => item.kind === 'restore' && item.undoTo
-    )
+    const all = await enqueue(workspacePath, () => listCheckpoints(deps.git, shadow))
+    const restores = all.filter((item) => item.kind === 'restore' && item.undoTo)
+    const latest = restores.at(-1)
     if (!latest?.undoTo) {
       throw new Error('There is no restore to undo.')
+    }
+    const treeBefore = (item: StoredCheckpoint) => all.find(({ id }) => id === item.undoTo)?.tree
+    if (treeBefore(latest) === latest.tree) {
+      const older = restores.findLast((item) => {
+        const tree = treeBefore(item)
+        return tree !== undefined && tree !== item.tree
+      })
+      const olderText = older
+        ? ` To put the files back to before the restore of ${new Date(older.createdAt).toISOString()}: orca checkpoint restore ${older.undoTo}.`
+        : ''
+      return {
+        restoredTo: publicCheckpoint(latest),
+        preRestore: null,
+        restore: null,
+        changedFiles: 0,
+        note: `The latest restore changed nothing, so there is nothing to undo.${olderText}`
+      }
     }
     return restore(workspacePath, latest.undoTo, { ...options, undo: true })
   }

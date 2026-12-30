@@ -11081,19 +11081,24 @@ ones `SLRM-123 `).
     diff or patch that adds the file. Codex says "added" of a file it wrote over too, so the snapshot
     taken before that turn is asked whether it had the file (`rewind-agent-made.ts`). With no such word, or
     a snapshot that has the file or cannot be read, the file is asked about. A file the agent moved
-    counts as what it was before: a hand-made one is asked about, and one the message had may go when the
-    original comes back. The agent's own files that will be deleted are named in the window
-    (`filesAgentMade`), as a person may have edited them since; they need no tick.
+    is its own only if it made it. BAD-2236: such a file must also still hold what the agent wrote. The
+    chat keeps each finished edit whole, so its edits are replayed and compared with the disk
+    (`rewind-agent-text.ts`); where they differ, or cannot be replayed, the file is asked about. That
+    covers a hand-made file moved over the agent's by a command, a person's own lines in it, and also a
+    formatter's changes. The files that go without a tick are named too (`filesAgentMade`), and the host
+    remembers those names: a rewind deletes no other, so when the list was cut at 10 s or 200 names, or
+    no window was open, the rest is kept, and the chat names it, the agent's first.
     Limits: a file that was there at the message and that the agent also edited is rewound whole, with
-    the person's edits in it, and the window says so; a list that takes over 10 s to make is shown as far
-    as it got and says that it is not whole, and what it did not ask about is kept.
+    the person's edits in it, and the window says so; a Codex file past 2,000 lines is asked about.
     `orca checkpoint restore` has no chat to read, so it keeps every file the checkpoint lacks, names
     them and says how to delete them: `--delete-new`, which an undo reverses. That holds for a file an
     earlier restore or undo brought back too. Nothing that stays is removed to put a file back; that file
     is named as not put back. Only `undo` takes away what the restore it reverses brought back, while
-    unchanged. Edits to files the checkpoint has are still overwritten, and an undo brings them back.
+    unchanged. A restore that changed nothing is recorded too, and an undo after it says that there is
+    nothing to undo and which restore came before (BAD-2236). Edits to files the checkpoint has are still
+    overwritten, and an undo brings them back.
     Tests: `rewind-hand-made.test.ts`, real git through a real chat host, and `turn-checkpoint.test.ts`,
-    the cases that name BAD-2233.
+    the cases that name BAD-2233 or BAD-2236.
   - Restore is refused while another agent of this host is `working` or `blocked` in the same
     directory; `--force` overrides (a stale row would otherwise lock the user out).
   - Retention: `forkTurnCheckpointKeep` (50) newest and `forkTurnCheckpointRetentionDays` (3)
@@ -17956,6 +17961,7 @@ Apply these in this order. Each one is a single commit.
 888. `BAD-2233 A rewind keeps files the chat's agent did not make or change, or lists them and asks first; orca checkpoint restore keeps files the checkpoint lacks unless --delete-new`
 889. `BAD-2233 A rewind asks before it deletes a hand-made file the agent edited or moved, and names the agent's own files it deletes; a plain orca checkpoint restore keeps a file an earlier restore brought back`
 890. `BAD-2235 A bot can remove its own finished workspace on a paired server whose checkout has a diverged upstream: the landing check stops at the first base that holds the work, and a server that does not answer in time is named as the reason`
+891. `BAD-2236 A rewind asks before it deletes a file that no longer holds just what the agent wrote, and deletes none its window did not name; an undo after a restore that changed nothing reverses no older one`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -20565,7 +20571,8 @@ Upstream files only get short hooks, which keeps merges small:
   writes for `forkLookOnly`, with `forkLookForCleanTargets` in `git-checkpoint-restore-clean.ts`;
   `git-checkpoint-env.ts` has `target.forkHandMade`, set in `rewind-checkpoint-restore-transaction.ts`;
   `rewind-checkpoint-service.ts`, `-budget.ts` and `-host.ts` pass the agent's files in and the names
-  out; `-host.ts` reads them through `forkAgentFilesOfChat`. The files that carry `filesLeftOut` carry `filesHandMade` too; `agreedFiles` goes from both
+  out; `-host.ts` reads them through `forkAgentFilesOfChat`
+  and keeps the names each window showed (`forkNamed`). `filesHandMadeMore` goes beside `filesHandMade`. The files that carry `filesLeftOut` carry `filesHandMade` too; `agreedFiles` goes from both
   rewind dialogs through `use-structured-agent-session-rewind.ts`, `use-native-chat-rewind.ts`,
   `use-mobile-structured-agent-rewind.ts` and `structured-agent-session-params.ts`. A merge that drops a
   host hook fails `rewind-hand-made.test.ts`; the phone's carrying and both notices fail the two rewind

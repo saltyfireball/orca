@@ -120,7 +120,8 @@ export function commitAgentSessionRewindCompletion(
         ...(rewind.filesRollbackIncomplete ? { filesRollbackIncomplete: true } : {}),
         ...(rewind.filesPartlyRestored ? { filesPartlyRestored: rewind.filesPartlyRestored } : {}),
         ...(rewind.filesLeftOut ? { filesLeftOut: rewind.filesLeftOut } : {}),
-        ...(rewind.filesHandMade ? { filesHandMade: rewind.filesHandMade } : {})
+        ...(rewind.filesHandMade ? { filesHandMade: rewind.filesHandMade } : {}),
+        ...(rewind.filesHandMadeMore ? { filesHandMadeMore: rewind.filesHandMadeMore } : {})
       }
     }
   })

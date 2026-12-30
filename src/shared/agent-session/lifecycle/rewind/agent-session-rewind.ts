@@ -60,6 +60,8 @@ export type AgentSessionRewindResult = {
   filesLeftOut?: string[]
   /** Fork (BAD-2233): files kept because nothing shows that the agent made or changed them. */
   filesHandMade?: string[]
+  /** How many more there are than `filesHandMade` names. */
+  filesHandMadeMore?: number
 }
 
 const Key = lazyZodSchema(() => z.string().min(1).max(4096))
@@ -77,6 +79,7 @@ export const AgentSessionRewindRecordSchema = lazyZodSchema(() =>
     filesPartlyRestored: z.object({ folder: z.string(), backupDir: z.string() }).optional(),
     filesLeftOut: z.array(z.string()).optional(),
     filesHandMade: z.array(z.string()).optional(),
+    filesHandMadeMore: z.number().optional(),
     contextClearOperationId: Key.optional(),
     contextClearSequence: z.number().int().positive().optional(),
     phase: z.enum(['prepared', 'provider-succeeded', 'completed', 'refused']),

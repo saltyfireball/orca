@@ -19,8 +19,9 @@ export async function listRewindUnsureFiles(input: {
   const { target, row } = input
   const forkHandMade = rewindHandMade(row.cwd, input.agentFiles)
   const deadline = AbortSignal.timeout(LOOK_MS)
+  let whole = false
   try {
-    await restoreGitCheckpoint(
+    whole = await restoreGitCheckpoint(
       {
         ...target,
         forkHandMade,
@@ -39,7 +40,10 @@ export async function listRewindUnsureFiles(input: {
         error
       })
     }
-    return { ...rewindUnsureFiles(forkHandMade), filesListCut: true }
   }
-  return rewindUnsureFiles(forkHandMade)
+  // A stopped look can also end without an error.
+  return {
+    ...rewindUnsureFiles(forkHandMade),
+    ...(whole && !deadline.aborted ? {} : { filesListCut: true })
+  }
 }
