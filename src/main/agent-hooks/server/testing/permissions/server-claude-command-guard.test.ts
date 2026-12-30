@@ -175,13 +175,22 @@ describe('command guards at the Claude PreToolUse hook', () => {
       '/srv/orca/bin/tool',
       '$HOME/orca/tool',
       '"${ORCA_CLI_COMMAND:-orca}"-helper',
-      '${TOOL:-/srv/orca/tool}',
-      '$(orca bot tool)',
       'TOOL=orca-tools; $TOOL'
     ])('leaves %s alone', async (name) => {
       expect(await decision(`${name} worktree rm --worktree id:abc --force`)).toBe('allow')
       expect(await decision(`${name} pair`)).toBe('allow')
     })
+
+    // BAD-2282: the program is not shown, so only words that say what they do are refused.
+    it.each(['${TOOL:-/srv/orca/tool}', '$(orca bot tool)'])(
+      'reads %s as unknown',
+      async (name) => {
+        expect(await decision(`${name} pair`)).toBe('allow')
+        expect(await decision(`${name} worktree rm --force`)).toContain(
+          'does not show which program'
+        )
+      }
+    )
 
     it.each([
       'orca.exe',
@@ -203,6 +212,74 @@ describe('command guards at the Claude PreToolUse hook', () => {
       } finally {
         Object.defineProperty(process, 'platform', { value: real, configurable: true })
       }
+    })
+  })
+
+  // BAD-2282: a program named by a variable met no rule, so `R=rm; $R -rf /outside` ran.
+  describe('a program named by a variable', () => {
+    async function ruleOf(command: string): Promise<string> {
+      const reply = await bash(command)
+      return reply.status === 204
+        ? 'allow'
+        : (/guard \(([\w-]+)\)/.exec(
+            JSON.parse(reply.body).hookSpecificOutput.permissionDecisionReason
+          )?.[1] ?? 'deny')
+    }
+
+    it.each([
+      ['R=rm; $R -rf /opt/data', 'delete-outside-workspace'],
+      ['R=rm; "$R" -rf /opt/data', 'delete-outside-workspace'],
+      ['R=rm; ${R} -rf /opt/data', 'delete-outside-workspace'],
+      ['export R=/bin/rm && sudo $R -rf /opt/data', 'delete-outside-workspace'],
+      ['R="rm -rf"; $R /opt/data', 'delete-outside-workspace'],
+      ['R="rm -rf /opt/data"; $R', 'delete-outside-workspace'],
+      ['R=(rm); R+=(-rf /opt/data); "${R[@]}"', 'delete-outside-workspace'],
+      ['R=$(command -v rm); $R -rf /opt/data', 'delete-outside-workspace'],
+      ['${R:-rm} -rf /opt/data', 'delete-outside-workspace'],
+      ['A=r; B=${A}m; $B -rf /opt/data', 'delete-outside-workspace'],
+      ['if make; then R=rm; else R=ls; fi; $R -rf /opt/data', 'delete-outside-workspace'],
+      ['for r in ls rm; do $r -rf /opt/data; done', 'delete-outside-workspace'],
+      ['R=rm; ls | xargs $R', 'delete-outside-workspace'],
+      ['R=rm; frobwrap $R -rf /opt/data', 'delete-outside-workspace'],
+      ["S=bash; $S -c 'rm -rf /opt/data'", 'delete-outside-workspace'],
+      ['if make; then S=bash; fi; $S <<EOF\nrm -rf /opt/data\nEOF', 'delete-outside-workspace'],
+      ['F=find; $F /opt/data -delete', 'delete-outside-workspace'],
+      ['G=git; $G push --force', 'force-push'],
+      ['G="git push"; $G --force', 'force-push'],
+      ['G=git; $G branch -D main', 'default-branch-rewrite'],
+      ['G=git; $G worktree remove ../other', 'remove-worktree'],
+      ['O="orca-ide worktree rm"; $O --worktree id:abc --force', 'remove-worktree'],
+      ['for o in orca-ide; do $o command-guards allow force-push; done', 'guard-config'],
+      ['K=killall; $K node', 'stop-other-processes'],
+      ['K=kill; $K $(pgrep node)', 'stop-other-processes'],
+      ['K=kill; pgrep node | xargs $K', 'stop-other-processes'],
+      ['T=truncate; $T -s 0 /srv/app/fork-pause-all.json', 'guard-config'],
+      // The command does not show the value; the words after it do.
+      ['$TOOL -rf /opt/data', 'delete-outside-workspace'],
+      ['$TOOL push --force', 'force-push'],
+      ['"$TOOL" worktree rm --worktree id:abc', 'remove-worktree'],
+      ['$(cat tool.txt) push --force', 'force-push']
+    ])('refuses %s', async (command, rule) => {
+      expect(await ruleOf(command)).toBe(rule)
+    })
+
+    it.each([
+      'R=rm; $R -rf build',
+      'R=rm; $R -rf build; R=ls; $R /etc',
+      'G=git; $G push origin feature',
+      'PY=/usr/bin/python3; $PY /opt/tools/report.py --force',
+      '$PY /opt/tools/report.py --force',
+      '$FF -y -framerate 30 -i /opt/in.mp4 out.mp4',
+      '$CP -r /opt/a ./b',
+      '$ADB pair 192.0.2.4:5555',
+      '"$@"',
+      'for f in rm.txt git.txt; do cat "$f"; done',
+      'MSG="rm -rf /opt/data is refused"; gh issue create --title "$MSG"',
+      'MSG="git push --force"; echo "$MSG"',
+      'OUT=$(git log -1); echo $OUT',
+      'ARGS=(-la /opt); ls "${ARGS[@]}"'
+    ])('lets %s run', async (command) => {
+      expect(await ruleOf(command)).toBe('allow')
     })
   })
 

@@ -2,7 +2,7 @@
 // named `orca`; it also ships as `orca-ide` (Linux, WSL) and `orca-dev` (dev builds), as `.exe` and
 // `.cmd` on Windows, and agents run it by path and as `$ORCA_CLI_COMMAND`. Pure.
 
-import { ASSIGNMENT, baseName, foldedName, plainName } from './command-guards-words'
+import { baseName, foldedName, plainName } from './command-guards-words'
 
 const LAUNCHER = String.raw`orca(?:-ide|-dev)?(?:\.(?:exe|cmd|mjs))?`
 const LAUNCHER_NAME = new RegExp(`^${LAUNCHER}$`)
@@ -34,27 +34,3 @@ export function isOrcaCli(word: string): boolean {
 /** The name the rules know a command word by: `grm` is `rm`, `$ORCA_CLI_COMMAND` is `orca`. */
 export const ruledName = (word: string): string =>
   isOrcaCli(word) ? 'orca' : plainName(baseName(word))
-
-/** The word is `$NAME` or `${NAME}` of a variable set to the CLI. */
-export function isOrcaVariable(known: ReadonlySet<string>, word: string): boolean {
-  const name = /^\$(?:(\w+)|\{(\w+)\})$/.exec(word)
-  return name !== null && known.has(name[1] ?? name[2])
-}
-
-const DECLARES = new Set(['export', 'readonly', 'local', 'declare', 'typeset'])
-
-/** Notes the variables a command sets to the CLI (`ORCA="${ORCA_CLI_COMMAND:-orca}"`). One set in a
- *  branch or a subshell counts too: the reader cannot tell whether it ran. */
-export function noteOrcaVariables(known: Set<string>, words: readonly string[]): void {
-  const declares = DECLARES.has(words[0] ?? '')
-  if (!declares && !words.every((word) => ASSIGNMENT.test(word))) {
-    return
-  }
-  for (const word of words.filter((entry) => ASSIGNMENT.test(entry))) {
-    const eq = word.indexOf('=')
-    const value = word.slice(eq + 1)
-    if (isOrcaCli(value) || isOrcaVariable(known, value)) {
-      known.add(word.slice(0, eq))
-    }
-  }
-}
