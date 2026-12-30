@@ -92,6 +92,28 @@ describe('a bot removing its own workspace, through the guard hook', () => {
     expect(listCommandGuardAudit(1)[0].reason).toContain('bot Pixie removed its own workspace')
   })
 
+  // BAD-2279: the CLI's other names meet the rule now, so the bot's own removal must pass under them.
+  it.each([
+    'orca-ide',
+    'orca-dev',
+    '/opt/Orca/resources/bin/orca-ide',
+    '$ORCA_CLI_COMMAND',
+    '"${ORCA_CLI_COMMAND:-orca}"',
+    'CLI="${ORCA_CLI_COMMAND:-orca}"; "$CLI"'
+  ])('lets it through as %s, and never with --force', async (name) => {
+    start(bots())
+    const named = (flags: string): string => remove(flags).replace(/^orca/, () => name)
+    const before = listCommandGuardAudit(500).length
+    expect(await ask(named('--json'))).toBeNull()
+    expect(listCommandGuardAudit(500)).toHaveLength(before + 1)
+    expect(listCommandGuardAudit(1)[0]).toMatchObject({
+      outcome: 'allowed',
+      removal: { bot: 'Pixie' }
+    })
+    expect(message(await ask(named('--force')))).toContain('without --force')
+    expect(message(await ask(named(''), 'tab:2'))).toContain('target-not-owned')
+  })
+
   it('names the failed condition when it refuses, and audits the refusal', async () => {
     start({ ...bots(), agents: { [target.id]: 1 } })
     const answer = await ask(remove())
