@@ -1,6 +1,7 @@
-// BAD-2181 (FORK.md "Completion contract"): the checks a branch's rules require, and which of them
-// have not reported on a pull request. GitHub lists only checks that reported, so a missing one shows
-// nowhere but in the rules: classic protection (`refUpdateRule`) and rulesets (`rules`).
+// BAD-2181, BAD-2265 (FORK.md "Completion contract"): the checks a branch's rules require, and which
+// of them have not reported on a pull request. GitHub lists only checks that reported, so a missing one
+// shows nowhere but in the rules: classic protection (`refUpdateRule`) and rulesets (`rules`).
+import type { ProviderCheckSummary } from '#shared/github/pull-requests/pull-request-types'
 
 /** Read on the base branch's `ref`. */
 export const FORK_REQUIRED_CHECK_REF_FIELDS = 'refUpdateRule { requiredStatusCheckContexts }'
@@ -59,4 +60,30 @@ export function forkRollupWithUnreported(
         ...rollup,
         ...missing.map((context) => ({ __typename: 'StatusContext', context, state: 'EXPECTED' }))
       ]
+}
+
+/** What an open pull request's base branch requires, asked only while GitHub has not said it is met. */
+export async function forkRequiredChecksOf(
+  item: { state: string; mergeStateStatus?: string | null },
+  readMetadata: () => Promise<{ forkRequiredChecks?: string[] }>
+): Promise<string[] | undefined> {
+  if (item.state !== 'open' || forkRequirementsMet(item.mergeStateStatus)) {
+    return undefined
+  }
+  return (await readMetadata().catch(() => undefined))?.forkRequiredChecks
+}
+
+/** A summary of the reported checks, with `unreported` required ones counted as waiting. */
+export function forkSummaryWithUnreported(
+  summary: ProviderCheckSummary,
+  unreported: number
+): ProviderCheckSummary {
+  return unreported === 0
+    ? summary
+    : {
+        ...summary,
+        state: summary.state === 'failure' ? 'failure' : 'pending',
+        total: summary.total + unreported,
+        pending: summary.pending + unreported
+      }
 }

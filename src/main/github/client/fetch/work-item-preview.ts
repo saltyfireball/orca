@@ -19,7 +19,12 @@ import {
 } from '../check/pr-check-graphql-read'
 import { prCheckContextSchema } from '../check/pr-check-rollup'
 import { withoutSupersededCheckRuns } from '../check/pr-check-superseded-runs'
-import type { GhExecOptions } from '../github-exec-scope'
+import {
+  forkRequiredChecksOf,
+  forkRollupWithUnreported
+} from '../../../fork/required-checks/required-checks'
+import { detectRepositoryMergeMetadata } from '../detect/repository-merge-metadata'
+import { githubPRStackExecutionScope, type GhExecOptions } from '../github-exec-scope'
 import { restIssueActor } from '../map/issue-actor'
 import type { MainWorkItem } from '../map/work-item-field-coercion'
 import { mapIssueWorkItem, mapPullRequestWorkItem } from '../map/work-item'
@@ -39,6 +44,7 @@ const numberPreviewQuery = (
         ${COMMON_FIELDS}
         pullState: state isDraft headRefName baseRefName headRefOid headRepositoryOwner { login }
         additions deletions changedFiles mergeable mergeStateStatus autoMergeRequest { enabledAt }
+        stack { baseRefName }
         statusCheckRollup {
           state
           contexts(first: 100) {
@@ -50,7 +56,7 @@ const numberPreviewQuery = (
                 name databaseId status conclusion
                 checkSuite { databaseId ${withWorkflowRun ? 'workflowRun { databaseId event workflow { databaseId } }' : ''} }
               }
-              ... on StatusContext { state }
+              ... on StatusContext { context state }
             }
           }
         }
@@ -105,6 +111,7 @@ const previewSchema = lazyZodSchema(() =>
       mergeable: z.enum(['MERGEABLE', 'CONFLICTING', 'UNKNOWN']),
       mergeStateStatus: z.string().nullable(),
       autoMergeRequest: z.object({ enabledAt: z.string() }).nullable(),
+      stack: z.object({ baseRefName: z.string() }).nullish(),
       statusCheckRollup: z
         .object({
           state: z.string(),
@@ -148,7 +155,8 @@ function mapRollupState(state: string | undefined): CheckStatus | undefined {
 async function readNumberPreview(
   repository: GitHubRepositoryIdentity,
   number: number,
-  options: GhExecOptions
+  options: GhExecOptions,
+  executionScope: string
 ): Promise<MainWorkItem | null | undefined> {
   if (
     !isDefaultGitHubHost(repository.host) ||
@@ -187,7 +195,7 @@ async function readNumberPreview(
         comments: item.comments.totalCount
       })
     }
-    const { statusCheckRollup, ...rest } = item
+    const { statusCheckRollup, stack, ...rest } = item
     const page = statusCheckRollup?.contexts
     const nodes = page?.nodes.filter((node) => node !== null) ?? []
     const checks =
@@ -205,13 +213,31 @@ async function readNumberPreview(
           ? 'SUCCESS'
           : undefined
         : statusCheckRollup?.state
-    const checksStatus = mapRollupState(rollupState)
+    const required = await forkRequiredChecksOf(
+      {
+        state: item.isDraft ? 'draft' : item.pullState.toLowerCase(),
+        mergeStateStatus: item.mergeStateStatus
+      },
+      () =>
+        detectRepositoryMergeMetadata(
+          repository,
+          stack?.baseRefName ?? item.baseRefName,
+          options,
+          executionScope
+        )
+    )
+    // Fork (BAD-2265): with no rollup at all, nothing has reported yet.
+    const reported = statusCheckRollup ? checks : []
+    const rollup = reported && forkRollupWithUnreported(reported, required, item.mergeStateStatus)
+    const unreported = rollup !== reported
+    const reportedStatus = mapRollupState(rollupState)
+    const checksStatus = unreported && reportedStatus !== 'failure' ? 'pending' : reportedStatus
     return {
       ...mapPullRequestWorkItem(
         {
           ...rest,
           ...associations,
-          ...(checks ? { statusCheckRollup: checks } : {}),
+          ...(checks || unreported ? { statusCheckRollup: rollup } : {}),
           state: item.pullState,
           mergeable: item.mergeable === 'UNKNOWN' ? null : item.mergeable,
           reviewRequests: item.reviewRequests.nodes.map(({ requestedReviewer }) =>
@@ -254,7 +280,12 @@ export async function fetchWorkItemPreview(
   }
   const base = `repos/${ownerRepo.owner}/${ownerRepo.repo}`
   // Single GraphQL preview resolves bare #N links and fetches PR CI rollup state without extra REST calls.
-  const preview = await readNumberPreview(ownerRepo, number, ghOptions)
+  const preview = await readNumberPreview(
+    ownerRepo,
+    number,
+    ghOptions,
+    githubPRStackExecutionScope(connectionId, localGitOptions)
+  )
   if (preview !== undefined) {
     return type === 'pr' && preview?.type === 'issue' ? null : preview
   }

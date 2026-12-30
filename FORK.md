@@ -12772,7 +12772,14 @@ ones `SLRM-123 `).
     unnamed check. The later-push watch reads by the same rule. The pull request card counts a
     required check that never reported as running, so it does not say passed (its read of the base
     branch's rules, kept 10 minutes, now asks for the required checks too), and a goal or a CI watch
-    waits with it. The task page's own list and preview still show only what reported.
+    waits with it.
+  - **The list, the preview and the stack map (BAD-2265)** counted only what reported, so the same pull
+    request was green there. The task list's row, the opened pull request, the preview and each open
+    entry of the stack map now count a missing required check as pending too. The names come from the
+    read of the base branch's rules that the card keeps for 10 minutes, one for all rows of a base
+    branch; a row asks nothing more of its own. A stacked pull request's preview and map use the base of
+    its stack; its row knows only its direct base, so there it can still look green. Drafts, and pull
+    requests GitHub calls ready to merge, look as before.
   - **More checks can follow (BAD-2249).** Where nothing is required, a bot's quick status or the
     first of two jobs read as all green while the rest had not started. A green list is now held as
     pending until it has stayed the same for 60 seconds, by the times GitHub gives its checks (Orca's
@@ -18338,6 +18345,7 @@ Apply these in this order. Each one is a single commit.
 916. `BAD-2273 A rebase continued on Git 2.43 keeps the commit message's lines that start with a custom comment character, and a discard names what it refuses in the order asked for; five tests no longer depend on the machine's speed or on a missing await`
 917. `BAD-2249 With no check required, a worker's done waits until its pull request's green list has stayed the same for 60 seconds, at most 10 minutes`
 918. `BAD-2254 A linked pull request number that upstream and the fork both have shows the one of the workspace's branch, and the merge confirmation names the repository`
+919. `BAD-2265 The task list, the preview and the stack map show a pull request as pending while a required check has not reported, as its card does`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -21191,6 +21199,11 @@ Upstream files only get short hooks, which keeps merges small:
   `forkLinkedPROfBranch`. A merge that drops it fails `linked-pr-repository.test.ts`. The merge
   confirmations in `MergeCell.tsx`, `merge-actions.ts`, `use-pull-request-merge.ts` and
   `use-hosted-review-actions.ts` take their text from `getPullRequestMergeConfirmationDescription`.
+- Missing required checks in the list, preview and stack map (BAD-2265): `work-item-fetch.ts`
+  (`withCompletePRChecks`), `work-item-preview.ts` and `work-item-details.ts` read
+  `forkRequiredChecksOf`, and `github-pr-stack.ts` maps an entry's checks with
+  `forkStackCheckStatus`; the preview and stack queries ask for the check names. A merge that drops one
+  fails `required-checks-list.test.ts`.
 - Usage before placement (BAD-2171): `src/cli/skills/guides/orchestration.md` has one bullet on
   `ORCA limits usage`, and `bundled-skill-guides.ts` is regenerated. A merge that drops it fails
   `limits-usage-handler.test.ts`.
