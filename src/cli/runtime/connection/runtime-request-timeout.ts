@@ -12,6 +12,7 @@ import {
 import { MAX_TIMER_DELAY_MS } from '../../../shared/concurrency/timer-delay'
 import { FILE_DOWNLOAD_TIMEOUT_MS } from '../../../shared/tool-output-limits'
 import { PAIRING_PERSON_CONFIRM_WAIT_MS } from '#shared/fork/pairing-person'
+import { forkBrowserCallMayAsk } from '#shared/fork/browser-tab-ask'
 import { forkTakesForeground } from '#shared/fork/takes-foreground'
 import { RuntimeClientError } from './types'
 
@@ -52,7 +53,7 @@ export function resolveRuntimeMethodTimeoutMs(
     artifactMethodTimeoutMs(method),
     botUpdateTimeoutMs(method, params),
     workspaceMutationTimeoutMs(method, params),
-    computerForegroundTimeoutMs(method, params),
+    personQuestionTimeoutMs(method, params),
     requestTimeoutMs
   )
 }
@@ -75,7 +76,9 @@ export function resolveLocalReplyTimeoutMs(
   timeoutMs: number,
   explicit?: { timeoutMs?: number }
 ): number {
-  return explicit?.timeoutMs ?? Math.max(extendedReplyTimeoutMs(method), timeoutMs)
+  return explicit?.timeoutMs === undefined
+    ? Math.max(extendedReplyTimeoutMs(method), timeoutMs)
+    : timeoutMs
 }
 
 function extendedReplyTimeoutMs(method: string): number {
@@ -124,9 +127,16 @@ export function botUpdateTimeoutMs(method: string, params: unknown): number {
     : 0
 }
 
-/** Fork (BAD-2186): the person's answer, then the action itself. */
-function computerForegroundTimeoutMs(method: string, params: unknown): number {
-  return forkTakesForeground({ method, params })
+/** Fork (BAD-2240): a wait a command chose for its own work, plus the person's answer before it. */
+export function forkWithPersonsAnswer(method: string, timeoutMs: number): number {
+  return forkBrowserCallMayAsk(method)
+    ? timeoutMs + PAIRING_PERSON_CONFIRM_WAIT_MS + LONG_POLL_CLIENT_GRACE_MS
+    : timeoutMs
+}
+
+/** Fork (BAD-2186, BAD-2240): the person's answer, then the action itself. */
+function personQuestionTimeoutMs(method: string, params: unknown): number {
+  return forkTakesForeground({ method, params }) || forkBrowserCallMayAsk(method)
     ? PAIRING_PERSON_CONFIRM_WAIT_MS + LONG_POLL_CLIENT_GRACE_MS + 60_000
     : 0
 }

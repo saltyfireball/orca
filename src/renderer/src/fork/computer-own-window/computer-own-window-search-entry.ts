@@ -2,6 +2,7 @@
 // the pane catalog so that shared file stays under its line budget. The title matches the card.
 import type { SettingsSearchEntry } from '@/components/settings/search/settings-search'
 import { bestOfSearchEntry } from '../best-of/best-of-search-entry'
+import { browserTabAskSearchEntry } from '../browser-tab-ask/browser-tab-ask-search-entry'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { searchKeywords } from '@/components/settings/search/settings-search-keywords'
@@ -31,7 +32,7 @@ export function computerOwnWindowSearchEntry(t: Translate = translate): Settings
   }
 }
 
-/** The last entries of the Agents and workers section, in card order: Best of N, then this one. */
+/** The last entries of the Agents and workers section, in card order. */
 export function agentsTailSearchEntries(t: Translate = translate): SettingsSearchEntry[] {
-  return [bestOfSearchEntry(t), computerOwnWindowSearchEntry(t)]
+  return [bestOfSearchEntry(t), computerOwnWindowSearchEntry(t), browserTabAskSearchEntry(t)]
 }

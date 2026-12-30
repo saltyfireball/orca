@@ -1,3 +1,4 @@
+import { forkPersonTookPage } from '../../../fork/agent-debugger-release'
 import { webContents } from 'electron'
 import {
   focusGuardUnavailableError,
@@ -149,6 +150,8 @@ export class BrowserPageControl {
   /** A person's own input takes the page back from the agent. */
   releaseAgentLead(guestWebContentsId: number): void {
     if (this.agentLedGuestIds.delete(guestWebContentsId)) {
+      // Fork (BAD-2240): the agent's debugger goes with its lead.
+      forkPersonTookPage(guestWebContentsId)
       this.agentLeadListener?.(guestWebContentsId, false)
     }
   }

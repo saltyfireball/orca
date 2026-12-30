@@ -6,6 +6,7 @@
 # line here names a file that is gone. One repo-relative path per line; `#` starts a comment.
 
 # Fork-owned test files.
+src/main/browser/fork/agent-debugger-release.fork.test.ts
 src/renderer/src/components/native-chat/messages/rows/item-update-hidden.fork.test.tsx
 config/scripts/runtime-verification/skills-cli/verify-skills-cli-runtime.test.mjs
 src/cli/orchestration/identity/service-sender.test.ts

@@ -31,6 +31,8 @@ export type DirectSocketSource = {
   sourceClass?: NetworkSourceClass
   offComputer?: boolean
   hasUpgradeOrigin?: boolean
+  /** Fork (BAD-2240): the caller's own port, when the connection comes from this computer. */
+  forkSameComputerPort?: number
 }
 // Each remote CLI wait holds a connection, so leave room for other clients beside a waiting fleet.
 const WEBSOCKET_TRANSPORT_MAX_CONNECTIONS = 512
@@ -302,16 +304,18 @@ export class WebSocketTransport implements RpcTransport {
     wss.on('connection', (ws, request) => {
       const { localAddress, remoteAddress } = request.socket
       const sourceClass = classifyNetworkSource(remoteAddress)
+      const offComputer =
+        sourceClass !== null &&
+        sourceClass !== 'loopback' &&
+        normalizeSourceAddress(remoteAddress) !== normalizeSourceAddress(localAddress)
       this.peers.set(ws, {
         socket: request.socket,
         source: {
           transport: 'direct',
           sourceClass: sourceClass ?? undefined,
           // A local browser can also open its own serve URL via the computer's LAN address.
-          offComputer:
-            sourceClass !== null &&
-            sourceClass !== 'loopback' &&
-            normalizeSourceAddress(remoteAddress) !== normalizeSourceAddress(localAddress),
+          offComputer,
+          ...(offComputer ? {} : { forkSameComputerPort: request.socket.remotePort }),
           hasUpgradeOrigin: request.headers.origin !== undefined
         }
       })

@@ -148,6 +148,7 @@ export class AgentBrowserHelperCommands {
       )
     }
 
+    session.notePageSetting(commandArgs)
     session.routes.noteAnswered(routeCommand)
     if (rawRoutes) {
       await rawRoutes.record(commandArgs, translated.result, pending, firstStep)

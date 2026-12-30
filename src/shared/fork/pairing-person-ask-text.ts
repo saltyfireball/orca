@@ -59,7 +59,8 @@ export const PAIRING_PERSON_ACTION_VERB: Record<PairingPersonAction, string> = {
     'continue the chats and terminals a usage limit stopped on the account now selected',
   'github-review': 'review a GitHub pull request with your login',
   'pr-merge': 'merge a pull request or merge request, or change its auto-merge, with your login',
-  'computer-foreground': 'bring an app to the front and use your own keyboard and pointer in it'
+  'computer-foreground': 'bring an app to the front and use your own keyboard and pointer in it',
+  'browser-tab': 'use a browser tab it did not open, or read its cookies'
 }
 
 /** What a question names: the thing by its name, and its id for the secondary line. */

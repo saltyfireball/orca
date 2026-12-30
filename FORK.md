@@ -1264,6 +1264,40 @@ ones `SLRM-123 `).
     `agent-hooks-person.test.ts` (the real CLI handler, the runtime socket, and a folder with no app),
     `owner-settings-person.test.ts` (set, reset, apply, `--environment`, and `browser.*` staying
     refused until a person allows), `settings-rpc-person.test.ts`, `command-guards.test.ts`.
+  - **An agent asks before it uses a tab a person opened (BAD-2240).** The browser in Orca is signed in as
+    the person, and any agent on the computer could click in their tabs or list the cookies of a site. In a
+    chat that is not on Full access, and in an agent's terminal, that now waits for the person's card, which
+    names the site.
+    - **What asks.** A browser command on a tab a person opened or a tab of another workspace, and
+      `cookie get` (or `exec cookies`) in any tab. A yes counts for that site, in that chat, terminal or
+      (outside both) that agent program, until Orca restarts. A page that moved to another site while the card waited asks again.
+    - **What does not.** A tab the agent opened itself, a tab any agent opened in the same workspace, and
+      their popups; the tab list; and every chat, or agent in an Orca terminal, started on Full access,
+      since bots run there with nobody to ask.
+    - **Unattended.** A turn no person started is refused, with what to do instead: open its own tab, or
+      tell the user which site it needs. A yes given earlier in that chat still counts.
+    - **Taking it back.** Settings > Blackfish > Agents lists the allowed sites, each with Take back, and
+      has the switch that turns the question off (`forkBrowserTabAsk`, on by default). An agent's own
+      write of that switch waits for a person.
+    - **The debugger.** A page's debugger stayed attached from the first command until the tab closed. It is
+      let go ten minutes after the last command, as the helper ends then too (the same
+      `AGENT_BROWSER_IDLE_TIMEOUT_MS`), and when a person clicks or types in the page, once the commands
+      that wait have run. A capture, routes, offline mode or a `set` value of an agent would be undone by
+      that, so such a page keeps it until the ten minutes are over. The next command attaches it again,
+      and refs need a new snapshot. This holds for every chat, Full access too.
+    - **This computer under another name.** A chat that names its own computer as a paired one
+      (`--environment`, a pairing code) is found by the process at the other end of the connection and
+      asked all the same. That cannot be read on Windows, over the relay, or behind a tunnel; such a
+      call counts as another computer's.
+    - **An agent outside Orca's chats and terminals** (one a script or another terminal app started) is
+      asked as well: Orca cannot see whether it is on Full access or whether anyone is there, so it waits
+      for the card and is refused when nobody answers.
+    - **Not covered.** Calls from another computer, over a pairing or an SSH host, go on as before: they do
+      not say whether their chat is on Full access. Teammates and phones keep the limits they had.
+      `eval document.cookie` and a network capture in the agent's own tab are not asked about, and that
+      tab shares the person's sign-ins. After a restart Orca asks again, also for tabs agents opened before.
+    - **Test.** `browser-tab-person.test.ts` (the CLI's evidence, the real dispatcher, a real chat host) and
+      `agent-debugger-release.fork.test.ts` (the real sessions, queues, proxy and page control).
   - **What an agent may still write alone.** Exactly the keys of
     `src/shared/fork/settings-catalog/settings-reviewed-writable.ts` (it joins its `-fork`, `-look`
     and `-app` parts), by group with its reason
@@ -18420,6 +18454,7 @@ Apply these in this order. Each one is a single commit.
 926. `BAD-2254 A linked pull request number that upstream and the fork both have shows the one of the workspace's branch, and the merge confirmation names the repository`
 927. `BAD-2265 The task list, the preview and the stack map show a pull request as pending while a required check has not reported, as its card does`
 928. `BAD-2246 The context meter of a Claude chat marks the point where Claude compacts by itself and says how much is left, on the desktop and in the phone's chat options`
+929. `BAD-2240 An agent that is not on Full access asks a person once per site and chat before it uses a browser tab it did not open or reads cookies, is refused in a turn no person started, and the page's debugger is let go after ten idle minutes or when a person clicks or types`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -21081,6 +21116,14 @@ Upstream files only get short hooks, which keeps merges small:
   `forkReusedToolRow` and `forkReusedScopeRow`, `provider-timeline-item-decisions.ts` keeps room for the
   number, and `acp-history-catch-up.ts` calls `forkNumberReplayedToolRows`. A merge that drops one fails
   `reused-tool-id.test.ts`.
+- A question before a person's tab (BAD-2240), small edits in stock files: both paths of `dispatcher.ts`
+  call `forkBrowserTabPerson` before the handler and `done` after it; `ws-transport.ts` and
+  `device-requests.ts` carry `forkSameComputerPort`; `runtime-request-timeout.ts` and `client.ts` of the
+  CLI wait for the answer. For the debugger, `AgentBrowserSessions` makes an `AgentDebuggerRelease` and
+  calls `used` and `ended`, `releaseAgentLead` calls `forkPersonTookPage`, and `AgentBrowserSession` has
+  `keepsPageState`. A new `browser.*` method from upstream asks unless it is listed in
+  `browser-tab-ask.ts`. A merge that drops one fails `browser-tab-person.test.ts` or
+  `agent-debugger-release.fork.test.ts`; the port in the two transport files has no test.
 - Where Claude compacts by itself (BAD-2246), small edits in stock files: `AgentSessionContextWindow` has
   `autoCompactAtTokens` (type, schema, both comparisons), set by `recordReport` in
   `claude-context-facts.ts` and counted in `agent-journal-turn-row-revision.ts`;

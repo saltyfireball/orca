@@ -35,6 +35,10 @@ export class AgentBrowserSessionInterceptRoutes {
     return Boolean(this.unconfirmed?.size)
   }
 
+  get hasInstalled(): boolean {
+    return this.active.size > 0 || Boolean(this.raw?.size)
+  }
+
   isMissing(savedCount: number): boolean {
     return this.active.size < savedCount
   }
