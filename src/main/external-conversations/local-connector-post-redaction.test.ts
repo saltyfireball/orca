@@ -59,8 +59,9 @@ it('takes a token out before an answer or an approval is cut to what a connector
     body: {
       kind: 'approval',
       title: 'Write',
-      detail: `${'x'.repeat(1_400)} ${TOKEN} ${'y'.repeat(500)}`,
-      options: [{ id: 'allow', label: 'Allow' }]
+      detail: `${'x'.repeat(1_250)} ${TOKEN} ${'y'.repeat(500)}`,
+      // Fork (BAD-2241): a cut approval keeps only its refusals.
+      options: [{ id: 'deny', label: 'Deny', intent: 'reject_once' }]
     }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a pending prompt reads only the published item here.
@@ -78,7 +79,7 @@ it('takes a token out before an answer or an approval is cut to what a connector
   expect(prompt).toMatchObject({
     promptId: 'p-1',
     summary: expect.stringContaining(GONE),
-    options: [{ id: 'allow' }]
+    options: [{ id: 'deny' }]
   })
   expect(JSON.stringify(prompt)).not.toContain('FAKE')
   expect(item.body.detail).toContain(TOKEN)

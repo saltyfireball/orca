@@ -21,20 +21,29 @@ export function stripHookEnvelopeKeys(record: Record<string, unknown>): Record<s
   return rest
 }
 
-/** One-line description of a tool call for an approval card (Bash command, file path, else clipped JSON). */
-export function summarizeApprovalInput(toolInput: unknown): string {
+function clipApprovalText(text: string): { summary: string; cut?: number } {
+  const summary = ellipsizeCodeUnits(text, 200)
+  // Fork BAD-2241: all but the ellipsis stands in the text.
+  return summary === text
+    ? { summary }
+    : { summary, cut: Array.from(text.slice(summary.length - 1)).length }
+}
+
+/** One-line description of a tool call for an approval card (Bash command, file path, else clipped JSON),
+ *  and how many characters that leaves out. */
+function summarizeApprovalInput(toolInput: unknown): { summary: string; cut?: number } {
   if (toolInput && typeof toolInput === 'object') {
     const obj = toolInput as Record<string, unknown>
     const direct = obj.command ?? obj.file_path ?? obj.path ?? obj.url ?? obj.pattern
     if (typeof direct === 'string' && direct.length > 0) {
-      return ellipsizeCodeUnits(direct, 200)
+      return clipApprovalText(direct)
     }
   }
   try {
     const json = JSON.stringify(toolInput) ?? ''
-    return ellipsizeCodeUnits(json, 200)
+    return clipApprovalText(json)
   } catch {
-    return ''
+    return { summary: '' }
   }
 }
 
@@ -70,7 +79,7 @@ export function deriveInteractivePrompt(
       return JSON.stringify({
         approval: {
           tool: toolName,
-          summary: summarizeApprovalInput(toolInput),
+          ...summarizeApprovalInput(toolInput),
           ...facts,
           // Fork BAD-2221: tells this request from the next, so a late answer cannot reach another one.
           id: requestId ?? createNonSecureContextUuid()

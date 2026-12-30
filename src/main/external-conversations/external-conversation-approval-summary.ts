@@ -6,6 +6,8 @@ import { CONNECTOR_PROMPT_LIMITS } from '#shared/connectors/connector-cloud-cont
 import { isCommandToolName } from '#shared/native-chat/tools/native-chat-tool-activity'
 import { CODEX_COMMAND_TITLE } from '../codex/structured/prompts/codex-structured-prompt-items'
 import { closeBlock, fitPromptWords, PROMPT_CUT_LINE } from './cut-prompt-text'
+import { forkCutCharacters } from '#shared/fork/approval-cut'
+import type { ForkChatApproval } from '../fork/approval-cut/chat-app-approval'
 import { forkConnectorApprovalSummary } from '../fork/approval-hidden-text/connector-approval-shown'
 
 type ApprovalBody = Extract<AgentJournalRenderItem['body'], { kind: 'approval' }>
@@ -49,11 +51,15 @@ function fenced(inner: string): string {
 export function formatConnectorApprovalSummary(
   body: ApprovalBody,
   tool: string,
-  options: { markdown: boolean }
-): string | undefined {
-  // BAD-1856: fork hook, hidden characters marked (FORK.md).
-  return forkConnectorApprovalSummary(body, CONNECTOR_PROMPT_LIMITS.maxTextBytes, (shown, limit) =>
-    formatWithin(shown, tool, options, limit)
+  options: { markdown: boolean },
+  toolCut = 0
+): ForkChatApproval {
+  // BAD-1856, BAD-2241: fork hook, hidden characters marked and missing ones counted (FORK.md).
+  return forkConnectorApprovalSummary(
+    body,
+    CONNECTOR_PROMPT_LIMITS.maxTextBytes,
+    toolCut,
+    (shown, limit) => formatWithin(shown, tool, options, limit)
   )
 }
 
@@ -62,7 +68,7 @@ function formatWithin(
   tool: string,
   options: { markdown: boolean },
   limit: number
-): string | undefined {
+): ForkChatApproval {
   const written = body.description?.trim() ?? ''
   const name = body.toolName ?? tool
   const stored = body.detail?.trim() ? body.detail : ''
@@ -94,7 +100,7 @@ function formatWithin(
       under && inBlock ? fenced(under) : under
     )
     if (Buffer.byteLength(whole) <= limit) {
-      return whole || undefined
+      return { summary: whole || undefined, missing: 0 }
     }
   }
   // Words are missing from here on: the line's room comes first, and the detail always stands on its own.
@@ -108,5 +114,12 @@ function formatWithin(
     .find((budget) => budget >= -2)
   const words = fitPromptWords(once, detail ? (beside ?? third) : room)
   const left = room - (words ? Buffer.byteLength(`${words}\n\n`) : 0)
-  return `${inOrder(words, detail && fitPromptWords(detail, left, shape))}${PROMPT_CUT_LINE}`
+  const fitted = detail && fitPromptWords(detail, left, shape)
+  return {
+    summary: `${inOrder(words, fitted)}${PROMPT_CUT_LINE}`,
+    // The description is the agent's own account; what runs is the detail, when there is one.
+    missing: detail
+      ? forkCutCharacters(detail, inBlock ? fitted.slice(fitted.indexOf('\n') + 1) : fitted)
+      : forkCutCharacters(once, words)
+  }
 }

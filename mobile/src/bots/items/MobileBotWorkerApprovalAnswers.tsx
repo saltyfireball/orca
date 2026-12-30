@@ -158,7 +158,8 @@ export function useWorkerApprovalPrompt(
   const consent: InlineApprovalConsent = {
     toolName: tool,
     ...(summary.reason ? { decisionReason: summary.reason } : {}),
-    ...(summary.detail ? { detail: summary.detail } : {})
+    ...(summary.detail ? { detail: summary.detail } : {}),
+    ...(entry.approval.forkCut ? { forkCut: entry.approval.forkCut } : {})
   }
   return { approvals, entry, summaryLine, consent }
 }

@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { isCommandToolName } from '#shared/native-chat/tools/native-chat-tool-activity'
-import { truncateToolDetail } from '#shared/native-chat/tools/native-chat-tool-summary'
+import { forkApprovalWithCut, forkCutCharacters } from '#shared/fork/approval-cut'
+import { forkShownText } from '../../fork/approval-cut/whole-tool-input'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import { readAcpPermissionRequest } from '../protocol/acp-permission-requests'
@@ -126,8 +127,11 @@ function approvalRequest(method: string, params: unknown): AcpRequestPresentatio
   const isCommand = isCommandToolName(request?.toolCall.title ?? '')
   const about = isCommand ? undefined : sliceAtCodeUnitLimit(action.trim(), ACTION_MAX_CHARS)
   const presented = acpPermissionPresentation(params, about)
-  if (isCommand && presented.body.kind === 'approval') {
-    presented.body.detail = truncateToolDetail(action)
+  if (presented.body.kind === 'approval') {
+    const { detail, missing } = isCommand
+      ? forkShownText(action)
+      : { detail: presented.body.detail, missing: forkCutCharacters(action.trim(), about ?? '') }
+    presented.body = forkApprovalWithCut({ ...presented.body, detail }, missing)
   }
   return presented
 }

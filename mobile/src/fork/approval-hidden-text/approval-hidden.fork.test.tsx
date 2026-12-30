@@ -53,7 +53,7 @@ const options = [
   { id: 'deny', label: 'Deny', intent: 'reject_once' as const }
 ]
 
-function project(command: string) {
+function project(command: string, forkCut?: number) {
   const item: StructuredApprovalItem = {
     itemId: 'item-1',
     revision: 1,
@@ -67,6 +67,7 @@ function project(command: string) {
       detail: JSON.stringify({ command }),
       options,
       declineFeedback: true,
+      ...(forkCut ? { forkCut } : {}),
       resolution: { state: 'pending', selectedOptionId: null, resolvedBy: null, resolvedAt: null }
     }
   }
@@ -142,5 +143,31 @@ describe('phone approval card hidden characters', () => {
     expect(container.querySelector('[data-testid="approval-command-toggle"]')?.textContent).toMatch(
       /^Show all \(\d+ more characters\)$/
     )
+  })
+
+  // BAD-2241
+  it('shows the end of a 6,000 character command, and says how many characters a card does not hold', () => {
+    const command = `echo ${'x'.repeat(5975)} && echo the-very-end`
+    const draw = (forkCut?: number): void =>
+      act(() =>
+        root.render(
+          <MobileNativeChatPermission
+            key={forkCut}
+            permission={project(command, forkCut)}
+            onRespond={async () => true}
+          />
+        )
+      )
+    const toggle = () =>
+      container.querySelector<HTMLElement>('[data-testid="approval-command-toggle"]')!
+    draw()
+    act(() => toggle().click())
+    expect(container.textContent).toContain('the-very-end')
+    expect(container.querySelector('[data-testid="fork-approval-missing"]')).toBeNull()
+    draw(4321)
+    expect(container.querySelector('[data-testid="fork-approval-missing"]')?.textContent).toContain(
+      '4321 characters'
+    )
+    expect(toggle().textContent).toBe('Show more')
   })
 })

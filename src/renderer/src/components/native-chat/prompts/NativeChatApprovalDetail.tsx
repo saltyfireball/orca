@@ -8,9 +8,12 @@ import { approvalDetailPreview } from '../../../../../shared/agent-session/reque
 /** The full card's detail: a preview, and the whole text behind a Details row. */
 export function NativeChatApprovalDetail({
   detail,
+  missing,
   scrollContainerRef
 }: {
   detail: string
+  /** Fork (BAD-2241): the detail itself is not the whole request. */
+  missing?: boolean
   scrollContainerRef: React.RefObject<HTMLDivElement | null>
 }): React.JSX.Element {
   const t = useTranslate()
@@ -52,7 +55,7 @@ export function NativeChatApprovalDetail({
             {preview}
           </div>
         ) : null}
-        {!expanded ? <ForkApprovalCutNote full={detail} shown={preview} /> : null}
+        {!expanded ? <ForkApprovalCutNote full={detail} shown={preview} missing={missing} /> : null}
         <CollapsibleContent>
           <div
             data-native-chat-approval-detail="true"

@@ -1,14 +1,11 @@
 import { forkMcpFormPresentation } from '../../fork/mcp-forms/mcp-form-person'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import {
-  formatToolInput,
-  truncateToolDetail
-} from '../../../shared/native-chat/tools/native-chat-tool-summary'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
 import { fileChangeApprovalDetail } from '../../native-chat/agent-session-journal/item-lifecycle/journal-file-change-approval-detail'
-import { boundJournalPromptText } from '../../native-chat/agent-session-journal/item-lifecycle/journal-prompt-body-bounds'
+import { forkApprovalWithCut } from '#shared/fork/approval-cut'
+import { forkWholeToolInput, type ForkShownDetail } from '../../fork/approval-cut/whole-tool-input'
 import { boundedPatch } from '../../native-chat/agent-session-timeline/provider-timeline-bounded-patch'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import {
@@ -26,6 +23,7 @@ import { readAcpPermissionRequest } from '../protocol/acp-permission-requests'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   isAgentJournalPromptIntent,
+  type AgentJournalApprovalItem,
   type AgentJournalToolCallItem
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 
@@ -56,21 +54,25 @@ export function acpPermissionPresentation(
   const input = untitled ? (toolCall.rawInput ?? announced?.input) : plan?.text
   const about =
     description ?? (dialect?.permissionContentIsReason ? permissionReason(toolCall) : '')
+  const asked = toolInputDetail(input)
+  const edits = asked ? null : proposedEdits(toolCall)
+  const body: AgentJournalApprovalItem = {
+    kind: 'approval',
+    title: title || 'Permission requested',
+    ...(toolName ? { toolName } : {}),
+    ...(about ? { description: about } : {}),
+    ...(plan ? { subject: plan } : {}),
+    detail: asked?.detail ?? edits?.detail ?? null,
+    options: options.map((option) => ({
+      id: option.optionId,
+      label: dialect?.permissionOptionLabel?.(option, toolCall) ?? option.name,
+      ...(isAgentJournalPromptIntent(option.kind) ? { intent: option.kind } : {})
+    })),
+    resolution: pendingAcpResolution
+  }
   return {
-    body: {
-      kind: 'approval',
-      title: title || 'Permission requested',
-      ...(toolName ? { toolName } : {}),
-      ...(about ? { description: about } : {}),
-      ...(plan ? { subject: plan } : {}),
-      detail: toolInputDetail(input) ?? proposedEdits(toolCall),
-      options: options.map((option) => ({
-        id: option.optionId,
-        label: dialect?.permissionOptionLabel?.(option, toolCall) ?? option.name,
-        ...(isAgentJournalPromptIntent(option.kind) ? { intent: option.kind } : {})
-      })),
-      resolution: pendingAcpResolution
-    },
+    // A plan's card draws the plan itself.
+    body: forkApprovalWithCut(body, plan ? 0 : ((asked ?? edits)?.missing ?? 0)),
     reply: (response) => {
       if (response === null) {
         return { outcome: { outcome: 'cancelled' } }
@@ -150,16 +152,9 @@ function permissionReason({ title, rawInput, content }: ToolCallUpdate): string 
     : reason
 }
 
-function toolInputDetail(input: unknown): string | null {
-  if (isPlainRecord(input) && typeof input.command === 'string') {
-    // Whole and first: only the other arguments are cut, and the detail stays readable JSON.
-    const { command, ...others } = input
-    const rest = truncateToolDetail(JSON.stringify(others))
-    const shown = rest.endsWith('}') ? others : { otherArguments: rest }
-    return formatToolInput({ command: boundJournalPromptText(command), ...shown })
-  }
-  const detail = truncateToolDetail(formatToolInput(input))
-  return detail === '' || detail === '{}' || detail === '[]' ? null : detail
+function toolInputDetail(input: unknown): ForkShownDetail | null {
+  const whole = forkWholeToolInput(input)
+  return ['', '{}', '[]'].includes(whole.detail) ? null : whole
 }
 
 const EDIT_DETAIL_LIMITS = { inlineHeadBytes: 64 * 1024 }
@@ -167,15 +162,17 @@ const EDIT_DETAIL_LIMITS = { inlineHeadBytes: 64 * 1024 }
 const REQUEST_DIFF_BUDGET_MS = 4
 
 /** The request's diffs, which its title leaves out. OpenCode's title is the file's path. */
-function proposedEdits({ title, content }: ToolCallUpdate): string | null {
+function proposedEdits({ title, content }: ToolCallUpdate): ForkShownDetail | null {
   const deadline = performance.now() + REQUEST_DIFF_BUDGET_MS
   let diffLength = 0
+  let unread = 0
   const edits = (content ?? []).flatMap((block) => {
     if (block.type !== 'diff') {
       return []
     }
     const label = block.path === title ? '' : block.path
     if (diffLength >= EDIT_DETAIL_LIMITS.inlineHeadBytes) {
+      unread += block.newText.length
       return [{ path: block.path, label, diff: '' }]
     }
     const patch = boundedPatch(block.path, block.oldText ?? null, block.newText, {
@@ -187,7 +184,8 @@ function proposedEdits({ title, content }: ToolCallUpdate): string | null {
     diffLength += diff.length
     return [{ path: block.path, label, diff }]
   })
-  return fileChangeApprovalDetail(edits, EDIT_DETAIL_LIMITS)
+  const shown = fileChangeApprovalDetail(edits, EDIT_DETAIL_LIMITS)
+  return shown && { ...shown, missing: shown.missing + unread }
 }
 
 /** The running call a request names, with its whole input; undefined once it settled or its turn ended. */

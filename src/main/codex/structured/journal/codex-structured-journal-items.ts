@@ -49,6 +49,8 @@ import {
   type JournalReasoningLifecycle
 } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-reasoning-row'
 import type { CodexRowAttribution } from '../background-work/codex-subagent-linkage'
+import { forkCutCharacters } from '#shared/fork/approval-cut'
+import type { ForkShownDetail } from '../../../fork/approval-cut/whole-tool-input'
 import { codexFileChangeApprovalDetail } from '../prompts/codex-file-change-approval-detail'
 
 export class CodexJournalItems {
@@ -58,7 +60,7 @@ export class CodexJournalItems {
   readonly openText: CodexOpenTextItems
   /** Each item's row: live by `codexStructuredItemKey`; imported or seeded by `codexTurnItemKey`. */
   readonly identities = new Map<string, AgentJournalItemIdentity>()
-  private readonly details = new Map<string, string>()
+  private readonly details = new Map<string, ForkShownDetail>()
 
   constructor(
     private readonly deps: Pick<
@@ -93,7 +95,7 @@ export class CodexJournalItems {
     this.openText = new CodexOpenTextItems(this, deps.sink, activeTurn, deps.historyImport)
   }
 
-  detailFor(threadId: string, itemId: string): string | null {
+  detailFor(threadId: string, itemId: string): ForkShownDetail | null {
     const key = codexStructuredItemKey(threadId, itemId)
     const item = this.activeItems.get(key)?.item
     return item?.type === 'fileChange'
@@ -160,7 +162,10 @@ export class CodexJournalItems {
       const boundedCommand = Buffer.from(command, 'utf8')
         .subarray(0, MAX_CODEX_DETAIL_BYTES)
         .toString('utf8')
-      this.details.set(itemKey, boundedCommand)
+      this.details.set(itemKey, {
+        detail: boundedCommand,
+        missing: forkCutCharacters(command, boundedCommand)
+      })
     }
     if (!translated.body) {
       if (event.method === 'item/completed') {

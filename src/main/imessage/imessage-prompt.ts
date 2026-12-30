@@ -17,14 +17,16 @@ export function imessageChoice(prompt: ConnectorPrompt) {
   if (
     prompt.raisedBy !== 'conversation' ||
     prompt.kind === 'unsupported' ||
-    prompt.options.length !== 2
+    // Fork (BAD-2241): an approval too long to show offers only its refusal.
+    (prompt.options.length !== 2 && !(prompt.kind === 'approval' && prompt.options.length === 1))
   ) {
     return null
   }
   const code = randomBytes(3).toString('hex').toUpperCase()
   const question =
     prompt.kind === 'approval' ? prompt.summary || `Approve ${prompt.tool}?` : prompt.question
-  const text = `${question}\nReply 1 ${code} for ${prompt.options[0].label} or 2 ${code} for ${prompt.options[1].label}.`
+  const choices = prompt.options.map(({ label }, index) => `${index + 1} ${code} for ${label}`)
+  const text = `${question}\nReply ${choices.join(' or ')}.`
   if (Buffer.byteLength(text) > 3500) {
     return null
   }

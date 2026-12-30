@@ -12,12 +12,17 @@ import type { ChatApproval } from '../../../../shared/native-chat/input/native-c
 
 export function useForkApprovalShown(approval: ChatApproval): {
   approval: ChatApproval
-  warning: React.JSX.Element | null
+  warning: React.JSX.Element
 } {
   const shown = useMemo(() => approvalShownFields(approval), [approval])
   return {
     approval: shown.approval,
-    warning: shown.marked > 0 ? <ForkApprovalHiddenWarning count={shown.marked} /> : null
+    warning: (
+      <>
+        {shown.marked > 0 ? <ForkApprovalHiddenWarning count={shown.marked} /> : null}
+        {approval.forkCut ? <ForkApprovalMissing count={approval.forkCut} /> : null}
+      </>
+    )
   }
 }
 
@@ -40,13 +45,35 @@ function ForkApprovalHiddenWarning({ count }: { count: number }): React.JSX.Elem
   )
 }
 
+/** BAD-2241: part of the request is not in the card at all, not even behind Details. */
+function ForkApprovalMissing({ count }: { count: number }): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <p
+      data-fork-approval-missing={count}
+      className="mt-1 flex min-w-0 items-start gap-1.5 text-xs text-destructive"
+    >
+      <AlertTriangle className="mt-px size-3.5 shrink-0" aria-hidden />
+      <span>
+        {t(
+          'fork.approvalCut.missing',
+          '{{count}} characters of this request are too many to show here.',
+          { count }
+        )}
+      </span>
+    </p>
+  )
+}
+
 /** Under a cut preview: how much it leaves out, and that Details shows it. */
 export function ForkApprovalCutNote({
   full,
-  shown
+  shown,
+  missing
 }: {
   full: string
   shown: string
+  missing?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   const cut = approvalCutAmount(full, shown)
@@ -55,27 +82,37 @@ export function ForkApprovalCutNote({
   }
   return (
     <p data-fork-approval-cut={cut.characters} className="text-xs">
-      {t(
-        'fork.approvalHidden.cut',
-        '{{characters}} more characters ({{lines}} more lines) not shown. Details shows all of it.',
-        { characters: cut.characters, lines: cut.lines }
-      )}
+      {missing
+        ? t('fork.approvalCut.preview', 'Details shows more of it.')
+        : t(
+            'fork.approvalHidden.cut',
+            '{{characters}} more characters ({{lines}} more lines) not shown. Details shows all of it.',
+            { characters: cut.characters, lines: cut.lines }
+          )}
     </p>
   )
 }
 
 /** Under a clamped detail: its whole size, since the clamp hides an unknown part of it. */
-export function ForkApprovalSizeNote({ text }: { text: string }): React.JSX.Element {
+export function ForkApprovalSizeNote({
+  text,
+  missing
+}: {
+  text: string
+  missing?: boolean
+}): React.JSX.Element {
   const t = useTranslate()
   const characters = Array.from(text).length
   const lines = text.split('\n').length
   return (
     <p data-fork-approval-size={characters} className="text-xs">
-      {t(
-        'fork.approvalHidden.size',
-        '{{characters}} characters on {{lines}} lines in all. Details shows all of it.',
-        { characters, lines }
-      )}
+      {missing
+        ? t('fork.approvalCut.preview', 'Details shows more of it.')
+        : t(
+            'fork.approvalHidden.size',
+            '{{characters}} characters on {{lines}} lines in all. Details shows all of it.',
+            { characters, lines }
+          )}
     </p>
   )
 }

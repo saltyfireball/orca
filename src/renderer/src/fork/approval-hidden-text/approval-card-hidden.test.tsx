@@ -83,3 +83,30 @@ it('says how much a cut detail leaves out', () => {
   expect(note?.textContent).toMatch(/\d+ (more )?characters/)
   expect(note?.textContent).toContain('Details shows all of it.')
 })
+
+// BAD-2241: Details shows the end of a long command, and a request the card does not hold says so.
+it('shows the end of a 6,000 character command behind Details', () => {
+  vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(200)
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(60)
+  const command = `echo ${'x'.repeat(5975)} && echo the-very-end`
+  const detail = JSON.stringify({ command })
+  render({ title: 'Run a command?', toolName: 'Bash', detail, options })
+  act(() => {
+    ;[...container.querySelectorAll('button')].find((b) => b.textContent === 'Details')!.click()
+  })
+  expect(container.textContent).toContain('the-very-end')
+  expect(container.querySelector('[data-fork-approval-missing]')).toBeNull()
+})
+
+it('says how many characters the card does not hold, and never that Details shows all of it', () => {
+  vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(200)
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(60)
+  const detail = Array.from({ length: 10 }, (_, line) => `line ${line}`).join('\n')
+  for (const toolName of ['Bash', undefined]) {
+    render({ title: 'Run a command?', toolName, detail, forkCut: 4321, options })
+    expect(container.querySelector('[data-fork-approval-missing]')?.textContent).toContain(
+      '4321 characters'
+    )
+    expect(container.textContent).not.toContain('all of it')
+  }
+})

@@ -69,6 +69,8 @@ export const WorkerApprovalPayloadSchema = lazyZodSchema(() =>
     /** Present when the prompt also offers its own session-scoped allow option; kept separate from
      *  `allowedActions` so older v1 readers still parse the card with Allow and Deny. */
     allowForSession: z.literal(true).optional(),
+    /** Fork BAD-2241: how many characters of the request `summary.detail` leaves out. */
+    forkCut: z.number().optional(),
     /** A helper agent inside the worker asked: Claude shows it in the worker's terminal only once Orca
      *  stops holding it unanswered, about 2 minutes on. */
     fromHelper: z.literal(true).optional(),

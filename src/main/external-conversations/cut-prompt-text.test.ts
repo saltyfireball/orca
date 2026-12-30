@@ -17,8 +17,9 @@ const said = (text: string): number => text.split(LINE).length - 1
 const APPS = ['slack', 'telegram', 'lark', 'imessage'] as const
 type App = (typeof APPS)[number] | 'discord'
 const options = [
-  { id: 'allow', label: 'Allow' },
-  { id: 'deny', label: 'Deny' }
+  { id: 'allow', label: 'Allow', intent: 'allow_once' },
+  // A cut approval keeps only its refusals; reject_once would add a line of its own.
+  { id: 'deny', label: 'Deny', intent: 'reject_always' }
 ]
 const approval = (command: string, description?: string, more = {}) => ({
   kind: 'approval',
