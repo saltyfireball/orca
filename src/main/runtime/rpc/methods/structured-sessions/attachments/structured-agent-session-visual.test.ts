@@ -191,7 +191,8 @@ describe('agentSession.readVisual', () => {
     expect(shot.equals(PNG)).toBe(true)
     expect(await doc('fork-child', 'shot.png', share)).toMatchObject({
       ok: true,
-      html: expect.stringContaining('<img src="shot.png"')
+      // Fork (SLRM-2349): an image comes inlined in its page.
+      html: expect.stringContaining(`src="data:image/png;base64,${PNG.toString('base64')}"`)
     })
     expect(await readFile(join(childDir, 'existing.html'), 'utf8')).toBe('keep-me')
     for (const absent of ['after-fork.html', '.secret.html', 'linked.png']) {

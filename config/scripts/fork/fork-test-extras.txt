@@ -253,3 +253,16 @@ src/main/runtime/agent-conversations/agent-message-to-stopped-distro.test.ts
 # BAD-2286: upstream's permission changes, two of them within the minute of BAD-1316's restart guard.
 src/main/native-chat/agent-session-wire/host/testing/structured-agent-session-permission-delivery.test.ts
 src/main/native-chat/agent-session-wire/host/testing/structured-agent-session-switch-permission-state.test.ts
+# BAD-2286: upstream's rewind tests, whose filters live outside the checkout: a rewind runs none it names (BAD-2161, BAD-2233).
+src/main/native-chat/checkpoints/rewind-checkpoint-service.test.ts
+src/main/native-chat/checkpoints/rewind-checkpoint-notebook-outputs.test.ts
+src/main/native-chat/checkpoints/rewind-checkpoint-distro-links.test.ts
+# BAD-2286: upstream's tests that meet a fork rule or hook: the second terminal pointer (BAD-1372), an image
+# inlined in its page (SLRM-2349), the keys kept out of the settings file (BAD-2102), the create hooks (BAD-2030),
+# the draft hold's cost per waiting chat (BAD-707), and paths a merge got wrong.
+src/main/claude-accounts/profiles/wsl/claude-profile-wsl-router.test.ts
+src/main/runtime/rpc/methods/structured-sessions/attachments/structured-agent-session-visual.test.ts
+src/shared/settings/settings-file/portable-settings.test.ts
+src/main/runtime/workspaces/creation/worktree-create-agent-refusal.test.ts
+src/main/telemetry/native-chat-reset-continue-telemetry.performance.test.ts
+src/main/ipc/shell/shell-core-port.test.ts
