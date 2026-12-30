@@ -20,6 +20,8 @@ import {
   sendNativeChatMessage,
   type NativeChatSendHandle
 } from './native-chat-runtime-send'
+import { FORK_ANY_QUESTION } from '#shared/fork/question-request'
+import { forkNoticeQuestionOver } from '../../../../../fork/question-request/question-over-notice'
 import { inferQuestionAnsweredFromCurrentStatus } from '../../../../terminal-pane/agent-status/input-inference/agent-question-answered-inference'
 import { createAgentInterruptInference } from '../../../../terminal-pane/agent-status/input-inference/agent-interrupt-inference'
 
@@ -39,12 +41,13 @@ export type NativeChatInteractiveSend = {
   sendRawVerified: (
     raw: string,
     requireStartupDialog?: string,
-    requireApproval?: string
+    requireApproval?: string,
+    requireQuestion?: string
   ) => Promise<boolean>
   /** Stop delayed writes without interrupting the agent. */
   cancelPending: () => void
   /** Reject the question without interrupting the session; resolve true only for acknowledged Escape. */
-  cancelAsk: () => Promise<boolean>
+  cancelAsk: (prompt: AskPrompt) => Promise<boolean>
   cancel: () => void
 }
 
@@ -74,12 +77,18 @@ export function useNativeChatInteractiveSend(
   )
 
   const sendRawVerified = useCallback(
-    (raw: string, requireStartupDialog?: string, requireApproval?: string): Promise<boolean> =>
+    (
+      raw: string,
+      requireStartupDialog?: string,
+      requireApproval?: string,
+      requireQuestion?: string
+    ): Promise<boolean> =>
       targetPtyId
         ? sendRuntimePtyInputVerified(targetPtyId, raw, 'driving', {
             requireWriteSettlement: true,
             ...(requireStartupDialog !== undefined ? { requireStartupDialog } : {}),
-            ...(requireApproval !== undefined ? { requireApproval } : {})
+            ...(requireApproval !== undefined ? { requireApproval } : {}),
+            ...(requireQuestion !== undefined ? { requireQuestion } : {})
           }).catch(() => false)
         : Promise.resolve(false),
     [targetPtyId]
@@ -106,6 +115,7 @@ export function useNativeChatInteractiveSend(
       const questionStatusBaseline = stepsAnswer
         ? useAppStore.getState().agentStatusByPaneKey.get(paneKey)
         : undefined
+      const requireQuestion = prompt.forkRequest ?? FORK_ANY_QUESTION
       let settledHandle: NativeChatSendHandle | null = null
       const onSettled = (delivered: boolean): void => {
         if (settledHandle && inFlightRef.current === settledHandle) {
@@ -123,15 +133,20 @@ export function useNativeChatInteractiveSend(
               })
           })
         }
+        if (!delivered) {
+          forkNoticeQuestionOver(paneKey, requireQuestion)
+        }
         onDeliverySettled?.(delivered)
       }
       const handle: NativeChatSendHandle = stepsAnswer
         ? sendNativeChatAskAnswer(
             targetPtyId,
             buildAskAnswerKeysForAgent(agent, prompt, selections),
-            onSettled
+            onSettled,
+            requireQuestion
           )
         : sendNativeChatMessage(targetPtyId, formatAskAnswer(prompt, selections), {
+            requireQuestion,
             onDeliverySettled: onSettled
           })
       // These writes bypass xterm.onData; infer completion only after all paced steps so an early digit cannot dismiss the wait.
@@ -144,13 +159,21 @@ export function useNativeChatInteractiveSend(
     [paneKey, targetPtyId, agent, cancelInFlight]
   )
 
-  const cancelAsk = useCallback(() => {
-    cancelInFlight()
-    if (nativeChatAskRequiresTerminal(agent)) {
-      return Promise.resolve(false)
-    }
-    return sendRawVerified(ESC)
-  }, [agent, cancelInFlight, sendRawVerified])
+  const cancelAsk = useCallback(
+    async (prompt: AskPrompt): Promise<boolean> => {
+      cancelInFlight()
+      if (nativeChatAskRequiresTerminal(agent)) {
+        return false
+      }
+      const requireQuestion = prompt.forkRequest ?? FORK_ANY_QUESTION
+      const cancelled = await sendRawVerified(ESC, undefined, undefined, requireQuestion)
+      if (!cancelled) {
+        forkNoticeQuestionOver(paneKey, requireQuestion)
+      }
+      return cancelled
+    },
+    [agent, cancelInFlight, paneKey, sendRawVerified]
+  )
 
   const cancel = useCallback(() => {
     cancelInFlight()

@@ -9,6 +9,8 @@ export const NATIVE_CHAT_CLEAR_CONFIRM_MS = 140
 
 export type NativeChatSendOptions = {
   owner?: RemotePtyOwner
+  /** Fork BAD-2261: the question these writes answer; the host refuses them once it is over. */
+  requireQuestion?: string
   /** Begin observing replies when Enter is admitted, after any paste or compatibility wait. */
   onSubmit?: () => void
   /** The host refused a write; nothing after it was sent. */
@@ -59,6 +61,9 @@ export function clearThenWrite(
   const clearAlone = (bytes: string, then: () => void): void => {
     void sendRuntimePtyInputVerified(ptyId, bytes, 'driving', {
       owner: options?.owner,
+      ...(options?.requireQuestion === undefined
+        ? {}
+        : { requireQuestion: options.requireQuestion, requireWriteSettlement: true as const }),
       isCancelled
     }).then(
       // Through delay so a send cancelled meanwhile stays silent.

@@ -166,7 +166,7 @@ export const TERMINAL_SEND_METHODS = [
             return refusedSend(params.terminal, refusedReason)
           }
         }
-        const { requireStartupDialog, requireApproval } = params
+        const { requireStartupDialog, requireApproval, requireQuestion } = params
         // Checked right before the bytes go out: the card's keys are aimed from the screen it was read off.
         const assertStartupDialogCurrent =
           requireStartupDialog !== undefined
@@ -187,6 +187,14 @@ export const TERMINAL_SEND_METHODS = [
                 }
               }
             : undefined
+        const assertQuestionCurrent =
+          requireQuestion !== undefined
+            ? (ptyId?: string): void => {
+                if (!ptyId || !runtime.parts.agents.paneQuestionTakesKeys(ptyId, requireQuestion)) {
+                  throw new Error('terminal_guard_question_over')
+                }
+              }
+            : undefined
         const mobileFloorClientId = resolveMobileFloorClientId(driver, canonicalClient)
         const mobileFloorClaim: MobileInputFloorClaimHolder = { current: null }
         const beforeWrite =
@@ -194,6 +202,7 @@ export const TERMINAL_SEND_METHODS = [
           assertSendPreconditions ||
           assertStartupDialogCurrent ||
           assertApprovalCurrent ||
+          assertQuestionCurrent ||
           (orchestrationMutation && params.agentPrompt === true)
             ? async (ptyId?: string): Promise<void> => {
                 assertSequenceBinding?.(ptyId)
@@ -201,6 +210,7 @@ export const TERMINAL_SEND_METHODS = [
                 assertSequenceBinding?.(ptyId)
                 assertStartupDialogCurrent?.(ptyId)
                 assertApprovalCurrent?.(ptyId)
+                assertQuestionCurrent?.(ptyId)
                 if (orchestrationMutation && params.agentPrompt === true) {
                   markMutationEffectPossible?.()
                 }

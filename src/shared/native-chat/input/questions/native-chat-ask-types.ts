@@ -21,6 +21,8 @@ export type AskPrompt = {
   replyAsMessage?: true
   /** The individually addressed calls displayed by this local projection. */
   occurrenceIds?: readonly string[]
+  /** Fork BAD-2261: names the terminal agent's open question this card answers; absent when only its transcript shows it. */
+  forkRequest?: string
 }
 
 export type InteractiveQuestionParser = (input: unknown) => AskPrompt | null

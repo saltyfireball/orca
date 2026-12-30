@@ -222,7 +222,8 @@ export function submitNativeChatPrompt(ptyId: string): void {
 export function sendNativeChatAskAnswer(
   ptyId: string,
   groups: AskAnswerKeyGroup[],
-  onSettled?: (delivered: boolean) => void
+  onSettled?: (delivered: boolean) => void,
+  requireQuestion?: string
 ): NativeChatSendHandle {
   if (groups.length === 0) {
     return { cancel: () => {}, settleAfterMs: 0 }
@@ -235,6 +236,7 @@ export function sendNativeChatAskAnswer(
     })),
     {
       clearInput: '',
+      ...(requireQuestion === undefined ? {} : { requireQuestion }),
       stopOnUnconfirmed: !!onSettled,
       settleDelayMs: NATIVE_CHAT_SUBMIT_DELAY_MS,
       onDeliverySettled: onSettled

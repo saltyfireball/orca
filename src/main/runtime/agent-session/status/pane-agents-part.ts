@@ -205,6 +205,11 @@ export class PaneAgentsPart implements PaneAgents {
     return this.screenClaims.approvalOpen(ptyId, requestId)
   }
 
+  /** Fork BAD-2261: whether keys that answer or cancel a question may still go to the pane. */
+  paneQuestionTakesKeys(ptyId: string, request: string): boolean {
+    return this.screenClaims.questionTakesKeys(ptyId, request)
+  }
+
   /** The hook store's verdict on the agent in this terminal, keeping exits proven since `exitedSince`. */
   checkTerminalAgentPresence(
     handle: string,

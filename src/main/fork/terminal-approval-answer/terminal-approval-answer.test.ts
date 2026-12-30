@@ -1,4 +1,4 @@
-// Fork BAD-2221: Allow or Deny on a terminal agent's card answers only the request the card was drawn for.
+// Fork BAD-2221, BAD-2261: Allow or Deny on a terminal agent's card answers only the request the card was drawn for.
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -6,8 +6,12 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   parseApprovalFromStatus,
+  parseInteractivePrompt,
   type ChatApproval
 } from '#shared/native-chat/input/native-chat-interactive-prompt'
+import { FORK_ANY_QUESTION } from '#shared/fork/question-request'
+import type { AskPrompt } from '#shared/native-chat/input/questions/native-chat-ask-types'
+import type { RuntimeTerminalSend } from '#shared/terminal/runtime/runtime-terminal-send-contract'
 import { AgentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { buildBody, postHookEvent } from '../../agent-hooks/server/testing/server.test-fixtures'
 import { createPtyWriteInput } from '../../ipc/pty/delivery/write-input'
@@ -109,6 +113,24 @@ async function claudePane() {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: terminal.send answers with its send result, and the line above proves it succeeded.
     return (response as unknown as { result: { send: { accepted: boolean } } }).result.send.accepted
   }
+  const phoneQuestion = async (requireQuestion: string | undefined, text: string) => {
+    const response = await rpc.dispatch({
+      id: 'send',
+      authToken: 'token',
+      method: 'terminal.send',
+      params: {
+        terminal: TERMINAL_HANDLE,
+        text,
+        enter: false,
+        requireWriteSettlement: true,
+        ...(requireQuestion ? { requireQuestion } : {})
+      }
+    })
+    expect(response).toMatchObject({ ok: true })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: terminal.send answers with its send result, and the line above proves it succeeded.
+    const { send } = (response as unknown as { result: { send: RuntimeTerminalSend } }).result
+    return { accepted: send.accepted, refusedReason: send.refusedReason }
+  }
   const deskWrites: string[] = []
   ptyOwnership.set(PTY_ID, LOCAL_EXECUTION_HOST_ID)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the write path calls only these provider methods.
@@ -132,8 +154,16 @@ async function claudePane() {
       requireWriteSettlement: true,
       requireApproval: approval.requestId
     })
+  const desktopQuestion = (requireQuestion: string, data: string) =>
+    writePtyInputAccepted({
+      id: PTY_ID,
+      data,
+      inputKind: 'driving',
+      requireWriteSettlement: true,
+      requireQuestion
+    })
   const written = () => [...write.mock.calls.map((args: unknown[]) => args[1]), ...deskWrites]
-  return { phone, desktop, written }
+  return { phone, desktop, phoneQuestion, desktopQuestion, written }
 }
 
 it.each(['another command', 'the same command'])(
@@ -180,4 +210,83 @@ it('refuses an answer once nothing waits, and writes one that names no request a
   // An older phone app sends the key alone.
   expect(await pane.phone(null, 0, '1')).toBe(true)
   expect(pane.written()).toEqual(['1'])
+})
+
+// Fork BAD-2261: the same for a question card's answer and its cancel.
+const QUESTION = 'Which folder?'
+const question = (id: string | null, words = QUESTION) => ({
+  tool_name: 'AskUserQuestion',
+  tool_input: {
+    questions: [
+      { question: words, header: 'Folder', options: [{ label: 'build' }, { label: 'dist' }] },
+      { question: 'Now?', header: 'When', options: [{ label: 'Yes' }, { label: 'No' }] }
+    ]
+  },
+  ...(id === null ? {} : { tool_use_id: id })
+})
+
+const questionCard = () => {
+  const row = hooks.getStatusSnapshotForPane(PANE_KEY)[0]
+  const open = parseInteractivePrompt(row?.interactivePrompt, row?.toolName, 'claude')
+  return open?.kind === 'question' ? open.prompt : null
+}
+
+async function askQuestion(id: string | null, words?: string): Promise<AskPrompt> {
+  await hook({ hook_event_name: 'PreToolUse', ...question(id, words) })
+  return questionCard()!
+}
+
+const endQuestion = (id: string) =>
+  hook({ hook_event_name: 'PostToolUse', ...question(id), tool_response: {} })
+
+it.each(['an approval', 'the same question again', 'nothing'])(
+  'types neither an answer nor a cancel for a question that is over while %s waits',
+  async (which) => {
+    const pane = await claudePane()
+    await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'clean up' })
+    const old = await askQuestion('toolu_q1')
+    await endQuestion('toolu_q1')
+    if (which === 'an approval') {
+      await ask('toolu_2', 'rm -rf build')
+    } else if (which === 'the same question again') {
+      await askQuestion('toolu_q2')
+    }
+    for (const key of ['1', '\r', '\x1b']) {
+      expect(await pane.phoneQuestion(old.forkRequest!, key)).toEqual({
+        accepted: false,
+        refusedReason: 'question-over'
+      })
+      expect(await pane.desktopQuestion(old.forkRequest!, key)).toBe(false)
+    }
+    expect(pane.written()).toEqual([])
+  }
+)
+
+it('types an answer in time, all its keys and its cancel', async () => {
+  const pane = await claudePane()
+  await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'clean up' })
+  const open = await askQuestion('toolu_q1')
+  // Claude asks for permission to ask, and that hook names no call.
+  await hook({ hook_event_name: 'PermissionRequest', ...question(null) })
+  expect(questionCard()?.forkRequest).toBe(open.forkRequest)
+  expect(await pane.phoneQuestion(open.forkRequest!, '1')).toMatchObject({ accepted: true })
+  expect(await pane.desktopQuestion(open.forkRequest!, '\x1b')).toBe(true)
+  await endQuestion('toolu_q1')
+  // A later key of the same answer goes on once the question is settled, and stays out of an approval.
+  expect(await pane.phoneQuestion(FORK_ANY_QUESTION, '2')).toMatchObject({ accepted: true })
+  await ask('toolu_2', 'rm -rf build')
+  expect(await pane.phoneQuestion(FORK_ANY_QUESTION, '\r')).toMatchObject({ accepted: false })
+  expect(await pane.desktopQuestion(FORK_ANY_QUESTION, '\r')).toBe(false)
+  // An older phone app names no question.
+  expect(await pane.phoneQuestion(undefined, '\r')).toMatchObject({ accepted: true })
+  expect(pane.written()).toEqual(['1', '2', '\r', '\x1b'])
+})
+
+it('tells questions apart by their words when the hook names no call', async () => {
+  const pane = await claudePane()
+  await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'clean up' })
+  const old = await askQuestion(null)
+  expect(await pane.phoneQuestion(old.forkRequest!, '1')).toMatchObject({ accepted: true })
+  await askQuestion(null, 'Which branch?')
+  expect(await pane.phoneQuestion(old.forkRequest!, '1')).toMatchObject({ accepted: false })
 })
