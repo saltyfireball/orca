@@ -214,7 +214,8 @@ function formatTerminalReadLimitedWarning(
 export function formatTerminalSend(result: { send: RuntimeTerminalSend }): string {
   if (!result.send.accepted) {
     const reason = result.send.refusedReason ? `: ${result.send.refusedReason}` : ''
-    return `Input refused by ${result.send.handle}${reason}.`
+    const message = result.send.refusedMessage ? `\n${result.send.refusedMessage}` : ''
+    return `Input refused by ${result.send.handle}${reason}.${message}`
   }
   const prompt = result.send.prompt
   if (!prompt) {

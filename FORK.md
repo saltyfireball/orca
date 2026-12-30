@@ -16518,8 +16518,11 @@ ones `SLRM-123 `).
   `!` in Claude's and Codex's input box as unsent text, so mail, a task and an automation that reuses the
   terminal wait or are refused. `orca terminal send` refused only when Orca had seen a person type, which
   it forgets on a restart: the prompt then ran as a command. It is now refused in shell mode whoever left
-  the `!`, and the refusal names shell mode and the key that leaves it.
-  Code: `isInShellMode` in `agent-prompt-permission-guards.ts`. Tests: `dispatch-occupied-composer.test.ts`
+  the `!`, and the command says why: `Input refused by <handle>: shell-mode.` and a line that names
+  Backspace as the way out, with `refusedReason: "shell-mode"` and `refusedMessage` in `--json`. A send
+  refused over other unsent text still gives no reason.
+  Code: `isInShellMode` in `agent-prompt-permission-guards.ts`, `shellModeSendRefusal` in
+  `occupied-agent-composer.ts`. Tests: `dispatch-occupied-composer.test.ts`
   and `unsent-composer-text.test.ts`, with screens of Claude 2.1.356 and Codex 0.169.1.
 
 - **Other people's $name loads no skill in Codex (BAD-2258).** Codex loads the skill any `$name` in a turn
@@ -18322,6 +18325,7 @@ Apply these in this order. Each one is a single commit.
 915. `BAD-2276 A $name in a history handed over to Codex, or in what Codex reads to write PR text, a commit message or a review guide, loads no skill`
 916. `BAD-2273 A rebase continued on Git 2.43 keeps the commit message's lines that start with a custom comment character, and a discard names what it refuses in the order asked for; five tests no longer depend on the machine's speed or on a missing await`
 917. `BAD-2280 The Linear token command card's test loads its test server with the file, not inside a hook whose time limit a busy machine passes`
+918. `BAD-2256 orca terminal send says why a terminal in shell mode refuses the prompt, and that Backspace leaves it`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -21126,7 +21130,9 @@ Upstream files only get short hooks, which keeps merges small:
   `pr-comments-resolution-prompt.ts` and `pr-checks-fix-prompt.ts` goes through `forkInertSkills`. A merge
   that drops one fails `inert-skills.test.ts`, `plainTurn` excepted: check that one by eye.
 - Shell mode (BAD-2256): `assertSafe` in `agent-prompt-permission-guards.ts` also refuses a
-  `person-typed` send when `isInShellMode`. A merge that drops it fails `dispatch-occupied-composer.test.ts`.
+  `person-typed` send when `isInShellMode`, `terminal-send-method.ts` passes `shellModeSendRefusal` to
+  `refusedSend`, and `formatTerminalSend` prints `refusedMessage`. A merge that drops one fails
+  `dispatch-occupied-composer.test.ts`.
 - Keys out of cloud posts (BAD-2196): `connector-event-wire.ts` (`answerWords` in `toConnectorEvent` and
   `answerFor`, and the activity event) and `connector-slack-text.ts` (`slackReplyBody`,
   `slackBotPostBody`) call `redactPostText` for every source. A merge that drops one fails

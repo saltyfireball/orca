@@ -2,7 +2,10 @@ import {
   isTerminalInputPaused,
   TerminalInputPausedError
 } from '../../../terminal/input/terminal-input-admission'
-import { isComposerOccupiedRefusal } from '../../../terminal/input/occupied-agent-composer'
+import {
+  isComposerOccupiedRefusal,
+  shellModeSendRefusal
+} from '../../../terminal/input/occupied-agent-composer'
 import { defineMethod } from '../../core'
 import { isUntypedTerminalInput } from '../../../../../shared/terminal/input/terminal-untyped-input'
 import { assertTerminalAgentSendable } from '../../terminal/terminal-agent-send-guard'
@@ -35,11 +38,9 @@ import {
 // Every refused send reports the same zero-byte result, with the guard's reason when it has one.
 function refusedSend(
   handle: string,
-  refusedReason?: NonNullable<ReturnType<typeof getTerminalSendGuardRefusedReason>>
+  why: Pick<RuntimeTerminalSend, 'refusedReason' | 'refusedMessage'> = {}
 ) {
-  return {
-    send: { handle, accepted: false, bytesWritten: 0, ...(refusedReason ? { refusedReason } : {}) }
-  }
+  return { send: { handle, accepted: false, bytesWritten: 0, ...why } }
 }
 
 export const TERMINAL_SEND_METHODS = [
@@ -163,7 +164,7 @@ export const TERMINAL_SEND_METHODS = [
             if (!refusedReason) {
               throw error
             }
-            return refusedSend(params.terminal, refusedReason)
+            return refusedSend(params.terminal, { refusedReason })
           }
         }
         const { requireStartupDialog, requireApproval, requireQuestion } = params
@@ -297,14 +298,14 @@ export const TERMINAL_SEND_METHODS = [
           }
           const refusedReason = getTerminalSendGuardRefusedReason(error)
           if (refusedReason) {
-            return refusedSend(params.terminal, refusedReason)
+            return refusedSend(params.terminal, { refusedReason })
           }
           if (
             error instanceof TerminalInputPausedError ||
             isTerminalSendGuardNotWritable(error) ||
             isComposerOccupiedRefusal(error)
           ) {
-            return refusedSend(params.terminal)
+            return refusedSend(params.terminal, shellModeSendRefusal(error))
           }
           throw error
         }
