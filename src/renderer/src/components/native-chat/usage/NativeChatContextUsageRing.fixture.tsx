@@ -32,6 +32,29 @@ export const deferredTools = defineFixture({
   }
 })
 
+export const smallerAutoCompactWindow = defineFixture({
+  ...deferredTools,
+  render: () => (
+    <div className="flex h-96 items-end justify-end bg-background p-4">
+      <NativeChatContextUsageRing
+        usage={summarizeContextUsage({
+          usedTokens: 60_000,
+          windowTokens: 120_000,
+          percentage: 50,
+          estimated: false,
+          autoCompactAtTokens: 87_000,
+          categories: [
+            { name: 'System tools', tokens: 12_000 },
+            { name: 'Messages', tokens: 48_000 },
+            { name: 'Free space', tokens: 27_000 },
+            { name: 'Autocompact buffer', tokens: 33_000 }
+          ]
+        })}
+      />
+    </div>
+  )
+})
+
 const localizedBreakdown = summarizeContextUsage({
   usedTokens: 400,
   windowTokens: 1_000,

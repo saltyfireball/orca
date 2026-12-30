@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native'
 import Svg, { Circle } from 'react-native-svg'
 import {
   contextUsageRingReadout,
+  formatContextTokenCount,
   type NativeChatContextUsageSummary
 } from '../../../../../../src/shared/native-chat/native-chat-context-usage-summary'
 import { ListGroup, ListRow } from '../../../../components/list/ListGroup'
@@ -156,6 +157,7 @@ export function MobileNativeChatContextSection({
     return null
   }
   const { filled } = contextUsageRingReadout(usage)
+  const { autoCompact } = usage
   return (
     <ListGroup>
       <ListRow
@@ -163,13 +165,39 @@ export function MobileNativeChatContextSection({
           percent: String(Math.round(filled))
         })}
         detail={
-          <View style={styles.track}>
-            <View
-              style={[
-                styles.fill,
-                { width: `${filled}%`, backgroundColor: contextTint(usage.percentage, colors) }
-              ]}
-            />
+          <View>
+            <View style={styles.track}>
+              <View
+                style={[
+                  styles.fill,
+                  { width: `${filled}%`, backgroundColor: contextTint(usage.percentage, colors) }
+                ]}
+              />
+              {autoCompact ? (
+                <View
+                  testID="native-chat-auto-compact"
+                  style={[styles.autoCompactMark, { left: `${autoCompact.percentage}%` }]}
+                />
+              ) : null}
+            </View>
+            {autoCompact ? (
+              <Text style={styles.autoCompactText}>
+                {autoCompact.leftTokens > 0
+                  ? t(
+                      'fork.nativeChat.contextUsage.autoCompact',
+                      'Compacts by itself at {{at}}, {{left}} to go',
+                      {
+                        at: formatContextTokenCount(autoCompact.atTokens),
+                        left: formatContextTokenCount(autoCompact.leftTokens)
+                      }
+                    )
+                  : t(
+                      'fork.nativeChat.contextUsage.autoCompactDue',
+                      'Past {{at}}, where it compacts by itself',
+                      { at: formatContextTokenCount(autoCompact.atTokens) }
+                    )}
+              </Text>
+            ) : null}
           </View>
         }
         accessory={
@@ -224,6 +252,18 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderRadius: radii.pill,
     backgroundColor: colors.translucentFill,
     overflow: 'hidden'
+  },
+  autoCompactMark: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    width: 2,
+    backgroundColor: colors.textPrimary
+  },
+  autoCompactText: {
+    marginTop: spacing.xs,
+    color: colors.textSecondary,
+    fontSize: typography.metaSize
   },
   fill: {
     height: '100%',
