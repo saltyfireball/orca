@@ -1,15 +1,18 @@
-// BAD-2264: `orca skills share` through the real CLI handler, the real skills.share method with its
-// discovery, and the real bundle archive. Only the cloud is stood in: it keeps what it was sent.
+// BAD-2264: `orca skills share` through the real CLI handler, the real dispatcher with its error mapping,
+// the real skills.share method with its discovery, and the real bundle archive. Only the socket and the
+// cloud are stood in: a reply crosses as JSON, and the cloud keeps what it was sent.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PAIRING_AGENT_ENV_MARKERS } from '#shared/fork/pairing-person'
-import { AgentSkillShareRequestSchema } from '#shared/skills/sharing/agent-skill-sharing-contract'
 import type { HandlerContext } from '../../../cli/dispatch/dispatch'
+import { reportCliError } from '../../../cli/output/cli-error'
 import { RuntimeRpcFailureError } from '../../../cli/runtime/connection/types'
 import { SKILL_SHARING_HANDLERS } from '../../../cli/skills/skill-sharing'
 import { RuntimeSkillCommands } from '../../runtime/integrations/skill/runtime-skill-command-surface'
+import { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
 import { SKILLS_SHARE_METHOD } from '../../runtime/rpc/methods/skills/skills-share-method'
 import { extractSkillBundleArchive } from '../../skills/bundle-archive/skill-bundle-extraction'
 import type { SkillCloudService } from '../../skills/cloud/skill-cloud-package-service'
@@ -105,33 +108,33 @@ function host() {
 
 async function share(flags: Record<string, true> = {}): Promise<void> {
   const commands = host()
-  const context = {
-    caller: { kind: 'local-cli' },
-    forkSocketCallerPid: CLI_PID,
-    forkSocketPeerPid: async () => CLI_PID,
-    runtime: {
-      parts: {
-        catalog: { listRepos: () => [], resolveProjectRuntimeForWorktree: () => undefined }
-      },
-      assertAgentSkillSharingAllowed: () => commands.assertAgentSkillSharingAllowed(),
-      resolveSkillDiscoveryProviderRoots: async () => ({}),
-      publishDiscoveredSkillsFromAgent: commands.publishDiscoveredSkillsFromAgent.bind(commands)
+  const runtime = new OrcaRuntimeService()
+  Object.defineProperties(runtime, {
+    assertAgentSkillSharingAllowed: { value: () => commands.assertAgentSkillSharingAllowed() },
+    resolveSkillDiscoveryProviderRoots: { value: async () => ({}) },
+    publishDiscoveredSkillsFromAgent: {
+      value: commands.publishDiscoveredSkillsFromAgent.bind(commands)
     }
-  }
+  })
+  vi.spyOn(runtime.parts.catalog, 'listRepos').mockReturnValue([])
+  const dispatcher = new RpcDispatcher({ runtime, methods: [SKILLS_SHARE_METHOD] })
   const call = async (method: string, params: unknown) => {
     if (method === 'settings.get') {
       return { result: { settings: { agentSkillSharingEnabled: true } } }
     }
-    try {
-      const request = AgentSkillShareRequestSchema.parse(params)
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the method reads only these.
-      return { result: await SKILLS_SHARE_METHOD.handler(request, context as never) }
-    } catch (error) {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: what the socket carries of a refusal.
-      const { code, message, data } = error as { code: string; message: string; data?: unknown }
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as above.
-      throw new RuntimeRpcFailureError({ ok: false, error: { code, message, data } } as never)
+    const reply = await dispatcher.dispatch(
+      { id: '1', authToken: 't', method, params },
+      {
+        caller: { kind: 'local-cli' },
+        forkSocketCallerPid: CLI_PID,
+        forkSocketPeerPid: async () => CLI_PID
+      }
+    )
+    const received = JSON.parse(JSON.stringify(reply))
+    if (!received.ok) {
+      throw new RuntimeRpcFailureError(received)
     }
+    return received
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these.
   await SKILL_SHARING_HANDLERS['skills share']!({
@@ -160,7 +163,25 @@ describe('orca skills share of a skill with a key in it', () => {
       message: expect.stringContaining('sample-deploy/scripts/run.sh line 3 (GitHub token)')
     })
     expect(JSON.stringify(refusal) + String(refusal)).not.toContain(KEY)
+    expect(confirm.asked).toEqual([])
     expect(sent).toEqual([])
+    vi.mocked(console.log).mockClear()
+    reportCliError(refusal, true)
+    const answer = String(vi.mocked(console.log).mock.calls[0]?.[0])
+    expect(answer).not.toContain(KEY)
+    expect(JSON.parse(answer)).toMatchObject({
+      ok: false,
+      error: {
+        code: 'agent_skill_holds_key',
+        data: {
+          lines: 'sample-deploy/scripts/run.sh line 3 (GitHub token)',
+          nextSteps: [
+            expect.stringContaining('Take the value out of the file'),
+            expect.stringContaining('Only a person can share it as it is')
+          ]
+        }
+      }
+    })
   })
 
   it('shows a person the line, and goes on only on yes', async () => {
