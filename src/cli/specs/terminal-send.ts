@@ -22,6 +22,7 @@ export const TERMINAL_SEND_COMMAND_SPEC: CommandSpec = {
     "Without --enter, --text is written to the PTY verbatim, so control bytes pass through (Bash/Zsh: --text $'\\x1b' for Escape, $'\\x15' for Ctrl+U).",
     'With --enter and without --interrupt, a prompt to a recognized running agent is bracketed-pasted and embedded Escape bytes are made inert.',
     "refusedReason shell-mode means the agent's input box starts with !, so the prompt would run as a command: press Backspace there until the ! is gone, then send again.",
+    'refusedReason unsent-text means a person typed text there and has not sent it: send again once they have sent or cleared it, or use another terminal.',
     'agent_prompt_blocked means the agent shows a permission or trust menu. Only a person may answer it: tell the user, and never answer it for another agent.',
     'For a text-plus-Enter agent prompt, the result separates input acceptance from observed submission and turn start: stage input_accepted, then turn_started once the turn is proven.',
     'Without --wait-submit nothing is observed, so a result that stops at input_accepted is expected. Its warning means unproven, not failed; do not send again.',

@@ -192,10 +192,27 @@ it('refuses a CLI prompt in shell mode whoever left it there, and sends it once 
   }
 })
 
-it('prints why a prompt in shell mode was refused and how to leave it, in text and in --json', async () => {
+it.each([
+  {
+    holds: 'shell mode',
+    idleScreen: claude('').replace('❯ ', '!\u00a0'),
+    personTyped: '',
+    reason: 'shell-mode',
+    why: "The agent's input box is in shell mode (it starts with !), where the text would run as a command, so nothing was typed. Press Backspace in that terminal until the ! is gone, then send again."
+  },
+  // Fork (BAD-2283)
+  {
+    holds: 'text a person typed',
+    idleScreen: claude('my draft'),
+    personTyped: 'my draft',
+    reason: 'unsent-text',
+    why: "The agent's input box holds text that a person typed and has not sent, so nothing was typed. Send again once they have sent or cleared it, or use another terminal."
+  }
+])('prints why a prompt over $holds was refused, in text and in --json', async (held) => {
+  const { reason, why } = held
   const pane = await startHeldPromptPane({
     agent: 'claude',
-    idleScreen: claude('').replace('❯ ', '!\u00a0'),
+    idleScreen: held.idleScreen,
     afterPaste: `${claude('Build is green.')}\x1b[?25h`,
     onEnter: () => claude('')
   })
@@ -232,17 +249,20 @@ it('prints why a prompt in shell mode was refused and how to leave it, in text a
     await terminalSendHandler({ flags, client, cwd: '/', json })
     return log.mock.calls.flat().join('\n')
   }
-  const why =
-    "The agent's input box is in shell mode (it starts with !), where the text would run as a command, so nothing was typed. Press Backspace in that terminal until the ! is gone, then send again."
   try {
-    expect(await printed(false)).toBe(`Input refused by ${handle}: shell-mode.\n${why}`)
-    expect(JSON.parse(await printed(true))).toMatchObject({
+    if (held.personTyped) {
+      runtime.parts.records.terminalRunFacts.recordInput('pty-claude', 'driving', held.personTyped)
+    }
+    expect(await printed(false)).toBe(`Input refused by ${handle}: ${reason}.\n${why}`)
+    const json = await printed(true)
+    expect(json).not.toContain('my draft')
+    expect(JSON.parse(json)).toMatchObject({
       result: {
         send: {
           handle,
           accepted: false,
           bytesWritten: 0,
-          refusedReason: 'shell-mode',
+          refusedReason: reason,
           refusedMessage: why
         }
       }

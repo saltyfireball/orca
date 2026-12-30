@@ -44,17 +44,25 @@ export function shellModeRefusal(handle: string): OrchestrationError {
   return new ShellModeRefusal(code, message)
 }
 
-/** Why a direct send was refused, when shell mode is the reason; the thrown text speaks of a task. */
-export function shellModeSendRefusal(
+/** Why an occupied composer refused a direct send; the thrown text speaks of a task. Never quotes the draft. */
+export function occupiedComposerSendRefusal(
   error: unknown
 ): Pick<RuntimeTerminalSend, 'refusedReason' | 'refusedMessage'> {
-  return error instanceof ShellModeRefusal
-    ? {
-        refusedReason: 'shell-mode',
-        refusedMessage:
-          "The agent's input box is in shell mode (it starts with !), where the text would run as a command, so nothing was typed. Press Backspace in that terminal until the ! is gone, then send again."
-      }
-    : {}
+  if (error instanceof ShellModeRefusal) {
+    return {
+      refusedReason: 'shell-mode',
+      refusedMessage:
+        "The agent's input box is in shell mode (it starts with !), where the text would run as a command, so nothing was typed. Press Backspace in that terminal until the ! is gone, then send again."
+    }
+  }
+  if (isComposerOccupiedRefusal(error)) {
+    return {
+      refusedReason: 'unsent-text',
+      refusedMessage:
+        "The agent's input box holds text that a person typed and has not sent, so nothing was typed. Send again once they have sent or cleared it, or use another terminal."
+    }
+  }
+  return {}
 }
 
 /** Thrown before a prompt's first write, so nothing was typed. */

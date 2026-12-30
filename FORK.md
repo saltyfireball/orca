@@ -16680,8 +16680,10 @@ ones `SLRM-123 `).
   it forgets on a restart: the prompt then ran as a command. It is now refused in shell mode whoever left
   the `!`, and the command says why: `Input refused by <handle>: shell-mode.` and a line that names
   Backspace as the way out, with `refusedReason: "shell-mode"` and `refusedMessage` in `--json`. A send
-  refused over other unsent text still gives no reason.
-  Code: `isInShellMode` in `agent-prompt-permission-guards.ts`, `shellModeSendRefusal` in
+  refused over text a person typed there and has not sent says so the same way, with
+  `refusedReason: "unsent-text"`, and never shows that text (BAD-2283). An older host gives no reason, as
+  before; an older command line prints the reason's name without the sentence.
+  Code: `isInShellMode` in `agent-prompt-permission-guards.ts`, `occupiedComposerSendRefusal` in
   `occupied-agent-composer.ts`. Tests: `dispatch-occupied-composer.test.ts`
   and `unsent-composer-text.test.ts`, with screens of Claude 2.1.356 and Codex 0.169.1.
 
@@ -18501,6 +18503,7 @@ Apply these in this order. Each one is a single commit.
 931. `BAD-2247 A limit that stops an automation's terminal run also ends the terminal the run opened itself, with the commands left in it; a reused terminal's run says they may go on`
 932. `BAD-2253 The usage-limit hold asks about the agent a bot automation's run will start on, the one picked in the bot's Home included`
 933. `BAD-2267 A terminal agent's limit reset survives a restart: the first reading of the stop is kept in fork-limit-resume.json`
+934. `BAD-2283 orca terminal send says when a person's unsent text refuses the prompt, without showing the text`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -21320,7 +21323,7 @@ Upstream files only get short hooks, which keeps merges small:
   `pr-comments-resolution-prompt.ts` and `pr-checks-fix-prompt.ts` goes through `forkInertSkills`. A merge
   that drops one fails `inert-skills.test.ts`, `plainTurn` excepted: check that one by eye.
 - Shell mode (BAD-2256): `assertSafe` in `agent-prompt-permission-guards.ts` also refuses a
-  `person-typed` send when `isInShellMode`, `terminal-send-method.ts` passes `shellModeSendRefusal` to
+  `person-typed` send when `isInShellMode`, `terminal-send-method.ts` passes `occupiedComposerSendRefusal` to
   `refusedSend`, and `formatTerminalSend` prints `refusedMessage`. A merge that drops one fails
   `dispatch-occupied-composer.test.ts`.
 - Keys out of cloud posts (BAD-2196): `connector-event-wire.ts` (`answerWords` in `toConnectorEvent` and

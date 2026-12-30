@@ -4,7 +4,7 @@ import {
 } from '../../../terminal/input/terminal-input-admission'
 import {
   isComposerOccupiedRefusal,
-  shellModeSendRefusal
+  occupiedComposerSendRefusal
 } from '../../../terminal/input/occupied-agent-composer'
 import { defineMethod } from '../../core'
 import { isUntypedTerminalInput } from '../../../../../shared/terminal/input/terminal-untyped-input'
@@ -305,7 +305,7 @@ export const TERMINAL_SEND_METHODS = [
             isTerminalSendGuardNotWritable(error) ||
             isComposerOccupiedRefusal(error)
           ) {
-            return refusedSend(params.terminal, shellModeSendRefusal(error))
+            return refusedSend(params.terminal, occupiedComposerSendRefusal(error))
           }
           throw error
         }
