@@ -9601,6 +9601,14 @@ ones `SLRM-123 `).
     is refused by it, not folded. A held run whose reset comes while Pause all is on waits, asked
     again each minute, and fires once it lifts. A person's own Run now is never held or skipped
     for the account, and a wait (`once`) is never held.
+  - **The agent asked about is the one the run starts on (BAD-2253).** A bot's Home can have another agent
+    picked with nothing sent there yet. The bot's new conversations already start on that pick, but the
+    hold read the bot's saved agent, so a run was held for an account it would not use, or started into
+    the limit of the one it did. The hold now takes the agent from the launch's own rule
+    (`botForFreshRun`). An automation with its own agent, one that runs in a chat and one without a bot
+    are asked as before. Not covered: a run whose results go into an existing thread's chat is judged by
+    the bot's pick, not that chat's agent. Test: `automation-limit-hold.test.ts`, both ways, over the real
+    dispatcher.
   - **Not covered.** The account is the host's selection: a bot or profile that would run on
     another account is judged by the selected one, a WSL runtime's own selection is not read, and
     Codex sign-in is not read (an API key can run it). A terminal-surface run that a limit stops is
@@ -18484,6 +18492,7 @@ Apply these in this order. Each one is a single commit.
 929. `BAD-2240 An agent that is not on Full access asks a person once per site and chat before it uses a browser tab it did not open or reads cookies, is refused in a turn no person started, and the page's debugger is let go after ten idle minutes or when a person clicks or types`
 930. `BAD-2242 A failed automation run stays under Needs attention, on the desktop and the phone, while only checks with nothing to do or missed times came after it`
 931. `BAD-2247 A limit that stops an automation's terminal run also ends the terminal the run opened itself, with the commands left in it; a reused terminal's run says they may go on`
+932. `BAD-2253 The usage-limit hold asks about the agent a bot automation's run will start on, the one picked in the bot's Home included`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -21690,6 +21699,9 @@ Upstream files only get short hooks, which keeps merges small:
   stop calls `sleepTerminalBesideOthers`, then `stopExactTerminalsForWorktree` (`targetOnly`), and reads
   `terminalRunFacts` and `runOwnHandle`. A merge that drops any of it fails
   `agent-guards-run-terminal.test.ts`.
+- The hold's agent (BAD-2253): no stock edit. `automation-limit-hold-host.ts` repeats the condition of
+  `bot-automation-launch.ts` (a new conversation, no `agentSetup`) before `botForFreshRun`; if upstream
+  changes when a run follows Home's pick, change both. `automation-limit-hold.test.ts` covers it.
 
 `config/electron-builder.config.cjs` is upstream's. Commit 1 edited it and commit 7 restores
 it, so the series leaves it as upstream has it, except one line (BAD-971): `ORCA_MAC_TEAM_ID` reads

@@ -29,6 +29,8 @@ import { forkAutomationCapRefusal } from '../agent-guards/agent-guards-scopes'
 export type AutomationLimitProvider = 'claude' | 'codex'
 
 export type AutomationLimitHoldPorts = {
+  /** The agent a run would start on now, which a bot's Home pick can move off the saved one (BAD-2253). */
+  runAgent(automation: Pick<Automation, 'agentId' | 'bot'>): string
   /** The account a new run of this provider starts on; null when the host cannot tell. */
   account(provider: AutomationLimitProvider): Promise<AutomationAccountState | null>
   /** Fires the held automation's one run now; it goes through every check a scheduled run does. */
@@ -69,25 +71,28 @@ function nowOf(): number {
   return ports?.now?.() ?? Date.now()
 }
 
-function providerOf(automation: Pick<Automation, 'agentId'>): AutomationLimitProvider | null {
-  if (automation.agentId === 'claude' || automation.agentId === 'claude-agent-teams') {
+function providerOf(agentId: string): AutomationLimitProvider | null {
+  if (agentId === 'claude' || agentId === 'claude-agent-teams') {
     return 'claude'
   }
-  return automation.agentId === 'codex' ? 'codex' : null
+  return agentId === 'codex' ? 'codex' : null
 }
 
 /** Held or skipped for the account the run would start on; null starts it. Never throws. */
 export async function forkAutomationAccountRefusal(
-  automation: Pick<Automation, 'agentId' | 'once'>,
+  automation: Pick<Automation, 'agentId' | 'once' | 'bot'>,
   trigger: AutomationRunTrigger
 ): Promise<AutomationRunFailure | null> {
-  const provider = providerOf(automation)
   // A wait runs once at its own deadline, so it is never held for a later one.
-  if (!ports || trigger === 'manual' || !provider || automation.once) {
+  if (!ports || trigger === 'manual' || automation.once) {
     return null
   }
   let state: AutomationAccountState | null
   try {
+    const provider = providerOf(ports.runAgent(automation))
+    if (!provider) {
+      return null
+    }
     state = await ports.account(provider)
   } catch {
     return null

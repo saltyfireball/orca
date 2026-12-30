@@ -7,7 +7,9 @@ import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { AutomationService } from '../../automations/automation-service'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
+import { botForFreshRun, resolveBotAutomationRunTarget } from '../../automations/bot-run-target'
 import { captureLegacyRunTarget } from '../../automations/ownership/run-target-resolution'
+import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { botHomeMailSession } from '../../bots/chats/bot-mail-chat'
 import { runAsOrcaAutomationMaker } from '../automation-maker/automation-maker-scope'
 import { setForkWakeLimitFire } from '../wake-limit/wake-limit-live'
@@ -70,12 +72,25 @@ async function fireHeldRun(
   return run
 }
 
+/** BAD-2253: as the launch picks it (bot-automation-launch.ts): a new conversation follows the bot's
+ *  confirmed Home pick before its next message there saves it, unless the automation has its own agent. */
+function runAgentOf(store: Store, { agentId, bot }: Pick<Automation, 'agentId' | 'bot'>): string {
+  if (bot?.runsIn !== 'new' || bot.agentSetup) {
+    return agentId
+  }
+  const target = resolveBotAutomationRunTarget(store, bot)
+  return target.ok
+    ? botForFreshRun(target, getStructuredAgentSessionHost()?.deps.store).agent
+    : agentId
+}
+
 export function bindForkAutomationLimitHold(
   service: AutomationService,
   store: Store,
   runtime: OrcaRuntimeService
 ): void {
   setForkAutomationLimitHoldPorts({
+    runAgent: (automation) => runAgentOf(store, automation),
     account: async (provider) =>
       automationAccountState(await runtime.parts.host.accounts.getSnapshot(), provider),
     fire: (automationId: string, event: AutomationRunEvent | undefined) =>
