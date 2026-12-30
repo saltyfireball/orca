@@ -57,7 +57,7 @@ describe('buildForkReviewGuidePrompt', () => {
       marker: 'm'
     })
     expect(prompt).toContain('--- src/a.ts\n(patch left out: over the size budget)')
-    expect(prompt).toContain('--- src/b.ts\n@@ -0,0 +1 @@\n+x')
+    expect(prompt).toContain('--- src/b.ts\n\\@\\@ -0,0 +1 \\@\\@\n+x')
   })
 })
 

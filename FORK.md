@@ -16496,12 +16496,22 @@ ones `SLRM-123 `).
     read `\@` there too (`\\@` inside the prompt's JSON). The path a comment is on and a check's link
     keep a leading `@` (`@types/a.ts`): `claude -p` 2.1.356 reads no mention right after a quote mark
     (tried); an `@` after a space inside a path is broken (`forkInertMentionsInPath`).
+  - **Texts Orca has written (BAD-2251).** Generate PR text, Generate commit message and the review guide
+    put an issue, commits, a patch and a pull request into `claude -p`. A patch line ` see @/some/path`
+    attached that file (tried with 2.1.356), and so did a hunk header's tail. The guide's file list had the
+    same hole: a changed file may be named `@/etc/passwd`. All of it now reads `\@`, the draft title and
+    description too, since a first draft may repeat the issue. The person's own instructions keep their
+    `@file`. A decorator reads `\@Component` at the start of a word, and a hunk header `\@\@ -1,2 +1,2 \@\@`.
+    The answer loses the backslashes before it is parsed (`forkMentionsAnswered`), so a title says
+    `@Component` and the guide finds `@types/a.ts`. The commit message prompt had the same hole in its
+    patch and file list, and is covered.
   - **Not covered.** Text an agent fetches itself (`gh`, `orca slack read`) is tool output, which
     expands nothing. Text a person pastes or sends is theirs.
     Code: `src/shared/fork/inert-mentions.ts` (`forkInertMentions`, `forkMentionsShown`). Upstream hooks:
     `connector-asker-prompt.ts` and `automation-event-prompt.ts`; the fork's own `webhook-payload.ts`,
     `pr-nudge-message.ts` and `pr-babysit-message.ts` (`cleanPromptText`) call it too, and so do the
-    stock `pr-comments-resolution-prompt.ts` and `pr-checks-fix-prompt.ts` (BAD-2205). Test:
+    stock `pr-comments-resolution-prompt.ts` and `pr-checks-fix-prompt.ts` (BAD-2205), and
+    `source-control-text-generation-requests.ts` through `inert-generation-context.ts` (BAD-2251). Test:
     `src/main/fork/inert-mentions/inert-mentions.test.ts`.
 
 - **A terminal tool's page opens as `orca <url>` with exit 0 (BAD-1869).** Upstream already sets
@@ -18276,6 +18286,7 @@ Apply these in this order. Each one is a single commit.
 909. `BAD-2263 A command whose tool id an earlier turn used is shown in a row of its own, live and in a replayed session`
 910. `BAD-2261 An answer to or cancel of a terminal agent's question names that question, and the host types nothing once it is over; the phone and the desktop say so`
 911. `BAD-2241 An approval keeps the whole command up to 128 KB, says how many characters its card cannot show and then offers no Allow for this session; a chat app offers only Deny for one it had to cut`
+912. `BAD-2251 An @ path in an issue, a commit, a patch or a pull request names no file in Generate PR text, Generate commit message and the review guide`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -21069,6 +21080,11 @@ Upstream files only get short hooks, which keeps merges small:
   (`serializeComment` and the review title) and `pr-checks-fix-prompt.ts` (title, check name, link and
   log) call `forkInertMentions` and `forkInertMentionsInPath`. A merge that drops one fails
   `inert-mentions.test.ts`.
+- Other people's @ in generated texts (BAD-2251): `generateCommitMessage` and `generatePullRequestFields`
+  in `source-control-text-generation-requests.ts` build their prompt from `forkInertCommitContext` and
+  `forkInertPullRequestContext` (every template variable too) and read the answer through
+  `forkMentionsAnswered`. A text field upstream adds to a context goes in there. A merge that drops one
+  fails `inert-mentions.test.ts`.
 - Keys out of cloud posts (BAD-2196): `connector-event-wire.ts` (`answerWords` in `toConnectorEvent` and
   `answerFor`, and the activity event) and `connector-slack-text.ts` (`slackReplyBody`,
   `slackBotPostBody`) call `redactPostText` for every source. A merge that drops one fails

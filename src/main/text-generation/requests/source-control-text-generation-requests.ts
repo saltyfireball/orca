@@ -24,6 +24,11 @@ import {
 } from '../../../shared/source-control/ai/generation/commit-message-prompt'
 import { isCustomAgentId } from '../../../shared/source-control/ai/generation/commit-message-agent-spec'
 import { planCommitMessageGeneration } from '../../../shared/source-control/ai/generation/commit-message-plan'
+import {
+  forkInertCommitContext,
+  forkInertPullRequestContext
+} from '#shared/fork/inert-generation-context'
+import { forkMentionsAnswered } from '#shared/fork/inert-mentions'
 import type { ResolvedSourceControlAiGenerationParams } from '../../../shared/source-control/ai/source-control-ai-operation-resolution'
 import { formatLinkedIssueTemplateValue } from '../../../shared/source-control/ai/recipes/source-control-ai-action-variables'
 import { renderSourceControlActionCommandTemplate } from '../../../shared/source-control/ai/recipes/source-control-ai-actions'
@@ -109,19 +114,21 @@ export async function generateCommitMessage(input: {
   spawnAgent: SpawnSourceControlAgent
 }): Promise<GenerateCommitMessageResult> {
   const { context, params } = input
+  // Fork (BAD-2251): no @ in what the model reads names a file.
+  const read = forkInertCommitContext(context)
   const prompt = fitPromptToLocalCommandLine(params, input.target, (diffBudget) =>
     params.commandInputTemplate !== undefined
       ? renderSourceControlActionCommandTemplate(params.commandInputTemplate, {
-          basePrompt: buildCommitMessagePrompt(context, '', diffBudget),
-          branch: context.branch ?? '(detached)',
-          stagedFiles: context.stagedSummary,
+          basePrompt: buildCommitMessagePrompt(read, '', diffBudget),
+          branch: read.branch ?? '(detached)',
+          stagedFiles: read.stagedSummary,
           stagedPatch:
             diffBudget === undefined
-              ? context.stagedPatch
-              : truncateDiffForPrompt(context.stagedPatch, diffBudget),
-          linkedIssue: formatLinkedIssueTemplateValue(context.linkedIssue)
+              ? read.stagedPatch
+              : truncateDiffForPrompt(read.stagedPatch, diffBudget),
+          linkedIssue: formatLinkedIssueTemplateValue(read.linkedIssue)
         })
-      : buildCommitMessagePrompt(context, params.customPrompt ?? '', diffBudget)
+      : buildCommitMessagePrompt(read, params.customPrompt ?? '', diffBudget)
   )
   const result = await runGenerationRequest({
     ...input,
@@ -139,7 +146,9 @@ export async function generateCommitMessage(input: {
   try {
     return {
       success: true,
-      message: trimGeneratedCommitMessage(splitGeneratedCommitMessage(result.rawOutput).message),
+      message: trimGeneratedCommitMessage(
+        splitGeneratedCommitMessage(forkMentionsAnswered(result.rawOutput)).message
+      ),
       agentLabel: result.agentLabel,
       ...withheldFiles(context)
     }
@@ -158,23 +167,23 @@ export async function generatePullRequestFields(input: {
   spawnAgent: SpawnSourceControlAgent
 }): Promise<GeneratePullRequestFieldsResult<GeneratedPullRequestFields>> {
   const { context, params } = input
+  // Fork (BAD-2251): no @ in what the model reads names a file.
+  const read = forkInertPullRequestContext(context)
   const prompt = fitPromptToLocalCommandLine(params, input.target, (diffBudget) =>
     params.commandInputTemplate !== undefined
       ? renderSourceControlActionCommandTemplate(params.commandInputTemplate, {
-          basePrompt: buildPullRequestFieldsPrompt(context, '', diffBudget),
-          branch: context.branch ?? '(detached)',
-          baseBranch: context.base,
-          currentTitle: context.currentTitle,
-          currentBody: context.currentBody,
-          commitSummary: context.commitSummary,
-          changedFiles: context.changeSummary,
+          basePrompt: buildPullRequestFieldsPrompt(read, '', diffBudget),
+          branch: read.branch ?? '(detached)',
+          baseBranch: read.base,
+          currentTitle: read.currentTitle,
+          currentBody: read.currentBody,
+          commitSummary: read.commitSummary,
+          changedFiles: read.changeSummary,
           patch:
-            diffBudget === undefined
-              ? context.patch
-              : truncateDiffForPrompt(context.patch, diffBudget),
-          linkedIssue: formatLinkedIssueTemplateValue(context.linkedIssue)
+            diffBudget === undefined ? read.patch : truncateDiffForPrompt(read.patch, diffBudget),
+          linkedIssue: formatLinkedIssueTemplateValue(read.linkedIssue)
         })
-      : buildPullRequestFieldsPrompt(context, params.customPrompt ?? '', diffBudget)
+      : buildPullRequestFieldsPrompt(read, params.customPrompt ?? '', diffBudget)
   )
   const result = await runGenerationRequest({
     ...input,
@@ -193,7 +202,11 @@ export async function generatePullRequestFields(input: {
   try {
     return {
       success: true,
-      fields: parsePullRequestFieldsOutput(result.rawOutput, context, params.agentId),
+      fields: parsePullRequestFieldsOutput(
+        forkMentionsAnswered(result.rawOutput),
+        context,
+        params.agentId
+      ),
       agentLabel: result.agentLabel,
       branchChangedByPreparation: context.branchChangedByPreparation,
       ...withheldFiles(context)

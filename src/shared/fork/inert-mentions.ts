@@ -26,3 +26,9 @@ export function forkInertMentionsInPath(path: string): string {
 export function forkMentionsShown(text: string): string {
   return text.replace(/[\\\u200B]@/g, '@')
 }
+
+/** A model's answer without the backslashes `forkInertMentions` put in its prompt (BAD-2251). On the raw
+ *  answer: in JSON a lone `\@` does not even parse. */
+export function forkMentionsAnswered(raw: string): string {
+  return raw.replace(/\\+@/g, '@')
+}
