@@ -7,8 +7,33 @@ import {
   forgetAutomationRunStop,
   noteAutomationRunStop,
   runCapStopText,
+  runTerminalStopText,
   runTimeStopText
 } from './automation-run-stops'
+
+/** BAD-2247: Esc stops only the agent's turn, so a terminal the run opened itself is ended with what
+ *  runs in it; any other says its commands may go on. True when the agent was stopped. */
+export async function stopRunTerminal(
+  host: Pick<AgentGuardEnforceHost, 'deps' | 'metaOf'>,
+  id: string,
+  automationId: string,
+  runId: string,
+  text: string
+): Promise<boolean> {
+  const { ports } = host.deps
+  const words = Promise.withResolvers<string>()
+  noteAutomationRunStop(runId, words.promise)
+  let ended = false
+  try {
+    // Asked first: Esc can end the run, and a finished run names no terminal.
+    const end = ports.runTerminalEnd?.(id, automationId)
+    const stopped = await ports.stopTerminal(id, host.metaOf(id).agent)
+    ended = (await end?.()) ?? false
+    return stopped || ended
+  } finally {
+    words.resolve(runTerminalStopText(text, ended))
+  }
+}
 
 export async function cutAutomationRun(
   host: AgentGuardEnforceHost,
@@ -34,13 +59,19 @@ export async function cutAutomationRun(
   if (!turn || (!hit && host.deps.now() - turn.startedAt < minutes * 60_000)) {
     return
   }
-  noteAutomationRunStop(turn.runId, hit ? runCapStopText(hit) : runTimeStopText(minutes))
+  const text = hit ? runCapStopText(hit) : runTimeStopText(minutes)
   const meta = host.metaOf(id)
-  const stopped = chat ? await ports.stopChat(id) : await ports.stopTerminal(id, meta.agent)
-  if (!stopped && chat) {
-    // Refused, or the turn just ended: the next check sees which.
-    forgetAutomationRunStop(turn.runId)
-    return
+  let stopped: boolean
+  if (chat) {
+    noteAutomationRunStop(turn.runId, text)
+    stopped = await ports.stopChat(id)
+    if (!stopped) {
+      // Refused, or the turn just ended: the next check sees which.
+      forgetAutomationRunStop(turn.runId)
+      return
+    }
+  } else {
+    stopped = await stopRunTerminal(host, id, automationId, turn.runId, text)
   }
   const pause: AgentGuardPause = hit
     ? {

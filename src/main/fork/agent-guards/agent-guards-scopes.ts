@@ -194,6 +194,12 @@ export function agentGuardAutomationRun(
   return automation && run ? { run, automation } : null
 }
 
+/** BAD-2247: this unfinished run works in a terminal no other kept run of its automation used. */
+export function agentGuardRunOpenedTerminal(run: AutomationRun): boolean {
+  const runs = storeOf()?.listAutomationRuns?.(run.automationId) ?? []
+  return !runs.some((other) => other.id !== run.id && other.terminalPtyId === run.terminalPtyId)
+}
+
 /** The automation caps that cover an agent one of its runs started, with their spend. */
 export function agentGuardAutomationLimits(
   id: string,

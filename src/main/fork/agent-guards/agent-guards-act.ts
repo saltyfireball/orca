@@ -21,7 +21,8 @@ import { createLaunchedAgentWriteGuard } from '../../runtime/terminal/wait/launc
 import { forkStopChatTurn } from '../chat-host-turn-stop'
 import { readChatJournalTailSettled } from '../chat-journal-tail'
 import { idleRecoveryTerminalPort } from '../idle-recovery/idle-recovery-ports'
-import type { LimitResumeRuntime } from '../limit-resume/limit-resume-host'
+
+import { ownRunTerminalEnd, type RunTerminalRuntime } from './agent-guards-run-terminal'
 import type { AgentGuardStopRetry } from './agent-guards-owed-stops'
 import { isForkPauseAllEngaged, onForkPauseAllChanged } from '../pause-all/pause-all-state'
 
@@ -41,6 +42,9 @@ export type AgentGuardActPorts = {
   warnTerminal: (paneKey: string, agent: string, text: string) => Promise<AgentGuardSendOutcome>
   /** True when Esc went to the agent. */
   stopTerminal: (paneKey: string, agent: string) => Promise<boolean>
+  /** BAD-2247: how to end the terminal this automation's run opened itself, with what runs in it. Null
+   *  for a reused terminal, one a person typed in, or one Orca did not see start. */
+  runTerminalEnd?: (paneKey: string, automationId: string) => (() => Promise<boolean>) | null
   /** Another try at a stop that was held back, only while the agent is still in its turn. */
   retryStopTerminal: (paneKey: string, agent: string) => Promise<AgentGuardStopRetry>
   /** Calls `listener` each time Pause all is released; resolves its unsubscribe. */
@@ -48,7 +52,7 @@ export type AgentGuardActPorts = {
 }
 
 export function liveAgentGuardActPorts(
-  runtime: () => LimitResumeRuntime | null
+  runtime: () => RunTerminalRuntime | null
 ): AgentGuardActPorts {
   const terminal = idleRecoveryTerminalPort(runtime)
   const chatInTurn = (sessionId: string): boolean | null => {
@@ -164,6 +168,10 @@ export function liveAgentGuardActPorts(
       return outcome === 'queued' ? 'sent' : outcome
     },
     stopTerminal,
+    runTerminalEnd: (paneKey, automationId) => {
+      const live = runtime()
+      return live && ownRunTerminalEnd(live, paneKey, automationId)
+    },
     retryStopTerminal: async (paneKey, agent) => {
       const live = runtime()
       const bound = terminal.bind(paneKey)
