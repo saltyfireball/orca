@@ -71,13 +71,18 @@ export async function keepCommentLines(
   messageFile: string,
   {
     fixup,
-    isMerge = false
-  }: { fixup?: { text: string; generated: string }; isMerge?: boolean } = {}
+    isMerge = false,
+    commentPrefix
+  }: {
+    fixup?: { text: string; generated: string }
+    isMerge?: boolean
+    commentPrefix?: string
+  } = {}
 ): Promise<RestoreMessage | null> {
   const prepared = fixup?.text ?? (await readMessage(messageFile))
   const list = fixup ? null : CONFLICT_LIST.exec(prepared)
   // A fixup has no conflict list. Git starts message-squash with its own comment instead.
-  const prefix = fixup ? /^\S+/.exec(fixup.generated)?.[0] : list?.[1]
+  const prefix = fixup ? /^\S+/.exec(fixup.generated)?.[0] : (list?.[1] ?? commentPrefix)
   let written = withFinalNewline(prepared.slice(0, list?.index))
   if (isMerge) {
     // Leave translated editor help and tag signatures to Git's cleanup.
@@ -111,7 +116,9 @@ export async function keepRebaseCommentLines(gitDir: string): Promise<RestoreMes
     return null
   }
   if (!(await pathExists(path.join(state, 'current-fixups')))) {
-    return keepCommentLines(message)
+    // Fork (BAD-2273): Git 2.43 lists the conflicts, and so shows its comment prefix, only in MERGE_MSG.
+    const conflicts = CONFLICT_LIST.exec(await readMessage(path.join(gitDir, 'MERGE_MSG')))
+    return keepCommentLines(message, { commentPrefix: conflicts?.[1] })
   }
   // What Git commits for a fixup without a conflict; a stopped squash has no such file.
   const [generated, fixup, current] = await Promise.all(

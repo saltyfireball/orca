@@ -38,6 +38,8 @@ vi.mock('../pause-all/pause-all-state', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   isForkPauseAllEngaged: () => lab.paused
 }))
+// The test runs each sweep itself: the live timer would add one after 10 s, in a later test too.
+vi.mock('../fork-backoff-timer', () => ({ startForkBackoffTimer: () => () => {} }))
 
 let rig: RestTestRig
 let idleSince = 0

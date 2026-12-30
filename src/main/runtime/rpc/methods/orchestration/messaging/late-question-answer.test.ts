@@ -720,9 +720,17 @@ it('starts nothing for an answer that `ask --resume` takes first', async () => {
   try {
     await ask(20)
     const claim = vi.spyOn(db.workerStarts, 'createStartingWorkerDispatch')
-    const [, resumed] = await Promise.all([answer(), ask(5_000, questionId())])
+    // Fork (BAD-2273): resumed just after the answer found no ask waiting, while its follow-up starts.
+    const notify = runtime.notifyMessageWaiters.bind(runtime)
+    let resumed: Promise<unknown> | undefined
+    vi.spyOn(runtime, 'notifyMessageWaiters').mockImplementation((...args) => {
+      const taken = notify(...args)
+      resumed ??= Promise.resolve().then(() => ask(5_000, questionId()))
+      return taken
+    })
+    await answer()
 
-    expect(resumed).toMatchObject({ answer: ANSWER })
+    expect(await resumed).toMatchObject({ answer: ANSWER })
     await vi.waitFor(() => expect(claim.mock.results.map(({ type }) => type)).toEqual(['throw']))
     continueAllUnreadWorkerMail(runtime, db)
     expect(await settledMail()).toEqual({ followUp: undefined, second: undefined, unread: [] })

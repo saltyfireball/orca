@@ -63,6 +63,8 @@ vi.mock('../idle-recovery/idle-recovery-notify', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   sendForkNotifyTargets: async () => {}
 }))
+// The test runs each sweep itself: the live timer would add one after 10 s, in a later test too.
+vi.mock('../fork-backoff-timer', () => ({ startForkBackoffTimer: () => () => {} }))
 vi.mock('./goal-send', () => ({
   sendGoalText: async (_target: unknown, text: string) => {
     lab.sent.push(text)

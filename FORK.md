@@ -18313,6 +18313,7 @@ Apply these in this order. Each one is a single commit.
 912. `BAD-2251 An @ path in an issue, a commit, a patch or a pull request names no file in Generate PR text, Generate commit message and the review guide`
 913. `BAD-2258 A $name in a comment, a connector message, an automation event, a CI log or a webhook loads no skill in Codex`
 914. `BAD-2256 orca terminal send types no prompt into an agent's terminal left in shell mode, also after a restart`
+915. `BAD-2273 A rebase continued on Git 2.43 keeps the commit message's lines that start with a custom comment character, and a discard names what it refuses in the order asked for; five tests no longer depend on the machine's speed or on a missing await`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -21407,6 +21408,17 @@ Upstream files only get short hooks, which keeps merges small:
   and `runtime-git-working-tree-client.ts`; `use-entry-mutations.ts` passes it on.
   `use-discard-confirmation.ts` asks the second question, which `discard-dialog.tsx` draws. A merge
   that drops the guard's or a handler's part fails `nested-repo-discard.test.ts`.
+- Order of refused discards (BAD-2273): `findNestedWorktreeRefusals` keeps the folders in the order they were
+  asked for. Upstream filled the list as the disk answered, so the refusals came shuffled on a busy machine.
+- Comment prefix of a continued rebase (BAD-2273): `keepRebaseCommentLines` (`prepared-commit-message.ts`)
+  also looks for Git's conflict list in `MERGE_MSG`. Git 2.43 writes it only there and not in
+  `rebase-merge/message`, so with `core.commentChar` set to `-` Git deleted the list items of the message. A
+  merge that drops it fails `continue-rebase-real-git.test.ts` on such a Git.
+- Tests of the live goal loop mock `fork-backoff-timer` and run each sweep themselves (BAD-2273): a started loop
+  has a real 10 s timer that nothing stops, and on a slow run it swept in a later test's folder.
+- `late-question-answer.test.ts` resumes its `ask` just after the answer is stored (BAD-2273). The fork's gate at the
+  start of `orchestration.reply` (BAD-1545) awaits, so upstream's order put the `ask` first and no follow-up was
+  ever refused. Without that gate upstream's own version passes.
 - Separate repositories inside a deleted workspace (BAD-2120): `forkRefuseNestedRepoWork` is called in
   `registered-local-worktree-preflight.ts` (after the preflight and at the end of `verifyBeforeDelete`),
   `remove-unregistered-worktree.ts` and `runtime-unregistered-worktree-removal.ts` (before terminals

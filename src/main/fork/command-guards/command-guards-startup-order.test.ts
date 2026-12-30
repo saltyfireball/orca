@@ -167,15 +167,18 @@ describe('command guards before the runtime settles', () => {
 
   // Starts real chats on the stand-in CLI through the real session host and Agent SDK.
   it('holds up a host that never starts them once, not at every call', async () => {
-    stopForkCommandGuards(700)
+    stopForkCommandGuards(50)
+    const warn = vi.spyOn(console, 'warn')
+    stops.push(() => warn.mockRestore())
+    // Each wait that runs out says so once.
+    const waitsRunOut = () =>
+      warn.mock.calls.filter(([text]) => String(text).includes('not started on this host')).length
     const chat = await startChat()
     expect(decisionOf(await chat.ask()).decision).toBeNull()
-    // ast-grep-ignore: test-no-wall-clock -- the host holds a call up for real ms (700 above).
-    const from = Date.now()
+    expect(waitsRunOut()).toBe(1)
     expect(decisionOf(await chat.ask()).decision).toBeNull()
     expect(decisionOf(await chat.ask()).decision).toBeNull()
-    // ast-grep-ignore: test-no-wall-clock -- the host holds a call up for real ms (700 above).
-    expect(Date.now() - from).toBeLessThan(700)
+    expect(waitsRunOut()).toBe(1)
     expect(nativeChat()).toMatchObject({ guarded: false })
   }, 60_000)
 })
