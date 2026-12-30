@@ -188,22 +188,29 @@ export async function discardStagedRuntimeGitPaths(
   return { keptWorktreePaths: receipt.keptWorktreePaths ?? [] }
 }
 
+/** Fork (BAD-2248): a person's yes to losing the repositories the host named. */
+const nestedReposConfirmed = (confirmed: boolean) =>
+  confirmed ? { forkDiscardNestedRepos: true } : {}
+
 export async function bulkDiscardRuntimeGitPaths(
   context: RuntimeGitContext,
-  filePaths: string[]
+  filePaths: string[],
+  discardNestedRepos = false
 ): Promise<BulkDiscardResult> {
   const target = context.target
+  const confirmed = nestedReposConfirmed(discardNestedRepos)
   const reply =
     target.kind === 'local' || !context.worktreeId
       ? await window.api.git.bulkDiscard({
           worktreePath: resolveLocalWorktreePath(context),
           filePaths,
-          connectionId: context.connectionId
+          connectionId: context.connectionId,
+          ...confirmed
         })
       : await callRuntimeRpc(
           target,
           'git.bulkDiscard',
-          { worktree: toRuntimeWorktreeSelector(context.worktreeId), filePaths },
+          { worktree: toRuntimeWorktreeSelector(context.worktreeId), filePaths, ...confirmed },
           { timeoutMs: 15_000 }
         )
   return { refused: reply?.refused ?? [] }
@@ -211,21 +218,24 @@ export async function bulkDiscardRuntimeGitPaths(
 
 export async function discardRuntimeGitPath(
   context: RuntimeGitContext,
-  filePath: string
+  filePath: string,
+  discardNestedRepos = false
 ): Promise<void> {
   const target = context.target
+  const confirmed = nestedReposConfirmed(discardNestedRepos)
   if (target.kind === 'local' || !context.worktreeId) {
     await window.api.git.discard({
       worktreePath: resolveLocalWorktreePath(context),
       filePath,
-      connectionId: context.connectionId
+      connectionId: context.connectionId,
+      ...confirmed
     })
     return
   }
   await callRuntimeRpc(
     target,
     'git.discard',
-    { worktree: toRuntimeWorktreeSelector(context.worktreeId), filePath },
+    { worktree: toRuntimeWorktreeSelector(context.worktreeId), filePath, ...confirmed },
     { timeoutMs: 15_000 }
   )
 }

@@ -252,9 +252,9 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
       mutateGitPath('git.unstage', worktreePath, filePath),
     bulkUnstage: async ({ worktreePath, filePaths }) =>
       mutateGitPaths('git.bulkUnstage', worktreePath, filePaths),
-    discard: async ({ worktreePath, filePath }) =>
-      mutateGitPath('git.discard', worktreePath, filePath),
-    bulkDiscard: async ({ worktreePath, filePaths, stagedPaths }) => {
+    discard: async ({ worktreePath, filePath, forkDiscardNestedRepos }) =>
+      mutateGitPath('git.discard', worktreePath, filePath, { forkDiscardNestedRepos }),
+    bulkDiscard: async ({ worktreePath, filePaths, stagedPaths, forkDiscardNestedRepos }) => {
       if (stagedPaths) {
         const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
         return callRuntimeResult('git.bulkDiscard', {
@@ -264,7 +264,7 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
         })
       }
       for (const filePath of filePaths) {
-        await mutateGitPath('git.discard', worktreePath, filePath)
+        await mutateGitPath('git.discard', worktreePath, filePath, { forkDiscardNestedRepos })
       }
       return undefined
     },

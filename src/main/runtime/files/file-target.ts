@@ -166,14 +166,15 @@ export async function resolveFileExplorerPath(
 export async function resolveFileExplorerPaths(
   host: { resolveRuntimeFileTarget(selector: string): Promise<ResolvedRuntimeFileTarget> },
   worktreeSelector: string,
-  relativePaths: readonly string[]
+  relativePaths: readonly string[],
+  normalize: typeof normalizeRuntimeRelativePath = normalizeRuntimeRelativePath
 ): Promise<RuntimeFileExplorerPath[]> {
   const target = await host.resolveRuntimeFileTarget(worktreeSelector)
   return relativePaths.map((relativePath) => ({
     worktree: target.worktree,
     path: joinWorktreeRelativePath(
       target.worktree.path,
-      normalizeRuntimeRelativePath(relativePath, target.worktree.path)
+      normalize(relativePath, target.worktree.path)
     ),
     executionHostId: target.executionHostId
   }))

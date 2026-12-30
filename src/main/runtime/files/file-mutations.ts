@@ -8,6 +8,7 @@ import {
   runtimeFileRouteForTarget
 } from './file-target'
 import type { RuntimeFileCommandHost } from './file-command-host'
+import { normalizeRemovableRuntimePath } from '../../filesystem/runtime-relative-paths'
 import { resolveRuntimeAuthorizedPath } from './chat-scratch-file-root'
 import { constants, copyFile, mkdir, rm } from 'node:fs/promises'
 import { dirname } from 'node:path'
@@ -252,10 +253,12 @@ export class RuntimeFileMutations {
     expectedSshTargetId?: string,
     expectedExecutionHostId?: string
   ): Promise<{ ok: true }> {
-    const [oldTarget, newTarget] = await resolveFileExplorerPaths(this.host, worktreeSelector, [
-      oldRelativePath,
-      newRelativePath
-    ])
+    const [oldTarget, newTarget] = await resolveFileExplorerPaths(
+      this.host,
+      worktreeSelector,
+      [oldRelativePath, newRelativePath],
+      normalizeRemovableRuntimePath // Fork (BAD-2250)
+    )
     assertRuntimeFileMutationExpectation(
       oldTarget.executionHostId,
       expectedExecutionHostId,
@@ -303,7 +306,12 @@ export class RuntimeFileMutations {
     expectedSshTargetId?: string,
     expectedExecutionHostId?: string
   ): Promise<{ ok: true }> {
-    const target = await resolveFileExplorerPath(this.host, worktreeSelector, relativePath)
+    const [target] = await resolveFileExplorerPaths(
+      this.host,
+      worktreeSelector,
+      [relativePath],
+      normalizeRemovableRuntimePath // Fork (BAD-2250)
+    )
     assertRuntimeFileMutationExpectation(
       target.executionHostId,
       expectedExecutionHostId,

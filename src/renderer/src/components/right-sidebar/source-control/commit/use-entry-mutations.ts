@@ -183,7 +183,7 @@ export function useSourceControlEntryMutations({
 
   // Throw for bulk callers to aggregate; per-row callers report their own failures.
   const discardSingle = useCallback(
-    async (filePath: string) => {
+    async (filePath: string, discardNestedRepos = false) => {
       if (!worktreePath || !activeWorktreeId) {
         return
       }
@@ -208,7 +208,8 @@ export function useSourceControlEntryMutations({
               worktreePath,
               connectionId
             },
-            filePath
+            filePath,
+            discardNestedRepos
           )
           notifyEditorExternalFileChange({
             worktreeId: activeWorktreeId,
@@ -226,7 +227,7 @@ export function useSourceControlEntryMutations({
   )
 
   const discardMany = useCallback(
-    async (filePaths: string[]): Promise<BulkDiscardResult> => {
+    async (filePaths: string[], discardNestedRepos = false): Promise<BulkDiscardResult> => {
       if (!worktreePath || !activeWorktreeId) {
         return { refused: [] }
       }
@@ -243,7 +244,8 @@ export function useSourceControlEntryMutations({
               worktreePath,
               connectionId
             },
-            filePaths
+            filePaths,
+            discardNestedRepos
           )
       )
     },

@@ -16,11 +16,16 @@ import {
   getDiscardAreaConfirmationCopy,
   getDiscardEntryConfirmationCopy
 } from './discard-confirmation'
+import { NestedRepoDiscardDialog } from '@/fork/nested-repo-discard/NestedRepoDiscardDialog'
 import { useTranslate } from '@/i18n/use-translate'
 
-export type PendingDiscardConfirmation =
+export type PendingDiscardConfirmation = (
   | { kind: 'entry'; entry: GitStatusEntry }
   | { kind: 'area'; area: DiscardAllArea; paths: readonly string[] }
+) & {
+  /** Fork (BAD-2248): the second question, with what the host said would be lost. */
+  nestedRepoRefusals?: readonly string[]
+}
 
 export function focusDiscardDialogConfirmButton(
   event: Event,
@@ -55,6 +60,16 @@ export function SourceControlDiscardDialog({
     return getDiscardAreaConfirmationCopy(pendingDiscard.area, pendingDiscard.paths.length)
   }, [pendingDiscard])
   const PendingDiscardIcon = pendingDiscardCopy?.deleteAction ? Trash : Undo2
+
+  if (pendingDiscard?.nestedRepoRefusals) {
+    return (
+      <NestedRepoDiscardDialog
+        refusals={pendingDiscard.nestedRepoRefusals}
+        onCancel={onCancel}
+        onConfirm={onConfirm}
+      />
+    )
+  }
 
   return (
     <Dialog

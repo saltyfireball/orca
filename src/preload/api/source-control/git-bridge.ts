@@ -262,12 +262,14 @@ export const gitApi = {
     worktreePath: string
     filePath: string
     connectionId?: string
+    forkDiscardNestedRepos?: boolean
   }): Promise<void> => ipcRenderer.invoke('git:discard', args),
   bulkDiscard: (args: {
     worktreePath: string
     filePaths: string[]
     connectionId?: string
     stagedPaths?: string[]
+    forkDiscardNestedRepos?: boolean
   }): Promise<void | BulkDiscardReply> => ipcRenderer.invoke('git:bulkDiscard', args),
   remoteFileUrl: (args: {
     worktreePath: string

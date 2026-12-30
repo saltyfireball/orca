@@ -190,11 +190,13 @@ export type GitOperationApi = {
     worktreePath: string
     filePath: string
     connectionId?: string
+    forkDiscardNestedRepos?: boolean
   }) => Promise<void>
   bulkDiscard: (args: {
     worktreePath: string
     filePaths: string[]
     connectionId?: string
     stagedPaths?: string[]
+    forkDiscardNestedRepos?: boolean
   }) => Promise<void | BulkDiscardReply>
 }

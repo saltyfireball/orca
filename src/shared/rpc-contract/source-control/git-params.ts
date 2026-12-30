@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { OptionalTuiAgent } from '../workspaces/worktree-params'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
-import { FullGitObjectId, WorktreeSelector } from './git-core-params'
+import { FullGitObjectId, GitFilePath, WorktreeSelector } from './git-core-params'
 
 export * from './git-core-params'
 
@@ -127,9 +127,15 @@ export const GitBulkStage = lazyZodSchema(() =>
   })
 )
 
+// Fork (BAD-2248): a person's yes after the repositories inside were named; ignored from an agent.
+export const GitDiscard = lazyZodSchema(() =>
+  GitFilePath.extend({ forkDiscardNestedRepos: z.boolean().optional() })
+)
+
 export const GitBulkDiscard = lazyZodSchema(() =>
   GitBulkPaths.extend({
-    stagedPaths: z.array(z.string().min(1, 'Missing file path')).optional()
+    stagedPaths: z.array(z.string().min(1, 'Missing file path')).optional(),
+    forkDiscardNestedRepos: z.boolean().optional()
   })
 )
 

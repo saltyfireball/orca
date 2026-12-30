@@ -1,6 +1,7 @@
 import { GIT_STATUS_METHODS } from './git-status-methods'
 import { GIT_COMMIT_ACTION_METHODS } from './git-commit-action-methods'
 import { defineMethod, notShared } from '../../../core'
+import { forkWithCallerDiscardWaiver } from '../../../../../fork/nested-repo-work/nested-repo-waiver'
 import { rememberClientWrite } from '../../client-writes/client-write-answers'
 import { GIT_LOCAL_BASE_BRANCH_SYNC_METHODS } from './git-local-base-branch-sync-methods'
 import { GIT_COMMIT_MESSAGE_GENERATION_METHODS } from './git-commit-message-generation-methods'
@@ -11,6 +12,7 @@ import {
   GitAbortOperation,
   GitBranchCompare,
   GitBulkDiscard,
+  GitDiscard,
   GitBulkPaths,
   GitBulkStage,
   GitCheckIgnored,
@@ -280,17 +282,25 @@ export const GIT_METHODS = [
     name: 'git.discard',
     ...notShared('workspace'),
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-    params: GitFilePath,
-    handler: async (params, { runtime }) =>
-      runtime.discardRuntimeGitPath(params.worktree, params.filePath)
+    params: GitDiscard,
+    handler: async (params, context) =>
+      forkWithCallerDiscardWaiver(context, params, () =>
+        context.runtime.discardRuntimeGitPath(params.worktree, params.filePath)
+      )
   }),
   defineGitUserActMethod({
     name: 'git.bulkDiscard',
     ...notShared('workspace'),
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitBulkDiscard,
-    handler: async (params, { runtime }) =>
-      runtime.bulkDiscardRuntimeGitPaths(params.worktree, params.filePaths, params.stagedPaths)
+    handler: async (params, context) =>
+      forkWithCallerDiscardWaiver(context, params, () =>
+        context.runtime.bulkDiscardRuntimeGitPaths(
+          params.worktree,
+          params.filePaths,
+          params.stagedPaths
+        )
+      )
   }),
   ...GIT_REMOTE_URL_METHODS
 ]
