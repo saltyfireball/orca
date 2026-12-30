@@ -1,9 +1,6 @@
 import { lstat, realpath } from 'node:fs/promises'
 import * as path from 'node:path'
-import {
-  forEachWithConcurrency,
-  mapWithConcurrency
-} from '#shared/concurrency/map-with-concurrency'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import type { RefusedDiscard } from '#shared/source-control/listing/source-control-discard-all-sequence'
 import { forkFindNestedRepoDiscardRefusals } from '../../../fork/nested-repo-work/nested-repo-discard'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
@@ -25,14 +22,15 @@ export async function findNestedWorktreeRefusals(
   options: GitRuntimeOptions
 ): Promise<RefusedDiscard[]> {
   const { toHostPath } = worktreeHostPaths(worktreePath, options)
-  const folders = new Map<string, string>()
-  await forEachWithConcurrency(filePaths, GUARD_CONCURRENCY, async (filePath) => {
+  // Fork (BAD-2273): in the order asked for, so refusals never come in the order the disk answered.
+  const found = await mapWithConcurrency(filePaths, GUARD_CONCURRENCY, async (filePath) => {
     const hostPath = toHostPath(gitReportedPath(filePath, worktreePath, options))
     // Discarding a symlink to a worktree removes only the link.
-    if ((await lstat(hostPath).catch(ignoreAbsence))?.isDirectory()) {
-      folders.set(filePath, canonicalWorktreePath(await realpath(hostPath)))
-    }
+    return (await lstat(hostPath).catch(ignoreAbsence))?.isDirectory()
+      ? [[filePath, canonicalWorktreePath(await realpath(hostPath))] as const]
+      : []
   })
+  const folders = new Map(found.flat())
   if (folders.size === 0) {
     return []
   }

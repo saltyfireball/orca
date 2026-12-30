@@ -233,3 +233,10 @@ src/main/external-conversations/local-connector-post-redaction.test.ts
 src/main/external-conversations/cut-prompt-text.test.ts
 src/main/runtime/terminal/input/dispatch-occupied-composer.test.ts
 src/main/runtime/terminal/input/unsent-composer-text.test.ts
+# BAD-2273: upstream's continued rebase, with the comment prefix read from MERGE_MSG on Git 2.43.
+src/main/git/source-control/mutations/continue-rebase-real-git.test.ts
+# BAD-2273: upstream's late answers to a finished worker, over the fork's gate at the start of a reply.
+src/main/runtime/rpc/methods/orchestration/messaging/late-question-answer.test.ts
+# BAD-2241: upstream's tests of a chat app's prompt text and a worker's approval, with what a cut approval offers.
+src/main/lark/lark-prompt-plain-words.test.ts
+src/main/runtime/orchestration/workers/approvals/worker-approval.test.ts
