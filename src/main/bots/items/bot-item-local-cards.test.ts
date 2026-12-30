@@ -628,7 +628,8 @@ describe('item question cards in a Feishu / Lark or Telegram chat', () => {
           throw new Error('not used')
         },
         resolveStop: () => undefined,
-        prompts: {} as never,
+        // Fork (BAD-1868): every tap is looked up, to refuse a member's approval.
+        prompts: { find: () => undefined } as never,
         answering: new Set()
       })
     /* oxlint-enable typescript/consistent-type-assertions */

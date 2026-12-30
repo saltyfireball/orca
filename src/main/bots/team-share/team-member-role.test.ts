@@ -13,6 +13,7 @@ import {
   type BotTeam,
   type TeamRole
 } from '#shared/bots/sharing/bot-share-role'
+import { FORK_OWNER_CONNECTS_CHAT_APPS } from '#shared/fork/teammate-chat-app-setup'
 import type { PairedRuntimeConnection } from '#shared/remote-runtime/pairing/paired-runtime-connection'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '#shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import { remoteRuntimeClientCapabilities } from '#shared/remote-runtime/remote-runtime-client-capabilities'
@@ -378,7 +379,8 @@ describe('a team Member', () => {
     expect(call).toHaveBeenCalledTimes(2)
   })
 
-  it('saves no Lark app once made one while its key is being checked', async () => {
+  // Fork (BAD-2220): upstream lets a team admin connect one; whoever does is the bot's owner in Lark.
+  it('saves no Lark app and checks no key for a teammate, team admin or not', async () => {
     const r = await rig()
     await saveTeam(r, team('admin'))
     const mate = await matesComputer(r)
@@ -386,24 +388,23 @@ describe('a team Member', () => {
     Reflect.set(r.runtime.parts.bots, 'larkHost', {
       credentialStore: { getApp: async () => null, saveApp }
     })
-    const checked = Promise.withResolvers<Awaited<ReturnType<LarkRestClient['probeAccess']>>>()
     const probe = vi.spyOn(LarkRestClient.prototype, 'probeAccess')
-    probe.mockReturnValue(checked.promise)
+    probe.mockResolvedValue({ status: 'connected', groupMsgStatus: 'unknown' })
     vi.spyOn(LarkRestClient.prototype, 'getApplicationCreator').mockResolvedValue(null)
     cleanups.push(() => void vi.restoreAllMocks())
-    const connecting = mate
-      .call('bots.lark.connectManual', {
+    const connect = () =>
+      mate.call('bots.lark.connectManual', {
         botId: TEAMMATE.botId,
         region: 'lark',
         appId: 'cli_a1b2c3d4e5f60001',
         appSecret: 'secret'
       })
-      .catch(() => null)
-    await vi.waitFor(() => expect(probe).toHaveBeenCalled())
+    expect(await connect()).toMatchObject({
+      result: { ok: false, error: FORK_OWNER_CONNECTS_CHAT_APPS }
+    })
     await saveTeam(r, team('member'))
-    checked.resolve({ status: 'connected', groupMsgStatus: 'unknown' })
-    await connecting
-    await new Promise((settled) => setImmediate(settled))
+    expect(await connect()).toMatchObject(refusedAsMember)
+    expect(probe).not.toHaveBeenCalled()
     expect(saveApp).not.toHaveBeenCalled()
   })
 

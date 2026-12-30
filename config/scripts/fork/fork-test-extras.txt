@@ -241,3 +241,12 @@ src/main/runtime/rpc/methods/orchestration/messaging/late-question-answer.test.t
 # BAD-2241: upstream's tests of a chat app's prompt text and a worker's approval, with what a cut approval offers.
 src/main/lark/lark-prompt-plain-words.test.ts
 src/main/runtime/orchestration/workers/approvals/worker-approval.test.ts
+# BAD-2284: upstream's tests, with the fork's rule on who may connect a chat app (BAD-2220).
+src/main/bots/team-share/teammate-plugin-connectors.test.ts
+src/main/bots/team-share/team-member-role.test.ts
+# BAD-2284: upstream's test; a Telegram tap is looked up first, to refuse a member's approval (BAD-1868).
+src/main/bots/items/bot-item-local-cards.test.ts
+# BAD-2284: upstream's test of who a precheck runs as; its automation has a maker (BAD-2108).
+src/main/automations/dispatch/bot-automation-precheck-env.test.ts
+# BAD-2284: upstream's test of an agent in a stopped distro; it runs its own automation (BAD-1542).
+src/main/runtime/agent-conversations/agent-message-to-stopped-distro.test.ts

@@ -23,6 +23,7 @@ import { resolveRunningWslDistros } from '../../wsl/discovery/wsl-running-distro
 import { AutomationService } from '../../automations/automation-service'
 import type { EventStartGate } from '../../automations/automation-trigger-runs'
 import { AGENT_HOME, bot, storeWith } from '../../automations/automation-launch.test-fixture'
+import { runAsForkAutomationMaker } from '../../fork/automation-maker/automation-maker-scope'
 import { RpcDispatcher } from '../rpc/dispatcher'
 import type { OrchestrationSessionCaller } from '../orchestration/addressing/orchestration-caller-identity'
 import { mintAgentSessionOperationId } from '../orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
@@ -397,16 +398,19 @@ it.each([
   if (target.workspaceDir) {
     store.updateSettings({ workspaceDir: target.workspaceDir })
   }
-  const automation = store.createAutomation({
-    name: 'Check',
-    prompt: 'Check',
-    agentId: 'claude',
-    projectId: 'repo',
-    workspaceMode: 'new_per_run',
-    timezone: 'UTC',
-    rrule: 'FREQ=DAILY',
-    dtstart: HOST_TEST_NOW
-  })
+  // Fork (BAD-1542): made by this chat, since running anyone else's asks a person first.
+  const automation = runAsForkAutomationMaker({ kind: 'agent', session: CHAT }, () =>
+    store.createAutomation({
+      name: 'Check',
+      prompt: 'Check',
+      agentId: 'claude',
+      projectId: 'repo',
+      workspaceMode: 'new_per_run',
+      timezone: 'UTC',
+      rrule: 'FREQ=DAILY',
+      dtstart: HOST_TEST_NOW
+    })
+  )
   vi.spyOn(runtime.parts.commands.automations, 'show').mockReturnValue(automation)
   const automations = new AutomationService(store)
   runtime.parts.commands.automations.setService(automations)

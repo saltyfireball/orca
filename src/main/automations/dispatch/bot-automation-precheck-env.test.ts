@@ -106,6 +106,9 @@ describe('the chat a bot automation precheck runs as', () => {
     const target = { ...NAMED, home: 'acc-alice' }
     const automation = {
       id: 'a1',
+      name: 'Check',
+      // Fork (BAD-2108): only the owner's or the bot's own automation is checked as the bot.
+      forkMaker: { kind: 'owner' },
       bot: target,
       executionTargetType: 'local',
       precheck: { command: 'node -p "process.env.ORCA_AGENT_SESSION_ID"', timeoutSeconds: 20 }

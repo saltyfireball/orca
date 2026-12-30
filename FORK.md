@@ -16595,7 +16595,10 @@ ones `SLRM-123 `).
     for them. A teammate still sees a link, checks it and disconnects it.
   - **Unchanged.** The owner's own setup, from any of their devices, and links that exist already: one a
     teammate made before still counts them as its owner until it is removed (BAD-2218).
-  - **Test.** `teammate-connectors.test.ts` calls every step as a teammate and as the owner.
+  - **A plugin's chat app too.** Its connect and claim (upstream v1.4.328, behind a hidden switch) are
+    refused the same way, since its claim code also makes whoever sends it the owner.
+  - **Test.** `teammate-connectors.test.ts` calls every step as a teammate and as the owner. Upstream's
+    `teammate-plugin-connectors.test.ts` and `team-member-role.test.ts` expect the refusal (BAD-2284).
     Code: `src/main/fork/teammate-chat-app-setup/teammate-chat-app-setup.ts`,
     `src/shared/fork/teammate-chat-app-setup.ts`.
 
@@ -18504,6 +18507,7 @@ Apply these in this order. Each one is a single commit.
 932. `BAD-2253 The usage-limit hold asks about the agent a bot automation's run will start on, the one picked in the bot's Home included`
 933. `BAD-2267 A terminal agent's limit reset survives a restart: the first reading of the stop is kept in fork-limit-resume.json`
 934. `BAD-2283 orca terminal send says when a person's unsent text refuses the prompt, without showing the text`
+935. `BAD-2284 Tests: upstream's tests of a teammate's chat app setup and of a Telegram tap on an item's card expect the fork's rules (BAD-2220, BAD-1868), its tests of a precheck and of an agent in a stopped distro name the automation's maker (BAD-2108, BAD-1542), and the Fork tests step runs all five`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

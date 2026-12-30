@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import { FORK_OWNER_CONNECTS_CHAT_APPS } from '#shared/fork/teammate-chat-app-setup'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { withInMemorySessions } from '../../runtime/construction/test-context/in-memory-session-store-fixture'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
@@ -120,10 +121,11 @@ it('gives a teammate the plugin accounts of the shared agent alone, without the 
     }
   })
   const login = { pluginKey: 'acme.my-app', app: 'my-app', login: { token: 't' } }
-  expect(await call('bots.plugin.connect', { botId: AGENT.id, ...login })).toEqual({
-    ok: true,
-    value: { status: 'refused', reason: 'signed-out' }
-  })
+  // Fork (BAD-2220): whoever connects or claims a chat app is its owner there, so a teammate can't.
+  const ownerOnly = { ok: false, error: FORK_OWNER_CONNECTS_CHAT_APPS }
+  expect(await call('bots.plugin.connect', { botId: AGENT.id, ...login })).toEqual(ownerOnly)
+  const shared = { botId: AGENT.id, accountId: 'shared' }
+  expect(await call('bots.plugin.claimState', shared)).toEqual(ownerOnly)
   const theirs = { botId: OTHER.id, accountId: 'other' }
   for (const [method, params] of [
     ['bots.plugin.connect', { botId: OTHER.id, ...login }],
@@ -133,7 +135,7 @@ it('gives a teammate the plugin accounts of the shared agent alone, without the 
   ] as const) {
     expect([method, await refusalOf(method, params)]).toEqual([method, 'refused'])
   }
-  expect(connectListed).toHaveBeenCalledTimes(1)
+  expect(connectListed).not.toHaveBeenCalled()
   expect(disconnectListed).not.toHaveBeenCalled()
 })
 
