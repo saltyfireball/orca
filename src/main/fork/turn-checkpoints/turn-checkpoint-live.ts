@@ -19,6 +19,9 @@ import { gitRunnerWithCause } from '../../git/repository-git-cause'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import type { CheckpointGit } from './turn-checkpoint-shadow'
 import { createTurnCheckpointService, type TurnCheckpointService } from './turn-checkpoint-service'
+import { peekOpenedAgentSessionRecordStore } from '../../runtime/agent-session/records/agent-session-record-store-slot'
+import { setForkMovedChatReader } from '../moved-agents/moved-agent-chats-slot'
+import { forkMovedAgentPlace } from '../moved-agents/moved-agent-place'
 import { forkLocalWorkspaceFolder } from '../workspace-folder/workspace-folder-path'
 
 const GIT_TIMEOUT_MS = 5 * 60_000
@@ -27,6 +30,8 @@ const FOLDER = 'fork-turn-checkpoints'
 let readSettings: (() => unknown) | null = null
 let service: TurnCheckpointService | null = null
 let started = false
+
+setForkMovedChatReader((sessionId) => peekOpenedAgentSessionRecordStore()?.getRecord(sessionId))
 
 /** Points the feature at this host's settings. Reads nothing yet. */
 export function installForkTurnCheckpoints(store: { getSettings: () => unknown }): void {
@@ -53,12 +58,20 @@ const appGit: CheckpointGit = gitRunnerWithCause(
     ).stdout
 )
 
+/** The folder the agent's edits land in, also after it was moved to another workspace (BAD-2244). */
+function folderOfAgent(row: { paneKey: string; worktreeId?: string }): string | null {
+  return (
+    forkMovedAgentPlace(row.paneKey, row.worktreeId)?.folder ??
+    forkLocalWorkspaceFolder(row.worktreeId)
+  )
+}
+
 /** Agents of this host busy in the workspace's folder right now, whichever workspace holds them. */
 function busyAgentsIn(workspacePath: string): string[] {
   const wanted = normalizeRuntimePathForComparison(workspacePath)
   const busy: string[] = []
   for (const row of agentHookServer.getStatusSnapshot()) {
-    const path = forkLocalWorkspaceFolder(row.worktreeId)
+    const path = folderOfAgent(row)
     if (
       path &&
       normalizeRuntimePathForComparison(path) === wanted &&
@@ -118,7 +131,7 @@ function onStatus(event: EnrichedAgentHookEventPayload): void {
     lastState.delete(oldest)
   }
   const current = service
-  const path = forkLocalWorkspaceFolder(event.worktreeId)
+  const path = folderOfAgent(event)
   if (!current || !path || previous === state || !config().enabled) {
     return
   }

@@ -5,7 +5,12 @@
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import { getFolderWorkspaceHostId } from '../../../shared/folder-workspaces/folder-workspace-host-id'
 import type { ProjectGroup } from '../../../shared/project/groups/project-group-types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { resolveTerminalWorkspacePath } from '../../../shared/shell/launch/terminal-startup-cwd'
 import { isFloatingWorkspaceId } from '../../../shared/workspace/identity/floating-workspace-worktree'
@@ -14,6 +19,12 @@ import type { AgentSessionConversationView } from '../../../shared/agent-session
 export type ForkWorkspaceFolderStore = {
   getFolderWorkspace?: (id: string) => FolderWorkspace | undefined
   getProjectGroups?: () => ProjectGroup[]
+  /** The rest is for moved agents (BAD-2244, `moved-agents/moved-agent-place.ts`). */
+  getRepos?: () => readonly Repo[]
+  getAllWorktreeMetaForHost?: (hostId: ExecutionHostId) => Readonly<Record<string, unknown>>
+  getWorkspaceSession?: (
+    hostId?: ExecutionHostId
+  ) => Pick<WorkspaceSessionState, 'tabsByWorktree' | 'terminalLayoutsByTabId'> | undefined
 }
 
 export type ForkWorkspaceFolderRuntime = {
@@ -27,6 +38,10 @@ let runtime: ForkWorkspaceFolderRuntime | null = null
 /** Points the lookup at this host's store; until then a folder workspace resolves to nothing. */
 export function installForkWorkspaceFolders(next: ForkWorkspaceFolderRuntime | null): void {
   runtime = next
+}
+
+export function forkWorkspaceFolderStore(): ForkWorkspaceFolderStore | null {
+  return runtime?.parts.host.requireStore() ?? null
 }
 
 function localFolderOf(folderWorkspaceId: string): string | null {

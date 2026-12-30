@@ -13,6 +13,7 @@ import {
 import { noteCommandGuardChat, noteCommandGuardChatAnswers } from './command-guards-chat-registry'
 import { commandGuardChatSurface, liveCommandGuardChats } from './command-guards-live-chats'
 import { forkCommandGuardsReady, guardShellCommand } from './command-guards-live'
+import { forkMovedChatPlace } from '../moved-agents/moved-agent-place'
 import { forkNoteAgentShellAdb } from '../android-clipboard-person/agent-shell-adb'
 
 function workspaceOf(sessionId: string, cwd: string): string {
@@ -51,7 +52,6 @@ export function forkChatGuardOptions<T extends Pick<Options, 'hooks'>>(
   cwd: string
 ): T {
   noteCommandGuardChat(sessionId, commandGuardChatSurface(sessionId), liveCommandGuardChats)
-  const workspaceId = workspaceOf(sessionId, cwd)
   const guard: HookCallback = async (input) => {
     if (input.hook_event_name !== 'PreToolUse') {
       return {}
@@ -65,6 +65,9 @@ export function forkChatGuardOptions<T extends Pick<Options, 'hooks'>>(
     if (command === null || !(await forkCommandGuardsReady())) {
       return {}
     }
+    // Read at each call (BAD-2244): a moved chat keeps its folder, and that folder's project's rules.
+    const filed = workspaceOf(sessionId, cwd)
+    const workspaceId = forkMovedChatPlace(filed, cwd)?.workspaceId ?? filed
     const reason = await guardShellCommand({
       agent: 'claude',
       surface,

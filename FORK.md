@@ -11751,7 +11751,8 @@ ones `SLRM-123 `).
     - **terminal**: the PreToolUse hook script Orca installs, macOS and Linux (Claude's Windows
       script, SSH and WSL hosts post to a relay that cannot answer). The workspace root comes
       from `forkLocalWorkspaceFolder`, so a folder workspace (`folder:<id>`) is guarded at its
-      folder (BAD-678). A shell call whose workspace has no folder on this host (a folder
+      folder (BAD-678); for a terminal moved to another workspace it is the one it came from
+      (BAD-2244, "Moved agents"). A shell call whose workspace has no folder on this host (a folder
       workspace on an SSH host or a WSL path, or one the host does not know) goes through, and
       the terminal row then shows as unguarded and says how many workspaces. A live Claude
       terminal in such a workspace counts too, before any call, and a workspace with no live
@@ -18168,6 +18169,7 @@ Apply these in this order. Each one is a single commit.
 902. `BAD-2250 files.delete and files.rename refuse the workspace folder itself and its .git, in every spelling macOS and Windows open as that folder`
 903. `BAD-2248 Discard keeps a separate repository inside the workspace that holds work or cannot be read and names its commits; only a person's second yes in the window discards it`
 904. `BAD-2255 Upstream v1.4.328 merged: an agent's install, probe or removal of an ACP registry program and a plugin chat app's setup wait for a person, and a .deb or .rpm never registers or follows upstream's package repository`
+905. `BAD-2244 Turn checkpoints and the command guard act on the folder an agent works in after it was moved to another workspace, and on that folder's project's allow list`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -24798,6 +24800,19 @@ after a move (a chat's `launchDirectory`, a terminal tab's `startupCwd`). A fold
 in use for the worker cleanup (`worker-archive-cleanup.ts`), a bot's own removal of a worker's workspace
 (`command-guards-own-worker-live.ts`) and `worktree.reclaim` (`fork-worktree-reclaim.ts`). A person's own
 delete still goes ahead, as upstream asks first.
+The scheduled workspace cleanup has upstream's own check since v1.4.328 (`workspace-cleanup-open-work.ts`,
+#95418), so the fork adds none there (BAD-2245).
+BAD-2244: hooks and status rows name the workspace a moved agent is filed under, so its turns were
+checkpointed there, a restore in its real folder was not refused while it was busy, and the guard judged it
+by the other workspace's branch and folder. `moved-agent-place.ts` tells the real workspace: a terminal's
+from the mark the move leaves on its panes (`movedPtyIdsByLeafId`) with the terminal's id and the tab's
+`startupCwd`, a chat's from its `launchDirectory`. `turn-checkpoint-live.ts` and `command-guards-live.ts` ask
+it at each event, and `command-guards-native-chat.ts` takes the allow list from it. An unmarked terminal,
+one opened with a folder elsewhere included, is read as before. So is an agent whose old workspace Orca has
+no record of (removed since), or on another host: the workspace it is filed under then stands. The chat's
+record comes through `moved-agent-chats-slot.ts`: the CLI project reaches the guard, and importing the
+record store there breaks its typecheck. Test:
+`moved-agent-place.test.ts`, moves by the real layout command.
 
 Looked at beyond the card:
 

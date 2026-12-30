@@ -47,6 +47,7 @@ import {
   settleCommandGuardStart,
   waitForCommandGuardStart
 } from './command-guards-start-wait'
+import { forkMovedAgentPlace } from '../moved-agents/moved-agent-place'
 import { forkLocalWorkspaceFolder } from '../workspace-folder/workspace-folder-path'
 import { noteUnguardedTerminalWorkspace } from './command-guards-terminal-gaps'
 import { forkNoteAgentShellAdb } from '../android-clipboard-person/agent-shell-adb'
@@ -221,7 +222,9 @@ export async function forkCommandGuardAnswer(
     if (!decides || !owner.worktreeId) {
       return null
     }
-    const root = forkLocalWorkspaceFolder(owner.worktreeId)
+    // BAD-2244: a moved terminal still works in the folder it came from, under that project's rules.
+    const moved = forkMovedAgentPlace(owner.paneKey, owner.worktreeId)
+    const root = moved?.folder ?? forkLocalWorkspaceFolder(owner.worktreeId)
     if (!root) {
       noteUnguardedTerminalWorkspace(owner.worktreeId)
       return null
@@ -230,7 +233,7 @@ export async function forkCommandGuardAnswer(
       agent: source,
       surface: 'terminal',
       command,
-      workspaceId: owner.worktreeId,
+      workspaceId: moved?.workspaceId ?? owner.worktreeId,
       root,
       paneKey: owner.paneKey
     })
