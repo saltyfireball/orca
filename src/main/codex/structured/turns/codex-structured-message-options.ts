@@ -1,5 +1,3 @@
-import { withEscapedCommands } from '../../../acp/turns/acp-prompt-content'
-import { forkInertSkills } from '#shared/fork/inert-mentions'
 import { codexAcquireCatalogListing } from '../catalog/codex-structured-catalog-entry'
 import { listCodexModelPages } from '../catalog/codex-structured-model-catalog'
 import { checkDispatchAuthority } from './codex-structured-dispatch-authority'
@@ -236,9 +234,7 @@ export function turnInputFor(
     ? [{ type: 'text', text: mcpAppContext }]
     : []
   let text = ''
-  // Fork (BAD-2258): a `$name` in words that are not the owner's loads no skill.
-  const inert = withEscapedCommands(body, undefined, forkInertSkills)
-  for (const block of inert.blocks) {
+  for (const block of body.blocks) {
     if (block.type === 'text' && block.text.length > 0) {
       input.push({ type: 'text', text: block.text })
       text += `${block.text}\n`

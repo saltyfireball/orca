@@ -36,7 +36,8 @@ export type CodexTestChat = {
 
 /** `answer` replies to a request before the stand-in's own answers; undefined leaves it to them. */
 export async function openCodexTestChat(
-  answer: (method: string, params: Record<string, unknown>) => unknown = () => undefined
+  answer: (method: string, params: Record<string, unknown>) => unknown = () => undefined,
+  hostDeps: Partial<ConstructorParameters<typeof StructuredAgentSessionHost>[0]> = {}
 ): Promise<CodexTestChat> {
   const sessionId = `codex-chat-${randomUUID()}`
   const root = await mkdtemp(join(tmpdir(), 'fork-mcp-down-codex-'))
@@ -124,7 +125,8 @@ export async function openCodexTestChat(
     checkpointFolder: (_location, folder) => folder,
     probeOwner: createStructuredAgentSessionOwnerProbe('local', async () => ({
       outcome: 'pid-absent'
-    }))
+    })),
+    ...hostDeps
   })
 
   const params = {

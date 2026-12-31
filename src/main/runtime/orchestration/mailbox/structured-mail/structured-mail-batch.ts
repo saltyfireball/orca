@@ -13,6 +13,7 @@ import {
   formatMessagePointer
 } from '../formatting/message-formatting'
 import { structuredAgentSessionBlocksTooLarge } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
+import { forkItemMailQuoted } from '../../../../fork/bot-items/item-mail-quoted'
 import { botItemMailImageBlocks } from './bot-item-mail-images'
 import {
   structuredMailBatchSource,
@@ -129,6 +130,9 @@ export function structuredMailBatchMessage(
     kind: 'message',
     role: 'user',
     blocks,
+    ...forkItemMailQuoted(
+      members.map(({ message }, index) => ({ message, content: contents[index]! }))
+    ),
     from: {
       ...from,
       orchestration: {

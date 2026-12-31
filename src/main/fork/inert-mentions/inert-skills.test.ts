@@ -9,6 +9,7 @@ import { automationRunEventBlock } from '../../automations/automation-event-prom
 import { botMessageBody } from '../../bots/runs/bot-run-message-body'
 import { turnInputFor } from '../../codex/structured/turns/codex-structured-message-options'
 import { buildPrNudgeReviewMessage } from '../pr-nudge/pr-nudge-message'
+import { forkMessageWordsFor } from './codex-message-words'
 import { formatWebhookPayloadBlock } from '../webhooks/webhook-payload'
 import {
   buildForkReviewGuidePrompt,
@@ -26,7 +27,7 @@ const WORDS = 'run $greet, `echo $HOME ${PATH} $(id)`, [$greet](/s/SKILL.md), co
 /** What a Codex chat sends for this message. */
 const codexReads = (body: Parameters<typeof turnInputFor>[1]) =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only skillReport is read, and it may be absent.
-  turnInputFor({} as never, body)
+  turnInputFor({} as never, forkMessageWordsFor('codex', body))
     .map((part) => part.text)
     .join('\n')
 

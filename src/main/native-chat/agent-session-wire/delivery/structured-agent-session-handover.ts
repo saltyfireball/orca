@@ -38,6 +38,7 @@ import {
   hasConversationHistorySinceClear,
   hasProviderHandoffBeenConsumed
 } from '../operations/structured-agent-session-provider-handoff'
+import { forkMessageWordsFor } from '../../../fork/inert-mentions/codex-message-words'
 import { structuredAgentSessionRideAlong } from '../structured-agent-session-ride-along'
 import {
   markStructuredAgentSessionInputUnadmitted,
@@ -91,11 +92,14 @@ export async function beginSubmissionHandover(
   let providerHandoffText: string | null = null
   let providerHandoffPending = false
   const rideAlong = structuredAgentSessionRideAlong(ctx, submission, body)
-  const outgoing = (): AgentJournalMessageItem =>
-    rideAlong.outgoing(
-      carried ? withStoppedHistory(body, carried.messages) : body,
+  const outgoing = (): AgentJournalMessageItem => {
+    // Fork (BAD-2301): escaped while its quoted spans still say where they are.
+    const words = forkMessageWordsFor(ctx.record?.()?.provider, body)
+    return rideAlong.outgoing(
+      carried ? withStoppedHistory(words, carried.messages) : words,
       providerHandoffText
     )
+  }
   const loadProviderHandoff = async (): Promise<void> => {
     const rec = ctx.record?.()
     const boundary = rec?.providerContextBoundary

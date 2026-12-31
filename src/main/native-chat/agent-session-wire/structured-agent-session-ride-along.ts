@@ -30,6 +30,7 @@ import {
   sendCarriesRideAlong,
   withRideAlong
 } from './structured-agent-session-automation-results'
+import { forkContextFor } from '../../fork/inert-mentions/codex-message-words'
 import { workerMailLine } from './structured-worker-mail-line'
 import {
   markReplacementCaughtUp,
@@ -181,7 +182,8 @@ export function structuredAgentSessionRideAlong(
           : body.memorySource && !body.origin && !body.from
             ? '[Orca sent this background update. No person sent a new message.]'
             : null
-      const ahead = [
+      const provider = ctx.record?.()?.provider
+      const others = [
         handoff,
         catchUp?.text,
         mentions,
@@ -189,11 +191,14 @@ export function structuredAgentSessionRideAlong(
         ...limitedWorkflows,
         source && !isPromptCommand(body) ? source : null
       ].filter((part): part is string => !!part)
+      // Fork (BAD-2301): history, results and names are no request. The plan is the owner's own.
+      const ahead = forkContextFor(provider, others)
+      const read = forkContextFor(provider, automationResultsRideAlong(results))
       const compose = (
         words: AgentJournalMessageItem,
         text = plan?.text
       ): AgentJournalMessageItem => {
-        const parts = [...ahead, ...(text ? [text] : []), ...automationResultsRideAlong(results)]
+        const parts = [...ahead, ...(text ? [text] : []), ...read]
         return !carried && text
           ? // One context block ahead of the words: merging them would glue it on with a single `\n`.
             { ...words, blocks: [{ type: 'text', text: parts.join('\n\n') }, ...words.blocks] }
@@ -201,7 +206,7 @@ export function structuredAgentSessionRideAlong(
       }
       // A plan may only vouch for what the launch gave, with nothing to say.
       const message = compose(sent)
-      const line = ctx.record?.()?.provider === 'codex' ? workerMailLine(ctx.sessionId, sent) : null
+      const line = provider === 'codex' ? workerMailLine(ctx.sessionId, sent) : null
       const standing = plan?.standing
       if (!line && !standing) {
         // Unchanged, it must stay the same object: `dispatchedBody` keeps its quoted spans by that.

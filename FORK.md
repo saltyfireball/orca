@@ -16900,6 +16900,13 @@ ones `SLRM-123 `).
     thread, an automation's event, a room's history) are escaped as the turn is sent, so the chat still
     shows them as written. A connector message nobody is named for is such a span as a whole. A `$name`
     the owner types still loads its skill.
+  - **With context ahead (BAD-2301).** The spans count from the start of the message's own words, and Orca
+    puts context ahead of those: one line on every automation run, a plan, mentions, a history. The escape
+    was done after that, so it landed too early: the outsider's last words stayed live and the owner's
+    last ones were escaped. It is now done before any context goes in front. Context that repeats others
+    (a history, automation results, bots' and people's names) is escaped whole; SOUL.md and memory are not.
+    Item mail that is not all the owner's own writing, such as a teammate's comment, is a marked span too.
+    The title of an item is not, in mail about the owner's own comment on it.
   - **For every agent,** since the prompt is made before its reader is known: Resolve comments, Fix checks,
     the PR nudges and the babysitter, where it stands in JSON and reads the same, and a webhook's payload.
   - **A history handed over to Codex (BAD-2276)** has it throughout, the owner's old words and the chat's
@@ -16911,7 +16918,7 @@ ones `SLRM-123 `).
     answer gets its `$` back before it is parsed. Another agent reads and answers as before.
     Code: `forkInertSkills` in `src/shared/fork/inert-mentions.ts`, `inert-generation-context.ts` and
     `readBy` in `chat-handoff-service.ts`. Tests: `src/main/fork/inert-mentions/inert-skills.test.ts` and
-    `chat-handoff-service.test.ts`.
+    `chat-handoff-service.test.ts`; `inert-skills-context.test.ts` runs the real chat host and Codex adapter.
 
 - **A terminal tool's page opens as `orca <url>` with exit 0 (BAD-1869).** Upstream already sets
   `BROWSER` in terminals of a headless or paired server to the orca launcher (`assembly.ts`,
@@ -18728,6 +18735,7 @@ Apply these in this order. Each one is a single commit.
 952. `BAD-2320 The text that carries a chat on after a restart or crash says not to retry what the user declined, and names an approval nobody answered`
 953. `BAD-2314 A pending Claude loop or cron is named in the update and quit questions, holds an automatic update for at most 60 minutes and idle sleep for at most 24 hours, and its end is said in the chat`
 954. `BAD-2311 A message Claude had not saved when Orca stopped is sent once after the restart, or waits as Not confirmed with Send again`
+955. `BAD-2301 In a Codex chat the $name escape lands on the outside words also when Orca puts context ahead of them, and a teammate's item comment has it too`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -21549,8 +21557,11 @@ Upstream files only get short hooks, which keeps merges small:
   `forkInertPullRequestContext` (every template variable too), told which agent writes (BAD-2276), and read the
   answer through `forkWriterAnswer`. A text field upstream adds to a context goes in there. A merge that drops one
   fails `inert-mentions.test.ts`.
-- Other people's $name (BAD-2258): `turnInputFor` in `codex-structured-message-options.ts` reads its
-  blocks through `withEscapedCommands` (exported from `acp-prompt-content.ts`), `plainTurn` in
+- Other people's $name (BAD-2258, BAD-2301): `outgoing` in `structured-agent-session-handover.ts` takes the
+  message from `forkMessageWordsFor` (over `withEscapedCommands`, exported from `acp-prompt-content.ts`) before
+  the stopped history and all context, `outgoing` in `structured-agent-session-ride-along.ts` passes what it puts
+  ahead, the plan excepted, through `forkContextFor`, `structuredMailMessage` and `structuredMailBatchMessage`
+  spread `forkItemMailQuoted` (a merge that drops one of these fails `inert-skills-context.test.ts`), `plainTurn` in
   `external-conversation-chat-send.ts` marks a message without an asker as quoted, and the JSON of
   `pr-comments-resolution-prompt.ts` and `pr-checks-fix-prompt.ts` goes through `forkInertSkills`. A merge
   that drops one fails `inert-skills.test.ts`, `plainTurn` excepted: check that one by eye.

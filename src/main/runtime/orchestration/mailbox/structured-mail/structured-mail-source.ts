@@ -1,6 +1,7 @@
 import type { ChatMailPlace } from '#shared/connectors/external-conversation-link'
 import { BOT_ITEM_MAIL_SENDER } from '#shared/bots/items/bot-item-mail-sender'
 import { forkItemCommentByOf } from '../../../../fork/bot-items/item-comment-by'
+import { forkItemMailQuoted } from '../../../../fork/bot-items/item-mail-quoted'
 import { AGENT_STATUS_RULE } from '#shared/orchestration/mailbox/agent-status-rule'
 import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
@@ -87,6 +88,7 @@ export function structuredMailMessage(input: {
           role: 'user',
           blocks: [...(noted ?? whole), ...botItemMailImageBlocks(input.message)],
           ...forkItemCommentByOf(input.message),
+          ...forkItemMailQuoted([{ message: input.message, content: formatted.content }]),
           from: {
             ...from,
             orchestration: {
