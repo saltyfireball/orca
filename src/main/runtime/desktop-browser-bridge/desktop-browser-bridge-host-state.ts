@@ -4,6 +4,7 @@ import {
   DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE,
   DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_MESSAGE,
   type DesktopBrowserBridgeEvent,
+  type DesktopBrowserBridgeRequest,
   type DesktopBrowserBridgeResultParams,
   type DesktopBrowserBridgeUnroutedReason
 } from '#shared/browser/client-hosting/desktop-browser-bridge-protocol'
@@ -11,7 +12,7 @@ import type { StagedResultChunks } from '../browser-host/commands/staged-result-
 import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '#shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
 import { ORCAD_WSL_HOST_ENV } from '#shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 
-export type DesktopBrowserBridgeForward = {
+export type DesktopBrowserBridgeForward = Pick<DesktopBrowserBridgeRequest, 'forkBrowserChat'> & {
   method: string
   params: Record<string, unknown>
   workspaceId?: string

@@ -202,6 +202,8 @@ export const DesktopBrowserBridgeRequest = lazyZodSchema(() =>
     workspaceId: z.string().min(1).max(MAX_WORKSPACE_ID_LENGTH).optional(),
     /** orcad accepts desktopBrowserBridge.resultChunk; older ones omit it and older desktops ignore it. */
     stagedResults: z.literal(true).optional(),
+    /** Fork (BAD-2285): what orcad says of the chat that calls, checked where it is read; older ones omit it. */
+    forkBrowserChat: z.unknown().optional(),
     params: z
       .record(z.string(), z.unknown())
       .refine(

@@ -34,6 +34,7 @@ import { ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY } from '../../shared/orchestr
 import { buildRuntimeRequestEnvelope } from './connection/runtime-request-envelope'
 import type { RemoteRuntimeCompatGate } from './connection/remote-runtime-compat-gate'
 import { OrchestrationRequestEvidence } from '../orchestration/identity/orchestration-compatibility-envelope'
+import { forkWithBrowserChatWord } from '../fork/browser-chat-word'
 import {
   forkWithPersonsAnswer,
   resolveLocalReplyTimeoutMs,
@@ -205,7 +206,8 @@ export class RuntimeClient {
           timeoutMs: effectiveTimeoutMs,
           responseTimeoutMs: resolveRemoteReplyTimeoutMs(method, effectiveTimeoutMs, options),
           signal: options?.signal,
-          envelope,
+          // Fork (BAD-2285): the paired computer asks its person as for a chat of its own.
+          envelope: await forkWithBrowserChatWord(this.userDataPath, method, envelope),
           requestSelection: options?.requestSelection,
           statusProbe: options?.statusProbe === true
         })

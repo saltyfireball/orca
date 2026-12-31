@@ -212,6 +212,7 @@ export class DesktopBrowserBridgeRegistry {
             options.timeoutMs - DESKTOP_DEADLINE_MARGIN_MS
           ),
           ...(request.workspaceId ? { workspaceId: request.workspaceId } : {}),
+          ...(request.forkBrowserChat ? { forkBrowserChat: request.forkBrowserChat } : {}),
           stagedResults: true
         })
         emitted = true

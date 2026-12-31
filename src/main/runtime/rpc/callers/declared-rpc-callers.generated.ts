@@ -848,6 +848,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'fork.bots.purpose.set': CALLERS_0,
   'fork.bots.unreadRequests': CALLERS_0,
   'fork.browserTabs.allowed': CALLERS_0,
+  'fork.browserTabs.caller': CALLERS_0,
   'fork.browserTabs.forget': CALLERS_0,
   'fork.cardRoute.claims': CALLERS_0,
   'fork.cardRoute.start': CALLERS_0,

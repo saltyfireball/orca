@@ -149,7 +149,10 @@ export class BrowserRpcRouting {
   routeToDesktopBridge(
     method: string,
     params: unknown,
-    context: Pick<RpcContext, 'caller' | 'signal' | 'orchestrationCompatibilityEvidence'>
+    context: Pick<
+      RpcContext,
+      'caller' | 'signal' | 'orchestrationCompatibilityEvidence' | 'forkBrowserChat'
+    >
   ): Promise<DesktopBrowserBridgeRoute> {
     return routeDesktopBrowserBridgeRpc({
       method,
@@ -157,6 +160,7 @@ export class BrowserRpcRouting {
       caller: context.caller,
       requester: context.orchestrationCompatibilityEvidence,
       signal: context.signal,
+      forkBrowserChat: context.forkBrowserChat,
       hostEnabled: isDesktopBrowserBridgeHostEnabled(),
       registry: this.host.getDesktopBridge(),
       // This runtime lists/retires desktop-hosted pages even while their desktop is gone, so those commands need no bridge.

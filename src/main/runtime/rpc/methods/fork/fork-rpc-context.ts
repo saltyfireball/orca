@@ -2,6 +2,14 @@
 // and this module rides on its caller scope import.
 export type { RpcCallerScope } from '../../callers/rpc-caller-scope'
 
+import type { ForkBrowserChatWord } from '#shared/fork/browser-chat-word'
+
+/** Fork fields of RpcRequest, for the same reason. */
+export type ForkRpcRequest = {
+  // Fork (BAD-2285): untrusted wire input; another host's word on the chat a browser call is from.
+  forkBrowserChat?: unknown
+}
+
 export type ForkRpcContext = {
   // Fork (BAD-1731): the local socket's CLI process id (null: none sent); undefined elsewhere.
   forkSocketCallerPid?: number | null
@@ -14,4 +22,6 @@ export type ForkRpcContext = {
   forkCallerGone?: AbortSignal
   // Fork (BAD-2240): the caller's TCP port when its connection comes from this computer itself.
   forkSameComputerPort?: number
+  // Fork (BAD-2285): this host's word on the calling chat, for the desktop its browser call goes to.
+  forkBrowserChat?: () => Promise<ForkBrowserChatWord>
 }

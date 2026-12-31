@@ -26,6 +26,8 @@ type RemoteCliBrowserScope = {
   /** Attachment lifetime, independent of individual command cancel/deadline. */
   hostRevoked?: AbortSignal
   admitGuest?: (webContentsId: number) => boolean
+  /** Fork (BAD-2285): the host's untrusted word on the chat that calls. */
+  forkBrowserChat?: unknown
 }
 
 const scope = new AsyncLocalStorage<RemoteCliBrowserScope>()
@@ -36,7 +38,8 @@ export function runInRemoteCliBrowserScope<T>(
   revoked?: AbortSignal,
   admitGuest?: (webContentsId: number) => boolean,
   hostRevoked?: AbortSignal,
-  controller?: RemoteCliBrowserController
+  controller?: RemoteCliBrowserController,
+  forkBrowserChat?: unknown
 ): Promise<T> {
   return scope.run(
     {
@@ -44,7 +47,8 @@ export function runInRemoteCliBrowserScope<T>(
       ...(revoked ? { revoked } : {}),
       ...(admitGuest ? { admitGuest } : {}),
       ...(hostRevoked ? { hostRevoked } : {}),
-      ...(controller ? { controller } : {})
+      ...(controller ? { controller } : {}),
+      forkBrowserChat
     },
     run
   )
@@ -95,6 +99,10 @@ export function remoteCliBrowserScopeWorkspaceId(): string | undefined {
 
 export function remoteCliBrowserScopeController(): RemoteCliBrowserController | undefined {
   return scope.getStore()?.controller
+}
+
+export function remoteCliBrowserScopeForkChat(): unknown {
+  return scope.getStore()?.forkBrowserChat
 }
 
 /** Prevent long-lived resources from inheriting a command's host scope. */

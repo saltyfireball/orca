@@ -28,6 +28,8 @@ import {
   desktopBrowserBridgePageTarget,
   type DesktopBrowserBridgeRoutingTarget
 } from './desktop-browser-bridge-routing-state'
+import type { ForkBrowserChatWord } from '#shared/fork/browser-chat-word'
+import { PAIRING_PERSON_CONFIRM_WAIT_MS } from '#shared/fork/pairing-person'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 export type DesktopBrowserBridgeRoute = { handled: false } | { handled: true; result: unknown }
@@ -46,6 +48,8 @@ export async function routeDesktopBrowserBridgeRpc(options: {
   localBrowserAvailable: boolean | (() => boolean)
   resolveWorkspace(selector: string): Promise<{ id: string }>
   signal?: AbortSignal
+  /** Fork (BAD-2285): this host's word on the chat that calls. */
+  forkBrowserChat?: () => Promise<ForkBrowserChatWord>
 }): Promise<DesktopBrowserBridgeRoute> {
   const { method } = options
   if (
@@ -145,6 +149,7 @@ export async function routeDesktopBrowserBridgeRpc(options: {
     delete params.worktree
   }
   const hostFiles = await hostFileTransfer(forwardedMethod, params)
+  const forkBrowserChat = await options.forkBrowserChat?.()
   // Select after the last await: another desktop can attach while resolving workspace or files.
   const selected = options.registry.selectAttachment(routingTarget)
   const { attachmentId, enforcesExpectUrl, capabilities } = selected
@@ -204,9 +209,16 @@ export async function routeDesktopBrowserBridgeRpc(options: {
       params,
       ...(workspaceId ? { workspaceId } : {}),
       attachmentId,
-      ...hostFiles
+      ...hostFiles,
+      ...(forkBrowserChat ? { forkBrowserChat } : {})
     },
-    { timeoutMs: forwardTimeoutMs(forwardedMethod, params), signal: options.signal }
+    {
+      timeoutMs:
+        forwardTimeoutMs(forwardedMethod, params) +
+        // Fork (BAD-2285): the desktop may first wait for a person's answer.
+        (forkBrowserChat?.fullAccess === false ? PAIRING_PERSON_CONFIRM_WAIT_MS : 0),
+      signal: options.signal
+    }
   )
   const resultPageId =
     isPlainRecord(result) && typeof result.browserPageId === 'string'

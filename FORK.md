@@ -1297,15 +1297,24 @@ ones `SLRM-123 `).
     - **This computer under another name.** A chat that names its own computer as a paired one
       (`--environment`, a pairing code) is found by the process at the other end of the connection and
       asked all the same. That cannot be read on Windows, over the relay, or behind a tunnel; such a
-      call counts as another computer's.
+      call is judged as another computer's, below.
+    - **Another computer's chat (BAD-2285).** A command from a chat or an Orca terminal of a paired
+      computer, or of an SSH host that uses this desktop as its browser, says what that host knows of
+      it: its permission mode, whether a person started its turn, and its name. It is then asked,
+      refused or let through as one of this computer is, and the card says where it runs. An Allow
+      counts for that chat on that host. The orca CLI asks its own computer's app before it calls a
+      paired one (`fork.browserTabs.caller`); a server adds the word itself when it sends a command to
+      a desktop. The word is as good as the pairing: it is not signed, and a client that leaves it out
+      is let through. So is an older host, one whose app is not running, and an agent there outside
+      Orca's chats and terminals: they say nothing, and their calls go on as before.
     - **An agent outside Orca's chats and terminals** (one a script or another terminal app started) is
       asked as well: Orca cannot see whether it is on Full access or whether anyone is there, so it waits
       for the card and is refused when nobody answers.
-    - **Not covered.** Calls from another computer, over a pairing or an SSH host, go on as before: they do
-      not say whether their chat is on Full access. Teammates and phones keep the limits they had.
+    - **Not covered.** Teammates and phones keep the limits they had.
       `eval document.cookie` and a network capture in the agent's own tab are not asked about, and that
       tab shares the person's sign-ins. After a restart Orca asks again, also for tabs agents opened before.
-    - **Test.** `browser-tab-person.test.ts` (the CLI's evidence, the real dispatcher, a real chat host) and
+    - **Test.** `browser-tab-person.test.ts` (the CLI's evidence, the real dispatcher, a real chat host),
+      `browser-chat-word.test.ts` (two real servers over a pairing, the real CLI client, the SSH bridge) and
       `agent-debugger-release.fork.test.ts` (the real sessions, queues, proxy and page control).
   - **What an agent may still write alone.** Exactly the keys of
     `src/shared/fork/settings-catalog/settings-reviewed-writable.ts` (it joins its `-fork`, `-look`
@@ -18872,6 +18881,7 @@ Apply these in this order. Each one is a single commit.
 964. `BAD-2327 A Windows hook without the native helper gives curl its tokens in a config file, not on the command line`
 965. `BAD-2299 orca browser exec refuses get cdp-url, alone and in a batch: the address of the browser's debugger opens every site's cookies`
 966. `BAD-2298 A stream shows the browser tab the person was asked about, and a terminal automation run no person started is refused at once instead of waiting for an answer`
+967. `BAD-2285 A browser command from a chat of a paired computer or an SSH host says which permission mode the chat has, so this computer asks, refuses or lets it through as its own; an older host's goes on as before`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -21543,6 +21553,13 @@ Upstream files only get short hooks, which keeps merges small:
   `reused-tool-id.test.ts`.
 - No debugger address from `browser exec` (BAD-2299), one check in
   `assertAgentBrowserPassthroughStaysOnPage`; a merge that drops it fails `debugger-address.test.ts`.
+- Another host's word on its chat (BAD-2285), small edits in stock files, the field `forkBrowserChat` in
+  each: `client.ts` of the CLI adds it (`forkWithBrowserChatWord`), `runtime-rpc-envelope.ts`,
+  `serializeRemoteRuntimeRpcRequest` and `RpcRequest` carry it; for the SSH bridge `dispatcher.ts` and
+  `browser-rpc-routing.ts` hand it on, `desktop-browser-bridge-route.ts` (which also waits longer),
+  `-host-state.ts`, `-registry.ts` and `-protocol.ts` send it, and `desktop-browser-bridge-executor.ts`
+  puts it in the command's scope (`remote-cli-browser-scope.ts`). `orchestration-compatibility-envelope.ts` names the caller to
+  `fork.browserTabs.caller`. A merge that drops one fails `browser-chat-word.test.ts`.
 - A question before a person's tab (BAD-2240), small edits in stock files: both paths of `dispatcher.ts`
   call `forkBrowserTabPerson` before the handler and use the params it returns (the stream's too,
   BAD-2298), and the unary one calls `done` after it; `ws-transport.ts` and

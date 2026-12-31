@@ -5,6 +5,9 @@ import {
   ForkBrowserTabGrantForgetParams,
   ForkBrowserTabGrantListParams
 } from '#shared/fork/browser-tab-ask'
+import type { ForkBrowserChatWordReply } from '#shared/fork/browser-chat-word'
+import { forkBrowserCallAsker } from '../../../../fork/browser-tab-person/browser-call-asker'
+import { forkBrowserChatWordOf } from '../../../../fork/browser-tab-person/browser-chat-word'
 import {
   forkBrowserTabGrants,
   forkForgetBrowserTabGrant
@@ -26,5 +29,24 @@ export const FORK_BROWSER_TABS_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: ForkBrowserTabGrantForgetParams,
     handler: ({ id }) => forkForgetBrowserTabGrant(id)
+  }),
+  // BAD-2285: read by the orca CLI of a chat or terminal here before its command goes to a paired computer.
+  defineMethod({
+    name: 'fork.browserTabs.caller',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: ForkBrowserTabGrantListParams,
+    handler: async (_params, context): Promise<ForkBrowserChatWordReply> => {
+      const asker =
+        context.caller?.kind === 'local-cli'
+          ? await forkBrowserCallAsker(
+              context,
+              'fork.browserTabs.caller',
+              context.orchestrationCompatibilityEvidence
+            )
+          : null
+      return { chat: asker && (await forkBrowserChatWordOf(asker)) }
+    }
   })
 ] as const

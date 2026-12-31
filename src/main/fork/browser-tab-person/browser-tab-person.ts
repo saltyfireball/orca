@@ -7,23 +7,24 @@ import {
   forkBrowserCallMayAsk,
   forkBrowserTabAskOn
 } from '#shared/fork/browser-tab-ask'
+import type { ForkBrowserChatWord } from '#shared/fork/browser-chat-word'
 import { forkPersonAskReason } from '#shared/fork/pairing-person-ask-text'
-import type { OrchestrationCompatibilityEvidence } from '#shared/orchestration/orchestration-compatibility-evidence'
-import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { remoteCliBrowserScopeWorkspaceId } from '../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import { isAgentRpcCaller } from '../../runtime/rpc/callers/rpc-caller-identity'
-import type { RpcContext } from '../../runtime/rpc/core'
-import { forkChatTurnStartedByPerson } from '../computer-foreground/chat-turn-starter'
+import type { RpcContext, RpcRequest } from '../../runtime/rpc/core'
 import { forkAskerLabel } from '../pairing-person/person-ask-names'
 import {
   forkRequirePairingPerson,
   PairingCallerGoneError,
   PairingNeedsPersonError
 } from '../pairing-person/pairing-person-gate'
+import { forkBrowserAskerUnattended } from './browser-asker-unattended'
 import { forkBrowserCallAsker, type BrowserCallAsker } from './browser-call-asker'
+import { forkBrowserChatWordOf, forkStatedBrowserAsker } from './browser-chat-word'
 import {
   forkBrowserCallTarget,
   forkCallReadsCookies,
+  forkEveryTab,
   forkIsAgentsTab,
   forkSitesOfCall,
   textField
@@ -33,9 +34,15 @@ import {
   forkBrowserSiteAllowed,
   forkNoteAgentTab
 } from './browser-tab-grants'
-import { forkTerminalRunUnattended } from './unattended-terminal-run'
 
-export type ForkBrowserCall = { params: unknown; done: (result: unknown) => void }
+export type ForkBrowserCall = {
+  params: unknown
+  done: (result: unknown) => void
+  /** This host's word on its own chat, for the desktop an SSH host's command goes on to (BAD-2285). */
+  chat?: () => Promise<ForkBrowserChatWord>
+}
+
+type Request = Pick<RpcRequest, 'method' | 'orchestrationCompatibilityEvidence' | 'forkBrowserChat'>
 
 const asking = new Map<string, Promise<void>>()
 
@@ -47,41 +54,49 @@ function askIsOn(ctx: RpcContext): boolean {
   }
 }
 
-/** Hook of the dispatcher, before a browser call is sent anywhere. Null: the call goes on as it is.
- *  A call from another computer, over a pairing or an SSH host's bridge, is not asked about: it does
- *  not say whether its chat is on Full access. */
+/** Hook of the dispatcher, before a browser call is sent anywhere. Null: the call goes on as it is. */
 export function forkBrowserTabPerson(
   ctx: RpcContext,
-  method: string,
-  params: unknown,
-  named: OrchestrationCompatibilityEvidence | undefined
+  request: Request,
+  params: unknown
 ): Promise<ForkBrowserCall> | null {
-  const mayAsk = forkBrowserCallMayAsk(method)
+  const mayAsk = forkBrowserCallMayAsk(request.method)
   if (
-    (!mayAsk && !FORK_BROWSER_OPENS_TAB.has(method)) ||
+    (!mayAsk && !FORK_BROWSER_OPENS_TAB.has(request.method)) ||
     !isAgentRpcCaller(ctx.caller) ||
-    // A teammate's or phone's call keeps its own limits; only this computer's agents are judged here.
-    (ctx.caller?.kind !== 'local-cli' && ctx.forkSameComputerPort === undefined) ||
-    remoteCliBrowserScopeWorkspaceId() !== undefined
+    // A teammate's or phone's call keeps its own limits.
+    (ctx.caller?.kind !== 'local-cli' &&
+      ctx.forkSameComputerPort === undefined &&
+      !(request.forkBrowserChat !== undefined && ctx.callerScope?.kind === 'runtime-paired'))
   ) {
     return null
   }
-  return mayAsk ? beforeUse(ctx, method, params, named) : beforeOpening(ctx, method, params, named)
+  return mayAsk ? beforeUse(ctx, request, params) : beforeOpening(ctx, request, params)
+}
+
+/** Null for a person, and for another computer's call that says nothing of its chat (an older host). */
+async function askerOf(ctx: RpcContext, request: Request): Promise<BrowserCallAsker | null> {
+  const bridged = remoteCliBrowserScopeWorkspaceId() !== undefined
+  const here = bridged
+    ? null
+    : await forkBrowserCallAsker(ctx, request.method, request.orchestrationCompatibilityEvidence)
+  const elsewhere = bridged || ctx.caller?.kind !== 'local-cli'
+  return here ?? (elsewhere ? forkStatedBrowserAsker(ctx, request.forkBrowserChat) : null)
 }
 
 async function beforeOpening(
   ctx: RpcContext,
-  method: string,
-  params: unknown,
-  named: OrchestrationCompatibilityEvidence | undefined
+  request: Request,
+  params: unknown
 ): Promise<ForkBrowserCall> {
-  const asker = await forkBrowserCallAsker(ctx, method, named)
+  const asker = await askerOf(ctx, request)
   // Only a page that was not there before is the agent's.
   const before = asker
-    ? new Set((await ctx.runtime.browserTabList({})).tabs.map(({ browserPageId }) => browserPageId))
+    ? new Set((await forkEveryTab(ctx.runtime)).map(({ browserPageId }) => browserPageId))
     : null
   return {
     params,
+    ...(asker ? { chat: () => forkBrowserChatWordOf(asker) } : {}),
     done: (result) => {
       const page = textField(result, 'browserPageId')
       if (asker && page && !before?.has(page)) {
@@ -107,17 +122,20 @@ function noteNewTabs(result: unknown, asker: BrowserCallAsker): void {
 
 async function beforeUse(
   ctx: RpcContext,
-  method: string,
-  params: unknown,
-  named: OrchestrationCompatibilityEvidence | undefined
+  request: Request,
+  params: unknown
 ): Promise<ForkBrowserCall> {
-  const asker = await forkBrowserCallAsker(ctx, method, named)
+  const asker = await askerOf(ctx, request)
   if (!asker) {
     return { params, done: () => {} }
   }
-  const done = (result: unknown): void => noteNewTabs(result, asker)
+  const { method } = request
+  const go = {
+    done: (result: unknown): void => noteNewTabs(result, asker),
+    chat: () => forkBrowserChatWordOf(asker)
+  }
   if (asker.fullAccess || !askIsOn(ctx)) {
-    return { params, done }
+    return { params, ...go }
   }
   const cookies = forkCallReadsCookies(method, params)
   let answered = params
@@ -126,14 +144,14 @@ async function beforeUse(
   for (;;) {
     const target = await forkBrowserCallTarget(ctx.runtime, answered)
     if (!target || (!cookies && forkIsAgentsTab(target, asker))) {
-      return { params: answered, done }
+      return { params: answered, ...go }
     }
     const sites = forkSitesOfCall(method, answered, target).filter(
       (site) =>
         !onceAllowed.includes(site) && !(asker.owner && forkBrowserSiteAllowed(asker.owner, site))
     )
     if (sites.length === 0) {
-      return { params: answered, done }
+      return { params: answered, ...go }
     }
     await requireYes(asker, sites, cookies, target.tab.title)
     if (!asker.owner) {
@@ -192,19 +210,11 @@ async function askForOwner(
 }
 
 async function refuseUnattended(
-  { ctx, chat, terminalHandle, pty }: BrowserCallAsker,
+  asker: BrowserCallAsker,
   sites: readonly string[],
   cookies: boolean
 ): Promise<void> {
-  const host = chat ? getStructuredAgentSessionHost() : null
-  const unattended = chat
-    ? host !== null && (await forkChatTurnStartedByPerson(host, chat)) === false
-    : (terminalHandle !== undefined &&
-        ctx.runtime.parts.orchestration
-          .getOrchestrationDb()
-          .dispatchLookup.getActiveDispatchForTerminal(terminalHandle) !== undefined) ||
-      (pty !== undefined && forkTerminalRunUnattended(ctx, pty))
-  if (!unattended) {
+  if (!(await forkBrowserAskerUnattended(asker))) {
     return
   }
   const site = sites.join(' and ')

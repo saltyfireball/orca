@@ -1,6 +1,7 @@
 import type { PairedRuntimeConnection } from '../pairing/paired-runtime-connection'
 // Share envelopes across CLI/desktop/non-Electron clients without client-to-client imports.
 import * as z from 'zod'
+import type { ForkBrowserChatWord } from '../../fork/browser-chat-word'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import type { OrchestrationCompatibilityEvidence } from '../../orchestration/orchestration-compatibility-evidence'
 import type { RemoteOwnedPeerRun } from '../../orchestration/remote-owned-wire'
@@ -101,6 +102,8 @@ export type RuntimeOrchestrationEnvelope = {
   idlePassive?: true
   /** A person asked for it: the paired machine may reconnect its running host for it. */
   personAsked?: true
+  /** Fork (BAD-2285): what the sender's own host says of the chat a browser command is from. */
+  forkBrowserChat?: ForkBrowserChatWord
 }
 
 /** Which runtime a request is meant for; a host that is not that runtime refuses it before any handler. */

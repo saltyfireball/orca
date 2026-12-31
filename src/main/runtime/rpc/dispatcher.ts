@@ -185,8 +185,7 @@ export class RpcDispatcher {
       // Fork BAD-1862: a pane any handler starts or types into is judged by this call's caller.
       const { runtime, pinnedCallerScope: scope } = this
       const context = rpcCallContext(runtime, request, options, scope, caller, params)
-      const evidence = request.orchestrationCompatibilityEvidence
-      const asked = forkBrowserTabPerson(context, request.method, params, evidence)
+      const asked = forkBrowserTabPerson(context, request, params)
       // Fork (BAD-2298): the stream shows the page that was asked about, not the one active by now.
       const streamed = asked ? (await asked).params : params
       const result = await forkPaneStarterCall(method.handler, streamed, context, emit)
@@ -251,8 +250,7 @@ export class RpcDispatcher {
     const { runtime } = this
     // Fork (BAD-2240): an agent waits for a person before it uses their tab or reads cookies. Asked
     // of the tab the call really goes to, so its own tab stays free.
-    const evidence = request.orchestrationCompatibilityEvidence
-    const asked = forkBrowserTabPerson(context, request.method, routed, evidence)
+    const asked = forkBrowserTabPerson(context, request, routed)
     const browserCall = asked && (await asked)
     const params = browserCall ? browserCall.params : routed
     const { browserRpcRouting } = runtime.parts.browser
@@ -267,16 +265,14 @@ export class RpcDispatcher {
       recordRuntimeFeatureInteraction(runtime, request.method, result, undefined, request.params)
       return result
     }
-    const desktopBrowser = await browserRpcRouting.routeToDesktopBridge(
-      request.method,
-      params,
-      request.orchestrationCompatibilityEvidence
-        ? {
-            ...context,
-            orchestrationCompatibilityEvidence: request.orchestrationCompatibilityEvidence
-          }
-        : context
-    )
+    const desktopBrowser = await browserRpcRouting.routeToDesktopBridge(request.method, params, {
+      ...context,
+      ...(request.orchestrationCompatibilityEvidence
+        ? { orchestrationCompatibilityEvidence: request.orchestrationCompatibilityEvidence }
+        : {}),
+      // Fork (BAD-2285): the desktop asks as for a chat of its own.
+      forkBrowserChat: browserCall?.chat
+    })
     if (desktopBrowser.handled) {
       return desktopBrowser.result
     }

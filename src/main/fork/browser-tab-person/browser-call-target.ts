@@ -1,6 +1,7 @@
 // BAD-2240: the page a browser call would use, whether a person opened it, and the sites it reaches.
 import type { BrowserTabInfo } from '#shared/browser/runtime/runtime-browser-contracts'
 import { splitAgentBrowserCommandLine } from '../../browser/agent-browser/protocol/agent-browser-passthrough-arguments'
+import { runOutsideRemoteCliBrowserScope } from '../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import type { RpcContext } from '../../runtime/rpc/core'
 import { forkAgentTabOpener } from './browser-tab-grants'
 
@@ -13,6 +14,11 @@ export function textField(value: unknown, name: string): string | undefined {
   const found: unknown =
     typeof value === 'object' && value !== null ? Reflect.get(value, name) : undefined
   return typeof found === 'string' && found ? found : undefined
+}
+
+/** Every tab of this computer, whatever an SSH host's command may reach. */
+export async function forkEveryTab(runtime: Runtime): Promise<readonly BrowserTabInfo[]> {
+  return (await runOutsideRemoteCliBrowserScope(() => runtime.browserTabList({}))).tabs
 }
 
 /** Null when the call names no page of this host; its own handler then says so. */
@@ -30,7 +36,7 @@ export async function forkBrowserCallTarget(
     return tab ? { tab, tabs } : null
   }
   const page = await runtime.parts.browser.browserRpcRouting.resolvePageReference(named, worktree)
-  const { tabs } = await runtime.browserTabList({})
+  const tabs = await forkEveryTab(runtime)
   const listed = tabs.find(
     ({ browserPageId, unifiedTabId }) => browserPageId === page || unifiedTabId === page
   )
@@ -38,8 +44,11 @@ export async function forkBrowserCallTarget(
     return { tab: listed, tabs }
   }
   // A teammate's page is in no list of the host's, but its id reaches it.
-  const shown = await runtime.browserTabShow({ page }).catch(() => null)
-  return shown ? { tab: shown.tab, tabs } : null
+  try {
+    return { tab: (await runtime.browserTabShow({ page })).tab, tabs }
+  } catch {
+    return null
+  }
 }
 
 /** Free without a question: a tab this caller opened, or any agent in the caller's own workspace; a

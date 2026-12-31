@@ -103,6 +103,8 @@ function namesChatCaller(method: string): boolean {
 function namesDesktopBridgeCaller(method: string): boolean {
   return (
     method.startsWith('browser.') ||
+    // Fork (BAD-2285): the host says which mode the chat or terminal has.
+    method === 'fork.browserTabs.caller' ||
     // Fork (BAD-2186): the host asks a person before a chat's or terminal's agent takes the screen.
     method.startsWith('computer.') ||
     method === 'agent.launch' ||

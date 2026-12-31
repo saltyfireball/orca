@@ -34,7 +34,11 @@ import type { OrchestrationEntryCaller } from '../orchestration/addressing/orche
 import type { RpcCallerIdentity } from './callers/rpc-caller-identity'
 import type { OrcadPeerDesktopsResult } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-peer-desktops-contract'
 import type { RpcBinarySender } from './transports/rpc-binary-sender'
-import type { ForkRpcContext, RpcCallerScope } from './methods/fork/fork-rpc-context'
+import type {
+  ForkRpcContext,
+  ForkRpcRequest,
+  RpcCallerScope
+} from './methods/fork/fork-rpc-context'
 import type { RpcMethodPermission } from './callers/rpc-method-permission'
 import type { RpcMethodCallers } from './callers/rpc-method-callers'
 import type { RpcMethodShare } from '../../../shared/bots/sharing/bot-share-rpc-methods'
@@ -118,7 +122,7 @@ export type RpcFailure = {
 
 export type RpcResponse = RpcSuccess | RpcFailure
 
-export type RpcRequest = {
+export type RpcRequest = ForkRpcRequest & {
   id: string
   authToken: string
   method: string

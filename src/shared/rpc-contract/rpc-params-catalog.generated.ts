@@ -2278,6 +2278,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'fork.bots.purpose.set': ForkBotPurposeSetParams,
   'fork.bots.unreadRequests': ForkBotUnreadRequestsParams,
   'fork.browserTabs.allowed': ForkBrowserTabGrantListParams,
+  'fork.browserTabs.caller': ForkBrowserTabGrantListParams,
   'fork.browserTabs.forget': ForkBrowserTabGrantForgetParams,
   'fork.cardRoute.claims': ForkCardRouteClaimsParams,
   'fork.cardRoute.start': ForkCardRouteStartParams,

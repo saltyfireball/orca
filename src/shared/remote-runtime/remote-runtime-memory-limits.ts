@@ -105,6 +105,7 @@ export function serializeRemoteRuntimeRpcRequest(args: {
       orchestrationPeerRun: args.envelope?.orchestrationPeerRun,
       compatibilityInvocationId: args.envelope?.compatibilityInvocationId,
       orchestrationCompatibilityEvidence: args.envelope?.orchestrationCompatibilityEvidence,
+      ...(args.envelope?.forkBrowserChat ? { forkBrowserChat: args.envelope.forkBrowserChat } : {}),
       ...(args.envelope?.executionHost ? { executionHost: args.envelope.executionHost } : {})
     },
     args.maxBytes

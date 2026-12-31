@@ -32,6 +32,8 @@ export type BrowserCallAsker = {
   workspaceId?: string
   evidence: PairingCallerEvidence
   fullAccess: boolean
+  /** Another host's word on whether a person started the turn (BAD-2285). */
+  statedUnattended?: boolean
 }
 
 /** The terminal the calling process runs in, or the agent program above it when it runs in none; the
