@@ -15304,7 +15304,7 @@ ones `SLRM-123 `).
 
 - **What a chat starts never runs wider than that chat (BAD-2195).** With Full access as the owner's
   default, a chat on Ask could start work that ran on Full access. Each start now takes the lower of the
-  chat's mode and the mode it would have had, with no question. The five starts:
+  chat's mode and the mode it would have had, with no question. The six starts:
   - a worker that opens as a terminal (`worker-start`);
   - `orca agent launch`;
   - an automation the chat makes or edits;
@@ -15314,7 +15314,10 @@ ones `SLRM-123 `).
     and the shell command the chat asks about shows its mode;
   - `orca worktree create --agent`. It sends `agent.launch` with a workspace to make, so the launch hook
     holds it; the new workspace's first terminal is planned in that scope (BAD-2271 checked it on a
-    server and added its test).
+    server and added its test);
+  - `orca agent launch --agent <name>` with a custom agent saved in Settings, since BAD-2305. It has a
+    method of its own, `fork.customAcpAgents.startChat`. The command now names the chat it runs in on that
+    call and the host holds the start to it. A person's click in the + menu keeps the owner's default.
 
   - A start runs in a scope that holds the calling chat's mode
     (`src/main/fork/starter-permission/starter-permission-scope.ts`). The terminal plan and chat
@@ -15332,7 +15335,8 @@ ones `SLRM-123 `).
     that runs in a terminal, a permission flag in the owner's Arguments.
   - Also not limited: `orca worktree create --agent` against a host too old for that launch, or from an
     older command line that sends `worktree.create`. That call names no chat, so the owner's default holds.
-  - Test: `starter-permission.test.ts` (the five starts, the resume, Auto, Full, own, a terminal).
+  - Test: `starter-permission.test.ts` (the first five starts, the resume, Auto, Full, own, a terminal) and
+    `custom-acp-starter-permission.test.ts` (a saved custom agent).
 - **Background Codex work runs on the default tier (BAD-2193).** A `service_tier = "priority"` in the
   owner's Codex config, there for their own chats, also set the tier and the price of every worker,
   automation, review and generated text. Work no person is waiting on now names the default tier.
@@ -18832,6 +18836,7 @@ Apply these in this order. Each one is a single commit.
 959. `BAD-2306 Opening a diff runs no textconv or filter program that only the checkout's own config names, unless the project is trusted; the stored text shows instead`
 960. `BAD-2328 On Windows a companion checkout, a failed multi-repo create, a Lost work delete, a finished worker's nested worktree and a failed snapshot restore are removed without following a junction, so the folder behind it keeps its files`
 961. `BAD-2307 Deleting a folder from a phone or a paired computer stops at a separate repository that holds work or cannot be read and names its commits; only a person's second yes deletes it`
+962. `BAD-2305 A saved custom agent a chat starts with orca agent launch runs no wider than that chat's permission mode`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -22049,6 +22054,9 @@ Upstream files only get short hooks, which keeps merges small:
 - A chat's `terminal create` (BAD-2266): `terminal-lifecycle-methods.ts` wraps the `terminal.create`
   handler in `forkWithinCallerMode`, and `forkMcpTerminal` (`terminal-startup-hooks.ts`) calls
   `limitBareAgentLaunch` first. A merge that drops one fails `starter-permission.test.ts`.
+- A chat's start of a saved custom agent (BAD-2305): `orchestration-compatibility-envelope.ts` lists
+  `fork.customAcpAgents.startChat` in `SESSION_EVIDENCE_METHODS`, or the host is told of no chat and holds
+  nothing. A merge that drops it fails `custom-acp-starter-permission.test.ts`.
 - Pause all while a worker's worktree is made (BAD-2260): `worker-start-agent-placement.ts` and
   `federated-worker-agent-launch.ts` wrap their `createWorktree` in `forkCreateHeldWorkerWorktree`; the
   agent is held at BAD-2217's `forkStartupUnlessHeld` hooks. A merge that drops the first fails

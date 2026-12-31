@@ -55,6 +55,8 @@ const SESSION_EVIDENCE_METHODS: ReadonlySet<string> = new Set([
   'fork.webhooks.remove',
   // Fork (BAD-1861): a chat's wait is made by, and wakes, the chat the host verified.
   'fork.chatWaits.create',
+  // Fork (BAD-2305): a saved custom agent's chat runs no wider than the chat that starts it.
+  'fork.customAcpAgents.startChat',
   // Fork (BAD-1131): webhook edits stamp their caller as the automation's maker.
   'webhooks.pause',
   'webhooks.delete',

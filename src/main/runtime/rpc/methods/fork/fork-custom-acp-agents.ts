@@ -19,6 +19,7 @@ import {
   startForkCustomAcpChat,
   unsetForkCustomAcpAgentEnv
 } from '../../../../fork/custom-acp-agents/custom-acp-agents-service'
+import { forkWithinCallerMode } from '../../../../fork/starter-permission/starter-permission-scope'
 import { forkCustomAcpSavePerson } from '../../../../fork/custom-acp-agents/custom-acp-save-person'
 
 const CALLER_KEY = 'trusted-local:fork-custom-acp-agents'
@@ -96,12 +97,14 @@ export const FORK_CUSTOM_ACP_AGENT_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: ForkCustomAcpAgentStartChatParams,
-    handler: (params, { runtime, callerScope }) =>
+    // BAD-2305: a chat's start runs no wider than that chat; a person's click has no calling chat.
+    handler: forkWithinCallerMode((params, { runtime, callerScope }) =>
       plainly(() =>
         startForkCustomAcpChat(runtime, params, {
           callerKey: CALLER_KEY,
           person: callerTabPerson(callerScope)
         })
       )
+    )
   })
 ] as const
