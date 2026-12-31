@@ -140,7 +140,7 @@ it('answers its own calls as soon as it has reconnected to the server another on
     answers.push(await call(CALL))
   }
   expect(answers).toEqual(['ok', 'ok', 'ok', 'ok'])
-}, 30_000)
+})
 
 it('refuses another identity on every call, and reaches the paired server once that is back', async () => {
   const { hostData, stop, port, call } = await pairedServer()
@@ -156,7 +156,7 @@ it('refuses another identity on every call, and reaches the paired server once t
 
   await startHost(hostData, port)
   expect(await call(CALL)).toBe('ok')
-}, 30_000)
+})
 
 it('tries a server that waits for its next attempt at once when a call needs it', async () => {
   const { hostData, stop, port, call } = await pairedServer()
@@ -170,4 +170,4 @@ it('tries a server that waits for its next attempt at once when a call needs it'
   await startHost(hostData, port)
   time.advance(SHARED_CHECK_MS)
   expect(await call(CALL)).toBe('ok')
-}, 30_000)
+})
