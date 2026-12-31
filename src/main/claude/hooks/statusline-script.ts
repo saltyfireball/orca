@@ -85,7 +85,8 @@ export function getManagedStatusLineScript(target: 'local' | 'posix' = 'local'):
       `:${STATUSLINE_PROBE_LABEL}`,
       // Non-subscriber payloads lack rate_limits; skip their endpoint lookup and curl spawn.
       // Escaped quotes match the JSON key, avoiding false matches in paths.
-      '"%SystemRoot%\\System32\\findstr.exe" /c:\\"rate_limits\\" "%ORCA_STATUSLINE_PAYLOAD_FILE%" >nul 2>nul',
+      // Fork (BAD-2327): cmd opens the file; findstr cannot open a path with a non-ASCII letter.
+      '"%SystemRoot%\\System32\\findstr.exe" /c:\\"rate_limits\\" <"%ORCA_STATUSLINE_PAYLOAD_FILE%" >nul 2>nul',
       `if errorlevel 1 goto :${STATUSLINE_CLEANUP_LABEL}`,
       // Refresh stale endpoint coordinates after Orca restarts, falling back to PTY env.
       WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,

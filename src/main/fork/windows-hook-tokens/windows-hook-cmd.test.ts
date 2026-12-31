@@ -38,12 +38,14 @@ const jcodeForm = (): string =>
     ''
   ].join('\r\n')
 const SCRIPTS = {
+  'DIAG old findstr': () =>
+    statusLine().replace('<"%ORCA_STATUSLINE_PAYLOAD_FILE%"', '"%ORCA_STATUSLINE_PAYLOAD_FILE%"'),
   'a hook': claudeHook,
   "a hook in Jcode's form": jcodeForm,
   'the status line': statusLine
 }
 type Script = keyof typeof SCRIPTS
-const NAMES = Object.keys(SCRIPTS) as Script[]
+const NAMES = (Object.keys(SCRIPTS) as Script[]).filter((name) => !name.startsWith('DIAG'))
 const FOLDERS = [
   'ann',
   'Ann Lee',
@@ -61,6 +63,8 @@ describe.skipIf(process.platform !== 'win32')('Windows hooks in cmd.exe', () => 
   let port = 0
   let hooks = ''
   let answers = true
+  /** Off while several hooks run at once, whose folders cannot be told apart. */
+  let looks = true
   let posts: Post[] = []
   let watcher: ChildProcess
   let commandLines: string[] = []
@@ -75,16 +79,21 @@ describe.skipIf(process.platform !== 'win32')('Windows hooks in cmd.exe', () => 
       const chunks: Buffer[] = []
       request.on('data', (chunk: Buffer) => chunks.push(chunk))
       request.on('end', async () => {
-        const [folder] = configFolders()
-        const file = folder ? join(hooks, folder, 'curl.cfg') : ''
-        const config = file ? readFileSync(file, 'utf8') : ''
-        const access = file ? (await promisify(execFile)('icacls.exe', [file])).stdout : ''
-        posts.push({
+        const post: Post = {
           headers: request.headers,
           form: new URLSearchParams(Buffer.concat(chunks).toString('utf8')),
-          config,
-          access: access.replace(file, '')
-        })
+          config: '',
+          access: ''
+        }
+        posts.push(post)
+        const [folder] = looks ? configFolders() : []
+        if (folder) {
+          const cwd = join(hooks, folder)
+          post.config = readFileSync(join(cwd, 'curl.cfg'), 'utf8')
+          // Named from its folder: icacls prints a path in the console's code page.
+          const { stdout } = await promisify(execFile)('icacls.exe', ['curl.cfg'], { cwd })
+          post.access = stdout.replace('curl.cfg', '')
+        }
         if (answers) {
           response.end('{}')
         }
@@ -128,6 +137,7 @@ describe.skipIf(process.platform !== 'win32')('Windows hooks in cmd.exe', () => 
     posts = []
     commandLines = []
     answers = true
+    looks = true
   })
   afterEach(() => {
     // Whatever a case did, no process of it showed a token.
@@ -184,6 +194,11 @@ describe.skipIf(process.platform !== 'win32')('Windows hooks in cmd.exe', () => 
     expect(post?.form.get('paneKey')).toBe(PANE)
     expect(post?.form.get('payload')?.trim()).toBe(PAYLOAD)
   }
+
+  it.each(['ann', 'Zo\u00eb'])('DIAG old findstr in %s', async (user) => {
+    await run('DIAG old findstr', user)
+    console.log('DIAG', user, 'posts', posts.length)
+  })
 
   describe.each(FOLDERS)('for a user folder named %s', (user) => {
     it.each(NAMES)('%s arrives with its tokens and leaves no file', async (name) => {
@@ -251,6 +266,7 @@ describe.skipIf(process.platform !== 'win32')('Windows hooks in cmd.exe', () => 
   it('four hooks of one moment each post their own', async () => {
     await run('a hook', 'Ann Lee')
     posts = []
+    looks = false
     const all = await Promise.all([1, 2, 3, 4].map(() => runAgain()))
     expect(all).toEqual([0, 0, 0, 0])
     expect(posts.map((post) => post.form.get('launchToken'))).toEqual(Array(4).fill(LAUNCH_TOKEN))
