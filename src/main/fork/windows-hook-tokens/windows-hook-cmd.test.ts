@@ -5,7 +5,6 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http'
-import type { AddressInfo } from 'node:net'
 import { homedir, userInfo } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -43,7 +42,7 @@ const SCRIPTS = {
   'the status line': statusLine
 }
 type Script = keyof typeof SCRIPTS
-const NAMES = Object.keys(SCRIPTS) as Script[]
+const NAMES: Script[] = ['a hook', "a hook in Jcode's form", 'the status line']
 const FOLDERS = [
   'ann',
   'Ann Lee',
@@ -98,7 +97,11 @@ describe.skipIf(process.platform !== 'win32')('Windows hooks in cmd.exe', () => 
       })
     })
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-    port = (server.address() as AddressInfo).port
+    const address = server.address()
+    if (!address || typeof address === 'string') {
+      throw new Error('The stand-in server has no port')
+    }
+    port = address.port
     const script = join(root, 'watch.ps1')
     writeFileSync(
       script,
