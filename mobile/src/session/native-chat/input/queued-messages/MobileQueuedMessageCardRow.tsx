@@ -1,3 +1,4 @@
+import { forkCardNotConfirmed } from '#shared/fork/cut-message'
 import type { ReactNode } from 'react'
 import { useNativeChatFontScale } from '../../preferences/native-chat-text-settings'
 import { chatMetaType } from '../../transcript/messages/mobile-native-chat-message-styles'
@@ -300,7 +301,9 @@ function QueuedMessageCardContents({
               label={
                 interrupts
                   ? t('session.queuedMessageCardRow.interrupt', 'Interrupt & send')
-                  : t('session.queuedMessageCardRow.sendNow', 'Send now')
+                  : forkCardNotConfirmed(card)
+                    ? t('fork.cutMessage.sendAgain', 'Send again')
+                    : t('session.queuedMessageCardRow.sendNow', 'Send now')
               }
               iconOnly
               accessibilityHint={

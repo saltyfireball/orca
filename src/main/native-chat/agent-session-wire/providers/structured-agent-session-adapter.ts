@@ -1,4 +1,8 @@
 import type {
+  ForkCutMessageInput,
+  ForkCutMessageProof
+} from '../../../fork/cut-message/cut-message-types'
+import type {
   AgentJournalMcpApp,
   McpAppToolResult
 } from '../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
@@ -364,6 +368,8 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   copyConversation?: CopyStructuredAgentSessionConversation
   /** Before a gone run is settled: import its agent's own history (no child), ending a turn it finished. */
   catchUpGoneRun?(input: StructuredAgentSessionGoneRun): Promise<'incomplete' | void>
+  /** Fork (BAD-2311): whether a gone agent's own history holds these messages; null cannot say for any. */
+  forkFindCutMessages?(input: ForkCutMessageInput): Promise<ForkCutMessageProof | null>
   /** Read-only exact-turn usage-limit proof for a foreground root settled during a transient outage. */
   proveGoneRunUsageLimit?(
     input: pendingRepair.StructuredAgentSessionPendingGoneRunProofInput

@@ -1,3 +1,4 @@
+import type { ForkCutMessage } from '../../../fork/cut-message/cut-message-types'
 import type { JournalForkInstall } from '../forks/journal-fork-stages'
 import type { JournalSendAdmission } from '../journal-send-admission'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
@@ -179,6 +180,8 @@ type JournalWriterInputOperation =
             returned?: AgentJournalDispatchRejection
           }
       unrun?: true | JournalSubmissionSelector
+      /** Fork (BAD-2311): recovered sends the agent never saved; only these are settled. */
+      cuts?: readonly ForkCutMessage[]
     }
   | {
       kind: 'stop-accept'

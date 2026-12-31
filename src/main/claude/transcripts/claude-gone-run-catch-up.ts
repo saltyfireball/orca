@@ -42,7 +42,7 @@ const IMPORT_MS = 10_000
 const acquireSlot = (signal?: AbortSignal) =>
   withTimeoutSignal(SLOT_WAIT_MS, signal, (s) => CATCH_UPS.acquire(0, s).catch(() => null))
 
-function claudeGoneRunHead(r: StructuredAgentSessionGoneRun['record']) {
+export function claudeGoneRunHead(r: StructuredAgentSessionGoneRun['record']) {
   const h = activeProviderContext(r).head?.handle
   const leafUuid = h && claudeProviderHandleLeafUuid(h)
   const ok =
@@ -205,7 +205,7 @@ export async function catchUpClaudeGoneRun(
 }
 
 /** The run's transcript, found once: under the home it last launched in, the chat's, or another. */
-async function findTranscript(
+export async function findTranscript(
   record: StructuredAgentSessionGoneRun['record'],
   providerSessionId: string,
   cwd: string | undefined,

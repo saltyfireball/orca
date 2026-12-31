@@ -1,3 +1,4 @@
+import { forkCardNotConfirmed } from '#shared/fork/cut-message'
 import { QueuedMessageImageCount } from '@/components/native-chat/queue/NativeChatQueuedMessageImageCount'
 import {
   NativeChatReplyQuoteChip,
@@ -65,7 +66,9 @@ export function queuedMessageCardCaption(
         statedFailures
       )
       if (notice === null) {
-        return null
+        return forkCardNotConfirmed(card)
+          ? t('fork.cutMessage.notConfirmed', 'Not confirmed')
+          : null
       }
       return notice === 'withdrawn'
         ? t('components.native-chat.queuedMessages.withdrawnHold', 'Stopped before it was sent')
@@ -337,7 +340,7 @@ export function NativeChatQueuedMessageCard({
           {queuedMessageCardOffersSend(card, agentWorking) ? (
             <QueuedMessageSendButton
               sendNow={sendNow}
-              failure={retries ? caption : null}
+              failure={retries && !forkCardNotConfirmed(card) ? caption : null}
               sending={pending === 'send'}
               busy={busy}
               held={steerHeld}

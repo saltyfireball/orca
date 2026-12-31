@@ -1,3 +1,4 @@
+import { forkCardNotConfirmed } from '#shared/fork/cut-message'
 import { MobileBotPausedContext } from '../../use-mobile-paused-bot'
 import { MobileNativeChatQueueFrame } from './MobileNativeChatQueueFrame'
 import { DragReorderList } from '../../../../components/reorder/DragReorderList'
@@ -372,7 +373,9 @@ export function MobileNativeChatQueuedMessages({
                   id: 'sendNow',
                   label: menuInterrupts
                     ? t('session.queuedMessageCardRow.interrupt', 'Interrupt & send')
-                    : t('session.queuedMessageCardRow.sendNow', 'Send now'),
+                    : forkCardNotConfirmed(menuCard)
+                      ? t('fork.cutMessage.sendAgain', 'Send again')
+                      : t('session.queuedMessageCardRow.sendNow', 'Send now'),
                   ...(menuInterrupts
                     ? {
                         hint: t(

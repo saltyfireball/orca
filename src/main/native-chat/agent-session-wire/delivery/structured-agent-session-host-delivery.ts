@@ -1,5 +1,9 @@
 // Open conversations with queued sends always need delivery; opening also wakes leftover recovery.
 
+import {
+  forkRecoverCutMessages,
+  forkRecoverCutMessagesOnResume
+} from '../../../fork/cut-message/recover-cut-messages'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { syncStructuredSessionLocationFromStore } from '../host/structured-agent-session-host-tabs'
 import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
@@ -305,7 +309,8 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     input.clientDelivery.publishRestored(sessionId)
     const { submissions } = await session.journal.reads.input({ kind: 'recoverable-submissions' })
     pendingGoneRunRepairs.onCommit(sessionId, session.journal)
-    if (submissions.some(isQueuedAgentJournalSubmission)) {
+    const cut = await forkRecoverCutMessages(deps, sessionId, session)
+    if (cut || submissions.some(isQueuedAgentJournalSubmission)) {
       pendingGoneRunRepairs.cancel(sessionId)
       loop.wake(sessionId)
     } else {
@@ -319,6 +324,14 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     deliveryOrder,
     loop
   })
+  const recoverCutMessages = async (sessionId: string): Promise<void> => {
+    if (await forkRecoverCutMessages(deps, sessionId, sessions.get(sessionId))) {
+      loop.wake(sessionId)
+    }
+  }
+  const stopCutRecovery = forkRecoverCutMessagesOnResume(sessions, (sessionId) =>
+    input.serialize(sessionId, () => recoverCutMessages(sessionId))
+  )
   // Queue death-proof revisions without awaiting: the writer may already hold session serialization.
   const stopResettling = deps.store.onDeathEvidence((sessionId) => {
     const session = sessions.get(sessionId)
@@ -326,9 +339,14 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     if (session && session.child?.close?.cause !== 'user-close') {
       void input
         .trackStart(
-          input.serialize(sessionId, () =>
-            resettleOpenStructuredAgentSessionConversation(deps, sessionId, sessions.get(sessionId))
-          )
+          input.serialize(sessionId, async () => {
+            await resettleOpenStructuredAgentSessionConversation(
+              deps,
+              sessionId,
+              sessions.get(sessionId)
+            )
+            await recoverCutMessages(sessionId)
+          })
         )
         .catch((error: unknown) =>
           deps.logger.warn('resettling an open chat after its owner died failed', {
@@ -383,6 +401,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
       }
       ;[offAccount, switchHooks, loop, keptOpens, pendingGoneRunRepairs].forEach((d) => d.dispose())
       stopResettling()
+      stopCutRecovery()
     },
     open: (sessionId: string, options?: StructuredAgentSessionConversationOpenOptions) =>
       openStructuredAgentSessionConversation({ deps, sessions, adoptOpened }, sessionId, options)

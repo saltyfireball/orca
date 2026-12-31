@@ -1,6 +1,7 @@
 // Compare accepted messages to the saved cursor across handle closes; persist independent proven starts.
 // Reads/replays and the offer’s own continuation/start never withdraw it.
 
+import { forkCutWorkRequeued } from '../../../fork/cut-message/cut-work-requeued'
 import type { AgentSessionRecoveryCapsule } from '../../../runtime/agent-session/records/recovery/agent-session-recovery-capsule'
 import type { AgentSessionResumeMarker } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
@@ -80,6 +81,7 @@ export function createStructuredAgentSessionRestartOfferWithdrawal(deps: {
           : undefined
     return (
       accepted ||
+      (await forkCutWorkRequeued(session.journal.reads, marker.work)) ||
       (started !== undefined &&
         !(started.startedFor !== undefined && isRestartContinuationOf(marker, started.startedFor)))
     )

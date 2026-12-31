@@ -1,3 +1,4 @@
+import { findClaudeCutMessages } from '../../fork/cut-message/claude-cut-messages'
 import { dispatchClaudeCommand } from './turns/claude-structured-command-dispatch'
 import { isKillDeliveredExitReceipt } from './lifecycle/claude-kill-delivered-exit-receipt'
 import * as mcpSkills from './mcp-skills/claude-mcp-skill-session'
@@ -172,6 +173,7 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
     input
   ) => copyClaudeConversation(input, (await this.deps.resolveLaunchEnv?.()) ?? {})
   catchUpGoneRun = claudeGoneRun.catchUpClaudeGoneRun
+  forkFindCutMessages = findClaudeCutMessages
   proveGoneRunUsageLimit = claudeGoneRun.proveClaudeGoneRunUsageLimit
   proveExternalHistoryAdvance = this.atRestHistory.proveAdvance
   reconcileAtRestHistory = this.atRestHistory.reconcile

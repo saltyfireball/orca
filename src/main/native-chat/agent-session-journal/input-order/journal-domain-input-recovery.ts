@@ -1,5 +1,10 @@
 import { checkpointJournalRequestEvents } from '../request-failures/journal-writer-request-events'
 import type Database from '../../../sqlite/sync-database'
+import {
+  forkCutMessageSends,
+  forkRequeueCutCards,
+  FORK_CUT_UNCONFIRMED
+} from '../../../fork/cut-message/cut-message-queue'
 import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
@@ -7,6 +12,7 @@ import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-s
 import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
 import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { JournalWriterOperation } from '../writing/journal-writer-command'
+import type { ForkCutMessage } from '../../../fork/cut-message/cut-message-types'
 import type { ResolveDispatchInput } from '../journal-store-contracts'
 import { journalSubmissionSelected } from '../submissions/journal-submission-selector'
 import { journalPendingSubmissionResolutions } from '../submissions/journal-pending-submission-recovery'
@@ -101,7 +107,8 @@ export function applyJournalDomainInputRecovery(
   )
   const selected = recoverableSubmissions(db, target)
   if (operation.kind === 'hold-unsent') {
-    return holdUnsent(db, target, operation, facts, savedAt, selected, result)
+    const sends = operation.cuts ? forkCutMessageSends(db, target, operation.cuts) : selected
+    return holdUnsent(db, target, operation, facts, savedAt, sends, result)
   }
   const submissions = selected.map((entry) => entry.submission)
   const resolutions =
@@ -151,32 +158,64 @@ export function applyJournalDomainInputRecovery(
   return result
 }
 
+type UnsentSend = Recoverable & { cut?: ForkCutMessage['outcome'] }
+
+/** The sends this hold settles, oldest first; cut messages were picked already (BAD-2311). */
+function unsentSends(
+  target: JournalDomainSubmissionTarget,
+  { hold, unrun, cuts }: Extract<JournalDomainInputRecoveryOperation, { kind: 'hold-unsent' }>,
+  facts: JournalDomainInputRecoveryFacts,
+  selected: readonly UnsentSend[],
+  result: Pick<JournalDomainInputCommit<unknown>, 'cursor'>
+): UnsentSend[] {
+  if (!unrun && !cuts && hold.cause === 'hostRestarted' && !facts.openedThrough) {
+    throw new Error('journal restart recovery requires its captured opening boundary')
+  }
+  const settles = ({ submission, attemptSequence }: UnsentSend): boolean =>
+    unrun
+      ? isUnansweredHandedOverSubmission(submission) &&
+        (unrun === true || journalSubmissionSelected(unrun, () => result.cursor)(submission))
+      : isQueuedAgentJournalSubmission(submission) &&
+        (hold.cause === 'hostRestarted'
+          ? facts.openedThrough!.epoch === target.epoch &&
+            attemptSequence <= facts.openedThrough!.sequence
+          : !hold.select || journalSubmissionSelected(hold.select, () => result.cursor)(submission))
+  return selected
+    .filter((send) => cuts !== undefined || settles(send))
+    .sort((a, b) => (a.submission.acceptedSequence ?? 0) - (b.submission.acceptedSequence ?? 0))
+}
+
+/** A cut message was already sent, so the reopened queue's pause does not hold it (BAD-2311). */
+const cardQueuedAt = (
+  submission: AgentJournalSubmission,
+  { epoch, sequence }: AgentJournalCursor,
+  cut: UnsentSend['cut']
+): AgentJournalCursor => ({
+  epoch,
+  sequence: cut ? sequence + 1 : (submission.submittedSequence ?? 0)
+})
+
+/** A linked card only comes back for a send marked so, also when nobody can tell (BAD-2311). */
+const neverReachedAgent = (
+  submission: AgentJournalSubmission,
+  unrun: unknown,
+  cut: UnsentSend['cut']
+): boolean =>
+  Boolean(unrun) ||
+  cut === 'resend' ||
+  (cut !== undefined && submission.queuedMessageId !== undefined)
+
 function holdUnsent(
   db: Database.Database,
   target: JournalDomainSubmissionTarget,
   operation: Extract<JournalDomainInputRecoveryOperation, { kind: 'hold-unsent' }>,
   facts: JournalDomainInputRecoveryFacts,
   savedAt: number,
-  selected: readonly Recoverable[],
+  selected: readonly UnsentSend[],
   result: JournalDomainInputCommit<string[] | number | null>
 ): typeof result {
   const { hold, unrun } = operation
-  if (!unrun && hold.cause === 'hostRestarted' && !facts.openedThrough) {
-    throw new Error('journal restart recovery requires its captured opening boundary')
-  }
-  const batch = selected
-    .filter(({ submission, attemptSequence }) =>
-      unrun
-        ? isUnansweredHandedOverSubmission(submission) &&
-          (unrun === true || journalSubmissionSelected(unrun, () => result.cursor)(submission))
-        : isQueuedAgentJournalSubmission(submission) &&
-          (hold.cause === 'hostRestarted'
-            ? facts.openedThrough!.epoch === target.epoch &&
-              attemptSequence <= facts.openedThrough!.sequence
-            : !hold.select ||
-              journalSubmissionSelected(hold.select, () => result.cursor)(submission))
-    )
-    .sort((a, b) => (a.submission.acceptedSequence ?? 0) - (b.submission.acceptedSequence ?? 0))
+  const batch = unsentSends(target, operation, facts, selected, result)
   if (batch.length === 0) {
     return result
   }
@@ -186,16 +225,16 @@ function holdUnsent(
     )
     .get(target.sessionId, target.epoch)
   let position = Math.min(0, Number(first?.position ?? 0)) - batch.length
-  const returned = hold.cause === 'chatClosed' ? hold.returned : undefined
-  const held =
-    returned ??
-    agentSessionFailureWords(agentSessionFailureFact(hold.cause), {
-      surface: 'rejection'
-    })
+  const closed = hold.cause === 'chatClosed' ? hold.returned : undefined
+  const unsent = agentSessionFailureWords(agentSessionFailureFact(hold.cause), {
+    surface: 'rejection'
+  })
   // A send the person stopped before Orca quit stays stopped: no card brings it back.
   const stop = hold.cause === 'hostRestarted' ? readJournalDomainUserStopInForce(db, target) : null
   const failures: unknown[] = []
-  for (const { submission, attemptSequence } of batch) {
+  for (const { submission, attemptSequence, cut } of batch) {
+    const returned = cut === 'unconfirmed' ? FORK_CUT_UNCONFIRMED : closed
+    const held = returned ?? unsent
     const stopped = stop !== null && stop.sequence > attemptSequence
     const rejection = stopped ? STOP_WITHDRAWAL : held
     const restoreUnsentEvents = checkpointJournalRequestEvents(db)
@@ -257,7 +296,7 @@ function holdUnsent(
           returnedReason: returned ? returned.reason : null,
           returnedRejection: returned ? returned.rejection : null,
           consumedAs: null,
-          queuedAt: { epoch: target.epoch, sequence: submission.submittedSequence ?? 0 },
+          queuedAt: cardQueuedAt(submission, step.cursor, cut),
           deliveryMode: 'queue' as const,
           unattended: !attempt.admittedPersonal,
           ...(!hasTargetOpts && attempt.admission.options
@@ -287,7 +326,9 @@ function holdUnsent(
             clientMessageId: submission.clientMessageId,
             state: 'rejected',
             ...rejection,
-            ...(unrun ? { rejection: { ...rejection.rejection, neverReachedAgent: true } } : {}),
+            ...(neverReachedAgent(submission, unrun, cut)
+              ? { rejection: { ...rejection.rejection, neverReachedAgent: true } }
+              : {}),
             fence: operation.fence,
             recovered: true,
             ...(body ? { keptAsQueuedMessageId: submission.clientMessageId } : {})
@@ -295,6 +336,7 @@ function holdUnsent(
         },
         savedAt
       )
+      forkRequeueCutCards(db, target, cut, commit)
       appendJournalDomainInputCommit(step, commit)
       db.exec('RELEASE journal_unsent_send')
       appendJournalDomainInputCommit(result, step)

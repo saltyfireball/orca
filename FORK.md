@@ -9534,6 +9534,24 @@ ones `SLRM-123 `).
   `src/main/fork/restart-resume/restart-approval-hint.test.ts` (Claude and Codex, after a quit and a
   crash; no ACP case).
 
+- **A message Claude had not saved when Orca stopped is sent once after the restart (BAD-2311).** Claude
+  saves a message only after its UserPromptSubmit hooks, so a quit or kill during a slow hook lost it,
+  and the chat showed it as sent. When the chat opens again and its old agent is proven gone, Orca looks
+  for the message's id in the whole Claude transcript. Found: nothing changes. Not there: the message
+  goes back to the front of the queue with its attachments and runs once, through the same queue as any
+  message, so usage limits hold it. Cannot tell (no transcript in a chat that had one, a file that could
+  not be read to its end, a message Claude holds in its own queue, a text that starts with `/`, or agent
+  output after the send): the card reads "Not confirmed" with Send again, on the desktop and the phone,
+  and never sends itself. An older phone shows the card with its usual Send.
+  - While Pause all is on nothing is sent again; resume-all looks once more and sends it.
+    Row `cut-message-resend` of the starter table.
+  - Only a person's own messages typed in Orca, sent less than 24 hours ago, with nothing newer sent and
+    no Stop after them. No restart text is sent beside a message that came back.
+  - Not covered: Codex and ACP chats, agent mail, automation and room messages, slash commands, and
+    Claude chats on another host than this app's own; these stay as before.
+  - Code: `src/main/fork/cut-message/`, `src/shared/fork/cut-message.ts`. Test: `cut-message.test.ts` (the
+    real host, journal, transcript lookup and Pause all switch, after a quit and a crash).
+
 - **Limit resume (SLRM-2309).** On by default (`forkLimitResume`, Settings > Blackfish > Chats).
   A Claude or Codex chat or terminal agent that stops on its 5-hour or weekly usage limit waits
   for the reset and is then told to go on, so work left running overnight is not stuck until
@@ -18709,6 +18727,7 @@ Apply these in this order. Each one is a single commit.
 951. `BAD-2317 A message sent under Plan waits for its own turn when the running Claude turn can still write, its card says so, and Interrupt and send runs it in Plan at once`
 952. `BAD-2320 The text that carries a chat on after a restart or crash says not to retry what the user declined, and names an approval nobody answered`
 953. `BAD-2314 A pending Claude loop or cron is named in the update and quit questions, holds an automatic update for at most 60 minutes and idle sleep for at most 24 hours, and its end is said in the chat`
+954. `BAD-2311 A message Claude had not saved when Orca stopped is sent once after the restart, or waits as Not confirmed with Send again`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -21952,6 +21971,12 @@ Upstream files only get short hooks, which keeps merges small:
   `structured-agent-session-update.ts`, `structured-agent-session-host-lifetime.ts` (read before the
   close, the line written after it), `automatic-install-blocking-work.ts`, `server-install-wait.ts` and
   the restart guard read it. A merge that drops one fails `chat-schedules.test.ts`.
+- Cut messages (BAD-2311): `structured-agent-session-host-delivery.ts` calls `forkRecoverCutMessages`
+  in `adoptOpened` and after a death proof; `hold-unsent` takes `cuts`, which `holdUnsent` in
+  `journal-domain-input-recovery.ts` settles; `structured-agent-session-child-exit-settlement.ts` gives a
+  quit the restart's reason; the restart offer withdrawal asks `forkCutWorkRequeued`; the Claude adapter
+  answers `forkFindCutMessages`; both clients' queued cards read `forkCardNotConfirmed`. A merge that
+  drops one of the first three fails `cut-message.test.ts`; the clients' words have no test.
 
 `config/electron-builder.config.cjs` is upstream's. Commit 1 edited it and commit 7 restores
 it, so the series leaves it as upstream has it, except one line (BAD-971): `ORCA_MAC_TEAM_ID` reads

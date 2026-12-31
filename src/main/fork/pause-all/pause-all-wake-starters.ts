@@ -11,6 +11,17 @@ import type { PauseAllStarter } from './pause-all-starters'
 export const PAUSE_ALL_WAKE_STARTERS: readonly PauseAllStarter[] = [
   ...PAUSE_ALL_LIMIT_STARTERS,
   {
+    id: 'cut-message-resend',
+    starter: "A person's message Claude had not saved when Orca stopped, sent again (BAD-2311)",
+    answer: 'held',
+    reason: 'The message stays in the chat as sent; resume-all looks again and sends it once.',
+    gates: [{ file: 'src/main/fork/cut-message/recover-cut-messages.ts', calls: 1 }],
+    orcad: {
+      from: 'src/main/native-chat/agent-session-wire/delivery/structured-agent-session-host-delivery.ts',
+      call: 'forkRecoverCutMessages'
+    }
+  },
+  {
     id: 'agent-send',
     starter:
       "`orca agent send` run by an agent (an agent marker in the CLI's environment, or a terminal that hosts an agent) into an existing chat (BAD-1390)",

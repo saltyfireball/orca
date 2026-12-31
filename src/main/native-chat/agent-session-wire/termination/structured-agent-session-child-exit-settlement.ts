@@ -1,6 +1,7 @@
 // What an exited child's leftovers are settled to, from the journal before and after its last writes.
 
 import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { DISPATCH_DOUBT_HOST_RESTARTED } from '../../agent-session-journal/projection/journal-dispatch-doubt-reasons'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { PROVIDER_EXIT_ROW_PREFIX } from '#shared/agent-session/lifecycle/stopping/agent-session-stop-row-identity'
 import { structuredAgentSessionFailureWordsContext } from '../operations/structured-agent-session-send-preparation'
@@ -60,9 +61,12 @@ export function structuredAgentSessionChildExitSettlement(
   return {
     ownerFence: child.fence,
     settlementId: `${expected ? 'expected-close:' : PROVIDER_EXIT_ROW_PREFIX}${sessionId}:${child.fence}:${child.generation ?? 'unknown'}`,
-    pendingSubmissionReason: expected
-      ? 'provider_closed_before_acknowledgement'
-      : 'provider_exited_before_acknowledgement',
+    // Fork (BAD-2311): a quit is a restart, which the next start checks for messages it cut.
+    pendingSubmissionReason: child.close?.quit
+      ? DISPATCH_DOUBT_HOST_RESTARTED
+      : expected
+        ? 'provider_closed_before_acknowledgement'
+        : 'provider_exited_before_acknowledgement',
     // Provider-settled turns stand; fallback interruption applies journal Stop classification.
     verdict: { state: 'interrupted', completedAt: expected ? context.now() : observedAt },
     failureTextContext: structuredAgentSessionFailureWordsContext(input.record, {

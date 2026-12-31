@@ -1,3 +1,4 @@
+import { forkCardNotConfirmed } from '../../../../../../src/shared/fork/cut-message'
 import { stripSentImagePromptMarkers } from '../../../../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import type { AgentSessionFailureFact } from '../../../../../../src/shared/agent-session/failures/agent-session-failure'
 import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
@@ -57,7 +58,9 @@ function queuedMessageCardCaption(
         statedFailures
       )
       if (notice === null) {
-        return null
+        return forkCardNotConfirmed(card)
+          ? t('fork.cutMessage.notConfirmed', 'Not confirmed')
+          : null
       }
       return notice === 'withdrawn'
         ? t('chat.queuedMessages.stoppedBeforeSent', 'Stopped before it was sent')

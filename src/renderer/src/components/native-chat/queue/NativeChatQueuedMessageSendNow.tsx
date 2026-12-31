@@ -1,3 +1,4 @@
+import { forkCardNotConfirmed } from '#shared/fork/cut-message'
 import { CircleStop, CornerDownRight, Send } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -8,7 +9,8 @@ import {
 
 /** Steer's, Interrupt's or Send's label and tooltip (`queuedMessageCardSendNowAction`). */
 export function queuedMessageCardSendNow(
-  card: Parameters<typeof queuedMessageCardSendNowAction>[0],
+  card: Parameters<typeof queuedMessageCardSendNowAction>[0] &
+    Partial<Parameters<typeof forkCardNotConfirmed>[0]>,
   agentWorking: boolean,
   steerInterrupts: boolean,
   t: Translate = translate
@@ -19,6 +21,16 @@ export function queuedMessageCardSendNow(
   hint: string
 } {
   const action = queuedMessageCardSendNowAction(card, agentWorking, steerInterrupts)
+  if (action === 'send' && card.state && forkCardNotConfirmed({ ...card, state: card.state })) {
+    return {
+      action,
+      label: t('fork.cutMessage.sendAgain', 'Send again'),
+      hint: t(
+        'fork.cutMessage.sendAgainHint',
+        'Orca stopped before the agent confirmed this message'
+      )
+    }
+  }
   if (action === 'send') {
     return {
       action,
