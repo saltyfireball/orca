@@ -270,6 +270,8 @@ export class PiRpcMessages {
       {
         type: state === 'running' ? (previous ? 'item.update' : 'item.open') : 'item.close',
         item: `tool:${event.toolCallId}`,
+        // Fork BAD-2315: a later turn may use this id again; its start opens a row of its own.
+        forkToolId: event.type === 'tool_execution_start' ? 'starts' : 'continues',
         body: (state === 'completed' && fileChange(event.toolName, input, result)) || body
       }
     ]

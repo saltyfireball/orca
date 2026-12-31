@@ -16576,6 +16576,11 @@ ones `SLRM-123 `).
   - **Test.** `reused-tool-id.test.ts` (two turns in one run and across a restart, a late update, two
     diffs of one file, an unseen history replayed twice, a live chat replayed).
   - **Code.** `src/main/fork/reused-tool-id/`.
+  - **Pi (BAD-2315).** A Pi chat's calls are numbered the same way. Pi passes the model's id on
+    unchanged, shown with Pi 1.5.2 against a stand-in model that sent `functions.bash:0` in two turns:
+    the second command was missing. Pi's history import already keys its rows by Pi's own entries, so it
+    shows each command once without this. ZCode and Muse are unchanged: no capture shows either repeat
+    an id, and the kept Muse session has a different one for each call. Test: `reused-tool-id-pi.test.ts`.
 
 - **The context meter shows where Claude compacts by itself (BAD-2246).** Claude reports the token count at
   which it compacts a chat on its own. Orca saved it for idle compaction and showed it nowhere, so a chat
@@ -18897,6 +18902,7 @@ Apply these in this order. Each one is a single commit.
 967. `BAD-2285 A browser command from a chat of a paired computer or an SSH host says which permission mode the chat has, so this computer asks, refuses or lets it through as its own; an older host's goes on as before`
 968. `BAD-2295 The pull request babysitter merges only once the green list of checks has stayed the same for 60 seconds, at most 10 minutes`
 969. `BAD-2287 The row and the opened page of a stacked pull request count a missing required check by the rules of the branch its stack lands on`
+970. `BAD-2315 A Pi command whose tool id an earlier turn used is shown in a row of its own`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -22203,6 +22209,8 @@ Upstream files only get short hooks, which keeps merges small:
   `useFileDeletion.ts` and the phone's `mobile-file-explorer-row-actions-sheet.tsx` ask the second
   question. A merge that drops the host's part fails `nested-repo-file-delete.test.ts`; the window's,
   `useFileDeletion.test.ts`; nothing fails for the phone's.
+- A tool id used again in Pi (BAD-2315): `rpc-messages.ts` gives its tool event `forkToolId`. A merge that
+  drops it fails `reused-tool-id-pi.test.ts`.
 
 `config/electron-builder.config.cjs` is upstream's. Commit 1 edited it and commit 7 restores
 it, so the series leaves it as upstream has it, except one line (BAD-971): `ORCA_MAC_TEAM_ID` reads
