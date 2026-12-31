@@ -1,6 +1,7 @@
 import { existsSync, statfsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { storageCapacityErrorCode } from '#shared/errors/storage-capacity-error'
+import { volumeSpace } from '#shared/fork/volume-space'
 import { JournalSqlBatchError } from './journal-sql-batch'
 import { journalSqlFailure, type JournalSqlFailure } from '../journal-sql-failure'
 
@@ -50,8 +51,8 @@ function sqliteTempDirectory(): string {
 
 function volumeIsFull(directory: string): boolean {
   try {
-    const { bavail, bsize, blocks } = statfsSync(directory)
-    return bavail * bsize < Math.min(NO_SPACE_BYTES, blocks * bsize * NO_SPACE_SHARE)
+    const { freeBytes, totalBytes } = volumeSpace(statfsSync(directory)) // Fork (BAD-2308)
+    return freeBytes < Math.min(NO_SPACE_BYTES, totalBytes * NO_SPACE_SHARE)
   } catch {
     return false
   }

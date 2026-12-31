@@ -1,4 +1,5 @@
 import { statfs } from 'node:fs/promises'
+import { volumeSpace } from '#shared/fork/volume-space'
 import {
   isDiskAlmostFull,
   type PerfNoticeDisk,
@@ -24,8 +25,7 @@ let disk: {
 
 async function statDisk(path: string): Promise<PerfNoticeDisk | null> {
   try {
-    const stats = await statfs(path)
-    return { freeBytes: stats.bavail * stats.bsize, totalBytes: stats.blocks * stats.bsize }
+    return volumeSpace(await statfs(path)) // Fork (BAD-2308)
   } catch {
     // A root not created yet, or on an unplugged volume, has no workspaces to clean up.
     return null

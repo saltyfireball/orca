@@ -22,6 +22,7 @@ import {
 } from '../workspace-hooks/setup-runner-script-text'
 import { getSetupEnvVars } from '../workspace-hooks/setup-hook-env-vars'
 import { decodeShellOutputTail } from '../windows/windows-shell-output-decoding'
+import { volumeSpace } from '#shared/fork/volume-space'
 import { gitCredentialPromptGuardEnv } from '#shared/git/commands/git-credential-prompt-env'
 import { withCliRuntimeOnPathAsync } from '#shared/shell/command-resolution/node-cli-command-async-resolution'
 import { pathEnvRelativeTo } from '#shared/shell/command-resolution/node-cli-command-resolution'
@@ -127,10 +128,7 @@ export function createHostEnvironmentDoctorDeps(
         () => false
       ),
     isDirectory: async (path) => (await stat(path).catch(() => null))?.isDirectory() ?? false,
-    freeBytes: async (path) => {
-      const stats = await statfs(path)
-      return Number(stats.bavail) * Number(stats.bsize)
-    },
+    freeBytes: async (path) => volumeSpace(await statfs(path)).freeBytes, // Fork (BAD-2308)
     runSetupScript: async ({ worktreePath, rootPath, script }) => {
       const dir = await mkdtemp(join(tmpdir(), 'orca-env-doctor-'))
       try {

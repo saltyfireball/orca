@@ -16064,6 +16064,17 @@ ones `SLRM-123 `).
     `fork-worktree-snapshots.ts`, `worktree-snapshot-service.ts`, `worktree-snapshots-handlers.ts`
     and `fork-archived-restore.ts`.
 
+- **Free space is read in the volume's own unit (BAD-2308).** A volume counts its blocks in `frsize`.
+  Orca multiplied them by `bsize`, the preferred read size. On most local disks the two are the same. On
+  Linux some network and shared folders report a `bsize` of 1 MB beside a `frsize` of 4 KB, so 1 GB free
+  looked like 256 GB and no low-disk check fired.
+  - One helper, `volumeSpace` (`src/shared/fork/volume-space.ts`), uses `frsize` when Node gives one above
+    zero, else `bsize`. Five reads use it: the create and restore stop (BAD-1829), the window's low-disk
+    notice, the environment doctor, a chat's checkpoint and the journal's full-disk check.
+  - Not covered: the other free-space reads (the runtime, compile cache and AppImage installs, a chat
+    move, an in-place file save, the database conversions, WSL and `/dev/shm`) still use `bsize`.
+  - Test: `src/main/fork/low-disk-create/volume-space.test.ts`, the five reads with the system call stood in.
+
 - **Release notes list the cards since the last release, and the README says what the fork is
   (BAD-1851).** A release carried one line ("Self-signed macOS build of upstream vX plus the fork
   patches in FORK.md"), and the README and repository description were upstream's, so nobody
@@ -18667,6 +18678,7 @@ Apply these in this order. Each one is a single commit.
 947. `BAD-2313 No fork state file in the repository: Pause all refuses a data folder that is not a full path, where a late test write landed, and a check fails when a root fork-*.json is committed`
 948. `BAD-2302 The command guard refuses pm2 delete all, stop all and kill, and fuser -k; reads a variable set before a shell call (P=pkill sh -c '$P node'); and ends a cd in a pipe or before & with that part`
 949. `BAD-2303 The command guard judges a line an agent sends to a plain shell with orca terminal send, when Enter is sent and before any of it is typed; text for an agent, a person's own send and other machines go through`
+950. `BAD-2308 The low-disk stop, notice, doctor, checkpoint and journal checks read free space by frsize, so a network or shared folder that is nearly full counts as nearly full`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -21895,6 +21907,10 @@ Upstream files only get short hooks, which keeps merges small:
   changes when a run follows Home's pick, change both. `automation-limit-hold.test.ts` covers it.
 - A limit reset over a restart (BAD-2267): fork files only (`limit-resume-sweep.ts`,
   `limit-resume-memos.ts`); no stock edit. An older build ignores the new `stop` field.
+- Free space by `frsize` (BAD-2308): `perf-notice-signals.ts` (`statDisk`), `environment-doctor-host.ts`
+  (`freeBytes`), `git-checkpoint-disk-space.ts` (`diskSpaceCheck`) and `journal-sql-full-disk.ts`
+  (`volumeIsFull`) call `volumeSpace` where upstream multiplies by `bsize`. A merge that drops one fails
+  `volume-space.test.ts`.
 
 `config/electron-builder.config.cjs` is upstream's. Commit 1 edited it and commit 7 restores
 it, so the series leaves it as upstream has it, except one line (BAD-971): `ORCA_MAC_TEAM_ID` reads
