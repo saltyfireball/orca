@@ -267,3 +267,4 @@ src/shared/settings/settings-file/portable-settings.test.ts
 src/main/runtime/workspaces/creation/worktree-create-agent-refusal.test.ts
 src/main/telemetry/native-chat-reset-continue-telemetry.performance.test.ts
 src/main/ipc/shell/shell-core-port.test.ts
+src/renderer/src/components/right-sidebar/file-explorer/mutations/useFileDeletion.test.ts
