@@ -2,9 +2,16 @@
 // upstream's terminal.send. A line an agent submits into a pane marks that pane on this host
 // (terminal-agent-typed.ts); a line a person submits clears it. Pane starts are marked at the spawn
 // itself since BAD-1862 (pane-starter-judge.ts). Nothing is refused here: the walk reads the mark.
+// BAD-2303: what an agent of this computer submits into a plain terminal is also judged by the command
+// guards, which may refuse it (command-guards-terminal-send.ts); then nothing is marked or typed.
 // Keep electron out of this file: orcad loads it.
 import type { RpcContext } from '../../runtime/rpc/core'
 import { forkChatOfCaller } from '../session-caller/session-caller-process'
+import {
+  forkGuardTypedLine,
+  forkKeepTypedPart
+} from '../command-guards/command-guards-terminal-send'
+import { keepLine } from '../command-guards/typed-lines'
 import { forkPaneTypist } from './pane-starter-judge'
 import { forkMaySubmitLine, forkSubmitsLine } from './pane-line-keys'
 import {
@@ -24,6 +31,7 @@ type SendParams = {
   terminal?: string
   text?: string
   enter?: boolean
+  interrupt?: boolean
   inputKind?: string
   resolvedLaunchDraft?: { text?: string }
 }
@@ -33,17 +41,31 @@ const send: Watch = async (params, ctx, run) => {
   const draft = p.resolvedLaunchDraft?.text
   // BAD-1870: an agent's control key may submit (Ctrl-O); only a person's return clears.
   const may = forkMaySubmitLine(p.text, p.enter) || forkMaySubmitLine(draft)
-  const ptyId = p.inputKind === 'query-reply' || !may ? null : ptyOf(ctx, p.terminal)
-  if (ptyId) {
-    const agent = await forkPaneTypist(ctx)
-    if (agent) {
-      const chat = await forkChatOfCaller(ctx).catch(() => undefined)
+  const byCli = ctx.caller?.kind === 'local-cli'
+  const ptyId = p.inputKind === 'query-reply' || !(may || byCli) ? null : ptyOf(ctx, p.terminal)
+  if (!ptyId) {
+    return run()
+  }
+  const agent = may ? await forkPaneTypist(ctx) : null
+  if (agent) {
+    const chat = await forkChatOfCaller(ctx).catch(() => undefined)
+    const type = async (): Promise<unknown> => {
       forkMarkPaneAgentTyped(ptyId, agent, Date.now(), chat)
       // BAD-2277: on disk before the line runs; at once when the mark did not change.
       await forkPaneMarksKept()
-    } else if (forkSubmitsLine(p.text, p.enter) || forkSubmitsLine(draft)) {
-      forkClearPaneAgentTyped(ptyId)
+      return run()
     }
+    if (byCli) {
+      return forkGuardTypedLine(ctx, p, ptyId, chat, type)
+    }
+    keepLine(ptyId, '')
+    return type()
+  }
+  if (forkSubmitsLine(p.text, p.enter) || forkSubmitsLine(draft)) {
+    forkClearPaneAgentTyped(ptyId)
+    keepLine(ptyId, '')
+  } else if (byCli) {
+    return forkKeepTypedPart(p, ptyId, run)
   }
   return run()
 }

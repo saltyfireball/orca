@@ -154,6 +154,8 @@ type GuardedShellCall = {
   /** Who is asking, for a bot's own removal (BAD-892). */
   paneKey?: string
   sessionId?: string
+  /** BAD-2303: asked only when a rule refuses; false lets the call through. */
+  applies?: () => Promise<boolean>
 }
 
 /**
@@ -179,7 +181,7 @@ export async function guardShellCommand(call: GuardedShellCall): Promise<string 
         off: commandGuardOffRules(settled, getRepoIdFromWorktreeId(call.workspaceId))
       })
     )
-    if (verdict.allowed) {
+    if (verdict.allowed || (call.applies && !(await call.applies()))) {
       return null
     }
     const entry = {

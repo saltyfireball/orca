@@ -25,6 +25,7 @@
 // Keep electron out of this file: orcad loads it.
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { listRegisteredPtys } from '../../memory/pty-registry'
+import { keepLine } from '../command-guards/typed-lines'
 import {
   forkPaneStarterJudge,
   forkRunAsPaneStarter,
@@ -308,6 +309,7 @@ function noteByCaller(judge: PaneStarterJudge, ptyId: string, data: string): voi
 export function forkNoteRendererPaneInput(ptyId: string, inputKind: string, data: string): void {
   if (inputKind === 'driving' && forkSubmitsLine(data)) {
     forkClearPaneAgentTyped(ptyId)
+    keepLine(ptyId, '')
   }
 }
 
@@ -459,6 +461,7 @@ function restoreKept(ptyId: string): void {
 
 /** A pane closed: its marks go, here and in the data folder. */
 export function forkForgetPaneMarks(ptyId: string): void {
+  keepLine(ptyId, '')
   const kept = keptMarks()
   const had = panes.has(ptyId) || waiting.has(ptyId) || Object.hasOwn(kept, ptyId)
   const lines = waiting.get(ptyId) ?? []

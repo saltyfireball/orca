@@ -5539,6 +5539,7 @@ ones `SLRM-123 `).
   - **The list.** `FORK_RPC_ERROR_CODES`: `agent_skill_holds_key` (BAD-2264), `fork_bot_homes_refused`,
     `github_source_timeout`, `pairing_needs_person`, `paused_by_pause_all` and `reply_no_route`.
     `github_source_timeout` is thrown only in the window today, so no caller gets it yet.
+    BAD-2303 added `command_guard_refused`.
   - **What else a caller sees.** The message and data are what they were. No caller that acts on
     `runtime_error` gets one of these: the `orca` CLI prints the code, in `--json` and in its error line.
   - **Test.** `fork-rpc-error-codes.test.ts` sends each refusal through the real dispatcher, and reads every
@@ -11934,6 +11935,27 @@ ones `SLRM-123 `).
     given as a pattern (`pm2 delete /api/`) runs. Code: `command-guards-subshells.ts`, `valuesBefore`
     in `command-guards-command-vars.ts`. Tests: the BAD-2302 rows of `command-guards-place.test.ts`
     and `command-guards-stop-processes.test.ts`.
+
+    **What an agent types into a plain terminal (BAD-2303).** No agent's hook looks at a shell tab, so
+    an agent refused a delete could send the same line there with `orca terminal send`. The host now
+    judges the line when Enter is sent, before any of it is typed, by the rules of the workspace the
+    agent works in and from the folder the terminal is in. A refusal types nothing, has the guard's
+    words and the code `command_guard_refused`, and is in the audit as `terminal send`. Text sent in
+    parts is kept for that terminal (in memory, 64,000 characters) and judged as one line with the
+    Enter. Ctrl-C, Ctrl-U, Ctrl-W and backspace are read as a shell reads them, and a line a person
+    submits there starts it anew.
+    Not touched: a person's typing, a person's own `orca terminal send`, and text for a terminal an
+    agent runs in. That is asked only when a rule would refuse, and what the host cannot tell goes
+    through.
+    Not covered: a send from a paired computer or a plugin (the host cannot tell an agent's from a
+    person's there); a terminal on an SSH host or in WSL, or one showing `ssh`, `docker` or the like;
+    an agent on Windows, where the caller's processes cannot be read; a command split over several
+    Enters; variables an earlier line set; text recalled with the arrow keys or typed in the window
+    before the agent's Enter; and parts sent before the app restarted. Text an agent sends to a
+    program that is no agent, such as an editor, is judged like a command.
+    Code: `command-guards-terminal-send.ts` and `typed-lines.ts` in `src/main/fork/command-guards/`,
+    called from the `terminal.send` watch in `terminal-agent-typed-methods.ts`. Test:
+    `command-guards-terminal-send.test.ts`, through the real dispatcher to the bytes typed.
 
     **Every name of the orca CLI (BAD-2279).** The rules on orca commands asked for a program named
     exactly `orca`, so an agent's `orca-ide worktree rm --force`and`$ORCA_CLI_COMMAND worktree rm
@@ -18644,6 +18666,7 @@ Apply these in this order. Each one is a single commit.
 946. `BAD-2300 A rule on a GitHub event Blackfish Cloud does not send is refused when it is saved and an earlier one shows as not running, and Blackfish Cloud tells a rule or a pull request watch of a merge conflict, once per conflict`
 947. `BAD-2313 No fork state file in the repository: Pause all refuses a data folder that is not a full path, where a late test write landed, and a check fails when a root fork-*.json is committed`
 948. `BAD-2302 The command guard refuses pm2 delete all, stop all and kill, and fuser -k; reads a variable set before a shell call (P=pkill sh -c '$P node'); and ends a cd in a pipe or before & with that part`
+949. `BAD-2303 The command guard judges a line an agent sends to a plain shell with orca terminal send, when Enter is sent and before any of it is typed; text for an agent, a person's own send and other machines go through`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

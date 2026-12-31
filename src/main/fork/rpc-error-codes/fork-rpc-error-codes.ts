@@ -3,6 +3,7 @@
 export const FORK_RPC_ERROR_CODES = [
   // Its data holds the lines a person is asked about (BAD-2264).
   'agent_skill_holds_key',
+  'command_guard_refused',
   'fork_bot_homes_refused',
   'github_source_timeout',
   'pairing_needs_person',
