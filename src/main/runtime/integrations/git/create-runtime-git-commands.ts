@@ -6,6 +6,7 @@ import { worktreeRowTarget } from '../../../persistence/host-qualified-worktree-
 import type { RuntimeCommandsDeps } from '../../construction/runtime-commands-contract'
 import { agentSessionPinnedLaunchDirectory } from '../../agent-session/records/agent-session-record-launch-directory'
 import type { RuntimeWorkspaceFileTargets } from '../../workspaces/workspace-file-session-targets'
+import { forkWithCheckoutTrust } from '../../../fork/diff-programs/diff-programs-off'
 import { RuntimeGitCommands } from './orca-runtime-git'
 import {
   createBranchSwitchHost,
@@ -26,6 +27,14 @@ export function createRuntimeGitCommands(
   return new RuntimeGitCommands({
     resolveRuntimeGitTarget: (selector) => targets.resolveGitTarget(selector),
     getFolderDiffCatalog: () => host.requireStore(),
+    forkDiffTarget: (target) => ({
+      ...target,
+      localGitOptions: forkWithCheckoutTrust(
+        host.requireStore(),
+        target.repo,
+        target.localGitOptions ?? {}
+      )
+    }),
     getRemoteFetches: () => deps.workspaces().remoteFetches,
     getRuntimeSettings: () => host.requireStore().getSettings(),
     getCommitMessageAgentEnvironment: () => host.accounts.getCommitMessageAgentEnvironment(),

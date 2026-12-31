@@ -5,7 +5,10 @@ import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import { mergeWorktreeMetaForWrite } from '../persistence/loading-store/worktree-metadata/worktree-meta-write-normalization'
-import { partialRuntimeStore } from '../runtime/construction/test-context/runtime-store-partial-fixture'
+import {
+  partialRuntimeStore,
+  type PartialRuntimeStore
+} from '../runtime/construction/test-context/runtime-store-partial-fixture'
 import { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import type { RpcDispatchStreamingOptions } from '../runtime/rpc/dispatch/dispatcher-stream-options'
@@ -32,7 +35,9 @@ export type RealWorkspaceRpc = {
   dispose(): Promise<void>
 }
 
-export async function createRealWorkspaceRpc(): Promise<RealWorkspaceRpc> {
+export async function createRealWorkspaceRpc(
+  storeExtras: PartialRuntimeStore = {}
+): Promise<RealWorkspaceRpc> {
   const scratch = await realpath(await mkdtemp(join(tmpdir(), 'orca-real-workspace-')))
   const checkout = join(scratch, 'checkout')
   await mkdir(checkout)
@@ -45,7 +50,8 @@ export async function createRealWorkspaceRpc(): Promise<RealWorkspaceRpc> {
     getFolderWorkspaces: () => [],
     getRepos: () => [repo],
     getRepo: (id) => (id === repo.id ? repo : undefined),
-    setWorktreeMeta: (_target, meta) => mergeWorktreeMetaForWrite(undefined, meta)
+    setWorktreeMeta: (_target, meta) => mergeWorktreeMetaForWrite(undefined, meta),
+    ...storeExtras
   })
   const runtime = new OrcaRuntimeService(store)
   const dispatcher = new RpcDispatcher({ runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })

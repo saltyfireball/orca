@@ -5,6 +5,8 @@ export type GitRuntimeOptions = {
   signal?: AbortSignal
   admissionTier?: GitAdmissionTier
   observeChildTermination?: (terminated: Promise<void>, writes: boolean) => void
+  /** Fork (BAD-2306): a diff may run the programs the checkout's own config names. */
+  forkCheckoutTrusted?: () => Promise<boolean>
 }
 
 export function gitOptionsForWorktree(

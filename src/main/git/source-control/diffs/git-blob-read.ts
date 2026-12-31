@@ -17,7 +17,8 @@ import { offlineGitEnv } from '../../command-runner/git-environment/git-process-
 import { isMaxBufferOverflowError } from '../../command-runner/process-capture/max-buffer-overflow'
 import { MAX_GIT_SHOW_BYTES } from '../git-show-max-bytes'
 import { gitReportedPath, literalPathspec } from '../git-pathspec'
-import { hasTextconvDriver, isImageOrPdfPreviewPath } from './textconv-driver'
+import { isImageOrPdfPreviewPath, readTextconvDriver } from './textconv-driver'
+import { forkDiffProgramArgs } from '../../../fork/diff-programs/diff-programs-off'
 import type { GitDiffEncodingOptions } from '#shared/git/diff/git-diff-encoding'
 import { readModifiedDiskBaseline, type ModifiedDiskBaseline } from './modified-disk-baseline'
 import { decodeGitDiffUtf16Text, decodeLegacyGitDiffText } from './git-diff-text-encoding'
@@ -60,7 +61,12 @@ const TOO_LARGE_BLOB: GitBlobReadResult = {
  * How a path with a textconv driver is shown: `textconv` is the text `git diff` shows (read-only
  * sides); `checkout` is what checkout writes, so reverts into an editable side restore real bytes.
  */
-export type BlobConversion = { mode: 'textconv' | 'checkout'; hasDriver: Promise<boolean> }
+export type BlobConversion = {
+  mode: 'textconv' | 'checkout'
+  hasDriver: Promise<boolean>
+  /** Fork (BAD-2306): also true for a driver held back until the project is trusted. */
+  namesDriver: Promise<boolean>
+}
 type GitBlobConversion = BlobConversion | { mode: 'raw' }
 
 /** Start one driver lookup to share between both sides of a diff. */
@@ -70,7 +76,12 @@ export function blobConversion(
   options: GitRuntimeOptions,
   mode: BlobConversion['mode'] = 'textconv'
 ): BlobConversion {
-  return { mode, hasDriver: hasTextconvDriver(worktreePath, filePath, options) }
+  const driver = readTextconvDriver(worktreePath, filePath, options)
+  return {
+    mode,
+    hasDriver: driver.then((state) => state === 'runs'),
+    namesDriver: driver.then((state) => state !== null)
+  }
 }
 
 /** Omitting `conversion` looks up the path's driver and applies textconv. */
@@ -258,7 +269,13 @@ async function readGitBlob(
   }
   try {
     const { stdout } = await gitExecFileAsyncBuffer(
-      ['cat-file', mode === 'checkout' ? '--filters' : '--textconv', '--', spec],
+      [
+        ...(await forkDiffProgramArgs(worktreePath, options)),
+        'cat-file',
+        mode === 'checkout' ? '--filters' : '--textconv',
+        '--',
+        spec
+      ],
       readOptions
     )
     return await bufferToBlob(stdout, filePath, options, retainUtf8DiskSignature)

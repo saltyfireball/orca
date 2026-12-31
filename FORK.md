@@ -15430,6 +15430,25 @@ ones `SLRM-123 `).
       hooks in the folder and in the config run in no checkpoint, copy, rewind or cleanup, and in a
       commit by hand; `repo-local-programs.test.ts` has the same for both automatic fetches of
       `RuntimeRemoteFetchController` and a person's `gitFetch`.
+  - **Opening a diff runs no program the checkout's own config names (BAD-2306).** A diff shows a file
+    with a textconv driver through `git cat-file --textconv` or `--filters`, which start the program
+    `diff.NAME.textconv` and the smudge filter name. Both came from the checkout's `.git/config` too, so
+    looking at a diff ran what an agent, or a folder copied with its `.git`, had put there.
+    - A driver only the checkout names now counts as no driver, and the diff shows the stored text. One
+      from the system or global config still runs, with that value even when the checkout sets its own.
+      Filters follow the rule above, hooks a cached textconv would start are off, and so is the clean
+      filter in the search for the old name of a file added with `git add -N`.
+    - A project a person set to Always trust runs them as before (checked as in BAD-2173, and read at
+      each look, so a new approval shows at once). A folder project counts by its own approval; a
+      multi-repo workspace's companion checkout counts as not trusted in the window.
+    - git-lfs: images and PDFs come from the local object store with no program, as before, and a filter
+      installed globally runs. One installed only in the checkout (`git lfs install --local`) does not:
+      a text file that also has a textconv driver then shows its pointer.
+    - Not covered: Git before 2.26 cannot say where a key was set, so no textconv runs there. A partial
+      clone's missing blob is still fetched with the checkout's own SSH command. An AI commit message or
+      pull request text runs `git diff` with textconv. A diff over SSH needs the update on that server.
+    - Code: `src/main/fork/diff-programs/`. Test: `diff-programs-off.test.ts`, real git through the RPC
+      dispatcher and the window's IPC.
   - **Smudge filters on Orca's own checkouts, and the cleanup fetch (BAD-1684).** The override
     above covered `clean`, `process` and `required` only, so a `filter.NAME.smudge` the repository's
     config names still ran when Orca wrote files itself: `orca worktree restore` checks the snapshot
@@ -18679,6 +18698,7 @@ Apply these in this order. Each one is a single commit.
 948. `BAD-2302 The command guard refuses pm2 delete all, stop all and kill, and fuser -k; reads a variable set before a shell call (P=pkill sh -c '$P node'); and ends a cd in a pipe or before & with that part`
 949. `BAD-2303 The command guard judges a line an agent sends to a plain shell with orca terminal send, when Enter is sent and before any of it is typed; text for an agent, a person's own send and other machines go through`
 950. `BAD-2308 The low-disk stop, notice, doctor, checkpoint and journal checks read free space by frsize, so a network or shared folder that is nearly full counts as nearly full`
+951. `BAD-2306 Opening a diff runs no textconv or filter program that only the checkout's own config names, unless the project is trusted; the stored text shows instead`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -21911,6 +21931,13 @@ Upstream files only get short hooks, which keeps merges small:
   (`freeBytes`), `git-checkpoint-disk-space.ts` (`diskSpaceCheck`) and `journal-sql-full-disk.ts`
   (`volumeIsFull`) call `volumeSpace` where upstream multiplies by `bsize`. A merge that drops one fails
   `volume-space.test.ts`.
+- Programs in a diff (BAD-2306): `textconv-driver.ts` (`readTextconvDriver` asks `forkTextconvAllowed`;
+  the rest of upstream's function is `findTextconvDriver`), `git-blob-read.ts` (`forkDiffProgramArgs`
+  before `cat-file`, `namesDriver`), `file-diff.ts` (a held driver's diff is not cached),
+  `staged-rename-source.ts`, and the trust passed in by `wsl-gated-worktree-git-read.ts` (the window) and
+  `runtime-git-diff-commands.ts` through `create-runtime-git-commands.ts` (RPC). A new upstream reader
+  that runs `cat-file --textconv` or `--filters` needs the same arguments. Two upstream tests that set a
+  textconv in the checkout pass `forkCheckoutTrusted`.
 
 `config/electron-builder.config.cjs` is upstream's. Commit 1 edited it and commit 7 restores
 it, so the series leaves it as upstream has it, except one line (BAD-971): `ORCA_MAC_TEAM_ID` reads
