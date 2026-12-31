@@ -16591,6 +16591,22 @@ ones `SLRM-123 `).
     shows each command once without this. ZCode and Muse are unchanged: no capture shows either repeat
     an id, and the kept Muse session has a different one for each call. Test: `reused-tool-id-pi.test.ts`.
 
+- **A run's heading does not claim what was declined or stopped (BAD-2324).** The heading counted every
+  call, so an edit the person declined read "Edited 1 file".
+  - **What it says.** A settled run counts only the calls that did their work. When none of a kind did, it
+    says "Tried to edit 1 file" (or run, read, search and so on). With one done and one declined it says
+    "Edited 1 file" and the "1 failed" or "1 interrupted" beside it names the other. The phone's folded
+    turn line says the same. Live wording is unchanged.
+  - **A command that ran and failed still ran.** With an exit code it reads "Ran 1 command, 1 failed"; one
+    that was declined has none and one Codex stopped has -1, so those were only tried.
+  - **Every language.** The words are in one table for the desktop and the phone, not in the locale
+    catalogs, which hold no fork text (`fork-localization.test.mjs`).
+  - **Limits.** An agent that reports a failed command with no exit code reads as tried. A call an old
+    transcript left open counts as done, as before.
+  - **Test.** `tried-tool-run-sentence.test.ts` (the desktop's words) and the phone's
+    `tried-tool-runs.test.ts`.
+  - **Code.** `src/shared/fork/undone-tool-calls.ts`, `src/shared/fork/tried-tool-run-words.ts`.
+
 - **The context meter shows where Claude compacts by itself (BAD-2246).** Claude reports the token count at
   which it compacts a chat on its own. Orca saved it for idle compaction and showed it nowhere, so a chat
   could be compacted at 72% with no warning.
@@ -18913,6 +18929,7 @@ Apply these in this order. Each one is a single commit.
 969. `BAD-2287 The row and the opened page of a stacked pull request count a missing required check by the rules of the branch its stack lands on`
 970. `BAD-2315 A Pi command whose tool id an earlier turn used is shown in a row of its own`
 971. `BAD-2318 A /compact that waits for a running Claude or Codex turn offers Interrupt and send, which stops only the turn it was offered for`
+972. `BAD-2324 A run whose edits or commands were all declined, stopped or failed says it tried, and a mixed run counts only what was done`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -22226,6 +22243,10 @@ Upstream files only get short hooks, which keeps merges small:
   `structured-agent-session-core-params.ts` carries; `structured-agent-session-queued-cards.ts` and
   `queued-message-send-now-action.ts` offer it, and both clients' queue hooks pass the open turn. A merge
   that drops the host's part fails `queued-command-interrupt.test.ts`.
+- Tried steps (BAD-2324): `native-chat-tool-run-sentence.ts` counts through `forkUndoneToolCalls` and has
+  the `tried` clause and words, which `native-chat-tool-run-label.ts`, the phone's
+  `native-chat-tool-run-words.ts` and `mobile-native-chat-turn-summary.ts` fill. A merge that drops one
+  fails `tried-tool-run-sentence.test.ts` or `tried-tool-runs.test.ts`.
 
 `config/electron-builder.config.cjs` is upstream's. Commit 1 edited it and commit 7 restores
 it, so the series leaves it as upstream has it, except one line (BAD-971): `ORCA_MAC_TEAM_ID` reads

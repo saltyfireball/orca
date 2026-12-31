@@ -12,6 +12,7 @@ import type {
 import { nativeChatToolLineLabel } from '#shared/native-chat/tools/native-chat-tool-line-label'
 import { describeLatestToolCall } from '#shared/native-chat/tools/native-chat-tool-activity'
 import type { NativeChatToolRunHeader } from '#shared/native-chat/tools/native-chat-tool-run-header'
+import { forkTriedToolRunWords } from '#shared/fork/tried-tool-run-words'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { Translate } from '@/i18n/use-translate'
 import { nativeChatToolRowVerb } from '../lines/native-chat-tool-line-label'
@@ -208,6 +209,7 @@ function liveClause(category: NativeChatToolCategory, count: number): string {
 const LOCALIZED_WORDS: NativeChatToolRunSentenceWords = {
   continuation: (text) => continueNativeChatToolRunClause(text, getIntlLocale()),
   clause,
+  tried: (category, count) => forkTriedToolRunWords(category, count, getIntlLocale()),
   pair: (first, second) =>
     translate('components.native-chat.tool.runPair', '{{value0}} and {{value1}}', {
       value0: first,

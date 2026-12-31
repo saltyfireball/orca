@@ -9,6 +9,7 @@ import {
 } from '#shared/native-chat/native-chat-types'
 import {
   nativeChatToolRunClauses,
+  continueNativeChatToolRunClause,
   type NativeChatToolRunClause
 } from '#shared/native-chat/tools/native-chat-tool-run-sentence'
 import {
@@ -27,6 +28,8 @@ import {
   nativeChatToolCategory,
   type NativeChatToolCategory
 } from '#shared/native-chat/tools/native-chat-tool-icon'
+import { forkTriedToolRunWords } from '#shared/fork/tried-tool-run-words'
+import { forkUndoneToolCalls } from '#shared/fork/undone-tool-calls'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 
 export type MobileNativeChatTurnSummary = {
@@ -108,7 +111,9 @@ export function sameMobileNativeChatTurnSummary(
       a.clauses.length === b.clauses.length &&
       a.clauses.every(
         (clause, index) =>
-          clause.category === b.clauses[index]!.category && clause.count === b.clauses[index]!.count
+          clause.category === b.clauses[index]!.category &&
+          clause.count === b.clauses[index]!.count &&
+          clause.tried === b.clauses[index]!.tried
       ))
   )
 }
@@ -147,7 +152,7 @@ function summarizeTurn(turnRows: readonly NativeChatMessage[]): MobileNativeChat
     }
   }
   const visibleCalls = withoutCompanionDiffs(toolCalls)
-  const clauses = nativeChatToolRunClauses(visibleCalls)
+  const clauses = nativeChatToolRunClauses(visibleCalls, forkUndoneToolCalls(blocks))
   // Edits count files, as the turn's diff does: a write and then an edit to one file is one file.
   const editedPaths = new Set<string>()
   for (const [call, edit] of buildEditSummaries(blocks)) {
@@ -173,7 +178,9 @@ function summarizeTurn(turnRows: readonly NativeChatMessage[]): MobileNativeChat
   }
   const editCount = editedPaths.size > 0 ? editedPaths.size : succeededFileChanges
   const edits: NativeChatToolRunClause[] =
-    editCount > 0 ? [{ category: 'fileChange', count: editCount }] : []
+    editCount > 0
+      ? [{ category: 'fileChange', count: editCount }]
+      : clauses.filter((clause) => clause.category === 'fileChange' && clause.tried)
   return {
     clauses: [...edits, ...clauses.filter((clause) => clause.category !== 'fileChange')],
     failed: nativeChatToolRunOutcome(blocks, { activeTurnIsWorking: false }).failedCallCount,
@@ -295,7 +302,8 @@ function clauseWords(category: NativeChatToolCategory, count: number, t: Transla
 /** "1 file edited · 4 commands", with any failures said apart ("· 1 failed") so they can stand out. */
 export function mobileNativeChatTurnSummaryWords(
   summary: MobileNativeChatTurnSummary,
-  t: Translate
+  t: Translate,
+  locale: string
 ): { failed: string | null; words: string } {
   return {
     failed:
@@ -303,7 +311,13 @@ export function mobileNativeChatTurnSummaryWords(
         ? t('chat.turnSummary.failed', '{{value0}} failed', { value0: summary.failed })
         : null,
     words: [
-      ...summary.clauses.map(({ category, count }) => clauseWords(category, count, t)),
+      ...summary.clauses.map(({ category, count, tried }, index) => {
+        if (!tried) {
+          return clauseWords(category, count, t)
+        }
+        const words = forkTriedToolRunWords(category, count, locale)
+        return index === 0 ? words : continueNativeChatToolRunClause(words, locale)
+      }),
       ...(summary.workers > 0
         ? [
             summary.workers === 1

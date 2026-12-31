@@ -2,6 +2,7 @@ import {
   continueNativeChatToolRunClause,
   type NativeChatToolRunSentenceWords
 } from '#shared/native-chat/tools/native-chat-tool-run-sentence'
+import { forkTriedToolRunWords } from '#shared/fork/tried-tool-run-words'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 
 export function nativeChatToolRunWords(
@@ -10,6 +11,7 @@ export function nativeChatToolRunWords(
 ): NativeChatToolRunSentenceWords {
   return {
     continuation: (clause) => continueNativeChatToolRunClause(clause, locale),
+    tried: (category, count) => forkTriedToolRunWords(category, count, locale),
     clause: (category, count, live) => {
       const copy = live
         ? {
