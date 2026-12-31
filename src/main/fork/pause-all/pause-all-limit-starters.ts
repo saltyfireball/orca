@@ -1,6 +1,6 @@
 // Pause all (FORK.md "Pause all"): the starter rows for what upstream starts for an agent a usage limit
 // stopped, beside limit resume itself: the automatic account-switch restart (BAD-1670), the chats a
-// picked account continues (BAD-2081) and a limited group member's queued mail (BAD-2074); and the goals
+// picked account continues (BAD-2081), a chat a picked model continues (BAD-2316) and a limited group member's queued mail (BAD-2074); and the goals
 // an agent's own CLI runs (BAD-2215), kept here for the file length limit. Part of `PAUSE_ALL_STARTERS`.
 import type { PauseAllStarter } from './pause-all-starters'
 
@@ -83,6 +83,24 @@ export const PAUSE_ALL_LIMIT_STARTERS: readonly PauseAllStarter[] = [
     orcad: {
       from: 'src/main/runtime/rpc/methods/accounts/accounts.ts',
       call: 'usageLimitedAgents'
+    }
+  },
+  {
+    id: 'picked-model-continue',
+    starter:
+      "Upstream's early continue of a chat stopped at one model's limit once a person picks another model (upstream v1.4.329, BAD-2316)",
+    answer: 'held',
+    reason:
+      'Asked when a pass takes the chat and again just before the message; the pick is kept on the chat, so it continues once after resume-all. A chat an agent guard paused waits for a person, and one with a draft waits as it does at a reset, counted from the pick.',
+    gates: [
+      {
+        file: 'src/main/native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-disposition.ts',
+        calls: 1
+      }
+    ],
+    orcad: {
+      from: 'src/main/native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-sweep.ts',
+      call: 'disp.usageLimitContinueReadiness'
     }
   },
   {

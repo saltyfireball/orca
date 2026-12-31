@@ -1,5 +1,6 @@
 // BAD-2081: Pause all, an agent guard and a draft over upstream's continue of limit-stopped chats once
-// another account is picked. The real controller, sweep and account holds, with the real switch in a
+// another account is picked, and of a chat at one model's limit once another model is picked
+// (BAD-2316). The real controller, sweep and account holds, with the real switch in a
 // temporary data folder; only the journal read and the send are stood in for.
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -51,13 +52,18 @@ afterEach(() => {
 })
 
 /** Chats an hour past their stop, two hours before their reset, whose provider has a new account. */
-function limitedChats(ids: string[], beforeRun = async (): Promise<void> => {}) {
+function limitedChats(
+  ids: string[],
+  beforeRun = async (): Promise<void> => {},
+  picked: Partial<ReturnType<typeof hostTestRestingOptionsRecord>> = {}
+) {
   const clock = { now: NOW }
   const continued: string[] = []
   const done = new Set<string>()
   const record = (id: string) => ({
     ...hostTestRestingOptionsRecord(id),
-    providerHandleChain: HOST_TEST_RESTING_OPTIONS_CREATED_LINKS
+    providerHandleChain: HOST_TEST_RESTING_OPTIONS_CREATED_LINKS,
+    ...picked
   })
   const controller: StructuredAgentSessionUsageLimitContinue =
     new StructuredAgentSessionUsageLimitContinue({
@@ -193,5 +199,65 @@ it('waits for a draft for 15 minutes after the pick, as it does after a reset', 
   clock.now = NOW + 15 * 60_000
   await passes(1)
   expect(continued).toEqual(['free', 'drafted'])
+  controller.dispose()
+})
+
+/** The same chats, moved by their person at `NOW` off the model whose limit stopped them. */
+const modelPickedChats = (ids: string[], beforeRun?: () => Promise<void>) =>
+  limitedChats(ids, beforeRun, {
+    options: { model: 'model-b' },
+    lastModelPick: {
+      fromModel: 'model-a',
+      toModel: 'model-b',
+      changedBy: { at: NOW }
+    }
+  })
+
+it('continues a chat on its picked model before the reset when nothing holds it (BAD-2316)', async () => {
+  const { controller, continued, passes } = modelPickedChats(['one'])
+  await passes(2)
+  expect(continued).toEqual(['one'])
+  controller.dispose()
+})
+
+it('continues no chat on a picked model under Pause all, and once after resume-all (BAD-2316)', async () => {
+  await setPauseAll(true)
+  const { controller, continued, passes, idle } = modelPickedChats(['one'])
+  await passes(4)
+  expect(continued).toEqual([])
+  await setPauseAll(false)
+  await passes(2)
+  idle()
+  await passes(4)
+  expect(continued).toEqual(['one'])
+  controller.dispose()
+})
+
+it('sends nothing on a picked model when Pause all is engaged just before the message (BAD-2316)', async () => {
+  let engage = true
+  const { controller, continued, passes } = modelPickedChats(['one'], async () => {
+    if (engage) {
+      engage = false
+      await setPauseAll(true)
+    }
+  })
+  await passes(3)
+  expect(engage).toBe(false)
+  expect(continued).toEqual([])
+  controller.dispose()
+})
+
+it("keeps an agent guard's pause and a draft over a picked model (BAD-2316)", async () => {
+  setForkAgentGuardHeld(['guarded'])
+  setForkBoundaryCompactionTyped(1, ['drafted'])
+  const { controller, continued, passes, clock } = modelPickedChats(['guarded', 'drafted', 'free'])
+  await passes(3)
+  expect(continued).toEqual(['free'])
+  clock.now = NOW + 15 * 60_000
+  await passes(1)
+  expect(continued).toEqual(['free', 'drafted'])
+  setForkAgentGuardHeld([])
+  await passes(1)
+  expect(continued).toEqual(['free', 'drafted', 'guarded'])
   controller.dispose()
 })

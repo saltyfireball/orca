@@ -12,6 +12,7 @@ import {
   switchFreeIdentity
 } from './structured-agent-session-usage-limit-chain'
 import { forkUsageLimitChainLimit } from '../../../fork/limit-resume/limit-resume-settings-reader'
+import { forkUsageLimitHeld } from '../../../fork/limit-resume/limit-resume-native'
 import { withRetryAt } from '../../../fork/limit-resume/usage-limit-retry-at'
 import { effectiveCutCooldownResetAt } from '#shared/agent-accounts/account-cooldown-codec'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
@@ -80,6 +81,7 @@ export function usageLimitContinueReadiness(
   sweep?: { retryAt: number }
 ): ReturnType<UsageLimitAccountHolds['readiness']> {
   const readiness = holds.readiness(id, cut, now, sweep)
+  const record = store.getRecord(id)
   return readiness !== 'queue_or_busy' &&
     !cut.signedOut &&
     !cut.switchOnly &&
@@ -87,7 +89,9 @@ export function usageLimitContinueReadiness(
     !attempts.get(id)?.count &&
     !wholeAccountStillSpent(cut, now) &&
     !holds.readsSpent(id, now) &&
-    cutPredatesModelSwitch(store.getRecord(id), cut)
+    cutPredatesModelSwitch(record, cut) &&
+    // Fork (BAD-2316): Pause all, a guard's pause or a draft still holds it. A draft holds from the pick.
+    !forkUsageLimitHeld(id, now - (record?.lastModelPick?.changedBy.at ?? now))
     ? 'ready'
     : readiness
 }

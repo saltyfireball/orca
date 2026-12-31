@@ -14139,6 +14139,16 @@ ones `SLRM-123 `).
       table, where `forkUsageLimitHeld` is now a gate function. Test:
       `structured-agent-session-usage-limit-selected-holds.fork.test.ts` (the real controller, sweep,
       account holds and switch).
+  - **A chat a picked model continues (BAD-2316).** Since v1.4.329 a chat stopped at one model's limit
+    continues before the reset once a person picks another model: `usageLimitContinueReadiness` then
+    answers `ready` over every hold but `queue_or_busy`, so the fork's `send_refused` was thrown away in
+    the sweep and in the last check before the message. It now asks `forkUsageLimitHeld` as well.
+    - **Pause all** holds it, and the chat continues once on the picked model after resume-all. **A
+      chat a guard paused** waits for a person. **A draft** holds as at a reset, at most
+      `forkLimitResumeHoldMaxMinutes`, counted from the pick: one model's reset may be days away.
+    - Upstream's other `send_refused` answers are still overridden, as upstream means it.
+    - Row `picked-model-continue` of the starter table. Test:
+      `structured-agent-session-usage-limit-selected-holds.fork.test.ts`.
   - **A limited group member's queued mail (BAD-2074).** Since v1.4.320 upstream releases the mail
     queued in a bot group member's chat 10 minutes past its usage limit reset, whatever kept its
     continue from coming, and Pause all was one of those things: the mail woke the chat. The mail
@@ -18550,6 +18560,7 @@ Apply these in this order. Each one is a single commit.
 939. `BAD-2289 Upstream v1.4.329 merged: a server with no window installs only the fork's releases by itself, and only after a person turned that on; Pause all also holds group mail again, and the backend process sends no secret to another host on a redirect`
 940. `BAD-2289 The Fork tests that kept upstream v1.4.328's behaviour expect v1.4.329's`
 941. `BAD-2304 A Blackfish connect trip links and grants only when the account that started it redeems it, and the page after the sign-in names that account`
+942. `BAD-2316 A chat stopped at one model's limit does not continue on another picked model while Pause all, an agent guard or a draft holds it, and continues once after the release`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -20269,6 +20280,9 @@ Upstream files only get short hooks, which keeps merges small:
   `held`) and in the send's `selected` callback, and `structured-agent-session-usage-limit-sweep.ts`
   queues nothing for a `held` chat. `accounts.ts` is untouched: `forkHoldResetSpends` also holds
   `accounts.continueLimitedAgents`.
+- Pause all over the chat a picked model continues (BAD-2316), one hook in a stock file:
+  `structured-agent-session-usage-limit-disposition.ts` asks `forkUsageLimitHeld` in
+  `usageLimitContinueReadiness`, the last condition of upstream's early `ready`.
 - Pause all over a limited group member's mail (BAD-2074), one hook in a stock file:
   `structured-agent-session-host-background.ts` asks `forkUsageLimitHeld` in `updateMailHold`'s
   `current`, before `groupWaitOver` may answer.
