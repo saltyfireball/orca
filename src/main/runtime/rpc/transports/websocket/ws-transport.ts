@@ -65,6 +65,8 @@ export type WebSocketTransportOptions = {
   requirePinnedPort?: boolean
   // Deterministic rungs precede port 0 to keep fallbacks stable across reboots.
   fallbackLadder?: readonly number[]
+  /** Fork (BAD-2335): ports of installed services, never taken as preferred port or fallback. */
+  forkAvoidPorts?: ReadonlySet<number>
 }
 
 export class WebSocketTransport implements RpcTransport {
@@ -78,6 +80,7 @@ export class WebSocketTransport implements RpcTransport {
   private readonly preferPinnedPort: boolean
   private readonly requirePinnedPort: boolean
   private readonly fallbackLadder: readonly number[]
+  private readonly forkAvoidPorts: ReadonlySet<number>
   private persistedFallbackBindFailed = false
   private httpServer: HttpServer | null = null
   private wss: WebSocketServer | null = null
@@ -103,7 +106,8 @@ export class WebSocketTransport implements RpcTransport {
     fallbackPort,
     preferPinnedPort,
     requirePinnedPort,
-    fallbackLadder
+    fallbackLadder,
+    forkAvoidPorts
   }: WebSocketTransportOptions) {
     this.host = host
     this.port = port
@@ -119,6 +123,7 @@ export class WebSocketTransport implements RpcTransport {
     this.preferPinnedPort = preferPinnedPort === true
     this.requirePinnedPort = requirePinnedPort === true
     this.fallbackLadder = fallbackLadder ?? []
+    this.forkAvoidPorts = forkAvoidPorts ?? new Set()
   }
 
   // True when the persisted fallback was tried and refused, so the caller can drop it.
@@ -200,7 +205,7 @@ export class WebSocketTransport implements RpcTransport {
     const candidatePorts = [
       ...configuredPorts,
       ...this.fallbackLadder.filter((port) => !configuredPorts.includes(port))
-    ]
+    ].filter((port) => !this.forkAvoidPorts.has(port))
     for (const port of candidatePorts) {
       try {
         await this.tryListen(port)

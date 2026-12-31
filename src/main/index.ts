@@ -42,6 +42,7 @@ import type { DeepLink } from './startup/deep-link-state'
 import { resolveOsOpenedDocuments } from './startup/open-routing/os-opened-documents'
 // Fork: upstream's quit handlers, then the fork's app hooks (FORK.md).
 import { installMainProcessQuitHandlers } from './fork/main-index-hooks'
+import { forkServePortTakenExitCode } from '#shared/fork/serve-port-taken'
 import {
   formatProfileStateStartupFailure,
   isDivergedProfileStateFailure,
@@ -356,7 +357,7 @@ if (preflightReady) {
           console.warn('[profile-state] Recovery dialog failed; exiting safely:', dialogError)
         }
       }
-      app.exit(1)
+      app.exit(forkServePortTakenExitCode(error) ?? 1)
     }
   })
 }

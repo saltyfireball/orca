@@ -119,7 +119,7 @@ export const SERVE_COMMAND_SPECS: CommandSpec[] = [
     usage: 'orca serve service status [--json]',
     allowedFlags: [...LOCAL_COMMAND_FLAGS],
     notes: [
-      'Reports live, exited, or unverifiable (when the service manager cannot be asked), plus why the supervisor gave up if it did.'
+      'Reports live, exited, or unverifiable (when the service manager cannot be asked), plus why the supervisor gave up if it did. While another program has the --port, it names that port and program: the server waits and starts by itself once the port is free.'
     ],
     examples: ['orca serve service status', 'orca serve service status --json']
   },

@@ -11,6 +11,7 @@ import {
 } from '../transports/websocket/ws-fallback-port-store'
 import { WebSocketTransport } from '../transports/websocket/ws-transport'
 import { forkNetworkPortNeed } from '../../../fork/network-port/network-port-need'
+import { forkServeServicePorts } from '../../../fork/serve-service-ports/serve-service-ports'
 import type { ClientAdmission } from './client-admission'
 import type { ClientSockets } from './client-sockets'
 import type { LiveTransports } from './live-transports'
@@ -18,6 +19,7 @@ import type { DeviceRegistry } from './pairing/device-registry'
 import type { HostPairingIdentity } from './pairing/host-pairing-identity'
 import type { RuntimeMetadataPublication } from './runtime-metadata-publication'
 import {
+  DEFAULT_WS_PORT,
   formatWsEndpoint,
   WS_BIND_HOST_ALL_INTERFACES,
   WS_BIND_HOST_LOOPBACK
@@ -53,6 +55,8 @@ export class WebSocketListener {
   // Rebind swaps transports inside session wiring so captured relay sockets remain attached.
   private detachFromSockets: (() => void) | null = null
 
+  private servicePorts: ReadonlySet<number> = new Set()
+
   constructor(
     private readonly options: WebSocketListenerOptions,
     private readonly host: {
@@ -64,7 +68,7 @@ export class WebSocketListener {
     }
   ) {}
 
-  start(deviceRegistry: DeviceRegistry): Promise<ServingWebSocket> {
+  async start(deviceRegistry: DeviceRegistry): Promise<ServingWebSocket> {
     const host = this.initialBindHost()
     const { userDataPath, port, preferPinnedPort, requirePinnedPort } = this.options
     this.sourceGuard = createServeNetworkSourceGuard({
@@ -73,6 +77,7 @@ export class WebSocketListener {
       userDataPath,
       devices: deviceRegistry.listDevices()
     })
+    await this.readServicePorts()
     return this.listen({
       host,
       port,
@@ -200,6 +205,18 @@ export class WebSocketListener {
     }
   }
 
+  /** Fork (BAD-2335): a port given with --port is the person's choice; any other leaves services theirs. */
+  private async readServicePorts(): Promise<void> {
+    const { port, requirePinnedPort, networkSources, userDataPath } = this.options
+    if (port !== 0 && !requirePinnedPort) {
+      this.servicePorts = await forkServeServicePorts({
+        userDataPath,
+        // Two services with no --port must not both give up the default one.
+        defaultPort: networkSources ? null : DEFAULT_WS_PORT
+      })
+    }
+  }
+
   private async widen(): Promise<void> {
     const serving = this.host.transports.findWebSocket()
     if (!serving) {
@@ -207,6 +224,8 @@ export class WebSocketListener {
     }
     const { transport: current, index } = serving
     const previousPort = current.resolvedPort
+    // A service installed since the start has its port from here on.
+    await this.readServicePorts()
     let widened: ServingWebSocket
     try {
       // Detach old listener, then reattach new transport to the same wiring so relay state/revocation survive.
@@ -312,7 +331,8 @@ export class WebSocketListener {
       ...(options.fallbackPort !== undefined ? { fallbackPort: options.fallbackPort } : {}),
       ...(options.preferPinnedPort ? { preferPinnedPort: true } : {}),
       ...(options.requirePinnedPort ? { requirePinnedPort: true } : {}),
-      fallbackLadder: wsFallbackPortLadder(this.options.port)
+      fallbackLadder: wsFallbackPortLadder(this.options.port),
+      forkAvoidPorts: this.servicePorts
     })
     const wiring = this.host.sockets.ensureWiring(deviceRegistry, e2eeKeypair, botShareDevices)
     this.detachFromSockets = wiring.attachTransport(wsTransport, (ws) =>

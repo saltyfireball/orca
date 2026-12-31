@@ -27,6 +27,8 @@ import { errorMessage } from '../../../../shared/errors/error-message'
 import { createSupervisedParkWatch } from './serve-supervised-park-watch'
 import type { AppImageBuildState } from '../updates/serve-appimage-update'
 import type { SupervisedOrcadUpdate } from '../updates/serve-orcad-update-controller'
+import { SERVE_PORT_TAKEN_EXIT_CODE } from '#shared/fork/serve-port-taken'
+import type { ServePortWaiter } from '../../../fork/serve-taken-port/serve-port-wait'
 
 const SERVE_INSTALL_HOLD_POLL_MS = 2_000
 /** A hold this long is reported as stuck; it still never times out into a spawn. */
@@ -63,6 +65,8 @@ type SupervisedServeOptions = {
   appImageUpdate?: SupervisedAppImageUpdate | null
   /** Runs each generation in place of `runOnce` and settles the standalone server's cutovers; null elsewhere. */
   orcadUpdate?: SupervisedOrcadUpdate | null
+  /** Fork (BAD-2335): waits while another program has --port; null when no port was given. */
+  portWaiter?: ServePortWaiter | null
 }
 
 export type SupervisedAppImageUpdate = {
@@ -304,6 +308,10 @@ export async function superviseServeService(options: SupervisedServeOptions): Pr
           await sleep(delayMs)
           continue
         }
+        if (code === SERVE_PORT_TAKEN_EXIT_CODE && options.portWaiter) {
+          await options.portWaiter.wait({ sleep, stopped: () => stopped, log, random })
+          continue
+        }
         failure =
           code === ORCAD_EXIT_TERMINALS_NOT_DURABLE
             ? `exited with code ${code}: the terminal daemon did not start, and terminals outside it would not survive a restart (orcad's log above has the cause)`
@@ -314,6 +322,7 @@ export async function superviseServeService(options: SupervisedServeOptions): Pr
           .replace(/\.$/, '')
       }
       standbyAttempt = 0
+      options.portWaiter?.reset()
       const next = recordSupervisedFailure(record, { now: now(), reason: failure, random })
       if (next.action.kind === 'give-up' && options.orcadUpdate) {
         // A reboot during the switch must start again and finish or undo it, without counting these failures.

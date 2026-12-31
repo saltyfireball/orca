@@ -54,6 +54,7 @@ import {
 } from './serve/startup/serve-electron-preflight'
 import { MacServeStartupAbortError } from './serve/startup/serve-signal-exit-diagnostic'
 import { superviseServeService } from './serve/supervision/serve-supervised-service'
+import { createServePortWaiter } from '../fork/serve-taken-port/serve-port-wait'
 import { reexecThisServeUnderInitReaper } from './serve/startup/serve-pid1-init-reaper'
 import {
   supervisedAppImageUpdate,
@@ -211,6 +212,7 @@ export function serveOrcaApp(args: ServeOrcaAppArgs = {}): Promise<number> {
         park: openServeBundlePark({ executable }),
         appImageUpdate,
         orcadUpdate,
+        portWaiter: createServePortWaiter({ userDataPath, port: args.port, bind: args.bind }),
         // --force overrides the brake once; later attempts use its updated state.
         runOnce: (appImageRelaunchTarget) =>
           serveOnce(executable, { ...nextAttemptArgs(), appImageRelaunchTarget }, userDataPath)

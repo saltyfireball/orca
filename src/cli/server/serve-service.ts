@@ -9,6 +9,7 @@ import { getServePairingExpiry } from '../fork/serve-pairing-expiry-flag'
 import { keepLaunchAgentEnv } from '#shared/fork/serve-launch-agent'
 import { pairingExpiryError } from '#shared/fork/pairing-expiry'
 import { getOptionalServeBind, resolveServeBindValue } from '../runtime/commands/serve-bind-flag'
+import { readServePortWait, type ServePortWait } from '../fork/serve-taken-port/serve-port-wait'
 import { formatServeServiceInstall, formatServeServiceStatus } from './serve-service-format'
 import { resolveLaunchUserDataPath } from '../runtime/profile/launch-user-data-path'
 import { getPlatformUserDataPath } from '../runtime/profile/metadata'
@@ -226,6 +227,8 @@ export type ServeServiceStatus = {
   pid: number | null
   detail: string
   gaveUp: string | null
+  /** Fork (BAD-2335): another program has the server's port, and the supervisor waits for it. */
+  waitingForPort: ServePortWait | null
 }
 
 export async function readServeServiceStatus(
@@ -238,7 +241,8 @@ export async function readServeServiceStatus(
     manager: spec.manager,
     name: spec.name,
     unitPath: spec.unitPath,
-    gaveUp: readServeSupervisorBrake(resolveLaunchUserDataPath(deps.env))?.gaveUp?.reason ?? null
+    gaveUp: readServeSupervisorBrake(resolveLaunchUserDataPath(deps.env))?.gaveUp?.reason ?? null,
+    waitingForPort: await readServePortWait(resolveLaunchUserDataPath(deps.env))
   }
   if (spec.manager === 'launchd') {
     const result = await deps.run('launchctl', ['print', `gui/${deps.uid}/${spec.name}`])

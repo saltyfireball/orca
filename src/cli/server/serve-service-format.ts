@@ -3,6 +3,7 @@ import {
   withInvokedCliCommandInNextStep
 } from '../orchestration/recovery/runtime-compatibility'
 import { SERVE_GAVE_UP_ADVICE } from '../runtime/serve/supervision/serve-supervisor-brake'
+import { describeServePortWait } from '../fork/serve-taken-port/serve-port-wait'
 import type { ServeServiceStatus } from './serve-service'
 
 export function formatServeServiceInstall(result: Record<string, unknown>): string {
@@ -35,6 +36,9 @@ export function formatServeServiceStatus(status: ServeServiceStatus): string {
     `${status.name} (${status.manager}): ${status.verdict}${status.pid ? `, pid ${status.pid}` : ''} — ${status.detail}`,
     `Unit: ${status.unitPath}${status.installed ? '' : ' (missing)'}`
   ]
+  if (status.waitingForPort) {
+    lines.push(describeServePortWait(status.waitingForPort))
+  }
   if (status.gaveUp) {
     lines.push(`Gave up: ${status.gaveUp} ${withInvokedCliCommandInNextStep(SERVE_GAVE_UP_ADVICE)}`)
   }

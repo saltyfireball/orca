@@ -6,6 +6,7 @@ import { ORCAD_EXIT_CONFIGURATION } from './orcad-configuration-exit'
 import { SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE } from '#shared/app-lifecycle/launch/single-instance-exit-code'
 import { ORCAD_EXIT_TERMINALS_NOT_DURABLE } from '#shared/remote-runtime/serve-supervisor/serve-supervised-terminal-durability'
 import { OrcadTerminalsNotDurableError } from './orcad-serve-supervision'
+import { forkServePortTakenExitCode } from '#shared/fork/serve-port-taken'
 
 export const ORCAD_EXIT_FAILED = 1
 
@@ -20,6 +21,10 @@ export function resolveOrcadExitCode(error: unknown): number {
   }
   if (error instanceof OrcadTerminalsNotDurableError) {
     return ORCAD_EXIT_TERMINALS_NOT_DURABLE
+  }
+  const portTaken = forkServePortTakenExitCode(error)
+  if (portTaken !== null) {
+    return portTaken
   }
   return error instanceof OrcadInstanceLockError ||
     error instanceof OrcadBindAddressError ||

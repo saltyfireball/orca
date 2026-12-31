@@ -10381,6 +10381,31 @@ ones `SLRM-123 `).
       `src/shared/fork/serve-launch-agent.ts`, `launch-agent-priority.ts`. Test:
       `launch-agent-priority.test.ts`.
 
+- **A taken port does not stop an always-on server (BAD-2335).** A supervised server restarted for an
+  update. While it was down, a second window with its own data folder took the server's port. Six failed
+  starts in 36 s wrote the give-up file, so the server stayed down after the port was free again.
+  - **The supervisor waits.** A server whose `--port` is in use ends with exit code 69, and only for that.
+    The supervisor then counts no failure and does not go back a build or leave Bun for it. It looks at
+    the port every 5 s and starts the server once it is free. Every other failed start, a port this user
+    may not open too, still stops after six in 15 minutes.
+  - **It says who has it.** The log and `orca serve service status` (`waitingForPort` in `--json`) name the
+    port, the program and its pid. A program of another user cannot be named, and they say so. The wait is
+    in `serve-port-wait.json` in the data folder, and counts only while its supervisor runs.
+  - **A window leaves a service's port alone.** At the start, and again when pairing opens the port to the
+    network, the listener reads this user's `orca serve` units (launchd agents, systemd user units with
+    their drop-ins). It skips the port of each one that serves another data folder, as first choice, saved
+    fallback and ladder step. It reads the units, not who listens: a service that is restarting keeps its
+    port, and so does one that holds it on a single address, beside which macOS would let a window listen.
+  - **Who still gets it.** The service's own folder, and any server started with that `--port`. A service
+    with no `--port` counts as the default port for a window, but not for another server with none, or two
+    of them would both give it up.
+  - **Limits.** A window that used the port before moves to another one at its next start, so devices paired
+    with it on that port look for it there in vain; pair them again. A server run by hand, with no unit,
+    keeps its port only while it holds it. Windows has no such services.
+  - **Test.** `serve-taken-port.test.ts` (the real supervisor loop, real processes) and
+    `serve-service-ports-lifetime.test.ts` (the real RPC server, a real unit file).
+  - **Code.** `src/cli/fork/serve-taken-port/`, `src/main/fork/serve-service-ports/`,
+    `src/shared/fork/serve-port-taken.ts`.
 - **Device approval (SLRM-2271).** Off by default (`forkDeviceApproval`, Settings > Blackfish >
   Remote servers > Device approval). A device that pairs with this host waits until it is
   approved, so a leaked pairing link alone does not give access.
@@ -19036,6 +19061,7 @@ Apply these in this order. Each one is a single commit.
 981. `BAD-2324 A run whose edits or commands were all declined, stopped or failed says it tried, and a mixed run counts only what was done`
 982. `BAD-2322 A Claude approval says what Allow for this session will allow, and a chat app that cannot show the rules does not offer it`
 983. `BAD-2334 A test that writes to a real agent folder fails for every agent Orca writes for, not only seven, and the browser chat word's reply is typed by the reply map`
+984. `BAD-2335 An always-on server waits for its taken port and names the holder, and a window with another data folder leaves an installed service's port alone`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -22358,6 +22384,12 @@ Upstream files only get short hooks, which keeps merges small:
 - A sign-in's address (BAD-2325): `secure-oauth-fetch.ts` asks `clientRoute` how a request goes out and sends
   a direct one through `guardedDirectFetch`; upstream's check before the request stays for a proxy. A merge
   that drops it fails `oauth-address-guard.test.ts`.
+- A taken serve port (BAD-2335): `serve-supervised-service.ts` hands exit code 69 to its `portWaiter`, which
+  `launch.ts` makes; `orcad-exit-code.ts` and `src/main/index.ts` give that code, `serve-orcad-bun-watch.ts`
+  does not blame Bun for it, and `serve-service.ts` with `serve-service-format.ts` show the wait.
+  `websocket-listener.ts` reads the services' ports in `start` and `widen`, and `ws-transport.ts` skips them
+  (`forkAvoidPorts`). A merge that drops the wait or the skip fails `serve-taken-port.test.ts` or
+  `serve-service-ports-lifetime.test.ts`; none covers the line in `src/main/index.ts`.
 - The LaunchAgent's priority (BAD-2310): `renderLaunchAgent` (`serve-service-unit.ts`) writes
   `INTERACTIVE_PROCESS_TYPE` and `installServeService` (`serve-service.ts`) writes a plist through
   `keepLaunchAgentEnv`. A merge that drops either fails `launch-agent-priority.test.ts`. The call at start is

@@ -149,7 +149,10 @@ export type ForkInstallLookup = {
   readFile?: (path: string) => Promise<string>
 }
 
-async function units(lookup: ForkInstallLookup): Promise<ForkServeService[]> {
+/** Every `orca serve` service unit of this user, whichever data folder it serves. */
+export async function listForkServeServices(
+  lookup: Pick<ForkInstallLookup, 'platform' | 'homeDir' | 'configHome' | 'readDir'>
+): Promise<ForkServeService[]> {
   const readDir = lookup.readDir ?? ((path: string) => readdir(path))
   const list = async (dir: string, match: (file: string) => boolean): Promise<string[]> => {
     try {
@@ -185,7 +188,7 @@ export async function findForkServerInstall(
     return { problem: `updates run only on macOS and Linux servers, not ${lookup.platform}` }
   }
   const read = lookup.readFile ?? ((path: string) => readFile(path, 'utf8'))
-  for (const service of await units(lookup)) {
+  for (const service of await listForkServeServices(lookup)) {
     let text: string
     try {
       text = await read(service.unitPath)
