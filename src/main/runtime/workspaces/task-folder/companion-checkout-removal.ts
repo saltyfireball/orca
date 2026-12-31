@@ -23,6 +23,7 @@ import {
 } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { resolveWslGuestRealDirAsync } from '../../../wsl/filesystem/unc-path-access'
 import { runTaskFolderGit } from './task-folder-git'
+import { forkRemoveWindowsSideCheckout } from '../../../fork/windows-side-removal/windows-side-removal'
 
 /** Saves detached commits before removing, so a refused save keeps the checkout for a retry. */
 export async function removeCompanionCheckout(
@@ -43,7 +44,10 @@ export async function removeCompanionCheckout(
   }
   const remove = async (args: readonly string[]) => {
     await beforeCompanionDelete?.(checkoutPath)
-    return runTaskFolderGit(sourcePath, [...args, '--', checkoutPath])
+    // Fork (BAD-2328)
+    if (!(await forkRemoveWindowsSideCheckout(sourcePath, checkoutPath, args === forceArgs))) {
+      await runTaskFolderGit(sourcePath, [...args, '--', checkoutPath])
+    }
   }
   const forceArgs = ['worktree', 'remove', '--force']
   if (force && !keepCompanionChanges) {

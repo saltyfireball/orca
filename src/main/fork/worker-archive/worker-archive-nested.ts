@@ -7,6 +7,7 @@ import { resolve } from 'node:path'
 import type { LostWorkGit } from '../lost-work/lost-work-git'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { forkRefuseNestedRepoWork } from '../nested-repo-work/nested-repo-work'
+import { forkRemoveWindowsSideCheckout } from '../windows-side-removal/windows-side-removal'
 import { forkRefuseMountsBelow, type ForkMountIo } from '../worktree-mount-stop/worktree-mount-stop'
 
 type NestedRemoval = OrcaRuntimeService['parts']['workspaceRemoval']['nestedWorktreeRemoval']
@@ -53,7 +54,9 @@ export async function removeRegisteredNestedWorktrees(
   const remaining: string[] = []
   for (const path of landed) {
     await forkRefuseNestedRepoWork(path) // BAD-2120; the workspace's own delete checks the rest
-    await git(['worktree', 'remove', path], { cwd }).catch(() => undefined)
+    await forkRemoveWindowsSideCheckout(cwd, path, false)
+      .then(async (removed) => removed || (await git(['worktree', 'remove', path], { cwd })))
+      .catch(() => undefined)
     if (
       await lstat(path).then(
         () => true,

@@ -1,7 +1,8 @@
 name: Fork Windows junction test
 
-# BAD-2176, BAD-2198: runs turn-checkpoint.test.ts and rewind-links.test.ts on a hosted Windows runner,
-# where their cases with real git and a real junction run (every other machine skips them). By hand only; it builds and publishes nothing.
+# BAD-2176, BAD-2198, BAD-2328: runs turn-checkpoint.test.ts, rewind-links.test.ts and
+# windows-side-removal.test.ts on a hosted Windows runner, where their cases with real git and a real
+# junction run (every other machine skips them or uses a stand-in). By hand only; it builds and publishes nothing.
 #   gh workflow run fork-windows-junction-test.yml -R OWNER/REPO --ref main
 
 on:
@@ -46,7 +47,7 @@ jobs:
           pnpm rebuild bun
           pnpm run build:packages
 
-      - name: Run the turn checkpoint and rewind tests
+      - name: Run the turn checkpoint, rewind and side removal tests
         shell: bash
         env:
           ORCA_BACKGROUND_LAUNCH: '1'
@@ -55,6 +56,7 @@ jobs:
           --config config/vitest.config.ts
           src/main/fork/turn-checkpoints/turn-checkpoint.test.ts
           src/main/fork/rewind-links/rewind-links.test.ts
+          src/main/fork/windows-side-removal/windows-side-removal.test.ts
           --maxWorkers=2 --reporter=verbose --reporter=json --outputFile.json=junction-test.json
 
       # A skipped case passes the run above, so its own result is read.
@@ -70,3 +72,5 @@ jobs:
           jq -e '[.testResults[].assertionResults[]
             | select(.fullName | contains("a rewind past a real junction on Windows")) | .status]
             | length > 0 and all(. == "passed")' junction-test.json
+          jq -e '[.testResults[] | select(.name | endswith("windows-side-removal.test.ts"))
+            | .assertionResults[].status] | map(select(. == "passed")) | length == 7' junction-test.json

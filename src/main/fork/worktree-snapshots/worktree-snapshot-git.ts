@@ -19,6 +19,7 @@ import {
 import { readAutostashCommitIds } from '../../git/worktrees/removal/autostashed-edits'
 import { withFsmonitorOff } from '../../../shared/fork/git-repo-local-programs'
 import { withCheckoutFiltersOff } from '../../../shared/fork/git-checkout-filters'
+import { forkRemoveWindowsSideCheckout } from '../windows-side-removal/windows-side-removal'
 
 export type SnapshotGitOptions = { cwd: string; env?: Record<string, string>; stdin?: string }
 /** Runs git and resolves its stdout; rejects on a non-zero exit. */
@@ -351,7 +352,11 @@ export async function restoreWorktreeSnapshot(
   } catch (error) {
     // BAD-2083: the checkout ran the repository's post-checkout hook, which may have mounted something.
     await forkRefuseMountsBelow(targetPath)
-      .then(() => git(['worktree', 'remove', '--force', targetPath], { cwd: repoPath }))
+      .then(() => forkRemoveWindowsSideCheckout(repoPath, targetPath, true))
+      .then(
+        async (removed) =>
+          removed || (await git(['worktree', 'remove', '--force', targetPath], { cwd: repoPath }))
+      )
       .catch(() => undefined)
     throw error
   }
