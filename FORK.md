@@ -1274,6 +1274,10 @@ ones `SLRM-123 `).
     - **What does not.** A tab the agent opened itself, a tab any agent opened in the same workspace, and
       their popups; the tab list; and every chat, or agent in an Orca terminal, started on Full access,
       since bots run there with nobody to ask.
+    - **The debugger's address (BAD-2299).** `browser exec get cdp-url`, in a `batch` too, is refused like
+      `connect` and `inspect`: whoever has that address reads the cookies of every site, with no question.
+      The address is still in the environment of the helper process Orca starts for the page, where a
+      program of the same user can read it. `debugger-address.test.ts` covers the refusal.
     - **Unattended.** A turn no person started is refused, with what to do instead: open its own tab, or
       tell the user which site it needs. A yes given earlier in that chat still counts.
     - **Taking it back.** Settings > Blackfish > Agents lists the allowed sites, each with Take back, and
@@ -18861,6 +18865,7 @@ Apply these in this order. Each one is a single commit.
 962. `BAD-2305 A saved custom agent a chat starts with orca agent launch runs no wider than that chat's permission mode`
 963. `BAD-2309 The goal judge, the idle classifier and the Git Orca starts, with its hooks, do not get the owner token or Orca's host credentials`
 964. `BAD-2327 A Windows hook without the native helper gives curl its tokens in a config file, not on the command line`
+965. `BAD-2299 orca browser exec refuses get cdp-url, alone and in a batch: the address of the browser's debugger opens every site's cookies`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -21530,6 +21535,8 @@ Upstream files only get short hooks, which keeps merges small:
   `forkReusedToolRow` and `forkReusedScopeRow`, `provider-timeline-item-decisions.ts` keeps room for the
   number, and `acp-history-catch-up.ts` calls `forkNumberReplayedToolRows`. A merge that drops one fails
   `reused-tool-id.test.ts`.
+- No debugger address from `browser exec` (BAD-2299), one check in
+  `assertAgentBrowserPassthroughStaysOnPage`; a merge that drops it fails `debugger-address.test.ts`.
 - A question before a person's tab (BAD-2240), small edits in stock files: both paths of `dispatcher.ts`
   call `forkBrowserTabPerson` before the handler and `done` after it; `ws-transport.ts` and
   `device-requests.ts` carry `forkSameComputerPort`; `runtime-request-timeout.ts` and `client.ts` of the

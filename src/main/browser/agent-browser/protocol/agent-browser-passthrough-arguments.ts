@@ -190,6 +190,10 @@ export function assertAgentBrowserPassthroughStaysOnPage(
   if (command === 'set' && subcommand === 'credentials') {
     refuse('`set credentials`', 'Use the typed `set credentials` command.')
   }
+  // Fork (BAD-2299): the debugger behind it reads every site's cookies, with no question.
+  if (command === 'get' && subcommand === 'cdp-url') {
+    refuse('`get cdp-url`', NOT_THE_PAGE)
+  }
   // It ignores --name/--domain and clears every site's cookies in the profile.
   if (command === 'cookies' && subcommand === 'clear') {
     refuse('`cookies clear`', COOKIE_CLEAR_HINT)
