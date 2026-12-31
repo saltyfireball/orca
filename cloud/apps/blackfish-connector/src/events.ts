@@ -1,5 +1,8 @@
 // One source event, read from a verified webhook, on its way to the hosts of the account that owns it.
-import type { ConnectorSourceEvent, ConnectorSourceTriggerEvent } from '../../../packages/connector-contract/src/trigger-messages'
+import type {
+  ConnectorSourceEvent,
+  ConnectorSourceTriggerEvent
+} from '../../../packages/connector-contract/src/trigger-messages'
 
 export type IngressSource = 'github' | 'linear' | 'slack'
 
@@ -10,7 +13,10 @@ export type IngressEvent = {
   // What rules are matched against (the contract's matcher).
   match: ConnectorSourceEvent
   // What a trigger delivery quotes; fromOwner is set per account when it is routed.
-  quote: Omit<ConnectorSourceTriggerEvent, 'fromOwner' | 'onOwnerMessage' | 'viaAccount' | 'webhook'>
+  quote: Omit<
+    ConnectorSourceTriggerEvent,
+    'fromOwner' | 'onOwnerMessage' | 'viaAccount' | 'webhook'
+  >
   // The conversation its delivery names: the event's thread, PR or issue.
   conversationId: string
   // BAD-1893. A message a person wrote (a comment, an issue or PR body, a Slack message), which may
@@ -43,7 +49,17 @@ export type SourceMessage = {
   text: string
   mentioned: boolean
   target: PostTarget
-  place: { kind: 'direct_message' | 'group_message' | 'public_channel' | 'private_channel' | 'channel' | 'issue' | 'pull_request'; id: string }
+  place: {
+    kind:
+      | 'direct_message'
+      | 'group_message'
+      | 'public_channel'
+      | 'private_channel'
+      | 'channel'
+      | 'issue'
+      | 'pull_request'
+    id: string
+  }
 }
 
 /** The event as routed to one account: who its owner and its app's own user are in the source. */
@@ -61,7 +77,10 @@ export function mentions(text: string | undefined, names: readonly string[]): bo
     while (at !== -1) {
       const next = lower[at + wanted.length]
       const before = at === 0 ? '' : lower[at - 1]
-      if ((next === undefined || !/[a-z0-9_-]/.test(next)) && (before === '' || !/[a-z0-9_]/.test(before!))) {
+      if (
+        (next === undefined || !/[a-z0-9_-]/.test(next)) &&
+        (before === '' || !/[a-z0-9_]/.test(before!))
+      ) {
         return true
       }
       at = lower.indexOf(wanted, at + 1)

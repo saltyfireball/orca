@@ -27,13 +27,25 @@ type Base = {
 }
 
 // Events whose text a person wrote, which a bot conversation may take (BAD-1893).
-const MESSAGE_EVENTS = new Set(['comment', 'review', 'review_comment', 'issue_opened', 'pr_opened', 'mentioned'])
+const MESSAGE_EVENTS = new Set([
+  'comment',
+  'review',
+  'review_comment',
+  'issue_opened',
+  'pr_opened',
+  'mentioned'
+])
 // BAD-1960. A run that ended like this failed. Cancelled, action_required (a run waiting for its
 // approval, such as an outside contributor's), stale and startup_failure are not a CI failure.
 const FAILED = new Set(['failure', 'timed_out'])
 
 /** Reads one webhook; `mentionNames` are the handles an @mention of the app is written with. */
-export function readGitHub(eventName: string, deliveryId: string, payload: unknown, mentionNames: readonly string[]): GitHubRead {
+export function readGitHub(
+  eventName: string,
+  deliveryId: string,
+  payload: unknown,
+  mentionNames: readonly string[]
+): GitHubRead {
   const body = record(payload)
   const installationId = id(record(body.installation).id) ?? null
   const action = typeof body.action === 'string' ? body.action : ''
@@ -42,7 +54,11 @@ export function readGitHub(eventName: string, deliveryId: string, payload: unkno
     const installerId = id(sender.id)
     if (action === 'created' && installerId) {
       const accountLogin = label(record(record(body.installation).account).login) ?? ''
-      return { installationId, installation: { kind: 'created', installationId, installerId, accountLogin }, events: [] }
+      return {
+        installationId,
+        installation: { kind: 'created', installationId, installerId, accountLogin },
+        events: []
+      }
     }
     if (action === 'deleted') {
       return { installationId, installation: { kind: 'deleted', installationId }, events: [] }
@@ -64,7 +80,9 @@ export function readGitHub(eventName: string, deliveryId: string, payload: unkno
     actor: label(sender.login),
     deliveryId,
     repoOpen: repository.private === false,
-    isPull: Object.keys(record(body.pull_request)).length > 0 || Object.keys(record(record(body.issue).pull_request)).length > 0
+    isPull:
+      Object.keys(record(body.pull_request)).length > 0 ||
+      Object.keys(record(record(body.issue).pull_request)).length > 0
   })
   const issue = record(body.issue)
   const pull = record(body.pull_request)
@@ -72,26 +90,40 @@ export function readGitHub(eventName: string, deliveryId: string, payload: unkno
   const review = record(body.review)
   const out: IngressEvent[] = []
   const add = (event: string, from: Base, extra: Extra = {}) => {
-    const mentioned = extra.text !== undefined && mentionNames.length > 0 && mentions(extra.text, mentionNames)
+    const mentioned =
+      extra.text !== undefined && mentionNames.length > 0 && mentions(extra.text, mentionNames)
     out.push(sourceEvent(event, from, extra, mentioned))
     if (mentioned && event !== 'mentioned') {
       out.push(sourceEvent('mentioned', from, extra, mentioned))
     }
   }
-  const number = (value: unknown): number | null => (typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null)
+  const number = (value: unknown): number | null =>
+    typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null
   switch (eventName) {
     case 'issues': {
       const at = base(number(issue.number))
-      const text = quoted([issue.title, issue.body].filter((part) => typeof part === 'string' && part).join('\n\n'))
+      const text = quoted(
+        [issue.title, issue.body].filter((part) => typeof part === 'string' && part).join('\n\n')
+      )
       const url = link(issue.html_url)
-      if (action === 'opened') add('issue_opened', at, { text, url })
-      else if (action === 'closed') add('issue_closed', at, { url })
-      else if (action === 'labeled') add('labeled', at, { url, label: label(record(body.label).name) })
-      else if (action === 'assigned') add('assigned', at, { url })
+      if (action === 'opened') {
+        add('issue_opened', at, { text, url })
+      } else if (action === 'closed') {
+        add('issue_closed', at, { url })
+      } else if (action === 'labeled') {
+        add('labeled', at, { url, label: label(record(body.label).name) })
+      } else if (action === 'assigned') {
+        add('assigned', at, { url })
+      }
       break
     }
     case 'issue_comment': {
-      if (action === 'created') add('comment', base(number(issue.number)), { text: quoted(comment.body), url: link(comment.html_url) })
+      if (action === 'created') {
+        add('comment', base(number(issue.number)), {
+          text: quoted(comment.body),
+          url: link(comment.html_url)
+        })
+      }
       break
     }
     case 'pull_request': {
@@ -99,30 +131,67 @@ export function readGitHub(eventName: string, deliveryId: string, payload: unkno
       const url = link(pull.html_url)
       const head = record(pull.head)
       if (action === 'opened' || action === 'reopened') {
-        const headSha = typeof head.sha === 'string' && /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(head.sha) ? head.sha : undefined
+        const headSha =
+          typeof head.sha === 'string' && /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(head.sha)
+            ? head.sha
+            : undefined
         const headRef = label(head.ref)
-        const pr = at.number && headSha && headRef ? defined({ repoId, number: at.number, headRef, headSha, headRepoId: id(record(head.repo).id) }) : undefined
-        add('pr_opened', at, { url, pr, text: quoted([pull.title, pull.body].filter((part) => typeof part === 'string' && part).join('\n\n')) })
-      } else if (action === 'synchronize') add('pr_pushed', at, { url })
-      else if (action === 'closed') add(pull.merged === true ? 'pr_merged' : 'pr_closed', at, { url })
-      else if (action === 'ready_for_review') add('pr_ready', at, { url })
-      else if (action === 'review_requested') add('review_requested', at, { url })
-      else if (action === 'labeled') add('labeled', at, { url, label: label(record(body.label).name) })
-      else if (action === 'assigned') add('assigned', at, { url })
+        const pr =
+          at.number && headSha && headRef
+            ? defined({
+                repoId,
+                number: at.number,
+                headRef,
+                headSha,
+                headRepoId: id(record(head.repo).id)
+              })
+            : undefined
+        add('pr_opened', at, {
+          url,
+          pr,
+          text: quoted(
+            [pull.title, pull.body].filter((part) => typeof part === 'string' && part).join('\n\n')
+          )
+        })
+      } else if (action === 'synchronize') {
+        add('pr_pushed', at, { url })
+      } else if (action === 'closed') {
+        add(pull.merged === true ? 'pr_merged' : 'pr_closed', at, { url })
+      } else if (action === 'ready_for_review') {
+        add('pr_ready', at, { url })
+      } else if (action === 'review_requested') {
+        add('review_requested', at, { url })
+      } else if (action === 'labeled') {
+        add('labeled', at, { url, label: label(record(body.label).name) })
+      } else if (action === 'assigned') {
+        add('assigned', at, { url })
+      }
       break
     }
     case 'pull_request_review': {
-      if (action === 'submitted') add('review', base(number(pull.number)), { text: quoted(review.body), url: link(review.html_url) })
+      if (action === 'submitted') {
+        add('review', base(number(pull.number)), {
+          text: quoted(review.body),
+          url: link(review.html_url)
+        })
+      }
       break
     }
     case 'pull_request_review_comment': {
-      if (action === 'created') add('review_comment', base(number(pull.number)), { text: quoted(comment.body), url: link(comment.html_url) })
+      if (action === 'created') {
+        add('review_comment', base(number(pull.number)), {
+          text: quoted(comment.body),
+          url: link(comment.html_url)
+        })
+      }
       break
     }
     case 'workflow_run': {
       const run = record(body.workflow_run)
       const runId = id(run.id)
-      if (action !== 'completed' || !runId) break
+      if (action !== 'completed' || !runId) {
+        break
+      }
       const url = link(run.html_url)
       const name = label(run.name)
       const conclusion = typeof run.conclusion === 'string' ? run.conclusion : ''
@@ -135,16 +204,28 @@ export function readGitHub(eventName: string, deliveryId: string, payload: unkno
       // branch. The desktop also takes it only from the owner or a member.
       const ownHead = id(record(run.head_repository).id) === repoId
       const failed = FAILED.has(conclusion) && ownHead
-      const failure = { url, text: label(`${name ?? 'A workflow run'}: ${conclusion}`), ...failureOnce(repoId, runId, run), ci: failedRun(repoId, run) }
+      const failure = {
+        url,
+        text: label(`${name ?? 'A workflow run'}: ${conclusion}`),
+        ...failureOnce(repoId, runId, run),
+        ci: failedRun(repoId, run)
+      }
       for (const linked of pulls) {
         const at = base(number(linked.number))
-        if (!at.number) continue
+        if (!at.number) {
+          continue
+        }
         add('ci_finished', at, { url })
-        if (conclusion === 'success') add('ci_passed', at, { url })
-        else if (failed) add('ci_failed', at, failure)
+        if (conclusion === 'success') {
+          add('ci_passed', at, { url })
+        } else if (failed) {
+          add('ci_failed', at, failure)
+        }
       }
       // A rule with no subject= hears the commit once: every ci_failed of one delivery shares its key.
-      if (failed) add('ci_failed', base(null), failure)
+      if (failed) {
+        add('ci_failed', base(null), failure)
+      }
       break
     }
   }
@@ -160,11 +241,18 @@ const OWN_RUN_EVENTS = new Set(['schedule', 'workflow_dispatch', 'repository_dis
  * or pull request's runs (BAD-1941), and each scheduled or dispatched run on its own (BAD-2024). A
  * re-delivery of one run, or a re-run attempt of it, carries the same key and starts nothing new.
  */
-function failureOnce(repoId: string, runId: string, run: Record<string, unknown>): { oncePer?: string } {
+function failureOnce(
+  repoId: string,
+  runId: string,
+  run: Record<string, unknown>
+): { oncePer?: string } {
   if (typeof run.event === 'string' && OWN_RUN_EVENTS.has(run.event)) {
     return { oncePer: `ci_failed:${repoId}:run:${runId}` }
   }
-  const headSha = typeof run.head_sha === 'string' && /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(run.head_sha) ? run.head_sha : undefined
+  const headSha =
+    typeof run.head_sha === 'string' && /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(run.head_sha)
+      ? run.head_sha
+      : undefined
   return headSha ? { oncePer: `ci_failed:${repoId}:${headSha}` } : {}
 }
 
@@ -177,15 +265,34 @@ const CI_BRANCH = /^[\w./@+#=,-]{1,255}$/
 
 function failedRun(repoId: string, run: Record<string, unknown>): IngressEvent['quote']['ci'] {
   const workflowId = id(run.workflow_id)
-  const headSha = typeof run.head_sha === 'string' && /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(run.head_sha) ? run.head_sha : undefined
-  if (!workflowId || !headSha || !/^\d{1,32}$/.test(workflowId) || !/^\d{1,32}$/.test(repoId)) return undefined
+  const headSha =
+    typeof run.head_sha === 'string' && /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(run.head_sha)
+      ? run.head_sha
+      : undefined
+  if (!workflowId || !headSha || !/^\d{1,32}$/.test(workflowId) || !/^\d{1,32}$/.test(repoId)) {
+    return undefined
+  }
   const dispatched = run.event === 'workflow_dispatch' || run.event === 'repository_dispatch'
   // BAD-2052: the branch, so the machine can count a rule's starts on failures its own agent pushed.
-  const headBranch = typeof run.head_branch === 'string' && CI_BRANCH.test(run.head_branch) ? run.head_branch : undefined
-  return { repoId, workflowId, headSha, ...(headBranch ? { headBranch } : {}), ...(dispatched ? { dispatched: true as const } : {}) }
+  const headBranch =
+    typeof run.head_branch === 'string' && CI_BRANCH.test(run.head_branch)
+      ? run.head_branch
+      : undefined
+  return {
+    repoId,
+    workflowId,
+    headSha,
+    ...(headBranch ? { headBranch } : {}),
+    ...(dispatched ? { dispatched: true as const } : {})
+  }
 }
 
-type Extra = Partial<Pick<IngressEvent['match'], 'text' | 'label' | 'run'>> & { url?: string | undefined; pr?: IngressEvent['quote']['pr']; ci?: IngressEvent['quote']['ci']; oncePer?: string }
+type Extra = Partial<Pick<IngressEvent['match'], 'text' | 'label' | 'run'>> & {
+  url?: string | undefined
+  pr?: IngressEvent['quote']['pr']
+  ci?: IngressEvent['quote']['ci']
+  oncePer?: string
+}
 
 function sourceEvent(event: string, at: Base, extra: Extra, mentioned = false): IngressEvent {
   const place = `github:${at.installationId}:${at.repoId}`
@@ -218,7 +325,11 @@ function sourceEvent(event: string, at: Base, extra: Extra, mentioned = false): 
       pr: extra.pr,
       ci: extra.ci
     }),
-    conversationId: `${at.installationId}:${at.repoId}:${at.number ?? `run-${extra.run ?? at.deliveryId}`}`.slice(0, 128),
+    conversationId:
+      `${at.installationId}:${at.repoId}:${at.number ?? `run-${extra.run ?? at.deliveryId}`}`.slice(
+        0,
+        128
+      ),
     container: { id: at.repoId, open: at.repoOpen },
     ...(extra.oncePer ? { oncePer: extra.oncePer } : {}),
     ...(at.number && extra.text && MESSAGE_EVENTS.has(event)
@@ -227,7 +338,12 @@ function sourceEvent(event: string, at: Base, extra: Extra, mentioned = false): 
             key: at.deliveryId,
             text: extra.text,
             mentioned,
-            target: { source: 'github', installationId: at.installationId, fullName: at.fullName, number: at.number },
+            target: {
+              source: 'github',
+              installationId: at.installationId,
+              fullName: at.fullName,
+              number: at.number
+            },
             place: { kind: at.isPull ? 'pull_request' : 'issue', id: subject! }
           } satisfies SourceMessage
         }
