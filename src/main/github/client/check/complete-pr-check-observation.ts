@@ -9,14 +9,23 @@ export async function readCompletePRCheckObservation(
   number: number,
   headSha: string | undefined,
   options: GhExecOptions,
-  pageLimit?: number
+  pageLimit?: number,
+  // Fork (BAD-2287): told the base branch of the pull request's stack, when it is in one.
+  onStackBase?: (baseRefName: string) => void
 ): Promise<unknown[] | undefined> {
   if (!headSha) {
     return undefined
   }
   try {
     await assertRateLimitBudget('graphql', repository, options)
-    return await readGraphQLPRCheckRollup(repository, number, headSha, options, pageLimit)
+    return await readGraphQLPRCheckRollup(
+      repository,
+      number,
+      headSha,
+      options,
+      pageLimit,
+      onStackBase
+    )
   } catch {
     try {
       return await readRestPRCheckRollup(repository, headSha, options, pageLimit)

@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
+import { isDefaultGitHubHost } from '#shared/github/repositories/repository-identity-key'
+import { forkOnlyStackRefused, forkStackBase } from '../../../fork/required-checks/required-checks'
 import type { GhExecOptions } from '../github-exec-scope'
 import { readGitHubGraphQLResponse, readWithWorkflowRunFallback } from './pr-check-graphql-read'
 import { withoutSupersededCheckRuns } from './pr-check-superseded-runs'
@@ -150,7 +152,7 @@ export type PRCheckPages = {
   contexts: PRCheckContext[]
   suites: PRCheckSuite[]
 }
-type CheckPage = { number: number; headRefOid: string; commits: CheckCommits }
+type CheckPage = { number: number; headRefOid: string; commits: CheckCommits; stack?: unknown }
 const pageSchema = lazyZodSchema(() =>
   z.object({
     data: z.object({
@@ -158,7 +160,8 @@ const pageSchema = lazyZodSchema(() =>
         pullRequest: z.object({
           number: z.number(),
           headRefOid: z.string(),
-          commits: prCheckRollupCommitsSchema
+          commits: prCheckRollupCommitsSchema,
+          stack: z.unknown().optional()
         })
       })
     }),
@@ -246,13 +249,15 @@ export function createPRCheckRollupPageReader(
   repository: GitHubApiRepository,
   number: number,
   options: GhExecOptions,
-  detailed = false
+  detailed = false,
+  withStack = false
 ): (kind?: ConnectionKind, cursor?: string) => Promise<CheckPage> {
   return async (kind, cursor) => {
     const cursors = [
       ...(kind !== 'suites' ? ['$checksCursor: String'] : []),
       ...(kind !== 'contexts' ? ['$suitesCursor: String'] : [])
     ].join(', ')
+    const asksStack = withStack && !cursor && isDefaultGitHubHost(repository.host)
     const variableArgs = [
       '-F',
       `number=${number}`,
@@ -268,17 +273,18 @@ export function createPRCheckRollupPageReader(
           `query($owner: String!, $repo: String!, $number: Int!,
       ${cursors}) {
       repository(owner: $owner, name: $repo) { pullRequest(number: $number) {
-        number headRefOid ${prCheckRollupFields(kind, detailed, withWorkflowRun)}
+        number headRefOid ${asksStack ? 'stack { baseRefName }' : ''} ${prCheckRollupFields(kind, detailed, withWorkflowRun)}
       } }
     }`,
           variableArgs
         )
     )
-    if (failure) {
+    const stackRefused = asksStack && forkOnlyStackRefused(payload)
+    if (failure && !stackRefused) {
       throw failure.error
     }
     const page = pageSchema.parse(payload)
-    if (page.errors?.length) {
+    if (page.errors?.length && !stackRefused) {
       throw new Error('Incomplete PR checks response')
     }
     return page.data.repository.pullRequest
@@ -290,10 +296,11 @@ export async function readGraphQLPRCheckRollup(
   number: number,
   headSha: string,
   options: GhExecOptions,
-  pageLimit?: number
+  pageLimit?: number,
+  onStackBase?: (baseRefName: string) => void
 ): Promise<unknown[]> {
   return prCheckRollupRows(
-    await readGraphQLPRCheckPages(repository, number, options, { headSha, pageLimit })
+    await readGraphQLPRCheckPages(repository, number, options, { headSha, pageLimit, onStackBase })
   )
 }
 
@@ -304,11 +311,27 @@ export async function readGraphQLPRCheckPages(
   {
     detailed,
     headSha,
-    pageLimit
-  }: { detailed?: boolean; headSha?: string; pageLimit?: number } = {}
+    pageLimit,
+    onStackBase
+  }: {
+    detailed?: boolean
+    headSha?: string
+    pageLimit?: number
+    onStackBase?: (baseRefName: string) => void
+  } = {}
 ): Promise<PRCheckPages> {
-  const readPage = createPRCheckRollupPageReader(repository, number, options, detailed)
+  const readPage = createPRCheckRollupPageReader(
+    repository,
+    number,
+    options,
+    detailed,
+    onStackBase !== undefined
+  )
   const first = await readPage()
+  const stackBase = forkStackBase(first.stack)
+  if (stackBase) {
+    onStackBase?.(stackBase)
+  }
   if (first.number !== number || (headSha !== undefined && first.headRefOid !== headSha)) {
     throw new Error('PR head changed before checks observation')
   }

@@ -53,14 +53,24 @@ async function withCompletePRChecks(
   const source = repository ?? ownerRepoFromPullRequestUrl(item.url)
   const readsChecks = includeChecksSummary && source && item.number === number
   // Fork (BAD-2265): one shared read per base branch, the one the merge settings use.
-  const [rollup, required] = await Promise.all([
-    readsChecks ? readCompletePRCheckObservation(source, number, item.headSha, options) : undefined,
+  const requiredBy = (branch: string | undefined) =>
     readsChecks && repository
       ? forkRequiredChecksOf(item, () =>
-          detectRepositoryMergeMetadata(repository, item.baseRefName, options, executionScope)
+          detectRepositoryMergeMetadata(repository, branch, options, executionScope)
         )
       : undefined
+  let stackBase: string | undefined
+  const [rollup, requiredDirectly] = await Promise.all([
+    readsChecks
+      ? readCompletePRCheckObservation(source, number, item.headSha, options, undefined, (base) => {
+          stackBase = base
+        })
+      : undefined,
+    requiredBy(item.baseRefName)
   ])
+  // Fork (BAD-2287): the checks' own answer names the stack's base, so a row asks nothing more.
+  const required =
+    stackBase && stackBase !== item.baseRefName ? await requiredBy(stackBase) : requiredDirectly
   return {
     ...item,
     checksSummary:
