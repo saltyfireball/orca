@@ -102,6 +102,15 @@ export class AgentGuardLimits {
     return own ?? (fallback > 0 ? fallback : null)
   }
 
+  /** BAD-2321: a Run's cap with its spend once reached, or null. */
+  reachedRunCap(
+    run: Pick<AgentGuardRun, 'rootId' | 'totalUsd'>
+  ): Omit<AgentGuardLimit, 'scope'> | null {
+    const capUsd = this.runCapOf(run.rootId)
+    const spentUsd = this.runSpentOf(run.rootId, run.totalUsd)
+    return capUsd !== null && spentUsd >= capUsd ? { capUsd, spentUsd } : null
+  }
+
   /** What a Run spent since its cap counted from. */
   runSpentOf(rootId: string, totalUsd: number): number {
     const baseline = this.deps.records.get(rootId)?.limitBaselines?.run ?? 0
@@ -139,7 +148,12 @@ export class AgentGuardLimits {
     id: string,
     usd: number
   ): Promise<{ capUsd: number | null; spentUsd: number; rootId: string }> {
-    const run = this.deps.run?.(id) ?? { rootId: id, memberIds: [id], totalUsd: 0 }
+    // An agent with no worker yet has spent too: its Run counts that from its first worker on.
+    const run = this.deps.run?.(id) ?? {
+      rootId: id,
+      memberIds: [id],
+      totalUsd: this.deps.spend(id).totalUsd ?? 0
+    }
     const root = this.recordOf(run.rootId)
     if (usd > 0) {
       root.runCapUsd = roundUsd(usd)

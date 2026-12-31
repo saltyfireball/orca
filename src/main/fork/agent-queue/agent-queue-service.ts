@@ -144,7 +144,7 @@ export function forkAgentQueueNoteWorker(worker: {
 }): void {
   if (!worker.session) {
     // BAD-766: a terminal worker joins its coordinator's Run, so its spend is in the Run's sum.
-    const parent = runParentOfFrom(worker.from)
+    const parent = forkAgentQueueRunParentOfFrom(worker.from)
     if (worker.terminalHandle && parent) {
       if (terminalWorkerParents.size >= MAX_TERMINAL_WORKERS) {
         terminalWorkerParents.delete(terminalWorkerParents.keys().next().value as string)
@@ -153,7 +153,7 @@ export function forkAgentQueueNoteWorker(worker: {
     }
     return
   }
-  const parent = runParentOfFrom(worker.from)
+  const parent = forkAgentQueueRunParentOfFrom(worker.from)
   if (parent && 'handle' in parent) {
     chatWorkerTerminalParents.set(worker.session.sessionId, parent.handle)
   }
@@ -165,7 +165,10 @@ export function forkAgentQueueNoteWorker(worker: {
   workerHandles.set(worker.session.handle, worker.session.sessionId)
 }
 
-function runParentOfFrom(from: string | undefined): ForkAgentQueueRunParent | undefined {
+/** The agent a worker start's `from` names, as the Run index reads it. */
+export function forkAgentQueueRunParentOfFrom(
+  from: string | undefined
+): ForkAgentQueueRunParent | undefined {
   if (!from) {
     return undefined
   }

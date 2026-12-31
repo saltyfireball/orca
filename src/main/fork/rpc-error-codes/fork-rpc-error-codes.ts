@@ -7,5 +7,6 @@ export const FORK_RPC_ERROR_CODES = [
   'github_source_timeout',
   'pairing_needs_person',
   'paused_by_pause_all',
-  'reply_no_route'
+  'reply_no_route',
+  'run_spend_cap_reached'
 ] as const

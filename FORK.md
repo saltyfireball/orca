@@ -12186,6 +12186,19 @@ ones `SLRM-123 `).
     Run's total is every chat in it, finished ones included. At the cap every agent of the Run
     still running is paused at once, one in a turn at the end of it. A resume counts the Run's
     cap from what it had spent by then.
+  - **A Run at its cap starts no more workers (BAD-2321).** A chat's caps are read between its turns, so a
+    coordinator in one long turn went on starting workers after its Run had spent its cap, each with a
+    first paid turn. Every worker start (terminal or chat worker, a retry, a follow-up that starts a
+    finished worker again, `--on` a paired server) now asks first and is refused with
+    `run_spend_cap_reached`: "Refused: this Run's agents spent $10.40, past its spend cap of $10.00.
+    Workers start again when the cap is raised." Nothing is written.
+    - The Run is the one the caller works in or leads. A caller with no worker yet is read as the Run its
+      first worker would open, which counts what the caller spent, as the Run's sum does from then on;
+      `orca guards cap <id> <usd> --run` on such a chat now counts from its spend at that moment, as it says.
+    - Only a Run's cap refuses: a chat's own cap and an automation's stop that agent itself. No Run cap,
+      no change. A paired Orca's coordinator is checked on its own computer.
+    - Code: `run-cap-worker-start.ts`. Test: `run-cap-worker-start.test.ts`, the real worker start,
+      ledger, guards service and orchestration database.
   - **Automation caps.** `forkAutomationCapRunUsd`, `forkAutomationCapDayUsd` and
     `forkAutomationCapWeekUsd` (0 = off) are defaults for every automation;
     `orca guards automation-cap <id> [--per-run|--day|--week <usd|default>]` sets one
@@ -18561,6 +18574,7 @@ Apply these in this order. Each one is a single commit.
 940. `BAD-2289 The Fork tests that kept upstream v1.4.328's behaviour expect v1.4.329's`
 941. `BAD-2304 A Blackfish connect trip links and grants only when the account that started it redeems it, and the page after the sign-in names that account`
 942. `BAD-2316 A chat stopped at one model's limit does not continue on another picked model while Pause all, an agent guard or a draft holds it, and continues once after the release`
+943. `BAD-2321 A Run that has spent its cap starts no more workers: the start is refused with the cap's reason until the cap is raised`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -20280,6 +20294,9 @@ Upstream files only get short hooks, which keeps merges small:
   `held`) and in the send's `selected` callback, and `structured-agent-session-usage-limit-sweep.ts`
   queues nothing for a `held` chat. `accounts.ts` is untouched: `forkHoldResetSpends` also holds
   `accounts.continueLimitedAgents`.
+- A Run at its spend cap (BAD-2321), one hook in a stock file: `worker-start-method.ts`
+  (`prepareWorkerStart`, which local starts and `remote-owned-start.ts` share) calls
+  `forkRefuseWorkerOverRunCap` before it reads or binds a Run.
 - Pause all over the chat a picked model continues (BAD-2316), one hook in a stock file:
   `structured-agent-session-usage-limit-disposition.ts` asks `forkUsageLimitHeld` in
   `usageLimitContinueReadiness`, the last condition of upstream's early `ready`.

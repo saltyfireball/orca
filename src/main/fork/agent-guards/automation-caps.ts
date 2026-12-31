@@ -162,6 +162,11 @@ export function automationWindows(
 
 const money = (usd: number): string => `$${usd.toFixed(2)}`
 
+/** BAD-2321: a worker start refused as its Run spent its cap, in the words an automation's skip uses. */
+export function runCapRefusal(cap: { capUsd: number; spentUsd: number }): string {
+  return `Refused: this Run's agents spent ${money(cap.spentUsd)}, past its spend cap of ${money(cap.capUsd)}. Workers start again when the cap is raised.`
+}
+
 /** Why a new run must be skipped, or null when it may go. Fixed wording: no run content in it. */
 export function automationCapRefusal(
   caps: AutomationCaps,

@@ -4,7 +4,10 @@ import type { UsageLedgerData } from '../usage-ledger/usage-ledger-model'
 import { chatSpend, chatSpendPartial, chatSpendUncounted } from '../usage-ledger/row-spend'
 import { cleanUsagePrices, usagePricer } from '../usage-ledger/usage-report'
 import { forkUsageLedgerData, forkUsageLedgerSettings } from '../usage-ledger/usage-ledger-service'
-import { forkAgentQueueRunParent } from '../agent-queue/agent-queue-service'
+import {
+  forkAgentQueueRunParent,
+  forkAgentQueueRunParentOfFrom
+} from '../agent-queue/agent-queue-service'
 import { isEquivalentPaneKey } from '../../runtime/orchestration/db/pane-key-match'
 import type { DurableRunParent } from './agent-guards-durable-links'
 import type { AgentGuardRun } from './agent-guards-types'
@@ -72,6 +75,15 @@ function runParentOf(data: UsageLedgerData | null, id: string): string | undefin
   return 'pane' in durable
     ? knownPane(data, durable.pane)
     : (terminalLinks.paneOf(durable.handle) ?? `handle:${durable.handle}`)
+}
+
+/** BAD-2321: the agent a worker start's `from` names, by the id a worker it starts is linked to. */
+export function agentRunStarterOf(from: string | undefined): string | undefined {
+  const ref = forkAgentQueueRunParentOfFrom(from)
+  if (!ref) {
+    return undefined
+  }
+  return 'chat' in ref ? ref.chat : (terminalLinks.paneOf(ref.handle) ?? `handle:${ref.handle}`)
 }
 
 /** BAD-1097: who started this agent now, for agent events to follow a run's workers and sub-chats. */

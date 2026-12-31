@@ -117,6 +117,19 @@ export function agentGuardRunOf(id: string): AgentGuardRun | null {
   return runIndex().get(id) ?? null
 }
 
+/** BAD-2321: the Run a start by this agent joins: the one it is in or leads, else one it would open. */
+export function agentGuardRunToJoin(id: string): Pick<AgentGuardRun, 'rootId' | 'totalUsd'> {
+  const index = runIndex()
+  // A coordinator with no usage record leads its Run without being listed in it.
+  return (
+    index.get(id) ??
+    [...index.values()].find((run) => run.rootId === id) ?? {
+      rootId: id,
+      totalUsd: agentGuardSpendOf(id).totalUsd ?? 0
+    }
+  )
+}
+
 /** Runs with a cap, for `orca guards list`. */
 export function agentGuardRunRows(
   capOf: (rootId: string) => number | null,

@@ -8,6 +8,8 @@ import { forkTaskProfileStart } from '../agent-profiles/agent-profile-task-launc
 import { runWithinStarterPermission } from '../starter-permission/starter-permission-scope'
 
 export { prepareCodeWorkTip } from '../../runtime/rpc/methods/orchestration/worker/start/worker-code-work-tip'
+// Fork (BAD-2321): a Run at its spend cap starts no more workers.
+export { forkRefuseWorkerOverRunCap } from '../agent-guards/run-cap-worker-start'
 
 type LocalWorkerStartArgs = Parameters<typeof upstreamStartLocalWorker>[0]
 

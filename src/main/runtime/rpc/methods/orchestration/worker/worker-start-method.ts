@@ -227,6 +227,7 @@ export async function prepareWorkerStart(
   if (params.worktree !== undefined || !params.retryOf) {
     assertPeerWorkerPlacement(orchestrationCaller, followUp, params, placement)
   }
+  fork.forkRefuseWorkerOverRunCap(orchestrationCaller, params.from) // Fork (BAD-2321)
   const db = runtime.parts.orchestration.getOrchestrationDb()
   const coordinator = resolveOrchestrationCaller(runtime, {
     callerTerminalHandle: params.from,
