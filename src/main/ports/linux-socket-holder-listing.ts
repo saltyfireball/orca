@@ -1,7 +1,10 @@
 import type { ChildProcess } from 'node:child_process'
 import { isMainThread } from 'node:worker_threads'
 import { spawnProcess } from '@orca/process-host'
-import { listProcSocketHolders, MAX_PROC_SOCKET_HOLDERS } from './linux-proc-socket-holders'
+import {
+  listProcSocketHolders,
+  MAX_PROC_SOCKET_HOLDERS
+} from '#shared/process-observation/linux-proc-socket-holders'
 import {
   DIRECT_LINUX_PORTS,
   PORT_SCAN_COMMAND_TIMEOUT_MS,

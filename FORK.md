@@ -10421,6 +10421,11 @@ ones `SLRM-123 `).
     keeps its port only while it holds it. Windows has no such services.
   - **Test.** `serve-taken-port.test.ts` (the real supervisor loop, real processes) and
     `serve-service-ports-lifetime.test.ts` (the real RPC server, a real unit file).
+  - **What the CLI may load.** The desktop build replaces `out/main` after it compiled the CLI, so a
+    `src/main` module the CLI loads is lost unless `CLI_MAIN_ENTRY_NAMES` keeps it. The holder lookup loaded
+    one, and no Mac could be built. `linux-proc-socket-holders.ts` is now in
+    `src/shared/process-observation/`. `cli-main-imports.test.mjs` fails on such an import, and the release
+    preflight runs `verify:built-skills-cli` on the finished bundles.
   - **Code.** `src/cli/fork/serve-taken-port/`, `src/main/fork/serve-service-ports/`,
     `src/shared/fork/serve-port-taken.ts`.
 - **Device approval (SLRM-2271).** Off by default (`forkDeviceApproval`, Settings > Blackfish >
@@ -19084,6 +19089,7 @@ Apply these in this order. Each one is a single commit.
 984. `BAD-2335 An always-on server waits for its taken port and names the holder, and a window with another data folder leaves an installed service's port alone`
 985. `BAD-2336 A paired server another one stood in for is reachable again as soon as it is back, and a call to a server that waits for its next attempt tries at once`
 986. `BAD-2329 Move to Done in the Threads section names the automations the chat leaves, as the unified sidebar does`
+987. `BAD-2335 The holder lookup of a taken port loads nothing the desktop build removes, and a test fails on a CLI import of an unlisted main module`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -22406,6 +22412,9 @@ Upstream files only get short hooks, which keeps merges small:
 - A sign-in's address (BAD-2325): `secure-oauth-fetch.ts` asks `clientRoute` how a request goes out and sends
   a direct one through `guardedDirectFetch`; upstream's check before the request stays for a proxy. A merge
   that drops it fails `oauth-address-guard.test.ts`.
+- The CLI's imports (BAD-2335): upstream's `linux-proc-socket-holders.ts` moved from `src/main/ports/` to
+  `src/shared/process-observation/`, and `linux-socket-holder-listing.ts` imports it there. A merge keeps
+  the new place and takes upstream's changes into it.
 - A taken serve port (BAD-2335): `serve-supervised-service.ts` hands exit code 69 to its `portWaiter`, which
   `launch.ts` makes; `orcad-exit-code.ts` and `src/main/index.ts` give that code, `serve-orcad-bun-watch.ts`
   does not blame Bun for it, and `serve-service.ts` with `serve-service-format.ts` show the wait.

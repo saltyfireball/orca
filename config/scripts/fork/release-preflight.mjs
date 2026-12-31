@@ -188,6 +188,8 @@ export const SERVER_CHECKS = [
     env: { ORCA_ELECTRON_VITE_TARGET: 'main' },
     run: 'node config/scripts/desktop-build/execution/run-electron-vite-build.mjs --config config/electron-vite-target.config.cts --ignoreConfigWarning'
   },
+  // The main bundle has replaced what the CLI build left in out/main, as in `pnpm build:desktop`.
+  { name: 'Check the CLI runs', run: 'pnpm run verify:built-skills-cli' },
   {
     name: 'Check the built bundles',
     run: 'node config/scripts/fork/verify-built-modules-load.mjs\nnode config/scripts/fork/cloud-domain-built.mjs out/main'

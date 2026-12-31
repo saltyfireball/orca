@@ -1,7 +1,7 @@
 // BAD-2335: which program listens on a port of this computer.
 import { readFile, readlink } from 'node:fs/promises'
 import { runProcess } from '@orca/process-host'
-import { listProcSocketHolders } from '../../../main/ports/linux-proc-socket-holders'
+import { listProcSocketHolders } from '#shared/process-observation/linux-proc-socket-holders'
 
 export type PortHolder = { pid: number; program: string }
 
