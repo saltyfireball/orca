@@ -108,9 +108,7 @@ async function expectOnlyCheckoutGone(path = checkout): Promise<void> {
   )
 }
 
-const WAIT = { timeout: 60_000 }
-
-it.each([true, false])('a companion checkout, forced: %s', WAIT, async (force) => {
+it.each([true, false])('a companion checkout, forced: %s', async (force) => {
   await linkOutside()
   if (force) {
     await writeFile(join(checkout, 'draft.txt'), 'draft\n')
@@ -122,7 +120,7 @@ it.each([true, false])('a companion checkout, forced: %s', WAIT, async (force) =
   await expectOnlyCheckoutGone()
 })
 
-it('keeps a companion checkout with new files when not forced', WAIT, async () => {
+it('keeps a companion checkout with new files when not forced', async () => {
   await linkOutside()
   await writeFile(join(checkout, 'draft.txt'), 'draft\n')
   const member = { sourcePath: repo, checkoutPath: checkout }
@@ -132,13 +130,13 @@ it('keeps a companion checkout with new files when not forced', WAIT, async () =
   expect(existsSync(join(outside, 'lib', 'kept.js'))).toBe(true)
 })
 
-it('a checkout of a multi-repo create that failed', WAIT, async () => {
+it('a checkout of a multi-repo create that failed', async () => {
   await linkOutside()
   await rollbackTaskFolderItems([{ kind: 'git', sourcePath: repo, checkoutPath: checkout }])
   await expectOnlyCheckoutGone()
 })
 
-it('a Lost work delete', WAIT, async () => {
+it('a Lost work delete', async () => {
   await linkOutside()
   const lostRepo = { id: 'r', name: 'repo', path: repo }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the deps read these two members only.
@@ -162,7 +160,7 @@ it('a Lost work delete', WAIT, async () => {
   await expectOnlyCheckoutGone()
 })
 
-it("a finished worker's nested worktree", WAIT, async () => {
+it("a finished worker's nested worktree", async () => {
   const nested = join(checkout, 'nested')
   git(checkout, 'worktree', 'add', '-q', '--detach', nested)
   await linkOutside(nested)
@@ -170,7 +168,7 @@ it("a finished worker's nested worktree", WAIT, async () => {
   await expectOnlyCheckoutGone(nested)
 })
 
-it('the checkout of a snapshot restore that failed', WAIT, async () => {
+it('the checkout of a snapshot restore that failed', async () => {
   await writeFile(join(checkout, 'draft.txt'), 'draft\n')
   await createWorktreeSnapshot(runGit, checkout, 1_000)
   git(repo, 'worktree', 'remove', '--force', checkout)
@@ -189,7 +187,7 @@ it('the checkout of a snapshot restore that failed', WAIT, async () => {
   await expectOnlyCheckoutGone()
 })
 
-it.skipIf(onWindows)('leaves the removal to git on macOS and Linux', WAIT, async () => {
+it.skipIf(onWindows)('leaves the removal to git on macOS and Linux', async () => {
   native.answer = false
   await linkOutside()
   await rollbackTaskFolderItems([{ kind: 'git', sourcePath: repo, checkoutPath: checkout }])

@@ -34,7 +34,7 @@ vi.mock('@/runtime/workspace-layout/frames/runtime-layout-client', async (import
     await import('@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture')
   ).runtimeLayoutClientWithTestFrames(await importOriginal())
 )
-const answers = vi.hoisted(() => ({ next: [] as boolean[] }))
+const answers = vi.hoisted(() => ({ next: new Array<boolean>() }))
 vi.mock('@/lib/confirmation/confirmation-dialog-context', () => ({
   useConfirmationDialog: () => async () => answers.next.shift() ?? true
 }))

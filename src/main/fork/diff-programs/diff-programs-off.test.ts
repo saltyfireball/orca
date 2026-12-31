@@ -154,6 +154,7 @@ describe.skipIf(process.platform === 'win32')(
         badgeColor: '',
         addedAt: 1
       }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the diffs read only these store fields.
       const context = {
         store: {
           getRepos: () => [repo],
@@ -162,7 +163,6 @@ describe.skipIf(process.platform === 'win32')(
           ...extras
         },
         gitStatusCancellations: {}
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the diffs read only these store fields.
       } as unknown as FilesystemHandlerContext
       const ipc = {
         handle: (channel: string, listener: IpcHandleListener) =>

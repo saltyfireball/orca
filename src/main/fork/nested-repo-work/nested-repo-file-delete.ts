@@ -6,6 +6,7 @@ import {
   nestedRepoDeleteMessage,
   nestedRepoDeleteUncheckedMessage
 } from '#shared/fork/nested-repo-delete'
+import { errorMessage } from '#shared/errors/error-message'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import type { NestedRepoWork } from '#shared/fork/nested-repo-removal'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
@@ -45,9 +46,7 @@ export async function forkRefuseNestedRepoFileDelete(
     }
     const reason = timeout.aborted
       ? `it took over ${CHECK_TIMEOUT_MS / 1000} seconds`
-      : error instanceof Error
-        ? error.message
-        : String(error)
+      : errorMessage(error)
     throw new Error(nestedRepoDeleteUncheckedMessage(path, reason), { cause: error })
   }
   if (found.length > 0) {
