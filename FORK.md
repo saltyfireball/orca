@@ -9418,6 +9418,14 @@ ones `SLRM-123 `).
     unreviewed. A merge held by a review or a block is tried again
     when Orca next reads the pull request (at most every 5 minutes), or at once by
     `orca babysit <pr>`. A failed merge stops it with GitHub's words.
+  - **More checks can follow (BAD-2295).** GitHub calls a pull request `CLEAN` between a quick job and
+    the job that needs it, so the babysitter merged on the first green check. It now uses the rule a
+    worker's done waits by (BAD-2249, `pr-checks-settle.ts`, under a key of its own): while the green
+    list changed in the last 60 seconds it says "more checks may follow", and a timer reads the pull
+    request again a minute later; a list that keeps changing is held at most 10 minutes. It waits where
+    checks are required too, since it needs every check green, required or not. A pull request with no
+    check is not merged, as before. After a restart, and once a later check is running, the next CI
+    line or Orca's next read of the pull request tries it again. Test: `pr-babysit-service.test.ts`.
   - **Stopped.** The pull request joins the Decision inbox as a stalled row "PR owner/repo#12",
     and the inbox's notification targets are told once. The inbox shows while idle recovery is on
     or while the repo list is set. An answer goes to the chat as your message and babysits it again
@@ -18832,6 +18840,7 @@ Apply these in this order. Each one is a single commit.
 959. `BAD-2306 Opening a diff runs no textconv or filter program that only the checkout's own config names, unless the project is trusted; the stored text shows instead`
 960. `BAD-2328 On Windows a companion checkout, a failed multi-repo create, a Lost work delete, a finished worker's nested worktree and a failed snapshot restore are removed without following a junction, so the folder behind it keeps its files`
 961. `BAD-2307 Deleting a folder from a phone or a paired computer stops at a separate repository that holds work or cannot be read and names its commits; only a person's second yes deletes it`
+962. `BAD-2295 The pull request babysitter merges only once the green list of checks has stayed the same for 60 seconds, at most 10 minutes`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

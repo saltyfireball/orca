@@ -70,26 +70,27 @@ export const CHECKS_SETTLE_MS = 60_000
 /** The longest an all-green list that keeps changing is waited for. */
 export const CHECKS_SETTLE_LIMIT_MS = 10 * 60_000
 
-const settleKey = (pr: { number: number; head: string }): string => `settle:${pr.number}:${pr.head}`
+/** The wait's own name; another feature that waits (the babysitter, BAD-2295) uses its own prefix. */
+export const doneSettleKey = (pr: { number: number; head: string }): string =>
+  `settle:${pr.number}:${pr.head}`
 
 /** A check is running, so a later all-green list is waited for afresh. */
-export function checksStillRunning(pr: { number: number; head: string }): void {
-  firstLooks.delete(settleKey(pr))
+export function checksStillRunning(key: string): void {
+  firstLooks.delete(key)
 }
 
 /** True while an all-green list changed too recently to say no further check follows. */
 export function checksMayStillFollow(
-  pr: { number: number; head: string },
-  rollup: readonly unknown[]
+  key: string,
+  rollup: readonly unknown[],
+  now = Date.now()
 ): boolean {
-  const now = Date.now()
   const at = (row: unknown, key: string): number => {
     const value = typeof row === 'object' && row !== null ? Reflect.get(row, key) : undefined
     const time = typeof value === 'string' ? Date.parse(value) : Number.NaN
     return Number.isNaN(time) ? 0 : time
   }
   const spans = rollup.map((row) => ({ start: at(row, 'startedAt'), end: at(row, 'completedAt') }))
-  const key = settleKey(pr)
   // GitHub dates every check; a row without a date counts from the first look at the list.
   const dated = spans.every(({ start, end }) => start > 0 || end > 0)
   const changed = dated

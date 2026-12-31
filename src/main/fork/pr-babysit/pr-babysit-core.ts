@@ -28,6 +28,11 @@ import {
   type PrBabysitSettings
 } from '../../../shared/fork/pr-babysit'
 import type { IdleRecoveryChatPort } from '../idle-recovery/idle-recovery-ports'
+import {
+  CHECKS_SETTLE_MS,
+  checksMayStillFollow,
+  checksStillRunning
+} from '../completion-contract/pr-checks-settle'
 import type { PrBabysitGitHub } from './pr-babysit-github'
 import { buildPrBabysitFixMessage } from './pr-babysit-message'
 import { prunePrBabysitState, type PrBabysitState } from './pr-babysit-state'
@@ -99,6 +104,7 @@ export function createPrBabysitCore(deps: PrBabysitServiceDeps) {
   let loading: Promise<PrBabysitState> | null = null
   const chains = new Map<string, Promise<void>>()
   const mergeTriedAt = new Map<string, number>()
+  const settleTimers = new Map<string, ReturnType<typeof setTimeout>>()
 
   const loaded = (): Promise<PrBabysitState> => (loading ??= deps.load())
 
@@ -204,9 +210,18 @@ export function createPrBabysitCore(deps: PrBabysitServiceDeps) {
     if (!facts) {
       return blocked('could not read the pull request')
     }
+    const settleKey = `babysit:${entry.prKey}:${headSha.toLowerCase()}`
+    if (facts.checksGreen.some((green) => !green)) {
+      checksStillRunning(settleKey)
+    }
     const block = prBabysitMergeBlock(facts, headSha)
     if (block) {
       return blocked(block)
+    }
+    // BAD-2295: a job that needs a green one is not in the list yet, and GitHub says CLEAN meanwhile.
+    if (checksMayStillFollow(settleKey, facts.rollup, deps.now())) {
+      retryOnceSettled(entry.prKey, headSha)
+      return blocked('more checks may follow')
     }
     const result = await github.merge(ws, pr, settings.mergeMethod, headSha)
     if (result.ok) {
@@ -216,6 +231,43 @@ export function createPrBabysitCore(deps: PrBabysitServiceDeps) {
       return
     }
     return stick(entry, 'merge-failed', result.error)
+  }
+
+  /** Tries a blocked merge again, unless the last try was under `minGapMs` ago. */
+  function retryMerge(prKey: string, headSha: string, minGapMs: number): Promise<void> {
+    if (!loading || !deps.settings().autoMerge) {
+      return Promise.resolve()
+    }
+    return serial(prKey, async () => {
+      const state = await loaded()
+      const entry = state.entries[prKey]
+      if (
+        entry?.phase !== 'green' ||
+        entry.reason !== 'merge-blocked' ||
+        entry.headSha !== headSha.toLowerCase() ||
+        deps.now() - (mergeTriedAt.get(prKey) ?? 0) < minGapMs
+      ) {
+        return
+      }
+      await tryMerge(entry, headSha)
+      entry.updatedAt = deps.now()
+      await commit(state)
+    })
+  }
+
+  function retryOnceSettled(prKey: string, headSha: string): void {
+    clearTimeout(settleTimers.get(prKey))
+    const timer = setTimeout(() => {
+      settleTimers.delete(prKey)
+      void retryMerge(prKey, headSha, 0)
+    }, CHECKS_SETTLE_MS)
+    timer.unref?.()
+    settleTimers.set(prKey, timer)
+  }
+
+  function cancelRetries(): void {
+    settleTimers.forEach((timer) => clearTimeout(timer))
+    settleTimers.clear()
   }
 
   /** Keeps the chat it has while that chat is on this host; else the one the line came to. */
@@ -279,8 +331,9 @@ export function createPrBabysitCore(deps: PrBabysitServiceDeps) {
     commit,
     stick,
     tryMerge,
-    handleLine,
-    mergeTriedAt: (prKey: string): number => mergeTriedAt.get(prKey) ?? 0
+    retryMerge,
+    cancelRetries,
+    handleLine
   }
 }
 
