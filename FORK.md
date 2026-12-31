@@ -19035,6 +19035,7 @@ Apply these in this order. Each one is a single commit.
 980. `BAD-2318 A /compact that waits for a running Claude or Codex turn offers Interrupt and send, which stops only the turn it was offered for`
 981. `BAD-2324 A run whose edits or commands were all declined, stopped or failed says it tried, and a mixed run counts only what was done`
 982. `BAD-2322 A Claude approval says what Allow for this session will allow, and a chat app that cannot show the rules does not offer it`
+983. `BAD-2334 A test that writes to a real agent folder fails for every agent Orca writes for, not only seven, and the browser chat word's reply is typed by the reply map`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -26064,6 +26065,12 @@ every waiting chat on each pass and now does so only for a chat with a draft.
 BAD-2333 did the same for four more: `automation-is-for` and `member-turn` (BAD-2114, BAD-1542),
 `project-worktree-companion-members` (BAD-1586, BAD-2144) and `managed-agent-hook-controls.performance`,
 which started to use the real home where Pi is installed (upstream #93904).
+
+Tests cannot write to a real agent folder (BAD-2334): upstream's `vitest-real-agent-home-write-guard.ts` knew seven
+agents, and the fork lists every folder Orca writes hooks, MCP servers, trust or skills to, or deletes sessions from.
+`agent-home-write-guard.test.ts` reads the hook and skill folders from Orca's own tables, so a merge that adds an agent
+there fails until the guard has it. A folder an agent's own variable moves (`GROK_HOME`) is not covered, nor is a write
+by a child process.
 
 Hook counts, counted as for v1.4.327: 2,368 uses in 976 files before, 2,372 in 980 after. Fewer:
 `guardForkAutomaticInstall` (above), `forkFileReferencesAt` (now `forkFileReferencePosition`) and

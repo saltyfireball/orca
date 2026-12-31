@@ -32,8 +32,13 @@ setInterval(() => {}, 1000)
 
 const started: number[] = []
 let work = ''
+let home = ''
 
 beforeEach(() => {
+  // Opening a terminal installs Orca's Pi extension in the home folder.
+  home = mkdtempSync(join(tmpdir(), 'goal-send-home-'))
+  vi.stubEnv('HOME', home)
+  vi.stubEnv('USERPROFILE', home)
   testState.dir = mkdtempSync(join(tmpdir(), 'goal-send-data-'))
   work = mkdtempSync(join(tmpdir(), 'goal-send-work-'))
   writeFileSync(join(work, 'agent.js'), AGENT_SOURCE)
@@ -53,6 +58,8 @@ afterEach(async () => {
   await closeTestStores()
   rmSync(testState.dir, { recursive: true, force: true })
   rmSync(work, { recursive: true, force: true })
+  vi.unstubAllEnvs()
+  rmSync(home, { recursive: true, force: true })
 })
 
 async function headlessRuntime() {

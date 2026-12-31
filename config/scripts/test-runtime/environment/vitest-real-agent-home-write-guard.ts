@@ -16,8 +16,35 @@ const AGENT_HOME_ENTRIES = [
   '.cursor',
   '.copilot',
   '.gemini',
-  '.qoder'
+  '.qoder',
+  // Fork (BAD-2334): every other folder where Orca writes hooks, MCP servers, trust or skills, or deletes sessions.
+  '.agents',
+  '.augment',
+  '.clawdbot',
+  '.cline',
+  '.codebuddy',
+  '.commandcode',
+  '.continue',
+  '.dsh',
+  '.factory',
+  '.grok',
+  '.hermes',
+  '.jcode',
+  '.kimi-code',
+  '.kiro',
+  '.omp',
+  '.openclaude',
+  '.openclaw',
+  '.pi',
+  '.prime',
+  '.qoder-cn',
+  '.qwen',
+  '.rovodev',
+  '.trae-cn',
+  '.zcode'
 ]
+const AGENT_CONFIG_APPS = ['amp', 'devin', 'muse', 'opencode']
+const AGENT_DATA_APPS = ['devin', 'mimocode', 'muse', 'opencode']
 // Guard Claude file/temp prefixes beside .claude directory, not only inside it.
 const AGENT_HOME_FILE_PREFIXES = ['.claude.json']
 // Capture live Orca/agent roots from terminal env before clearing inherited values.
@@ -66,6 +93,22 @@ function realHomes(): string[] {
   return homes.filter((home): home is string => Boolean(home))
 }
 
+/** Fork (BAD-2334): agents that keep their files in the shared config and data folders. */
+function agentAppFolders(): string[] {
+  const under = (moved: string | undefined, segments: readonly string[], apps: string[]) =>
+    [
+      ...realHomes().map((home) => join(home, ...segments)),
+      ...(moved && isAbsolute(moved) ? [moved] : [])
+    ].flatMap((base) => apps.map((app) => join(base, app)))
+  const { XDG_CONFIG_HOME, XDG_DATA_HOME, APPDATA, LOCALAPPDATA } = process.env
+  return [
+    ...under(XDG_CONFIG_HOME, ['.config'], AGENT_CONFIG_APPS),
+    ...under(XDG_DATA_HOME, ['.local', 'share'], AGENT_DATA_APPS),
+    ...under(APPDATA, ['AppData', 'Roaming'], ['devin']),
+    ...under(LOCALAPPDATA, ['AppData', 'Local'], ['hermes'])
+  ]
+}
+
 /** Folder roots end in a separator so `~/.orca` never covers `~/.orca-relay`; file prefixes do not. */
 function protectedRoots(): string[] {
   const folders = realHomes().flatMap((home) => [
@@ -74,6 +117,7 @@ function protectedRoots(): string[] {
     join(home, '.config', 'orca'),
     join(home, 'AppData', 'Roaming', 'orca')
   ])
+  folders.push(...agentAppFolders())
   for (const name of INHERITED_STATE_ENV) {
     const value = process.env[name]
     if (value && isAbsolute(value)) {

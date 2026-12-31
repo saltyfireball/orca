@@ -1,6 +1,7 @@
 import type { ForkBotChatCloseResult } from '../fork/bot-chat-hide'
 import type { ForkBotChatOlderResult } from '../fork/bot-chat-list-filter'
 import type { ForkBotRoomColorResult } from '../fork/bot-rooms'
+import type { ForkBrowserChatWordReply } from '../fork/browser-chat-word'
 import type { ForkSettingsUpdateResult } from '../fork/settings-wire'
 
 /** The fork's methods called with upstream's typed `callBotRpc` or the CLI's typed `client.call`. */
@@ -9,5 +10,6 @@ export type ForkRpcResults = {
   'fork.botChat.close': ForkBotChatCloseResult
   'fork.botChat.older': ForkBotChatOlderResult
   'fork.botRooms.color': ForkBotRoomColorResult
+  'fork.browserTabs.caller': ForkBrowserChatWordReply
   'fork.settings.update': ForkSettingsUpdateResult
 }
