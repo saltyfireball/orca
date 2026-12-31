@@ -13047,6 +13047,18 @@ ones `SLRM-123 `).
       the runner.
     - Test: `agent-env-credentials.test.ts` (the real runners, a chat, a terminal, a post-checkout hook).
 
+- **Windows hook tokens (BAD-2327).** A hook script on Windows posts through a small native helper. When
+  the helper is missing the script calls curl itself, and put the launch token, and in one case the hook
+  token, on curl's command line, where every program of the computer can read it. curl now gets both from
+  a config file, as on Mac and Linux; Claude's status line script does the same with the hook token.
+  - The file sits in a new folder beside the hook script, in the user's own folder, so it has that
+    folder's access rights, and both are deleted right after the post. A post with no launch token uses
+    Orca's own `endpoint.curl` where there is one and writes nothing.
+  - When the file cannot be written the event is not posted. A hook its agent ends during the post (at
+    most 1.5 s) leaves its folder behind (`curl-<number>-<number>-<n>`).
+  - Code: `windows-hook-curl-config.ts`. Test: `src/main/fork/windows-hook-tokens/`, on the text of the
+    real scripts. Not run in cmd.exe yet.
+
 - **Tasks GitHub list: one slow project cannot block the rest (BAD-703).** The Tasks > GitHub
   list (PRs and Issues, All projects) merged every project's answer with one `Promise.all`, and
   every list call held one of 8 shared request slots until it answered. A project or host that
@@ -18848,6 +18860,7 @@ Apply these in this order. Each one is a single commit.
 961. `BAD-2307 Deleting a folder from a phone or a paired computer stops at a separate repository that holds work or cannot be read and names its commits; only a person's second yes deletes it`
 962. `BAD-2305 A saved custom agent a chat starts with orca agent launch runs no wider than that chat's permission mode`
 963. `BAD-2309 The goal judge, the idle classifier and the Git Orca starts, with its hooks, do not get the owner token or Orca's host credentials`
+964. `BAD-2327 A Windows hook without the native helper gives curl its tokens in a config file, not on the command line`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -22066,6 +22079,10 @@ Upstream files only get short hooks, which keeps merges small:
   copy, `worker-thread-git-env.ts`, has the names in a pattern of its own: any import there puts the
   worker over its size budget in the desktop build. `git-process-env-worker.test.ts` fails when the
   pattern is dropped or upstream adds a key it does not match.
+- Windows hook tokens (BAD-2327): `windows-agent-hook-post-command.ts` and `statusline-script.ts` take
+  curl's config from `windowsHookCurlConfig`, where upstream has a second curl call with the token in `-H`
+  and `launchToken` in `--data-urlencode`. A merge that brings either back fails
+  `windows-hook-argv.test.ts`.
 - A chat's `terminal create` (BAD-2266): `terminal-lifecycle-methods.ts` wraps the `terminal.create`
   handler in `forkWithinCallerMode`, and `forkMcpTerminal` (`terminal-startup-hooks.ts`) calls
   `limitBareAgentLaunch` first. A merge that drops one fails `starter-permission.test.ts`.

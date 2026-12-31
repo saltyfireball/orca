@@ -3,6 +3,7 @@ import {
   WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
   buildWindowsHookCoordinateGuardLines
 } from '../scripts/hook-stdin-contract'
+import { windowsHookCurlConfig } from '../scripts/windows-hook-curl-config'
 import {
   WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME,
   WINDOWS_NATIVE_HOOK_HANDLED_EXIT_CODE
@@ -71,22 +72,22 @@ export function buildWindowsAgentHookPostCommand(
   const hookUrl = supportsCustomPath
     ? `http://127.0.0.1:${env('ORCA_AGENT_HOOK_PORT')}${env('ORCA_HOOK_PATH')}`
     : `http://127.0.0.1:${env('ORCA_AGENT_HOOK_PORT')}/hook/${source}`
-  const invoke = (authArg: string): string =>
-    [
-      `  ${stdinPrefix}"${env('SystemRoot')}\\System32\\curl.exe" -sS -X POST "${hookUrl}" ^`,
-      '    --connect-timeout 0.5 --max-time 1.5 ^',
-      '    --noproxy "127.0.0.1" ^',
-      '    -H "Content-Type: application/x-www-form-urlencoded" ^',
-      `    ${authArg} ^`,
-      `    --data-urlencode "paneKey=${env('ORCA_PANE_KEY')}" ^`,
-      `    --data-urlencode "tabId=${env('ORCA_TAB_ID')}" ^`,
-      `    --data-urlencode "launchToken=${env('ORCA_AGENT_LAUNCH_TOKEN')}" ^`,
-      `    --data-urlencode "worktreeId=${env('ORCA_WORKTREE_ID')}" ^`,
-      `    --data-urlencode "env=${env('ORCA_AGENT_HOOK_ENV')}" ^`,
-      `    --data-urlencode "version=${env('ORCA_AGENT_HOOK_VERSION')}" ^`,
-      ...curlExtraFormLines,
-      '    --data-urlencode "payload@-" >nul 2>nul'
-    ].join('\r\n')
+  // Fork (BAD-2327): no token on curl's command line.
+  const config = windowsHookCurlConfig(env, { launchToken: true })
+  const invoke = [
+    `  ${stdinPrefix}"${env('SystemRoot')}\\System32\\curl.exe" -sS -X POST "${hookUrl}" ^`,
+    '    --connect-timeout 0.5 --max-time 1.5 ^',
+    '    --noproxy "127.0.0.1" ^',
+    '    -H "Content-Type: application/x-www-form-urlencoded" ^',
+    `    -K "${env('ORCA_HOOK_CURL_CFG')}" ^`,
+    `    --data-urlencode "paneKey=${env('ORCA_PANE_KEY')}" ^`,
+    `    --data-urlencode "tabId=${env('ORCA_TAB_ID')}" ^`,
+    `    --data-urlencode "worktreeId=${env('ORCA_WORKTREE_ID')}" ^`,
+    `    --data-urlencode "env=${env('ORCA_AGENT_HOOK_ENV')}" ^`,
+    `    --data-urlencode "version=${env('ORCA_AGENT_HOOK_VERSION')}" ^`,
+    ...curlExtraFormLines,
+    '    --data-urlencode "payload@-" >nul 2>nul'
+  ].join('\r\n')
   const nativeRunLines = buildWindowsNativeHookRunLines(
     postArgs,
     `${WINDOWS_NATIVE_HOOK_POST_SUBDIR}\\${WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME}`
@@ -99,6 +100,7 @@ export function buildWindowsAgentHookPostCommand(
       : nativeRunLines),
     ...(options.skipEndpointLoad ? [] : [WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND]),
     ...buildWindowsHookCoordinateGuardLines(),
+    ...config.claim,
     ...(options.fallbackBeforeCurl ?? []),
     ...(supportsCustomPath
       ? [
@@ -106,13 +108,11 @@ export function buildWindowsAgentHookPostCommand(
           `if defined ORCA_CUSTOM_HOOK_PATH set "ORCA_HOOK_PATH=${env('ORCA_CUSTOM_HOOK_PATH')}"`
         ]
       : []),
-    'set "ORCA_HOOK_CURL_CFG="',
-    `if defined ORCA_AGENT_HOOK_CURL_CONFIG if exist "${env('ORCA_AGENT_HOOK_CURL_CONFIG')}" set "ORCA_HOOK_CURL_CFG=${env('ORCA_AGENT_HOOK_CURL_CONFIG')}"`,
+    ...config.write,
     'if defined ORCA_HOOK_CURL_CFG (',
-    invoke(`-K "${env('ORCA_HOOK_CURL_CFG')}"`),
-    ') else (',
-    invoke(`-H "X-Orca-Agent-Hook-Token: ${env('ORCA_AGENT_HOOK_TOKEN')}"`),
+    invoke,
     ')',
+    ...config.remove,
     ...(options.fallbackAfterCurl ?? [])
   ].join('\r\n')
 }

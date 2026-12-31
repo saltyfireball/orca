@@ -9,6 +9,7 @@ import {
   WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
   WINDOWS_HOOK_STDIN_READER
 } from '../../agent-hooks/installation/scripts/hook-stdin-contract'
+import { windowsHookCurlConfig } from '../../agent-hooks/installation/scripts/windows-hook-curl-config'
 import {
   CLAUDE_STATUSLINE_MIN_POST_INTERVAL_SECONDS,
   CLAUDE_STATUSLINE_PATHNAME
@@ -52,6 +53,7 @@ export function getManagedStatusLineCommand(scriptPath: string): string {
 // Forward live usage without OAuth polling; emit no stdout to preserve the terminal statusline.
 export function getManagedStatusLineScript(target: 'local' | 'posix' = 'local'): string {
   if (target === 'local' && process.platform === 'win32') {
+    const curlConfig = windowsHookCurlConfig((name) => `%${name}%`, { launchToken: false })
     return [
       '@echo off',
       'setlocal DisableDelayedExpansion',
@@ -94,8 +96,8 @@ export function getManagedStatusLineScript(target: 'local' | 'posix' = 'local'):
       // An always-defined field posts empty configDir when unset, rather than a literal %VAR%.
       'set "ORCA_STATUSLINE_CONFIG_DIR_FIELD=configDir="',
       'if defined CLAUDE_CONFIG_DIR set "ORCA_STATUSLINE_CONFIG_DIR_FIELD=configDir=%CLAUDE_CONFIG_DIR%"',
-      'set "ORCA_HOOK_CURL_CFG="',
-      'if defined ORCA_AGENT_HOOK_CURL_CONFIG if exist "%ORCA_AGENT_HOOK_CURL_CONFIG%" set "ORCA_HOOK_CURL_CFG=%ORCA_AGENT_HOOK_CURL_CONFIG%"',
+      ...curlConfig.claim,
+      ...curlConfig.write,
       'if defined ORCA_HOOK_CURL_CFG (',
       [
         '  "%SystemRoot%\\System32\\curl.exe" -sS -X POST',
@@ -110,21 +112,8 @@ export function getManagedStatusLineScript(target: 'local' | 'posix' = 'local'):
         '--data-urlencode "payload@%ORCA_STATUSLINE_PAYLOAD_FILE%"',
         '>nul 2>&1'
       ].join(' '),
-      ') else (',
-      [
-        '  "%SystemRoot%\\System32\\curl.exe" -sS -X POST',
-        `"http://127.0.0.1:%ORCA_AGENT_HOOK_PORT%${CLAUDE_STATUSLINE_PATHNAME}"`,
-        '--connect-timeout 0.5 --max-time 1.5 --noproxy "127.0.0.1"',
-        '-H "Content-Type: application/x-www-form-urlencoded"',
-        '-H "X-Orca-Agent-Hook-Token: %ORCA_AGENT_HOOK_TOKEN%"',
-        '--data-urlencode "paneKey=%ORCA_PANE_KEY%"',
-        '--data-urlencode "%ORCA_STATUSLINE_CONFIG_DIR_FIELD%"',
-        '--data-urlencode "env=%ORCA_AGENT_HOOK_ENV%"',
-        '--data-urlencode "version=%ORCA_AGENT_HOOK_VERSION%"',
-        '--data-urlencode "payload@%ORCA_STATUSLINE_PAYLOAD_FILE%"',
-        '>nul 2>&1'
-      ].join(' '),
       ')',
+      ...curlConfig.remove,
       `:${STATUSLINE_CLEANUP_LABEL}`,
       'del "%ORCA_STATUSLINE_PAYLOAD_FILE%" >nul 2>nul',
       'exit /b 0',
