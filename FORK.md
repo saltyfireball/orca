@@ -17219,7 +17219,9 @@ ones `SLRM-123 `).
   - **Refused at once** in a turn no person started, even after an Allow: another agent's mail or CLI
     message, an automation, a goal, Orca's own continue, a room turn that serves a post not the owner's,
     or one the agent resumed on its own. Read from the host's record of the sends
-    (`chat-turn-starter.ts`), never the text. A terminal that works on a dispatched task is refused too.
+    (`chat-turn-starter.ts`), never the text. A terminal that works on a dispatched task is refused too,
+    and (BAD-2332) one whose automation run no person started, by the browser question's rule
+    (`unattended-terminal-run.ts`). Full access changes neither.
   - **Asked every time:** an agent in a terminal and a paired computer, whose turns Orca cannot read.
   - **Limits.** A message from a chat app (Telegram, Slack) and an answer in the Decision inbox carry no
     stamp, so those turns count as not started by a person. A window that is already in front can still
@@ -18983,6 +18985,7 @@ Apply these in this order. Each one is a single commit.
 974. `BAD-2325 A tool's sign-in request checks the address it connects to, inside the connection`
 975. `BAD-2310 The macOS serve LaunchAgent asks for full speed, and an installed one is updated with its environment kept`
 976. `BAD-2329 Deleting a workspace or marking a chat as done names the automations it leaves, and lets the person pause them`
+977. `BAD-2332 A terminal automation run no person started that asks for the computer's foreground is refused at once instead of waiting for an answer`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

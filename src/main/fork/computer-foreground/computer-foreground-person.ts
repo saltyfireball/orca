@@ -8,6 +8,8 @@ import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-w
 import { assertTeamAllowsComputerUse } from '../../computer/computer-team-policy'
 import { callComputerSidecarListApps } from '../../computer/sidecar-transport/sidecar-client'
 import { forkPersonAskReason } from '#shared/fork/pairing-person-ask-text'
+import { forkPlaceOfCall } from '../browser-tab-person/browser-call-asker'
+import { forkTerminalRunUnattended } from '../browser-tab-person/unattended-terminal-run'
 import {
   forkPairingAgentCaller,
   forkRequirePairingPerson,
@@ -67,14 +69,23 @@ async function requireStartedTurn(
     }
     return started === true
   }
-  const dispatch =
-    terminalHandle && ctx.caller?.kind !== 'paired-device'
-      ? ctx.runtime.parts.orchestration
-          .getOrchestrationDb()
-          .dispatchLookup.getActiveDispatchForTerminal(terminalHandle)
-      : undefined
+  // A paired computer's terminal is not one of this computer's.
+  if (ctx.caller?.kind === 'paired-device') {
+    return false
+  }
+  const dispatch = terminalHandle
+    ? ctx.runtime.parts.orchestration
+        .getOrchestrationDb()
+        .dispatchLookup.getActiveDispatchForTerminal(terminalHandle)
+    : undefined
   if (dispatch) {
     refuseUnstarted('this terminal works on a task another agent gave it')
+  }
+  const { pty } = await forkPlaceOfCall(ctx, terminalHandle)
+  if (pty && forkTerminalRunUnattended(ctx, pty)) {
+    refuseUnstarted(
+      'this terminal is an automation run that a schedule, an event or an agent started'
+    )
   }
   return false
 }

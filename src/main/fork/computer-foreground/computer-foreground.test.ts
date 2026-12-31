@@ -13,6 +13,7 @@ vi.mock('../../worker-threads/forked-child-entry-path', () => ({
 
 import { OrchestrationRequestEvidence } from '../../../cli/orchestration/identity/orchestration-compatibility-envelope'
 import { resolveRuntimeMethodTimeoutMs } from '../../../cli/runtime/connection/runtime-request-timeout'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
 import { PAIRING_PERSON_CONFIRM_WAIT_MS } from '#shared/fork/pairing-person'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
@@ -22,6 +23,8 @@ import {
   createQueuedMessageTestRig,
   type QueuedMessageTestRig
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { registerPty, unregisterPty } from '../../memory/pty-registry'
+import { setForkCallerProcessRead } from '../pairing-person/caller-process-tree'
 import {
   setForkPairingPersonConfirm,
   type PairingPersonAsk
@@ -73,6 +76,8 @@ beforeEach(async () => {
 })
 afterEach(async () => {
   setForkPairingPersonConfirm(null)
+  setForkCallerProcessRead(null)
+  unregisterPty('pty-night')
   setStructuredAgentSessionHost(null)
   resetForkComputerForeground()
   vi.restoreAllMocks()
@@ -235,6 +240,49 @@ describe('a computer action that takes the foreground (BAD-2186)', () => {
     expect(await call('computer.click', first, {})).toBe('ok')
     expect(await call('computer.click', first, {}, { caller: { kind: 'desktop' } })).toBe('ok')
     expect(asks).toHaveLength(3)
+  })
+
+  it('refuses a terminal whose automation run no person started, and asks in one a person did (BAD-2332)', async () => {
+    const rows: Record<number, { ppid: number; command: string }> = {
+      900: { ppid: 800, command: 'orca computer click' },
+      800: { ppid: 700, command: 'claude --dangerously-skip-permissions' },
+      700: { ppid: 1, command: 'bash' }
+    }
+    setForkCallerProcessRead(async (pid) => rows[pid] ?? null)
+    registerPty({ ptyId: 'pty-night', worktreeId: 'w', sessionId: null, paneKey: null, pid: 700 })
+    vi.spyOn(runtime.parts.records, 'ptyRecordOf').mockImplementation(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the gate reads only the id.
+      (ptyId) => ({ ptyId }) as never
+    )
+    let trigger: AutomationRun['trigger'] = 'scheduled'
+    vi.spyOn(runtime.parts.host, 'requireStore').mockReturnValue({
+      listAutomationRuns: () => [
+        { id: 'run', trigger, status: 'dispatched', terminalPtyId: 'pty-night', createdAt: 1 }
+      ]
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the gate reads only the runs.
+    } as never)
+    const inTerminal = (params: object) =>
+      call(
+        'computer.click',
+        { ...CLICK, ...params },
+        {},
+        {
+          caller: { kind: 'local-cli' },
+          forkSocketCallerPid: 900,
+          forkSocketPeerPid: async () => 900
+        }
+      )
+    expect(await inTerminal({ restoreWindow: true })).toMatch(
+      /no person started this turn.*automation run/
+    )
+    expect(asks).toEqual([])
+    expect(reached()).toEqual([])
+    expect(await inTerminal({})).toBe('ok')
+
+    trigger = 'manual'
+    answer(false)
+    expect(await inTerminal({ restoreWindow: true })).toMatch(/needs a person/)
+    expect(asks).toHaveLength(1)
   })
 
   it("gives the CLI longer than the person's answer may take", () => {

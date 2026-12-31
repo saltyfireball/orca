@@ -38,7 +38,7 @@ export type BrowserCallAsker = {
 
 /** The terminal the calling process runs in, or the agent program above it when it runs in none; the
  *  handle it names counts only where that is unreadable. */
-async function placeOf(
+export async function forkPlaceOfCall(
   ctx: RpcContext,
   handle: string | undefined
 ): Promise<{ pty?: Pty; program?: string }> {
@@ -94,7 +94,7 @@ export async function forkBrowserCallAsker(
   if (!(await forkPairingAgentCaller(ctx, evidence))) {
     return null
   }
-  const { pty, program } = await placeOf(ctx, handle)
+  const { pty, program } = await forkPlaceOfCall(ctx, handle)
   return {
     ctx,
     owner: pty ? `terminal ${pty.ptyId}` : program ? `program ${program}` : null,
