@@ -83,6 +83,7 @@ export function executeSupportRoutedCall(
     expectedPairingRevision?: number
     expectedRuntimeId?: string
     recordUsage?: false
+    recheck?: true
   }
 ): Promise<RuntimeRpcResponse<unknown>> {
   return routeRuntimeEnvironmentCallBySupport({
@@ -93,6 +94,7 @@ export function executeSupportRoutedCall(
     expectedPairingRevision: args.expectedPairingRevision,
     expectedRuntimeId: args.expectedRuntimeId,
     signal: args.signal,
+    recheck: args.recheck,
     supported: (route) =>
       args.expectedRuntimeId !== undefined
         ? sendSupportRoutedCallOnRuntime(route, args, args.expectedRuntimeId, 'shared')
@@ -196,6 +198,7 @@ export async function routeRuntimeEnvironmentCallBySupport(args: {
   /** The caller's request was shaped for this runtime; a replacement must never receive it. */
   expectedRuntimeId?: string
   signal?: AbortSignal
+  recheck?: true
   supported: (route: SupportRoute) => Promise<RuntimeRpcResponse<unknown>>
   unsupported: (route: SupportRoute) => Promise<RuntimeRpcResponse<unknown>>
   markUsed: (environmentId: string, response: RuntimeRpcResponse<unknown>) => void
@@ -218,7 +221,8 @@ export async function routeRuntimeEnvironmentCallBySupport(args: {
         // Past the fence the expected runtime is the current one, even where the saved id lags.
         { ...environment, runtimeId: args.expectedRuntimeId ?? environment.runtimeId },
         connection,
-        args.timeoutMs
+        args.timeoutMs,
+        args.recheck
       ),
       args.signal
     )

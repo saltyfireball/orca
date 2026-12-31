@@ -84,6 +84,8 @@ export class RuntimeHostStatusOwner {
       /** A user-requested check: probe now despite a recent failure, without reconnect side effects. */
       force?: true | 'send'
       directSendQueuedAt?: number
+      /** Fork (BAD-2336): a caller that needs the server now, so a failed check is not reused. */
+      recheck?: true
       signal?: AbortSignal
     } = {}
   ): Promise<RuntimeHostStatusResponse> {
@@ -101,14 +103,18 @@ export class RuntimeHostStatusOwner {
       this.nextProbeAt = 0
       this.update({ verification: 'checking' })
     }
-    if (this.snapshot.verification === 'blocked') {
+    // Fork (BAD-2336): calls that arrive together still share one failed check.
+    const recheck =
+      options.force !== undefined ||
+      (options.recheck === true && Date.now() - this.snapshot.checkedAt >= RETRY_DELAYS_MS[0])
+    if (this.isBlocked() && !(this.wrongServerAnswered() && (recheck || this.request))) {
       return Promise.resolve(this.response)
     }
     // Why: background callers retrying a down host would otherwise each restart verification,
     // publishing checking/unavailable far faster than the backoff schedule.
     const now = Date.now()
     // A send can keep checking after ordinary callers have received the outage.
-    if (!options.force && this.request?.outage && now < this.request.retryAt) {
+    if (!recheck && this.request?.outage && now < this.request.retryAt) {
       return Promise.resolve(this.request.outage)
     }
     // Only a finished probe can cover sends that were already queued on this pairing.
@@ -129,7 +135,7 @@ export class RuntimeHostStatusOwner {
       }
     }
     if (
-      (!options.force || covered) &&
+      (!recheck || covered) &&
       !this.request &&
       this.snapshot.verification === 'unavailable' &&
       (covered || now < this.nextProbeAt)
@@ -170,7 +176,7 @@ export class RuntimeHostStatusOwner {
         this.update({ verification: 'unavailable' })
       }
     }
-    if (transport === 'ready' && this.snapshot.verification !== 'blocked') {
+    if (transport === 'ready' && (!this.isBlocked() || this.wrongServerAnswered())) {
       // A pre-reconnect answer cannot verify the new socket's runtime; check now without resetting the backoff.
       this.retireRequest()
       if (this.active || this.waiters.size > 0) {
@@ -209,6 +215,16 @@ export class RuntimeHostStatusOwner {
     this.waiters.settle(this.response)
   }
 
+  private isBlocked(): boolean {
+    return this.snapshot.verification === 'blocked'
+  }
+
+  /** Fork (BAD-2336): another program held the server's address, which can end by itself. Each new
+   *  check dials with the pinned key again, so a server that really changed stays refused. */
+  private wrongServerAnswered(): boolean {
+    return !this.response.ok && this.response.error.code === 'invalid_runtime_response'
+  }
+
   private retryDelay(): number {
     return RETRY_DELAYS_MS[Math.min(this.failures, RETRY_DELAYS_MS.length - 1)]
   }
@@ -217,7 +233,8 @@ export class RuntimeHostStatusOwner {
     kind: 'wsl' | 'send' | null = null,
     recheck?: RuntimeHostStatusResponse
   ): void {
-    if (this.disposed || this.request || this.snapshot.verification === 'blocked') {
+    const blocked = this.isBlocked()
+    if (this.disposed || this.request || (blocked && !this.wrongServerAnswered())) {
       return
     }
     this.clearRetry()
@@ -227,7 +244,7 @@ export class RuntimeHostStatusOwner {
     this.request = { controller, outage, retryAt }
     this.requestKind = kind ? 'fresh' : 'ordinary'
     const verified = this.snapshot.verification === 'verified'
-    if (kind !== 'wsl' && (recheck ? verified : !verified)) {
+    if (kind !== 'wsl' && !blocked && (recheck ? verified : !verified)) {
       this.update({ verification: 'checking' })
     }
     void this.verify(controller, kind === 'send')
@@ -284,7 +301,7 @@ export class RuntimeHostStatusOwner {
         verification: blockedReason ? 'blocked' : 'unavailable',
         ...(blockedReason ? { blockedReason, status: null } : {})
       })
-      if (!this.disposed && this.snapshot.verification !== 'blocked') {
+      if (!this.disposed && (!this.isBlocked() || this.wrongServerAnswered())) {
         // A quick failed send during backoff should not postpone the next automatic check.
         const now = Date.now()
         if (!sending || now >= this.nextProbeAt) {

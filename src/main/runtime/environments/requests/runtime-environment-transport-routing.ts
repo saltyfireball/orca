@@ -69,6 +69,8 @@ export type CallOptions = {
   /** An explicit act, not an inferred gesture: it may reconnect a host whose server is down. */
   personAsked?: boolean
   directSendQueuedAt?: number
+  /** Fork (BAD-2336): check a server that waits for its next attempt now. */
+  recheck?: true
   /** The call is a phone's or another app's, which decides for itself how old a server may be. */
   relayed?: true
 }
@@ -321,6 +323,7 @@ async function callPairedRuntimeEnvironmentInner({
               // Polled for every machine at once; each stamp would rewrite the saved servers.
               ...(method === 'diagnostics.hostLoad' ? { recordUsage: false as const } : {}),
               responseTimeoutMs: options?.responseTimeoutMs,
+              recheck: options?.recheck,
               expectedPairingRevision: expected.pairingRevision,
               expectedRuntimeId: expected.runtimeId,
               envelope: sharedControlEnvelope

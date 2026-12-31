@@ -20,7 +20,8 @@ export async function supportsSharedControl(
   userDataPath: string,
   environment: KnownRuntimeEnvironment,
   connection: PairedRuntimeConnection,
-  timeoutMs: number
+  timeoutMs: number,
+  recheck?: true
 ): Promise<RuntimeEnvironmentCapabilityOutcome> {
   const accepted = getAcceptedRuntimeEnvironmentCapabilityOutcome(
     environment.id,
@@ -33,7 +34,8 @@ export async function supportsSharedControl(
   const response = await (
     await getRuntimeEnvironmentStatusOwner(userDataPath, environment.id)
   ).refresh({
-    timeoutMs
+    timeoutMs,
+    recheck
   })
   if (!response.ok) {
     throw new RemoteRuntimeClientError(response.error.code, response.error.message)
