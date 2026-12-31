@@ -10118,6 +10118,23 @@ ones `SLRM-123 `).
     and `src/renderer/src/fork/server-health/`. The inbox targets' sender is
     `sendForkNotifyTargets` in `idle-recovery-notify.ts`.
 
+- **A paired server is reachable again once it is back (BAD-2336).** When a paired server was down and
+  another Orca answered on its address, a status check got that one's identity and the server was
+  marked blocked. Nothing automatic took a block back. The app's connection returned with the server,
+  but as soon as the server's new runtime id was saved each call through the app failed at once with
+  the old error, until someone pressed Connect.
+  - **Now** such a block (`invalid_runtime_response`: another identity, or a program that is no Orca)
+    is checked again: at once when the app's connection is ready, and otherwise with the delays of a
+    server that does not answer. Every check dials with the pinned key, so a server whose identity
+    really changed stays refused and gets no call. A revoked pairing and versions that cannot talk
+    stay blocked as before.
+  - **A call tries at once.** A command's or an agent's call to a server that waits for its next
+    attempt checks it now instead of repeating the last failure. Calls within 3 seconds of a failed
+    check share it. Relays between servers count as such calls; a poll that only uses a ready
+    connection does not, nor do the window's own reads.
+  - **Test.** `src/main/fork/paired-server-return/`: real servers and sockets, the real pairing store
+    and the transport `callOrchestrationWorkerServer` uses.
+
 - **Server updates (SLRM-2310).** Update every paired server to this desktop's version over the
   server's own connection, with no SSH: `orca servers update (--all | <name>...)`, the Server
   updates card (Settings > Blackfish > Remote servers), or on its own once this desktop starts on
@@ -19036,6 +19053,7 @@ Apply these in this order. Each one is a single commit.
 981. `BAD-2324 A run whose edits or commands were all declined, stopped or failed says it tried, and a mixed run counts only what was done`
 982. `BAD-2322 A Claude approval says what Allow for this session will allow, and a chat app that cannot show the rules does not offer it`
 983. `BAD-2334 A test that writes to a real agent folder fails for every agent Orca writes for, not only seven, and the browser chat word's reply is typed by the reply map`
+984. `BAD-2336 A paired server another one stood in for is reachable again as soon as it is back, and a call to a server that waits for its next attempt tries at once`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -22389,6 +22407,12 @@ Upstream files only get short hooks, which keeps merges small:
   `NativeChatApprovalCard.tsx`, and the phone's `MobileNativeChatPermissionContext.tsx` and
   `MobileBotNeedsYouChoices.tsx`, draw it. `external-conversation-chat-prompts.ts` passes the whole
   result to `forkChatOptions`. A merge that drops the host's part fails `session-allow-rules.test.ts`.
+- A paired server that is back (BAD-2336): `runtime-host-status-owner.ts` checks a block again when
+  `wrongServerAnswered`, and its `refresh` takes `recheck`. `orchestration-environment-transport.ts` sets
+  `recheck` for all but `readyOnly` calls; `runtime-environment-transport-routing.ts`,
+  `runtime-environment-support-routing.ts`, `runtime-environment-shared-control-support.ts` and
+  `runtime-environment-status-probe.ts` pass it on. A merge that drops either part fails
+  `paired-server-return.test.ts`.
 
 `config/electron-builder.config.cjs` is upstream's. Commit 1 edited it and commit 7 restores
 it, so the series leaves it as upstream has it, except one line (BAD-971): `ORCA_MAC_TEAM_ID` reads

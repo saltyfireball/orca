@@ -32,6 +32,7 @@ export async function getRuntimeEnvironmentStatus(
     reconnect?: true
     force?: true
     directSendQueuedAt?: number
+    recheck?: true
     expectedEnvironmentPairingRevision?: number
   },
   /** False for a caller pinned to this pairing revision, which a re-pair must fail instead. */

@@ -85,6 +85,8 @@ export function createOrchestrationEnvironmentTransport(): OrchestrationEnvironm
         expectedPairingRevision,
         envelope,
         send && {
+          // Fork (BAD-2336): commands and agents call through here; only a ready-only poll waits.
+          ...(send.readyOnly ? {} : { recheck: true as const }),
           ...(send.prepareRequest ? { prepareRequest: send.prepareRequest } : {}),
           ...(send.prepareGuard ? { prepareGuard: send.prepareGuard } : {}),
           ...(send.expectedRuntimeId === undefined
