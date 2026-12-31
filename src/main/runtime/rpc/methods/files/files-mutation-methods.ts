@@ -1,3 +1,4 @@
+import { forkWithCallerFileDeleteWaiver } from '../../../../fork/nested-repo-work/nested-repo-waiver'
 import { defineMethod } from '../../core'
 import { FILE_REPLACE_WITH_UPLOAD_METHOD } from '#shared/file-write/file-bytes-write'
 import {
@@ -255,12 +256,14 @@ export const FILE_MUTATION_METHODS = [
       teammate: { class: 'scoped', hostWindow: 'none' }
     },
     params: FileDelete,
-    handler: async (params, { runtime }) =>
-      runtime.deleteFileExplorerPath(
-        params.worktree,
-        params.relativePath,
-        params.recursive,
-        ...sshMutationArguments(params)
+    handler: async (params, context) =>
+      forkWithCallerFileDeleteWaiver(context, params, () =>
+        context.runtime.deleteFileExplorerPath(
+          params.worktree,
+          params.relativePath,
+          params.recursive,
+          ...sshMutationArguments(params)
+        )
       )
   })
 ]

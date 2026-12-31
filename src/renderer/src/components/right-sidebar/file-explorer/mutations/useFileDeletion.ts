@@ -43,6 +43,7 @@ import {
   awaitUndoAfterFileOperation,
   useFileOperationConfirmation
 } from './undo-after-file-operation'
+import { forkDeleteAskingForNestedRepos } from '@/fork/nested-repo-discard/ask-nested-repo-delete'
 import { deleteWithPermanentFallback } from './file-explorer-trash-fallback'
 import {
   assertRestoredFileUnchanged,
@@ -147,16 +148,26 @@ export function useFileDeletion({
                 : await readDeleteUndoSnapshot(fileContext, node)
 
             operationGuard.assertCurrent()
-            const deletion = await deleteWithPermanentFallback({
-              name: node.name,
-              isRemote,
-              isWindows,
-              confirmedPermanent: isWslDelete,
+            const beforePermanentDelete = () => operationGuard.assertCurrent()
+            // Fork (BAD-2307)
+            const deletion = await forkDeleteAskingForNestedRepos(
               confirm,
-              deletePath: (deleteOptions) =>
-                deleteRuntimePath(fileContext, node.path, node.isDirectory, deleteOptions),
-              beforePermanentDelete: () => operationGuard.assertCurrent()
-            })
+              beforePermanentDelete,
+              (yes) =>
+                deleteWithPermanentFallback({
+                  name: node.name,
+                  isRemote,
+                  isWindows,
+                  confirmedPermanent: isWslDelete,
+                  confirm,
+                  deletePath: (deleteOptions) =>
+                    deleteRuntimePath(fileContext, node.path, node.isDirectory, {
+                      ...deleteOptions,
+                      ...yes
+                    }),
+                  beforePermanentDelete
+                })
+            )
             if (!deletion) {
               return false
             }

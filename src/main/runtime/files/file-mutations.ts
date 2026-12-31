@@ -9,6 +9,7 @@ import {
 } from './file-target'
 import type { RuntimeFileCommandHost } from './file-command-host'
 import { normalizeRemovableRuntimePath } from '../../filesystem/runtime-relative-paths'
+import { forkRefuseNestedRepoFileDelete } from '../../fork/nested-repo-work/nested-repo-file-delete'
 import { resolveRuntimeAuthorizedPath } from './chat-scratch-file-root'
 import { constants, copyFile, mkdir, rm } from 'node:fs/promises'
 import { dirname } from 'node:path'
@@ -319,7 +320,11 @@ export class RuntimeFileMutations {
       expectedSshConnectionGeneration
     )
     // Remote runtimes have no client Trash; callers confirm this permanent delete.
-    await requireRuntimeFileProvider(target, this.host).deletePath(target.path, recursive)
+    const provider = requireRuntimeFileProvider(target, this.host)
+    if (recursive) {
+      await forkRefuseNestedRepoFileDelete(target.worktree.path, target.path) // Fork (BAD-2307)
+    }
+    await provider.deletePath(target.path, recursive)
     return { ok: true }
   }
 }

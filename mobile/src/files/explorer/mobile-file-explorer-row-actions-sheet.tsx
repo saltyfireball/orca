@@ -16,6 +16,7 @@ import {
 } from '../../components/sheets/ActionSheetModal'
 import { ConfirmContent } from '../../components/sheets/ConfirmModal'
 import { loadErrorLine } from '../../components/feedback/load-error-description'
+import { readNestedRepoDeleteRefusal } from '#shared/fork/nested-repo-delete'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
@@ -45,6 +46,7 @@ type SheetView =
   | { kind: 'create'; parent: string; type: CreateKind }
   | { kind: 'rename'; node: TreeNode }
   | { kind: 'delete'; node: TreeNode }
+  | { kind: 'deleteNested'; node: TreeNode; refusal: string } // Fork (BAD-2307)
 
 /**
  * Pins one write to the workspace it was sent for: its lost-reply recovery is refused once another
@@ -80,9 +82,11 @@ export function useMobileFileExplorerRowActions(writes: ExplorerWrites) {
   const view = opened?.scope === scope ? opened.view : null
   const sharing = useMobileFileExplorerShare(scope, target.worktree, showToast)
   const shownScope = useRef(scope)
+  const sheetOpen = useRef(false)
   useLayoutEffect(() => {
     shownScope.current = scope
-  }, [scope])
+    sheetOpen.current = view !== null
+  }, [scope, view])
   const pin = (): WritePin => {
     const sent = scope
     const current = () => shownScope.current === sent
@@ -131,13 +135,16 @@ export function useMobileFileExplorerRowActions(writes: ExplorerWrites) {
     })
   }
 
-  const deleteNode = (node: TreeNode) => {
+  const deleteNode = (node: TreeNode, nestedRepos = false) => {
     close()
     const isDirectory = node.kind === 'directory'
     const written = pin()
     triggerSelection()
     void remove
-      .mutate({ target, relativePath: node.relativePath, isDirectory }, { route: written.route })
+      .mutate(
+        { target, relativePath: node.relativePath, isDirectory, nestedRepos },
+        { route: written.route }
+      )
       .then(
         () => {
           if (written.current()) {
@@ -149,6 +156,14 @@ export function useMobileFileExplorerRowActions(writes: ExplorerWrites) {
             return
           }
           triggerError()
+          // Fork (BAD-2307): never over a sheet opened since.
+          const refusal = readNestedRepoDeleteRefusal(
+            error instanceof Error ? error.message : undefined
+          )
+          if (refusal && !sheetOpen.current) {
+            open({ kind: 'deleteNested', node, refusal })
+            return
+          }
           showToast(
             t('files.fileExplorerRowActions.deleteFailed', "Couldn't delete {{name}}. {{reason}}", {
               name: node.name,
@@ -249,6 +264,25 @@ export function useMobileFileExplorerRowActions(writes: ExplorerWrites) {
         destructive
         onCancel={close}
         onConfirm={() => deleteNode(node)}
+      />
+    )
+  } else if (view?.kind === 'deleteNested') {
+    const { node, refusal } = view
+    content = (
+      <ConfirmContent
+        title={t('fork.nestedRepoDelete.title', 'Delete a separate repository too?')}
+        message={[
+          refusal,
+          t(
+            'fork.nestedRepoDelete.description',
+            'Push that work or move it out to keep it. Deleting cannot be undone.'
+          )
+        ]}
+        cancelLabel={t('fork.nestedRepoDelete.keep', 'Keep')}
+        confirmLabel={t('fork.nestedRepoDelete.confirm', 'Delete anyway')}
+        destructive
+        onCancel={close}
+        onConfirm={() => deleteNode(node, true)}
       />
     )
   }

@@ -212,7 +212,7 @@ export async function deleteRuntimePath(
   context: RuntimeFileOperationArgs,
   targetPath: string,
   recursive?: boolean,
-  options?: { permanent?: boolean }
+  options?: { permanent?: boolean; forkDeleteNestedRepos?: true }
 ): Promise<void> {
   const remoteArgs = getRemoteFileArgs(context, targetPath)
   if (!remoteArgs) {
@@ -233,7 +233,9 @@ export async function deleteRuntimePath(
     withSshMutationExpectation(context, {
       worktree: remoteArgs.worktreeSelector,
       relativePath: remoteArgs.relativePath,
-      recursive
+      recursive,
+      // Fork (BAD-2307)
+      ...(options?.forkDeleteNestedRepos ? { forkDeleteNestedRepos: true } : {})
     }),
     recursive ? DELETE_OR_COPY_TIMEOUT : 15_000
   )

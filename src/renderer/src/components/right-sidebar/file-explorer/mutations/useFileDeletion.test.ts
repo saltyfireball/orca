@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import { nestedRepoDeleteMessage } from '#shared/fork/nested-repo-delete'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import { useAppStore } from '@/store'
 import {
@@ -33,8 +34,9 @@ vi.mock('@/runtime/workspace-layout/frames/runtime-layout-client', async (import
     await import('@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture')
   ).runtimeLayoutClientWithTestFrames(await importOriginal())
 )
+const answers = vi.hoisted(() => ({ next: [] as boolean[] }))
 vi.mock('@/lib/confirmation/confirmation-dialog-context', () => ({
-  useConfirmationDialog: () => async () => true
+  useConfirmationDialog: () => async () => answers.next.shift() ?? true
 }))
 
 let mainLayout: TabsDrawnFromMain | null = null
@@ -334,6 +336,65 @@ it('closes deleted files’ host tabs past their pins, without force', async () 
     expect(close).toMatchObject({ reason: 'user', pinConfirmed: true })
     expect(close).not.toHaveProperty('force')
   }
+})
+
+// Fork (BAD-2307): a paired host has no Trash, so only the second yes may lose a clone's commits.
+it('deletes a folder a paired host kept for a repository only after a second yes', async () => {
+  const status = createCompatibleRuntimeStatusResponse()
+  const deletes: unknown[] = []
+  const refusal = nestedRepoDeleteMessage([{ path: 'clone', work: ['no remote: 1a2b3c4 Page'] }])
+  vi.stubGlobal('api', {
+    ui: { onAppMenuPaste: () => () => {}, onWindowShortcutConsumed: () => () => {} },
+    runtimeEnvironments: {
+      call: async ({ method, params }: { method: string; params?: Record<string, unknown> }) => {
+        if (method === 'status.get') {
+          return status
+        }
+        if (method === 'files.delete') {
+          deletes.push(params?.forkDeleteNestedRepos)
+          if (params?.forkDeleteNestedRepos !== true) {
+            return {
+              ok: false,
+              error: { code: 'runtime_error', message: refusal },
+              _meta: status._meta
+            }
+          }
+        }
+        return { ok: true, result: { ok: true }, _meta: status._meta }
+      }
+    }
+  })
+  useAppStore.setState({
+    worktreesByRepo: {
+      repo: [
+        makeWorktree({ id: 'wt-1', repoId: 'repo', path: '/repo', hostId: 'runtime:env-remote' })
+      ]
+    }
+  })
+  const { result } = renderHook(() =>
+    useFileDeletion({
+      activeWorktreeId: 'wt-1',
+      closeFile: () => {},
+      refreshDir: async () => {},
+      setSelectedPaths: () => {},
+      isWindows: false
+    })
+  )
+  const folder: TreeNode = {
+    ...fileNode('clone'),
+    isDirectory: true,
+    operationOwner: {
+      kind: 'runtime',
+      environmentId: 'env-remote',
+      executionHostId: 'runtime:env-remote'
+    }
+  }
+  answers.next = [true, false]
+  await act(() => result.current.requestDelete(folder))
+  expect(deletes).toEqual([undefined])
+  answers.next = [true, true]
+  await act(() => result.current.requestDelete(folder))
+  expect(deletes).toEqual([undefined, undefined, true])
 })
 
 it('keeps edits to a later batch target in the delete undo snapshot', async () => {

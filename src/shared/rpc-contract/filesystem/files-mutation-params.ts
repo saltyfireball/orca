@@ -133,6 +133,8 @@ export const FileReplaceWithUpload = lazyZodSchema(() =>
 
 export const FileDelete = lazyZodSchema(() =>
   FileMutationOpen.extend({
-    recursive: z.boolean().optional()
+    recursive: z.boolean().optional(),
+    // Fork (BAD-2307): a person's yes after the repositories inside were named; ignored from an agent.
+    forkDeleteNestedRepos: z.boolean().optional()
   })
 )

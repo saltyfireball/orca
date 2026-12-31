@@ -57,6 +57,16 @@ export async function forkWithCallerDiscardWaiver<T>(
   return forkWithPersonDiscardWaiver({ forkDiscardNestedRepos: waived }, run)
 }
 
+/** BAD-2307: a folder delete over RPC, after the second question named the repositories in it. */
+export function forkWithCallerFileDeleteWaiver<T>(
+  ctx: GateContext,
+  request: { forkDeleteNestedRepos?: boolean },
+  run: () => Promise<T>
+): Promise<T> {
+  const waived = { forkDiscardNestedRepos: request.forkDeleteNestedRepos }
+  return forkWithCallerDiscardWaiver(ctx, waived, run)
+}
+
 /** A delete over RPC: the waiver counts only for a caller the host does not read as an agent. */
 export async function forkWithCallerNestedRepoWaiver<T>(
   ctx: GateContext,

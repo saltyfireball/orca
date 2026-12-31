@@ -11216,6 +11216,33 @@ ones `SLRM-123 `).
     `src/shared/fork/nested-repo-discard.ts`, `src/renderer/src/fork/nested-repo-discard/`. Test:
     `nested-repo-discard.test.ts`, real git through the RPC dispatcher.
 
+- **A folder delete from a phone or a paired computer stops at a repository with work in it (BAD-2307).**
+  Delete in the phone's Files browser, and in a paired computer's File Explorer, has no Trash: the host
+  removed a clone inside the folder at once, with commits that were never pushed.
+  - A folder delete (`files.delete` with `recursive`) now reads the folder, itself included, with
+    BAD-2120's reader. A repository with uncommitted files, a commit or stash on no remote or a paused
+    operation, and one that cannot be read, stops it; the refusal names it and its newest three such
+    commits. A clone's own `.git` counts as that clone. A pushed, unchanged clone goes after the usual
+    question. A single file, and a link (only the link goes), are not checked; uploads delete their
+    temporary files that way.
+  - The window and the phone then ask a second time with those names, and Delete anyway deletes. The host
+    takes that yes (`forkDeleteNestedRepos`) only from a caller it does not read as an agent.
+  - An older phone or window shows the refusal as an error and has no way past it. The older phone shows
+    its first 160 characters, so the names come first; it shows its general connection error instead when a
+    commit's subject holds a word it reads as one ("socket", "timed out").
+  - Over SSH: the server on the SSH host deletes there and runs this same check, so it holds once that
+    server has this version. An older one deletes as before, and nothing on this side checks for it. In WSL
+    it uses the workspace's distro. Neither was run on a real SSH host or distro.
+  - Limits: BAD-2120's (ignored files of the repository, a bare one, depth in dependency and build
+    folders). A check over 30 seconds counts as unreadable. The state can change between the second
+    question and the yes. The window's delete on its own computer is not checked: it goes to the Trash,
+    except in WSL and where the Trash fails and a person agrees to delete for good.
+  - Code: `src/main/fork/nested-repo-work/nested-repo-file-delete.ts`,
+    `src/shared/fork/nested-repo-delete.ts`,
+    `src/renderer/src/fork/nested-repo-discard/ask-nested-repo-delete.ts`. Tests:
+    `nested-repo-file-delete.test.ts`, real git through the RPC dispatcher, and a case in
+    `useFileDeletion.test.ts`.
+
 - **On Windows no worktree removal empties a junction's target (BAD-2328).** `git worktree remove` in Git
   for Windows 2.53 can follow a junction (a linked `node_modules`, say) and delete the files behind it.
   The workspace delete there already used Orca's own remover, which unlinks a junction. Five side paths
@@ -18804,6 +18831,7 @@ Apply these in this order. Each one is a single commit.
 958. `BAD-2308 The low-disk stop, notice, doctor, checkpoint and journal checks read free space by frsize, so a network or shared folder that is nearly full counts as nearly full`
 959. `BAD-2306 Opening a diff runs no textconv or filter program that only the checkout's own config names, unless the project is trusted; the stored text shows instead`
 960. `BAD-2328 On Windows a companion checkout, a failed multi-repo create, a Lost work delete, a finished worker's nested worktree and a failed snapshot restore are removed without following a junction, so the folder behind it keeps its files`
+961. `BAD-2307 Deleting a folder from a phone or a paired computer stops at a separate repository that holds work or cannot be read and names its commits; only a person's second yes deletes it`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -22077,6 +22105,14 @@ Upstream files only get short hooks, which keeps merges small:
 - Side removals on Windows (BAD-2328): `companion-checkout-removal.ts` (`remove`) and `task-folder-git.ts`
   (`rollbackTaskFolderItems`) ask `forkRemoveWindowsSideCheckout` before `git worktree remove`. A merge
   that drops one fails `windows-side-removal.test.ts`.
+- Separate repositories inside a deleted folder (BAD-2307): `deleteFileExplorerPath`
+  (`file-mutations.ts`) runs `forkRefuseNestedRepoFileDelete` before a recursive delete, and the
+  `files.delete` handler (`files-mutation-methods.ts`) wraps the call in the person's waiver.
+  `forkDeleteNestedRepos` is in `FileDelete` (`files-mutation-params.ts`),
+  `runtime-file-mutation-client.ts` and the phone's `mobile-file-explorer-mutations.ts`.
+  `useFileDeletion.ts` and the phone's `mobile-file-explorer-row-actions-sheet.tsx` ask the second
+  question. A merge that drops the host's part fails `nested-repo-file-delete.test.ts`; the window's,
+  `useFileDeletion.test.ts`; nothing fails for the phone's.
 
 `config/electron-builder.config.cjs` is upstream's. Commit 1 edited it and commit 7 restores
 it, so the series leaves it as upstream has it, except one line (BAD-971): `ORCA_MAC_TEAM_ID` reads

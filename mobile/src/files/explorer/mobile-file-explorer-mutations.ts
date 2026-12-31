@@ -287,13 +287,20 @@ export async function duplicateExplorerFile(
   throw new Error(noFreeCopyNameMessage(source.name))
 }
 
-type DeleteVars = { target: ExplorerTarget; relativePath: string; isDirectory: boolean }
+type DeleteVars = {
+  target: ExplorerTarget
+  relativePath: string
+  isDirectory: boolean
+  /** Fork (BAD-2307): the second yes, after the host named the repositories inside. */
+  nestedRepos?: boolean
+}
 
 async function sendDelete(client: RpcClient, vars: DeleteVars): Promise<void> {
   const params = {
     worktree: explorerWorktreeSelector(vars.target),
     relativePath: vars.relativePath,
     recursive: vars.isDirectory,
+    ...(vars.nestedRepos ? { forkDeleteNestedRepos: true } : {}),
     ...(await ownership(client, vars.target))
   }
   explorerPathDelete.interpret(
