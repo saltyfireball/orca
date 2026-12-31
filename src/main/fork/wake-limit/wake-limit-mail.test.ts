@@ -1,5 +1,6 @@
 // BAD-2210: two chats that mail each other stop at the limit with their mail kept; worker reports,
-// bot chats and coordinators with live workers go on; a person's message lets the rest go. Through
+// bot chats and coordinators with live workers go on; workers that mail each other stop at twice the
+// limit and their coordinator is told (BAD-2326); a person's message lets the rest go. Through
 // the real orchestration database, mail delivery, chat host and journal; the agents are scripted.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { orchestrationMailNotice } from '../../../shared/agent-session/journal/agent-session-message-source'
@@ -20,12 +21,15 @@ import type { StructuredMailboxPointerHost } from '../../runtime/orchestration/m
 import { forkWakeLimits, setForkWakeLimits, WakeLimits, type WakeLimitPorts } from './wake-limit'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { createOrchestrationRpcHarness } from '../../runtime/rpc/methods/orchestration/rpc-test-harness'
+import { liveDispatchesOf, tellCoordinatorOfHeldWorker } from './wake-limit-dispatches'
+import { wakeLimitInbox } from './wake-limit-inbox'
 import { coordinatesLiveWorkers, wakeLimitPorts } from './wake-limit-live'
 import { countForkWakeHeldMail, forkWakeLimitMailOwner } from './wake-limit-mail'
 import { emptyWakeLimitState } from './wake-limit-state'
 
 const ADA = testOrcaSessionId('00000000-0000-4000-8000-000000000001')
 const BO = testOrcaSessionId('00000000-0000-4000-8000-000000000002')
+const LEAD = testOrcaSessionId('00000000-0000-4000-8000-000000000003')
 const box = (sessionId: string) => `orca_session_id:${sessionId}`
 
 let db: OrchestrationDb
@@ -38,6 +42,8 @@ function limits(redriveMail: WakeLimitPorts['redriveMail']): WakeLimits {
   return new WakeLimits(emptyWakeLimitState(), {
     botOf: (sessionId) => (bots.has(sessionId) ? 'bot-1' : null),
     coordinatesLiveWorkers: (sessionId) => coordinatesLiveWorkers(db, sessionId),
+    worksOnDispatch: (sessionId) => liveDispatchesOf(db, sessionId).length > 0,
+    tellCoordinator: (worker) => tellCoordinatorOfHeldWorker(db, worker, () => undefined),
     title: (sessionId) => sessionId,
     redriveMail,
     startDelivery: async () => 'gone',
@@ -51,7 +57,8 @@ beforeEach(() => {
   bots = new Set()
   cards = new Map([
     [ADA, []],
-    [BO, []]
+    [BO, []],
+    [LEAD, []]
   ])
   const owner = forkWakeLimitMailOwner(
     {
@@ -97,7 +104,12 @@ beforeEach(() => {
     getDb: () => db,
     getMessageWaiters: () => undefined,
     resolveStructuredTarget: (handle) => {
-      const sessionId = [ADA, BO].find((id) => handle === box(id))
+      const owner = handle.startsWith('dispatch:')
+        ? db.dispatches.getDispatchContextById(handle.slice(9))?.assignee_handle
+        : handle.startsWith('run:')
+          ? box(LEAD)
+          : handle
+      const sessionId = [ADA, BO, LEAD].find((id) => owner === box(id))
       return sessionId ? { sessionId, dispatchId: null } : null
     },
     mailboxEnded: () => false,
@@ -106,7 +118,14 @@ beforeEach(() => {
     senderSnapshot: () => ({ name: 'peer', agent: null }),
     host
   })
-  setForkWakeLimits(limits((sessionId) => delivery.deliverForHandle(box(sessionId))))
+  setForkWakeLimits(
+    limits((sessionId) => {
+      delivery.deliverForHandle(box(sessionId))
+      liveDispatchesOf(db, sessionId).forEach(({ id }) =>
+        delivery.deliverForHandle(`dispatch:${id}`)
+      )
+    })
+  )
 })
 afterEach(() => {
   setForkWakeLimits(null)
@@ -120,22 +139,25 @@ async function settle(): Promise<void> {
 }
 
 /** `dispatchId`: the sender's own Dispatch, as the send method records it for a worker. */
-async function mail(
+const mail = (from: string, to: string, type?: MessageType, dispatchId?: string) =>
+  post(box(from), box(to), type, dispatchId)
+
+async function post(
   from: string,
   to: string,
   type: MessageType = 'question',
   dispatchId?: string
 ): Promise<string> {
   const { id } = db.messages.insertMessage({
-    from: box(from),
-    to: box(to),
+    from,
+    to,
     subject: 'over to you',
     type,
     // A plain status waits a moment for more; an urgent one goes at once.
     ...(type === 'status' ? { priority: 'urgent' as const } : {}),
     senderDispatchId: dispatchId
   })
-  delivery.deliverForHandle(box(to))
+  delivery.deliverForHandle(to)
   await settle()
   return id
 }
@@ -217,6 +239,78 @@ it.each(REPORTS)("a real worker's %s mail is never counted or held", async (type
 it('a heartbeat wakes no chat', async () => {
   await mail(BO, ADA, 'heartbeat')
   expect(cards.get(ADA)).toEqual([])
+})
+
+/** A Run LEAD coordinates, with ADA and BO as its workers; their Dispatch mailboxes. */
+function crew(creatorOfBo: 'lead' | 'ada' = 'lead') {
+  const run = db.runs.createRun({
+    objective: 'work',
+    coordinatorHandle: null,
+    coordinatorPaneKey: null,
+    coordinatorOrcaSessionId: LEAD
+  })
+  const start = (chat: typeof ADA, by: typeof LEAD) => {
+    const task = db.tasks.createTask({ runId: run.id, spec: `work of ${chat}` })
+    return db.dispatches.createDispatchContext({
+      taskId: task.id,
+      assigneeHandle: box(chat),
+      creator: { kind: 'session', orcaSessionId: by },
+      maxDepth: Number.MAX_SAFE_INTEGER
+    }).id
+  }
+  const ada = start(ADA, LEAD)
+  const bo = start(BO, creatorOfBo === 'ada' ? ADA : LEAD)
+  return { run: `run:${run.id}`, ada, bo, toAda: `dispatch:${ada}`, toBo: `dispatch:${bo}` }
+}
+
+it('two workers that answer each other stop at twice the limit; their coordinator is told and still reaches them', async () => {
+  const { run, ada, toAda, toBo } = crew()
+  await forkWakeLimits()!.setLimit('default', 1)
+  for (let n = 0; n < 2; n += 1) {
+    await post(box(BO), toAda)
+    await post(box(ADA), toBo)
+  }
+  expect([cards.get(ADA)!.length, cards.get(BO)!.length]).toEqual([2, 2])
+  expect(cards.get(LEAD)).toEqual([])
+
+  // Also when the worker calls it an escalation: it does not report to that worker.
+  const third = await post(box(BO), toAda, 'escalation')
+  const fourth = await post(box(BO), toAda)
+  expect(cards.get(ADA)).toHaveLength(2)
+  expect(countForkWakeHeldMail(db, ADA)).toBe(2)
+  const [row, ...others] = await wakeLimitInbox((id) => countForkWakeHeldMail(db, id)).items()
+  expect(others).toEqual([])
+  expect(row?.question).toContain('2 messages from other agents so far')
+
+  const told = db.inbox.getUnreadMessages(run)
+  expect(told).toHaveLength(1)
+  expect(told[0]).toMatchObject({ type: 'escalation', from_handle: toAda })
+  expect(told[0]!.body).toContain(`"work of ${ADA}"`)
+  expect(told[0]!.body).toContain('2 times in a row by mail from other agents')
+
+  const instruction = await post(box(LEAD), toAda)
+  expect(cards.get(ADA)!.at(-1)).toEqual([instruction])
+  const report = await post(box(ADA), run, 'worker_done', ada)
+  expect(cards.get(LEAD)!.flat()).toContain(report)
+
+  forkWakeLimits()!.release(ADA)
+  await settle()
+  expect(cards.get(ADA)!.slice(3).flat().toSorted()).toEqual([third, fourth].toSorted())
+  expect(countForkWakeHeldMail(db, ADA)).toBe(0)
+})
+
+it("a coordinator's mail and a helper's mail to the worker that started it are never held", async () => {
+  const { bo, toAda, toBo } = crew('ada')
+  await forkWakeLimits()!.setLimit(`chat:${ADA}`, 2)
+  await forkWakeLimits()!.setLimit(`chat:${BO}`, 2)
+  for (let n = 0; n < 5; n += 1) {
+    await post(box(LEAD), toAda)
+    await post(box(ADA), toBo)
+    await post(box(BO), toAda, 'question')
+    await post(box(BO), toAda, 'escalation', bo)
+  }
+  expect([cards.get(ADA)!.length, cards.get(BO)!.length]).toEqual([15, 5])
+  expect(forkWakeLimits()!.list().chats).toEqual([])
 })
 
 it('a bot chat and a coordinator with a live worker have no limit until the owner sets one', async () => {
@@ -310,6 +404,53 @@ it('holds mail in the running app until a person writes in the chat', async () =
       expect(own.list().chats).toEqual([])
       expect(own.state.chats.get(HOST_TEST_SESSION)?.count).toBe(1)
     })
+  } finally {
+    setStructuredAgentSessionHost(null)
+    harness.cleanup()
+    await rig.dispose()
+  }
+})
+
+it('holds what a worker is sent by another in the running app, and lets its coordinator through', async () => {
+  const harness = createOrchestrationRpcHarness()
+  const rig = await createQueuedMessageTestRig({ agent: 'claude' })
+  try {
+    const app = harness.setup()
+    setStructuredAgentSessionHost(rig.host)
+    const own = new WakeLimits(
+      emptyWakeLimitState(),
+      wakeLimitPorts(app.runtime, async () => undefined)
+    )
+    setForkWakeLimits(own)
+    await own.setLimit('default', 1)
+    const start = (spec: string, assigneeHandle: string) =>
+      app.db.dispatches.createDispatchContext({
+        taskId: app.db.tasks.createTask({ spec }).id,
+        assigneeHandle,
+        creator: { kind: 'terminal', handle: 'term_coord' },
+        maxDepth: Number.MAX_SAFE_INTEGER
+      }).id
+    const worker = start('build the parser', box(HOST_TEST_SESSION))
+    start('review the parser', 'term_peer')
+    own.note(HOST_TEST_SESSION)
+    own.note(HOST_TEST_SESSION)
+    const send = (from: string, subject: string) =>
+      harness.call(
+        'orchestration.send',
+        { from, to: `dispatch:${worker}`, subject, body: 'x', type: 'question' },
+        app.ctx
+      )
+    const mailbox = () => app.db.inbox.getUndeliveredUnreadMessages(`dispatch:${worker}`)
+    await send('term_peer', 'from the other worker')
+    await vi.waitFor(() => expect(own.list().chats).toMatchObject([{ count: 2, held: true }]))
+    await send('term_coord', 'from the coordinator')
+    await vi.waitFor(() =>
+      expect(mailbox().map(({ subject }) => subject)).toEqual(['from the other worker'])
+    )
+    const told = app.db.inbox.getUnreadMessages(`run:${app.activeRunId}`)
+    expect(told.map(({ type, body }) => [type, body.includes('"build the parser"')])).toEqual([
+      ['escalation', true]
+    ])
   } finally {
     setStructuredAgentSessionHost(null)
     harness.cleanup()

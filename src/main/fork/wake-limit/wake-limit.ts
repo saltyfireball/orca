@@ -2,7 +2,8 @@
 // that reuses one chat, or a chat that sets its wait again each time can run all night with nobody
 // there. Each chat takes 20 such wakes in a row (or the owner's number). Further ones are held, never
 // dropped, with one Decision inbox row; a person's message in the chat lets them go and starts the
-// count again. Schedules, worker reports, item mail and a person's messages are never counted. Bot
+// count again. Schedules, worker reports, item mail and a person's messages are never counted. A
+// worker's chat takes twice as many (BAD-2326) and its coordinator is told when it is held. Bot
 // chats and coordinators with live workers are left out until the owner gives them a number.
 // Keep electron out of this file.
 import {
@@ -24,6 +25,14 @@ export type WakeLimitPorts = {
   /** The bot whose chat this is. */
   botOf(sessionId: string): string | null
   coordinatesLiveWorkers(sessionId: string): boolean
+  /** Whether this chat is a worker with a Task still open. */
+  worksOnDispatch(sessionId: string): boolean
+  tellCoordinator(worker: {
+    dispatchId: string
+    title: string
+    count: number
+    heldAt: number
+  }): void
   title(sessionId: string): string
   /** Delivers the mail this chat was held from. */
   redriveMail(sessionId: string): void
@@ -34,10 +43,14 @@ export type WakeLimitPorts = {
 }
 
 const RETRY_MS = 60_000
+/** Workers of one Run may well write to each other a few times. */
+const WORKER_FACTOR = 2
 export const WAKE_LIMIT_REASON = 'Held at the wake limit:'
 
 export class WakeLimits {
   private readonly draining = new Set<string>()
+  /** The hold each worker's coordinator was told of. */
+  private readonly told = new Map<string, number>()
   private readonly retries = new Map<string, ReturnType<typeof setTimeout>>()
 
   constructor(
@@ -74,7 +87,10 @@ export class WakeLimits {
     if (bot !== null) {
       return limits.get(`bot:${bot}`) ?? 0
     }
-    return this.ports.coordinatesLiveWorkers(sessionId) ? 0 : this.defaultLimit()
+    if (this.ports.coordinatesLiveWorkers(sessionId)) {
+      return 0
+    }
+    return this.defaultLimit() * (this.ports.worksOnDispatch(sessionId) ? WORKER_FACTOR : 1)
   }
 
   atLimit(sessionId: string, automationId?: string): boolean {
@@ -105,6 +121,17 @@ export class WakeLimits {
       void this.save()
       notifyForkInboxSourceChanged()
     }
+  }
+
+  /** Once per hold: the worker's coordinator hears that it waits. */
+  tellCoordinator(sessionId: string, dispatchId: string): void {
+    const chat = this.state.chats.get(sessionId)
+    if (chat?.heldAt === undefined || this.told.get(dispatchId) === chat.heldAt) {
+      return
+    }
+    this.told.set(dispatchId, chat.heldAt)
+    const { count, heldAt } = chat
+    this.ports.tellCoordinator({ dispatchId, title: this.title(sessionId), count, heldAt })
   }
 
   /** Keeps a webhook delivery for this chat; on disk once it resolves. */

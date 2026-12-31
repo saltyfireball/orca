@@ -17,6 +17,7 @@ import { noticeAgentGuardFileChanged } from '../agent-guards/agent-guards-host'
 import { forkWebhookDeliveryHoldReason } from '../webhooks/webhook-run-hold'
 import { startKeptForkWebhookDelivery } from '../webhooks/webhook-service'
 import { forkWakeLimits, setForkWakeLimits, WakeLimits, type WakeLimitPorts } from './wake-limit'
+import { liveDispatchesOf, tellCoordinatorOfHeldWorker } from './wake-limit-dispatches'
 import { installWakeLimitInbox } from './wake-limit-inbox'
 import { countForkWakeHeldMail, takeForkWakeMailUnreadWhileLoading } from './wake-limit-mail'
 import { dropForkHeldWake, readForkHeldWake, setForkHeldWakeFolder } from './wake-limit-payloads'
@@ -119,6 +120,18 @@ export function wakeLimitPorts(
       (isBotGroupMemberSession(sessionId) ? sessionId : null),
     coordinatesLiveWorkers: (sessionId) =>
       coordinatesLiveWorkers(runtime.parts.orchestration.getExistingOrchestrationDb(), sessionId),
+    worksOnDispatch: (sessionId) =>
+      liveDispatchesOf(runtime.parts.orchestration.getExistingOrchestrationDb(), sessionId).length >
+      0,
+    // After the mail pass that found it at its limit, which only reads.
+    tellCoordinator: (worker) =>
+      void setImmediate(() =>
+        tellCoordinatorOfHeldWorker(
+          runtime.parts.orchestration.getExistingOrchestrationDb(),
+          worker,
+          (mailbox, type) => runtime.parts.mail.notifyMessageArrived(mailbox, type)
+        )
+      ),
     title: chatTitle,
     redriveMail: (sessionId) => runtime.parts.mail.structuredSessionMail.redrive(sessionId),
     startDelivery: (delivery) => startDelivery(runtime, delivery),

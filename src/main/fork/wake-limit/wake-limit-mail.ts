@@ -1,16 +1,28 @@
 // BAD-2210: mail from another agent's chat is a wake that counts. At the limit it stays unread in the
 // orchestration database, in order, while worker reports, item mail and Orca's own mail go on.
-// A Dispatch's own mailbox (a worker's instructions) and a Run's (its reports) are never held.
+// A Run's mailbox (its workers' reports) is never held. BAD-2326: a worker's is, for mail from an agent
+// that neither coordinates it nor reports to it, so two workers cannot wake each other all night.
 // BAD-2269: a report type alone says nothing, as any chat can send it: only a worker's own is a report.
 import {
   orchestrationMailNotice,
   type AgentMessageSource
 } from '../../../shared/agent-session/journal/agent-session-message-source'
-import { parseOrcaSessionAddress } from '../../../shared/agent-session/identity/orca-session-address'
+import {
+  formatOrcaSessionAddress,
+  parseOrcaSessionAddress
+} from '../../../shared/agent-session/identity/orca-session-address'
+import { canonicalOrcaSessionId } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { readMessageSenderDispatch } from '../../runtime/orchestration/db/messages/message-sender-dispatch'
-import type { MessageType } from '../../runtime/orchestration/db/orchestration-records'
+import type {
+  DispatchContextRow,
+  MessageType
+} from '../../runtime/orchestration/db/orchestration-records'
+import { currentRunCoordinatorOrcaSessionId } from '../../runtime/orchestration/db/runs/run-coordinator-orca-session'
 import type { StructuredMailOwner } from '../../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
+import { resolveStructuredWorkerIdentity } from '../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-authority'
+import { dispatchReportMailbox } from '../../runtime/orchestration/workers/reports/dispatch-report-mailbox'
+import { liveDispatchesOf } from './wake-limit-dispatches'
 import { forkWakeLimits, forkWakeLimitsLoading } from './wake-limit'
 
 const REPORTS = new Set<MessageType>([
@@ -21,12 +33,59 @@ const REPORTS = new Set<MessageType>([
   'dispatch'
 ])
 
-/** Mail another agent's chat wrote to this chat itself, and no report from a real Dispatch. */
-function counts(
-  db: OrchestrationDb | null,
-  message: { id: string; from_handle: string },
-  mailbox: string | undefined
-): boolean {
+const DISPATCH = 'dispatch:'
+type Mail = { id: string; from_handle: string }
+
+/** The Dispatch the sender works on: as Orca recorded it with the mail, or its live one. */
+function senderDispatch(db: OrchestrationDb, { id, from_handle }: Mail) {
+  const recorded = readMessageSenderDispatch(db, id)?.dispatchId
+  return recorded
+    ? db.dispatches.getDispatchContextById(recorded)
+    : db.dispatchLookup.findActiveDispatchForAssignee(from_handle)
+}
+
+/** Whether this sender gave the worker its Task or coordinates its Run now. */
+function coordinates(db: OrchestrationDb, from: string, worker: DispatchContextRow): boolean {
+  const run = db.runs.getRun(worker.run_id)
+  if (from === worker.creator_handle || from === run?.coordinator_handle) {
+    return true
+  }
+  const chat = parseOrcaSessionAddress(from)
+  const root = chat && canonicalOrcaSessionId(chat)
+  return (
+    root !== null &&
+    [worker.creator_orca_session_id, run && currentRunCoordinatorOrcaSessionId(run)].some(
+      (id) => id && canonicalOrcaSessionId(id) === root
+    )
+  )
+}
+
+/** Mail to a worker from an agent that is neither its coordinator nor a helper reporting to it. */
+function countsForWorker(db: OrchestrationDb, message: Mail, mailbox: string): boolean {
+  const worker = db.dispatches.getDispatchContextById(mailbox.slice(DISPATCH.length))
+  if (!worker || coordinates(db, message.from_handle, worker)) {
+    return false
+  }
+  const sender = senderDispatch(db, message)
+  if (!sender) {
+    // Orca's own mail, a person's shell and another computer name no agent of this one.
+    return (
+      parseOrcaSessionAddress(message.from_handle) !== null ||
+      resolveStructuredWorkerIdentity(message.from_handle, db) !== null
+    )
+  }
+  return (
+    sender.id !== worker.id &&
+    sender.id !== worker.creator_dispatch_id &&
+    dispatchReportMailbox(db, sender) !== mailbox
+  )
+}
+
+/** Mail another agent wrote to this chat or to the worker it is, and no report from a real Dispatch. */
+function counts(db: OrchestrationDb | null, message: Mail, mailbox: string | undefined): boolean {
+  if (mailbox?.startsWith(DISPATCH)) {
+    return db !== null && countsForWorker(db, message, mailbox)
+  }
   if (!parseOrcaSessionAddress(mailbox) || !parseOrcaSessionAddress(message.from_handle)) {
     return false
   }
@@ -39,11 +98,19 @@ function counts(
 
 /** Unread mail held for this chat, for its inbox row. */
 export function countForkWakeHeldMail(db: OrchestrationDb | null, sessionId: string): number {
-  const mailbox = `orca_session_id:${sessionId}`
-  return (
-    db?.inbox
-      .getUndeliveredUnreadMessages(mailbox)
-      .filter((message) => counts(db, message, mailbox)).length ?? 0
+  const chat = parseOrcaSessionAddress(`orca_session_id:${sessionId}`)
+  if (!db || !chat) {
+    return 0
+  }
+  return [
+    formatOrcaSessionAddress(chat),
+    ...liveDispatchesOf(db, sessionId).map(({ id }) => `${DISPATCH}${id}`)
+  ].reduce(
+    (held, mailbox) =>
+      held +
+      db.inbox.getUndeliveredUnreadMessages(mailbox).filter((mail) => counts(db, mail, mailbox))
+        .length,
+    0
   )
 }
 
@@ -100,6 +167,9 @@ export function forkWakeLimitMailOwner(
       if (going.length < narrowed.messages.length) {
         if (limits) {
           limits.hold(sessionId)
+          if (mailbox?.startsWith(DISPATCH)) {
+            limits.tellCoordinator(sessionId, mailbox.slice(DISPATCH.length))
+          }
         } else {
           unreadWhileLoading.add(sessionId)
         }

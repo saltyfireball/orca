@@ -6538,6 +6538,15 @@ ones `SLRM-123 `).
   - **A report is a worker's own (BAD-2269).** `worker_done`, `escalation`, `merge_ready`, `dispatch` and
     `heartbeat` mail is not counted only when Orca recorded the sender's Dispatch with it. Any chat can
     send these types, so two chats could pass the limit by the word they chose; theirs now counts.
+  - **Two workers that write to each other (BAD-2326).** Mail to a worker with an open Task goes to its
+    Dispatch's mailbox, which the limit left out, so two workers told to answer each other had no end.
+    Such mail now counts, whatever its type, when its sender is an agent of this computer that is not
+    the worker's coordinator (whoever started it, or coordinates its Run now) and not a helper the
+    worker started. Mail to a Run stays uncounted, so no report to a coordinator is ever held. A worker
+    takes twice the `default` number (40); a number given to its chat, its bot or an automation is
+    exact. At the limit the inbox row counts that mail too, and whoever the worker reports to gets one
+    escalation per hold with the Task, the chat and the reason. An agent cannot release the hold.
+    Code: `wake-limit-mail.ts`, `wake-limit-dispatches.ts`. Test: `wake-limit-mail.test.ts`.
   - **Left out by default.** Bot chats, room members' chats, and a coordinator while a worker of its
     Runs is live. The owner turns the limit on for one by giving the bot or the chat a number.
   - **The number.** `orca guards wake-limit <chat|automation|bot|default> <0-1000|default>`, 0 for
@@ -6550,8 +6559,8 @@ ones `SLRM-123 `).
     `fork-wake-limit.json`, one of the guard files agents may not edit, so a restart keeps them.
     Pause all, a spend cap and a switched-off automation keep a held delivery waiting, asked again
     each minute.
-  - **Not covered.** Terminal agents as recipients, mail from a terminal agent (Orca cannot tell it
-    from a person's own send), `orca agent send`, and Claude's own `/loop` wakeups. A queued message
+  - **Not covered.** Terminal agents as recipients, mail from a terminal agent that is no worker (Orca
+    cannot tell it from a person's own send), mail a chat reads itself with `orca orchestration check`, `orca agent send`, and Claude's own `/loop` wakeups. A queued message
     of a person releases the chat when it becomes a row of the chat, not while it waits in the queue.
   - Code: `src/main/fork/wake-limit/`, started beside the other guards in `runtime-settle-hooks.ts`
     on the desktop and the server. Tests: `wake-limit-webhooks.test.ts` (signed deliveries through the
@@ -18588,6 +18597,7 @@ Apply these in this order. Each one is a single commit.
 942. `BAD-2316 A chat stopped at one model's limit does not continue on another picked model while Pause all, an agent guard or a draft holds it, and continues once after the release`
 943. `BAD-2321 A Run that has spent its cap starts no more workers: the start is refused with the cap's reason until the cap is raised`
 944. `BAD-2323 A teammate's edit of a shared bot's automation is recorded as the teammate's, its runs say so, and their Run now is held by Pause all and the caps`
+945. `BAD-2326 Two workers that mail each other are held at twice the wake limit and their coordinator is told; the coordinator's own mail and every report still go through`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
