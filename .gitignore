@@ -178,3 +178,6 @@ ci-shards/
 /.build/windows-native-benchmark/
 
 .local/static-analysis-research/
+
+# Blackfish state files belong in a data folder (Pause all's switch and the rest of fork-*.json).
+/fork-*.json*

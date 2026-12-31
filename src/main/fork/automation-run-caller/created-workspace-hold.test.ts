@@ -57,7 +57,7 @@ beforeEach(() => {
 afterEach(async () => {
   await pressed
   resetForkPauseAllCacheForTests()
-  paths.userData = ''
+  // The folder's name stays set: an empty one is this checkout's root, where a late write would land.
 })
 // The chat journal stays open on the first test's folder, so no folder goes before the last test.
 afterAll(() => removeTempDirs(roots.splice(0)))

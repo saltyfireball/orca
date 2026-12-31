@@ -14481,6 +14481,11 @@ ones `SLRM-123 `).
     written atomically). A file that exists but cannot be read or parsed counts as paused, and
     `orca resume-all` clears it. A process with no app data folder (unit tests) reads as not
     paused.
+  - **Never in the working folder (BAD-2313).** Tests gave an empty data folder name back at their end,
+    so one that ran out of time and then engaged the switch wrote both files into the checkout's root,
+    and the v1.4.328 merge committed them. The switch now refuses a data folder that is not a full
+    path, those tests keep their temporary folder's name, `/fork-*.json*` is ignored at the root, and
+    `config/scripts/fork/committed-state-files.test.mjs` fails when one is committed.
   - **Only resume-all releases it (BAD-1445).** Before, a missing file read as "not paused", so a
     process of the same user that moved or deleted the file released the switch with no RPC call
     and no person check (reproduced: after `mv` the next read answered off and the file stayed
@@ -18623,6 +18628,7 @@ Apply these in this order. Each one is a single commit.
 944. `BAD-2323 A teammate's edit of a shared bot's automation is recorded as the teammate's, its runs say so, and their Run now is held by Pause all and the caps`
 945. `BAD-2326 Two workers that mail each other are held at twice the wake limit and their coordinator is told; the coordinator's own mail and every report still go through`
 946. `BAD-2300 A rule on a GitHub event Blackfish Cloud does not send is refused when it is saved and an earlier one shows as not running, and Blackfish Cloud tells a rule or a pull request watch of a merge conflict, once per conflict`
+947. `BAD-2313 No fork state file in the repository: Pause all refuses a data folder that is not a full path, where a late test write landed, and a check fails when a root fork-*.json is committed`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

@@ -12,7 +12,7 @@ import {
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const paths = vi.hoisted(() => ({ userData: '', installed: true }))
@@ -67,6 +67,16 @@ describe('the pause-all switch', () => {
     await writeForkPauseAll(false, { by: 'cli' })
     expect(isForkPauseAllEngaged()).toBe(false)
     expect(() => statSync(file())).toThrow()
+  })
+
+  it('writes nothing without a full data folder path, where it would land in the working folder (BAD-2313)', async () => {
+    const folder = paths.userData
+    paths.userData = relative(process.cwd(), folder)
+    await expect(writeForkPauseAll(true, { by: 'cli' })).rejects.toThrow('no data folder')
+    await refreshForkPauseAll()
+    expect(isForkPauseAllEngaged()).toBe(true)
+    paths.userData = folder
+    expect(existsSync(file()) || existsSync(marker())).toBe(false)
   })
 
   it('takes effect in memory before the files are written', async () => {

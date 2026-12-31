@@ -48,7 +48,7 @@ afterEach(() => {
   resetForkAgentGuardHoldsForTests()
   resetForkPauseAllCacheForTests()
   rmSync(paths.userData, { recursive: true, force: true })
-  paths.userData = ''
+  // The folder's name stays set: an empty one is this checkout's root, where a late write would land.
 })
 
 /** Chats an hour past their stop, two hours before their reset, whose provider has a new account. */

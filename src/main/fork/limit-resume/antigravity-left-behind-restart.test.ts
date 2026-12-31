@@ -79,7 +79,7 @@ afterEach(() => {
   resetForkPauseAllAccountSwitchRestartsForTests()
   setForkAgentGuardHeld([])
   rmSync(paths.userData, { recursive: true, force: true })
-  paths.userData = ''
+  // The folder's name stays set: an empty one is this checkout's root, where a late write would land.
 })
 
 /** Agy terminals of account `prev`, each stopped at its usage limit. `onStop` runs as one stops. */

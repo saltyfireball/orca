@@ -180,7 +180,7 @@ afterEach(async () => {
   resetForkAgentGuardHoldsForTests()
   resetForkPauseAllCacheForTests()
   rmSync(paths.userData, { recursive: true, force: true })
-  paths.userData = ''
+  // The folder's name stays set: an empty one is this checkout's root, where a late write would land.
 })
 
 describe('a terminal turn a host reboot cut (BAD-2080)', () => {

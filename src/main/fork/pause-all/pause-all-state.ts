@@ -16,7 +16,7 @@
 // both files while the app is down, or edits the app's stores, still gets through.
 import { randomUUID } from 'node:crypto'
 import { chmod, readFile, rename, rm, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import {
   PAUSE_ALL_CORRUPT,
@@ -36,12 +36,21 @@ import { loadForkPauseAllHeldNotes } from './pause-all-held-notes'
 
 export { PAUSE_ALL_LATCH_FILE_NAME, PAUSE_ALL_STATE_FILE_NAME }
 
+/** BAD-2313: with no full path the files would land in the folder the process was started in. */
+function dataFile(name: string): string {
+  const folder = getAppEnvironment().getPath('userData')
+  if (!isAbsolute(folder)) {
+    throw new Error(`Pause all has no data folder to keep ${name} in (got "${folder}").`)
+  }
+  return join(folder, name)
+}
+
 export function pauseAllStatePath(): string {
-  return join(getAppEnvironment().getPath('userData'), PAUSE_ALL_STATE_FILE_NAME)
+  return dataFile(PAUSE_ALL_STATE_FILE_NAME)
 }
 
 function pauseAllLatchPath(): string {
-  return join(getAppEnvironment().getPath('userData'), PAUSE_ALL_LATCH_FILE_NAME)
+  return dataFile(PAUSE_ALL_LATCH_FILE_NAME)
 }
 
 /** What gates read. Starts off: a process that never installs the switch has no gated work running. */

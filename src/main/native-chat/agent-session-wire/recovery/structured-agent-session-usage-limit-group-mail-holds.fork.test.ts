@@ -42,7 +42,7 @@ afterEach(() => {
   resetForkAgentGuardHoldsForTests()
   resetForkPauseAllCacheForTests()
   rmSync(paths.userData, { recursive: true, force: true })
-  paths.userData = ''
+  // The folder's name stays set: an empty one is this checkout's root, where a late write would land.
 })
 
 /** One limited room member with one waiting message. Its continue is on and never comes (its
