@@ -17243,6 +17243,19 @@ ones `SLRM-123 `).
   - **Code.** `src/main/credentials/unsaved-sign-ins.ts`, `bot-tool-unsaved-tokens.ts`,
     `linear-login-store.ts`. Test: `unsaved-sign-ins.test.ts`, against stand-in sign-in services.
 
+- **A tool's sign-in connects only to the address that was checked (BAD-2325).** A tool names its own sign-in
+  server, so Orca refuses one on this computer or the private network. It looked the name up to check it, and
+  the request looked it up again: a server whose name answers a public address first and a private one next
+  got through.
+  - **Now** a request that goes out directly does its lookup inside the connection and connects only to an
+    address that passed. Each redirect is a new request with the same check. If any address of a name is
+    private, it is refused.
+  - **Through a proxy** the proxy looks the name up, so the earlier check stays as it was. That also holds
+    where the proxy rules can fall back to a direct connection, or cannot be read.
+  - **Certificates** come from the system's trust store, as for Orca's other direct requests.
+  - **Code.** `guarded-direct-fetch.ts`, `secure-oauth-fetch.ts`. Test: `oauth-address-guard.test.ts`, with a
+    name that changes its answer between lookups.
+
 - **A launch prompt reaches the agent from a server's web page and from a second window (BAD-2228).** In
   the web page of a server, Resolve comments, Fix checks, Send notes and Explain changes opened a Claude
   terminal, said "could not pass it your prompt" within seconds and left the terminal empty, whatever the
@@ -18933,6 +18946,7 @@ Apply these in this order. Each one is a single commit.
 971. `BAD-2301 In mail about the owner's own comment on an item, the $name in a title the owner did not write loads no skill in a Codex chat; the comment stays live`
 972. `BAD-2296 A bot's Automations tab keeps a failed run behind checks that had nothing to do, as the Automations page does`
 973. `BAD-2319 A renewed sign-in the disk or keychain refuses is used from memory and saved later`
+974. `BAD-2325 A tool's sign-in request checks the address it connects to, inside the connection`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -22252,6 +22266,9 @@ Upstream files only get short hooks, which keeps merges small:
   `saveRenewedLogin`. A merge that drops either fails `unsaved-sign-ins.test.ts`. The quit hooks have no test:
   `desktop-core-shutdown.ts` (`unsaved-sign-ins`), `orcad-orca-account.ts` (`registerCleanup`) and
   `createMainWindow.ts` (Windows session end) call `saveUnsavedSignIns`.
+- A sign-in's address (BAD-2325): `secure-oauth-fetch.ts` asks `clientRoute` how a request goes out and sends
+  a direct one through `guardedDirectFetch`; upstream's check before the request stays for a proxy. A merge
+  that drops it fails `oauth-address-guard.test.ts`.
 
 `config/electron-builder.config.cjs` is upstream's. Commit 1 edited it and commit 7 restores
 it, so the series leaves it as upstream has it, except one line (BAD-971): `ORCA_MAC_TEAM_ID` reads

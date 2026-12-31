@@ -14,6 +14,7 @@ import {
   coalescedResolveProxy
 } from '../../network/system-proxy-lookup-cache'
 import { parseSystemProxyRule } from '../../network/system-proxy-pac-rules'
+import { guardedDirectFetch } from './guarded-direct-fetch'
 import { hostAddresses, systemAddressLookup, type AddressLookup } from './oauth-endpoint-address'
 
 export type OAuthFetch = (url: string | URL, init?: RequestInit) => Promise<Response>
@@ -67,38 +68,43 @@ const isKnownPrivateHost = (url: URL): boolean => {
   return isIP(host) !== 0 && !isPublicIpAddress(host)
 }
 
-async function isProxiedByClient(url: URL): Promise<boolean> {
+/** `either`: a proxy that may give way to a direct connection, or a route that can't be read. */
+type ClientRoute = 'proxy' | 'direct' | 'either'
+
+async function clientRoute(url: URL): Promise<ClientRoute> {
   try {
     const proxySession = getMainHttpClient().proxySession()
     if (!proxySession) {
-      return resolveEnvProxyForUrl(url) !== null
+      return resolveEnvProxyForUrl(url) === null ? 'direct' : 'proxy'
     }
     const readiness = coalescedProxySessionReadiness(proxySession)
     if (readiness !== true && !(await readiness)) {
-      return false
+      return 'either'
     }
     const parsed = parseSystemProxyRule(await coalescedResolveProxy(proxySession, url.href))
-    return (
-      !parsed.directFirst &&
-      !parsed.hasDirectFallback &&
-      (parsed.proxies.length > 0 || parsed.hasUnsupportedProxy)
-    )
+    if (parsed.directFirst) {
+      return 'direct'
+    }
+    return !parsed.hasDirectFallback && (parsed.proxies.length > 0 || parsed.hasUnsupportedProxy)
+      ? 'proxy'
+      : 'either'
   } catch {
-    return false
+    return 'either'
   }
 }
 
 export function secureOAuthFetch(options: SecureOAuthFetchOptions): OAuthFetch {
   const resolve = options.lookup ?? systemAddressLookup
   const send = options.fetch ?? ((url, init) => getMainHttpClient().fetch(String(url), init))
-  const isProxied = async (url: URL): Promise<boolean> =>
-    !options.fetch && (await isProxiedByClient(url))
+  const routeOf = async (url: URL): Promise<ClientRoute> =>
+    options.fetch ? 'either' : await clientRoute(url)
   let resourcePublic: Promise<boolean> | null = null
-  const checkAddress = async (url: URL): Promise<void> => {
+  /** Refuses a private endpoint; `guarded`: the connection itself must check the address again. */
+  const checkAddress = async (url: URL): Promise<'guarded' | 'client'> => {
     resourcePublic ??= (async () => {
       const resource = new URL(options.resource)
       // Proxied hostnames skip local DNS; treat them as public unless the resource is a known private host.
-      if (await isProxied(resource)) {
+      if ((await routeOf(resource)) === 'proxy') {
         return !isKnownPrivateHost(resource)
       }
       return hostAddresses(resource, resolve).then(
@@ -112,13 +118,14 @@ export function secureOAuthFetch(options: SecureOAuthFetchOptions): OAuthFetch {
     })()
     // An app the user runs on a private address commonly signs in on that network too.
     if (!(await resourcePublic)) {
-      return
+      return 'client'
     }
-    if (await isProxied(url)) {
+    const route = await routeOf(url)
+    if (route === 'proxy') {
       if (isKnownPrivateHost(url)) {
         throw new OAuthFetchRefused('private-endpoint', url.origin)
       }
-      return
+      return 'client'
     }
     let addresses: readonly string[]
     try {
@@ -129,6 +136,7 @@ export function secureOAuthFetch(options: SecureOAuthFetchOptions): OAuthFetch {
     if (addresses.length === 0 || !addresses.every(isPublicIpAddress)) {
       throw new OAuthFetchRefused('private-endpoint', url.origin)
     }
+    return route === 'direct' ? 'guarded' : 'client'
   }
   return async (input, init = {}) => {
     const deadline = AbortSignal.timeout(options.deadlineMs ?? REQUEST_DEADLINE_MS)
@@ -142,12 +150,21 @@ export function secureOAuthFetch(options: SecureOAuthFetchOptions): OAuthFetch {
         throw new OAuthFetchRefused('insecure', url.origin)
       }
       // A lookup that never answers is bounded like the request it guards.
-      await untilAborted(checkAddress(url), signal, () =>
+      const by = await untilAborted(checkAddress(url), signal, () =>
         deadline.aborted ? new OAuthFetchRefused('timeout', url.origin) : signal.reason
       )
       let response: Response
       try {
-        response = await send(url, { ...request, redirect: 'manual', signal })
+        const { origin } = url
+        response =
+          by === 'guarded'
+            ? await guardedDirectFetch(
+                url,
+                { ...request, signal },
+                resolve,
+                (code) => new OAuthFetchRefused(code, origin)
+              )
+            : await send(url, { ...request, redirect: 'manual', signal })
       } catch (error) {
         if (deadline.aborted) {
           throw new OAuthFetchRefused('timeout', url.origin)
