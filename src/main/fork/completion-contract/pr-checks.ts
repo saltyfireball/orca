@@ -22,7 +22,8 @@ import {
   CHECKS_START_MS,
   checksMayStillFollow,
   checksMayStillStart,
-  checksStillRunning
+  checksStillRunning,
+  doneSettleKey
 } from './pr-checks-settle'
 import { findPr, PR_URL, type PrView } from './pr-lookup'
 
@@ -182,7 +183,7 @@ export async function readPrHeadChecks(port: PrChecksPort, pr: PrView): Promise<
       openedAt: String(view.mergedAt || view.createdAt || '')
     }))
   if (running.length > 0) {
-    checksStillRunning(pr)
+    checksStillRunning(doneSettleKey(pr))
   }
   const settling =
     scope === 'all' &&
@@ -190,7 +191,7 @@ export async function readPrHeadChecks(port: PrChecksPort, pr: PrView): Promise<
     failed.length === 0 &&
     pending.length === 0 &&
     Array.isArray(view.statusCheckRollup) &&
-    checksMayStillFollow(pr, view.statusCheckRollup) &&
+    checksMayStillFollow(doneSettleKey(pr), view.statusCheckRollup) &&
     // An older gh does not say which checks are required; where some are, they alone decide.
     !((await requiredNames(port, view)).names ?? []).length
   return {

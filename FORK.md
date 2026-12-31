@@ -9436,6 +9436,14 @@ ones `SLRM-123 `).
     unreviewed. A merge held by a review or a block is tried again
     when Orca next reads the pull request (at most every 5 minutes), or at once by
     `orca babysit <pr>`. A failed merge stops it with GitHub's words.
+  - **More checks can follow (BAD-2295).** GitHub calls a pull request `CLEAN` between a quick job and
+    the job that needs it, so the babysitter merged on the first green check. It now uses the rule a
+    worker's done waits by (BAD-2249, `pr-checks-settle.ts`, under a key of its own): while the green
+    list changed in the last 60 seconds it says "more checks may follow", and a timer reads the pull
+    request again a minute later; a list that keeps changing is held at most 10 minutes. It waits where
+    checks are required too, since it needs every check green, required or not. A pull request with no
+    check is not merged, as before. After a restart, and once a later check is running, the next CI
+    line or Orca's next read of the pull request tries it again. Test: `pr-babysit-service.test.ts`.
   - **Stopped.** The pull request joins the Decision inbox as a stalled row "PR owner/repo#12",
     and the inbox's notification targets are told once. The inbox shows while idle recovery is on
     or while the repo list is set. An answer goes to the chat as your message and babysits it again
@@ -18882,6 +18890,7 @@ Apply these in this order. Each one is a single commit.
 965. `BAD-2299 orca browser exec refuses get cdp-url, alone and in a batch: the address of the browser's debugger opens every site's cookies`
 966. `BAD-2298 A stream shows the browser tab the person was asked about, and a terminal automation run no person started is refused at once instead of waiting for an answer`
 967. `BAD-2285 A browser command from a chat of a paired computer or an SSH host says which permission mode the chat has, so this computer asks, refuses or lets it through as its own; an older host's goes on as before`
+968. `BAD-2295 The pull request babysitter merges only once the green list of checks has stayed the same for 60 seconds, at most 10 minutes`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

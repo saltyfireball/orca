@@ -80,6 +80,7 @@ export function installForkPrBabysit(store: { getSettings: () => unknown }): () 
   })
   stopInstalled = () => {
     stopTimer()
+    live.cancelRetries()
     setForkPrBabysitLineHandler(null)
     stopObserving()
     removeSource()

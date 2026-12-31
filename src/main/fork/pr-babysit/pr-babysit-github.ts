@@ -21,13 +21,16 @@ export type PrBabysitChecks = {
   details: Record<string, PRCheckRunDetails>
 }
 
+/** `rollup`: GitHub's own check rows, with their times (BAD-2295). */
+export type PrBabysitFactsRead = PrBabysitPrFacts & { rollup: unknown[] }
+
 export type PrBabysitMergeOutcome = { ok: true } | { ok: false; error: string }
 
 /** The ports the service uses; tests pass fakes, `livePrBabysitGitHub` reaches GitHub. */
 export type PrBabysitGitHub = {
   /** The PR's checks at `headSha` and the failed jobs' log tails (stock fix-checks reads). */
   checks: (ws: PRWatchWorkspace, pr: PrBabysitPr, headSha: string) => Promise<PrBabysitChecks>
-  facts: (ws: PRWatchWorkspace, pr: PrBabysitPr) => Promise<PrBabysitPrFacts | null>
+  facts: (ws: PRWatchWorkspace, pr: PrBabysitPr) => Promise<PrBabysitFactsRead | null>
   merge: (
     ws: PRWatchWorkspace,
     pr: PrBabysitPr,
@@ -68,7 +71,7 @@ function textOrNull(value: unknown): string | null {
 }
 
 /** gh's JSON for one pull request, as merge facts; null when it is not that shape. */
-export function parsePrBabysitFacts(stdout: string): PrBabysitPrFacts | null {
+export function parsePrBabysitFacts(stdout: string): PrBabysitFactsRead | null {
   let data: unknown
   try {
     data = JSON.parse(stdout)
@@ -82,6 +85,7 @@ export function parsePrBabysitFacts(stdout: string): PrBabysitPrFacts | null {
   if (typeof row.state !== 'string' || typeof row.headRefOid !== 'string') {
     return null
   }
+  const rollup: unknown[] = Array.isArray(row.statusCheckRollup) ? row.statusCheckRollup : []
   return {
     state: row.state,
     isDraft: row.isDraft === true,
@@ -89,7 +93,8 @@ export function parsePrBabysitFacts(stdout: string): PrBabysitPrFacts | null {
     reviewDecision: textOrNull(row.reviewDecision),
     mergeable: textOrNull(row.mergeable),
     mergeStateStatus: textOrNull(row.mergeStateStatus),
-    checksGreen: Array.isArray(row.statusCheckRollup) ? row.statusCheckRollup.map(checkGreen) : []
+    checksGreen: rollup.map(checkGreen),
+    rollup
   }
 }
 

@@ -42,27 +42,11 @@ export function createPrBabysitService(deps: PrBabysitServiceDeps) {
 
     /** A stock PR read saw `headSha` on this PR: a blocked merge may be tried again. */
     observed(prKey: string, headSha: string): Promise<void> {
-      const key = prKey.toLowerCase()
-      if (!loading() || !deps.settings().autoMerge) {
-        return Promise.resolve()
-      }
-      return serial(key, async () => {
-        const state = await loaded()
-        const entry = state.entries[key]
-        const last = core.mergeTriedAt(key)
-        if (
-          entry?.phase !== 'green' ||
-          entry.reason !== 'merge-blocked' ||
-          entry.headSha !== headSha.toLowerCase() ||
-          deps.now() - last < MERGE_RETRY_MS
-        ) {
-          return
-        }
-        await tryMerge(entry, headSha)
-        entry.updatedAt = deps.now()
-        await commit(state)
-      })
+      return core.retryMerge(prKey.toLowerCase(), headSha, MERGE_RETRY_MS)
     },
+
+    /** Shutdown: no merge that waits for its checks to settle goes out any more. */
+    cancelRetries: core.cancelRetries,
 
     /** Fix requests with no CI result for too long stop and ask you. */
     /** Resolves true while a fix request waits for CI, so the backing-off timer stays close. */
