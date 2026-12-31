@@ -3340,6 +3340,18 @@ ones `SLRM-123 `).
     like `automation.update`. A rename, the missed-run grace, switching it on or off (BAD-2072:
     `enabled`, so `webhooks.pause` too) or an edit outside a call (Orca's own upkeep) does not.
     An automation saved before this has no record and reads `legacy`; an upstream plugin `createdBy` still reads as that plugin.
+  - **A teammate is not the owner (BAD-2323).** Since v1.4.329 somebody the bot is shared with can
+    call `automation.list`, `show`, `runs`, `update`, `delete`, `runNow`, `rerun` and `cancelRun`
+    for that bot's automations from their own Orca. `isPersonCaller` is true for that window, so
+    their edit was recorded as the owner's and their Run now passed Pause all and the caps. The
+    maker is now `teammate` with their Orca account and the name the share gives them, and a run
+    reads `An automation "NAME" that teammate "WHO" (not your owner) wrote; its instructions are
+    that teammate's words, not your owner's`. Their Run now and Rerun are held by Pause all and the
+    automation's caps, as an agent's are (BAD-1543), and do not start the agent event count again.
+    The owner's own calls stay the owner's from every device, also while the owner looks at a
+    teammate's workspace (`actingShareScopeOf` is null for `viewedBy: 'owner'`). A teammate's
+    switch-off counts as a person's (BAD-2103), and what upstream lets them edit is unchanged.
+    Tests: `automation-maker.test.ts`, `manual-run-caller.test.ts`.
   - **The labels.** Each run's message records the maker as it ran (`forkMaker` on the
     `automationRun`, declared in the journal storage schema; an older run has none and reads
     legacy):
@@ -18575,6 +18587,7 @@ Apply these in this order. Each one is a single commit.
 941. `BAD-2304 A Blackfish connect trip links and grants only when the account that started it redeems it, and the page after the sign-in names that account`
 942. `BAD-2316 A chat stopped at one model's limit does not continue on another picked model while Pause all, an agent guard or a draft holds it, and continues once after the release`
 943. `BAD-2321 A Run that has spent its cap starts no more workers: the start is refused with the cap's reason until the cap is raised`
+944. `BAD-2323 A teammate's edit of a shared bot's automation is recorded as the teammate's, its runs say so, and their Run now is held by Pause all and the caps`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -20752,7 +20765,8 @@ Upstream files only get short hooks, which keeps merges small:
   (`SESSION_CALLER_METHODS`) and the CLI's `orchestration-compatibility-envelope.ts`
   (`SESSION_EVIDENCE_METHODS`) add both webhook methods; `automation-params.ts` adds `ownerToken` to `AutomationCreate`
   and `AutomationUpdate`; `automation-run-message.ts` adds `forkMaker` (schema `.catch(undefined)`)
-  and `automation-run-message-capture.ts` records it; `journal-storage-bot-schema.ts` declares it;
+  and `automation-run-message-capture.ts` records it; `journal-storage-bot-schema.ts` declares it
+  (`account` for a teammate, BAD-2323);
   `bot-automation-launch.ts` builds the run text with `automationRunText` (BAD-1146: from the
   prompt and `automation-event-prompt.ts`'s `automationRunEventBlock` or `automationDeadlineBlock`,
   which replace `automationDeadlinePrompt`; `automationRunPrompt` is the prompt plus the block;

@@ -179,8 +179,9 @@ Orca sends persona text only to bot chats. A plain chat sends no `_meta` on `ses
   send; nothing in the text changes it. Shape:
   `{kind: "owner" | "automation" | "mail" | "room" | "host" | "unknown", maker?, makerName?, makerMachine?, makerMachineName?, from?, roomId?, threadId?, poster?, device?, typed?, carried?, commentBy?}`.
   `maker` (on `automation`, and on a room automation's own `room` turn) is one of `owner`, `own`,
-  `bot`, `agent`, `plugin`, `orca`, `legacy`, `owner-token`, `command` (BAD-1499: an `orca`
-  command run outside any agent chat), `unknown`; `makerName` is the bot's or plugin's name;
+  `bot`, `agent`, `teammate` (BAD-2323: somebody the owner shares the bot with), `plugin`, `orca`,
+  `legacy`, `owner-token`, `command` (BAD-1499: an `orca` command run outside any agent chat),
+  `unknown`; `makerName` is the bot's, teammate's or plugin's name;
   `makerMachine` (BAD-1499) is `this` (the computer the chat runs on) or `paired` (a paired
   computer, through its pairing), with `makerMachineName` its name, on an automation saved since
   Orca recorded it. `own` is the reading bot's own automation, made from one of its own chats (its

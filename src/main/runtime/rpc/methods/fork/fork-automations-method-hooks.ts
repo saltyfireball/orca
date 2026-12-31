@@ -21,6 +21,7 @@ import {
   runAsForkManualRunAsker
 } from '../../../../fork/automation-run-caller/manual-run-caller'
 import { noteAgentEventPersonRun } from '../../../../fork/agent-events/agent-event-ledger'
+import { actingShareScopeOf } from '../../../../bots/team-share/teammate-view-caller'
 import { isPersonCaller } from '../orchestration/access/worker-approval-access'
 import { ownerTokenStore } from './fork-owner-token'
 import { forkAutomationPermissionPerson } from '../../../../fork/pairing-person/automation-permission-person'
@@ -52,15 +53,15 @@ export async function forkAutomationChangeGate(
   await forkRequireAutomationChangeRight(context, caller, params.id, action)
 }
 
-/** Run now and Rerun: an agent's is held by Pause all and the caps, a person's is not (BAD-1543), and
- *  only a person's resets the agent event streak (BAD-1097). */
+/** Run now and Rerun: an agent's or a teammate's (BAD-2323) is held by Pause all and the caps, the
+ *  owner's is not (BAD-1543), and only the owner's resets the agent event streak (BAD-1097). */
 export async function forkManualRun<T>(
   context: RpcContext,
   automationId: string,
   run: () => T
 ): Promise<Awaited<T>> {
   const started = await runAsForkManualRunAsker(forkManualRunAsker(context), run)
-  if (isPersonCaller(context)) {
+  if (isPersonCaller(context) && !actingShareScopeOf(context.callerScope)) {
     noteAgentEventPersonRun(automationId)
   }
   return started

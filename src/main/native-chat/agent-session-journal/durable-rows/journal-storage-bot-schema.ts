@@ -241,6 +241,8 @@ export const storedAutomationRun = lazyZodSchema(() =>
         botId: text,
         session: text,
         name: text,
+        // Fork (BAD-2323): a teammate's Orca account.
+        account: text,
         deputy: z.object({ ownerName: text, host: text }).optional(),
         // Fork (BAD-1499): the computer the maker's call came from.
         machine: z.object({ kind: z.string(), deviceId: text, name: text }).optional()

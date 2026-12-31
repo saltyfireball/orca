@@ -1,11 +1,12 @@
 // BAD-1543 (FORK.md "Pause all", "Spend caps for every agent"): a manual run is exempt from Pause all
 // and the automation's spend caps only when a person asked for it: the Orca window, a paired window
-// or the owner's phone (`isPersonCaller`). `automation.runNow` from an agent's CLI, on this host or
-// over a pairing, or from the owner's deputy (here or relayed) runs under `runAsForkManualRunAsker`,
+// or the owner's phone (`isPersonCaller`), never a teammate's window (BAD-2323).
+// `automation.runNow` from an agent's CLI, on this host or over a pairing, or from the owner's deputy (here or relayed) runs under `runAsForkManualRunAsker`,
 // and the dispatch refuses it as it refuses a scheduled run, naming who asked.
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { RpcContext } from '../../runtime/rpc/core'
 import { isPersonCaller } from '../../runtime/rpc/methods/orchestration/access/worker-approval-access'
+import { actingShareScopeOf } from '../../bots/team-share/teammate-view-caller'
 import { sessionCallerOf } from '../../runtime/orchestration/addressing/orchestration-caller-identity'
 import { botOfSession } from '../../bots/chats/bot-session-tabs'
 import { forkDeputyMakerInScope, forkDeputyOfSession } from '../deputy/deputy-grant'
@@ -16,15 +17,18 @@ const asker = new AsyncLocalStorage<string>()
 
 type AskerContext = Pick<
   RpcContext,
-  'caller' | 'orchestrationCaller' | 'clientKind' | 'clientCapabilities' | 'runtime'
+  'caller' | 'callerScope' | 'orchestrationCaller' | 'clientKind' | 'clientCapabilities' | 'runtime'
 >
 
-/** Who asked for this Run now, in words; null for a person. */
+/** Who asked for this Run now, in words; null for the owner. */
 export function forkManualRunAsker(context: AskerContext): string | null {
   const deputy =
     forkDeputyMakerInScope(undefined) ?? (isPersonCaller(context) ? null : deputyHere(context))
   if (deputy && deputy.kind === 'agent') {
     return `the owner's deputy, bot ${deputy.bot ?? 'unnamed'}`
+  }
+  if (actingShareScopeOf(context.callerScope)) {
+    return 'a teammate'
   }
   if (isPersonCaller(context)) {
     return null

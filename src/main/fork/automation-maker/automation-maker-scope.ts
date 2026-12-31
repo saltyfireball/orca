@@ -73,12 +73,14 @@ function behaviour(automation: Automation): string {
 }
 
 /** BAD-2103: a switch-off that means off for agents: anyone's but an agent's own, a plugin's or
- *  Orca's. The owner's deputy acts for the owner, and a plain shell (`service`) reads as a person. */
+ *  Orca's. A teammate is a person (BAD-2323), the owner's deputy acts for the owner, and a plain
+ *  shell (`service`) reads as a person. */
 export function isPersonSwitchOff(by: AutomationMaker | undefined): by is AutomationMaker {
   return (
     by !== undefined &&
     (isPersonAutomationMaker(by) ||
       by.kind === 'service' ||
+      by.kind === 'teammate' ||
       (by.kind === 'agent' && by.deputy !== undefined))
   )
 }

@@ -6,6 +6,8 @@ import { botOfSession } from '../../bots/chats/bot-session-tabs'
 import type { OwnerTokenStore } from '../owner-token/owner-token-store'
 import { InvalidArgumentError, type RpcContext } from '../../runtime/rpc/core'
 import { isPersonCaller } from '../../runtime/rpc/methods/orchestration/access/worker-approval-access'
+import { botShareGivenName } from '#shared/bots/chats/bot-home-of'
+import { actingShareScopeOf } from '../../bots/team-share/teammate-view-caller'
 import { sessionCallerOf } from '../../runtime/orchestration/addressing/orchestration-caller-identity'
 import {
   forkDeputyMaker,
@@ -34,6 +36,17 @@ export async function forkAutomationMakerOfCaller(
   const relayedDeputy = forkDeputyMakerInScope(undefined)
   if (relayedDeputy) {
     return relayedDeputy
+  }
+  // BAD-2323: a teammate's window is a person's too, but never the owner.
+  const teammate = actingShareScopeOf(context.callerScope)
+  if (teammate) {
+    const bot = context.runtime.parts.bots.records.list().find(({ id }) => id === teammate.botId)
+    return {
+      kind: 'teammate',
+      account: teammate.accountId.slice(0, MAX_NAME),
+      name: botShareGivenName(bot ?? {}, teammate.accountId).slice(0, MAX_NAME),
+      machine
+    }
   }
   if (isPersonCaller(context)) {
     return { kind: 'owner', machine }

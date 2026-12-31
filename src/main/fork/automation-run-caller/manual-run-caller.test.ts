@@ -21,6 +21,8 @@ import {
 } from '../../automations/bot-automation.test-fixture'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
 import type { RpcCallerIdentity } from '../../runtime/rpc/callers/rpc-caller-identity'
+import type { RpcCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
+import { noClientBrowserPages } from '../../runtime/rpc/testing/no-client-browser-pages.test-fixtures'
 import type { RpcContext } from '../../runtime/rpc/core'
 import { AUTOMATION_METHODS } from '../../runtime/rpc/methods/automations/automations'
 import { FORK_AGENT_GUARDS_METHODS } from '../../runtime/rpc/methods/fork/fork-agent-guards'
@@ -64,11 +66,33 @@ afterEach(async () => {
   removeTreeSync(testState.dir)
 })
 
-type Ask = { caller: RpcCallerIdentity; clientKind?: 'mobile'; deputy?: true }
+type Ask = {
+  caller: RpcCallerIdentity
+  clientKind?: 'mobile'
+  deputy?: true
+  callerScope?: RpcCallerScope
+}
+
+const LEA = 'acct-lea'
+const leasScope = {
+  kind: 'bot-share',
+  botId: '',
+  accountId: LEA,
+  workspaceTier: true
+} as const
+/** BAD-2323: somebody the bot is shared with, in the window of their own Orca. */
+const TEAMMATE: Ask = {
+  caller: { kind: 'paired-device', deviceId: 'leas' },
+  callerScope: leasScope
+}
 
 const PERSONS: [string, Ask][] = [
   ['the Orca window', { caller: { kind: 'desktop' } }],
-  ['the phone', { caller: { kind: 'paired-device', deviceId: 'phone-1' }, clientKind: 'mobile' }]
+  ['the phone', { caller: { kind: 'paired-device', deviceId: 'phone-1' }, clientKind: 'mobile' }],
+  [
+    "the owner looking at a teammate's workspace",
+    { caller: { kind: 'desktop' }, callerScope: { ...leasScope, viewedBy: 'owner' } }
+  ]
 ]
 const AGENTS: [string, Ask, RegExp][] = [
   [
@@ -82,6 +106,7 @@ const AGENTS: [string, Ask, RegExp][] = [
     /An agent \(the orca CLI on a paired computer\)/
   ],
   // A relayed deputy act arrives from the deputy's own Orca, not a CLI; the window stands in here.
+  ['a teammate in their own window', TEAMMATE, /A teammate asked for this run with Run now/],
   [
     "the owner's deputy",
     { caller: { kind: 'desktop' }, deputy: true },
@@ -92,7 +117,7 @@ const AGENTS: [string, Ask, RegExp][] = [
 async function setup() {
   const store = createStore()
   const bot = seedBot(store, { name: 'Ledger' })
-  const automation = seedBotAutomation(store, bot, {}, { name: 'Morning summary' })
+  const automation = seedBotAutomation(store, bot, { home: LEA }, { name: 'Morning summary' })
   const sessions = fakeSessions()
   const service = new AutomationService(store, {
     tickMs: 60_000,
@@ -107,6 +132,13 @@ async function setup() {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runNow reads only these runtime members (showAutomation since v1.4.316's WSL move check).
     runtime: withFlatParts({
       getRuntimeId: () => 'test-runtime',
+      bots: {
+        list: () => store.getBots(),
+        enabled: () => true,
+        shareRoles: { accessOf: () => 'full', roleOf: () => undefined, adminNames: () => [] }
+      },
+      browser: noClientBrowserPages,
+      listAutomations: () => store.listAutomations(),
       showAutomation: (id: string) => store.listAutomations().find((entry) => entry.id === id),
       runAutomationNow: (id: string) => service.runNow(id)
     }) as never,
@@ -128,7 +160,13 @@ async function setup() {
           method: 'automation.runNow',
           params: { id: automation.id }
         },
-        { caller: ask.caller, ...(ask.clientKind ? { clientKind: ask.clientKind } : {}) }
+        {
+          caller: ask.caller,
+          ...(ask.clientKind ? { clientKind: ask.clientKind } : {}),
+          ...(ask.callerScope?.kind === 'bot-share'
+            ? { callerScope: { ...ask.callerScope, botId: bot.id } }
+            : {})
+        }
       )
     const response = await (ask.deputy
       ? runAsForkDeputy({ bot: 'Ledger', botId: bot.id }, send)
@@ -201,10 +239,12 @@ describe("an agent's Run now past the automation's spend cap (BAD-1543)", () => 
   it('starts no turn for an agent and says the cap held it; a person still starts it', async () => {
     const { service, sessions, runNow, spendPastTheCap } = await setup()
     await spendPastTheCap()
-    const held = await runNow(AGENTS[0]![1])
-    expect(held.status).toBe('skipped_unavailable')
-    expect(held.error).toMatch(/daily spend cap of \$5\.00/)
-    expect(held.error).toMatch(AGENTS[0]![2])
+    for (const [, ask, named] of AGENTS) {
+      const held = await runNow(ask)
+      expect(held.status).toBe('skipped_unavailable')
+      expect(held.error).toMatch(/daily spend cap of \$5\.00/)
+      expect(held.error).toMatch(named)
+    }
     expect(sessions.startConversation).not.toHaveBeenCalled()
 
     const ran = await runNow(PERSONS[0]![1])

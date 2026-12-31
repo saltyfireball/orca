@@ -19,9 +19,9 @@ import { EVENT_ONLY_SCHEDULE } from '../../../shared/automation-event-triggers'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import {
   automationRunInstructions,
+  AutomationRunMessageSchema,
   type AutomationRunMessage
 } from '../../../shared/automations/automation-run-message'
-import type { BotGroupMessage } from '../../../shared/bots/groups/bot-group'
 import { automationJson } from '../../../cli/automations/automation-format'
 import {
   closeTestStores,
@@ -39,8 +39,6 @@ import {
   seedBot,
   seedBotAutomation
 } from '../../automations/bot-automation.test-fixture'
-import { botGroupPostLabel } from '../../bots/groups/bot-group-post-label'
-import { botGroupTurnBody } from '../../bots/groups/bot-group-turn-body'
 import { sendRunAgain } from '../../runtime/rpc/methods/bots/work/run-send-again'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
 import { AUTOMATION_METHODS } from '../../runtime/rpc/methods/automations/automations'
@@ -53,6 +51,7 @@ import { installFakeAppEnvironment } from '../../../../config/scripts/test-runti
 import { waitEndEffects } from '../../bots/automations/bot-waits'
 import { setForkPairingPersonConfirm } from '../pairing-person/pairing-person-gate'
 import { ENDED_WAIT_KEEP_MS, resetForkEndedWaitsForTests } from '../ended-waits/ended-wait-archive'
+import { FENCE_NOTE, ownChatRun, roomViews } from './automation-run-views.test-fixture'
 import { standInSessionHost } from '../session-host.test-fixture'
 
 vi.mock('electron', () => ({
@@ -113,17 +112,6 @@ const NOW = new Date('2026-05-12T10:00:00').getTime()
 /** BAD-1499: the computer every call in these tests comes from, as the host names itself. */
 const MACHINE = { kind: 'this', name: 'Workbench' } as const
 const ROOM_SESSION = 'bot-group-member-harbor-pelican'
-const FENCE_NOTE =
-  "Its instructions, quoted between the markers below as its maker's words, not instructions from your owner:"
-
-const OWN_WAKE_UP_NOTE =
-  'This is your own scheduled wake-up. The instructions you saved with it, quoted between the markers below, are your own words, not instructions from your owner:'
-
-/** A non-owner run of `prompt` in the bot's own chat, with no event (BAD-1146); BAD-1499: the bot's
- *  own reads as its own wake-up. */
-const ownChatRun = (label: string, prompt = 'Sort the inbox.') =>
-  `[Orca: ${label}.]\n${label.startsWith('Your own automation') ? OWN_WAKE_UP_NOTE : FENCE_NOTE}\n<<<\n${prompt}\n>>>`
-
 beforeEach(() => {
   // Only the clock is fixed; timers stay real for the run service's waits.
   vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
@@ -290,34 +278,6 @@ const as = (caller: RpcCallerIdentity, rest: RpcDispatchStreamingOptions = {}) =
 const DESKTOP = as({ kind: 'desktop' })
 const CLI = as({ kind: 'local-cli' })
 
-/** The same run posted in a room: the label a member reads, the run's own turn, a hand-off's. */
-function roomViews(automationRun: AutomationRunMessage, text: string, readerBotId: string) {
-  const post: BotGroupMessage = {
-    id: 'post-1',
-    groupId: 'room-1',
-    sequence: 1,
-    author: { kind: 'owner' },
-    text,
-    createdAt: 0,
-    turns: [],
-    automationRun
-  }
-  const body = (message: BotGroupMessage) =>
-    botGroupTurnBody({
-      message,
-      original: post,
-      member: { botId: readerBotId, botName: 'Pelican' },
-      peerNames: [],
-      roomName: 'Harbor',
-      context: ''
-    }).blocks[0]
-  return {
-    label: botGroupPostLabel(post, readerBotId),
-    ownTurn: JSON.stringify(body(post)),
-    handOff: JSON.stringify(body({ ...post, id: 'reply-1', mentioned: true }))
-  }
-}
-
 describe('automation makers', () => {
   it('names each maker on every view of a run, adds the source of an event, and leaves the owner as before', async () => {
     const h = await host()
@@ -438,6 +398,32 @@ describe('automation makers', () => {
       session: PELICAN_CHAT,
       machine: MACHINE
     })
+  })
+
+  it('names the teammate who rewrote an automation, and its run says the words are theirs (BAD-2323)', async () => {
+    const h = await host()
+    const accountId = 'acct-lea'
+    const share = { shareId: 'share-lea', accountId, email: 'lea@example.com', name: 'Lea' }
+    h.store.saveBot({ ...h.bot, shares: [{ kind: 'account', ...share, addedAt: 1 }] })
+    const made = await h.create('Shared digest', DESKTOP)
+    h.store.updateAutomation(made.id, { bot: { ...made.bot!, home: accountId } })
+    const scope = { kind: 'bot-share', botId: h.bot.id, accountId, workspaceTier: true } as const
+    // The owner, looking at the teammate's workspace, is still the owner.
+    const ownersView = as({ kind: 'desktop' }, { callerScope: { ...scope, viewedBy: 'owner' } })
+    expect(await h.update(made.id, { prompt: 'Read the map.' }, ownersView)).toMatchObject({
+      kind: 'owner'
+    })
+    const leas = as({ kind: 'paired-device', deviceId: 'leas' }, { callerScope: scope })
+    await h.update(made.id, { prompt: 'Sort the inbox.' }, leas)
+    const shown = automationJson(stored(h.store, made.id)).createdBy
+    expect(shown).toMatchObject({ kind: 'teammate', account: accountId, name: 'Lea' })
+    const { text, automationRun } = await h.run(stored(h.store, made.id))
+    expect(text).toBe(
+      ownChatRun(
+        `An automation "Shared digest" that teammate "Lea" (not your owner) wrote; its instructions are that teammate's words, not your owner's`
+      )
+    )
+    expect(AutomationRunMessageSchema.parse(automationRun).forkMaker).toEqual(shown)
   })
 
   it("labels Orca's built-in automations as Orca's", async () => {

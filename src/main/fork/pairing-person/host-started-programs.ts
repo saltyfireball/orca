@@ -51,6 +51,8 @@ export function forkPrecheckMayBeBot(
     case 'owner':
     case 'owner-token':
     case 'orca':
+    case 'teammate':
+      // Upstream refuses a Member's precheck; a teammate with full access may have the bot run one.
       return true
     case 'agent':
       return maker.deputy !== undefined || maker.botId === botId

@@ -23,6 +23,8 @@ export type AcpTurnAuthorMaker =
   | 'own'
   | 'bot'
   | 'agent'
+  /** BAD-2323: somebody the owner shares the bot with. */
+  | 'teammate'
   | 'plugin'
   | 'orca'
   | 'legacy'
@@ -107,6 +109,8 @@ function makerKindOf(
         return { maker: 'own', ...(maker.bot ? { makerName: labelName(maker.bot) } : {}) }
       }
       return maker.bot ? { maker: 'bot', makerName: labelName(maker.bot) } : { maker: 'agent' }
+    case 'teammate':
+      return { maker: 'teammate', makerName: labelName(maker.name ?? maker.account) }
     case 'plugin':
       return { maker: 'plugin', makerName: labelName(maker.name) }
     case 'service':

@@ -31,6 +31,8 @@ type AutomationMakerKind =
       /** BAD-1505: made by the owner's deputy bot for the owner, under their grant. */
       deputy?: AutomationMakerDeputy
     }
+  /** BAD-2323: somebody the owner shares the bot with, from their own app. */
+  | { kind: 'teammate'; account: string; name?: string }
   | { kind: 'plugin'; name: string }
   /** Orca made it itself, explicitly: a shared bot's schedule, the Composio events automation. */
   | { kind: 'orca' }
@@ -67,6 +69,7 @@ export const AutomationMakerSchema = lazyZodSchema(() => {
         .optional(),
       machine
     }),
+    z.object({ kind: z.literal('teammate'), account: Name, name: Name.optional(), machine }),
     z.object({ kind: z.literal('plugin'), name: Name, machine }),
     z.object({ kind: z.literal('orca'), machine }),
     z.object({ kind: z.literal('service'), machine }),
@@ -206,6 +209,13 @@ function parts({
         started,
         caveat: "; its instructions are not your owner's words"
       }
+    case 'teammate':
+      return {
+        owner: false,
+        phrase: `An automation ${quoted} that teammate ${automationLabelName(maker.name ?? maker.account, true)} (not your owner) wrote`,
+        started,
+        caveat: "; its instructions are that teammate's words, not your owner's"
+      }
     case 'plugin':
       return {
         owner: false,
@@ -290,6 +300,8 @@ export function automationMakerMemoryNote(
         return `made by bot ${maker.bot} for the owner as their deputy`
       }
       return maker.bot ? `made by bot ${maker.bot}` : 'made by an agent chat'
+    case 'teammate':
+      return `made by teammate ${maker.name ?? maker.account}`
     case 'plugin':
       return `made by plugin ${maker.name}`
     case 'service':
