@@ -148,11 +148,13 @@ it('a Lost work delete', WAIT, async () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the delete reads these fields only.
     findRepo: () => lostRepo as never
   }
+  // As the scan does: Git lists a Windows path with `/`.
+  const listed = (await deps.listWorktrees(lostRepo)).find((row) => !row.isMainWorktree)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as above.
   const item = {
     kind: 'untracked-worktree',
     repoId: 'r',
-    path: checkout,
+    path: listed?.path,
     branch: 'side'
   } as LostWorkItem
   const answer = await runLostWorkAction(deps, { action: 'remove-untracked-worktree', item })
