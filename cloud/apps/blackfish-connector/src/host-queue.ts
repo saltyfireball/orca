@@ -687,7 +687,8 @@ export class HostQueue extends DurableObject<Env> {
         JSON.stringify(conversation),
         delivery.expiresAt,
         event.quote.key,
-        rule.id
+        // BAD-2330: automations whose rules read the same share a rule id.
+        `${rule.automationId} ${rule.id}`
       )
       if (inserted.rowsWritten > 0) {
         this.setMeta('seq', String(seq))

@@ -5209,6 +5209,11 @@ ones `SLRM-123 `).
       `src/main/fork/blackfish-connector/unsent-github-events.ts`. Tests: `test/pull-conflicts.test.ts`
       (workerd) and `unsent-github-events.test.ts` (the real `automation.create` and `bots.list` with
       the app's connector client against the Worker).
+    - _Automations with the same rule (BAD-2330)._ A rule's id is made from its `--on` text, so two
+      automations with the same text share it. The host's queue keeps one delivery per event and
+      automation's rule, so each of them starts. It is a change of the Worker only: rules saved before
+      and older apps need nothing. Test: `same-rule-text.test.ts` (the real rule parser, store,
+      automation service and connector client against the Worker).
     - _Shares_ (`bots.shares`): the hello's `sharedWith`, `hostKey` and `ownerName` are kept;
       `/v1/shares/mine` lists a teammate's shared bots, accept, decline and held messages queue
       `share_accept`, `share_declined` and `share_send` on the owner host's queue, and a held
@@ -18667,6 +18672,7 @@ Apply these in this order. Each one is a single commit.
 947. `BAD-2313 No fork state file in the repository: Pause all refuses a data folder that is not a full path, where a late test write landed, and a check fails when a root fork-*.json is committed`
 948. `BAD-2302 The command guard refuses pm2 delete all, stop all and kill, and fuser -k; reads a variable set before a shell call (P=pkill sh -c '$P node'); and ends a cd in a pipe or before & with that part`
 949. `BAD-2303 The command guard judges a line an agent sends to a plain shell with orca terminal send, when Enter is sent and before any of it is typed; text for an agent, a person's own send and other machines go through`
+950. `BAD-2330 Every automation with the same event rule starts on the event, not only the first`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
