@@ -10,6 +10,8 @@ import { customAcpAttachmentResources } from './custom-acp-attachment-resources'
 export { acpSessionAcceptsImages } from '../../acp/protocol/acp-image-capability'
 export { acpFileMentionLinks } from '../../acp/turns/acp-file-mention-links'
 export { isAcpWithheldCommand } from '../../acp/options/acp-session-slash-command'
+// BAD-2294: other people's words in the prompts Orca writes.
+export { withForkOutsideWords } from '../agy-outside-words/agy-outside-words'
 // Read when a prompt is built, never at load: acp-prompt-content.ts imports this module.
 import {
   ACP_PROMPT_LINE_BUDGET,

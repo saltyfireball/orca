@@ -310,9 +310,14 @@ export async function acpDispatchPrompt(
       agentName: acpAgentName(session.spec.agent)
     })
   }
+  const { escapeContextCommands } = session.spec.dialect
   try {
     const blocks = await acpPromptBlocks(
-      withEscapedCommands(body, prependedContext, session.spec.dialect.escapeContextCommands),
+      withEscapedCommands(
+        escapeContextCommands ? fork.withForkOutsideWords(body, prependedContext) : body,
+        prependedContext,
+        escapeContextCommands
+      ),
       await fork.acpSessionAcceptsImages(session),
       session.spec.dialect.linksFileMentions ? session.cwd : undefined,
       prependedContext ? ownMentionTexts(body.blocks, prependedContext) : undefined,

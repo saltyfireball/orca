@@ -16924,6 +16924,21 @@ ones `SLRM-123 `).
     `readBy` in `chat-handoff-service.ts`. Tests: `src/main/fork/inert-mentions/inert-skills.test.ts` and
     `chat-handoff-service.test.ts`; `inert-skills-context.test.ts` runs the real chat host and Codex adapter.
 
+- **A slash command in other people's words starts nothing in an Antigravity chat (BAD-2294).** agy runs a
+  `/name` that follows white space anywhere in a prompt. Upstream puts a zero-width space after the slash
+  in the spans a message marks as someone else's, which agy drops before the model reads it. Prompts
+  Orca writes around outside text had no such spans: the PR babysitter, the review nudges, Resolve
+  comments, Fix checks, a webhook's payload and mail from other agents.
+  - **Found as the prompt is built, for agy only.** The window and the phone send Resolve comments and Fix
+    checks as the person's own message, which carries no marks, so the spans are found by the blocks
+    those prompts put outside text in; mail names where its content stands. Nothing more is stored on the
+    message, so every other agent gets the text it got. The person's own command still runs, before or
+    after such a block; the owner's own item comments stay as they are.
+  - **Chat handoff** needs nothing: it goes to Claude and Codex only, and the history of a chat switched to
+    Antigravity is context Orca puts ahead, which upstream escapes whole.
+  - **Not tried live.** No Antigravity sign-in was at hand: the test proves the text agy is sent, by the
+    rule upstream recorded for agy 1.5.25. Code: `src/main/fork/agy-outside-words/`, with its test.
+
 - **A terminal tool's page opens as `orca <url>` with exit 0 (BAD-1869).** Upstream already sets
   `BROWSER` in terminals of a headless or paired server to the orca launcher (`assembly.ts`,
   `routeBrowserOpensToClient`, keeping a `BROWSER` the person set), and `orca <http(s) url>` opens
@@ -18741,6 +18756,7 @@ Apply these in this order. Each one is a single commit.
 954. `BAD-2311 A message Claude had not saved when Orca stopped is sent once after the restart, or waits as Not confirmed with Send again`
 955. `BAD-2301 In a Codex chat the $name escape lands on the outside words also when Orca puts context ahead of them, and a teammate's item comment has it too`
 956. `BAD-2297 An @ path or $name in the first message or the reply names no file and loads no skill where a branch, a workspace or a chat is named from them`
+957. `BAD-2294 A slash command in a review comment, a CI log, a webhook or an agent's mail starts nothing in an Antigravity chat`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -21574,6 +21590,9 @@ Upstream files only get short hooks, which keeps merges small:
   `external-conversation-chat-send.ts` marks a message without an asker as quoted, and the JSON of
   `pr-comments-resolution-prompt.ts` and `pr-checks-fix-prompt.ts` goes through `forkInertSkills`. A merge
   that drops one fails `inert-skills.test.ts`, `plainTurn` excepted: check that one by eye.
+- Slash commands of others (BAD-2294): `acpDispatchPrompt` in `acp-prompt-content.ts` hands
+  `withEscapedCommands` the body from `withForkOutsideWords` when the dialect has `escapeContextCommands`. A
+  merge that drops it, or changes the headings of the two stock prompts, fails `agy-outside-words.test.ts`.
 - Shell mode (BAD-2256): `assertSafe` in `agent-prompt-permission-guards.ts` also refuses a
   `person-typed` send when `isInShellMode`, `terminal-send-method.ts` passes `occupiedComposerSendRefusal` to
   `refusedSend`, and `formatTerminalSend` prints `refusedMessage`. A merge that drops one fails
