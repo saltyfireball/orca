@@ -35,6 +35,8 @@ describe('phone engine scan', () => {
     expect(names("'withResolvers' in Promise ? Promise.withResolvers() : null")).toEqual([])
     expect(names("Reflect.get(Error, 'isError') && Error.isError(e)")).toEqual([])
     expect(names('set.isSubsetOf?.(other)')).toEqual([])
+    expect(names('const has = !!"".isWellFormed\nhas ? s.toWellFormed() : s')).toEqual([])
+    expect(names('s.toWellFormed()')).toEqual(['toWellFormed'])
     expect(names('// TODO: kept.toSorted() once every engine has it\nkept.slice().sort()')).toEqual(
       []
     )

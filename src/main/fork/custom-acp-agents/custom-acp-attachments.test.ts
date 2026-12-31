@@ -28,7 +28,10 @@ vi.mock('electron', () => ({
   app: { getPath: () => testState.dir, getVersion: () => '0.0.0' },
   safeStorage: { isEncryptionAvailable: () => false }
 }))
-vi.mock('../../telemetry/client', () => ({ track: vi.fn() }))
+vi.mock('../../telemetry/client', () => ({
+  track: vi.fn(),
+  recordDailyFeatureInteraction: vi.fn()
+}))
 
 // A 1x1 PNG: real image bytes, so a text decode would mangle them.
 const PNG = Buffer.from(

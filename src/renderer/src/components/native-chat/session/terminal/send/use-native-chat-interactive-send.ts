@@ -2,19 +2,19 @@ import { useCallback, useLayoutEffect, useRef } from 'react'
 import { useAppStore } from '../../../../../store/index'
 import { sendRuntimePtyInput } from '@/runtime/hosted-terminals/input/runtime-terminal-input-send'
 import { sendRuntimePtyInputVerified } from '@/runtime/hosted-terminals/input/runtime-terminal-verified-input'
-import type { AgentType } from '../../../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import {
   nativeChatAskRequiresTerminal,
   nativeChatStopSendsSecondEscape,
   shouldStepNativeChatAskAnswer
-} from '../../../../../../../shared/native-chat/native-chat-agent-support'
-import { buildAskAnswerKeysForAgent } from '../../../../../../../shared/native-chat/input/questions/native-chat-ask-answer-keys-for-agent'
+} from '#shared/native-chat/native-chat-agent-support'
+import { buildAskAnswerKeysForAgent } from '#shared/native-chat/input/questions/native-chat-ask-answer-keys-for-agent'
 import {
   formatAskAnswer,
   hasAskAnswer,
   type AskAnswerSelection
-} from '../../../../../../../shared/native-chat/input/questions/native-chat-ask-answer'
-import type { AskPrompt } from '../../../../../../../shared/native-chat/input/questions/native-chat-ask-types'
+} from '#shared/native-chat/input/questions/native-chat-ask-answer'
+import type { AskPrompt } from '#shared/native-chat/input/questions/native-chat-ask-types'
 import {
   sendNativeChatAskAnswer,
   sendNativeChatMessage,
@@ -29,16 +29,16 @@ import { createAgentInterruptInference } from '../../../../terminal-pane/agent-s
 const ESC = '\x1b'
 
 export type NativeChatInteractiveSend = {
-  /** Claude-format selector answers settle only after every runtime write is verified. */
+  /** Settles after every write is verified: false means nothing was sent, 'unknown' that part or all may have been. */
   sendAnswer: (
     prompt: AskPrompt,
     selections: AskAnswerSelection[],
-    onDeliverySettled?: (delivered: boolean) => void
+    onDeliverySettled?: (delivered: boolean | 'unknown') => void
   ) => { settleAfterMs: number }
   /** Send a raw control string (e.g. an approval option number or ESC) as-is. */
   sendRaw: (raw: string) => void
-  /** `sendRaw` that resolves to whether the write was acknowledged; unknown delivery is false. A startup-dialog or approval choice names its card so the host can refuse a stale one. */
-  sendRawVerified: (
+  /** Send an approval choice: false means it was not sent, a rejection that nobody can tell. A startup-dialog or approval choice names its card so the host can refuse a stale one. */
+  sendChoice: (
     raw: string,
     requireStartupDialog?: string,
     requireApproval?: string,
@@ -46,9 +46,9 @@ export type NativeChatInteractiveSend = {
   ) => Promise<boolean>
   /** Stop delayed writes without interrupting the agent. */
   cancelPending: () => void
-  /** Reject the question without interrupting the session; resolve true only for acknowledged Escape. */
+  /** Reject the question without interrupting the session; resolves like sendChoice for its Escape. */
   cancelAsk: (prompt: AskPrompt) => Promise<boolean>
-  cancel: () => void
+  cancel: (onSettled?: (ok: boolean) => void) => void
 }
 
 /** Reuse composer routing to the live local/remote PTY; selector agents receive keystrokes, other agents pasted messages, and controls raw bytes. */
@@ -76,7 +76,7 @@ export function useNativeChatInteractiveSend(
     [targetPtyId]
   )
 
-  const sendRawVerified = useCallback(
+  const sendChoice = useCallback(
     (
       raw: string,
       requireStartupDialog?: string,
@@ -89,23 +89,32 @@ export function useNativeChatInteractiveSend(
             ...(requireStartupDialog !== undefined ? { requireStartupDialog } : {}),
             ...(requireApproval !== undefined ? { requireApproval } : {}),
             ...(requireQuestion !== undefined ? { requireQuestion } : {})
-          }).catch(() => false)
+          })
         : Promise.resolve(false),
     [targetPtyId]
+  )
+
+  const sendRawVerified = useCallback(
+    (raw: string): Promise<boolean> => sendChoice(raw).catch(() => false),
+    [sendChoice]
   )
 
   const sendAnswer = useCallback(
     (
       prompt: AskPrompt,
       selections: AskAnswerSelection[],
-      onDeliverySettled?: (delivered: boolean) => void
+      onDeliverySettled?: (delivered: boolean | 'unknown') => void
     ): { settleAfterMs: number } => {
       if (nativeChatAskRequiresTerminal(agent)) {
         cancelInFlight()
         onDeliverySettled?.(false)
         return { settleAfterMs: 0 }
       }
-      if (!targetPtyId || !hasAskAnswer(prompt, selections)) {
+      if (!hasAskAnswer(prompt, selections)) {
+        return { settleAfterMs: 0 }
+      }
+      if (!targetPtyId) {
+        onDeliverySettled?.(false)
         return { settleAfterMs: 0 }
       }
       cancelInFlight()
@@ -133,10 +142,16 @@ export function useNativeChatInteractiveSend(
               })
           })
         }
-        if (!delivered) {
-          forkNoticeQuestionOver(paneKey, requireQuestion)
+        if (delivered || !settledHandle?.outcome) {
+          onDeliverySettled?.(delivered || 'unknown')
+          return
         }
-        onDeliverySettled?.(delivered)
+        void settledHandle.outcome.then((outcome) => {
+          if (outcome === 'not-submitted') {
+            forkNoticeQuestionOver(paneKey, requireQuestion)
+          }
+          onDeliverySettled?.(outcome === 'not-submitted' ? false : 'unknown')
+        })
       }
       const handle: NativeChatSendHandle = stepsAnswer
         ? sendNativeChatAskAnswer(
@@ -166,39 +181,47 @@ export function useNativeChatInteractiveSend(
         return false
       }
       const requireQuestion = prompt.forkRequest ?? FORK_ANY_QUESTION
-      const cancelled = await sendRawVerified(ESC, undefined, undefined, requireQuestion)
+      const cancelled = await sendChoice(ESC, undefined, undefined, requireQuestion)
       if (!cancelled) {
         forkNoticeQuestionOver(paneKey, requireQuestion)
       }
       return cancelled
     },
-    [agent, cancelInFlight, paneKey, sendRawVerified]
+    [agent, cancelInFlight, paneKey, sendChoice]
   )
 
-  const cancel = useCallback(() => {
-    cancelInFlight()
-    if (nativeChatStopSendsSecondEscape(agent) && targetPtyId) {
-      // Pace the second Escape like an answer step so the TUI renders its confirm first.
-      inFlightRef.current = sendNativeChatAskAnswer(targetPtyId, [{ raw: ESC }, { raw: ESC }])
-      return
-    }
-    // Why: this Escape bypasses xterm.onData; infer like an acknowledged typed Escape, from the status before it.
-    const statusBeforeEscape = useAppStore.getState().agentStatusByPaneKey.get(paneKey) ?? null
-    void sendRawVerified(ESC).then((accepted) => {
-      if (!accepted) {
+  const cancel = useCallback(
+    (onSettled?: (ok: boolean) => void) => {
+      cancelInFlight()
+      if (nativeChatStopSendsSecondEscape(agent) && targetPtyId) {
+        // Pace the second Escape like an answer step so the TUI renders its confirm first.
+        inFlightRef.current = sendNativeChatAskAnswer(
+          targetPtyId,
+          [{ raw: ESC }, { raw: ESC }],
+          onSettled
+        )
         return
       }
-      void createAgentInterruptInference({
-        paneKey,
-        getStatusEntry: () => useAppStore.getState().agentStatusByPaneKey.get(paneKey),
-        inferInterrupt: (request) =>
-          window.api.agentStatus.inferInterrupt(request).catch((err) => {
-            console.warn('[agent-interrupt] native-chat inference failed:', err)
-            return false
-          })
-      }).observeInputIntent('plain-escape', statusBeforeEscape)
-    })
-  }, [agent, cancelInFlight, paneKey, sendRawVerified, targetPtyId])
+      // Why: this Escape bypasses xterm.onData; infer like an acknowledged typed Escape, from the status before it.
+      const statusBeforeEscape = useAppStore.getState().agentStatusByPaneKey.get(paneKey) ?? null
+      void sendRawVerified(ESC).then((accepted) => {
+        onSettled?.(accepted)
+        if (!accepted) {
+          return
+        }
+        void createAgentInterruptInference({
+          paneKey,
+          getStatusEntry: () => useAppStore.getState().agentStatusByPaneKey.get(paneKey),
+          inferInterrupt: (request) =>
+            window.api.agentStatus.inferInterrupt(request).catch((err) => {
+              console.warn('[agent-interrupt] native-chat inference failed:', err)
+              return false
+            })
+        }).observeInputIntent('plain-escape', statusBeforeEscape)
+      })
+    },
+    [agent, cancelInFlight, paneKey, sendRawVerified, targetPtyId]
+  )
 
-  return { sendAnswer, sendRaw, sendRawVerified, cancelPending: cancelInFlight, cancelAsk, cancel }
+  return { sendAnswer, sendRaw, sendChoice, cancelPending: cancelInFlight, cancelAsk, cancel }
 }

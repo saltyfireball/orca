@@ -99,7 +99,7 @@ export const CLAUDE_MANAGED_EVENTS = [
   CLAUDE_POST_TOOL_BATCH_EVENT
 ] as const
 
-export type ManagedHookEvent = {
+type ManagedHookEvent = {
   eventName: string
   definition: Omit<HookDefinition, 'hooks'>
 }

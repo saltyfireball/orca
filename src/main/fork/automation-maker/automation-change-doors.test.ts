@@ -23,7 +23,7 @@ import { attachForkWebhooks } from '../webhooks/webhook-service'
 import { runAsForkDeputy } from '../deputy/deputy-grant'
 import { EVENT_ONLY_SCHEDULE } from '../../../shared/automation-event-triggers'
 import { webhookRuleId } from '../../../shared/connector-webhook-contract'
-import { unknownField } from '../../../shared/fork/unknown-field'
+import { standInSessionHost } from '../session-host.test-fixture'
 
 // Only Date is fixed, so the wall clock cannot change a result; timers stay real.
 beforeEach(() => {
@@ -38,7 +38,15 @@ vi.mock('electron', () => ({
   app: { getPath: () => testState.dir, isPackaged: false },
   safeStorage: { isEncryptionAvailable: () => false }
 }))
-vi.mock('../../telemetry/client', () => ({ track: vi.fn() }))
+// The stand-in host keeps no turns: the owner opened each one.
+vi.mock('../../bots/turns/bot-read-for', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  whomCallerWorksFor: async () => ({ kind: 'owner' })
+}))
+vi.mock('../../telemetry/client', () => ({
+  track: vi.fn(),
+  recordDailyFeatureInteraction: vi.fn()
+}))
 vi.mock('../../bots/chats/bot-session-tabs', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   botOfSession: (bots: { list: () => { id: string; name: string }[] }, sessionId: string) =>
@@ -71,8 +79,7 @@ function fakeSessionHost(): unknown {
     getVisibleSessionTabIndex: () => new Map(),
     requireWritableRecord: (id: string) => record(id)
   }
-  const nothing = () => () => undefined
-  return new Proxy({ deps: { store } }, { get: (host, key) => unknownField(host, key) ?? nothing })
+  return standInSessionHost(store)
 }
 
 beforeEach(() => {

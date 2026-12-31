@@ -7,20 +7,20 @@ import type {
 } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 import { AgentLaunchModelEffortFields } from './AgentLaunchModelEffortFields'
 
-export function ForkBotModelEffort({
-  agent,
+export function ForkModelEffort({
+  value,
   entries,
   draftForEntry,
   disabled,
-  onDraft
+  onPick
 }: {
-  agent: string
+  value: { agent: string }
   entries: readonly AgentPickerEntry[]
   draftForEntry: (entry: AgentPickerEntry) => AgentPickerDraft
   disabled?: boolean
-  onDraft: (draft: AgentPickerDraft) => void
+  onPick: (agent: AgentPickerEntry['agent'], draft: AgentPickerDraft) => void
 }): React.JSX.Element | null {
-  const entry = entries.find((each) => each.agent === agent)
+  const entry = entries.find((each) => each.agent === value.agent)
   if (!entry) {
     return null
   }
@@ -30,7 +30,7 @@ export function ForkBotModelEffort({
       entry={entry}
       draft={draft}
       disabled={disabled}
-      onEdit={(change) => onDraft(applyAgentPickerEdit(entry, draft, change))}
+      onEdit={(change) => onPick(entry.agent, applyAgentPickerEdit(entry, draft, change))}
     />
   )
 }

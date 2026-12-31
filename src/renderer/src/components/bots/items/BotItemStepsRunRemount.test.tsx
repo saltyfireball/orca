@@ -10,6 +10,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { dispatchTerminalCommandFinishedEvent } from '@/lib/terminal/output/terminal-command-finished-event'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { noteHostTerminalSideEffects } from '@/fork/host-terminal-command/host-terminal-command-finish'
 import { webTerminalMirroredTabId } from '@/runtime/hosted-terminals/placement/web-session-terminal-placement'
 import { botItemStepsFromEvents } from '../../../../../shared/bots/bot-item-steps'
@@ -17,6 +18,8 @@ import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/items/bot-items'
 import type { CreateWebRuntimeSessionTerminalArgs } from '@/runtime/hosted-terminals/creation/terminal-create-contracts'
 import { BotItemStepsPanel } from './BotItemStepsPanel'
+
+const LEAF = '11111111-1111-4111-8111-111111111111'
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
 // Main owns the layout: it takes the local Run's new tab, as it would in the app.
@@ -110,7 +113,9 @@ it('a server step still running on return says so, keeps Run off, and takes the 
   expect(runStatus()).toContain('still running')
   const button = screen.getByRole('button', { name: 'Run' }) as HTMLButtonElement
   expect(button.disabled).toBe(true)
-  act(() => dispatchTerminalCommandFinishedEvent('folder:bot-r-ws', 4, MIRRORED_TAB))
+  act(() =>
+    dispatchTerminalCommandFinishedEvent('folder:bot-r-ws', 4, makePaneKey(MIRRORED_TAB, LEAF))
+  )
   expect(runStatus()).toBe('Run: exit 4')
 })
 
@@ -118,7 +123,9 @@ it('a step on this computer that ends while the panel is closed reads exit N on 
   await runThenLeave(localBot)
   const tabs = Object.values(useAppStore.getState().tabsByWorktree).flat()
   expect(tabs).toHaveLength(1)
-  act(() => dispatchTerminalCommandFinishedEvent('folder:bot-l-ws', 2, tabs[0].id))
+  act(() =>
+    dispatchTerminalCommandFinishedEvent('folder:bot-l-ws', 2, makePaneKey(tabs[0].id, LEAF))
+  )
   renderPanel(localBot)
   expect(runStatus()).toBe('Run: exit 2')
 })

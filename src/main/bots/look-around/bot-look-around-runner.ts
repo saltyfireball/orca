@@ -40,7 +40,7 @@ import * as fork from '../../fork/background-runs/look-around-hooks'
 
 /** A look still going after this long awake is stopped on its host and recorded as stopped. */
 const LOOK_RUN_LIMIT_MS = 10 * 60 * 1000
-export const LOOK_FAILURE_CODES = {
+const LOOK_FAILURE_CODES = {
   unfinished: botFailure('lookUnfinished'),
   timedOut: botFailure('lookTimedOut', { minutes: LOOK_RUN_LIMIT_MS / 60_000 }),
   interrupted: botFailure('lookInterrupted'),

@@ -7,7 +7,7 @@ import {
   installForkPauseAllGoalHold
 } from '../../../fork/pause-all/pause-all-goal-hold'
 import { forkWakeLimitSeesRows } from '../../../fork/wake-limit/wake-limit'
-import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { JournalWriterCommit } from '../../agent-session-journal/writing/journal-writer-changes'
 import { StructuredAgentSessionConversations } from './structured-agent-session-conversations'
 import type { StructuredAgentSessionHostDeps } from './structured-agent-session-host-types'

@@ -19,7 +19,7 @@ import {
   imageReferenceInsertion,
   imageReferenceToken,
   withoutImageReference
-} from '../../../../../../shared/native-chat/attachments/native-chat-image-reference'
+} from '#shared/native-chat/attachments/native-chat-image-reference'
 import { withoutImageReferenceNodes } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 import { attachmentInsertionPoint } from '../../../../../../shared/fork/attachment-insert-boundary'
 

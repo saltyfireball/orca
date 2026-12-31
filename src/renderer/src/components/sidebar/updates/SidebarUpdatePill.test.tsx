@@ -46,9 +46,10 @@ function chk(
     updateStatus: s,
     dismissedUpdateVersion: dis,
     updateUserInitiatedCycle: false,
-    updateSettingsRun: null
+    updateSettingsRun: null,
+    updateCardCollapsed: true
   }
-  expect(Boolean(model.classifyAppKind(s, dis, false, web))).toBe(!!exp)
+  expect(Boolean(model.classifyAppKind(st, web))).toBe(!!exp)
   expect(model.deriveSidebarUpdatePillView(st, { isWeb: web })).toEqual(
     exp ? expect.objectContaining(exp) : null
   )

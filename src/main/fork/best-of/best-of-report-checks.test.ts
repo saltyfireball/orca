@@ -21,7 +21,10 @@ vi.mock('electron', () => ({
   app: { getPath: () => paths.userData },
   safeStorage: { isEncryptionAvailable: () => false }
 }))
-vi.mock('../../telemetry/client', () => ({ track: vi.fn() }))
+vi.mock('../../telemetry/client', () => ({
+  track: vi.fn(),
+  recordDailyFeatureInteraction: vi.fn()
+}))
 
 import { closeTestStores, createStore, testState } from '../../persistence/persistence-test-harness'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'

@@ -24,11 +24,12 @@ import {
   getUpdateCheckClickOptions,
   getUpdateCheckHint
 } from '@/app-shell/updates/update-check-click-options'
-import { forkFeedbackEndpoint } from '../../../../../shared/fork/feedback-endpoint'
-import { FORK_LINKS } from '../../../../../shared/fork/brand/fork-links'
-import { forkBrandCompanyUrl, FORK_BRAND_NAME } from '../../../../../shared/fork/brand/fork-brand'
+import { forkFeedbackEndpoint } from '#shared/fork/feedback-endpoint'
+import { FORK_LINKS } from '#shared/fork/brand/fork-links'
+import { forkBrandCompanyUrl, FORK_BRAND_NAME } from '#shared/fork/brand/fork-brand'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { openHelpLink } from './help-link-open'
-import type { HelpMenuDividers, SetupMilestones } from './help-menu-controller'
+import type { HelpMenuScope, SetupMilestones } from './help-menu-controller'
 import { appStoreActions } from '@/store/actions'
 
 // Fork (BAD-1953, BAD-1985): Blackfish's docs, releases and GitHub, and the maker's website when the
@@ -138,14 +139,14 @@ export function MilestonesMenuItemContent({
 
 export function HelpMenuItems({
   milestones,
-  dividers,
+  scope,
   isRestartingOrca,
   onRestartOrca,
   onOpenFeedback,
   lastShowOnboardingAtRef
 }: {
   milestones: SetupMilestones | null
-  dividers: HelpMenuDividers
+  scope: HelpMenuScope
   isRestartingOrca: boolean
   onRestartOrca: () => void
   onOpenFeedback: () => void
@@ -191,8 +192,7 @@ export function HelpMenuItems({
     void window.api.updater.check(getUpdateCheckClickOptions(modifiers))
   }
 
-  // Dividers that only the standalone Help menu shows.
-  const innerSeparator = dividers === 'default' ? <DropdownMenuSeparator /> : null
+  const showAll = scope === 'all'
 
   return (
     <>
@@ -200,8 +200,8 @@ export function HelpMenuItems({
         <Keyboard className="size-3.5" />
         {t('auto.components.sidebar.SidebarSettingsHelpMenu.e565171a7c', 'Keyboard Shortcuts')}
       </DropdownMenuItem>
-      {innerSeparator}
-      {feedbackOn ? (
+      {showAll ? <DropdownMenuSeparator /> : null}
+      {showAll && feedbackOn && !isWebClientLocation() ? (
         <DropdownMenuItem onSelect={onOpenFeedback}>
           <MessageSquareText className="size-3.5" />
           {t('auto.components.sidebar.SidebarSettingsHelpMenu.4cf5b868d7', 'Send Feedback')}
@@ -216,22 +216,31 @@ export function HelpMenuItems({
         <School className="size-3.5" />
         {t('auto.components.sidebar.SidebarSettingsHelpMenu.b7e4d2a19c', 'Onboarding')}
       </DropdownMenuItem>
-      <HelpExternalMenuItems showInnerSeparator={dividers === 'default'} />
-      <DropdownMenuSeparator />
-      <DropdownMenuItem
-        disabled={updateStatus.state === 'checking' || updateStatus.state === 'downloading'}
-        onPointerDown={handleCheckForUpdatesPointerDown}
-        onSelect={handleCheckForUpdates}
-        title={updateCheckHint}
-      >
-        {updateStatus.state === 'checking' ? (
-          <Loader2 className="size-3.5 animate-spin" />
-        ) : (
-          <RefreshCw className="size-3.5" />
-        )}
-        {t('auto.components.sidebar.SidebarSettingsHelpMenu.29c56f30ee', 'Check for Updates')}
-      </DropdownMenuItem>
-      {innerSeparator}
+      {showAll ? (
+        <>
+          <HelpExternalMenuItems showInnerSeparator />
+          <DropdownMenuSeparator />
+        </>
+      ) : null}
+      {/* The web client's update check does nothing. */}
+      {isWebClientLocation() ? null : (
+        <>
+          <DropdownMenuItem
+            disabled={updateStatus.state === 'checking' || updateStatus.state === 'downloading'}
+            onPointerDown={handleCheckForUpdatesPointerDown}
+            onSelect={handleCheckForUpdates}
+            title={updateCheckHint}
+          >
+            {updateStatus.state === 'checking' ? (
+              <Loader2 className="size-3.5 animate-spin" />
+            ) : (
+              <RefreshCw className="size-3.5" />
+            )}
+            {t('auto.components.sidebar.SidebarSettingsHelpMenu.29c56f30ee', 'Check for Updates')}
+          </DropdownMenuItem>
+          {showAll ? <DropdownMenuSeparator /> : null}
+        </>
+      )}
       <DropdownMenuItem onSelect={onRestartOrca} disabled={isRestartingOrca}>
         <RotateCw className="size-3.5" />
         {t('auto.components.sidebar.SidebarSettingsHelpMenu.ad3d3ed7f1', 'Restart Orca')}

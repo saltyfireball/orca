@@ -158,7 +158,9 @@ export function buildSetupSettingsSections(
     defaultWorktreeHostAvailable = false,
     showUpdateDelay = true,
     showSettingsFile = false,
-    showRemoteServerUpdates = false
+    showRemoteServerUpdates = false,
+    showUpdatesHeading = true,
+    selfUpdatingServerLabel
   }: SettingsNavigationBuildOptions,
   t: Translate = translate
 ): SettingsNavSection[] {
@@ -218,10 +220,12 @@ export function buildSetupSettingsSections(
       searchEntries: getGeneralPaneSearchEntries({
         includeProjectRuntime: isLocalWindowsHost,
         includeDefaultWorktreeHost: defaultWorktreeHostAvailable,
-        includeAutomaticUpdates: showDesktopOnlySettings,
+        includeAppUpdates: showDesktopOnlySettings,
         includeUpdateDelay: showUpdateDelay,
         includeSettingsFile: showSettingsFile,
-        includeRemoteServerUpdates: showRemoteServerUpdates
+        includeRemoteServerUpdates: showRemoteServerUpdates,
+        includeUpdatesHeading: showUpdatesHeading,
+        selfUpdatingServerLabel
       }),
       group: 'interface'
     },

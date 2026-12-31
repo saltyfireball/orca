@@ -6,7 +6,7 @@ export const FORK_SETTINGS_ROWS_EDITOR = {
   combinedDiffFileTreeVisibleByDefault:
     '{"t":{"k":"boolean"},"d":"Show the file tree when a combined diff opens."}',
   diffCollapseUnchangedRegions:
-    '{"t":{"k":"boolean"},"d":"Opt-in: single-file diffs collapse unchanged regions, as the combined diff view already does; optional for legacy settings.","o":true}',
+    '{"t":{"k":"boolean"},"d":"Single-file diffs collapse unchanged regions, as the combined diff view already does."}',
   diffDefaultView:
     '{"t":{"k":"enum","values":["inline","side-by-side"]},"d":"Whether diffs open inline or side by side."}',
   diffFileEncoding:

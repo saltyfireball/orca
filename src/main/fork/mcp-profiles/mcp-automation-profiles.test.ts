@@ -29,7 +29,10 @@ vi.mock('electron', () => ({
   app: { getPath: () => testState.dir, isPackaged: false },
   safeStorage: { isEncryptionAvailable: () => false }
 }))
-vi.mock('../../telemetry/client', () => ({ track: vi.fn() }))
+vi.mock('../../telemetry/client', () => ({
+  track: vi.fn(),
+  recordDailyFeatureInteraction: vi.fn()
+}))
 
 // The chat host below the chat launcher: the launch goes into the real chat creation hook (which
 // notes the MCP scope it ran in) with a stand-in for the provider session.
@@ -402,7 +405,7 @@ async function move(
       automationDispatchContext: { capturedOwners: new Map(), authority: { kind: 'desktop' } },
       editingRowKey: null,
       automationDialogTarget: { kind: 'local' },
-      moveCreationKeysRef: { current: new Map() },
+      moveAttemptsRef: { current: new Map() },
       invalidateWrittenHost: () => undefined
     },
     source,

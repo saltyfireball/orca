@@ -3,6 +3,7 @@ import { afterRequestWrites } from '../../persistence/request-write-scope'
 import {
   isStreamingMethod,
   type RpcAnyMethodDeclaration,
+  type RpcContext,
   type RpcEnvelopeMeta,
   type RpcMethod,
   type RpcRequest,
@@ -19,6 +20,7 @@ import { OrchestrationDispatchRouting } from './orchestration/orchestration-disp
 import type { RpcDispatchStreamingOptions } from './dispatch/dispatcher-stream-options'
 import { mapDispatcherError } from './responses/dispatcher-error-response'
 import { createDispatcherStreamingFeatureEmitter } from './dispatch/dispatcher-streaming-feature-emitter'
+import { keepReadRunActedOn } from './dispatch/keep-read-run'
 import { recordRuntimeFeatureInteraction } from './dispatch/runtime-feature-interaction'
 import type { RpcCallerScope } from './callers/rpc-caller-scope'
 import { runWithActiveRpcCaller, withForkMcpLaunchScope } from './callers/active-call'
@@ -26,6 +28,7 @@ import { forkMaskAgentText } from '../../fork/agent-text-mask/agent-text-mask'
 import { forkBrowserTabPerson } from '../../fork/browser-tab-person/browser-tab-person'
 import { forkPaneStarterCall } from '../../fork/pairing-person/pane-starter-judge'
 import { activeRpcDesktopBridgeRequester } from '../desktop-browser-bridge/desktop-browser-bridge-requester'
+import { dispatchInAgentTab } from './dispatch/agent-tab-dispatch'
 import { admitRpcRequest } from './dispatch/rpc-request-admission-prologue'
 import { resolveOrcadFeatureRequirement, rpcMethodFeatureWait } from './startup/orcad-readiness'
 import { LazyRpcMethodLoader, type LazyRpcMethodGroup } from './lazy-rpc-method-group'
@@ -223,23 +226,36 @@ export class RpcDispatcher {
   }
 
   private async invokeUnary(
-    { request, method, params: sent, caller }: AdmittedUnaryCall,
+    call: AdmittedUnaryCall,
     options: RpcDispatchStreamingOptions | undefined
   ): Promise<unknown> {
     const { runtime, pinnedCallerScope: scope } = this
-    const context = guardedRpcCallContext(runtime, request, options, scope, caller, sent)
+    const { request, caller } = call
+    const context = guardedRpcCallContext(runtime, request, options, scope, caller, call.params)
     // Fork (BAD-2257): an agent's words to an issue tracker or review host leave without keys.
-    let params = forkMaskAgentText(request.method, sent, context)
+    const params = forkMaskAgentText(request.method, call.params, context)
     // Fork (BAD-2141): a look-around run that hid its id is found by its process.
     const asking = refuseLookAroundProcess(context, request.method)
     if (asking) {
       await asking
     }
-    // Fork (BAD-2240): an agent waits for a person before it uses their tab or reads cookies.
+    await keepReadRunActedOn(context, request.method, params)
+    return dispatchInAgentTab(runtime, request, params, context, (routedParams) =>
+      this.invokeRouted({ ...call, params: routedParams }, context)
+    )
+  }
+
+  private async invokeRouted(
+    { request, method, params: routed, caller }: AdmittedUnaryCall,
+    context: RpcContext
+  ): Promise<unknown> {
+    const { runtime } = this
+    // Fork (BAD-2240): an agent waits for a person before it uses their tab or reads cookies. Asked
+    // of the tab the call really goes to, so its own tab stays free.
     const evidence = request.orchestrationCompatibilityEvidence
-    const asked = forkBrowserTabPerson(context, request.method, params, evidence)
+    const asked = forkBrowserTabPerson(context, request.method, routed, evidence)
     const browserCall = asked && (await asked)
-    params = browserCall ? browserCall.params : params
+    const params = browserCall ? browserCall.params : routed
     const { browserRpcRouting } = runtime.parts.browser
     const clientHostedBrowser = await browserRpcRouting.routeToClientPages(
       request.method,

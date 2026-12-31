@@ -5,12 +5,12 @@ import {
   FORK_APP_ICON_PATH as classicIcon,
   FORK_WINDOWS_ICO_PATH as installerIcon
 } from '../../fork/brand/fork-brand-icons'
-import { FORK_BRAND_NAME } from '../../../shared/fork/brand/fork-brand'
+import { FORK_BRAND_NAME } from '#shared/fork/brand/fork-brand'
 import { showWindowWithoutStealingFocus } from '../../window/activation/foreground-activation-policy'
 import { isQuittingForUpdate } from '../updater-service-slot'
 
 // BAD-1950: matches the Blackfish installer's own "Blackfish Setup" dialog.
-export const FINISHING_UPDATE_WINDOW_TITLE = `${FORK_BRAND_NAME} Setup`
+const FINISHING_UPDATE_WINDOW_TITLE = `${FORK_BRAND_NAME} Setup`
 
 const WINDOW_WIDTH = 383
 const WINDOW_HEIGHT = 154
@@ -73,7 +73,7 @@ async function readInstallerIconDataUri(): Promise<string | null> {
   }
 }
 
-export function buildFinishingUpdateHtml(iconDataUri: string | null): string {
+function buildFinishingUpdateHtml(iconDataUri: string | null): string {
   const iconMarkup = iconDataUri
     ? `<img class="icon" src="${iconDataUri}" width="32" height="32" alt="">`
     : ''

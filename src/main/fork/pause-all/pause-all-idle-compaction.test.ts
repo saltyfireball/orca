@@ -54,6 +54,7 @@ const conversationCommand = vi.fn(async () => ({
 function start() {
   const context = {
     now: () => now,
+    readStatusSummary: () => undefined,
     deps: {
       idleCompaction: { enabled: () => true },
       adapter: {
@@ -81,7 +82,8 @@ function start() {
             state: 'completed',
             contextUsage: { used: { kind: 'report', autoCompactAtTokens: 300_000 } }
           }),
-          pendingSubmissions: async () => []
+          pendingSubmissions: async () => [],
+          usageLimitCut: async () => null
         },
         queuedMessages: { list: async () => [] }
       }

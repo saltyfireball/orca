@@ -1,14 +1,14 @@
 // What a bot's waiting chats' own sessions ask, read from the host's status feed.
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import * as z from 'zod'
-import { forkBlockedActionText } from '../../../../src/shared/fork/blocked-action'
-import type { AgentSessionStatusSummary } from '../../../../src/shared/agent-session/agent-session-wire'
-import type { BotChatTreeChat } from '../../../../src/shared/bots/chat-tree/bot-chat-tree'
+import { forkBlockedActionText } from '#shared/fork/blocked-action'
+import type { AgentSessionStatusSummary } from '#shared/agent-session/agent-session-wire'
+import type { BotChatTreeChat } from '#shared/bots/chat-tree/bot-chat-tree'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
 import { structuredAgentSessionHostSupport } from '../../session/native-chat/agent-session/mobile-structured-agent-session-host-support'
 import { mobileStructuredSessionStatusFeed } from '../../session/native-chat/agent-session/mobile-structured-session-status-feed'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { subscribeToNothing } from '../../../../src/shared/collections/subscribe-to-nothing'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 /** What a waiting chat's session asks, as its host's status feed says, and whether it waits at all. */
 export type PhoneChatPrompt = Pick<

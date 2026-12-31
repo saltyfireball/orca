@@ -1,7 +1,7 @@
 /** Transport-proven identity, never request params, controls durable ledger namespaces and whose view a launch moves. */
 
-import { CLI_AGENT_CALLER_CLIENT_CAPABILITY } from '../../../../shared/remote-runtime/cli-agent-caller-capability'
-import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { CLI_AGENT_CALLER_CLIENT_CAPABILITY } from '#shared/remote-runtime/cli-agent-caller-capability'
+import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '#shared/orchestration/orchestration-runtime-capabilities'
 
 export type RpcCallerIdentity =
   /** The `orca` CLI over the runtime socket, and the in-process bridges that relay it. */

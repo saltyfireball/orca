@@ -8,6 +8,15 @@ import { translate } from '../../i18n/mobile-i18n'
 
 vi.hoisted(() => Reflect.set(globalThis, '__DEV__', false))
 vi.mock('react-native', () => vi.importActual('react-native-web'))
+vi.mock('react-native-reanimated', async () =>
+  Object.assign(
+    (await import('../../fork/phone-compat/phone-compat-expo')).phoneCompatReanimated(),
+    { View: 'div' }
+  )
+)
+vi.mock('expo-modules-core', async () =>
+  (await import('../../fork/phone-compat/phone-compat-expo')).phoneCompatExpo()
+)
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: { getItem: vi.fn(), setItem: vi.fn(), removeItem: vi.fn() }
 }))
@@ -26,18 +35,11 @@ vi.mock('../../i18n/use-mobile-translation', () => ({
 }))
 vi.mock('../../platform/haptics/haptics', () => ({
   triggerSelection: () => {},
+  triggerStart: () => {},
   triggerMediumImpact: () => {}
 }))
 vi.mock('react-native-gesture-handler', () => ({
   GestureHandlerRootView: ({ children }: { children?: React.ReactNode }) => children
-}))
-vi.mock('react-native-reanimated', () => ({
-  default: { View: 'div' },
-  Easing: { bezier: () => (t: number) => t },
-  cubicBezier: () => 'linear',
-  useAnimatedStyle: () => ({}),
-  useSharedValue: (value: number) => ({ value }),
-  withTiming: (value: number) => value
 }))
 vi.mock('expo-clipboard', () => ({ setStringAsync: async () => true }))
 vi.mock('expo-constants', () => ({ default: {} }))

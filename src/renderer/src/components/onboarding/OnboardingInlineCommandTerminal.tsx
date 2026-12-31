@@ -11,7 +11,7 @@ import {
 } from '@/lib/terminal/output/terminal-command-finished-event'
 import { forkMayTypeSkillCommand } from '@/fork/skill-command/skill-command-refusal'
 import { useTranslate } from '@/i18n/use-translate'
-import { brandEphemeralSetupTerminalWorktreeId } from '../../../../shared/workspace-setup/ephemeral-setup-terminal-worktree-id'
+import { brandEphemeralSetupTerminalWorktreeId } from '#shared/workspace-setup/ephemeral-setup-terminal-worktree-id'
 import { appStoreActions } from '@/store/actions'
 
 const ONBOARDING_INLINE_TERMINAL_WORKTREE_ID = 'onboarding-inline-terminal'

@@ -25,7 +25,7 @@ export type LocalBaseBranchGit = {
   ) => Promise<boolean>
 }
 
-export type LocalBaseBranchRefs = {
+type LocalBaseBranchRefs = {
   repoPath: string
   /** `refs/heads/<branch>` */
   fullRef: string
@@ -37,7 +37,7 @@ export type LocalBaseBranchRefs = {
 
 type LocalBaseRefRefreshStatus = LocalBaseRefRefreshResult['status']
 
-export type LocalBaseBranchInspection =
+type LocalBaseBranchInspection =
   /** Nothing Orca may move: local matches, does not exist yet (#15331), or its checkout or a rebase/bisect owns it. */
   | { status: 'nothing_to_do' }
   | {

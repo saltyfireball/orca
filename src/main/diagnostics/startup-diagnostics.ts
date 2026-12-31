@@ -1,7 +1,7 @@
 import { writeSync } from 'node:fs'
 import { recordStartupPhase } from '../fork/process-trace/process-trace-samples'
 
-export const STARTUP_DIAGNOSTICS_ENV = 'ORCA_STARTUP_DIAGNOSTICS'
+const STARTUP_DIAGNOSTICS_ENV = 'ORCA_STARTUP_DIAGNOSTICS'
 
 export type StartupDiagnosticSink = (fd: number, text: string) => unknown
 

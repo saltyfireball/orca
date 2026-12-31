@@ -1,22 +1,22 @@
-import { app, type IpcMainInvokeEvent } from 'electron'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type { Store } from '../../persistence/loading-store/store'
-import { getEphemeralVmRecipeResultConnection } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
+import { getEphemeralVmRecipeResultConnection } from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
 import {
   getEphemeralVmRecipeResultWarnings,
   type EphemeralVmRecipeResultWarning
-} from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-diagnostics'
-import { redactEphemeralVmRecipeDiagnosticText } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-diagnostic-redaction'
-import { getProvisionedRootRecipeRepoUrl } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-repo-url'
-import { updateEphemeralVmRuntimeStatus } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
+} from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-diagnostics'
+import { redactEphemeralVmRecipeDiagnosticText } from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-diagnostic-redaction'
+import { getProvisionedRootRecipeRepoUrl } from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-repo-url'
+import { updateEphemeralVmRuntimeStatus } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
 import {
   requireEphemeralVmRecipeResult,
   type EphemeralVmProvisionedRuntimeRecord
-} from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
-import { addEnvironmentFromPairingCode } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
+} from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
+import { addEnvironmentFromPairingCode } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import {
   redactRuntimeEnvironment,
   type PublicKnownRuntimeEnvironment
-} from '../../../shared/remote-runtime/host-catalog/runtime-environments'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
 import {
   cleanupEphemeralVmRuntime,
   provisionEphemeralVmRuntime
@@ -26,8 +26,8 @@ import { getRecipeRepo, resolveRecipeWithSourceForRepo } from './ephemeral-vm-re
 import {
   canUseRepoWideTrust,
   isOrcaHookContentApproved
-} from '../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
-import { getVmRecipeTrustContent } from '../../../shared/workspace-setup/hooks/orca-hook-vm-recipe-config'
+} from '#shared/workspace-setup/hooks/orca-hook-trust-entries'
+import { getVmRecipeTrustContent } from '#shared/workspace-setup/hooks/orca-hook-vm-recipe-config'
 import { hashOrcaHookTrustContent } from '../../workspace-hooks/created-worktree-setup-trust'
 import { forkSettleRepoTrust } from '../../fork/repo-trust-identity/repo-trust-identity'
 import { getCommittedStoreTrustedOrcaHooks } from '../../runtime/client/mutate-trusted-orca-hooks'
@@ -40,8 +40,8 @@ import {
   ephemeralVmFailure,
   pickEphemeralVmFailureCode,
   type EphemeralVmFailure
-} from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type EphemeralVmProvisionIpcResult =
   | {
@@ -94,7 +94,7 @@ export function cancelEphemeralVmProvision(provisionId: string): { cancelled: bo
 }
 
 export async function handleEphemeralVmProvision(
-  event: IpcMainInvokeEvent,
+  event: { sender: { send(channel: string, ...args: unknown[]): void } },
   args: EphemeralVmProvisionIpcArgs,
   store: Store,
   pluginService?:
@@ -187,7 +187,7 @@ export async function handleEphemeralVmProvision(
       timeoutMs: 5_000
     })
     const result = await provisionEphemeralVmRuntime({
-      userDataPath: app.getPath('userData'),
+      userDataPath: getAppEnvironment().getPath('userData'),
       repoPath: repo.repo.path,
       repoId: repo.repo.id,
       recipe,
@@ -220,10 +220,14 @@ export async function handleEphemeralVmProvision(
           connection
         })
         const runtime = requireEphemeralVmRecipeResult(
-          updateEphemeralVmRuntimeStatus(app.getPath('userData'), result.runtime.id, {
-            sshTargetId: ssh.targetId,
-            runtimeEnvironmentId: ssh.environmentId
-          })
+          updateEphemeralVmRuntimeStatus(
+            getAppEnvironment().getPath('userData'),
+            result.runtime.id,
+            {
+              sshTargetId: ssh.targetId,
+              runtimeEnvironmentId: ssh.environmentId
+            }
+          )
         )
         return {
           ok: true,
@@ -237,7 +241,7 @@ export async function handleEphemeralVmProvision(
         }
       } catch (error) {
         await cleanupEphemeralVmRuntime({
-          userDataPath: app.getPath('userData'),
+          userDataPath: getAppEnvironment().getPath('userData'),
           repoPath: repo.repo.path,
           recipe,
           runtimeId: result.runtime.id
@@ -260,7 +264,7 @@ export async function handleEphemeralVmProvision(
       })
     } catch (error) {
       await cleanupEphemeralVmRuntime({
-        userDataPath: app.getPath('userData'),
+        userDataPath: getAppEnvironment().getPath('userData'),
         repoPath: repo.repo.path,
         recipe,
         runtimeId: result.runtime.id
@@ -273,7 +277,7 @@ export async function handleEphemeralVmProvision(
       }
     }
     const runtime = requireEphemeralVmRecipeResult(
-      updateEphemeralVmRuntimeStatus(app.getPath('userData'), result.runtime.id, {
+      updateEphemeralVmRuntimeStatus(getAppEnvironment().getPath('userData'), result.runtime.id, {
         runtimeEnvironmentId: environment.id
       })
     )

@@ -23,6 +23,8 @@ export const FORK_SETTINGS_ROWS_GENERAL = {
     '{"t":{"k":"object","fields":{"antigravity":{"k":"object","fields":{"through":{"k":"unknown","optional":true}},"optional":true},"claude":{"k":"object","fields":{"through":{"k":"unknown","optional":true}},"optional":true},"codex":{"k":"object","fields":{"through":{"k":"unknown","optional":true}},"optional":true},"devin":{"k":"object","fields":{"through":{"k":"unknown","optional":true}},"optional":true},"muse":{"k":"object","fields":{"through":{"k":"unknown","optional":true}},"optional":true},"opencode":{"k":"object","fields":{"through":{"k":"unknown","optional":true}},"optional":true}}},"d":"Kept by Orca: the automatic account switches made so far, per provider.","o":true}',
   automaticAccountSwitching:
     '{"t":{"k":"boolean"},"d":"Per provider, switch to another saved account when one hits its usage limit.","o":true}',
+  automaticAccountSwitchingByProvider:
+    '{"t":{"k":"object","fields":{"antigravity":{"k":"boolean","optional":true},"claude":{"k":"boolean","optional":true},"codex":{"k":"boolean","optional":true},"devin":{"k":"boolean","optional":true},"muse":{"k":"boolean","optional":true},"opencode":{"k":"boolean","optional":true}}},"d":"Which providers automatic account switching covers while it is on: every one but those set to false here.","o":true}',
   automaticUpdateMode:
     '{"t":{"k":"enum","values":["auto","notify","off"]},"d":"When Orca checks for and installs updates: off, notify, or auto.","o":true}',
   automaticUpdates:
@@ -97,6 +99,8 @@ export const FORK_SETTINGS_ROWS_GENERAL = {
     '{"t":{"k":"object","fields":{"name":{"k":"string"},"address":{"k":"string"}},"nullable":true},"d":"Share this computer: interface picked for \\"Another device\\", kept while it is briefly disconnected.","o":true}',
   searchKeybindingSeed:
     '{"t":{"k":"enum","values":["done","legacy","pending"]},"d":"The original Mac search/clear rollout cohort.","o":true}',
+  serverAutomaticUpdates:
+    '{"t":{"k":"boolean"},"d":"On a server with no window: install Orca updates by itself while nothing runs there.","o":true}',
   settingsFileState:
     '{"t":{"k":"object","fields":{"governed":{"k":"array","of":{"k":"string"}},"pending":{"k":"record","of":{"k":"object","fields":{"base":{"k":"unknown","optional":true},"unknownBase":{"k":"enum","values":[true],"optional":true}}}},"paused":{"k":"enum","values":[true],"optional":true}}},"d":"Main-owned: which settings settings.json decides and which changes it still lacks.","o":true}',
   sidebarSectionsIntro:

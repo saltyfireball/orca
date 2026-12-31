@@ -3,7 +3,7 @@
 // write of the new worktree, and stand-ins where an agent would start record each one.
 import { join } from 'node:path'
 import { mkdirSync } from 'node:fs'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { removeTempDirs } from '#shared/testing/remove-temp-dirs.test-support'
 import type { Automation } from '#shared/automations/automation-definition'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
@@ -58,8 +58,9 @@ afterEach(async () => {
   await pressed
   resetForkPauseAllCacheForTests()
   paths.userData = ''
-  await removeTempDirs(roots.splice(0))
 })
+// The chat journal stays open on the first test's folder, so no folder goes before the last test.
+afterAll(() => removeTempDirs(roots.splice(0)))
 
 type Surface = 'terminal' | 'chat'
 

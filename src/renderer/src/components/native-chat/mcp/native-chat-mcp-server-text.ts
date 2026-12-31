@@ -96,7 +96,7 @@ export function mcpServerStatusLine(
   }
 }
 
-export type McpTraySummaryPart = { text: string; tone: 'muted' | 'warning' }
+type McpTraySummaryPart = { text: string; tone: 'muted' | 'warning' }
 
 /** The tray header's counts, only those above zero; a sign-in in progress replaces them. */
 export function mcpTraySummary(

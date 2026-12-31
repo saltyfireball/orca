@@ -2,6 +2,7 @@
 import { basename } from 'node:path'
 import type { MessageBoxOptions } from 'electron'
 import { translateMain } from '../../i18n/main-i18n'
+import { isBackgroundLaunch } from '../../window/activation/foreground-activation-policy'
 import { showUnpromptedMessageBox } from '../unprompted-question/unprompted-question'
 import type { SkillBlock } from './skill-block-records'
 
@@ -51,11 +52,14 @@ export function skillKillListNotice(block: SkillBlock): MessageBoxOptions {
   }
 }
 
-/** True to use the skill anyway; null when nobody answered. */
+/** True to use the skill anyway; null when nobody answered. A window opened behind the owner's back would steal focus, so a background launch only logs. */
 export async function askAboutSkillBlock(
   block: SkillBlock,
   signal: AbortSignal
 ): Promise<boolean | null> {
+  if (isBackgroundLaunch()) {
+    return null
+  }
   const answer = await showUnpromptedMessageBox({ ...skillKillListNotice(block), signal })
   return answer.unanswered ? null : answer.response === 1
 }

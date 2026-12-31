@@ -25,6 +25,8 @@ export const FORK_SETTINGS_ROWS_WORKSPACES = {
     '{"t":{"k":"boolean"},"d":"Deleting an automation also deletes its run history; keep this skip separate from worktree deletion."}',
   skipDeleteChatConfirm:
     '{"t":{"k":"boolean"},"d":"A deleted chat never comes back; keep this skip separate from other deletions."}',
+  skipDeleteThreadConfirm:
+    '{"t":{"k":"boolean"},"d":"Deleting a thread closes its tabs and stops running tasks; keep this skip separate from other confirmations."}',
   skipDeleteWorktreeConfirm:
     '{"t":{"k":"boolean"},"d":"Worktree deletion removes the working directory, so confirmation is on by default."}',
   workspaceDir: '{"t":{"k":"string"},"d":"Folder that holds new workspaces."}',

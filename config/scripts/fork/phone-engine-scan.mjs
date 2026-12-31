@@ -41,6 +41,8 @@ function lang(file) {
         : 'js'
 }
 
+const WELL_FORMED = ['isWellFormed', 'toWellFormed']
+
 const memberName = (node) =>
   node?.type === 'MemberExpression' && !node.computed && node.property?.type === 'Identifier'
     ? node.property.name
@@ -150,6 +152,10 @@ export function unguardedCalls(parse, file, source, profile, installed) {
     }
   }
   visit(program, null)
+  // Every engine has both of these or neither, so a test for one guards the other (smol-toml).
+  if (WELL_FORMED.some((name) => guarded.has(name))) {
+    WELL_FORMED.forEach((name) => guarded.add(name))
+  }
   return calls.filter((call) => !guarded.has(call.name) && !guarded.has(call.name.split('.').pop()))
 }
 

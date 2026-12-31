@@ -16,7 +16,10 @@ import { runInForkMcpLaunchScope } from '../mcp-profiles/mcp-launch-scope'
 import { forkBotChatTier } from './background-codex-tier'
 
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp', isPackaged: false } }))
-vi.mock('../../telemetry/client', () => ({ track: vi.fn() }))
+vi.mock('../../telemetry/client', () => ({
+  track: vi.fn(),
+  recordDailyFeatureInteraction: vi.fn()
+}))
 
 type Run = <T>(launch: () => Promise<T>) => Promise<T>
 type Options = Record<string, string>

@@ -10,7 +10,7 @@ import { AgentOrchestrationSnapshotRevision } from '../../workspaces/persisted-s
 import type { DispatchRowNotice } from './worker-status-notice'
 import type { OrchestrationDb } from './orchestration-db'
 
-export type OrchestrationChangeAudience = {
+type OrchestrationChangeAudience = {
   getDb(): OrchestrationDb | null
   /** Fork: the runtime its worker cleanup runs in. */
   forkRuntime: Parameters<typeof installForkWorkerCleanup>[0]

@@ -89,8 +89,14 @@ export function startPRWatchRuntime(
     const service = new PRWatchServiceCtor(
       forkPrBabysitAttach({
         database: prWatchStorage(journalDatabase),
-        chatExists: (chatId) => store.getConversation(chatId) != null,
-        chatFence: (chatId) => store.getConversation(chatId)?.currentFence ?? null,
+        chatExists: (chatId) => {
+          const chat = store.getConversation(chatId)
+          return !!chat && chat.chatMove?.state !== 'moved'
+        },
+        chatFence: (chatId) => {
+          const chat = store.getConversation(chatId)
+          return chat?.chatMove ? null : (chat?.currentFence ?? null)
+        },
         // Folder workspaces have no checkout to read a PR through, so their chats get no lines.
         chatWorkspace: async (chatId) => {
           const location = store.getConversation(chatId)?.location
@@ -134,7 +140,7 @@ export function withPRWatchRecovery<T extends object>(
 }
 
 /** The journal's periodic maintenance pass retries an admitted start that failed; a no-op otherwise. */
-export function resumePRWatchRuntime(): void {
+function resumePRWatchRuntime(): void {
   if (admittedDeps && !running && !starting) {
     void startPRWatchRuntime(admittedDeps)
   }

@@ -36,7 +36,10 @@ vi.mock('electron', () => ({
   app: { getPath: () => testState.dir, isPackaged: false },
   safeStorage: { isEncryptionAvailable: () => false }
 }))
-vi.mock('../../telemetry/client', () => ({ track: vi.fn() }))
+vi.mock('../../telemetry/client', () => ({
+  track: vi.fn(),
+  recordDailyFeatureInteraction: vi.fn()
+}))
 
 const sent = vi.hoisted(() => ({ bodies: [] as string[] }))
 // The member's chat takes the turn: what deliverTurn sends is recorded, nothing runs.

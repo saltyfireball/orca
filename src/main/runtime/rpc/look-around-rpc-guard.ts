@@ -20,7 +20,7 @@ const AUTOMATION_READS: ReadonlySet<string> = new Set([
   'automation.runs'
 ])
 
-/** A look-around run may only read: no workers, runs, messages or posts. A tidy-up run calls
+/** A look-around run may only read: no workers, runs, messages, posts or automations. A tidy-up run calls
  *  nothing: its inputs are all in its prompt. */
 export function assertLookAroundMayCall(
   // Runtime test fakes may omit the store.

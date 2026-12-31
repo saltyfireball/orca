@@ -3,7 +3,7 @@
 import type { PendingWaitingAsk } from '../items/bot-item-waiting-ask-keep'
 
 // Fork (BAD-1645): `fork` runs the SQL of the fork's tables in the orchestration database.
-export const BOTS_DB_STORES = ['items', 'work', 'fork'] as const
+const BOTS_DB_STORES = ['items', 'work', 'fork'] as const
 
 export type BotsDbStoreName = (typeof BOTS_DB_STORES)[number]
 

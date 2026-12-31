@@ -1,7 +1,7 @@
 // Derive owed work each tick, independent of viewers; retire quiet children and cached folds,
 // preserving durable conversations for the next send.
 
-import { DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES } from '../../../../shared/native-chat/settings/native-chat-idle-stop'
+import { DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES } from '#shared/native-chat/settings/native-chat-idle-stop'
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import type { StructuredAgentSessionTaskQueue } from '../host/structured-agent-session-task-queue'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'

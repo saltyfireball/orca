@@ -16,15 +16,12 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { BotFoldChevron } from '../../sidebar/BotFoldChevron'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { Bot } from '../../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   botItemEventAssignee,
   isSameBotItemActorAssignee
-} from '../../../../../../shared/bots/items/bot-item-schema'
-import {
-  itemWaitEnded,
-  linkedWaitsOnly
-} from '../../../../../../shared/automations/item-wait-events'
+} from '#shared/bots/items/bot-item-schema'
+import { itemWaitEnded, linkedWaitsOnly } from '#shared/automations/item-wait-events'
 import { BotItemBotNamesContext, botItemOwnerAssigneeLabel } from '../BotItemAssigneeMenu'
 import * as fork from '../../../../fork/bot-owner-steps/event-card-hooks'
 import { BotItemActivityCard, BotItemActorAvatar } from './BotItemActivityCard'

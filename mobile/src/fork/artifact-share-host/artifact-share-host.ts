@@ -3,6 +3,18 @@
 
 const PAGE_ID = /^[A-Za-z0-9_-]{1,128}$/
 
+// The artifact screen answers to any app's link, so a page on a computer's own host opens there only
+// once it was opened from that computer's library.
+const opened = new Set<string>()
+
+export function noteOpenedArtifact(shareUrl: string): void {
+  opened.add(shareUrl)
+}
+
+export function wasOpenedFromLibrary(shareUrl: string): boolean {
+  return opened.has(shareUrl)
+}
+
 /** `value` when it is a plain https origin, else null: a computer's bad word adds no host. */
 function httpsOrigin(value: unknown): string | null {
   if (typeof value !== 'string' || !value.startsWith('https://')) {

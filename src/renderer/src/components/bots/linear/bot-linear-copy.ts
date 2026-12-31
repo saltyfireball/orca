@@ -1,7 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import { forkConnectorSignedOutError } from '@/fork/cloud-sign-in-copy/fork-cloud-error-copy'
-import type { Bot } from '../../../../../shared/bot-types'
-import { BOT_LINEAR_OFF } from '../../../../../shared/connector-bot-linear-contract'
+import type { Bot } from '#shared/bot-types'
+import { BOT_LINEAR_OFF } from '#shared/connector-bot-linear-contract'
 import { HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
 import { hostSetupErrorMessage } from '@/lib/host-copy/bot-host-copy'
 

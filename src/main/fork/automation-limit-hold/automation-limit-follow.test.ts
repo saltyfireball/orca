@@ -106,6 +106,12 @@ function observe(snapshot: AgentJournalSnapshot) {
       queuedSendAnswer: async () => null,
       currentWork: async () => ({ working: () => false, hasActionablePrompt: () => false })
     },
+    journalReads: async () => ({ turnContinuation: async () => null }),
+    usageLimitContinue: {
+      onDispositionChange: () => () => {},
+      awaitLimitSwitch: async () => null,
+      disposition: () => null
+    },
     subscribeTurnCompletions: (listener: {
       emit: (event: AgentSessionTurnCompletionEvent) => void
     }) => {

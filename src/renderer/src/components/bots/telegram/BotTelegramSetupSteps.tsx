@@ -10,14 +10,14 @@ import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
 import { forkConnectorSignedOutError } from '@/fork/cloud-sign-in-copy/fork-cloud-error-copy'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import { BOT_MAX_CONNECTOR_WORKSPACES } from '../../../../../shared/bot-types'
+import { BOT_MAX_CONNECTOR_WORKSPACES } from '#shared/bot-types'
 import {
   BOT_TELEGRAM_LINK_LIMIT,
   BOT_TELEGRAM_TOKEN_IN_USE,
   BOT_TELEGRAM_TOKEN_REJECTED,
   type ConnectorTelegramBotStatus,
   type ConnectorTelegramPairingStartResult
-} from '../../../../../shared/connector-bot-telegram-contract'
+} from '#shared/connector-bot-telegram-contract'
 import { FORK_OWNER_CONNECTS_CHAT_APPS } from '#shared/fork/teammate-chat-app-setup'
 import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
 import { ConnectorClaimStep } from '../connectors/ConnectorClaimStep'

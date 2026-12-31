@@ -15,6 +15,7 @@ vi.mock('react-native', () => ({
   View: 'View',
   Platform: { OS: 'ios', select: (o: Record<string, unknown>) => o.ios },
   useColorScheme: () => 'dark',
+  useWindowDimensions: () => ({ width: 390, height: 844, scale: 3, fontScale: 1 }),
   AppState: {
     currentState: 'active',
     addEventListener: () => ({ remove: () => {} })
@@ -28,6 +29,12 @@ vi.mock('react-native', () => ({
     addEventListener: () => ({ remove: () => {} })
   }
 }))
+vi.mock('react-native-reanimated', async () =>
+  (await import('../../../../fork/phone-compat/phone-compat-expo')).phoneCompatReanimated()
+)
+vi.mock('expo-modules-core', async () =>
+  (await import('../../../../fork/phone-compat/phone-compat-expo')).phoneCompatExpo()
+)
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: { getItem: vi.fn(), setItem: vi.fn(), removeItem: vi.fn() }
 }))

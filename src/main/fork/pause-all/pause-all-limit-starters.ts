@@ -94,7 +94,7 @@ export const PAUSE_ALL_LIMIT_STARTERS: readonly PauseAllStarter[] = [
       'The mail stays queued and is released once by the first pass after resume-all; a member an agent guard paused waits for a person.',
     gates: [
       {
-        file: 'src/main/native-chat/agent-session-wire/recovery/structured-agent-session-host-background.ts',
+        file: 'src/main/native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-mail-hold.ts',
         calls: 1
       },
       {

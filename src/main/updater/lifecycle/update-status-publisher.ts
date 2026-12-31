@@ -69,7 +69,7 @@ export class UpdateStatusPublisher {
     const decoratedStatus = this.decorate(status)
 
     if (status.state !== 'checking') {
-      check.attempts.finish()
+      check.stop()
     }
 
     if (

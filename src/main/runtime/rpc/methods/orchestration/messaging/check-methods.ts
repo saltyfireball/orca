@@ -1,6 +1,6 @@
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
-import { CheckParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
+import { CheckParams } from '#shared/rpc-contract/orchestration/orchestration-params'
 import { forkDropRemovedWriterMail } from '../../../../../fork/queued-sender-access/item-mail-writer'
 import { parseMessageTypes } from '../routing'
 import { checkRunMailbox } from './check-run'
@@ -20,7 +20,7 @@ import { withRunCheckNext } from '../receipt-next'
 import {
   ORCHESTRATION_UNBOUND_RUN_ID,
   orchestrationSkillRecoveryData
-} from '../../../../../../shared/orchestration/orchestration-rpc-contract'
+} from '#shared/orchestration/orchestration-rpc-contract'
 import {
   hasRunBindingKey,
   sessionCallerOf

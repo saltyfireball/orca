@@ -30,8 +30,6 @@ export const FORK_SETTINGS_NEEDS_PERSON_MORE: readonly (keyof GlobalSettings)[] 
   // agent and model that is. Both spend quota beside the chat's own turns.
   'nativeChatPromptSuggestionsFallback',
   'nativeChatPromptSuggestionPredictor',
-  // BAD-2102: runs terminals under a separate macOS identity, whose privacy grants are its own.
-  'experimentalMacTerminalHostIdentity',
   // v1.4.326 merge (BAD-2162): how every bot works and where it asks its owner, which upstream also
   // keeps for the owner, and the saved commands set aside because this version lacks their agent.
   'botCodeWork',
@@ -45,5 +43,10 @@ export const FORK_SETTINGS_NEEDS_PERSON_MORE: readonly (keyof GlobalSettings)[] 
   // agents with, and which MCP servers' own pages open in a chat, with the ones the owner hid.
   'nativeChatEscapeToStop',
   'nativeChatMcpApps',
-  'nativeChatHiddenMcpAppServers'
+  'nativeChatHiddenMcpAppServers',
+  // v1.4.329 merge (BAD-2289): whether a server with no window installs new builds by itself, as
+  // forkServerUpdateAuto, and which providers' accounts may switch by themselves, one part of
+  // automaticAccountSwitching.
+  'serverAutomaticUpdates',
+  'automaticAccountSwitchingByProvider'
 ]

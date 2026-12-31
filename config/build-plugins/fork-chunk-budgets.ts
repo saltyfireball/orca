@@ -14,6 +14,11 @@ export const FORK_UNPACKED_CHUNK_HEADROOM = 1
 // v1.4.313 leaves it no room (the fork's main build made 94 against 93).
 export const FORK_TOTAL_CHUNK_HEADROOM = FORK_UNPACKED_CHUNK_HEADROOM
 
+// Fork headroom on upstream's count of chunks loaded before the app is ready (main-chunk-groups.ts),
+// which v1.4.329 fills to its limit of 27. The fork's release repository names (fork-release-repo.ts)
+// are read by the app and by a worker, which gives them a chunk of their own (1.9 KB).
+export const FORK_PRE_WHEN_READY_CHUNK_HEADROOM = 1
+
 // Fork headroom on upstream's journal SQL reader worker closure budget (main-chunk-budget-guard.ts).
 // The fork's journal code shares its closure; with upstream v1.4.313 the fork's main build came to
 // 2,683,613 bytes there against 2600 KiB, about 21 KB over; with v1.4.315, 2,697,741 bytes

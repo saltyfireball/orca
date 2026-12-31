@@ -7,7 +7,7 @@ import { cn } from '@/lib/class-names'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { ForkLostWorkButton } from '@/fork/lost-work/ForkLostWorkButton'
 
-export function formatWorkspaceCleanupScanFreshness(
+function formatWorkspaceCleanupScanFreshness(
   scannedAt: number | null | undefined,
   now: number,
   selectionsKept: boolean,

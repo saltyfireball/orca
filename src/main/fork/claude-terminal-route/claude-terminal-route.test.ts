@@ -14,7 +14,10 @@ vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },
   safeStorage: { isEncryptionAvailable: () => false }
 }))
-vi.mock('../../telemetry/client', () => ({ track: vi.fn() }))
+vi.mock('../../telemetry/client', () => ({
+  track: vi.fn(),
+  recordDailyFeatureInteraction: vi.fn()
+}))
 // The account folders get no agent view plugin; terminals use the real service.
 vi.mock('../../claude/agent-view/agent-view-service', async (importOriginal) => {
   const real = await importOriginal<typeof AgentViewModule>()

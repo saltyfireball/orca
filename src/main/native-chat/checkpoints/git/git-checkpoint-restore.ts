@@ -42,7 +42,7 @@ export async function hasGitCheckpointRef(
   return (await resolveCheckpointCommit(target, checkpointRef)) !== null
 }
 
-export type RestoreGitCheckpointOptions = {
+type RestoreGitCheckpointOptions = {
   includeSubmodules?: boolean
   backup?: RawWorkspaceBackup
   /** Throws when the folder is no longer the checkpoint's; run right before writes. */

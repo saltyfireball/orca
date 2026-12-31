@@ -3,12 +3,17 @@ import { useContext } from 'react'
 import type React from 'react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import { isPlanApprovalSubject } from '../../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
-import type { ChatApproval } from '../../../../../shared/native-chat/input/native-chat-interactive-prompt'
+import { isPlanApprovalSubject } from '#shared/agent-session/requests/prompts/agent-session-approval-subject'
+import type { ChatApproval } from '#shared/native-chat/input/native-chat-interactive-prompt'
 import { NativeChatCodeBlock } from '../markdown/code/NativeChatCodeBlock'
 import { NativeChatMarkdown } from '../markdown/NativeChatMarkdown'
 import { NativeChatInSubagentSheet } from '../subagents/native-chat-subagent-sheet-context'
 import { ForkApprovalSizeNote } from '@/fork/approval-hidden-text/ForkApprovalHiddenText'
+import {
+  repeatsApprovalChangeFile,
+  type NativeChatApprovalChange as Change
+} from '#shared/native-chat/input/native-chat-approval-change'
+import { NativeChatApprovalChange } from './NativeChatApprovalChange'
 import { NativeChatApprovalDetail } from './NativeChatApprovalDetail'
 import { NativeChatUrlTarget } from './NativeChatUrlRequest'
 
@@ -19,6 +24,7 @@ type ApprovalQuietDetail = {
   open: boolean
   /** Fork (BAD-1856): lines are hidden behind the Details toggle. */
   cut?: boolean
+  change: Change | null
 }
 
 type ElementRef = React.RefObject<HTMLDivElement | null>
@@ -26,6 +32,7 @@ type ElementRef = React.RefObject<HTMLDivElement | null>
 /** What an approval is about, between its title and its choices. */
 export function NativeChatApprovalContext({
   approval,
+  change,
   countdown,
   neededPath,
   newerSubject,
@@ -38,6 +45,8 @@ export function NativeChatApprovalContext({
   children
 }: {
   approval: ChatApproval
+  /** The change its request previews. */
+  change: Change | null
   countdown: string | undefined
   neededPath: string | null
   /** The subject comes from a newer Orca, so only the card's cancel answers it. */
@@ -85,7 +94,7 @@ export function NativeChatApprovalContext({
       )}
     >
       {countdown ? <p className="tabular-nums">{countdown}</p> : null}
-      {approval.description ? (
+      {approval.description && !repeatsApprovalChangeFile(approval.description, change) ? (
         <p className="whitespace-pre-wrap break-words">{approval.description}</p>
       ) : null}
       {neededPath ? (
@@ -158,6 +167,13 @@ export function NativeChatApprovalRequest({
     </div>
   ) : url !== null ? (
     <NativeChatUrlTarget url={url} />
+  ) : quietDetail.change !== null && !quietDetail.open ? (
+    <div className={cn(roomy && 'rounded-lg bg-foreground/5 px-3 py-2.5')}>
+      <NativeChatApprovalChange change={quietDetail.change} />
+      {quietDetail.cut && approval.detail ? (
+        <ForkApprovalSizeNote text={approval.detail} missing={Boolean(approval.forkCut)} />
+      ) : null}
+    </div>
   ) : quietDetail.text !== null ? (
     <div className={cn('space-y-1', roomy && 'rounded-lg bg-foreground/5 px-3 py-2.5')}>
       <div

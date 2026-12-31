@@ -2,6 +2,7 @@
 // forward, which closes the panel; the status and the watch for the command's end must outlive it, so
 // going back to the item still reads "still running" or "exit N".
 import { useAppStore } from '@/store'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
   ORCA_TERMINAL_COMMAND_FINISHED_EVENT,
   type TerminalCommandFinishedEventDetail
@@ -93,8 +94,9 @@ function watch(): void {
   }
   const onFinished = (event: Event): void => {
     const detail = (event as CustomEvent<TerminalCommandFinishedEventDetail>).detail
-    if (detail?.tabId) {
-      finished(detail.tabId, detail.exitCode)
+    const pane = detail?.paneKey ? parsePaneKey(detail.paneKey) : null
+    if (pane) {
+      finished(pane.tabId, detail.exitCode)
     }
   }
   window.addEventListener(ORCA_TERMINAL_COMMAND_FINISHED_EVENT, onFinished)

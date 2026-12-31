@@ -10,6 +10,7 @@ import { SHARE_BY_BOT } from '#shared/bots/sharing/bot-share-rpc-methods'
 // account, for whichever of its clients asks (its own window, a paired desktop or the web client).
 import {
   BOT_SLACK_DESKTOP_ERRORS,
+  BOT_SLACK_WORKSPACE_LIMIT,
   slackTeamState,
   type BotSlackResult,
   type ConnectorBotSlackState
@@ -36,7 +37,7 @@ import { UNREADABLE_ANSWER } from '../../../../../connector-cloud/connector-clou
 import { CONNECT_ACCOUNT_CHANGED } from '#shared/connectors/connector-cloud-contract'
 import { defineMethod, type RpcContext } from '../../../core'
 import { forkHoldConnectorSetupMethods } from '../../../../../fork/pairing-person/connector-setup-person'
-import { recordAddedSlack, recordSlack } from './slack-record'
+import { pastSlackLimit, recordAddedSlack, recordSlack } from './slack-record'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
 
@@ -83,6 +84,10 @@ async function setUpSlackApp(
   expectedAccountId?: string
 ) {
   const { runtime } = context
+  // Before Slack makes an app that would then be left behind.
+  if (pastSlackLimit(runtime, botId, teamId)) {
+    return { ok: false as const, error: BOT_SLACK_WORKSPACE_LIMIT }
+  }
   // The owner's approval of Orca adds bots only for the owner: a teammate gets the bot's own link.
   const mayUseOrca = viaOrca === true && botShareScopeOf(context) === null
   const cloud = runtime.parts.bots.getConnectorCloud()
@@ -141,6 +146,7 @@ async function setUpSlackApp(
 }
 
 // `accounts-admin`: these hold the host's integration credentials (rpc-method-permission.ts).
+const HAND_OFF_LIFE_MS = 5 * 60_000
 /** By bot and Slack team: ending an older code must not end somebody's newer one. */
 const newestHandOff = new Map<string, symbol>()
 const handOffTurns = new Map<string, Promise<unknown>>()
@@ -277,6 +283,9 @@ export const BOT_SLACK_METHODS = forkHoldConnectorSetupMethods('slack', [
       { botId, teamId },
       context
     ): Promise<RpcResultByMethod['bots.slack.handOff']> => {
+      if (pastSlackLimit(context.runtime, botId, teamId)) {
+        return { ok: false, error: BOT_SLACK_WORKSPACE_LIMIT }
+      }
       const cloud = context.runtime.parts.bots.getConnectorCloud()
       const link = `${botId} ${teamId}`
       const code = Symbol(link)
@@ -289,10 +298,16 @@ export const BOT_SLACK_METHODS = forkHoldConnectorSetupMethods('slack', [
         }
         return made
       })
-      // The cloud takes only the newest code, so one more, given to nobody, ends this one.
-      endSignInWithAccess(context, () =>
-        inHandOffTurn(link, async () => (newestHandOff.get(link) === code ? handOff() : undefined))
-      )
+      if (answer.ok) {
+        // Counted from its receipt: a wall clock can jump, or differ from the cloud's.
+        const until = performance.now() + HAND_OFF_LIFE_MS
+        const isOpen = () => newestHandOff.get(link) === code && performance.now() < until
+        // The cloud takes only the newest code, so one more, given to nobody, ends this one.
+        endSignInWithAccess(context, {
+          isOpen,
+          end: () => inHandOffTurn(link, async () => (isOpen() ? handOff() : undefined))
+        })
+      }
       return answer
     }
   }),

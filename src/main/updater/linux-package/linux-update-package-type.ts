@@ -9,7 +9,7 @@ import {
 import { FORK_LINUX_REPO_UPDATES_THIS_BUILD } from '../../fork/linux-repo/linux-repo-updates'
 import { hasTrustedPackageManagerFor } from './linux-package-install-command'
 import { isLinuxRepoConfigured } from './linux-repo-detection'
-import type { LinuxRootPackageType } from '../../../shared/updater/update-status-types'
+import type { LinuxRootPackageType } from '#shared/updater/update-status-types'
 
 export type LinuxPackageType = LinuxRootPackageType | 'non-root' | 'unusable'
 

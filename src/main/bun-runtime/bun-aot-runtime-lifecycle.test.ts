@@ -325,7 +325,7 @@ describe('Bun AOT bundled resolution and failure circuit breaker', () => {
     await mkdir(runtimeDir)
     const helper = DAEMON_JIT_HELPERS[process.platform]!
     await writeFile(
-      join(userDataPath, 'bun-aot-staged-helpers-policy-stable.json'),
+      join(userDataPath, 'fork-bun-aot-staged-helpers-policy-stable.json'),
       JSON.stringify({ revision: 1, helpers: { [helper]: { rolloutPercent: 0 } } })
     )
     const startApp = (appVersion = '1.4.325') =>

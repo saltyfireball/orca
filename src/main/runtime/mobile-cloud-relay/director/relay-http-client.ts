@@ -1,6 +1,7 @@
-import { mainSessionFetch } from '../../../network/main-session-fetch'
+import { cloudSessionFetch } from '../../../network/main-session-fetch'
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
+import { isCanonicalHttpsOrigin } from '#shared/remote-runtime/relay/canonical-https-origin'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { E2EEKeypair } from '../../rpc/server/pairing/e2ee-keypair'
 import { forkRelayHostProof } from '../../../fork/blackfish-cloud/relay-host-proof'
@@ -20,7 +21,6 @@ import {
 } from '../region-selection/relay-region-correction-protocol'
 import {
   isAllowedRelayOrigin,
-  isCanonicalHttpsOrigin,
   relayAlternateCellUrls,
   relayAuthOrigin
 } from './relay-origin-validation'
@@ -129,7 +129,7 @@ export async function exchangeRelayAuthorization(input: {
 }): Promise<RelayAuthorization> {
   const relayHostId = deriveRelayHostId(input.keypair.publicKey)
   const post = (body: Record<string, unknown>): Promise<Response> =>
-    (input.fetch ?? mainSessionFetch)(input.endpoint, {
+    (input.fetch ?? cloudSessionFetch)(input.endpoint, {
       method: 'POST',
       headers: {
         authorization: `Bearer ${input.accessToken}`,
@@ -298,7 +298,7 @@ async function sendRelayAssignment(
 }
 
 function postRelayAssignment(input: RelayAssignmentRequest, targetUrl: string): Promise<Response> {
-  return (input.fetch ?? mainSessionFetch)(`${targetUrl}/v1/assign`, {
+  return (input.fetch ?? cloudSessionFetch)(`${targetUrl}/v1/assign`, {
     method: 'POST',
     headers: {
       authorization: `Bearer ${input.relayToken}`,

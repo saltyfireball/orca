@@ -6,15 +6,15 @@ import type {
   TaskFolderMemberCheckout,
   TaskFolderMemberInput,
   TaskFolderRecord
-} from '../../../../shared/project/task-folder/task-folder-types'
+} from '#shared/project/task-folder/task-folder-types'
 import { UNFORCED_WORKTREE_REMOVE_ARGS } from '../../../git/worktrees/removal/worktree-removal-preflight'
-import { planTaskFolderLayout } from '../../../../shared/project/task-folder/task-folder-layout-plan'
+import { planTaskFolderLayout } from '#shared/project/task-folder/task-folder-layout-plan'
 import { copyWorktreeIncludedFiles } from './task-folder-include-copy'
 import { removeSymlinkOrJunction } from './task-folder-symlink'
 import { forkTaskFolderMountStop } from '../../../fork/worktree-mount-stop/task-folder-rollback-mounts'
 import { isTaskFolderGitDirty, runTaskFolderGit, taskFolderBranchExists } from './task-folder-git'
 
-export type CreateTaskFolderOptions = {
+type CreateTaskFolderOptions = {
   id?: string
   projectId: string
   taskRootPath: string

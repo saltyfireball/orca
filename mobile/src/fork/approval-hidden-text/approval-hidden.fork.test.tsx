@@ -12,6 +12,15 @@ import {
 } from '../../session/native-chat/input/prompts/mobile-structured-agent-prompts'
 
 vi.mock('react-native', () => vi.importActual('react-native-web'))
+vi.mock('react-native-reanimated', async () =>
+  Object.assign(
+    (await import('../../fork/phone-compat/phone-compat-expo')).phoneCompatReanimated(),
+    { View: 'div' }
+  )
+)
+vi.mock('expo-modules-core', async () =>
+  (await import('../../fork/phone-compat/phone-compat-expo')).phoneCompatExpo()
+)
 vi.mock('@react-native-async-storage/async-storage', () => ({ default: { getItem: vi.fn() } }))
 vi.mock('lucide-react-native', () => {
   const Icon = () => null
@@ -25,6 +34,7 @@ vi.mock('../../session/native-chat/transcript/message-content/MobileNativeChatMa
 }))
 vi.mock('../../platform/haptics/haptics', () => ({
   triggerSelection: () => {},
+  triggerStart: () => {},
   triggerMediumImpact: () => {}
 }))
 vi.mock('../../components/nav-bar/PullDownMenu', () => ({

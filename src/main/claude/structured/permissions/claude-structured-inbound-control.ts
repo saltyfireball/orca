@@ -1,4 +1,4 @@
-import { isAgentFullAccessBlocked } from '../../../../shared/agent-launch/permissions/agent-full-access-policy'
+import { isAgentFullAccessBlocked } from '#shared/agent-launch/permissions/agent-full-access-policy'
 import type {
   CanUseTool,
   ElicitationResult,
@@ -43,7 +43,7 @@ import {
   claudePermissionSubject
 } from './claude-permission-presentation'
 
-export type ClaudePermissionCallbackDeps = {
+type ClaudePermissionCallbackDeps = {
   sessionId: string
   prompts: ClaudePromptRegistry
   emit: (event: ClaudeStructuredSessionEvent) => void

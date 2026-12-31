@@ -16,7 +16,7 @@ import { FORK_CHAT_WAIT_METHODS } from '../../runtime/rpc/methods/fork/fork-chat
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { setForkPairingPersonConfirm } from '../pairing-person/pairing-person-gate'
-import { unknownField } from '../../../shared/fork/unknown-field'
+import { standInSessionHost } from '../session-host.test-fixture'
 import { onceDueAt } from '../../../shared/automation-once'
 import { automationMakerOf } from '../../../shared/fork/automation-maker'
 
@@ -24,7 +24,10 @@ vi.mock('electron', () => ({
   app: { getPath: () => testState.dir, isPackaged: false },
   safeStorage: { isEncryptionAvailable: () => false }
 }))
-vi.mock('../../telemetry/client', () => ({ track: vi.fn() }))
+vi.mock('../../telemetry/client', () => ({
+  track: vi.fn(),
+  recordDailyFeatureInteraction: vi.fn()
+}))
 
 const CHAT = '11111111-1111-4111-8111-111111111111'
 const OTHER_CHAT = '33333333-3333-4333-8333-333333333333'
@@ -75,8 +78,7 @@ function fakeSessionHost(): unknown {
     getVisibleSessionTabIndex: () => new Map(),
     requireWritableRecord: (id: string) => record(id)
   }
-  const nothing = () => () => undefined
-  return new Proxy({ deps: { store } }, { get: (host, key) => unknownField(host, key) ?? nothing })
+  return standInSessionHost(store)
 }
 
 beforeEach(() => {

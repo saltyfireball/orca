@@ -4,14 +4,14 @@ import type { OrcaRuntimeService } from '../../../orca-runtime'
 import {
   ManagedRuntimeAgentParams,
   ManagedRuntimeCancelParams
-} from '../../../../../shared/rpc-contract/host-management/managed-runtime-install-params'
+} from '#shared/rpc-contract/host-management/managed-runtime-install-params'
 import { ACP_LAUNCH_SPECS, acpLaunchSpecFor } from '../../../../agent-acp/acp-launch-registry'
 import type { AcpLaunchSpec, ManagedCopySettings } from '../../../../acp/launch/acp-launch-contract'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
-import { isTuiAgentEnabled } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { findHostProgram, resolveAcpLaunchCommand } from '../../../../acp/launch/acp-launch-command'
-import type { ManagedRuntimeProgram } from '../../../../../shared/agent-launch/installation/managed-runtime-install'
+import type { ManagedRuntimeProgram } from '#shared/agent-launch/installation/managed-runtime-install'
 import { ManagedRuntimeInstallation } from '../../../../node-runtime/managed-runtime-installation'
 import { onManagedServerUse } from '../../../../node-runtime/managed-runtime-release'
 import { installFailureKind } from '../../../../node-runtime/managed-runtime-release-install'
@@ -24,7 +24,7 @@ import {
   resolveHostStructuredAgentLaunchEnvironment,
   structuredAgentHostAlternativeReady
 } from '../../../agent-session/launch/structured-agent-launch-support'
-import { isPathInsideOrEqual } from '../../../../../shared/file-access/cross-platform-path'
+import { isPathInsideOrEqual } from '#shared/file-access/cross-platform-path'
 import { defineMethod, defineStreamingMethod, notShared } from '../../core'
 import { settledModelRequirements } from '../../../../agent-cli-update/agent-cli-model-requirements'
 import { compareAppVersions } from '#shared/app-lifecycle/identity/app-version'
@@ -40,13 +40,13 @@ import {
   rememberManagedAgentRelease,
   type ManagedAgentCliId
 } from '../../../../managed-agent-cli/managed-agent-cli-registry'
-import { isCodexAppFallback } from '../../../../../shared/shell/command-resolution/codex-app-launcher'
+import { isCodexAppFallback } from '#shared/shell/command-resolution/codex-app-launcher'
 import { createRevisionClock, type RevisionClock } from '../../../events/revisioned-state'
 import { streamManagedRuntimeInstall } from './managed-runtime-install-stream'
 import { noteManagedReleasesRead, provideManagedAgentDetection } from './managed-copy-detection'
-import { hasExplicitTuiLaunchCommand } from '../../../../../shared/agent-launch/startup/tui-agent-launch-command-override'
-import { agentSessionInstallCommand } from '../../../../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
-import { removeTree } from '../../../../../shared/file-write/windows-transient-lock-removal'
+import { hasExplicitTuiLaunchCommand } from '#shared/agent-launch/startup/tui-agent-launch-command-override'
+import { agentSessionInstallCommand } from '#shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import * as fork from '../../../../fork/pairing-person/managed-runtime-person'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 

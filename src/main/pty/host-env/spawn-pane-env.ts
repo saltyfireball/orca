@@ -10,7 +10,7 @@ import { isValidTerminalTabId } from '#shared/workspace-layout/terminal-surfaces
 import { applyForkWorktreePortEnv } from '../../fork/worktree-ports/worktree-ports-service'
 import { stampForkProgramResumeToken } from '../../fork/program-resume/program-resume-live'
 
-export type PtySpawnPane = {
+type PtySpawnPane = {
   paneKey: string
   tabId: string | undefined
   worktreeId: string | undefined

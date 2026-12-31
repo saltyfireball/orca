@@ -12,7 +12,10 @@ vi.mock('electron', () => ({
   app: { getPath: () => paths.userData, isPackaged: false },
   safeStorage: { isEncryptionAvailable: () => false }
 }))
-vi.mock('../../telemetry/client', () => ({ track: vi.fn() }))
+vi.mock('../../telemetry/client', () => ({
+  track: vi.fn(),
+  recordDailyFeatureInteraction: vi.fn()
+}))
 vi.mock('../../../shared/app-lifecycle/app-environment', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   getAppEnvironment: () => ({

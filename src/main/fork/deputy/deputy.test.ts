@@ -40,13 +40,21 @@ import { FORK_SETTINGS_METHODS } from '../../runtime/rpc/methods/fork/fork-setti
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RpcDispatchStreamingOptions } from '../../runtime/rpc/dispatch/dispatcher-stream-options'
 import { readForkDeputyLog } from './deputy-log'
-import { unknownField } from '../../../shared/fork/unknown-field'
+import { standInSessionHost } from '../session-host.test-fixture'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir, isPackaged: false },
   safeStorage: { isEncryptionAvailable: () => false }
 }))
-vi.mock('../../telemetry/client', () => ({ track: vi.fn() }))
+// The stand-in host keeps no turns: the owner opened each one.
+vi.mock('../../bots/turns/bot-read-for', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  whomCallerWorksFor: async () => ({ kind: 'owner' })
+}))
+vi.mock('../../telemetry/client', () => ({
+  track: vi.fn(),
+  recordDailyFeatureInteraction: vi.fn()
+}))
 // Which chats are a bot's own: the deputy's worker, started in its home, is not (bot-own-chat.ts
 // reads the orchestration database for that; its own tests cover it).
 vi.mock('../../bots/chats/bot-own-chat', () => ({
@@ -90,8 +98,7 @@ function fakeSessionHost(homes: Record<string, string>): unknown {
     getVisibleSessionTabIndex: () => new Map(),
     requireWritableRecord: (id: string) => record(id)
   }
-  const nothing = () => () => undefined
-  return new Proxy({ deps: { store } }, { get: (host, key) => unknownField(host, key) ?? nothing })
+  return standInSessionHost(store)
 }
 
 const NOW = new Date('2026-05-12T10:00:00').getTime()

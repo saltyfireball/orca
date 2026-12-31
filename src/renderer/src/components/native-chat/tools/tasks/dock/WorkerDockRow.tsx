@@ -1,12 +1,12 @@
 import { useTranslate } from '@/i18n/use-translate'
-import type { AgentSessionCommandDetailTuple } from '../../../../../../../shared/agent-session/background-tasks/agent-session-command-details'
+import type { AgentSessionCommandDetailTuple } from '#shared/agent-session/background-tasks/agent-session-command-details'
 import { memo, useId, useState } from 'react'
 import { cn } from '@/lib/class-names'
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import { WorkerDockRowAction } from './WorkerDockRowAction'
 import { WorkerDockRowDetail } from './WorkerDockRowDetail'
 import { WorkerDockWorkflowTree } from './WorkerDockWorkflowTree'
-import type { WorkflowRunView } from '../../../../../../../shared/agent-status/presentation/workflow-run-view'
+import type { WorkflowRunView } from '#shared/agent-status/presentation/workflow-run-view'
 import type { WorkerDockExpandedDetail } from './worker-dock-open'
 import { WorkerDockRowHoverCard, type WorkerDockRowDetails } from './WorkerDockRowHoverCard'
 import { WorkerDockRowLine, WorkerDockWorkflowProgress } from './WorkerDockRowLine'
@@ -30,8 +30,8 @@ import { ActivityRowButton } from '@/components/bots/work/ActivityRowButton'
 import { useForkWorkerDockRetry } from '@/fork/worker-retry/worker-dock-retry'
 // Fork (BAD-2016): the roster, at its line limit, takes its build slots body through this import.
 export { ForkGatePanelBody } from '@/fork/gate/ForkGateLine'
-import type { WorkerDockEntry } from '../../../../../../../shared/orchestration/dock/worker-dock'
-import { workerDockActivityBadge } from '../../../../../../../shared/orchestration/workers/worker-activity-badge'
+import type { WorkerDockEntry } from '#shared/orchestration/dock/worker-dock'
+import { workerDockActivityBadge } from '#shared/orchestration/workers/worker-activity-badge'
 
 export type WorkerDockRowView = WorkerDockEntry & {
   retired?: boolean

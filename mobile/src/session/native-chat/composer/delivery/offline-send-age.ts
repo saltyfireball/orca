@@ -17,6 +17,13 @@ export const offlineWaitStart = (): OfflineWaitStart => ({
   running: performance.now()
 })
 
+/** The wait of a message saved with its chat: the running clock starts anew with the app. */
+export function offlineWaitSince(writtenAt: number | undefined): OfflineWaitStart | undefined {
+  return writtenAt === undefined
+    ? undefined
+    : { wall: writtenAt, running: performance.now() - (Date.now() - writtenAt) }
+}
+
 /** True also when the clock was set back, since the wait can no longer be told. */
 export function offlineWaitTooLong(start: OfflineWaitStart | undefined): boolean {
   if (!start) {

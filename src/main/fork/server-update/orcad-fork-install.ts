@@ -19,9 +19,9 @@ import { forkOrcadNoPackageStatus, forkOrcadReleaseResolver } from './orcad-fork
 /** The default resolver: only a fork release is ever offered. */
 export const forkResolveOrcadRelease = forkOrcadReleaseResolver(resolveOrcadReleaseTarget)
 
-/** What a check that found nothing newer to install says (runCheck). */
+/** What a check that found nothing newer to install says (orcad-release-check.ts). */
 export function forkOrcadNotAvailableStatus(
-  targetTag: string,
+  targetTag: string | undefined,
   resolved: OrcadReleaseResolution,
   currentVersion: string
 ): UpdateStatus {

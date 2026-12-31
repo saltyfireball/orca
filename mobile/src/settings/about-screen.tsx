@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Pressable, View, Text } from 'react-native'
-import { Globe } from 'lucide-react-native'
+import { ArrowUpRight, Globe } from 'lucide-react-native'
 import Svg, { Path } from 'react-native-svg'
 import { OrcaLogo } from '../components/icons/OrcaLogo'
 import { MobileThirdPartyNoticesRow } from '../components/fork/third-party-notices/MobileThirdPartyNotices'
@@ -50,6 +50,7 @@ export default function AboutScreen({
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
+  const leavesApp = <ArrowUpRight size={15} color={colors.textMuted} strokeWidth={2.2} />
   const [error, setError] = useState(false)
   const openLink = (url: string) => {
     setError(false)
@@ -95,6 +96,7 @@ export default function AboutScreen({
             key={link.key}
             title={link.handle}
             leading={link.icon}
+            accessory={leavesApp}
             accessibilityLabel={link.label}
             onPress={() => openLink(link.url)}
           />
@@ -128,6 +130,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     marginTop: spacing.sm
   },
   brandSub: {
+    textAlign: 'center',
     fontSize: 13,
     color: colors.textMuted,
     marginTop: spacing.xs

@@ -2,16 +2,18 @@ import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime
 import { applyClaudeLaunchPreparation } from '../../claude-accounts/runtime-auth/environment'
 import { stripInheritedClaudeAuth } from '../../fork/claude-launch-auth/claude-inherited-auth'
 import { keepsShellClaudeAuth } from '../../fork/claude-launch-auth/claude-system-shell-auth'
+import { deleteEnvKeys } from '#shared/runtime/install-sibling-require'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import { readShellStartupEnvVar } from '../../pty/shell-startup/shell-startup-env'
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import {
   textGenerationFailure,
   type TextGenerationFailureFields
-} from '../../../shared/text-generation/text-generation-failure-copy'
+} from '#shared/text-generation/text-generation-failure-copy'
 import {
   processEnvWithoutAgentSession,
   stripInheritedAgentSessionEnv
-} from '../../../shared/agent-launch/startup/parent-agent-session-env'
+} from '#shared/agent-launch/startup/parent-agent-session-env'
 import { inheritWindowsDiscoveryPath } from '../../pty/environment/windows-app-path'
 
 export type CommitMessageAgentEnvironmentResolvers = {
@@ -80,6 +82,21 @@ function prepareShellConfigDirEnv(
           : null
   if (!configVar) {
     return null
+  }
+  if (configVar === 'OPENCODE_CONFIG_DIR') {
+    const read = (key: string) => (base && readEnvironmentVariable(base, key)) ?? process.env[key]
+    const overlay = read('ORCA_OPENCODE_CONFIG_DIR')
+    if (overlay) {
+      // A model probe can start OpenCode's shared service with a parent bot's instructions.
+      const env = base ?? cloneProcessEnv()
+      const dir = read(configVar)
+      const source = dir && dir !== overlay ? dir : read('ORCA_OPENCODE_SOURCE_CONFIG_DIR')
+      deleteEnvKeys(env, [configVar, 'ORCA_OPENCODE_CONFIG_DIR', 'ORCA_OPENCODE_SOURCE_CONFIG_DIR'])
+      if (source) {
+        env[configVar] = source
+      }
+      return { ok: true, env }
+    }
   }
   // Pi/OMP share a binary config var but need distinct source shadows or nested legacy overlays restore the wrong agent directory.
   const sourceVar =

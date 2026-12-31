@@ -1,6 +1,7 @@
 import type { StoreApi } from 'zustand'
 import type { GitHubSourceCollections } from './sources/source-collections'
-import type { GitHubFailedSource } from '../../../../shared/fork/github-source-deadline'
+import type { GitHubFailedSource } from '#shared/fork/github-source-deadline'
+import type { TaskChange } from './task-records/task-change'
 import type { GitHubTaskRecordCache } from './task-records/task-record-cache'
 import type { ClassifiedError } from '../../../../shared/errors/classified-error'
 import type { PRCheckDetail, PRCheckRunDetails } from '../../../../shared/github/checks/check-types'
@@ -102,6 +103,8 @@ export type GitHubSlice = {
     /** `background`: a card's poll, which must not hold an idle WSL host up or wake it. */
     options?: RepoScopedFetchOptions & { ownerRepo?: GitHubOwnerRepo; background?: boolean }
   ) => Promise<IssueInfo | null>
+  /** A saved edit reaches every cached read of that issue: workspace cards and their hovers. */
+  applyConfirmedIssueChange: (item: GitHubWorkItem, change: TaskChange) => void
   fetchPRChecks: (
     repoPath: string,
     prNumber: number,

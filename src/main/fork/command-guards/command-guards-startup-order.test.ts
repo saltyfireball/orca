@@ -41,7 +41,10 @@ vi.mock('electron', () => ({
   BrowserWindow: class {},
   safeStorage: { isEncryptionAvailable: () => false }
 }))
-vi.mock('../../telemetry/client', () => ({ track: vi.fn() }))
+vi.mock('../../telemetry/client', () => ({
+  track: vi.fn(),
+  recordDailyFeatureInteraction: vi.fn()
+}))
 
 let answers = ''
 let scratch = ''

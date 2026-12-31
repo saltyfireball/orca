@@ -76,7 +76,8 @@ async function endLink(runtime: LinkRuntime, botId: string, link: ForkMadeLink):
       host,
       (id, edit) => runtime.parts.bots.records.update(id, edit),
       botId,
-      link.id
+      link.id,
+      () => {}
     )
     return
   }

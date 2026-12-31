@@ -83,6 +83,7 @@ export const FORK_REVIEWED_APP: readonly ReviewedGroup[] = [
       'skipDeleteArtifactConfirm',
       'skipDeleteAutomationConfirm',
       'skipDeleteChatConfirm',
+      'skipDeleteThreadConfirm',
       'skipDeleteWorktreeConfirm',
       'skipBotAgentSwitchConfirm',
       'skipNewHomeChatConfirm',

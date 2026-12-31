@@ -26,6 +26,11 @@ import { runWithGitReadCacheInvalidation } from '../../source-control/git-read-c
 import { bulkPathspecCommands } from '../../source-control/git-pathspec'
 import { resolveGitDir } from '../../source-control/resolve-git-dir'
 import {
+  findLocalFileInTheWay,
+  INCOMING_DIFF_ARGS,
+  INCOMING_DIFF_MAX_BUFFER
+} from '../../source-control/mutations/local-file-in-the-way'
+import {
   forkKeepIgnoredFilesOnCommitAction,
   IgnoredFilesInTheWayError
 } from '../../../fork/pull-ignored-files/pull-ignored-files'
@@ -172,6 +177,29 @@ async function finishEmptyCommitAction(
   }
 }
 
+/** Unlike checkout, Git's sequencer has no --no-overwrite-ignore option. */
+async function mayOverwriteIgnoredFile(
+  commitId: string,
+  operation: GitCommitAction,
+  execution: ReturnType<typeof gitOptionsForWorktree>
+): Promise<boolean> {
+  const { stdout } = await gitExecFileAsync(
+    [
+      'diff-tree',
+      '--no-commit-id',
+      '--root',
+      ...INCOMING_DIFF_ARGS,
+      '--diff-filter=AMT',
+      ...(operation === 'revert' ? ['-R'] : []),
+      commitId,
+      '--'
+    ],
+    { ...execution, maxBuffer: INCOMING_DIFF_MAX_BUFFER }
+  )
+  const inTheWay = await findLocalFileInTheWay(stdout, execution, { ignoredOnly: true })
+  return inTheWay !== null
+}
+
 export async function applyCommit(
   worktreePath: string,
   operation: GitCommitAction,
@@ -221,6 +249,10 @@ export async function applyCommit(
         return { outcome: 'refused', message: error.message }
       }
       throw error
+    }
+    // An unfinished check must refuse, never skip the guard.
+    if (await mayOverwriteIgnoredFile(commitId, operation, execution).catch(() => true)) {
+      return { outcome: 'refused', message: NO_COMMIT_CREATED }
     }
     const readHead = async () =>
       gitExecFileAsync(['rev-parse', '--verify', '--quiet', 'HEAD'], execution)

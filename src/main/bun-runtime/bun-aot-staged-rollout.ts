@@ -13,8 +13,7 @@ import {
   ORCA_DISABLE_BUN_AOT_RUNTIME_ENV,
   setStagedBunAotHelperResolver
 } from '#shared/runtime/desktop-bun-aot-runtime'
-import { MAIN_RELEASE_REPO } from '#shared/updater/release-channel'
-import { getMainHttpClient } from '../network/http-client'
+import { cloudSessionFetch } from '../network/main-session-fetch'
 import {
   readCachedReleaseAssetPolicyAsync,
   ReleaseAssetPolicyLiveUpdater,
@@ -31,6 +30,10 @@ import {
 import { findReadyDaemonJitRuntime } from './daemon-jit-store'
 import { resolveAvailableBunAotBinary } from './bun-aot-runtime-download'
 import {
+  FORK_BUN_AOT_STAGED_POLICY_NAME,
+  forkBunAotStagedPolicyUrl
+} from '../fork/bun-aot-policy/fork-bun-aot-policy-source'
+import {
   setBunAotHelperSwitch,
   setBunAotStagedRoleHealth,
   setBunDaemonFailureHandler,
@@ -39,9 +42,9 @@ import {
 
 // A file of its own: apps up to 1.4.320 reject v2 outright if it gains a key they do not know.
 const STAGED_HELPER_POLICY_SPEC: ReleaseAssetPolicySpec<BunAotStagedHelperPolicy> = {
-  name: 'bun-aot-staged-helpers-policy',
-  assetUrl: (channel) =>
-    `https://raw.githubusercontent.com/${MAIN_RELEASE_REPO}/main/config/bun-aot-policy/staged-helpers/${channel}.json`,
+  // Fork (BAD-2050): upstream must not switch a helper on in fork installs.
+  name: FORK_BUN_AOT_STAGED_POLICY_NAME,
+  assetUrl: forkBunAotStagedPolicyUrl,
   maxBytes: BUN_AOT_POLICY_MAX_BYTES,
   parse: parseBunAotStagedHelperPolicy
 }
@@ -60,6 +63,7 @@ const TERMINAL_DAEMON_STAGED_ROLES: readonly StagedRole[] = [{ helper: 'terminal
 const breakers = new Map<BunAotStagedHelper, BunAotCircuitBreaker>()
 let daemonJitPath: string | null = null
 let selectDaemonJit: (() => DaemonJitSelection) | null = null
+let hasJustOptedIn = false
 let onPolicyFetched: (() => void) | null = null
 let activePolicy: BunAotStagedHelperPolicy | null = null
 let onPolicyAdopted: (() => void) | null = null
@@ -109,6 +113,33 @@ export function daemonJitSelection(): DaemonJitSelection {
   return process.env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] === '1'
     ? 'off'
     : (selectDaemonJit?.() ?? 'off')
+}
+
+/** The setting was just turned on, so its next restart needs the file even though this one booted without it. */
+export async function selectDaemonJitForOptIn(options: {
+  userDataPath: string
+  appVersion: string
+  isPackaged: boolean
+  isOptedOut: () => boolean
+}): Promise<void> {
+  const { userDataPath, appVersion, isOptedOut } = options
+  const helper = daemonJitHelper()
+  if (!helper || !options.isPackaged) {
+    return
+  }
+  hasJustOptedIn = true
+  await loadCachedStagedHelperPolicy(userDataPath, appVersion)
+  selectDaemonJit ??= () =>
+    getActiveBunAotRolloutPolicy(userDataPath, appVersion)?.killSwitch !== true &&
+    evaluateBunAotStagedHelper({
+      helper,
+      optIn: true,
+      optOut: isOptedOut(),
+      bucket: null,
+      policy: activePolicy
+    }).enabled
+      ? 'on'
+      : 'off'
 }
 
 /** The next daemon start uses it; a running daemon stays as it is. */
@@ -202,15 +233,15 @@ export async function prepareStagedBunAotHelpers(options: {
   daemonJitPath = foundDaemonJit
   const isAllKilled = (): boolean =>
     getActiveBunAotRolloutPolicy(userDataPath, appVersion)?.killSwitch === true
+  const jitHelper = daemonJitHelper()
   const decide = (helper: BunAotStagedHelper) =>
     evaluateBunAotStagedHelper({
       helper,
-      optIn: enrollment === 'opt_in',
+      optIn: enrollment === 'opt_in' || (hasJustOptedIn && helper === jitHelper),
       optOut: options.isOptedOut(),
       bucket: options.bucket,
       policy: activePolicy
     })
-  const jitHelper = daemonJitHelper()
   selectDaemonJit = () => {
     if (!jitHelper || isAllKilled() || !decide(jitHelper).enabled) {
       return 'off'
@@ -277,7 +308,7 @@ export function startStagedBunAotHelperPolicyLiveUpdates(): void {
     userDataPath: environment.getPath('userData'),
     appVersion: environment.getVersion(),
     isPackaged: environment.isPackaged(),
-    fetch: (url, init) => getMainHttpClient().fetch(url, init),
+    fetch: cloudSessionFetch,
     onFetched: (policy) => {
       adoptPolicy(policy)
       onPolicyFetched?.()

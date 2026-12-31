@@ -30,7 +30,7 @@ import {
   GitRebaseFromBase,
   GitTargetedRemote,
   WorktreeSelector
-} from '../../../../../../shared/rpc-contract/source-control/git-params'
+} from '#shared/rpc-contract/source-control/git-params'
 import { defineGitUserActMethod } from './git-user-act-method'
 
 export const GIT_METHODS = [
@@ -224,7 +224,8 @@ export const GIT_METHODS = [
         params.worktree,
         params.publish,
         params.pushTarget,
-        params.forceWithLease
+        params.forceWithLease,
+        params.pushLease
       )
   }),
   defineGitUserActMethod({

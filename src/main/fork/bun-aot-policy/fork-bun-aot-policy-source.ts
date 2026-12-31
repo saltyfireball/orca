@@ -14,3 +14,10 @@ export const FORK_BUN_AOT_POLICY_DIR = 'config/fork-bun-aot-policy'
 export function forkBunAotPolicyUrl(channel: 'next' | 'stable'): string {
   return `https://raw.githubusercontent.com/${FORK_RELEASE_REPO}/main/${FORK_BUN_AOT_POLICY_DIR}/${channel}.json`
 }
+
+/** Upstream's staged helper policy (its JIT terminal host and Mac helpers), kept apart the same way. */
+export const FORK_BUN_AOT_STAGED_POLICY_NAME = 'fork-bun-aot-staged-helpers-policy'
+
+export function forkBunAotStagedPolicyUrl(channel: 'next' | 'stable'): string {
+  return `https://raw.githubusercontent.com/${FORK_RELEASE_REPO}/main/${FORK_BUN_AOT_POLICY_DIR}/staged-helpers/${channel}.json`
+}

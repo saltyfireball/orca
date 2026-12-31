@@ -10,11 +10,14 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { dispatchTerminalCommandFinishedEvent } from '@/lib/terminal/output/terminal-command-finished-event'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { botItemStepsFromEvents } from '../../../../../shared/bots/bot-item-steps'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/items/bot-items'
 import type { CreateWebRuntimeSessionTerminalArgs } from '@/runtime/hosted-terminals/creation/terminal-create-contracts'
 import { BotItemStepsPanel } from './BotItemStepsPanel'
+
+const LEAF = '11111111-1111-4111-8111-111111111111'
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
 
@@ -103,7 +106,9 @@ it('asks the server for the terminal, types once when its shell is ready, and sh
 
   fireEvent.click(screen.getByRole('button', { name: 'Run' }))
   expect(server.creates).toHaveLength(1)
-  act(() => dispatchTerminalCommandFinishedEvent('folder:bot-r-ws', 2, 'web-terminal-t9'))
+  act(() =>
+    dispatchTerminalCommandFinishedEvent('folder:bot-r-ws', 2, makePaneKey('web-terminal-t9', LEAF))
+  )
   expect(runStatus()).toBe('Run: exit 2')
 })
 
@@ -116,7 +121,9 @@ it('keeps an end that arrives before the server answers', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Run' }))
   expect(runStatus()).toBe('Run: opening the terminal on that computer')
   expect((screen.getByRole('button', { name: 'Run' }) as HTMLButtonElement).disabled).toBe(true)
-  act(() => dispatchTerminalCommandFinishedEvent('folder:bot-r-ws', 0, 'web-terminal-t9'))
+  act(() =>
+    dispatchTerminalCommandFinishedEvent('folder:bot-r-ws', 0, makePaneKey('web-terminal-t9', LEAF))
+  )
   await act(async () => answer({ status: 'created', mirroredTabId: 'web-terminal-t9' }))
   expect(runStatus()).toBe('Run: exit 0')
 })

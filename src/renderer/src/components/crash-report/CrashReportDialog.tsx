@@ -7,8 +7,8 @@ import {
   takePendingReactErrorBoundaryReport
 } from '@/diagnostics/crash-reporting/react-error-boundary-reporting'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { forkFeedbackEndpoint } from '../../../../shared/fork/feedback-endpoint'
-import type { CrashReportRecord } from '../../../../shared/crash-reporting/crash-reporting'
+import { forkFeedbackEndpoint } from '#shared/fork/feedback-endpoint'
+import type { CrashReportRecord } from '#shared/crash-reporting/crash-reporting'
 
 const CrashReportDialogSurface = lazy(() =>
   import('./CrashReportDialogSurface').then((module) => ({

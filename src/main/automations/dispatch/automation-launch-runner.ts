@@ -141,6 +141,7 @@ export async function runAutomationLaunch<Target extends RunTarget>(
           keptProviderRelayUnreachableWithin(error) ||
           (error instanceof BotSessionRefusedError &&
             wireRefusalIsTransientStartFailure(error.data.refusal)))
+      const launchFailure = error instanceof AutomationRunLaunchError ? error.failure : undefined
       const failed = ctx.transition({
         status: refusal ? 'skipped_unavailable' : 'dispatch_failed',
         workspaceId: automation.workspaceId,
@@ -155,7 +156,8 @@ export async function runAutomationLaunch<Target extends RunTarget>(
           : {}),
         ...(automation.surface === 'chat' ? { dispatchedAt } : {}),
         precheckResult,
-        ...(refusal ?? (expired ? handOff.failure : { error: errorMessage(error) }))
+        ...(refusal ??
+          (expired ? handOff.failure : launchFailure) ?? { error: errorMessage(error) })
       })
       return expired ? timedOut(ctx, failed) : failed.run
     }

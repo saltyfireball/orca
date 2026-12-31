@@ -72,7 +72,7 @@ export const ShareAcceptDelivery = lazyZodSchema(() =>
 )
 
 // The teammate declined the share: its owner sees so, and a new share id asks them again.
-export const ShareDeclinedDelivery = lazyZodSchema(() =>
+const ShareDeclinedDelivery = lazyZodSchema(() =>
   z
     .object({ ...ShareDeliveryFields, kind: z.literal('share_declined'), accountId: Id })
     .refine(isOnItsShare)
@@ -84,7 +84,7 @@ export const MAX_HELD_MESSAGE_CHARS = 1024 * 1024 - 4 * 1024
 
 // A teammate's message held while the host was away, sealed to the host's hello hostKey. Only the
 // host can open it; the sender it names is checked against the host's own share device rows.
-export const ShareSendDelivery = lazyZodSchema(() =>
+const ShareSendDelivery = lazyZodSchema(() =>
   z
     .object({
       ...ShareDeliveryFields,
@@ -126,7 +126,7 @@ export function shareOfferPath(botId: string, shareId: string): string {
 
 const MAX_SHARE_HELD_STATES = 500
 
-export const SHARE_HELD_STATES = ['waiting', 'delivered', 'not_sent'] as const
+const SHARE_HELD_STATES = ['waiting', 'delivered', 'not_sent'] as const
 
 export const ConnectorSharesMineSchema = lazyZodSchema(() =>
   z.object({

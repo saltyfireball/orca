@@ -14,7 +14,7 @@ const CrewRowApproval = lazyZodSchema(() =>
     askedAt: z.string().optional()
   })
 )
-export const CrewRow = lazyZodSchema(() =>
+const CrewRow = lazyZodSchema(() =>
   z.object({
     partyKey: z.string(),
     role: z.enum(['manager', 'worker', 'peer']),
@@ -50,7 +50,7 @@ export const CrewRow = lazyZodSchema(() =>
   })
 )
 export type OrchestrationCrewRow = z.infer<typeof CrewRow>
-export const CrewSnapshot = lazyZodSchema(() =>
+const CrewSnapshot = lazyZodSchema(() =>
   z.object({
     status: z.enum(['ok', 'unknown']),
     sections: z.object({
@@ -72,7 +72,7 @@ export const WorkerApprovalsSubscribeParams = lazyZodSchema(() =>
 export const WorkerApprovalsUnsubscribeParams = lazyZodSchema(() =>
   z.object({ subscriptionId: z.string().min(1) })
 )
-export const WorkerApprovalEntry = lazyZodSchema(() =>
+const WorkerApprovalEntry = lazyZodSchema(() =>
   CrewRowApproval.extend({
     worker: CrewRow.omit({ approvals: true })
   })

@@ -10,7 +10,10 @@ import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as RequestOutcome from '../../runtime/rpc/methods/orchestration/messaging/bot-request-outcome'
 import { agentQuestionNotices } from '../../runtime/rpc/methods/orchestration/messaging/agent-question-notices'
-import { chatTurnRunning } from '../../native-chat/agent-session-wire/observations/chat-turn-running'
+import {
+  chatTurnRunning,
+  type ObservedChatStateReader
+} from '../../native-chat/agent-session-wire/observations/chat-turn-running'
 import { startBotSession } from '../../bots/chats/bot-chat-session'
 import { botHomeFolder } from '../../bots/workspaces/bot-home'
 import { botRulesBlock } from '../../bots/turns/bot-preamble'
@@ -47,7 +50,10 @@ vi.mock('electron', () => ({
   app: { getPath: () => testState.dir, getVersion: () => '0.0.0' },
   safeStorage: { isEncryptionAvailable: () => false }
 }))
-vi.mock('../../telemetry/client', () => ({ track: vi.fn() }))
+vi.mock('../../telemetry/client', () => ({
+  track: vi.fn(),
+  recordDailyFeatureInteraction: vi.fn()
+}))
 
 // Lets one test hold the turn-end hook back, so the question reconciler decides before it.
 const turnEndHook = vi.hoisted(() => ({ held: false }))
@@ -344,7 +350,7 @@ describe('a bot on a custom ACP agent', () => {
       () => (requests('session/prompt').length === 2 ? true : null),
       'the question reaching the agent'
     )
-    let readChat: Parameters<typeof agentQuestionNotices>[3]
+    let readChat: ObservedChatStateReader | undefined
     const stop = requireHost().subscribeTurnCompletions({
       id: 'test-reconciler',
       emit: () => undefined,
@@ -356,7 +362,10 @@ describe('a bot on a custom ACP agent', () => {
     // completed turn: a send still owed reads as running, and the fork then leaves it to the notice.
     await until(async () => {
       const state = await readChat?.(sessionId)
-      return state?.latestRequest?.turnState === 'completed' && !chatTurnRunning(state)
+      return state &&
+        state !== 'overtaken' &&
+        state.latestRequest?.turnState === 'completed' &&
+        !chatTurnRunning(state)
         ? true
         : null
     }, 'the chat reading as stopped')
@@ -365,9 +374,17 @@ describe('a bot on a custom ACP agent', () => {
       runtime,
       `session:${sessionId}`,
       [admitted.message.id],
-      readChat
+      async (id) => {
+        const state = await readChat?.(id)
+        return state && state !== 'overtaken' ? state : null
+      }
     )
-    write({ messageId: admitted.message.id, taker: `session:${sessionId}`, kind: 'bot' })
+    write({
+      messageId: admitted.message.id,
+      taker: `session:${sessionId}`,
+      kind: 'bot',
+      takerStillReads: false
+    })
     stop?.()
     const toAsker = db.db
       .prepare('SELECT body FROM messages WHERE to_handle = ?')

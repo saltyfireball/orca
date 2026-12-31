@@ -41,6 +41,12 @@ vi.mock('react-native-svg', () =>
       .concat([['default', 'Svg']])
   )
 )
+vi.mock('react-native-reanimated', async () =>
+  (await import('../../fork/phone-compat/phone-compat-expo')).phoneCompatReanimated()
+)
+vi.mock('expo-modules-core', async () =>
+  (await import('../../fork/phone-compat/phone-compat-expo')).phoneCompatExpo()
+)
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: { getItem: async () => null, setItem: async () => {} }
 }))
@@ -82,6 +88,10 @@ vi.mock('../../components/list/SwipeRowActions', () => ({
   }: {
     children: (guard: (press: () => void) => () => void) => unknown
   }) => children((press) => press)
+}))
+vi.mock('react-native-gesture-handler', async () => ({
+  Gesture: (await import('../phone-compat/phone-compat-native')).chainable(),
+  GestureDetector: 'GestureDetector'
 }))
 vi.mock('../../platform/accessibility/use-reduced-motion', () => ({
   useReducedMotionEnabled: () => true,

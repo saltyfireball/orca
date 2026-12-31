@@ -152,6 +152,6 @@ it('keeps the time over an app restart', async () => {
   await online()
   expect(sent).toEqual([])
   expect(captions()).toEqual([
-    expect.stringMatching(/^Written yesterday, 10:15\sPM, not sent before Orca closed$/)
+    expect.stringMatching(/^Written yesterday, 10:15\sPM — tap Send to send it$/)
   ])
 })

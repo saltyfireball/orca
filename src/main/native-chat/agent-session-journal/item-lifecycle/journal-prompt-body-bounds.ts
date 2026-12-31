@@ -6,8 +6,8 @@ import type {
   AgentJournalQuestion,
   AgentJournalQuestionItem,
   AgentJournalFreeTextInput
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { isPlanApprovalSubject } from '../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { isPlanApprovalSubject } from '#shared/agent-session/requests/prompts/agent-session-approval-subject'
 import { forkApprovalWithCut, forkCutCharacters } from '#shared/fork/approval-cut'
 import { boundInlineText, boundPayload, JOURNAL_PROMPT_TEXT_LIMITS } from './journal-payload-bounds'
 

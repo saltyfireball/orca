@@ -21,7 +21,7 @@ import { resolveAgentConversation } from '../../runtime/agent-conversations/agen
 import { AgentConversationRefusal } from '../../runtime/agent-conversations/agent-conversation-refusal'
 import { forkPairingAgentCaller, type GateContext } from '../pairing-person/pairing-person-gate'
 import { forkPauseAllRefusal } from '../pause-all/pause-all-state'
-import { pausedBotOfOwnChat } from '../../bots/chats/bot-paused-mail'
+import { pausedBotOfChat } from '../../bots/chats/bot-paused-mail'
 
 type CallerContext = GateContext
 
@@ -62,12 +62,12 @@ export function forkAgentPauseAllLine(agent: string, command: string, paused: st
 /** BAD-1439: an agent's message into the own chat of one paused bot is refused, as that bot's mail
  *  waits; the person's goes (they paused it, and their send is their own act). */
 export function forkAgentPausedBotLine(
-  runtime: Parameters<typeof pausedBotOfOwnChat>[0],
+  runtime: Parameters<typeof pausedBotOfChat>[0],
   sessionId: string,
   agent: string,
   command: string
 ): string | null {
-  const bot = pausedBotOfOwnChat(runtime, sessionId)
+  const bot = pausedBotOfChat(runtime, sessionId)
   return bot
     ? `Bot ${bot.name} is paused, and ${agent} ran \`${command}\` into its own chat: a paused bot's chats start no turn from an agent, as its mail waits. Only the user resumes it: ask them to choose Resume bot on its row in Orca, or to send it themselves. Nothing was sent.`
     : null

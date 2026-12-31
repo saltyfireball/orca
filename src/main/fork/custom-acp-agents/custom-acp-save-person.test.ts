@@ -31,7 +31,10 @@ vi.mock('electron', () => ({
   app: { getPath: () => tmpdir(), getVersion: () => '0.0.0' },
   safeStorage: { isEncryptionAvailable: () => false }
 }))
-vi.mock('../../telemetry/client', () => ({ track: vi.fn() }))
+vi.mock('../../telemetry/client', () => ({
+  track: vi.fn(),
+  recordDailyFeatureInteraction: vi.fn()
+}))
 
 const TOKEN = 'made-up-token-4b2d'
 let userData = ''

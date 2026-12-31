@@ -9,8 +9,8 @@ import {
   useBotHostOrcaAccountSettled
 } from '@/lib/bot-host-orca-account'
 import { useBotHostHas, useBotHostVerified } from '@/lib/bot-host-status'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { ORCA_ACCOUNT_APPROVE_IN_BROWSER_RUNTIME_CAPABILITY } from '../../../../../shared/orca-account-runtime-capabilities'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { ORCA_ACCOUNT_APPROVE_IN_BROWSER_RUNTIME_CAPABILITY } from '#shared/orca-account-runtime-capabilities'
 import { useForkHostOtherCloud } from '@/fork/host-cloud/fork-host-cloud'
 import type { ForkHostOtherCloud } from '@/fork/host-cloud/fork-host-cloud-link'
 import { ForkHostCloudNotice } from '@/fork/host-cloud/ForkHostCloudNotice'
@@ -123,7 +123,7 @@ export function BotHostSignInBlocked({
 }
 
 /** What an older server shows where Sign in on <server> would be. */
-export function signInUpdateFirst(host: string): string {
+function signInUpdateFirst(host: string): string {
   return translate(
     'bots.host.signIn.updateFirst',
     'Update Orca on {{host}}, then sign it in from here.',

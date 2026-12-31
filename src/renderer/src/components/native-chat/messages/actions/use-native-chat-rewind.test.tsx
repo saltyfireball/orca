@@ -4,8 +4,8 @@ import type { ReactNode } from 'react'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { useAppStore } from '@/store'
-import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { EMPTY_STRUCTURED_AGENT_SESSION } from '../../../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import { EMPTY_STRUCTURED_AGENT_SESSION } from '#shared/agent-session/view/live-read/structured-agent-session-reducer'
 import type { ConfirmationDialogContextValue } from '@/lib/confirmation/confirmation-dialog-context'
 import {
   NativeChatViewTabContext,
@@ -13,7 +13,7 @@ import {
 } from '../../pane/ownership/native-chat-view-memory'
 import { useNativeChatRewind } from './use-native-chat-rewind'
 import type { StructuredAgentSessionWriteOutcome } from '../../session/structured/writes/use-structured-agent-session-mutate'
-import type { AgentSessionRewindResult } from '../../../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import type { AgentSessionRewindResult } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
 
 const TAB = { tabId: 'tab-1', worktreeId: 'wt-1' }
 

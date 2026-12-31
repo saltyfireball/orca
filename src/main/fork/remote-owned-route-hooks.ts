@@ -8,7 +8,7 @@ import { forkRemoteFollowUps } from './remote-follow-ups/remote-follow-up-hooks'
 
 export {
   getRemoteDispatch,
-  recordRemoteAskAnswered
+  recordRemoteAskMail
 } from '../runtime/orchestration/db/remote-owned/remote-dispatch-records'
 
 export { refuseRemoteItemMail } from '../runtime/orchestration/federation/remote-owned/remote-owned-item-mail'

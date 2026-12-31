@@ -1,6 +1,6 @@
 import { mailboxOwnerPane } from './mailbox-owner-pane'
 import { SleepingMailHeldWorkspaces } from './sleeping-mail-held-workspaces'
-import { agentProviderSessionsEqual } from '../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import { forkPauseAllHoldsWorkerWake } from '../../../../fork/pause-all/pause-all-worker-wakes'
 import { mailWakeObligation, type SleptMailRecord } from './mail-wake-obligation'
 import type { OrchestrationDb } from '../../db/orchestration-db'

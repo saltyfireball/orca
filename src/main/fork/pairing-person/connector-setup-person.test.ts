@@ -156,6 +156,8 @@ const CONNECTORS: {
         'bots.plugin.connect',
         { botId: 'bot-a', pluginKey: 'acme.chat', app: 'chat', login: { token: SECRET } }
       ],
+      ['bots.plugin.signIn', { botId: 'bot-a', signIn: 'sign-1' }],
+      ['bots.plugin.stopSignIn', { botId: 'bot-a', signIn: 'sign-1' }],
       ['bots.plugin.retry', { botId: 'bot-a', accountId: 'acct-1' }],
       ['bots.plugin.disconnect', { botId: 'bot-a', accountId: 'acct-1' }]
     ],
@@ -209,6 +211,7 @@ beforeEach(async () => {
   // No plugin chat app host either.
   runtime.parts.bots.chatAppHostLifecycle = {
     ...runtime.parts.bots.larkHostLifecycle,
+    signIns: { stop: () => reached.add(calling) },
     ensureStarted: async () => {
       reached.add(calling)
       return { status: 'off' } as const
@@ -305,7 +308,7 @@ describe.each(CONNECTORS)(
       for (const [method, params] of held) {
         // Allowed, the call reaches upstream's handler, which says this host is signed out or Lark is off.
         await expect(cliCall(method, params), method).resolves.toMatchObject({
-          result: { ok: method === 'bots.teams.cancel' }
+          result: { ok: ['bots.teams.cancel', 'bots.plugin.stopSignIn'].includes(method) }
         })
       }
       expect([...reached].sort()).toEqual(reaching(heldNames))

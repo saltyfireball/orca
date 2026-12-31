@@ -32,7 +32,10 @@ import {
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
 import { TERMINAL_SEND_METHODS } from '../../runtime/rpc/methods/terminal/terminal-send-method'
 
-vi.mock('../../telemetry/client', () => ({ track: vi.fn() }))
+vi.mock('../../telemetry/client', () => ({
+  track: vi.fn(),
+  recordDailyFeatureInteraction: vi.fn()
+}))
 vi.mock('../../telemetry/cohort-classifier', () => ({ getCohortAtEmit: () => ({}) }))
 
 const SESSION = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'

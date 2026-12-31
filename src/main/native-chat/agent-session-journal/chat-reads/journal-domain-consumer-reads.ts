@@ -1,10 +1,10 @@
-import type { NativeChatTaskList } from '../../../../shared/native-chat/input/task-lists/native-chat-task-list'
+import type { NativeChatTaskList } from '#shared/native-chat/input/task-lists/native-chat-task-list'
 import type {
   AgentJournalRenderItem,
   AgentJournalSnapshot,
   AgentJournalSubmission
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { firstStructuredAgentSessionPrompt } from '../../../../shared/agent-session/requests/structured-agent-session-first-prompt'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { firstStructuredAgentSessionPrompt } from '#shared/agent-session/requests/structured-agent-session-first-prompt'
 import {
   journalDomainSubmission,
   journalDomainInputForItem
@@ -24,6 +24,7 @@ import {
   readJournalDomainPromptItem,
   readJournalDomainRunMentions,
   readJournalDomainSendFingerprints,
+  readJournalDomainTurnContinuation,
   readJournalDomainTurnRanSince
 } from './journal-domain-send-and-prompt-reads'
 import {
@@ -63,13 +64,20 @@ export type JournalConsumerRead =
   /** Fork (BAD-1621): when the owner last typed into the chat, at or after `sinceMs`. */
   | { kind: 'fork-owner-typed-at'; sinceMs: number }
   | { kind: 'usage-limited-workflows' }
+  | { kind: 'turn-continuation'; turnItemIds: readonly string[] }
 
 export type JournalConsumerReadResult =
   | { kind: 'naming-prompt'; prompt: string }
   | { kind: 'automation-run'; snapshot: AgentJournalSnapshot }
   | { kind: 'bot-memory-sources'; sources: BotMemorySources }
   | { kind: 'automation-result-notes'; snapshot: AgentJournalSnapshot }
-  | { kind: 'operation-window'; window: JournalOperationWindow }
+  | {
+      kind: 'operation-window'
+      window: JournalOperationWindow
+      readerRows: number
+      windowSequences: number
+      caller: JournalOperationWindowAnchors['caller']
+    }
   | { kind: 'turn-attribution'; attributions: JournalTurnAttribution[] }
   | { kind: 'prompt-item'; item: AgentJournalRenderItem | null }
   | { kind: 'latest-task-list'; list: NativeChatTaskList | null }
@@ -86,6 +94,7 @@ export type JournalConsumerReadResult =
   | { kind: 'accepted-send-of-row'; submission: AgentJournalSubmission | null }
   | { kind: 'first-submitted-prompt'; first: JournalFirstSubmittedPrompt }
   | { kind: 'fork-owner-typed-at'; at: number | null }
+  | { kind: 'turn-continuation'; submission: AgentJournalSubmission | null }
   | { kind: 'usage-limited-workflows'; runs: JournalUsageLimitedWorkflow[] }
 
 /** Consumer-specific populations never hydrate an unrelated conversation. */
@@ -133,7 +142,10 @@ export function readJournalDomainConsumer(
     case 'operation-window':
       return {
         kind: operation.kind,
-        window: readJournalDomainOperationWindow(scope, operation.anchors)
+        window: readJournalDomainOperationWindow(scope, operation.anchors),
+        readerRows: scope.work.rows,
+        windowSequences: scope.work.windowSequences ?? 0,
+        caller: operation.anchors.caller
       }
     case 'prompt-item':
       return { kind: operation.kind, item: readJournalDomainPromptItem(scope, operation.end) }
@@ -158,6 +170,11 @@ export function readJournalDomainConsumer(
       return {
         kind: operation.kind,
         sent: readJournalDomainOperationSent(scope, operation.operationId)
+      }
+    case 'turn-continuation':
+      return {
+        kind: operation.kind,
+        submission: readJournalDomainTurnContinuation(scope, operation.turnItemIds)
       }
     case 'automation-run':
       break

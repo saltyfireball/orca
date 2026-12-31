@@ -23,7 +23,10 @@ vi.mock('electron', () => ({
   app: { getPath: () => testState.dir, getVersion: () => '0.0.0' },
   safeStorage: { isEncryptionAvailable: () => false }
 }))
-vi.mock('../../telemetry/client', () => ({ track: vi.fn() }))
+vi.mock('../../telemetry/client', () => ({
+  track: vi.fn(),
+  recordDailyFeatureInteraction: vi.fn()
+}))
 
 // Starts a real agent program under Orca's supervisor and the real chat host: seconds, not ms.
 it("tells the watcher of a chat's commit call, and of nothing else it does", async () => {

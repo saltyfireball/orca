@@ -1,10 +1,10 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { readFetchResponseTextWithinLimit } from '../../../shared/network/fetch-response-body'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import { errorMessage } from '../../../shared/errors/error-message'
-import { getVersionChannel } from '../../../shared/updater/release-channel'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { readFetchResponseTextWithinLimit } from '#shared/network/fetch-response-body'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { errorMessage } from '#shared/errors/error-message'
+import { getVersionChannel } from '#shared/updater/release-channel'
 import {
   forkLivePolicyCacheName,
   forkLivePolicyUrl

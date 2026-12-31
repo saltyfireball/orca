@@ -14,7 +14,7 @@ vi.mock('../../transport/connection/host-client-hooks', () => {
           sendRequest: async () => ({ id: '1', ok: true, result: answers[hostId] })
         })
       }
-      return { client: clients.get(hostId), clientId: hostId }
+      return { client: clients.get(hostId), clientId: hostId, state: 'connected' }
     }
   }
 })
@@ -56,7 +56,7 @@ afterEach(() => {
 })
 
 function Library({ host }: { host: string }) {
-  const { query, pages } = useArtifactLibrary(host, true, () => true)
+  const { query, pages } = useArtifactLibrary(host)
   shown[host] = query.isError
     ? 'refused'
     : pages?.flatMap((page) =>

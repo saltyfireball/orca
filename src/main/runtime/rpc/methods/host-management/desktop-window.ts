@@ -1,7 +1,7 @@
 import {
   DESKTOP_OPEN_MOBILE_PAIRING_METHOD,
   DesktopOpenMobilePairingParamsSchema
-} from '../../../../../shared/remote-runtime/pairing/paired-desktop-mobile-offer-contract'
+} from '#shared/remote-runtime/pairing/paired-desktop-mobile-offer-contract'
 import { defineMethod } from '../../core'
 import { forkMobilePairingOpenPerson } from '../../../../fork/pairing-person/mobile-pairing-person'
 import {
@@ -19,7 +19,7 @@ export const DESKTOP_WINDOW_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: async (): Promise<RpcResultByMethod['desktop.openWindowInBackground']> => ({
-      requested: requestBackgroundWindowOpen()
+      requested: await requestBackgroundWindowOpen()
     })
   }),
   // Opens Settings > Mobile on screen; owner desktop only, never mints or returns credentials.
@@ -36,7 +36,7 @@ export const DESKTOP_WINDOW_METHODS = [
       // Fork (BAD-1727): Settings > Mobile mints a phone link on open; an agent's waits for a person.
       await forkMobilePairingOpenPerson(ctx, environmentId, report)
       return {
-        opened: requestMobilePairingUiOpen(environmentId),
+        opened: await requestMobilePairingUiOpen(environmentId),
         host: environmentId ?? 'local'
       }
     }

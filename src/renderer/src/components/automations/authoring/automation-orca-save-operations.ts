@@ -16,7 +16,10 @@ import {
   listAutomationsForTarget,
   updateAutomationForTarget
 } from '../hosts/automation-host-client'
-import { createAutomationAtDestination } from '../hosts/automation-owner-action-runner'
+import {
+  createAutomationAtDestination,
+  updateAutomationAtDestination
+} from '../hosts/automation-owner-action-runner'
 import {
   dispatchAutomationDelete,
   dispatchAutomationReread,
@@ -30,26 +33,37 @@ import {
   revalidateAutomationCreateDestination,
   type AutomationCreateDestination
 } from './automation-create-destination'
+import {
+  automationMoveKey,
+  automationMoveRevision,
+  revisedAutomationMoveFields,
+  type AutomationMoveAttempt,
+  type AutomationMoveInput
+} from './automation-move-attempt'
+import type { AutomationDraft } from './AutomationEditorDialog'
 import type { AutomationHostTarget } from '../hosts/automation-host-client'
 import type { AutomationAuthorityChangeReason } from '../hosts/automation-host-invalidation'
 import type { AutomationSaveContext } from './automation-save-context'
 import { automationAuthorityCatalogKey } from '../hosts/automation-host-catalog-types'
-import { withoutIgnoredRruleParts } from '../../../../../shared/automations/scheduling/automation-schedule-parsing'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { normalizeAutomationPrecheck } from '#shared/automations/launch/automation-precheck'
+import { canonicalAutomationSchedule } from '#shared/automations/scheduling/automation-schedule-canonical-form'
+import { withoutIgnoredRruleParts } from '#shared/automations/scheduling/automation-schedule-parsing'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { forkAutomationMcpProfileCarry } from '@/fork/agent-profiles/automation-mcp-profile-move'
 
 export type AutomationMoveOperationContext = {
   automationDispatchContext: AutomationDispatchContext
   editingRowKey: string | null
   automationDialogTarget: AutomationHostTarget
-  moveCreationKeysRef: { current: Map<string, string> }
+  draftAtOpen: AutomationDraft | null
+  moveAttemptsRef: { current: Map<string, AutomationMoveAttempt> }
   invalidateWrittenHost: (
     ref: StableAutomationCatalogRef,
     reason: AutomationAuthorityChangeReason
   ) => void
 }
 
-export type AutomationEditDestinationInput = {
+type AutomationEditDestinationInput = {
   currentAutomation: Automation | null
   editingAutomationId: string | null
   editingDestination: {
@@ -67,7 +81,7 @@ export type AutomationEditDestinationInput = {
   rowRecoveryHost: (rowKey: string | null) => { stableKey: string } | null
 }
 
-export type AutomationEditDestinationResult =
+type AutomationEditDestinationResult =
   | {
       ok: true
       editDestination: AutomationDestination | undefined
@@ -154,7 +168,7 @@ export async function moveAutomationToDestination(
   context: AutomationMoveOperationContext,
   source: Automation | null,
   target: AutomationCreateDestination,
-  input: AutomationCreateInput
+  input: AutomationMoveInput
 ): Promise<{ saved: AutomationDispatchResult<Automation>; originalRemoved: boolean }> {
   if (!source) {
     return {
@@ -173,28 +187,78 @@ export async function moveAutomationToDestination(
     }
   }
 
-  const operationKey = `${source.id}:${target.entry.stableKey}`
-  const creationKey = context.moveCreationKeysRef.current.get(operationKey) ?? createBrowserUuid()
-  context.moveCreationKeysRef.current.set(operationKey, creationKey)
-  const created = toDispatchResult(
+  const owner = { authority: target.authority, selector: target.destination.selector }
+  const operationKey = automationMoveKey(
+    context.automationDialogTarget,
+    source.id,
+    target.entry.stableKey
+  )
+  const existing = input.workspaceMode === 'existing'
+  // Matches what the destination stores, so a lost write that landed is recognized as ours.
+  const definition = {
+    ...input,
+    name: input.name.trim(),
+    workspaceId: existing ? input.workspaceId : null,
+    baseBranch: existing ? null : input.baseBranch,
+    setupDecision: existing ? undefined : input.setupDecision,
+    setupTrustHash: existing ? undefined : input.setupTrustHash,
+    reuseSession: existing && (input.reuseSession ?? false),
+    precheck: normalizeAutomationPrecheck(input.precheck),
+    // The destination refuses parts this host dropped (#45519).
+    rrule: canonicalAutomationSchedule(withoutIgnoredRruleParts(input.rrule))
+  }
+  const attempts = context.moveAttemptsRef.current
+  const previous = attempts.get(operationKey)
+  const attempt: AutomationMoveAttempt = previous ?? {
+    creationKey: createBrowserUuid(),
+    seen: null,
+    sent: [],
+    draftAtOpen: context.draftAtOpen,
+    openedFrom: { source, copy: source },
+    confirmed: null
+  }
+  attempts.set(operationKey, attempt)
+  // Its reply may be lost after it stored this revision. With a known copy it stores nothing.
+  if (!attempt.seen) {
+    attempt.sent.push(definition)
+  }
+  let saved = toDispatchResult(
     await createAutomationAtDestination(
       target.authority,
-      // Why: the destination refuses parts this host dropped; send the cadence that actually runs (#45519).
       // Fork (BAD-800): the copy keeps the original's MCP profile, or the destination refuses it.
       {
-        ...input,
+        ...definition,
         ...forkAutomationMcpProfileCarry(source),
-        timezoneExplicit: source.timezoneExplicit,
-        rrule: withoutIgnoredRruleParts(input.rrule),
-        creationKey
+        creationKey: attempt.creationKey
       },
       target.destination
     )
   )
-  if (!created.ok) {
-    return { saved: created, originalRemoved: false }
+  if (!saved.ok) {
+    return { saved, originalRemoved: false }
   }
   context.invalidateWrittenHost(target.entry.stableRef, 'definition')
+
+  // A replayed create returns the previous copy, so bring it up to date before deleting the source.
+  const revised = previous && revisedAutomationMoveFields(attempt, definition, saved.value)
+  if (revised?.size) {
+    attempt.sent.push(definition)
+    saved = toDispatchResult(
+      await updateAutomationAtDestination(
+        owner,
+        saved.value.id,
+        automationMoveRevision(revised, definition, saved.value),
+        revised.has('projectId') ? target.destination : undefined
+      )
+    )
+    if (!saved.ok) {
+      return { saved, originalRemoved: false }
+    }
+    context.invalidateWrittenHost(target.entry.stableRef, 'definition')
+  }
+  attempt.seen = saved.value
+  attempt.sent = [definition]
+  attempt.confirmed = { source, copy: saved.value }
 
   const removed = await dispatchAutomationDelete(
     context.automationDispatchContext,
@@ -202,8 +266,8 @@ export async function moveAutomationToDestination(
     () => deleteAutomationForTarget(source, context.automationDialogTarget)
   )
   if (removed.ok) {
-    context.moveCreationKeysRef.current.delete(operationKey)
-    return { saved: created, originalRemoved: true }
+    attempts.delete(operationKey)
+    return { saved, originalRemoved: true }
   }
 
   // A transport error is not proof that deletion failed; verify the source copy.
@@ -216,8 +280,8 @@ export async function moveAutomationToDestination(
       ) ?? null
   )
   if (reread.ok && reread.value === null) {
-    context.moveCreationKeysRef.current.delete(operationKey)
-    return { saved: created, originalRemoved: true }
+    attempts.delete(operationKey)
+    return { saved, originalRemoved: true }
   }
 
   const message =
@@ -232,7 +296,7 @@ export async function moveAutomationToDestination(
       message
     ).replace('{host}', () => target.entry.authorityLabel)
   )
-  return { saved: created, originalRemoved: false }
+  return { saved, originalRemoved: false }
 }
 
 /** Writes a new automation through the destination's owner-qualified RPC. */

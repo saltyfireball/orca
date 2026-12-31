@@ -1,9 +1,9 @@
 import { Check, Star } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { BotItemQuickReply } from '../../../../../../shared/bots/items/bot-item-ask'
+import type { BotItemQuickReply } from '#shared/bots/items/bot-item-ask'
 // BAD-1965: hidden and direction characters drawn as [U+XXXX] marks; display only.
-import { forkShownText } from '../../../../../../shared/fork/question-visible-text'
+import { forkShownText } from '#shared/fork/question-visible-text'
 import {
   MULTI_REPLY_ROW,
   MULTI_REPLY_SECONDARY,

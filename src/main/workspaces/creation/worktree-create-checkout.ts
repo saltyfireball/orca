@@ -13,10 +13,10 @@ import { resolveCreatedWorktree } from './created-worktree-reconciliation'
 import { runOrcaWorktreeMutation } from '../catalog/orca-worktree-mutation-echo'
 import type { RemoteTrackingBase } from '../../runtime/repositories/runtime-remote-fetch-controller'
 import * as fork from '../../fork/worktree-create/local-git-worktree-create-hooks'
-import type { Repo } from '../../../shared/repository/repo-types'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import type { CreateWorktreeArgs } from '../../../shared/worktree/create-types'
-import type { GitPushTarget, GitWorktreeInfo } from '../../../shared/worktree/types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { CreateWorktreeArgs } from '#shared/worktree/create-types'
+import type { GitPushTarget, GitWorktreeInfo } from '#shared/worktree/types'
 import {
   failedWorktreeCreationNeedsRetirement,
   retireGeneratedWorktreeName

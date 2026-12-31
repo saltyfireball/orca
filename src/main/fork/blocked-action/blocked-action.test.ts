@@ -80,7 +80,8 @@ async function claudeChat() {
     sessions,
     now: () => clock,
     readStatusState: async () => (await journal.reads.statusState()) ?? null,
-    readChildWork: () => undefined
+    readChildWork: () => undefined,
+    reobserve: () => {}
   })
   turns.subscribe({
     id: 'alerts',

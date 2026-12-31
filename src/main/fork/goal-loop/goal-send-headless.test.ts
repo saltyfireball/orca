@@ -20,7 +20,10 @@ vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },
   safeStorage: { isEncryptionAvailable: () => false }
 }))
-vi.mock('../../telemetry/client', () => ({ track: vi.fn() }))
+vi.mock('../../telemetry/client', () => ({
+  track: vi.fn(),
+  recordDailyFeatureInteraction: vi.fn()
+}))
 
 const AGENT_SOURCE = `process.stdout.write('> ')
 process.stdin.on('data', (d) => process.stdout.write('got: ' + String(d).trim() + '\\r\\n> '))

@@ -202,6 +202,7 @@ const KnownItemBody = z.discriminatedUnion('kind', [
     personOnly: z.literal(true).optional(),
     declineFeedback: z.literal(true).optional(),
     forkCut: z.number().optional(),
+    withoutCommand: z.literal(true).optional(),
     detail: z.string().nullable(),
     options: z.array(PromptOption),
     resolution: Resolution

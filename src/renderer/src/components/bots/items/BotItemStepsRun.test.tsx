@@ -5,9 +5,12 @@ import { act, cleanup, fireEvent, render as renderBare, screen } from '@testing-
 import { afterEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { dispatchTerminalCommandFinishedEvent } from '@/lib/terminal/output/terminal-command-finished-event'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { botItemStepsFromEvents } from '../../../../../shared/bots/bot-item-steps'
 import type { BotStepTerminal } from '../../../fork/bot-owner-steps/use-bot-step-terminal'
 import { BotItemSteps } from './BotItemSteps'
+
+const LEAF = '11111111-1111-4111-8111-111111111111'
 
 afterEach(cleanup)
 
@@ -46,9 +49,9 @@ it('runs once on a double click, then shows exit 0 when that terminal finishes',
   expect(screen.getByRole('status').textContent).toBe('Run: still running')
   expect((screen.getByRole('button', { name: 'Run' }) as HTMLButtonElement).disabled).toBe(true)
 
-  act(() => dispatchTerminalCommandFinishedEvent('wt-1', 0, 'other-tab'))
+  act(() => dispatchTerminalCommandFinishedEvent('wt-1', 0, makePaneKey('other-tab', LEAF)))
   expect(screen.getByRole('status').textContent).toBe('Run: still running')
-  act(() => dispatchTerminalCommandFinishedEvent('wt-1', 0, 'tab-1'))
+  act(() => dispatchTerminalCommandFinishedEvent('wt-1', 0, makePaneKey('tab-1', LEAF)))
   expect(screen.getByRole('status').textContent).toBe('Run: exit 0')
   expect((screen.getByRole('button', { name: 'Run' }) as HTMLButtonElement).disabled).toBe(false)
 })
@@ -60,10 +63,10 @@ it('shows the exit number, and ran when the shell gave none', () => {
     run: () => ({ tabId: 'tab-2' })
   })
   fireEvent.click(screen.getByRole('button', { name: 'Run' }))
-  act(() => dispatchTerminalCommandFinishedEvent('wt-1', 3, 'tab-2'))
+  act(() => dispatchTerminalCommandFinishedEvent('wt-1', 3, makePaneKey('tab-2', LEAF)))
   expect(screen.getByRole('status').textContent).toBe('Run: exit 3')
   fireEvent.click(screen.getByRole('button', { name: 'Run' }))
-  act(() => dispatchTerminalCommandFinishedEvent('wt-1', null, 'tab-2'))
+  act(() => dispatchTerminalCommandFinishedEvent('wt-1', null, makePaneKey('tab-2', LEAF)))
   expect(screen.getByRole('status').textContent).toBe('Run: ran')
 })
 

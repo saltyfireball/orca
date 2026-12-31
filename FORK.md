@@ -4692,9 +4692,10 @@ ones `SLRM-123 `).
     `ForkUpdateCheckWatch` (`src/main/fork/dev-update/update-check-watch.ts`, a layer of the
     updater's class chain) keeps the chain alive: after any check settles, and on each poll of
     the update nudge (every 30 minutes and on wake and focus, on either channel; the watch adds
-    no timer of its own), it releases an orphaned launch flag (its attempt gone), ends a Checking
-    status no check has owned for 10 minutes and arms a missing timer (the time the daily check
-    has left, which `dev` clamps to 10 minutes). A fired timer clears its
+    no timer of its own), it ends a Checking status no check has owned for 10 minutes and arms a
+    missing timer (the time the daily check
+    has left, which `dev` clamps to 10 minutes). Upstream releases an orphaned launch flag (its attempt gone)
+    itself since v1.4.329, so the watch no longer does. A fired timer clears its
     handle, so an armed timer can be told from a spent one. Every check writes to the trace:
     `updater_check_started` (trigger `automatic` or `manual`, channel, app version, attempt),
     `updater_check_result` (`outcome` is the status that ended it: `not-available`, `available`
@@ -10103,6 +10104,10 @@ ones `SLRM-123 `).
     it asks only the fork's URL (fails on a URL naming upstream's repository) and applies its
     policy; a 404 with upstream's 50 percent policy in the old cache file leaves no policy and the
     runtime off; the committed fork files parse.
+    Upstream's staged helpers (the terminal host built with the JIT, a download since v1.4.329) have a
+    policy of their own, which a fork build read from upstream's repository until BAD-2289. It reads
+    `config/fork-bun-aot-policy/staged-helpers/{next,stable}.json` now (no helper is on), cached under
+    the fork's name: `forkBunAotStagedPolicyUrl`, hook in `bun-aot-staged-rollout.ts`.
   - **Agent state rules and release asset policies (BAD-2079).** Upstream reads three more files
     from its own releases every four hours in a packaged build: the agent state rules (how an agent's
     working or waiting state is read), the WSL hosts policy (Windows, behind its gate) and the
@@ -17349,7 +17354,7 @@ ones `SLRM-123 `).
   - **Upstream hooks.** `register-app-menu.ts` (`forkHelpSubmenu` around the Help items, from
     `app-menu-hooks.ts`), `gpu-acceleration-about-panel.ts`, `HelpMenuItems.tsx`,
     `SidebarFeedbackDialog.tsx`, `GeneralSupportSection.tsx`, `StarNagCard.tsx`, `Landing.tsx`,
-    `orca-star.ts`, `share-card-utils.tsx`, `ProjectSecretsSection.tsx`, `release-channel.ts`
+    `orca-star.ts`, `ShareCardFooter.tsx`, `ProjectSecretsSection.tsx`, `release-channel.ts`
     (`getReleaseNotesUrlForVersion`), and on the phone `about-screen.tsx`,
     `mobile-settings-menu-items.ts` and `ProtocolBlockScreen.tsx`. On a merge, a new upstream link
     to orca.dev, stablyai/orca, Discord or X that a person clicks takes a Blackfish link from
@@ -17419,7 +17424,7 @@ ones `SLRM-123 `).
     (icons and title), `mac-menu-bar-image.ts`, `main-index-hooks.ts` (fork file), `TitlebarLeftControls.tsx`,
     `HelpMenuItems.tsx`, `orca-logo-settings-icon.tsx`, `OnboardingFlow.tsx` (the logo import line),
     `landing-layout.tsx` (`LandingBrand`), `app-icon-urls.ts`, `AppIconSelector.tsx` (the built-in list),
-    `share-card-utils.tsx` and `HomeSlide.tsx` (`OrcaLogo`), `web-index.html` (favicon),
+    `ShareCardArtwork.tsx` and `HomeSlide.tsx` (`OrcaLogo`), `web-index.html` (favicon),
     `WebConnect.tsx`, `web-runtime-environment.ts`, `web/main.tsx`, `web-app-api.ts`,
     `native-chat-mcp-server-text.ts`. On a merge, a new upstream reference to `resources/logo.svg`,
     `resources/icon*.png`, `resources/app-icons/`, `resources/tray/` or `resources/build/icon.*`
@@ -18529,6 +18534,7 @@ Apply these in this order. Each one is a single commit.
 936. `BAD-2282 The command guard reads a program named by a variable as what the command sets it to, for every rule, with its arguments; one whose value is not shown is refused only beside words a rule refuses, such as push --force`
 937. `BAD-2286 A mode, account, model or tools picked within a minute of the last change take effect before the chat's next message; the message comes back unsent when no launch brings them`
 938. `BAD-2286 Nine upstream tests expect the fork's rules and the Fork tests step runs them, and the draft hold works out a reset only for a chat with a draft`
+939. `BAD-2289 Upstream v1.4.329 merged: a server with no window installs only the fork's releases by itself, and only after a person turned that on; Pause all also holds group mail again, and the backend process sends no secret to another host on a redirect`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -20737,6 +20743,7 @@ Upstream files only get short hooks, which keeps merges small:
   `SkillInstallReviewContent.tsx` and `SkillBundleInstallOutcome.tsx` (they show it),
   `bot-skill-projects.ts` (`forkWithoutBlockedSkills`) and `main-process-plugins.ts`, which takes the
   kill list service and `watchSkillKillList` from `skill-kill-list/plugin-startup-hooks.ts`.
+  `desktop-plugin-startup.ts` gives the plugin host `forkAskAboutSkillBlock`.
   BAD-2147 adds `forkMayTypeSkillCommand` in `OnboardingInlineCommandTerminal.tsx`, before it types.
 - Recovery questions never freeze the Mac app (BAD-2131), one import and one call in each stock file:
   `main-window-renderer-recovery-prompt.ts` (`forkAskRendererRecovery`) and
@@ -21438,8 +21445,9 @@ Upstream files only get short hooks, which keeps merges small:
   `runtime-request-timeout.ts` waits for the answer. The guide has one paragraph. A merge that drops
   a gate call, or adds a method that takes `restoreWindow` without one, fails
   `computer-foreground.test.ts`.
-- Redirects without secrets (BAD-2185): `electron-http-client.ts` sends a request with a secret header
-  through `fetchKeepingSecretsHome`; `node-env-proxy-fetch.ts` calls `dropSecretHeaders` in
+- Redirects without secrets (BAD-2185): `electron-http-client.ts` and, since v1.4.329, the backend
+  process's `backend/backend-desktop-sync.ts` send a request with a secret header through
+  `fetchKeepingSecretsHome` (it takes the transport to use); `node-env-proxy-fetch.ts` calls `dropSecretHeaders` in
   `advanceRedirect`, takes such a request into its own loop without a proxy too, and exports that
   function, `readRequestBody`, `stampResponseMeta` and `MAX_REDIRECTS`. The stock
   `electron-http-client.test.ts` expects a ClientRequest for a request with a sign-in. A merge that
@@ -25426,3 +25434,92 @@ need the same.
 Settings: `customAcpAgents`, `customCliAgents`, `nativeChatEscapeToStop`, `nativeChatMcpApps` and
 `nativeChatHiddenMcpAppServers` need a person; `paneHeaderHiddenButtons` is reviewed writable. The catalog
 is regenerated.
+
+## Merge notes: upstream v1.4.329 (BAD-2289)
+
+1,747 commits. v1.4.328 is a release branch, so it is not an ancestor of v1.4.329 and Git picks an older base:
+the content is merged with `--merge-base=v1.4.328` (290 files conflicted, 341 with a plain
+`git merge --no-ff v1.4.329`), and the commit keeps both parents. `package.json` takes the tag's version.
+The largest moves: `../../shared/...` imports are `#shared/...` outside `src/shared`, names used only in their
+own file are no longer exported (25 the fork imports are exported again), and one chat run is followed by
+`createLimitFollower`.
+
+Fork rules the merge broke without a conflict, all fixed:
+
+- Upstream's paused bots replaced the check that also asks Pause all, so mail to a bot's group chats went
+  through under Pause all (`bot-paused-mail.ts`, `bot-group-held-mail.ts`).
+- Upstream's new backend process has a fetch of its own, which followed a redirect to another host with the
+  secret headers. See "Redirects without secrets".
+- An approval for an edit lost the line that says how many characters its card cannot show (BAD-1856).
+- An account that has only a token was offered a browser sign-in (`claude-sign-in-again.tsx`).
+- On the phone, messages queued more than 30 minutes ago could go by themselves after a restart (BAD-2184,
+  `left-queued-messages.ts`), and an opened artifact was not noted (BAD-2229).
+- The Blackfish relay package kept the old `ws` in `cloud/pnpm-lock.yaml`, which the merged file no longer has,
+  so no install in `cloud/` worked.
+- The question about a harmful skill (BAD-2126) is reached by code upstream also runs without Electron now, so the
+  new backend process would not have started, and the app did not build. `PluginStartupHost` carries it
+  (`forkAskAboutSkillBlock`, set in `desktop-plugin-startup.ts` only); a host with no window still switches the
+  skill off, and the next start with a window asks.
+
+Older than this merge, and closed here: the staged helpers' policy was read from upstream's repository (see
+BAD-2050).
+
+The card's checklist:
+
+- Servers that install their own updates (ab9786aa082, 5ddc133b63c, 9c490ed1142): fixed. `serverAutomaticUpdates`
+  is off until a person turns it on, and an agent's write of it waits for a person. The resolver, the age
+  policy and the pinned release ask the fork's repository only, and an install waits until no chat is in a
+  turn. Going back after crashes takes a build that is already on disk.
+- A paused bot (452b84b44e8, a692651e5a6): fixed, above. `!new` and `!compact` are turns of a connector, so Pause
+  all refuses them too.
+- Threads in step between hosts (9bc18710e11, 35ed36f55b6, 4e9f988bd7d): holds. `threads.change` and
+  `threads.sync` take a person only, and Delete goes through the fork's snapshot whatever "don't ask again"
+  says.
+- `!new`, `!compact`, files on Telegram, Lark pins and group notices, Teams hand-offs (78ff5866f0a, 74feceb93d5,
+  e814ab92c0b, 363f58915cd, c983f23776f, efc10f6c8a9): hold. Commands come from a person only, each post, file name
+  and pin passes the redaction, and a Lark approval is still the owner's.
+- Chat apps from plugins (424eb59a786, e7a401da8d1, dc0d8f5e523): off, as no build of the fork sets
+  `ORCA_CHAT_APP_PLUGINS`. Their new sign-in and its cancel are held for a person all the same.
+- Models and effort of custom ACP agents (03a4913672c): holds. It only adds pickers.
+- Accounts (f239a1b107f, c49a81e3c6e, 5c5fca90568, 9fa762913e2): hold. The backend's account calls take the app's
+  window only, and `automaticAccountSwitchingByProvider` needs a person.
+- Pull request writes and the create form (bb187464b4d, 8f8f6b462f1): hold. They use the write paths the fork's
+  rules are in; the new form is not used yet.
+- An index.lock a killed Git left, and hidden edits (30d4f8925cf, 73c77ae7fb4): hold. The refusal comes before the
+  fork's delete steps.
+- New telemetry (d402217fce7, 86288f1458f): holds. It goes through the client that asks for consent.
+- The phone's new look (218026fbdcb, c94d1a3aba6, 13362e53f89): holds. Each row, tab and screen keeps its own error
+  boundary, so one host's data cannot stop the start (BAD-1993).
+
+Looked at beyond the card:
+
+- `chatMove.*` is new again (check, start, step, transfer) and takes a person only.
+- `automation.*`: upstream asks who opened the turn behind an agent's change and refuses when it cannot tell. It
+  comes before the maker rule and the deputy, and takes nothing from them.
+- The desktop's `bunAotRuntime` install and remove calls take the app's window only and download from the fork's
+  releases.
+- The backend process is off by default, so the hooks in the main process still decide.
+
+Decided here: the watch over update checks no longer releases an orphaned launch flag, as upstream does.
+
+Left: answering a question that is already over can show two notices. After a tap on an old paused message on the
+phone, a restart before it is sent asks once more.
+
+Tools and tests: `session-host.test-fixture.ts` is the stand-in chat host four fork tests share. An async function
+returns the host now, so a stand-in must not answer `then`. Two tests fail on this Mac on `main` too:
+`model-listing-limit` (a slow listing) and `chat-survive-detach` (the close with the setting off).
+
+Hook counts, per file and without tests: 2,221 uses in 997 files before, 2,235 in 1,006 after. (v1.4.328 counted
+type names in other places too, so its totals are higher.) Fewer: `ForkBotModelEffort` (comes through
+`bot-agent-permission-support.ts` now), `quoteBotRoomFrameLookalikes` (inside `forkFencedQuote` now) and
+`recordRemoteAskAnswered` (now `recordRemoteAskMail`). More: the staged policy, the redirect guard, the size note
+and the fence of a memory text upstream added, a second follower of a run at its limit, the phone's artifact note,
+an item's second notice, the skill question's place in the plugin host, and the pairing words, which upstream split
+over two files.
+
+Main chunk budgets: upstream fills its count of chunks loaded before the app is ready (27). The fork's release
+repository names are a chunk of 1.9 KB of their own there, so `FORK_PRE_WHEN_READY_CHUNK_HEADROOM` is 1.
+
+Settings: `serverAutomaticUpdates` and `automaticAccountSwitchingByProvider` need a person;
+`skipDeleteThreadConfirm` is reviewed writable; `experimentalMacTerminalHostIdentity` is gone. The catalog is
+regenerated.

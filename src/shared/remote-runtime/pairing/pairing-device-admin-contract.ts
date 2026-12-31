@@ -11,7 +11,7 @@ export const PairingRevokeDeviceParamsSchema = lazyZodSchema(() =>
   z.object({ deviceId: z.string().min(1).max(256), ...pairingCallerReportParams() }).strict()
 )
 
-export type PairingDeviceSummary = {
+type PairingDeviceSummary = {
   deviceId: string
   name: string
   scope: DeviceScope

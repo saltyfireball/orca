@@ -12,7 +12,7 @@ import { restartCutOfMarker } from '../../../../native-chat/agent-session-wire/r
 import type { WorkerExitKind } from '../../../../../shared/fork/worker-retry'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { StructuredAgentSessionRestartCut } from '../../../../native-chat/agent-session-wire/recovery/structured-agent-session-restart-resume-contract'
-import { PrioritySemaphore } from '../../../../../shared/concurrency/priority-semaphore'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import {
   reportSavedInterruption,
   type RestartWorkerChats,
@@ -58,13 +58,16 @@ export type RestartWorkerStopReportDeps = {
 const CUT_EXIT_KIND: Record<StructuredAgentSessionRestartCut['cause'], WorkerExitKind> = {
   crash: 'app_crash',
   quit: 'app_quit',
-  update: 'app_update'
+  update: 'app_update',
+  // Fork (BAD-681): the chat goes on elsewhere, so a retry would start a second one beside it.
+  move: 'app_quit'
 }
 
 const CUT_BY: Record<StructuredAgentSessionRestartCut['cause'], string> = {
   crash: 'Orca crashed during its turn',
   quit: 'Orca quit during its turn',
-  update: 'Orca restarted to update during its turn'
+  update: 'Orca restarted to update during its turn',
+  move: 'Orca stopped its turn to move the chat'
 }
 
 export function openDispatchIds(db: OrchestrationDb): string[] {

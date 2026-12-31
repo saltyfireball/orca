@@ -3,17 +3,18 @@ import type {
   AgentJournalPromptOption,
   AgentJournalQuestion,
   AgentJournalQuestionItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import { truncateToolDetail } from '../../../../shared/native-chat/tools/native-chat-tool-summary'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
+import { truncateToolDetail } from '#shared/native-chat/tools/native-chat-tool-summary'
 import { forkApprovalWithCut } from '#shared/fork/approval-cut'
 import { forkWholeToolInput } from '../../../fork/approval-cut/whole-tool-input'
-import { isPlanApprovalSubject } from '../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
-import { askOptionPreview } from '../../../../shared/native-chat/input/questions/native-chat-ask-option-preview'
+import { isPlanApprovalSubject } from '#shared/agent-session/requests/prompts/agent-session-approval-subject'
+import { askOptionPreview } from '#shared/native-chat/input/questions/native-chat-ask-option-preview'
 import { boundJournalPromptBody } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-prompt-body-bounds'
+import { claudeEditApprovalDetail } from './claude-edit-approval-detail'
 import { claudeRecord, claudeText } from './claude-structured-item-translation'
 import type { ClaudePendingPrompt } from '../permissions/claude-prompt-registry'
-import { encodeQuestionOptionId } from '../../../../shared/agent-session/requests/prompts/question-option-id'
+import { encodeQuestionOptionId } from '#shared/agent-session/requests/prompts/question-option-id'
 
 const APPROVAL_OPTIONS: readonly AgentJournalPromptOption[] = [
   { id: 'allow', label: 'Allow', intent: 'allow_once' },
@@ -47,9 +48,11 @@ export function claudePromptIdentity(input: {
 
 export function claudeApprovalItem(prompt: ClaudePendingPrompt): AgentJournalApprovalItem {
   const planSubject = isPlanApprovalSubject(prompt.subject) ? prompt.subject : null
+  // Fork (BAD-1922): an edit shown as a patch still says what its bound left out.
+  const edit = planSubject ? null : claudeEditApprovalDetail(prompt.toolName, prompt.input)
   const { detail, missing } = planSubject
     ? { detail: truncateToolDetail(planSubject.text), missing: 0 }
-    : forkWholeToolInput(prompt.input)
+    : (edit ?? forkWholeToolInput(prompt.input))
   const body: AgentJournalApprovalItem = {
     kind: 'approval',
     title: prompt.title ?? (planSubject ? 'Review proposed plan' : `Allow ${prompt.toolName}?`),

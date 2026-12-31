@@ -1,6 +1,6 @@
-import type { AgentStatusOrchestrationContext } from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import { orchestrationFleetAttentionEqual } from '../../../../../../shared/orchestration/fleet/orchestration-fleet-attention'
-import { forkAgentRowLaunchEqual } from '../../../../../../shared/fork/launch-defaults/launch-defaults-row'
+import type { AgentStatusOrchestrationContext } from '#shared/agent-status/contracts/agent-status-types'
+import { orchestrationFleetAttentionEqual } from '#shared/orchestration/fleet/orchestration-fleet-attention'
+import { forkAgentRowLaunchEqual } from '#shared/fork/launch-defaults/launch-defaults-row'
 
 export function orchestrationContextsEqual(
   a: AgentStatusOrchestrationContext,

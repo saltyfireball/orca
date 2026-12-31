@@ -7,6 +7,9 @@ import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { readRegisteredAgentPermissionModes } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
 import { useAppStore } from '@/store'
 
+// Fork: BotAgentLaunchPicker, at its line limit, takes its Model and Effort fields through this import.
+export { ForkModelEffort } from '@/fork/automation-model-effort/ForkBotModelEffort'
+
 /** Permission modes a bot agent offers, covering built-ins and registered custom ACP agents. */
 export function botAgentPermissionSupport(
   agent: string,

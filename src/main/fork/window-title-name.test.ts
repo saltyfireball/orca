@@ -57,6 +57,7 @@ function fakeRuntime(secondaryTitle: string): OrcaRuntimeService {
       groups: { hasTabWindows: () => false },
       ownerOf: () => MAIN_WINDOW_KEY
     },
+    environmentTitleNames: { watch: () => unsubscribe, get: () => undefined, refresh: () => {} },
     bots: { enabled: () => false, list: () => [] },
     onBotsWritten: () => unsubscribe,
     clientEvents: { on: () => unsubscribe }

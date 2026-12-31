@@ -4,7 +4,7 @@ import {
   CUSTOM_APP_ICON_ID,
   DEFAULT_APP_ICON_ID,
   normalizeAppIconId
-} from '../../../../../shared/app-lifecycle/identity/app-icon'
+} from '#shared/app-lifecycle/identity/app-icon'
 
 export const APP_ICON_URLS = FORK_APP_ICON_URLS
 

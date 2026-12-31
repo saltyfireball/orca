@@ -3,7 +3,7 @@ import { getOptionalStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
-import { PAIRING_OFFER_CREATOR_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/pairing/pairing-offer-creator-capability'
+import { PAIRING_OFFER_CREATOR_RUNTIME_CAPABILITY } from '#shared/remote-runtime/pairing/pairing-offer-creator-capability'
 import {
   FORK_PAIRING_PERSON_RUNTIME_CAPABILITY,
   FORK_PAIRING_REVOKE_PERSON_RUNTIME_CAPABILITY,
@@ -16,13 +16,13 @@ import {
   PAIRING_CREATE_OFFER_METHOD,
   type PairingCreateOfferParams,
   type PairingCreateOfferResult
-} from '../../shared/remote-runtime/pairing/pairing-create-offer-contract'
+} from '#shared/remote-runtime/pairing/pairing-create-offer-contract'
 import {
   PAIRING_LIST_DEVICES_METHOD,
   PAIRING_REVOKE_DEVICE_METHOD,
   type PairingListDevicesResult
-} from '../../shared/remote-runtime/pairing/pairing-device-admin-contract'
-import { escapeTerminalControlCharacters } from '../../shared/terminal/output/terminal-control-character-escape'
+} from '#shared/remote-runtime/pairing/pairing-device-admin-contract'
+import { escapeTerminalControlCharacters } from '#shared/terminal/output/terminal-control-character-escape'
 
 /** The terminal this runs in, so a link minted from a paired client's terminal goes when that client is revoked. */
 async function callerTerminal(

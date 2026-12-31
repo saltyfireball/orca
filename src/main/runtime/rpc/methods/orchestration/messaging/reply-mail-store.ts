@@ -29,6 +29,8 @@ export function storeMailReply(
   // The answer's record and its mail commit together, so a crash between them can't keep one alone.
   const reply = runLifecycleWriteTransaction(db.db, 'reply_with_answer', () => {
     refuse?.()
+    // Refuses a group room's second answer, before the original is marked read.
+    const payload = botAnswerPayload(db, original, answerTurn !== null, recipient)
     const mail = db.messages.insertMessage({
       from: replyFrom,
       senderDispatchId,
@@ -39,8 +41,8 @@ export function storeMailReply(
       threadId: original.thread_id ?? original.id,
       replyTo: original.id,
       runId: recipient.runId,
-      // Refuses a group room's second answer, before the original is marked read.
-      payload: botAnswerPayload(db, original, answerTurn !== null, recipient)
+      payload,
+      aboutRequest: payload && original.id
     })
     bindGroupMail(mail.id)
     stored?.()

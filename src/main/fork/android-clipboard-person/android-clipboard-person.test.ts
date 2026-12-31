@@ -59,14 +59,13 @@ import { join } from 'node:path'
 const SERIAL = 'emulator-5554'
 
 function personTap(): void {
-  const event = { sender: {} } as unknown as Electron.IpcMainEvent
-  handleEmulatorScrcpyTouch(event, {
+  handleEmulatorScrcpyTouch({
     deviceId: SERIAL,
     type: 'begin',
     x: 0.5,
     y: 0.5
   })
-  handleEmulatorScrcpyTouch(event, {
+  handleEmulatorScrcpyTouch({
     deviceId: SERIAL,
     type: 'end',
     x: 0.5,

@@ -2,18 +2,18 @@ import {
   getRepoExecutionHostId,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
+} from '#shared/execution-host/execution-host'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import {
   keptCheckoutCertainty,
   type RemoveWorktreeResult,
   type SetupDecision
-} from '../../../../shared/worktree/create-types'
-import { splitWorktreeId, worktreeIdentityKey } from '../../../../shared/worktree/id'
-import type { Worktree } from '../../../../shared/worktree/types'
+} from '#shared/worktree/create-types'
+import { splitWorktreeId, worktreeIdentityKey } from '#shared/worktree/id'
+import type { Worktree } from '#shared/worktree/types'
 import { invalidateAuthorizedRootsCacheForRepo } from '../../../workspaces/authorized-roots/registered-worktree-roots-scoped-invalidation'
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
-import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import { assertWslMoveRepoWritable } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { findPendingWorktreeRemovalConflict } from '../../../workspaces/removal/worktree-removal-table'
 import {
@@ -26,37 +26,37 @@ import {
   type RuntimeWorktreeLifecycleEvent
 } from '../lifecycle/worktree-lifecycle-event'
 import type { UnattendedSetupTrustContext } from '../../../workspace-hooks/effective-hook-config'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type { LocalProjectGhExecOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { WORKSPACE_SELECTOR_NOT_FOUND } from '../catalog/workspace-selector-candidates'
 import * as forkCreate from '../../../fork/repo-programs-off/workspace-creation-hooks'
 
-export type ArchiveManagedWorktreeResult = {
+type ArchiveManagedWorktreeResult = {
   worktreeId: string
   path: string
   branch: string
   warning?: string
 }
 
-export type RestoreArchivedWorktreeResult = {
+type RestoreArchivedWorktreeResult = {
   worktree: Worktree
   warning?: string
 }
 
-export type ArchiveManagedWorktreeOptions = Pick<
+type ArchiveManagedWorktreeOptions = Pick<
   RemoveManagedWorktreeOptions,
   'hostId' | 'resolvedTarget' | 'beforePtyStop' | 'afterPtyStop'
 >
 
-export type RestoreArchivedWorktreeOptions = {
+type RestoreArchivedWorktreeOptions = {
   hostId?: string
   setupDecision?: SetupDecision
   forkRestoreAnyway?: boolean
   forkRepoProgramsOff?: true
 }
 
-export type RuntimeWorkspaceArchiveHost = {
+type RuntimeWorkspaceArchiveHost = {
   /** Fork (BAD-2030): the runtime, whose setup approvals an agent's restore reads. */
   forkRuntime: Parameters<typeof forkCreate.forkAgentSetupRequest>[1] &
     Parameters<typeof forkCreate.forkProjectWorktreeRestore>[1]

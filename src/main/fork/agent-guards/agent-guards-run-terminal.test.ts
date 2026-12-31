@@ -33,7 +33,10 @@ vi.mock('electron', () => ({
   webContents: { fromId: () => null },
   safeStorage: { isEncryptionAvailable: () => false }
 }))
-vi.mock('../../telemetry/client', () => ({ track: vi.fn() }))
+vi.mock('../../telemetry/client', () => ({
+  track: vi.fn(),
+  recordDailyFeatureInteraction: vi.fn()
+}))
 vi.mock('../../orca-profiles/profile-storage-paths', async (original) => ({
   ...(await original<object>()),
   getProfileUserDataPath: () => live.dir

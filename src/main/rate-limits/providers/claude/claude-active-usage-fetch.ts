@@ -2,7 +2,7 @@ import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routin
 import type {
   ProviderRateLimits,
   UsageRateLimitMetadata
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
   readClaudeOAuthCredentials,
   type ClaudeOAuthCredentialReadResult,
@@ -19,8 +19,8 @@ import {
   makeClaudeUsageResult
 } from './claude-usage-result'
 import { fetchClaudeTokenUsage } from '../../../fork/claude-token-accounts/claude-token-usage'
-import { CLAUDE_PROFILE_MISSING_MESSAGE } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
-import { CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE } from '../../../../shared/agent-accounts/claude/claude-sign-in-link'
+import { CLAUDE_PROFILE_MISSING_MESSAGE } from '#shared/agent-accounts/claude/claude-profile-routing'
+import { CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE } from '#shared/agent-accounts/claude/claude-sign-in-link'
 import { requireRunningForReads } from '../../../claude-accounts/profiles/wsl/claude-profile-wsl-address'
 import { withUsageReadingAccount } from '../usage-reading-account'
 import { resolveLoginShellEnvironment } from '../../../shell-environment/login-shell-environment'
@@ -158,7 +158,7 @@ async function readActiveClaudeRateLimits(
     if (copiedMismatch) {
       return makeClaudeUsageResult(
         'error',
-        `System default credentials match ${copiedMismatch.email}. Sign in to System default again.`,
+        `Claude CLI login credentials match ${copiedMismatch.email}. Sign in to the Claude CLI login again.`,
         {
           ...metadata,
           failureKind: 'missing-credentials',

@@ -5,7 +5,7 @@ import { Button } from '../ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '../ui/dialog'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../ui/tooltip'
 import { ShareUsageCard, type ShareUsageCardProps } from './ShareUsageCard'
-import { getTotalTokens } from './share-card-utils'
+import { getTotalTokens } from './usage-token-total'
 import { formatTokens } from './usage-formatters'
 import { useTranslate } from '@/i18n/use-translate'
 // Fork (BAD-1985): the shared post names Blackfish and its repository.
@@ -117,7 +117,7 @@ export function ShareUsageButton(props: ShareUsageButtonProps): React.JSX.Elemen
       // Fork (BAD-1985): the post names Blackfish and its repository, not upstream's X account.
       `My ${rangeLabel} ${providerName} usage via ${FORK_BRAND_NAME}`,
       '',
-      `${formatTokens(totalTokens)} tokens · ${costStr} est. cost`,
+      `${formatTokens(totalTokens, 'en-US')} tokens · ${costStr} est. cost`,
       '',
       FORK_REPO_LABEL
     ]

@@ -32,7 +32,7 @@ export type ScreencastEvent = {
 }
 
 type HandleScreencastEventArgs = {
-  addressFocusedRef: { current: boolean }
+  keepsTypedAddressRef: { current: boolean }
   busyRef: { current: boolean }
   clearStartupTimer: () => void
   event: ScreencastEvent
@@ -47,7 +47,7 @@ type HandleScreencastEventArgs = {
 
 export function handleBrowserScreencastEvent(args: HandleScreencastEventArgs): void {
   const {
-    addressFocusedRef,
+    keepsTypedAddressRef,
     busyRef,
     clearStartupTimer,
     event,
@@ -60,16 +60,14 @@ export function handleBrowserScreencastEvent(args: HandleScreencastEventArgs): v
   } = args
 
   if (event.type === 'ready') {
-    clearStartupTimer()
-    // A stream that answers after the startup timeout is live after all.
-    setStreamStopped(null)
+    // Not live yet: only its first picture ends the startup wait.
     if (busyRef.current) {
       busyRef.current = false
       setBusy(false)
     }
     if (typeof event.tab?.url === 'string') {
       // A new tab focuses the field before its first ready, so this must not replace what is being typed.
-      if (!addressFocusedRef.current) {
+      if (!keepsTypedAddressRef.current) {
         setAddressValue(displayBrowserUrl(event.tab.url))
       }
       if (event.tab.url !== lastZoomResetUrlRef.current) {
@@ -86,6 +84,9 @@ export function handleBrowserScreencastEvent(args: HandleScreencastEventArgs): v
     // An error frame before the end already said why.
     setStreamStopped((current) => current ?? translate('browser.stream.stopped', 'Stream stopped'))
   } else if (event.type === 'dialog') {
+    // A page held by its dialog paints nothing, so a missing picture says nothing about the display.
+    clearStartupTimer()
+    setStreamStopped(null)
     const dialogType = event.dialogType ?? 'alert'
     const message = event.message ?? translate('browser.stream.dialogTitle', 'Browser dialog')
     const nextOccurrence = (lastDialogOccurrence += 1)

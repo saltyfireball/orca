@@ -13,9 +13,9 @@ import { PROVIDER_SUPERVISOR_MAX_STOP_MS } from '../../../provider-process/provi
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import { forkChatSurviveAdopt } from '../../../fork/chat-survive/chat-survive-adopt'
 
-export type StructuredSessionRecoveryStopSignal = 'SIGTERM' | 'SIGKILL'
+type StructuredSessionRecoveryStopSignal = 'SIGTERM' | 'SIGKILL'
 
-export type StructuredSessionRecoveryResolutionDeps = {
+type StructuredSessionRecoveryResolutionDeps = {
   store: AgentSessionRecordStore
   probeRecord: (record: AgentSessionRecord) => Promise<AgentSessionOwnerProbe>
   now: () => number

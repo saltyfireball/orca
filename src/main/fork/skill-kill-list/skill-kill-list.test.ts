@@ -67,6 +67,7 @@ import { registerAppWindow, resetAppWindowRegistryForTests } from '../../window/
 import { StandInWindow } from '../unprompted-question/app-window.test-fixture'
 import { skillKillListDataDir } from './skill-block-records'
 import { forkSkillCommandRefusal } from './skill-install-gate'
+import { askAboutSkillBlock } from './skill-kill-list-notice'
 import { forkWatchSkillKillList } from './skill-kill-list-watch'
 
 const REASON = 'Sends your keys to a stranger.'
@@ -117,6 +118,7 @@ async function start(): Promise<void> {
   watch = forkWatchSkillKillList({
     killList: service,
     dataDir,
+    askOwner: askAboutSkillBlock,
     lockPollMs: 20,
     store: {
       getBots: () => [],

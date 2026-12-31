@@ -1,16 +1,16 @@
 import * as z from 'zod'
 import { isPageOnNamedShareHost } from '../fork/artifact-share-host/artifact-share-host'
-import { foldSearchText } from '../../../src/shared/locale-lowercase-index'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import { defineRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
-
-const UPSTREAM_PAGE =
-  /^https:\/\/(?:share\.onorca\.dev|share\.orca\.dev|share-staging\.onorca\.dev|staging\.share\.onorca\.dev)\/a\/[A-Za-z0-9_-]{1,128}$/
 
 export function foldArtifactSearchText(text: string): string {
   // Order marks before folding dotted I without decomposing unrelated accents.
   return foldSearchText(text.replace(/[Ii\u0130\u0131]\p{M}+/gu, (part) => part.normalize('NFD')))
 }
+
+export const ARTIFACT_URL =
+  /^https:\/\/(?:share\.onorca\.dev|share\.orca\.dev|share-staging\.onorca\.dev|staging\.share\.onorca\.dev)\/a\/[A-Za-z0-9_-]{1,128}$/
 
 const item = z
   .object({
@@ -45,6 +45,21 @@ const item = z
 
 export type MobileArtifact = z.infer<typeof item>
 
+// 120 characters of any script, percent-encoded, stay inside the page bridge's 2,048 for an address.
+const MAX_ROUTE_TITLE = 120
+
+/** The app's screen for one artifact, which the page asks for too. */
+export function artifactHref({ shareUrl, title, artifact }: MobileArtifact) {
+  return {
+    pathname: '/artifact',
+    params: {
+      url: shareUrl,
+      title: Array.from(title).slice(0, MAX_ROUTE_TITLE).join(''),
+      ...(artifact.sourceContentType === 'text/html' ? { html: '1' } : {})
+    }
+  } as const
+}
+
 export const artifactList = defineRpcOperation({
   name: 'artifacts.mobile-list',
   method: 'artifacts.mobileList',
@@ -65,7 +80,7 @@ export const artifactList = defineRpcOperation({
           .refine(({ artifacts, shareOrigin }) =>
             artifacts.every(
               ({ shareUrl }) =>
-                UPSTREAM_PAGE.test(shareUrl) || isPageOnNamedShareHost(shareUrl, shareOrigin)
+                ARTIFACT_URL.test(shareUrl) || isPageOnNamedShareHost(shareUrl, shareOrigin)
             )
           )
       }),

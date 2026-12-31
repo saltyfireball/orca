@@ -40,7 +40,10 @@ vi.mock('../../ssh/config/ssh-config-parser', () => ({
   loadUserSshConfig: vi.fn(() => []),
   sshConfigHostsToTargets: vi.fn(() => [])
 }))
-vi.mock('../../telemetry/client', () => ({ track: vi.fn() }))
+vi.mock('../../telemetry/client', () => ({
+  track: vi.fn(),
+  recordDailyFeatureInteraction: vi.fn()
+}))
 
 describe('withSoulPurpose', () => {
   it('replaces only the description paragraph, which soulDescription then reads', () => {

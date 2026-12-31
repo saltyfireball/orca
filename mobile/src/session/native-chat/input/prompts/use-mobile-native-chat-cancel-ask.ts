@@ -1,7 +1,7 @@
 import { useCallback, type MutableRefObject } from 'react'
 import { translate } from '../../../../i18n/mobile-i18n'
 import { forkQuestionOverText } from '../../../../fork/question-request/question-over-text'
-import { nativeChatAskRequiresTerminal } from '../../../../../../src/shared/native-chat/native-chat-agent-support'
+import { nativeChatAskRequiresTerminal } from '#shared/native-chat/native-chat-agent-support'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { sendMobileNativeChatMessageWithOutcome } from '../../composer/delivery/mobile-native-chat-send'
 

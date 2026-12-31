@@ -1,24 +1,24 @@
 import {
   refuse,
   type AgentSessionWireRefusal
-} from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import type { AgentSessionRefusalReason } from '../../../../shared/agent-session/failures/agent-session-refusal-details'
+} from '#shared/agent-session/failures/agent-session-wire-refusals'
+import type { AgentSessionRefusalReason } from '#shared/agent-session/failures/agent-session-refusal-details'
 import type {
   AgentJournalCursor,
   AgentJournalItemIdentity
-} from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+} from '#shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalThreadGoalSource } from '../../agent-session-journal/projection/journal-thread-goal-source'
-import type { AgentSessionMutationEnvelope } from '../../../../shared/agent-session/agent-session-wire'
-import type { AgentSessionOptionsResult } from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
+import type { AgentSessionMutationEnvelope } from '#shared/agent-session/agent-session-wire'
+import type { AgentSessionOptionsResult } from '#shared/agent-session/options/protocol/agent-session-options-result'
 import type {
   AgentSessionThreadGoalChange,
   AgentSessionThreadGoalResult
-} from '../../../../shared/agent-session/thread-goals/agent-session-thread-goal-wire'
+} from '#shared/agent-session/thread-goals/agent-session-thread-goal-wire'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
 import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
 import type { MutationPlan } from './structured-agent-session-mutation-plans'
 import type { StructuredAgentSessionMutationContext } from './structured-agent-session-mutation-context'
-import { assertUpdateAllowsSend } from '../termination/structured-agent-session-update-admission'
+import { assertChatTakesSend } from '../termination/structured-agent-session-update-admission'
 import {
   agentSessionAttachmentExpiredRefusal,
   type AgentSessionTurnContext,
@@ -27,7 +27,7 @@ import {
 import { isAgentSessionAttachmentExpiredError } from '../../agent-session-attachments/agent-session-attachment-claims'
 import { captureStructuredExecutionOptions } from '../options/structured-agent-session-execution-options'
 import { forkPauseAllRefusal } from '../../../fork/pause-all/pause-all-state'
-import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
+import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
 import { readContextStructuredAgentSessionTurnScope } from '../observations/structured-agent-session-read-work'
 
 function refused(
@@ -60,7 +60,7 @@ export function prepareThreadGoalAgent(
   agent: string | undefined
 ) {
   if (startsGoalWork(params.change)) {
-    assertUpdateAllowsSend(context, params.envelope.sessionId, false)
+    assertChatTakesSend(context, params.envelope.sessionId, false)
     // Fork (BAD-2215): a goal works on by itself, so none starts while Pause all is on.
     const paused = forkPauseAllRefusal()
     if (paused) {
@@ -91,7 +91,7 @@ export async function performThreadGoalChange(
         ...ctx,
         persistedOptions: Object.fromEntries(
           Object.entries(ctx.persistedOptions ?? {}).filter(
-            ([key]) => key === 'model' || key === 'effort'
+            ([key]) => key === 'model' || key === 'effort' || key === 'interactionMode'
           )
         )
       })

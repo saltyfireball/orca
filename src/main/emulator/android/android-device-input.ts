@@ -1,4 +1,4 @@
-import { isUSKeyboardText } from '../../../shared/emulator/emulator-keyboard-frame'
+import { isUSKeyboardText } from '#shared/emulator/emulator-keyboard-frame'
 import { forkNoteOtherDeviceInput } from '../../fork/android-clipboard-person/android-clipboard-person'
 import { EmulatorError } from '../emulator-errors'
 import type { EmulatorGesturePoint } from '../emulator-gesture-sender'
@@ -13,7 +13,7 @@ import { sendScrcpyGesture, sendScrcpyTap } from './scrcpy-control-input'
 import { sendScrcpyKey, sendScrcpyText } from './scrcpy-input-queue'
 import type { ScrcpyControlTarget } from './scrcpy-stream-session'
 
-export type AndroidDeviceInputDeps = {
+type AndroidDeviceInputDeps = {
   runner: AndroidCommandRunner
   sdk: () => AndroidSdkPaths
   resolveSerial: (deviceId: string) => Promise<string>

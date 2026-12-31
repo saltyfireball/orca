@@ -68,7 +68,8 @@ function setup() {
     sessions: new Map([['chat-1', { params: { location } }]]) as never,
     now: () => Date.now(),
     readStatusState: async () => null,
-    readChildWork: () => []
+    readChildWork: () => [],
+    reobserve: () => {}
   })
   const host: AgentEventChatHost = {
     subscribeTurnCompletions: (subscriber) => turns.subscribe(subscriber),

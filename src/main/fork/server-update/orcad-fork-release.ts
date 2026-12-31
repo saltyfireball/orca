@@ -58,19 +58,20 @@ export function forkOrcadReleaseResolver(
 }
 
 /**
- * Hook in orcad-remote-updater.ts (runCheck): a newer version the fork has no server package for
+ * Hook in orcad-release-check.ts: a newer version the fork has no server package for
  * is an error that names the fork's own update; undefined keeps upstream's not-available.
  */
 export function forkOrcadNoPackageStatus(
-  targetTag: string,
+  targetTag: string | undefined,
   resolved: OrcadReleaseResolution,
   currentVersion: string
 ): UpdateStatus | undefined {
   if (resolved.available || resolved.reason === 'non-stable-latest') {
     return undefined
   }
-  const version = normalizeTagToVersion(targetTag.trim())
+  const version = targetTag === undefined ? null : normalizeTagToVersion(targetTag.trim())
   if (
+    version !== null &&
     isValidAppVersion(version) &&
     isValidAppVersion(currentVersion) &&
     compareAppVersions(version, currentVersion) <= 0
@@ -79,7 +80,7 @@ export function forkOrcadNoPackageStatus(
   }
   return {
     state: 'error',
-    message: `This server updates only from Blackfish releases, and ${version} has no Blackfish server package. Update it with orca servers update.`,
+    message: `This server updates only from Blackfish releases, and ${version ?? 'the newest one'} has no Blackfish server package. Update it with orca servers update.`,
     userInitiated: true
   }
 }

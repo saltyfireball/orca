@@ -1,6 +1,6 @@
 // BAD-1393: the caller report fields (pairingCallerReport) of a params schema; an older host strips
 // them. Kept out of pairing-person.ts, which the mobile page reaches (zod-page-imports.test.ts).
-import { z } from 'zod'
+import * as z from 'zod'
 import { PAIRING_AGENT_MARKER_MAX_LENGTH } from './pairing-person'
 import { PAIRING_PERSON_REASON_WIRE_MAX_LENGTH } from './pairing-person-ask-text'
 

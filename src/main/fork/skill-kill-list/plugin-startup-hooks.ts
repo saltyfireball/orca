@@ -2,7 +2,7 @@
 // import line for both (the BAD-1640 pattern).
 import type { Store } from '../../persistence/loading-store/store'
 import type { PluginKillListService } from '../../plugins/catalog/plugin-kill-list-service'
-import { forkWatchSkillKillList } from './skill-kill-list-watch'
+import { forkWatchSkillKillList, type AskAboutSkillBlock } from './skill-kill-list-watch'
 
 export { PluginKillListService } from '../../plugins/catalog/plugin-kill-list-service'
 
@@ -10,7 +10,8 @@ export { PluginKillListService } from '../../plugins/catalog/plugin-kill-list-se
 export function watchSkillKillList(
   killList: PluginKillListService,
   dataDir: string,
-  store: Store
+  store: Store,
+  askOwner?: AskAboutSkillBlock
 ): () => void {
-  return forkWatchSkillKillList({ killList, dataDir, store }).stop
+  return forkWatchSkillKillList({ killList, dataDir, store, askOwner }).stop
 }

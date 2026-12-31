@@ -7,10 +7,10 @@ import {
   classifyWorktreeRemovalFailure,
   getLockedWorktreeRemovalReason,
   PairedServerUpdateRequiredRemovalError
-} from '../../../../../../shared/worktree/removal/removal'
-import { wslBridgeOfflineRefusalDistro } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
-import { StructuredSessionTeardownRefusedError } from '../../../../../../shared/worktree/removal/structured-session-teardown-refusal'
-import { preservedBranchCleanupScopeKey } from '../../../../../../shared/git/branches/preserved-branch-cleanup'
+} from '#shared/worktree/removal/removal'
+import { wslBridgeOfflineRefusalDistro } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { StructuredSessionTeardownRefusedError } from '#shared/worktree/removal/structured-session-teardown-refusal'
+import { preservedBranchCleanupScopeKey } from '#shared/git/branches/preserved-branch-cleanup'
 import {
   noteNestedReposShown,
   withNestedReposSeen

@@ -84,7 +84,7 @@ function boundPromptOptionText(value: string): string {
 }
 
 /** Older providers omit availableDecisions; fall back to all supported decisions. */
-export function codexApprovalOptions(
+function codexApprovalOptions(
   params: unknown,
   allowSessionRelay = true
 ): AgentJournalPromptOption[] {
@@ -126,12 +126,15 @@ export function codexApprovalItem(input: {
     }
     return forkApprovalWithCut(body, changes?.missing ?? 0)
   }
-  const asked = approvalDetail(params)
+  const command = commandText(params)
+  const asked = command ?? otherDetail(params)
   const shown = asked === null ? input.detail : forkShownText(asked)
   const body: AgentJournalApprovalItem = {
     kind: 'approval',
     title:
       input.method === CODEX_COMMAND_APPROVAL_METHOD ? CODEX_COMMAND_TITLE : 'Approve this action?',
+    // The reason stands in for the command then, also before an announced one.
+    ...(command === null && readString(params, 'reason') ? { withoutCommand: true } : {}),
     detail: shown?.detail ?? null,
     options: codexApprovalOptions(input.params),
     resolution: { ...PENDING }
@@ -159,14 +162,16 @@ function codexMcpToolApprovalItem(params: Record<string, unknown>): AgentJournal
   return forkApprovalWithCut(body, shown?.missing ?? 0)
 }
 
-function approvalDetail(params: Record<string, unknown>): string | null {
-  const command = params.command
+function commandText({ command }: Record<string, unknown>): string | null {
   if (typeof command === 'string' && command.length > 0) {
     return command
   }
-  if (Array.isArray(command) && command.every((part) => typeof part === 'string')) {
-    return command.join(' ')
-  }
+  return Array.isArray(command) && command.every((part) => typeof part === 'string')
+    ? command.join(' ')
+    : null
+}
+
+function otherDetail(params: Record<string, unknown>): string | null {
   const reason = readString(params, 'reason')
   if (reason) {
     return reason
@@ -175,7 +180,7 @@ function approvalDetail(params: Record<string, unknown>): string | null {
   return detail === undefined ? null : JSON.stringify(detail)
 }
 
-export type CodexQuestionItem = {
+type CodexQuestionItem = {
   questionId: string
   identity: AgentJournalItemIdentity
   body: AgentJournalQuestionItem

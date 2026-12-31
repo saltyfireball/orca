@@ -1,7 +1,7 @@
 import type { StorePartsPick } from '../persistence/loading-store/store-parts'
-import type { Automation } from '../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../shared/automations/history/automation-run'
-import { runHasEvent, type AutomationRunEvent } from '../../shared/automation-event-triggers'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import { runHasEvent, type AutomationRunEvent } from '#shared/automation-event-triggers'
 import type { Store } from '../persistence/loading-store/store'
 import type { AutomationRunWriter } from './run-history/run-writer'
 import type { AutomationRunTargetResult } from './ownership/run-target-resolution'
@@ -10,7 +10,7 @@ import { missedBeyondGrace, recordMissedRun } from './dispatch/dispatch-refusal'
 import {
   automationRunFailure,
   type AutomationRunFailure
-} from '../../shared/automations/history/automation-run-failure-copy'
+} from '#shared/automations/history/automation-run-failure-copy'
 import { recordSkippedEventRun } from './automation-skipped-event-run'
 import {
   forkMessageRunSkip,
@@ -20,9 +20,9 @@ import {
   forkAutomationHeldSlot,
   forkAutomationRetryWaits
 } from '../fork/automation-limit-hold/automation-limit-hold'
-import { onceClaimed, onceHasRetryableStartFailure } from '../../shared/automation-once'
+import { onceClaimed, onceHasRetryableStartFailure, waitMadeAt } from '#shared/automation-once'
 import { isAutomationMovingToWsl } from '../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
-import { scheduledStartRetryDue } from '../../shared/automations/scheduling/automation-start-retry'
+import { scheduledStartRetryDue } from '#shared/automations/scheduling/automation-start-retry'
 
 /** What a wait does beyond a run, whose run row is how its chat shows it ended: its expiry with no
  *  run, and its deletion after the run. */
@@ -252,8 +252,9 @@ export async function runForEvent(
   }
   if (gate && 'skip' in gate) {
     return await ctx.inLane(automationId, async () => {
-      const automation = takingAutomation(ctx.store, automationId, event)
-      const claimed = automation?.once && onceClaimed(ctx.store.listAutomationRuns(automationId))
+      const automation = matchingAutomation(ctx.store, automationId, event)
+      const claimed =
+        automation?.once && onceClaimed(automation, ctx.store.listAutomationRuns(automationId))
       return automation && !claimed && !eventRun(ctx.store, automationId, event)
         ? await recordMissedRun({
             runs: ctx.runs,
@@ -280,19 +281,15 @@ async function admitEvent(
   gate: EventStartGate | undefined
 ): Promise<EventAdmission | null> {
   const automation = takingAutomation(ctx.store, automationId, event)
-  // A wait whose run started (or is retrying a failed start) takes nothing more.
-  const existingRuns = automation?.once ? ctx.store.listAutomationRuns(automationId) : null
-  if (
-    !automation ||
-    (existingRuns && (onceClaimed(existingRuns) || onceHasRetryableStartFailure(existingRuns)))
-  ) {
+  if (!automation) {
     return null
   }
   const seen = eventRun(ctx.store, automationId, event)
   if (!seen && gate?.forkSkip) {
     return { run: await recordSkippedEventRun(ctx.runs, automation, event, gate.forkSkip) }
   }
-  const folded = seen ?? (await ctx.runs.foldEvent(automationId, event))
+  // A wait here has no live run of its own; one from its old schedule must not take its event.
+  const folded = seen ?? (automation.once ? null : await ctx.runs.foldEvent(automationId, event))
   if (folded) {
     return { run: folded }
   }
@@ -336,18 +333,34 @@ async function admitEvent(
   return { run, launch: { automation, target } }
 }
 
-/** The automation, while it takes the event; one from before it existed (a source's late resend) starts nothing. */
-export function takingAutomation(
+/** A source's late resend from before the automation existed or became a wait starts nothing. */
+function matchingAutomation(
   store: Pick<Store, 'listAutomations'>,
   automationId: string,
   event: AutomationRunEvent
 ): Automation | null {
   const automation = store.listAutomations().find((entry) => entry.id === automationId)
   return automation?.enabled &&
-    event.occurredAt >= automation.createdAt &&
+    event.occurredAt >= waitMadeAt(automation) &&
     automation.on?.some((trigger) => trigger.id === event.triggerId)
     ? automation
     : null
+}
+
+/** The automation, while the event may start or be given its work. */
+export function takingAutomation(
+  store: Pick<Store, 'listAutomations' | 'listAutomationRuns'>,
+  automationId: string,
+  event: AutomationRunEvent
+): Automation | null {
+  const automation = matchingAutomation(store, automationId, event)
+  if (!automation?.once) {
+    return automation
+  }
+  const runs = store.listAutomationRuns(automationId)
+  return onceClaimed(automation, runs) || onceHasRetryableStartFailure(automation, runs)
+    ? null
+    : automation
 }
 
 /** The run the source event already reached, if any. */
@@ -373,7 +386,7 @@ async function recordRunInTurn(
   chat: EventInTurn['inTurn']
 ): Promise<AutomationRun | null> {
   return await ctx.inLane(automationId, async () => {
-    const automation = takingAutomation(ctx.store, automationId, event)
+    const automation = matchingAutomation(ctx.store, automationId, event)
     if (!automation || eventRun(ctx.store, automationId, event)) {
       return null
     }

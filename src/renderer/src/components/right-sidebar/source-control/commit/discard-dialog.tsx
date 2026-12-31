@@ -10,13 +10,14 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
-import type { DiscardAllArea } from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
+import type { DiscardAllArea } from '#shared/source-control/listing/source-control-discard-all-sequence'
 import {
   getDiscardAreaConfirmationCopy,
   getDiscardEntryConfirmationCopy
 } from './discard-confirmation'
 import { NestedRepoDiscardDialog } from '@/fork/nested-repo-discard/NestedRepoDiscardDialog'
+import { useDialogFocusReturn } from '@/components/dismiss/use-dialog-focus-return'
 import { useTranslate } from '@/i18n/use-translate'
 
 export type PendingDiscardConfirmation = (
@@ -49,6 +50,7 @@ export function SourceControlDiscardDialog({
   onConfirm: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const returnFocus = useDialogFocusReturn(pendingDiscard !== null)
   const confirmButtonRef = useRef<HTMLButtonElement>(null)
   const pendingDiscardCopy = useMemo(() => {
     if (!pendingDiscard) {
@@ -85,6 +87,7 @@ export function SourceControlDiscardDialog({
         onOpenAutoFocus={(event) =>
           focusDiscardDialogConfirmButton(event, confirmButtonRef.current)
         }
+        onCloseAutoFocus={returnFocus}
       >
         <DialogHeader>
           <DialogTitle className="text-sm">

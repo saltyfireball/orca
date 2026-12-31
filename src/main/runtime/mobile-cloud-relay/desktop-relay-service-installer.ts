@@ -1,13 +1,13 @@
 import type { MobileRelayPairingProvider } from '../rpc/server/runtime-rpc-pairing-types'
 import type { DesktopRelayService } from './desktop-relay-service'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { forkMintAfterRelayEntitlementRefresh } from '../../fork/relay-entitlement-refresh/relay-entitlement-refresh'
 
 type RelayProviderHost = {
   setMobileRelayPairingProvider(provider: MobileRelayPairingProvider | null): void
 }
 
-export type DesktopRelayServiceInstallerOptions = {
+type DesktopRelayServiceInstallerOptions = {
   runtimeRpc: RelayProviderHost
   // App-owned fetchers must not run ahead of the persisted proxy.
   whenNetworkReady: Promise<unknown>
@@ -18,7 +18,7 @@ export type DesktopRelayServiceInstallerOptions = {
   onInstalled: (service: DesktopRelayService) => void
 }
 
-export type DesktopRelayServiceInstaller = {
+type DesktopRelayServiceInstaller = {
   ensure(): Promise<boolean>
   // Sign-out: refuse installs, including one already waiting, until the next auth change.
   suspend(): void

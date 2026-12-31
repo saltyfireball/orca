@@ -110,6 +110,8 @@ export function forkRunLimitFollower(
     finish: (result: AutomationRunCompletionObservation) => void,
     deadline: ReturnType<typeof setTimeout>
   ): boolean
+  /** The observer found the continuing message and reads its answer itself; the deadline stays. */
+  continued(): void
   stop(): void
 } {
   let stopFollow: (() => void) | undefined
@@ -137,6 +139,10 @@ export function forkRunLimitFollower(
       }
       stopFollow ??= follow.stop
       return true
+    },
+    continued() {
+      stopFollow?.()
+      stopFollow = undefined
     },
     stop() {
       stopFollow?.()

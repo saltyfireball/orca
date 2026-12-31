@@ -5,9 +5,9 @@ import {
   useSharedBotHostOf,
   useTeamSharingOffered
 } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
-import type { Bot } from '../../../../../shared/bot-types'
-import { botAccountDisplayName } from '../../../../../shared/bots/chats/bot-home-of'
-import { botShareGitHubLabel } from '../../../../../shared/fork/bot-share-github'
+import type { Bot } from '#shared/bot-types'
+import { botAccountDisplayName } from '#shared/bots/chats/bot-home-of'
+import { botShareGitHubLabel } from '#shared/fork/bot-share-github'
 
 /** "Shared by <owner>" on an agent shared with this account, "Shared with <people>" on one it shares. */
 export function useBotShareLine(bot: Bot): string | null {

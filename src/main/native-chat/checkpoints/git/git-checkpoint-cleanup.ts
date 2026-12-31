@@ -26,6 +26,9 @@ import { readCheckpointCommitMetadata } from './git-checkpoint-commit-metadata'
 import { listLfsFilterNames } from './git-checkpoint-lfs-filters'
 import { sweepStaleCheckpointScratch } from './git-checkpoint-scratch-sweep'
 
+// SIGKILL would leave packed-refs.lock behind, which blocks every later ref deletion in the repository.
+const REF_DELETE_TERMINATION_GRACE_MS = 60_000
+
 /** Copy `fromRef` to `toRef` when the working tree matches the previous snapshot unchanged. */
 export async function copyGitCheckpointRefIfUnchanged(
   workspace: CheckpointGitTarget,
@@ -185,13 +188,15 @@ export async function isOutsideLocalGitRepository(
   return false
 }
 
-/** Throws when wsl.exe itself failed: Git never ran, so nothing is known about the repository. */
+/** Throws when wsl.exe failed or was cut off: Git gave no answer, so nothing is known about the repository. */
 async function askCleanupGit(
   target: CheckpointGitTarget,
   args: readonly string[]
 ): Promise<CheckpointGitResult> {
   const result = await runCheckpointGit(target, args, { allowNonZeroExit: true })
-  if (isWslHostFailureExitCode(result.exitCode)) {
+  // `wsl --terminate` ends a command with 1, which Git never answers here; a deleted folder's `cd` does.
+  const cutOff = result.exitCode === 1 && !/\bcd:/.test(result.stderr)
+  if (cutOff || isWslHostFailureExitCode(result.exitCode)) {
     throw new Error('wsl.exe could not run Git for the checkpoint clean-up')
   }
   return result
@@ -268,7 +273,7 @@ export async function deleteGitCheckpointRefs(
       // Fork (BAD-2199): the delete runs no hook the checkout names either.
       await forkCaptureFiltersOff(gitTarget),
       [...gitDirArgs, 'update-ref', '--stdin', '-z'],
-      { stdin }
+      { stdin, terminationGraceMs: REF_DELETE_TERMINATION_GRACE_MS }
     )
   }
   if (!wslDistro && resolvedCommonDir) {

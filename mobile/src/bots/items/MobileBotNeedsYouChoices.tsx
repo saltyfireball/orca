@@ -137,6 +137,8 @@ export function NeedsYouAnswerRows({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  // Marks the tap at once, while the card gives way to its line.
+  const [picked, setPicked] = useState<string | null>(null)
   const spoken = (action: string) =>
     t('bots.needs.actionFor', '{{action}}: {{title}}', { action, title })
   const other =
@@ -148,7 +150,10 @@ export function NeedsYouAnswerRows({
         return (
           <Pressable
             key={choice.key}
-            onPress={choice.onPress}
+            onPress={() => {
+              setPicked(choice.key)
+              choice.onPress()
+            }}
             disabled={disabled}
             accessibilityRole="button"
             accessibilityLabel={[
@@ -160,7 +165,9 @@ export function NeedsYouAnswerRows({
               .join(', ')}
             style={({ pressed }) => [styles.answer, pressed && styles.pressed]}
           >
-            <View style={styles.ring} />
+            <View style={[styles.ring, picked === choice.key && styles.ringPicked]}>
+              {picked === choice.key ? <View style={styles.dot} /> : null}
+            </View>
             <View style={styles.answerText}>
               <View style={styles.labelLine}>
                 <Text style={styles.label}>{shown}</Text>
@@ -314,8 +321,12 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderRadius: radii.pill,
     marginTop: (type.chatRow.lineHeight - MARK) / 2,
     borderWidth: 1.5,
-    borderColor: colors.choiceBorder
+    borderColor: colors.choiceBorder,
+    alignItems: 'center',
+    justifyContent: 'center'
   },
+  ringPicked: { borderColor: colors.textPrimary },
+  dot: { width: 9, height: 9, borderRadius: radii.pill, backgroundColor: colors.textPrimary },
   pencil: {
     width: MARK,
     height: type.chatRow.lineHeight,
@@ -329,7 +340,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'baseline',
     columnGap: spacing.sm
   },
-  label: { ...type.chatRow, flexShrink: 1, color: colors.textPrimary },
+  label: { ...type.chatRow, flexShrink: 1, minWidth: 0, color: colors.textPrimary },
   otherLabel: { color: colors.textSecondary },
   recommended: { ...type.rowSubtitle, color: colors.statusGreen },
   actions: {
@@ -348,14 +359,14 @@ const stylesSheet = themedStyleSheet((colors) => ({
     justifyContent: 'center',
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.xsm,
-    borderRadius: radii.control,
+    borderRadius: radii.button,
     backgroundColor: colors.translucentFill
   },
   // Equal halves: a long label wraps inside its own button.
   pairedButton: { flexGrow: 1, flexBasis: 112 },
-  primary: { backgroundColor: colors.surfaceBright },
+  primary: { backgroundColor: colors.accentBlue },
   buttonText: { ...type.buttonCompact, textAlign: 'center', color: colors.textPrimary },
-  primaryText: { color: colors.bgBase },
+  primaryText: { color: colors.onAccent },
   more: {
     width: 44,
     height: BUTTON_HEIGHT,

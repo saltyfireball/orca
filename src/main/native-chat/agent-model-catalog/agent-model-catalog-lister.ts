@@ -46,6 +46,7 @@ export type AgentModelCatalogListingBudget = {
 export type InFlightListing = {
   agent: string
   targets: Set<string>
+  invalidated: AbortController
   current: () => boolean
   /** Adds a queued holder until its signal aborts; admitted probes need none. */
   hold: (signal: AbortSignal | undefined) => void
@@ -135,6 +136,7 @@ export function refreshAgentModelCatalogListing(input: {
   let flush: (model?: string) => void = () => {}
   const flight: InFlightListing = {
     agent,
+    invalidated: new AbortController(),
     targets: new Set(input.selectedModel ? [input.selectedModel] : []),
     current: () =>
       !lifetime?.aborted && (admitted || deadline === undefined || Date.now() < deadline),

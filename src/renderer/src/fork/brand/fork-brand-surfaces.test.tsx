@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { setForkBrandEnabled } from '../../../../shared/fork/brand/fork-brand'
 import { FORK_BRAND_MARK_BODY } from '../../../../shared/fork/brand/fork-brand-mark'
 import { LandingBrand } from '../../components/onboarding/landing/landing-layout'
-import { OrcaLogo as ShareCardLogo } from '../../components/stats/share-card-utils'
+import { OrcaLogo as ShareCardLogo } from '../../components/stats/ShareCardArtwork'
 import { FORK_BRAND_MARK_COLOR_URL, FORK_BRAND_MARK_URL } from './fork-brand-art'
 import { installForkBrandToasts } from './fork-brand-toasts'
 

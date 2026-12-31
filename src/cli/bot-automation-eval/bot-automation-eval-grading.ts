@@ -19,7 +19,7 @@ import {
   type EvalWrite
 } from './bot-automation-eval-host'
 
-export type EvalCategory =
+type EvalCategory =
   | 'slack'
   | 'github'
   | 'linear'
@@ -48,7 +48,7 @@ export type EvalScenario = {
   grade: (outcome: EvalOutcome) => string[]
 }
 
-export type ExpectedTrigger = {
+type ExpectedTrigger = {
   on: string
   in?: string[]
   /** Absent: the trigger must not filter on text. */
@@ -56,7 +56,7 @@ export type ExpectedTrigger = {
   subject?: string
 }
 
-export type ExpectedSchedule = { hour: number; minute: number; days: number[] }
+type ExpectedSchedule = { hour: number; minute: number; days: number[] }
 
 export const WEEKDAYS = [1, 2, 3, 4, 5]
 export const EVERY_DAY = [0, ...WEEKDAYS, 6]
@@ -138,7 +138,7 @@ export function gradeSchedule(rrule: unknown, dtstart: unknown, expected: Expect
   return []
 }
 
-export type ExpectedCreate = {
+type ExpectedCreate = {
   triggers?: ExpectedTrigger[]
   optionalTriggers?: ExpectedTrigger[]
   schedule?: ExpectedSchedule

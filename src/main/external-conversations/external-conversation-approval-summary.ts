@@ -10,7 +10,7 @@ import { forkCutCharacters } from '#shared/fork/approval-cut'
 import type { ForkChatApproval } from '../fork/approval-cut/chat-app-approval'
 import { forkConnectorApprovalSummary } from '../fork/approval-hidden-text/connector-approval-shown'
 
-type ApprovalBody = Extract<AgentJournalRenderItem['body'], { kind: 'approval' }>
+export type ApprovalBody = Extract<AgentJournalRenderItem['body'], { kind: 'approval' }>
 
 const BEFORE_CMD_BOUNDARY = /[\s`'"([:]/
 const AFTER_CMD_BOUNDARY = /[\s`'")\],.;!?]/
@@ -40,7 +40,8 @@ function commandIn(description: string, command: string): number {
   return -1
 }
 
-function fenced(inner: string): string {
+/** In a block no sign of it can count as formatting. */
+export function fenced(inner: string): string {
   const runs = inner.match(/`+/g) ?? []
   const fence = '`'.repeat(runs.reduce((longest, run) => Math.max(longest, run.length + 1), 3))
   return `${fence}\n${inner}\n${fence}`

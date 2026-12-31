@@ -86,7 +86,7 @@ export function readJournalSqlTurnUsageLimit(
   state: JournalSqlStatusContext,
   turnItemId: string,
   floor = 0
-): ForkUsageLimitOfRow | null {
+): (ForkUsageLimitOfRow & { codexModelLimit?: true }) | null {
   const id = earliestUsageLimitItem(
     state.scope,
     turnItemId,
@@ -95,7 +95,10 @@ export function readJournalSqlTurnUsageLimit(
   )
   const displayed = id === null ? null : state.displayed(id)
   // Fork (BAD-1266): the limit with the provider's own words, for the stop to name it.
-  return displayed && forkUsageLimitOfRow(displayed)
+  const limit = displayed && forkUsageLimitOfRow(displayed)
+  return limit?.text?.toLowerCase().includes('usage limit for ')
+    ? { ...limit, codexModelLimit: true }
+    : limit
 }
 
 /** The latest refusal for this turn, provided no later work in the same turn superseded it. */

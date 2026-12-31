@@ -7,7 +7,7 @@ import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/r
 // Fork: the batch's finished commands reach the host terminal command listeners too.
 import { enqueueTerminalSideEffectBatch } from '@/fork/host-terminal-command/host-terminal-side-effects'
 import { emitPairedBotsChanged } from '@/lib/bot-host-listing'
-import { readBotChangeScopeWithItems } from '../../../../../shared/bots/core/bot-change-scope'
+import { readBotChangeScopeWithItems } from '#shared/bots/core/bot-change-scope'
 import { emitRuntimeClientWindowEvent } from './runtime-client-window-events'
 import { applyHostWorkspaceRowEvent } from '@/app-shell/ipc-events/workspace-catalog/worktree-metadata-set-events'
 import { applyNativeChatLaunchDraftResolved } from '@/runtime/native-chat/launch-drafts/native-chat-launch-draft-runtime-resolution'
@@ -32,9 +32,9 @@ import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtim
 import {
   getRepoExecutionHostId,
   toRuntimeExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { RuntimeClientEvent } from '../../../../../shared/remote-runtime/session-graph/runtime-client-events'
-import { navigationTargetsClients } from '../../../../../shared/remote-runtime/session-graph/runtime-navigation'
+} from '#shared/execution-host/execution-host'
+import type { RuntimeClientEvent } from '#shared/remote-runtime/session-graph/runtime-client-events'
+import { navigationTargetsClients } from '#shared/remote-runtime/session-graph/runtime-navigation'
 import {
   readRuntimeStatuses,
   subscribeAppStoreWithStatuses

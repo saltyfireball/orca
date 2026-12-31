@@ -6,31 +6,32 @@ import {
 import { prepareAgentCliConsent } from '../../agent-cli-update/agent-cli-consent'
 import type { IpcMainInvokeEvent } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { AgentAwakeService } from '../../power/agent-awake-service'
 import { sanitizeRendererSettingsUpdate } from './renderer-settings-update'
+import { acceptWorkspaceDirectory } from '../../persistence/applying-settings/workspace-directory-installation'
 import { sanitizeFloatingWorkspaceDirectorySetting } from '../../workspaces/paths/floating-workspace-directory'
 import { sanitizeNetworkSettings } from './network-settings-sanitization'
-import { normalizeAppIconId } from '../../../shared/app-lifecycle/identity/app-icon'
-import { normalizeUiLanguage } from '../../../shared/i18n/ui-language'
-import { normalizeTerminalCustomThemes } from '../../../shared/terminal-themes/terminal-custom-themes'
-import { normalizeDesktopTerminalScrollbackRows } from '../../../shared/terminal/replay/terminal-scrollback-policy'
-import { normalizeTerminalLineHeight } from '../../../shared/terminal/appearance/terminal-line-height-settings'
+import { normalizeAppIconId } from '#shared/app-lifecycle/identity/app-icon'
+import { normalizeUiLanguage } from '#shared/i18n/ui-language'
+import { normalizeTerminalCustomThemes } from '#shared/terminal-themes/terminal-custom-themes'
+import { normalizeDesktopTerminalScrollbackRows } from '#shared/terminal/replay/terminal-scrollback-policy'
+import { normalizeTerminalLineHeight } from '#shared/terminal/appearance/terminal-line-height-settings'
 import {
   normalizeMobilePairingCustomAddress,
   normalizeMobilePairingCustomAddresses
-} from '../../../shared/remote-runtime/pairing/mobile-pairing-custom-address'
+} from '#shared/remote-runtime/pairing/mobile-pairing-custom-address'
 import {
   computerAwakeSettingsForMode,
   normalizeComputerAwakeMode
-} from '../../../shared/app-lifecycle/computer-awake-mode'
+} from '#shared/app-lifecycle/computer-awake-mode'
 import {
   automaticUpdateSettingsForMode,
   normalizeAutomaticUpdateMode
-} from '../../../shared/updater/automatic-update-mode'
-import { resolveAiVaultSearchSettings } from '../../../shared/ai-vault/search/ai-vault-search-settings'
-import { normalizeGiteaApiBaseUrlSetting } from '../../../shared/source-control/gitea-settings'
-import { normalizeDefaultWorktreeHostId } from '../../../shared/execution-host/default-worktree-host'
+} from '#shared/updater/automatic-update-mode'
+import { resolveAiVaultSearchSettings } from '#shared/ai-vault/search/ai-vault-search-settings'
+import { normalizeGiteaApiBaseUrlSetting } from '#shared/source-control/gitea-settings'
+import { normalizeDefaultWorktreeHostId } from '#shared/execution-host/default-worktree-host'
 import { trackAgentHookMasterSettingUpdate } from '../../telemetry/agent-hook-controls-telemetry'
 import { forkDropHostWrittenSettings } from '../../fork/settings-cli/settings-host-written'
 
@@ -73,6 +74,12 @@ export async function handleSettingsSet(
   delete sanitizedArgs.automaticAccountSwitchHandledCuts
   delete sanitizedArgs.automaticAccountSwitchFloors
   delete sanitizedArgs.automaticAccountSwitchHistory
+  if (
+    sanitizedArgs.workspaceDir !== undefined &&
+    !(await acceptWorkspaceDirectory(sanitizedArgs.workspaceDir, store.getSettings().workspaceDir))
+  ) {
+    delete sanitizedArgs.workspaceDir
+  }
   forkDropHostWrittenSettings(sanitizedArgs) // BAD-1964: the same list as a server without the app
   const changesCli =
     'agentCliUpdateMode' in sanitizedArgs || 'checkAgentCliUpdates' in sanitizedArgs

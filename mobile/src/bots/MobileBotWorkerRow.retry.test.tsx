@@ -17,6 +17,7 @@ vi.mock('react-native', () => ({
   View: 'View',
   Platform: { OS: 'ios', select: (o: Record<string, unknown>) => o.ios },
   useColorScheme: () => 'dark',
+  useWindowDimensions: () => ({ width: 390, height: 844, scale: 3, fontScale: 1 }),
   AppState: {
     currentState: 'active',
     addEventListener: () => ({ remove: () => {} })

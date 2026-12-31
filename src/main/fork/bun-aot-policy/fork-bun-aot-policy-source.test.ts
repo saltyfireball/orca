@@ -7,7 +7,8 @@ import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment
 import { FORK_RELEASE_REPO } from '../../../shared/fork/fork-release-repo'
 import {
   evaluateBunAotRolloutDecision,
-  parseBunAotRolloutPolicy
+  parseBunAotRolloutPolicy,
+  parseBunAotStagedHelperPolicy
 } from '../../../shared/runtime/bun-aot-rollout-policy'
 import { MAIN_RELEASE_REPO } from '../../../shared/updater/release-channel'
 
@@ -113,6 +114,11 @@ describe('the Bun runtime rollout policy source (BAD-2050)', () => {
         'utf8'
       )
       expect(parseBunAotRolloutPolicy(text).ok).toBe(true)
+      const staged = await readFile(
+        join(REPO_ROOT, FORK_BUN_AOT_POLICY_DIR, 'staged-helpers', `${channel}.json`),
+        'utf8'
+      )
+      expect(parseBunAotStagedHelperPolicy(staged)).toMatchObject({ policy: { helpers: {} } })
     }
   })
 })

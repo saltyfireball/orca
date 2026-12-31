@@ -223,6 +223,8 @@ describe.each(data.sets)('host data: $name', (set) => {
     const homeData = {
       sortedHosts: hosts,
       hostCatalog: hosts,
+      allClients: [{ hostId, client: hostClient(set.replies), state: 'connected' }],
+      homeFocused: true,
       hostStates,
       worktreeInfo: info,
       unreachableHosts: new Set<string>(),

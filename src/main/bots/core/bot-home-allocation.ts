@@ -11,7 +11,7 @@ import type { BotControllerDependencies } from './bot-controller'
 import type { BotAllocationCheckpoint } from './bot-controller-store'
 import { botHomeFolder, isBotsProjectGroup, writeBotHome } from '../workspaces/bot-home'
 
-export type HomeStore = Required<Pick<RuntimeStore, 'getProjectGroups' | 'createProjectGroup'>>
+type HomeStore = Required<Pick<RuntimeStore, 'getProjectGroups' | 'createProjectGroup'>>
 type HomeRecord = { folder: string; folderWorkspaceId: string }
 type HomeDeps = Pick<
   BotControllerDependencies,
@@ -48,7 +48,7 @@ export type BotsHomeCreateInput = {
   createdWithAgent?: TuiAgent
 }
 
-export function botsHomeCreateInput(
+function botsHomeCreateInput(
   store: HomeStore,
   botsRoot: string,
   home: { name: string; folderPath: string; agent?: Bot['agent'] }
@@ -90,7 +90,7 @@ export async function makeBotsHome(
 }
 
 /** The hidden Bots group every bot home lives in, made the first time one is. */
-export function botsProjectGroupId(store: HomeStore, botsRoot: string): string {
+function botsProjectGroupId(store: HomeStore, botsRoot: string): string {
   const existing = store.getProjectGroups().find((group) => isBotsProjectGroup(group, botsRoot))
   return (
     existing ??

@@ -4,7 +4,7 @@ import type { MuseSessionLogState } from './muse-session-log'
 /** `id` outlives the transcript poll, which builds the same request's row again (fork BAD-2221). */
 export type MuseApproval = { toolName?: string; toolInput?: unknown; id: string }
 
-export type MuseRunningChild = {
+type MuseRunningChild = {
   lastHookAt: number
   /** Same meaning as the main agent's `pendingApproval`: only a Notification makes it visible. */
   approval?: MuseApproval

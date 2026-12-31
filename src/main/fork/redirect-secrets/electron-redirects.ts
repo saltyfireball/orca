@@ -1,4 +1,3 @@
-import type { Session } from 'electron'
 import { fetchWithElectronClientRequest } from '../../host/electron-client-request-fetch'
 import {
   advanceRedirect,
@@ -12,7 +11,7 @@ import { REDIRECT_STATUSES } from '../../network/node-env-proxy-request'
 export async function fetchKeepingSecretsHome(
   url: string,
   init: RequestInit,
-  targetSession: Session
+  transport: Parameters<typeof fetchWithElectronClientRequest>[1]
 ): Promise<Response> {
   const signal = init.signal ?? undefined
   const first = new Request(url, { ...init, redirect: 'manual' })
@@ -26,7 +25,7 @@ export async function fetchKeepingSecretsHome(
       redirects === 0 && streams
         ? first
         : new Request(currentUrl, { ...init, method, headers, body, redirect: 'manual' })
-    const response = await fetchWithElectronClientRequest(request, targetSession, init.credentials)
+    const response = await fetchWithElectronClientRequest(request, transport)
     const location = response.headers.get('location')
     if (!REDIRECT_STATUSES.has(response.status) || !location) {
       return stampResponseMeta(response, currentUrl, redirects > 0)

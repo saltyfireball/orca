@@ -70,6 +70,8 @@ export function areaOf(key) {
 
 /** Descriptions for keys whose type carries no doc comment. A key with neither fails the build. */
 export const DESCRIPTIONS = {
+  automaticAccountSwitchingByProvider:
+    'Which providers automatic account switching covers while it is on: every one but those set to false here.',
   customAcpAgents:
     "Upstream's own custom ACP agents: a name, a command and its env per agent, which this computer runs for a chat.",
   customCliAgents:

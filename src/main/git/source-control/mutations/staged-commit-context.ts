@@ -1,5 +1,5 @@
 import { forkWithholdSecretFiles } from '#shared/fork/secret-files'
-import type { CommitMessageDraftContext } from '../../../../shared/source-control/ai/generation/commit-message-generation'
+import type { CommitMessageDraftContext } from '#shared/source-control/ai/generation/commit-message-generation'
 
 import {
   type GitRuntimeOptions,

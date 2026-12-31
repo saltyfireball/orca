@@ -10,22 +10,22 @@ import {
   useSharedBotPendingOpen
 } from '@/lib/shared-bot-pending-open'
 import { endTeammateView } from '@/runtime/teammate-view/teammate-view-owner'
-import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   homeOfPersonWorkspace,
   isPersonWorkspaceKey
-} from '../../../../../../shared/workspace/identity/person-workspace-key'
+} from '#shared/workspace/identity/person-workspace-key'
 import { useAppStore } from '@/store'
 import { toast } from 'sonner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useBotUpNextUnseen } from '@/lib/bot-up-next-unseen'
-import type { Bot } from '../../../../../../shared/bot-types'
-import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
+import type { Bot } from '#shared/bot-types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import { botErrorMessage } from '../../core/bot-presentation'
 import {
   botFoldLiveStatus,
   type BotWorkspaceLiveCounts
-} from '../../../../../../shared/bots/sidebar/bot-sidebar-workspaces'
+} from '#shared/bots/sidebar/bot-sidebar-workspaces'
 import { BotAvatar } from '../../avatars/BotAvatar'
 import { BotNeedsYouBadge } from '../../needs-you/BotNeedsYouBadge'
 import { BotFolderNeedsYou } from '../../needs-you/BotFolderNeedsYou'
@@ -75,6 +75,8 @@ type BotRowProps = {
   selection?: BotSidebarRowSelection
   /** Its live asks as the list counts them; left out, whether its own status asks. */
   asks?: number
+  /** Its workers in workspaces that aren't its own, as the list counts them. */
+  elsewhere?: BotWorkspaceLiveCounts
   /** Opens its next pending decision from its Needs you badge; left out, the badge only counts. */
   onReview?: (bot: Bot) => void
 }
@@ -94,12 +96,13 @@ export function BotRow({
   onBeginRenameConsumed,
   selection,
   asks,
+  elsewhere,
   onReview
 }: BotRowProps): React.JSX.Element {
   const isMarker = Boolean(windowMarkerKey)
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const details = useBotRowDetails(bot, home, { skipHostReads: isMarker, asks })
+  const details = useBotRowDetails(bot, home, { skipHostReads: isMarker, asks, elsewhere })
   const {
     workspaceId,
     status,
@@ -205,14 +208,18 @@ export function BotRow({
           ) : null
         }
         line={
-          isMarker ? null : line || description || fold || upNextNew > 0 || hostPill || offline ? (
+          (
+            isMarker
+              ? bot.paused && !offline
+              : line || description || fold || upNextNew > 0 || hostPill || offline
+          ) ? (
             <BotRowLineView
               line={line?.kind === 'needYouElsewhere' && line.count <= needsYou ? quietLine : line}
               fallback={description}
               unread={isUnread}
               now={now}
               down={down}
-              leading={hostPill}
+              leading={isMarker ? null : hostPill}
               onOpenPlace={(paneKey) => forkOpenBotPlace(bot, paneKey)}
             />
           ) : null
@@ -222,7 +229,11 @@ export function BotRow({
           offline
             ? null
             : botFoldLiveStatus(
-                isMarker ? windowMarkerCounts : fold?.folded ? fold.counts : NO_LIVE_WORKSPACES
+                isMarker
+                  ? windowMarkerCounts
+                  : fold?.folded
+                    ? fold.counts
+                    : (elsewhere ?? NO_LIVE_WORKSPACES)
               )
         }
         fold={fold ? { open: !fold.folded, name: bot.name, onToggle: fold.onToggle } : null}

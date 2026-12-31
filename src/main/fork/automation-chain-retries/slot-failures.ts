@@ -66,7 +66,7 @@ function triedAgain(
     return false
   }
   if (automation.once) {
-    return onceStartRetryState(runs, Infinity).kind === 'retry'
+    return onceStartRetryState(automation, runs, Infinity).kind === 'retry'
   }
   const { automations } = ctx.store.parts
   return (

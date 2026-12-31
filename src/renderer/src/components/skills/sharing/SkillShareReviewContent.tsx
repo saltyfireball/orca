@@ -6,7 +6,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type {
   SkillSharePreview,
   SkillShareProgress
-} from '../../../../../shared/skills/sharing/skill-sharing-contract'
+} from '#shared/skills/sharing/skill-sharing-contract'
 import { SkillSharePackageSummary } from './SkillSharePackageSummary'
 import { SkillShareReleaseNotesField } from './SkillShareReleaseNotesField'
 import { shortDigest } from './skill-package-digest'
@@ -98,6 +98,7 @@ export function SkillSharePreparationReview({
   hasCloudAccount,
   releaseNotes,
   publishingNewVersion,
+  readOnly,
   onReleaseNotesChange,
   onIncludeEnvFiles,
   onSubmit
@@ -106,6 +107,7 @@ export function SkillSharePreparationReview({
   hasCloudAccount: boolean
   releaseNotes: string
   publishingNewVersion: boolean
+  readOnly: boolean
   onReleaseNotesChange: (notes: string) => void
   onIncludeEnvFiles: () => void
   onSubmit: () => void
@@ -118,6 +120,7 @@ export function SkillSharePreparationReview({
       <SkillShareReleaseNotesField
         value={releaseNotes}
         newVersion={publishingNewVersion}
+        readOnly={readOnly}
         onChange={onReleaseNotesChange}
         onSubmit={onSubmit}
       />

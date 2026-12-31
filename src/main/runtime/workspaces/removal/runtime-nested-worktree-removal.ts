@@ -1,18 +1,18 @@
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
-import type { NestedWorktreeRemovalApproval } from '../../../../shared/worktree/removal/nested-removal'
+import type { NestedWorktreeRemovalApproval } from '#shared/worktree/removal/nested-removal'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type { Repo } from '#shared/repository/repo-types'
 import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import type { RuntimeArchiveOutcome } from './runtime-registered-local-worktree-removal'
-import { composeWorktreeId } from '../../../../shared/worktree/id'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
+import { composeWorktreeId } from '#shared/worktree/id'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import { assertNoLiveChildWorkerForRuntime } from './live-child-worker-refusal'
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
 import type { WorktreeRemovalRoute } from '../../../workspaces/removal/worktree-removal-execution-host-route'
@@ -157,6 +157,8 @@ async function checkRuntimeParentBeforeNested(
           allowFailedArchiveHook: options.allowFailedArchiveHook === true,
           force: options.force === true,
           allowUnverifiedPtyStop: options.allowUnverifiedPtyStop === true,
+          approvedArchiveHash: options.approvedArchiveHash,
+          keepUncommittedChanges: options.keepUncommittedChanges,
           ...(options.keepCompanionChanges ? { keepCompanionChanges: true } : {})
         },
         await readWorktreeRemovalConfig(repo, registeredWorktree.path)
@@ -256,7 +258,7 @@ async function removeRuntimeApprovedNestedWorktrees(args: {
   }
 }
 
-export type RuntimeNestedWorktreeRemovalHost = {
+type RuntimeNestedWorktreeRemovalHost = {
   getStore(): RuntimeStore | null
   requireStore(): RuntimeStore
   getPtys(): ReadonlyMap<string, RuntimePtyWorktreeRecord>

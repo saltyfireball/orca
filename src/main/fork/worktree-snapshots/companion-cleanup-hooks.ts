@@ -28,6 +28,7 @@ export type ForkCompanionCleanupOptions = {
   force?: boolean
   discardSubmoduleWork?: boolean
   keepCompanionChanges?: boolean
+  beforeCompanionDelete?: (path: string) => Promise<void>
   deleteBranch?: boolean
   hostId?: ExecutionHostId
   isRetry?: boolean

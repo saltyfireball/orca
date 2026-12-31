@@ -155,6 +155,9 @@ describe('profiles on a host', () => {
           authority: stand()
         })
       },
+      './backend-runtime-rpc-startup': {
+        startBackendRuntimeRpc: (rpc: { start: () => unknown }) => rpc.start()
+      },
       '../orcad/host-runtime/orcad-runtime-rpc': {
         createOrcadRuntimeRpcServer: () =>
           stand({

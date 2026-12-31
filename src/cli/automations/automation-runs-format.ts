@@ -1,5 +1,8 @@
-import type { AutomationRun } from '../../shared/automations/history/automation-run'
-import { terminalSafeLine } from '../../shared/terminal/output/terminal-safe-text'
+import {
+  getAutomationRunOccurrenceAt,
+  type AutomationRun
+} from '#shared/automations/history/automation-run'
+import { terminalSafeLine } from '#shared/terminal/output/terminal-safe-text'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { formatAutomationRunWaiting } from './automation-run-waiting-format'
 import { forkAutomationRunNotes } from '../fork/automation-format-hooks'
@@ -29,7 +32,7 @@ export function formatAutomationRuns(result: { runs: readonly AutomationRun[] })
   return result.runs
     .map(
       (run) =>
-        `${run.id}  ${run.automationId}  ${run.status}  ${run.trigger}  ${new Date(run.scheduledFor).toISOString()}\n${columnField(run.title)}${run.waiting ? `\n${formatAutomationRunWaiting(run.status, run.waiting)}` : ''}${run.precheckResult ? `\nprecheck: ${formatAutomationRunPrecheck(run)}` : ''}${run.error ? `\nerror: ${run.error}` : ''}${['', ...forkAutomationRunNotes(run)].join('\n')}`
+        `${run.id}  ${run.automationId}  ${run.status}  ${run.trigger}  ${new Date(getAutomationRunOccurrenceAt(run)).toISOString()}\n${columnField(run.title)}${run.waiting ? `\n${formatAutomationRunWaiting(run.status, run.waiting)}` : ''}${run.precheckResult ? `\nprecheck: ${formatAutomationRunPrecheck(run)}` : ''}${run.error ? `\nerror: ${run.error}` : ''}${['', ...forkAutomationRunNotes(run)].join('\n')}`
     )
     .join('\n\n')
 }

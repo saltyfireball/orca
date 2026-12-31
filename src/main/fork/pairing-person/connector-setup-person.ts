@@ -83,6 +83,8 @@ export const FORK_CONNECTOR_SETUP_HELD: Readonly<
   },
   plugin: {
     'bots.plugin.connect': "Connect a plugin's chat app to an Orca bot with a pasted login",
+    'bots.plugin.signIn': "Sign an Orca bot in to a plugin's chat app",
+    'bots.plugin.stopSignIn': "Cancel an Orca bot's sign-in to a plugin's chat app",
     'bots.plugin.retry': "Reconnect an Orca bot's account in a plugin's chat app",
     'bots.plugin.disconnect': "Disconnect an Orca bot from a plugin's chat app"
   }

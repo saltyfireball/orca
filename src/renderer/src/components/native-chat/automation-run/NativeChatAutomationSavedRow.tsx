@@ -8,10 +8,10 @@ import { useBotForChat } from '@/lib/bots/workspaces/bot-workspace'
 import { botAgentLabel } from '@/components/bots/core/bot-presentation'
 import { launchModelLabel } from '@/components/agent/agent-launch-model-label'
 import { webhookResultsTo, webhookUnknownBotName } from '@/components/bots/webhooks/webhook-copy'
-import { automationHookId } from '../../../../../shared/automation-event-triggers'
+import { automationHookId } from '#shared/automation-event-triggers'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
-import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
-import { automationRowMark } from '../../../../../shared/automations/automation-chat-row'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { automationRowMark } from '#shared/automations/automation-chat-row'
 import { useAutomationRunWording } from './automation-run-wording'
 import {
   useNativeChatVisualOwner,
@@ -19,7 +19,7 @@ import {
 } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { useNativeChatDisclosure } from '../messages/disclosure/native-chat-disclosure-store'
 import { NativeChatAutomationCardDetails } from '../NativeChatAutomationCardDetails'
-import { structuredAgentSessionTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { structuredAgentSessionTabId } from '#shared/agent-session/view/structured-agent-session-projection'
 import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import { NativeChatAutomationRowFrame, ROW_NOTE } from './NativeChatAutomationRowFrame'
 import { RUN_LINK_BUTTON } from './automation-run-link-button'
@@ -85,7 +85,7 @@ export function NativeChatAutomationSavedRow({
   const toggle = useRef<HTMLButtonElement>(null)
   const wording = useAutomationRunWording(automation)
   const memberReason = useChatMemberReason()
-  // A Member reads what was saved, not its address or its live settings.
+  // A Member never gets its address.
   const hookId = memberReason ? null : automationHookId(automation)
   const botName = useBotForChat(owner)?.name ?? webhookUnknownBotName()
   const when = botAutomationWhen(automation)
@@ -133,7 +133,7 @@ export function NativeChatAutomationSavedRow({
       >
         <>
           <p className={ROW_NOTE}>{facts.join(' · ')}</p>
-          {open && !memberReason ? (
+          {open ? (
             <NativeChatAutomationCardDetails
               automationId={automation.id}
               environmentId={
@@ -142,25 +142,25 @@ export function NativeChatAutomationSavedRow({
               onEditInChat={owner ? () => draftChangeInChat(owner, automation.name) : null}
             />
           ) : null}
-          {memberReason ? null : (
-            <div className="mt-2 flex flex-wrap gap-3.5">
-              <button
-                type="button"
-                className={RUN_LINK_BUTTON}
-                onClick={() =>
-                  openBotAutomation(
-                    getRuntimeTargetHostId(owner?.target ?? { kind: 'local' }),
-                    automation.id,
-                    null
-                  )
-                }
-              >
-                {wording.say('openAutomation')}
-              </button>
-              {/* Fork (BAD-1861): a chat's wait stops from its card. */}
+          <div className="mt-2 flex flex-wrap gap-3.5">
+            <button
+              type="button"
+              className={RUN_LINK_BUTTON}
+              onClick={() =>
+                openBotAutomation(
+                  getRuntimeTargetHostId(owner?.target ?? { kind: 'local' }),
+                  automation.id,
+                  null
+                )
+              }
+            >
+              {wording.say('openAutomation')}
+            </button>
+            {/* Fork (BAD-1861): a chat's wait stops from its card. */}
+            {memberReason ? null : (
               <ForkChatWaitStop automation={automation} target={owner?.target} />
-            </div>
-          )}
+            )}
+          </div>
         </>
       </NativeChatAutomationRowFrame>
     </div>

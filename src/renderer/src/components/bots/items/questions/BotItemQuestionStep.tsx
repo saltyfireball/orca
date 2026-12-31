@@ -17,11 +17,11 @@ import {
   botItemQuestionLine,
   botItemSplitMultiAnswer,
   type BotItemQuestionShape
-} from '../../../../../../shared/bots/items/bot-item-ask'
+} from '#shared/bots/items/bot-item-ask'
 import {
   botItemHeldAnswerIsReply,
   type BotItemHeldAnswer
-} from '../../../../../../shared/bots/items/bot-item-held-answers'
+} from '#shared/bots/items/bot-item-held-answers'
 import { botItemHeldAnswersLimitNotice } from './bot-item-held-answers'
 // BAD-1965: hidden and direction characters drawn as [U+XXXX] marks; display only.
 import { forkShownText } from '../../../../../../shared/fork/question-visible-text'

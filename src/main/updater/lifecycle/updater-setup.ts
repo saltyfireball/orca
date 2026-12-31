@@ -97,7 +97,7 @@ export class UpdaterSetup {
     if (status.current.state === 'downloaded' && !status.current.installing) {
       downloads.publishProgress(status.current)
     } else {
-      downloads.downloadOfferAutomatically()
+      downloads.downloadOfferAutomatically({ recheckMetered: true })
     }
   }
 

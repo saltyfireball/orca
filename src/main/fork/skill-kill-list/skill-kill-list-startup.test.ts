@@ -76,7 +76,18 @@ it('switches a listed skill off when the app starts', async () => {
   // The rest of startup may stop on what these stand-ins lack; the skill pass is already queued.
   await initializeMainProcessPlugins(
     { keybindings: {}, runtime: {} } as never,
-    store as never
+    store as never,
+    {
+      userDataPath: userData.path,
+      hostVersion: '1.4.311001',
+      isPackaged: false,
+      bundledPluginRoot: join(root, 'bundled'),
+      appPath: userData.path,
+      isOnline: () => false,
+      setThemeSource: () => {},
+      bindShortcutClaims: () => {},
+      registerImageHandler: () => () => {}
+    } as never
   ).catch(() => {})
   await vi.waitFor(async () => expect(await readdir(skill)).toEqual(['SKILL.md.blocked']))
 })

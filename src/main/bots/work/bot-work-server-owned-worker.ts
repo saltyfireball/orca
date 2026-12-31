@@ -103,7 +103,8 @@ export function projectServerOwnedWorker(
 /** Batch-reads server-owned workers in one state-only query without selecting task or report payloads. */
 export async function readServerOwnedWorkers(
   runtime: ServerOwnedRuntime,
-  dispatchIds: readonly string[]
+  dispatchIds: readonly string[],
+  signal?: AbortSignal
 ): Promise<Map<string, BotWorkWorker | null>> {
   const unique = [...new Set(dispatchIds)]
   const out = new Map<string, BotWorkWorker | null>()
@@ -113,12 +114,18 @@ export async function readServerOwnedWorkers(
   const db = runtime.parts.orchestration.getOrchestrationDb()
   // Fork (BAD-1210): the newest follow-up the server started reads as the worker.
   const newest = new Map(unique.map((id) => [id, newestRemoteFollowUp(db, id)]))
-  const rows = await orchestrationReader().read(db, 'serverOwnedWorkerRows', {
-    dispatchIds: [...new Set(newest.values())]
-  })
+  signal?.throwIfAborted()
+  const rows = await orchestrationReader().read(
+    db,
+    'serverOwnedWorkerRows',
+    { dispatchIds: [...new Set(newest.values())] },
+    signal
+  )
+  signal?.throwIfAborted()
   const byId = new Map(rows.map((row) => [row.dispatch_id, row]))
   const hostNames = new Map<string, Promise<string | null>>()
   for (const id of unique) {
+    signal?.throwIfAborted()
     const row = byId.get(newest.get(id) ?? id)
     if (!row) {
       out.set(id, null)

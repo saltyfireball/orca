@@ -6,7 +6,7 @@ import { open, rename, stat } from 'node:fs/promises'
 const PRIVATE_FILE_MODE = 0o600
 export const DEFAULT_MAX_QUEUED_CHARS = 1024 * 1024
 
-export type BoundedLogFileWriterOptions = {
+type BoundedLogFileWriterOptions = {
   readonly filePath: string
   readonly maxBytes: number
   /** Includes the active file; one disables rotation. */

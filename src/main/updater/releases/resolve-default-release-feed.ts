@@ -15,7 +15,7 @@ import {
 } from './updater-release-readiness'
 import { forkDevBuildNewerThanReleases } from '../../fork/dev-update/dev-build-release-check'
 
-export type ResolveDefaultReleaseFeedParams = {
+type ResolveDefaultReleaseFeedParams = {
   currentVersion: string
   team: TeamUpdatePolicy | undefined
   variant?: UpdateCheckVariant

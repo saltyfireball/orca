@@ -1,8 +1,8 @@
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { forkMissesPickedMode } from '../../../fork/mode-restart/repeat-replacement'
 import { forkRestartedMode } from '../../../fork/mode-restart/submission-restart-mode'
 import { refuseLiveInput } from '../providers/structured-agent-session-dispatch-input'
-import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   structuredAgentSessionPermissionRequiresAcquisition,
   type LaunchToolsRefresh,

@@ -12,9 +12,7 @@ import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../shared/execution-host/execution-host'
-import { isBackgroundLaunch } from '../../window/activation/foreground-activation-policy'
 import type { SkillBlock } from './skill-block-records'
-import { askAboutSkillBlock } from './skill-kill-list-notice'
 import { skillLockFiles } from './installed-skills'
 import { answerSkillBlock, runSkillKillListPass } from './skill-kill-list-pass'
 import { watchSkillLocks } from './skill-lock-watch'
@@ -24,17 +22,17 @@ type WatchedStore = Pick<
   'getBots' | 'getRepos' | 'getRepo' | 'getProjects' | 'getProjectHostSetups'
 >
 
+/** True to use the skill anyway; null when nobody can be asked now. */
+export type AskAboutSkillBlock = (block: SkillBlock, signal: AbortSignal) => Promise<boolean | null>
+
 type WatchOptions = {
   killList: Pick<PluginKillListService, 'snapshot' | 'onChanged'>
   dataDir: string
   store: WatchedStore
+  /** Absent on a host with no window: the next start that has one asks. */
+  askOwner?: AskAboutSkillBlock
   /** How often a skills lock file is looked at (BAD-2147). */
   lockPollMs?: number
-}
-
-/** True to use the skill anyway; null when nobody can be asked now. A window opened behind the owner's back would steal focus, so a background launch only logs. */
-async function askOwner(block: SkillBlock, signal: AbortSignal): Promise<boolean | null> {
-  return isBackgroundLaunch() ? null : askAboutSkillBlock(block, signal)
 }
 
 async function relinkBots(store: WatchedStore): Promise<void> {
@@ -69,7 +67,7 @@ export function forkWatchSkillKillList(options: WatchOptions): {
   }
   const tell = async (blocks: readonly SkillBlock[]): Promise<void> => {
     for (const block of blocks) {
-      const use = await askOwner(block, stopped.signal)
+      const use = (await options.askOwner?.(block, stopped.signal)) ?? null
       if (use === null) {
         // Still untold: the next pass or start asks.
         blocks.forEach(({ folder }) => asking.delete(folder))

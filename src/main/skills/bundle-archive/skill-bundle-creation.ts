@@ -34,7 +34,7 @@ import {
 } from '../../fork/skill-share-keys/skill-share-keys'
 import { renameWithWindowsRetry } from '../../filesystem/windows-rename-retry'
 
-export type SkillBundleSource = {
+type SkillBundleSource = {
   id?: string
   sourceDirectory: string
   executablePaths?: ReadonlySet<string>
@@ -51,7 +51,7 @@ export type CreatedSkillBundle = {
   leftOutEnvFiles: string[]
 }
 
-export type SkillBundleCreationDependencies = { afterSourcesObserved?: () => Promise<void> }
+type SkillBundleCreationDependencies = { afterSourcesObserved?: () => Promise<void> }
 
 const SOURCE_OBSERVATION_CONCURRENCY = 4
 

@@ -8,7 +8,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
-import { app, autoUpdater, powerMonitor } from 'electron'
+import { app, autoUpdater, net, powerMonitor } from 'electron'
 import { UpdaterSetup } from '../../updater/lifecycle/updater-setup'
 import { setMainHttpClient } from '../../network/http-client'
 import { createLocalFileSink } from '../../observability/local-file-sink'
@@ -141,7 +141,11 @@ beforeEach(() => {
   requested.length = 0
   appVersion = DEV_VERSION
   installForkDevUpdateSource(() => ({ forkUpdateChannel: 'dev' }))
-  setMainHttpClient({ fetch: async (url: string) => answer(url), proxySession: () => null })
+  setMainHttpClient({
+    request: (options) => net.request(options),
+    fetch: async (url: string) => answer(url),
+    proxySession: () => null
+  })
 })
 
 afterEach(() => {

@@ -8,6 +8,15 @@ import { translate } from '../../i18n/mobile-i18n'
 
 vi.hoisted(() => Reflect.set(globalThis, '__DEV__', false))
 vi.mock('react-native', () => vi.importActual('react-native-web'))
+vi.mock('react-native-reanimated', async () =>
+  Object.assign(
+    (await import('../../fork/phone-compat/phone-compat-expo')).phoneCompatReanimated(),
+    { View: 'div' }
+  )
+)
+vi.mock('expo-modules-core', async () =>
+  (await import('../../fork/phone-compat/phone-compat-expo')).phoneCompatExpo()
+)
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: { getItem: vi.fn(), setItem: vi.fn(), removeItem: vi.fn() }
 }))
@@ -29,19 +38,15 @@ vi.mock('../../session/native-chat/transcript/message-content/MobileNativeChatMa
 }))
 vi.mock('../../platform/haptics/haptics', () => ({
   triggerSelection: () => {},
+  triggerStart: () => {},
   triggerMediumImpact: () => {}
 }))
 vi.mock('react-native-gesture-handler', () => ({
   GestureHandlerRootView: ({ children }: { children?: React.ReactNode }) => children
 }))
-vi.mock('react-native-reanimated', () => ({
-  default: { View: 'div' },
-  Easing: { bezier: () => (t: number) => t },
-  cubicBezier: () => 'linear',
-  useAnimatedStyle: () => ({}),
-  useSharedValue: (value: number) => ({ value }),
-  withTiming: (value: number) => value
-}))
+vi.mock('expo-notifications', async () =>
+  (await import('../phone-compat/phone-compat-expo')).inertExpoPackage()
+)
 vi.mock('expo-clipboard', () => ({}))
 vi.mock('expo-constants', () => ({ default: {} }))
 vi.mock('expo-document-picker', () => ({}))
@@ -304,6 +309,8 @@ it("holds a room member's request that appears, and not one the person picks", a
         { id: 'bot-b', name: 'Bea' }
       ]}
       sessions={new Map(ids.map((id) => [`session-${id}`, session(id)]))}
+      keyboardLift={0}
+      floor={0}
     />
   )
   draw(room([]))

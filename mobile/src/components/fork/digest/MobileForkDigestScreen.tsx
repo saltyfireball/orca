@@ -6,7 +6,7 @@ import { ActivityIndicator, Linking, ScrollView, Text, View } from 'react-native
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useLocalSearchParams } from 'expo-router'
 import { ChevronLeft, RefreshCw } from 'lucide-react-native'
-import { useForceReconnect, useHostClient } from '../../../transport/connection/host-client-hooks'
+import { useHostClient } from '../../../transport/connection/host-client-hooks'
 import { peekHosts } from '../../../host-catalog/host-store'
 import { MobileAccountsLoadState } from '../../../accounts/MobileAccountsLoadState'
 import { MobileLoadErrorState, MobileStateView } from '../../feedback/MobileStateView'
@@ -133,7 +133,6 @@ export function MobileForkDigestScreen() {
   const insets = useSafeAreaInsets()
   const { hostId } = useLocalSearchParams<{ hostId: string }>()
   const { client, state: connState } = useHostClient(hostId)
-  const forceReconnect = useForceReconnect()
   const hostName = peekHosts()?.find((host) => host.id === hostId)?.name ?? ''
   const [digest, setDigest] = useState<ForkDigest | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -239,9 +238,8 @@ export function MobileForkDigestScreen() {
             connState={connState}
             hostName={hostName}
             error={null}
+            isReading={() => false}
             onRetry={() => void load()}
-            onReconnect={hostId && forceReconnect ? () => void forceReconnect(hostId) : null}
-            onRepair={() => router.push('/pair-scan')}
           />
         )}
       </ScrollView>

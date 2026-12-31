@@ -21,14 +21,14 @@ type Caller = Pick<
 
 /** Hook in structured-agent-session-mcp-app.ts: refuses the orca CLI and returns the confirmation
  *  the host honours, which only a person's own client may give. */
-export function forkMcpAppCallConfirmed(
+export function forkMcpAppCallConfirmed<Confirmed>(
   ctx: Caller,
-  confirmed: boolean | undefined
-): true | undefined {
+  confirmed: Confirmed | undefined
+): Confirmed | undefined {
   if (isAgentRpcCaller(ctx.caller)) {
     throw new McpAppCallRefusedError(
       "Refused: an MCP App's tool runs with the user's MCP credentials and only from the user's own view of the app, and the orca CLI asked. Ask the user to use the app in Orca."
     )
   }
-  return confirmed === true && isPersonCaller(ctx) ? true : undefined
+  return confirmed && isPersonCaller(ctx) ? confirmed : undefined
 }

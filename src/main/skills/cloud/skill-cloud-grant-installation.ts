@@ -1,11 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import { app } from 'electron'
-import {
-  SKILL_BUNDLE_INSTALL_CAPABILITY,
-  SKILL_INSTALL_CAPABILITY,
-  SKILL_INSTALL_UPDATE_REQUIRED_MESSAGE
-} from '#shared/skills/capabilities/skill-install-capability'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { SKILL_INSTALL_UPDATE_REQUIRED_MESSAGE } from '#shared/skills/capabilities/skill-install-capability'
 import type {
   SkillBundleInstallProgress,
   SkillBundleInstallRequest,
@@ -22,8 +18,6 @@ import { installHandingOverSkillReceipts } from '../host-takeover/wsl-host-skill
 import { forkRefuseListedSkills } from '../../fork/skill-kill-list/skill-install-gate'
 import { skillInstallFailureFromError } from '../install/skill-install-operation-error'
 import { throwIfSkillTransferCancelled } from '../runtime-transfer/skill-transfer-rpc-retry'
-import { getSkillRuntimeCapabilities } from '../runtime-transfer/skill-runtime-capability'
-import { recordSkillCapabilityAbsence } from '../observability/skill-operation-observability'
 import {
   installSkillBundleOnRemoteRuntime,
   installSkillOnRemoteRuntime
@@ -111,16 +105,7 @@ export async function installSkillBundleCloudGrant(
         value: await runtime.installSharedSkillBundleRequest(request, signal, onProgress)
       }
     }
-    const userDataPath = app.getPath('userData')
-    const capabilities = await getSkillRuntimeCapabilities(userDataPath, environmentId)
-    throwIfSkillTransferCancelled(signal)
-    if (!capabilities.includes(SKILL_BUNDLE_INSTALL_CAPABILITY)) {
-      recordSkillCapabilityAbsence({
-        capability: SKILL_BUNDLE_INSTALL_CAPABILITY,
-        destination: 'remote-runtime'
-      })
-      return { status: 'unsupported' as const, message: SKILL_INSTALL_UPDATE_REQUIRED_MESSAGE }
-    }
+    const userDataPath = getAppEnvironment().getPath('userData')
     // Fork (BAD-2126): a server has no kill list of its own.
     await forkRefuseListedSkills(
       manifest.skills.filter((skill) => input.selectedSkillIds.includes(skill.id))
@@ -133,7 +118,7 @@ export async function installSkillBundleCloudGrant(
         .filter((skill) => request.selectedSkillIds.includes(skill.id))
         .map((skill) => skill.name)
     }
-    const handedOver = await takingOverSkills(skills, request, capabilities)
+    const handedOver = await takingOverSkills(skills, request)
     throwIfSkillTransferCancelled(signal)
     return {
       status: 'ok' as const,
@@ -144,8 +129,7 @@ export async function installSkillBundleCloudGrant(
             userDataPath,
             environmentId,
             request: handedOver,
-            capabilities,
-            requireHttps: app.isPackaged,
+            requireHttps: getAppEnvironment().isPackaged(),
             signal,
             onProgress
           })
@@ -195,16 +179,7 @@ export async function installSkillCloudGrant(
         value: await runtime.installSharedSkillRequest(request, signal)
       }
     }
-    const userDataPath = app.getPath('userData')
-    const capabilities = await getSkillRuntimeCapabilities(userDataPath, environmentId)
-    throwIfSkillTransferCancelled(signal)
-    if (!capabilities.includes(SKILL_INSTALL_CAPABILITY)) {
-      recordSkillCapabilityAbsence({
-        capability: SKILL_INSTALL_CAPABILITY,
-        destination: 'remote-runtime'
-      })
-      return { status: 'unsupported' as const, message: SKILL_INSTALL_UPDATE_REQUIRED_MESSAGE }
-    }
+    const userDataPath = getAppEnvironment().getPath('userData')
     await forkRefuseListedSkills([
       { name: grant.version.name, digest: grant.version.packageDigest }
     ])
@@ -214,7 +189,7 @@ export async function installSkillCloudGrant(
       scope: request.destination.scope,
       names: [grant.version.name]
     }
-    const handedOver = await takingOverSkills(skills, request, capabilities)
+    const handedOver = await takingOverSkills(skills, request)
     throwIfSkillTransferCancelled(signal)
     return {
       status: 'ok' as const,
@@ -225,8 +200,7 @@ export async function installSkillCloudGrant(
             userDataPath,
             environmentId,
             request: handedOver,
-            capabilities,
-            requireHttps: app.isPackaged,
+            requireHttps: getAppEnvironment().isPackaged(),
             signal
           })
       )

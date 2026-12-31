@@ -6,11 +6,8 @@ import { fenceMainProcessCloudOnQuit } from '../cloud-startup/cloud-lifecycle'
 import { mainProcessState as state } from '../main-process-state'
 import { isFullTrustWindowSender, mainWindow } from '../../window/app-window-registry'
 import { sendToAllFullWindows } from '../../window/app-window-routing'
-import {
-  emitPluginWorktreeLifecycle,
-  handleCodexHomePtySpawned,
-  handlePtyExit
-} from '../pty-startup/main-process-pty-startup'
+import { handleCodexHomePtySpawned, handlePtyExit } from '../pty-startup/main-process-pty-startup'
+import { emitPluginWorktreeLifecycle } from '../plugin-startup/emit-plugin-worktree-lifecycle'
 import { withForkWorktreePorts } from '../../fork/worktree-ports/worktree-ports-service'
 import { prepareCodexRuntimeHomeForLaunch } from '../agent-accounts/codex-launch-preparation'
 import { resolveHostAgentBaseEnvironment } from '../../runtime/agent-session/environment/structured-agent-shell-environment'
@@ -197,7 +194,9 @@ async function installMainWindowCoreServices(
       onBeforeUpdateQuitFailure: 'abort',
       isServeMode: state.isServeMode,
       // Fork (SLRM-2383): reserve and release the workspace's port block (FORK.md).
-      onWorktreeLifecycle: withForkWorktreePorts(emitPluginWorktreeLifecycle)
+      onWorktreeLifecycle: withForkWorktreePorts((event) =>
+        emitPluginWorktreeLifecycle(state.core.pluginService, event)
+      )
     }
   )
   if (window.isDestroyed() || mainWindow() !== window || state.isQuitting) {

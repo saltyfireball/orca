@@ -2,7 +2,7 @@
 // real stream events, card state and command hook.
 import { createElement, type SetStateAction } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { useMobileBrowserCommands } from '../../browser/page-interaction/use-mobile-browser-commands'
 import { useMobileBrowserRequest } from '../../browser/page-interaction/use-mobile-browser-request'
 import {
@@ -10,6 +10,8 @@ import {
   type BrowserDialogState,
   type ScreencastEvent
 } from '../../browser/screencast/mobile-browser-stream-events'
+
+vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
 
 const noop = () => {}
 
@@ -31,6 +33,8 @@ function phonePage() {
     const { pageParams, sendBrowserRequest } = useMobileBrowserRequest({
       busyRef: { current: false },
       client,
+      connected: true,
+      onToast: noop,
       pageId: 'page-1',
       setBusy: noop,
       setError: noop,
@@ -56,8 +60,13 @@ function phonePage() {
     commands: () => commands,
     dialog: () => dialog,
     event: (event: ScreencastEvent) =>
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a dialog event reads only setDialog.
-      handleBrowserScreencastEvent({ event, setDialog } as never)
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a dialog event reads only these.
+      handleBrowserScreencastEvent({
+        event,
+        setDialog,
+        clearStartupTimer: noop,
+        setStreamStopped: noop
+      } as never)
   }
 }
 

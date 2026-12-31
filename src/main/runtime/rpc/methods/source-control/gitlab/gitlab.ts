@@ -1,7 +1,8 @@
 import { defineMethod } from '../../../core'
 import { rememberClientWrite } from '../../client-writes/client-write-answers'
 import { normalizeGitLabIssueListArgs } from '../../../../../gitlab/requests/gitlab-preload-args'
-import { toGitLabJobLogExcerptResult } from '../../../../../../shared/source-control/checks/gitlab/gitlab-job-log-excerpt'
+import { limitJobLogToContentBudget } from '../../../../../gitlab/pipelines/job-log-omitted-head'
+import { toGitLabJobLogExcerptResult } from '#shared/source-control/checks/gitlab/gitlab-job-log-excerpt'
 import {
   CreateIssue,
   EmptyParams,
@@ -20,9 +21,10 @@ import {
   WorkItemByPath,
   WorkItemDetails,
   WorkItemsList
-} from '../../../../../../shared/rpc-contract/source-control/gitlab-params'
+} from '#shared/rpc-contract/source-control/gitlab-params'
 import { forkHoldGitlabMerge } from '../../../../../fork/pairing-person/github-review-person'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { remoteFileContentBudget } from '../../files/files-remote-content-budget'
 import { GITLAB_COMMENT_METHODS } from './gitlab-comment-methods'
 
 // Fork (BAD-2123): an agent's merge with the owner's login waits for a person.
@@ -173,13 +175,18 @@ export const GITLAB_METHODS = forkHoldGitlabMerge([
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: JobTrace,
-    handler: async (params, { runtime }): Promise<RpcResultByMethod['gitlab.jobTrace']> => {
+    handler: async (
+      params,
+      { runtime, clientKind, requestId }
+    ): Promise<RpcResultByMethod['gitlab.jobTrace']> => {
       const result = await runtime.getGitLabRepoJobTrace(
         params.repo,
         params.jobId,
         params.projectRef
       )
-      return params.logExcerpt ? toGitLabJobLogExcerptResult(result) : result
+      return params.logExcerpt
+        ? toGitLabJobLogExcerptResult(result)
+        : limitJobLogToContentBudget(result, remoteFileContentBudget(clientKind, requestId))
     }
   }),
   defineMethod({

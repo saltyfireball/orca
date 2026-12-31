@@ -2,15 +2,13 @@
 // build for hours after newer dev builds and a release were published, and its trace held no sign
 // of a check. Stock Orca's automatic checks are a chain of one-shot timers: each check that
 // settles arms the next. A few paths settle a check without arming one (a check that ends
-// user-initiated after the timer already fired, a launch whose attempt a stray result status
-// ended, which leaves backgroundCheckLaunchPending set so every later check, wake check and
-// Check for Updates click is skipped), and a successful or skipped check writes nothing. This
-// layer keeps the chain alive and traces it:
+// user-initiated after the timer already fired), and a successful or skipped check writes nothing.
+// Upstream v1.4.329 releases a launch flag whose attempt is gone by itself. This layer keeps the
+// chain alive and traces it:
 // - every check start, every check result, and (at most once an hour per reason) every skipped
 //   check, as updater_check_* spans in main.trace.ndjson;
 // - after any check settles, and on each poll of the update nudge (every 30 minutes, and on wake
-//   and focus), an orphaned launch flag is released, a Checking status no check has owned for 10
-//   minutes ends, and a missing timer is armed again (traced as updater_check_repaired);
+//   and focus), a Checking status no check has owned for 10 minutes ends, and a missing timer is armed again (traced as updater_check_repaired);
 // - a check overdue (dev: three 10 minute intervals; release: the daily check an hour late) is
 //   traced with what holds it (updater_check_overdue), at most once an hour.
 // createUpdaterCollaborators installs it over the parts it watches, so stock files carry that and one
@@ -212,7 +210,7 @@ export class ForkUpdateCheckWatch {
     setTimeout(() => this.forkKeepSchedule('settled'), 0).unref?.()
   }
 
-  /** Releases an orphaned launch, ends an unowned Checking status and arms a missing timer. */
+  /** Ends an unowned Checking status and arms a missing timer. */
   private forkKeepSchedule(trigger: 'settled' | 'watch'): void {
     const { settings, feed, check, status, schedule } = this.updater
     if (!this.forkWatchOn || !settings.areBackgroundChecksEnabled()) {
@@ -220,12 +218,6 @@ export class ForkUpdateCheckWatch {
     }
     const repaired: string[] = []
     const snapshot = this.forkSnapshot()
-    if (check.launchPending && check.attempts.activeId === null) {
-      // Its attempt was ended by another path before it launched: nothing will clear the flag,
-      // and every later check (automatic, wake, Check for Updates) would wait on it.
-      check.forgetLaunch()
-      repaired.push('orphaned-launch')
-    }
     const staleChecking =
       status.current.state === 'checking' &&
       check.attempts.activeId === null &&

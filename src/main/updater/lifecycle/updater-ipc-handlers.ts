@@ -3,11 +3,11 @@ import type { IpcMainInvokeEvent } from 'electron'
 import type {
   ReleaseBuildListResult,
   UpdateCheckOptions
-} from '../../../shared/updater/update-status-types'
-import { RELEASE_CHANNELS, type ReleaseChannel } from '../../../shared/updater/release-channel'
+} from '#shared/updater/update-status-types'
+import { RELEASE_CHANNELS, type ReleaseChannel } from '#shared/updater/release-channel'
 import { isFullTrustUIRenderer } from '../../ipc/ui'
 import { updaterErrorMessage } from './updater-coded-error'
-import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
+import { updaterCodedMessage } from '#shared/updater/updater-failure-copy'
 import { getLoadedUpdateStatus, loadUpdaterService } from '../updater-service-slot'
 import { ensureAutoUpdaterConfigured } from './main-window-updater'
 import { guardForkUpdateInstall } from '../../fork/restart-guard/restart-guard-hooks'
@@ -39,10 +39,15 @@ export function registerUpdaterHandlers(): void {
     return (await loadUpdaterService()).checkForUpdatesFromMenu(options)
   })
   ipcMain.handle('updater:download', async () => (await loadUpdaterService()).downloadUpdate())
-  ipcMain.handle('updater:quitAndInstall', async () => {
-    const updater = await loadUpdaterService()
-    return guardForkUpdateInstall(() => updater.quitAndInstall())
-  })
+  ipcMain.handle(
+    'updater:quitAndInstall',
+    async (_event, options?: { afterDownload?: unknown } | null) => {
+      const updater = await loadUpdaterService()
+      return guardForkUpdateInstall(() =>
+        updater.quitAndInstall({ afterDownload: options?.afterDownload === true })
+      )
+    }
+  )
   ipcMain.handle('updater:getInstallReadiness', async (_event, expectedVersion?: unknown) =>
     (await loadUpdaterService()).getInstallReadiness(
       typeof expectedVersion === 'string' ? expectedVersion : undefined

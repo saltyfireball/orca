@@ -107,18 +107,16 @@ describe('agent.* automation triggers', () => {
     for (const id of ['chat-1', 'chat-2', 'beta run 0', 'gamma run 0']) {
       known.set(id, { params: { location } })
     }
-    const newService = () =>
-      new AutomationService(store, {
-        tickMs: 60_000,
-        botDispatcher: testBotDispatcher(sessions)
-      })
+    const botDispatcher = testBotDispatcher(sessions)
+    const newService = () => new AutomationService(store, { tickMs: 60_000, botDispatcher })
     let service = newService()
     const feed = new StructuredAgentSessionTurnCompletionFeed({
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the feed reads only params here.
       sessions: known as never,
-      now: () => Date.now(),
+      now: Date.now,
       readStatusState: async () => null,
-      readChildWork: () => []
+      readChildWork: () => [],
+      reobserve: () => {}
     })
     const host: AgentEventChatHost = {
       subscribeTurnCompletions: (subscriber) => feed.subscribe(subscriber),

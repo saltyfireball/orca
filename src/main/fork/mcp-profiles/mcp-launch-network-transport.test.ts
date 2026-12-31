@@ -28,7 +28,10 @@ vi.mock('electron', () => ({
     on: () => undefined
   }
 }))
-vi.mock('../../telemetry/client', () => ({ track: vi.fn() }))
+vi.mock('../../telemetry/client', () => ({
+  track: vi.fn(),
+  recordDailyFeatureInteraction: vi.fn()
+}))
 
 // The renderer's ipc dispatcher serves these methods; the real registry is the whole app.
 vi.mock('../../runtime/rpc/methods/rpc-method-registry', async () => ({

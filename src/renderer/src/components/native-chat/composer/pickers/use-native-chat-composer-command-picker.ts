@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from 'react'
-import { prepareQueuedMessageEditText } from '../../../../../../shared/native-chat/input/queued-messages/queued-message-edit-command'
+import { prepareQueuedMessageEditText } from '#shared/native-chat/input/queued-messages/queued-message-edit-command'
 import { useNativeChatPickedAgentCommands } from './use-native-chat-picked-agent-commands'
 import { useNativeChatComposerCatalog } from './use-native-chat-composer-catalog'
 import {
@@ -15,8 +15,8 @@ import { useNativeChatSideChatCommand } from './use-native-chat-side-chat-comman
 import { useNativeChatMentionNameMatches } from '../../native-chat-composer-room'
 import type { NativeChatComposerRoom } from '../native-chat-composer-types'
 import { useForkUsageLimitsCommand } from '@/fork/pooled-limits/use-fork-usage-limits-command'
-import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
-import { isNativeChatSideChatCommand } from '../../../../../../shared/native-chat/input/commands/native-chat-side-chat-command'
+import type { NativeChatPickerItem } from '#shared/native-chat/input/composer/native-chat-picker-items'
+import { isNativeChatSideChatCommand } from '#shared/native-chat/input/commands/native-chat-side-chat-command'
 
 type PickerArgs = Parameters<typeof useNativeChatPickerState>[0]
 type ResumeArgs = Parameters<typeof useNativeChatResumeCommand>[0]
@@ -87,10 +87,6 @@ export function useNativeChatComposerCommandPicker(
       ),
     [agent, reported, hostSetsGoals, hostSetsInteractionMode, opensMcpPanel]
   )
-  const commandAvailable = useCallback(
-    (name: string) => mode === undefined || acceptsText(`/${name}`),
-    [mode, acceptsText]
-  )
   const onPickerDemand = pickedAgent ? pickedMenu.setOpen : structuredTransport?.setCommandsMenuOpen
   const listed = useNativeChatPickerState({
     ...pickerArgs,
@@ -104,7 +100,8 @@ export function useNativeChatComposerCommandPicker(
       : {}),
     ...editor,
     agentCommands,
-    commandAvailable,
+    // Not wrapped in a closure here: its scope would keep every earlier chat's picker reachable.
+    acceptsCommandText: mode === undefined ? undefined : acceptsText,
     sessionSkills,
     mentionNameMatches: useNativeChatMentionNameMatches(room),
     onPickerDemand,

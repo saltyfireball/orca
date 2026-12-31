@@ -8,7 +8,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
-import { app, autoUpdater, powerMonitor } from 'electron'
+import { app, autoUpdater, net, powerMonitor } from 'electron'
 import { UpdaterSetup } from '../../updater/lifecycle/updater-setup'
 import { setMainHttpClient } from '../../network/http-client'
 import { createLocalFileSink } from '../../observability/local-file-sink'
@@ -185,6 +185,7 @@ beforeEach(() => {
   held.clear()
   installForkDevUpdateSource(() => ({ forkUpdateChannel: 'dev' }))
   setMainHttpClient({
+    request: (options) => net.request(options),
     fetch: async (url: string) => answer(url),
     proxySession: () => null
   })
@@ -311,7 +312,7 @@ it('a release of the same X.Y.Z is newer than the running X.Y.Z-dev.N build and 
 it('a check whose attempt another status ended before it launched does not stop later checks', async () => {
   const updater = launch()
   // The check's dev lookup is slow; meanwhile another path settles the updater's status, which
-  // ends the check's attempt. Stock Orca then left its launch flag set: every later check skipped.
+  // ends the check's attempt. Its launch flag must not outlive it, or every later check is skipped.
   const releaseDevList = hold(DEV_LIST)
   await vi.advanceTimersByTimeAsync(10 * MINUTE + 1000)
   expect(devListReads()).toBe(1)
@@ -321,11 +322,6 @@ it('a check whose attempt another status ended before it launched does not stop 
   publishNextDevBuild()
   await vi.advanceTimersByTimeAsync(10 * MINUTE)
   expect(pinnedNextDev()).toBe(true)
-  const repaired = (await breadcrumbs()).find((crumb) => crumb.name === 'updater_check_repaired')
-  expect(repaired?.data).toMatchObject({
-    repaired: 'orphaned-launch',
-    launch_pending: true
-  })
   expect(
     (await breadcrumbs()).find((crumb) => crumb.name === 'updater_check_result')?.data
   ).toMatchObject({ outcome: 'idle' })

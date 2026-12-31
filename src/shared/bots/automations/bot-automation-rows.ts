@@ -14,7 +14,7 @@ import { compareNumericLocaleText } from '../../i18n/locale-text-collators'
 import type { AutomationOnce } from '../../automation-once'
 
 /** The fields the rows sort and flag by; the phone reads only these. */
-export type BotAutomationRowFacts = Pick<Automation, 'id' | 'name' | 'enabled' | 'nextRunAt'>
+type BotAutomationRowFacts = Pick<Automation, 'id' | 'name' | 'enabled' | 'nextRunAt'>
 
 type TriggerFacts<T> = T extends unknown
   ? Pick<T, Extract<keyof T, 'id' | 'source' | 'event' | 'in' | 'subject' | 'names'>>
@@ -33,7 +33,7 @@ export type BotAutomationFacts = Pick<
 > & {
   on?: BotAutomationTrigger[]
   bot?: { botId: string }
-  once?: AutomationOnce
+  once?: Pick<AutomationOnce, 'by'>
 }
 
 function placeFacts(
@@ -137,7 +137,9 @@ export function botAutomationFacts(automation: BotAutomationFactsSource): BotAut
     workspaceId,
     ...(automation.on ? { on: automation.on.map(triggerFacts) } : {}),
     ...(automation.bot ? { bot: { botId: automation.bot.botId } } : {}),
-    ...(automation.once ? { once: automation.once } : {})
+    ...(automation.once
+      ? { once: automation.once.by === undefined ? {} : { by: automation.once.by } }
+      : {})
   }
 }
 
@@ -156,10 +158,10 @@ export type BotAutomationRow<A extends BotAutomationRowFacts = BotAutomationFact
   lastRun?: BotAutomationLastRun
 }
 
-export type BotAutomationLastRun = { status: AutomationRunStatus; at: number }
+type BotAutomationLastRun = { status: AutomationRunStatus; at: number }
 
 /** The run facts the rows read. */
-export type BotAutomationRunFacts = Pick<
+type BotAutomationRunFacts = Pick<
   AutomationRun,
   | 'id'
   | 'automationId'
@@ -172,7 +174,7 @@ export type BotAutomationRunFacts = Pick<
 >
 
 /** Failing first, then by next run; paused ones last, by name. */
-export function buildBotAutomationRows<A extends BotAutomationRowFacts>(
+function buildBotAutomationRows<A extends BotAutomationRowFacts>(
   automations: readonly A[],
   runs: readonly BotAutomationRunFacts[]
 ): BotAutomationRow<A>[] {

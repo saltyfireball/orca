@@ -84,6 +84,7 @@ src/renderer/src/components/activity/inbox/activity-inbox-entries.test.tsx
 src/renderer/src/components/native-chat/bot-items/NativeChatBotNeedsYouCard.test.tsx
 src/renderer/src/components/native-chat/messages/rows/NativeChatBotUpdateFold.test.tsx
 src/renderer/src/components/native-chat/messages/actions/use-native-chat-rewind.test.tsx
+mobile/src/session/native-chat/composer/delivery/left-queued-messages.test.ts
 mobile/src/session/native-chat/agent-session/use-mobile-structured-agent-rewind.test.tsx
 
 # BAD-1682: upstream tests of what the fork's turn checkpoints and worktree removal snapshot lean on,

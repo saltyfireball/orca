@@ -53,22 +53,27 @@ import { installFakeAppEnvironment } from '../../../../config/scripts/test-runti
 import { waitEndEffects } from '../../bots/automations/bot-waits'
 import { setForkPairingPersonConfirm } from '../pairing-person/pairing-person-gate'
 import { ENDED_WAIT_KEEP_MS, resetForkEndedWaitsForTests } from '../ended-waits/ended-wait-archive'
-import { unknownField } from '../../../shared/fork/unknown-field'
+import { standInSessionHost } from '../session-host.test-fixture'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir, isPackaged: false },
   safeStorage: { isEncryptionAvailable: () => false }
 }))
-vi.mock('../../telemetry/client', () => ({ track: vi.fn() }))
+// The stand-in host keeps no turns: the owner opened each one.
+vi.mock('../../bots/turns/bot-read-for', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  whomCallerWorksFor: async () => ({ kind: 'owner' })
+}))
+vi.mock('../../telemetry/client', () => ({
+  track: vi.fn(),
+  recordDailyFeatureInteraction: vi.fn()
+}))
 // The chat host's lookup of which bot's home a session is in: SESSION_BOT names each chat's bot.
-vi.mock('../../bots/chats/bot-session-tabs', async (importOriginal) => {
-  const real = await importOriginal<object>()
-  return {
-    ...real,
-    botOfSession: (bots: { list: () => { id: string; name: string }[] }, sessionId: string) =>
-      bots.list().find((bot) => SESSION_BOT[sessionId] === bot.name) ?? null
-  }
-})
+vi.mock('../../bots/chats/bot-session-tabs', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  botOfSession: (bots: { list: () => { id: string; name: string }[] }, sessionId: string) =>
+    bots.list().find((bot) => SESSION_BOT[sessionId] === bot.name) ?? null
+}))
 
 const PELICAN_CHAT = '11111111-1111-4111-8111-111111111111'
 const HERON_CHAT = '22222222-2222-4222-8222-222222222222'
@@ -94,16 +99,14 @@ function fakeSessionHost(): unknown {
     providerHandleChain: []
   })
   const ids = [PELICAN_CHAT, HERON_CHAT, LOOSE_CHAT]
-  const store = {
+  return standInSessionHost({
     getConversation: (id: string) => (ids.includes(id) ? record(id) : null),
     getRecord: (id: string) => (ids.includes(id) ? record(id) : null),
     listConversations: () => ids.map(record),
     listRecords: () => ids.map(record),
     getVisibleSessionTabIndex: () => new Map(),
     requireWritableRecord: (id: string) => record(id)
-  }
-  const nothing = () => () => undefined
-  return new Proxy({ deps: { store } }, { get: (host, key) => unknownField(host, key) ?? nothing })
+  })
 }
 
 const NOW = new Date('2026-05-12T10:00:00').getTime()

@@ -404,7 +404,14 @@ async function lark(body: AgentJournalApprovalItem, containerId: string, cardId:
         ...event
       }
     } as LarkRoutedMessage
-    return answerLarkByTyping({ routed, client, seam: chat.seam, host: chat.host, router })
+    return answerLarkByTyping({
+      routed,
+      client,
+      seam: chat.seam,
+      host: chat.host,
+      router,
+      onAnswered: () => {}
+    })
   }
   return { heard: chat.heard, cards, say }
 }

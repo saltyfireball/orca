@@ -1,8 +1,8 @@
 import { forkMcpFormPresentation } from '../../fork/mcp-forms/mcp-form-person'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { fileChangeApprovalDetail } from '../../native-chat/agent-session-journal/item-lifecycle/journal-file-change-approval-detail'
 import { forkApprovalWithCut } from '#shared/fork/approval-cut'
 import { forkWholeToolInput, type ForkShownDetail } from '../../fork/approval-cut/whole-tool-input'
@@ -25,7 +25,7 @@ import {
   isAgentJournalPromptIntent,
   type AgentJournalApprovalItem,
   type AgentJournalToolCallItem
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 
 /** `call` reads the running call the request names; it and `dialect` fill in a request with no title. */
 export function acpPermissionPresentation(
