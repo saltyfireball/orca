@@ -1279,7 +1279,12 @@ ones `SLRM-123 `).
       The address is still in the environment of the helper process Orca starts for the page, where a
       program of the same user can read it. `debugger-address.test.ts` covers the refusal.
     - **Unattended.** A turn no person started is refused, with what to do instead: open its own tab, or
-      tell the user which site it needs. A yes given earlier in that chat still counts.
+      tell the user which site it needs. A yes given earlier in that chat still counts. A terminal counts
+      as unattended while it works on a task another agent gave it, and (BAD-2298) while its automation
+      run is open and no person started that run: a schedule, an event, or an agent's or teammate's Run
+      now. After a restart, a Run now from an agent in a terminal is taken for a person's, so it asks.
+    - **Streams (BAD-2298).** A stream (`browser.screencast`, `browser.grab.watch`) shows the tab that was
+      asked about, also when another one is active by the time of the answer.
     - **Taking it back.** Settings > Blackfish > Agents lists the allowed sites, each with Take back, and
       has the switch that turns the question off (`forkBrowserTabAsk`, on by default). An agent's own
       write of that switch waits for a person.
@@ -18866,6 +18871,7 @@ Apply these in this order. Each one is a single commit.
 963. `BAD-2309 The goal judge, the idle classifier and the Git Orca starts, with its hooks, do not get the owner token or Orca's host credentials`
 964. `BAD-2327 A Windows hook without the native helper gives curl its tokens in a config file, not on the command line`
 965. `BAD-2299 orca browser exec refuses get cdp-url, alone and in a batch: the address of the browser's debugger opens every site's cookies`
+966. `BAD-2298 A stream shows the browser tab the person was asked about, and a terminal automation run no person started is refused at once instead of waiting for an answer`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -21538,7 +21544,8 @@ Upstream files only get short hooks, which keeps merges small:
 - No debugger address from `browser exec` (BAD-2299), one check in
   `assertAgentBrowserPassthroughStaysOnPage`; a merge that drops it fails `debugger-address.test.ts`.
 - A question before a person's tab (BAD-2240), small edits in stock files: both paths of `dispatcher.ts`
-  call `forkBrowserTabPerson` before the handler and `done` after it; `ws-transport.ts` and
+  call `forkBrowserTabPerson` before the handler and use the params it returns (the stream's too,
+  BAD-2298), and the unary one calls `done` after it; `ws-transport.ts` and
   `device-requests.ts` carry `forkSameComputerPort`; `runtime-request-timeout.ts` and `client.ts` of the
   CLI wait for the answer. For the debugger, `AgentBrowserSessions` makes an `AgentDebuggerRelease` and
   calls `used` and `ended`, `releaseAgentLead` calls `forkPersonTookPage`, and `AgentBrowserSession` has

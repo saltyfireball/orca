@@ -10,6 +10,7 @@ import {
   forkWithPersonsAnswer,
   resolveRuntimeMethodTimeoutMs
 } from '../../../cli/runtime/connection/runtime-request-timeout'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
 import type { BrowserTabInfo } from '#shared/browser/runtime/runtime-browser-contracts'
 import { PAIRING_PERSON_CONFIRM_WAIT_MS } from '#shared/fork/pairing-person'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -22,7 +23,10 @@ import type { RpcCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
 import { BROWSER_CORE_METHODS } from '../../runtime/rpc/methods/browser/browser-core'
 import { BROWSER_EXTRA_METHODS } from '../../runtime/rpc/methods/browser/browser-extras'
+import { BROWSER_SCREENCAST_METHODS } from '../../runtime/rpc/methods/browser/browser-screencast'
 import { FORK_BROWSER_TABS_METHODS } from '../../runtime/rpc/methods/fork/fork-browser-tabs'
+import { registerPty, unregisterPty } from '../../memory/pty-registry'
+import { forkNoteManualRun } from '../automation-run-caller/manual-run-caller'
 import { setForkCallerProcessRead } from '../pairing-person/caller-process-tree'
 import {
   setForkPairingPersonConfirm,
@@ -33,7 +37,12 @@ import { forkSameComputerPeer } from './same-computer-peer'
 
 const CHAT = '55555555-5555-4555-8555-555555555555'
 const TYPED = { typedBy: { by: 'host' } } as const
-const METHODS = [...BROWSER_CORE_METHODS, ...BROWSER_EXTRA_METHODS, ...FORK_BROWSER_TABS_METHODS]
+const METHODS = [
+  ...BROWSER_CORE_METHODS,
+  ...BROWSER_EXTRA_METHODS,
+  ...BROWSER_SCREENCAST_METHODS,
+  ...FORK_BROWSER_TABS_METHODS
+]
 const PAIRED = { kind: 'paired-device', deviceId: 'pc-1', agent: true } as const
 
 let rig: QueuedMessageTestRig
@@ -42,6 +51,7 @@ let tabs: BrowserTabInfo[]
 let asks: PairingPersonAsk[]
 let reached: string[]
 let settings: Record<string, unknown>
+let runs: Partial<AutomationRun>[]
 let child: ChildProcess | null = null
 
 function tab(browserPageId: string, url: string, active = false): BrowserTabInfo {
@@ -55,10 +65,12 @@ beforeEach(async () => {
   asks = []
   reached = []
   settings = {}
+  runs = []
   runtime = new OrcaRuntimeService()
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the gate reads only getSettings.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the gate reads only these two.
   vi.spyOn(runtime.parts.host, 'requireStore').mockReturnValue({
-    getSettings: () => settings
+    getSettings: () => settings,
+    listAutomationRuns: () => runs
   } as never)
   vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the caller only awaits it.
@@ -85,6 +97,7 @@ afterEach(async () => {
   child = null
   setForkPairingPersonConfirm(null)
   setForkCallerProcessRead(null)
+  unregisterPty('pty-night')
   setStructuredAgentSessionHost(null)
   resetForkBrowserTabs()
   vi.restoreAllMocks()
@@ -100,6 +113,15 @@ function answer(yes: boolean): void {
 
 const sites = () => asks.map((ask) => ask.target?.label)
 
+function requestOf(method: string, params: Record<string, unknown>, env: Record<string, string>) {
+  const evidence = new OrchestrationRequestEvidence(env).envelopeFor(method, {
+    remote: false,
+    mutation: true,
+    requestId: undefined
+  })
+  return { id: '1', authToken: 'owner', method, params, ...evidence }
+}
+
 /** One call as the CLI in that chat's shell sends it. */
 async function reply(
   method: string,
@@ -107,13 +129,8 @@ async function reply(
   options: Parameters<RpcDispatcher['dispatch']>[1] = { caller: { kind: 'local-cli' } },
   env: Record<string, string> = { ORCA_AGENT_SESSION_ID: CHAT }
 ) {
-  const evidence = new OrchestrationRequestEvidence(env).envelopeFor(method, {
-    remote: false,
-    mutation: true,
-    requestId: undefined
-  })
   return new RpcDispatcher({ runtime, methods: METHODS }).dispatch(
-    { id: '1', authToken: 'owner', method, params, ...evidence },
+    requestOf(method, params, env),
     options
   )
 }
@@ -174,6 +191,23 @@ describe('an agent in a tab a person opened (BAD-2240)', () => {
     expect(reached).toEqual([])
   })
 
+  it('streams the tab that was asked about, not the one active after the answer (BAD-2298)', async () => {
+    await rig.workingSend(TYPED)
+    setForkPairingPersonConfirm(async (ask) => {
+      asks.push(ask)
+      tabs = [tab('person', 'https://bank.test/home'), tab('mail', 'https://mail.test/', true)]
+      return true
+    })
+    const stream = vi.spyOn(runtime, 'browserScreencast').mockResolvedValue(undefined)
+    await new RpcDispatcher({ runtime, methods: METHODS }).dispatchStreaming(
+      requestOf('browser.screencast', { quality: 40 }, { ORCA_AGENT_SESSION_ID: CHAT }),
+      () => {},
+      { caller: { kind: 'local-cli' } }
+    )
+    expect(sites()).toEqual(['bank.test'])
+    expect(stream.mock.calls[0]?.[0]).toMatchObject({ page: 'person', quality: 40 })
+  })
+
   it('leaves a tab the agent opened alone, but not the cookies in it', async () => {
     await rig.workingSend(TYPED)
     expect(await call('browser.tabCreate', { url: 'https://docs.test/' })).toBe('ok')
@@ -211,6 +245,74 @@ describe('an agent in a tab a person opened (BAD-2240)', () => {
     expect(await click()).toBe('ok')
     expect(await call('browser.cookie.get', {})).toBe('ok')
     expect(asks).toEqual([])
+  })
+
+  it('refuses a terminal whose automation run no person started, and asks in one a person did (BAD-2298)', async () => {
+    const rows: Record<number, { ppid: number; command: string }> = {
+      900: { ppid: 800, command: 'orca browser click' },
+      800: { ppid: 700, command: 'claude' },
+      700: { ppid: 1, command: 'bash' }
+    }
+    setForkCallerProcessRead(async (pid) => rows[pid] ?? null)
+    registerPty({ ptyId: 'pty-night', worktreeId: 'w', sessionId: null, paneKey: null, pid: 700 })
+    vi.spyOn(runtime.parts.records, 'paneOfPty').mockReturnValue(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the pane key is read.
+      { paneKey: 'tab:pane' } as never
+    )
+    let launchConfig = { agentArgs: '', agentEnv: {} }
+    vi.spyOn(runtime.parts.records, 'ptyRecordOf').mockImplementation(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the gate reads only these fields.
+      (ptyId) => ({ ptyId, worktreeId: 'w', launchAgent: 'claude', launchConfig }) as never
+    )
+    const from = {
+      caller: { kind: 'local-cli' },
+      forkSocketCallerPid: 900,
+      forkSocketPeerPid: async () => 900
+    } as const
+    const inTerminal = () => call('browser.click', { element: '@e1' }, from, {})
+    const run = (
+      id: string,
+      trigger: AutomationRun['trigger'],
+      more: Partial<AutomationRun> = {}
+    ) =>
+      ({
+        id,
+        trigger,
+        status: 'dispatched',
+        terminalPtyId: 'pty-night',
+        createdAt: 1,
+        ...more
+      }) as const
+    answer(false)
+    for (const unattended of [
+      run('night', 'scheduled'),
+      run('event', 'event'),
+      run('by-pane', 'scheduled', { terminalPtyId: null, terminalPaneKey: 'tab:pane' }),
+      run('by-chat', 'manual', { startedBy: { sessionId: CHAT } })
+    ]) {
+      runs = [unattended]
+      expect(await inTerminal(), unattended.id).toMatch(/no person started this turn.*bank\.test/)
+    }
+    forkNoteManualRun('an agent', { id: 'by-terminal' })
+    runs = [run('by-terminal', 'manual')]
+    expect(await inTerminal()).toMatch(/no person started this turn/)
+    expect(asks).toEqual([])
+
+    forkNoteManualRun(null, { id: 'by-person' })
+    for (const attended of [
+      run('by-person', 'manual'),
+      run('over', 'scheduled', { status: 'completed' }),
+      run('elsewhere', 'scheduled', { terminalPtyId: 'pty-other' })
+    ]) {
+      runs = [attended]
+      expect(await inTerminal(), attended.id).toMatch(/needs a person/)
+    }
+    expect(asks).toHaveLength(3)
+
+    runs = [run('night', 'scheduled')]
+    launchConfig = { agentArgs: '--dangerously-skip-permissions', agentEnv: {} }
+    expect(await inTerminal()).toBe('ok')
+    expect(asks).toHaveLength(3)
   })
 
   it("knows an agent outside Orca's chats and terminals by its process", async () => {

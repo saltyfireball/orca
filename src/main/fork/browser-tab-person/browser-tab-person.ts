@@ -33,6 +33,7 @@ import {
   forkBrowserSiteAllowed,
   forkNoteAgentTab
 } from './browser-tab-grants'
+import { forkTerminalRunUnattended } from './unattended-terminal-run'
 
 export type ForkBrowserCall = { params: unknown; done: (result: unknown) => void }
 
@@ -191,17 +192,18 @@ async function askForOwner(
 }
 
 async function refuseUnattended(
-  { ctx, chat, terminalHandle }: BrowserCallAsker,
+  { ctx, chat, terminalHandle, pty }: BrowserCallAsker,
   sites: readonly string[],
   cookies: boolean
 ): Promise<void> {
   const host = chat ? getStructuredAgentSessionHost() : null
   const unattended = chat
     ? host !== null && (await forkChatTurnStartedByPerson(host, chat)) === false
-    : terminalHandle !== undefined &&
-      ctx.runtime.parts.orchestration
-        .getOrchestrationDb()
-        .dispatchLookup.getActiveDispatchForTerminal(terminalHandle) !== undefined
+    : (terminalHandle !== undefined &&
+        ctx.runtime.parts.orchestration
+          .getOrchestrationDb()
+          .dispatchLookup.getActiveDispatchForTerminal(terminalHandle) !== undefined) ||
+      (pty !== undefined && forkTerminalRunUnattended(ctx, pty))
   if (!unattended) {
     return
   }

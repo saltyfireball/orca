@@ -19,18 +19,20 @@ import { walkUp } from '../session-caller/caller-walk'
 import { forkAskingChat } from '../session-caller/session-caller-process'
 import { forkAsLocalCall } from './same-computer-peer'
 
+type Pty = NonNullable<ReturnType<RpcContext['runtime']['parts']['records']['ptyRecordOf']>>
+
 export type BrowserCallAsker = {
   ctx: RpcContext
   /** The chat, terminal or agent program an Allow counts for; null when Orca cannot tell which one calls. */
   owner: string | null
   chat?: string
   terminalHandle?: string
+  /** The terminal it runs in, as this computer's records have it. */
+  pty?: Pty
   workspaceId?: string
   evidence: PairingCallerEvidence
   fullAccess: boolean
 }
-
-type Pty = NonNullable<ReturnType<RpcContext['runtime']['parts']['records']['ptyRecordOf']>>
 
 /** The terminal the calling process runs in, or the agent program above it when it runs in none; the
  *  handle it names counts only where that is unreadable. */
@@ -95,7 +97,7 @@ export async function forkBrowserCallAsker(
     ctx,
     owner: pty ? `terminal ${pty.ptyId}` : program ? `program ${program}` : null,
     ...(handle ? { terminalHandle: handle } : {}),
-    ...(pty ? { workspaceId: pty.worktreeId } : {}),
+    ...(pty ? { pty, workspaceId: pty.worktreeId } : {}),
     evidence,
     fullAccess: pty !== undefined && startedOnFullAccess(pty)
   }

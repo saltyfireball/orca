@@ -20,6 +20,7 @@ import {
   seedBotAutomation
 } from '../../automations/bot-automation.test-fixture'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
+import { forkAgentAskedForRun } from './manual-run-caller'
 import type { RpcCallerIdentity } from '../../runtime/rpc/callers/rpc-caller-identity'
 import type { RpcCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import { noClientBrowserPages } from '../../runtime/rpc/testing/no-client-browser-pages.test-fixtures'
@@ -221,6 +222,7 @@ describe("an agent's Run now under Pause all (BAD-1543)", () => {
     expect(run.status).toBe('skipped_unavailable')
     expect(run.error).toMatch(/^Paused by pause-all: nothing unattended starts/)
     expect(run.error).toMatch(named)
+    expect(forkAgentAskedForRun(run)).toBe(true)
     expect(sessions.startConversation).not.toHaveBeenCalled()
     service.stop()
   })
@@ -230,6 +232,7 @@ describe("an agent's Run now under Pause all (BAD-1543)", () => {
     await writeForkPauseAll(true, { by: 'test' })
     const run = await runNow(ask)
     expect(run.status).not.toBe('skipped_unavailable')
+    expect(forkAgentAskedForRun(run)).toBe(false)
     expect(sessions.startConversation).toHaveBeenCalledTimes(1)
     service.stop()
   })

@@ -187,10 +187,9 @@ export class RpcDispatcher {
       const context = rpcCallContext(runtime, request, options, scope, caller, params)
       const evidence = request.orchestrationCompatibilityEvidence
       const asked = forkBrowserTabPerson(context, request.method, params, evidence)
-      if (asked) {
-        await asked
-      }
-      const result = await forkPaneStarterCall(method.handler, params, context, emit)
+      // Fork (BAD-2298): the stream shows the page that was asked about, not the one active by now.
+      const streamed = asked ? (await asked).params : params
+      const result = await forkPaneStarterCall(method.handler, streamed, context, emit)
       recordRuntimeFeatureInteraction(
         this.runtime,
         request.method,

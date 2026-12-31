@@ -18,6 +18,7 @@ import {
 } from '../../../../fork/automation-maker/automation-change-caller'
 import {
   forkManualRunAsker,
+  forkNoteManualRun,
   runAsForkManualRunAsker
 } from '../../../../fork/automation-run-caller/manual-run-caller'
 import { noteAgentEventPersonRun } from '../../../../fork/agent-events/agent-event-ledger'
@@ -60,7 +61,9 @@ export async function forkManualRun<T>(
   automationId: string,
   run: () => T
 ): Promise<Awaited<T>> {
-  const started = await runAsForkManualRunAsker(forkManualRunAsker(context), run)
+  const who = forkManualRunAsker(context)
+  const started = await runAsForkManualRunAsker(who, run)
+  forkNoteManualRun(who, started)
   if (isPersonCaller(context) && !actingShareScopeOf(context.callerScope)) {
     noteAgentEventPersonRun(automationId)
   }

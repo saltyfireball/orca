@@ -4,6 +4,7 @@
 // `automation.runNow` from an agent's CLI, on this host or over a pairing, or from the owner's deputy (here or relayed) runs under `runAsForkManualRunAsker`,
 // and the dispatch refuses it as it refuses a scheduled run, naming who asked.
 import { AsyncLocalStorage } from 'node:async_hooks'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
 import type { RpcContext } from '../../runtime/rpc/core'
 import { isPersonCaller } from '../../runtime/rpc/methods/orchestration/access/worker-approval-access'
 import { actingShareScopeOf } from '../../bots/team-share/teammate-view-caller'
@@ -54,6 +55,27 @@ function deputyHere(context: AskerContext) {
 /** Runs `run` (the Run now) as `who`'s; null runs it as the person's. */
 export function runAsForkManualRunAsker<T>(who: string | null, run: () => T): T {
   return who === null ? asker.exit(run) : asker.run(who, run)
+}
+
+const MAX_ASKED_RUNS = 500
+const askedRuns = new Set<string>()
+
+/** Hook of Run now and Rerun (BAD-2298): remembers a run somebody other than the owner asked for. */
+export function forkNoteManualRun(who: string | null, started: unknown): void {
+  const id: unknown =
+    typeof started === 'object' && started !== null ? Reflect.get(started, 'id') : undefined
+  if (who === null || typeof id !== 'string') {
+    return
+  }
+  askedRuns.add(id)
+  if (askedRuns.size > MAX_ASKED_RUNS) {
+    askedRuns.delete([...askedRuns][0]!)
+  }
+}
+
+/** Whether a manual run is an agent's or a teammate's. After a restart only a chat's is known. */
+export function forkAgentAskedForRun(run: Pick<AutomationRun, 'id' | 'startedBy'>): boolean {
+  return run.startedBy !== undefined || askedRuns.has(run.id)
 }
 
 /** Dispatch hook: why a manual run an agent asked for must not start (its automation's cap, then
