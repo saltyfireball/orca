@@ -9511,6 +9511,14 @@ ones `SLRM-123 `).
   - Code is in `src/shared/fork/auto-continue.ts`, `src/main/fork/auto-continue/` and
     `src/renderer/src/fork/auto-continue/`.
 
+- **The restart text keeps a person's no, and names an open approval (BAD-2320).** The message that has
+  an agent carry on after a restart or crash ends with "Do not retry an action the user declined.", and
+  when an approval was open it says that it was not answered, so the agent asks again instead of taking
+  the silence for a yes. Claude, Codex and ACP agents read the same text. Code:
+  `src/shared/agent-session/lifecycle/stopping/agent-session-restart-continuation.ts`. Test:
+  `src/main/fork/restart-resume/restart-approval-hint.test.ts` (Claude and Codex, after a quit and a
+  crash; no ACP case).
+
 - **Limit resume (SLRM-2309).** On by default (`forkLimitResume`, Settings > Blackfish > Chats).
   A Claude or Codex chat or terminal agent that stops on its 5-hour or weekly usage limit waits
   for the reset and is then told to go on, so work left running overnight is not stuck until
@@ -18684,6 +18692,7 @@ Apply these in this order. Each one is a single commit.
 949. `BAD-2303 The command guard judges a line an agent sends to a plain shell with orca terminal send, when Enter is sent and before any of it is typed; text for an agent, a person's own send and other machines go through`
 950. `BAD-2330 Every automation with the same event rule starts on the event, not only the first`
 951. `BAD-2317 A message sent under Plan waits for its own turn when the running Claude turn can still write, its card says so, and Interrupt and send runs it in Plan at once`
+952. `BAD-2320 The text that carries a chat on after a restart or crash says not to retry what the user declined, and names an approval nobody answered`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -21918,6 +21927,10 @@ Upstream files only get short hooks, which keeps merges small:
   batch, pick, mutations, publication and client delivery read it; `queuedMessageSend` takes
   `interruptsTurn`, and the wire card carries `waitsForPlanTurn`, which both clients' cards draw. A merge
   that drops one fails `claude-plan-new-turn.test.ts`.
+- The restart text (BAD-2320): `agent-session-restart-continuation.ts` ends with the two sentences;
+  `approvalInterrupted` is captured in `structured-agent-session-working-at-teardown.ts` and
+  `structured-agent-session-crash-cut-marker.ts` and kept by `agent-session-resume-marker.ts`. A merge
+  that drops one fails `restart-approval-hint.test.ts`.
 
 `config/electron-builder.config.cjs` is upstream's. Commit 1 edited it and commit 7 restores
 it, so the series leaves it as upstream has it, except one line (BAD-971): `ORCA_MAC_TEAM_ID` reads

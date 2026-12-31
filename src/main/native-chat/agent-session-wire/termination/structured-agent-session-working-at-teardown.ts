@@ -251,7 +251,8 @@ export async function structuredAgentSessionWorkingAtStop(input: {
     state: status.mainAgent.state,
     prompts,
     tasks: liveTasks(childWork),
-    ...(claudeQuestionInterrupted ? { claudeQuestionInterrupted: true } : {})
+    ...(claudeQuestionInterrupted ? { claudeQuestionInterrupted: true } : {}),
+    ...(prompts.some(({ kind }) => kind === 'approval') ? { approvalInterrupted: true } : {})
   }
   return {
     sessionId,

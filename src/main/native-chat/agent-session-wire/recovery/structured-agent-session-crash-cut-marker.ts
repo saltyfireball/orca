@@ -161,7 +161,8 @@ export function crashCutResumeMarker(input: {
       state: prompts.length > 0 ? 'blocked' : leadCut ? 'working' : 'done',
       prompts,
       tasks,
-      ...(claudeQuestionInterrupted ? { claudeQuestionInterrupted: true } : {})
+      ...(claudeQuestionInterrupted ? { claudeQuestionInterrupted: true } : {}),
+      ...(prompts.some(({ kind }) => kind === 'approval') ? { approvalInterrupted: true } : {})
     }
   }
 }

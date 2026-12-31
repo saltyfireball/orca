@@ -20,6 +20,8 @@ export type AgentSessionRestartActivity = {
   /** A Claude question was pending at the cut, so its recorded rejection was not the user's. Older
    *  offers lack it and keep their continuation text and send fingerprints. */
   claudeQuestionInterrupted?: true
+  /** Fork (BAD-2320): an approval was open at the cut, any agent's. Older offers lack it, as above. */
+  approvalInterrupted?: true
 }
 
 /** Its saved approval or question died with the agent; resuming only makes the agent ask again. */
