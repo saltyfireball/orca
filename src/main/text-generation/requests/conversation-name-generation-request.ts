@@ -3,6 +3,7 @@ import {
   sanitizeGeneratedConversationName,
   type ConversationNameContext
 } from '#shared/source-control/ai/generation/conversation-name-generation'
+import { forkInertNamingContext, forkWriterAnswer } from '#shared/fork/inert-generation-context'
 import type { ResolvedSourceControlAiGenerationParams } from '#shared/source-control/ai/source-control-ai-operation-resolution'
 import { chatNamingFailure } from '#shared/text-generation/chat-naming-failure-copy'
 import { captureAgentGenerationFailureOutput } from '../failures/agent-failure-output'
@@ -21,7 +22,11 @@ export async function generateConversationName(input: {
   shouldExecute?: () => boolean
 }): Promise<GenerateConversationNameResult> {
   const { context, params } = input
-  const prompt = renderConversationNamePrompt(context, params)
+  // Fork (BAD-2297): the first message may hold an issue's text.
+  const prompt = renderConversationNamePrompt(
+    forkInertNamingContext(context, params.agentId),
+    params
+  )
 
   const result = await runGenerationRequest({
     ...input,
@@ -32,7 +37,7 @@ export async function generateConversationName(input: {
     return result
   }
 
-  const name = sanitizeGeneratedConversationName(result.rawOutput)
+  const name = sanitizeGeneratedConversationName(forkWriterAnswer(result.rawOutput, params.agentId))
   return name
     ? { success: true, name, agentLabel: result.agentLabel }
     : {

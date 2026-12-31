@@ -15,7 +15,9 @@ import {
   buildForkReviewGuidePrompt,
   parseForkReviewGuideAnswer
 } from '#shared/fork/review-guide-writer'
+import { generateConversationName } from '../../text-generation/requests/conversation-name-generation-request'
 import {
+  generateBranchName,
   generateCommitMessage,
   generatePullRequestFields
 } from '../../text-generation/requests/source-control-text-generation-requests'
@@ -169,6 +171,28 @@ it.each(['codex', 'custom'] as const)(
     expect(commit.result).toMatchObject({ message: 'Read $HOME' })
   }
 )
+
+// BAD-2297
+it('names no skill in what Codex names a branch, a workspace and a chat from', async () => {
+  const context = { firstPrompt: WORDS, assistantMessage: 'used $greet' }
+  const branch = await written('codex', 'read-\\u0024HOME-first', (run) =>
+    generateBranchName({ context, ...run })
+  )
+  const title = await written('codex', 'Read \\u0024HOME first', (run) =>
+    generateBranchName({ context: { ...context, titleOnly: true }, ...run })
+  )
+  const chat = await written('codex', 'Read \\u0024HOME first', (run) =>
+    generateConversationName({ context, ...run })
+  )
+  for (const { sent, others } of [branch, title, chat]) {
+    expect(sent).toContain('Follow $style')
+    expect(others).toContain('run \\u0024greet')
+    expect(picksASkill(others)).toBe(false)
+  }
+  expect(branch.result).toMatchObject({ name: 'read-home-first' })
+  expect(title.result).toMatchObject({ name: 'Read $HOME first' })
+  expect(chat.result).toMatchObject({ name: 'Read $HOME first' })
+})
 
 it('leaves a $name and an escape as they are when Claude writes', async () => {
   const context = { branch: 't', stagedSummary: 'M a.sh', stagedPatch: '+echo $HOME' }

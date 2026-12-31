@@ -28,6 +28,7 @@ import { isCustomAgentId } from '../../../shared/source-control/ai/generation/co
 import { planCommitMessageGeneration } from '../../../shared/source-control/ai/generation/commit-message-plan'
 import {
   forkInertCommitContext,
+  forkInertNamingContext,
   forkInertPullRequestContext,
   forkWriterAnswer
 } from '#shared/fork/inert-generation-context'
@@ -264,7 +265,9 @@ export async function generateBranchName(input: {
   target: CommitMessageGenerationTarget
   spawnAgent: SpawnSourceControlAgent
 }): Promise<GenerateBranchNameResult> {
-  const { context, params } = input
+  const { params } = input
+  // Fork (BAD-2297): the first message may be an issue's text, and the reply may repeat it.
+  const context = forkInertNamingContext(input.context, params.agentId)
   const basePrompt = buildBranchNamePrompt(context)
   const prompt =
     params.commandInputTemplate !== undefined
@@ -282,11 +285,12 @@ export async function generateBranchName(input: {
   if (!result.success) {
     return result
   }
+  const rawOutput = forkWriterAnswer(result.rawOutput, params.agentId)
   const name = context.titleOnly
-    ? workspaceTitleFromOutput(result.rawOutput)
-    : sanitizeBranchSlug(result.rawOutput)
+    ? workspaceTitleFromOutput(rawOutput)
+    : sanitizeBranchSlug(rawOutput)
   return name
-    ? { success: true, name, rawOutput: result.rawOutput, agentLabel: result.agentLabel }
+    ? { success: true, name, rawOutput, agentLabel: result.agentLabel }
     : {
         success: false,
         ...textGenerationFailure('branchNameEmptyAfterSanitization'),

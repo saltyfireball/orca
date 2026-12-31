@@ -16869,6 +16869,10 @@ ones `SLRM-123 `).
     The answer loses the backslashes before it is parsed (`forkMentionsAnswered`), so a title says
     `@Component` and the guide finds `@types/a.ts`. The commit message prompt had the same hole in its
     patch and file list, and is covered.
+  - **Names Orca has written (BAD-2297).** A branch and a workspace are named from the first message and the
+    reply, a chat from its first message, and that message may hold an issue. They are read the same way
+    (`forkInertNamingContext`), `$name` too when Codex or a custom command writes, also in a template of
+    the person's own; the instructions keep theirs, and a name loses the added backslashes.
   - **Not covered.** Text an agent fetches itself (`gh`, `orca slack read`) is tool output, which
     expands nothing. Text a person pastes or sends is theirs.
     Code: `src/shared/fork/inert-mentions.ts` (`forkInertMentions`, `forkMentionsShown`). Upstream hooks:
@@ -18736,6 +18740,7 @@ Apply these in this order. Each one is a single commit.
 953. `BAD-2314 A pending Claude loop or cron is named in the update and quit questions, holds an automatic update for at most 60 minutes and idle sleep for at most 24 hours, and its end is said in the chat`
 954. `BAD-2311 A message Claude had not saved when Orca stopped is sent once after the restart, or waits as Not confirmed with Send again`
 955. `BAD-2301 In a Codex chat the $name escape lands on the outside words also when Orca puts context ahead of them, and a teammate's item comment has it too`
+956. `BAD-2297 An @ path or $name in the first message or the reply names no file and loads no skill where a branch, a workspace or a chat is named from them`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -21557,6 +21562,10 @@ Upstream files only get short hooks, which keeps merges small:
   `forkInertPullRequestContext` (every template variable too), told which agent writes (BAD-2276), and read the
   answer through `forkWriterAnswer`. A text field upstream adds to a context goes in there. A merge that drops one
   fails `inert-mentions.test.ts`.
+- Other people's words in names (BAD-2297): `generateBranchName`, `generateConversationName`
+  (`conversation-name-generation-request.ts`) and the native path of `generate` in
+  `structured-chat-naming-runtime.ts` build their prompt from `forkInertNamingContext` and read the answer
+  through `forkWriterAnswer`. A merge that drops one fails `inert-mentions.test.ts`.
 - Other people's $name (BAD-2258, BAD-2301): `outgoing` in `structured-agent-session-handover.ts` takes the
   message from `forkMessageWordsFor` (over `withEscapedCommands`, exported from `acp-prompt-content.ts`) before
   the stopped history and all context, `outgoing` in `structured-agent-session-ride-along.ts` passes what it puts

@@ -21,7 +21,12 @@ import {
   normalizeForkReviewGuideAnswer,
   parseForkReviewGuideAnswer
 } from '#shared/fork/review-guide-writer'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { structuredChatNamingDeps } from '../../runtime/agent-session/naming/structured-chat-naming-runtime'
+import { generateConversationName } from '../../text-generation/requests/conversation-name-generation-request'
 import {
+  generateBranchName,
   generateCommitMessage,
   generatePullRequestFields
 } from '../../text-generation/requests/source-control-text-generation-requests'
@@ -298,6 +303,74 @@ it('breaks an @ path in the patch of Generate commit message', async () => {
   )
   expect(namesAFile(sent.replace('Follow @docs/style.md', ''))).toBe(false)
   expect(result).toMatchObject({ message: 'Use @Component' })
+})
+
+// BAD-2297: the first message may be an issue's text.
+it('breaks an @ path in what a branch, a workspace and a chat are named from, and names as before', async () => {
+  const context = { firstPrompt: `Fix the issue: see ${SECRET}`, assistantMessage: SECRET }
+  const asked = (sent: string) => sent.replace('Follow @docs/style.md', '')
+  const branch = await sentTo('fix-\\@Component-crash', (run) =>
+    generateBranchName({ context, ...run })
+  )
+  expect(branch.sent).toContain('Follow @docs/style.md')
+  expect(namesAFile(asked(branch.sent))).toBe(false)
+  expect(branch.result).toMatchObject({
+    name: 'fix-component-crash',
+    rawOutput: 'fix-@Component-crash'
+  })
+  const title = await sentTo('Fix \\@Component crash', (run) =>
+    generateBranchName({ context: { ...context, titleOnly: true }, ...run })
+  )
+  expect(title.result).toMatchObject({ name: 'Fix @Component crash' })
+  const template = await sentTo('x', (run) => {
+    const params = { ...run.params, commandInputTemplate: '{firstPrompt} {assistantMessage}' }
+    return generateBranchName({ ...run, context, params })
+  })
+  expect(template.sent).toContain('Fix the issue')
+  expect(namesAFile(template.sent)).toBe(false)
+  const chat = await sentTo('Fix \\@Component crash', (run) =>
+    generateConversationName({ context, ...run })
+  )
+  expect(chat.sent).toContain('Follow @docs/style.md')
+  expect(namesAFile(asked(chat.sent))).toBe(false)
+  expect(chat.result).toMatchObject({ name: 'Fix @Component crash' })
+})
+
+it("breaks an @ path in the title a chat's own agent writes over its session", async () => {
+  const prompts: string[] = []
+  const generateText = async ({ prompt }: { prompt: string }) => {
+    prompts.push(prompt)
+    return 'Fix \\@Component crash'
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: naming reads only the adapter's generateText.
+  setStructuredAgentSessionHost({ deps: { adapter: { generateText } } } as never)
+  try {
+    const { generate } = structuredChatNamingDeps(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these settings fall back to defaults.
+      () => ({ getSettings: () => ({}) }) as never,
+      {
+        resolveWorkspace: async () => ({ path: '/repo', executionHostId: LOCAL_EXECUTION_HOST_ID }),
+        resolveNamingEnvironment: async () => ({}),
+        getAgentEnvResolvers: () => undefined,
+        workerTaskTitle: () => null,
+        retitleOpenTab: () => {}
+      },
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: naming only logs warnings.
+      { warn: () => {}, error: () => {} } as never
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: naming reads only these record fields.
+    const record = {
+      sessionId: 's1',
+      provider: 'grok',
+      accountHome: null,
+      location: { workspaceId: 'ws-1', wslDistro: null }
+    } as never
+    expect(await generate(record, `see ${SECRET}`)).toEqual({ name: 'Fix @Component crash' })
+    expect(prompts).toHaveLength(1)
+    expect(namesAFile(prompts[0]!)).toBe(false)
+  } finally {
+    setStructuredAgentSessionHost(null)
+  }
 })
 
 it('breaks an @ path in the review guide, a file name included, and still places that file', () => {

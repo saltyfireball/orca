@@ -19,6 +19,20 @@ export function forkWriterAnswer(raw: string, agentId: string | undefined): stri
   return mayLoadSkills(agentId) ? answer.replace(/\\+u0024/g, '$') : answer
 }
 
+/** BAD-2297: what a branch, workspace or chat is named from. */
+export function forkInertNamingContext<
+  T extends { firstPrompt: string; assistantMessage?: string }
+>(context: T, agentId: string): T {
+  const { firstPrompt, assistantMessage } = context
+  return {
+    ...context,
+    firstPrompt: forkInertForWriter(firstPrompt, agentId),
+    ...(assistantMessage === undefined
+      ? {}
+      : { assistantMessage: forkInertForWriter(assistantMessage, agentId) })
+  }
+}
+
 /** Shaped as `CommitMessageDraftContext`; naming that type here would close an import cycle. */
 type CommitText = { branch: string | null; stagedSummary: string; stagedPatch: string }
 

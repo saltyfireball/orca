@@ -14,6 +14,7 @@ import {
   renderConversationNamePrompt,
   sanitizeGeneratedConversationName
 } from '../../../../shared/source-control/ai/generation/conversation-name-generation'
+import { forkInertNamingContext, forkWriterAnswer } from '#shared/fork/inert-generation-context'
 import { chatAgentNamingPath } from '../../../../shared/source-control/ai/generation/chat-agent-naming-path'
 import { chatNamingAgentTarget } from './structured-chat-naming-agent-launch'
 import { acpLaunchSpecFor } from '../../../agent-acp/acp-launch-registry'
@@ -143,7 +144,11 @@ export function structuredChatNamingDeps(
           const output = await generateText({
             agent: record.provider,
             accountHome: record.accountHome,
-            prompt: renderConversationNamePrompt({ firstPrompt }, recipe),
+            // Fork (BAD-2297): the first message may hold an issue's text.
+            prompt: renderConversationNamePrompt(
+              forkInertNamingContext({ firstPrompt }, record.provider),
+              recipe
+            ),
             // Turning it off stops a run that hasn't sent its prompt yet.
             shouldExecute:
               record.provider === 'antigravity'
@@ -153,7 +158,7 @@ export function structuredChatNamingDeps(
           if (output === null) {
             return null
           }
-          const name = sanitizeGeneratedConversationName(output)
+          const name = sanitizeGeneratedConversationName(forkWriterAnswer(output, record.provider))
           if (name) {
             return { name }
           }
