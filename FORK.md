@@ -11377,7 +11377,9 @@ ones `SLRM-123 `).
   - **`orca worktree rm`** prints the names, the command that pauses each and the one that points it at
     another workspace, on stderr, and goes on; `--json` has `automationsLeft`. It never pauses.
   - **A chat marked as done:** a notice names the repeating automations it made, or that run in it, with
-    Pause. They keep running unless paused: a chat's own automation does not need the chat open.
+    Pause. They keep running unless paused: a chat's own automation does not need the chat open. It comes
+    from both lists of threads, the Threads section ("Move to Done") and the unified sidebar ("Mark as
+    done"), in the desktop window and in a server's web page.
   - **Never in the way.** The list is read from the computer that stores the automations (this one for its
     SSH hosts, a paired server for its own); one that does not answer names none. One-off waits are not named,
     as on the Automations page. A name is printed without control characters.
@@ -11386,7 +11388,8 @@ ones `SLRM-123 `).
   - **Code.** `src/shared/fork/automations-left.ts` (the rule and the pause),
     `src/renderer/src/fork/automations-left/`, `src/cli/fork/automations-left-note.ts`,
     `mobile/src/fork/automations-left/`. Test: `automations-left.test.ts`, the real `worktree rm` handler,
-    runtime, store and git. The dialogs were looked at as fixtures (`AutomationsLeftNotice.fixture.tsx`).
+    runtime, store and git; `automations-left-chat.test.ts`, both real thread lists over the real store and
+    thread history. The dialogs were looked at as fixtures (`AutomationsLeftNotice.fixture.tsx`).
 
 - **A workspace delete stops at a mounted disk (BAD-2007).** A disk image, a second volume or a bind
   mount (a container's host folder) mounted inside a worktree was emptied when the workspace was
@@ -19080,6 +19083,7 @@ Apply these in this order. Each one is a single commit.
 983. `BAD-2334 A test that writes to a real agent folder fails for every agent Orca writes for, not only seven, and the browser chat word's reply is typed by the reply map`
 984. `BAD-2335 An always-on server waits for its taken port and names the holder, and a window with another data folder leaves an installed service's port alone`
 985. `BAD-2336 A paired server another one stood in for is reachable again as soon as it is back, and a call to a server that waits for its next attempt tries at once`
+986. `BAD-2329 Move to Done in the Threads section names the automations the chat leaves, as the unified sidebar does`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -22418,9 +22422,11 @@ Upstream files only get short hooks, which keeps merges small:
   and `DeleteThreadDialog.tsx` draw `AutomationsLeftNotice` and call `pauseIfChosen` with what was removed
   (`onDeleted` wraps the opener's; `deleteThreadWorkspaces` resolves the removed ones);
   `delete-worktree-flow.ts`, `folder-workspace-delete.ts`, `thread-workspace-delete.ts` and
-  `ForgetSshWorkspaceDialog.tsx` call `forkTellAutomationsLeftByWorkspaces`; `archive` in
-  `use-thread-commands.ts` calls `forkTellAutomationsLeftByChat`; the phone's
-  `workspace-delete-confirm-sheet.tsx` shows `useAutomationsLeftLine`.
+  `ForgetSshWorkspaceDialog.tsx` call `forkTellAutomationsLeftByWorkspaces`; the phone's
+  `workspace-delete-confirm-sheet.tsx` shows `useAutomationsLeftLine`. A chat marked as done has two routes,
+  and each calls `forkTellAutomationsLeftByChat`: `toggleDone` in `ThreadRow.tsx` (the Threads section) and
+  `archive` in `use-thread-commands.ts` (the unified sidebar). A merge that drops either fails
+  `automations-left-chat.test.ts`.
 - A tool id used again in Pi (BAD-2315): `rpc-messages.ts` gives its tool event `forkToolId`. A merge that
   drops it fails `reused-tool-id-pi.test.ts`.
 - A waiting command stops its turn (BAD-2318): `structured-agent-session-queued-mutations.ts` and

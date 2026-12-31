@@ -1,5 +1,6 @@
 import { memo } from 'react'
 import { toast } from 'sonner'
+import { forkTellAutomationsLeftByChat } from '@/fork/automations-left/automations-left'
 import { useTranslate } from '@/i18n/use-translate'
 import { ThreadCard, ThreadDoneButton } from './ThreadCard'
 import { ThreadMenu } from './ThreadMenu'
@@ -37,7 +38,10 @@ export const ThreadRow = memo(function ThreadRow({
     : t('threads.moveToDone', 'Move to Done')
   const toggleDone = async () => {
     try {
-      await setDone(thread.paneKey, !done)
+      const choice = await setDone(thread.paneKey, !done)
+      if (choice?.done) {
+        void forkTellAutomationsLeftByChat(choice.chat, choice.host)
+      }
     } catch {
       toast.error(t('threads.doneError', 'Could not save the thread status.'))
     }
