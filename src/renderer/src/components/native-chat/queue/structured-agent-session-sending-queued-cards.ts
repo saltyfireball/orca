@@ -203,12 +203,12 @@ export async function sendQueuedMessageCard(args: {
       ? { expectedBodyFingerprint: agentSessionSendBodyFingerprint(args.sessionId, body) }
       : {}
   if ((await awaitSendingQueuedCardRecorded({ ...args, unconfirmedKind: 'send' })) === 'queued') {
+    const card = args.cards.find((each) => each.messageId === messageId)
     await args.mutate?.('agentSession.queuedMessageSend', 'agentSession.queuedMessageSend', {
       messageId,
       ...reviewed,
-      ...(args.cards.find((card) => card.messageId === messageId)?.waitsForPlanTurn
-        ? { interruptsTurn: true as const }
-        : {})
+      ...(card?.waitsForPlanTurn ? { interruptsTurn: true as const } : {}),
+      ...(card?.interruptsTurnId ? { interruptsTurnId: card.interruptsTurnId } : {})
     })
   }
 }

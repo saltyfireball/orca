@@ -34,6 +34,11 @@ import type {
 } from '../session/structured/writes/use-structured-agent-session-mutate'
 import { createQueueBatchCardSource } from '../../../../../shared/agent-session/view/structured-agent-session-queue-batch'
 import { clearAllTakes } from '#shared/native-chat/input/queued-messages/queued-message-edit'
+import {
+  FORK_QUEUED_COMMAND_INTERRUPT_RUNTIME_CAPABILITY,
+  forkCommandInterruptTurnId
+} from '#shared/fork/queued-command-interrupt'
+import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { useStructuredAgentSessionQueueBatch } from './use-structured-agent-session-queue-actions'
 
 type QueueController = ReturnType<typeof useStructuredAgentSessionQueuedMessages>
@@ -99,6 +104,16 @@ export function useStructuredAgentSessionQueuedMessages(args: {
   const queuedMessages = queueSource(args.queuedMessages)
   const queuePaused = queuePause !== null
   const cardSends = args.sendsWait ? sending : NO_SENDS
+  const commandWaits = isWorking && queuedMessages?.some((message) => message.body.command)
+  const commandInterruptTurnId = forkCommandInterruptTurnId(
+    useStructuredAgentSessionHostCapabilityState(
+      commandWaits ? args.editTransport.target : null,
+      FORK_QUEUED_COMMAND_INTERRUPT_RUNTIME_CAPABILITY,
+      false,
+      true
+    ) === 'supported',
+    args.turnId
+  )
 
   const allCards = useMemo(
     () => [
@@ -106,6 +121,7 @@ export function useStructuredAgentSessionQueuedMessages(args: {
         // A command or cross-agent card offers no send while the agent works.
         agentWorking: isWorking,
         chatAgent,
+        commandInterruptTurnId,
         nextWhileMonitoring,
         queuePaused,
         steersInTranscript: true
@@ -119,7 +135,16 @@ export function useStructuredAgentSessionQueuedMessages(args: {
         chatAgent
       )
     ],
-    [chatAgent, nextWhileMonitoring, isWorking, cardSends, queuePaused, queuedMessages, submissions]
+    [
+      chatAgent,
+      commandInterruptTurnId,
+      nextWhileMonitoring,
+      isWorking,
+      cardSends,
+      queuePaused,
+      queuedMessages,
+      submissions
+    ]
   )
   // Send now and Delete look up any message the host holds, waiting agent mail included.
   const latestRef = useRef({ allCards, queuedMessages, sending })

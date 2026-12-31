@@ -1,3 +1,4 @@
+import { FORK_QUEUED_COMMAND_INTERRUPT_RUNTIME_CAPABILITY } from '#shared/fork/queued-command-interrupt'
 import { MCP_SERVERS_RUNTIME_CAPABILITY } from '../../../../../src/shared/mcp-servers/mcp-servers'
 import {
   AGENT_SESSION_COMMANDS_ON_REQUEST_CAPABILITY,
@@ -75,6 +76,8 @@ export type StructuredAgentSessionHostSupport = {
   queueBatch?: boolean
   /** Send all may join the running turn; older hosts refuse it until the agent finishes. */
   queueBatchLive?: boolean
+  /** Fork (BAD-2318): a queued command may stop the turn it waits for. */
+  queuedCommandInterrupt?: boolean
   // Older hosts refuse /compact while working instead of queueing it.
   queuedCommands: boolean
   /** Absent on older hosts: queued Edit uses the legacy composer copy there. */
@@ -166,6 +169,7 @@ export const mobileHarnessSwitchUnavailableReason = (args: {
 export const queuedMessageControlHostFlags = (hs: StructuredAgentSessionHostSupport | null) => ({
   batchCapable: hs?.queueBatch === true,
   batchLiveCapable: hs?.queueBatchLive === true,
+  commandInterruptCapable: hs?.queuedCommandInterrupt === true,
   imagesCapable: hs?.queuedMessageImageEdit === true,
   skillsCapable: hs?.queuedMessageSkillsEdit === true,
   reorderCapable: hs?.queuedMessageReorder === true,
@@ -187,6 +191,7 @@ export function structuredAgentSessionHostSupport(
     queuedMessages: capabilities.includes(AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY),
     queueBatch: capabilities.includes(AGENT_SESSION_QUEUE_BATCH_RUNTIME_CAPABILITY),
     queueBatchLive: capabilities.includes(AGENT_SESSION_QUEUE_BATCH_LIVE_RUNTIME_CAPABILITY),
+    queuedCommandInterrupt: capabilities.includes(FORK_QUEUED_COMMAND_INTERRUPT_RUNTIME_CAPABILITY),
     queuedCommands: capabilities.includes(AGENT_SESSION_QUEUED_COMMANDS_RUNTIME_CAPABILITY),
     queuedMessageEdit: capabilities.includes(AGENT_SESSION_QUEUED_MESSAGE_EDIT_RUNTIME_CAPABILITY),
     queuedMessageSkillsEdit: capabilities.includes(

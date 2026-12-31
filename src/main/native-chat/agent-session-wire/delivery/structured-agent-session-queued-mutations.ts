@@ -97,7 +97,11 @@ export async function sendQueuedStructuredAgentMessage(
   {
     envelope,
     ...fields
-  }: QueuedAction & { expectedBodyFingerprint?: string; interruptsTurn?: true }
+  }: QueuedAction & {
+    expectedBodyFingerprint?: string
+    interruptsTurn?: true
+    interruptsTurnId?: string
+  }
 ): Promise<AgentSessionMutationResult<AgentSessionSendResult>> {
   const { messageId, expectedBodyFingerprint } = fields
   const operationId = envelope.clientOperationId
@@ -167,6 +171,23 @@ export async function sendQueuedStructuredAgentMessage(
       }
       // Commands cannot steer; enforce idle-only Send even for older clients.
       if (row.body.command && work.working()) {
+        if (fields.interruptsTurnId) {
+          const stops = await queuedPick.forkCommandStopsTurn(
+            context,
+            ctx,
+            row,
+            work,
+            fields.interruptsTurnId
+          )
+          if (!stops) {
+            return invalid(QUEUE_BATCH_BLOCK_COPY.changed)
+          }
+          interruptTurnId = work.activeTurnId()
+          return {
+            ok: true,
+            value: { clientMessageId: operationId, queued: queuedReceipt(row) }
+          }
+        }
         return invalid("A command can't be sent while the agent is working.")
       }
       const prepared = await queuedPick.prepareQueuedSendDispatch({

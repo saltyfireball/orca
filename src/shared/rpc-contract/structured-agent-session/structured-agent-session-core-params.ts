@@ -224,7 +224,9 @@ export const QueuedMessageSendParams = lazyZodSchema(() =>
       .regex(/^[0-9a-f]{64}$/)
       .optional(),
     // Fork (BAD-2317): sent only for a card published with `waitsForPlanTurn`.
-    interruptsTurn: z.literal(true).optional()
+    interruptsTurn: z.literal(true).optional(),
+    // Fork (BAD-2318): the turn a queued command was offered to stop.
+    interruptsTurnId: Identifier('Invalid turn id').optional()
   })
 )
 

@@ -85,6 +85,8 @@ export type QueuedMessageCard = Pick<
   interruptsTurn?: true
   /** Fork (BAD-2317): it asks for Plan and the running turn can still write. */
   waitsForPlanTurn?: true
+  /** Fork (BAD-2318): a command next in the queue may stop this running turn and run. */
+  interruptsTurnId?: string
 }
 
 export function queuedMessageCardContent(
@@ -109,6 +111,8 @@ type QueuedMessageCardSession = {
   nextWhileMonitoring?: string | null
   /** The chat's current agent, used to tag cards that will switch to another agent. */
   chatAgent?: string
+  /** Fork (BAD-2318): the running turn a command may stop, on a host that takes that. */
+  commandInterruptTurnId?: string | null
   /** Draw a steer on its way into the running turn as the person's message, not as a card. */
   steersInTranscript?: true
 }
@@ -214,6 +218,10 @@ export function projectQueuedMessageCards(
     const taskWait = hold === 'turn' && heldSwitch
     const planWait =
       message.waitsForPlanTurn === true && resumeEligible && session.agentWorking === true
+    const interruptsTurnId =
+      hold === 'turn' && message.messageId === leading
+        ? commandInterruptsTurn(message, session)
+        : null
     const typist = from ? undefined : personTypistOf(message.body.typedBy)
     const content = queuedMessageCardContent(message.body, session.chatAgent)
     return {
@@ -233,7 +241,7 @@ export function projectQueuedMessageCards(
       ...(queuedMessageEditableText(message.body) === null ? { notEditable: true as const } : {}),
       ...(message.body.command !== undefined ? { command: true as const } : {}),
       ...(taskWait ||
-      (message.body.command !== undefined && session.agentWorking) ||
+      (message.body.command !== undefined && session.agentWorking && !interruptsTurnId) ||
       (planWait && message.messageId !== leading) ||
       (switching &&
         (session.agentWorking || session.nextWhileMonitoring != null) &&
@@ -241,6 +249,7 @@ export function projectQueuedMessageCards(
         ? { waitsForAgent: true as const }
         : {}),
       ...(planWait ? { waitsForPlanTurn: true as const, interruptsTurn: true as const } : {}),
+      ...(interruptsTurnId ? { interruptsTurnId } : {}),
       ...(switchesTo !== undefined ? { switchesTo } : {}),
       ...(taskWait ? { waitsForBackgroundTasks: true as const } : {}),
       ...(switching ? { targetsOtherAgent: true as const } : {}),
@@ -268,6 +277,18 @@ export function queuedMessageShowsAsCard(
     queuedMessageShowsQueuePause(message, queuePaused || message.limitHeld) ||
     !ORCA_SENDS.has(message.body.origin)
   )
+}
+
+/** Fork BAD-2318: the turn a waiting command may stop. */
+function commandInterruptsTurn(
+  message: AgentSessionQueuedMessage,
+  session: Pick<QueuedMessageCardSession, 'agentWorking' | 'chatAgent' | 'commandInterruptTurnId'>
+): string | null | undefined {
+  return message.body.command !== undefined &&
+    session.agentWorking === true &&
+    TURN_INTERRUPT_AGENTS.has(session.chatAgent ?? '')
+    ? session.commandInterruptTurnId
+    : null
 }
 
 /** Later sends queue behind commands even with follow-ups off; individually held cards do not block them. */
@@ -346,7 +367,7 @@ export function headSendableQueuedMessageCard(
   return head && eligible(head) && queuedMessageCardOffersSend(head, agentWorking) ? head : null
 }
 
-/** A card's own Send: never for a command waiting on the agent, and an automation run's only while
+/** A card's own Send: never for a command waiting on the agent (one that is next may stop its turn), and an automation run's only while
  *  the agent is idle, where Send starts its own turn instead of joining the running one. */
 export const queuedMessageCardOffersSend = (
   card: Pick<QueuedMessageCard, 'waitsForAgent' | 'automationRun'>,

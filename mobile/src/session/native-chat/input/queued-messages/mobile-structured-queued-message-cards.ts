@@ -133,6 +133,7 @@ export function mobileQueuedMessageCards(
   facts: {
     agentWorking?: boolean
     chatAgent?: string
+    commandInterruptTurnId?: string | null
     nextWhileMonitoring?: string | null
     queuePaused?: boolean
     agentName?: string

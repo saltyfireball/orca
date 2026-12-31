@@ -303,6 +303,26 @@ async function turnToInterrupt(
   return next?.messageId === row.messageId ? work.activeTurnId() : null
 }
 
+/** Fork (BAD-2318): whether the queue runs this command next once the turn its button was drawn for
+ *  ends. That turn over with none after it counts: the queue is about to run the command. */
+export async function forkCommandStopsTurn(
+  context: StructuredAgentSessionMutationContext,
+  { sessionId, journal }: { sessionId: string; journal: SqlAgentSessionJournal },
+  row: QueuedMessageRow,
+  work: Awaited<ReturnType<typeof contextStructuredAgentSessionCurrentWork>>,
+  offeredTurnId: string
+): Promise<boolean> {
+  const { store, adapter } = context.deps
+  const turnId = work.activeTurnId()
+  if (
+    (turnId !== null && turnId !== offeredTurnId) ||
+    !structuredSessionSupportsTurnInterrupt(store, adapter, sessionId)
+  ) {
+    return false
+  }
+  return (await journal.queuedMessages.nextInputCard())?.messageId === row.messageId
+}
+
 /** A turn-only interrupt writes no Stop, so no pause holds the pick once the turn ends. */
 export function interruptTurnForPick(
   context: StructuredAgentSessionMutationContext,
