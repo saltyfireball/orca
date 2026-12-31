@@ -214,12 +214,14 @@ it("lists this computer's accounts with the CLI's tick while a server's workspac
   // The tick is the account the CLI calls active, and the browser login reads this computer's usage.
   const active = screen.getByRole('menuitem', { name: /second-plan@example\.test/ })
   expect(listed.activeAccountId).toBe('browser')
-  expect(active.getAttribute('aria-disabled')).toBe('true')
-  expect(within(active).getByRole('img', { name: /23/ })).toBeDefined()
-  expect(within(active).queryByRole('img', { name: /64/ })).toBeNull()
+  // Upstream v1.4.329 lets the keyboard reach the current account, to read its limits.
+  expect(active.getAttribute('aria-current')).toBe('true')
+  expect(active.getAttribute('aria-disabled')).toBeNull()
+  expect(within(active).getByText('23% used')).toBeDefined()
+  expect(within(active).queryByText('64% used')).toBeNull()
 
-  // System default names the login it stands for.
+  // The CLI login row names the login it stands for.
   expect(listed.systemDefaultEmail).toBe('first-plan@example.test')
-  const systemDefault = screen.getByRole('menuitem', { name: /System default/ })
+  const systemDefault = screen.getByRole('menuitem', { name: /Claude CLI login/ })
   expect(within(systemDefault).getByText('first-plan@example.test')).toBeDefined()
 })

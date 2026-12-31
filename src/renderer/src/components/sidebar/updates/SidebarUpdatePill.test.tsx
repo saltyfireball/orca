@@ -33,7 +33,6 @@ const err = (o: Partial<Extract<UpdateStatus, { state: 'error' }>>): UpdateStatu
   message: 'e',
   ...o
 })
-const btn = (name: string) => screen.getByRole('button', { name })
 const fBtn = (name: string) => screen.findByRole('button', { name })
 
 function chk(
@@ -91,7 +90,9 @@ describe('SidebarUpdatePill', () => {
       },
       err({ userInitiated: true, message: 'x', messageCode: 'updateServerUnreachable' })
     )
-    chk({ label: 'Orca update', action: null }, { ...AVAIL, externallyManaged: true })
+    // Upstream v1.4.329: the corner card shows these, so the sidebar does not.
+    chk(null, AVAIL)
+    chk(null, { ...AVAIL, externallyManaged: true })
     chk({ appKind: 'ready-man', action: null }, err({ version: '1.5.0', installOnQuit: true }))
     const block = { reason: 'running-instances' as const, instances: [] }
     chk({ appKind: 'wait', action: null }, err({ installBlock: block }))
@@ -110,7 +111,9 @@ describe('SidebarUpdatePill', () => {
           st.setUpdateStatus(step)
         }
       }
-      const view = model.deriveSidebarUpdatePillView(useAppStore.getState(), { isWeb: false })
+      // The card is minimized: open, it shows the failure and the sidebar does not.
+      const state = { ...useAppStore.getState(), updateCardCollapsed: true }
+      const view = model.deriveSidebarUpdatePillView(state, { isWeb: false })
       useAppStore.setState(init, true)
       return view?.appKind === 'fail'
     }
@@ -128,7 +131,8 @@ describe('SidebarUpdatePill', () => {
       fails('settings', check, err({ userInitiated: true }), autoCheck, AVAIL, dl, dlErr)
     ).toBe(true)
     expect(fails('settings', check, AVAIL, check, err({ userInitiated: true }))).toBe(true)
-    expect(fails('settings', check, err({ requiredByTeam: true }))).toBe(true)
+    // A failure of an update the team requires stays on the card, minimized or not.
+    expect(fails('settings', check, err({ requiredByTeam: true }))).toBe(false)
   })
 
   it('never renders a sidebar banner for CLI updates or CLI failures', async () => {
@@ -163,13 +167,26 @@ describe('SidebarUpdatePill', () => {
     const { unmount } = render(<SidebarUpdatePillGate />)
     expect(document.querySelector('[data-sidebar-update-pill]')).toBeNull()
 
-    setSt({ updateStatus: AVAIL, agentCliUpdates: H([X], runX) })
+    const required: UpdateStatus = { ...AVAIL, requiredByTeam: true }
+    setSt({
+      updateStatus: required,
+      dismissedUpdateVersion: '1.5.0',
+      agentCliUpdates: H([X], runX)
+    })
     fireEvent.click(await fBtn('Update'))
     expect(download).toHaveBeenCalledTimes(1)
     expect(quitAndInstall).not.toHaveBeenCalled()
 
-    setSt({ updateStatus: AVAIL, agentCliUpdates: new Map() })
-    fireEvent.click(btn('Orca update'))
+    setSt({
+      updateStatus: err({
+        version: '1.5.0',
+        installBlock: { reason: 'running-instances', instances: [] }
+      }),
+      dismissedUpdateVersion: null,
+      updateCardCollapsed: true,
+      agentCliUpdates: new Map()
+    })
+    fireEvent.click(await fBtn('Update waiting'))
     fireEvent.click(await fBtn('Later'))
     expect(useAppStore.getState().dismissedUpdateVersion).toBe('1.5.0')
     unmount()

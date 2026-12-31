@@ -77,7 +77,7 @@ function rig(accept: () => boolean) {
     readForSweep: async () => cut
   } as unknown as UsageLimitColdCuts
   const binding = { runtimeFence: 1, launchFence: 1 }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub implements the account-hold methods the sweep and send use; ready keeps the sweep's notBefore.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub implements the account-hold methods the sweep and send use; ready keeps the sweep's retryAt.
   const holds = {
     beginPass: () => {},
     attribute: async () => {},
@@ -85,6 +85,8 @@ function rig(accept: () => boolean) {
     bindingHolds: () => true,
     withSwitchReset: (_id: string, c: HostUsageLimitCut) => c,
     schedulable: () => true,
+    readsSpent: () => false,
+    movesAccount: () => false,
     askForRelaunchRoom: () => {},
     moveBlocked: async () => false,
     isSwitchedMove: () => false,
@@ -93,8 +95,8 @@ function rig(accept: () => boolean) {
       unknownReset: false,
       awaitingRoom: false
     }),
-    readiness: (_id: string, c: { resetsAt: number }, at: number, notBefore = 0) =>
-      at >= c.resetsAt && at >= notBefore ? 'ready' : 'reading_spent'
+    readiness: (_id: string, c: { resetsAt: number }, at: number, sweep?: { retryAt: number }) =>
+      at >= c.resetsAt && at >= (sweep?.retryAt ?? 0) ? 'ready' : 'reading_spent'
   } as unknown as UsageLimitAccountHolds
   const attempts = new Map<string, UsageLimitTrackedAttempt>()
   const restarts = new Map<string, UsageLimitRestart>()

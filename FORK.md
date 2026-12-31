@@ -18535,6 +18535,7 @@ Apply these in this order. Each one is a single commit.
 937. `BAD-2286 A mode, account, model or tools picked within a minute of the last change take effect before the chat's next message; the message comes back unsent when no launch brings them`
 938. `BAD-2286 Nine upstream tests expect the fork's rules and the Fork tests step runs them, and the draft hold works out a reset only for a chat with a draft`
 939. `BAD-2289 Upstream v1.4.329 merged: a server with no window installs only the fork's releases by itself, and only after a person turned that on; Pause all also holds group mail again, and the backend process sends no secret to another host on a redirect`
+940. `BAD-2289 The Fork tests that kept upstream v1.4.328's behaviour expect v1.4.329's`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -25508,6 +25509,12 @@ phone, a restart before it is sent asks once more.
 Tools and tests: `session-host.test-fixture.ts` is the stand-in chat host four fork tests share. An async function
 returns the host now, so a stand-in must not answer `then`. Two tests fail on this Mac on `main` too:
 `model-listing-limit` (a slow listing) and `chat-survive-detach` (the close with the setting off).
+
+The first preflight of the merge failed on five test files the merge left on upstream's old behaviour (entry 940);
+no product code was wrong. The Fork tests step runs `fork-tests.mjs list`, not `list-host`: run that list before
+landing a merge. What upstream changed: the Slack line of a bot's rules is reworded, the current account's row can
+be reached by keyboard, the sidebar's update row hides while the update card shows, and a usage-limit hold answers
+`readsSpent`. A teammate still connects no chat app, now also none from a plugin (BAD-2220).
 
 Hook counts, per file and without tests: 2,221 uses in 997 files before, 2,235 in 1,006 after. (v1.4.328 counted
 type names in other places too, so its totals are higher.) Fewer: `ForkBotModelEffort` (comes through

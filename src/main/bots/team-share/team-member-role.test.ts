@@ -408,41 +408,33 @@ describe('a team Member', () => {
     expect(saveApp).not.toHaveBeenCalled()
   })
 
-  it('saves no login of a plugin’s chat app once made one while signing in or connecting', async () => {
+  // Fork (BAD-2220): upstream lets a team admin start one, and ends it once made a member.
+  it('connects no chat app of a plugin for a teammate, team admin or not', async () => {
     const r = await rig()
     const mate = await matesComputer(r)
-    const { botId } = TEAMMATE
-    const login = { botId, pluginKey: 'acme.my-app', app: 'my-app', login: { token: 't' } }
-    const stop = vi.fn()
-    const signals: (AbortSignal | undefined)[] = []
-    const gone = Promise.withResolvers<{ status: 'refused'; reason: 'gone' }>()
-    let started: { status: 'signing-in'; signIn: string } | null = null
+    const connectListed = vi.fn()
+    const begin = vi.fn()
     Reflect.set(r.runtime.parts.bots, 'chatAppHostLifecycle', {
-      ensureStarted: async () => ({
-        status: 'ready',
-        host: {
-          connectListed: (_input: unknown, _id: unknown, more: { signal?: AbortSignal }) => {
-            signals.push(more.signal)
-            return gone.promise
-          }
-        }
-      }),
-      signIns: { begin: () => started, isOpen: () => true, stop }
+      ensureStarted: async () => ({ status: 'ready', host: { connectListed } }),
+      signIns: { begin, isOpen: () => true, stop: vi.fn() }
     })
     cleanups.push(() => void Reflect.set(r.runtime.parts.bots, 'chatAppHostLifecycle', null))
+    const connect = () =>
+      mate.call('bots.plugin.connect', {
+        botId: TEAMMATE.botId,
+        pluginKey: 'acme.my-app',
+        app: 'my-app',
+        login: { token: 't' }
+      })
 
     await saveTeam(r, team('admin'))
-    const connecting = mate.call('bots.plugin.connect', login).catch(() => null)
-    await vi.waitFor(() => expect(signals).toHaveLength(1))
-    started = { status: 'signing-in', signIn: 's-1' }
-    await mate.call('bots.plugin.connect', login)
-    expect([signals[0]?.aborted, stop.mock.calls]).toEqual([false, []])
-
+    expect(await connect()).toMatchObject({
+      result: { ok: false, error: FORK_OWNER_CONNECTS_CHAT_APPS }
+    })
     await saveTeam(r, team('member'))
-    expect(signals[0]?.aborted).toBe(true)
-    expect(stop.mock.calls).toEqual([[{ botId, signIn: 's-1', by: TEAMMATE.accountId }]])
-    gone.resolve({ status: 'refused', reason: 'gone' })
-    await connecting
+    expect(await connect()).toMatchObject(refusedAsMember)
+    expect(begin).not.toHaveBeenCalled()
+    expect(connectListed).not.toHaveBeenCalled()
   })
 
   it('reads no image a chat names by a path on the computer', async () => {

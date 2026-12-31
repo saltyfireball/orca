@@ -25,7 +25,7 @@ const SHARING_HEADROOM = 100
 
 const WAKE_ONLY_LINE_PREFIXES = [
   '- Where you were woken (',
-  '- Slack is always you, the bot:',
+  '- Slack: `orca slack`, as yourself;',
   '- Where woken: `orca bot reply',
   '- Leave a Slack thread (`orca bot reply --leave-thread`)'
 ] as const
