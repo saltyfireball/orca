@@ -13082,8 +13082,17 @@ ones `SLRM-123 `).
     Orca's own `endpoint.curl` where there is one and writes nothing.
   - When the file cannot be written the event is not posted. A hook its agent ends during the post (at
     most 1.5 s) leaves its folder behind (`curl-<number>-<number>-<n>`).
-  - Code: `windows-hook-curl-config.ts`. Test: `src/main/fork/windows-hook-tokens/`, on the text of the
-    real scripts. Not run in cmd.exe yet.
+  - Claude's status line never posted without the helper when the Windows user folder has a non-ASCII
+    letter in its name, also before this card: `findstr` cannot open such a path. cmd now opens the
+    payload file for it.
+  - Code: `windows-hook-curl-config.ts`. Tests: `src/main/fork/windows-hook-tokens/`.
+    `windows-hook-argv.test.ts` reads the text of the real scripts. `windows-hook-cmd.test.ts` runs
+    Claude's hook, Jcode's form and the status line in the real cmd.exe and curl.exe against a stand-in
+    server, on Windows only: the post arrives with its tokens, no command line seen shows one, only the
+    user, the system and administrators can read the file, and it is gone afterwards, also when the
+    server does not answer. The user folders have a space, an ampersand, a percent sign, brackets, an
+    exclamation mark, an accented letter or a Cyrillic name.
+    `fork-windows-junction-test.yml` runs it on a hosted Windows runner and fails when it did not run.
 
 - **Tasks GitHub list: one slow project cannot block the rest (BAD-703).** The Tasks > GitHub
   list (PRs and Issues, All projects) merged every project's answer with one `Promise.all`, and
@@ -18897,6 +18906,7 @@ Apply these in this order. Each one is a single commit.
 967. `BAD-2285 A browser command from a chat of a paired computer or an SSH host says which permission mode the chat has, so this computer asks, refuses or lets it through as its own; an older host's goes on as before`
 968. `BAD-2295 The pull request babysitter merges only once the green list of checks has stayed the same for 60 seconds, at most 10 minutes`
 969. `BAD-2287 The row and the opened page of a stacked pull request count a missing required check by the rules of the branch its stack lands on`
+970. `BAD-2327 The Windows hook and status line scripts are run in cmd.exe on a hosted Windows runner, and the status line posts from a user folder with a non-ASCII letter in its name`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -22132,7 +22142,9 @@ Upstream files only get short hooks, which keeps merges small:
 - Windows hook tokens (BAD-2327): `windows-agent-hook-post-command.ts` and `statusline-script.ts` take
   curl's config from `windowsHookCurlConfig`, where upstream has a second curl call with the token in `-H`
   and `launchToken` in `--data-urlencode`. A merge that brings either back fails
-  `windows-hook-argv.test.ts`.
+  `windows-hook-argv.test.ts`. `statusline-script.ts` also gives `findstr` its payload by `<`, where
+  upstream names the file; taking upstream's line fails `windows-hook-cmd.test.ts`, on Windows only, so
+  run `fork-windows-junction-test.yml` after a merge that touches either script.
 - A chat's `terminal create` (BAD-2266): `terminal-lifecycle-methods.ts` wraps the `terminal.create`
   handler in `forkWithinCallerMode`, and `forkMcpTerminal` (`terminal-startup-hooks.ts`) calls
   `limitBareAgentLaunch` first. A merge that drops one fails `starter-permission.test.ts`.
