@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Project, ProjectHostSetup } from '#shared/project/project-types'
 import type { Repo } from '#shared/repository/repo-types'
 import {
@@ -12,6 +12,7 @@ import {
   resolveProjectPrimaryMembersForWorktree,
   type ResolvedWorktreeMember
 } from './project-worktree-companion-members'
+import { forkWithPersonNestedRepoWaiver } from '../../../fork/nested-repo-work/nested-repo-waiver'
 import { taskFolderAnchorBases } from './task-folder-remote-base'
 
 const tempDirs: string[] = []
@@ -84,6 +85,7 @@ function memberFolders(names: readonly string[]): string[] {
 }
 
 afterEach(async () => {
+  vi.unstubAllEnvs()
   for (const dir of tempDirs.splice(0)) {
     await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined)
   }
@@ -196,7 +198,11 @@ describe('materializeCompanionMembersForWorktree', () => {
       racer,
       `git -C "${webPath.replaceAll('\\', '/')}" branch --no-track feat/x refs/remotes/origin/main\nexit 1\n`
     )
-    git(webPath, 'config', 'remote.origin.uploadpack', `sh "${racer}"`)
+    // Fork (BAD-1586): the refresh runs no program the checkout's own config names, only the user's.
+    const userConfig = path.join(root, 'gitconfig')
+    await fs.copyFile(process.env.GIT_CONFIG_GLOBAL!, userConfig)
+    git(root, 'config', '--file', userConfig, 'remote.origin.uploadpack', `sh "${racer}"`)
+    vi.stubEnv('GIT_CONFIG_GLOBAL', userConfig)
     const taskRoot = path.join(root, 'task')
     const anchorCheckout = path.join(taskRoot, 'api')
     git(apiPath, 'worktree', 'add', '-b', 'feat/x', anchorCheckout)
@@ -366,11 +372,26 @@ describe('cleanupCompanionMembersForWorktree', () => {
     const { webPath, createWorkspace } = await createWorkspaces()
     const deleteWorkspaceAfter = async (
       branchName: string,
-      work: (checkout: string) => Promise<string>
+      work: (checkout: string) => Promise<string>,
+      refusal?: RegExp
     ): Promise<string> => {
       const { checkout, remove } = await createWorkspace(branchName)
       const head = await work(checkout)
-      await remove()
+      if (refusal) {
+        // Fork (BAD-2144): only a person's Force Delete goes past a paused rebase.
+        await expect(remove({ force: true })).rejects.toThrow(refusal)
+        expect(git(checkout, 'rev-parse', 'HEAD')).toBe(head)
+        const personForce = {
+          force: true,
+          allowUnverifiedPtyStop: true,
+          forkDeleteNestedRepos: true
+        }
+        await forkWithPersonNestedRepoWaiver(personForce, () =>
+          remove({ force: true, isRetry: true })
+        )
+      } else {
+        await remove()
+      }
       await expectRemoved(checkout)
       return head
     }
@@ -379,12 +400,16 @@ describe('cleanupCompanionMembersForWorktree', () => {
       git(checkout, 'checkout', '--detach')
       return commit(checkout, 'made on a detached HEAD')
     })
-    const rebasing = await deleteWorkspaceAfter('rebase', async (checkout) => {
-      await commit(checkout, 'on the branch')
-      await commit(webPath, 'on main')
-      expect(() => git(checkout, 'rebase', 'main')).toThrow()
-      return commit(checkout, 'made while the rebase is paused')
-    })
+    const rebasing = await deleteWorkspaceAfter(
+      'rebase',
+      async (checkout) => {
+        await commit(checkout, 'on the branch')
+        await commit(webPath, 'on main')
+        expect(() => git(checkout, 'rebase', 'main')).toThrow()
+        return commit(checkout, 'made while the rebase is paused')
+      },
+      /web \(a paused rebase\)/
+    )
 
     expect(savedBranches(webPath).toSorted()).toEqual(
       [detached, rebasing]

@@ -20,6 +20,8 @@ it.each([100, 1000])(
       }
     )
     const settings = {
+      // Fork (BAD-2333): a named command keeps an installed Pi's real folder out of this test.
+      agentCmdOverrides: { pi: 'pi' },
       agentHookAdmission: { version: 3, phase: 'settled', selectedHookIds }
     } satisfies NonNullable<Parameters<typeof installManagedAgentHooks>[0]>
     expect(isAgentStatusHooksEnabledForAgent(settings, 'opencode')).toBe(false)

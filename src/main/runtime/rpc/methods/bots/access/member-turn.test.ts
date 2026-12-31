@@ -16,6 +16,7 @@ import {
   createBotWriterLines
 } from '../../../../../bots/turns/bot-writer-line'
 import { runtimeBotAutomationSessions } from '../../../../../bots/runs/bot-automation-sessions'
+import { forkResultSchemaUseDb } from '../../../../../fork/completion-contract/result-schema-live'
 import { withCallerHome } from '../../automations/runs-in-caller-chat'
 import { LOCAL_CLI_RPC_CALLER } from '../../../callers/rpc-caller-identity'
 import { defineMethod } from '../../../core'
@@ -101,6 +102,8 @@ beforeEach(async () => {
   folder = mkdtempSync(join(tmpdir(), 'orca-member-turn-'))
   const mail = setupBotMail(h)
   const { db } = mail
+  // Fork (BAD-816): a dispatch reads the result schema here; the app names its database at startup.
+  forkResultSchemaUseDb(db)
   runtime = mail.runtime
   shares = [
     { ...share('lea', 'Lea'), shareId: 'team-t1-lea' },
@@ -492,6 +495,8 @@ it.each<[string, Record<string, unknown>, RegExp | null]>([
   const create = vi
     .spyOn(runtime.parts.commands.automations, 'create')
     .mockRejectedValue(new Error('reached the store'))
+  // Fork (BAD-2114): a save looks for one a person switched off.
+  vi.spyOn(runtime.parts.commands.automations, 'list').mockReturnValue([])
   const make = async (chat: string, fields: object) => {
     const reply = await new RpcDispatcher({ runtime, methods: AUTOMATION_METHODS }).dispatch(
       {

@@ -18986,6 +18986,7 @@ Apply these in this order. Each one is a single commit.
 975. `BAD-2310 The macOS serve LaunchAgent asks for full speed, and an installed one is updated with its environment kept`
 976. `BAD-2329 Deleting a workspace or marking a chat as done names the automations it leaves, and lets the person pause them`
 977. `BAD-2332 A terminal automation run no person started that asks for the computer's foreground is refused at once instead of waiting for an answer`
+978. `BAD-2333 Four more upstream test files expect the fork's rules and the Fork tests step runs them; the hook one no longer uses the real home on a machine with Pi`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -25994,6 +25995,9 @@ BAD-2286 found eleven such files on main and fixed them all: they expect the for
 Fork tests step, so the next merge has no such list to carry. Two showed a fault of the fork: a new pick of
 mode, account or tools within a minute (above, BAD-1316), and the draft hold, which worked out the reset of
 every waiting chat on each pass and now does so only for a chat with a draft.
+BAD-2333 did the same for four more: `automation-is-for` and `member-turn` (BAD-2114, BAD-1542),
+`project-worktree-companion-members` (BAD-1586, BAD-2144) and `managed-agent-hook-controls.performance`,
+which started to use the real home where Pi is installed (upstream #93904).
 
 Hook counts, counted as for v1.4.327: 2,368 uses in 976 files before, 2,372 in 980 after. Fewer:
 `guardForkAutomaticInstall` (above), `forkFileReferencesAt` (now `forkFileReferencePosition`) and

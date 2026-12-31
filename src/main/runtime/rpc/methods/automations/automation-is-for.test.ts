@@ -4,7 +4,10 @@ import type { AutomationBotTarget } from '#shared/automation-bot-target'
 import type * as BotReadFor from '../../../../bots/turns/bot-read-for'
 import { LOOK_AROUND_REFUSAL } from '../../../../bots/bot-look-around-policy'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import { OrchestrationDb } from '../../../orchestration/db/orchestration-db'
 import { RpcDispatcher } from '../../dispatcher'
+import { standInSessionHost } from '../../../../fork/session-host.test-fixture'
+import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { noClientBrowserPages } from '../../testing/no-client-browser-pages.test-fixtures'
 import type { RpcContext } from '../../core'
 import { editedFor, withWhomItIsFor } from './runs-in-caller-chat'
@@ -31,9 +34,42 @@ vi.mock('../../../automation-saved-card', () => ({ recordAutomationSavedCard: ()
 
 const CHAT = '55555555-5555-4555-8555-555555555555'
 const bot: AutomationBotTarget = { botId: 'ranger', runsIn: 'new', resultsTo: 'none' }
-const saved = { id: 'auto-1', name: 'Digest', prompt: 'Read the guide', bot }
+const saved = {
+  id: 'auto-1',
+  name: 'Digest',
+  prompt: 'Read the guide',
+  rrule: 'FREQ=DAILY',
+  bot,
+  // Fork (BAD-1542): an agent changes only an automation of its own.
+  forkMaker: { kind: 'agent', session: CHAT }
+}
 
+// Fork (BAD-1542): the host checks which chat calls, so that chat is live here.
+function openCallingChat(): void {
+  const record = {
+    sessionId: CHAT,
+    location: { workspaceId: 'w', executionHostId: 'local' },
+    lease: { unreconciled: false, claimStatus: 'released', handoffStage: null },
+    providerHandleChain: []
+  }
+  const read = (id: string) => (id === CHAT ? record : null)
+  setStructuredAgentSessionHost(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the caller check reads only these record lookups.
+    standInSessionHost({
+      getConversation: read,
+      getRecord: read,
+      listConversations: () => [record],
+      listRecords: () => [record],
+      requireWritableRecord: read
+    }) as never
+  )
+}
+
+let db: OrchestrationDb | undefined
 afterEach(() => {
+  setStructuredAgentSessionHost(null)
+  db?.close()
+  db = undefined
   vi.resetAllMocks()
 })
 
@@ -42,6 +78,8 @@ it.each([
   ['the owner’s', { kind: 'owner' }, {}]
 ])('saves one as %s', async (_, whom, kept) => {
   whomCallerWorksFor.mockResolvedValue(whom)
+  openCallingChat()
+  db = new OrchestrationDb(':memory:')
   const create = vi.fn(async (input: object) => ({ ...saved, ...input }))
   const remove = vi.fn(async (id: string) => ({ removed: true, id }))
   const update = vi.fn(async (_id: string, updates: object) => ({ ...saved, ...updates }))
@@ -55,10 +93,14 @@ it.each([
       },
       browser: noClientBrowserPages,
       host: { getRuntimeId: () => 'test-runtime' },
+      orchestration: { getOrchestrationDb: () => db, getExistingOrchestrationDb: () => db },
+      chatHost: { ensureStructuredAgentSessionHost: async () => {} },
       commands: {
         automations: {
           create,
           update,
+          // Fork (BAD-2114): a save looks for one a person switched off.
+          list: () => [],
           show: () => saved,
           ownerPrecondition: () => null,
           delete: remove
@@ -69,7 +111,13 @@ it.each([
   const dispatcher = new RpcDispatcher({ runtime, methods: AUTOMATION_METHODS })
   const call = async (method: string, params: object) =>
     await dispatcher.dispatch(
-      { id: 'r', authToken: 't', method, params: { ...params, callerSessionId: CHAT } },
+      {
+        id: 'r',
+        authToken: 't',
+        method,
+        params: { ...params, callerSessionId: CHAT },
+        orchestrationCompatibilityEvidence: { agentSessionId: CHAT }
+      },
       { caller: { kind: 'local-cli' } }
     )
   const made = await call('automation.create', {

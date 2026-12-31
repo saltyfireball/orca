@@ -269,3 +269,10 @@ src/main/runtime/workspaces/creation/worktree-create-agent-refusal.test.ts
 src/main/telemetry/native-chat-reset-continue-telemetry.performance.test.ts
 src/main/ipc/shell/shell-core-port.test.ts
 src/renderer/src/components/right-sidebar/file-explorer/mutations/useFileDeletion.test.ts
+# BAD-2333: upstream's tests that meet a fork rule: a save looks for an automation a person switched off (BAD-2114)
+# and only its maker's chat changes it (BAD-1542), a refresh runs no program the checkout's config names (BAD-1586),
+# a delete stops at a paused rebase (BAD-2144); and one that used the real home where Pi is installed.
+src/main/runtime/rpc/methods/automations/automation-is-for.test.ts
+src/main/runtime/rpc/methods/bots/access/member-turn.test.ts
+src/main/runtime/workspaces/task-folder/project-worktree-companion-members.test.ts
+src/main/agent-hooks/installation/managed-agent-hook-controls.performance.test.ts
