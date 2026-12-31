@@ -16,6 +16,7 @@ import { addMemberWorktreeOrUndo } from './task-folder-member-worktree-add'
 import { chosenRemoteDefaultBase, taskFolderBaseCandidates } from './task-folder-remote-base'
 import { removeSymlinkOrJunction } from './task-folder-symlink'
 import { forkRefuseMountsBelow } from '../../../fork/worktree-mount-stop/worktree-mount-stop'
+import { forkRemoveWindowsSideCheckout } from '../../../fork/windows-side-removal/windows-side-removal'
 import { refuseWslHostWindowsDrivePath } from '../../terminal/launch/wsl-host-windows-drive-guard'
 
 export type TaskFolderRollbackItem = {
@@ -40,13 +41,16 @@ export async function rollbackTaskFolderItems(
           undefined,
           parseWslUncPath(item.sourcePath)?.distro
         )
-        await runTaskFolderGit(item.sourcePath, [
-          'worktree',
-          'remove',
-          '--force',
-          '--',
-          item.checkoutPath
-        ])
+        // Fork (BAD-2328)
+        if (!(await forkRemoveWindowsSideCheckout(item.sourcePath, item.checkoutPath, true))) {
+          await runTaskFolderGit(item.sourcePath, [
+            'worktree',
+            'remove',
+            '--force',
+            '--',
+            item.checkoutPath
+          ])
+        }
         if (item.createdBranch && !item.createdBranch.startsWith('-')) {
           await runTaskFolderGit(item.sourcePath, ['branch', '-D', '--', item.createdBranch]).catch(
             () => undefined

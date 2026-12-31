@@ -11216,6 +11216,20 @@ ones `SLRM-123 `).
     `src/shared/fork/nested-repo-discard.ts`, `src/renderer/src/fork/nested-repo-discard/`. Test:
     `nested-repo-discard.test.ts`, real git through the RPC dispatcher.
 
+- **On Windows no worktree removal empties a junction's target (BAD-2328).** `git worktree remove` in Git
+  for Windows 2.53 can follow a junction (a linked `node_modules`, say) and delete the files behind it.
+  The workspace delete there already used Orca's own remover, which unlinks a junction. Five side paths
+  still ran plain git: a companion checkout of a multi-repo workspace, the rollback of a multi-repo
+  create that failed, Lost work's delete, a finished worker's nested worktree (worker archive), and the
+  rollback of a snapshot restore that failed.
+  - They now go through the same remover, with the same rules (not forced, it keeps a checkout with
+    changes; a locked one is refused), and Git then forgets the worktree. macOS, Linux and WSL run git as
+    before.
+  - Not covered: the rollback of a failed copy-on-write create (`worktree-cow-add.ts`) still runs git.
+  - Code: `src/main/fork/windows-side-removal/windows-side-removal.ts`. Test:
+    `windows-side-removal.test.ts`, each path with real git. Off Windows a symlink and a `git` that
+    empties linked folders stand in; `fork-windows-junction-test.yml` runs it with real junctions.
+
 - **A workspace delete stops at a mounted disk (BAD-2007).** A disk image, a second volume or a bind
   mount (a container's host folder) mounted inside a worktree was emptied when the workspace was
   deleted: `git worktree remove` walks into every directory it finds, so the files on the other disk
@@ -18789,6 +18803,7 @@ Apply these in this order. Each one is a single commit.
 957. `BAD-2294 A slash command in a review comment, a CI log, a webhook or an agent's mail starts nothing in an Antigravity chat`
 958. `BAD-2308 The low-disk stop, notice, doctor, checkpoint and journal checks read free space by frsize, so a network or shared folder that is nearly full counts as nearly full`
 959. `BAD-2306 Opening a diff runs no textconv or filter program that only the checkout's own config names, unless the project is trusted; the stored text shows instead`
+960. `BAD-2328 On Windows a companion checkout, a failed multi-repo create, a Lost work delete, a finished worker's nested worktree and a failed snapshot restore are removed without following a junction, so the folder behind it keeps its files`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -22059,6 +22074,9 @@ Upstream files only get short hooks, which keeps merges small:
   `runtime-git-diff-commands.ts` through `create-runtime-git-commands.ts` (RPC). A new upstream reader
   that runs `cat-file --textconv` or `--filters` needs the same arguments. Two upstream tests that set a
   textconv in the checkout pass `forkCheckoutTrusted`.
+- Side removals on Windows (BAD-2328): `companion-checkout-removal.ts` (`remove`) and `task-folder-git.ts`
+  (`rollbackTaskFolderItems`) ask `forkRemoveWindowsSideCheckout` before `git worktree remove`. A merge
+  that drops one fails `windows-side-removal.test.ts`.
 
 `config/electron-builder.config.cjs` is upstream's. Commit 1 edited it and commit 7 restores
 it, so the series leaves it as upstream has it, except one line (BAD-971): `ORCA_MAC_TEAM_ID` reads
