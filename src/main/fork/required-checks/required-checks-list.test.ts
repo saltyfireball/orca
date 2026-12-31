@@ -15,6 +15,7 @@ const github = vi.hoisted(
     conclusion: string
     draft: boolean
     stacked: boolean
+    stackRefused: boolean
     asked: string[]
   } => ({
     required: [],
@@ -23,6 +24,7 @@ const github = vi.hoisted(
     conclusion: 'SUCCESS',
     draft: false,
     stacked: false,
+    stackRefused: false,
     asked: []
   })
 )
@@ -38,6 +40,16 @@ const HEAD = 'a'.repeat(40)
 
 function answer(args: string[]): unknown {
   const query = args.find((arg) => arg.startsWith('query='))
+  if (args.some((arg) => /\/pulls\/\d+$/u.test(arg))) {
+    // The page also reads the body here, without the headers.
+    github.asked.push(args.includes('--include') ? 'summary' : 'body')
+    const base = { ref: github.base }
+    return {
+      number: 7,
+      state: 'open',
+      ...(github.stacked ? { stack: { number: 3, position: 2, size: 2, base } } : {})
+    }
+  }
   const field = (name: string) =>
     args.find((arg) => arg.startsWith(`${name}=`))?.slice(name.length + 1)
   const pr = {
@@ -108,8 +120,17 @@ function answer(args: string[]): unknown {
     statusCheckRollup: { contexts: { nodes: [reported()], ...page } },
     checkSuites: { nodes: [], ...page }
   }
+  // Only what the query asks for comes back, as from GitHub.
+  const asksStack = query.includes('stack { baseRefName }')
+  const stack = github.stacked && !github.stackRefused ? { baseRefName: github.base } : null
+  const refused = { type: 'FORBIDDEN', path: ['repository', 'pullRequest', 'stack'] }
   return {
-    data: { repository: { pullRequest: { ...pr, commits: { nodes: [{ commit }] } } } }
+    data: {
+      repository: {
+        pullRequest: { ...pr, commits: { nodes: [{ commit }] }, ...(asksStack ? { stack } : {}) }
+      }
+    },
+    ...(asksStack && github.stackRefused ? { errors: [refused] } : {})
   }
 }
 vi.mock('../../git/command-runner/hosted-cli/gh-exec-file', () => ({
@@ -117,11 +138,20 @@ vi.mock('../../git/command-runner/hosted-cli/gh-exec-file', () => ({
     if (args.some((arg) => arg.includes('rate_limit'))) {
       throw new Error('no budget read here')
     }
-    return { stdout: JSON.stringify(answer(args)), stderr: '' }
+    const reply = answer(args)
+    const headers =
+      args.includes('--include') && args[1] !== 'graphql' ? 'HTTP/2.0 200 OK\r\n\r\n' : ''
+    const stdout = headers + JSON.stringify(reply)
+    // gh exits nonzero whenever the answer carries errors.
+    if (typeof reply === 'object' && reply !== null && 'errors' in reply) {
+      throw Object.assign(new Error('gh: refused'), { stdout, stderr: '' })
+    }
+    return { stdout, stderr: '' }
   }
 }))
 
 import { repositoryMergeMetadataCache } from '../../github/client/detect/repository-merge-metadata-cache'
+import { prStackSummaryCache } from '../../github/client/lookup/pr-stack-summary-cache'
 import { fetchPullRequestWorkItem } from '../../github/client/fetch/work-item-fetch'
 import { fetchWorkItemPreview } from '../../github/client/fetch/work-item-preview'
 import { getWorkItemDetails } from '../../github/work-items/work-item-details'
@@ -138,12 +168,14 @@ beforeAll(() => {
 afterAll(() => removeTempDirs([folder]))
 beforeEach(() => {
   repositoryMergeMetadataCache.clear()
+  prStackSummaryCache.clear()
   Object.assign(github, {
     required: ['lint', 'all passed'],
     mergeState: 'BLOCKED',
     conclusion: 'SUCCESS',
     draft: false,
     stacked: false,
+    stackRefused: false,
     asked: []
   })
 })
@@ -195,4 +227,40 @@ it('reads the rules once for all rows of a base branch', async () => {
 it('takes the rules a stacked pull request is previewed by from the base of its stack', async () => {
   github.stacked = true
   expect(await preview()).toMatchObject({ checksStatus: 'pending' })
+})
+
+it('counts them for the row and the opened page of a stacked pull request too (BAD-2287)', async () => {
+  github.stacked = true
+  const pending = { state: 'pending', passed: 1, pending: 1, total: 2 }
+  expect((await row())?.checksSummary).toMatchObject(pending)
+  expect(await details()).toMatchObject(pending)
+  // The page's item read keeps the stack, so the page does not ask for it again.
+  expect(github.asked.filter((asked) => asked === 'summary')).toHaveLength(1)
+
+  github.required = ['lint']
+  repositoryMergeMetadataCache.clear()
+  expect((await row())?.checksSummary).toMatchObject({ state: 'success', total: 1 })
+  expect(await details()).toMatchObject({ state: 'success', total: 1 })
+})
+
+it('asks nothing more for a stacked row, and keeps its checks when the stack is refused', async () => {
+  github.stacked = true
+  await row(1)
+  await Promise.all([row(2), row(3)])
+  // The two rules are kept per base branch, for every row.
+  expect(github.asked.toSorted()).toEqual([
+    'checks',
+    'checks',
+    'checks',
+    'rules below',
+    'rules main',
+    'view',
+    'view',
+    'view'
+  ])
+
+  github.stackRefused = true
+  github.asked = []
+  expect((await row(4))?.checksSummary).toMatchObject({ state: 'success', total: 1 })
+  expect(github.asked.toSorted()).toEqual(['checks', 'view'])
 })

@@ -21,6 +21,7 @@ import {
   forkSummaryWithUnreported,
   forkUnreportedChecks
 } from '../../fork/required-checks/required-checks'
+import { getCachedGitHubPRStackSummary } from '../client/lookup/pr-stack-summary-cache'
 import { getAvailablePRComments } from '../client/fetch/get-pr-comments'
 import {
   getWorkItemWithRepository,
@@ -299,17 +300,26 @@ export async function getWorkItemDetails(
       // Fork (BAD-2265): the answer the item's own read just kept, so the page and its row agree.
       const requiredChecks =
         resolvedRepository &&
-        (await forkRequiredChecksOf(item, () =>
-          detectRepositoryMergeMetadata(
+        (await forkRequiredChecksOf(item, async () => {
+          const ghOptions = {
+            ...ghRepoExecOptions(githubRepoContext(repoPath, connectionId, localGitOptions)),
+            ...githubHostExecOptions(resolvedRepository)
+          }
+          const scope = githubPRStackExecutionScope(connectionId, localGitOptions)
+          // Fork (BAD-2287): a stacked pull request lands on the base of its stack.
+          const stack = await getCachedGitHubPRStackSummary(
             resolvedRepository,
-            item.baseRefName,
-            {
-              ...ghRepoExecOptions(githubRepoContext(repoPath, connectionId, localGitOptions)),
-              ...githubHostExecOptions(resolvedRepository)
-            },
-            githubPRStackExecutionScope(connectionId, localGitOptions)
+            item.number,
+            ghOptions,
+            scope
+          ).catch(() => undefined)
+          return detectRepositoryMergeMetadata(
+            resolvedRepository,
+            stack?.baseRefName ?? item.baseRefName,
+            ghOptions,
+            scope
           )
-        ))
+        }))
 
       return {
         item: enrichItemDisplayAvatars(

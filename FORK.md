@@ -13116,8 +13116,13 @@ ones `SLRM-123 `).
     request was green there. The task list's row, the opened pull request, the preview and each open
     entry of the stack map now count a missing required check as pending too. The names come from the
     read of the base branch's rules that the card keeps for 10 minutes, one for all rows of a base
-    branch; a row asks nothing more of its own. A stacked pull request's preview and map use the base of
-    its stack; its row knows only its direct base, so there it can still look green. Drafts, and pull
+    branch; a row asks nothing more of its own. A stacked pull request is judged by the base of its
+    stack, where it lands: in its preview and the map, and since BAD-2287 in its row and its opened
+    page. The row's own read of the checks also asks for the stack's base (on github.com; a login that
+    may not read the stack keeps the checks and the direct base), so it costs no request more; the
+    opened page takes it from the stack summary its item read just kept. A stack's base branch has its
+    rules read once for all rows. Where the checks come over REST (GraphQL out of budget or failing),
+    or on a GitHub Enterprise server, a row still knows only its direct base. Drafts, and pull
     requests GitHub calls ready to merge, look as before.
   - **More checks can follow (BAD-2249).** Where nothing is required, a bot's quick status or the
     first of two jobs read as all green while the rest had not started. A green list is now held as
@@ -18841,6 +18846,7 @@ Apply these in this order. Each one is a single commit.
 960. `BAD-2328 On Windows a companion checkout, a failed multi-repo create, a Lost work delete, a finished worker's nested worktree and a failed snapshot restore are removed without following a junction, so the folder behind it keeps its files`
 961. `BAD-2307 Deleting a folder from a phone or a paired computer stops at a separate repository that holds work or cannot be read and names its commits; only a person's second yes deletes it`
 962. `BAD-2295 The pull request babysitter merges only once the green list of checks has stayed the same for 60 seconds, at most 10 minutes`
+963. `BAD-2287 The row and the opened page of a stacked pull request count a missing required check by the rules of the branch its stack lands on`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -21740,6 +21746,10 @@ Upstream files only get short hooks, which keeps merges small:
   `forkRequiredChecksOf`, and `github-pr-stack.ts` maps an entry's checks with
   `forkStackCheckStatus`; the preview and stack queries ask for the check names. A merge that drops one
   fails `required-checks-list.test.ts`.
+- The stack's base for a row and an opened page (BAD-2287): `pr-check-rollup.ts` asks for `stack` on
+  the first page when `complete-pr-check-observation.ts` is given `onStackBase`, which
+  `work-item-fetch.ts` (`withCompletePRChecks`) passes; `work-item-details.ts` reads
+  `getCachedGitHubPRStackSummary` first. A merge that drops one fails `required-checks-list.test.ts`.
 - Usage before placement (BAD-2171): `src/cli/skills/guides/orchestration.md` has one bullet on
   `ORCA limits usage`, and `bundled-skill-guides.ts` is regenerated. A merge that drops it fails
   `limits-usage-handler.test.ts`.

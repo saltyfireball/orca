@@ -34,6 +34,18 @@ export function forkRequiredCheckNames(ref: unknown): string[] {
   ]
 }
 
+/** The branch a stack lands on (BAD-2287): its rules, not the pull request's below, decide. */
+export function forkStackBase(stack: unknown): string | undefined {
+  const base = field(stack, 'baseRefName')
+  return typeof base === 'string' && base ? base : undefined
+}
+
+/** A login that may not read a pull request's stack still gets the checks of the same answer. */
+export function forkOnlyStackRefused(payload: unknown): boolean {
+  const errors = list(field(payload, 'errors'))
+  return errors.length > 0 && errors.every((error) => list(field(error, 'path'))[2] === 'stack')
+}
+
 /** Required checks with no row in the pull request's rollup; none once GitHub says they are met. */
 export function forkUnreportedChecks(
   required: readonly string[],
