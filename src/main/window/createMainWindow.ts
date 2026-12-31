@@ -15,6 +15,7 @@ import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import { hasFullTrustWindow, registerAppWindow } from './app-window-registry'
 import { appWindowList } from './window-list/app-window-list-coordinator'
+import { saveUnsavedSignIns } from '../credentials/unsaved-sign-ins'
 import { flushUnsavedCloudSessions } from '../orca-profiles/cloud-session/profile-cloud-session-owner'
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { closeDashboardPopout } from './dashboard-popout-window'
@@ -197,6 +198,7 @@ export function createMainWindow(
       )
       agentHookServer.flushStatusPersistSync()
       flushUnsavedCloudSessions()
+      void saveUnsavedSignIns()
       // Windows emits no before-quit or will-quit for an OS shutdown or logoff, so flush open windows here.
       appWindowList.freezeAndFlushForQuit()
       opts?.onSessionEnd?.()

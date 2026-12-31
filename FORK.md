@@ -17230,6 +17230,19 @@ ones `SLRM-123 `).
     that wants a login.
   - **Code.** `src/main/fork/redirect-secrets/`, `src/shared/fork/secret-headers.ts`. Hooks: see the patch list's hook entry.
 
+- **A renewed sign-in that could not be saved is kept (BAD-2319).** A tool's sign-in server and Linear give a
+  new refresh token at each renewal and refuse the old one. When saving the new one failed (a full disk, a
+  locked keychain), Orca dropped it, so the next renewal sent the spent token and the person was signed out.
+  - **Now** the new tokens stay in memory: this run uses them, each later use tries to save them again, and
+    Orca tries once more on quit. A new sign-in or a disconnect clears them; a tool sign-in removed meanwhile
+    has them revoked.
+  - **The log** gets the error's code only, never its text or a token.
+  - **Limits.** A crash, or a quit while the save still fails, loses them, as before. Reads that fail (a
+    keychain that will not open) are not covered. Google's sign-in is not covered: its refresh token stays
+    the same.
+  - **Code.** `src/main/credentials/unsaved-sign-ins.ts`, `bot-tool-unsaved-tokens.ts`,
+    `linear-login-store.ts`. Test: `unsaved-sign-ins.test.ts`, against stand-in sign-in services.
+
 - **A launch prompt reaches the agent from a server's web page and from a second window (BAD-2228).** In
   the web page of a server, Resolve comments, Fix checks, Send notes and Explain changes opened a Claude
   terminal, said "could not pass it your prompt" within seconds and left the terminal empty, whatever the
@@ -18919,6 +18932,7 @@ Apply these in this order. Each one is a single commit.
 970. `BAD-2327 The Windows hook and status line scripts are run in cmd.exe on a hosted Windows runner, and the status line posts from a user folder with a non-ASCII letter in its name`
 971. `BAD-2301 In mail about the owner's own comment on an item, the $name in a title the owner did not write loads no skill in a Codex chat; the comment stays live`
 972. `BAD-2296 A bot's Automations tab keeps a failed run behind checks that had nothing to do, as the Automations page does`
+973. `BAD-2319 A renewed sign-in the disk or keychain refuses is used from memory and saved later`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -22233,6 +22247,11 @@ Upstream files only get short hooks, which keeps merges small:
 - A bot's failed run behind later checks (BAD-2296): `buildBotAutomationRows` (`bot-automation-rows.ts`)
   takes its run from `automationRunToList`, no longer from `indexLatestAutomationRuns`. A merge that drops
   it fails `automation-attention.test.ts`.
+- Renewed sign-ins that could not be saved (BAD-2319): `refreshOnce` in `bot-tool-oauth-tokens.ts` ends with
+  `saveRefreshedTokens` and its reads go through `withUnsavedTokens`; `linear-login-refresh.ts` saves with
+  `saveRenewedLogin`. A merge that drops either fails `unsaved-sign-ins.test.ts`. The quit hooks have no test:
+  `desktop-core-shutdown.ts` (`unsaved-sign-ins`), `orcad-orca-account.ts` (`registerCleanup`) and
+  `createMainWindow.ts` (Windows session end) call `saveUnsavedSignIns`.
 
 `config/electron-builder.config.cjs` is upstream's. Commit 1 edited it and commit 7 restores
 it, so the series leaves it as upstream has it, except one line (BAD-971): `ORCA_MAC_TEAM_ID` reads

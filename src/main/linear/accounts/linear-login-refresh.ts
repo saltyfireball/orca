@@ -11,7 +11,7 @@ import {
   clearWorkspaceLogin,
   hasWorkspaceLogin,
   readWorkspaceLogin,
-  saveWorkspaceLogin,
+  saveRenewedLogin,
   type LinearLogin
 } from './linear-login-store'
 
@@ -22,7 +22,7 @@ const refresher = createHostOAuthRefresher<LinearLogin>({
   read: readWorkspaceLogin,
   grantOf: (login) => login,
   save: (workspaceId, login, refreshed) =>
-    saveWorkspaceLogin(
+    saveRenewedLogin(
       workspaceId,
       {
         accessToken: refreshed.accessToken,

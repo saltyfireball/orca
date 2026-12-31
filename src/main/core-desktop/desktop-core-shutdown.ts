@@ -22,6 +22,7 @@ import { awaitRuntimeFileWatcherUnsubscribes } from '../runtime/files/watch/file
 import { clearRuntimeMetadataIfOwned } from '../runtime/rpc/server/runtime-metadata'
 import { worktreeRemovalLifetime } from '../workspaces/removal/worktree-removal-lifetime'
 import { ConnectorTurnEvents } from '../connector-cloud/connector-turn-events'
+import { saveUnsavedSignIns } from '../credentials/unsaved-sign-ins'
 import { settleGoogleSetupRuns } from '../google/google-setup-runs'
 import { closeSettingsFile } from '../settings-file/settings-file-startup'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
@@ -252,6 +253,8 @@ export function beginDesktopCoreShutdown(
     : Promise.resolve()
   // Sessions and RPCs can still queue setup deliveries and retire notifications.
   const sessionsStopped = Promise.allSettled([structuredAgentSessionShutdown, rpcStopAndClear])
+  // Fork (BAD-2319): after the last turn, whose tool or Linear call could renew a sign-in.
+  const unsavedSignInsFlush = sessionsStopped.then(saveUnsavedSignIns)
   const googleSetupRunsFlush = sessionsStopped.then(settleGoogleSetupRuns)
   const notificationDismissalClose = sessionsStopped.then(() =>
     runtime?.parts.events.mobileNotifications.closeDismissals()
@@ -285,6 +288,7 @@ export function beginDesktopCoreShutdown(
     { name: 'notification-dismissals', promise: notificationDismissalClose },
     { name: 'stats', promise: statsFlush },
     { name: 'connector-turn-ends', promise: connectorTurnEndsFlush },
+    { name: 'unsaved-sign-ins', promise: unsavedSignInsFlush },
     { name: 'google-setup-runs', promise: googleSetupRunsFlush },
     { name: 'bot-memory-history', promise: botMemoryHistoryFlush },
     { name: 'bot-slack-icon-records', promise: botSlackIconRecordsFlush },

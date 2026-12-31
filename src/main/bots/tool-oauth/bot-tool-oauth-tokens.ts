@@ -15,14 +15,21 @@ import {
   inTransaction,
   keyOf,
   now,
-  sameClient,
   type BotToolGrant,
   type BotToolOAuthKey
 } from './bot-tool-oauth'
-import { revokeTokens } from './bot-tool-oauth-revoke'
+import {
+  saveRefreshedTokens,
+  saveUnsavedTokens,
+  withUnsavedTokens
+} from './bot-tool-unsaved-tokens'
 import { issuerMetadata } from './bot-tool-oauth-discovery'
 
 const refreshes = new Map<string, Promise<void>>()
+
+/** Fork (BAD-2319): the sign-in calls go by, with tokens whose save failed. */
+const readSignIn = (key: BotToolOAuthKey): BotToolOAuthEntry | null =>
+  withUnsavedTokens(key, readBotToolOAuth(key.folder, key.credentialId))
 
 /**
  * Waits for `work` and settles as it does, or stops waiting when `signal` aborts; never cancels
@@ -70,7 +77,7 @@ function refreshShared(key: BotToolOAuthKey): Promise<void> {
 }
 
 async function refreshOnce(key: BotToolOAuthKey): Promise<void> {
-  const entry = readBotToolOAuth(key.folder, key.credentialId)
+  const entry = readSignIn(key)
   const record = entry?.record
   const refreshToken = record?.tokens?.refresh_token
   if (!entry || !record?.issuer || !record.client || !refreshToken) {
@@ -117,9 +124,10 @@ async function refreshOnce(key: BotToolOAuthKey): Promise<void> {
           if (lost === 'client' && record.client?.client_id === ORCA_CLIENT_METADATA_URL) {
             // The server may only have failed to read Orca's document. The row asks for a new sign-in,
             // and the tokens stay: the next call tries again and clears this once it works.
-            return current.record.lost
+            const standing = withUnsavedTokens(key, current)
+            return standing.record.lost
               ? undefined
-              : { ...current, record: { ...current.record, lost } }
+              : { ...standing, record: { ...standing.record, lost } }
           }
           const { tokens: _tokens, obtainedAt: _obtainedAt, client, ...kept } = current.record
           return {
@@ -132,29 +140,7 @@ async function refreshOnce(key: BotToolOAuthKey): Promise<void> {
     }
     return
   }
-  let gone = false
-  const committed = await inTransaction(key, () =>
-    commitBotToolOAuth(key.folder, key.credentialId, (current) => {
-      // Revoked only when no sign-in on the same client (and issuer) stands: some servers end every
-      // grant a client has for a user on one revocation, which would end that sign-in too.
-      gone =
-        !current ||
-        current.url !== entry.url ||
-        (current.grant !== entry.grant &&
-          (!current.record.tokens || !sameClient(current.record, record)))
-      return current?.revision === entry.revision
-        ? {
-            url: current.url,
-            grant: current.grant,
-            record: { ...current.record, tokens, obtainedAt: now(), lost: undefined }
-          }
-        : undefined
-    })
-  )
-  if (!committed && gone) {
-    // Removed or signed out while this ran: what it earned must not outlive that.
-    void revokeTokens(entry.url, { ...record, tokens })
-  }
+  await saveRefreshedTokens(key, entry, tokens, now())
 }
 
 function usable(entry: BotToolOAuthEntry | null): BotToolGrant | null {
@@ -166,19 +152,21 @@ function usable(entry: BotToolOAuthEntry | null): BotToolGrant | null {
 
 /**
  * The token to send now, refreshed first when it's about to expire; null when there is no sign-in
- * a call could use. Never opens a browser and never registers. `entry`: the sign-in just read.
+ * a call could use. Never opens a browser and never registers. `stored`: the sign-in just read.
  */
 export async function botToolAccessToken(
   key: BotToolOAuthKey,
   signal?: AbortSignal,
-  entry = readBotToolOAuth(key.folder, key.credentialId)
+  stored = readBotToolOAuth(key.folder, key.credentialId)
 ): Promise<BotToolGrant | null> {
+  const entry = withUnsavedTokens(key, stored)
   if (!entry?.record.tokens) {
     return null
   }
+  void saveUnsavedTokens(key)
   if (expiring(entry.record) && entry.record.tokens.refresh_token) {
     await waitFor(refreshShared(key), signal)
-    return usable(readBotToolOAuth(key.folder, key.credentialId))
+    return usable(readSignIn(key))
   }
   // An expired token with nothing to renew it goes as it is: the app's refusal ends the sign-in.
   return { token: entry.record.tokens.access_token, grant: entry.grant }
@@ -205,7 +193,10 @@ async function loseGrant(
  * sign-in or refresh replaced is left alone.
  */
 export function endRefusedBotToolSignIn(key: BotToolOAuthKey, refused: string): Promise<void> {
-  return loseGrant(key, (current) => current.record.tokens?.access_token === refused)
+  return loseGrant(
+    key,
+    (current) => withUnsavedTokens(key, current).record.tokens?.access_token === refused
+  )
 }
 
 /**
@@ -216,8 +207,9 @@ export async function refreshBotToolAccessToken(
   key: BotToolOAuthKey,
   rejected: string,
   signal?: AbortSignal,
-  entry = readBotToolOAuth(key.folder, key.credentialId)
+  stored = readBotToolOAuth(key.folder, key.credentialId)
 ): Promise<BotToolGrant | null> {
+  const entry = withUnsavedTokens(key, stored)
   const tokens = entry?.record.tokens
   if (!entry || !tokens) {
     return null
@@ -231,7 +223,7 @@ export async function refreshBotToolAccessToken(
     return null
   }
   await waitFor(refreshShared(key), signal)
-  const next = readBotToolOAuth(key.folder, key.credentialId)
+  const next = readSignIn(key)
   const token = next?.record.tokens?.access_token
   return next && token && token !== rejected ? { token, grant: next.grant } : null
 }
