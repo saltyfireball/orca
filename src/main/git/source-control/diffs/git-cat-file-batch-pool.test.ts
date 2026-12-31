@@ -405,12 +405,13 @@ describe('git-cat-file-batch-pool & git read-cache invalidation invariants', () 
     // Advance clock >2s past config mtime/ctime to exercise warm stamped cache hits and invalidation.
     vi.useFakeTimers({ shouldAdvanceTime: true })
     advancePastRacyMargin()
-    expect(await hasTextconvDriver(dir, 'a.secret')).toBe(false)
-    expect(await hasTextconvDriver(dir, 'a.secret')).toBe(false)
+    const trusted = { forkCheckoutTrusted: async () => true }
+    expect(await hasTextconvDriver(dir, 'a.secret', trusted)).toBe(false)
+    expect(await hasTextconvDriver(dir, 'a.secret', trusted)).toBe(false)
     git(dir, ['config', 'diff.MyConv.textconv', 'cat'])
-    expect(await hasTextconvDriver(dir, 'a.secret')).toBe(true)
+    expect(await hasTextconvDriver(dir, 'a.secret', trusted)).toBe(true)
     git(dir, ['config', '--unset', 'diff.MyConv.textconv'])
-    expect(await hasTextconvDriver(dir, 'a.secret')).toBe(false)
+    expect(await hasTextconvDriver(dir, 'a.secret', trusted)).toBe(false)
 
     // Real-timer (<2s) same-byte-length global insteadOf rewrite exercises the SHA-256 racy-write hash path.
     vi.useRealTimers()

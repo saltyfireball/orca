@@ -15,12 +15,18 @@ import {
   normalizeRuntimeGitRelativePath,
   requireLocalRuntimeGitRoute,
   requireRuntimeGitProvider,
-  type RuntimeGitCommandHost
+  type RuntimeGitCommandHost,
+  type RuntimeGitTarget
 } from './runtime-git-command-target'
 import { readRuntimeGitUnlessWslStopped } from './runtime-wsl-background-read-gate'
 
 export class RuntimeGitDiffCommands {
   constructor(private readonly host: RuntimeGitCommandHost) {}
+
+  private async resolveDiffTarget(worktreeSelector: string): Promise<RuntimeGitTarget> {
+    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    return this.host.forkDiffTarget?.(target) ?? target // Fork (BAD-2306)
+  }
 
   // Why: cap the payload after execution-host dispatch.
   async getRuntimeGitDiff(
@@ -33,7 +39,7 @@ export class RuntimeGitDiffCommands {
     options?: GitDiffEncodingOptions & { stagedInSubmodule?: boolean },
     wakeWslDistro = false
   ): Promise<GitDiffResult> {
-    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    const target = await this.resolveDiffTarget(worktreeSelector)
     const relativePath = normalizeRuntimeGitRelativePath(filePath, target)
     const oldRelativePath = oldPath ? normalizeRuntimeGitRelativePath(oldPath, target) : undefined
     const diff = await readRuntimeGitUnlessWslStopped(
@@ -103,7 +109,7 @@ export class RuntimeGitDiffCommands {
     encoding?: GitDiffEncodingOptions,
     wakeWslDistro = false
   ): Promise<GitDiffResult> {
-    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    const target = await this.resolveDiffTarget(worktreeSelector)
     const relativePath = normalizeRuntimeGitRelativePath(filePath, target)
     const oldRelativePath = oldPath ? normalizeRuntimeGitRelativePath(oldPath, target) : undefined
     requireLocalRuntimeGitRoute(target)
@@ -137,7 +143,7 @@ export class RuntimeGitDiffCommands {
     encoding?: GitDiffEncodingOptions,
     wakeWslDistro = false
   ): Promise<GitDiffResult> {
-    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    const target = await this.resolveDiffTarget(worktreeSelector)
     const relativePath = normalizeRuntimeGitRelativePath(args.filePath, target)
     const oldRelativePath = args.oldPath
       ? normalizeRuntimeGitRelativePath(args.oldPath, target)

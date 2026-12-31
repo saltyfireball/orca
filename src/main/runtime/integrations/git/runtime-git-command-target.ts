@@ -51,6 +51,8 @@ export type RuntimeGitTarget = {
 export type RuntimeGitCommandHost = {
   resolveRuntimeGitTarget(selector: string): Promise<RuntimeGitTarget>
   getFolderDiffCatalog?(): FolderDiffCatalog
+  /** Fork (BAD-2306): the target of a diff, which knows whether its project is trusted. */
+  forkDiffTarget?(target: RuntimeGitTarget): RuntimeGitTarget
   /** Shares the create's fetch queue and freshness. */
   getRemoteFetches?(): RuntimeRemoteFetchController
   getRuntimeSettings(): SourceControlAiSettingsInput &

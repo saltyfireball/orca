@@ -193,7 +193,9 @@ it.skipIf(process.platform === 'win32')(
     await writeFile(join(repo, 'a\\b.txt'), 'new line\n')
     await git(['add', '--', 'a\\b.txt'])
 
-    expect(await getDiff(repo, 'a\\b.txt', true)).toMatchObject({
+    expect(
+      await getDiff(repo, 'a\\b.txt', true, false, { forkCheckoutTrusted: async () => true })
+    ).toMatchObject({
       kind: 'text',
       originalContent: 'OLD LINE\n',
       modifiedContent: 'NEW LINE\n'

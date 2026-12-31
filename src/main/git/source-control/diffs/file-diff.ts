@@ -448,8 +448,8 @@ async function loadDiff(
     !checkedRenames &&
     canReuseBlob(leftBlob) &&
     canReuseBlob(rightBlob) &&
-    !(await conversion.hasDriver) &&
-    !(await leftConversion.hasDriver)
+    !(await conversion.namesDriver) &&
+    !(await leftConversion.namesDriver)
   return { result, reusable }
 }
 

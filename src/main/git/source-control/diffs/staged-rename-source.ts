@@ -5,6 +5,7 @@ import {
   type GitRuntimeOptions
 } from '../../command-runner/git-runtime-options'
 import { gitReportedPath } from '../git-pathspec'
+import { forkDiffProgramArgs } from '../../../fork/diff-programs/diff-programs-off'
 import { listIntentToAddPaths } from '../mutations/intent-to-add-discard'
 
 // Looking for edits inside a submodule fails the whole scan when its repository is missing.
@@ -80,6 +81,8 @@ async function readRenameSource(
 ): Promise<string | undefined> {
   const renames = await gitExecFileAsync(
     [
+      // Fork (BAD-2306): comparing edited files on disk runs their clean filter.
+      ...(comparison.includes('--cached') ? [] : await forkDiffProgramArgs(worktreePath, options)),
       // A refresh runs the clean filter of every edited file and rewrites the index.
       '-c',
       'diff.autoRefreshIndex=false',

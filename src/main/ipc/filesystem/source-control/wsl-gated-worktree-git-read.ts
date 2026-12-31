@@ -1,4 +1,5 @@
 import type { Repo } from '#shared/repository/repo-types'
+import { forkWithCheckoutTrust } from '../../../fork/diff-programs/diff-programs-off'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { resolveRegisteredWorktreePath } from '../../../workspaces/authorized-roots/registered-worktree-roots-cache'
@@ -48,7 +49,7 @@ export async function readWorktreeGitUnlessWslStopped<T>(
     const repo = getLocalRepoForRegisteredWorktree(store, requestedPath, worktreePath)
     const gitOptions = getLocalGitOptionsForRepo(store, repo)
     await assertWslUncPathRunning(worktreePath, gitOptions.wslDistro)
-    return read(worktreePath, gitOptions, repo)
+    return read(worktreePath, forkWithCheckoutTrust(store, repo, gitOptions), repo)
   }).catch((error: unknown) => {
     void broadcastWhenRefusedWslDistroRuns(error, {
       key: 'git-read',
