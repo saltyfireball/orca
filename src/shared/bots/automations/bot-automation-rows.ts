@@ -1,5 +1,5 @@
 // The bot's automations as its Automations tab lists them, paused ones included.
-import { indexLatestAutomationRuns } from '../../automation-last-run'
+import { automationRunToList } from '../../automation-last-run'
 import type {
   AutomationConnectorEventTrigger,
   AutomationEventTrigger
@@ -10,6 +10,7 @@ import {
   type AutomationRun,
   type AutomationRunStatus
 } from '../../automations/history/automation-run'
+import { groupedBy } from '../../collections/grouped-by'
 import { compareNumericLocaleText } from '../../i18n/locale-text-collators'
 import type { AutomationOnce } from '../../automation-once'
 
@@ -148,13 +149,13 @@ export type BotAutomationRow<A extends BotAutomationRowFacts = BotAutomationFact
   automation: A
   /** The last run failed, so the automation is listed first. */
   failing: boolean
-  /** Its newest run stopped for a sign-in the owner must give; absent from hosts before this field. */
+  /** Its listed run stopped for a sign-in the owner must give; absent from hosts before this field. */
   needsSignIn?: boolean
-  /** That newest run, for a failing or sign-in row to open; absent from hosts before this field. */
+  /** That run, for a failing or sign-in row to open; absent from hosts before this field. */
   latestRunId?: string
   /** When the automation was made, for lists in a fixed order; absent from hosts before this field. */
   createdAt?: number
-  /** Its newest run, paused or not; absent with no runs and from hosts before this field. */
+  /** Its listed run, paused or not; absent with no runs and from hosts before this field. */
   lastRun?: BotAutomationLastRun
 }
 
@@ -178,11 +179,12 @@ function buildBotAutomationRows<A extends BotAutomationRowFacts>(
   automations: readonly A[],
   runs: readonly BotAutomationRunFacts[]
 ): BotAutomationRow<A>[] {
-  const latestRuns = indexLatestAutomationRuns(runs)
+  const runsOf = groupedBy(runs, (run) => run.automationId)
   return automations
     .map((automation): BotAutomationRow<A> => {
-      const newest = latestRuns.get(automation.id)
-      const latest = automation.enabled ? newest : undefined
+      // Fork (BAD-2296): the run the Automations list speaks for.
+      const listed = automationRunToList(runsOf.get(automation.id) ?? [])
+      const latest = automation.enabled ? listed : null
       const failing = latest?.status === 'dispatch_failed'
       const needsSignIn = latest?.status === 'skipped_needs_interactive_auth'
       return {
@@ -191,8 +193,8 @@ function buildBotAutomationRows<A extends BotAutomationRowFacts>(
         failing,
         ...(needsSignIn ? { needsSignIn: true } : {}),
         ...(latest && (failing || needsSignIn) ? { latestRunId: latest.id } : {}),
-        ...(newest
-          ? { lastRun: { status: newest.status, at: getAutomationRunLastRunAt(newest) } }
+        ...(listed
+          ? { lastRun: { status: listed.status, at: getAutomationRunLastRunAt(listed) } }
           : {})
       }
     })

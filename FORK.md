@@ -9793,6 +9793,12 @@ ones `SLRM-123 `).
   - **Code.** `automationRunToList` in `src/shared/automation-last-run.ts`, and
     `mobile/src/automations/automation-attention.ts`. Tests: `automation-attention.test.ts` (a real store
     and the list it projects) and `automation-attention.fork.test.ts` (the phone, from a list reply).
+  - **A bot's Automations tab (BAD-2296)** still spoke for the newest run, so one automation read Failed on
+    the Automations page and not on its bot. `buildBotAutomationRows` now takes the run
+    `automationRunToList` names, for the desktop's tab and the phone's, which read the same rows; skips
+    while a server was stopped clear as there. A run skipped because the agent needs a sign-in, with a
+    quiet check after it, is not kept: both lists follow the one rule. Tests: `automation-attention.test.ts`
+    (the real store and `readBotActivity`). The phone's own screen was not looked at.
 - **Limit stops: a chat stopped at its usage limit is seen, and continued from the CLI (BAD-1266).**
   A bot's chats stopped on a weekly limit of one model with a reset days off. Its other chats ran on
   other models and kept working, so nothing showed the stopped ones: `orca agent show` said only
@@ -18912,6 +18918,7 @@ Apply these in this order. Each one is a single commit.
 969. `BAD-2287 The row and the opened page of a stacked pull request count a missing required check by the rules of the branch its stack lands on`
 970. `BAD-2327 The Windows hook and status line scripts are run in cmd.exe on a hosted Windows runner, and the status line posts from a user folder with a non-ASCII letter in its name`
 971. `BAD-2301 In mail about the owner's own comment on an item, the $name in a title the owner did not write loads no skill in a Codex chat; the comment stays live`
+972. `BAD-2296 A bot's Automations tab keeps a failed run behind checks that had nothing to do, as the Automations page does`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -22223,6 +22230,9 @@ Upstream files only get short hooks, which keeps merges small:
   `useFileDeletion.ts` and the phone's `mobile-file-explorer-row-actions-sheet.tsx` ask the second
   question. A merge that drops the host's part fails `nested-repo-file-delete.test.ts`; the window's,
   `useFileDeletion.test.ts`; nothing fails for the phone's.
+- A bot's failed run behind later checks (BAD-2296): `buildBotAutomationRows` (`bot-automation-rows.ts`)
+  takes its run from `automationRunToList`, no longer from `indexLatestAutomationRuns`. A merge that drops
+  it fails `automation-attention.test.ts`.
 
 `config/electron-builder.config.cjs` is upstream's. Commit 1 edited it and commit 7 restores
 it, so the series leaves it as upstream has it, except one line (BAD-971): `ORCA_MAC_TEAM_ID` reads
