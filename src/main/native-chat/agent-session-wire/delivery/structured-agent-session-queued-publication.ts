@@ -36,6 +36,7 @@ import { queueBatchCompatibility } from '#shared/agent-session/view/structured-a
 import { queuedMessageShowsAsCard } from '../../../../shared/agent-session/view/structured-agent-session-queued-cards'
 import { queuedMessageIsWaitingAgentMail } from '../../../../shared/agent-session/view/structured-agent-session-waiting-agent-mail'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { forkMarkPlanWaits } from '../../../fork/plan-mode/plan-waiting-cards'
 import { isBotGroupMemberSession } from '../../../../shared/bots/groups/bot-group'
 
 export type QueuePublication = {
@@ -50,6 +51,7 @@ type QueueSendGate = (journal: AgentSessionJournal) => Promise<
   | (StructuredQueueGateInput & {
       state: ReturnType<StructuredAgentSessionObservedWork['queueState']>
       selected: QueuedMessageRow | null
+      joinsOutsidePlan: boolean
     })
   | null
 >
@@ -58,6 +60,8 @@ type QueueSendGateHost = StructuredAgentSessionCurrentWorkHost & {
   store: Pick<AgentSessionRecordStore, 'getRecord'>
   /** Whether clients show the chat's background work as running. */
   isMonitoring?: (sessionId: string) => boolean
+  /** Fork (BAD-2317): an input now would join work that runs outside Plan. */
+  joinsOutsidePlan?: (sessionId: string) => boolean
 } & Pick<StructuredAgentSessionHostDeps, 'hasOpenDispatch' | 'isProviderSwitchReleased'>
 
 /** An open worker task holds a card picked for another agent. Shown background work keeps it next, so clients name that wait. */
@@ -108,6 +112,7 @@ export function structuredQueueSendGate(
       authority: captureHostStructuredAgentSessionWork(host, sessionId, journal),
       work,
       state: work.queueState(),
+      joinsOutsidePlan: host.joinsOutsidePlan?.(sessionId) === true,
       selected: card && openTaskHoldsSwitch(host, record, card) ? null : card
     }
   }
@@ -320,7 +325,10 @@ export async function readQueuePublication(
           ? 'editing'
           : undefined
     const list = publishBatchBlock(memo, resumable !== null && !limitOnly, record, batchBlock)
-    const queuedMessages = limitOnly && shown ? markLimitHeld(list, batchSourceLists) : list
+    const marked = limitOnly && shown ? markLimitHeld(list, batchSourceLists) : list
+    const queuedMessages = input.joinsOutsidePlan
+      ? forkMarkPlanWaits(marked, cardRows, record, batchSourceLists)
+      : marked
     const previous = publications.get(journal)
     if (
       previous &&

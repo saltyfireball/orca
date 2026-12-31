@@ -2066,6 +2066,16 @@ ones `SLRM-123 `).
     allowed in Plan, a writing MCP tool, an unlisted one, Bash and Write shown as cards; Full access
     back after Plan; nothing unasked in Plan from Ask or without a Full access launch; the mark read
     from a live listing, a failed server and a closed connection reading as not read-only).
+  - **A Plan message never joins a Claude turn that can still write (BAD-2317).** A steer into a running
+    Claude turn is read in that turn's mode, so a message sent under Plan ran where edits were allowed.
+    It now follows the rule Codex already had: it waits for a turn of its own, its card says "Waits for a
+    new turn in Plan: this one can still write", and its button is Interrupt & send, which stops the turn
+    and runs it in Plan at once. Steering while the turn already runs in Plan is unchanged, and so is a
+    message queued for later. The phone reads the same cards. An older phone's Steer is refused with
+    Codex's words and the card stays. Agent mail that carries Plan waits too. Limit: a turn Claude opens
+    by itself between the check and the send is not looked at again. Code:
+    `src/main/fork/plan-mode/claude-plan-new-turn.ts` and `plan-waiting-cards.ts`. Test:
+    `claude-plan-new-turn.test.ts` (the real host and Claude adapter over a scripted CLI).
   - **Plan on a Claude before 2.1.269 (BAD-2214).** Those releases run writing tools in Plan without a
     request when the process was started with `--dangerously-skip-permissions`. Run with a throwaway
     profile and a stand-in model that asks for a `touch`: 2.1.45, 2.1.47, 2.1.257 to 2.1.261 and
@@ -18673,6 +18683,7 @@ Apply these in this order. Each one is a single commit.
 948. `BAD-2302 The command guard refuses pm2 delete all, stop all and kill, and fuser -k; reads a variable set before a shell call (P=pkill sh -c '$P node'); and ends a cd in a pipe or before & with that part`
 949. `BAD-2303 The command guard judges a line an agent sends to a plain shell with orca terminal send, when Enter is sent and before any of it is typed; text for an agent, a person's own send and other machines go through`
 950. `BAD-2330 Every automation with the same event rule starts on the event, not only the first`
+951. `BAD-2317 A message sent under Plan waits for its own turn when the running Claude turn can still write, its card says so, and Interrupt and send runs it in Plan at once`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -21901,6 +21912,12 @@ Upstream files only get short hooks, which keeps merges small:
   changes when a run follows Home's pick, change both. `automation-limit-hold.test.ts` covers it.
 - A limit reset over a restart (BAD-2267): fork files only (`limit-resume-sweep.ts`,
   `limit-resume-memos.ts`); no stock edit. An older build ignores the new `stop` field.
+- Plan waits for its own Claude turn (BAD-2317): `codex-message-compiler.ts` takes a `claude` kind
+  (`joinsOutsidePlan`) that `ClaudeStructuredSessionAdapter.captureMessageSteeringInputs` answers;
+  `steersWithoutOptions` in `structured-agent-session-message-options.ts`, the send admission, the queue
+  batch, pick, mutations, publication and client delivery read it; `queuedMessageSend` takes
+  `interruptsTurn`, and the wire card carries `waitsForPlanTurn`, which both clients' cards draw. A merge
+  that drops one fails `claude-plan-new-turn.test.ts`.
 
 `config/electron-builder.config.cjs` is upstream's. Commit 1 edited it and commit 7 restores
 it, so the series leaves it as upstream has it, except one line (BAD-971): `ORCA_MAC_TEAM_ID` reads

@@ -5,6 +5,7 @@ import { readForkMarker } from '../history/agent-session-fork-marker'
 import { StructuredAgentSessionJournalObservers } from '../../observations/structured-agent-session-journal-observers'
 import type { StructuredAgentSessionConversations } from '../../host/structured-agent-session-conversations'
 import { StructuredAgentSessionSavedStatus } from '../../observations/structured-agent-session-saved-status'
+import { forkJoinsOutsidePlan } from '../../../../fork/plan-mode/plan-waiting-cards'
 import { createStructuredAgentSessionHostRequestFailures } from '../../observations/structured-agent-session-host-request-failures'
 import { createStructuredAgentSessionCommandReads } from '../../options/structured-agent-session-command-reads'
 import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
@@ -120,7 +121,16 @@ export class StructuredAgentSessionClientDelivery {
         const { store, hasOpenDispatch, isProviderSwitchReleased } = this.deps()
         const isMonitoring = (id: string) =>
           structuredSessionBackgroundTasksView(readBackgroundTasks(id), null).isMonitoring
-        const host = { store, sessions, hasOpenDispatch, isProviderSwitchReleased, isMonitoring }
+        const joinsOutsidePlan = (id: string) =>
+          forkJoinsOutsidePlan(this.deps().adapter, id, sessions.get(id)?.child)
+        const host = {
+          store,
+          sessions,
+          hasOpenDispatch,
+          isProviderSwitchReleased,
+          isMonitoring,
+          joinsOutsidePlan
+        }
         return tryReadQueuePublication(
           sessions.get(sessionId)?.journal,
           structuredQueueSendGate(host, sessionId, now, work),

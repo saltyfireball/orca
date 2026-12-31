@@ -205,7 +205,10 @@ export async function sendQueuedMessageCard(args: {
   if ((await awaitSendingQueuedCardRecorded({ ...args, unconfirmedKind: 'send' })) === 'queued') {
     await args.mutate?.('agentSession.queuedMessageSend', 'agentSession.queuedMessageSend', {
       messageId,
-      ...reviewed
+      ...reviewed,
+      ...(args.cards.find((card) => card.messageId === messageId)?.waitsForPlanTurn
+        ? { interruptsTurn: true as const }
+        : {})
     })
   }
 }

@@ -18,6 +18,10 @@ import type {
 import { structuredAgentSessionImmediatePermission } from './structured-agent-session-launch-permission'
 import type { AgentSessionExecutionOptions } from '#shared/agent-session/options/protocol/agent-session-execution-options'
 
+/** Fork (BAD-2317): Claude too, whose steer leaves a message's Plan behind. */
+export const steersWithoutOptions = ({ provider }: Pick<AgentSessionRecord, 'provider'>): boolean =>
+  provider === 'codex' || provider === 'claude'
+
 /** A different Codex control needs a new turn: steer has no choice parameters. */
 export async function waitsForCodexTurnOptions(
   record: Pick<
@@ -29,11 +33,12 @@ export async function waitsForCodexTurnOptions(
   child: StructuredAgentSessionProviderChild,
   adapter?: Pick<StructuredAgentSessionAdapter, 'captureMessageSteeringInputs'>
 ): Promise<boolean> {
-  if (record?.provider !== 'codex') {
+  if (!record || !steersWithoutOptions(record)) {
     return false
   }
   const message = await journal.reads.messageOptions(next.clientMessageId)
-  if (!message.ordinaryMessage || !message.runningTurn) {
+  // Claude's own facts say whether an input joins work, a turn the journal has yet to open included.
+  if (!message.ordinaryMessage || (!message.runningTurn && record.provider === 'codex')) {
     return false
   }
   const options = effectiveHandoverExecutionOptions(record, next)
@@ -47,17 +52,17 @@ export async function waitsForCodexTurnOptions(
 }
 
 function codexSteeringInputs(
-  record: Pick<AgentSessionRecord, 'sessionId'>,
+  record: Pick<AgentSessionRecord, 'provider' | 'sessionId'>,
   child: Pick<StructuredAgentSessionProviderChild, 'fence' | 'generation'>,
   adapter: Pick<StructuredAgentSessionAdapter, 'captureMessageSteeringInputs'> | undefined
 ): StructuredMessageSteeringInputs {
-  return (
-    adapter?.captureMessageSteeringInputs?.({
-      sessionId: record.sessionId,
-      fence: child.fence,
-      acquisitionGeneration: child.generation
-    }) ?? { kind: 'codex-unavailable' }
-  )
+  const input = adapter?.captureMessageSteeringInputs?.({
+    sessionId: record.sessionId,
+    fence: child.fence,
+    acquisitionGeneration: child.generation
+  }) ?? { kind: 'codex-unavailable' as const }
+  // Fork (BAD-2317): only Claude's own facts hold a Claude message.
+  return record.provider === 'claude' && input.kind !== 'claude' ? { kind: 'other' } : input
 }
 
 export function codexTurnOptionsDiffer(
@@ -66,7 +71,7 @@ export function codexTurnOptionsDiffer(
   child: StructuredAgentSessionProviderChild,
   adapter?: Pick<StructuredAgentSessionAdapter, 'captureMessageSteeringInputs'>
 ): boolean {
-  if (record.provider !== 'codex') {
+  if (!steersWithoutOptions(record)) {
     return false
   }
   return structuredMessageSteeringOptionsDiffer(
@@ -84,11 +89,7 @@ export async function codexSteerNeedsNewTurn(
   readWork: () => Promise<{ activeTurnId(): string | null } | null>,
   adapter: Pick<StructuredAgentSessionAdapter, 'captureMessageSteeringInputs'>
 ): Promise<boolean> {
-  if (
-    record?.provider !== 'codex' ||
-    !child ||
-    !codexTurnOptionsDiffer(record, options, child, adapter)
-  ) {
+  if (!record || !child || !codexTurnOptionsDiffer(record, options, child, adapter)) {
     return false
   }
   return ((await readWork())?.activeTurnId() ?? null) !== null

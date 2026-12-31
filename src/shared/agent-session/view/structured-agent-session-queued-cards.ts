@@ -83,6 +83,8 @@ export type QueuedMessageCard = Pick<
   targetsOtherAgent?: true
   /** This message cannot use the running agent's non-interrupting steering command. */
   interruptsTurn?: true
+  /** Fork (BAD-2317): it asks for Plan and the running turn can still write. */
+  waitsForPlanTurn?: true
 }
 
 export function queuedMessageCardContent(
@@ -210,6 +212,8 @@ export function projectQueuedMessageCards(
             ? 'queue-paused'
             : 'turn'
     const taskWait = hold === 'turn' && heldSwitch
+    const planWait =
+      message.waitsForPlanTurn === true && resumeEligible && session.agentWorking === true
     const typist = from ? undefined : personTypistOf(message.body.typedBy)
     const content = queuedMessageCardContent(message.body, session.chatAgent)
     return {
@@ -230,11 +234,13 @@ export function projectQueuedMessageCards(
       ...(message.body.command !== undefined ? { command: true as const } : {}),
       ...(taskWait ||
       (message.body.command !== undefined && session.agentWorking) ||
+      (planWait && message.messageId !== leading) ||
       (switching &&
         (session.agentWorking || session.nextWhileMonitoring != null) &&
         (message.messageId !== leading || !TURN_INTERRUPT_AGENTS.has(session.chatAgent ?? '')))
         ? { waitsForAgent: true as const }
         : {}),
+      ...(planWait ? { waitsForPlanTurn: true as const, interruptsTurn: true as const } : {}),
       ...(switchesTo !== undefined ? { switchesTo } : {}),
       ...(taskWait ? { waitsForBackgroundTasks: true as const } : {}),
       ...(switching ? { targetsOtherAgent: true as const } : {}),

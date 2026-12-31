@@ -93,7 +93,9 @@ export function queuedMessageCardCaption(
     case 'turn':
     case 'queue-paused':
       // Plainly queued; a paused queue's header row carries the why.
-      return null
+      return card.waitsForPlanTurn
+        ? t('fork.planTurnWait', 'Waits for a new turn in Plan: this one can still write')
+        : null
   }
 }
 

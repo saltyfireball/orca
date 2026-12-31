@@ -222,7 +222,9 @@ export const QueuedMessageSendParams = lazyZodSchema(() =>
     expectedBodyFingerprint: z
       .string()
       .regex(/^[0-9a-f]{64}$/)
-      .optional()
+      .optional(),
+    // Fork (BAD-2317): sent only for a card published with `waitsForPlanTurn`.
+    interruptsTurn: z.literal(true).optional()
   })
 )
 

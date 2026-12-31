@@ -94,7 +94,10 @@ type QueuedAction = { envelope: AgentSessionMutationEnvelope; messageId: string 
 export async function sendQueuedStructuredAgentMessage(
   context: StructuredAgentSessionMutationContext,
   caller: StructuredAgentSessionCaller,
-  { envelope, ...fields }: QueuedAction & { expectedBodyFingerprint?: string }
+  {
+    envelope,
+    ...fields
+  }: QueuedAction & { expectedBodyFingerprint?: string; interruptsTurn?: true }
 ): Promise<AgentSessionMutationResult<AgentSessionSendResult>> {
   const { messageId, expectedBodyFingerprint } = fields
   const operationId = envelope.clientOperationId
@@ -175,7 +178,8 @@ export async function sendQueuedStructuredAgentMessage(
         picksApply,
         work,
         journal: ctx.journal,
-        submissionId: operationId
+        submissionId: operationId,
+        interruptsTurn: fields.interruptsTurn
       })
       if (prepared.kind === 'refused') {
         return { ok: false, refusal: prepared.refusal }

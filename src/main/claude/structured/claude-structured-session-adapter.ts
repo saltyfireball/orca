@@ -40,6 +40,7 @@ import { ClaudeConversationNaming } from '../conversation-naming/claude-conversa
 import { syncClaudePromptSuggestionPause } from './claude-prompt-suggestion-pause'
 import { ClaudePromptSuggestionReaders } from './claude-prompt-suggestion-readers'
 import * as keptPermission from '../relay/claude-kept-permission'
+import { forkClaudeSteeringInputs } from '../../fork/plan-mode/claude-plan-new-turn'
 
 export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAdapter {
   private readonly sessions = new Map<string, claudeState.ClaudeSession>()
@@ -250,6 +251,7 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
       promptSuggestionsWanted: (sessionId) => this.suggestionReaders.subscribedTo(sessionId),
       publishChildWork: this.publishChildWork.bind(this)
     })
+  captureMessageSteeringInputs = forkClaudeSteeringInputs(this.sessions) // Fork (BAD-2317)
   noteModelPick = (input: { sessionId: string; fence: number }) =>
     claudeOptions.noteClaudeModelPick(this.sessions, input, this.emit.bind(this))
   readOptions = (input: { sessionId: string; fence: number }) =>

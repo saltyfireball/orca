@@ -104,6 +104,9 @@ export type AgentSessionQueuedMessage = {
   itemOwner?: BotItemOwner
   /** The agent this card was sent to, when its sender picked one. The pick's options stay host-only. */
   targetAgent?: StructuredAgentId
+  /** Fork (BAD-2317): it asks for Plan while the running turn can still write, so it waits for a new
+   *  turn; its Send carries `interruptsTurn`. */
+  waitsForPlanTurn?: true
   /** Waiting mail with no agent or model of its own. Older hosts omit this even without a pick. */
   unpickedAgentMail?: true
 }

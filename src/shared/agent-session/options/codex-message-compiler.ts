@@ -34,6 +34,8 @@ export type CodexMessageCompilerInputs = {
 export type StructuredMessageSteeringInputs =
   | { kind: 'other' }
   | { kind: 'codex-unavailable' }
+  /** Fork (BAD-2317): an input now would join work that runs outside Plan. */
+  | { kind: 'claude'; joinsOutsidePlan: boolean }
   | {
       kind: 'codex'
       compiler: Pick<CodexMessageCompilerInputs, 'active' | 'activeInput' | 'defaults'>
@@ -169,6 +171,9 @@ export function structuredMessageSteeringOptionsDiffer(
   }
   if (input.kind === 'codex-unavailable') {
     return false
+  }
+  if (input.kind === 'claude') {
+    return input.joinsOutsidePlan && options?.interactionMode === 'plan'
   }
   const active = input.compiler.activeInput
   const next = codexMessageInputOptions(

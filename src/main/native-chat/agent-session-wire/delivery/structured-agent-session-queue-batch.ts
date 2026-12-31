@@ -32,7 +32,10 @@ import {
   journalRowReceiptResult,
   type MutationPlan
 } from '../operations/structured-agent-session-mutation-plans'
-import { captureCodexSteeringInputs } from '../options/structured-agent-session-message-options'
+import {
+  captureCodexSteeringInputs,
+  steersWithoutOptions
+} from '../options/structured-agent-session-message-options'
 import { structuredQueueHold, usageLimitRefusal } from './structured-agent-session-queued-gate'
 import * as queuedPick from './structured-agent-session-queued-send-pick'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
@@ -62,7 +65,7 @@ export function captureQueuedLiveSelection(
         }
       : null,
     steering:
-      record?.provider !== 'codex'
+      !record || !steersWithoutOptions(record) || (record.provider === 'claude' && !child)
         ? { kind: 'other' }
         : child
           ? captureCodexSteeringInputs(ctx.deps, record, child)

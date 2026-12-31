@@ -27,7 +27,10 @@ import {
   agentSessionAdmissionWriteRefusal
 } from '../operations/structured-agent-session-turns'
 import { captureStructuredExecutionOptions } from '../options/structured-agent-session-execution-options'
-import { codexSteerDelivery } from '../options/structured-agent-session-message-options'
+import {
+  codexSteerDelivery,
+  steersWithoutOptions
+} from '../options/structured-agent-session-message-options'
 import { queuedCardTurnOptions } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { filterSupportedSwitchOptions } from '../operations/structured-agent-session-provider-handoff'
 import { sessionProviderSwitchOwedWorkBlock } from '../operations/structured-agent-session-provider-switch-commit'
@@ -200,7 +203,7 @@ export async function admitStructuredAgentSessionSend(
   const host = { store: context.deps.store, sessions: context.sessions }
   // The drain judges this card by its turn options: a same-agent pick's own win over the captured ones.
   const deliveryMode =
-    requested === 'steer' && record?.provider === 'codex'
+    requested === 'steer' && record && steersWithoutOptions(record)
       ? await codexSteerDelivery(
           record,
           queuedCardTurnOptions(

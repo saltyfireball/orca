@@ -209,11 +209,14 @@ export function useMobileStructuredQueuedMessageControls(args: {
       resolved(
         (
           await mutate('agentSession.queuedMessageSend', 'agentSession.queuedMessageSend', {
-            messageId
+            messageId,
+            ...(allCards.find((card) => card.messageId === messageId)?.waitsForPlanTurn
+              ? { interruptsTurn: true as const }
+              : {})
           })
         ).status === 'accepted'
       ),
-    [mutate, resolved]
+    [allCards, mutate, resolved]
   )
   const sendAll = useMobileQueuedBatch(args, {
     cards: allCards,

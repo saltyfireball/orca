@@ -222,6 +222,8 @@ export async function prepareQueuedSendDispatch(args: {
   work: Awaited<ReturnType<typeof contextStructuredAgentSessionCurrentWork>>
   journal: SqlAgentSessionJournal
   submissionId: string
+  /** Fork (BAD-2317): Interrupt & send on a card that waits for a turn in Plan. */
+  interruptsTurn?: true
 }): Promise<
   | { kind: 'refused'; refusal: AgentSessionWireRefusal }
   | { kind: 'wait'; card: QueuedMessageRow; interruptTurnId: string | null }
@@ -266,7 +268,11 @@ export async function prepareQueuedSendDispatch(args: {
     }
     if (kind === 'new-turn') {
       // Release any hold so the drain sends it after the turn; reuse Send all's translated words.
-      await journal.queuedMessages.steerWhenReady(row.messageId, true)
+      const card = await journal.queuedMessages.steerWhenReady(row.messageId, true)
+      if (args.interruptsTurn && record?.provider === 'claude') {
+        const interruptTurnId = await turnToInterrupt(journal, row, true, work)
+        return { kind: 'wait', card: card ?? row, interruptTurnId }
+      }
       return {
         kind: 'refused',
         refusal: refuseUnclassified(
@@ -287,10 +293,10 @@ export async function prepareQueuedSendDispatch(args: {
 async function turnToInterrupt(
   journal: Pick<SqlAgentSessionJournal, 'queuedMessages'>,
   row: QueuedMessageRow,
-  picksOtherAgent: boolean,
+  interrupts: boolean,
   work: Awaited<ReturnType<typeof contextStructuredAgentSessionCurrentWork>>
 ): Promise<string | null> {
-  if (!picksOtherAgent || work.queueState().owedEnteredSubmissions.length > 0) {
+  if (!interrupts || work.queueState().owedEnteredSubmissions.length > 0) {
     return null
   }
   const next = await journal.queuedMessages.nextInputCard()

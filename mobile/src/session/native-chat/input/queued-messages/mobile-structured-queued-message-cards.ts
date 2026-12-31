@@ -89,7 +89,9 @@ function queuedMessageCardCaption(
     case 'turn':
     case 'queue-paused':
       if (!card.switchesTo) {
-        return null
+        return card.waitsForPlanTurn
+          ? t('fork.planTurnWait', 'Waits for a new turn in Plan: this one can still write')
+          : null
       }
       const destination = t('session.queuedMessageCardRow.switchesTo', 'Switches to {{agent}}', {
         agent: mobileTuiAgentLabel(card.switchesTo)
