@@ -2,12 +2,12 @@
   "schema": 1,
   "state": "in-sync",
   "reason": null,
-  "upstreamVersion": "1.4.328",
-  "upstreamSha": "4f816346f01766765b7f5898dac160e3fed0160a",
-  "forkBaseVersion": "1.4.328",
-  "forkBaseSha": "4f816346f01766765b7f5898dac160e3fed0160a",
+  "upstreamVersion": "1.4.329",
+  "upstreamSha": "5295be1d143c49f3fa2756b27820b05b69a9fdff",
+  "forkBaseVersion": "1.4.329",
+  "forkBaseSha": "5295be1d143c49f3fa2756b27820b05b69a9fdff",
   "conflicts": [],
   "since": null,
-  "runUrl": "https://github.com/saltyfireball/orca/actions/runs/52889086890",
-  "checkedAt": "2026-12-31T03:26:10.141Z"
+  "runUrl": "https://github.com/saltyfireball/orca/actions/runs/52974169967",
+  "checkedAt": "2026-12-31T14:07:44.701Z"
 }
