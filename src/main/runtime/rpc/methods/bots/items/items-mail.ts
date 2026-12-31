@@ -22,6 +22,7 @@ import {
   itemCommentUploads
 } from '../../../../../bots/items/bot-item-attachment-claims'
 import { forkItemMailCommentBy } from '../../../../../fork/bot-items/item-comment-by'
+import { forkItemMailOwnerTitles } from '../../../../../fork/bot-items/item-title-owner'
 import { forkItemMailWriter } from '../../../../../fork/queued-sender-access/item-mail-writer'
 import {
   getAgentSessionAttachmentClaimer,
@@ -344,7 +345,8 @@ async function mailBotItemChanges(
       ...(isFor ? { isFor } : {}),
       // Fork (BAD-1152): who wrote its comments, for a custom ACP agent's turn author.
       ...forkItemMailCommentBy(owed.changes),
-      ...forkItemMailWriter(owed.changes) // Fork (BAD-2262)
+      ...forkItemMailWriter(owed.changes), // Fork (BAD-2262)
+      ...forkItemMailOwnerTitles(owed.changes) // Fork (BAD-2301)
     })
     const to = `orca_session_id:${sessionId}`
     db.messages.insertMessage({

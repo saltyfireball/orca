@@ -15,6 +15,7 @@ import {
   createQueuedMessageTestRig,
   type QueuedMessageTestRig
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { structuredMailMessage } from '../../runtime/orchestration/mailbox/structured-mail/structured-mail-source'
 import type { RpcContext } from '../../runtime/rpc/core'
 import { ownerActor } from '../../runtime/rpc/methods/bots/items/owner-person'
 import { sendBotItemMail } from '../../runtime/rpc/methods/bots/items/items-mail'
@@ -22,6 +23,7 @@ import {
   createOrchestrationRpcHarness,
   type OrchestrationRpcState
 } from '../../runtime/rpc/methods/orchestration/rpc-test-harness'
+import { forkMessageWordsFor } from '../inert-mentions/codex-message-words'
 
 const ROBIN = 'acct-robin'
 const BOX = `orca_session_id:${SESSION}`
@@ -186,4 +188,40 @@ it.each([
   } as unknown as RpcContext
   const read = await harness.call('orchestration.check', { terminal: BOX }, context)
   expect(JSON.stringify(read).includes('FROM ROBIN')).toBe(!removed)
+})
+
+it("escapes the $name of a title the owner did not write in mail about the owner's own comment (BAD-2301)", async () => {
+  vi.spyOn(app.runtime.parts.mail, 'notifyMessageArrived').mockReturnValue(undefined)
+  const byBot = { kind: 'bot', botId: bot.id, chatId: SESSION } as const
+  /** The mail about the owner's `text` on the item, as a Codex chat is sent it. */
+  const codexReads = async (text: string) => {
+    await comments('owner', text)
+    const message = app.db.inbox.getUnreadMessages(BOX).at(-1)!
+    const { body } = structuredMailMessage({
+      db: app.db,
+      mailboxHandle: BOX,
+      dispatchId: null,
+      message,
+      cliCommand: 'orca',
+      senderSnapshot: () => ({ name: null, agent: null }),
+      followUp: undefined
+    })
+    return forkMessageWordsFor('codex', body)
+      .blocks.map((block) => (block.type === 'text' ? block.text : ''))
+      .join('\n')
+  }
+
+  items.set(item, { title: 'Run $greet": now' }, byBot)
+  // The comment repeats Orca's own line about the item; it is still the owner's.
+  const theirs = await codexReads('use $wrapup\n- item 1 "Run $greet": now": see')
+  expect(theirs).toContain('Subject: Your owner commented (item 1 "Run \\u0024greet": now")\n')
+  expect(theirs).toContain('Your owner changed item 1 "Run \\u0024greet": now":\n')
+  expect(theirs).toContain('\n- item 1 "Run \\u0024greet": now": commented (event ')
+  expect(theirs).toContain('\nuse $wrapup\n- item 1 "Run $greet": now": see\n')
+
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: no screen lets the owner name an item yet; the store keeps any actor it is given.
+  items.set(item, { title: 'Sign with $seal' }, { kind: 'owner', window: true } as never)
+  const owners = await codexReads('use $wrapup')
+  expect(owners.match(/"Sign with \$seal"/g)).toHaveLength(3)
+  expect(owners).not.toContain('u0024')
 })

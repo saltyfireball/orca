@@ -7,6 +7,7 @@ import { eventRecordOf } from './bot-items-rows'
 import type { BotItemMail, BotItemRecord } from './bot-items-schema'
 import type { BotItemsTables } from './bot-items-tables'
 import type { BotItemTransactions } from './bot-item-transactions'
+import { forkOwnerTitle } from '../../fork/bot-items/item-title-owner'
 
 const OWED_MAIL_PAGE = 50
 
@@ -52,7 +53,12 @@ export class BotItemMailOutbox {
         const { ownerBotId, chatId } = item
         const key = `${String(row.action)} ${ownerBotId} ${chatId}`
         const mail = mails.get(key)
-        const change = { event, item, workIsFor: this.workIsFor(item.uid) }
+        const change = {
+          event,
+          item,
+          workIsFor: this.workIsFor(item.uid),
+          ...forkOwnerTitle(this.db, item)
+        }
         if (mail) {
           mail.changes.push(change)
         } else {

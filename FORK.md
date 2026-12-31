@@ -17047,7 +17047,11 @@ ones `SLRM-123 `).
     last ones were escaped. It is now done before any context goes in front. Context that repeats others
     (a history, automation results, bots' and people's names) is escaped whole; SOUL.md and memory are not.
     Item mail that is not all the owner's own writing, such as a teammate's comment, is a marked span too.
-    The title of an item is not, in mail about the owner's own comment on it.
+    In mail about the owner's own comment only the item's title is one, in the three places Orca puts it,
+    unless the item's history says the owner wrote that title: bots write titles, and a history that does
+    not tell counts as someone else. The comment stays live, also where it repeats the title. Code:
+    `item-mail-quoted.ts` and `item-title-owner.ts` in `src/main/fork/bot-items/`. Test:
+    `item-mail-writer.test.ts`.
   - **For every agent,** since the prompt is made before its reader is known: Resolve comments, Fix checks,
     the PR nudges and the babysitter, where it stands in JSON and reads the same, and a webhook's payload.
   - **A history handed over to Codex (BAD-2276)** has it throughout, the owner's old words and the chat's
@@ -18907,6 +18911,7 @@ Apply these in this order. Each one is a single commit.
 968. `BAD-2295 The pull request babysitter merges only once the green list of checks has stayed the same for 60 seconds, at most 10 minutes`
 969. `BAD-2287 The row and the opened page of a stacked pull request count a missing required check by the rules of the branch its stack lands on`
 970. `BAD-2327 The Windows hook and status line scripts are run in cmd.exe on a hosted Windows runner, and the status line posts from a user folder with a non-ASCII letter in its name`
+971. `BAD-2301 In mail about the owner's own comment on an item, the $name in a title the owner did not write loads no skill in a Codex chat; the comment stays live`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -21746,7 +21751,10 @@ Upstream files only get short hooks, which keeps merges small:
   message from `forkMessageWordsFor` (over `withEscapedCommands`, exported from `acp-prompt-content.ts`) before
   the stopped history and all context, `outgoing` in `structured-agent-session-ride-along.ts` passes what it puts
   ahead, the plan excepted, through `forkContextFor`, `structuredMailMessage` and `structuredMailBatchMessage`
-  spread `forkItemMailQuoted` (a merge that drops one of these fails `inert-skills-context.test.ts`), `plainTurn` in
+  spread `forkItemMailQuoted` (a merge that drops one of these fails `inert-skills-context.test.ts`),
+  `BotItemMailOutbox.owedMail` spreads `forkOwnerTitle` into a change and `sendBotItemMail` spreads
+  `forkItemMailOwnerTitles` into the payload (a merge that drops one, or changes where `botItemChangeMail` puts
+  a title, fails `item-mail-writer.test.ts`), `plainTurn` in
   `external-conversation-chat-send.ts` marks a message without an asker as quoted, and the JSON of
   `pr-comments-resolution-prompt.ts` and `pr-checks-fix-prompt.ts` goes through `forkInertSkills`. A merge
   that drops one fails `inert-skills.test.ts`, `plainTurn` excepted: check that one by eye.
