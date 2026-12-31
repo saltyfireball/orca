@@ -130,6 +130,7 @@ export function readGitHub(
       const at = base(number(pull.number))
       const url = link(pull.html_url)
       const head = record(pull.head)
+      const mergeCheck = { number: at.number }
       if (action === 'opened' || action === 'reopened') {
         const headSha =
           typeof head.sha === 'string' && /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(head.sha)
@@ -148,15 +149,20 @@ export function readGitHub(
             : undefined
         add('pr_opened', at, {
           url,
+          mergeCheck,
           pr,
           text: quoted(
             [pull.title, pull.body].filter((part) => typeof part === 'string' && part).join('\n\n')
           )
         })
       } else if (action === 'synchronize') {
-        add('pr_pushed', at, { url })
+        add('pr_pushed', at, { url, mergeCheck })
       } else if (action === 'closed') {
-        add(pull.merged === true ? 'pr_merged' : 'pr_closed', at, { url })
+        add(pull.merged === true ? 'pr_merged' : 'pr_closed', at, {
+          url,
+          // A merge moves the base branch under every other pull request.
+          ...(pull.merged === true ? { mergeCheck: { number: null } } : {})
+        })
       } else if (action === 'ready_for_review') {
         add('pr_ready', at, { url })
       } else if (action === 'review_requested') {
@@ -196,7 +202,13 @@ export function readGitHub(
       const name = label(run.name)
       const conclusion = typeof run.conclusion === 'string' ? run.conclusion : ''
       const pulls = Array.isArray(run.pull_requests) ? run.pull_requests.map(record) : []
-      add('workflow_finished', base(null), { url, run: runId, text: name })
+      add('workflow_finished', base(null), {
+        url,
+        run: runId,
+        text: name,
+        // BAD-2300: CI of a branch with no pull request, as a base branch has after a direct push.
+        ...(run.event === 'push' && pulls.length === 0 ? { mergeCheck: { number: null } } : {})
+      })
       // BAD-1941, narrowed by BAD-1960. ci_failed: a run that failed or timed out, on a pull request's
       // commit or any other (a push's, a dispatched run's), naming the run and how it ended. Only a run
       // of the repository's own code: a run whose head is in another repository (an outside
@@ -292,6 +304,7 @@ type Extra = Partial<Pick<IngressEvent['match'], 'text' | 'label' | 'run'>> & {
   pr?: IngressEvent['quote']['pr']
   ci?: IngressEvent['quote']['ci']
   oncePer?: string
+  mergeCheck?: IngressEvent['mergeCheck']
 }
 
 function sourceEvent(event: string, at: Base, extra: Extra, mentioned = false): IngressEvent {
@@ -332,6 +345,7 @@ function sourceEvent(event: string, at: Base, extra: Extra, mentioned = false): 
       ),
     container: { id: at.repoId, open: at.repoOpen },
     ...(extra.oncePer ? { oncePer: extra.oncePer } : {}),
+    ...(extra.mergeCheck ? { mergeCheck: extra.mergeCheck } : {}),
     ...(at.number && extra.text && MESSAGE_EVENTS.has(event)
       ? {
           message: {

@@ -60,6 +60,12 @@ export type FakeSources = {
   setWorkerOrigin: (origin: string) => void
   // The install page installs the app on this account (GitHub's own choice in the real page).
   installOn: { id: number; login: string }
+  // BAD-2300: pull requests by owner/repo#number; `mergeable` is what each next read answers (the last
+  // one stays), null while GitHub works it out.
+  githubPulls: Record<
+    string,
+    { state?: string; head: string; base: string; mergeable: (boolean | null)[] }
+  >
   // BAD-2304: while set, GitHub's answer on who signed in waits: `reached` is called, then `until`.
   holdGithubUser: { reached: () => void; until: Promise<void> } | null
   stop: () => Promise<void>
@@ -147,6 +153,7 @@ export async function startFakeSources(): Promise<FakeSources> {
     slackChannelMembers: {},
     setWorkerOrigin: (origin) => (workerOrigin = origin),
     installOn: { id: 4242001, login: 'octo-owner' },
+    githubPulls: {},
     holdGithubUser: null
   }
   const server = createServer((request, response) => {
@@ -462,6 +469,24 @@ function extraRoutes(
     return full === 'octo-owner/sample-repo'
       ? ok({ id: 7700301, full_name: 'octo-owner/sample-repo' })
       : ok({ message: 'Not Found' }, 404)
+  }
+  const pullPath = /^\/ghapi\/repos\/([^/]+)\/([^/]+)\/pulls\/(\d+)$/.exec(path)
+  if (pullPath) {
+    if (!auth.startsWith('Bearer ghs_installation_')) {
+      return ok({}, 401)
+    }
+    const pull = fake.githubPulls[`${pullPath[1]}/${pullPath[2]}#${pullPath[3]}`]
+    if (!pull) {
+      return ok({ message: 'Not Found' }, 404)
+    }
+    const mergeable = pull.mergeable.length > 1 ? pull.mergeable.shift() : pull.mergeable[0]
+    return ok({
+      state: pull.state ?? 'open',
+      mergeable,
+      html_url: `https://github.com/${pullPath[1]}/${pullPath[2]}/pull/${pullPath[3]}`,
+      head: { sha: pull.head },
+      base: { sha: pull.base }
+    })
   }
   const user = /^\/ghapi\/users\/([^/]+)$/.exec(path)
   if (user) {

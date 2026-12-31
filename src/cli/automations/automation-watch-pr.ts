@@ -74,8 +74,14 @@ function watchDeadline(flags: Flags, now: number): string {
 }
 
 /** The create flags a watch stands for: a --once wait with a deadline on each of its events.
- *  ciFinished: the bot's Orca Cloud sends github.ci_finished. */
-export function watchPrCreateFlags(flags: Flags, now: number, ciFinished: boolean): Flags {
+ *  ciFinished: the bot's Orca Cloud sends github.ci_finished. unsent: events it doesn't send, which
+ *  the watch leaves to its deadline (fork, BAD-2300). */
+export function watchPrCreateFlags(
+  flags: Flags,
+  now: number,
+  ciFinished: boolean,
+  unsent: readonly string[] = []
+): Flags {
   const pr = parseWatchedPr(getRequiredStringFlag(flags, 'pr'))
   const asked = getOptionalPromptFlag(flags)
   // The default already reads it fresh, so only a caller's own prompt gets the deadline line.
@@ -91,6 +97,7 @@ export function watchPrCreateFlags(flags: Flags, now: number, ciFinished: boolea
   created.set(
     'on',
     [...ciEvents(ciFinished), ...WATCH_PR_EVENTS]
+      .filter((event) => !unsent.includes(event))
       .map((event) => `github.${event} subject=${pr}`)
       .join(REPEATED_FLAG_SEPARATOR)
   )

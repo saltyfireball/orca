@@ -21,8 +21,10 @@ import {
 } from '../../../packages/connector-contract/src/webhook-names'
 import { CONNECTOR_ITEM_ASK_CARD_FEATURE } from '../../../packages/connector-contract/src/item-ask-messages'
 import { CONNECTOR_CLOUD_WEBHOOKS_FEATURE } from '../../../packages/connector-contract/src/hello-messages'
+import { FORK_GITHUB_EVENT_FEATURES } from '../../../../src/shared/fork/github-event-features'
 import type { Env } from './env'
 import type { RoutedEvent } from './events'
+import { PullConflicts, readsPulls } from './pull-conflicts'
 
 // What this cloud takes beyond the contract version (hello-messages.ts CONNECTOR_CLOUD_FEATURES).
 // Only what is served here is listed, so a machine never sends what nothing reads.
@@ -31,6 +33,8 @@ export const BLACKFISH_CLOUD_FEATURES = [
   'bots.shares',
   'refs',
   'triggers.people',
+  // Covers eight kinds, of which three are not in it here: each of those is listed by its own
+  // feature once it is sent (FORK_GITHUB_EVENT_FEATURES, BAD-2300).
   'triggers.github2',
   'triggers.workflows',
   'triggers.except',
@@ -76,6 +80,7 @@ type Hello = {
 export class HostQueue extends DurableObject<Env> {
   private readonly sql: SqlStorage
   private readonly waiters = new Set<() => void>()
+  private readonly pulls: PullConflicts
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
@@ -106,6 +111,20 @@ export class HostQueue extends DurableObject<Env> {
       workers_running INTEGER,
       updated_at INTEGER NOT NULL
     )`)
+    this.pulls = new PullConflicts(this.sql, env)
+  }
+
+  // BAD-2300: the only alarm here is the next read of a followed pull request.
+  override async alarm(): Promise<void> {
+    await this.pulls.readDue((event, isNew) => this.queueFor(event, isNew))
+    await this.planPullRead()
+  }
+
+  private async planPullRead(): Promise<void> {
+    const at = this.pulls.nextAt()
+    if (at !== null) {
+      await this.ctx.storage.setAlarm(at)
+    }
   }
 
   private meta(key: string): string | null {
@@ -156,9 +175,11 @@ export class HostQueue extends DurableObject<Env> {
 
   /** What this cloud takes now. Hooks can be made only while the cloud can seal their keys (TOKEN_KEY). */
   private cloudFeatures(): string[] {
-    return this.env.TOKEN_KEY
-      ? [...BLACKFISH_CLOUD_FEATURES, CONNECTOR_CLOUD_WEBHOOKS_FEATURE]
-      : BLACKFISH_CLOUD_FEATURES
+    return [
+      ...BLACKFISH_CLOUD_FEATURES,
+      ...(readsPulls(this.env) ? [FORK_GITHUB_EVENT_FEATURES.pr_conflicted] : []),
+      ...(this.env.TOKEN_KEY ? [CONNECTOR_CLOUD_WEBHOOKS_FEATURE] : [])
+    ]
   }
 
   /** Whether `rev` is this host's current hello. */
@@ -611,13 +632,29 @@ export class HostQueue extends DurableObject<Env> {
     ) {
       return 0
     }
+    if (event.mergeCheck) {
+      this.pulls.note(event, hello.triggers)
+      await this.planPullRead()
+    }
+    return this.queueFor(event).length
+  }
+
+  /** Queues the event for each rule it matches (and `isNew` takes); the rules that got it. */
+  private queueFor(
+    event: RoutedEvent,
+    isNew: (trigger: ConnectorEventTrigger) => boolean = () => true
+  ): ConnectorEventTrigger[] {
     const bot = { botUserId: event.botUserId, ownerUserId: event.ownerUserId }
     const fromOwner = event.ownerUserId !== '' && event.quote.actorId === event.ownerUserId
     const onOwnerMessage =
       event.ownerUserId !== '' && event.match.itemAuthorId === event.ownerUserId
-    let queued = 0
-    for (const trigger of hello.triggers) {
-      if (trigger.source === 'webhook' || !matchesTrigger(trigger, event.match, bot)) {
+    const queued: ConnectorEventTrigger[] = []
+    for (const trigger of this.hello()?.triggers ?? []) {
+      if (
+        trigger.source === 'webhook' ||
+        !matchesTrigger(trigger, event.match, bot) ||
+        !isNew(trigger)
+      ) {
         continue
       }
       const rule: ConnectorEventTrigger = trigger
@@ -654,10 +691,10 @@ export class HostQueue extends DurableObject<Env> {
       )
       if (inserted.rowsWritten > 0) {
         this.setMeta('seq', String(seq))
-        queued++
+        queued.push(rule)
       }
     }
-    if (queued > 0) {
+    if (queued.length > 0) {
       this.wakeWaiters()
     }
     return queued

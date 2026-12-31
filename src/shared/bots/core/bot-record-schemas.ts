@@ -318,6 +318,8 @@ export const BotSchema = lazyZodSchema(() =>
     questions: BotQuestionsSchema.optional().catch(undefined),
     /** Only in a host's answers, never saved: its default for both. An older host sends none. */
     workChoiceDefaults: BotWorkChoicesSchema.optional().catch(undefined),
+    /** Fork (BAD-2300): only in a host's answers, never saved: the GitHub events its cloud doesn't send. */
+    githubUnsentEvents: z.array(z.string().max(64)).max(16).optional().catch(undefined),
     /** The newest item event its owner has seen in its Items tab; absent is none. Older hosts drop it. */
     itemsSeen: z.number().int().nonnegative().optional().catch(undefined),
     /** Activity's clear of the bot's items through this event: a Needs you item with no newer event, the owner's

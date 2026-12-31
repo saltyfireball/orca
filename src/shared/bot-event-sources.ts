@@ -12,6 +12,7 @@ import { isGoogleTrigger } from './automation-google-triggers'
 import type { Automation } from './automations/automation-definition'
 import type { Bot } from './bot-types'
 import { quotePosixDoubleQuotedUnlessPlain } from './shell/launch/shell-argument-quoting'
+import { forkUnsentRules } from './fork/github-event-features' // Fork BAD-2300 (FORK.md)
 import { botIsInTeams } from './connectors/chat-app-registry'
 import { CONNECTOR_SOURCE_NAMES } from './connectors/external-conversation-link'
 import {
@@ -28,7 +29,14 @@ export type BotConnectors = Pick<Bot, 'name'> &
   Partial<
     Pick<
       Bot,
-      'slack' | 'github' | 'linear' | 'google' | 'larkApps' | 'telegramBots' | 'teamsCompanies'
+      | 'slack'
+      | 'github'
+      | 'linear'
+      | 'google'
+      | 'larkApps'
+      | 'telegramBots'
+      | 'teamsCompanies'
+      | 'githubUnsentEvents'
     >
   > & {
     webhooks?: boolean
@@ -202,6 +210,10 @@ export function wontFireNote(bot: BotConnectors, triggers: readonly EventRule[])
   const unheard = unheardEventTriggers({ ...bot, webhooks: bot.webhooks ?? true }, triggers)
   const connectors = unheard.filter(({ source }) => isConnectorSource(source))
   const google = unheard.filter(({ source }) => isGoogleTrigger({ source }))
+  // Fork (BAD-2300): Blackfish Cloud doesn't send every newer GitHub event.
+  const unsent = forkUnsentRules(bot.githubUnsentEvents, triggers).filter(
+    (rule) => !unheard.includes(rule)
+  )
   const reasons = [
     ...(connectors.length > 0
       ? [
@@ -218,6 +230,11 @@ export function wontFireNote(bot: BotConnectors, triggers: readonly EventRule[])
       : []),
     ...(unheard.some(({ source }) => source === 'webhook')
       ? [`${WEBHOOKS_OFF} (webhook.call)`]
+      : []),
+    ...(unsent.length > 0
+      ? [
+          `Orca Cloud doesn't send ${unsent.map(({ source, event }) => `${source}.${event}`).join(', ')} yet`
+        ]
       : [])
   ]
   return reasons.length > 0 ? `won't fire: ${reasons.join('; ')}` : null

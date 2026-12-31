@@ -22,6 +22,7 @@ export function offeredEvents(
   }
   return kinds.filter(
     (event) =>
+      !bot.githubUnsentEvents?.includes(event) && // Fork (BAD-2300)
       (bot.githubEvents2 === true || !GITHUB2_EVENT_KINDS.includes(event)) &&
       (bot.githubWorkflows === true || !WORKFLOW_EVENT_KINDS.includes(event)) &&
       (bot.githubCiFinished === true || !CI_FINISHED_EVENT_KINDS.includes(event))

@@ -5185,6 +5185,30 @@ ones `SLRM-123 `).
       the deploy ends at the expired page and is started again. Existing connections stay. Tests:
       `test/finish.test.ts` ("a trip gives access only once its account redeems it") and the desktop's
       `blackfish-connector-finish-wiring.test.ts`.
+    - _GitHub events it does not send (BAD-2300)._ `triggers.github2` covers eight kinds of GitHub rule.
+      Blackfish Cloud sends five, and lists a feature of its own for each other one once it is sent:
+      `triggers.pr_conflicted` (now, where the GitHub App's key is set), `triggers.deploy_finished` and
+      `triggers.security_alert` (neither yet). With provider Blackfish, a new rule on one it does not
+      list is refused when saved (`This computer's Orca Cloud doesn't send github.deploy_finished yet
+      ...`). A rule saved before stays and shows as not running: in `orca automations list`, on the
+      desktop's row and detail, and on the phone. `trigger-options` leaves the event out, and
+      `watch-pr` leaves out a conflict its cloud does not send instead of being refused. Provider Orca
+      is unchanged: its cloud sends all eight and lists none of these features.
+    - _A pull request's conflict (BAD-2300)._ GitHub sends no event for one. After a pull request is
+      opened, reopened or pushed, after a merge, and after CI of a push on a branch with no pull request
+      (a direct push to the base), the host's queue reads each pull request a `github.pr_conflicted`
+      rule there follows, as the GitHub App, from its alarm: 2 seconds later, then up to five more times
+      over about 2.5 minutes while GitHub is still working it out. Each rule hears of a conflict once,
+      and again only after the pull request merged cleanly. An account hears only of a repository its
+      person sees, as with any event. A pull request already in conflict when its rule is saved is told
+      at the next of those events. It takes no permission beyond the ones the README lists.
+      `deployment_status` needs the App's Deployments permission (read) and its event; the alerts need
+      Dependabot alerts, Code scanning alerts and Secret scanning alerts (read) and their events.
+      Code: `src/pull-conflicts.ts`, `src/host-queue.ts`, `src/shared/fork/github-event-features.ts`,
+      `src/shared/fork/automation-unsent-events.ts` and
+      `src/main/fork/blackfish-connector/unsent-github-events.ts`. Tests: `test/pull-conflicts.test.ts`
+      (workerd) and `unsent-github-events.test.ts` (the real `automation.create` and `bots.list` with
+      the app's connector client against the Worker).
     - _Shares_ (`bots.shares`): the hello's `sharedWith`, `hostKey` and `ownerName` are kept;
       `/v1/shares/mine` lists a teammate's shared bots, accept, decline and held messages queue
       `share_accept`, `share_declined` and `share_send` on the owner host's queue, and a held
@@ -18598,6 +18622,7 @@ Apply these in this order. Each one is a single commit.
 943. `BAD-2321 A Run that has spent its cap starts no more workers: the start is refused with the cap's reason until the cap is raised`
 944. `BAD-2323 A teammate's edit of a shared bot's automation is recorded as the teammate's, its runs say so, and their Run now is held by Pause all and the caps`
 945. `BAD-2326 Two workers that mail each other are held at twice the wake limit and their coordinator is told; the coordinator's own mail and every report still go through`
+946. `BAD-2300 A rule on a GitHub event Blackfish Cloud does not send is refused when it is saved and an earlier one shows as not running, and Blackfish Cloud tells a rule or a pull request watch of a merge conflict, once per conflict`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -21790,6 +21815,14 @@ Upstream files only get short hooks, which keeps merges small:
   defer, waits through `within`, and records `timedOut` as the failure even when a partial list was
   published; `agent-model-catalog-failures.ts` holds a `timeout` for 5 s in `probeFailed`. A merge that
   drops one fails `src/main/fork/model-listing-limit/`.
+- GitHub events Blackfish Cloud does not send (BAD-2300): `connector-cloud-link.ts` puts
+  `forkHostUnsentGitHubEvents` in `cloudTriggers` and `bot-trigger-people.ts` refuses a new rule on one;
+  `bots-list.ts` stamps `githubUnsentEvents` on each bot (`bot-record-schemas.ts`, and the phone's
+  `host-bots-operations.ts`, or the phone drops it); `bot-event-sources.ts` (`wontFireNote`),
+  `automation-wont-fire.ts` and the phone's `mobile-bot-sheet-copy.ts` say a saved one does not run;
+  `automation-offered-events.ts`, `automation-trigger-options.ts` and `automation-watch-pr.ts` leave it
+  out. A merge that drops the refusal, the stamp or the CLI's note fails
+  `unsent-github-events.test.ts`.
 - Credentials kept from agents (BAD-2259): `parent-agent-session-env.ts` lists
   `ORCA_CLOUD_AUTH_TOKEN` and `FORK_OWNER_TOKEN_ENV`; `precheck-runner.ts` and `hooks.ts` start from
   `processEnvWithoutAgentSession()` where upstream spreads `process.env`. A merge that drops one fails

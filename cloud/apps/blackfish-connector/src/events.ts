@@ -34,6 +34,9 @@ export type IngressEvent = {
   // BAD-1941. Routed only the first time any delivery carries this key (ci_failed: once per commit,
   // or once per run for a scheduled or dispatched run, BAD-2024).
   oncePer?: string
+  // BAD-2300. It may have changed whether a pull request of its repository merges cleanly: the one with
+  // this number, or any of them (null).
+  mergeCheck?: { number: number | null }
 }
 
 /** Where a bot's reply to a conversation is posted. */

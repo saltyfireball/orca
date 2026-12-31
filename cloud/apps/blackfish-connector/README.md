@@ -330,6 +330,12 @@ the Worker's own name (`SECRETS` in `scripts/deploy-config.mjs`):
   contributor's fork); the desktop also starts the rule only for a run its owner, someone on the
   bot's GitHub Who can ask, or the rule's `from=` started (BAD-1960). A rule's repository ref
   matches by the repository id, so one saved under another provider's app installation still matches.
+  A `pr_conflicted` rule's pull request is read as the app (Pull requests permission) after it is
+  opened or pushed, after a merge, and after a push's Workflow run on a branch with no pull request,
+  and each rule hears of a conflict once (BAD-2300). `deploy_finished` and `security_alert` are not
+  sent, and the hello answer does not list them, so the app refuses a new rule on one. They would need
+  Deployments (read) with the Deployment status event, and Dependabot alerts, Code scanning alerts and
+  Secret scanning alerts (read) with their three alert events.
 - **Linear**: a webhook to `https://connector.<domain>/webhooks/linear` for Issues and Comments;
   link the organization with its signing secret:
   `POST /admin/installations {"source":"linear","workspaceId":"<org id>","accountId":"<account>","webhookSecret":"<secret>","mentionNames":["<name>"]}`.

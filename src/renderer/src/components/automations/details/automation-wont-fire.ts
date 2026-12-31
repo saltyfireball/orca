@@ -6,6 +6,7 @@ import {
   unheardEventTriggers,
   type BotConnectors
 } from '#shared/bot-event-sources'
+import { forkAutomationUnsent } from '#shared/fork/automation-unsent-events' // Fork BAD-2300 (FORK.md)
 import { CONNECTOR_SOURCE_NAMES } from '#shared/connectors/external-conversation-link'
 import { hasAutomationSchedule, isConnectorSource } from '#shared/automation-event-triggers'
 import {
@@ -48,16 +49,29 @@ export function automationWontFire<B extends ListedBot>(
       : translate('bots.cloudSignIn.automationPaused', 'Paused while signed out of Orca')
     return { bot: owner, label, needsConnector: false }
   }
-  const unheard = automationUnheardSources(
-    automation,
-    bots.map((bot) => ({
-      ...bot,
-      ...(webhooks === undefined ? {} : { webhooks }),
-      ...(teamsEvents === undefined ? {} : { teamsEvents })
-    }))
-  )
+  const hostBots = bots.map((bot) => ({
+    ...bot,
+    ...(webhooks === undefined ? {} : { webhooks }),
+    ...(teamsEvents === undefined ? {} : { teamsEvents })
+  }))
+  const unheard = automationUnheardSources(automation, hostBots)
   if (!unheard) {
-    return null
+    const unsent = forkAutomationUnsent(automation, hostBots)
+    return unsent && owner
+      ? {
+          bot: owner,
+          label: unsent.scheduled
+            ? translate(
+                'fork.automations.eventUnsentScheduled',
+                "Runs on its schedule only: Blackfish Cloud doesn't send the GitHub event it waits for yet"
+              )
+            : translate(
+                'fork.automations.eventUnsent',
+                "Won't run: Blackfish Cloud doesn't send the GitHub event it waits for yet"
+              ),
+          needsConnector: false
+        }
+      : null
   }
   const { sources, scheduled } = unheard
   // The caller's own bot, not the copy carrying the host's word.

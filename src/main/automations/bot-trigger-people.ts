@@ -9,6 +9,7 @@ import { rulePeople, withTriggerNames } from '#shared/automation-trigger-filters
 import { needsCiFinished, needsGitHub2, needsWorkflows } from '#shared/automation-github-triggers'
 import { TEAMS_ID_PATTERN } from '#shared/connector-bot-teams-contract'
 import { botLinearWorkspaces, botMembersFrom, botSlackApps, type Bot } from '#shared/bot-types'
+import { forkUnsentRefusal, forkUnsentRules } from '#shared/fork/github-event-features'
 import type { BotsCloudClient } from '../connector-cloud/bots-cloud-client'
 
 type Person = { id: string; name: string }
@@ -121,6 +122,8 @@ type CloudTriggers = {
   project: boolean
   /** Rules about a channel in Teams (`triggers.teams`). */
   teams?: boolean
+  /** Fork (BAD-2300): GitHub kinds `github2` covers that this cloud doesn't send. */
+  unsentGitHub?: readonly string[]
 }
 
 /** Before Orca Cloud says what it takes: no rule that needs it. */
@@ -141,6 +144,12 @@ export function assertCloudTakesTriggers(
 ): void {
   assertOwnTriggers(takes.own, on, saved)
   refuseNewRules(takes.github2, needsGitHub2, GITHUB2_TRIGGERS_UNSUPPORTED, on, saved)
+  // Fork (BAD-2300)
+  for (const event of takes.unsentGitHub ?? []) {
+    const needsUnsent = (rule: AutomationEventTrigger) =>
+      forkUnsentRules([event], [rule]).length > 0
+    refuseNewRules(false, needsUnsent, forkUnsentRefusal(event), on, saved)
+  }
   refuseNewRules(takes.workflows, needsWorkflows, WORKFLOW_TRIGGERS_UNSUPPORTED, on, saved)
   refuseNewRules(takes.ciFinished, needsCiFinished, CI_FINISHED_TRIGGERS_UNSUPPORTED, on, saved)
   refuseNewRules(takes.except, needsExcept, EXCEPT_TRIGGERS_UNSUPPORTED, on, saved)

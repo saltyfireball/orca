@@ -57,6 +57,8 @@ export const phoneBotSchema = z.looseObject({
   codeWork: BotSchema.shape.codeWork,
   questions: BotSchema.shape.questions,
   workChoiceDefaults: BotSchema.shape.workChoiceDefaults,
+  // Fork (BAD-2300): the GitHub events its host's cloud doesn't send.
+  githubUnsentEvents: BotSchema.shape.githubUnsentEvents,
   // What Activity cleared of its items, on any device.
   itemActivityMarks: BotSchema.shape.itemActivityMarks,
   itemsCleared: BotSchema.shape.itemsCleared,

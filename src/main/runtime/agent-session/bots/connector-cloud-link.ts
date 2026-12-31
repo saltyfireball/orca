@@ -3,6 +3,7 @@ import { botsCloudClient } from '../../../connector-cloud/bots-cloud-client'
 import type { ConnectorCloud } from '../../../connector-cloud/connector-cloud'
 import { CONNECTOR_CLOUD_TEAMS_TRIGGERS_FEATURE } from '#shared/connector-cloud-features'
 import type { ConnectorCloudFeature } from '#shared/connectors/connector-cloud-contract'
+import { forkHostUnsentGitHubEvents } from '../../../fork/blackfish-connector/unsent-github-events' // Fork BAD-2300 (FORK.md)
 import type { RuntimeCommands } from '../../construction/runtime-commands-contract'
 
 /** This host's link to the Orca Cloud connector, which automations ask what they may use. */
@@ -28,6 +29,7 @@ export class ConnectorCloudLink {
     automation.cloudTriggers = () => ({
       own: takes('triggers.own'),
       github2: takes('triggers.github2'),
+      unsentGitHub: forkHostUnsentGitHubEvents(cloud?.cloudFeatures()),
       workflows: takes('triggers.workflows'),
       ciFinished: takes('triggers.ci_finished'),
       except: takes('triggers.except'),

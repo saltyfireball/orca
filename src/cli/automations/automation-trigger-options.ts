@@ -125,6 +125,12 @@ export function formatAutomationTriggerOptions(
         ? [
             `  ${bot?.name ?? 'This bot'}'s Orca Cloud doesn't send ${GITHUB2_EVENT_KINDS.map((event) => `github.${event}`).join(', ')} or label= yet: to follow a pull request, wait on github.ci_failed, pr_merged, review, review_comment and comment until it updates.`
           ]
+        : []),
+      // Fork (BAD-2300): an event Blackfish Cloud doesn't send, so nobody waits on it.
+      ...(source === 'github' && !older && bot?.githubUnsentEvents?.length
+        ? [
+            `  ${bot.name}'s Orca Cloud doesn't send ${bot.githubUnsentEvents.map((event) => `github.${event}`).join(', ')} yet.`
+          ]
         : [])
     ].join('\n')
   })

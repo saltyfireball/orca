@@ -9,6 +9,7 @@ import { rollUpBotStatus } from '#shared/bots/sidebar/bot-sidebar-workspaces'
 import type { WorktreeStatus } from '#shared/worktree/row-display/worktree-status-rollup'
 import { isConnectorSource } from '#shared/automation-event-triggers'
 import { automationUnheardSources } from '#shared/bot-event-sources'
+import { forkAutomationUnsent } from '#shared/fork/automation-unsent-events' // Fork BAD-2300 (FORK.md)
 import { CONNECTOR_SOURCE_NAMES } from '#shared/connectors/external-conversation-link'
 import { joinSentences } from '#shared/text/sentence-joining'
 import { translate, type Translate } from '../../i18n/mobile-i18n'
@@ -146,7 +147,18 @@ export function automationWontFireNote(
 ): string | null {
   const unheard = automationUnheardSources(automation, [bot])
   if (!unheard) {
-    return null
+    const unsent = forkAutomationUnsent(automation, [bot])
+    return unsent
+      ? unsent.scheduled
+        ? t(
+            'fork.automations.eventUnsentScheduled',
+            "Runs on its schedule only: Blackfish Cloud doesn't send the GitHub event it waits for yet"
+          )
+        : t(
+            'fork.automations.eventUnsent',
+            "Won't run: Blackfish Cloud doesn't send the GitHub event it waits for yet"
+          )
+      : null
   }
   const connectors = formatList(
     t,

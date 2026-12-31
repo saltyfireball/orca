@@ -8,6 +8,7 @@ import { listedBotsFacts, listedNeedsYouFacts, needsLegacyBotCounts } from './li
 import { normalizeBotFolderMirror } from '#shared/bots/folders/bot-folder-mirror'
 import { normalizeBotSidebarView } from '#shared/bots/sidebar/bot-sidebar-view'
 import { orcaSignInServer } from '../../../../../bots/hosts/orca-sign-in-server'
+import { forkHostUnsentGitHubEvents } from '../../../../../fork/blackfish-connector/unsent-github-events' // Fork BAD-2300 (FORK.md)
 import { MEMBER_FILTERED } from '../../../callers/rpc-method-callers'
 
 export const BOT_LIST_METHOD = defineMethod({
@@ -49,6 +50,9 @@ export const BOT_LIST_METHOD = defineMethod({
     const viewer = itemsViewerOf(context)
     const webhooks = runtime.parts.commands.automations.getWebhooks()
     const signInServer = orcaSignInServer(runtime.parts.host)
+    const unsent = forkHostUnsentGitHubEvents(
+      runtime.parts.bots.getConnectorCloud()?.cloudFeatures()
+    )
     return {
       ...listing,
       // An empty map, not an absent one, says this host keeps item marks: clients tell it from an older host.
@@ -56,7 +60,8 @@ export const BOT_LIST_METHOD = defineMethod({
         ...bot,
         workChoiceDefaults,
         itemsSeen: itemsSeenForViewer(viewer, bot),
-        itemActivityMarks: bot.itemActivityMarks ?? {}
+        itemActivityMarks: bot.itemActivityMarks ?? {},
+        ...(unsent.length > 0 ? { githubUnsentEvents: [...unsent] } : {})
       })),
       // The host's Bot options, so a phone lists its bots as this sidebar does.
       botSidebarView: normalizeBotSidebarView(ui.botSidebarView),

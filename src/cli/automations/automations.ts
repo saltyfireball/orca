@@ -164,8 +164,13 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     if (!selector) {
       throw new RuntimeClientError('invalid_argument', 'watch-pr needs --bot <name>')
     }
-    const { githubCiFinished } = await findBot(context.client, selector)
-    const flags = watchPrCreateFlags(context.flags, Date.now(), githubCiFinished === true)
+    const { githubCiFinished, githubUnsentEvents } = await findBot(context.client, selector)
+    const flags = watchPrCreateFlags(
+      context.flags,
+      Date.now(),
+      githubCiFinished === true,
+      githubUnsentEvents
+    )
     await AUTOMATION_HANDLERS['automations create']({ ...context, flags })
   },
   'automations edit': async ({ flags, client, cwd, json }) => {
