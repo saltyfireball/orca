@@ -1,11 +1,12 @@
 import { reenterPackagedElectron } from '../runtime/app-launch/packaged-cli-interpreter'
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname } from 'node:path'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { getOptionalServePort } from '../runtime/commands/serve-port-flag'
 import { getServePairingExpiry } from '../fork/serve-pairing-expiry-flag'
+import { keepLaunchAgentEnv } from '#shared/fork/serve-launch-agent'
 import { pairingExpiryError } from '#shared/fork/pairing-expiry'
 import { getOptionalServeBind, resolveServeBindValue } from '../runtime/commands/serve-bind-flag'
 import { formatServeServiceInstall, formatServeServiceStatus } from './serve-service-format'
@@ -123,6 +124,14 @@ async function mustRun(deps: ServeServiceDeps, program: string, args: string[]):
   }
 }
 
+function readLaunchAgent(path: string): string {
+  try {
+    return readFileSync(path, 'utf8')
+  } catch {
+    return ''
+  }
+}
+
 /** Render and optionally install the supervised serve service for the current platform. */
 export async function installServeService(
   options: {
@@ -176,7 +185,8 @@ export async function installServeService(
     writeSystemdUnitSafely(spec.unitPath, spec.content, existing, options.force === true)
   } else {
     mkdirSync(dirname(spec.unitPath), { recursive: true })
-    writeFileSync(spec.unitPath, spec.content, { mode: 0o644 })
+    const content = keepLaunchAgentEnv(spec.content, readLaunchAgent(spec.unitPath))
+    writeFileSync(spec.unitPath, content, { mode: 0o644 })
   }
   if (spec.logPath) {
     mkdirSync(dirname(spec.logPath), { recursive: true, mode: 0o700 })

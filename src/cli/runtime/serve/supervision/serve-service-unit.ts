@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { SERVE_LAUNCHD_LABEL_PREFIX } from '../../../../shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
+import { INTERACTIVE_PROCESS_TYPE } from '#shared/fork/serve-launch-agent'
 import { resolveServeBindValue } from '../../commands/serve-bind-flag'
 import { getOptionalServePort } from '../../commands/serve-port-flag'
 
@@ -166,6 +167,7 @@ ${envEntries}
     <key>SuccessfulExit</key>
     <false/>
   </dict>
+${INTERACTIVE_PROCESS_TYPE}
   <key>ThrottleInterval</key>
   <integer>10</integer>
   <key>ExitTimeOut</key>

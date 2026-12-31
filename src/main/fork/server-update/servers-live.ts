@@ -4,6 +4,7 @@
 // Keep electron out of this file: orcad calls the start-up hook too.
 import { randomUUID } from 'node:crypto'
 import { readFile, writeFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { listEnvironments } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
@@ -15,6 +16,7 @@ import {
   type ForkServerUpdateSettings
 } from '../../../shared/fork/server-update'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
+import { raiseLaunchAgentPriority } from './launch-agent-priority'
 import { settleForkServerUpdateAtStart } from './server-update-state'
 import {
   createForkServersRunRegistry,
@@ -124,6 +126,15 @@ async function runForkServerUpdateStart(runtime: ForkServersRuntime): Promise<vo
   if (settled) {
     console.log(`[fork-server-update] ${settled.kind} ${settled.phase}: ${settled.message ?? ''}`)
   }
+  await raiseLaunchAgentPriority({
+    platform: process.platform,
+    homeDir: homedir(),
+    userDataPath: userData
+  }).then(
+    (path) =>
+      path && console.log(`[fork-server-update] ${path} now asks macOS for full speed when loaded`),
+    (error: unknown) => console.warn('[fork-server-update] the LaunchAgent was not updated:', error)
+  )
   const config = readForkServerUpdateConfig(settingsOf(runtime))
   if ('error' in config || !config.auto || !isForkReleaseVersion(version)) {
     return

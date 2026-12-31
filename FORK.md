@@ -10346,6 +10346,17 @@ ones `SLRM-123 `).
   - Code is in `src/shared/fork/server-update*.ts`, `src/main/fork/server-update/`,
     `src/main/runtime/rpc/methods/fork/fork-server-update.ts`, `src/cli/fork/servers-*` and
     `src/renderer/src/fork/server-update/`.
+  - **Full speed on macOS (BAD-2310).** macOS runs a LaunchAgent without a `ProcessType` with less CPU and
+    disk priority, so a headless server's Git and agents ran slower than the same work in Terminal. The plist
+    `orca serve service install` writes now says `Interactive`. The Linux unit is unchanged.
+    - **An installed plist** gets the key at the server's first start after an update; everything else in it
+      stays, a `ProcessType` somebody chose too, and only the plist of this data folder is touched.
+      Installing again keeps the environment variables added to the old one.
+    - **When it takes effect.** launchd reads the plist when it loads it, so the restart after an update still
+      runs at the old priority: the next login or `orca serve service install` picks it up.
+    - Built and tested on Linux as text; the gain on a Mac was not measured there. Code:
+      `src/shared/fork/serve-launch-agent.ts`, `launch-agent-priority.ts`. Test:
+      `launch-agent-priority.test.ts`.
 
 - **Device approval (SLRM-2271).** Off by default (`forkDeviceApproval`, Settings > Blackfish >
   Remote servers > Device approval). A device that pairs with this host waits until it is
@@ -18947,6 +18958,7 @@ Apply these in this order. Each one is a single commit.
 972. `BAD-2296 A bot's Automations tab keeps a failed run behind checks that had nothing to do, as the Automations page does`
 973. `BAD-2319 A renewed sign-in the disk or keychain refuses is used from memory and saved later`
 974. `BAD-2325 A tool's sign-in request checks the address it connects to, inside the connection`
+975. `BAD-2310 The macOS serve LaunchAgent asks for full speed, and an installed one is updated with its environment kept`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -22269,6 +22281,10 @@ Upstream files only get short hooks, which keeps merges small:
 - A sign-in's address (BAD-2325): `secure-oauth-fetch.ts` asks `clientRoute` how a request goes out and sends
   a direct one through `guardedDirectFetch`; upstream's check before the request stays for a proxy. A merge
   that drops it fails `oauth-address-guard.test.ts`.
+- The LaunchAgent's priority (BAD-2310): `renderLaunchAgent` (`serve-service-unit.ts`) writes
+  `INTERACTIVE_PROCESS_TYPE` and `installServeService` (`serve-service.ts`) writes a plist through
+  `keepLaunchAgentEnv`. A merge that drops either fails `launch-agent-priority.test.ts`. The call at start is
+  in a fork file (`servers-live.ts`) and has no test.
 
 `config/electron-builder.config.cjs` is upstream's. Commit 1 edited it and commit 7 restores
 it, so the series leaves it as upstream has it, except one line (BAD-971): `ORCA_MAC_TEAM_ID` reads
