@@ -6,6 +6,10 @@ import type { WorkerThreadGitEnvRecipe } from './worker-thread-child-process-pro
 const GIT_CONFIG_WSLENV_KEY_RE = /^GIT_CONFIG_(?:COUNT|KEY_\d+|VALUE_\d+)$/
 const GIT_CONFIG_INDEXED_KEY_RE = /^GIT_CONFIG_(?:KEY|VALUE)_(\d+)$/
 
+// Fork (BAD-2309): ORCA_HOST_CREDENTIAL_ENV_KEYS, which Git and its hooks do not get.
+const HOST_CREDENTIAL_KEY_RE =
+  /^ORCA_(?:AZURE_DEVOPS_(?:TOKEN|PAT|ACCESS_TOKEN)|GITEA_TOKEN|BITBUCKET_(?:ACCESS|API)_TOKEN|CLOUD_AUTH_TOKEN|OWNER_TOKEN)$/i
+
 function addWslEnvKeys(env: Record<string, string | undefined>, keys: readonly string[]): void {
   let existing = env.WSLENV
   for (const key of Object.keys(env)) {
@@ -71,6 +75,9 @@ export function applyWorkerGitEnvRecipe(
   platform: NodeJS.Platform = process.platform
 ): NodeJS.ProcessEnv {
   const next: NodeJS.ProcessEnv = { ...baseEnv }
+  for (const key of Object.keys(next).filter((name) => HOST_CREDENTIAL_KEY_RE.test(name))) {
+    delete next[key]
+  }
   if (recipe.nonInteractive || recipe.untranslatedOutput) {
     next.LANGUAGE = 'en'
     next.LC_ALL = 'en_US.UTF-8'

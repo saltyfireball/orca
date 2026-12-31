@@ -5,6 +5,7 @@
 import { spawnProcess } from '@orca/process-host'
 import type { ChildProcess } from 'node:child_process'
 import { homedir } from 'node:os'
+import { processEnvWithoutAgentSession } from '#shared/agent-launch/startup/parent-agent-session-env'
 import {
   judgeInput,
   parseJudgeVerdict,
@@ -33,7 +34,7 @@ export function runGoalJudge(
         ...shellLineSpec(command),
         cwd: homedir(),
         detached: process.platform !== 'win32',
-        env: process.env,
+        env: processEnvWithoutAgentSession(),
         stdio: ['pipe', 'pipe', 'ignore']
       })
     } catch {

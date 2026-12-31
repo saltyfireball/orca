@@ -1,5 +1,6 @@
 import type { Worker } from 'node:worker_threads'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { ORCA_HOST_CREDENTIAL_ENV_KEYS } from '#shared/agent-launch/startup/parent-agent-session-env'
 import { applyWorkerGitEnvRecipe } from '../../../worker-thread-child-process/worker-thread-git-env'
 import { createWorkerThreadChildProcessTestEntry } from '../../../worker-thread-child-process/worker-thread-child-process-worker.test-fixtures'
 import {
@@ -39,6 +40,20 @@ describe('worker-composed Git env recipe', () => {
     }
   })
 
+  it('gives Git none of the credentials agents do not get (BAD-2309)', () => {
+    const base = Object.fromEntries(
+      [...ORCA_HOST_CREDENTIAL_ENV_KEYS, 'GH_TOKEN'].map((name) => [name, 'dummy'])
+    )
+    for (const recipe of [{ nonInteractive: true }, { optionalLocksDisabled: true }] as const) {
+      for (const env of [
+        applyGitEnvRecipe(recipe, base, 'linux'),
+        applyWorkerGitEnvRecipe(recipe, base, 'linux')
+      ]) {
+        expect(Object.keys(env).filter((name) => name in base)).toEqual(['GH_TOKEN'])
+      }
+    }
+  })
+
   it('matches main-composed env for prompt guard, BatchMode SSH, locale pin, WSLENV, and optional locks', () => {
     vi.stubEnv('WSLENV', 'PARENT/u')
     const baseEnvs: NodeJS.ProcessEnv[] = [
@@ -53,6 +68,7 @@ describe('worker-composed Git env recipe', () => {
       { PATH: '/usr/bin', GIT_CONFIG_COUNT: undefined },
       { WSLENV: 'A/p:a:A/p:GIT_TERMINAL_PROMPT/u', wslenv: 'B/u:A/w:gcm_interactive' },
       { WslEnv: '' },
+      { PATH: '/usr/bin', ORCA_OWNER_TOKEN: 'dummy', Orca_Gitea_Token: 'dummy', GH_TOKEN: 'kept' },
       Object.assign(Object.create({ GIT_ASKPASS: '/proto/askpass', SSH_ASKPASS: '/proto/ssh' }), {
         PATH: '/usr/bin'
       })

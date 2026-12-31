@@ -1,5 +1,6 @@
 import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
 import { gitCredentialPromptGuardEnv } from '../../../../shared/git/commands/git-credential-prompt-env'
+import { withoutHostCredentials } from '#shared/fork/host-credential-env'
 import { UNTRANSLATED_GIT_OUTPUT_ENV } from '../../../../shared/git/commands/git-output-locale'
 
 export type GitEnvRecipe = {
@@ -20,7 +21,7 @@ export function applyGitEnvRecipe(
   } else if (recipe.untranslatedOutput) {
     next = baseGitProcessEnv(baseEnv)
   } else {
-    next = { ...baseEnv }
+    next = withoutHostCredentials(baseEnv)
   }
   if (recipe.optionalLocksDisabled) {
     next.GIT_OPTIONAL_LOCKS = '0'
@@ -71,7 +72,11 @@ export const PATHSPEC_MODE_RESET_GIT_ENV = {
 
 /** Base env for every local Git child: English diagnostics for parsers, default pathspec semantics. */
 export function baseGitProcessEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
-  return { ...env, ...UNTRANSLATED_GIT_OUTPUT_ENV, ...PATHSPEC_MODE_RESET_GIT_ENV }
+  return {
+    ...withoutHostCredentials(env),
+    ...UNTRANSLATED_GIT_OUTPUT_ENV,
+    ...PATHSPEC_MODE_RESET_GIT_ENV
+  }
 }
 
 export function promptGuardGitEnv(

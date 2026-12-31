@@ -1,15 +1,22 @@
-// BAD-2259: with the owner token and Orca's own credentials set where Orca starts, nothing an agent
-// runs in or reads the output of finds them: a chat, a terminal, a done check, an automation's
-// precheck and a workspace hook. The real runners print what their command got.
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+// BAD-2259, BAD-2309: with the owner token and Orca's own credentials set where Orca starts, nothing an
+// agent runs in, writes or reads the output of finds them: a chat, a terminal, a done check, an
+// automation's precheck, a workspace hook, the goal judge, the idle classifier and a Git hook. The real
+// runners print what their command got.
+import { once } from 'node:events'
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { readIdleRecoverySettings } from '#shared/fork/idle-recovery-settings'
 import { runAutomationPrecheck } from '../../automations/dispatch/precheck-runner'
+import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
+import { gitSpawnAfterWindowsEnvironmentReady } from '../../git/command-runner/git-spawn'
 import { buildInheritedLocalPtyEnvironment } from '../../providers/local-pty/local-pty-spawn-environment'
 import { structuredAgentBaseEnvironment } from '../../runtime/agent-session/environment/structured-agent-shell-environment'
 import { runHook } from '../../workspace-hooks/hooks'
 import { localCheckRunner } from '../completion-contract/check-runner'
+import { runGoalJudge } from '../goal-loop/goal-judge'
+import { classifyIdleRecoveryEnding } from '../idle-recovery/idle-recovery-classifier'
 
 const HIDDEN = {
   ORCA_OWNER_TOKEN: 'orcaown_dummy',
@@ -84,4 +91,68 @@ it('a chat and a terminal', () => {
     expect(named(chat), `inheritAll ${inheritAll}`).toEqual(KEPT)
   }
   expect(named(buildInheritedLocalPtyEnvironment(undefined))).toEqual(KEPT)
+})
+
+/** What a command printed that keeps its output to itself: its standard output goes to a file. */
+const kept = (): { command: string; read: () => unknown } => {
+  const file = join(dir, 'seen.txt')
+  return { command: `${command} > "${file}"`, read: () => printed(readFileSync(file, 'utf8')) }
+}
+
+it('the goal judge', async () => {
+  const judge = kept()
+  await runGoalJudge(judge.command, 'The checks pass.', 'Done.', { timeoutMs: 30_000 })
+  expect(judge.read()).toEqual(KEPT)
+})
+
+it('the idle classifier', async () => {
+  const classifier = kept()
+  await classifyIdleRecoveryEnding(
+    {
+      version: 1,
+      chat: { id: 'chat-1', kind: 'chat', agent: 'claude', cwd: dir, title: 'Sample' },
+      request_source: 'user',
+      role: 'standalone',
+      last_user_request: 'Run the checks.',
+      last_assistant_message: 'I will run them next.',
+      idle_seconds: 60,
+      background_pending: false,
+      scheduled_wake: false,
+      wakes_this_turn: 0,
+      max_wakes: 2
+    },
+    readIdleRecoverySettings({
+      forkIdleSweepMode: 'wake',
+      forkIdleSweepClassifierCommand: classifier.command,
+      forkIdleSweepClassifierTimeoutSeconds: 30
+    })
+  )
+  expect(classifier.read()).toEqual(KEPT)
+})
+
+it('a Git hook, from each way Orca starts Git', async () => {
+  const hook = kept()
+  const git = (args: string[], env?: NodeJS.ProcessEnv) =>
+    gitExecFileAsync(args, { cwd: dir, ...(env ? { env } : {}) })
+  await git(['init', '-q'])
+  const identity = ['-c', 'user.name=Sample', '-c', 'user.email=sample@example.test']
+  await git([...identity, '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'a'])
+  const path = join(dir, '.git', 'hooks', 'post-checkout')
+  writeFileSync(path, `#!/bin/sh\n${hook.command.replaceAll('\\', '/')}\n`)
+  chmodSync(path, 0o755)
+  const seen = async (start: () => Promise<unknown>): Promise<unknown> => {
+    rmSync(join(dir, 'seen.txt'), { force: true })
+    await start()
+    return hook.read()
+  }
+  expect(await seen(() => git(['checkout', '-q', '-b', 'one']))).toEqual(KEPT)
+  expect(await seen(() => git(['checkout', '-q', '-b', 'two'], { ...process.env }))).toEqual(KEPT)
+  const spawned = async (): Promise<void> => {
+    const child = await gitSpawnAfterWindowsEnvironmentReady(['checkout', '-q', '-b', 'three'], {
+      cwd: dir,
+      stdio: 'ignore'
+    })
+    await once(child, 'close')
+  }
+  expect(await seen(spawned)).toEqual(KEPT)
 })

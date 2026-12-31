@@ -12,6 +12,7 @@ import { spawnProcess } from '@orca/process-host'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
 import type { ChildProcess } from 'node:child_process'
 import { homedir } from 'node:os'
+import { processEnvWithoutAgentSession } from '#shared/agent-launch/startup/parent-agent-session-env'
 import {
   parseIdleRecoveryVerdict,
   tailForIdleRecoveryClassifier,
@@ -90,7 +91,7 @@ function runClassifierCommand(
         ...shellLineSpec(command),
         cwd: homedir(),
         detached: process.platform !== 'win32',
-        env: process.env,
+        env: processEnvWithoutAgentSession(),
         stdio: ['pipe', 'pipe', 'ignore']
       })
     } catch {

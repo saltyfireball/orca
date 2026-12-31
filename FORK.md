@@ -13035,7 +13035,17 @@ ones `SLRM-123 `).
       before. The help names the file first and says not to export the token in a shell profile.
     - **A login shell that exports the token brings it back.** Orca cleans what it hands a terminal, and
       the shell in it then reads the user's own profile. Keep the token in the file.
-    - Test: `agent-env-credentials.test.ts` (the three real runners, a chat, a terminal).
+    - **The goal judge, the idle classifier and Git (BAD-2309).** The first two are the owner's commands
+      and often agents themselves; Git runs hooks an agent can write. So the runners that get no host
+      credential are: a done check, an automation's precheck, a workspace hook, the goal judge, the idle
+      classifier, and every Git that Orca starts through its Git runner, on the main thread and on the
+      worker. Git loses only the eight names of `ORCA_HOST_CREDENTIAL_ENV_KEYS`. No credential helper of
+      Orca's reads one: they serve Orca's own calls to those services. A helper the user wrote that reads
+      one of them (`ORCA_GITEA_TOKEN`, say) must read another variable or a file, as it already must in an
+      Orca terminal; `GH_TOKEN` and the user's other variables still reach Git and its helpers.
+    - Not covered: Git that another program starts, such as `gh`, and the few reads that start Git without
+      the runner.
+    - Test: `agent-env-credentials.test.ts` (the real runners, a chat, a terminal, a post-checkout hook).
 
 - **Tasks GitHub list: one slow project cannot block the rest (BAD-703).** The Tasks > GitHub
   list (PRs and Issues, All projects) merged every project's answer with one `Promise.all`, and
@@ -18837,6 +18847,7 @@ Apply these in this order. Each one is a single commit.
 960. `BAD-2328 On Windows a companion checkout, a failed multi-repo create, a Lost work delete, a finished worker's nested worktree and a failed snapshot restore are removed without following a junction, so the folder behind it keeps its files`
 961. `BAD-2307 Deleting a folder from a phone or a paired computer stops at a separate repository that holds work or cannot be read and names its commits; only a person's second yes deletes it`
 962. `BAD-2305 A saved custom agent a chat starts with orca agent launch runs no wider than that chat's permission mode`
+963. `BAD-2309 The goal judge, the idle classifier and the Git Orca starts, with its hooks, do not get the owner token or Orca's host credentials`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -22050,7 +22061,11 @@ Upstream files only get short hooks, which keeps merges small:
 - Credentials kept from agents (BAD-2259): `parent-agent-session-env.ts` lists
   `ORCA_CLOUD_AUTH_TOKEN` and `FORK_OWNER_TOKEN_ENV`; `precheck-runner.ts` and `hooks.ts` start from
   `processEnvWithoutAgentSession()` where upstream spreads `process.env`. A merge that drops one fails
-  `agent-env-credentials.test.ts`.
+  `agent-env-credentials.test.ts`. For Git (BAD-2309) `git-process-env.ts` (`baseGitProcessEnv`,
+  `applyGitEnvRecipe`) starts from `withoutHostCredentials(...)`; dropping it fails that test. The worker's
+  copy, `worker-thread-git-env.ts`, has the names in a pattern of its own: any import there puts the
+  worker over its size budget in the desktop build. `git-process-env-worker.test.ts` fails when the
+  pattern is dropped or upstream adds a key it does not match.
 - A chat's `terminal create` (BAD-2266): `terminal-lifecycle-methods.ts` wraps the `terminal.create`
   handler in `forkWithinCallerMode`, and `forkMcpTerminal` (`terminal-startup-hooks.ts`) calls
   `limitBareAgentLaunch` first. A merge that drops one fails `starter-permission.test.ts`.
