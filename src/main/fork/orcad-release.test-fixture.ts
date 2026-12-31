@@ -160,7 +160,11 @@ export function orcadLab(prefix: string) {
     for (const name of servers.keys()) {
       await stop(name)
     }
-    const listed = spawnSync('ps', ['-axo', 'pid=,command='], { encoding: 'utf8' }).stdout
+    const listed = spawnSync('ps', ['-axo', 'pid=,command='], {
+      encoding: 'utf8',
+      // A list cut at the default 1 MB would leave a daemon running.
+      maxBuffer: 64 * 1024 * 1024
+    }).stdout
     const daemons = listed
       .split('\n')
       .filter((line) => line.includes(root) && line.includes(join('data', 'daemon')))

@@ -232,7 +232,11 @@ describe.skipIf(!enabled)('orcad loads agent and MCP profiles (release build)', 
       await exited
     }
     // The terminal daemon outlives orcad by design; stop the one this orcad started, by its pid.
-    const listed = spawnSync('ps', ['-axo', 'pid=,command='], { encoding: 'utf8' }).stdout
+    const listed = spawnSync('ps', ['-axo', 'pid=,command='], {
+      encoding: 'utf8',
+      // A list cut at the default 1 MB would leave a daemon running.
+      maxBuffer: 64 * 1024 * 1024
+    }).stdout
     for (const line of listed.split('\n')) {
       if (root && line.includes(join(root, 'data', 'daemon'))) {
         process.kill(Number(line.trim().split(/\s+/)[0]), 'SIGTERM')

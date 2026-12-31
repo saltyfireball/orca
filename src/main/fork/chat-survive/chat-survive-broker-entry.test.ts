@@ -331,7 +331,11 @@ describe.each(MODES)('chat-survive broker process ($name)', ({ options }) => {
 
 /** Every process's pid, parent pid and command line, from ps (macOS has no /proc). */
 function processTable(): { pid: number; ppid: number; args: string }[] {
-  return execFileSync('ps', ['-A', '-o', 'pid=,ppid=,args='], { encoding: 'utf8' })
+  return execFileSync('ps', ['-A', '-o', 'pid=,ppid=,args='], {
+    encoding: 'utf8',
+    // A busy machine's command lines pass the default 1 MB.
+    maxBuffer: 64 * 1024 * 1024
+  })
     .split('\n')
     .map((line) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line))
     .filter((match) => match !== null)

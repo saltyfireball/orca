@@ -116,6 +116,7 @@ const darwin: ProcessTable = {
     const out = execFileSync('/bin/ps', ['-A', '-o', 'pid=,ppid=,pgid=,tpgid=,state=,lstart='], {
       encoding: 'utf8',
       timeout: 3_000,
+      maxBuffer: 16 * 1024 * 1024,
       env: PS_ENV
     })
     const rows: ProcessRow[] = []
