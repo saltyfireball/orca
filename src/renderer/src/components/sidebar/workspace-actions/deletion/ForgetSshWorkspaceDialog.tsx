@@ -34,6 +34,7 @@ import {
 } from './worktree-delete-request'
 import { showWorkspaceListChangedToast } from '../../worktree-list/listing/stale-workspace-list-toast'
 import { leaveActiveWorktreeBeingDeleted } from '@/lib/workspace/activation/active-worktree-removal-successor'
+import { forkTellAutomationsLeftByWorkspaces } from '@/fork/automations-left/automations-left'
 import { appStoreActions } from '@/store/actions'
 
 type ForgetSshWorkspaceModalData = {
@@ -171,6 +172,7 @@ export function ForgetSshWorkspaceDialog(): React.JSX.Element | null {
         }
         return
       }
+      void forkTellAutomationsLeftByWorkspaces([removalTarget])
       done()
     } catch (err) {
       toast.error(errorMessage(err))

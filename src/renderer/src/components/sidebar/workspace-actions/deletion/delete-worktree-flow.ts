@@ -33,6 +33,7 @@ import {
   wslOfflineWorkspaceDistro
 } from './wsl-offline-workspace-forget'
 import { collectRemovalUnsavedFiles } from '@/lib/editor/unsaved-files/removal-unsaved-editor-files'
+import { forkTellAutomationsLeftByWorkspaces } from '@/fork/automations-left/automations-left'
 import { runUnlessUnsavedInOtherWindow } from './other-window-unsaved-files'
 
 function refuseMissingWorktree(worktreeId: string): void {
@@ -138,7 +139,10 @@ export function runWorktreeDelete(worktreeId: string, options: WorktreeDeleteOpt
   if (skipConfirm && !hasLineageChildren) {
     runUnlessUnsavedInOtherWindow(
       [target],
-      () => void runWorktreeDeletesInParallel([target]),
+      () =>
+        void runWorktreeDeletesInParallel([target], {
+          onForceDeleted: (deleted) => void forkTellAutomationsLeftByWorkspaces([deleted])
+        }).then(forkTellAutomationsLeftByWorkspaces),
       () => runWorktreeBatchDelete(toWorktreeDeleteIdentities([target]), { forceConfirm: true })
     )
     return
@@ -213,8 +217,12 @@ export function runWorktreeBatchDelete(
   if (skipConfirm) {
     const deleteNow = (): void =>
       void runWorktreeDeletesInParallel(targets, {
-        onForceDeleted: (deletedTarget) => options.onDeleted?.([deletedTarget])
+        onForceDeleted: (deletedTarget) => {
+          void forkTellAutomationsLeftByWorkspaces([deletedTarget])
+          options.onDeleted?.([deletedTarget])
+        }
       }).then((deletedTargets) => {
+        void forkTellAutomationsLeftByWorkspaces(deletedTargets)
         if (deletedTargets.length > 0) {
           options.onDeleted?.(deletedTargets)
         }

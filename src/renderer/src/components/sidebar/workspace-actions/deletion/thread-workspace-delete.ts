@@ -22,6 +22,7 @@ import { isThreadWorktree } from '#shared/folder-workspaces/thread-home-worktree
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { folderWorkspaceKey, parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { Worktree } from '#shared/worktree/types'
+import { forkTellAutomationsLeftByWorkspaces } from '@/fork/automations-left/automations-left'
 import {
   blockRemovalForUnsavedFiles,
   blockRemovalForUnsavedFilesInAnyWindow
@@ -241,19 +242,20 @@ export async function requestThreadDelete(targets: readonly ThreadDeleteTarget[]
   }
 }
 
+/** Resolves the workspaces that were deleted. */
 export async function deleteThreadWorkspaces(
   targets: readonly ThreadDeleteTarget[]
-): Promise<void> {
+): Promise<ReturnType<typeof purgeTarget>[]> {
   if (await blocked(targets)) {
-    return
+    return []
   }
-  await runDeleteThreadWorkspaces(targets)
+  return runDeleteThreadWorkspaces(targets)
 }
 
 async function runDeleteThreadWorkspaces(
   targets: readonly ThreadDeleteTarget[],
   options?: { skipConfirm?: boolean }
-): Promise<void> {
+): Promise<ReturnType<typeof purgeTarget>[]> {
   const skipConfirm = options?.skipConfirm === true
   const state = useAppStore.getState()
   const rows = targets.map((target) => {
@@ -265,9 +267,10 @@ async function runDeleteThreadWorkspaces(
     }
   })
   if (rows.some(({ key }) => state.deleteStateByWorktreeId[key]?.isDeleting)) {
-    return
+    return []
   }
   state.markWorktreesQueuedForDeletion(targets.map(purgeTarget))
+  const removed: ReturnType<typeof purgeTarget>[] = []
   const failed: string[] = []
   const reask: ThreadDeleteTarget[] = []
   for (const { target, key, name } of rows) {
@@ -302,6 +305,8 @@ async function runDeleteThreadWorkspaces(
         reask.push(target)
       } else if (deleted === false) {
         failed.push(name)
+      } else if (deleted) {
+        removed.push(purgeTarget(target))
       }
     } catch (error) {
       console.error('[threads] Failed to delete thread', error)
@@ -316,7 +321,11 @@ async function runDeleteThreadWorkspaces(
       description: name
     })
   }
+  if (skipConfirm) {
+    void forkTellAutomationsLeftByWorkspaces(removed)
+  }
   if (reask.length > 0) {
     await askWithGuard(reask)
   }
+  return removed
 }

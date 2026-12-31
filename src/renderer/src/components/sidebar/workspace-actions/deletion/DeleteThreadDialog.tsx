@@ -19,6 +19,10 @@ import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/executi
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import {
+  AutomationsLeftNotice,
+  useAutomationsLeft
+} from '@/fork/automations-left/AutomationsLeftNotice'
 import { deleteThreadWorkspaces, type ThreadDeleteModalData } from './thread-workspace-delete'
 import {
   useNativeChatComposerDraftsLoaded,
@@ -56,6 +60,7 @@ export default function DeleteThreadDialog(): React.JSX.Element {
       })),
     [targets]
   )
+  const automationsLeft = useAutomationsLeft(purgeTargets, true)
   const draftsLoaded = useNativeChatComposerDraftsLoaded()
   const lostTextLines = useRemovalLostTextLines(purgeTargets, undefined, undefined, {
     includeSavedTerminals: false
@@ -80,7 +85,7 @@ export default function DeleteThreadDialog(): React.JSX.Element {
       persistConfirmationSkipPreference('skipDeleteThreadConfirm')
     }
     appStoreActions.closeModal()
-    void deleteThreadWorkspaces(targets)
+    void deleteThreadWorkspaces(targets).then(automationsLeft.pauseIfChosen)
   }
   return (
     <Dialog open onOpenChange={(open) => !open && appStoreActions.closeModal()}>
@@ -124,6 +129,7 @@ export default function DeleteThreadDialog(): React.JSX.Element {
             ))}
           </ul>
         ) : null}
+        <AutomationsLeftNotice automations={automationsLeft} />
         <DialogFooter
           start={
             allowSkipConfirm ? (

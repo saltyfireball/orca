@@ -19,6 +19,11 @@ import {
   getPresentNonBlankStringFlag
 } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
+import {
+  forkAutomationsLeftByWorkspace,
+  forkPrintAutomationsLeft,
+  forkWithAutomationsLeft
+} from '../fork/automations-left-note'
 import { followUpServerFlag } from '../hosts/remote-server-selection'
 import type { RuntimeClient } from '../runtime/client'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -145,13 +150,15 @@ export async function removeIfFolderWorkspace(
   if (folderId === undefined) {
     return false
   }
+  const left = await forkAutomationsLeftByWorkspace(client, folderWorkspaceKey(folderId))
   const result = await removeFolderWorkspace(client, flags, folderId)
   printHookWarning(result.result, json)
-  printResult(result, json, (value) =>
+  printResult(forkWithAutomationsLeft(result, left), json, (value) =>
     value.stopsCaller
       ? formatCallerStopAccepted('then stops listing it; the folder stays on disk.')
       : 'removed: true\nOrca no longer lists this folder workspace; the folder stays on disk.'
   )
+  forkPrintAutomationsLeft(left, json, followUpServerFlag(flags))
   return true
 }
 

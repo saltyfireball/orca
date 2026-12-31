@@ -9,6 +9,11 @@ import type { CommandHandler } from '../dispatch/dispatch'
 import { printHookWarning, printPreservedBranchWarning } from './worktree-removal-warnings'
 import { refuseRemovalWithHiddenEdits } from './worktree-removal-hidden-edits'
 import { requestWorktreeRemoval } from './worktree-removal-request'
+import {
+  forkAutomationsLeftByWorkspace,
+  forkPrintAutomationsLeft,
+  forkWithAutomationsLeft
+} from '../fork/automations-left-note'
 import { followUpServerFlag } from '../hosts/remote-server-selection'
 import { printWorktreeRemovalOutcome } from './worktree-removal-outcome'
 import { removeIfFolderWorkspace, setIfFolderWorkspace } from './folder-workspace-mutations'
@@ -282,6 +287,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     if (!force) {
       await refuseRemovalWithHiddenEdits(client, worktree, resolved.result.worktree)
     }
+    const left = await forkAutomationsLeftByWorkspace(client, resolved.result.worktree.id)
     const result = await requestWorktreeRemoval(
       client,
       {
@@ -298,6 +304,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     )
     printHookWarning(result.result, json)
     printPreservedBranchWarning(result.result, json)
-    printWorktreeRemovalOutcome(result, json)
+    printWorktreeRemovalOutcome(forkWithAutomationsLeft(result, left), json)
+    forkPrintAutomationsLeft(left, json, followUpServerFlag(flags))
   }
 }

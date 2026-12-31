@@ -45,6 +45,10 @@ import { useDetachWorktreeDeleteChildren } from './use-detach-worktree-delete-ch
 import { useDeleteWorktreeDialogDismissal } from './use-delete-worktree-dialog-dismissal'
 import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { appStoreActions } from '@/store/actions'
+import {
+  AutomationsLeftNotice,
+  useAutomationsLeft
+} from '@/fork/automations-left/AutomationsLeftNotice'
 import { useCancelledDialogFocus } from '@/components/dismiss/use-cancelled-dialog-focus'
 
 const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
@@ -92,7 +96,7 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
         : worktreeIds.map((id) => ({ id, hostId: undefined })),
     [worktreeDeleteIdentities, worktreeIds]
   )
-  const onDeleted =
+  const modalOnDeleted =
     typeof modalData.onDeleted === 'function'
       ? (modalData.onDeleted as (targets: WorktreeRemovalTarget[]) => void)
       : null
@@ -188,6 +192,15 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
     [deleteTargets, repos]
   )
   const unsavedFiles = useRemovalUnsavedFiles(discardTargets, isOpen)
+  const automationsLeft = useAutomationsLeft(discardTargets, isOpen)
+  const { pauseIfChosen } = automationsLeft
+  const onDeleted = useCallback(
+    (targets: WorktreeRemovalTarget[]): void => {
+      pauseIfChosen(targets)
+      modalOnDeleted?.(targets)
+    },
+    [modalOnDeleted, pauseIfChosen]
+  )
   const canForceDelete =
     !worktree?.taskFolderRoot && !isBatchDelete && (deleteState?.canForceDelete ?? false)
   const dialogError = resolveWorktreeDeleteDialogError({
@@ -245,7 +258,7 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
   )
 
   const handleForceDeletedFromToast = useCallback(
-    (deletedTarget: WorktreeRemovalTarget): void => onDeleted?.([deletedTarget]),
+    (deletedTarget: WorktreeRemovalTarget): void => onDeleted([deletedTarget]),
     [onDeleted]
   )
 
@@ -280,7 +293,7 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
         closeModal()
         void deletePromise.then((deletedTargets) => {
           if (deletedTargets.length > 0) {
-            onDeleted?.(deletedTargets)
+            onDeleted(deletedTargets)
           }
         })
       }
@@ -399,6 +412,13 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
             localFiles={atRiskLocalFilesByIdentity}
             itemClassName={hasBody ? 'pt-3' : undefined}
           />
+          {isMainWorktree ? null : (
+            <AutomationsLeftNotice
+              automations={automationsLeft}
+              disabled={isDeleting}
+              className={hasBody ? 'pt-3' : undefined}
+            />
+          )}
           <Collapse open={Boolean(dialogError)}>
             {dialogError ? (
               <div className={hasBody || Boolean(taskWarning) ? 'pt-3' : undefined}>

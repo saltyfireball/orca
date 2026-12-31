@@ -4,6 +4,7 @@ import { ConfirmContent } from '../../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
+import { useAutomationsLeftLine } from '../../fork/automations-left/automations-left-line'
 import {
   deleteLossAllowsForce,
   isFolderWorkspaceRemoval,
@@ -85,6 +86,12 @@ export function WorkspaceDeleteConfirmSheet(props: {
   const { row, onCancel, onDelete } = props
   const t = useMobileTranslation()
   const loss = useWorkspaceDeleteLoss(props)
+  const automationsLine = useAutomationsLeftLine({
+    hostId: props.hostId,
+    client: props.rowClient,
+    routeHost: props.routeHost,
+    workspaceId: row.worktreeId
+  })
   const name = row.displayName || row.repo
   const isFolder = isFolderWorkspaceRemoval(row)
   const line = lossLine(loss, t)
@@ -126,6 +133,7 @@ export function WorkspaceDeleteConfirmSheet(props: {
       details={
         <>
           {line ? <Text style={styles.loss}>{line}</Text> : null}
+          {automationsLine ? <Text style={styles.loss}>{automationsLine}</Text> : null}
           {detail ? (
             <Text style={styles.detail} numberOfLines={2}>
               {detail}

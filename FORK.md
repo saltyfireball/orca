@@ -11300,6 +11300,29 @@ ones `SLRM-123 `).
     `windows-side-removal.test.ts`, each path with real git. Off Windows a symlink and a `git` that
     empties linked folders stand in; `fork-windows-junction-test.yml` runs it with real junctions.
 
+- **Automations a deleted workspace leaves (BAD-2329).** An automation set to run in one workspace stayed on
+  after the workspace was deleted, and each run was then skipped as "no longer available"; nobody was told
+  at the delete.
+  - **The question names them.** Deleting a workspace, several, or a thread lists the repeating automations
+    still pointing there (five names, then a count) with an unticked "Pause after deleting". Ticked, they are
+    paused once the workspace is really gone; a delete that fails pauses nothing. No automations: the
+    question is as before.
+  - **Where nothing is asked** ("Don't ask again", a folder workspace, Remove from Orca on an SSH host), a
+    notice after the delete names them, with Pause. The phone's question names them and pauses nothing.
+  - **`orca worktree rm`** prints the names, the command that pauses each and the one that points it at
+    another workspace, on stderr, and goes on; `--json` has `automationsLeft`. It never pauses.
+  - **A chat marked as done:** a notice names the repeating automations it made, or that run in it, with
+    Pause. They keep running unless paused: a chat's own automation does not need the chat open.
+  - **Never in the way.** The list is read from the computer that stores the automations (this one for its
+    SSH hosts, a paired server for its own); one that does not answer names none. One-off waits are not named,
+    as on the Automations page. A name is printed without control characters.
+  - **Not covered:** removing a whole project or group, deleting a bot, a chat that is a terminal agent (its
+    row holds no Orca session), and automations a chat in the deleted workspace made that run elsewhere.
+  - **Code.** `src/shared/fork/automations-left.ts` (the rule and the pause),
+    `src/renderer/src/fork/automations-left/`, `src/cli/fork/automations-left-note.ts`,
+    `mobile/src/fork/automations-left/`. Test: `automations-left.test.ts`, the real `worktree rm` handler,
+    runtime, store and git. The dialogs were looked at as fixtures (`AutomationsLeftNotice.fixture.tsx`).
+
 - **A workspace delete stops at a mounted disk (BAD-2007).** A disk image, a second volume or a bind
   mount (a container's host folder) mounted inside a worktree was emptied when the workspace was
   deleted: `git worktree remove` walks into every directory it finds, so the files on the other disk
@@ -18959,6 +18982,7 @@ Apply these in this order. Each one is a single commit.
 973. `BAD-2319 A renewed sign-in the disk or keychain refuses is used from memory and saved later`
 974. `BAD-2325 A tool's sign-in request checks the address it connects to, inside the connection`
 975. `BAD-2310 The macOS serve LaunchAgent asks for full speed, and an installed one is updated with its environment kept`
+976. `BAD-2329 Deleting a workspace or marking a chat as done names the automations it leaves, and lets the person pause them`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -22285,6 +22309,15 @@ Upstream files only get short hooks, which keeps merges small:
   `INTERACTIVE_PROCESS_TYPE` and `installServeService` (`serve-service.ts`) writes a plist through
   `keepLaunchAgentEnv`. A merge that drops either fails `launch-agent-priority.test.ts`. The call at start is
   in a fork file (`servers-live.ts`) and has no test.
+- Automations a deleted workspace leaves (BAD-2329): the `worktree rm` handler (`worktree.ts`) and
+  `removeIfFolderWorkspace` read `forkAutomationsLeftByWorkspace` before the removal and print after it. A
+  merge that drops the first fails `automations-left.test.ts`. These have no test: `DeleteWorktreeDialog.tsx`
+  and `DeleteThreadDialog.tsx` draw `AutomationsLeftNotice` and call `pauseIfChosen` with what was removed
+  (`onDeleted` wraps the opener's; `deleteThreadWorkspaces` resolves the removed ones);
+  `delete-worktree-flow.ts`, `folder-workspace-delete.ts`, `thread-workspace-delete.ts` and
+  `ForgetSshWorkspaceDialog.tsx` call `forkTellAutomationsLeftByWorkspaces`; `archive` in
+  `use-thread-commands.ts` calls `forkTellAutomationsLeftByChat`; the phone's
+  `workspace-delete-confirm-sheet.tsx` shows `useAutomationsLeftLine`.
 
 `config/electron-builder.config.cjs` is upstream's. Commit 1 edited it and commit 7 restores
 it, so the series leaves it as upstream has it, except one line (BAD-971): `ORCA_MAC_TEAM_ID` reads

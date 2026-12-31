@@ -9,6 +9,7 @@ import {
 } from '@/lib/agent-session/open/chat-open-intent'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
+import { forkTellAutomationsLeftByChat } from '@/fork/automations-left/automations-left'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import type { AppState } from '@/store/types'
 import { snoozeBaseline } from '../snooze/thread-snooze'
@@ -268,6 +269,9 @@ function threadCommands(profile: Owner['profile']) {
         const reopen = closed && request.intent && !request.intent.moved()
         await undo(choice, record, reopen ? thread : undefined)
         return
+      }
+      if (active()) {
+        void forkTellAutomationsLeftByChat(record.chat, record.host)
       }
       if (options?.undoToast && active()) {
         toast(t('threads.markedDoneToast', 'Marked as done'), {

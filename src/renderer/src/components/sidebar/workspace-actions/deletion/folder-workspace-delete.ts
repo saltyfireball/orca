@@ -5,6 +5,7 @@ import type { FolderWorkspaceDeleteOptions } from '@/store/repos/repo-state'
 import { blockRemovalForUnsavedFilesInAnyWindow } from './removal-unsaved-files'
 import { getExecutionHostIdForFolderWorkspace } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import { forkTellAutomationsLeftByWorkspaces } from '@/fork/automations-left/automations-left'
 import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 
 const pendingFolderDeletes = new Map<string, Promise<boolean | null>>()
@@ -64,6 +65,10 @@ export function deleteFolderWorkspaceUnlessUnsaved(
         (!executionHostId || current.activeWorkspaceExecutionHostId === executionHostId)
       ) {
         current.setActiveWorktree(null)
+      }
+      // A thread's own question names them; a bot's and a group's removal takes more than a workspace.
+      if (deleted && !options?.threadDelete && !options?.remove && !options?.deletingGroupId) {
+        void forkTellAutomationsLeftByWorkspaces([{ id: workspaceKey, hostId: ownerHostId }])
       }
       return deleted
     })
