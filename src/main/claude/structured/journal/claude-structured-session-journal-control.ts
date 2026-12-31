@@ -1,3 +1,4 @@
+import { forkSessionSuggestions } from '../../../fork/claude-session-allow/claude-session-suggestions'
 import {
   bindClaudeContextUsageCapture,
   type ClaudeContextUsageCaptureOptions
@@ -62,6 +63,10 @@ export function createClaudeSessionJournalTranslator(
         handedOff: () => attempt.connection?.handedOff === true,
         bindPromptItemId: (itemId, promptKey) =>
           attempt.prompts.bindJournalItemId(itemId, promptKey),
+        forkSentSuggestions: (suggestions) => {
+          const session = currentSession()
+          return session ? forkSessionSuggestions(suggestions, session) : [...suggestions]
+        },
         acceptStartupFailure,
         fullAccessRefusalNotice: () => {
           const session = currentSession()

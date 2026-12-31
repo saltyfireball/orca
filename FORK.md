@@ -1956,6 +1956,20 @@ ones `SLRM-123 `).
     `claude-structured-prompt-ownership.ts` (`prepareClaudePromptReply` filters the suggestions) and
     `structured-agent-session-permission-option.ts` (the shown mode, with `running` read before it).
     Test: `claude-session-allow.test.ts` (the real prompt registry, permission callback and answer).
+  - **Allow for this session says what it allows (BAD-2322).** The card never named the rule Claude
+    suggested, so one press could allow every command with a prefix, or a folder, unseen. A Claude
+    approval now lists what the answer sends, in words: "Bash commands starting with: npm test", "Read in
+    the folder: /srv/data", "Every file edit in this chat (Accept edits)". Over four, the card gives the
+    count and Details has them all. With no suggestion it says only this request is allowed. Hidden
+    characters are marked as elsewhere on the card. A rule over 2 KB, or more than 64, cannot be shown,
+    so the lasting answer is not offered. A chat app posts the rules under the request; with no room for
+    them it says how many there are and does not offer or take that answer. Codex and ACP cards keep the
+    agent's own words. An older phone or desktop shows the card as before. Limits: the words are English
+    only; a chat moved to Ask while a card is open can still move to Accept edits without the card having
+    said so; a worker's card in its coordinator's chat never offered Claude's lasting answer. Code:
+    `src/main/fork/session-allow-rules/`, `src/shared/fork/session-allows.ts` and the two `session-allows`
+    card parts. Test: `session-allow-rules.test.ts` (the real approval, the journal's schema and the
+    chat apps' prompt and answer); the cards themselves are drawn by a fixture, not a test.
   - **Codex goal runs at the mode shown (BAD-2177).** Codex starts the turns of a goal by itself, at the
     policy of the last message, so a goal moved from Full access to Ask for approval wrote on without a
     question while the chat showed Ask for approval. A mode picked in a running Codex chat is now also
@@ -18930,6 +18944,7 @@ Apply these in this order. Each one is a single commit.
 970. `BAD-2315 A Pi command whose tool id an earlier turn used is shown in a row of its own`
 971. `BAD-2318 A /compact that waits for a running Claude or Codex turn offers Interrupt and send, which stops only the turn it was offered for`
 972. `BAD-2324 A run whose edits or commands were all declined, stopped or failed says it tried, and a mixed run counts only what was done`
+973. `BAD-2322 A Claude approval says what Allow for this session will allow, and a chat app that cannot show the rules does not offer it`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -22247,6 +22262,13 @@ Upstream files only get short hooks, which keeps merges small:
   the `tried` clause and words, which `native-chat-tool-run-label.ts`, the phone's
   `native-chat-tool-run-words.ts` and `mobile-native-chat-turn-summary.ts` fill. A merge that drops one
   fails `tried-tool-run-sentence.test.ts` or `tried-tool-runs.test.ts`.
+- What a lasting answer allows (BAD-2322): `claude-structured-prompt-items.ts` calls
+  `forkApprovalWithSessionAllows`, with the suggestions the chat's mode lets through
+  (`forkSentSuggestions` in `claude-structured-session-journal-control.ts`). `forkSessionAllows` is in the
+  approval's type and schema and in `chatApprovalFromJournal`; `NativeChatApprovalContext.tsx` and
+  `NativeChatApprovalCard.tsx`, and the phone's `MobileNativeChatPermissionContext.tsx` and
+  `MobileBotNeedsYouChoices.tsx`, draw it. `external-conversation-chat-prompts.ts` passes the whole
+  result to `forkChatOptions`. A merge that drops the host's part fails `session-allow-rules.test.ts`.
 
 `config/electron-builder.config.cjs` is upstream's. Commit 1 edited it and commit 7 restores
 it, so the series leaves it as upstream has it, except one line (BAD-971): `ORCA_MAC_TEAM_ID` reads

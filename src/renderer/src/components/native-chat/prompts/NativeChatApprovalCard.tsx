@@ -1,3 +1,4 @@
+import { forkSessionAllowsCounted } from '@/fork/session-allows/ForkSessionAllows'
 import { SecuritySurface } from '@/components/ui/security-surface'
 import { useId, useRef } from 'react'
 import { NativeChatApprovalContext, NativeChatApprovalRequest } from './NativeChatApprovalContext'
@@ -125,7 +126,8 @@ export function NativeChatApprovalCard({
     approval.decisionReason ||
     neededPath ||
     approval.subject ||
-    approval.detail
+    approval.detail ||
+    approval.forkSessionAllows
   )
   useNativeChatPromptCardFocus(cardRef, shouldFocus && !stacked)
   // The dock observes no box that grows with this capped content: a new countdown or detail asks it to re-fit.
@@ -236,6 +238,7 @@ export function NativeChatApprovalCard({
                   stacked={stacked}
                   contentId={contentId}
                   contentRef={contentRef}
+                  detailsOpen={quietDetailOpen}
                 >
                   <NativeChatApprovalRequest
                     approval={approval}
@@ -264,7 +267,7 @@ export function NativeChatApprovalCard({
                 renderOption={renderOption}
                 onOpenTerminal={onOpenTerminal}
                 details={
-                  showsQuietDetailToggle
+                  showsQuietDetailToggle || forkSessionAllowsCounted(approval.forkSessionAllows)
                     ? { open: quietDetailOpen, setOpen: setQuietDetailOpen }
                     : null
                 }

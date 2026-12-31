@@ -60,6 +60,7 @@ export function formatConnectorApprovalSummary(
     body,
     CONNECTOR_PROMPT_LIMITS.maxTextBytes,
     toolCut,
+    (text) => (options.markdown ? fenced(text) : text),
     (shown, limit) => formatWithin(shown, tool, options, limit)
   )
 }

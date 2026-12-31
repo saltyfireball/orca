@@ -265,6 +265,8 @@ export type AgentJournalApprovalItem = {
   declineFeedback?: true
   /** Fork BAD-2241: how many characters of the request the item does not hold. */
   forkCut?: number
+  /** Fork BAD-2322: what the lasting answer allows, in words; empty when only this request. */
+  forkSessionAllows?: string[]
   /** The provider asked about a command and did not say which: `detail` is at most its reason. */
   withoutCommand?: true
   detail: string | null
