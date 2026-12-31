@@ -13,10 +13,16 @@ import {
   type IdFlow
 } from './command-guards-id-sources'
 import { ruledName } from './command-guards-orca-names'
-import { commandReadings, noteCommandVars, type CommandVars } from './command-guards-command-vars'
+import {
+  commandReadings,
+  noteCommandVars,
+  valuesBefore,
+  type CommandVars
+} from './command-guards-command-vars'
 import { isUnseenProgram } from './command-guards-unseen'
 import { BracketPlaces, changeFolder, joinFolder, type Place } from './command-guards-place'
 import { stopsProcesses } from './command-guards-stop-processes'
+import { PartPlaces } from './command-guards-subshells'
 import { tokenize, type Segment } from './command-guards-tokens'
 import { substitutionsIn } from './command-guards-substitutions'
 import {
@@ -119,6 +125,24 @@ function fail(state: ReadState, why: string, part: string, scope: string, gaveUp
   }
 }
 
+/** BAD-2302: reads what one command runs with the variables `given` to it alone; a value the call set
+ *  before stays possible, since in double quotes the outer shell puts that one in. */
+function readGiven(state: ReadState, given: CommandVars, run: () => void): void {
+  const { commandVars } = state
+  const before = [...given.keys()].map((name) => [name, commandVars.get(name)] as const)
+  for (const [name, values] of given) {
+    commandVars.set(name, [...values, ...(commandVars.get(name) ?? [])])
+  }
+  run()
+  for (const [name, values] of before) {
+    if (values) {
+      commandVars.set(name, values)
+    } else {
+      commandVars.delete(name)
+    }
+  }
+}
+
 /** Whether the pipeline this segment feeds ends in something that may run its input as commands. */
 function feedsShell(segments: Segment[], index: number, vars: Vars): boolean {
   for (let i = index; segments[i]?.end === '|' && i + 1 < segments.length; i += 1) {
@@ -172,6 +196,7 @@ function read(
   let compound = false
   let place: Place = { cwd: startCwd, repo: startCwd, stack: [] }
   const brackets = new BracketPlaces()
+  const parts = new PartPlaces(segments)
   const idVars = new Map(flow.vars)
   const outAt: number[] = []
   const dynamic = segments.some((seg) => {
@@ -180,8 +205,8 @@ function read(
   })
   segments.forEach((seg, index) => {
     outAt.push(state.out.length)
-    // BAD-2252: a `cd` inside brackets ends with them.
-    place = brackets.placeIn(seg.bracket, place)
+    // BAD-2252: a `cd` inside brackets ends with them; BAD-2302: so does one in a pipe or before `&`.
+    place = parts.placeAt(index, brackets.placeIn(seg.bracket, place))
     const { cwd } = place
     const raw = withoutRedirects(seg.words)
     const readings = commandReadings(raw, state.commandVars)
@@ -241,9 +266,12 @@ function read(
       COMPOUND_ENDS.has(seg.words[0] ?? '') ||
       readings.some(({ words }) => isShellReader(words, vars) || functions.has(words[0])) ||
       feedsShell(segments, index, vars)
+    const given = valuesBefore(raw, state.commandVars)
     for (const doc of seg.docs) {
       if (runs || doc.unterminated) {
-        read(doc.body, cwd, state, depth + 1, true, new Map(), viewOf(readings[0]))
+        readGiven(state, given, () =>
+          read(doc.body, cwd, state, depth + 1, true, new Map(), viewOf(readings[0]))
+        )
       } else if (doc.kind === 'heredoc') {
         dataRanges.push(doc.range)
       }
@@ -310,11 +338,13 @@ function read(
       }
       told.add(same)
       const inner: IdFlow = { feed: piped.length > 0 ? piped : flow.feed, vars: idVars }
-      for (const script of [...unwrapped.scripts, ...shellScripts(name, args)]) {
-        read(script, at, state, depth + 1, true, vars, view, inner)
-      }
+      const scripts = [...unwrapped.scripts, ...shellScripts(name, args)]
       if (name === 'eval') {
-        read(args.join(' '), at, state, depth + 1, true, vars, view, inner)
+        scripts.push(args.join(' '))
+      }
+      const seen: Vars = new Map([...vars, ...[...given.keys()].map((key) => [key, null] as const)])
+      for (const script of scripts) {
+        readGiven(state, given, () => read(script, at, state, depth + 1, true, seen, view, inner))
       }
       if (unwrapped.unread) {
         fail(state, unwrapped.unread, raw.join(' '), blank(input, dataRanges))

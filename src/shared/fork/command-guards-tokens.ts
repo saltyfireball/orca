@@ -29,6 +29,8 @@ export type Segment = {
   runs: string[]
   /** What ended the segment: one of ; & | ( ) newline, doubled for && and ||, or '' at the end. */
   end: string
+  /** BAD-2302: what followed the brackets that closed after it (`(a) &`), and where it stood. */
+  after?: { end: string; bracket: Bracket | null }[]
   /** Inside a `<(...)` or `>(...)` process substitution. */
   proc: boolean
   /** The innermost bracket it is inside of: a `cd` in one ends with it (BAD-2252). */
@@ -37,6 +39,15 @@ export type Segment = {
 
 /** An open `(`, linked to the one around it, so a long run of them costs one step each. */
 export type Bracket = { outer: Bracket | null; depth: number }
+
+/** Whether `inner` is `outer` or inside of it; `null` is outside of every bracket. */
+export function isWithinBracket(inner: Bracket | null, outer: Bracket | null): boolean {
+  let at = inner
+  while (at !== outer && at !== null) {
+    at = at.outer
+  }
+  return at === outer
+}
 
 export type Tokens = {
   segments: Segment[]
@@ -180,9 +191,15 @@ export function tokenize(input: string): Tokens {
     if (words.length > 0 || docs.length > 0) {
       segments.push({ words, docs, runs, end, proc: proc > 0, bracket })
       casePattern = words.includes('case') && words.at(-1) === 'in'
-    } else if (end === '|' || end === '|&') {
+    } else {
       const last = segments.at(-1)
-      if (last && last.end !== '|') {
+      const closed =
+        last && last.bracket !== bracket && isWithinBracket(last.bracket, bracket) ? last : null
+      const told = closed?.after?.some((after) => after.bracket === bracket)
+      if (closed && !told && !['', '(', ')', '`'].includes(end)) {
+        closed.after = [...(closed.after ?? []), { end, bracket }]
+      }
+      if (last && end === '|') {
         last.end = '|'
       }
     }

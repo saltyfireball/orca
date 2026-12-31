@@ -86,6 +86,64 @@ describe('deletes after the folder moved', () => {
   })
 })
 
+// BAD-2302: a `cd` in a pipe or in a list sent to the background ends there. Each refused row, the
+// controls aside, was allowed before.
+describe('a cd beside the shell', () => {
+  it.each([
+    'cd sub && make & rm -rf ../x',
+    'cd sub && make &\nrm -rf ../x',
+    'cd sub && make > log 2>&1 & rm -rf ../x',
+    'cd sub && make &> log & rm -rf ../x',
+    'cd sub & rm -rf ../x',
+    'cd sub && (make) & rm -rf ../x',
+    'cd sub && (make; (ls)) & rm -rf ../x',
+    '(cd sub && make &\n rm -rf ../x)',
+    'cd sub | cat; rm -rf ../x',
+    'cd sub |& cat; rm -rf ../x',
+    'ls && cd sub | cat; rm -rf ../x',
+    '{ cd sub; make; } | tee log; rm -rf ../x',
+    '{ cd sub; make; } & rm -rf ../x',
+    'for d in a b; do cd sub; make; done | cat; rm -rf ../x',
+    'if true; then cd sub; fi & rm -rf ../x',
+    'case $1 in a) cd sub;; esac & rm -rf ../x',
+    '( (cd sub) & cd sub & ); rm -rf ../x', // control
+    // bash runs the last part beside itself, zsh in the shell: the folder may be either.
+    'ls | cd sub; rm -rf ../x',
+    'ls | while read -r d; do cd sub; done; rm -rf x',
+    'cd sub && make; rm -rf ../../x' // control
+  ])('%j is refused', (command) => {
+    expect(rule(command)).toBe('delete-outside-workspace')
+  })
+
+  it.each([
+    'cd sub && make & rm -rf build',
+    'cd sub && make 2>&1 && rm -rf ../dist',
+    'cd sub && make >&2 && rm -rf ../dist',
+    'cd sub && make &> log && rm -rf ../dist',
+    'cd sub 2>&1 && rm -rf ../dist',
+    'cd sub && make 2>&1 | tee log && rm -rf ../dist',
+    'cd sub && ls | head; rm -rf ../dist',
+    'cd sub; make & rm -rf ../dist',
+    'cd sub; (make) & rm -rf ../dist',
+    'cd sub; (make) | tee log; rm -rf ../dist',
+    'cd sub &&\n  (ls) |\n  cat\nrm -rf ../dist',
+    'cd /opt/tool && make & rm -rf build',
+    'cd sub && { ls; make; } | cat; rm -rf ../dist',
+    'cd sub && rm -rf ../dist & wait',
+    'cd sub | rm -rf build',
+    'for d in a b; do echo $d; done | cat; cd sub; rm -rf ../dist',
+    'if cd sub; then make; fi; rm -rf ../dist',
+    'ls | while read -r d; do cd sub; make; cd ..; done; rm -rf dist',
+    'ls | while read -r d; do (cd "$d" && make); done; rm -rf dist',
+    'a=(\n one\n two\n); cd sub; rm -rf ../dist',
+    'cd sub; f() {\n ls &\n}\nf; rm -rf ../dist',
+    'cd sub; (\n ls\n) & rm -rf ../dist',
+    'cat <<EOF | tee log\ncd /x &\nEOF\nrm -rf dist'
+  ])('%j is allowed', (command) => {
+    expect(rule(command)).toBe('allow')
+  })
+})
+
 describe('history rules with an unknown folder', () => {
   it.each([
     'cd - && git reset --hard',

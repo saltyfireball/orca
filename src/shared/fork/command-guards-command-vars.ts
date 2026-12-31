@@ -4,7 +4,7 @@
 // command-guards-unseen.ts answers for it. Pure.
 
 import type { Segment } from './command-guards-tokens'
-import { COMPOUND_WORDS } from './command-guards-words'
+import { COMPOUND_WORDS, SHELL_READERS, baseName } from './command-guards-words'
 import { unwrap, type Unwrapped } from './command-guards-wrappers'
 
 /** The values each variable may hold in the call, each as words. */
@@ -173,6 +173,28 @@ export function noteCommandVars(
       set(name, values)
     }
   })
+}
+
+/** BAD-2302: the values the assignments before a command (`P=pkill sh -c '$P node'`, also after `env`
+ *  or `sudo`) give it. The command's own words were read before they count: only what it runs sees them. */
+export function valuesBefore(raw: readonly string[], known: CommandVars): CommandVars {
+  const given: CommandVars = new Map()
+  const at = raw.findIndex((word) => !COMPOUND_WORDS.has(word) && word !== '!')
+  const words = at === -1 ? [] : raw.slice(at)
+  const wrapped = words.findIndex((word) => SHELL_READERS.has(baseName(word)))
+  const own = words.findIndex((word) => !SET.test(word))
+  if (own === -1) {
+    return given
+  }
+  for (const word of words.slice(0, Math.max(own, wrapped))) {
+    const [, name, plus, text] = SET.exec(word) ?? []
+    if (name !== undefined) {
+      const values = readValue(text, known)
+      const before = plus ? (given.get(name) ?? known.get(name) ?? []) : []
+      given.set(name, before.length > 0 ? append(before, values) : values)
+    }
+  }
+  return given
 }
 
 /** Every reading of a command: as `unwrap` reads it, with the values of a program named by a

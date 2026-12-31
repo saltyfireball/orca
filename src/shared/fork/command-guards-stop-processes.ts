@@ -2,17 +2,17 @@
 // stop every program of a name, and kill -1 every process of the user: the person's dev servers,
 // other agents, Orca itself. Stopping an exact process id, or its children, stays open.
 // BAD-2203: a kill whose ids were looked up by name does the same, and so does PowerShell's
-// Stop-Process -Name.
+// Stop-Process -Name. BAD-2302: and pm2 delete all, stop all and kill, and fuser -k.
 
 import type { CommandGuardVerdict } from './command-guards-rules'
 import type { SimpleCommand } from './command-guards-shell'
 
 const HINT =
-  'Stop only what you started, by its process id: `kill PID`, or `pkill -P PID` for its children (find the id of a port with `lsof -ti :PORT` and check what it is first). In PowerShell: `Stop-Process -Id PID`.'
+  'Stop only what you started, by its process id: `kill PID`, or `pkill -P PID` for its children (find the id of a port with `lsof -ti :PORT` and check what it is first). In PowerShell: `Stop-Process -Id PID`. A pm2 app by its name: `pm2 delete NAME`.'
 
 /** Whether a command of this name stops processes, by name or by id. */
 export const stopsProcesses = (name: string): boolean =>
-  /^(kill|killall|pkill|taskkill(\.exe)?)$/.test(name) || isStopProcess(name)
+  /^(kill|killall|pkill|taskkill(\.exe)?|pm2|fuser)$/.test(name) || isStopProcess(name)
 
 /** PowerShell reads its command names in any case on every system. */
 const isStopProcess = (name: string): boolean => /^(stop-process|spps)$/i.test(name)
@@ -103,6 +103,17 @@ function killTargets(args: readonly string[]): readonly string[] {
 const taskkillByName = (args: readonly string[]): boolean =>
   args.some((arg) => /^(\/\/?|-)im$/i.test(arg) || /^\s*imagename\s/i.test(arg))
 
+/** pm2's own word for every app; a name, an id or an ecosystem file is one the agent chose. */
+function pm2StopsAll(args: readonly string[]): boolean {
+  const [sub = '', ...names] = args.filter((arg) => !arg.startsWith('-'))
+  const asks = args.some((arg) => /^(-h|--help)$/.test(arg))
+  return !asks && (sub === 'kill' || (/^(delete|del|stop)$/.test(sub) && names.includes('all')))
+}
+
+/** `fuser -k 3000/tcp`, `-km`, `--kill`; a signal (`-KILL`) is in capitals. */
+const fuserKills = (args: readonly string[]): boolean =>
+  args.some((arg) => /^-[a-zA-Z]*k[a-zA-Z]*$|^--kill$/.test(arg))
+
 /** `Stop-Process -Name node`: PowerShell takes any unique start of a parameter's name. */
 const STOP_BY_NAME = /^-(n|na|nam|name|pro[a-z]*)(:|$)/i
 /** PowerShell's `kill` is Stop-Process; the shell's own `kill -n 9 PID` names a signal. */
@@ -154,6 +165,12 @@ function what(call: SimpleCommand): string | null {
   }
   if (name === 'pkill' && !onlyAsks(args) && !pkillLimited(args)) {
     return 'pkill stops every program that matches'
+  }
+  if (name === 'pm2' && pm2StopsAll(args)) {
+    return 'this pm2 command stops every app pm2 runs for this user'
+  }
+  if (name === 'fuser' && fuserKills(args)) {
+    return 'fuser -k stops whatever holds that port or file'
   }
   const kills = name === 'kill' || isStopProcess(name)
   if (kills && args.some((arg) => (name === 'kill' ? KILL_BY_NAME : STOP_BY_NAME).test(arg))) {

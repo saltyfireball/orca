@@ -11917,11 +11917,24 @@ ones `SLRM-123 `).
     commit --amend`too, with a reason that says so and names`git -C /full/path`; reads, plain commits
     and pushes run. After `cd "$(git rev-parse --show-toplevel)"`the branch is still known, the folder
     for deletes is not. Checked on 65,000 commands from agents' own sessions: one verdict changed, a
-    history rewrite in a`$(mktemp -d)`folder. Still open: a`cd` in a list sent to the background
-    (`cd sub && make & rm -rf ../x`) or in one part of a pipe is read as if it stayed, a `cd`that fails
+    history rewrite in a`$(mktemp -d)`folder. Still open: a`cd`that fails is read
     as if it worked, and`systemd-run --working-directory`is not read. Code:`command-guards-place.ts`,
     `bracket`in`command-guards-tokens.ts`, `chdirOf`in`command-guards-wrappers.ts`, `startFolder`in`command-guards-live.ts`; `readAgentHookCwd`in the stock`agent-tool-call-reader.ts`. Tests:
     `command-guards-place.test.ts`and the last block of`command-guards-live.test.ts`.
+
+    **pm2 and fuser, a variable before a shell, a `cd` beside the shell (BAD-2302).** The rule
+    `stop-other-processes` also refuses `pm2 delete all`, `pm2 stop all`, `pm2 kill` and `fuser -k`.
+    pm2 start, restart, stop and delete of a named app run, and so does `pm2 restart all`. In
+    `P=pkill sh -c '$P node'` the variable is read for what that shell runs (also behind `env` and
+    `sudo`, for `eval` and for a heredoc), and not for the rest of the line. A `cd` in a list ended by
+    `&`, or in one part of a pipe, ends with it, blocks and brackets included. After the last part of a
+    pipe that moved, the folder is unknown: bash runs that part beside itself, zsh does not. Checked on
+    101,000 commands from agents' own sessions: 11 verdicts changed, 9 `fuser -k` and 2 `pm2 kill`.
+    Still open: a pm2 of the agent's own (`PM2_HOME=/tmp/x pm2 kill`) is refused too, and a pm2 name
+    given as a pattern (`pm2 delete /api/`) runs. Code: `command-guards-subshells.ts`, `valuesBefore`
+    in `command-guards-command-vars.ts`. Tests: the BAD-2302 rows of `command-guards-place.test.ts`
+    and `command-guards-stop-processes.test.ts`.
+
     **Every name of the orca CLI (BAD-2279).** The rules on orca commands asked for a program named
     exactly `orca`, so an agent's `orca-ide worktree rm --force`and`$ORCA_CLI_COMMAND worktree rm
     --force`deleted a workspace, and each other orca rule was open the same way. All of them now hold
@@ -11948,6 +11961,7 @@ ones `SLRM-123 `).
     starting with a variable: one verdict changed, a pnpm option that is refused when pnpm is written
     out as well. Still open: a value from`read`, `printf -v` or a case change (`${R,,}`), `$1`, and one
     a loop sets after its use. Code: `command-guards-command-vars.ts`(the values) and`command-guards-unseen.ts`. Tests: the BAD-2282 cases of `server-claude-command-guard.test.ts`.
+
   - **Overrides.** `forkCommandGuardDisabledRules` (comma list, every project) and
     `orca command-guards allow|disallow <rule> [--project NAME|PATH|ID]` (per project, kept in
     `forkCommandGuardProjectRules` by project id). All are `orca settings` keys too.
@@ -18629,6 +18643,7 @@ Apply these in this order. Each one is a single commit.
 945. `BAD-2326 Two workers that mail each other are held at twice the wake limit and their coordinator is told; the coordinator's own mail and every report still go through`
 946. `BAD-2300 A rule on a GitHub event Blackfish Cloud does not send is refused when it is saved and an earlier one shows as not running, and Blackfish Cloud tells a rule or a pull request watch of a merge conflict, once per conflict`
 947. `BAD-2313 No fork state file in the repository: Pause all refuses a data folder that is not a full path, where a late test write landed, and a check fails when a root fork-*.json is committed`
+948. `BAD-2302 The command guard refuses pm2 delete all, stop all and kill, and fuser -k; reads a variable set before a shell call (P=pkill sh -c '$P node'); and ends a cd in a pipe or before & with that part`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

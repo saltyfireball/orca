@@ -170,6 +170,64 @@ describe('stop-other-processes (BAD-2179)', () => {
     expect(verdict(command)).toEqual({ allowed: true })
   })
 
+  // BAD-2302: a process manager's own word for everything, and whatever holds a port.
+  it.each([
+    'pm2 delete all',
+    'pm2 -s delete all',
+    'pm2 del all --silent',
+    'pm2 stop all',
+    'pm2 stop web all',
+    'pm2 kill',
+    'npx pm2 kill',
+    'sudo pm2 delete all',
+    'fuser -k 3000/tcp',
+    'fuser -k -n tcp 3000',
+    'fuser -n tcp -k 3000',
+    'fuser -KILL -k 3000/tcp',
+    'fuser -skn tcp 3000',
+    'fuser --kill 3000/tcp',
+    "P=pkill sh -c '$P node'",
+    'P=pkill bash -c "$P node"',
+    'P="pkill -f" sh -c \'$P node\'',
+    "A=1 P=pkill B=2 sh -c '$P node'",
+    "env P=pkill sh -c '$P node'",
+    "sudo P=pkill sh -c '$P node'",
+    "P=pkill eval '$P node'",
+    'P=pkill sh -c \'sh -c "\\$P node"\'',
+    "P=pkill bash <<'EOF'\n$P node\nEOF",
+    "if P=pkill sh -c '$P node'; then ls; fi",
+    'P=pkill; P=echo sh -c "$P node"'
+  ])('refuses %s', (command) => {
+    expect(verdict(command)).toMatchObject({ allowed: false, rule: 'stop-other-processes' })
+  })
+
+  it.each([
+    'pm2 restart web',
+    'pm2 start web',
+    'pm2 stop web',
+    'pm2 delete web',
+    'pm2 -s delete web && pm2 save',
+    'pm2 delete 3',
+    'pm2 start ecosystem.config.js --only web',
+    'pm2 start kill.js -- stop all',
+    'pm2 logs all --lines 20',
+    'pm2 jlist',
+    'pm2 kill --help',
+    'fuser 3000/tcp',
+    'fuser -v -n tcp 3000',
+    'fuser -l',
+    'npm install -g pm2',
+    'rg "pm2 delete all" docs',
+    'docker exec web pm2 kill',
+    "P=pkill sh -c 'echo done'",
+    "P=echo sh -c '$P node'",
+    'P=pkill sh -c true; $P node',
+    "NODE_ENV=test sh -c 'npm test'",
+    'PORT=3000 HOST=::1 bash -c "npm start"'
+  ])('allows %s', (command) => {
+    expect(verdict(command)).toEqual({ allowed: true })
+  })
+
   it('goes off like the other rules, and only by a person', () => {
     const off = { ...ctx, off: new Set(['stop-other-processes'] as const) }
     expect(evaluateCommandGuard('pkill -f node', off)).toEqual({ allowed: true })
