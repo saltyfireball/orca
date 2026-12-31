@@ -11,6 +11,7 @@ import type {
   BeforeQuitSignals
 } from './restart-guard-types'
 import type { BusyChat } from './busy-chats'
+import { FORK_SCHEDULE_UPDATE_HOLD_MS } from '../chat-schedules/schedule-holds'
 
 export type * from './restart-guard-types'
 
@@ -26,13 +27,18 @@ type Waiting = Intent & {
   remaining: BusyChat[]
   cancelTimer: () => void
   cap: Cap
+  since: number
 }
 /** BAD-1335: a remote-started install goes ahead at this time even with chats still busy. */
 type Cap = { at: number; minutes: number } | null
 
-/** A chat waiting on the user's answer is listed but never holds a "when idle" wait. */
-function holdsWait(chat: BusyChat): boolean {
-  return chat.activity.kind !== 'question'
+/** A chat waiting on the user's answer is listed but never holds a "when idle" wait. BAD-2314: a
+ *  schedule holds it too, for at most FORK_SCHEDULE_UPDATE_HOLD_MS. */
+function holdsWait(chat: BusyChat, waitedMs = 0): boolean {
+  return (
+    (chat.activity.kind !== 'question' && chat.activity.kind !== 'schedule') ||
+    (!!chat.schedules?.length && waitedMs < FORK_SCHEDULE_UPDATE_HOLD_MS)
+  )
 }
 
 export class RestartGuard {
@@ -259,7 +265,7 @@ export class RestartGuard {
   }
 
   private startWaiting(intent: Intent, busy: BusyChat[], cap: Cap): RestartGuardRequestResult {
-    const blocking = busy.filter(holdsWait)
+    const blocking = busy.filter((chat) => holdsWait(chat))
     // Nothing to wait for: the caller goes ahead, as with no busy chats at all.
     if (blocking.length === 0) {
       this.approve()
@@ -270,7 +276,8 @@ export class RestartGuard {
       seen: new Set(blocking.map((chat) => chat.sessionId)),
       remaining: blocking,
       cancelTimer: () => {},
-      cap
+      cap,
+      since: this.deps.now()
     }
     this.waiting = waiting
     this.deps.onProgress(this.progressOf(waiting, waiting.kind))
@@ -286,8 +293,20 @@ export class RestartGuard {
     if (this.waiting !== waiting) {
       return
     }
-    const blocking = this.readBusy(waiting.kind).filter(holdsWait)
+    const waitedMs = this.deps.now() - waiting.since
+    const busy = this.readBusy(waiting.kind)
+    const blocking = busy.filter((chat) => holdsWait(chat, waitedMs))
     if (blocking.length === 0) {
+      const ending = busy.filter((chat) => holdsWait(chat))
+      if (ending.length > 0) {
+        this.decide({
+          kind: waiting.kind,
+          busy: ending,
+          outcome: 'ended',
+          reason: 'schedule-capped',
+          capMinutes: FORK_SCHEDULE_UPDATE_HOLD_MS / 60_000
+        })
+      }
       this.goNow(waiting, waiting.proceed)
       return
     }

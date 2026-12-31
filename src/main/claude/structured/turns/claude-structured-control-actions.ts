@@ -244,6 +244,11 @@ export function claudeAwaitsScheduleOf(sessions: ReadonlyMap<string, ClaudeSessi
   }
 }
 
+/** Fork (BAD-2314): the adapter's `pendingSchedules`. */
+export function claudePendingSchedulesOf(sessions: ReadonlyMap<string, ClaudeSession>) {
+  return (sessionId: string, now: number) => sessions.get(sessionId)?.schedules.pending(now) ?? []
+}
+
 /** The adapter's `relayOpenWork`: a chat's open work for the daemon's detached idle stop. */
 export function claudeRelayOpenWorkOf(sessions: ReadonlyMap<string, ClaudeSession>) {
   return (sessionId: string, rootTurnRunning: boolean): Record<string, string[][]> | null => {

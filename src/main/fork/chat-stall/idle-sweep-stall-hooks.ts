@@ -6,6 +6,8 @@
 import type { StructuredAgentSessionIdleSweepDeps } from '../../native-chat/agent-session-wire/termination/structured-agent-session-idle-sweep'
 import type { StructuredAgentSessionHostSession } from '../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import { isQueuedAgentJournalSubmission } from '../../../shared/agent-session/requests/agent-session-queued-submission'
+import { forkScheduleHoldsIdle } from '../chat-schedules/schedule-holds'
+import type { ForkPendingSchedule } from '../chat-schedules/pending-schedule'
 import type { ForkSleepersSweep } from '../sleepers/sleepers-sweep-registry'
 
 export type ForkIdleSweepDeps = {
@@ -19,10 +21,12 @@ export type ForkIdleSweepDeps = {
   attachStall?: (tick: () => Promise<void>) => void
   /** Fork sleepers: handed the sweep once so "sleep now" can run it on one chat. */
   attach?: (sweep: ForkSleepersSweep) => void
+  /** Fork (BAD-2314): the schedules the chat's agent would lose if it stopped. */
+  pendingSchedules?: (sessionId: string, now: number) => ForkPendingSchedule[]
 }
 
 // Upstream's own, re-exported so the sweep keeps one import line for the fork.
-export { isQueuedAgentJournalSubmission }
+export { isQueuedAgentJournalSubmission, forkScheduleHoldsIdle }
 
 type Deps = StructuredAgentSessionIdleSweepDeps
 type Session = StructuredAgentSessionHostSession

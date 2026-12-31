@@ -5,6 +5,7 @@ import { agentSessionProviderHandleRoot } from '#shared/agent-session/lifecycle/
 import { agentSessionLeaseAdmitsWriter } from '#shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import type { AgentSessionResumeMarker } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import { structuredAgentSessionHandingOver } from '../delivery/structured-agent-session-handing-over'
+import { forkScheduleHoldsUpdate } from '../../../fork/chat-schedules/schedule-holds'
 import type { StructuredAgentSessionHostContextSource } from '../host/structured-agent-session-host-contexts'
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'
 import { createStructuredAgentSessionRestartCandidateReader } from '../recovery/structured-agent-session-restart-candidates'
@@ -29,12 +30,16 @@ export async function assessUpdateChats(
   needsRelay: boolean
   recheckBeforeStop?: (resumeEnabled: boolean) => boolean
 }> {
-  const { sessions, runtimeState, lifetime, tasks, deps, clientDelivery } = host
+  const { sessions, runtimeState, lifetime, tasks, deps, clientDelivery, now } = host
   const safe = new Map<string, Check>()
   const restart = new Map<string, RestartCheck>()
   await Promise.allSettled(
     [...sessions].map(async ([id, session]) => {
       const { child } = session
+      // Fork (BAD-2314): a pending schedule holds an update, for a bounded time.
+      if (forkScheduleHoldsUpdate(deps.adapter, id, now())) {
+        return
+      }
       if (!child || child.phase !== 'ready' || child.close || quitKeepsStructuredAgent(id, child)) {
         return
       }

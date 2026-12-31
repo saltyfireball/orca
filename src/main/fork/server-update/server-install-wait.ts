@@ -15,11 +15,22 @@ import type {
   ForkServerInstallWaitStep
 } from '../../../shared/fork/server-update-wire'
 import { recordDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
+import { FORK_SCHEDULE_UPDATE_HOLD_MS } from '../chat-schedules/schedule-holds'
 import type { BusyChat } from '../restart-guard/busy-chats'
 
 export const SERVER_UPDATE_INSTALL_TRACE = 'server_update_install'
 const TRACE_LIST_MAX = 20
 const MINUTE_MS = 60_000
+
+/** BAD-2314: a chat doing nothing but keeping a schedule holds an install for a bounded time. */
+function atWorkOrScheduled(chat: BusyChat, heldMs: number): boolean {
+  return (
+    chat.activity.kind === 'turn' ||
+    chat.activity.kind === 'children' ||
+    heldMs < FORK_SCHEDULE_UPDATE_HOLD_MS
+  )
+}
+
 /** A hold no install-wait has asked about for this long is over (the lane asks every half hour). */
 const MIN_STALE_MS = 60 * MINUTE_MS
 
@@ -117,8 +128,9 @@ export async function forkServerInstallWaitStep(
   const holding: BusyChat[] = []
   const passed: BusyChat[] = []
   for (const chat of cut) {
-    const holds =
-      !capped || (chat.activity.kind === 'turn' && (await deps.inToolCall(chat.sessionId)))
+    const holds = capped
+      ? chat.activity.kind === 'turn' && (await deps.inToolCall(chat.sessionId))
+      : atWorkOrScheduled(chat, heldMs)
     ;(holds ? holding : passed).push(chat)
   }
   const result = {

@@ -52,10 +52,10 @@ const approval = (declined: boolean): AgentJournalApprovalItem => ({
 /** Cuts a turn with that approval, starts again and returns what the agent was sent to carry on. */
 async function continued(agent: 'claude' | 'codex', end: 'quit' | 'crash', declined: boolean) {
   const current = await createQueuedMessageTestRig({
-    agent,
+    ...(agent === 'claude' ? { agent } : {}),
     restartable: true,
     recoveryCapsule: true,
-    probeOwner: async () => ({ outcome: 'exited' })
+    probeOwner: async () => ({ outcome: 'exit-observed' })
   })
   rig = current
   const sent = await current.workingSend()

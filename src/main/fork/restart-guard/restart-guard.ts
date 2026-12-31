@@ -116,7 +116,8 @@ export function readBusyChats(kind: RestartGuardKind): BusyChat[] {
         kind,
         host.loadedSessionIds().map((id) => host.readStatusSummary(id)),
         chatSurviveWillSurvive,
-        relayKeptChats(host)
+        relayKeptChats(host),
+        host.reads.pendingSchedules
       )
     : []
   return kind === 'update'

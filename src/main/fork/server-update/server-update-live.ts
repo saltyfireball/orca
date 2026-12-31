@@ -42,8 +42,15 @@ export function listForkInstallTurns(): InstallWaitTurns {
     return { cut: [], kept: [] }
   }
   const summaries = host.loadedSessionIds().map((id) => host.readStatusSummary(id))
-  const atWork = (chat: BusyChat) => chat.activity.kind !== 'question'
-  const cut = listBusyChatsFor('restart', summaries, chatSurviveWillSurvive).filter(atWork)
+  const atWork = (chat: BusyChat) => chat.activity.kind !== 'question' || !!chat.schedules?.length
+  // BAD-2314: the restart ends a cut chat's schedules, so they hold it too.
+  const cut = listBusyChatsFor(
+    'restart',
+    summaries,
+    chatSurviveWillSurvive,
+    undefined,
+    host.reads.pendingSchedules
+  ).filter(atWork)
   const cutIds = new Set(cut.map((chat) => chat.sessionId))
   const kept = listBusyChats(summaries).filter(
     (chat) => atWork(chat) && !cutIds.has(chat.sessionId)

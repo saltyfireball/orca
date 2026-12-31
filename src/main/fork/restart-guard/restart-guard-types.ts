@@ -34,6 +34,8 @@ export type RestartGuardDecision = {
     | 'dialog-open'
     | 'already-waiting'
     | 'capped'
+    /** BAD-2314: only schedules were left, and the wait had held for them long enough. */
+    | 'schedule-capped'
     | 'remote-now'
     | 'remote-stop'
   /** Set for a request a phone or paired client made (BAD-1227). */

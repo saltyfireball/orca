@@ -1,6 +1,7 @@
 import type { MessageBoxOptions, MessageBoxReturnValue } from 'electron'
 import { translateMain } from '../../i18n/main-i18n'
-import type { BusyChat } from './busy-chats'
+import { describeForkSchedules } from '../chat-schedules/pending-schedule'
+import type { BusyChat, BusyWorkActivity } from './busy-chats'
 import type {
   RestartGuardChoice,
   RestartGuardKind,
@@ -12,8 +13,18 @@ type ShowMessageBox = (options: MessageBoxOptions) => Promise<MessageBoxReturnVa
 
 const LISTED_CHATS_MAX = 8
 
-function describeActivity(chat: BusyChat): string {
-  const { activity } = chat
+function describeActivity({ activity, schedules }: BusyChat): string {
+  const scheduled = schedules?.length
+    ? translateMain('fork.restartGuard.activity.schedule', 'has scheduled: {{schedules}}', {
+        schedules: describeForkSchedules(schedules)
+      })
+    : ''
+  return activity.kind === 'schedule'
+    ? scheduled
+    : [describeWork(activity), scheduled].filter(Boolean).join('; ')
+}
+
+function describeWork(activity: BusyWorkActivity): string {
   if (activity.kind === 'turn') {
     return activity.toolName
       ? translateMain('fork.restartGuard.activity.tool', 'running {{tool}}', {
@@ -104,12 +115,12 @@ export async function askBeforeRestart(
     title: title(kind),
     message: translateMain(
       'fork.restartGuard.message',
-      '{{count}} chat(s) are busy. Stopping now ends what they are running.',
+      '{{count}} chat(s) are busy or have something scheduled. Stopping now ends it.',
       { count: chats.length }
     ),
     detail: `${describeBusyChats(chats)}\n\n${translateMain(
       'fork.restartGuard.detail',
-      'Running turns, subagents and background commands stop with the app. Choose "when idle" to wait until every listed chat finishes, then go ahead on its own. Chats waiting for you do not hold the wait.'
+      'Running turns, subagents and background commands stop with the app. Choose "when idle" to wait until every listed chat finishes, then go ahead on its own. Chats waiting for you do not hold the wait, and a schedule holds it for at most an hour.'
     )}`
   })
   if (response === WAIT_BUTTON) {

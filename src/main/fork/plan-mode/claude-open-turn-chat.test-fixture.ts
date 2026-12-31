@@ -13,7 +13,12 @@ import {
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { structuredClaudeLifecycleEvent } from '../../runtime/agent-session/installation/structured-claude-runtime-adapter'
 
-export async function createClaudeOpenTurnChat(permissionMode: 'acceptEdits' | 'plan') {
+type QueuedRigOptions = NonNullable<Parameters<typeof createQueuedMessageTestRig>[0]>
+
+export async function createClaudeOpenTurnChat(
+  permissionMode: 'acceptEdits' | 'plan',
+  rigOptions: Pick<QueuedRigOptions, 'now'> = {}
+) {
   /** Each message Claude read, with the mode it ran in and whether it joined a turn. */
   const read: { text: string; mode: string; joined: boolean }[] = []
   let mode: string = permissionMode
@@ -134,6 +139,7 @@ export async function createClaudeOpenTurnChat(permissionMode: 'acceptEdits' | '
     }
   })
   rig = await createQueuedMessageTestRig({
+    ...rigOptions,
     agent: 'claude',
     hostDeps: { adapter },
     attach: { options: { interactionMode: permissionMode === 'plan' ? 'plan' : 'default' } }

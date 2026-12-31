@@ -7,6 +7,7 @@ import {
   readClaudeMessageEnvelope,
   type ClaudeToolUse
 } from '../structured/journal/claude-structured-item-translation'
+import type { ForkPendingSchedule } from '../../fork/chat-schedules/pending-schedule'
 
 const SCHEDULE_TOOLS = new Set(['CronCreate', 'CronDelete', 'CronList', 'ScheduleWakeup'])
 /** A cron Claude gave no id for: a subagent's, or one made before this process. */
@@ -23,6 +24,8 @@ export class ClaudeLiveSchedules {
   private crons = new Map<string, number | null>()
   private wakeup = false
   private wakeupDueAt: number | null = null
+  /** Fork (BAD-2314): how each schedule reads to a person, by cron id. */
+  private readonly described = new Map<string, Omit<ForkPendingSchedule, 'dueAt'>>()
 
   /** `unlisted`: a resumed or kept agent may bring schedules only its own list settles. */
   constructor(private unlisted = false) {}
@@ -46,6 +49,24 @@ export class ClaudeLiveSchedules {
       (this.wakeup && pending(this.wakeupDueAt)) ||
       [...this.crons.values()].some(pending)
     )
+  }
+
+  /** Fork (BAD-2314): each one Claude reported and that may still fire. `unlisted` alone names none. */
+  pending(now: number): ForkPendingSchedule[] {
+    const live = (dueAt: number | null): boolean => dueAt === null || now < dueAt + FIRE_GRACE_MS
+    return [
+      ...(this.wakeup && live(this.wakeupDueAt)
+        ? [{ kind: 'wakeup' as const, dueAt: this.wakeupDueAt }]
+        : []),
+      ...[...this.crons]
+        .filter(([, dueAt]) => live(dueAt))
+        .map(([id, dueAt]) => ({
+          ...(this.described.get(id) ?? {
+            kind: dueAt === null ? ('recurring' as const) : ('once' as const)
+          }),
+          dueAt
+        }))
+    ]
   }
 
   observe(message: Record<string, unknown>): void {
@@ -83,6 +104,7 @@ export class ClaudeLiveSchedules {
     this.unlisted = false
     this.calls.clear()
     this.crons.clear()
+    this.described.clear()
     this.wakeup = false
     this.wakeupDueAt = null
   }
@@ -102,10 +124,9 @@ export class ClaudeLiveSchedules {
       const recurring =
         result?.recurring === true ||
         (result?.recurring === undefined && input?.recurring !== false)
-      this.crons.set(
-        claudeText(result?.id) ?? UNIDENTIFIED_CRON,
-        recurring ? null : reportedTime(result?.nextFireAt)
-      )
+      const id = claudeText(result?.id) ?? UNIDENTIFIED_CRON
+      this.crons.set(id, recurring ? null : reportedTime(result?.nextFireAt))
+      this.describe(id, recurring, result?.humanSchedule ?? input?.cron, input?.prompt)
     } else if (call.name === 'CronDelete') {
       this.crons.delete(String(input?.id))
     } else if (call.name === 'ScheduleWakeup') {
@@ -117,6 +138,7 @@ export class ClaudeLiveSchedules {
         result.jobs.map((entry) => {
           const job = claudeRecord(entry)
           const id = claudeText(job?.id) ?? UNIDENTIFIED_CRON
+          this.describe(id, job?.recurring === true, job?.humanSchedule ?? job?.cron, job?.prompt)
           return [
             id,
             oneShotDueAt(job) ??
@@ -125,6 +147,15 @@ export class ClaudeLiveSchedules {
         })
       )
     }
+  }
+
+  private describe(id: string, recurring: boolean, when: unknown, prompt: unknown): void {
+    const [says, does] = [claudeText(when), claudeText(prompt)]
+    this.described.set(id, {
+      kind: recurring ? 'recurring' : 'once',
+      ...(says ? { when: says } : {}),
+      ...(does ? { prompt: does } : {})
+    })
   }
 }
 

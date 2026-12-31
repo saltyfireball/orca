@@ -8249,6 +8249,21 @@ ones `SLRM-123 `).
   custom terminal theme. Format and example: `docs/fork/custom-app-themes.md`. Code is in
   `src/shared/fork/custom-app-theme/` and `src/renderer/src/fork/custom-app-theme/`.
 
+- **A Claude schedule is not lost without a word (BAD-2314).** A `/loop` wakeup or a cron lives in the
+  Claude process, so an update, a quit or idle sleep ended it silently. What still may fire is now
+  counted:
+  - The update and quit questions name it ("has scheduled: ..."). A person's choice to go on goes on.
+  - An automatic update waits for it as for a running command, at most 60 minutes from when the update
+    first asked (`FORK_SCHEDULE_UPDATE_HOLD_MS`), then goes on.
+  - Idle sleep leaves a chat with a recurring schedule awake, at most 24 hours without a person or a
+    firing (`FORK_SCHEDULE_IDLE_HOLD_MS`), and one with a one-shot due within the hour.
+  - When Orca does end one, the chat says which, and that an Orca automation runs without the agent.
+  - A chat with no schedule sleeps and updates as before.
+  - Limits: a crash writes no line; schedules a resumed agent brought along count only once it lists
+    them; a managed server's update started by a person can wait up to the same 60 minutes. The
+    updater's own busy wait does not count schedules, but the line is still written.
+  - Code: `src/main/fork/chat-schedules/`. Test: `chat-schedules.test.ts`.
+
 - **Chat sleep: idle native chats give up their provider process (SLRM-2093).** Off by default
   (`forkChatSleep`, Settings > Blackfish). Stock Orca already has an idle sweep for native chats
   (`StructuredAgentSessionIdleSweep`, every 5 minutes, window from Stop idle chats,
@@ -18693,6 +18708,7 @@ Apply these in this order. Each one is a single commit.
 950. `BAD-2330 Every automation with the same event rule starts on the event, not only the first`
 951. `BAD-2317 A message sent under Plan waits for its own turn when the running Claude turn can still write, its card says so, and Interrupt and send runs it in Plan at once`
 952. `BAD-2320 The text that carries a chat on after a restart or crash says not to retry what the user declined, and names an approval nobody answered`
+953. `BAD-2314 A pending Claude loop or cron is named in the update and quit questions, holds an automatic update for at most 60 minutes and idle sleep for at most 24 hours, and its end is said in the chat`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -21931,6 +21947,11 @@ Upstream files only get short hooks, which keeps merges small:
   `approvalInterrupted` is captured in `structured-agent-session-working-at-teardown.ts` and
   `structured-agent-session-crash-cut-marker.ts` and kept by `agent-session-resume-marker.ts`. A merge
   that drops one fails `restart-approval-hint.test.ts`.
+- Claude schedules (BAD-2314): the Claude adapter and the adapter router answer `pendingSchedules`
+  (`claude-live-schedules.ts`); the idle sweep, `structured-agent-session-conversation-lifetime.ts`,
+  `structured-agent-session-update.ts`, `structured-agent-session-host-lifetime.ts` (read before the
+  close, the line written after it), `automatic-install-blocking-work.ts`, `server-install-wait.ts` and
+  the restart guard read it. A merge that drops one fails `chat-schedules.test.ts`.
 
 `config/electron-builder.config.cjs` is upstream's. Commit 1 edited it and commit 7 restores
 it, so the series leaves it as upstream has it, except one line (BAD-971): `ORCA_MAC_TEAM_ID` reads
@@ -22001,6 +22022,7 @@ any chat is busy, and asks first. The code is `src/main/fork/restart-guard/`.
   busy, BAD-945; an update install counts it busy anyway, BAD-1057). The dialog lists up to eight busy chats with their workspace
   and what each is running. A chat waiting on an answer is listed as "waiting for you" but does
   not hold a "when idle" wait.
+  A Claude schedule that may still fire also counts as busy, within the limits above (BAD-2314).
 - **Dialog:** the main window is revealed (as Quit Completely does) and, on macOS, the app takes
   focus before the dialog shows. Quitting again while it is open brings it forward again.
 - **Restart When Idle** (the default) waits, checking every 2 s, and goes ahead on its own once

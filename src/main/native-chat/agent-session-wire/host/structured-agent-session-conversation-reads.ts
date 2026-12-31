@@ -256,6 +256,9 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
     writingAnswer: (id: string): boolean => liveCodex(id)?.writingAnswer === true,
     /** When its Codex's latest sleep ends, or ended. */
     sleepingUntil: (id: string): number | undefined => liveCodex(id)?.sleepingUntil,
+    /** Fork (BAD-2314): the schedules this chat's agent would lose if it stopped. */
+    pendingSchedules: (id: string) =>
+      context().deps.adapter.pendingSchedules?.(id, context().deps.now?.() ?? Date.now()) ?? [],
     /** Chats whose running agent an app quit would stop rather than hand to the terminal daemon. */
     agentsStoppedByQuit: (): RemoteServerUpdateStoppedChat[] => {
       const { sessions, deps, runtimeState } = context()

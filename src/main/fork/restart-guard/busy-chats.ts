@@ -2,18 +2,24 @@
 import type { AgentSessionStatusSummary } from '../../../shared/agent-session/agent-session-wire'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { getWorktreePathBasenameFromId } from '../../../shared/worktree/id'
+import type { ForkPendingSchedule } from '../chat-schedules/pending-schedule'
 import type { RestartGuardKind } from './restart-guard-machine'
 
-export type BusyChatActivity =
+export type BusyWorkActivity =
   | { kind: 'turn'; toolName?: string }
   | { kind: 'question' }
   | { kind: 'children'; subagents: number; commands: number }
+
+/** BAD-2314: `schedule` is a chat at rest whose agent has a schedule set, and nothing else. */
+export type BusyChatActivity = BusyWorkActivity | { kind: 'schedule' }
 
 export type BusyChat = {
   sessionId: string
   name: string
   workspace: string
   activity: BusyChatActivity
+  /** BAD-2314: schedules that end with the chat's agent, whatever else it is doing. */
+  schedules?: ForkPendingSchedule[]
   /** BAD-1136: an agent in a terminal pane, not a native chat. */
   terminal?: true
 }
@@ -63,11 +69,13 @@ function chatName(summary: AgentSessionStatusSummary): string {
 }
 
 /** A chat is busy only while this app owns its provider child and that child has work in flight. */
-export function readBusyChat(summary: AgentSessionStatusSummary): BusyChat | null {
+export function readBusyChat(
+  summary: AgentSessionStatusSummary
+): (BusyChat & { activity: BusyWorkActivity }) | null {
   if (summary.hostExecutionOwned !== true) {
     return null
   }
-  let activity: BusyChatActivity | null = null
+  let activity: BusyWorkActivity | null = null
   if (summary.status === 'working') {
     activity = { kind: 'turn', ...(summary.toolName ? { toolName: summary.toolName } : {}) }
   } else if (summary.status === 'attention') {
@@ -79,12 +87,29 @@ export function readBusyChat(summary: AgentSessionStatusSummary): BusyChat | nul
   if (!activity) {
     return null
   }
+  return { ...chatLabel(summary), activity }
+}
+
+function chatLabel(summary: AgentSessionStatusSummary) {
   return {
     sessionId: summary.sessionId,
     name: chatName(summary),
-    workspace: getWorktreePathBasenameFromId(summary.workspaceId) ?? '',
-    activity
+    workspace: getWorktreePathBasenameFromId(summary.workspaceId) ?? ''
   }
+}
+
+type SchedulesOf = (sessionId: string) => ForkPendingSchedule[]
+
+function withSchedules(
+  summary: AgentSessionStatusSummary,
+  schedulesOf: SchedulesOf
+): BusyChat | null {
+  const working = readBusyChat(summary)
+  const schedules = summary.hostExecutionOwned === true ? schedulesOf(summary.sessionId) : []
+  if (schedules.length === 0) {
+    return working
+  }
+  return { ...(working ?? { ...chatLabel(summary), activity: { kind: 'schedule' } }), schedules }
 }
 
 /**
@@ -93,12 +118,13 @@ export function readBusyChat(summary: AgentSessionStatusSummary): BusyChat | nul
  */
 export function listBusyChats(
   summaries: readonly (AgentSessionStatusSummary | undefined)[],
-  survives: (sessionId: string) => boolean = () => false
+  survives: (sessionId: string) => boolean = () => false,
+  schedulesOf: SchedulesOf = () => []
 ): BusyChat[] {
   const busy: BusyChat[] = []
   for (const summary of summaries) {
     const carriesOn = summary?.agent === 'claude' && survives(summary.sessionId)
-    const chat = summary && !carriesOn ? readBusyChat(summary) : null
+    const chat = summary && !carriesOn ? withSchedules(summary, schedulesOf) : null
     if (chat) {
       busy.push(chat)
     }
@@ -121,7 +147,8 @@ export function listBusyChatsFor(
   kind: RestartGuardKind,
   summaries: readonly (AgentSessionStatusSummary | undefined)[],
   survives: (sessionId: string) => boolean,
-  relayKeeps: (sessionId: string) => boolean = () => false
+  relayKeeps: (sessionId: string) => boolean = () => false,
+  schedulesOf: SchedulesOf = () => []
 ): BusyChat[] {
   const update = kind === 'update'
   const kept = summaries.filter(
@@ -130,7 +157,10 @@ export function listBusyChatsFor(
       (update && summary.agent === 'claude') ||
       !relayKeeps(summary.sessionId)
   )
-  return listBusyChats(kept, update ? () => false : survives)
+  // BAD-2314: an agent that carries on keeps its schedules, so they never hold even an update.
+  const ending: SchedulesOf = (sessionId) =>
+    survives(sessionId) || relayKeeps(sessionId) ? [] : schedulesOf(sessionId)
+  return listBusyChats(kept, update ? () => false : survives, ending)
 }
 
 type TerminalAgentRow = Pick<

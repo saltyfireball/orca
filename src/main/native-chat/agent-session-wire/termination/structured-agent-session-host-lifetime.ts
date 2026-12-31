@@ -27,6 +27,10 @@ import {
 } from './structured-agent-session-orca-stop-row'
 import * as fork from '../../../fork/chat-survive-quit-hooks'
 import {
+  forkNoteLostSchedules,
+  forkSchedulesLostBy
+} from '../../../fork/chat-schedules/lost-schedule-note'
+import {
   detachProviderRelayForQuit,
   providerRelayHandedOffAtQuit
 } from '../../../provider-relay/app-provider-relays'
@@ -118,6 +122,8 @@ export async function stopStructuredAgentSessionAgentUnderSerialize(
     )
   }
   const { close } = child
+  // Fork (BAD-2314): read before the close, which drops the agent's schedules.
+  const lostSchedules = forkSchedulesLostBy(context, sessionId, ending)
   session.workChanged?.()
   try {
     if (context.restartWitness) {
@@ -160,6 +166,7 @@ export async function stopStructuredAgentSessionAgentUnderSerialize(
         logger: context.deps.logger
       })
     }
+    await forkNoteLostSchedules(context, sessionId, session, child, lostSchedules)
   } finally {
     // Close binds only the turn it cut; settled shutdown must bind no future work.
     void close?.recorded.then((settle) => session.journal.stopMarks.settled(settle))

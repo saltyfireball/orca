@@ -1,5 +1,6 @@
 // Chat Stop ends the captured child unless it came from a task strip whose tasks the interrupt spares; default prompt Cancel interrupts its turn.
 
+import type { ForkPendingSchedule } from '../../../fork/chat-schedules/pending-schedule'
 import type {
   AgentChildWorkStopAcknowledgement,
   AgentSessionBackgroundTaskStops
@@ -97,6 +98,8 @@ export type StructuredAgentSessionAdapterStop = {
   /** The live child soon starts a turn on a schedule that ends with it; must lapse by itself.
    *  `anyTime` also counts later and recurring ones, which may not lapse. */
   awaitsSchedule?(sessionId: string, now: number, anyTime?: boolean): boolean
+  /** Fork (BAD-2314): the schedules this child would lose if it stopped, as told to a person. */
+  pendingSchedules?(sessionId: string, now: number): ForkPendingSchedule[]
   /** Open work, keyed as the provider's relay work markers key it, for a detached idle stop. */
   relayOpenWork?(sessionId: string, rootTurnRunning: boolean): Record<string, string[][]> | null
   /** A kept agent the chat reattached: true when it lacks the tools its launch has and ending it

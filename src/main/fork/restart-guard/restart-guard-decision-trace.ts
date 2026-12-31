@@ -10,6 +10,7 @@ export const RESTART_GUARD_DECISION_TRACE = 'restart_guard_decision'
 export function restartGuardDecisionData(
   decision: RestartGuardDecision
 ): CrashReportBreadcrumbData {
+  const schedules = decision.busy.filter((chat) => chat.schedules?.length).length
   const terminals = decision.busy.filter((chat) => chat.terminal).length
   return {
     kind: decision.kind,
@@ -19,6 +20,7 @@ export function restartGuardDecisionData(
     chats: decision.busy.length - terminals,
     terminals,
     questions: decision.busy.filter((chat) => chat.activity.kind === 'question').length,
+    ...(schedules ? { schedules } : {}),
     ...(decision.source ? { source: decision.source } : {}),
     ...(decision.capMinutes ? { cap_minutes: decision.capMinutes } : {})
   }
