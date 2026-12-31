@@ -7,10 +7,17 @@ export type QueuedMessageSendNowAction = 'steer' | 'interrupt' | 'send'
 
 /** Steer, interrupt (no mid-turn messages, or a pick for another agent), or send. */
 export function queuedMessageCardSendNowAction(
-  card: Pick<QueuedMessageCard, 'hold' | 'command' | 'targetsOtherAgent' | 'interruptsTurn'>,
+  card: Pick<
+    QueuedMessageCard,
+    'hold' | 'command' | 'targetsOtherAgent' | 'interruptsTurn' | 'interruptsTurnId'
+  >,
   agentWorking: boolean,
   steerInterrupts: boolean
 ): QueuedMessageSendNowAction {
+  // Fork (BAD-2318): a command that is next may stop the turn it was drawn for.
+  if (agentWorking && card.interruptsTurnId) {
+    return 'interrupt'
+  }
   // Commands never reach a running turn; held cards still do, since Send overrides their hold.
   if (!agentWorking || card.command) {
     return 'send'

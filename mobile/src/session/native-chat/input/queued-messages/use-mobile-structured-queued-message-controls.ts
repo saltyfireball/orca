@@ -1,3 +1,4 @@
+import { forkCommandInterruptTurnId } from '#shared/fork/queued-command-interrupt'
 import type { DragReorderMove } from '../../../../components/reorder/drag-reorder-positions'
 import { useHostUpdateToast } from '../../../../host-update-notice/HostUpdateNotice'
 import {
@@ -88,6 +89,8 @@ export function useMobileStructuredQueuedMessageControls(args: {
   queueCurrent: boolean
   batchCapable?: boolean
   batchLiveCapable?: boolean
+  /** Fork (BAD-2318): the host lets a queued command stop the turn it waits for. */
+  commandInterruptCapable?: boolean
   /** A turn runs or the queue holds a next card. */
   batchWorking?: boolean
   batchTurn?: MobileQueuedBatchTurn
@@ -121,10 +124,15 @@ export function useMobileStructuredQueuedMessageControls(args: {
   const failureItems = returned ? args.journalItems : undefined
   const statedFailures = useMemo(() => failureFacts(failureItems), [failureFacts, failureItems])
   const hostUpdate = useHostUpdateToast().message
+  const commandInterruptTurnId = forkCommandInterruptTurnId(
+    args.commandInterruptCapable === true,
+    args.batchTurn?.turnId
+  )
   const allCards = useMemo(() => {
     const visibleCards = mobileQueuedMessageCards(queuedMessages, submissions, t, {
       agentWorking,
       chatAgent: args.chatAgent,
+      commandInterruptTurnId,
       nextWhileMonitoring: args.nextWhileMonitoring,
       queuePaused,
       agentName: args.agentName,
@@ -145,6 +153,7 @@ export function useMobileStructuredQueuedMessageControls(args: {
     args.agentName,
     args.chatAgent,
     args.nextWhileMonitoring,
+    commandInterruptTurnId,
     statedFailures,
     hostUpdate,
     orderedMessages,
@@ -205,17 +214,18 @@ export function useMobileStructuredQueuedMessageControls(args: {
       args.chatActive && args.transcriptShown && args.queueCurrent && queuedMessages !== null
   })
   const send = useCallback(
-    async (messageId: string): Promise<boolean> =>
-      resolved(
+    async (messageId: string): Promise<boolean> => {
+      const card = allCards.find((each) => each.messageId === messageId)
+      return resolved(
         (
           await mutate('agentSession.queuedMessageSend', 'agentSession.queuedMessageSend', {
             messageId,
-            ...(allCards.find((card) => card.messageId === messageId)?.waitsForPlanTurn
-              ? { interruptsTurn: true as const }
-              : {})
+            ...(card?.waitsForPlanTurn ? { interruptsTurn: true as const } : {}),
+            ...(card?.interruptsTurnId ? { interruptsTurnId: card.interruptsTurnId } : {})
           })
         ).status === 'accepted'
-      ),
+      )
+    },
     [allCards, mutate, resolved]
   )
   const sendAll = useMobileQueuedBatch(args, {

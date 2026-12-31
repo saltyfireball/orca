@@ -2094,6 +2094,15 @@ ones `SLRM-123 `).
     by itself between the check and the send is not looked at again. Code:
     `src/main/fork/plan-mode/claude-plan-new-turn.ts` and `plan-waiting-cards.ts`. Test:
     `claude-plan-new-turn.test.ts` (the real host and Claude adapter over a scripted CLI).
+  - **A waiting /compact can stop the turn (BAD-2318).** A /compact sent while the agent worked waited
+    with only Delete on its card. The first waiting one now has Interrupt & send: it ends the turn and
+    compacts at once. The client names the turn the button was drawn for and the host checks it, so a
+    later turn is never stopped; if that turn has ended the command just runs. A command behind other
+    messages has no button, so the order holds. /clear never waits in the queue, so it has none.
+    Limits: Claude and Codex only, the agents whose turn can be ended alone. A host without
+    `fork.agent-session.queued-command-interrupt.v1` keeps the card as it was. Code:
+    `src/shared/fork/queued-command-interrupt.ts`. Test: `queued-command-interrupt.test.ts` (the real
+    host and Claude adapter); nothing tests the button itself on the desktop or the phone.
   - **Plan on a Claude before 2.1.269 (BAD-2214).** Those releases run writing tools in Plan without a
     request when the process was started with `--dangerously-skip-permissions`. Run with a throwaway
     profile and a stand-in model that asks for a `touch`: 2.1.45, 2.1.47, 2.1.257 to 2.1.261 and
@@ -18903,6 +18912,7 @@ Apply these in this order. Each one is a single commit.
 968. `BAD-2295 The pull request babysitter merges only once the green list of checks has stayed the same for 60 seconds, at most 10 minutes`
 969. `BAD-2287 The row and the opened page of a stacked pull request count a missing required check by the rules of the branch its stack lands on`
 970. `BAD-2315 A Pi command whose tool id an earlier turn used is shown in a row of its own`
+971. `BAD-2318 A /compact that waits for a running Claude or Codex turn offers Interrupt and send, which stops only the turn it was offered for`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -22211,6 +22221,11 @@ Upstream files only get short hooks, which keeps merges small:
   `useFileDeletion.test.ts`; nothing fails for the phone's.
 - A tool id used again in Pi (BAD-2315): `rpc-messages.ts` gives its tool event `forkToolId`. A merge that
   drops it fails `reused-tool-id-pi.test.ts`.
+- A waiting command stops its turn (BAD-2318): `structured-agent-session-queued-mutations.ts` and
+  `structured-agent-session-queued-send-pick.ts` (`forkCommandStopsTurn`) take `interruptsTurnId`, which
+  `structured-agent-session-core-params.ts` carries; `structured-agent-session-queued-cards.ts` and
+  `queued-message-send-now-action.ts` offer it, and both clients' queue hooks pass the open turn. A merge
+  that drops the host's part fails `queued-command-interrupt.test.ts`.
 
 `config/electron-builder.config.cjs` is upstream's. Commit 1 edited it and commit 7 restores
 it, so the series leaves it as upstream has it, except one line (BAD-971): `ORCA_MAC_TEAM_ID` reads
