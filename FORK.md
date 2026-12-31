@@ -16120,6 +16120,17 @@ ones `SLRM-123 `).
     `fork-worktree-snapshots.ts`, `worktree-snapshot-service.ts`, `worktree-snapshots-handlers.ts`
     and `fork-archived-restore.ts`.
 
+- **Free space is read in the volume's own unit (BAD-2308).** A volume counts its blocks in `frsize`.
+  Orca multiplied them by `bsize`, the preferred read size. On most local disks the two are the same. On
+  Linux some network and shared folders report a `bsize` of 1 MB beside a `frsize` of 4 KB, so 1 GB free
+  looked like 256 GB and no low-disk check fired.
+  - One helper, `volumeSpace` (`src/shared/fork/volume-space.ts`), uses `frsize` when Node gives one above
+    zero, else `bsize`. Five reads use it: the create and restore stop (BAD-1829), the window's low-disk
+    notice, the environment doctor, a chat's checkpoint and the journal's full-disk check.
+  - Not covered: the other free-space reads (the runtime, compile cache and AppImage installs, a chat
+    move, an in-place file save, the database conversions, WSL and `/dev/shm`) still use `bsize`.
+  - Test: `src/main/fork/low-disk-create/volume-space.test.ts`, the five reads with the system call stood in.
+
 - **Release notes list the cards since the last release, and the README says what the fork is
   (BAD-1851).** A release carried one line ("Self-signed macOS build of upstream vX plus the fork
   patches in FORK.md"), and the README and repository description were upstream's, so nobody
@@ -18757,6 +18768,7 @@ Apply these in this order. Each one is a single commit.
 955. `BAD-2301 In a Codex chat the $name escape lands on the outside words also when Orca puts context ahead of them, and a teammate's item comment has it too`
 956. `BAD-2297 An @ path or $name in the first message or the reply names no file and loads no skill where a branch, a workspace or a chat is named from them`
 957. `BAD-2294 A slash command in a review comment, a CI log, a webhook or an agent's mail starts nothing in an Antigravity chat`
+958. `BAD-2308 The low-disk stop, notice, doctor, checkpoint and journal checks read free space by frsize, so a network or shared folder that is nearly full counts as nearly full`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -22016,6 +22028,10 @@ Upstream files only get short hooks, which keeps merges small:
   quit the restart's reason; the restart offer withdrawal asks `forkCutWorkRequeued`; the Claude adapter
   answers `forkFindCutMessages`; both clients' queued cards read `forkCardNotConfirmed`. A merge that
   drops one of the first three fails `cut-message.test.ts`; the clients' words have no test.
+- Free space by `frsize` (BAD-2308): `perf-notice-signals.ts` (`statDisk`), `environment-doctor-host.ts`
+  (`freeBytes`), `git-checkpoint-disk-space.ts` (`diskSpaceCheck`) and `journal-sql-full-disk.ts`
+  (`volumeIsFull`) call `volumeSpace` where upstream multiplies by `bsize`. A merge that drops one fails
+  `volume-space.test.ts`.
 
 `config/electron-builder.config.cjs` is upstream's. Commit 1 edited it and commit 7 restores
 it, so the series leaves it as upstream has it, except one line (BAD-971): `ORCA_MAC_TEAM_ID` reads

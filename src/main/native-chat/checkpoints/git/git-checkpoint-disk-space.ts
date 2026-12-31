@@ -2,6 +2,7 @@ import { lstat, readdir, statfs } from 'node:fs/promises'
 import path from 'node:path'
 import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { isDiskAlmostFull } from '#shared/diagnostics/perf-notice-signals'
+import { volumeSpace } from '#shared/fork/volume-space'
 
 const MAX_CONCURRENT_STATS = 16
 
@@ -41,13 +42,10 @@ export const diskSpaceCheck =
       )
     })
     const needed = sizes.reduce((total, size) => total + size, 0)
-    const volume = await statfs(objects).catch(() => null)
+    const volume = await statfs(objects).then(volumeSpace, () => null) // Fork (BAD-2308)
     if (
-      !volume?.blocks ||
-      isDiskAlmostFull({
-        freeBytes: volume.bavail * volume.bsize - needed,
-        totalBytes: volume.blocks * volume.bsize
-      })
+      !volume?.totalBytes ||
+      isDiskAlmostFull({ ...volume, freeBytes: volume.freeBytes - needed })
     ) {
       throw new CheckpointDiskSpaceError()
     }
