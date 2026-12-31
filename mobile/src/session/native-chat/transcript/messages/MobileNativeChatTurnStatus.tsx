@@ -17,7 +17,8 @@ import {
   formatMobileNativeChatTurnStatusLabel,
   nativeChatTurnStatusCopy
 } from './native-chat-turn-status-copy'
-import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { intlLocaleFor } from '../../../../i18n/ui-intl-locale'
+import { useMobileTranslation, useMobileUiLocale } from '../../../../i18n/use-mobile-translation'
 import type { AgentTurnOutcome } from '../../../../../../src/shared/agent-status/lifecycle/agent-turn-outcome'
 import { feedback, layout, spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
@@ -74,6 +75,7 @@ export function MobileNativeChatTurnStatus({
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
+  const locale = intlLocaleFor(useMobileUiLocale())
   const bot = useContext(MobileNativeChatBotIdentityContext)
   const leaveTail = useContext(MobileNativeChatLeaveTailContext)
   const settled = workedSeconds != null || Boolean(pendingLabel)
@@ -85,7 +87,7 @@ export function MobileNativeChatTurnStatus({
     (summary.clauses.length > 0 || summary.failed > 0 || summary.workers > 0) &&
     workedSeconds != null &&
     !UNFINISHED.has(verdict ?? '')
-      ? mobileNativeChatTurnSummaryWords(summary, t)
+      ? mobileNativeChatTurnSummaryWords(summary, t, locale)
       : null
   // A chat's settled line says how long the turn took, as ChatGPT's "Thought for 12s"; its steps are a
   // tap away and its files sit in the card under the reply. A room, which names who spoke, keeps its steps.

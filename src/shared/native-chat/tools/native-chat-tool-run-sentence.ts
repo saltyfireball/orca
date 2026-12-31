@@ -8,6 +8,7 @@ import {
 } from './native-chat-tool-icon'
 import { nativeChatCommandRow, type NativeChatCommandRow } from './native-chat-command-row'
 import { withoutCompanionDiffs } from './native-chat-companion-diff'
+import { forkUndoneToolCalls } from '../../fork/undone-tool-calls'
 import {
   isToolCallBlock,
   type NativeChatBlock,
@@ -17,18 +18,27 @@ import {
 export type NativeChatToolRunClause = {
   category: NativeChatToolCategory
   count: number
+  /** Fork BAD-2324: none of these did its work, so the clause says it was tried. */
+  tried?: true
 }
 
 /** Count categories in first-use order so the sentence follows the work, not count ranking. */
-export function nativeChatToolRunClauses(
-  calls: readonly NativeChatToolCategoryCall[]
+export function nativeChatToolRunClauses<T extends NativeChatToolCategoryCall>(
+  calls: readonly T[],
+  undone?: ReadonlySet<T>
 ): NativeChatToolRunClause[] {
-  const counts = new Map<NativeChatToolCategory, number>()
+  const counts = new Map<NativeChatToolCategory, { done: number; undone: number }>()
   for (const call of calls) {
     const category = nativeChatToolCategory(call.name, call.mcpIdentity, call.input) ?? 'other'
-    counts.set(category, (counts.get(category) ?? 0) + 1)
+    const count = counts.get(category) ?? { done: 0, undone: 0 }
+    count[undone?.has(call) ? 'undone' : 'done'] += 1
+    counts.set(category, count)
   }
-  return [...counts].map(([category, count]) => ({ category, count }))
+  return [...counts].map(([category, count]) =>
+    count.done > 0
+      ? { category, count: count.done }
+      : { category, count: count.undone, tried: true }
+  )
 }
 
 // Only these languages start a mid-sentence clause lowercase; German nouns and others keep their casing.
@@ -71,6 +81,8 @@ function joinNativeChatToolRunClauses(
 export type NativeChatToolRunSentenceWords = {
   continuation?: (clause: string) => string
   clause: (category: NativeChatToolCategory, count: number, live: boolean) => string
+  /** Fork BAD-2324: calls that were all declined, stopped or failed. */
+  tried: (category: NativeChatToolCategory, count: number) => string
   pair: (first: string, second: string) => string
   list: (leading: readonly string[], last: string) => string
 }
@@ -99,8 +111,9 @@ export function nativeChatToolRunSentence(
     return null
   }
   return joinNativeChatToolRunClauses(
-    nativeChatToolRunClauses(calls).map(({ category, count }) =>
-      words.clause(category, count, live)
+    nativeChatToolRunClauses(calls, live ? undefined : forkUndoneToolCalls(blocks)).map(
+      ({ category, count, tried }) =>
+        tried ? words.tried(category, count) : words.clause(category, count, live)
     ),
     words
   )
