@@ -5150,16 +5150,29 @@ ones `SLRM-123 `).
       `channel_not_found` or `not_in_channel`) in the Worker log.
     - _Connect trips_ (Settings' Connect buttons and `orca bot connectors --offer`'s card): POST
       `<source>/connect` returns the source's sign-in URL; its return
-      (`/connect/<source>/callback`) links the person and records the workspaces it proved, then
-      sends the browser to the desktop's loopback with a one-time result (or to an Open Orca page);
-      `connect/redeem` spends it once, for the account that started it (`wrong_account`, `expired`,
-      `not_a_member` for a Linear guest). GitHub signs in with the GitHub App's user authorization and
+      (`/connect/<source>/callback`) keeps what it proved sealed in the trip and shows a page that
+      names the Blackfish account that will get the access, which goes on to the desktop's loopback
+      with a one-time result after 3 seconds (or has an Open Orca link); `connect/redeem` spends it
+      once, for the account that started it (`wrong_account`, `expired`, `not_a_member` for a Linear
+      guest), and only then links the person and records the workspaces (BAD-2304, below). GitHub signs in with the GitHub App's user authorization and
       lists the installations the person reaches; with `addAccess` it goes on to the app's install
       page and back through `/connect/github/setup`. Linear uses OAuth with PKCE and seals the
       person's own login to the desktop's X25519 key (the contract's connect-login seal, written in
       WebCrypto), so the cloud keeps only ciphertext until the redeem. Slack is Sign in with Slack.
       Links, GitHub and Linear state, unlink and default bots are served from what the trips
       recorded; a GitHub person's link is in workspace `github.com`, as the contract writes it.
+    - _Access comes with the redeem (BAD-2304)._ The link, access and scope rows are written by
+      `connect/redeem` alone, from the proof in the trip's sealed secret; a trip nobody redeems
+      leaves none. GitHub's install page gets a one-time code of its own beside the trip's state, and
+      `/connect/github/setup` takes the return only with it, so the browser that signed in is the one
+      that finishes. A trip moves on in one write while it has no result, so of two browsers on one
+      trip the first to finish counts and the other gets the expired page. The page names the
+      account by its GitHub login, else its verified email, else the name the operator gave it. No
+      table changed: a trip finished before the deploy still redeems (its access was recorded at the
+      sign-in), one not yet signed in finishes the new way, and one on GitHub's install page during
+      the deploy ends at the expired page and is started again. Existing connections stay. Tests:
+      `test/finish.test.ts` ("a trip gives access only once its account redeems it") and the desktop's
+      `blackfish-connector-finish-wiring.test.ts`.
     - _Shares_ (`bots.shares`): the hello's `sharedWith`, `hostKey` and `ownerName` are kept;
       `/v1/shares/mine` lists a teammate's shared bots, accept, decline and held messages queue
       `share_accept`, `share_declined` and `share_send` on the owner host's queue, and a held
@@ -18536,6 +18549,7 @@ Apply these in this order. Each one is a single commit.
 938. `BAD-2286 Nine upstream tests expect the fork's rules and the Fork tests step runs them, and the draft hold works out a reset only for a chat with a draft`
 939. `BAD-2289 Upstream v1.4.329 merged: a server with no window installs only the fork's releases by itself, and only after a person turned that on; Pause all also holds group mail again, and the backend process sends no secret to another host on a redirect`
 940. `BAD-2289 The Fork tests that kept upstream v1.4.328's behaviour expect v1.4.329's`
+941. `BAD-2304 A Blackfish connect trip links and grants only when the account that started it redeems it, and the page after the sign-in names that account`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

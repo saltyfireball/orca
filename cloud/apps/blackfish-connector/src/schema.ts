@@ -85,7 +85,8 @@ const STATEMENTS = [
   )`,
   // A connect trip, from start to redeem: state is the provider's OAuth state, result the one-time
   // code the browser hands back. secret holds what only the trip needs (PKCE verifier, a sealed
-  // login, a GitHub user token until its install check), encrypted; it is cleared at redeem.
+  // login, a GitHub user token until its install check, and what the sign-in proved, which nothing
+  // else holds before the redeem, BAD-2304), encrypted; it is cleared at redeem.
   `CREATE TABLE IF NOT EXISTS connect_trips (
     state TEXT PRIMARY KEY,
     account_id TEXT NOT NULL,

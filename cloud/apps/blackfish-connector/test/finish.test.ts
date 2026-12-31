@@ -321,6 +321,172 @@ describe('connect trips', () => {
   })
 })
 
+describe('a trip gives access only once its account redeems it (BAD-2304)', () => {
+  const installationId = 4242951
+
+  async function given(api: ReturnType<typeof hostApi>) {
+    const links = ((await api.call('GET', '/v1/connector/links')).json as { links: unknown[] })
+      .links
+    const github = (await api.call('GET', '/v1/connector/github/state')).json as {
+      accounts: unknown[]
+      installations: unknown[]
+    }
+    const linear = (await api.call('GET', '/v1/connector/linear/state')).json as {
+      workspaces: unknown[]
+    }
+    return {
+      links,
+      accounts: github.accounts,
+      installations: github.installations,
+      workspaces: linear.workspaces
+    }
+  }
+  const nothing = { links: [], accounts: [], installations: [], workspaces: [] }
+
+  /** How many private-repository comments of the installation reach the host. */
+  async function hears(api: ReturnType<typeof hostApi>, rev: number): Promise<number> {
+    await postGitHub(worker.origin, GITHUB_SECRET, 'issue_comment', {
+      ...githubIssueComment('status?'),
+      installation: { id: installationId },
+      repository: { id: 7700951, full_name: 'trip-org/private-repo', private: true }
+    })
+    return (await api.poll(rev)).body!.deliveries.length
+  }
+
+  it.each(['github', 'linear', 'slack'])(
+    'links and grants nothing for %s until the redeem',
+    async (source) => {
+      const saved = sources.github.installations
+      sources.github.installations = [{ id: installationId, login: 'trip-org' }]
+      sources.githubRepoAccess[String(installationId)] = [7700951]
+      try {
+        const { api } = await keyedHost()
+        const other = await keyedHost()
+        const rev = await api.hello([rule('gh', 'github', 'comment')])
+        const finished = await trip(api, source)
+        expect(await given(api)).toEqual(nothing)
+        if (source === 'github') {
+          expect(await hears(api, rev)).toBe(0)
+        }
+        expect(
+          await other.api.call('POST', `/v1/connector/${source}/connect/redeem`, {
+            v: 1,
+            result: finished.result
+          })
+        ).toEqual({ status: 409, json: { error: 'wrong_account' } })
+        expect(await given(api)).toEqual(nothing)
+        expect(await given(other.api)).toEqual(nothing)
+        expect((await finished.redeem()).status).toBe(200)
+        expect((await given(api)).links).toHaveLength(1)
+        if (source === 'github') {
+          expect(await hears(api, rev)).toBe(1)
+        }
+      } finally {
+        sources.github.installations = saved
+      }
+    }
+  )
+
+  it('takes the install return only from the browser that signed in, and grants at the redeem', async () => {
+    const saved = { installations: sources.github.installations, installOn: sources.installOn }
+    sources.github.installations = []
+    sources.installOn = { id: installationId, login: 'trip-org' }
+    try {
+      const { api } = await keyedHost()
+      const started = (
+        await api.call('POST', '/v1/connector/github/connect', { v: 1, addAccess: {} })
+      ).json as { authorizeUrl: string }
+      const state = new URL(started.authorizeUrl).searchParams.get('state')!
+      const install = await browse(started.authorizeUrl, (url) =>
+        url.pathname.endsWith('/installations/new')
+      )
+      // The state of the sign-in link alone does not finish the trip.
+      const guessed = await fetch(
+        `${worker.origin}/connect/github/setup?installation_id=${installationId}&setup_action=install&state=${encodeURIComponent(state)}`
+      )
+      expect(guessed.status).toBe(410)
+      expect(await guessed.text()).not.toContain('orca://')
+      const landed = await browse(install.url.toString(), () => false)
+      expect(landed.status).toBe(200)
+      expect(await given(api)).toEqual(nothing)
+      const result = /href="orca:\/\/github\/link\?t=([A-Za-z0-9_-]{43})"/.exec(landed.text)![1]
+      const redeemed = await api.call('POST', '/v1/connector/github/connect/redeem', {
+        v: 1,
+        result
+      })
+      expect(redeemed).toMatchObject({
+        status: 200,
+        json: { install: 'installed', identity: { userId: '9900101' } }
+      })
+      expect((await given(api)).installations).toContainEqual({
+        installationId: String(installationId),
+        accountLogin: 'trip-org',
+        repositories: null
+      })
+    } finally {
+      sources.github.installations = saved.installations
+      sources.installOn = saved.installOn
+    }
+  })
+
+  it('keeps the first finished sign-in when two browsers finish one trip', async () => {
+    const saved = sources.github.user
+    try {
+      const { api } = await keyedHost()
+      const { authorizeUrl } = (await api.call('POST', '/v1/connector/github/connect', { v: 1 }))
+        .json as { authorizeUrl: string }
+      const [first, second] = [
+        await browse(authorizeUrl, (url) => url.pathname === '/connect/github/callback'),
+        await browse(authorizeUrl, (url) => url.pathname === '/connect/github/callback')
+      ]
+      const reached = Promise.withResolvers<void>()
+      const held = Promise.withResolvers<void>()
+      sources.holdGithubUser = { reached: reached.resolve, until: held.promise }
+      const slow = browse(second.url.toString(), () => false)
+      await reached.promise
+      sources.holdGithubUser = null
+      const done = await browse(first.url.toString(), () => false)
+      sources.github.user = { id: 9900952, login: 'late-person', name: 'Late Person' }
+      held.resolve()
+      expect((await slow).status).toBe(410)
+      const result = /link\?t=([A-Za-z0-9_-]{43})"/.exec(done.text)![1]
+      expect(
+        await api.call('POST', '/v1/connector/github/connect/redeem', { v: 1, result })
+      ).toMatchObject({ status: 200, json: { identity: { userId: '9900101' } } })
+      expect((await given(api)).links).toEqual([expect.objectContaining({ userId: '9900101' })])
+    } finally {
+      sources.github.user = saved
+      sources.holdGithubUser = null
+    }
+  })
+
+  it('names the account that gets the access on the page after the sign-in', async () => {
+    const token = await new SignJWT({
+      mid: 'm'.repeat(20),
+      purpose: 'connector',
+      github_id: '9900953',
+      github_login: 'start-person',
+      email: 'start@example.test',
+      email_verified: true
+    })
+      .setProtectedHeader({ alg: 'ES256', kid: 'test' })
+      .setIssuer('https://login.example.test')
+      .setAudience('orca-connector')
+      .setSubject('acct-start-person')
+      .setIssuedAt()
+      .setExpirationTime('5m')
+      .sign(signingKey)
+    const api = hostApi(worker.origin, token)
+    for (const loopback of [{}, { loopbackPort: 47_001, loopbackNonce: NONCE }]) {
+      const { authorizeUrl } = (
+        await api.call('POST', '/v1/connector/slack/connect', { v: 1, ...loopback })
+      ).json as { authorizeUrl: string }
+      const landed = await browse(authorizeUrl, (url) => url.host === '127.0.0.1:47001')
+      expect(landed.text).toContain('The Blackfish account start-person will get this access')
+    }
+  })
+})
+
 describe('what each account hears (BAD-1917)', () => {
   // The triggers each host's hello lists: every comment, issue or message, in any place.
   const rules = [

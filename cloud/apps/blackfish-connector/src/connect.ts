@@ -2,6 +2,7 @@
 // account, the browser signs in at the source and comes back to /connect/<source>/callback here,
 // and the result code the browser hands the desktop's loopback is redeemed for whom it proved.
 // GitHub with addAccess goes on to the app's install page and back through /connect/github/setup.
+// BAD-2304: what the browser proved waits sealed in the trip; only the redeem links and grants it.
 import { z } from 'zod'
 import {
   CONNECTOR_CONNECT_LOOPBACK_PATH,
@@ -9,8 +10,9 @@ import {
   ConnectorConnectStartRequestSchema,
   type ConnectorConnectRedeem
 } from '../../../packages/connector-contract/src/connect-messages'
+import { sameSecret } from './auth'
 import { boxOpen, boxSeal, randomCode, sealConnectLogin } from './crypto'
-import { installation, upsertInstallation, type HostIdentity } from './directory'
+import { accountName, installation, upsertInstallation, type HostIdentity } from './directory'
 import { sourceUrl, type Env } from './env'
 import { json, refuse } from './http'
 import { appInstallCallback } from './linear-app'
@@ -28,6 +30,8 @@ import { ensureSchema } from './schema'
 
 export const CONNECT_SOURCES: readonly ConnectSource[] = ['github', 'linear', 'slack']
 const TRIP_MS = 10 * 60_000
+// How long the page that names the account shows before it goes on to the desktop's loopback.
+const FORWARD_SECONDS = 3
 const GITHUB_LOGIN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,38}$/
 const LABELS: Record<ConnectSource, string> = { github: 'GitHub', linear: 'Linear', slack: 'Slack' }
 
@@ -38,8 +42,18 @@ type Start = {
   switchAccount?: true
   loginKey?: string
   addAccess?: { workspace?: string }
+  // Who gets the access, as the page after the sign-in names them.
+  account?: string
 }
-type Secret = { verifier?: string; userToken?: string; sealedLogin?: string }
+type Proof = Pick<Proved, 'identity' | 'workspace' | 'installations' | 'teams'>
+// setupCode: only the browser that signed in carries it through GitHub's install page.
+type Secret = {
+  verifier?: string
+  userToken?: string
+  setupCode?: string
+  sealedLogin?: string
+  proof?: Proof
+}
 type Outcome = Omit<ConnectorConnectRedeem, 'sealedLogin'> | { error: 'not_a_member' }
 
 type Trip = {
@@ -86,13 +100,23 @@ async function readTrip(env: Env, column: 'state' | 'result', value: string): Pr
   }
 }
 
-async function writeSecret(env: Env, state: string, secret: Secret): Promise<void> {
-  await env.DB.prepare('UPDATE connect_trips SET secret = ? WHERE state = ?')
+/** Moves an unfinished trip on, in one write; false when another browser finished it meanwhile. */
+async function advance(
+  env: Env,
+  state: string,
+  next: { outcome: Outcome; secret: Secret; result?: string }
+): Promise<boolean> {
+  const moved = await env.DB.prepare(
+    'UPDATE connect_trips SET outcome = ?, secret = ?, result = ? WHERE state = ? AND result IS NULL'
+  )
     .bind(
-      Object.keys(secret).length ? await boxSeal(env.TOKEN_KEY!, JSON.stringify(secret)) : null,
+      JSON.stringify(next.outcome),
+      await boxSeal(env.TOKEN_KEY!, JSON.stringify(next.secret)),
+      next.result ?? null,
       state
     )
     .run()
+  return (moved.meta.changes ?? 0) > 0
 }
 
 /** POST `${source}/connect`: a new trip for the caller's account, voiding its earlier one. */
@@ -117,6 +141,7 @@ export async function connectStart(
   await ensureSchema(env.DB)
   const state = randomCode()
   const verifier = randomCode()
+  const account = host.githubLogin ?? host.email ?? (await accountName(env.DB, host.accountId))
   const start: Start = {
     redirectUri: `${new URL(request.url).origin}/connect/${source}/callback`,
     ...(parsed.data.loopbackPort !== undefined
@@ -124,7 +149,8 @@ export async function connectStart(
       : {}),
     ...(parsed.data.switchAccount ? { switchAccount: true as const } : {}),
     ...(parsed.data.loginKey && source === 'linear' ? { loginKey: parsed.data.loginKey } : {}),
-    ...(parsed.data.addAccess && source === 'github' ? { addAccess: parsed.data.addAccess } : {})
+    ...(parsed.data.addAccess && source === 'github' ? { addAccess: parsed.data.addAccess } : {}),
+    ...(account ? { account } : {})
   }
   const now = Date.now()
   await env.DB.batch([
@@ -152,7 +178,7 @@ export async function connectStart(
   })
 }
 
-/** POST `${source}/connect/redeem`: whom the trip proved, once, for the account that started it. */
+/** POST `${source}/connect/redeem`: links whom the trip proved, once, to the account that started it. */
 export async function connectRedeem(
   env: Env,
   host: HostIdentity,
@@ -191,6 +217,10 @@ export async function connectRedeem(
   if ('error' in trip.outcome) {
     return refuse(409, trip.outcome.error)
   }
+  // A trip finished before BAD-2304 was deployed holds no proof: it was recorded at the sign-in.
+  if (trip.secret.proof) {
+    await record(env, trip, trip.secret.proof)
+  }
   return json({
     ...trip.outcome,
     ...(trip.secret.sealedLogin ? { sealedLogin: trip.secret.sealedLogin } : {})
@@ -200,11 +230,15 @@ export async function connectRedeem(
 function page(
   title: string,
   text: string,
-  link?: { href: string; label: string },
+  link?: { href: string; label: string; forward?: true },
   status = 200
 ): Response {
   const escape = (value: string) => value.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`)
-  const body = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${escape(title)}</title></head>
+  const body = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">${
+    link?.forward
+      ? `<meta http-equiv="refresh" content="${FORWARD_SECONDS};url=${escape(link.href)}">`
+      : ''
+  }<title>${escape(title)}</title></head>
 <body style="font-family:system-ui,sans-serif;max-width:32rem;margin:4rem auto;padding:0 1rem"><h1 style="font-size:1.4rem">${escape(title)}</h1><p>${escape(text)}</p>${
     link
       ? `<p><a href="${escape(link.href)}" style="font-size:1.1rem">${escape(link.label)}</a></p>`
@@ -225,35 +259,46 @@ const expiredPage = () =>
 
 async function complete(env: Env, trip: Trip, outcome: Outcome, secret: Secret): Promise<Response> {
   const result = randomCode()
-  await env.DB.prepare(
-    'UPDATE connect_trips SET result = ?, outcome = ? WHERE state = ? AND result IS NULL'
-  )
-    .bind(result, JSON.stringify(outcome), trip.state)
-    .run()
-  await writeSecret(env, trip.state, secret)
+  if (!(await advance(env, trip.state, { outcome, secret, result }))) {
+    return expiredPage()
+  }
+  const title = `Signed in to ${LABELS[trip.source]}`
+  const who = trip.start.account
+    ? `The Blackfish account ${trip.start.account}`
+    : 'The Blackfish account that started this sign-in'
+  const text = `${who} will get this access once Orca finishes connecting. If you did not start this in Orca yourself, close this page and nothing is connected.`
   if (trip.start.loopbackPort !== undefined && trip.start.loopbackNonce) {
     const back = new URL(
       `http://127.0.0.1:${trip.start.loopbackPort}${CONNECTOR_CONNECT_LOOPBACK_PATH}`
     )
     back.searchParams.set('r', result)
     back.searchParams.set('n', trip.start.loopbackNonce)
-    return new Response(null, {
-      status: 302,
-      headers: {
-        location: back.toString(),
-        'cache-control': 'no-store',
-        'referrer-policy': 'no-referrer'
-      }
-    })
+    if ('error' in outcome) {
+      return new Response(null, {
+        status: 302,
+        headers: {
+          location: back.toString(),
+          'cache-control': 'no-store',
+          'referrer-policy': 'no-referrer'
+        }
+      })
+    }
+    return page(title, text, { href: back.toString(), label: 'Continue to Orca', forward: true })
   }
-  return page(`Signed in to ${LABELS[trip.source]}`, 'Open Orca to finish connecting.', {
-    href: `orca://${trip.source}/link?t=${encodeURIComponent(result)}`,
-    label: 'Open Orca'
-  })
+  return page(
+    title,
+    'error' in outcome
+      ? 'Open Orca to finish connecting.'
+      : `Open Orca to finish connecting. ${text}`,
+    {
+      href: `orca://${trip.source}/link?t=${encodeURIComponent(result)}`,
+      label: 'Open Orca'
+    }
+  )
 }
 
-/** Links the person and records the workspaces the trip proved; what the install outcome is. */
-async function record(env: Env, trip: Trip, proved: Proved): Promise<void> {
+/** Links the person and records the workspaces the trip proved: only for a redeem (BAD-2304). */
+async function record(env: Env, trip: Trip, proved: Proof): Promise<void> {
   const { identity } = proved
   if (trip.source === 'github') {
     await link(env.DB, {
@@ -333,7 +378,12 @@ export async function connectCallback(
   if (proved.notMember) {
     return complete(env, trip, { error: 'not_a_member' }, {})
   }
-  await record(env, trip, proved)
+  const proof: Proof = {
+    identity: proved.identity,
+    ...(proved.workspace ? { workspace: proved.workspace } : {}),
+    ...(proved.installations ? { installations: proved.installations } : {}),
+    ...(proved.teams ? { teams: proved.teams } : {})
+  }
   const base = {
     identity: proved.identity,
     ...(proved.workspace ? { workspace: proved.workspace } : {})
@@ -345,21 +395,26 @@ export async function connectCallback(
     )
     if (trip.start.addAccess && (!reached || wanted === undefined)) {
       // On to the app's install page; GitHub sends the browser to /connect/github/setup after it.
-      await writeSecret(env, trip.state, { userToken: proved.userToken! })
-      await env.DB.prepare('UPDATE connect_trips SET outcome = ? WHERE state = ?')
-        .bind(JSON.stringify({ ...base, install: 'none' }), trip.state)
-        .run()
+      const setupCode = randomCode()
+      if (
+        !(await advance(env, trip.state, {
+          outcome: { ...base, install: 'none' },
+          secret: { userToken: proved.userToken!, setupCode, proof }
+        }))
+      ) {
+        return expiredPage()
+      }
       const slug = env.GITHUB_APP_SLUG ?? ''
       const install = new URL(
         `${sourceUrl(env, 'githubWeb')}/apps/${encodeURIComponent(slug)}/installations/new`
       )
-      install.searchParams.set('state', trip.state)
+      install.searchParams.set('state', `${trip.state}.${setupCode}`)
       return new Response(null, {
         status: 302,
         headers: { location: install.toString(), 'cache-control': 'no-store' }
       })
     }
-    return complete(env, trip, { ...base, install: reached ? 'installed' : 'none' }, {})
+    return complete(env, trip, { ...base, install: reached ? 'installed' : 'none' }, { proof })
   }
   if (source === 'linear') {
     const workspace = proved.workspace!
@@ -372,10 +427,10 @@ export async function connectCallback(
       env,
       trip,
       { ...base, install: installed ? 'installed' : 'needs_admin' },
-      sealedLogin ? { sealedLogin } : {}
+      { proof, ...(sealedLogin ? { sealedLogin } : {}) }
     )
   }
-  return complete(env, trip, { ...base, install: 'none' }, {})
+  return complete(env, trip, { ...base, install: 'none' }, { proof })
 }
 
 const SetupQuery = z.object({
@@ -402,34 +457,34 @@ export async function gitHubSetup(env: Env, url: URL): Promise<Response> {
     )
   }
   const query = SetupQuery.safeParse(Object.fromEntries(url.searchParams))
-  const trip = query.success ? await readTrip(env, 'state', query.data.state) : null
+  const [state = '', setupCode = ''] = query.success ? query.data.state.split('.') : []
+  const trip = query.success ? await readTrip(env, 'state', state) : null
   if (
     !query.success ||
     !trip ||
     trip.source !== 'github' ||
     trip.result !== null ||
-    !trip.secret.userToken ||
     !trip.outcome ||
     'error' in trip.outcome ||
     Date.now() - trip.createdAt > TRIP_MS
   ) {
     return expiredPage()
   }
-  // Only what the person's own token can see counts as theirs.
-  const installations = await gitHubInstallationsOf(env, trip.secret.userToken)
-  for (const row of installations) {
-    await upsertInstallation(env.DB, {
-      source: 'github',
-      workspaceId: row.id,
-      workspaceName: row.login
-    })
-    await grantAccess(env.DB, trip.accountId, 'github', row.id, trip.outcome.identity.userId)
-    await setAccessScope(env.DB, trip.accountId, 'github', row.id, row.repos)
+  const { userToken, proof } = trip.secret
+  if (
+    !userToken ||
+    !proof ||
+    !trip.secret.setupCode ||
+    !sameSecret(setupCode, trip.secret.setupCode)
+  ) {
+    return expiredPage()
   }
+  // Only what the person's own token can see counts as theirs.
+  const installations = await gitHubInstallationsOf(env, userToken)
   const installed =
     query.data.installation_id !== undefined &&
     installations.some((row) => row.id === query.data.installation_id)
   const install =
     query.data.setup_action === 'request' ? 'requested' : installed ? 'installed' : 'none'
-  return complete(env, trip, { ...trip.outcome, install }, {})
+  return complete(env, trip, { ...trip.outcome, install }, { proof: { ...proof, installations } })
 }

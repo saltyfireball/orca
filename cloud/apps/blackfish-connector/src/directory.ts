@@ -81,6 +81,19 @@ export async function accountExists(db: D1Database, accountId: string): Promise<
   )
 }
 
+/** The name the operator gave an account; '' for one made by a login token. */
+export async function accountName(db: D1Database, accountId: string): Promise<string> {
+  await ensureSchema(db)
+  return (
+    (
+      await db
+        .prepare('SELECT name FROM accounts WHERE id = ?')
+        .bind(accountId)
+        .first<{ name: string }>()
+    )?.name ?? ''
+  )
+}
+
 /** A new host with a fresh key; the key is answered once and only its hash is kept. */
 export async function createKeyedHost(
   db: D1Database,

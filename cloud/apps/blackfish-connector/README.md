@@ -228,6 +228,11 @@ browser trip per source; each needs `TOKEN_KEY` (32 random bytes, base64url) and
 - **Slack**: Sign in with Slack on the Slack app (`SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`), with the
   redirect URL `https://connector.<domain>/connect/slack/callback`.
 
+The sign-in alone gives nothing (BAD-2304): what it proved stays sealed in the trip, and the link,
+the workspaces and their repositories or teams are recorded when the account that started the trip
+redeems its result. The page after the sign-in names that account and goes on to its computer after
+3 seconds. GitHub's install page carries a code only the signed-in browser has, beside the state.
+
 A source without its app configured answers 404, which the desktop shows as that source being off.
 
 ## Accounts and hosts

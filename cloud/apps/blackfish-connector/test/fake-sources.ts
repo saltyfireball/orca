@@ -60,6 +60,8 @@ export type FakeSources = {
   setWorkerOrigin: (origin: string) => void
   // The install page installs the app on this account (GitHub's own choice in the real page).
   installOn: { id: number; login: string }
+  // BAD-2304: while set, GitHub's answer on who signed in waits: `reached` is called, then `until`.
+  holdGithubUser: { reached: () => void; until: Promise<void> } | null
   stop: () => Promise<void>
 }
 
@@ -144,7 +146,8 @@ export async function startFakeSources(): Promise<FakeSources> {
     linearTeams: [],
     slackChannelMembers: {},
     setWorkerOrigin: (origin) => (workerOrigin = origin),
-    installOn: { id: 4242001, login: 'octo-owner' }
+    installOn: { id: 4242001, login: 'octo-owner' },
+    holdGithubUser: null
   }
   const server = createServer((request, response) => {
     void (async () => {
@@ -188,6 +191,11 @@ export async function startFakeSources(): Promise<FakeSources> {
         back.searchParams.set('setup_action', 'install')
         back.searchParams.set('state', url.searchParams.get('state') ?? '')
         return redirect(response, back.toString())
+      }
+      if (path === '/ghapi/user' && fake.holdGithubUser) {
+        const { reached, until } = fake.holdGithubUser
+        reached()
+        await until
       }
       if (path === '/ghapi/user') {
         return auth.startsWith('Bearer ghu_')
@@ -399,9 +407,26 @@ export async function browse(
       url = new URL(location, url)
       continue
     }
-    return { url, status: response.status, text: await response.text() }
+    const text = await response.text()
+    const forward = forwardOf(text)
+    if (forward) {
+      if (stopAt(forward)) {
+        return { url: forward, status: 0, text }
+      }
+      url = forward
+      continue
+    }
+    return { url, status: response.status, text }
   }
   throw new Error('too many redirects')
+}
+
+/** BAD-2304: where a page that names the account sends the browser on to by itself; null for none. */
+export function forwardOf(text: string): URL | null {
+  const to = /<meta http-equiv="refresh" content="\d+;url=([^"]+)">/.exec(text)?.[1]
+  return to
+    ? new URL(to.replace(/&#(\d+);/g, (_all, code: string) => String.fromCharCode(Number(code))))
+    : null
 }
 
 /**
