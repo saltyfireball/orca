@@ -24,6 +24,7 @@ import type { ClaudeCurrentTurn } from '../turns/claude-turn-lifecycle-item'
 import type { ClaudeToolUse } from './claude-structured-item-translation'
 import type { ClaudeMcpAppCapture } from '../mcp-apps/claude-mcp-apps'
 
+import type { PermissionUpdate } from '@anthropic-ai/claude-agent-sdk'
 import type { AgentSessionDeltaCoalescerDeps } from '../../../native-chat/agent-session-wire/publication/subscribers/agent-session-delta-coalescer'
 import type { ClaudeGoalBackgroundWork } from '../../background-tasks/claude-background-task-tracker'
 import type { ClaudePromptCacheClock } from '../../context-usage/claude-prompt-cache-clock'
@@ -33,6 +34,8 @@ export type ClaudeJournalTranslatorDeps = {
   sink: StructuredAgentSessionEventSink
   delivery?: ClaudeJournalBoundDelivery
   bindPromptItemId?: (journalItemId: string, promptKey: string) => void
+  /** Fork (BAD-2322): the suggestions "Allow for this session" would send in the chat's mode now. */
+  forkSentSuggestions?: (suggestions: readonly PermissionUpdate[]) => PermissionUpdate[]
   coalesceMs?: number
   schedule?: AgentSessionDeltaCoalescerDeps['schedule']
   fallbackIdPrefix?: string

@@ -22,6 +22,7 @@ import {
   claudeQuestionItems,
   type ClaudeQuestionItem
 } from './claude-structured-prompt-items'
+import type { ClaudeJournalTranslatorDeps } from './claude-journal-translator-contract'
 import type { ClaudeStructuredSessionEvent } from '../lifecycle/claude-structured-session-event'
 
 const ADMITTED = { accepted: true } as const
@@ -75,6 +76,7 @@ export class ClaudeJournalPrompts {
       sink: StructuredAgentSessionEventSink
       turnScope: () => AgentJournalTurnScope
       bindPromptItemId?: (journalItemId: string, promptKey: string) => void
+      forkSentSuggestions?: ClaudeJournalTranslatorDeps['forkSentSuggestions']
       questionItems?: (input: {
         sessionId: string
         prompt: Extract<ClaudeStructuredSessionEvent, { type: 'prompt' }>['prompt']
@@ -136,7 +138,11 @@ export class ClaudeJournalPrompts {
         sessionId: event.sessionId,
         promptKey: event.prompt.promptKey
       })
-      const body = claudeApprovalItem(event.prompt)
+      const { suggestions } = event.prompt
+      const body = claudeApprovalItem({
+        ...event.prompt,
+        suggestions: this.deps.forkSentSuggestions?.(suggestions) ?? suggestions
+      })
       items.push({ identity, body, turnScope })
       append(identity, body)
       this.deps.bindPromptItemId?.(agentJournalItemKey(identity), event.prompt.promptKey)

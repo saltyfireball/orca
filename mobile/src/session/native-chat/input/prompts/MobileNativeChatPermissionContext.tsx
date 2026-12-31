@@ -16,6 +16,7 @@ import {
   MobileForkApprovalMissing,
   mobileForkShowAllLabel
 } from '../../../../fork/approval-hidden-text/MobileForkApprovalHiddenWarning'
+import { MobileForkSessionAllows } from '../../../../fork/session-allows/MobileForkSessionAllows'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { pressedStyle, radii, spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
@@ -56,6 +57,7 @@ export function MobileNativeChatPermissionContext({
     !neededPath &&
     !permission.subject &&
     !permission.detail &&
+    !permission.forkSessionAllows &&
     !onOpenWorker &&
     !note
   ) {
@@ -141,6 +143,9 @@ export function MobileNativeChatPermissionContext({
             </Pressable>
           ) : null}
         </View>
+      ) : null}
+      {permission.forkSessionAllows ? (
+        <MobileForkSessionAllows allows={permission.forkSessionAllows} />
       ) : null}
       {note ? <View>{note}</View> : null}
       {onOpenWorker ? (

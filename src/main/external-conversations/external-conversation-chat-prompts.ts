@@ -199,8 +199,9 @@ export function pendingChatPrompt(
     (sessionId) => chat?.deps?.store?.getConversation(sessionId)?.provider,
     link
   )
-  const { summary, missing } = approvalShown(body, link)
-  const options = forkChatOptions(body, missing)
+  const shown = approvalShown(body, link)
+  const { summary, missing } = shown
+  const options = forkChatOptions(body, shown)
   if (missing > 0 && options.length === 0) {
     return { kind: 'unsupported', promptId, ...(summary ? { text: summary } : {}) }
   }
@@ -252,8 +253,8 @@ function answerFields(
       ({ id }) => id === optionId || connectorWireId(id) === optionId
     )
     // Fork (BAD-2241): what the card did not offer is no answer, whoever sends it.
-    const { missing } = approvalShown(redactPostStrings(item.body), link)
-    return option && forkChatOptions(item.body, missing).includes(option)
+    const shown = approvalShown(redactPostStrings(item.body), link)
+    return option && forkChatOptions(item.body, shown).includes(option)
       ? { kind: 'approval' as const, fields: { ...target, optionId: option.id } }
       : null
   }

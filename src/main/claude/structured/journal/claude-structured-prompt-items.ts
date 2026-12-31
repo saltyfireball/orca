@@ -8,6 +8,7 @@ import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/age
 import { truncateToolDetail } from '#shared/native-chat/tools/native-chat-tool-summary'
 import { forkApprovalWithCut } from '#shared/fork/approval-cut'
 import { forkWholeToolInput } from '../../../fork/approval-cut/whole-tool-input'
+import { forkApprovalWithSessionAllows } from '../../../fork/session-allow-rules/session-allow-rules'
 import { isPlanApprovalSubject } from '#shared/agent-session/requests/prompts/agent-session-approval-subject'
 import { askOptionPreview } from '#shared/native-chat/input/questions/native-chat-ask-option-preview'
 import { boundJournalPromptBody } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-prompt-body-bounds'
@@ -72,7 +73,12 @@ export function claudeApprovalItem(prompt: ClaudePendingPrompt): AgentJournalApp
     })),
     resolution: { ...PENDING }
   }
-  return boundJournalPromptBody(forkApprovalWithCut(body, missing))
+  // Fork (BAD-2322): the card says what "Allow for this session" allows.
+  return forkApprovalWithSessionAllows(
+    boundJournalPromptBody(forkApprovalWithCut(body, missing)),
+    prompt.suggestions,
+    prompt.input.command
+  )
 }
 
 export type ClaudeQuestionItem = {

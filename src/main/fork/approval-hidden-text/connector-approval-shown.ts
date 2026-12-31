@@ -8,14 +8,16 @@ import {
 } from '../../../shared/fork/approval-visible-text'
 import type { AgentJournalApprovalItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { isPlanApprovalSubject } from '#shared/agent-session/requests/prompts/agent-session-approval-subject'
+import { forkSessionAllowsElsewhere, forkSessionAllowsText } from '#shared/fork/session-allows'
 import { forkMissingNote, type ForkChatApproval } from '../approval-cut/chat-app-approval'
 
 /** The upstream summary of `body` with its text marked, its warnings, and `limit` held.
- *  `toolCut`: how much of the tool's own name the app leaves out. */
+ *  `toolCut`: how much of the tool's own name the app leaves out. `fence`: a rule as the app draws code. */
 export function forkConnectorApprovalSummary(
   body: AgentJournalApprovalItem,
   limit: number,
   toolCut: number,
+  fence: (text: string) => string,
   format: (shown: AgentJournalApprovalItem, limit: number) => ForkChatApproval
 ): ForkChatApproval {
   const { approval: shown, marked } = approvalShownFields(body)
@@ -28,6 +30,21 @@ export function forkConnectorApprovalSummary(
   }
   const besides = (body.forkCut ?? 0) + toolCut
   const whole = within('')
+  // BAD-2322: the rules stand whole under the request, or the app does not offer to keep them.
+  const allows = shown.forkSessionAllows
+  if (allows?.length && whole.missing + besides === 0) {
+    const notes = [
+      { foot: `\n\n${forkSessionAllowsText(allows, fence)}` },
+      { foot: `\n\n${forkSessionAllowsElsewhere(allows.length)}`, withoutSession: true as const }
+    ]
+    for (const { foot, ...rest } of notes) {
+      const { summary, missing } = within(foot)
+      if (missing === 0) {
+        return { summary: `${summary ?? ''}${foot}`.trimStart(), missing, ...rest }
+      }
+    }
+    return { ...whole, withoutSession: true }
+  }
   // A plan is prose for Orca's own review; its cut line alone says that words are missing.
   if (whole.missing + besides === 0 || isPlanApprovalSubject(body.subject)) {
     return { ...whole, missing: 0 }

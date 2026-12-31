@@ -42,7 +42,19 @@ function approval(body: Approval): ConnectorPrompt {
 function promptsHolding(words: string): ConnectorPrompt[] {
   const claude = (toolName: string, input: Record<string, unknown>, description?: string) =>
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the fields the approval item reads.
-    claudeApprovalItem({ toolName, input, description } as Parameters<typeof claudeApprovalItem>[0])
+    claudeApprovalItem({
+      toolName,
+      input,
+      description,
+      suggestions: [
+        {
+          type: 'addRules',
+          rules: [{ toolName: 'Bash', ruleContent: `${words}:*` }],
+          behavior: 'allow',
+          destination: 'session'
+        }
+      ]
+    } as unknown as Parameters<typeof claudeApprovalItem>[0])
   return [
     approval(
       codexApprovalItem({

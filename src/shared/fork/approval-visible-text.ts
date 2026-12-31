@@ -134,6 +134,7 @@ type ApprovalTextFields = {
   decisionReason?: string
   blockedPath?: string
   detail?: string | null
+  forkSessionAllows?: string[]
 }
 
 /** Every string in a JSON value marked, with the count; JSON escapes would hide them from a text scan. */
@@ -194,6 +195,14 @@ export function approvalShownFields<T extends ApprovalTextFields>(
       visible.kinds.forEach((kind) => kinds.add(kind))
       shown[key] = visible.text
     }
+  }
+  const rules = approval.forkSessionAllows?.map(approvalVisibleText)
+  if (rules?.some((rule) => rule.marked > 0)) {
+    for (const rule of rules) {
+      marked += rule.marked
+      rule.kinds.forEach((kind) => kinds.add(kind))
+    }
+    shown.forkSessionAllows = rules.map(({ text }) => text)
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only string fields were replaced by strings.
   return { approval: marked === 0 ? approval : (shown as T), marked, kinds: [...kinds] }

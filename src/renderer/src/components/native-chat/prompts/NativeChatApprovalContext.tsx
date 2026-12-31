@@ -8,6 +8,7 @@ import type { ChatApproval } from '#shared/native-chat/input/native-chat-interac
 import { NativeChatCodeBlock } from '../markdown/code/NativeChatCodeBlock'
 import { NativeChatMarkdown } from '../markdown/NativeChatMarkdown'
 import { NativeChatInSubagentSheet } from '../subagents/native-chat-subagent-sheet-context'
+import { ForkSessionAllows } from '@/fork/session-allows/ForkSessionAllows'
 import { ForkApprovalSizeNote } from '@/fork/approval-hidden-text/ForkApprovalHiddenText'
 import {
   repeatsApprovalChangeFile,
@@ -42,6 +43,7 @@ export function NativeChatApprovalContext({
   stacked,
   contentId,
   contentRef,
+  detailsOpen,
   children
 }: {
   approval: ChatApproval
@@ -58,6 +60,7 @@ export function NativeChatApprovalContext({
   stacked: boolean
   contentId: string
   contentRef: ElementRef
+  detailsOpen: boolean
   /** The request itself. */
   children: React.ReactNode
 }): React.JSX.Element {
@@ -113,6 +116,9 @@ export function NativeChatApprovalContext({
           </span>
           {approval.decisionReason}
         </p>
+      ) : null}
+      {approval.forkSessionAllows ? (
+        <ForkSessionAllows allows={approval.forkSessionAllows} open={detailsOpen} />
       ) : null}
       {newerSubject ? (
         <p data-native-chat-approval-needs-newer-orca="true" className="break-words">

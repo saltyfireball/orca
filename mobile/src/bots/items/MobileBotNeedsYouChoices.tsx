@@ -5,6 +5,7 @@ import { Pressable, Text, View, type HostInstance } from 'react-native'
 import { AlertTriangle, ChevronDown, Ellipsis, Pencil } from 'lucide-react-native'
 import { approvalBlockedPathToShow } from '../../../../src/shared/agent-session/requests/prompts/agent-session-approval-blocked-path'
 import { MobileForkApprovalMissing } from '../../fork/approval-hidden-text/MobileForkApprovalHiddenWarning'
+import { MobileForkSessionAllows } from '../../fork/session-allows/MobileForkSessionAllows'
 import { approvalDetailPreview } from '../../../../src/shared/agent-session/requests/prompts/agent-session-approval-detail-preview'
 import { readShellApprovalDetail } from '../../../../src/shared/agent-session/requests/prompts/agent-session-approval-shell-detail'
 import { nativeChatQuestionOptionLabel } from '../../../../src/shared/native-chat/input/questions/native-chat-question-option-label'
@@ -39,6 +40,7 @@ export type InlineApprovalConsent = {
   blockedPath?: string
   detail?: string
   forkCut?: number
+  forkSessionAllows?: string[]
 }
 
 export const sent = (t: Translate, label: string): string =>
@@ -67,7 +69,14 @@ export function NeedsYouApprovalContext({ consent }: { consent: InlineApprovalCo
     shell && !otherArguments ? { ...consent, toolName: undefined, detail: preview } : consent
   )
   const hasMore = preview !== text || Boolean(shell?.otherArguments)
-  if (!consent.description && !consent.decisionReason && !neededPath && !text && !otherArguments) {
+  if (
+    !consent.description &&
+    !consent.decisionReason &&
+    !neededPath &&
+    !text &&
+    !otherArguments &&
+    !consent.forkSessionAllows
+  ) {
     return null
   }
   return (
@@ -105,6 +114,9 @@ export function NeedsYouApprovalContext({ consent }: { consent: InlineApprovalCo
         <Text selectable style={styles.otherArguments}>
           {otherArguments}
         </Text>
+      ) : null}
+      {consent.forkSessionAllows ? (
+        <MobileForkSessionAllows allows={consent.forkSessionAllows} />
       ) : null}
       {hasMore ? (
         <Pressable

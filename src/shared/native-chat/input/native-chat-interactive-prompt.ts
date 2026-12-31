@@ -35,6 +35,8 @@ export type ChatApproval = {
   detail?: string
   /** Fork BAD-2241: how many characters of the request the card cannot show. */
   forkCut?: number
+  /** Fork BAD-2322: what the lasting answer allows, in words. */
+  forkSessionAllows?: string[]
   /** `declines`: the choice refuses the request (a deny), drawn as such. */
   options: { label: string; send: string; declines?: true; intent?: AgentJournalPromptIntent }[]
   /** The screen-read startup dialog envelope this card answers; the host writes a choice only while its screen still reads as it. */
@@ -61,6 +63,7 @@ export function chatApprovalFromJournal(
     ...(body.subject ? { subject: body.subject } : {}),
     ...(body.detail ? { detail: body.detail } : {}),
     ...(body.forkCut ? { forkCut: body.forkCut } : {}),
+    ...(body.forkSessionAllows ? { forkSessionAllows: body.forkSessionAllows } : {}),
     options: body.options.map((option) => ({
       label: approvalJournalOptionLabel(option, say),
       send: option.id,
