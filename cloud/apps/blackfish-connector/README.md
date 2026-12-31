@@ -259,14 +259,15 @@ pnpm --filter @blackfish-cloud/connector dev      # http://127.0.0.1:8791
   route but `/health`; the list is `scripts/rate-limits.mjs`, which `wrangler.jsonc` and so the
   deployed config carry (`test/deploy-config.test.ts` and `test/limits.test.ts` check):
 
-  | Binding | Key | Limit | Where |
-  | --- | --- | --- | --- |
-  | `IP_LIMIT` | `CF-Connecting-IP` and route group | 1200 | `/v1/*`, `/webhooks/*`, `/hooks/*`, `/admin/*`, before anything is read |
-  | `CONNECT_IP_LIMIT` | `CF-Connecting-IP` | 120 | `/connect/*` (the browser's pages) |
-  | `HOST_LIMIT` | the host | 600 | `/v1/*` once the host's credential checks |
-  | `HOOK_LIMIT` | the hook | 120 | `/hooks/<id>` once its key checks; counted `over_budget` in its history |
+  | Binding            | Key                                | Limit | Where                                                                   |
+  | ------------------ | ---------------------------------- | ----- | ----------------------------------------------------------------------- |
+  | `IP_LIMIT`         | `CF-Connecting-IP` and route group | 1200  | `/v1/*`, `/webhooks/*`, `/hooks/*`, `/admin/*`, before anything is read |
+  | `CONNECT_IP_LIMIT` | `CF-Connecting-IP`                 | 120   | `/connect/*` (the browser's pages)                                      |
+  | `HOST_LIMIT`       | the host                           | 600   | `/v1/*` once the host's credential checks                               |
+  | `HOOK_LIMIT`       | the hook                           | 120   | `/hooks/<id>` once its key checks; counted `over_budget` in its history |
 
   Past a limit: `429 {"error":"rate_limited"}` with `Retry-After: 60`.
+
 - **Tokens.** A login token is checked by the worker kit's `verifyToken` (signature, issuer,
   audience, `exp` and `sub` required, purpose `connector`), so one with no expiry is refused, and a
   checked one is reused for at most a minute and never past its `exp`. A host key is looked up on
@@ -295,18 +296,18 @@ login service's issuer and keys on the same domain, workers.dev off), deploys, a
 the Worker's secrets are present in the environment. Each is read under its stored name first, then
 the Worker's own name (`SECRETS` in `scripts/deploy-config.mjs`):
 
-| Worker secret | Stored as |
-| --- | --- |
-| `ADMIN_TOKEN` | `BLACKFISH_CONNECTOR_ADMIN_TOKEN` |
-| `TOKEN_KEY` (32 random bytes, base64url) | `BLACKFISH_CONNECTOR_TOKEN_KEY` |
-| `GITHUB_WEBHOOK_SECRET` | `BLACKFISH_GITHUB_WEBHOOK_SECRET` |
-| `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_BOT_USER_ID` | `BLACKFISH_GITHUB_APP_ID`, `BLACKFISH_GITHUB_APP_SLUG`, `BLACKFISH_GITHUB_APP_BOT_USER_ID` |
+| Worker secret                                                                      | Stored as                                                                                                  |
+| ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `ADMIN_TOKEN`                                                                      | `BLACKFISH_CONNECTOR_ADMIN_TOKEN`                                                                          |
+| `TOKEN_KEY` (32 random bytes, base64url)                                           | `BLACKFISH_CONNECTOR_TOKEN_KEY`                                                                            |
+| `GITHUB_WEBHOOK_SECRET`                                                            | `BLACKFISH_GITHUB_WEBHOOK_SECRET`                                                                          |
+| `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_BOT_USER_ID`                       | `BLACKFISH_GITHUB_APP_ID`, `BLACKFISH_GITHUB_APP_SLUG`, `BLACKFISH_GITHUB_APP_BOT_USER_ID`                 |
 | `GITHUB_APP_PRIVATE_KEY` (PEM), `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET` | `BLACKFISH_GITHUB_APP_PRIVATE_KEY`, `BLACKFISH_GITHUB_APP_CLIENT_ID`, `BLACKFISH_GITHUB_APP_CLIENT_SECRET` |
-| `LINEAR_CLIENT_ID`, `LINEAR_CLIENT_SECRET` (optional) | `BLACKFISH_LINEAR_CLIENT_ID`, `BLACKFISH_LINEAR_CLIENT_SECRET` |
-| `LINEAR_WEBHOOK_SECRET` | `BLACKFISH_CONNECTOR_LINEAR_WEBHOOK_SECRET` |
-| `LINEAR_APP_WEBHOOK_SECRET` (optional: the OAuth app's webhook, agent sessions) | `BLACKFISH_LINEAR_APP_WEBHOOK_SECRET` |
-| `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET` | `BLACKFISH_SLACK_CLIENT_ID`, `BLACKFISH_SLACK_CLIENT_SECRET` |
-| `SLACK_SIGNING_SECRET` | `BLACKFISH_CONNECTOR_SLACK_SIGNING_SECRET` |
+| `LINEAR_CLIENT_ID`, `LINEAR_CLIENT_SECRET` (optional)                              | `BLACKFISH_LINEAR_CLIENT_ID`, `BLACKFISH_LINEAR_CLIENT_SECRET`                                             |
+| `LINEAR_WEBHOOK_SECRET`                                                            | `BLACKFISH_CONNECTOR_LINEAR_WEBHOOK_SECRET`                                                                |
+| `LINEAR_APP_WEBHOOK_SECRET` (optional: the OAuth app's webhook, agent sessions)    | `BLACKFISH_LINEAR_APP_WEBHOOK_SECRET`                                                                      |
+| `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`                                           | `BLACKFISH_SLACK_CLIENT_ID`, `BLACKFISH_SLACK_CLIENT_SECRET`                                               |
+| `SLACK_SIGNING_SECRET`                                                             | `BLACKFISH_CONNECTOR_SLACK_SIGNING_SECRET`                                                                 |
 
 `--dry-run` stops after the config.
 

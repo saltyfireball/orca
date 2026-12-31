@@ -4,7 +4,13 @@ import { ensureSchema } from './schema'
 
 // email: the account's verified email from its login token, which resolves bot share invites (BAD-1893).
 // BAD-1987: githubLogin and githubId, from the same token, resolve bot shares sent to that login.
-export type HostIdentity = { accountId: string; hostId: string; email?: string; githubLogin?: string; githubId?: string }
+export type HostIdentity = {
+  accountId: string
+  hostId: string
+  email?: string
+  githubLogin?: string
+  githubId?: string
+}
 
 export type Installation = {
   source: string
@@ -46,7 +52,9 @@ export async function rememberTokenHost(
       )
       .bind(identity.accountId, githubUserId, now),
     db
-      .prepare('INSERT INTO hosts (id, account_id, created_at) VALUES (?, ?, ?) ON CONFLICT (id) DO NOTHING')
+      .prepare(
+        'INSERT INTO hosts (id, account_id, created_at) VALUES (?, ?, ?) ON CONFLICT (id) DO NOTHING'
+      )
       .bind(identity.hostId, identity.accountId, now)
   ])
 }
@@ -67,7 +75,10 @@ export async function createAccount(
 
 export async function accountExists(db: D1Database, accountId: string): Promise<boolean> {
   await ensureSchema(db)
-  return (await db.prepare('SELECT 1 AS one FROM accounts WHERE id = ?').bind(accountId).first()) !== null
+  return (
+    (await db.prepare('SELECT 1 AS one FROM accounts WHERE id = ?').bind(accountId).first()) !==
+    null
+  )
 }
 
 /** A new host with a fresh key; the key is answered once and only its hash is kept. */
@@ -79,10 +90,15 @@ export async function createKeyedHost(
   await ensureSchema(db)
   const random = new Uint8Array(32)
   crypto.getRandomValues(random)
-  const key = `bfk_${btoa(String.fromCharCode(...random)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`
+  const key = `bfk_${btoa(String.fromCharCode(...random))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '')}`
   const hostId = `key:${crypto.randomUUID()}`
   await db
-    .prepare('INSERT INTO hosts (id, account_id, name, key_hash, created_at) VALUES (?, ?, ?, ?, ?)')
+    .prepare(
+      'INSERT INTO hosts (id, account_id, name, key_hash, created_at) VALUES (?, ?, ?, ?, ?)'
+    )
     .bind(hostId, accountId, name, await sha256Hex(key), Date.now())
     .run()
   return { hostId, key }
@@ -131,13 +147,24 @@ export async function upsertInstallation(
     .run()
 }
 
-export async function deleteInstallation(db: D1Database, source: string, workspaceId: string): Promise<void> {
+export async function deleteInstallation(
+  db: D1Database,
+  source: string,
+  workspaceId: string
+): Promise<void> {
   await ensureSchema(db)
-  await db.prepare('DELETE FROM installations WHERE source = ? AND workspace_id = ?').bind(source, workspaceId).run()
+  await db
+    .prepare('DELETE FROM installations WHERE source = ? AND workspace_id = ?')
+    .bind(source, workspaceId)
+    .run()
 }
 
 /** The installation and the account its events go to; null when no account owns it (yet). */
-export async function installation(db: D1Database, source: string, workspaceId: string): Promise<Installation | null> {
+export async function installation(
+  db: D1Database,
+  source: string,
+  workspaceId: string
+): Promise<Installation | null> {
   await ensureSchema(db)
   const row = await db
     .prepare(
@@ -163,12 +190,19 @@ export async function installation(db: D1Database, source: string, workspaceId: 
     accountId: row.account_id,
     ownerUserId: row.owner_user_id,
     webhookSecret: row.webhook_secret,
-    mentionNames: (row.mention_names ?? '').split(',').map((name) => name.trim()).filter(Boolean)
+    mentionNames: (row.mention_names ?? '')
+      .split(',')
+      .map((name) => name.trim())
+      .filter(Boolean)
   }
 }
 
 /** The webhook secret recorded for one installation, before its event is trusted. */
-export async function installationSecret(db: D1Database, source: string, workspaceId: string): Promise<string | null> {
+export async function installationSecret(
+  db: D1Database,
+  source: string,
+  workspaceId: string
+): Promise<string | null> {
   await ensureSchema(db)
   const row = await db
     .prepare('SELECT webhook_secret FROM installations WHERE source = ? AND workspace_id = ?')
@@ -179,33 +213,61 @@ export async function installationSecret(db: D1Database, source: string, workspa
 
 export async function hostsOf(db: D1Database, accountId: string): Promise<string[]> {
   await ensureSchema(db)
-  const { results } = await db.prepare('SELECT id FROM hosts WHERE account_id = ?').bind(accountId).all<{ id: string }>()
+  const { results } = await db
+    .prepare('SELECT id FROM hosts WHERE account_id = ?')
+    .bind(accountId)
+    .all<{ id: string }>()
   return results.map((row) => row.id)
 }
 
 /** True the first time a source's delivery id is seen; a retry of it is false. Ids older than a week are forgotten. */
-export async function firstSighting(db: D1Database, source: string, deliveryId: string): Promise<boolean> {
+export async function firstSighting(
+  db: D1Database,
+  source: string,
+  deliveryId: string
+): Promise<boolean> {
   await ensureSchema(db)
   const now = Date.now()
   const result = await db
-    .prepare('INSERT INTO ingress_seen (source, delivery_id, at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING')
+    .prepare(
+      'INSERT INTO ingress_seen (source, delivery_id, at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING'
+    )
     .bind(source, deliveryId, now)
     .run()
   if (Math.random() < 0.01) {
-    await db.prepare('DELETE FROM ingress_seen WHERE at < ?').bind(now - 7 * 24 * 60 * 60 * 1000).run()
+    await db
+      .prepare('DELETE FROM ingress_seen WHERE at < ?')
+      .bind(now - 7 * 24 * 60 * 60 * 1000)
+      .run()
   }
   return (result.meta.changes ?? 0) > 0
 }
 
 /** Forgets a sighting, so a delivery that failed to route is taken again on the source's retry. */
-export async function forgetSighting(db: D1Database, source: string, deliveryId: string): Promise<void> {
-  await db.prepare('DELETE FROM ingress_seen WHERE source = ? AND delivery_id = ?').bind(source, deliveryId).run()
+export async function forgetSighting(
+  db: D1Database,
+  source: string,
+  deliveryId: string
+): Promise<void> {
+  await db
+    .prepare('DELETE FROM ingress_seen WHERE source = ? AND delivery_id = ?')
+    .bind(source, deliveryId)
+    .run()
 }
 
-export type OwnedInstallation = { source: string; workspaceId: string; workspaceName: string; ownerUserId: string | null; createdAt: number }
+export type OwnedInstallation = {
+  source: string
+  workspaceId: string
+  workspaceName: string
+  ownerUserId: string | null
+  createdAt: number
+}
 
 /** The installations whose events go to one account, oldest first. */
-export async function installationsOf(db: D1Database, accountId: string): Promise<OwnedInstallation[]> {
+export async function installationsOf(
+  db: D1Database,
+  accountId: string
+): Promise<OwnedInstallation[]> {
   await ensureSchema(db)
   const { results } = await db
     .prepare(
@@ -216,7 +278,13 @@ export async function installationsOf(db: D1Database, accountId: string): Promis
        ORDER BY i.created_at`
     )
     .bind(accountId)
-    .all<{ source: string; workspace_id: string; workspace_name: string; owner_user_id: string | null; created_at: number }>()
+    .all<{
+      source: string
+      workspace_id: string
+      workspace_name: string
+      owner_user_id: string | null
+      created_at: number
+    }>()
   return results.map((row) => ({
     source: row.source,
     workspaceId: row.workspace_id,
