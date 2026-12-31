@@ -16625,6 +16625,11 @@ ones `SLRM-123 `).
   - **Test.** `reused-tool-id.test.ts` (two turns in one run and across a restart, a late update, two
     diffs of one file, an unseen history replayed twice, a live chat replayed).
   - **Code.** `src/main/fork/reused-tool-id/`.
+  - **Pi (BAD-2315).** A Pi chat's calls are numbered the same way. Pi passes the model's id on
+    unchanged, shown with Pi 1.5.2 against a stand-in model that sent `functions.bash:0` in two turns:
+    the second command was missing. Pi's history import already keys its rows by Pi's own entries, so it
+    shows each command once without this. ZCode and Muse are unchanged: no capture shows either repeat
+    an id, and the kept Muse session has a different one for each call. Test: `reused-tool-id-pi.test.ts`.
 
 - **The context meter shows where Claude compacts by itself (BAD-2246).** Claude reports the token count at
   which it compacts a chat on its own. Orca saved it for idle compaction and showed it nowhere, so a chat
@@ -18987,6 +18992,7 @@ Apply these in this order. Each one is a single commit.
 976. `BAD-2329 Deleting a workspace or marking a chat as done names the automations it leaves, and lets the person pause them`
 977. `BAD-2332 A terminal automation run no person started that asks for the computer's foreground is refused at once instead of waiting for an answer`
 978. `BAD-2333 Four more upstream test files expect the fork's rules and the Fork tests step runs them; the hook one no longer uses the real home on a machine with Pi`
+979. `BAD-2315 A Pi command whose tool id an earlier turn used is shown in a row of its own`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -22322,6 +22328,8 @@ Upstream files only get short hooks, which keeps merges small:
   `ForgetSshWorkspaceDialog.tsx` call `forkTellAutomationsLeftByWorkspaces`; `archive` in
   `use-thread-commands.ts` calls `forkTellAutomationsLeftByChat`; the phone's
   `workspace-delete-confirm-sheet.tsx` shows `useAutomationsLeftLine`.
+- A tool id used again in Pi (BAD-2315): `rpc-messages.ts` gives its tool event `forkToolId`. A merge that
+  drops it fails `reused-tool-id-pi.test.ts`.
 
 `config/electron-builder.config.cjs` is upstream's. Commit 1 edited it and commit 7 restores
 it, so the series leaves it as upstream has it, except one line (BAD-971): `ORCA_MAC_TEAM_ID` reads
