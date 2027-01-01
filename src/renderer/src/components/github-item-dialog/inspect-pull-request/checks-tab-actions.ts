@@ -21,6 +21,7 @@ import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import { errorMessage } from '#shared/errors/error-message'
 import { translate } from '@/i18n/i18n'
+import { forkNewerCommitPushed } from '@/fork/checks-commit/fork-newer-commit'
 import {
   codeHostErrorText,
   isCodeHostUnavailable
@@ -39,6 +40,7 @@ export type ChecksTabActionContext = {
   itemNumber: number
   itemRepoId: string
   headSha: string | undefined
+  shownHeadSha?: string
   prRepo: GitHubOwnerRepo | null
   mountedRef: { current: boolean }
   committedChecksContextOwnerRef: { current: GitHubChecksContextOwner }
@@ -175,6 +177,7 @@ export async function rerunGitHubChecksTab(
             repo: getGitHubRuntimeRepoId(ctx.sourceContext, ctx.repoId ?? ctx.itemRepoId),
             prNumber: ctx.itemNumber,
             headSha: ctx.headSha,
+            shownHeadSha: ctx.shownHeadSha,
             failedOnly,
             prRepo: ctx.prRepo
           },
@@ -186,6 +189,7 @@ export async function rerunGitHubChecksTab(
           sourceContext: ctx.sourceContext,
           prNumber: ctx.itemNumber,
           headSha: ctx.headSha,
+          shownHeadSha: ctx.shownHeadSha,
           failedOnly,
           prRepo: ctx.prRepo
         })
@@ -235,6 +239,7 @@ export async function fixBrokenGitHubChecks({
   fixingChecks,
   failedChecksLength,
   list,
+  refreshMovedChecks,
   mountedRef,
   setFixingChecks
 }: {
@@ -246,6 +251,7 @@ export async function fixBrokenGitHubChecks({
   fixingChecks: boolean
   failedChecksLength: number
   list: PRCheckDetail[]
+  refreshMovedChecks: () => Promise<unknown>
   mountedRef: { current: boolean }
   setFixingChecks: (value: boolean) => void
 }): Promise<void> {
@@ -262,6 +268,19 @@ export async function fixBrokenGitHubChecks({
 
   setFixingChecks(true)
   try {
+    if (
+      await forkNewerCommitPushed({
+        shown: list,
+        repoPath: repoPath ?? '',
+        prNumber: item.number,
+        branch: item.branchName,
+        prRepo,
+        scope: { repoId: targetRepoId, sourceContext }
+      })
+    ) {
+      await refreshMovedChecks()
+      return
+    }
     const basePrompt = await buildPullRequestFixChecksPrompt({
       item,
       checks: list,

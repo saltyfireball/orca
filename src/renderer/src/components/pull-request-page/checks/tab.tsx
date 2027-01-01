@@ -51,6 +51,7 @@ import type {
   GitHubWorkItemDetails
 } from '#shared/github/work-items/work-item-types'
 import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import { forkShownCommit } from '#shared/fork/checks-commit'
 
 export function ChecksTab({
   item,
@@ -184,6 +185,7 @@ export function ChecksTab({
         repoPath,
         item: checkOwner,
         headSha: checkOwner.headSha,
+        shownHeadSha: forkShownCommit(list),
         prRepo,
         failedOnly,
         mountedRef,
@@ -193,6 +195,7 @@ export function ChecksTab({
       canUseChecksRepoContext,
       handleRefresh,
       checkOwner,
+      list,
       mountedRef,
       prRepo,
       runtimeHost,
@@ -254,6 +257,7 @@ export function ChecksTab({
       prRepo,
       sourceContext,
       list,
+      refreshMovedChecks: () => handleRefresh(),
       mountedRef,
       setFixingChecks: (fixing: boolean) => {
         setFixingChecks(fixing)

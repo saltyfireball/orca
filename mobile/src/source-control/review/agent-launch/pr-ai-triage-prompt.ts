@@ -11,10 +11,15 @@ import {
   gitLabJobTraceToCheckRunDetails
 } from '#shared/source-control/checks/gitlab/gitlab-job-trace-check-details'
 import { fetchGitLabJobTrace } from '../pull-request/mobile-gitlab-mr-rpc'
-import { fetchPRCheckDetails } from '../github-operations/github-pr-rpc'
+import { fetchPRCheckDetails, fetchPRChecks } from '../github-operations/github-pr-rpc'
 import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import { buildResolvePullRequestConflictsPrompt } from '#shared/source-control/recovery/source-control-conflict-prompts'
 import type { PRCheckDetail, PRCheckRunDetails } from '#shared/github/checks/check-types'
+import {
+  FORK_NEWER_COMMIT_ERROR,
+  forkChecksMoved,
+  forkShownCommit
+} from '#shared/fork/checks-commit'
 
 // Like desktop, the agent gets the failing steps' log tails, not just check names.
 async function buildFixChecksPrompt(input: {
@@ -39,15 +44,30 @@ async function buildFixChecksPrompt(input: {
 }
 
 // The PR's failing checks with their log tails, read from the host one check at a time.
-export function buildPrFixChecksPrompt(input: {
+export async function buildPrFixChecksPrompt(input: {
   client: RpcClient | null
   worktreeId: string
   provider?: 'github' | 'gitlab'
   gitlabProject?: GitLabProjectRef | null
   pr: PRInfo
   checks: PRCheckDetail[]
+  onNewerCommit?: () => void
 }): Promise<string> {
   const { client, worktreeId, provider = 'github', gitlabProject = null, pr } = input
+  // Fork (BAD-2353): no agent starts on the logs of a commit that is no longer the newest.
+  const shown = forkShownCommit(input.checks)
+  if (client && provider === 'github' && shown) {
+    const now = await fetchPRChecks(client, worktreeId, {
+      prNumber: pr.number,
+      headSha: shown,
+      prRepo: pr.prRepo ?? null,
+      refresh: true
+    })
+    if (now.ok && forkChecksMoved(shown, now.result)) {
+      input.onNewerCommit?.()
+      throw new Error(FORK_NEWER_COMMIT_ERROR)
+    }
+  }
   return buildFixChecksPrompt({
     provider,
     prNumber: pr.number,

@@ -17,21 +17,25 @@ import { hasWorktreeSleepIntent } from '@/lib/workspace/sleep/worktree-sleep-int
 import { useAppStore } from '@/store/index'
 import { hasWorktreeTeardownStarted } from '@/store/slices/worktrees/teardown/worktree-delete-state-types'
 import { translate } from '@/i18n/i18n'
+import { forkNewerCommitPushed } from '@/fork/checks-commit/fork-newer-commit'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { useStateByKey } from '@/hooks/use-state-by-key'
 import type { ChecksPanelGroups } from '../panel/panel-groups'
 
-export function useFixChecksWithAI({
-  workspace,
-  checksRead,
-  readTracking,
-  review,
-  eligibility
-}: Pick<
-  ChecksPanelGroups,
-  'workspace' | 'checksRead' | 'readTracking' | 'review' | 'eligibility'
->) {
-  const { activeWorktree, activeWorktreeId, repo } = workspace
+export function useFixChecksWithAI(
+  {
+    workspace,
+    checksRead,
+    readTracking,
+    review,
+    eligibility
+  }: Pick<
+    ChecksPanelGroups,
+    'workspace' | 'checksRead' | 'readTracking' | 'review' | 'eligibility'
+  >,
+  refreshPullRequest: (prNumber: number) => Promise<void>
+) {
+  const { activeWorktree, activeWorktreeId, branch, repo } = workspace
   const { checks, gitLabPipelineCheck } = checksRead
   const { gitLabProjectRefRef } = readTracking
   const { fetchPRCheckDetails } = appStoreActions
@@ -70,6 +74,20 @@ export function useFixChecksWithAI({
     setIsFixingChecksWithAI(true)
     await runWithFinally(
       async () => {
+        if (
+          activeReview.provider === 'github' &&
+          (await forkNewerCommitPushed({
+            shown: checks,
+            repoPath: repo.path,
+            prNumber: activeReview.number,
+            branch,
+            prRepo,
+            scope: { repoId: repo.id, repoOwnerExecutionHostId: getRepoExecutionHostId(repo) }
+          }))
+        ) {
+          await refreshPullRequest(activeReview.number)
+          return
+        }
         const checkRunDetailsByCheckKey = await collectFixChecksPromptDetails(
           fixChecks,
           async (check) => {
@@ -160,11 +178,13 @@ export function useFixChecksWithAI({
   }, [
     activeReview,
     activeWorktreeId,
+    branch,
     checks,
     fetchPRCheckDetails,
     gitLabPipelineCheck,
     isFixingChecksWithAI,
     prRepo,
+    refreshPullRequest,
     repo,
     activeWorktree,
     sourceControlAiActionsVisible,

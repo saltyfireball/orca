@@ -23,8 +23,11 @@ export function useChecksPanelCheckAndReviewActions(
   const { workspace, review } = groups
   const { activeWorktreeId } = workspace
   const { activeReview } = review
-  const { isFixingChecksWithAI, handleFixChecksWithAI } = useFixChecksWithAI(groups)
   const refreshLinkedGitHubPullRequest = useLinkedGitHubPullRequestRefresh(groups)
+  const { isFixingChecksWithAI, handleFixChecksWithAI } = useFixChecksWithAI(
+    groups,
+    refreshLinkedGitHubPullRequest
+  )
 
   const handleOpenPR = useCallback(
     (event: React.MouseEvent<HTMLButtonElement>) => {

@@ -130,7 +130,8 @@ async function fixPrompt(
     branch,
     headSha,
     prRepo,
-    scope
+    // BAD-2353: the kept list may be of an earlier commit.
+    { ...scope, force: true }
   )
   if (getBrokenChecks(checks).length === 0) {
     return {

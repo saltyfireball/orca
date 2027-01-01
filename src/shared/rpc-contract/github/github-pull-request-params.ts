@@ -93,6 +93,8 @@ export const RerunPullRequestCheck = lazyZodSchema(() =>
 export const RerunPullRequestChecks = lazyZodSchema(() =>
   PullRequest.extend({
     headSha: OptionalString,
+    /** Fork (BAD-2353): the commit whose checks the person was shown; older hosts drop it. */
+    shownHeadSha: OptionalString,
     failedOnly: z.boolean().optional()
   })
 )

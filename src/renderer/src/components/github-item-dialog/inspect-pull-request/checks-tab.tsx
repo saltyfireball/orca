@@ -19,6 +19,7 @@ import {
 import { getBrokenChecks } from '#shared/source-control/checks/pr-checks-fix-prompt'
 import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
 import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import { forkShownCommit } from '#shared/fork/checks-commit'
 import type {
   GitHubWorkItem,
   GitHubWorkItemDetails
@@ -180,6 +181,7 @@ export function ChecksTab({
           itemNumber: checkOwner.number,
           itemRepoId: checkOwner.repoId,
           headSha: checkOwner.headSha,
+          shownHeadSha: forkShownCommit(list),
           prRepo,
           mountedRef,
           committedChecksContextOwnerRef,
@@ -197,6 +199,7 @@ export function ChecksTab({
     [
       canUseChecksRepoContext,
       checkOwner,
+      list,
       mountedRef,
       onChecksUpdated,
       onOwnerUpdated,
@@ -219,12 +222,14 @@ export function ChecksTab({
       fixingChecks,
       failedChecksLength: failedChecks.length,
       list,
+      refreshMovedChecks: () => handleRefresh(),
       mountedRef,
       setFixingChecks
     })
   }, [
     failedChecks.length,
     fixingChecks,
+    handleRefresh,
     item,
     list,
     mountedRef,

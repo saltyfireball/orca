@@ -15,6 +15,7 @@ import type {
   SourceControlLaunchActionId
 } from '#shared/source-control/ai/recipes/source-control-ai-actions'
 import { translate } from '@/i18n/i18n'
+import { forkNewerCommitPushed } from '@/fork/checks-commit/fork-newer-commit'
 import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import type { PRCheckDetail } from '#shared/github/checks/check-types'
 import type { GitHubRepositoryIdentity } from '#shared/github/repositories/repository-identity'
@@ -120,6 +121,7 @@ export async function fixBrokenPullRequestChecks(args: {
   prRepo: GitHubRepositoryIdentity | null
   sourceContext?: TaskSourceContext | null
   list: PRCheckDetail[]
+  refreshMovedChecks: () => Promise<unknown>
   mountedRef: { current: boolean }
   setFixingChecks: (value: boolean) => void
   setFixChecksComposerPrompt: (value: string | null) => void
@@ -136,6 +138,19 @@ export async function fixBrokenPullRequestChecks(args: {
 
   args.setFixingChecks(true)
   try {
+    if (
+      await forkNewerCommitPushed({
+        shown: args.list,
+        repoPath: args.repoPath ?? '',
+        prNumber: args.item.number,
+        branch: args.item.branchName,
+        prRepo: args.prRepo,
+        scope: { repoId: args.targetRepoId, sourceContext: args.sourceContext }
+      })
+    ) {
+      await args.refreshMovedChecks()
+      return
+    }
     const basePrompt = await buildPullRequestFixChecksPrompt({
       item: args.item,
       checks: args.list,

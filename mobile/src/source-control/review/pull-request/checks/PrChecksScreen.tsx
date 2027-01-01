@@ -105,7 +105,8 @@ export function PrChecksScreen({ tab, onBack, bottomInset = 0 }: ScreenProps) {
           provider: data.provider ?? 'github',
           gitlabProject: data.gitlabProject ?? null,
           pr: data.pr,
-          checks: target
+          checks: target,
+          onNewerCommit: () => void tab.refetch()
         })
       )
     }

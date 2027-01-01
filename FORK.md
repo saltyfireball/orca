@@ -9455,6 +9455,22 @@ ones `SLRM-123 `).
     `orca settings` cannot write the classifier command, the notification command or the
     webhook address.
 
+- **Rerun and fix checks act on the shown commit (BAD-2353).** Both found a pull request's checks by its
+  number, so after someone pushed, Rerun restarted runs of a commit nobody had looked at, and Fix gave an
+  agent the logs of the commit before.
+  - **Rerun** sends the commit its list was read for (`shownHeadSha`, from each check's
+    `observedHeadSha`), and the host compares it with the checks it reads anyway. When they differ, or the
+    new commit has no check yet, nothing starts, a line says a newer commit is there, and the list is
+    read again. The phone does the same; its `headSha` is the workspace's commit, so it is not compared.
+  - **Fix checks** (the Checks panel, the pull request page, the dialog, a check's own tab and the phone)
+    reads the checks once per click before it loads logs, and stops the same way. "Ask agent to fix" on an
+    agent row shows no list, so it takes the current commit's checks.
+  - **Limits.** An older app or server on either side works as before. Where GitHub's GraphQL is out of
+    budget or failing, checks are read by commit and a newer one goes unseen. A check tab's "choose an
+    agent" menu sends the prompt it shows, with no such read.
+  - **Test.** `src/main/fork/checks-commit/`, `src/renderer/src/fork/checks-commit/` and
+    `mobile/src/fork/checks-commit/`.
+
 - **PR babysitter (SLRM-2386).** Off by default. Stock Orca's PR watcher already reads the checks
   of a pull request a chat opened or pushed to and writes "CI failing" or "CI green" into that
   chat. The babysitter acts on that line, so it adds no GitHub polling of its own.
@@ -19235,6 +19251,7 @@ Apply these in this order. Each one is a single commit.
 997. `BAD-2350 The PR babysitter drops a waiting merge once its repository leaves the list or merging is switched off`
 998. `BAD-2367 A pull request moved to another base is looked at for a conflict like after a push`
 999. `BAD-2372 A worker's done on the upper pull request of a stack counts the checks that the stack's base requires`
+1000. `BAD-2353 Rerun and Fix checks start nothing once a newer commit than the shown one is there`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -20296,6 +20313,15 @@ Upstream files only get short hooks, which keeps merges small:
   (`codex-history-disk-usage-worker-entry.js`, `codex-rollout-history-references-worker-entry.js`,
   `codex-account-copies-worker-entry.js`) under one `Fork (BAD-1398)` comment. Drop them once
   upstream lists the same files; on a conflict keep upstream's list and add the missing ones again.
+
+- Rerun and fix checks on the shown commit (BAD-2353), from `src/shared/fork/checks-commit.ts` and
+  `src/renderer/src/fork/checks-commit/`: `rerun-pr-checks.ts` calls `forkChecksMoved` after its read;
+  `shownHeadSha` is in `RerunPullRequestChecks`, the preload types, `gh:rerunPRChecks`, the RPC method and
+  `rerunRepoPRChecks`. `checks/rerun.ts` and `checks/tab.tsx` of the pull request page, and
+  `checks-tab.tsx` and `checks-tab-actions.ts` of the dialog, send it. `fix-launch.ts`,
+  `checks-tab-actions.ts`, `use-fix-checks-with-ai.ts` and `check-run-details-fix-with-ai.ts` call
+  `forkNewerCommitPushed`. On the phone: `use-mobile-pr-actions.ts`, `github-pr-mutations.ts` and
+  `pr-ai-triage-prompt.ts`.
 
 - PR babysitter (SLRM-2386), from `src/shared/fork/pr-babysit*.ts`, `src/main/fork/pr-babysit/`,
   `src/main/fork/idle-recovery/idle-recovery-sources.ts`, `src/cli/fork/babysit-*` and

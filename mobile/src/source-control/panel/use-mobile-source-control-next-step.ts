@@ -239,7 +239,8 @@ export function useMobileSourceControlNextStep({
                   provider,
                   gitlabProject,
                   pr: readyPr.pr,
-                  checks: readyPr.checks
+                  checks: readyPr.checks,
+                  onNewerCommit: () => void rereadAfterAction({ kind: 'rerun' })
                 })
               )
             }
@@ -268,6 +269,7 @@ export function useMobileSourceControlNextStep({
       primaryAction,
       provider,
       readyPr,
+      rereadAfterAction,
       resolveConflicts,
       reviewAbsent,
       state,

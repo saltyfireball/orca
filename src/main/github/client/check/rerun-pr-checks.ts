@@ -16,6 +16,7 @@ import { extractExecError } from '../../../git/command-runner/process-capture/ex
 import { classifyRerunChecksError } from '../../api/gh-error-classification'
 import { resolveGitHubRepoExecution } from '../../repositories/github-api-repository'
 import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
+import { FORK_NEWER_COMMIT_ERROR, forkChecksMoved } from '#shared/fork/checks-commit'
 import { getPRChecks } from './get-pr-checks'
 import { parseActionsRunId } from './check-detail-field-mapping'
 import type { ClassifiedError } from '#shared/errors/classified-error'
@@ -26,6 +27,8 @@ export async function rerunPRChecks(
   options: {
     headSha?: string
     failedOnly?: boolean
+    /** Fork (BAD-2353): the commit whose checks the person was shown. */
+    shownHeadSha?: string
     prRepo?: GitHubApiRepository | null
   } = {},
   connectionId?: string | null,
@@ -51,6 +54,9 @@ export async function rerunPRChecks(
       connectionId,
       localGitOptions
     )
+    if (forkChecksMoved(options.shownHeadSha, checks)) {
+      return { ok: false, error: FORK_NEWER_COMMIT_ERROR }
+    }
     const candidates = options.failedOnly
       ? checks.filter((check) =>
           ['failure', 'cancelled', 'timed_out'].includes(check.conclusion ?? '')

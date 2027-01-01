@@ -26,6 +26,8 @@ import type {
 } from '#shared/source-control/ai/recipes/source-control-ai-actions'
 import type { PRCheckDetail, PRCheckRunDetails } from '#shared/github/checks/check-types'
 import { translate } from '@/i18n/i18n'
+import { forkNewerCommitPushed } from '@/fork/checks-commit/fork-newer-commit'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { useTranslate } from '@/i18n/use-translate'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { appStoreActions } from '@/store/actions'
@@ -60,8 +62,21 @@ async function startCheckRunDetailsFixWithAI(args: {
     )
     return false
   }
-  const repoId = resolveCheckRunDetailsFixRepo(args.worktreeId)?.id
+  const repo = resolveCheckRunDetailsFixRepo(args.worktreeId)
+  const repoId = repo?.id
   if (!repoId) {
+    return false
+  }
+  if (
+    review.provider === 'github' &&
+    (await forkNewerCommitPushed({
+      shown: [args.check],
+      repoPath: repo.path,
+      prNumber: review.number,
+      prRepo: review.githubRepository ?? null,
+      scope: { repoId, repoOwnerExecutionHostId: getRepoExecutionHostId(repo) }
+    }))
+  ) {
     return false
   }
   const basePrompt =

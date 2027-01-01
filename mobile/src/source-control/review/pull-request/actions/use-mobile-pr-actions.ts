@@ -18,6 +18,7 @@ import {
 import type { GitHubPrRepoSlug } from '../../github-operations/github-pr-repo-slug'
 import type { UnvalidatedRpcRequestPort } from '../../../../transport/rpc/unvalidated-rpc-request-port'
 import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import { forkShownCommit } from '#shared/fork/checks-commit'
 import type { GitLabAssignableUser, GitLabProjectRef } from '#shared/gitlab/gitlab-types'
 import {
   createGitLabPrActionMutations,
@@ -47,7 +48,11 @@ export type PrActionsInput = {
   mutations?: PrActionMutations
 }
 
-function realMutations(client: UnvalidatedRpcRequestPort, worktreeId: string): PrActionMutations {
+function realMutations(
+  client: UnvalidatedRpcRequestPort,
+  worktreeId: string,
+  checks: readonly PRCheckDetail[]
+): PrActionMutations {
   return {
     mergePR: (args) => fetchMergePR(client, worktreeId, args),
     setPRAutoMerge: (args) => fetchSetPRAutoMerge(client, worktreeId, args),
@@ -56,7 +61,9 @@ function realMutations(client: UnvalidatedRpcRequestPort, worktreeId: string): P
     markDraft: (args) => fetchMarkPRDraft(client, worktreeId, args),
     requestReviewers: (args) => fetchRequestPRReviewers(client, worktreeId, args),
     removeReviewers: (args) => fetchRemovePRReviewers(client, worktreeId, args),
-    rerunChecks: (args) => fetchRerunPRChecks(client, worktreeId, args)
+    // Fork (BAD-2353): `headSha` is the workspace's commit; this is the one whose checks are shown.
+    rerunChecks: (args) =>
+      fetchRerunPRChecks(client, worktreeId, { ...args, shownHeadSha: forkShownCommit(checks) })
   }
 }
 
@@ -109,7 +116,7 @@ export function useMobilePrActions(input: PrActionsInput) {
               ) ??
               []
           })
-        : realMutations(client, worktreeId))
+        : realMutations(client, worktreeId, checks))
 
   const engineRef = useRef<PrActionsEngine | null>(null)
   if (engineRef.current === null) {
