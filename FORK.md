@@ -10152,13 +10152,22 @@ ones `SLRM-123 `).
   - **The text** of every removal (Forget, Stop, Remove, a WSL host's) says that the bots and group chats
     leave the sidebar on this computer and that nothing on the host is deleted. Bots are kept per server, so
     the same name on another server stays.
-  - **Not covered:** the phone's bot menus, and the Delete button in a group's member dialog and in a bot's
-    settings, which are as they were.
+  - **The same beside a Delete button (BAD-2344).** A bot's settings say it under Delete, and a group's member
+    dialog above its buttons, where Delete is now off too. Remove server in Settings closes the dialog and opens
+    the same row.
+  - **The phone (BAD-2344)** says it under Delete in a bot's settings, and under the title of a group's menu (its
+    long press on the computer's page and the menu in its room). Delete shows there dimmed. The phone cannot
+    remove a server that a computer relays to, so the line names that computer and its Settings > Remote Orca
+    servers. When the computer itself does not answer, the line names Edit computer, which removes it from the
+    phone. A computer on the Orca account has no Remove there, and a computer's page cannot tell which one that
+    is, so the line says so. A bot on the phone has no menu of its own.
   - **Code.** `src/main/managed-server/lifecycle/fork-server-removal-waits.ts` (beside its callers, so no new
     folder cycle) and `src/renderer/src/fork/gone-server/`. Tests:
     `forget-silent-host.test.ts` (the real SSH client against a port that never speaks, the real stores) and
-    `gone-server.test.ts` (the real rows, menus, store and bot listing). The row was looked at as a fixture
-    (`GoneServerRow.fixture.tsx`).
+    `gone-server.test.ts` (the real rows, menus, settings, dialog, store and bot listing). The row and the two
+    notes were looked at as fixtures (`GoneServerRow.fixture.tsx`, `ForkDeleteOffNote.fixture.tsx`). The phone's
+    part is `mobile/src/fork/delete-off/`, its words shared through `src/shared/fork/delete-off.ts`; its test
+    draws the real group menu and settings list. No phone or simulator showed it.
 
 - **Server updates (SLRM-2310).** Update every paired server to this desktop's version over the
   server's own connection, with no SSH: `orca servers update (--all | <name>...)`, the Server
@@ -19133,6 +19142,7 @@ Apply these in this order. Each one is a single commit.
 987. `BAD-2335 The holder lookup of a taken port loads nothing the desktop build removes, and a test fails on a CLI import of an unlisted main module`
 988. `BAD-2337 A server's web page keeps a thread's Done mark over a reload, by syncing its threads with the server as a desktop window does`
 989. `BAD-2342 A server that is gone can be removed from the app while its host does not answer, and its bots and group chats say why Delete is off and where to remove it`
+990. `BAD-2344 A bot's settings, a group's member dialog and the phone say why Delete is off while the server does not answer, and where to remove the server`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -22516,6 +22526,11 @@ Upstream files only get short hooks, which keeps merges small:
   notice in `BotGroupPanelHeader.tsx` and `BotBatchContextMenu.tsx`, the text in
   `runtime-environment-dialogs.tsx` and `HostRemoveDialogSurface.tsx`, and the default server's words in
   `managed-server-copy.ts`.
+  BAD-2344: `BotSettingsView.tsx` and `BotGroupMembersDialog.tsx` draw `ForkDeleteOffNote`, and the dialog's
+  Delete reads `useBotHostOffline`; a merge that drops one fails `gone-server.test.ts`. On the phone
+  `botGroupMenuActions` takes `deleteOff`, `use-mobile-bot-group-editor.tsx` passes it with the sheet's
+  `message`, and `MobileBotSettingsRoot.tsx` draws `deleteOff`; those fail `delete-off.fork.test.tsx`. The same
+  in `MobileBotGroupRoom.tsx`, and the line `MobileBotSettingsTab.tsx` passes down, have no test.
 
 `config/electron-builder.config.cjs` is upstream's. Commit 1 edited it and commit 7 restores
 it, so the series leaves it as upstream has it, except one line (BAD-971): `ORCA_MAC_TEAM_ID` reads

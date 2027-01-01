@@ -1,11 +1,13 @@
 /** @vitest-environment happy-dom */
-// BAD-2342 (FORK.md): a server that is gone, over the real store, bot listing, rows and menus. Only the
+// BAD-2342, BAD-2344 (FORK.md): a server that is gone, over the real store, bot listing, rows and menus. Only the
 // desktop's own answers are stood in, and the gone host's status read never ends.
 import { act, createElement, type ReactElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RuntimeServersPageProvider } from '@/components/settings/runtime-environments/runtime-servers-page-context'
 import { RuntimeServerList } from '@/components/settings/runtime-environments/server-rows/runtime-server-list'
+import { BotGroupMembersDialog } from '@/components/bots/groups/BotGroupMembersDialog'
+import { BotSettingsView } from '@/components/bots/settings-view/BotSettingsView'
 import { BotGroupRow } from '@/components/bots/sidebar/rows/BotGroupRow'
 import { BotRow } from '@/components/bots/sidebar/rows/BotRow'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -126,6 +128,7 @@ const isOff = (item: HTMLElement | undefined): boolean =>
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('api', { app: { onAutomaticUnload: () => () => {} } })
 })
 
 afterEach(async () => {
@@ -313,5 +316,47 @@ describe('the bots of a server', () => {
     await openMenu(row(KEPT))
     expect(isOff(menuItem('Delete'))).toBe(false)
     expect(menuItem('Remove server')).toBeUndefined()
+  })
+
+  const onClose = vi.fn()
+  const settingsOf = (hostId: ExecutionHostId) =>
+    createElement(BotSettingsView, {
+      bot: stampBotHost(hostId, bot),
+      host: 'page',
+      onExit: () => {},
+      onDeleted: () => {}
+    })
+  const membersOf = (hostId: ExecutionHostId) =>
+    createElement(BotGroupMembersDialog, { group: stampBotGroupHost(hostId, group), onClose })
+  const button = (label: string): HTMLButtonElement | undefined =>
+    [...document.querySelectorAll('button')].find((one) => one.textContent?.startsWith(label))
+
+  it.each([
+    ["a bot's settings", settingsOf, 0],
+    ["a group chat's member dialog", membersOf, 1]
+  ])('say it in %s too, and lead to the same row', async (_name, view, closes) => {
+    onClose.mockClear()
+    seed()
+    await render(view(GONE))
+    expect(button('Delete')?.disabled).toBe(true)
+    expect(document.body.textContent).toContain('Delete is off: gone box is not connected.')
+
+    await act(async () => button('Remove server in Settings')?.click())
+    expect(onClose).toHaveBeenCalledTimes(closes)
+    expect(useAppStore.getState().settingsNavigationTarget).toMatchObject({
+      pane: 'servers',
+      sectionId: 'gone'
+    })
+    expect(useAppStore.getState().activeView).toBe('settings')
+  })
+
+  it.each([
+    ["a bot's settings", settingsOf],
+    ["a group chat's member dialog", membersOf]
+  ])('keep Delete in %s on a server that answers', async (_name, view) => {
+    seed()
+    await render(view(KEPT))
+    expect(button('Delete')?.disabled).toBe(false)
+    expect(button('Remove server')).toBeUndefined()
   })
 })

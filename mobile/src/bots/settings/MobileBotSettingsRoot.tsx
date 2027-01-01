@@ -127,6 +127,8 @@ export function MobileBotSettingsRoot(props: {
   setWorkChoice: (updates: BotWorkChoicesEdit) => void
   lit?: BotWorkTopic
   onDelete: () => void
+  /** Fork (BAD-2344): why Delete is off; null while it is on. */
+  deleteOff: string | null
   /** Above the list, under the page's header. */
   header: ReactNode
   /** The features' rows, each in its group. */
@@ -263,6 +265,7 @@ export function MobileBotSettingsRoot(props: {
           />
         </Section>
       </View>
+      {props.deleteOff ? <SettingsNote>{props.deleteOff}</SettingsNote> : null}
     </>
   )
 }

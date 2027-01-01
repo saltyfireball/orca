@@ -398,6 +398,7 @@ export function MobileBotPanel(props: {
           showToast={showToast}
           online={props.online}
           hostName={props.hostName}
+          hostId={props.hostId}
           home={props.home}
           accessRequests={accessRequests}
           onAskInChat={props.onStartSuggestion}

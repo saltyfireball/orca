@@ -62,6 +62,8 @@ export function botGroupMenuActions(input: {
   closeThread?: () => void
   onManageMembers: () => void
   onDelete: (() => void) | null
+  /** Fork (BAD-2344): the group's server does not answer, so Delete shows but is off. */
+  deleteOff?: boolean
 }): ActionSheetAction[] {
   const { t, newThread, closeThread, onDelete } = input
   return [
@@ -93,6 +95,7 @@ export function botGroupMenuActions(input: {
           {
             label: t('bots.groups.deleteGroupMenu', 'Delete group…'),
             destructive: true,
+            disabled: input.deleteOff === true,
             closeBeforePress: true,
             onPress: onDelete
           }

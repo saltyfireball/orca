@@ -3,8 +3,9 @@ import { ServerOff } from 'lucide-react'
 import { ContextMenuItem, ContextMenuLabel } from '@/components/ui/context-menu'
 import { DropdownMenuItem, DropdownMenuLabel } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
+import { forkDeleteOffText } from '#shared/fork/delete-off'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
-import { openGoneServerRow, useGoneServer } from './gone-server'
+import { forkRemoveServerText, openGoneServerRow, useGoneServer } from './gone-server'
 
 const PARTS = {
   context: { Reason: ContextMenuLabel, Item: ContextMenuItem },
@@ -28,14 +29,12 @@ export function ForkDeleteOffNotice({
   return (
     <>
       <Reason className="max-w-60 font-normal wrap-anywhere whitespace-normal">
-        {t('fork.goneServer.deleteOff', 'Delete is off: {{server}} is not connected.', {
-          server: server.name
-        })}
+        {forkDeleteOffText(t, server.name)}
       </Reason>
       {environmentId === null ? null : (
         <Item onSelect={() => openGoneServerRow(environmentId)}>
           <ServerOff className="size-3.5" />
-          {t('fork.goneServer.removeServer', 'Remove server in Settings')}
+          {forkRemoveServerText(t)}
         </Item>
       )}
     </>

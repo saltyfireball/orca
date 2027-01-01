@@ -34,6 +34,7 @@ import {
   setBotSettingsPlace,
   useBotSettingsPlace
 } from '@/lib/bots/settings/bot-settings-place'
+import { ForkDeleteOffNote } from '@/fork/gone-server/ForkDeleteOffNote'
 import { BotSettingsRoot } from './BotSettingsRoot'
 import { SettingsControlsOffContext } from './BotSettingsRows'
 import { BotSettingsSubpage } from './BotSettingsSubpage'
@@ -347,6 +348,8 @@ export function BotSettingsView({
               </div>
             )}
           </SettingsControlsOffContext.Provider>
+          {/* Fork (BAD-2344): outside the dimmed list, right under its Delete. */}
+          {place?.page ? null : <ForkDeleteOffNote hostId={bot.hostId} className="px-3" />}
         </div>
       </div>
     </BotSettingsLeaveGuardContext.Provider>

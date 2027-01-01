@@ -67,6 +67,7 @@ import {
   useMobileBotGroupDictation
 } from './use-mobile-bot-group-dictation'
 import { useThemedStyles } from '../theme/themed-styles'
+import { useForkDeleteOffLine } from '../fork/delete-off/delete-off'
 
 // Outside the room: a `?.` or `??` inside its try block makes React Compiler skip the whole room.
 function stopRefusalText(refused: { refusal?: { message: string } }, t: Translate): string {
@@ -150,6 +151,8 @@ export function MobileBotGroupRoom({
     setError
   )
   const steady = useCalmOnline(connected, client)
+  const deleteOffLine = useForkDeleteOffLine(hostId, hostName)
+  const deleteOff = steady ? null : deleteOffLine
   const [itemsOpen, setItemsOpen] = useState(false)
   const itemsOnPhone = useRouteCapability(BOTS_ITEMS_RUNTIME_CAPABILITY)
   const takesPhotos = useRouteCapability(BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY)
@@ -413,6 +416,7 @@ export function MobileBotGroupRoom({
       <ActionSheetModal
         visible={menu === 'actions'}
         title={group?.name}
+        message={deleteOff ?? undefined}
         actions={botGroupMenuActions({
           t,
           newThread: {
@@ -424,7 +428,8 @@ export function MobileBotGroupRoom({
           },
           closeThread: threads.threadId ? () => threads.closeThread(threads.threadId!) : undefined,
           onManageMembers: () => setMenu('members'),
-          onDelete: group && steady ? () => setMenu('delete') : null
+          onDelete: group && (steady || deleteOff) ? () => setMenu('delete') : null,
+          deleteOff: deleteOff !== null
         })}
         onClose={() => setMenu(null)}
       />

@@ -26,6 +26,8 @@ import { botGroupRouteHref } from './bot-group-room-host'
 import type { MobileBotGroupRowFacts } from './host-bot-row-facts'
 import { openListedBotGroup } from './listed-bot-group'
 import { rpcClientForExecutionHost } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
+import { relayedServerState } from '../worktree/execution-hosts/server-route-rpc-client'
+import { forkDeleteOffLine } from '../fork/delete-off/delete-off'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 
 export type MobileBotGroupEditor = {
@@ -129,6 +131,17 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
   }
   const changed = controller.newBot.created
   const currentActions = actions?.pairedHostId === hostId ? actions : null
+  const serverHosts = controller.state.serverWorkspaces.hosts
+  const actionsServer = serverHosts.find((host) => host.hostId === currentActions?.hostId)
+  const deleteOff = forkDeleteOffLine(t, {
+    computer: { name: controller.state.hostName, state: controller.connState },
+    server: actionsServer
+      ? {
+          name: actionsServer.label,
+          state: relayedServerState(controller.connState, serverHosts, actionsServer.hostId)
+        }
+      : null
+  })
   const currentDeleting = deleting?.pairedHostId === hostId ? deleting : null
   const currentEditing = editing?.pairedHostId === hostId ? editing : null
   const deleteClient = currentDeleting ? scopedClient(currentDeleting.hostId) : null
@@ -168,6 +181,7 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
       <ActionSheetModal
         visible={currentActions !== null}
         title={currentActions?.group.name}
+        message={deleteOff ?? undefined}
         onClose={() => setActions(null)}
         actions={botGroupMenuActions({
           t,
@@ -179,7 +193,8 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
           onDelete:
             currentActions && scopedClient(currentActions.hostId)
               ? () => setDeleting(currentActions)
-              : null
+              : null,
+          deleteOff: deleteOff !== null
         })}
       />
       {currentDeleting && deleteClient && hostId ? (

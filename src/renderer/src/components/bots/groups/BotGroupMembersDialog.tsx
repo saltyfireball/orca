@@ -1,9 +1,11 @@
+import { ForkDeleteOffNote } from '@/fork/gone-server/ForkDeleteOffNote'
 import { ForkGroupFaceAndColor } from '@/fork/bot-row-badges/ForkGroupFaceAndColor'
 import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { missingText } from './bot-group-pick-copy'
 import { botErrorText } from '../core/bot-presentation'
 import { translate } from '@/i18n/i18n'
 import { botRefKey } from '@/lib/bot-hosts'
+import { useBotHostOffline } from '@/lib/bot-host-views'
 import { callBotGroupRpc, createBotGroup } from '@/lib/bot-group-rpc'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -100,6 +102,8 @@ export function BotGroupMembersDialog({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const deleteGroup = useBotGroupDelete()
+  const groupHost = group?.hostId ?? LOCAL_EXECUTION_HOST_ID
+  const deleteOff = useBotHostOffline(groupHost)
   const defaultKey =
     group?.replyMode.kind === 'bot'
       ? botRefKey({ hostId: group.hostId, id: group.replyMode.botId })
@@ -362,6 +366,7 @@ export function BotGroupMembersDialog({
           {error}
         </p>
       ) : null}
+      {group ? <ForkDeleteOffNote hostId={groupHost} onLeave={onClose} /> : null}
       <DialogFooter
         className={group ? 'items-center' : 'shrink-0 flex-row flex-wrap items-center justify-end'}
       >
@@ -370,7 +375,7 @@ export function BotGroupMembersDialog({
             variant="ghost-destructive"
             size="sm"
             className="mr-auto"
-            disabled={saving}
+            disabled={saving || deleteOff}
             onClick={() =>
               void deleteGroup(group).then((deleted) => {
                 if (deleted) {

@@ -23,6 +23,10 @@ export function forkServerBotsLeaveText(t: Translate): string {
   )
 }
 
+export function forkRemoveServerText(t: Translate): string {
+  return t('fork.goneServer.removeServer', 'Remove server in Settings')
+}
+
 const selectAnswers = (entry: RuntimeEnvironmentStatus | undefined): boolean =>
   isConnectedRuntimeHostState(runtimeHostConnectionStateForEntry(entry))
 

@@ -45,6 +45,7 @@ import { botFailureMessage } from '../core/bot-failure-message'
 import { useBotScheduleSettings } from './MobileBotScheduleSettings'
 import { whoCanAskLine } from './bot-settings-lines'
 import { DrillRow } from '../../host-screen/workspace-options/workspace-option-rows'
+import { useForkDeleteOffLine } from '../../fork/delete-off/delete-off'
 import { failToast } from '../../components/feedback/fail-toast'
 
 /** Pages that claim Back themselves, for the pages they open. */
@@ -64,6 +65,8 @@ export function MobileBotSettingsTab(props: {
   /** The host answers, a short drop aside: off, every setting is read-only. */
   online: boolean
   hostName: string
+  /** The paired computer the route is on. */
+  hostId: string
   /** The bot's home folder on its computer (null until read), and where to go once Settings deletes it. */
   home: { folderPath: string | null; onDeleted: () => void }
   /** Puts a draft in the bot's Home Chat, where hooks are made; null while no chat shows. */
@@ -94,6 +97,7 @@ export function MobileBotSettingsTab(props: {
   const offlineBanner = (
     <RouteOfflineBanner host={{ name: props.hostName, client: props.client, online: connected }} />
   )
+  const deleteOff = useForkDeleteOffLine(props.hostId, props.hostName)
   const [deleting, setDeleting] = useState(false)
   const [page, setPage] = useState(typeof props.initialPage === 'string' ? props.initialPage : null)
   const target = typeof props.initialPage === 'object' ? props.initialPage : undefined
@@ -348,6 +352,7 @@ export function MobileBotSettingsTab(props: {
         }
         setWorkChoice={(updates) => void save(updates)}
         onDelete={() => setDeleting(true)}
+        deleteOff={props.online || bot.shareViewer ? null : deleteOff}
         rows={features.flatMap((feature) => feature.rows)}
         header={
           <>
