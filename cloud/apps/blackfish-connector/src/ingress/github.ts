@@ -157,6 +157,9 @@ export function readGitHub(
         })
       } else if (action === 'synchronize') {
         add('pr_pushed', at, { url, mergeCheck })
+      } else if (action === 'edited' && record(record(body.changes).base).ref) {
+        // BAD-2367: moved to another base. No rule names this event; it only asks for the conflict.
+        add('pr_base_changed', at, { url, mergeCheck })
       } else if (action === 'closed') {
         add(pull.merged === true ? 'pr_merged' : 'pr_closed', at, {
           url,

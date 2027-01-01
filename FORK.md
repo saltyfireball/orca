@@ -5260,6 +5260,11 @@ ones `SLRM-123 `).
       `src/main/fork/blackfish-connector/unsent-github-events.ts`. Tests: `test/pull-conflicts.test.ts`
       (workerd) and `unsent-github-events.test.ts` (the real `automation.create` and `bots.list` with
       the app's connector client against the Worker).
+    - _A pull request moved to another base (BAD-2367)._ GitHub's `edited` event with a changed base now
+      plans the same read as a push, so a conflict the move made is told then and not at the next push. A
+      changed title or text plans none. The move has an event name of its own (`pr_base_changed`) that no
+      rule can name, so it starts no push rule. It needs the connector Worker deployed, and no App
+      permission or event beyond the ones the README lists. Test: `test/pull-conflicts.test.ts`.
     - _Automations with the same rule (BAD-2330)._ A rule's id is made from its `--on` text, so two
       automations with the same text share it. The host's queue keeps one delivery per event and
       automation's rule, so each of them starts. It is a change of the Worker only: rules saved before
@@ -19219,6 +19224,7 @@ Apply these in this order. Each one is a single commit.
 995. `BAD-2355 The command guard reads the --precheck of orca automations create and edit as a command, as it does --run and --command`
 996. `BAD-2356 The command guard drops a backslash and newline inside double quotes, as the shell does, so a wrapped command is judged like the same command on one line`
 997. `BAD-2350 The PR babysitter drops a waiting merge once its repository leaves the list or merging is switched off`
+998. `BAD-2367 A pull request moved to another base is looked at for a conflict like after a push`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

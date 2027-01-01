@@ -43,9 +43,15 @@ const post = (event: string, body: Record<string, unknown>) =>
     `merge-${++counter}`
   )
 
-const pull = (action: string, number: number, extra: Record<string, unknown> = {}) =>
+const pull = (
+  action: string,
+  number: number,
+  extra: Record<string, unknown> = {},
+  changes?: Record<string, unknown>
+) =>
   post('pull_request', {
     action,
+    ...(changes ? { changes } : {}),
     pull_request: {
       number,
       html_url: `https://github.com/${REPO.full_name}/pull/${number}`,
@@ -167,6 +173,28 @@ it('tells a followed pull request of a conflict once, and again only after it me
     { triggerId: 'by-name', ...conflict },
     { triggerId: 'by-ref', ...conflict }
   ])
+
+  // BAD-2367: a changed title asks nothing; a move to a base it merges into is read and says nothing;
+  // a move to one it conflicts with is told once to each rule.
+  const readsOfEight = reads(8)
+  await pull('edited', 8, {}, { title: { from: 'Old title' } })
+  const moved = { base: { ref: { from: 'main' }, sha: { from: seven.base } } }
+  seven.base = 'f'.repeat(40)
+  seven.mergeable = [true]
+  await pull('edited', 7, {}, moved)
+  await until(() => reads(7) === 6)
+  await take()
+  expect(seen).toHaveLength(4)
+  seven.base = '1'.repeat(40)
+  seven.mergeable = [false]
+  await pull('edited', 7, {}, moved)
+  await until(() => reads(7) === 7)
+  await take()
+  expect(seen.slice(4)).toEqual([
+    { triggerId: 'by-name', ...conflict },
+    { triggerId: 'by-ref', ...conflict }
+  ])
+  expect(reads(8)).toBe(readsOfEight)
 
   // An account that does not reach the repository never hears of it.
   expect((await stranger.poll(strangerRev)).body!.deliveries).toEqual([])
