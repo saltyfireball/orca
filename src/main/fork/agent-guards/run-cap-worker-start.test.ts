@@ -1,4 +1,4 @@
-// BAD-2321: a Run at its spend cap starts no more workers. The real worker start, orchestration
+// BAD-2321, BAD-2370: a Run at its spend cap starts no more workers, by any command. The real worker start, orchestration
 // database, usage ledger and guards service; only the worker's terminal is stood in for.
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -13,9 +13,12 @@ vi.mock('../../orca-profiles/profile-storage-paths', async (original) => ({
 
 import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
 import { formatOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
+import { AgentLaunch } from '#shared/rpc-contract/agent-launch/agent-launch-params'
 import { WorkerStartParams } from '#shared/rpc-contract/orchestration/orchestration-worker-start-params'
 import { FORK_USAGE_NO_TOKENS } from '#shared/fork/usage-ledger'
 import { startRemoteOwnedWorker } from '../../runtime/orchestration/federation/remote-owned/remote-owned-start'
+import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
+import { launchAgentOnHost } from '../../runtime/rpc/methods/agent-launch/agent-launch'
 import { startWorker } from '../../runtime/rpc/methods/orchestration/worker/worker-start-method'
 import {
   coordinatorPaneKey,
@@ -27,6 +30,7 @@ import {
   installForkUsageLedgerService
 } from '../usage-ledger/usage-ledger-service'
 import { withFlatParts } from '../flat-runtime.test-fixture'
+import { forkResultSchemaUseDb } from '../completion-contract/result-schema-live'
 import { setAgentGuardTerminalLinks } from './agent-guards-run-index'
 import { forkAgentGuardEngine, startForkAgentGuards } from './agent-guards-service'
 
@@ -68,6 +72,7 @@ afterAll(() => rmSync(live.dir, { recursive: true, force: true }))
 
 beforeEach(() => {
   world = createWorkerReleaseFixture()
+  forkResultSchemaUseDb(world.db)
   // Past the few seconds the guards keep a Run's sum.
   clock += 60_000
   // Moves on from the live clock the guards run on.
@@ -159,4 +164,59 @@ it("reads a chat coordinator's Run, and starts as before for a Run with no cap",
   await expect(start()).rejects.toMatchObject(REFUSED)
   await caps().setRunCap(LEAD, 0)
   await expect(start()).resolves.toMatchObject({ state: 'ready' })
+})
+
+it('refuses dispatch --inject into a running agent, writing nothing, until the cap is raised', async () => {
+  const typed = vi.mocked(world.runtime.parts.input.sendTerminalAgentPrompt)
+  const task = world.db.tasks.createTask({ spec: 'Build the lexer.', runId: world.activeRunId })
+  const dispatch = (inject: boolean) =>
+    world.call('orchestration.dispatch', {
+      task: task.id,
+      to: 'term_worker',
+      from: 'term_coord',
+      inject
+    })
+  await overCap(coordinatorPaneKey)
+  await expect(dispatch(true)).rejects.toMatchObject(REFUSED)
+  expect(typed).not.toHaveBeenCalled()
+  expect(world.db.tasks.getTask(task.id)?.status).toBe('ready')
+  await caps().setRunCap(coordinatorPaneKey, 50)
+  await dispatch(true)
+  expect(typed).toHaveBeenCalledTimes(1)
+})
+
+it("refuses an agent launch from an agent of the Run, never a person's", async () => {
+  const store = partialRuntimeStore({ getSettings: () => ({}), getRepos: () => [] })
+  vi.spyOn(world.runtime.parts.host, 'requireStore').mockReturnValue(store)
+  const launch = (context: object) =>
+    launchAgentOnHost(
+      AgentLaunch.parse({
+        agent: 'codex',
+        target: { kind: 'existing', worktree: 'id:repo::worktree' },
+        surface: 'terminal'
+      }),
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the launch reads only the runtime and the caller
+      { runtime: world.runtime, ...context } as never
+    )
+  const agentIn = vi
+    .spyOn(world.runtime.parts.agents, 'getTerminalAgentStatus')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only isRunningAgent is read
+    .mockResolvedValue({ isRunningAgent: true } as never)
+  const shell = {
+    caller: { kind: 'local-cli' },
+    orchestrationCompatibilityEvidence: { terminalHandle: 'term_coord' }
+  }
+  await overCap(coordinatorPaneKey)
+  await expect(launch(shell)).rejects.toMatchObject(REFUSED)
+  // No workspace of that name here, so a launch that was let through ends at its lookup.
+  const letThrough = (context: object) =>
+    expect(launch(context)).rejects.toThrow('selector_not_found')
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only isRunningAgent is read
+  agentIn.mockResolvedValue({ isRunningAgent: false } as never)
+  await letThrough(shell)
+  await letThrough({ caller: { kind: 'desktop' } })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only isRunningAgent is read
+  agentIn.mockResolvedValue({ isRunningAgent: true } as never)
+  await caps().setRunCap(coordinatorPaneKey, 50)
+  await letThrough(shell)
 })

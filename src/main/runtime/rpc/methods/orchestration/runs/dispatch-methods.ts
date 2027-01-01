@@ -39,6 +39,7 @@ import { dispatchTaskSource } from '../../../../orchestration/coordinator/dispat
 import type { TerminalAgent } from '../../../../../../shared/agent-status/identity/terminal-agent'
 import { startedWorkIsFor } from '../../../../../bots/turns/bot-read-for'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
+import { forkRefuseWorkerOverRunCap } from '../../../../../fork/agent-guards/run-cap-worker-start'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
 
 export const ORCHESTRATION_DISPATCH_METHODS = [
@@ -98,6 +99,9 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         throw new Error('Missing --to')
       }
       const to = assignee
+      if (params.inject) {
+        forkRefuseWorkerOverRunCap(orchestrationCaller, params.from) // Fork (BAD-2370)
+      }
 
       if (task.status !== 'ready') {
         throw taskNotStartableError(

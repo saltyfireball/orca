@@ -56,6 +56,7 @@ import {
 import { admitLaunchListedEfforts } from './agent-launch-listed-efforts'
 import { resolveUnlaunchedIntent } from './agent-launch-intent-resolution'
 import { withinCallingChatMode } from '../../../../fork/starter-permission/starter-permission-scope'
+import { forkRefuseLaunchOverRunCap } from '../../../../fork/agent-guards/run-cap-worker-start'
 import { withForkLaunchChoice } from '../../../../fork/launch-defaults/launch-defaults-apply'
 import {
   publishEarlyTab,
@@ -117,6 +118,7 @@ async function resolveCallerIntent(
   context: HostLaunchContext,
   early: AgentLaunchView['early']
 ): ReturnType<typeof resolveUnlaunchedIntent> {
+  await forkRefuseLaunchOverRunCap(context) // Fork (BAD-2370)
   const resolved = await resolveUnlaunchedIntent(params, context.runtime, early, {
     callerRendersStructured: callerRendersLaunchedChat(context, params.agent)
   })

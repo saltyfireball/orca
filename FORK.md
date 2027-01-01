@@ -12654,6 +12654,13 @@ ones `SLRM-123 `).
       `orca guards cap <id> <usd> --run` on such a chat now counts from its spend at that moment, as it says.
     - Only a Run's cap refuses: a chat's own cap and an automation's stop that agent itself. No Run cap,
       no change. A paired Orca's coordinator is checked on its own computer.
+    - **Two more ways (BAD-2370).** `orchestration dispatch --inject` into a running agent and
+      `orca agent launch` started paid work past the cap. Both now ask the same check and give the same
+      refusal. A dispatch without `--inject` starts no turn and is not asked. A launch is read by who ran
+      the command: the chat, or the agent in the terminal it ran in. A person's launch (the window, a
+      phone, a plain terminal) and a caller outside any capped Run are never held. Limits: a launch on a
+      paired server (`--environment`) is not checked, as that server does not know the caller's Run; a
+      refused launch may show its tab for a moment.
     - Code: `run-cap-worker-start.ts`. Test: `run-cap-worker-start.test.ts`, the real worker start,
       ledger, guards service and orchestration database.
   - **Automation caps.** `forkAutomationCapRunUsd`, `forkAutomationCapDayUsd` and
@@ -19306,6 +19313,7 @@ Apply these in this order. Each one is a single commit.
 1004. `BAD-2351 A bot chat closed automatically says which Claude schedule ended with it`
 1005. `BAD-2360 A Claude chat kept over a quit says on its next open which schedule ended when the background service stopped it`
 1006. `BAD-2373 A person's Stop on a chat pauses its orca goal until orca goal resume, a new goal or the person's own next message, and orca goal list says so`
+1007. `BAD-2370 orchestration dispatch --inject and orca agent launch ask the Run's spend cap as worker-start does`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -21041,6 +21049,8 @@ Upstream files only get short hooks, which keeps merges small:
 - A Run at its spend cap (BAD-2321), one hook in a stock file: `worker-start-method.ts`
   (`prepareWorkerStart`, which local starts and `remote-owned-start.ts` share) calls
   `forkRefuseWorkerOverRunCap` before it reads or binds a Run.
+  BAD-2370: `dispatch-methods.ts` calls it too for `--inject`, before it writes, and
+  `resolveCallerIntent` in `agent-launch.ts` starts with `forkRefuseLaunchOverRunCap`.
 - Pause all over the chat a picked model continues (BAD-2316), one hook in a stock file:
   `structured-agent-session-usage-limit-disposition.ts` asks `forkUsageLimitHeld` in
   `usageLimitContinueReadiness`, the last condition of upstream's early `ready`.
