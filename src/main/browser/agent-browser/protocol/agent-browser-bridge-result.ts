@@ -1,5 +1,5 @@
 import { classifyErrorCode } from '../helper-process/agent-browser-command-errors'
-import { DEAD_PAGE_REF_MESSAGE } from '../../cdp/transport/dead-page-ref'
+import { plainDeadPageRefMessage } from '../../cdp/transport/dead-page-ref'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import {
   parseAgentBrowserJsonOutput,
@@ -24,10 +24,7 @@ export function translateResult(
   if (parsed.success) {
     return { ok: true, result: parsed.data }
   }
-  const message = (parsed.error ?? 'Unknown browser error').replace(
-    `CDP error (Accessibility.getFullAXTree): ${DEAD_PAGE_REF_MESSAGE}`,
-    DEAD_PAGE_REF_MESSAGE
-  )
+  const message = plainDeadPageRefMessage(parsed.error ?? 'Unknown browser error')
   return {
     ok: false,
     error: {

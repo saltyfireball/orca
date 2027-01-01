@@ -20,9 +20,11 @@ import {
   readAgentBrowserScreenshot
 } from '../../../browser/agent-browser/observation/agent-browser-screenshot-arguments'
 import { AGENT_BROWSER_EXEC_TIMEOUT_MS as COMMAND_TIMEOUT_MS } from '../../../browser/agent-browser/helper-process/agent-browser-exec-options'
+import { plainDeadPageRefMessage } from '../../../browser/cdp/transport/dead-page-ref'
 import { runProcess } from '@orca/process-host'
 import type { ExternalChromiumCommandBudgetOptions } from './external-chromium-command-budget'
 import { resolveExternalChromiumProfilePath } from './external-chromium-profile-path'
+import { guardedChromiumProgram } from './guarded-chromium-program'
 import { externalChromiumAgentBrowserEnvironment } from './external-chromium-agent-browser-environment'
 
 type RunOptions = ExternalChromiumCommandBudgetOptions & AgentBrowserRunOptions
@@ -106,6 +108,8 @@ export class ExternalChromiumBrowserSession {
   private readonly sessionName: string
   private profilePathResolution: Promise<string> | null = null
   private configPathWrite: Promise<string> | null = null
+  // Fork (BAD-2385)
+  private program: Promise<string> | null = null
 
   constructor(
     private readonly agentBrowserPath: string,
@@ -280,6 +284,9 @@ export class ExternalChromiumBrowserSession {
     signal?.throwIfAborted()
     const configPath = await this.configPath()
     signal?.throwIfAborted()
+    this.program ??= guardedChromiumProgram(this.launch.executablePath, this.statePath)
+    const executablePath = await this.program
+    signal?.throwIfAborted()
     // Pinned per command so a daemon started headed by an older environment relaunches headless.
     const args = ['--session', this.sessionName, '--profile', profilePath, '--headed', 'false']
     // Batch already requests JSON. On argv, put --json before --session and any --.
@@ -294,7 +301,7 @@ export class ExternalChromiumBrowserSession {
     }
     const env = externalChromiumAgentBrowserEnvironment({
       inheritedEnv: process.env,
-      executablePath: this.launch.executablePath,
+      executablePath,
       profilePath,
       sessionName: this.sessionName,
       configPath,
@@ -332,7 +339,7 @@ export function parseAgentBrowserTabs(raw: unknown): AgentBrowserTab[] {
 }
 
 export function agentBrowserError(error: string | null | undefined): BrowserError {
-  const message = error?.trim() || 'Unknown browser error.'
+  const message = plainDeadPageRefMessage(error?.trim() || 'Unknown browser error.')
   return new BrowserError(classifyAgentBrowserError(message), message)
 }
 
