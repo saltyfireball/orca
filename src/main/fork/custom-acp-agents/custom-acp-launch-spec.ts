@@ -27,6 +27,7 @@ import {
   forkCustomAcpAgentNameOfHome,
   forkCustomAcpUnpinnedHome
 } from './custom-acp-agents-host'
+import { customAcpProgramMissing, customAcpProgramMissingText } from './custom-acp-program'
 import {
   forkCustomAcpAgentEnvValues,
   forkCustomAcpEnvStoreLoaded
@@ -101,8 +102,9 @@ const CUSTOM_ACP_SESSION_HISTORY: StructuredAgentSessionHistory = {
   parseResumeArgs: () => null
 }
 
-/** `problem` refuses every start before the program spawns, saying why. */
-function customAcpAccount(problem: string | null): AcpAccountBinding {
+/** `problem` refuses every start before the program spawns, saying why; so does a program of `name`
+ *  that is not here (BAD-2375), which the spawn would report as `custom-acp` not installed. */
+function customAcpAccount(problem: string | null, name?: string): AcpAccountBinding {
   return {
     pin: { accountHomeVariable: CUSTOM_ACP_HOME_VARIABLE },
     // A chat that names no agent never runs; the create path pins the agent it picked.
@@ -113,9 +115,14 @@ function customAcpAccount(problem: string | null): AcpAccountBinding {
       }
       return { ...env, [CUSTOM_ACP_HOME_VARIABLE]: home.path }
     },
-    prepare: async (env) => {
+    prepare: async (env, _auth, _assertCurrent, _purpose, _envToDelete, invocation) => {
       if (problem) {
         throw new Error(problem)
+      }
+      // The start already looked again in a fresh shell for a program it did not find.
+      const command = invocation?.command
+      if (name && command && (await customAcpProgramMissing(command, env))) {
+        throw new Error(customAcpProgramMissingText(name, command))
       }
       const home = env[CUSTOM_ACP_HOME_VARIABLE]
       if (!home) {
@@ -168,7 +175,8 @@ function pinnedSpec(agent: ForkCustomAcpAgent): AcpLaunchSpec {
     account: customAcpAccount(
       forkCustomAcpEnvStoreLoaded()
         ? null
-        : 'Custom agents are still loading on this host; try again.'
+        : 'Custom agents are still loading on this host; try again.',
+      agent.name
     ),
     instructions: customAcpInstructions(agent.name, agent.ownsPrompt === true)
   }

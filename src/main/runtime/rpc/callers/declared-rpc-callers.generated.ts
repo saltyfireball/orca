@@ -874,6 +874,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'fork.completionContract.result': CALLERS_0,
   'fork.completionContract.show': CALLERS_0,
   'fork.customAcpAgents.add': CALLERS_0,
+  'fork.customAcpAgents.chatAgent': CALLERS_0,
   'fork.customAcpAgents.envSet': CALLERS_0,
   'fork.customAcpAgents.envUnset': CALLERS_0,
   'fork.customAcpAgents.list': CALLERS_0,

@@ -10,6 +10,7 @@ import { useHostStructuredAgentAvailability } from '@/runtime/native-chat/agent-
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { useAppViewExternalStore } from '@/store/retained-views/app-state-view'
 import { useRuntimeHostStatusViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { CUSTOM_ACP_AGENT } from '#shared/fork/custom-acp-agents/custom-acp-agent-types'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { agentSessionInstallCommand } from '#shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { isAgentSessionHandleProvider } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
@@ -59,7 +60,9 @@ export function useNativeChatTerminalInstall(input: {
   const t = useTranslate()
   const { target, agent, worktreeId, isVisible } = input
   // Claude and Codex keep their own words where Orca can't install them.
+  // Fork (BAD-2375): custom-acp has only a stand-in command, which an older host calls missing.
   const applies =
+    agent !== CUSTOM_ACP_AGENT &&
     !input.covered &&
     worktreeId !== null &&
     isTuiAgent(agent) &&
@@ -139,6 +142,7 @@ export function useNativeChatTerminalInstall(input: {
       ? (remote?.hostPlatform ?? relayedWslHostPlatform(environmentId))
       : getRendererAppPlatform()
   )
+  const homepage = getAgentCatalog().find((entry) => entry.id === agent)?.homepageUrl
   const install = (line: string): void => {
     void terminal.open(line).then((opened) => {
       if (opened) {
@@ -169,6 +173,7 @@ export function useNativeChatTerminalInstall(input: {
       layout: input.layout,
       phase,
       installable: command !== null,
+      website: Boolean(homepage),
       paired: environmentId !== null
     },
     t
@@ -177,7 +182,6 @@ export function useNativeChatTerminalInstall(input: {
     card,
     pending: terminal.opening || rechecking,
     onAct: () => {
-      const homepage = getAgentCatalog().find((entry) => entry.id === agent)?.homepageUrl
       if (command) {
         install(command)
       } else if (card.action?.kind === 'recheck') {

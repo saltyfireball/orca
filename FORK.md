@@ -7907,6 +7907,29 @@ ones `SLRM-123 `).
       are not offered (no model discovery), and Orca runs no naming tasks on the agent.
     - A create that names no saved agent is refused with the reason (the pre-commit refusal keeps
       it). A chat whose agent was removed refuses to start, saying how to add it again.
+    - **A stopped agent is not a missing one (BAD-2375).** `custom-acp` has only a stand-in command, so
+      the host published `chatProgram: missing` for it, and upstream's install view (#94984, v1.4.329)
+      shut the message box of every chat and bot on a saved agent once its process stopped, with an
+      Install that did nothing. The host now says it does not know, the chat never shows that view for
+      `custom-acp` (an older host still says missing), and a send starts the agent as before.
+      - **When it really cannot start,** a notice above the message box names the saved agent and says
+        that it was removed, or that its program is not found or cannot be run, with Open Settings >
+        Agents. The chat asks its host (`fork.customAcpAgents.chatAgent`, which reads the chat's own
+        pin) when it is shown, when the window gets focus and when a command ends in an Orca terminal.
+        The message box stays on. A start with no program refuses before the spawn, and the failed
+        start's Details name the agent and the program, on the phone too; before, the chat said that
+        "Custom ACP agent" was not installed.
+      - **Install that leads nowhere.** An agent with no install command and no website gets Check again
+        and is told to check its Command, in place of Install. No agent is in that state today.
+      - **Other readers.** The bot's + menu called a custom agent bot's own agent not installed when no
+        other agent could start; it offers it now. The new-tab rows, New bot and the phone's list never
+        offer `custom-acp` itself, whatever the host says. `bots.agentChoices` still lists the bare id as
+        not runnable, which is true: it needs a saved agent's name.
+      - **Limit.** Settings > Agents lists upstream's own custom agents, not the ones saved with
+        `orca agent custom`, so the notice and the failure also name that command.
+      - Tests: `custom-acp-chat.test.ts` (the real host and agent program: stopped, then started by a
+        send; program gone and back; removed) and `custom-acp-chat-notice.test.ts` (the real slot, card
+        and notice), `custom-acp-agent-types.test.ts` (the bot's + menu).
   - **Starting chats.** `orca agent launch --agent <name>` opens a chat on a saved agent
     (`fork.customAcpAgents.startChat`, a person's start). It refuses `--model`, `--effort`,
     `--surface terminal`, `--profile`, `--mcp-profile` and `--retry-launch`, saying why. The +
@@ -19145,6 +19168,7 @@ Apply these in this order. Each one is a single commit.
 990. `BAD-2344 A bot's settings, a group's member dialog and the phone say why Delete is off while the server does not answer, and where to remove the server`
 991. `BAD-2346 The goal loop's headless send test keeps OpenCode's plugin out of the real config folder where XDG_CONFIG_HOME is set, and the release preflight's sync steps set it as GitHub's image does`
 992. `BAD-2347 The release preflight's test steps run with an empty temporary HOME and a read-only view of the real one, so a test that writes to the machine's home fails there`
+993. `BAD-2375 A chat or bot on a saved custom ACP agent keeps its message box while the agent's process is stopped, and says which saved agent was removed or lost its program in place of an install card`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -21578,6 +21602,14 @@ Upstream files only get short hooks, which keeps merges small:
     - The fork's `bot-set-handlers.ts` and `bot-set-specs.ts` take `--agent` with `--bot`.
   - **Renderer.** `TabBarNewTabMenuContent.tsx` renders `ForkCustomAcpAgentMenuItems` after the profile
     items.
+  - **A stopped agent (BAD-2375).** `structured-agent-runtime-metadata.ts` (`acpMetadata`) gives
+    `custom-acp` no `chatProgram`; `use-native-chat-terminal-install.ts` leaves `custom-acp` out of
+    `applies` and passes `website`, which `native-chat-terminal-install-card.ts` reads for an agent with
+    nothing to install from; `use-native-chat-structured-pane-notices.ts` pushes
+    `useForkCustomAcpChatNotice`; `bot-agent-choices.ts` (`botAgentWithoutChat`) answers for `custom-acp`
+    first. A merge that drops the first fails `custom-acp-chat.test.ts`, the second and third
+    `custom-acp-chat-notice.test.ts`, the last `custom-acp-agent-types.test.ts`. The pushed notice has no
+    test. The RPC params catalog is regenerated.
   - **Host and catalogs.** `mcp-profiles-host.ts` (a fork file) installs the agents on desktop and
     orcad, and `fork-global-settings.ts` intersects `ForkCustomAcpAgentSettings`. The settings and
     RPC params catalogs are regenerated.

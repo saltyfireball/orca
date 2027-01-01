@@ -87,4 +87,13 @@ describe('the generic agent menus', () => {
       'claude'
     ])
   })
+
+  // BAD-2375: no row for it is how it always is, not a sign that it is missing.
+  it("never call a custom agent bot's own agent not installed", () => {
+    const model = { state: 'settled' as const, rows: [], detection: { detectedIds: [] } }
+    expect(botNewChatAgents({ agent: 'custom-acp' }, model)).toEqual([{ agent: 'custom-acp' }])
+    expect(botNewChatAgents({ agent: 'codex' }, model)).toEqual([
+      { agent: 'codex', unavailable: 'not-installed' }
+    ])
+  })
 })

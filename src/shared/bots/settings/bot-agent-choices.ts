@@ -6,6 +6,7 @@ import {
   type ChatUnavailableReason,
   type NewTabAgentMenuRow
 } from '../../agent-launch/picker/agent-launch-picker-rows'
+import { CUSTOM_ACP_AGENT } from '../../fork/custom-acp-agents/custom-acp-agent-types'
 import { listAgentMenuRows } from '../../agent-launch/picker/agent-launch-picker-listing'
 import {
   BOT_AGENTS,
@@ -150,6 +151,10 @@ function botAgentWithoutChat(
   agent: BotAgent,
   model: Extract<BotAgentMenuModel, { state: 'settled' }>
 ): BotNewChatAgent {
+  // Fork (BAD-2375): the menu never lists custom-acp, so its absence does not mean not installed.
+  if (agent === CUSTOM_ACP_AGENT) {
+    return { agent }
+  }
   const own = botAgentOnHost(agent, model)
   if (own.unavailable) {
     return own

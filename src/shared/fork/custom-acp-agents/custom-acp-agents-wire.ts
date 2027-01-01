@@ -65,6 +65,22 @@ export const ForkCustomAcpAgentStartChatParams = lazyZodSchema(() =>
   })
 )
 
+export const FORK_CUSTOM_ACP_CHAT_AGENT_METHOD = 'fork.customAcpAgents.chatAgent'
+
+/** BAD-2375: the saved agent one chat runs. */
+export const ForkCustomAcpChatAgentParams = lazyZodSchema(() =>
+  z.object({ sessionId: z.string().min(1).max(512) })
+)
+
+/** BAD-2375: `problem` is why the chat's next start would fail; null when it would not, or runs now. */
+export type ForkCustomAcpChatAgent =
+  | { name: string; problem: null }
+  | { name: string; problem: 'removed' }
+  | { name: string; problem: 'program-missing'; command: string }
+
+/** Null for a chat on another agent. */
+export type ForkCustomAcpChatAgentResult = { agent: ForkCustomAcpChatAgent | null }
+
 /** A saved agent as reads show it: env names, never their values. */
 export type ForkCustomAcpAgentRow = ForkCustomAcpAgent & {
   /** Env names with no value in this host's store, so the agent starts without them. */

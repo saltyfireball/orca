@@ -40,6 +40,7 @@ import {
   readAgentSessionFailureFact,
   type AgentSessionFailureFact
 } from '../../../../../../shared/agent-session/failures/agent-session-failure'
+import { useForkCustomAcpChatNotice } from '@/fork/custom-acp-agents/use-fork-custom-acp-chat-notice'
 import { useTranslate } from '../../../../i18n/use-translate'
 import { rowsBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 
@@ -166,6 +167,8 @@ export function useNativeChatStructuredPaneNotices({
     submissions: controller.submissions,
     deliveryNotices
   })
+  // Fork (BAD-2375): the saved custom agent this chat runs is gone, or its program is.
+  const customAgentNotice = useForkCustomAcpChatNotice(props, sessionActive)
   const wslHostOffer = useAppStore(
     useShallow((s) => readWslHostChatOfferForLaunch(s, provisionalLaunch, ownerWorktreeId))
   )
@@ -209,6 +212,9 @@ export function useNativeChatStructuredPaneNotices({
     },
     t
   )
+  if (customAgentNotice) {
+    notices.push(customAgentNotice)
+  }
   if (hostNotice) {
     notices.push(hostNotice)
   }

@@ -3,12 +3,15 @@
 import { defineMethod, InvalidArgumentError } from '../../core'
 import { callerTabPerson } from '../../../../bots/team-share/teammate-rules'
 import {
+  FORK_CUSTOM_ACP_CHAT_AGENT_METHOD,
   ForkCustomAcpAgentAddParams,
   ForkCustomAcpAgentEnvSetParams,
   ForkCustomAcpAgentEnvUnsetParams,
   ForkCustomAcpAgentRemoveParams,
   ForkCustomAcpAgentsListParams,
-  ForkCustomAcpAgentStartChatParams
+  ForkCustomAcpAgentStartChatParams,
+  ForkCustomAcpChatAgentParams,
+  type ForkCustomAcpChatAgentResult
 } from '../../../../../shared/fork/custom-acp-agents/custom-acp-agents-wire'
 import {
   addForkCustomAcpAgent,
@@ -19,6 +22,8 @@ import {
   startForkCustomAcpChat,
   unsetForkCustomAcpAgentEnv
 } from '../../../../fork/custom-acp-agents/custom-acp-agents-service'
+import { forkCustomAcpChatAgent } from '../../../../fork/custom-acp-agents/custom-acp-chat-agent'
+import { requireInstalledStructuredHost } from '../structured-sessions/creation/structured-agent-session-gate'
 import { forkWithinCallerMode } from '../../../../fork/starter-permission/starter-permission-scope'
 import { forkCustomAcpSavePerson } from '../../../../fork/custom-acp-agents/custom-acp-save-person'
 
@@ -41,6 +46,17 @@ export const FORK_CUSTOM_ACP_AGENT_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: ForkCustomAcpAgentsListParams,
     handler: async () => ({ agents: forkCustomAcpAgentRows() })
+  }),
+  defineMethod({
+    name: FORK_CUSTOM_ACP_CHAT_AGENT_METHOD,
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: ForkCustomAcpChatAgentParams,
+    handler: async ({ sessionId }, ctx): Promise<ForkCustomAcpChatAgentResult> => {
+      const host = await requireInstalledStructuredHost(ctx, sessionId, true)
+      return { agent: await forkCustomAcpChatAgent(ctx.runtime, host, sessionId) }
+    }
   }),
   defineMethod({
     name: 'fork.customAcpAgents.add',

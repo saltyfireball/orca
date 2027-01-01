@@ -61,6 +61,9 @@ changes it.
   with `--replace` changes the program for that chat's next start.
 - Removing the agent makes its chats refuse to start again, with this message: "The custom agent
   pebble is not saved on this host any more; add it again with orca agent custom add pebble."
+- A chat whose agent's program is not found, or cannot be run, refuses to start and names both. The
+  chat says so above its message box too, which stays on: the next message starts the agent once the
+  program is back.
 - A start that names no saved agent is refused with the reason, before any chat is made.
 
 ## Bots

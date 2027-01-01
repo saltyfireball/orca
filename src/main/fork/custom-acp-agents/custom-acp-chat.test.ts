@@ -1,7 +1,7 @@
 // BAD-873 proof: a chat on a custom ACP agent, through the real runtime, chat create, session host,
 // ACP launch and client. The agent is a made-up node program (pebble-acp-agent.test-fixture.mjs)
 // that records what Orca sent it. Saved through the real fork.customAcpAgents.add handler.
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -47,6 +47,20 @@ beforeAll(() => {
 afterAll(() => {
   rmSync(appRoot, { recursive: true, force: true })
 })
+
+/** What the host publishes for `custom-acp` as a whole, which every client's menus and chats read. */
+function publishedProgram(runtime: OrcaRuntimeService): Promise<unknown> {
+  return new Promise((done) => {
+    const stop = runtime.parts.chats.subscribeStructuredAgentAvailability((agents) => {
+      done(agents.find((entry) => entry.agent === 'custom-acp')?.chatProgram)
+      queueMicrotask(() => stop())
+    })
+  })
+}
+
+/** The handler behind the chat's notice. It reads the caller only to gate it, so as a desktop window. */
+const chatAgent = (runtime: OrcaRuntimeService, sessionId: string) =>
+  callCustomAcp<{ agent: unknown }>(runtime, 'fork.customAcpAgents.chatAgent', { sessionId })
 
 const entries = () => reportEntries(report)
 const requests = (method: string) => entries().filter((entry) => entry.method === method)
@@ -188,8 +202,53 @@ describe('a chat on a custom ACP agent', () => {
     await waitForRow(sessionId, 'Pebble heard you.')
     await callCustomAcp(runtime, 'fork.customAcpAgents.remove', { name: 'pebble' })
     await restartHost(runtime)
+    expect(await chatAgent(runtime, sessionId)).toEqual({
+      agent: { name: 'pebble', problem: 'removed' }
+    })
     await sendChat(sessionId, 'are you still there').catch(() => {})
     await waitForRow(sessionId, 'The custom agent pebble is not saved on this host any more')
     expect(entries().filter((entry) => entry.kind === 'start')).toHaveLength(1)
+  }, 90_000)
+
+  // BAD-2375: the host called every saved agent missing once its process stopped, which shut the
+  // message box. Starts the real agent program twice: seconds, not ms.
+  it('is never called missing while its process is stopped, and a send starts it', async () => {
+    const runtime = await runtimeWithPebble()
+    const sessionId = await startPebbleChat(runtime, 'hello pebble')
+    await waitForRow(sessionId, 'Pebble heard you.')
+    await restartHost(runtime)
+    expect(requireHost().reads.agentRunning(sessionId)).toBe(false)
+    expect(['missing', 'installable']).not.toContain(await publishedProgram(runtime))
+    expect(await chatAgent(runtime, sessionId)).toEqual({
+      agent: { name: 'pebble', problem: null }
+    })
+    await sendChat(sessionId, 'are you still there')
+    await until(() => (requests('session/prompt').length >= 2 ? true : null), 'the resumed turn')
+    expect(entries().filter((entry) => entry.kind === 'start')).toHaveLength(2)
+  }, 90_000)
+
+  // BAD-2375. Starts the real agent program twice: seconds, not ms.
+  it('names the saved agent when its program is gone, and starts once it is back', async () => {
+    const folder = `${work}-folder`
+    mkdirSync(folder)
+    const program = join(folder, 'pebble')
+    writeFileSync(program, `#!/bin/sh\nexec "${process.execPath}" "$@"\n`)
+    chmodSync(program, 0o755)
+    const runtime = await runtimeWithPebble({ command: program })
+    const sessionId = await startPebbleChat(runtime, 'hello pebble')
+    await waitForRow(sessionId, 'Pebble heard you.')
+    renameSync(program, `${program}-moved`)
+    await restartHost(runtime)
+    expect(await chatAgent(runtime, sessionId)).toEqual({
+      agent: { name: 'pebble', problem: 'program-missing', command: program }
+    })
+    await sendChat(sessionId, 'are you still there').catch(() => {})
+    await waitForRow(sessionId, `its program ${program} was not found on this host`)
+    renameSync(`${program}-moved`, program)
+    expect(await chatAgent(runtime, sessionId)).toEqual({
+      agent: { name: 'pebble', problem: null }
+    })
+    await sendChat(sessionId, 'and now')
+    await until(() => (requests('session/prompt').length >= 2 ? true : null), 'the next turn')
   }, 90_000)
 })

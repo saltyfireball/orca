@@ -20,6 +20,8 @@ export function nativeChatTerminalInstallCard(
     phase: AgentTerminalInstall['phase'] | null
     /** The chat's computer has an install command; without one the maker's website opens. */
     installable: boolean
+    /** Fork (BAD-2375): with no command and no website, Install would do nothing. */
+    website: boolean
     paired: boolean
   },
   t: Translate = translate
@@ -59,14 +61,20 @@ export function nativeChatTerminalInstallCard(
       }
     }
   }
-  const detail = !installable
-    ? t('components.native-chat.terminalInstall.website', "Opens {{agent}}'s website.", { agent })
-    : paired
-      ? t(
-          'components.native-chat.terminalInstall.pairedTerminal',
-          'Installs in a terminal on the computer running this chat.'
-        )
-      : t('components.native-chat.terminalInstall.terminal', 'Installs in a terminal.')
+  const nothingToOpen = !installable && !input.website
+  const detail = nothingToOpen
+    ? t(
+        'components.native-chat.terminalInstall.checkCommand',
+        'Check its Command in Settings › Agents'
+      )
+    : !installable
+      ? t('components.native-chat.terminalInstall.website', "Opens {{agent}}'s website.", { agent })
+      : paired
+        ? t(
+            'components.native-chat.terminalInstall.pairedTerminal',
+            'Installs in a terminal on the computer running this chat.'
+          )
+        : t('components.native-chat.terminalInstall.terminal', 'Installs in a terminal.')
   return {
     ...base,
     tone: 'offer',
@@ -79,11 +87,11 @@ export function nativeChatTerminalInstallCard(
     detail: hero ? detail : detail.replace(/[.。]$/, ''),
     // Settings opens on this computer, not on the one running a paired chat.
     hint:
-      !hero || paired
+      !hero || paired || nothingToOpen
         ? null
         : t('components.managed-runtime.settingsHint', 'Also in Settings › Agents'),
     action:
-      phase === 'siteOpened' && !installable
+      nothingToOpen || (phase === 'siteOpened' && !installable)
         ? {
             kind: 'recheck',
             label: t('components.native-chat.install.cliRecheck', 'Check again')

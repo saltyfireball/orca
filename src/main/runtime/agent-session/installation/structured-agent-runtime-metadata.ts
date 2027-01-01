@@ -7,6 +7,7 @@ import {
 } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-replay-identity'
 import { agentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { applyStructuredChatWorkspaceTrust } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
+import { CUSTOM_ACP_AGENT } from '#shared/fork/custom-acp-agents/custom-acp-agent-types'
 import { ACP_LAUNCH_SPECS } from '../../../agent-acp/acp-launch-registry'
 import { customAcpLaunchSpecs } from '../../../acp/launch/custom-acp-launch-registry'
 import type { AcpLaunchSpec } from '../../../acp/launch/acp-launch-contract'
@@ -102,7 +103,8 @@ export function acpMetadata(spec: AcpLaunchSpec): StructuredAgentRuntimeMetadata
       ? { followsSelectionBeforeFirstTurn: true as const }
       : {}),
     definition: acpStructuredAgentDefinition(spec),
-    chatProgram: acpChatProgram(spec),
+    // Fork (BAD-2375): custom-acp names no program of its own, so the host cannot call it missing.
+    ...(spec.agent === CUSTOM_ACP_AGENT ? {} : { chatProgram: acpChatProgram(spec) }),
     ...(sharedToolProcess
       ? {
           chatToolIdentityGap: async (accountHome, agentVersion) =>

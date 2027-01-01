@@ -129,7 +129,8 @@ import {
   ForkCustomAcpAgentEnvUnsetParams,
   ForkCustomAcpAgentRemoveParams,
   ForkCustomAcpAgentStartChatParams,
-  ForkCustomAcpAgentsListParams
+  ForkCustomAcpAgentsListParams,
+  ForkCustomAcpChatAgentParams
 } from '../fork/custom-acp-agents/custom-acp-agents-wire'
 import { ForkDeputyActParams, ForkDeputyLogParams, ForkDeputyStatusParams } from '../fork/deputy'
 import {
@@ -2304,6 +2305,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'fork.completionContract.result': ForkCompletionContractResultParams,
   'fork.completionContract.show': ForkCompletionContractShowParams,
   'fork.customAcpAgents.add': ForkCustomAcpAgentAddParams,
+  'fork.customAcpAgents.chatAgent': ForkCustomAcpChatAgentParams,
   'fork.customAcpAgents.envSet': ForkCustomAcpAgentEnvSetParams,
   'fork.customAcpAgents.envUnset': ForkCustomAcpAgentEnvUnsetParams,
   'fork.customAcpAgents.list': ForkCustomAcpAgentsListParams,
