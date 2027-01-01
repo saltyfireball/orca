@@ -22,6 +22,14 @@ const ALLOWED: Record<string, { calls: number; reason: string }> = {
     calls: 2,
     reason: "Orca's own shadow git folders under the profile; git keeps objects, never a named file"
   },
+  'state-backup/state-backup-write.ts': {
+    calls: 2,
+    reason: 'the staging folder of a backup, which leaves out an attachment that is an archive'
+  },
+  'state-backup/state-backup-restore.ts': {
+    calls: 2,
+    reason: 'the unpacked backup and bot text files, in the orca CLI with no archive in them'
+  },
   'worktree-move/worktree-move-host.ts': {
     calls: 1,
     reason: 'a scratch folder from mkdtemp that holds a patch and a git index'

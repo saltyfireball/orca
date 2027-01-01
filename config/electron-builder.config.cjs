@@ -496,6 +496,8 @@ module.exports = {
     'out/main/skills/bundled-skill-install/bundled-skill-local-host.js',
     'out/main/skills/bundled-skill-install/bundled-skill-installation.js',
     'out/main/startup/network-compatibility/http1-compatibility-marker.js',
+    // Fork (BAD-2358)
+    'out/main/fork/state-backup/state-backup-cli.js',
     // `orca agent hooks` gives main hook code an app environment in the CLI process.
     'out/main/backend/node-service-environment.js',
     'out/main/mcp-servers/agent-files/mcp-connect-bridge.js',

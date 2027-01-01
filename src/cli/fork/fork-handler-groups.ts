@@ -1,5 +1,6 @@
 import type { HandlerGroup } from '../dispatch/handler-group-manifest'
 import { FORK_DEVICE_APPROVAL_KEYS } from './device-approval-keys'
+import { FORK_BACKUP_KEYS } from './backup-keys'
 import { FORK_AGENT_CHAT_KEYS } from './agent-chat-keys'
 import { FORK_CLOUD_INVITE_KEYS } from './cloud-invite-keys'
 import { FORK_GATE_HANDLER_GROUP } from './gate-handler-group'
@@ -144,6 +145,12 @@ export const FORK_HANDLER_GROUPS: readonly HandlerGroup[] = [
     name: 'fork-worktree-move',
     keys: ['worktree move'],
     load: async () => (await import('./worktree-move-handlers.js')).FORK_WORKTREE_MOVE_HANDLERS
+  },
+  // BAD-2358: `orca backup` (FORK.md "Backup of Orca's own state").
+  {
+    name: 'fork-backup',
+    keys: FORK_BACKUP_KEYS,
+    load: async () => (await import('./backup-handlers.js')).FORK_BACKUP_HANDLERS
   },
   // SLRM-2271: approve, deny and revoke paired devices (FORK.md "Device approval").
   {

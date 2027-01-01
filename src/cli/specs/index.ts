@@ -77,6 +77,7 @@ import { FORK_WORKTREE_SNAPSHOT_COMMAND_SPECS } from '../fork/worktree-snapshots
 import { FORK_WORKTREE_RECLAIM_COMMAND_SPECS } from '../fork/worktree-reclaim-specs'
 import { FORK_TURN_CHECKPOINT_COMMAND_SPECS } from '../fork/turn-checkpoints-specs'
 import { FORK_DEVICE_APPROVAL_COMMAND_SPECS } from '../fork/device-approval-specs'
+import { FORK_BACKUP_COMMAND_SPECS } from '../fork/backup-specs'
 import { FORK_SERVER_HEALTH_COMMAND_SPECS } from '../fork/server-health-specs'
 import { FORK_WEBHOOK_COMMAND_SPECS, withForkWebhookList } from '../fork/webhooks-specs'
 import { FORK_SNOOZE_COMMAND_SPECS } from '../fork/snooze-specs'
@@ -196,6 +197,7 @@ export const COMMAND_SPECS: CommandSpec[] = withForkDoneContractFlags(
           ...FORK_WORKTREE_RECLAIM_COMMAND_SPECS,
           ...FORK_TURN_CHECKPOINT_COMMAND_SPECS,
           ...FORK_DEVICE_APPROVAL_COMMAND_SPECS,
+          ...FORK_BACKUP_COMMAND_SPECS,
           ...FORK_WEBHOOK_COMMAND_SPECS,
           ...FORK_SNOOZE_COMMAND_SPECS,
           ...FORK_SERVER_HEALTH_COMMAND_SPECS,

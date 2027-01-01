@@ -1,6 +1,5 @@
 // What item writes take and give back, and the bounds every write is held to.
 import { access } from 'node:fs/promises'
-import { join } from 'node:path'
 import {
   BOT_ITEM_LIMITS,
   type BotItemActor,
@@ -17,6 +16,7 @@ import { itemGoAheadWriteRefusal } from '../../../shared/fork/item-go-ahead'
 import type { BotItemStepInput } from '../../../shared/bots/bot-item-steps'
 import type { BotRequestAsker } from '../../../shared/bots/access/bot-acts-for'
 import { BotItemError } from './bot-item-error'
+import { botItemsStoreFile } from './bot-items-store-path'
 import type { BotItemMadeBy, BotItemRecord, BotItemSource } from './bot-items-schema'
 import type { BotItemSlackOrigin } from './bot-item-slack-origin'
 
@@ -298,9 +298,7 @@ export function assertBotItemLinkRoom(held: number, adding = 1): void {
 }
 
 /** The items file, next to bot-work.sqlite in the profile folder. */
-export function botItemsStoreFile(userDataPath: string): string {
-  return join(userDataPath, 'bot-items.sqlite')
-}
+export { botItemsStoreFile }
 
 /** True when the items file exists, false only on ENOENT; rethrows EACCES/IO errors so callers fail closed. */
 export async function botItemsFileExists(path: string): Promise<boolean> {

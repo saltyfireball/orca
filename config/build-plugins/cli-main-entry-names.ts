@@ -41,6 +41,8 @@ export const CLI_MAIN_ENTRY_NAMES = [
   'persistence/profile-state/legacy-json/profile-state-export-path',
   'persistence/profile-state/legacy-json/profile-state-recovery',
   'startup/network-compatibility/http1-compatibility-marker',
+  // Fork (BAD-2358): `orca backup restore` runs with Orca stopped.
+  'fork/state-backup/state-backup-cli',
   // The CLI's own app environment, so main-process hook removers can resolve profile paths.
   'backend/node-service-environment',
   // `orca mcp connect` gets the MCP SDK (a devDependency) bundled in; the packaged CLI can't resolve it.

@@ -9,6 +9,7 @@ export const CLI_COMMAND_NAMES = [
   'automations',
   'babysit',
   'back',
+  'backup',
   'bot',
   'best-of',
   'board',

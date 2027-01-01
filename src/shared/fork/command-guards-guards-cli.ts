@@ -6,6 +6,12 @@ import { pairDeviceVerdict } from './command-guards-pair-device'
 
 const OWNER_VERBS = new Set(['resume', 'cap', 'automation-cap', 'wake-limit'])
 
+const BACKUP_OWNER_VERBS: Readonly<Record<string, string | undefined>> = {
+  restore: 'replaces the chats, bots and settings of this computer'
+}
+
+const HELP_FLAGS: ReadonlySet<string> = new Set(['--help', '-h'])
+
 /** The settings an agent's `orca settings set|reset|import` may not name: the command guards, the
  *  computer-use own-window switch, and (BAD-1475) the agent hooks switches, which remove the hook
  *  server the command guards of new terminals answer from. */
@@ -100,7 +106,24 @@ export function inboxResumeVerdict(
   }
 }
 
-/** The owner's `orca` commands an agent may not run: these guards verbs, a bot's pause, hooks off, a guard row's inbox resume (BAD-1484), then pairing (BAD-1374). */
+/** BAD-2358: `orca backup restore` replaces the chats, bots and settings of this computer. */
+export function backupVerdict(
+  args: readonly string[],
+  words: readonly string[]
+): CommandGuardVerdict | null {
+  const verb = words[1]
+  const what = verb === undefined ? undefined : BACKUP_OWNER_VERBS[verb]
+  if (words[0] !== 'backup' || what === undefined || args.some((arg) => HELP_FLAGS.has(arg))) {
+    return null
+  }
+  return {
+    allowed: false,
+    rule: 'guard-config',
+    reason: `orca backup ${verb} ${what}, which only the user may do. Ask the user to run it in their own terminal.`
+  }
+}
+
+/** The owner's `orca` commands an agent may not run: these guards verbs, a bot's pause, hooks off, a guard row's inbox resume (BAD-1484), a backup's restore (BAD-2358), then pairing (BAD-1374). */
 export function ownerCommandVerdict(
   args: readonly string[],
   words: readonly string[]
@@ -110,6 +133,7 @@ export function ownerCommandVerdict(
     botPauseVerdict(args, words) ??
     agentHooksOffVerdict(args, words) ??
     inboxResumeVerdict(args, words) ??
+    backupVerdict(args, words) ??
     pairDeviceVerdict(args, words)
   )
 }

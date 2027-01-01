@@ -106,6 +106,10 @@ export const FORK_WORKSPACE_FLAG_HELP: ForkFlagHelp = {
     target: TARGET_HELP,
     off: ['', 'Stop keeping it; its 90 days count from now']
   },
+  'backup restore': {
+    file: ['<path>', 'The backup file, ending in .orcabackup'],
+    'profile-id': ['<id>', 'Restore to this profile here instead of the active one']
+  },
   'devices reset-bot-homes': {
     installation: ['<id>', 'The installation id a refused cleanup or `devices bot-homes` names']
   },

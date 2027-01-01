@@ -3,6 +3,7 @@
 # This is a RATCHET: counts may only go DOWN. Layout moves to one runtime owner; do not add
 # writers. Prune after removing writers: pnpm check:layout-writer-ratchets --prune
 1 src/main/core-desktop/renderer-shutdown-checkpoint-service.ts
+2 src/main/fork/state-backup/state-backup-profile.ts # BAD-2358: no writes; the names of two domains a backup leaves out
 1 src/main/ipc/pty/ipc/leaf-move.ts
 1 src/main/ipc/pty/pane/fresh-pane-binding.ts
 1 src/main/ipc/pty/pane/pane-owner-replacement.ts

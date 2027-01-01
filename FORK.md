@@ -1100,6 +1100,30 @@ ones `SLRM-123 `).
   - State: `fork-unused-devices.json` in the data folder, in `PAIRING_FILES`. Unreadable or gone, every
     count starts again. Code: `src/main/fork/unused-devices/`. Test: `unused-devices.test.ts`, the real RPC
     server and client sockets.
+- **Backup of Orca's own state (BAD-2358).** Chats, bots, schedules and settings lived only in the data folder
+  of one computer. They can be written as one encrypted file, and put back on this or another computer.
+  - **What is in it.** The profile's projects, automations, bots, settings and layout; the chats with their
+    pictures and files; the bots' items; each bot's soul, memory and picture. The databases are copied with
+    SQLite's own online backup, then only the listed tables and columns go on into a new file.
+  - **What is not.** Workspace files, the agents' own transcripts, open tabs and terminals, sign-ins, API
+    keys and environment values, paired devices and servers, shared bots, and server keys. It is a list of what is
+    kept (`state-backup-tables.ts`, `state-backup-profile.ts`, `state-backup-layout.ts`), so what nobody
+    decided on stays out. `state-backup-contents.test.ts` fails for a table, a column, a setting or a module that
+    saves a credential until it is decided.
+  - **The file.** `.orcabackup`: a readable header (format version, which install wrote it, when), then a
+    gzipped tar under AES-256-GCM from Node's crypto with the header signed too. It is written as `.partial`,
+    opened again and decrypted, and only then renamed. Older ones go after that, and only files whose header
+    names this install.
+  - **`orca backup restore <file>`**, with Orca stopped. It asks for the key without showing it, decrypts and
+    checks the whole file in a folder of its own, says what it replaces, and asks again. What was here goes to
+    `replaced-by-restore-<time>/` in the data folder; a step that fails puts everything back. A wrong key, a
+    damaged file or a backup from a newer Orca changes nothing. Chats come back released, so no old process
+    is looked for. Settings that are left out keep their value here.
+  - It is for a person: an agent's shell is refused, also one that cleared its own variables (the processes above
+    the CLI are read), it needs a terminal, and the command guards refuse `orca backup restore`
+    (`guard-config`).
+  - Code: `src/main/fork/state-backup/`, `src/cli/fork/backup-*.ts`. Tests: `state-backup.test.ts`, on data
+    folders the app's own stores wrote, `state-backup-contents.test.ts` and `backup-restore.test.ts`.
 - **Owner-only actions need a person (BAD-1393).** BAD-1374's question covers the owner's other
   controls too. Every agent on the host holds the owner's runtime token, so before this an agent's
   shell could release Pause all, raise its own spend cap, switch command guards off for every
@@ -19354,6 +19378,7 @@ Apply these in this order. Each one is a single commit.
 1008. `BAD-2371 The spend of a Claude in a terminal counts its sub-agents' files, each message once, so a cap, a goal's budget and the token usage view agree`
 1009. `BAD-2359 The usage-limit hold of a run in the Home chat or a chosen chat asks about the agent that chat runs on`
 1010. `BAD-2374 A paired device nobody used for 90 days is refused, after a warning that runs 14 days on this computer; the owner can keep a device or let it back in, and a paired server is kept`
+1011. `BAD-2358 Orca's own state can be written as one encrypted file, without credentials, and orca backup restore puts it back with Orca stopped and keeps what it replaced`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -21921,6 +21946,13 @@ Upstream files only get short hooks, which keeps merges small:
   `forkServerClientCapabilities`; a merge that drops either fails `unused-devices.test.ts`. `mobile.ts` adds
   `unused` to the phones and links it lists, and `RuntimeAccessGrantList.tsx` and
   `MobilePairedDevicesSection.tsx` draw `ForkUnusedDeviceLine`; those have no test.
+- Backup of Orca's own state (BAD-2358): `journal-database-files.ts` holds the two chat file names and the
+  chat schema version, which `journal-host-database.ts` and `journal-domain-migrations.ts` export again, so the CLI
+  does not load the chat host. `bot-items-store-path.ts` does the same for the bots' items, whose version is the number of
+  migrations. A merge that changes any of them there changes it in that file; a migration, a table or
+  column upstream adds fails `state-backup-contents.test.ts` until it is decided.
+  The packaged CLI loads the restore through one entry, `state-backup-cli.ts`, in `cli-main-entry-names.ts` and
+  `electron-builder.config.cjs`; `cli-main-imports.test.mjs` fails when the first lacks it.
 - The network port's way back (BAD-2209): `pairing-parts.ts` calls `narrowWhenUnused` when the paired
   devices change; `websocket-listener.ts` holds it, asks `forkNetworkPortNeed`, and makes
   `ensureNetworkExposure` and `fenceExposure` wait for it; `ws-transport.ts` adds `moveListener`. A merge

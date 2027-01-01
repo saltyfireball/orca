@@ -14,6 +14,7 @@
   "src/main/worker-thread-child-process/worker-thread-child-process-entry.ts": "Dedicated worker-thread entry; blocking work stays off Electron main.",
   "src/main/usage/scan-worker/usage-scan-worker-entry.ts": "Dedicated worker-thread entry; blocking work stays off Electron main.",
   "src/main/fork/token-usage/fork-token-usage-worker-entry.ts": "Fork (BAD-1367): dedicated worker-thread entry; session log reads and read-only SQL stay off Electron main and orcad's loop.",
+  "src/main/fork/state-backup/state-backup-cli.ts": "Fork (BAD-2358): loaded only by the orca CLI for `orca backup restore`, in its own process with Orca stopped; never by Electron main or orcad.",
   "src/main/codex/trust/project-trust/codex-project-trust-worker-entry.ts": "Dedicated worker-thread entry; Codex launch trust grants, the ownership ledger and the Codex hook launch pass stay off Electron main and orcad's loop.",
   "src/main/codex/history/disk-usage/codex-history-disk-usage-worker-entry.ts": "Dedicated worker-thread entry; blocking work stays off Electron main.",
   "src/main/persistence/loading-store/github-cache/github-cache-writer-worker-entry.ts": "Dedicated worker-thread entry; routine GitHub cache SQLite saves stay off Electron main and orcad's loop.",

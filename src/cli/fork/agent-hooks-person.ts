@@ -24,6 +24,14 @@ export async function forkSetAgentHooksInRuntime(
 export function forkRefuseOfflineAgentHooks(
   env: Readonly<Record<string, string | undefined>>
 ): void {
+  forkRefuseOfflineAgent(env, 'switching the agent hooks')
+}
+
+/** Throws when an agent's shell asks for what only a person may do, with no app to ask one in. */
+export function forkRefuseOfflineAgent(
+  env: Readonly<Record<string, string | undefined>>,
+  what: string
+): void {
   const report = pairingCallerReport(env)
   const asker = report.callerAgentMarker
     ? `an agent (its shell has ${report.callerAgentMarker} set)`
@@ -33,7 +41,7 @@ export function forkRefuseOfflineAgentHooks(
   if (asker) {
     throw new RuntimeClientError(
       'runtime_error',
-      `Refused: switching the agent hooks needs a person, and ${asker} asked. No Orca app answers here to ask in. Ask the user to run the command in their own terminal.`
+      `Refused: ${what} needs a person, and ${asker} asked. No Orca app answers here to ask in. Ask the user to run the command in their own terminal.`
     )
   }
 }

@@ -6,7 +6,8 @@
     "../src/cli/bot-automation-eval/**/*",
     "../src/cli/bot-orchestration-eval/**/*",
     "../src/shared/**/*",
-    "../src/types/undici-agent-subpath.d.ts"
+    "../src/types/undici-agent-subpath.d.ts",
+    "../src/types/build-constants.d.ts"
   ],
   "exclude": [
     "../src/shared/**/*.test.ts",
