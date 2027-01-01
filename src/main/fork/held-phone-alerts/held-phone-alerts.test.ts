@@ -29,7 +29,7 @@ const SCOPE = {
   executionHostId: 'local',
   wslDistro: null,
   workspaceId: 'repo-1::/work/app',
-  workspaceKind: 'git'
+  workspaceKind: 'git-worktree'
 } as const
 const CHAT = 'chat-1'
 const TERMINAL = 'tab-1:11111111-1111-4111-8111-111111111111'
