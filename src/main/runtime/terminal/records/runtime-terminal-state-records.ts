@@ -168,6 +168,8 @@ export type RuntimePtyWorktreeRecord = RuntimeTerminalTailState & {
   launchHasMoreSteps?: boolean
   agentSessionOwners: AgentSessionOwnerBinding[]
   foregroundAgent: TerminalAgent | null
+  /** Fork (BAD-2348): the agent that ran here last, kept once it has left. */
+  exitedAgent?: TerminalAgent | null
   readonly connected: boolean
   disconnectedAt: number | null
   lastExitCode: number | null

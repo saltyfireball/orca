@@ -17541,8 +17541,13 @@ ones `SLRM-123 `).
   coordinator's dispatch, the prompt after a restart and every other prompt Orca types for an agent. It runs
   before the paste, before the Enter and before each repeated Enter.
   - Mail stays unread and comes once the agent is back; its sender reads that it waits and which agent to
-    run again. A dispatch is refused before it is created, so the task stays ready. Another refused prompt
-    fails with `agent_not_in_foreground`.
+    run again. That line also comes where the terminal counts as unsettled, busy or unverified, as it does
+    once the shell reports the exit: such mail is never probed for delivery, so the send looks for the shell
+    itself, and the terminal remembers which agent left (`exitedAgent`). A pressed Stop, a draft, an open
+    prompt and a mailbox the terminal does not read keep their own reason, and a launch still starting
+    does not count as left.
+  - A dispatch is refused before it is created, so the task stays ready. Another refused prompt fails with
+    `agent_not_in_foreground`.
   - An input box Orca cannot read holds the text too: it waits up to 5 s for a readable screen, then
     refuses. Right after a restart the screen kept by the terminal's own process is read for a draft.
   - **Same as before, because Orca cannot tell.** Only a proven shell holds text. An agent with another
@@ -19516,6 +19521,7 @@ Apply these in this order. Each one is a single commit.
 1023. `BAD-2383 Finding out who typed in a terminal an agent used reads the processes beside the main thread, and the fork's rows, chats and bars listen only to the store fields they read`
 1024. `BAD-2386 A worker's brief reads its Task's result schema from the database in use, never from one kept since an earlier run`
 1025. `BAD-2384 Stop on a chat's saved wait, the secret key notice and three settings follow a language switch, and the search words of the agent limit and app theme settings have text keys`
+1026. `BAD-2348 The sender of mail to a terminal whose agent left is told which agent to run again, also once the shell reported the exit`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -22429,7 +22435,11 @@ Upstream files only get short hooks, which keeps merges small:
   `dispatch-methods.ts` asks it before the Dispatch is made; `coordinator-task-dispatch.ts` and
   `restart-continue-prompt.ts` pass `refuseComposerDraft`; `agent-prompt-permission-guards.ts` waits with
   `waitUntilReadable`; `mail-foreground.ts` (`confirmBeforeEnter`) and `mailbox-delivery-target.ts`
-  (`holdVerdict`) read the shell for mail. A merge that drops one fails `agent-text-shell.test.ts`.
+  (`holdVerdict`) read the shell for mail. For the sender, `agent-mail-part.ts` calls
+  `lookForShellBehindHold`, `terminal-mail-admission.ts` (`readHold`) puts the shell before an unsettled
+  terminal, and `terminal-launch-authority-retirement.ts` and `runtime-pty-foreground-agent.ts` keep
+  `exitedAgent`. A merge that drops one fails `agent-text-shell.test.ts`; the last file, for an agent a
+  person started, has no test.
 - Keys out of cloud posts (BAD-2196): `connector-event-wire.ts` (`answerWords` in `toConnectorEvent` and
   `answerFor`, and the activity event) and `connector-slack-text.ts` (`slackReplyBody`,
   `slackBotPostBody`) call `redactPostText` for every source. A merge that drops one fails

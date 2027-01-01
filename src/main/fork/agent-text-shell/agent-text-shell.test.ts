@@ -2,6 +2,7 @@
 // Orca can't read. The real runtime, mail, dispatch and prompt writer over a scripted terminal.
 import { rmSync } from 'node:fs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { z } from 'zod'
 import { dispatchTaskToWorker } from '../../runtime/orchestration/coordinator/dispatch/coordinator-task-dispatch'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import {
@@ -185,6 +186,58 @@ it('mail waits unread while a shell is in front, tells its sender, and comes onc
   await vi.advanceTimersByTimeAsync(10_000)
   expect(pane.written.filter(isMailboxPointer)).toHaveLength(1)
   expect(pane.written).toContain('\r')
+})
+
+const mark = (code: number): string => `\x1b]133;D;${code}\x07\x1b]133;A\x07~/repo $ `
+const exits: Record<string, string[]> = {
+  'its title stayed': [`\r\n${mark(0)}`],
+  'the exit cleared the title': [`\x1b]0;\x07\r\n${mark(0)}`],
+  'the shell set its own title': [`\x1b]0;me@box: ~/repo\x07\r\n${mark(0)}`],
+  'the agent was killed in a turn': ['\x1b]0;\u280b Codex\x07', `\r\nKilled\r\n${mark(137)}`],
+  'the shell reports no exit': ['\x1b]0;\x07\r\n~/repo $ ']
+}
+const SENT = z.object({ warnings: z.array(z.object({ message: z.string() })).default([]) })
+const warningsOf = async (pane: Pane): Promise<string[]> => {
+  const { warnings } = SENT.parse(await sendMail(pane))
+  return warnings.map(({ message }) => message).filter((text) => text.startsWith('Queued'))
+}
+const RERUN = 'Queued. Re-run Codex in that terminal; the message is waiting.'
+
+async function leavePane(pane: Pane, output: string[]): Promise<void> {
+  Object.assign(pane.front, SHELL)
+  for (const [index, data] of output.entries()) {
+    pane.runtime.parts.ingestion.onPtyData(PTY_ID, data, 3 + index)
+  }
+  await pane.runtime.parts.screens.headlessTerminals.get(PTY_ID)!.writeChain
+}
+
+it.each(Object.keys(exits))('a sender hears which agent to run again when %s', async (name) => {
+  const pane = await startPane()
+  await leavePane(pane, exits[name])
+  expect(await warningsOf(pane)).toContain(RERUN)
+  await vi.advanceTimersByTimeAsync(25_000)
+  expect(await warningsOf(pane)).toContain(RERUN)
+  expect(pane.written).toEqual([])
+  expect(db.inbox.getUnreadMessages(TERMINAL_HANDLE)).toHaveLength(2)
+})
+
+it('a sender still hears of an unsettled agent, a pressed Stop and an unread mailbox', async () => {
+  const pane = await startPane()
+  await leavePane(pane, exits['its title stayed'])
+  Object.assign(pane.front, AGENT)
+  expect(await warningsOf(pane)).toEqual([expect.stringContaining('has not settled at its prompt')])
+
+  Object.assign(pane.front, SHELL)
+  const stop = vi.spyOn(pane.runtime.parts.input.terminalTurnStops, 'holds').mockReturnValue(true)
+  expect(await warningsOf(pane)).toEqual([expect.stringContaining('current turn to end')])
+  stop.mockRestore()
+  expect(await warningsOf(pane)).toEqual([RERUN])
+  const { id } = db.runs.createRun({
+    objective: 'Read from another pane',
+    coordinatorHandle: TERMINAL_HANDLE,
+    coordinatorPaneKey: COORDINATOR_PANE
+  })
+  expect(pane.runtime.parts.mail.readTerminalMailHold(`run:${id}`)?.kind).toBe('not-read')
 })
 
 it('a mail notice whose agent exits before its Enter stays unsent, and the mail unread', async () => {

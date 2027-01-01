@@ -25,6 +25,14 @@ import type { OrchestrationMailboxDeliveryTarget } from './routing/mailbox-deliv
 
 type DeliveryRefusal = MailboxDeliveryHold | 'no-terminal' | null
 
+/** Fork (BAD-2348): a shell in front explains these; a Stop, a draft or a prompt has its own reason. */
+function isMaybeShell(refusal: DeliveryRefusal): boolean {
+  return (
+    refusal === null ||
+    (refusal !== 'no-terminal' && (refusal.kind === 'unsettled' || refusal.kind === 'busy-program'))
+  )
+}
+
 /** Whether Orca may type mail into a terminal now, and what holds it when it may not. */
 export class TerminalMailAdmission {
   /** What tells a resting agent that reports no status from one that is busy. */
@@ -91,6 +99,13 @@ export class TerminalMailAdmission {
     )
   }
 
+  /** Fork (BAD-2348): an unsettled terminal is never probed for delivery, and the agent may have left it. */
+  async lookForShellBehindHold(ptyId: string): Promise<void> {
+    if (isMaybeShell(this.refusal(ptyId))) {
+      await this.foreground.lookForShell(ptyId)
+    }
+  }
+
   /** What a sender is told of mail that waits: null when the terminal reads and takes it. */
   readHold(
     mailbox: string,
@@ -113,8 +128,8 @@ export class TerminalMailAdmission {
       refusal = this.foreground.readHeldHookOwner(pty.ptyId) && { kind: 'busy-program' }
     }
     // Fork (BAD-2348): nothing was typed, and the sender hears what brings the agent back.
-    if (!refusal && pty && this.foreground.isShellSeenInFront(pty)) {
-      const agentName = tuiAgentDisplayName(this.foreground.getRecipientAgent(pty.ptyId) ?? '')
+    if (!notRead && pty && isMaybeShell(refusal) && this.foreground.isShellSeenInFront(pty)) {
+      const agentName = tuiAgentDisplayName(this.foreground.getLastAgent(pty.ptyId) ?? '')
       return {
         kind: 'asleep',
         agentName: agentName ?? 'the agent',

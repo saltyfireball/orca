@@ -144,6 +144,7 @@ export class AgentMailPart implements AgentMail {
     const terminal = this.orchestrationMailboxDeliveryTarget.resolveTerminal(mailbox)
     if (terminal) {
       await this.orchestrationMailboxDeliveryTarget.waitForHoldVerdict(terminal.ptyId)
+      await this.admission.lookForShellBehindHold(terminal.ptyId)
     }
   }
 

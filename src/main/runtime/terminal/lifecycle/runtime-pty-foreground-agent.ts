@@ -187,6 +187,8 @@ export class RuntimePtyForegroundAgent {
     ) {
       return false
     }
+    // Fork (BAD-2348): an agent a person started has no launch to name it once it has left.
+    pty.exitedAgent = pty.foregroundAgent ?? pty.exitedAgent
     pty.foregroundAgent = agent
     this.deps.touchSnapshot(ptyId)
     this.deps.releaseScreenIdle(ptyId, agent)

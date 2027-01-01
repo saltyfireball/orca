@@ -17,6 +17,7 @@ export function clearObservedPtyState(pty: RuntimePtyWorktreeRecord): void {
   // The seed a same-id restore applies must not inherit the prior process's live authority.
   pty.lastAgentStatusObservedLive = false
   pty.screenIdleAgent = null
+  pty.exitedAgent = null
   pty.lastAgentStatusStartedAtEpochMs = null
   pty.lastAgentStatusWorkingStartedAtEpochMs = null
   pty.lastAgentStatusEndedTurn = false

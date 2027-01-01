@@ -15,6 +15,7 @@ import {
   readPaneFrontEvidence,
   type PaneFrontEvidence
 } from '../../../terminal/wait/pane-front-evidence'
+import { isLaunchStarting } from '../../../terminal/launch/launch-evidence'
 import { isShellInFront } from '../../../terminal/wait/shell-in-front'
 import { isScreenIdleRefused } from '../../../terminal/wait/statusless-agent-mail-readiness'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
@@ -89,6 +90,22 @@ export class MailForeground {
   /** The last probe found a shell where the agent was, and nothing was painted there since. */
   isShellSeenInFront(pty: RuntimePtyWorktreeRecord): boolean {
     return this.shellSeenAt.get(pty) === this.host.getOutputSequence(pty.ptyId)
+  }
+
+  /** Fork (BAD-2348): who was in the terminal, also once the exit retired its launch. */
+  getLastAgent(ptyId: string): TerminalAgent | null {
+    return this.getRecipientAgent(ptyId) ?? this.host.getPty(ptyId)?.exitedAgent ?? null
+  }
+
+  /** Fork (BAD-2348): looks for a shell where an agent was, for mail that no delivery probed. */
+  async lookForShell(ptyId: string): Promise<void> {
+    const pty = this.host.getPty(ptyId)
+    const agent = this.getLastAgent(ptyId)
+    // A launch shows its shell until the agent has started.
+    const starting = pty && isTuiAgent(agent) && isLaunchStarting(pty, agent)
+    if (agent && !starting && this.canSeeShell(ptyId)) {
+      await this.readShellInFront(ptyId, agent)
+    }
   }
 
   /** The hooks' agent, only where mail would be held without it. */
