@@ -16,6 +16,7 @@ import type {
 import { memberPathKey } from './member-folder-names'
 import { linkLooseFiles } from './link-loose-files'
 import { removeSymlinkOrJunction } from './task-folder-symlink'
+import { forkRemoveWindowsSideCheckout } from '../../../fork/windows-side-removal/windows-side-removal'
 import { forkTaskFolderMountStop } from '../../../fork/worktree-mount-stop/task-folder-rollback-mounts'
 
 function pathsOverlap(left: string, right: string): boolean {
@@ -69,13 +70,16 @@ async function rollbackMaterialized(
       if (item.kind === 'symlink') {
         await removeSymlinkOrJunction(item.targetPath)
       } else if (!(await mountStop.keeps(item.checkoutPath, item.sourcePath))) {
-        await runTaskFolderGit(item.sourcePath, [
-          'worktree',
-          'remove',
-          '--force',
-          '--',
-          item.checkoutPath
-        ])
+        // Fork (BAD-2365)
+        if (!(await forkRemoveWindowsSideCheckout(item.sourcePath, item.checkoutPath, true))) {
+          await runTaskFolderGit(item.sourcePath, [
+            'worktree',
+            'remove',
+            '--force',
+            '--',
+            item.checkoutPath
+          ])
+        }
         if (item.createdBranch && !item.createdBranch.startsWith('-')) {
           await runTaskFolderGit(item.sourcePath, ['branch', '-D', '--', item.createdBranch]).catch(
             () => undefined

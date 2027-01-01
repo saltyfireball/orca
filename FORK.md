@@ -11587,6 +11587,10 @@ ones `SLRM-123 `).
   - They now go through the same remover, with the same rules (not forced, it keeps a checkout with
     changes; a locked one is refused), and Git then forgets the worktree. macOS, Linux and WSL run git as
     before.
+  - **A task in a plain folder (BAD-2365).** The same rollback for a task whose root is a plain folder
+    (`plain-folder-task-folder.ts`) was left out: when a later checkout failed, the earlier ones were removed
+    by plain git. They go through the same remover now. Run with a symlink and the stand-in git only; the
+    workflow below also runs this case with a real junction.
   - Not covered: the rollback of a failed copy-on-write create (`worktree-cow-add.ts`) still runs git.
   - Code: `src/main/fork/windows-side-removal/windows-side-removal.ts`. Test:
     `windows-side-removal.test.ts`, each path with real git. Off Windows a symlink and a `git` that
@@ -19449,6 +19453,7 @@ Apply these in this order. Each one is a single commit.
 1015. `BAD-2364 Mark as done on the phone names the automations the chat leaves running`
 1016. `BAD-2352 A browser action on a reference whose element is gone is refused with browser_stale_ref, not sent to another element of the same role and name, alone, in browser exec and in a batch`
 1017. `BAD-2349 An automation's own page and its health line show the run its row in the list speaks for, so a failure behind checks with nothing to do reads Failed in all three`
+1018. `BAD-2365 On Windows a failed task over several repositories in a plain folder removes the checkouts already made without following a junction`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -22818,9 +22823,10 @@ Upstream files only get short hooks, which keeps merges small:
   `runtime-git-diff-commands.ts` through `create-runtime-git-commands.ts` (RPC). A new upstream reader
   that runs `cat-file --textconv` or `--filters` needs the same arguments. Two upstream tests that set a
   textconv in the checkout pass `forkCheckoutTrusted`.
-- Side removals on Windows (BAD-2328): `companion-checkout-removal.ts` (`remove`) and `task-folder-git.ts`
-  (`rollbackTaskFolderItems`) ask `forkRemoveWindowsSideCheckout` before `git worktree remove`. A merge
-  that drops one fails `windows-side-removal.test.ts`.
+- Side removals on Windows (BAD-2328, BAD-2365): `companion-checkout-removal.ts` (`remove`),
+  `task-folder-git.ts` (`rollbackTaskFolderItems`) and `plain-folder-task-folder.ts` (`rollbackMaterialized`)
+  ask `forkRemoveWindowsSideCheckout` before `git worktree remove`. A merge that drops one fails
+  `windows-side-removal.test.ts`.
 - Separate repositories inside a deleted folder (BAD-2307): `deleteFileExplorerPath`
   (`file-mutations.ts`) runs `forkRefuseNestedRepoFileDelete` before a recursive delete, and the
   `files.delete` handler (`files-mutation-methods.ts`) wraps the call in the person's waiver.

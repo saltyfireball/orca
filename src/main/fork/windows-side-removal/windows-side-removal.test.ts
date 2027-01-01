@@ -12,6 +12,7 @@ import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import type { LostWorkItem } from '#shared/fork/lost-work'
 import type * as WindowsRemoval from '../../git/worktrees/removal/windows-worktree-removal'
 import { removeCompanionCheckout } from '../../runtime/workspaces/task-folder/companion-checkout-removal'
+import { materializePlainFolderTaskFolder } from '../../runtime/workspaces/task-folder/plain-folder-task-folder'
 import { rollbackTaskFolderItems } from '../../runtime/workspaces/task-folder/task-folder-git'
 import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { runLostWorkAction } from '../lost-work/lost-work-actions'
@@ -136,6 +137,51 @@ it('a checkout of a multi-repo create that failed', async () => {
   await expectOnlyCheckoutGone()
 })
 
+/** A task over two repositories in a plain folder: the first checkout links its packages, the second fails. */
+async function failSecondPlainFolderCheckout(): Promise<string> {
+  const hooks = join(root, 'hooks')
+  const link = join(hooks, 'link.cjs')
+  const shellPath = (path: string) => path.replaceAll('\\', '/')
+  await mkdir(hooks)
+  await writeFile(
+    link,
+    `require('node:fs').symlinkSync(${JSON.stringify(outside)}, 'node_modules', 'junction')\n`
+  )
+  await writeFile(
+    join(hooks, 'post-checkout'),
+    `#!/bin/sh\n"${shellPath(process.execPath)}" "${shellPath(link)}"\n`
+  )
+  await chmod(join(hooks, 'post-checkout'), 0o755)
+  git(repo, 'config', 'core.hooksPath', hooks)
+  const taskRootPath = join(root, 'task')
+  const member = (name: string, sourcePath: string) => ({
+    memberId: name,
+    displayName: name,
+    kind: 'git' as const,
+    sourcePath,
+    segment: name
+  })
+  const created = materializePlainFolderTaskFolder({
+    plan: {
+      projectId: 'p',
+      anchor: { ...member('all', root), kind: 'folder' },
+      companions: [member('first', repo), member('second', join(root, 'not-a-repository'))]
+    },
+    taskRootPath,
+    branchName: 'task'
+  })
+  await expect(created).rejects.toThrow()
+  return taskRootPath
+}
+
+it('a checkout of a task in a plain folder whose second repository failed', async () => {
+  const taskRootPath = await failSecondPlainFolderCheckout()
+  expect(await readFile(join(outside, 'lib', 'kept.js'), 'utf8')).toBe('kept\n')
+  expect(existsSync(taskRootPath)).toBe(false)
+  expect(git(repo, 'worktree', 'list', '--porcelain')).not.toContain('refs/heads/task')
+  expect(git(repo, 'branch', '--list', 'task')).toBe('')
+})
+
 it('a Lost work delete', async () => {
   await linkOutside()
   const lostRepo = { id: 'r', name: 'repo', path: repo }
@@ -193,5 +239,11 @@ it.skipIf(onWindows)('leaves the removal to git on macOS and Linux', async () =>
   await rollbackTaskFolderItems([{ kind: 'git', sourcePath: repo, checkoutPath: checkout }])
   // The stand-in git ran, so the folder behind the link is empty.
   expect(existsSync(checkout)).toBe(false)
+  expect(existsSync(join(outside, 'lib', 'kept.js'))).toBe(false)
+})
+
+it.skipIf(onWindows)('leaves a plain folder task to git on macOS and Linux', async () => {
+  native.answer = false
+  expect(existsSync(await failSecondPlainFolderCheckout())).toBe(false)
   expect(existsSync(join(outside, 'lib', 'kept.js'))).toBe(false)
 })
