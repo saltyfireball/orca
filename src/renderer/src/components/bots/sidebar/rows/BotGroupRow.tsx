@@ -30,6 +30,7 @@ import { botErrorMessage, botErrorText } from '../../core/bot-presentation'
 import { botGroupFaces } from '../../../../../../shared/bots/groups/bot-group-face-layout'
 import { BotGroupFaces } from '../../groups/BotGroupFaces'
 import { isBotHomeOpenableHere } from '@/lib/workspace/ownership/route-bot-open'
+import { ForkDeleteOffNotice } from '@/fork/gone-server/ForkDeleteOffNotice'
 import { ForkGroupColorMenu } from '@/fork/bot-row-badges/ForkBotColorMenu'
 import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
 import {
@@ -184,10 +185,11 @@ export function BotGroupRow({
       menuFooter={
         <>
           <ContextMenuSeparator />
-          <ContextMenuItem variant="destructive" onSelect={onDelete}>
+          <ContextMenuItem variant="destructive" disabled={offline} onSelect={onDelete}>
             <Trash2 className="size-3.5" />
             {t('bots.groups.deleteGroupMenu', 'Delete group…')}
           </ContextMenuItem>
+          <ForkDeleteOffNotice hostId={group.hostId} />
         </>
       }
       selection={selection}

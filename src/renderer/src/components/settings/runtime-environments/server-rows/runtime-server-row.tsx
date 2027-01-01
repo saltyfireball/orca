@@ -124,7 +124,9 @@ export function RuntimeServerRow({
   const [sshDialogOpen, setSshDialogOpen] = useState(false)
   const [expanded, setExpanded] = useState(false)
   const row = useRuntimeServerRowState(environment, details)
-  const managedForgettable = managed ? managedServerForgettable(managed, row.serverReplaced) : false
+  const managedForgettable = managed
+    ? managedServerForgettable(managed, row.serverReplaced, row.connectionState)
+    : false
   const actionBusy = connecting || switching || disconnecting || removing
   const repairable = row.repairRoute === 'access-link'
   // Revoked access-link tokens fail every Connect; only Re-pair can restore access.

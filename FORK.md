@@ -10135,6 +10135,31 @@ ones `SLRM-123 `).
   - **Test.** `src/main/fork/paired-server-return/`: real servers and sockets, the real pairing store
     and the transport `callOrchestrationWorkerServer` uses.
 
+- **A server that is gone can be removed from the app (BAD-2342).** The bots and group chats of a computer
+  that no longer exists stayed in the sidebar, with Delete off and no reason. Its row in Settings showed
+  Forget only once a status read had failed. On a host that says nothing the SSH sign-in takes minutes to
+  fail, and until then the row's other steps were off too. A Forget from the CLI waited as long.
+  - **The row** of a server set up over SSH offers Forget whenever the server does not answer: Unreachable,
+    Disconnected, reconnecting, or gone since a status that named a deferred update. It works while another
+    step of the row still waits. A server that answers offers Stop, as before.
+  - **Forget does not wait for the host.** Steps that are still signing in over SSH have done nothing there,
+    so they are given up, those queued behind them too. A step already working on a host that answers ends
+    first. The default server is refused at once, and the message says how to change the default.
+  - **The bot's menu** (and a group chat's, its panel's, and the menu of several selected bots) says "Delete
+    is off: NAME is not connected." Below it, Remove server in Settings opens that server's row. A bot on
+    another computer's WSL host names that computer's row, and only while that computer does not answer
+    either. A bot someone else shares gets neither.
+  - **The text** of every removal (Forget, Stop, Remove, a WSL host's) says that the bots and group chats
+    leave the sidebar on this computer and that nothing on the host is deleted. Bots are kept per server, so
+    the same name on another server stays.
+  - **Not covered:** the phone's bot menus, and the Delete button in a group's member dialog and in a bot's
+    settings, which are as they were.
+  - **Code.** `src/main/managed-server/lifecycle/fork-server-removal-waits.ts` (beside its callers, so no new
+    folder cycle) and `src/renderer/src/fork/gone-server/`. Tests:
+    `forget-silent-host.test.ts` (the real SSH client against a port that never speaks, the real stores) and
+    `gone-server.test.ts` (the real rows, menus, store and bot listing). The row was looked at as a fixture
+    (`GoneServerRow.fixture.tsx`).
+
 - **Server updates (SLRM-2310).** Update every paired server to this desktop's version over the
   server's own connection, with no SSH: `orca servers update (--all | <name>...)`, the Server
   updates card (Settings > Blackfish > Remote servers), or on its own once this desktop starts on
@@ -19107,6 +19132,7 @@ Apply these in this order. Each one is a single commit.
 986. `BAD-2329 Move to Done in the Threads section names the automations the chat leaves, as the unified sidebar does`
 987. `BAD-2335 The holder lookup of a taken port loads nothing the desktop build removes, and a test fails on a CLI import of an unlisted main module`
 988. `BAD-2337 A server's web page keeps a thread's Done mark over a reload, by syncing its threads with the server as a desktop window does`
+989. `BAD-2342 A server that is gone can be removed from the app while its host does not answer, and its bots and group chats say why Delete is off and where to remove it`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -22481,6 +22507,15 @@ Upstream files only get short hooks, which keeps merges small:
   `runtime-environment-support-routing.ts`, `runtime-environment-shared-control-support.ts` and
   `runtime-environment-status-probe.ts` pass it on. A merge that drops either part fails
   `paired-server-return.test.ts`.
+- A server that is gone (BAD-2342): `resolveLinkedOrcadContext` (`orcad-managed-runtime-context.ts`) signs in
+  through `forkSignInUnlessRemoved`, and both forgets in `orcad-runtime-decommission.ts` run in
+  `forkRemoveWithoutHost`; a merge that drops either fails `forget-silent-host.test.ts`.
+  `managedServerForgettable` takes the row's connection state, `use-managed-server-lifecycle.ts` lets Forget
+  run over a waiting step, `ConfirmStrip` adds `forkServerBotsLeaveText`, and `BotRowContextMenu.tsx` and
+  `BotGroupRow.tsx` draw `ForkDeleteOffNotice`; those fail `gone-server.test.ts`. These have no test: the
+  notice in `BotGroupPanelHeader.tsx` and `BotBatchContextMenu.tsx`, the text in
+  `runtime-environment-dialogs.tsx` and `HostRemoveDialogSurface.tsx`, and the default server's words in
+  `managed-server-copy.ts`.
 
 `config/electron-builder.config.cjs` is upstream's. Commit 1 edited it and commit 7 restores
 it, so the series leaves it as upstream has it, except one line (BAD-971): `ORCA_MAC_TEAM_ID` reads

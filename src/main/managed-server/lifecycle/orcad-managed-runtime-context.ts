@@ -32,6 +32,7 @@ import {
   getSshConnectionManager,
   getSshTargetRegistryStore
 } from '../../ssh/targets/ssh-target-registry'
+import { forkSignInUnlessRemoved } from './fork-server-removal-waits'
 
 const ORCAD_BIND_HOST = '127.0.0.1'
 
@@ -88,7 +89,9 @@ export async function resolveLinkedOrcadContext(
   ) {
     throw new Error('The SSH registration for this host’s Orca server is no longer valid.')
   }
-  const connection = await connectionManager.connect(target)
+  const connection = await forkSignInUnlessRemoved(environment.id, () =>
+    connectionManager.connect(target)
+  )
   return resolveOrcadRemoteContext(target, connection, signal)
 }
 

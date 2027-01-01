@@ -54,6 +54,7 @@ import { BotPanelHostLine } from '../panel/BotPanelHostLine'
 import { BotRowLineText, useBotRowLine } from '../sidebar/rows/BotRowActivityLine'
 import { BotItemsFilterChip } from '../items/list/BotItemsFilter'
 import { useBotGroupDelete } from './use-bot-group-delete'
+import { ForkDeleteOffNotice } from '@/fork/gone-server/ForkDeleteOffNotice'
 
 /** The header's picture slot, a bot header's `size-9`. */
 const PICTURE = 36
@@ -349,10 +350,15 @@ export function BotGroupPanelHeader({
               <Users />
               {t('bots.groups.manageMembersMenu', 'Manage members…')}
             </DropdownMenuItem>
-            <DropdownMenuItem variant="destructive" onSelect={() => void deleteGroup(group)}>
+            <DropdownMenuItem
+              variant="destructive"
+              disabled={offline}
+              onSelect={() => void deleteGroup(group)}
+            >
               <Trash2 />
               {t('bots.groups.deleteGroupMenu', 'Delete group…')}
             </DropdownMenuItem>
+            <ForkDeleteOffNotice hostId={group.hostId} menu="dropdown" />
           </DropdownMenuContent>
         </DropdownMenu>
       </div>

@@ -32,6 +32,7 @@ import { BotBatchWindowMenuItems } from './BotBatchWindowMenuItems'
 import { botErrorMessage } from '../../core/bot-presentation'
 import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
 import { deleteConfirmedBot } from '../../core/use-delete-bot'
+import { ForkDeleteOffNotice } from '@/fork/gone-server/ForkDeleteOffNotice'
 
 const EMPTY_MUTED_MAP: Readonly<Record<string, boolean>> = {}
 
@@ -252,6 +253,11 @@ export function BotBatchContextMenuContent({
             })
           : t('bots.batchMenu.deleteDisabled', 'Delete Bots…')}
       </ContextMenuItem>
+      {deletableBots.length === 0
+        ? [
+            ...new Set(entries.flatMap((entry) => (entry.kind === 'bot' ? entry.bot.hostId : [])))
+          ].map((hostId) => <ForkDeleteOffNotice key={hostId} hostId={hostId} />)
+        : null}
     </ContextMenuContent>
   )
 }

@@ -12,6 +12,7 @@ import {
   DialogTitle
 } from '../../../ui/dialog'
 import { DialogError } from '../../../ui/dialog-parts'
+import { forkServerBotsLeaveText } from '@/fork/gone-server/gone-server'
 
 export function RuntimeEnvironmentSwitchDialog({
   pendingSwitchValue,
@@ -136,7 +137,10 @@ export function RuntimeEnvironmentRemoveDialog({
                 </div>
               ) : null}
               {pendingRemove && (!removingActiveServer || clearDefault) ? (
-                <ServerUnsavedTextsNotice environmentId={pendingRemove.id} />
+                <>
+                  <p>{forkServerBotsLeaveText(t)}</p>
+                  <ServerUnsavedTextsNotice environmentId={pendingRemove.id} />
+                </>
               ) : null}
             </div>
           </DialogDescription>

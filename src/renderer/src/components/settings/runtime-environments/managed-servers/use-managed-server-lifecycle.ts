@@ -96,8 +96,14 @@ export function useManagedServerLifecycle({
       ? forceUpdateRequest
       : null
 
+  // Forget gives up the steps that wait for the host; what those then report is not news.
+  const forgettingRef = useRef(false)
+  const endBusy = useCallback((ended: ManagedServerAction | 'status'): void => {
+    setBusy((current) => (current === ended ? null : current))
+  }, [])
+
   const loadStatus = useCallback(async () => {
-    setBusy('status')
+    setBusy((current) => (current === 'forget' ? current : 'status'))
     try {
       const next = await api.getStatus({ selector: environment.id })
       if (mountedRef.current) {
@@ -105,15 +111,15 @@ export function useManagedServerLifecycle({
         setStatusError(null)
       }
     } catch (error) {
-      if (mountedRef.current) {
+      if (mountedRef.current && !forgettingRef.current) {
         setStatusError(readIpcErrorDetail(error) ?? String(error))
       }
     } finally {
       if (mountedRef.current) {
-        setBusy(null)
+        endBusy('status')
       }
     }
-  }, [api, environment.id, mountedRef])
+  }, [api, endBusy, environment.id, mountedRef])
 
   // A dialog update attempt lands in the store; reload once it settles, whether updated, already current or held.
   const dialogAttemptRunning = useAppStoreKey(
@@ -139,6 +145,9 @@ export function useManagedServerLifecycle({
     // The build the operator saw running; Update anyway is refused if the host moved past it.
     const incumbentVersion = status?.activeVersion ?? null
     setBusy(action)
+    if (action === 'forget') {
+      forgettingRef.current = true
+    }
     try {
       const selector = { selector: environment.id }
       const result =
@@ -191,12 +200,19 @@ export function useManagedServerLifecycle({
       }
       onChanged()
     } catch (error) {
-      toast.error(readIpcErrorDetail(error) ?? String(error))
-    } finally {
-      if (mountedRef.current) {
-        setBusy(null)
+      if (action === 'forget' || !forgettingRef.current) {
+        toast.error(readIpcErrorDetail(error) ?? String(error))
       }
-      void loadStatus()
+    } finally {
+      if (action === 'forget') {
+        forgettingRef.current = false
+      }
+      if (mountedRef.current) {
+        endBusy(action)
+      }
+      if (!forgettingRef.current) {
+        void loadStatus()
+      }
     }
   }
 

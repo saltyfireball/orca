@@ -45,6 +45,7 @@ import { useBotGroupDelete } from '../../groups/use-bot-group-delete'
 import { useDeleteBot } from '../../core/use-delete-bot'
 import { ForkBotColorMenu } from '@/fork/bot-row-badges/ForkBotColorMenu'
 import { ForkBotCleanupMenuItem } from '@/fork/worker-archive/ForkWorkerCleanupActions'
+import { ForkDeleteOffNotice } from '@/fork/gone-server/ForkDeleteOffNotice'
 import { ForkBotHideFinishedMenuItem } from '@/fork/bot-chat-hide/ForkBotHideFinishedMenuItem'
 import { appStoreActions } from '@/store/actions'
 import { BotRowWindowMenuItems } from './BotRowWindowMenuItems'
@@ -171,6 +172,7 @@ export function BotRowMenuFooter({
         <Trash2 className="size-3.5" />
         {t('bots.row.delete', 'Delete bot')}
       </ContextMenuItem>
+      <ForkDeleteOffNotice hostId={bot.hostId} />
     </>
   )
 }
@@ -247,10 +249,15 @@ export function BotGroupContextMenuBody({
       menuFooter={
         <>
           <ContextMenuSeparator />
-          <ContextMenuItem variant="destructive" onSelect={() => void deleteGroup(group)}>
+          <ContextMenuItem
+            variant="destructive"
+            disabled={offline}
+            onSelect={() => void deleteGroup(group)}
+          >
             <Trash2 className="size-3.5" />
             {t('bots.groups.deleteGroupMenu', 'Delete group…')}
           </ContextMenuItem>
+          <ForkDeleteOffNotice hostId={group.hostId} />
         </>
       }
     />

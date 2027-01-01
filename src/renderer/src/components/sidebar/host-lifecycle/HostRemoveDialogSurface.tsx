@@ -35,6 +35,7 @@ import {
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { forkServerBotsLeaveText } from '@/fork/gone-server/gone-server'
 
 export type HostRemoveDialogProps = {
   open: boolean
@@ -259,7 +260,9 @@ function HostRemoveDialogBody({
             value0: label
           })}
         </DialogTitle>
-        <DialogDescription>{description}</DialogDescription>
+        <DialogDescription>
+          {target.kind === 'wsl' ? `${description} ${forkServerBotsLeaveText(t)}` : description}
+        </DialogDescription>
       </DialogHeader>
 
       {target.kind === 'ssh' ? <SshHostAutomationsNotice targetIds={[target.targetId]} /> : null}

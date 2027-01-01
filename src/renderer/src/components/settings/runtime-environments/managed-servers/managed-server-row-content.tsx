@@ -18,6 +18,8 @@ import {
 } from '@/runtime/hosts/updates/managed-server-copy'
 import { useServerUnsavedTextsLabel } from '../../../sidebar/host-lifecycle/use-server-unsaved-texts-label'
 import type { ManagedServerLifecycle } from './use-managed-server-lifecycle'
+import type { RuntimeHostConnectionState } from '#shared/remote-runtime/host-status/runtime-host-connection-state'
+import { forkServerBotsLeaveText } from '@/fork/gone-server/gone-server'
 
 // Unloaded status means unknown; only loaded evidence can claim Not running.
 function managedServerVersionLabel(
@@ -208,8 +210,10 @@ export function ConfirmStrip({
   onConfirm: () => void
   onKeep: () => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const unsavedTexts = useServerUnsavedTextsLabel(removedServerId)
-  const text = [message, unsavedTexts].filter(Boolean).join(' ')
+  const botsLeave = removedServerId ? forkServerBotsLeaveText(t) : null
+  const text = [message, botsLeave, unsavedTexts].filter(Boolean).join(' ')
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-muted/30 px-3 py-2">
       {text ? <p className="min-w-0 flex-1 text-xs text-muted-foreground">{text}</p> : null}
@@ -228,12 +232,15 @@ export function ConfirmStrip({
 /**
  * Forget unlinks without contacting the host, so it is offered only when the host can't be asked:
  * it failed to answer, or it now runs a different server that refuses this computer's pairing.
+ * A read of a gone host takes minutes to fail, so a server that is not connected is enough (BAD-2342).
  */
 export function managedServerForgettable(
   lifecycle: Pick<ManagedServerLifecycle, 'statusError'>,
-  serverReplaced: boolean
+  serverReplaced: boolean,
+  connectionState: RuntimeHostConnectionState
 ): boolean {
-  return lifecycle.statusError !== null || serverReplaced
+  const answers = connectionState === 'connected' || connectionState === 'workspace-window-closed'
+  return lifecycle.statusError !== null || serverReplaced || !answers
 }
 
 export function managedServerHasConfirmation(
@@ -312,7 +319,7 @@ export function ManagedServerConfirmations({
           'Forget on this desktop'
         )}
         keepLabel={t('auto.components.settings.managedServers.row.keepLinked', 'Keep linked')}
-        disabled={disabled}
+        disabled={busy === 'forget'}
         removedServerId={environmentId}
         onConfirm={() => {
           lifecycle.setConfirmingForget(false)
@@ -394,7 +401,7 @@ export function ManagedServerMenuItems({
       {forgettable ? (
         <DropdownMenuItem
           variant="destructive"
-          disabled={disabled}
+          disabled={busy === 'forget'}
           onSelect={() => {
             lifecycle.setConfirmingStop(false)
             lifecycle.setConfirmingForget(true)

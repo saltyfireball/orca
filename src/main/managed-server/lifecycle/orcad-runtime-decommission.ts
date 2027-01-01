@@ -19,6 +19,7 @@ import { reconcileOrcadDecommission } from './orcad-decommission-recovery'
 import { cancelRemoteOrcadManagedStop } from './orcad-managed-remote-stop'
 import {
   managedOrcadSlot,
+  requireManagedOrcadEnvironment,
   requireManagedOrcadInfrastructure,
   resolveLinkedOrcadContext
 } from './orcad-managed-runtime-context'
@@ -29,6 +30,7 @@ import { decommissionRemoteOrcad } from '../install/orcad-remote-decommission'
 import { withManagedOrcadLifecycle } from './orcad-managed-lifecycle'
 import { collectManagedTerminalCensus } from './orcad-terminal-census-client'
 import { RemoteInstallLockBusyError } from '../install/remote-install-lock'
+import { forkRemoveWithoutHost } from './fork-server-removal-waits'
 
 type ManagedOrcadStopPolicy = {
   isActiveEnvironment: (environmentId: string) => boolean
@@ -80,8 +82,15 @@ export async function forgetManagedOrcadEnvironment(
   args: { selector: string },
   policy: ManagedOrcadStopPolicy
 ): Promise<OrcadManagedForgetResult> {
-  return await withManagedOrcadLifecycle(userDataPath, args.selector, (managed) =>
-    forgetLinkedEnvironment(userDataPath, managed, policy)
+  const { environment } = await requireManagedOrcadEnvironment(userDataPath, args.selector)
+  // A refusal must leave the steps that wait for the host alone.
+  if (policy.isActiveEnvironment(environment.id)) {
+    return refuseActiveForget()
+  }
+  return await forkRemoveWithoutHost(environment.id, () =>
+    withManagedOrcadLifecycle(userDataPath, environment.id, (managed) =>
+      forgetLinkedEnvironment(userDataPath, managed, policy)
+    )
   )
 }
 
@@ -91,17 +100,31 @@ export async function forgetRedundantManagedOrcadEnvironment(
   args: { selector: string },
   policy: ManagedOrcadStopPolicy
 ): Promise<OrcadManagedForgetResult> {
-  return await withManagedOrcadLifecycle(userDataPath, args.selector, async (managed) => {
-    // Checked in the queue and unlinked in the same tick, so two Removes cannot each count the other as the twin.
-    if (!findManagedSshTwin(await listEnvironments(userDataPath), managed.environment)) {
-      return refuse(
-        'live',
-        'orcad_forget_no_managed_twin',
-        'No other saved entry manages this server anymore, so removing this one would leave it unmanaged. Stop it instead.'
-      )
-    }
-    return forgetLinkedEnvironment(userDataPath, managed, policy)
-  })
+  const { environment } = await requireManagedOrcadEnvironment(userDataPath, args.selector)
+  const remove = (): Promise<OrcadManagedForgetResult> =>
+    withManagedOrcadLifecycle(userDataPath, environment.id, async (managed) => {
+      // Checked in the queue and unlinked in the same tick, so two Removes cannot each count the other as the twin.
+      if (!findManagedSshTwin(await listEnvironments(userDataPath), managed.environment)) {
+        return refuse(
+          'live',
+          'orcad_forget_no_managed_twin',
+          'No other saved entry manages this server anymore, so removing this one would leave it unmanaged. Stop it instead.'
+        )
+      }
+      return forgetLinkedEnvironment(userDataPath, managed, policy)
+    })
+  const removable =
+    !policy.isActiveEnvironment(environment.id) &&
+    findManagedSshTwin(await listEnvironments(userDataPath), environment)
+  return await (removable ? forkRemoveWithoutHost(environment.id, remove) : remove())
+}
+
+function refuseActiveForget(): Refusal {
+  return refuse(
+    'live',
+    'orcad_forget_active_environment',
+    'This server is the default host for new projects. Make another host the default in Remote Orca servers settings before forgetting it.'
+  )
 }
 
 async function forgetLinkedEnvironment(
@@ -113,11 +136,7 @@ async function forgetLinkedEnvironment(
   policy: ManagedOrcadStopPolicy
 ): Promise<OrcadManagedForgetResult> {
   if (policy.isActiveEnvironment(environment.id)) {
-    return refuse(
-      'live',
-      'orcad_forget_active_environment',
-      'This server is the default host for new projects. Make another host the default in Remote Orca servers settings before forgetting it.'
-    )
+    return refuseActiveForget()
   }
   await unlinkEnvironmentLocally(userDataPath, environment, deployment, policy)
   return {

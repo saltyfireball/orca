@@ -204,6 +204,12 @@ export function managedServerOutcomeLabel(
       'Not done: this server is the default host for new projects. Change the default from a server’s ⋯ menu before stopping it.'
     )
   }
+  if (code === 'orcad_forget_active_environment') {
+    return t(
+      'fork.goneServer.defaultServer',
+      'Not removed: new projects open on this server by default. Choose "Open new projects on this computer" in its menu, then try again.'
+    )
+  }
   // Checked before verdicts: Stop reports a held host as unverifiable.
   if (code === 'orcad_activation_recovery_required') {
     return t(
