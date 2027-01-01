@@ -19144,6 +19144,7 @@ Apply these in this order. Each one is a single commit.
 989. `BAD-2342 A server that is gone can be removed from the app while its host does not answer, and its bots and group chats say why Delete is off and where to remove it`
 990. `BAD-2344 A bot's settings, a group's member dialog and the phone say why Delete is off while the server does not answer, and where to remove the server`
 991. `BAD-2346 The goal loop's headless send test keeps OpenCode's plugin out of the real config folder where XDG_CONFIG_HOME is set, and the release preflight's sync steps set it as GitHub's image does`
+992. `BAD-2347 The release preflight's test steps run with an empty temporary HOME and a read-only view of the real one, so a test that writes to the machine's home fails there`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -23364,12 +23365,25 @@ release is built only for a commit that passed.
     gives nologin where tmux would read it from the user database. A test that let tmux pick the shell
     passed here and failed each release there. The server lane keeps bash: the release runs its smoke on
     GitHub's runners only. Not copied: the account's own shell entry for anything but tmux, its home,
-    and the service's sandbox. The sync steps also get `XDG_CONFIG_HOME`, as GitHub's Ubuntu image sets
-    it (BAD-2346), on a folder emptied each run (`work/sync-config-home`): the job runs there when our
-    own runner is away. `HOME` is still this machine's, so an agent file already up to date in it can
-    still hide a test that would write it. The release's
+    and the service's sandbox. The release's
     secrets (the Blackfish domain and maker) come from the env or `secret get`, as the dev builds
     take them. The dev builds put the same stubs in front of their PATH.
+  - _An empty home_ (BAD-2347, `preflight-home.mjs`): the sync steps, and the phone lane's `engine` and
+    `testflight`, run with `HOME` on a new folder in the temp folder, one for each lane, removed when
+    the run ends. With the machine's own home, an agent file already up to date there hid a test that
+    would write it, and the release run failed on it. `XDG_CONFIG_HOME` is its `.config`, as GitHub's
+    Ubuntu image sets it (BAD-2346). The package stores, Electron and browser downloads and the Rust
+    toolchain in the real home are named in the env one by one (`homeToolDirs`); git has the empty
+    global config above, and no step signs.
+    A test can still find the real home in the user database, so on Linux these steps also run behind
+    `read-only-home.py` (Landlock, no root): that folder is read-only to them and their children, but
+    for the state folder, the repository's git folder and those stores, and a write anywhere else in it
+    fails with "Permission denied". The preflight needs Linux 6.2 and `python3` for it and fails by name
+    without them. Not bubblewrap: it shows every other user and group as `nobody`, and a test's sshd
+    could not open a terminal. `sudo` and mounts do not work in these steps.
+    A test that swallows the error still passes, unless the folder is an agent's, which the tests' own
+    guard reports. The server lane and the desktop surfaces run no tests and keep the real home. The Mac
+    lane does not run this script.
   - _Logs_: `<state>/logs/<sha12>-linux.log` (each step, passed or failed, and its length) and
     `-sync.log`, `-server.log`, `-phone.log` (the full output). The Windows installer itself (NSIS, Azure
     signing, the signed template's reseal) still builds only on GitHub's Windows runners.
@@ -23433,7 +23447,8 @@ release is built only for a commit that passed.
   when its own account (`gh api user`; `BLACKFISH_PREFLIGHT_LOGIN` in its env for an app's token,
   which cannot read that) set the linux success.
 - **Tests.** `release-preflight.test.mjs` (the sync steps read from the real workflow, refusals by
-  name, builder files, the runner env, account shell and umask, the gate's place in fork-sync), `preflight-status.test.mjs`
+  name, builder files, the runner env, account shell and umask, the empty home and a step that writes to the
+  real one, the gate's place in fork-sync), `preflight-status.test.mjs`
   (combining, the gate, a report over a fake `gh`, the gate run as fork-sync runs it refusing a
   success another login set, an unset login and the owner's, a skip naming its actor, a combine and
   a lane skip that ignore another account's role status), `fork-unacquired-retry.test.mjs` (the retry

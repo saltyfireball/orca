@@ -23,13 +23,14 @@
 //           TestFlight drawing this commit's host data (its own worktree, work/testflight)
 //
 // Each worktree is cleaned down to dev-build.mjs CLEAN_KEEP (installed packages and compiler caches),
-// so an ignored or untracked file cannot hide a file the commit lacks. Every step runs with a
+// so an ignored or untracked file cannot hide a file the commit lacks.
 // The test steps run with more vitest workers than a hosted runner's two when the machine has the
 // cores (preflightWorkers); nothing else in a step's text changes. Every step runs with a
 // GitHub runner's PATH (runner-path.mjs: no rg, fd and the like; BLACKFISH_PREFLIGHT_TOOLS, a
 // colon list of folders, puts tools the runners have newer, such as git, in front of the system's),
 // CI=true, TZ=UTC and an empty global git config; the sync steps also with our own Linux runner's
-// account (asRunnerAccount) and a hosted runner's XDG_CONFIG_HOME (emptyConfigHome).
+// account (asRunnerAccount). The sync steps and the phone lane's test steps also get an
+// empty temporary HOME and a read-only view of the real one (preflight-home.mjs).
 // Logs: STATE/logs/<sha12>-linux.log (summary) and -sync.log, -server.log, -phone.log.
 // With --report the result is set as the commit status blackfish/preflight/linux
 // (preflight-status.mjs), pending at the start. Exits 1 when a step failed.
@@ -59,6 +60,14 @@ import {
   reportRole,
   shortDescription
 } from './preflight-status.mjs'
+import {
+  accountHome,
+  emptyHomeEnv,
+  makeEmptyHome,
+  presentToolDirs,
+  readOnlyHomeCommand,
+  requireReadOnlyHome
+} from './preflight-home.mjs'
 import { packageManagerPnpm, runnerPath, writeRunnerShims } from './runner-path.mjs'
 
 export const SYNC_FIRST_STEP = 'Install dependencies'
@@ -209,6 +218,7 @@ export function phoneChecks(testflightDir) {
     { name: 'Install mobile dependencies', run: 'pnpm --dir mobile install --frozen-lockfile' },
     {
       name: 'Phone engine (Hermes export, bundle scan, phone tests on its engine)',
+      emptyHome: true,
       run: 'node config/scripts/fork/phone-checks.mjs engine'
     },
     // The clean removes src/packages/*/dist, and an install with nothing to change builds none.
@@ -219,6 +229,7 @@ export function phoneChecks(testflightDir) {
     },
     {
       name: "TestFlight build with this commit's host data",
+      emptyHome: true,
       run: `node config/scripts/fork/phone-checks.mjs testflight --work '${testflightDir}'`
     }
   ]
@@ -246,14 +257,9 @@ export function asRunnerAccount(step) {
   return { ...step, run: `umask 077\n${step.run}`, env: { ...step.env, SHELL: undefined } }
 }
 
-/**
- * BAD-2346: GitHub's Ubuntu image sets XDG_CONFIG_HOME, and the sync job runs there when our own runner
- * is away. Emptied each run: a file this machine already has there hides a test that would write it.
- */
-export function emptyConfigHome(dir) {
-  rmSync(dir, { recursive: true, force: true })
-  mkdirSync(dir, { recursive: true })
-  return { XDG_CONFIG_HOME: dir }
+/** BAD-2347: a step in the empty home `home` ({ env, command }, see preflight-home.mjs). */
+export function inEmptyHome(step, home) {
+  return { ...step, env: { ...step.env, ...home.env }, command: home.command }
 }
 
 /** The env every step starts from: a runner's, not the user's session. */
@@ -341,11 +347,16 @@ function clock(ms) {
   return seconds >= 60 ? `${Math.floor(seconds / 60)}m${seconds % 60}s` : `${seconds}s`
 }
 
-/** Runs one shell step (bash -eo pipefail, as a workflow's `shell: bash`) with its output in fd. */
+/**
+ * Runs one shell step (bash -eo pipefail, as a workflow's `shell: bash`) with its output in fd,
+ * behind step.command when it has one.
+ */
 export function runShell(step, env, fd) {
   return new Promise((resolveStep) => {
     writeSync(fd, `\n=== ${new Date().toISOString()} ${step.name}\n$ ${step.run}\n`)
-    const child = spawn('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', step.run], {
+    const shell = ['bash', '--noprofile', '--norc', '-eo', 'pipefail', '-c', step.run]
+    const [program, ...args] = [...(step.command ?? []), ...shell]
+    const child = spawn(program, args, {
       cwd: step.cwd,
       env: { ...env, ...step.env },
       stdio: ['ignore', fd, fd]
@@ -513,7 +524,27 @@ async function runLinux(options) {
     GITHUB_STEP_SUMMARY: join(runnerTemp, 'summary')
   }
 
+  const toolDirs = presentToolDirs(home)
+  const writable = [
+    options.stateDir,
+    git(options.repo, 'rev-parse', '--path-format=absolute', '--git-common-dir'),
+    ...Object.values(toolDirs)
+  ]
+  const command =
+    process.platform === 'linux' ? readOnlyHomeCommand(accountHome(), writable) : undefined
+  // One for each lane: the lanes run at once, and a runner's jobs share no home.
+  const emptyHomes = []
+  const laneHome = () => {
+    if (command) {
+      requireReadOnlyHome(command)
+    }
+    const dir = makeEmptyHome()
+    emptyHomes.push(dir)
+    return { env: emptyHomeEnv(dir, toolDirs), command }
+  }
+
   const syncSteps = async (fd) => {
+    const testHome = laneHome()
     log('sync: checkout')
     prepareWorktree(options.repo, syncDir, sha)
     const bootstrap = {
@@ -543,7 +574,9 @@ async function runLinux(options) {
       env: { ...jobEnv, ...step.env }
     }))
     // The install above is the job's first step when it reads the same.
-    return (steps[0].run.trim() === bootstrap.run ? steps.slice(1) : steps).map(asRunnerAccount)
+    return (steps[0].run.trim() === bootstrap.run ? steps.slice(1) : steps).map((step) =>
+      asRunnerAccount(inEmptyHome(step, testHome))
+    )
   }
   const serverSteps = async () => {
     log('server: dev-build.mjs server (checkout, install, template, pack, smoke)')
@@ -559,24 +592,26 @@ async function runLinux(options) {
   }
 
   const phoneSteps = async () => {
+    const testHome = laneHome()
     log('phone: checkout')
     prepareWorktree(options.repo, phoneDir, sha)
     const env = { BLACKFISH_PREFLIGHT_MAX_WORKERS: String(preflightWorkers()) }
-    return phoneChecks(join(work, 'testflight')).map((check) => ({ ...check, cwd: phoneDir, env }))
+    return phoneChecks(join(work, 'testflight')).map(({ emptyHome, ...check }) => {
+      const step = { ...check, cwd: phoneDir, env }
+      return emptyHome ? inEmptyHome(step, testHome) : step
+    })
   }
 
   // The lanes run at once, as the release's jobs do on their own runners.
   const results = await Promise.all([
-    runLane(
-      'sync',
-      syncSteps,
-      { ...baseEnv, ...ghFiles, ...emptyConfigHome(join(work, 'sync-config-home')) },
-      join(logDir, `${short}-sync.log`),
-      log
-    ),
+    runLane('sync', syncSteps, { ...baseEnv, ...ghFiles }, join(logDir, `${short}-sync.log`), log),
     runLane('server', serverSteps, baseEnv, join(logDir, `${short}-server.log`), log),
     runLane('phone', phoneSteps, baseEnv, join(logDir, `${short}-phone.log`), log)
-  ])
+  ]).finally(() => {
+    for (const dir of emptyHomes) {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
   const took = clock(Date.now() - started)
   for (const result of results) {
     log(

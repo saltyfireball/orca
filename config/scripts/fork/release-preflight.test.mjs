@@ -2,6 +2,7 @@
 // gated on its status.
 import {
   closeSync,
+  mkdirSync,
   mkdtempSync,
   openSync,
   readFileSync,
@@ -20,8 +21,8 @@ import {
   asRunnerAccount,
   builderFileProblems,
   builderRepoPaths,
-  emptyConfigHome,
   homeRelative,
+  inEmptyHome,
   literalEnv,
   parseArgs,
   phoneChecks,
@@ -32,12 +33,29 @@ import {
   syncCheckSteps,
   withWorkers
 } from './release-preflight.mjs'
+import {
+  emptyHomeEnv,
+  makeEmptyHome,
+  presentToolDirs,
+  readOnlyHomeCommand,
+  requireReadOnlyHome
+} from './preflight-home.mjs'
 import { writeRunnerShims } from './runner-path.mjs'
 
 const ROOT = join(import.meta.dirname, '..', '..', '..')
 const read = (file) => YAML.parse(readFileSync(join(ROOT, file), 'utf8'))
 const workflow = read('.github/workflows/fork-sync.yml')
 const readAction = (uses) => read(join(uses, 'action.yml'))
+
+/** Only Linux 6.2 or later can; the preflight refuses to run its test steps elsewhere on Linux. */
+function canMakeHomeReadOnly() {
+  try {
+    requireReadOnlyHome(readOnlyHomeCommand(tmpdir(), []))
+    return process.platform === 'linux'
+  } catch {
+    return false
+  }
+}
 
 describe('release preflight', () => {
   it('runs the sync job from its install to its main build, local actions opened', () => {
@@ -206,16 +224,61 @@ describe('release preflight', () => {
     expect(homeRelative('/tmp/x.log', '/home/u')).toBe('/tmp/x.log')
   })
 
-  // BAD-2346: a test that moved HOME but not XDG_CONFIG_HOME passed here and failed on GitHub's runner.
-  it("gives the sync steps a hosted runner's XDG_CONFIG_HOME, emptied of an earlier run's files", () => {
-    const dir = mkdtempSync(join(tmpdir(), 'preflight-config-'))
-    try {
-      writeFileSync(join(dir, 'left-over'), '')
-      expect(emptyConfigHome(dir)).toEqual({ XDG_CONFIG_HOME: dir })
-      expect(readdirSync(dir)).toEqual([])
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
+  // BAD-2347: a file already up to date in the real home hid a test that writes it.
+  it("marks the phone lane's test steps for an empty home", () => {
+    expect(phoneChecks('/w').flatMap((check) => (check.emptyHome ? [check.run] : []))).toEqual([
+      'node config/scripts/fork/phone-checks.mjs engine',
+      "node config/scripts/fork/phone-checks.mjs testflight --work '/w'"
+    ])
+  })
+
+  it('names the tools and caches of the real home one by one', () => {
+    const exists = (dir) => !dir.endsWith('.rustup')
+    const toolDirs = presentToolDirs('/h', { env: { CARGO_HOME: '/opt/cargo' }, exists })
+    expect(toolDirs).toMatchObject({ npm_config_cache: '/h/.npm', CARGO_HOME: '/opt/cargo' })
+    expect(toolDirs).not.toHaveProperty('RUSTUP_HOME')
+    const step = { name: 'x', run: 'x', env: { HOME: '/h', A: '1' } }
+    const home = { env: emptyHomeEnv('/empty', toolDirs), command: ['wrap'] }
+    expect(inEmptyHome(step, home)).toMatchObject({
+      command: ['wrap'],
+      env: { ...toolDirs, A: '1', HOME: '/empty', XDG_CONFIG_HOME: '/empty/.config' }
+    })
+  })
+
+  it.skipIf(!canMakeHomeReadOnly())(
+    'fails a step that writes to the real home, and lets it write its own home and state',
+    async () => {
+      const dir = mkdtempSync(join(tmpdir(), 'preflight-home-test-'))
+      const real = join(dir, 'real')
+      const state = join(real, 'state')
+      mkdirSync(state, { recursive: true })
+      const emptyHome = makeEmptyHome(dir)
+      const fd = openSync(join(dir, 'log'), 'w')
+      const command = readOnlyHomeCommand(real, [state])
+      const base = { PATH: process.env.PATH, HOME: real }
+      const run = (text) =>
+        runShell(
+          inEmptyHome(
+            { name: 'home', run: text, cwd: dir, env: {} },
+            { env: emptyHomeEnv(emptyHome, {}), command }
+          ),
+          base,
+          fd
+        )
+      try {
+        expect(await run(`touch "$HOME/a" "$XDG_CONFIG_HOME/b" '${state}/c'`)).toBe(0)
+        expect(await run(`echo x > '${real}/d'`)).not.toBe(0)
+        expect(readdirSync(real)).toEqual(['state'])
+        expect(readdirSync(emptyHome).sort()).toEqual(['.config', 'a'])
+      } finally {
+        closeSync(fd)
+        rmSync(dir, { recursive: true, force: true })
+      }
     }
+  )
+
+  it('refuses to run the test steps where the real home cannot be made read-only', () => {
+    expect(() => requireReadOnlyHome(['no-such-program', '--'])).toThrow(/need Landlock/)
   })
 
   it('changes only the vitest worker count of a step', () => {
