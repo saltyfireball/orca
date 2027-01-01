@@ -20,12 +20,12 @@ import { allowsMobilePushDelivery } from '#shared/notifications/mobile-push-aler
 import type { MobileNotificationDispatchEvent } from '#shared/notifications/mobile-notification-events'
 
 // Keyed news is announced once by its producer, so only its own repeat may collapse it.
-function pushBurstSubject(event: { attentionKey?: string; worktreeId?: string }): string {
+export function pushBurstSubject(event: { attentionKey?: string; worktreeId?: string }): string {
   return event.attentionKey ?? event.worktreeId ?? 'global'
 }
 
 // Pane keys are already host-relative here. Desktop dismissal ids still refer to the mirror.
-function pushAlertId(
+export function pushAlertId(
   event: Pick<
     MobileNotificationDispatchEvent,
     'paneKey' | 'agentState' | 'agentTurnId' | 'attentionKey'
