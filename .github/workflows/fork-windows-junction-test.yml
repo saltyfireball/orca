@@ -62,6 +62,7 @@ jobs:
           --maxWorkers=2 --reporter=verbose --reporter=json --outputFile.json=junction-test.json
 
       # A skipped case passes the run above, so its own result is read.
+      # Only a side removal case named "on macOS and Linux" may be skipped here.
       - name: Check that the Windows cases ran
         if: ${{ !cancelled() }}
         shell: bash
@@ -75,6 +76,7 @@ jobs:
             | select(.fullName | contains("a rewind past a real junction on Windows")) | .status]
             | length > 0 and all(. == "passed")' junction-test.json
           jq -e '[.testResults[] | select(.name | endswith("windows-side-removal.test.ts"))
-            | .assertionResults[].status] | map(select(. == "passed")) | length == 7' junction-test.json
+            | .assertionResults[] | select(.title | endswith("on macOS and Linux") | not) | .status]
+            | length > 0 and all(. == "passed")' junction-test.json
           jq -e '[.testResults[] | select(.name | endswith("windows-hook-cmd.test.ts"))
             | .assertionResults[].status] | length > 0 and all(. == "passed")' junction-test.json

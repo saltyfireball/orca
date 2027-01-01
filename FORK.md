@@ -11613,6 +11613,7 @@ ones `SLRM-123 `).
   - Code: `src/main/fork/windows-side-removal/windows-side-removal.ts`. Test:
     `windows-side-removal.test.ts`, each path with real git. Off Windows a symlink and a `git` that
     empties linked folders stand in; `fork-windows-junction-test.yml` runs it with real junctions.
+    That run fails when any case is skipped there but the ones named "on macOS and Linux" (BAD-2365).
 
 - **Automations a deleted workspace leaves (BAD-2329).** An automation set to run in one workspace stayed on
   after the workspace was deleted, and each run was then skipped as "no longer available"; nobody was told
@@ -19531,6 +19532,7 @@ Apply these in this order. Each one is a single commit.
 1025. `BAD-2384 Stop on a chat's saved wait, the secret key notice and three settings follow a language switch, and the search words of the agent limit and app theme settings have text keys`
 1026. `BAD-2348 The sender of mail to a terminal whose agent left is told which agent to run again, also once the shell reported the exit`
 1027. `BAD-2385 A browser action on a reference whose element is gone is also refused on a server that runs its own Chromium`
+1028. `BAD-2365 The Windows junction workflow no longer counts the side removal cases by hand; a skipped one still fails it`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
