@@ -1,9 +1,10 @@
 // BAD-679: terminal agents' spend read from their transcripts, with hardcoded rows.
-import { mkdtempSync, writeFileSync, appendFileSync, rmSync } from 'node:fs'
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { FORK_USAGE_NO_TOKENS } from '../../../shared/fork/usage-ledger'
+import { TokenTranscriptCache } from '../token-usage/token-usage-transcripts'
 import { UsageLedger } from './usage-ledger'
 import { TerminalSpendTracker, terminalTranscriptPath } from './terminal-spend'
 import {
@@ -134,7 +135,7 @@ describe('TerminalSpendTracker into the ledger', () => {
     const ledger = new UsageLedger({ now: () => clock.now, dayKey: () => '2026-11-22' })
     const tracker = new TerminalSpendTracker(
       {
-        call: (id, agent, call) => ledger.observeTranscriptCall(id, agent, call),
+        call: (...seen) => ledger.observeTranscriptCall(...seen),
         delta: (id, agent, model, delta) => ledger.observeTranscriptDelta(id, agent, model, delta)
       },
       notBefore
@@ -176,6 +177,48 @@ describe('TerminalSpendTracker into the ledger', () => {
     // sonnet: 100 in, 80 out, 1000 cache read at $3 / $15 / $0.30 per million.
     expect(cost(ledger, 'tab:1')).toBeCloseTo((100 * 3 + 80 * 15 + 1000 * 0.3) / 1_000_000, 8)
     expect(await tracker.read('tab:1')).toBe(false)
+  })
+
+  // BAD-2371
+  it("counts a Claude terminal's sub-agents, each message once, as the token usage view does", async () => {
+    const projects = scratch()
+    const session = join(projects, 'folder', 'session-1')
+    const file = `${session}.jsonl`
+    const agentLog = (name: string) => join(session, 'subagents', `agent-${name}.jsonl`)
+    mkdirSync(join(session, 'subagents'), { recursive: true })
+    const rows = (...lines: string[]) =>
+      `${lines.map((line) => JSON.stringify({ ...JSON.parse(line), sessionId: 'session-1' })).join('\n')}\n`
+    writeFileSync(file, rows(claudeRow('main_1', 10)))
+    // A forked sub-agent's file copies the message it was started from.
+    writeFileSync(agentLog('a'), rows(claudeRow('main_1', 10), claudeRow('a_1', 20)))
+    const many = Array.from({ length: 30 }, (_, index) => claudeRow(`b_${index}`, 1))
+    writeFileSync(agentLog('b'), rows(...many))
+    const { ledger, tracker } = setup(Date.parse('2026-11-22T00:00:00.000Z'))
+    tracker.note('tab:1', 'claude', file)
+    await tracker.read('tab:1')
+    const counted = () => {
+      const [cell] = Object.values(ledger.snapshot().chats['tab:1'].days['2026-11-22'])
+      return { calls: cell.calls, input: cell.tokens.inputTokens, output: cell.tokens.outputTokens }
+    }
+    expect(counted()).toEqual({ calls: 32, input: 3200, output: 60 })
+    expect(await tracker.read('tab:1')).toBe(false)
+
+    // A later row of a message 30 others came after, and a sub-agent that starts later.
+    appendFileSync(agentLog('a'), rows(claudeRow('a_1', 25)))
+    writeFileSync(agentLog('late'), rows(claudeRow('late_1', 7)))
+    expect(await tracker.read('tab:1')).toBe(true)
+    expect(counted()).toEqual({ calls: 33, input: 3300, output: 72 })
+
+    const view = new TokenTranscriptCache(null)
+    const now = Date.parse('2026-11-22T12:00:00.000Z')
+    await view.refresh([projects], 0, now)
+    const [sums] = view.sums([{ sinceMs: 0 }], now)
+    expect(sums.get('session-1')?.models['claude-sonnet-4-5']).toMatchObject({
+      messages: 33,
+      input: 3300,
+      output: 72,
+      cacheRead: 33_000
+    })
   })
 
   it('prices a Codex terminal with the Codex table', async () => {

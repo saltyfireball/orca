@@ -1,9 +1,11 @@
 // BAD-679 (FORK.md "Spend caps for every agent"): the spend of terminal agents, read from the
 // transcript file each agent names in its hook posts (Claude Code and Codex) and fed to the usage
 // ledger under the pane key. Only usage from after `notBefore` (when Orca began watching) counts,
-// so an agent resumed from a long transcript is not paused for what it spent last week.
+// so an agent resumed from a long transcript is not paused for what it spent last week. Claude
+// writes each sub-agent to a file of its own beside the session's: those count too (BAD-2371).
 import { isAbsolute } from 'node:path'
 import type { ForkUsageTokens } from '../../../shared/fork/usage-ledger'
+import { listSubagentLogs } from '../token-usage/session-logs'
 import {
   CodexRolloutReader,
   parseClaudeTranscriptRow,
@@ -12,14 +14,24 @@ import {
 } from './transcript-usage'
 
 export type TerminalSpendSink = {
-  call: (id: string, agent: string, call: ClaudeTranscriptCall['call']) => boolean
+  /** `counted`: what was already passed on of this call. */
+  call: (
+    id: string,
+    agent: string,
+    call: ClaudeTranscriptCall['call'],
+    counted?: ForkUsageTokens
+  ) => boolean
   delta: (id: string, agent: string, model: string | null, delta: ForkUsageTokens) => boolean
 }
 
-type Watched = {
-  path: string
+type Log = { path: string; offset: number }
+
+type Watched = Log & {
   agent: 'claude' | 'codex'
-  offset: number
+  /** Claude: its sub-agents' files by path. */
+  subagents: Map<string, Log>
+  /** Claude: each message counted, by id. A forked sub-agent's file copies earlier ones. */
+  calls: Map<string, { path: string; usage: ForkUsageTokens }>
   codex: CodexRolloutReader | null
 }
 
@@ -36,6 +48,19 @@ export function terminalTranscriptPath(value: unknown): string | null {
     !/[\x00-\x1f]/.test(value)
     ? value
     : null
+}
+
+/** A message's rows repeat its usage; the highest of each count is the message's. */
+function highestUsage(usage: ForkUsageTokens, before?: ForkUsageTokens): ForkUsageTokens {
+  return before
+    ? {
+        inputTokens: Math.max(usage.inputTokens, before.inputTokens),
+        outputTokens: Math.max(usage.outputTokens, before.outputTokens),
+        cacheReadTokens: Math.max(usage.cacheReadTokens, before.cacheReadTokens),
+        cacheWriteTokens: Math.max(usage.cacheWriteTokens, before.cacheWriteTokens),
+        cacheWrite1hTokens: Math.max(usage.cacheWrite1hTokens, before.cacheWrite1hTokens)
+      }
+    : usage
 }
 
 export class TerminalSpendTracker {
@@ -63,6 +88,8 @@ export class TerminalSpendTracker {
       path: file,
       agent,
       offset: 0,
+      subagents: new Map(),
+      calls: new Map(),
       codex: agent === 'codex' ? new CodexRolloutReader() : null
     })
   }
@@ -79,18 +106,32 @@ export class TerminalSpendTracker {
     this.watched.delete(id)
   }
 
-  /** Reads what the transcript gained and feeds the ledger; true when any spend was added. */
+  /** Reads what the transcript, and a Claude's sub-agents' files, gained and feeds the ledger; true when any spend was added. */
   async read(id: string): Promise<boolean> {
     const watch = this.watched.get(id)
     if (!watch) {
       return false
     }
+    let added = await this.readLog(id, watch, watch)
+    if (watch.agent === 'claude') {
+      for (const { path, size } of await listSubagentLogs(watch.path, this.notBefore)) {
+        const log = watch.subagents.get(path) ?? { path, offset: 0 }
+        watch.subagents.set(path, log)
+        if (size !== log.offset) {
+          added = (await this.readLog(id, watch, log)) || added
+        }
+      }
+    }
+    return added
+  }
+
+  private async readLog(id: string, watch: Watched, log: Log): Promise<boolean> {
     let added = false
     for (;;) {
-      const chunk = await readTranscriptRows(watch.path, watch.offset)
-      watch.offset = chunk.offset
+      const chunk = await readTranscriptRows(log.path, log.offset)
+      log.offset = chunk.offset
       for (const line of chunk.lines) {
-        added = this.feed(id, watch, line) || added
+        added = this.feed(id, watch, log.path, line) || added
       }
       if (chunk.lines.length === 0) {
         return added
@@ -98,7 +139,7 @@ export class TerminalSpendTracker {
     }
   }
 
-  private feed(id: string, watch: Watched, line: string): boolean {
+  private feed(id: string, watch: Watched, path: string, line: string): boolean {
     if (watch.codex) {
       const growth = watch.codex.row(line, this.notBefore)
       return growth ? this.sink.delta(id, watch.agent, growth.model, growth.delta) : false
@@ -107,6 +148,12 @@ export class TerminalSpendTracker {
     if (!row || (row.at !== null && row.at < this.notBefore)) {
       return false
     }
-    return this.sink.call(id, watch.agent, row.call)
+    const { callId, usage } = row.call
+    const counted = watch.calls.get(callId)
+    if (counted && counted.path !== path) {
+      return false
+    }
+    watch.calls.set(callId, { path, usage: highestUsage(usage, counted?.usage) })
+    return this.sink.call(id, watch.agent, row.call, counted?.usage)
   }
 }

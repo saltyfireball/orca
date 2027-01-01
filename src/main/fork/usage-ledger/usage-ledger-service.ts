@@ -225,9 +225,10 @@ export function forkUsageLedgerSettings(): ForkUsageLedgerSettings | undefined {
 export function forkUsageLedgerObserveTranscriptCall(
   paneKey: string,
   agent: string,
-  call: Parameters<UsageLedger['observeTranscriptCall']>[2]
+  call: Parameters<UsageLedger['observeTranscriptCall']>[2],
+  counted?: ForkUsageTokens
 ): boolean {
-  return recordExternal(() => ledger?.observeTranscriptCall(paneKey, agent, call) ?? false)
+  return recordExternal(() => ledger?.observeTranscriptCall(paneKey, agent, call, counted) ?? false)
 }
 
 /** BAD-679: counts tokens a terminal agent's transcript gained (Codex) under its pane key. */

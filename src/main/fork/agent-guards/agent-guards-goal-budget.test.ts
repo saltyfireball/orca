@@ -3,7 +3,7 @@
 // forkAgentGuardsObserveHook, which reads the transcript the post names into the usage ledger,
 // and the goal loop reads that spend. Only the agent itself (its idle state, its workspace) is
 // faked.
-import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -215,4 +215,23 @@ describe.each([
       { timeout: 3000 }
     )
   })
+})
+
+// BAD-2371
+it('pauses a Claude terminal that passes its cap only through a sub-agent', async () => {
+  const { guards } = await boot()
+  const transcript = join(dir, 'session-1.jsonl')
+  const subagents = join(dir, 'session-1', 'subagents')
+  writeFileSync(transcript, '')
+  await vi.waitFor(() => expect(guards.forkAgentGuardEngine()).not.toBeNull())
+  await guards.forkAgentGuardEngine()!.setCap(PANE, 1)
+  mkdirSync(subagents, { recursive: true })
+  writeFileSync(join(subagents, 'agent-a.jsonl'), `${claudeRow()}\n`)
+  await vi.waitFor(
+    () => {
+      post(guards, 'claude', transcript)
+      expect(guards.forkAgentGuardIsPaused(PANE)).toBe(true)
+    },
+    { timeout: 3000 }
+  )
 })

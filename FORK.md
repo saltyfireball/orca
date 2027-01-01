@@ -12706,6 +12706,14 @@ ones `SLRM-123 `).
     caps (per run, today, 7 days, "skipping runs"). `fork.guards.list` carries `runs` and
     `automations`; `fork.guards.cap` takes `run`; `fork.guards.automationCap` is new.
   - Settings: Settings > Blackfish > Agents and workers, Agent guards.
+  - **Sub-agents of a Claude in a terminal (BAD-2371).** Claude writes each sub-agent to a file of its own
+    in the session's `subagents` folder, which was not read, so a worker that handed its work on could pass
+    its cap unseen. Those files now count as the session's, through the token usage view's own listing
+    (`session-logs.ts`), and only a file that grew is read. Each message counts once by its id, also where
+    a forked sub-agent's file copies earlier ones, so the cap, a goal's budget and the token usage view
+    give one total. As before only what was written since Orca started is counted. A cap that passes only
+    because of sub-agents now stops the worker. Test: `transcript-usage.test.ts` (the sum against the
+    view's) and `agent-guards-goal-budget.test.ts` (the pause, through a real hook post).
   - Code: `src/main/fork/usage-ledger/transcript-usage.ts`, `terminal-spend.ts`,
     `src/main/fork/agent-guards/` (`agent-guards-limits.ts`, `agent-guards-enforce.ts`,
     `agent-guards-scopes.ts`, `agent-guards-terminals.ts`, `automation-caps*.ts`).
@@ -19314,6 +19322,7 @@ Apply these in this order. Each one is a single commit.
 1005. `BAD-2360 A Claude chat kept over a quit says on its next open which schedule ended when the background service stopped it`
 1006. `BAD-2373 A person's Stop on a chat pauses its orca goal until orca goal resume, a new goal or the person's own next message, and orca goal list says so`
 1007. `BAD-2370 orchestration dispatch --inject and orca agent launch ask the Run's spend cap as worker-start does`
+1008. `BAD-2371 The spend of a Claude in a terminal counts its sub-agents' files, each message once, so a cap, a goal's budget and the token usage view agree`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

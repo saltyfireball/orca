@@ -93,11 +93,12 @@ export class UsageLedger {
 
   private addCall(
     chat: UsageChatRecord,
-    call: Extract<ClaudeUsageObservation, { kind: 'call' }>
+    call: Extract<ClaudeUsageObservation, { kind: 'call' }>,
+    counted?: ForkUsageTokens
   ): boolean {
     const now = this.deps.now()
     const index = chat.recentCalls.findIndex(([id]) => id === call.callId)
-    const before = index !== -1 ? chat.recentCalls[index][1] : readTokens(null)
+    const before = index !== -1 ? chat.recentCalls[index][1] : readTokens(counted ?? null)
     const highest = readTokens(null)
     const delta = readTokens(null)
     for (const field of TOKEN_FIELDS) {
@@ -115,7 +116,7 @@ export class UsageLedger {
       const { longContext: _drop, ...flat } = delta
       delta.longContext = flat
     }
-    const added = this.addToDay(chat, call.model, delta, index === -1)
+    const added = this.addToDay(chat, call.model, delta, index === -1 && !counted)
     chat.lastAt = now
     if (call.root) {
       chat.contextTokens = claudeCallContextTokens(highest)
@@ -165,10 +166,12 @@ export class UsageLedger {
   observeTranscriptCall(
     sessionId: string,
     agent: string,
-    call: Extract<ClaudeUsageObservation, { kind: 'call' }>
+    call: Extract<ClaudeUsageObservation, { kind: 'call' }>,
+    /** What the caller already had counted of this call, when it is no longer a recent one. */
+    counted?: ForkUsageTokens
   ): boolean {
     const chat = this.externalChat(sessionId, agent, true)
-    return this.addCall(chat, { ...call, root: false })
+    return this.addCall(chat, { ...call, root: false }, counted)
   }
 
   /** BAD-679: tokens a terminal agent spent since the last read (Codex rollout deltas). */

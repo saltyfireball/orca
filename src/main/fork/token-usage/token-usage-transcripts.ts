@@ -4,10 +4,10 @@
 // copies earlier rows into another file, so each message id counts once on this machine. Only the
 // usage, model, time, session id and working folder of a row are kept: no text is read out. Each
 // file is read once and then only its new bytes. Runs in the scan worker; never imported by main.
-import { readdir, stat } from 'node:fs/promises'
-import { basename, join } from 'node:path'
+import { basename } from 'node:path'
 import { claudeUsageObservation } from '../usage-ledger/claude-usage-frames'
 import { readTranscriptRows } from '../usage-ledger/transcript-usage'
+import { listSessionLogs } from './session-logs'
 import {
   readTokenUsageCache,
   writeTokenUsageCache,
@@ -24,47 +24,7 @@ import {
 const DAY_MS = 24 * 60 * 60 * 1000
 /** Records are kept a day past the widest window anyone can ask for. */
 const KEEP_MS = (FORK_TOKEN_USAGE_MAX_DAYS + 1) * DAY_MS
-/** projects/<folder>/<session>.jsonl and projects/<folder>/<session>/subagents/<agent>.jsonl */
-const MAX_DEPTH = 4
-const STAT_BATCH = 64
 const UNKNOWN_MODEL = 'unknown'
-
-type Found = { path: string; mtimeMs: number; size: number }
-
-async function walk(dir: string, depth: number, into: string[]): Promise<void> {
-  const entries = await readdir(dir, { withFileTypes: true }).catch(() => [])
-  for (const entry of entries) {
-    const path = join(dir, entry.name)
-    if (entry.isDirectory() && depth < MAX_DEPTH) {
-      await walk(path, depth + 1, into)
-    } else if (entry.isFile() && entry.name.endsWith('.jsonl')) {
-      into.push(path)
-    }
-  }
-}
-
-/** Every session log under the roots changed since `notBefore`. */
-export async function listSessionLogs(
-  roots: readonly string[],
-  notBefore: number
-): Promise<Found[]> {
-  const paths: string[] = []
-  for (const root of new Set(roots)) {
-    await walk(root, 1, paths)
-  }
-  const unique = [...new Set(paths)]
-  const found: Found[] = []
-  for (let index = 0; index < unique.length; index += STAT_BATCH) {
-    const batch = unique.slice(index, index + STAT_BATCH)
-    const stats = await Promise.all(batch.map((path) => stat(path).catch(() => null)))
-    stats.forEach((info, offset) => {
-      if (info?.isFile() && info.mtimeMs >= notBefore) {
-        found.push({ path: batch[offset], mtimeMs: info.mtimeMs, size: info.size })
-      }
-    })
-  }
-  return found
-}
 
 function feedLine(record: TranscriptFileRecord, line: string): void {
   // Cheap test first: most rows are user turns, tool results and progress.
