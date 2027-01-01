@@ -1,5 +1,4 @@
 import { useEffect, useEffectEvent, useRef, useSyncExternalStore } from 'react'
-import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { useThreadHistory } from '../thread-history'
 import type { DirectHosts, SavedThread } from '../thread-record'
@@ -19,6 +18,7 @@ type History = ReturnType<typeof useThreadHistory>
 /**
  * Keeps this window's history and the hosts that run its threads in step, for phones and other computers: takes in
  * what was chosen there, and tells a host what it lacks. Never adds a thread this window does not know.
+ * A server's web page saves only snoozes itself, so its Done marks outlive a reload through this alone (BAD-2337).
  */
 export function useHostThreadSync(
   profile: string | null,
@@ -28,7 +28,7 @@ export function useHostThreadSync(
 ): void {
   const byHost = useSyncExternalStore(subscribeHostThreads, readHostThreads)
   const { openRecords, savedRows, savedRecord, closed, saving, replacing, applyShared } = history
-  const active = settled && history.ready && !!profile && !isWebClientLocation()
+  const active = settled && history.ready && !!profile
   /** Threads deleted in this window's history, and when each was seen open again since: on purpose. */
   const deleted = useRef(new Map<string, number | undefined>())
   const heldSnoozes = useRef(new Map<string, number>())

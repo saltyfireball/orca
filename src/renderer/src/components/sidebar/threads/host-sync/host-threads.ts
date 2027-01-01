@@ -1,8 +1,12 @@
 // What each host keeps of its threads, read when the host says it changed, and this window's own news for it.
-import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
 import { THREAD_SYNC_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/mobile-runtime-capabilities'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { threadKey } from '#shared/threads/thread-record'
+import { getPairedWebClientEnvironmentId } from '@/app-shell/platform/paired-web-client-host'
 import { onThreadsChanged } from '@/lib/threads-changed-window-event'
 import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
 import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
@@ -13,6 +17,7 @@ import {
   getRuntimeTargetHostId,
   ipcOrRuntimeTargetForHostId
 } from '@/runtime/rpc/targets/runtime-client-target'
+import { useAppStore } from '@/store'
 import type { HostThreads, ThreadReport } from './reconcile-host-thread'
 
 const MAX_REPORTS = 300
@@ -54,9 +59,17 @@ export function subscribeHostThreads(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
-/** The host that keeps the threads of a workspace on `host`: this app keeps those it runs over SSH. */
+/**
+ * The host that keeps the threads of a workspace on `host`: this app keeps those it runs over SSH,
+ * and a web page's server (BAD-2337) everything the page lists.
+ */
 export function threadKeeper(host: ExecutionHostId): ExecutionHostId | undefined {
   const target = isSharedBotHost(host) ? null : ipcOrRuntimeTargetForHostId(host)
+  const pageServer =
+    target?.kind === 'local' ? getPairedWebClientEnvironmentId(useAppStore.getState()) : null
+  if (pageServer) {
+    return toRuntimeExecutionHostId(pageServer)
+  }
   return target ? getRuntimeTargetHostId(target) : undefined
 }
 

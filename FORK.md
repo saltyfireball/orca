@@ -11396,6 +11396,22 @@ ones `SLRM-123 `).
     runtime, store and git; `automations-left-chat.test.ts`, both real thread lists over the real store and
     thread history. The dialogs were looked at as fixtures (`AutomationsLeftNotice.fixture.tsx`).
 
+- **A server's web page keeps a thread's Done mark over a reload (BAD-2337).** The page saves only snoozes
+  in the browser, and upstream's thread sync with the server (`threads.sync`, v1.4.329) was off there. So
+  Move to Done lived in the page's memory, and the server never heard of it.
+  - **Now** the page syncs its threads as a desktop window does. Done, Reopen and Delete go to the server,
+    and come back after a reload, in another browser, in a desktop window and on the phone. What was chosen
+    there shows on the page too. The browser still stores no titles or paths.
+  - **Everything the page lists is kept by its one server**, threads it runs over SSH included
+    (`threadKeeper`).
+  - **Not kept:** a terminal whose agent has reported no session. The server has no name for it, and the
+    page's copy of a terminal tab gets a new creation time on each load. Move to Done then says "Done is kept
+    only until this page reloads". Once the agent reports its session, the mark goes to the server.
+  - **Code.** `host-sync/host-threads.ts`, `host-sync/use-host-thread-sync.ts`, and the notice in
+    `src/renderer/src/fork/web-thread-marks/`. Test:
+    `tests/e2e/remote/paired-runtime/web-page/thread-marks.unit.test.ts`, the page's own API, socket, store
+    and Threads section against a real server.
+
 - **A workspace delete stops at a mounted disk (BAD-2007).** A disk image, a second volume or a bind
   mount (a container's host folder) mounted inside a worktree was emptied when the workspace was
   deleted: `git worktree remove` walks into every directory it finds, so the files on the other disk
@@ -19090,6 +19106,7 @@ Apply these in this order. Each one is a single commit.
 985. `BAD-2336 A paired server another one stood in for is reachable again as soon as it is back, and a call to a server that waits for its next attempt tries at once`
 986. `BAD-2329 Move to Done in the Threads section names the automations the chat leaves, as the unified sidebar does`
 987. `BAD-2335 The holder lookup of a taken port loads nothing the desktop build removes, and a test fails on a CLI import of an unlisted main module`
+988. `BAD-2337 A server's web page keeps a thread's Done mark over a reload, by syncing its threads with the server as a desktop window does`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -22436,6 +22453,10 @@ Upstream files only get short hooks, which keeps merges small:
   and each calls `forkTellAutomationsLeftByChat`: `toggleDone` in `ThreadRow.tsx` (the Threads section) and
   `archive` in `use-thread-commands.ts` (the unified sidebar). A merge that drops either fails
   `automations-left-chat.test.ts`.
+- Done marks of a web page (BAD-2337), small edits in stock files: `use-host-thread-sync.ts` no longer stops
+  on a web page (upstream's `!isWebClientLocation()`), `threadKeeper` in `host-threads.ts` names the page's
+  server where a desktop window would name itself, and `toggleDone` in `ThreadRow.tsx` calls
+  `forkTellMarkEndsWithPage`. A merge that brings the check back fails `thread-marks.unit.test.ts`.
 - A tool id used again in Pi (BAD-2315): `rpc-messages.ts` gives its tool event `forkToolId`. A merge that
   drops it fails `reused-tool-id-pi.test.ts`.
 - A waiting command stops its turn (BAD-2318): `structured-agent-session-queued-mutations.ts` and
