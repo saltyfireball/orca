@@ -5,7 +5,7 @@
 import React from 'react'
 import { BellRing } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '@/components/status-bar/composition/status-bar-context-menu-policy'
@@ -59,6 +59,6 @@ export function ForkNeedsYouStatusSegment(): React.JSX.Element | null {
 /** The same control at the corner while the status bar is hidden. */
 export function ForkNeedsYouFloatingControl(): React.JSX.Element | null {
   const enabled = useNeedsYouEnabled()
-  const statusBarVisible = useAppStore((s) => s.statusBarVisible)
+  const statusBarVisible = useAppStoreKey('statusBarVisible')
   return enabled && !statusBarVisible ? <Pill floating /> : null
 }

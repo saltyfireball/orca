@@ -8,8 +8,25 @@ import { normalizeAgentProviderSession } from '../../../../shared/agent-session/
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import { isTerminalLeafId, makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import type {
+  ACTIVE_OWNER_FIELDS,
+  OWNER_FIELDS
+} from '@/runtime/sync-runtime-graph/catalog-owner-equality'
 import { runtimeRpcTargetForAuthorityKey } from '@/runtime/rpc/targets/runtime-client-target'
 import { resolveAccountOwner } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
+
+/** The store fields the chips read; `useClaudeChipState` listens to these and no others. */
+export type ClaudeChipState = Pick<
+  AppState,
+  | (typeof OWNER_FIELDS)[number]
+  | (typeof ACTIVE_OWNER_FIELDS)[number]
+  | 'agentStatusByPaneKey'
+  | 'unifiedTabsByWorktree'
+  | 'tabsByWorktree'
+  | 'terminalLayoutsByTabId'
+  | 'projects'
+  | 'activeRepoId'
+>
 
 /** One Claude session, as the chip resolves it. Plain data so a selector can compare it as text. */
 export type ClaudeChipEvidence = {
@@ -33,7 +50,7 @@ type SessionHost = Pick<
 
 /** Null for direct SSH: Orca manages no Claude accounts there, so the chip names none. */
 function sessionHost(
-  state: AppState,
+  state: ClaudeChipState,
   worktreeId: string,
   executionHostId: ExecutionHostId | undefined
 ): SessionHost | null {
@@ -57,12 +74,12 @@ function sessionHost(
   }
 }
 
-function unifiedTabs(state: AppState, worktreeId: string) {
+function unifiedTabs(state: ClaudeChipState, worktreeId: string) {
   return state.unifiedTabsByWorktree?.[worktreeId] ?? []
 }
 
 function terminalTabHostId(
-  state: AppState,
+  state: ClaudeChipState,
   worktreeId: string,
   tabId: string
 ): ExecutionHostId | undefined {
@@ -73,7 +90,7 @@ function terminalTabHostId(
 
 /** A terminal pane running Claude, once its hooks reported a transcript. */
 export function paneEvidence(
-  state: AppState,
+  state: ClaudeChipState,
   worktreeId: string,
   tabId: string,
   paneKey: string
@@ -91,7 +108,7 @@ export function paneEvidence(
 
 /** Every Claude pane of one terminal tab, split panes included. */
 export function terminalTabEvidence(
-  state: AppState,
+  state: ClaudeChipState,
   worktreeId: string,
   tabId: string
 ): ClaudeChipEvidence[] {
@@ -111,7 +128,7 @@ export function terminalTabEvidence(
 
 /** A native Claude chat; `unifiedTabId` picks the host the tab names when one worktree has twins. */
 export function chatEvidence(
-  state: AppState,
+  state: ClaudeChipState,
   worktreeId: string,
   sessionId: string,
   unifiedTabId?: string
@@ -133,7 +150,7 @@ export function chatEvidence(
 }
 
 /** Every Claude session in a worktree: terminal panes and native chats. */
-export function worktreeEvidence(state: AppState, worktreeId: string): ClaudeChipEvidence[] {
+export function worktreeEvidence(state: ClaudeChipState, worktreeId: string): ClaudeChipEvidence[] {
   const found = (state.tabsByWorktree[worktreeId] ?? []).flatMap((tab) =>
     terminalTabEvidence(state, worktreeId, tab.id)
   )
@@ -151,7 +168,7 @@ export function worktreeEvidence(state: AppState, worktreeId: string): ClaudeChi
 
 /** An agent row: a terminal pane, or the native chat whose status row has this pane key. */
 export function agentRowEvidence(
-  state: AppState,
+  state: ClaudeChipState,
   worktreeId: string,
   tabId: string,
   paneKey: string

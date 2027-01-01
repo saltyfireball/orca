@@ -4,7 +4,7 @@
 // a server's own bot names its servers by that server's pairings, which this desktop can't reach.
 import { useEffect, useMemo, useState } from 'react'
 import { useShallow } from '@/store/shallow'
-import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import type { AppState } from '@/store/types'
 import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
@@ -61,8 +61,23 @@ function parseWanted(key: string): Wanted[] {
     : []
 }
 
+// Every field that PR is read from.
+const REVIEW_FIELDS = [
+  'repos',
+  'worktreesByRepo',
+  'activeWorktreeId',
+  'activeWorkspaceExecutionHostId',
+  'settings',
+  'hostedReviewCache',
+  'prCache'
+] as const
+
 /** The PR the window's workspace card shows for the server's workspace, by its PR read; '' for none. */
-function serverWorkspaceReview(state: AppState, worktreeId: string, environmentId: string): string {
+function serverWorkspaceReview(
+  state: Pick<AppState, (typeof REVIEW_FIELDS)[number]>,
+  worktreeId: string,
+  environmentId: string
+): string {
   const worktree = findWorktreeById(state, worktreeId, toRuntimeExecutionHostId(environmentId))
   if (!worktree) {
     return ''
@@ -135,7 +150,7 @@ export function useForkServerWorkerLinks(
             const result = await readForkServerWorker(environmentId, dispatchId)
             if (result) {
               next.set(ref, result)
-              live ||= isLiveBotItemWorker(result.state)
+              live = live || isLiveBotItemWorker(result.state)
             }
           } catch {
             // Unreachable for now: the host's record shows, and the next read tries again.
@@ -175,7 +190,8 @@ export function useForkServerWorkerLinks(
       }),
     [key, reads]
   )
-  const reviewKeys = useAppStore(
+  const reviewKeys = useAppStoreFields(
+    REVIEW_FIELDS,
     useShallow((state) =>
       workspaces.map(({ worktreeId, environmentId }) =>
         serverWorkspaceReview(state, worktreeId, environmentId)

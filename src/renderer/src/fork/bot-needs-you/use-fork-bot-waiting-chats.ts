@@ -1,8 +1,7 @@
 // What of the bot's chats waits on the owner, for `useBotNow` (FORK.md "Needs you list", BAD-795).
 import { useMemo } from 'react'
 import { useShallow } from '@/store/shallow'
-import { useAppStore } from '@/store'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { buildWorktreeAgentRows } from '@/store/slices/agent-status/projection/worktree-agent-rows'
 import { selectLiveAgentStatusEntriesForWorktree } from '@/lib/workspace/activity/worktree-agent-row-selectors'
@@ -24,7 +23,7 @@ function useAskingEntries(bot: Bot | null): readonly AgentStatusEntry[] {
   const read = bot && !bot.paused ? bot : null
   const chats = useBotOwnChats(read)
   const folderWorkspaceId = read?.folderWorkspaceId ?? null
-  const links = useAppStore((s) =>
+  const links = useAppStoreFields(['folderWorkspaces'], (s) =>
     folderWorkspaceId === null
       ? undefined
       : selectFolderWorkspaces(s).find((workspace) => workspace.id === folderWorkspaceId)
@@ -41,10 +40,12 @@ function useAskingEntries(bot: Bot | null): readonly AgentStatusEntry[] {
     'agentStatusByPaneKey',
     useShallow((value) => paneKeys.flatMap((paneKey) => value.get(paneKey) ?? []))
   )
-  const home = useAppStore((s) =>
-    folderWorkspaceId === null
-      ? NO_ENTRIES
-      : selectLiveAgentStatusEntriesForWorktree(s, folderWorkspaceKey(folderWorkspaceId))
+  const home = useAppStoreFields(
+    ['agentStatusByPaneKey', 'tabsByWorktree', 'migrationUnsupportedByPtyId'],
+    (s) =>
+      folderWorkspaceId === null
+        ? NO_ENTRIES
+        : selectLiveAgentStatusEntriesForWorktree(s, folderWorkspaceKey(folderWorkspaceId))
   )
   const now = useNow(60_000)
   return useMemo(() => {

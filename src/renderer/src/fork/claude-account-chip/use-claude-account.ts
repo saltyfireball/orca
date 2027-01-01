@@ -1,6 +1,6 @@
 // SLRM-1503: renderer hooks that name the Claude account of a pane, tab, chat, agent row or worktree.
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import type { ClaudeManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
 import { NO_ACCOUNT, type ForkClaudeAccountResolution } from './claude-account-identity'
@@ -10,7 +10,8 @@ import {
   paneEvidence,
   terminalTabEvidence,
   worktreeEvidence,
-  type ClaudeChipEvidence
+  type ClaudeChipEvidence,
+  type ClaudeChipState
 } from './claude-chip-evidence'
 import {
   getChatHome,
@@ -22,6 +23,7 @@ import {
   subscribeClaudeChipCache
 } from './claude-chip-host-cache'
 import { resolveAllEvidence } from './claude-chip-resolve'
+import { useClaudeChipState } from './use-claude-chip-state'
 
 const NO_SAVED: ClaudeManagedAccount[] = []
 let lastLocalRoster: readonly ClaudeManagedAccount[] | null = null
@@ -41,16 +43,19 @@ function parseEvidence(key: string): ClaudeChipEvidence[] {
  * it is compared as text and a store write that changes nothing about the sessions re-renders nothing.
  */
 export function useClaudeAccountResolution(
-  select: (state: AppState) => readonly ClaudeChipEvidence[]
+  select: (state: ClaudeChipState) => readonly ClaudeChipEvidence[]
 ): ForkClaudeAccountResolution {
-  const evidenceKey = useAppStore((state) => {
+  const evidenceKey = useClaudeChipState((state) => {
     if (!isForkAccountChipEnabled(state)) {
       return ''
     }
     const evidence = select(state)
     return evidence.length > 0 ? JSON.stringify(evidence) : ''
   })
-  const saved = useAppStore((state) => state.settings?.claudeManagedAccounts ?? NO_SAVED)
+  const saved = useAppStoreKey(
+    'settings',
+    (settings) => settings?.claudeManagedAccounts ?? NO_SAVED
+  )
   const cacheVersion = useSyncExternalStore(subscribeClaudeChipCache, getClaudeChipCacheVersion)
   const evidence = useMemo(() => parseEvidence(evidenceKey), [evidenceKey])
   useEffect(() => {

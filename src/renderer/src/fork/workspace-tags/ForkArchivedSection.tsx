@@ -3,7 +3,7 @@
 // while any workspace is archived; built from the Snoozed row's styles, nothing new.
 import React, { useId, useMemo, useState } from 'react'
 import { Archive, ChevronRight } from 'lucide-react'
-import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
@@ -12,7 +12,7 @@ import type { Worktree } from '../../../../shared/worktree/types'
 import { restoreForkArchivedWorktree } from './fork-archived-restore'
 
 function useArchived(): Worktree[] {
-  const worktreesByRepo = useAppStore(selectWorktreesByRepo)
+  const worktreesByRepo = useAppStoreFields(['worktreesByRepo'], selectWorktreesByRepo)
   return useMemo(
     () =>
       Object.values(worktreesByRepo ?? {})

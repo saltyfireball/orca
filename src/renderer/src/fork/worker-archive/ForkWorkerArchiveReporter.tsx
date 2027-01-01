@@ -2,7 +2,7 @@
 // workspace is still there about every minute, and tells this machine which workspace the window
 // shows so the archive never removes it from under you.
 import { useEffect } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { readForkWorkerArchiveStatus, reportForkWorkspaceFocus } from './worker-archive-client'
 import { setWorkerArchiveStatus } from './worker-archive-store'
@@ -28,7 +28,7 @@ export function startWorkerArchiveStatusPoll(): () => void {
 }
 
 export function ForkWorkerArchiveReporter(): null {
-  const active = useAppStore((s) => s.activeWorktreeId)
+  const active = useAppStoreKey('activeWorktreeId')
   useEffect(() => {
     const report = (): void => {
       void reportForkWorkspaceFocus(CLIENT_ID, active ?? null).catch(() => undefined)

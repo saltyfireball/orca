@@ -37,7 +37,7 @@ export function forkClaudeChatTarget(
 
 /** The runtime that runs the worktree's native chats. */
 export function forkClaudeWorktreeTarget(
-  state: AppState,
+  state: Parameters<typeof resolveStructuredAgentSessionOwner>[0],
   worktreeId: string
 ): RuntimeClientTarget | null {
   return structuredAgentSessionTargetForHost(resolveStructuredAgentSessionOwner(state, worktreeId))

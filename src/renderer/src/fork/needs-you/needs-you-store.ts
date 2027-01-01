@@ -3,6 +3,7 @@
 // approval or a question, published by `ForkNeedsYouAgentSource` while any wait.
 import { useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { DashboardCard } from '../../../../shared/agent-status/presentation/dashboard-snapshot'
@@ -60,11 +61,11 @@ export function needsYouEnabled(): boolean {
 }
 
 export function useNeedsYouEnabled(): boolean {
-  return useAppStore((s) => readForkNeedsYouSettings(s.settings).enabled)
+  return useAppStoreKey('settings', (settings) => readForkNeedsYouSettings(settings).enabled)
 }
 
 export function useNeedsYouQuickAnswers(): boolean {
-  return useAppStore((s) => readForkNeedsYouSettings(s.settings).quickAnswers)
+  return useAppStoreKey('settings', (settings) => readForkNeedsYouSettings(settings).quickAnswers)
 }
 
 export function openNeedsYou(): void {

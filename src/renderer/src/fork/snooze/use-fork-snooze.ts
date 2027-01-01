@@ -1,7 +1,7 @@
 // Snooze (FORK.md, SLRM-2269): the sidebar's reads. Each returns a stable value while nothing
 // snoozed changes, so the sidebar's memoized lists only recompute on a real change.
 import { useMemo, useSyncExternalStore } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   forkSnoozeWorkspaceKey,
   readForkSnoozeSettings,
@@ -17,12 +17,12 @@ export function useForkSnoozeEntries(): readonly ForkSnoozeEntry[] {
 }
 
 export function useForkSnoozeSettings(): ForkSnoozeSettings {
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   return useMemo(() => readForkSnoozeSettings(settings), [settings])
 }
 
 function useEnabled(): boolean {
-  return useAppStore((s) => readForkSnoozeSettings(s.settings).enabled)
+  return useAppStoreKey('settings', (settings) => readForkSnoozeSettings(settings).enabled)
 }
 
 /** Workspace keys (host and id) that are snoozed; empty while snooze is off. */

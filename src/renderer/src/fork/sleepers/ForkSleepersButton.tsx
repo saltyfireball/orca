@@ -5,13 +5,13 @@ import { Moon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { forkSleepersButtonShown } from '../../../../shared/fork/sleepers'
 import { openForkSleepersDialog } from './ForkSleepersDialog'
 
 export function ForkSleepersButton(): React.JSX.Element | null {
   const t = useTranslate()
-  const shown = useAppStore((s) => forkSleepersButtonShown(s.settings))
+  const shown = useAppStoreKey('settings', forkSleepersButtonShown)
   if (!shown) {
     return null
   }

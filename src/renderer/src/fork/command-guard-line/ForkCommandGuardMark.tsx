@@ -9,11 +9,13 @@ import { STATE_INDICATOR_TOOLTIP_DELAY_MS } from '@/components/agent/status/Stat
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { forkBrandText } from '../../../../shared/fork/brand/fork-brand'
-import { useAppStore } from '@/store'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import {
+  ACTIVE_OWNER_FIELDS,
+  OWNER_FIELDS
+} from '@/runtime/sync-runtime-graph/catalog-owner-equality'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { runtimeRpcTargetForAuthorityKey } from '@/runtime/rpc/targets/runtime-client-target'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   COMMAND_GUARD_UNKNOWN_CHAT,
   commandGuardAgentLine
@@ -21,6 +23,7 @@ import {
 import { chatSessionIdForRow } from '../cache-cold/cache-cold-view'
 import {
   commandGuardHostKey,
+  commandGuardHostTarget,
   loadCommandGuardHostStatus,
   useCommandGuardHostStatus
 } from './command-guard-host-status'
@@ -31,17 +34,7 @@ export type ForkCommandGuardMarkRow = {
   tab: { id: string; worktreeId: string }
 }
 
-const ENVIRONMENT = 'environment:'
 const UNKNOWN_REREAD_MS = 3_000
-
-function hostTarget(key: string): RuntimeClientTarget | null {
-  if (key === 'local') {
-    return { kind: 'local' }
-  }
-  return key.startsWith(ENVIRONMENT)
-    ? { kind: 'environment', environmentId: key.slice(ENVIRONMENT.length) }
-    : null
-}
 
 export function ForkCommandGuardMark({
   agent,
@@ -52,7 +45,7 @@ export function ForkCommandGuardMark({
 }): React.JSX.Element | null {
   const t = useTranslate()
   // A direct SSH workspace has no Orca host of its own to ask, so it gets no mark.
-  const targetKey = useAppStore((s) => {
+  const targetKey = useAppStoreFields([...OWNER_FIELDS, ...ACTIVE_OWNER_FIELDS], (s) => {
     const target = runtimeRpcTargetForAuthorityKey(
       getExecutionHostIdForWorktree(s, agent.tab.worktreeId)
     )
@@ -61,8 +54,7 @@ export function ForkCommandGuardMark({
   const sessionId = useAppStoreKey('unifiedTabsByWorktree', (tabs) =>
     chatSessionIdForRow(tabs[agent.tab.worktreeId], agent.tab.id, agent.paneKey)
   )
-  const target = hostTarget(targetKey)
-  const status = useCommandGuardHostStatus(target)
+  const status = useCommandGuardHostStatus(targetKey)
   const line = status
     ? commandGuardAgentLine(status, {
         agent: agent.agentType,
@@ -73,7 +65,7 @@ export function ForkCommandGuardMark({
     : null
   const unknown = line?.note.endsWith(COMMAND_GUARD_UNKNOWN_CHAT) === true
   useEffect(() => {
-    const asked = unknown ? hostTarget(targetKey) : null
+    const asked = unknown ? commandGuardHostTarget(targetKey) : null
     if (!asked) {
       return
     }
@@ -94,7 +86,8 @@ export function ForkCommandGuardMark({
     <Tooltip
       delayDuration={STATE_INDICATOR_TOOLTIP_DELAY_MS}
       onOpenChange={(open) => {
-        if (open && target) {
+        const target = open ? commandGuardHostTarget(targetKey) : null
+        if (target) {
           void loadCommandGuardHostStatus(target, true)
         }
       }}

@@ -4,10 +4,10 @@ import { cleanup, render, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ForkMcpChatInfo, ForkMcpLastLaunch } from '../../../../shared/fork/mcp-profiles'
 
-vi.mock('../../store/index', () => ({
-  useAppStore: <T,>(select: (state: { settings: Record<string, unknown> }) => T): T =>
-    select({ settings: {} })
-}))
+vi.mock('../../store/index', () => {
+  const state: { settings: Record<string, unknown> } = { settings: {} }
+  return { useAppStore: { getState: () => state, subscribe: () => () => undefined } }
+})
 
 const { ForkMcpProfileStrip } = await import('./ForkMcpProfileStrip')
 

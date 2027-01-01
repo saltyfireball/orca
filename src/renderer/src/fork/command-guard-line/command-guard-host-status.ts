@@ -7,6 +7,7 @@ import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host
 import type { ForkCommandGuardsStatusResult } from '../../../../shared/fork/command-guards-wire'
 
 const STALE_MS = 60_000
+const ENVIRONMENT = 'environment:'
 
 type Reader = (target: RuntimeClientTarget) => Promise<ForkCommandGuardsStatusResult>
 
@@ -24,14 +25,22 @@ let reader = defaultReader
 const statuses = new Map<string, { status: ForkCommandGuardsStatusResult; at: number }>()
 const reads = new Map<string, Promise<void>>()
 const listeners = new Set<() => void>()
-let version = 0
 
 export function commandGuardHostKey(target: RuntimeClientTarget): string {
-  return target.kind === 'local' ? 'local' : `environment:${target.environmentId}`
+  return target.kind === 'local' ? 'local' : `${ENVIRONMENT}${target.environmentId}`
+}
+
+/** The host a key names; null for '' (a workspace with no Orca host of its own). */
+export function commandGuardHostTarget(key: string): RuntimeClientTarget | null {
+  if (key === 'local') {
+    return { kind: 'local' }
+  }
+  return key.startsWith(ENVIRONMENT)
+    ? { kind: 'environment', environmentId: key.slice(ENVIRONMENT.length) }
+    : null
 }
 
 function notify(): void {
-  version += 1
   for (const listener of listeners) {
     listener()
   }
@@ -69,20 +78,17 @@ function subscribe(listener: () => void): () => void {
   }
 }
 
-/** The host's last status; undefined until one answer has come back. */
+/** The host's last status; undefined until one answer has come back, and for a key of no host. */
 export function useCommandGuardHostStatus(
-  target: RuntimeClientTarget | null
+  hostKey: string
 ): ForkCommandGuardsStatusResult | undefined {
-  useSyncExternalStore(subscribe, () => version)
-  const key = target ? commandGuardHostKey(target) : null
   useEffect(() => {
+    const target = commandGuardHostTarget(hostKey)
     if (target) {
       void loadCommandGuardHostStatus(target)
     }
-    // The key names the host; the target object may be new each render.
-    // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [key])
-  return key ? statuses.get(key)?.status : undefined
+  }, [hostKey])
+  return useSyncExternalStore(subscribe, () => statuses.get(hostKey)?.status)
 }
 
 /** Tests only: swap the host read and drop every cached answer. */

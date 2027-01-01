@@ -19526,8 +19526,8 @@ all from `src/renderer/src/fork/settings-pane/`).
 
 The fork's rows, chats and bars listen only to the store fields they read (BAD-2383): each takes
 `useAppStoreKey`, `useAppStoreEntry` or `useAppStoreFields`, never `useAppStore(selector)`, which runs
-on every store write. A helper that reads several fields exports their list (`CLAUDE_CHIP_FIELDS`,
-`CHAT_RUN_WORKSPACE_FIELDS`), and owner lookups take upstream's `OWNER_FIELDS` and
+on every store write. Layout fields go inline in the hook call (a list on its own counts as a
+layout write in `check:layout-writer-ratchets`), and owner lookups take upstream's `OWNER_FIELDS` and
 `ACTIVE_OWNER_FIELDS`; the types refuse a list that misses a required field, not an optional one, so
 add those by hand. `check:whole-hot-map-selector-ratchet` names any that is left; dialogs, menus and
 settings still do it, as they listen only while open.

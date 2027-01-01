@@ -1,7 +1,7 @@
 // Branch clashes (FORK.md, SLRM-2394): the mark of one workspace row, found by its host and path,
 // so a workspace on a paired server matches what that server reported.
 import { useSyncExternalStore } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
 import {
@@ -16,8 +16,20 @@ import {
 } from '../../../../shared/fork/branch-clashes'
 import { readForkClashMarks, subscribeForkClashes } from './branch-clashes-client'
 
+// Every field the row key reads.
+const CLASH_FIELDS = [
+  'settings',
+  'repos',
+  'worktreesByRepo',
+  'activeWorktreeId',
+  'activeWorkspaceExecutionHostId'
+] as const
+
 /** The row key of a workspace, or '' when it is unknown or the warning is off. */
-export function forkClashKeyOf(state: AppState, worktreeId: string): string {
+export function forkClashKeyOf(
+  state: Pick<AppState, (typeof CLASH_FIELDS)[number]>,
+  worktreeId: string
+): string {
   if (!readForkBranchClashConfig(state.settings).enabled) {
     return ''
   }
@@ -37,6 +49,11 @@ export function forkClashKeyOf(state: AppState, worktreeId: string): string {
 export function useForkBranchClash(worktreeId: string): ForkClashRowMark | null {
   const marks = useSyncExternalStore(subscribeForkClashes, readForkClashMarks, readForkClashMarks)
   // With no marks at all (the usual case) a store write costs every row nothing more.
-  const key = useAppStore((state) => (marks.size === 0 ? '' : forkClashKeyOf(state, worktreeId)))
+  const key = useAppStoreFieldsWhen(
+    marks.size > 0,
+    CLASH_FIELDS,
+    (state) => forkClashKeyOf(state, worktreeId),
+    ''
+  )
   return key ? (marks.get(key) ?? null) : null
 }

@@ -28,15 +28,23 @@ const fake = vi.hoisted(() => {
   return state
 })
 
-type NoState = { unifiedTabsByWorktree: Record<string, never> }
-
-// Every other selector input is mocked below, so the store holds only the tab map.
-vi.mock('@/store', () => ({
-  useAppStore: (select: (state: NoState) => unknown) => select({ unifiedTabsByWorktree: {} })
-}))
-vi.mock('@/store/use-app-store-keys', () => ({
-  useAppStoreKey: (_key: string, select: (tabs: Record<string, never>) => unknown) => select({})
-}))
+// Every other selector input is mocked below, so the store holds only empty maps.
+vi.mock('@/store', () => {
+  const state = {
+    settings: null,
+    repos: [],
+    worktreesByRepo: {},
+    agentStatusByPaneKey: new Map(),
+    unifiedTabsByWorktree: {}
+  }
+  type NoState = typeof state
+  return {
+    useAppStore: Object.assign(<T,>(select: (from: NoState) => T): T => select(state), {
+      getState: () => state,
+      subscribe: () => () => undefined
+    })
+  }
+})
 vi.mock('./claude-chip-evidence', () => ({
   chatEvidence: () => fake.chat,
   agentRowEvidence: () => fake.row

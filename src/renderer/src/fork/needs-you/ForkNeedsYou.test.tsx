@@ -10,7 +10,8 @@ const openForkDecisionInbox = vi.fn()
 
 vi.mock('@/store', () => ({
   useAppStore: Object.assign(<T,>(select: (s: typeof state) => T): T => select(state), {
-    getState: () => state
+    getState: () => state,
+    subscribe: () => () => undefined
   })
 }))
 vi.mock('@/components/bots/avatars/BotAvatar', () => ({

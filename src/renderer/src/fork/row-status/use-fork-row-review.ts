@@ -2,8 +2,7 @@
 // workspace card reads it: the same two cache entries, so the row follows the stock PR watcher
 // and never polls on its own.
 import { useMemo } from 'react'
-import { useAppStore } from '@/store'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
 import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
 import {
   deriveWorktreeCardPrDisplay,
@@ -17,7 +16,12 @@ export function useForkRowReview(
   worktreeId: string,
   enabled: boolean
 ): { review: WorktreeCardPrDisplay | null; repo: Repo | undefined } {
-  const worktree = useAppStore((s) => (enabled ? findWorktreeById(s, worktreeId) : null))
+  const worktree = useAppStoreFieldsWhen(
+    enabled,
+    ['repos', 'worktreesByRepo', 'activeWorktreeId', 'activeWorkspaceExecutionHostId'],
+    (s) => findWorktreeById(s, worktreeId),
+    null
+  )
   const repo = useAppStoreKey('repos', (value) =>
     worktree ? value.find((candidate) => candidate.id === worktree.repoId) : undefined
   )

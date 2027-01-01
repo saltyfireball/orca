@@ -10,7 +10,7 @@ import {
   type ForkMcpChatInfo
 } from '../../../../shared/fork/mcp-profiles'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useForkMcpChat } from './use-fork-mcp-chat'
 
 const DEFAULT_VALUE = ''
@@ -55,7 +55,7 @@ export function ForkMcpProfileStrip({
   agent?: string
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   const { chat, choose } = useForkMcpChat(sessionId)
   const config = forkMcpProfileConfigOf(settings ?? {})
   if (

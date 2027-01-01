@@ -5,6 +5,7 @@
 // reads nothing; with the board off nothing mounts a reader.
 import { useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { readForkLettersSettings } from '../../../../shared/fork/letters'
 import type { ForkBoardView, ForkLettersApi } from '../../../../shared/fork/letters-wire'
@@ -29,11 +30,17 @@ export function forkLettersBridge(): ForkLettersApi | null {
 
 /** The board is on and this build has the bridge (a desktop window). */
 export function useForkBoardEnabled(): boolean {
-  return useAppStore((s) => readForkLettersSettings(s.settings).board) && !!forkLettersBridge()
+  return (
+    useAppStoreKey('settings', (settings) => readForkLettersSettings(settings).board) &&
+    !!forkLettersBridge()
+  )
 }
 
 export function useForkLettersEnabled(): boolean {
-  return useAppStore((s) => readForkLettersSettings(s.settings).letters) && !!forkLettersBridge()
+  return (
+    useAppStoreKey('settings', (settings) => readForkLettersSettings(settings).letters) &&
+    !!forkLettersBridge()
+  )
 }
 
 export function forkLettersAvailable(): boolean {

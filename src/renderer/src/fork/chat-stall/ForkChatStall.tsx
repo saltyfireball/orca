@@ -11,7 +11,7 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import type { ForkChatStallAction, ForkChatStallEntry } from '../../../../shared/fork/chat-stall'
 import { useForkChatStallEntry } from './chat-stall-store'
 import { chatSessionIdForPaneKey, chatStallCanWake, chatStallQuietMinutes } from './chat-stall-view'
@@ -116,10 +116,8 @@ type RowSubject = {
 
 /** A dashboard or worktree card agent row's mark. */
 export function ForkChatStallRowMark({ agent }: { agent: RowSubject }): React.JSX.Element | null {
-  const sessionId = useAppStore((s) =>
-    agent.rowSource === 'subagent'
-      ? null
-      : chatSessionIdForPaneKey(s.unifiedTabsByWorktree[agent.tab.worktreeId], agent.paneKey)
+  const sessionId = useAppStoreEntry('unifiedTabsByWorktree', agent.tab.worktreeId, (tabs) =>
+    agent.rowSource === 'subagent' ? null : chatSessionIdForPaneKey(tabs, agent.paneKey)
   )
   const t = useTranslate()
   const entry = useForkChatStallEntry(sessionId)

@@ -8,7 +8,7 @@ import { STATE_INDICATOR_TOOLTIP_DELAY_MS } from '@/components/agent/status/Stat
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ChildTally, ChildTallyItem, ChildTallyKind } from './agent-child-tally'
 import { childTallyOptions, childTallyRootKey, useAgentChildTally } from './use-agent-child-tally'
 
@@ -78,7 +78,10 @@ export function ForkAgentChildTallyBadge({
 }: Props): React.JSX.Element | null {
   const t = useTranslate()
   const tally = useAgentChildTally(rootKey)
-  const countFinished = useAppStore((s) => childTallyOptions(s).countFinished)
+  const countFinished = useAppStoreKey(
+    'settings',
+    (settings) => childTallyOptions({ settings }).countFinished
+  )
   const heading = useMemo(() => tallyHeading(tally, countFinished, t), [tally, countFinished, t])
   if (tally.total === 0) {
     return null

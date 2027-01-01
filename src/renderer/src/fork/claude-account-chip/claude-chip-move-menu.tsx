@@ -2,15 +2,14 @@
 // The menu is left out where that host cannot move the chats: direct SSH (no runtime), a WSL
 // distro (its chats follow the distro's own selection) and a host without the fork move RPC.
 import React from 'react'
-import { useAppStore } from '@/store'
-import type { AppState } from '@/store/types'
 import { getLocalProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { ForkClaudeMoveScope } from '../claude-account-move/claude-account-move-client'
 import { ForkMoveAccountMenu } from '../claude-account-move/ForkMoveAccountMenu'
 import { forkClaudeWorktreeTarget } from '../claude-account-move/fork-claude-move-actions'
-import { agentRowEvidence, chatEvidence } from './claude-chip-evidence'
+import { agentRowEvidence, chatEvidence, type ClaudeChipState } from './claude-chip-evidence'
 import { getChatHome, transportKey } from './claude-chip-host-cache'
+import { useClaudeChipState } from './use-claude-chip-state'
 
 export type ChipMenu = (chip: React.ReactElement) => React.ReactNode
 
@@ -36,7 +35,7 @@ function chatMoveKey(
 }
 
 /** The worktree's chats move on the host that runs its native chats; not in WSL. */
-export function worktreeMoveTargetKey(state: AppState, worktreeId: string): string | null {
+export function worktreeMoveTargetKey(state: ClaudeChipState, worktreeId: string): string | null {
   const target = forkClaudeWorktreeTarget(state, worktreeId)
   if (!target) {
     return null
@@ -50,9 +49,9 @@ export function worktreeMoveTargetKey(state: AppState, worktreeId: string): stri
   return transportKey(target)
 }
 
-function useMoveMenu(selectKey: (state: AppState) => string | null): ChipMenu | undefined {
+function useMoveMenu(selectKey: (state: ClaudeChipState) => string | null): ChipMenu | undefined {
   // Plain text so a store write that changes nothing here re-renders nothing.
-  const key = useAppStore(selectKey)
+  const key = useClaudeChipState(selectKey)
   return React.useMemo(() => {
     if (!key) {
       return undefined

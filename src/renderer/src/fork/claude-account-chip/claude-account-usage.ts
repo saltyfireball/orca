@@ -1,7 +1,8 @@
 // SLRM-1503: the 5h and weekly usage the chip's hover shows, read from the host that runs the
 // session: this desktop's usage store, or the remote host's accounts snapshot.
 import { useCallback, useSyncExternalStore } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { appStoreActions } from '@/store/actions'
 import { recomputeOn } from '@/lib/recompute-on'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type {
@@ -99,9 +100,9 @@ export function useForkClaudeAccountUsage(account: ForkClaudeAccount | null): {
   isFetching: boolean
   refresh: () => void
 } {
-  const rateLimits = useAppStore((state) => state.rateLimits)
-  const settings = useAppStore((state) => state.settings)
-  const fetchInactive = useAppStore((state) => state.fetchInactiveClaudeAccountUsage)
+  const rateLimits = useAppStoreKey('rateLimits')
+  const settings = useAppStoreKey('settings')
+  const fetchInactive = appStoreActions.fetchInactiveClaudeAccountUsage
   const cacheVersion = useSyncExternalStore(subscribeClaudeChipCache, getClaudeChipCacheVersion)
   const place = account ? ownerPlace(account.ownerKey) : null
   const remote =

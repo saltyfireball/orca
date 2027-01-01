@@ -1,6 +1,7 @@
 // Workspace tags (FORK.md, SLRM-2397): the window's read of the tag settings, and the writes.
 import { useMemo } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   forkWorkspaceTagKey,
   nextTagFilter,
@@ -10,10 +11,10 @@ import {
 } from '../../../../shared/fork/workspace-tags'
 
 export function useForkWorkspaceTagSettings(): ForkWorkspaceTagSettings {
-  const enabled = useAppStore((s) => s.settings?.forkWorkspaceTagsEnabled)
-  const tags = useAppStore((s) => s.settings?.forkWorkspaceTags)
-  const filter = useAppStore((s) => s.settings?.forkWorkspaceTagFilter)
-  const archiveOnMerge = useAppStore((s) => s.settings?.forkArchiveOnMerge)
+  const enabled = useAppStoreKey('settings', (settings) => settings?.forkWorkspaceTagsEnabled)
+  const tags = useAppStoreKey('settings', (settings) => settings?.forkWorkspaceTags)
+  const filter = useAppStoreKey('settings', (settings) => settings?.forkWorkspaceTagFilter)
+  const archiveOnMerge = useAppStoreKey('settings', (settings) => settings?.forkArchiveOnMerge)
   return useMemo(
     () =>
       readForkWorkspaceTagSettings({

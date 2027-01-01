@@ -4,7 +4,7 @@
 // stay as they are; the color only adds to them. Renders nothing while the setting is off, and
 // subscribes to the stall and queue feeds only while it is on.
 import React from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   forkAgentColorState,
   forkAgentStateColorStyle,
@@ -33,12 +33,12 @@ function StateColorOverlay({
   className: string
 }): React.JSX.Element | null {
   // Primitive selections, so unrelated settings writes do not repaint every tab and row.
-  const color = useAppStore((s) => {
-    const resolved = resolveForkAgentColor({ manualColor, state, settings: s.settings })
+  const color = useAppStoreKey('settings', (settings) => {
+    const resolved = resolveForkAgentColor({ manualColor, state, settings })
     // The manual color is painted by the tab's own dot and SLRM-1966's row tint, not here.
     return resolved.source === 'state' ? resolved.color : null
   })
-  const strength = useAppStore((s) => forkAgentStateColorsStrength(s.settings))
+  const strength = useAppStoreKey('settings', forkAgentStateColorsStrength)
   if (!color || !state) {
     return null
   }
@@ -95,7 +95,7 @@ type TabHueProps = {
  * short so the hook is one line in SortableTab.tsx, which sits at its line budget.
  */
 export function ForkTabHue({ tab, status, unread, chat }: TabHueProps): React.JSX.Element | null {
-  const show = useAppStore((s) => forkAgentStateColorsShowOn(s.settings, 'tab'))
+  const show = useAppStoreKey('settings', (settings) => forkAgentStateColorsShowOn(settings, 'tab'))
   if (!show || tab.color) {
     return null
   }
@@ -120,10 +120,10 @@ type RowProps = {
 }
 
 function RowStateColor({ agent, manualColor, dotState, unread }: RowProps): React.JSX.Element {
-  const sessionId = useAppStore(
-    (s) =>
-      chatSessionIdForPaneKey(s.unifiedTabsByWorktree[agent.tab.worktreeId], agent.paneKey) ??
-      undefined
+  const sessionId = useAppStoreEntry(
+    'unifiedTabsByWorktree',
+    agent.tab.worktreeId,
+    (tabs) => chatSessionIdForPaneKey(tabs, agent.paneKey) ?? undefined
   )
   const stalled = useForkChatStallEntry(sessionId) !== null
   const queued = useForkQueuedLaunch(sessionId) !== null
@@ -143,7 +143,7 @@ function RowStateColor({ agent, manualColor, dotState, unread }: RowProps): Reac
  * and so does a row whose tab has a manual color (SLRM-1966 paints that one).
  */
 export function ForkRowStateColor(props: RowProps): React.JSX.Element | null {
-  const show = useAppStore((s) => forkAgentStateColorsShowOn(s.settings, 'row'))
+  const show = useAppStoreKey('settings', (settings) => forkAgentStateColorsShowOn(settings, 'row'))
   if (!show || props.manualColor || props.agent.rowSource === 'subagent') {
     return null
   }

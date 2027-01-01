@@ -2,7 +2,7 @@
 // shared by every composer cue and row mark through one subscription, and the verdict for one
 // chat, re-checked when its window runs out.
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   forkCacheColdConfig,
   forkCacheColdInMs,
@@ -64,7 +64,7 @@ export function useCacheState(sessionId: string | undefined): ForkCacheState | u
 
 /** Whether this chat's prompt cache is likely cold, and how many tokens a send would re-read. */
 export function useForkCacheCold(sessionId: string | undefined): ForkCacheColdVerdict {
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   const state = useCacheState(sessionId)
   const config = forkCacheColdConfig(settings ?? undefined)
   const [now, setNow] = useState(() => Date.now())

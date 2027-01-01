@@ -3,7 +3,8 @@
 // workspace uses. All of it renders nothing while the setting is off.
 import React, { useEffect } from 'react'
 import { Moon } from 'lucide-react'
-import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
+import type { AppState } from '@/store/types'
 import { translate } from '@/i18n/i18n'
 import { forkChatSleepEnabled } from '../../../../shared/fork/chat-sleep'
 import {
@@ -13,9 +14,7 @@ import {
   onScreenChatSessionIds
 } from './chat-sleep-view'
 
-type ChatSleepState = Parameters<Parameters<typeof useAppStore>[0]>[0]
-
-function enabled(s: ChatSleepState): boolean {
+function enabled(s: Pick<AppState, 'settings'>): boolean {
   return forkChatSleepEnabled(s.settings)
 }
 
@@ -26,14 +25,16 @@ function sleepingLabel(): string {
 /** Mounted once at the app root. Sends the on-screen chat list whenever it changes. */
 export function ForkChatSleepReporter(): null {
   // A joined string, so only a real change in the list re-renders and resends.
-  const joined = useAppStore((s) =>
-    enabled(s)
-      ? onScreenChatSessionIds({
-          activeWorktreeId: s.activeWorktreeId,
-          groupsByWorktree: s.groupsByWorktree,
-          unifiedTabsByWorktree: s.unifiedTabsByWorktree
-        }).join('\n')
-      : ''
+  const joined = useAppStoreFields(
+    ['settings', 'activeWorktreeId', 'groupsByWorktree', 'unifiedTabsByWorktree'],
+    (s) =>
+      enabled(s)
+        ? onScreenChatSessionIds({
+            activeWorktreeId: s.activeWorktreeId,
+            groupsByWorktree: s.groupsByWorktree,
+            unifiedTabsByWorktree: s.unifiedTabsByWorktree
+          }).join('\n')
+        : ''
   )
   useEffect(() => {
     window.api.forkChatSleep?.setOnScreen(joined ? joined.split('\n') : [])
@@ -43,7 +44,7 @@ export function ForkChatSleepReporter(): null {
 
 /** True while this chat tab sleeps (and chat sleep is on). Shared with the state colors. */
 export function useSleepingChatTab(worktreeId: string, sessionId: string | undefined): boolean {
-  return useAppStore((s) => {
+  return useAppStoreFields(['settings', 'unifiedTabsByWorktree', 'agentStatusByPaneKey'], (s) => {
     if (!sessionId || !enabled(s)) {
       return false
     }
@@ -74,7 +75,8 @@ type RowSubject = { paneKey: string; tab: { worktreeId: string }; rowSource?: st
 
 /** True while this row's chat sleeps (and chat sleep is on). Shared with the state colors. */
 export function useSleepingChatRow(agent: RowSubject): boolean {
-  return useAppStore(
+  return useAppStoreFields(
+    ['settings', 'unifiedTabsByWorktree', 'agentStatusByPaneKey'],
     (s) =>
       agent.rowSource !== 'subagent' &&
       enabled(s) &&

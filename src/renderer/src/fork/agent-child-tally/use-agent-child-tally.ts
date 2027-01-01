@@ -1,5 +1,9 @@
 // SLRM-2095: the store side of the child tally. One cached answer per set of root rows.
-import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
+import {
+  ACTIVE_OWNER_FIELDS,
+  OWNER_FIELDS
+} from '@/runtime/sync-runtime-graph/catalog-owner-equality'
 import type { AppState } from '@/store/types'
 import { selectVisibleAgentOrchestration } from '@/runtime/agent-orchestration/visible-agent-orchestration'
 import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
@@ -88,5 +92,19 @@ export function childTallyRootKey(paneKeys: readonly string[]): string {
 }
 
 export function useAgentChildTally(rootKey: string): ChildTally {
-  return useAppStore((s) => selectAgentChildTally(s, rootKey))
+  // Every field the tally reads; the optional ones of `selectVisibleAgentOrchestration` too, which the
+  // types do not ask for.
+  return useAppStoreFields(
+    [
+      ...OWNER_FIELDS,
+      ...ACTIVE_OWNER_FIELDS,
+      'agentStatusByPaneKey',
+      'runtimeAgentOrchestrationByPaneKey',
+      'remoteAgentOrchestrationByHost',
+      'unifiedTabsByWorktree',
+      'tabsByWorktree',
+      'ptyIdsByTabId'
+    ],
+    (s) => selectAgentChildTally(s, rootKey)
+  )
 }

@@ -3,7 +3,7 @@
 // restart's servers show up.
 import { useCallback, useEffect, useState } from 'react'
 import type { ForkMcpChatInfo } from '../../../../shared/fork/mcp-profiles'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 
 const REFRESH_MS = 10_000
@@ -14,7 +14,7 @@ export function useForkMcpChat(sessionId: string | undefined): {
 } {
   // A window without the preload bridge (a component test) has no profiles to show.
   const bridge = window.api?.forkMcpProfiles
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   const [chat, setChat] = useState<ForkMcpChatInfo | null>(null)
   useEffect(() => {
     if (!bridge || !sessionId) {

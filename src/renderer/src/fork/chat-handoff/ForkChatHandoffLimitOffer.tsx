@@ -4,7 +4,7 @@
 import { useEffect, useRef } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   chatHandoffAgentLabel,
   chatHandoffLimitKey,
@@ -17,8 +17,8 @@ import { runChatHandoff } from './chat-handoff-client'
 export function ForkChatHandoffLimitOffer(): null {
   const t = useTranslate()
   const entries = useForkLimitResumeEntries()
-  const offering = useAppStore((s) => {
-    const settings = readChatHandoffSettings(s.settings)
+  const offering = useAppStoreKey('settings', (stored) => {
+    const settings = readChatHandoffSettings(stored)
     return settings.enabled && settings.onLimit === 'offer'
   })
   const offered = useRef(new Set<string>())

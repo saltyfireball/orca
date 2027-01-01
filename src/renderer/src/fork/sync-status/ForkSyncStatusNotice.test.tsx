@@ -7,8 +7,10 @@ import type { ForkSyncStatus } from '../../../../shared/fork/fork-sync-status'
 const settings: { current: Record<string, unknown> } = { current: {} }
 
 vi.mock('../../store/index', () => ({
-  useAppStore: <T,>(select: (state: { settings: Record<string, unknown> }) => T): T =>
-    select({ settings: settings.current })
+  useAppStore: {
+    getState: () => ({ settings: settings.current }),
+    subscribe: () => () => undefined
+  }
 }))
 
 const { ForkSyncStatusNotice } = await import('./ForkSyncStatusNotice')

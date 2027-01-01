@@ -9,6 +9,18 @@ export type NativeChatRunWorkspace = { hostId: ExecutionHostId | null; displayNa
 type NativeChatRunState = Parameters<typeof selectKnownWorktreeById>[0] &
   Parameters<typeof resolveOwner>[0]
 
+/** Every store field `findNativeChatRunWorkspace` reads. */
+export const CHAT_RUN_WORKSPACE_FIELDS = [
+  'worktreesByRepo',
+  'detectedWorktreesByRepo',
+  'folderWorkspaces',
+  'repos',
+  'projectGroups',
+  'floatingWorkspacePath',
+  'activeWorktreeId',
+  'activeWorkspaceExecutionHostId'
+] as const
+
 /**
  * The chat's workspace, git worktree or folder (local or over SSH), on `hostId`. Without a host it
  * answers for the copy the user selected, and null when the workspace is gone or a twin is unpicked.

@@ -3,7 +3,7 @@
 // Wake ends its snooze. Built from the Hidden projects section's row styles, nothing new.
 import React, { useId, useMemo, useState } from 'react'
 import { ChevronRight, Moon } from 'lucide-react'
-import { useAppStore } from '@/store'
+import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { RepoIconGlyph } from '@/components/repo/repo-icon'
@@ -19,8 +19,13 @@ import { useForkSnoozeLabel } from './snooze-labels'
 type Row = { entry: ForkSnoozeEntry; name: string; repo: Repo | null }
 
 function useRows(entries: readonly ForkSnoozeEntry[], expanded: boolean): Row[] {
-  const worktreesByRepo = useAppStore((s) => (expanded ? selectWorktreesByRepo(s) : null))
-  const repos = useAppStore((s) => s.repos)
+  const worktreesByRepo = useAppStoreFieldsWhen(
+    expanded,
+    ['worktreesByRepo'],
+    selectWorktreesByRepo,
+    null
+  )
+  const repos = useAppStoreKey('repos')
   return useMemo(() => {
     const byKey = new Map<string, { displayName: string; repoId: string }>()
     for (const list of Object.values(worktreesByRepo ?? {})) {

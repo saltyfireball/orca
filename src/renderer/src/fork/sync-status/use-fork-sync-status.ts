@@ -10,7 +10,7 @@ import {
   type ForkSyncStatus
 } from '../../../../shared/fork/fork-sync-status'
 import { useNow } from '../../lib/window-activity/use-now'
-import { useAppStore } from '../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 
 const HOUR_MS = 60 * 60 * 1000
 
@@ -18,8 +18,8 @@ const HOUR_MS = 60 * 60 * 1000
 const SETTLED = new Set(['idle', 'not-available', 'available', 'downloaded', 'error'])
 
 export function useForkSyncNotice(updateState: string): ForkSyncNotice | null {
-  const enabled = useAppStore((s) => forkSyncNoticeEnabled(s.settings))
-  const staleDays = useAppStore((s) => forkSyncNoticeStaleDays(s.settings))
+  const enabled = useAppStoreKey('settings', forkSyncNoticeEnabled)
+  const staleDays = useAppStoreKey('settings', forkSyncNoticeStaleDays)
   const [status, setStatus] = useState<ForkSyncStatus | null>(null)
   const settled = SETTLED.has(updateState)
 
