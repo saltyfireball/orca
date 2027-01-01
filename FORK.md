@@ -9989,6 +9989,10 @@ ones `SLRM-123 `).
     while a server was stopped clear as there. A run skipped because the agent needs a sign-in, with a
     quiet check after it, is not kept: both lists follow the one rule. Tests: `automation-attention.test.ts`
     (the real store and `readBotActivity`). The phone's own screen was not looked at.
+  - **The automation's own page (BAD-2349)** and its health line also spoke for the newest run, so a run that
+    read Failed in the list read "Skipped" once the page was open, without its error. `AutomationDetail.tsx`
+    now takes the run `automationRunToList` names. The Recent runs list beside it shows every run, as before.
+    Test: `automation-detail-run.test.ts` (the page as drawn, beside the row's own words).
 - **Limit stops: a chat stopped at its usage limit is seen, and continued from the CLI (BAD-1266).**
   A bot's chats stopped on a weekly limit of one model with a reset days off. Its other chats ran on
   other models and kept working, so nothing showed the stopped ones: `orca agent show` said only
@@ -19444,6 +19448,7 @@ Apply these in this order. Each one is a single commit.
 1014. `BAD-2363 A question asked while the desktop is in use waits up to two minutes for a phone that wants alerts only when it is away, then goes out once if it is still open`
 1015. `BAD-2364 Mark as done on the phone names the automations the chat leaves running`
 1016. `BAD-2352 A browser action on a reference whose element is gone is refused with browser_stale_ref, not sent to another element of the same role and name, alone, in browser exec and in a batch`
+1017. `BAD-2349 An automation's own page and its health line show the run its row in the list speaks for, so a failure behind checks with nothing to do reads Failed in all three`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -22829,6 +22834,8 @@ Upstream files only get short hooks, which keeps merges small:
   `agent-browser-bridge-result.ts` takes the protocol prefix off the message. A merge that drops the first
   fails `dead-page-ref.test.ts`. When agent-browser is updated, check that its fallback still reads the tree
   straight after `DOM.resolveNode` (`find_node_id_by_role_name` in its `element.rs`).
+- The automation's page (BAD-2349): `AutomationDetail.tsx` takes its run from `automationRunToList`, no longer
+  from `indexLatestAutomationRuns`. A merge that drops it fails `automation-detail-run.test.ts`.
 - A bot's failed run behind later checks (BAD-2296): `buildBotAutomationRows` (`bot-automation-rows.ts`)
   takes its run from `automationRunToList`, no longer from `indexLatestAutomationRuns`. A merge that drops
   it fails `automation-attention.test.ts`.

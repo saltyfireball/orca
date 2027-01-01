@@ -14,7 +14,7 @@ import {
   AUTOMATION_EDITOR_SECTION_LABEL_CLASS,
   AutomationRunErrorNotice
 } from '../automation-page-parts'
-import { indexLatestAutomationRuns } from '../../../../../shared/automation-last-run'
+import { automationRunToList } from '../../../../../shared/automation-last-run'
 import type { AutomationTargetAvailability } from '../hosts/automation-target-availability-types'
 import type { AutomationHostCatalogEntry } from '../hosts/automation-host-catalog-types'
 import { getAutomationHostDetailDisplay } from '../hosts/automation-host-detail-display'
@@ -180,7 +180,9 @@ export function AutomationDetail({
     hostLabelById
   })
   const needsMigration = Boolean(hostEntry?.servedBy)
-  const latestRun = indexLatestAutomationRuns(runs).get(automation.id)
+  // Fork (BAD-2349): the run its row in the list speaks for.
+  const latestRun =
+    automationRunToList(runs.filter((run) => run.automationId === automation.id)) ?? undefined
   const latestRunError =
     latestRun?.status === 'dispatch_failed' ? automationRunErrorText(latestRun, agentLabel) : null
   const latestRunSkipReason = latestRun ? automationRunSkipReason(latestRun, agentLabel) : null
