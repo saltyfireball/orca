@@ -14,6 +14,7 @@ import { botHomeMailSession } from '../../bots/chats/bot-mail-chat'
 import { runAsOrcaAutomationMaker } from '../automation-maker/automation-maker-scope'
 import { setForkWakeLimitFire } from '../wake-limit/wake-limit-live'
 import { automationAccountState } from './automation-account-state'
+import { forkChatRunAgent } from './chat-run-agent'
 import { setForkAutomationLimitHoldPorts } from './automation-limit-hold'
 import {
   automationLimitStoppedResult,
@@ -73,15 +74,23 @@ async function fireHeldRun(
 }
 
 /** BAD-2253: as the launch picks it (bot-automation-launch.ts): a new conversation follows the bot's
- *  confirmed Home pick before its next message there saves it, unless the automation has its own agent. */
-function runAgentOf(store: Store, { agentId, bot }: Pick<Automation, 'agentId' | 'bot'>): string {
-  if (bot?.runsIn !== 'new' || bot.agentSetup) {
+ *  confirmed Home pick before its next message there saves it, unless the automation has its own agent.
+ *  BAD-2359: a run in an existing chat goes on that chat's agent. */
+async function runAgentOf(
+  store: Store,
+  runtime: OrcaRuntimeService,
+  { agentId, bot }: Pick<Automation, 'agentId' | 'bot'>
+): Promise<string> {
+  if (!bot || (bot.runsIn === 'new' && bot.agentSetup)) {
     return agentId
   }
   const target = resolveBotAutomationRunTarget(store, bot)
-  return target.ok
-    ? botForFreshRun(target, getStructuredAgentSessionHost()?.deps.store).agent
-    : agentId
+  if (!target.ok) {
+    return agentId
+  }
+  return bot.runsIn === 'chat'
+    ? ((await forkChatRunAgent(runtime, target.bot, bot)) ?? agentId)
+    : botForFreshRun(target, getStructuredAgentSessionHost()?.deps.store).agent
 }
 
 export function bindForkAutomationLimitHold(
@@ -90,7 +99,7 @@ export function bindForkAutomationLimitHold(
   runtime: OrcaRuntimeService
 ): void {
   setForkAutomationLimitHoldPorts({
-    runAgent: (automation) => runAgentOf(store, automation),
+    runAgent: (automation) => runAgentOf(store, runtime, automation),
     account: async (provider) =>
       automationAccountState(await runtime.parts.host.accounts.getSnapshot(), provider),
     fire: (automationId: string, event: AutomationRunEvent | undefined) =>

@@ -48,9 +48,15 @@ vi.mock('../pause-all/pause-all-state', () => ({
   forkPauseAllRefusal: () => (pause.engaged ? 'Paused by pause-all: test' : null)
 }))
 
-const chatHost = vi.hoisted((): { store?: object } => ({}))
+const chatHost = vi.hoisted((): { store?: object; savedAgentPick?: { agent: string } } => ({}))
 vi.mock('../../native-chat/agent-session-wire/host/structured-agent-session-registry', () => ({
-  getStructuredAgentSessionHost: () => chatHost.store && { deps: { store: chatHost.store } },
+  getStructuredAgentSessionHost: () =>
+    chatHost.store && {
+      deps: {
+        store: chatHost.store,
+        resolveDefaultTargetSelection: () => chatHost.savedAgentPick
+      }
+    },
   onStructuredAgentSessionHostChanged: () => () => {}
 }))
 
@@ -137,22 +143,40 @@ async function setup(account: Account) {
   return { store, automation, launch, service, ownerNotices }
 }
 
-/** A bot on Claude whose Home has Codex picked and confirmed, with nothing sent since. */
-async function botSetup(account: Account, target: Partial<AutomationBotTarget> = {}) {
+type ChatRecord = {
+  provider: string
+  stagedTargetSelection?: { agent: string; options: object }
+  conversationCommand?: { command: string; phase: string; replacementSessionId: string }
+}
+
+/** A bot on Claude whose Home has Codex picked and confirmed, with nothing sent since; `chats` are
+ *  its chats in place of that Home. */
+async function botSetup(
+  account: Account,
+  target: Partial<AutomationBotTarget> = {},
+  chats?: Record<string, ChatRecord>
+) {
   const store = await createStore()
   const bot = seedBot(store, { agent: 'claude', chatAgent: 'claude', chatSessionId: 'home-1' })
   const automation = seedBotAutomation(store, bot, target, { timezone: 'UTC', rrule: '0 * * * *' })
+  const getRecord = (id: string) => {
+    const location = { workspaceId: folderWorkspaceKey(bot.folderWorkspaceId) }
+    if (chats) {
+      return chats[id] ? { location, ...chats[id] } : null
+    }
+    return id === 'home-1'
+      ? {
+          provider: 'claude',
+          location,
+          confirmedHomeKey: botHomeSwitchKey(bot, 'codex'),
+          stagedTargetSelection: { agent: 'codex', options: {} }
+        }
+      : null
+  }
   chatHost.store = {
     deletedChats: { hasSession: () => false },
-    getRecord: (id: string) =>
-      id === 'home-1'
-        ? {
-            provider: 'claude',
-            location: { workspaceId: folderWorkspaceKey(bot.folderWorkspaceId) },
-            confirmedHomeKey: botHomeSwitchKey(bot, 'codex'),
-            stagedTargetSelection: { agent: 'codex', options: {} }
-          }
-        : null
+    getRecord,
+    getConversation: getRecord
   }
   const sessions = fakeSessions()
   const service = new AutomationService(store, {
@@ -167,6 +191,7 @@ async function botSetup(account: Account, target: Partial<AutomationBotTarget> =
   const runtime = withFlatParts({
     accounts: { getSnapshot: async () => snapshot(account) },
     bots: { list: () => [bot] },
+    ensureStructuredAgentSessionHost: async () => {},
     requireStore: () => store
   }) as unknown as OrcaRuntimeService
   bindForkAutomationLimitHold(service, store, runtime)
@@ -175,7 +200,12 @@ async function botSetup(account: Account, target: Partial<AutomationBotTarget> =
   service.stop()
   return {
     startedOn: sessions.startConversation.mock.calls.map(([runBot]) => runBot.agent),
-    codes: runsOf(store, automation.id).map((run) => run.errorCode ?? null)
+    sentTo: [
+      ...sessions.sendToChat.mock.calls.map(() => 'home'),
+      ...sessions.sendToBotChat.mock.calls.map(([, chatId]) => chatId)
+    ],
+    codes: runsOf(store, automation.id).map((run) => run.errorCode ?? null),
+    errors: runsOf(store, automation.id).map((run) => run.error ?? '')
   }
 }
 
@@ -194,6 +224,7 @@ describe('automation limit hold', () => {
   afterEach(async () => {
     setForkAutomationLimitHoldPorts(null)
     chatHost.store = undefined
+    chatHost.savedAgentPick = undefined
     await closeTestStores()
     vi.useRealTimers()
     rmSync(testState.dir, { recursive: true, force: true })
@@ -335,7 +366,62 @@ describe('automation limit hold', () => {
       codexSpent: spent === 'codex',
       needsSignIn: false
     }
-    expect(await botSetup(account, target)).toEqual({ startedOn, codes: [code] })
+    expect(await botSetup(account, target)).toMatchObject({ startedOn, codes: [code] })
+  })
+
+  // BAD-2359: the automation and its bot are saved on Claude; the chat the run goes into is not.
+  const inHome = { runsIn: 'chat' as const }
+  const inChosen = { runsIn: 'chat' as const, chat: { sessionId: 'chat-2' } }
+  const onCodex = { provider: 'codex' }
+  const onClaude = { provider: 'claude' }
+  const pickedCodex = { ...onClaude, stagedTargetSelection: { agent: 'codex', options: {} } }
+  const cleared = {
+    ...onClaude,
+    conversationCommand: {
+      command: 'clear',
+      phase: 'committed',
+      replacementSessionId: 'chat-3'
+    }
+  }
+  describe.each([
+    ['a Home on Codex', inHome, { 'home-1': onCodex }, 'home'],
+    ['a Home with Codex picked for its next message', inHome, { 'home-1': pickedCodex }, 'home'],
+    ['a chosen chat on Codex', inChosen, { 'home-1': onClaude, 'chat-2': onCodex }, 'chat-2'],
+    [
+      'a chosen chat that runs on Codex since /clear',
+      inChosen,
+      { 'home-1': onClaude, 'chat-2': cleared, 'chat-3': onCodex },
+      'chat-2'
+    ]
+  ])('a run into %s', (_what, target, chats, to) => {
+    it('starts while the saved Claude is at its limit', async () => {
+      const spent = { spent: true, codexSpent: false, needsSignIn: false }
+      expect(await botSetup(spent, target, chats)).toMatchObject({ sentTo: [to], codes: [null] })
+    })
+
+    it('is held and names Codex while Codex is at its limit', async () => {
+      const spent = { spent: false, codexSpent: true, needsSignIn: false }
+      const held = await botSetup(spent, target, chats)
+      expect(held).toMatchObject({ sentTo: [], codes: [AUTOMATION_HELD_CODE] })
+      expect(held.errors[0]).toMatch(/^Held: Codex \(System default\) is at its usage limit/)
+    })
+  })
+
+  it('a run into a chat that moves to the saved agent at its next message is asked about that agent', async () => {
+    chatHost.savedAgentPick = { agent: 'claude' }
+    const spent = { spent: true, codexSpent: false, needsSignIn: false }
+    expect(await botSetup(spent, inHome, { 'home-1': onCodex })).toMatchObject({
+      sentTo: [],
+      codes: [AUTOMATION_HELD_CODE]
+    })
+  })
+
+  it('a run whose Home is not made yet is asked about the saved agent, which the Home starts on', async () => {
+    const spent = { spent: true, codexSpent: false, needsSignIn: false }
+    expect(await botSetup(spent, inHome, {})).toMatchObject({
+      sentTo: [],
+      codes: [AUTOMATION_HELD_CODE]
+    })
   })
 
   it('fires a hold recorded before a restart at its reset', async () => {

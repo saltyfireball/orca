@@ -29,8 +29,9 @@ import { forkAutomationCapRefusal } from '../agent-guards/agent-guards-scopes'
 export type AutomationLimitProvider = 'claude' | 'codex'
 
 export type AutomationLimitHoldPorts = {
-  /** The agent a run would start on now, which a bot's Home pick can move off the saved one (BAD-2253). */
-  runAgent(automation: Pick<Automation, 'agentId' | 'bot'>): string
+  /** The agent a run would start on now, which a bot's Home pick (BAD-2253) or the chat it
+   *  runs in (BAD-2359) can move off the saved one. */
+  runAgent(automation: Pick<Automation, 'agentId' | 'bot'>): Promise<string>
   /** The account a new run of this provider starts on; null when the host cannot tell. */
   account(provider: AutomationLimitProvider): Promise<AutomationAccountState | null>
   /** Fires the held automation's one run now; it goes through every check a scheduled run does. */
@@ -89,11 +90,15 @@ export async function forkAutomationAccountRefusal(
   }
   let state: AutomationAccountState | null
   try {
-    const provider = providerOf(ports.runAgent(automation))
+    const provider = providerOf(await ports.runAgent(automation))
     if (!provider) {
       return null
     }
     state = await ports.account(provider)
+    // An agent other than the saved one is named: the account alone would read as the saved agent's.
+    if (state && provider !== providerOf(automation.agentId)) {
+      state = { ...state, label: `${provider === 'codex' ? 'Codex' : 'Claude'} (${state.label})` }
+    }
   } catch {
     return null
   }

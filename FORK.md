@@ -9853,10 +9853,19 @@ ones `SLRM-123 `).
     picked with nothing sent there yet. The bot's new conversations already start on that pick, but the
     hold read the bot's saved agent, so a run was held for an account it would not use, or started into
     the limit of the one it did. The hold now takes the agent from the launch's own rule
-    (`botForFreshRun`). An automation with its own agent, one that runs in a chat and one without a bot
-    are asked as before. Not covered: a run whose results go into an existing thread's chat is judged by
+    (`botForFreshRun`). An automation with its own agent and one without a bot are asked as before; for
+    one that runs in a chat see the next point. Not covered: a run whose results go into an existing thread's chat is judged by
     the bot's pick, not that chat's agent. Test: `automation-limit-hold.test.ts`, both ways, over the real
     dispatcher.
+  - **A run in an existing chat is asked about that chat's agent (BAD-2359).** A run into the bot's Home,
+    or into a chosen chat, continues on that chat's agent, but the hold read the agent saved on the
+    automation: with the saved Claude at its limit and the Home on Codex the run was held for nothing,
+    and with Codex at its limit it started into it. `chat-run-agent.ts` finds the chat as the send does
+    (the chosen one, else the Home of the person the automation is for, followed over /clear) and takes
+    the agent its next message would run on: one picked there, else a changed bot default the chat
+    follows, else its own. An agent other than the saved one is named in the row (`Held: Codex (<account>)
+    is at its usage limit ...`), as it is for a new chat on Home's pick. A Home not made yet is asked about the saved agent, which it starts on. Runs
+    in a new chat are asked as before. Test: `automation-limit-hold.test.ts`, allowed and held.
   - **Not covered.** The account is the host's selection: a bot or profile that would run on
     another account is judged by the selected one, a WSL runtime's own selection is not read, and
     Codex sign-in is not read (an API key can run it). A terminal-surface run that a limit stops is
@@ -19323,6 +19332,7 @@ Apply these in this order. Each one is a single commit.
 1006. `BAD-2373 A person's Stop on a chat pauses its orca goal until orca goal resume, a new goal or the person's own next message, and orca goal list says so`
 1007. `BAD-2370 orchestration dispatch --inject and orca agent launch ask the Run's spend cap as worker-start does`
 1008. `BAD-2371 The spend of a Claude in a terminal counts its sub-agents' files, each message once, so a cap, a goal's budget and the token usage view agree`
+1009. `BAD-2359 The usage-limit hold of a run in the Home chat or a chosen chat asks about the agent that chat runs on`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -22612,6 +22622,10 @@ Upstream files only get short hooks, which keeps merges small:
 - The hold's agent (BAD-2253): no stock edit. `automation-limit-hold-host.ts` repeats the condition of
   `bot-automation-launch.ts` (a new conversation, no `agentSetup`) before `botForFreshRun`; if upstream
   changes when a run follows Home's pick, change both. `automation-limit-hold.test.ts` covers it.
+- The hold's agent for a run in a chat (BAD-2359): no stock edit. `chat-run-agent.ts` repeats the order
+  in which `structured-agent-session-send-admission.ts` and the queued target commit pick a message's
+  agent (the staged pick, `resolveDefaultTargetSelection`, the record's provider) and the chat
+  `bot-automation-launch.ts` sends to; if upstream changes either, change both.
 - A limit reset over a restart (BAD-2267): fork files only (`limit-resume-sweep.ts`,
   `limit-resume-memos.ts`); no stock edit. An older build ignores the new `stop` field.
 - Plan waits for its own Claude turn (BAD-2317): `codex-message-compiler.ts` takes a `claude` kind
