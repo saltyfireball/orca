@@ -12300,6 +12300,13 @@ ones `SLRM-123 `).
     `RUN_TEXT` in `command-guards-unknown.ts`. Test: the BAD-2355 cases of
     `server-claude-command-guard.test.ts`.
 
+    **A line wrapped inside double quotes (BAD-2356).** The reader drops a backslash and the newline
+    after it there too, as the shell does, so a command in `bash -c "..."` is judged the same on one
+    line or several. In single quotes the pair stays. A command given to `ssh` is another machine's and
+    passes in both forms, as before. Checked on 60,000 commands from agents' own sessions: no verdict
+    changed. Code: `command-guards-tokens.ts`. Test: the BAD-2356 rows of
+    `server-claude-command-guard.test.ts`.
+
   - **Overrides.** `forkCommandGuardDisabledRules` (comma list, every project) and
     `orca command-guards allow|disallow <rule> [--project NAME|PATH|ID]` (per project, kept in
     `forkCommandGuardProjectRules` by project id). All are `orca settings` keys too.
@@ -19203,6 +19210,7 @@ Apply these in this order. Each one is a single commit.
 993. `BAD-2375 A chat or bot on a saved custom ACP agent keeps its message box while the agent's process is stopped, and says which saved agent was removed or lost its program in place of an install card`
 994. `BAD-2354 The built-in Claude review starts no hook or MCP server and does not load the checkout's own Claude settings or CLAUDE.md; a review command a person wrote is used as written; a quoted command reaches cmd.exe as written`
 995. `BAD-2355 The command guard reads the --precheck of orca automations create and edit as a command, as it does --run and --command`
+996. `BAD-2356 The command guard drops a backslash and newline inside double quotes, as the shell does, so a wrapped command is judged like the same command on one line`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

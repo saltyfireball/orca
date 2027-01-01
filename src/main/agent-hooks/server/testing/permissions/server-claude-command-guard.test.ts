@@ -299,6 +299,23 @@ describe('command guards at the Claude PreToolUse hook', () => {
     })
   })
 
+  // BAD-2356: a command wrapped inside double quotes was read as other words than the shell runs.
+  it.each([
+    ['bash -c "git push \\\n --force origin x"', 'force-push'],
+    ['bash -c "git push --fo\\\nrce origin x"', 'force-push'],
+    ['bash -c "rm \\\n  -rf \\\n  /opt/data"', 'delete-outside-workspace'],
+    ['ssh build.example "rm -rf \\\n /"', null],
+    ['bash -c "git push \\\n  origin x"', null],
+    ['bash -c "rm -rf \\\n build"', null],
+    ['git commit -m "wrapped \\\n text about git push --force"', null],
+    // In single quotes the pair stays, so git gets no option it knows.
+    ["git push origin '--fo\\\nrce'", null]
+  ])('reads the wrapped line %j', async (command, rule) => {
+    const reply = await bash(command)
+    expect(reply.status).toBe(rule ? 200 : 204)
+    expect(reply.body).toContain(rule ? `(${rule})` : '')
+  })
+
   it('denies git push --force until the project allows the rule', async () => {
     expect((await bash('git push --force origin feature')).status).toBe(200)
     useSettings({ forkCommandGuardProjectRules: { 'repo-1': 'force-push' } })

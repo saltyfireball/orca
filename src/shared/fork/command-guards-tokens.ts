@@ -225,7 +225,8 @@ export function tokenize(input: string): Tokens {
         double = false
       } else if (c === '\\' && i + 1 < input.length) {
         i += 1
-        word += input[i]
+        // BAD-2356: the shell drops a backslash and the newline after it here too.
+        word += input[i] === '\n' ? '' : input[i]
       } else {
         word += c
       }
