@@ -30,6 +30,7 @@ import { getWorkspaceCleanupRunner } from '../workspaces/cleanup/workspace-clean
 import { PLUGIN_WORKER_SHUTDOWN_GRACE_MS } from '#shared/plugins/workers/plugin-host-protocol'
 import { shutdownWatchersOnce } from '../startup/quit/filesystem-watcher-quit-shutdown'
 import { checkpointDailyUsage } from '../telemetry/daily-usage-rollup'
+import { settleHeldPhoneAlerts } from '../fork/held-phone-alerts/held-alerts-at-quit'
 
 // Allow pack-refs time to terminate and unlink its lock.
 const REF_MAINTENANCE_QUIT_DEADLINE_MS = 2_000
@@ -152,7 +153,8 @@ export function beginDesktopCoreShutdown(
       return false
     }
   )
-  core.desktopPushService?.stop()
+  // Fork (BAD-2363): questions that waited for the desktop to go away leave now.
+  const heldPhoneAlerts = settleHeldPhoneAlerts(core.desktopPushService?.stop())
   core.rateLimits?.stop()
   native.afterPushStopped()
   const { pluginHostShutdown, codexBackfillRecoveryShutdown, structuredAgentSessionShutdown } =
@@ -286,6 +288,7 @@ export function beginDesktopCoreShutdown(
     { name: 'structured-agent-session', promise: structuredAgentSessionShutdown },
     { name: 'usage-cache', promise: usageCacheFlush },
     { name: 'notification-dismissals', promise: notificationDismissalClose },
+    { name: 'held-phone-alerts', promise: heldPhoneAlerts },
     { name: 'stats', promise: statsFlush },
     { name: 'connector-turn-ends', promise: connectorTurnEndsFlush },
     { name: 'unsaved-sign-ins', promise: unsavedSignInsFlush },
