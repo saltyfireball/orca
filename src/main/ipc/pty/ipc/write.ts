@@ -2,10 +2,11 @@ import type { PtyWindowHolderRegistry } from '../delivery/pty-window-holder'
 import { getPtyIpc } from '../../../runtime/terminal/pty/pty-host-bindings'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { TerminalInputPausedError } from '../../../runtime/terminal/input/terminal-input-admission'
-import { createPtyWriteInput } from '../delivery/write-input'
+import { createPtyWriteInput, type PtyWritePayload } from '../delivery/write-input'
 import { installPtyTerminalAttentionIpcHandler } from './terminal-attention'
 import { observeTerminalUserInput } from '../../../telemetry/protected-milestones'
 import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
+import { forkHoldRendererLine } from '../../../fork/pairing-person/pane-line-hold'
 import { isActiveManagedAuthBlocked } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
 
 export function installPtyWriteIpcHandlers(deps: {
@@ -26,7 +27,13 @@ export function installPtyWriteIpcHandlers(deps: {
   } = createPtyWriteInput(deps)
 
   const hostViewportClaimTails = new Map<string, Promise<boolean>>()
-  const runAfterHeldInput = <T>(ptyId: string, run: () => T | Promise<T>): T | Promise<T> => {
+  const runAfterHeldInput = <T>(
+    args: PtyWritePayload,
+    run: () => T | Promise<T>
+  ): T | Promise<T> => {
+    const ptyId = args.id
+    // Fork BAD-2383: a line in a pane an agent typed into waits until what runs there is read.
+    forkHoldRendererLine(pendingHeldInputWriteByPty, args)
     const heldTail = pendingHeldInputWriteByPty?.get(ptyId)
     if (!heldTail || !pendingHeldInputWriteByPty) {
       return run()
@@ -65,7 +72,7 @@ export function installPtyWriteIpcHandlers(deps: {
       if (isActiveManagedAuthBlocked() || !isHoldingWindowForPty(event, id)) {
         return false
       }
-      return runAfterHeldInput(id, () => {
+      return runAfterHeldInput(args, () => {
         const claimTail = hostViewportClaimTails.get(id)
         return claimTail ? claimTail.then((claimed) => claimed && write(args)) : write(args)
       })
@@ -115,7 +122,7 @@ export function installPtyWriteIpcHandlers(deps: {
         throw error
       }
       try {
-        const result = runAfterHeldInput(args.id, () => {
+        const result = runAfterHeldInput(args, () => {
           const claimTail = hostViewportClaimTails.get(args.id)
           return claimTail
             ? claimTail.then((claimed) => (claimed ? writePtyInputAccepted(args) : false))

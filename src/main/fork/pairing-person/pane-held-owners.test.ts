@@ -89,10 +89,10 @@ describe('a pane two agents type in', () => {
     ]
     setForkPaneMarksFile(null)
     setForkPaneProcessTable({
-      rows: () => rows,
+      rows: async () => [...rows],
       started: async (pid) => `s${pid}`,
       runs: () => true,
-      command: () => 'bash'
+      command: async () => 'bash'
     })
     registerPty({ ptyId: 'pty-two', worktreeId: null, sessionId: null, paneKey: null, pid: 100 })
     forkMarkPaneAgentTyped('pty-two', wren.by, 0, wren.chat)
@@ -117,10 +117,10 @@ describe('a pane two agents type in', () => {
     const rows = [{ ...row(100, 1, false), at: 0 }]
     setForkPaneMarksFile(null)
     setForkPaneProcessTable({
-      rows: () => rows,
+      rows: async () => [...rows],
       started: async (pid) => `s${pid}`,
       runs: () => true,
-      command: () => 'bash'
+      command: async () => 'bash'
     })
     registerPty({ ptyId: 'pty-two', worktreeId: null, sessionId: null, paneKey: null, pid: 100 })
     const typed = (agent: PaneAgent, read: () => Promise<string | null>) =>
@@ -210,14 +210,14 @@ describe.runIf(process.platform === 'linux')('a real terminal', () => {
       child.stdin.write('echo nested=$$.\n')
       const nested = Number((await until(/nested=(\d+)\./))[1])
       started.unshift(nested)
-      const reads = (pid: number) =>
-        forkProcessesBelow(own).find((proc) => proc.pid === pid)?.readsLine
-      expect(reads(job)).toBe(false)
-      expect(reads(nested)).toBe(true)
+      const reads = async (pid: number) =>
+        (await forkProcessesBelow(own))?.find((proc) => proc.pid === pid)?.readsLine
+      expect(await reads(job)).toBe(false)
+      expect(await reads(nested)).toBe(true)
       child.stdin.write('suspend\n')
       await until(/Stopped/)
-      expect(reads(nested)).toBe(true)
-      expect(reads(job)).toBe(false)
+      expect(await reads(nested)).toBe(true)
+      expect(await reads(job)).toBe(false)
     } finally {
       for (const pid of started) {
         process.kill(pid, 'SIGKILL')

@@ -207,6 +207,7 @@
 6 src/main/fork/device-approval/rows-record-key.ts # BAD-1713: the device rows records' key is read (or made, and copied under orcad's host key) once per start for each data folder and then served from memory; it runs inside upstream's synchronous device registry load (BAD-1647), and a row checked before its key is read would be held; BAD-1724: the same once-per-start load also reads orcad's marker and lock, writes orcad's marker, and replaces a key that had a copy where orcad does not serve
 2 src/main/fork/endpoint-failover/endpoint-routes-file.ts # one cached read when the store or file is first opened; later reads and writes use the in-memory copy (SLRM-2408)
 1 src/main/fork/fork-app-identity.ts
+1 src/main/fork/pairing-person/pane-agent-marks-file.ts # BAD-2383: the kept pane marks are read once per start (fork-pane-agent-marks.json, a few KB) and then served from memory; a mark must be known before the first line or caller is judged (BAD-2277)
 11 src/main/fork/shared-stock-data.ts
 1 src/main/fork/unused-devices/unused-device-record.ts # BAD-2374: one read as the RPC server is made, before a device can connect; later reads use the in-memory copy and every write is async
 3 src/main/fork/usage-ledger/usage-ledger-file.ts

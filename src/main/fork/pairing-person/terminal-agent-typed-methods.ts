@@ -50,7 +50,7 @@ const send: Watch = async (params, ctx, run) => {
   if (agent) {
     const chat = await forkChatOfCaller(ctx).catch(() => undefined)
     const type = async (): Promise<unknown> => {
-      forkMarkPaneAgentTyped(ptyId, agent, Date.now(), chat)
+      await forkMarkPaneAgentTyped(ptyId, agent, Date.now(), chat)
       // BAD-2277: on disk before the line runs; at once when the mark did not change.
       await forkPaneMarksKept()
       return run()
@@ -62,7 +62,7 @@ const send: Watch = async (params, ctx, run) => {
     return type()
   }
   if (forkSubmitsLine(p.text, p.enter) || forkSubmitsLine(draft)) {
-    forkClearPaneAgentTyped(ptyId)
+    await forkClearPaneAgentTyped(ptyId)
     keepLine(ptyId, '')
   } else if (byCli) {
     return forkKeepTypedPart(p, ptyId, run)

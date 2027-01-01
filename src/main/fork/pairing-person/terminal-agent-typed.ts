@@ -22,6 +22,9 @@
 // BAD-2277: the lines of one pane apply in the order they were typed, however long it takes to find
 // out who typed one; until then the pane is nobody's for certain. Owner and held processes are saved
 // in one write, and the kept marks are read before the first use.
+// BAD-2383: what runs in a pane is read without holding the main thread. The line it is read for waits
+// behind the read (pane-line-hold.ts, or the sender awaits the note), and every later key behind the
+// line. When the read does not finish, a person's line leaves the pane the agent's.
 // Keep electron out of this file: orcad loads it.
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { listRegisteredPtys } from '../../memory/pty-registry'
@@ -41,7 +44,7 @@ import {
 } from './pane-agent-marks-file'
 import {
   forkHeldProcessRuns,
-  forkHeldOutsideShell,
+  forkOwnShellOf,
   forkProcessesBelow,
   forkProcessRunsNow,
   type PaneProcess
@@ -72,10 +75,14 @@ const SAVE_WAIT_MS = 2_000
 
 /** Who a judgment found: an agent, null for a person, or nothing to note. */
 type Typist = PaneAgent | null | 'nothing'
-/** `order` counts over all panes. `typist` absent: still being found out. */
-type WaitingLine = PaneLine & {
+/** What ran below a pane before a line; `unread` when that could not be read in time. */
+type Below = PaneLine['below'] | 'unread'
+/** `order` counts over all panes. `typist` and `below` absent: still being found out. */
+type WaitingLine = {
+  since: number
   order: number
   typist?: Typist
+  below?: Below
   done: Promise<void>
   end: () => void
 }
@@ -83,6 +90,8 @@ type WaitingLine = PaneLine & {
 const panes = new Map<string, PaneState>()
 // Per pane, the lines not applied yet, first typed first.
 const waiting = new Map<string, WaitingLine[]>()
+// Panes whose restored processes are still being looked through.
+const cleaning = new Map<string, Promise<void>>()
 // Tabs an agent may have asked for, by tab id, until that is known.
 const waitingTabs = new Map<string, { order: number; done: Promise<void> }>()
 let lastOrder = 0
@@ -108,23 +117,39 @@ function stateOf(ptyId: string, unknown: PaneAgent, before = Infinity): PaneStat
   let state = panes.get(ptyId) ?? { held: [] }
   for (const line of waiting.get(ptyId) ?? []) {
     if (line.order < before) {
-      state = afterLine(state, line, line.typist === undefined ? unknown : line.typist)
+      state = isKnown(line)
+        ? afterLine(state, line, line.typist, line.below)
+        : afterLine(state, line, unknown, line.below ?? null)
     }
   }
   return state
 }
 
-function afterLine(state: PaneState, line: PaneLine, typist: Typist): PaneState {
-  if (typist === 'nothing') {
+type KnownLine = WaitingLine & { typist: Typist; below: Below }
+
+const isKnown = (line: WaitingLine | undefined): line is KnownLine =>
+  line?.typist !== undefined && line.below !== undefined
+
+function afterLine(
+  state: PaneState,
+  { since }: { since: number },
+  typist: Typist,
+  read: Below
+): PaneState {
+  // Nobody knows what an agent left running there, so a person's line does not make the pane theirs.
+  if (typist === 'nothing' || (typist === null && read === 'unread')) {
     return state
   }
-  const next = forkPaneAfterLine(state, line, typist)
+  const next = forkPaneAfterLine(state, { since, below: read === 'unread' ? null : read }, typist)
   return next.held === state.held
     ? next
     : { ...next, held: next.held.filter((proc) => forkProcessRunsNow(proc.pid)) }
 }
 
+let saves = 0
+
 function persist(): void {
+  saves++
   const records: PaneMarkRecords = { ...keptMarks() }
   for (const ptyId of new Set([...panes.keys(), ...waiting.keys()])) {
     const { owner, held } = stateOf(ptyId, FORK_TYPIST_LOST)
@@ -148,15 +173,24 @@ function persist(): void {
 const paneRoot = (ptyId: string): number | null =>
   listRegisteredPtys().find((pty) => pty.ptyId === ptyId)?.pid ?? null
 
-/** The processes below a pane's own shell that started since it became an agent's, read before a
- *  line reaches it; none when no agent left anything there to keep. */
-function runningBeforeLine(ptyId: string): PaneProcess[] | null {
+/** Whether an agent may have left something in this pane, so a line there waits for a read. */
+export function forkPaneNeedsRead(ptyId: string): boolean {
   restoreKept(ptyId)
+  return panes.has(ptyId) || waiting.has(ptyId)
+}
+
+/** The processes below a pane's own shell that started since it became an agent's, read before a
+ *  line reaches it; null when no agent left anything there to keep. */
+export function forkRunningBeforeLine(ptyId: string): Promise<PaneProcess[] | 'unread'> | null {
+  if (!forkPaneNeedsRead(ptyId)) {
+    return null
+  }
   const state = panes.get(ptyId)
   const since = state?.owner?.since ?? waiting.get(ptyId)?.[0]?.since
-  return state || since !== undefined
-    ? forkProcessesBelow(paneRoot(ptyId), since, state?.held)
-    : null
+  return forkProcessesBelow(paneRoot(ptyId), since, state?.held).then(
+    (below) => below ?? 'unread',
+    () => 'unread' as const
+  )
 }
 
 function setPane(ptyId: string, state: PaneState): void {
@@ -178,14 +212,14 @@ function dropClosedPanes(but: string): void {
   }
 }
 
-/** Applies the lines whose typist is known, up to the first one still being found out. */
+/** Applies the lines all is known of, up to the first one still being found out. */
 function applyKnown(ptyId: string, lines: WaitingLine[]): void {
-  while (lines[0]?.typist !== undefined) {
-    const line = lines.shift()!
+  for (let line = lines[0]; isKnown(line); line = lines[0]) {
+    lines.shift()
     if (line.typist && line.typist !== 'nothing') {
       dropClosedPanes(ptyId)
     }
-    setPane(ptyId, afterLine(panes.get(ptyId) ?? { held: [] }, line, line.typist!))
+    setPane(ptyId, afterLine(panes.get(ptyId) ?? { held: [] }, line, line.typist, line.below))
     line.end()
   }
   if (lines.length === 0) {
@@ -193,23 +227,58 @@ function applyKnown(ptyId: string, lines: WaitingLine[]): void {
   }
 }
 
-function addLine(ptyId: string, line: PaneLine, typist?: Typist): WaitingLine {
+/** Adds a line in the order typed. `told` takes what is found out of it, and applies what it can. */
+function addLine(
+  ptyId: string,
+  since: number,
+  typist: Typist | undefined,
+  below: Promise<Below> | null
+): WaitingLine & { told: (typist?: Typist) => void } {
   restoreKept(ptyId)
   const { promise: done, resolve: end } = Promise.withResolvers<void>()
-  const added: WaitingLine = { ...line, order: ++lastOrder, typist, done, end }
+  const line: WaitingLine = {
+    since,
+    order: ++lastOrder,
+    typist,
+    below: below === null ? null : undefined,
+    done,
+    end
+  }
   const lines = waiting.get(ptyId) ?? []
   waiting.set(ptyId, lines)
-  lines.push(added)
-  return added
+  lines.push(line)
+  const savedBefore = saves
+  const told = (found?: Typist): void => {
+    if (line.typist === undefined) {
+      line.typist = found
+    }
+    if (waiting.get(ptyId) !== lines || !isKnown(line)) {
+      return
+    }
+    const before = panes.get(ptyId)
+    applyKnown(ptyId, lines)
+    // A save made meanwhile kept the line as nobody's.
+    if (saves !== savedBefore || waiting.has(ptyId) || panes.get(ptyId) !== before) {
+      persist()
+    }
+  }
+  void below?.then((read) => {
+    line.below = read
+    told()
+  })
+  return Object.assign(line, { told })
 }
 
-function noteKnown(ptyId: string, line: PaneLine, typist: PaneAgent | null): void {
-  const before = panes.get(ptyId)
-  addLine(ptyId, line, typist)
-  applyKnown(ptyId, waiting.get(ptyId)!)
-  if (waiting.has(ptyId) || panes.get(ptyId) !== before) {
-    persist()
-  }
+/** Notes a line whose typist is known; resolves once what ran before it is read. */
+function noteKnown(
+  ptyId: string,
+  since: number,
+  below: Promise<Below> | null,
+  typist: PaneAgent | null
+): Promise<void> {
+  const line = addLine(ptyId, since, typist, below)
+  line.told()
+  return below ? below.then(() => {}) : Promise.resolve()
 }
 
 /** `promise`, or `late` when it takes longer than `ms`. */
@@ -237,47 +306,35 @@ function typistBy(judge: PaneStarterJudge, order: number): Promise<PaneAgent | n
 /** Notes a line whose typist `judge` finds out; `keep` says what of that counts. */
 function noteJudged(
   ptyId: string,
-  line: PaneLine,
+  since: number,
+  below: Promise<Below> | null,
   judge: PaneStarterJudge,
   keep: (typist: PaneAgent | null) => Typist
 ): void {
-  const added = addLine(ptyId, line)
-  const lines = waiting.get(ptyId)!
+  const line = addLine(ptyId, since, undefined, below)
   // A person's typing is known at once and saves nothing here.
-  let saved = false
-  const saving = setImmediate(() => {
-    saved = true
-    persist()
-  })
-  void typistBy(judge, added.order).then((typist) => {
+  const saving = setImmediate(persist)
+  void typistBy(judge, line.order).then((typist) => {
     clearImmediate(saving)
-    if (waiting.get(ptyId) !== lines) {
-      return
-    }
-    const before = panes.get(ptyId)
-    added.typist = keep(typist)
-    applyKnown(ptyId, lines)
-    if (saved || waiting.has(ptyId) || panes.get(ptyId) !== before) {
-      persist()
-    }
+    line.told(keep(typist))
   })
 }
 
 /** Records that an agent (`by`, in words) typed a line into this pane at `since` (epoch ms, before
  *  the line reaches the shell), or started it (`since` 0: everything below its shell is the agent's).
- *  `chat` is the chat that agent is, null when it is none. */
+ *  `chat` is the chat that agent is, null when it is none. Resolves once the line may be typed. */
 export function forkMarkPaneAgentTyped(
   ptyId: string,
   by: string,
   since = Date.now(),
   chat?: string | null
-): void {
-  // Read before the line reaches the shell; the same agent's next line changes nothing to read.
+): Promise<void> {
+  // The same agent's next line changes nothing to read.
   restoreKept(ptyId)
   const was = panes.get(ptyId)
   const same =
     was?.owner?.by === by && was.owner.chat === chat && was.held.length === 0 && !waiting.has(ptyId)
-  noteKnown(ptyId, { since, below: same ? null : runningBeforeLine(ptyId) }, { by, chat })
+  return noteKnown(ptyId, since, same ? null : forkRunningBeforeLine(ptyId), { by, chat })
 }
 
 /** Resolves once the marks made so far are on disk, or after a short while. */
@@ -285,30 +342,48 @@ export async function forkPaneMarksKept(): Promise<void> {
   await within(forkPaneMarksOnDisk(), SAVE_WAIT_MS, undefined)
 }
 
-/** A person submitted a line in this pane: what runs there from now is theirs again. */
-export function forkClearPaneAgentTyped(ptyId: string): void {
-  noteKnown(ptyId, { since: Date.now(), below: runningBeforeLine(ptyId) }, null)
+/** A person submits a line in this pane: what runs there from now is theirs again. `below`: what ran
+ *  there, when it is read already. Resolves once the line may be typed. */
+export function forkClearPaneAgentTyped(
+  ptyId: string,
+  below: Promise<Below> | null = forkRunningBeforeLine(ptyId)
+): Promise<void> {
+  return noteKnown(ptyId, Date.now(), below, null)
 }
 
 /** A line written under a judged caller: an agent's may-submit marks, a person's return clears.
- *  Judged later, applied in the order made. */
-function noteByCaller(judge: PaneStarterJudge, ptyId: string, data: string): void {
+ *  Judged later, applied in the order made. Returns the read the line has to wait for. */
+function noteByCaller(
+  judge: PaneStarterJudge,
+  ptyId: string,
+  data: string
+): Promise<unknown> | null {
   if (!forkMaySubmitLine(data)) {
-    return
+    return null
   }
   const clears = forkSubmitsLine(data)
-  // Read now, before the line reaches the shell, in case it is not the marking agent's.
-  const below = forkIsEscapeKey(data) ? null : runningBeforeLine(ptyId)
-  noteJudged(ptyId, { since: Date.now(), below }, judge, (typist) =>
+  // Read before the line reaches the shell, in case it is not the marking agent's.
+  const below = forkIsEscapeKey(data) ? null : forkRunningBeforeLine(ptyId)
+  noteJudged(ptyId, Date.now(), below, judge, (typist) =>
     typist !== null || clears ? typist : 'nothing'
   )
+  return below
 }
 
 /** The window's own keys: a line a person submits (`driving` input with a return) clears the mark.
  *  Startup commands (`launch`) and a program's query replies are not a person's line. */
-export function forkNoteRendererPaneInput(ptyId: string, inputKind: string, data: string): void {
-  if (inputKind === 'driving' && forkSubmitsLine(data)) {
-    forkClearPaneAgentTyped(ptyId)
+export const forkIsPersonLine = (inputKind: string, data: string): boolean =>
+  inputKind === 'driving' && forkSubmitsLine(data)
+
+/** Notes the window's keys as they are written; `below` is what the line waited for. */
+export function forkNoteRendererPaneInput(
+  ptyId: string,
+  inputKind: string,
+  data: string,
+  below?: Promise<Below> | null
+): void {
+  if (forkIsPersonLine(inputKind, data)) {
+    void forkClearPaneAgentTyped(ptyId, below)
     keepLine(ptyId, '')
   }
 }
@@ -333,12 +408,12 @@ export function forkNotePaneSpawned(
   forkForgetShell(ptyId)
   const judge = forkPaneStarterJudge()
   if (judge) {
-    noteJudged(ptyId, { since: 0, below: null }, judge, (typist) => typist ?? 'nothing')
+    noteJudged(ptyId, 0, null, judge, (typist) => typist ?? 'nothing')
     return
   }
   const asked = forkTakeAgentTab(paneKey)
   if (asked) {
-    forkMarkPaneAgentTyped(ptyId, asked.by, 0, asked.chat)
+    void forkMarkPaneAgentTyped(ptyId, asked.by, 0, asked.chat)
   }
 }
 
@@ -357,7 +432,7 @@ export function forkNoteWindowTabCreated(tabId: string): void {
     }
     const spawned = listRegisteredPtys().filter((pty) => forkTabOfPane(pty.paneKey) === tabId)
     for (const pty of spawned) {
-      forkMarkPaneAgentTyped(pty.ptyId, typist.by, 0, typist.chat)
+      void forkMarkPaneAgentTyped(pty.ptyId, typist.by, 0, typist.chat)
     }
     if (spawned.length === 0) {
       forkKeepAgentTab(tabId, typist)
@@ -372,12 +447,15 @@ forkSetWindowTabCreatedNote(forkNoteWindowTabCreated)
 
 /** The runtime writes `data` to a pane (`writePtyFromRuntimeController`) under an RPC call: a line
  *  an agent may submit (the tmux shim's send-keys, a paired client's stream input) marks the pane,
- *  and a person's return (a phone, a paired window) clears it. */
-export function forkNoteRuntimePaneWrite(ptyId: string, inputKind: string, data: string): void {
+ *  and a person's return (a phone, a paired window) clears it. Returns the read the write has to wait
+ *  for (pane-line-hold.ts), null for none. */
+export function forkNoteRuntimePaneWrite(
+  ptyId: string,
+  inputKind: string,
+  data: string
+): Promise<unknown> | null {
   const judge = forkPaneStarterJudge()
-  if (judge && inputKind !== 'query-reply') {
-    noteByCaller(judge, ptyId, data)
-  }
+  return judge && inputKind !== 'query-reply' ? noteByCaller(judge, ptyId, data) : null
 }
 
 /** Who typed what runs in this pane, when an agent did; null when it is a person's. `path` is the
@@ -429,12 +507,12 @@ function pendingTab(ptyId: string, before = Infinity): Promise<void> | undefined
 function pendingFor(ptyId: string, before = Infinity): Promise<void>[] {
   const lines = (waiting.get(ptyId) ?? []).filter((line) => line.order < before)
   const tab = pendingTab(ptyId, before)
-  return [...lines.map((line) => line.done), ...(tab ? [tab] : [])]
+  const cleaned = cleaning.get(ptyId)
+  return [...lines.map((line) => line.done), ...(tab ? [tab] : []), ...(cleaned ? [cleaned] : [])]
 }
 
-function restoredState(ptyId: string, record: PaneMarkRecord): PaneState {
-  // A build before the macOS fix held the pane's own shell: never restore it as held.
-  const procs = forkHeldOutsideShell(paneRoot(ptyId), record.held?.procs ?? [])
+function restoredState(record: PaneMarkRecord): PaneState {
+  const procs = (record.held?.procs ?? []).filter((proc) => forkProcessRunsNow(proc.pid))
   return {
     ...(record.by === undefined
       ? {}
@@ -446,6 +524,33 @@ function restoredState(ptyId: string, record: PaneMarkRecord): PaneState {
   }
 }
 
+/** A build before the macOS fix held the pane's own shell: it is dropped from what was restored. Held
+ *  until that is read, and when it cannot be. */
+function dropOwnShell(ptyId: string, { held }: PaneState): void {
+  if (held.length === 0) {
+    return
+  }
+  const cleaned = forkOwnShellOf(paneRoot(ptyId), held)
+    .catch(() => [])
+    .then((shell) => {
+      if (cleaning.get(ptyId) !== cleaned) {
+        return
+      }
+      cleaning.delete(ptyId)
+      const state = panes.get(ptyId)
+      if (shell.length > 0 && state) {
+        const own = (pid: number, started: string): boolean =>
+          shell.some((proc) => proc.pid === pid && proc.started === started)
+        setPane(ptyId, {
+          ...state,
+          held: state.held.filter((proc) => !own(proc.pid, proc.started))
+        })
+        persist()
+      }
+    })
+  cleaning.set(ptyId, cleaned)
+}
+
 /** Gives a pane its kept marks back, before anything else is noted or asked of it. */
 function restoreKept(ptyId: string): void {
   const kept = keptMarks()
@@ -455,7 +560,9 @@ function restoreKept(ptyId: string): void {
     if (paneRoot(ptyId) === null) {
       notRegisteredYet.add(ptyId)
     }
-    setPane(ptyId, restoredState(ptyId, record))
+    const state = restoredState(record)
+    setPane(ptyId, state)
+    dropOwnShell(ptyId, state)
   }
 }
 
@@ -467,6 +574,7 @@ export function forkForgetPaneMarks(ptyId: string): void {
   const lines = waiting.get(ptyId) ?? []
   panes.delete(ptyId)
   waiting.delete(ptyId)
+  cleaning.delete(ptyId)
   delete kept[ptyId]
   forkForgetShell(ptyId)
   notRegisteredYet.delete(ptyId)
@@ -509,6 +617,7 @@ export async function forkRestorePaneMarks(
 export function forkDropPaneMarksInMemory(): void {
   panes.clear()
   waiting.clear()
+  cleaning.clear()
   waitingTabs.clear()
   forkForgetAllShells()
   notRegisteredYet.clear()

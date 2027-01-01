@@ -63,10 +63,10 @@ export function paneWithJob(
     { ppid: pane, started: 'job', foreground: false, ...job }
   ]
   setForkPaneProcessTable({
-    rows: () => rows,
+    rows: async () => [...rows],
     started: async (pid) => rows.find((row) => row.pid === pid)?.started ?? null,
     runs: (pid) => rows.some((row) => row.pid === pid),
-    command: (pid) => (pid === job.pid ? command : null),
+    command: async (pid) => (pid === job.pid ? command : null),
     resolutionMs: 0
   })
 }

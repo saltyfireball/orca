@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import type { ChildProcess } from 'node:child_process'
 import { z } from 'zod'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { personTypes } from './pane-person-line.test-fixture'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
 import { defineMethod } from '../../runtime/rpc/core'
@@ -162,9 +163,9 @@ describe.runIf(posix)('an owner command in a pane an agent typed into waits for 
     const shell = pane('pty-c', 'term-c')
     await call('claude', 'terminal.send', { terminal: 'term-c', text: 'x', enter: true })
     forkNoteRendererPaneInput('pty-c', 'launch', 'orca resume-all\r')
-    forkNoteRendererPaneInput('pty-c', 'driving', 'orca resume')
+    await personTypes('pty-c', 'orca resume')
     expect((await shell.run()).ok).toBe(false)
-    forkNoteRendererPaneInput('pty-c', 'driving', '\r')
+    await personTypes('pty-c', '\r')
     expect(await shell.run()).toMatchObject({ ok: true, result: { done: true } })
   })
 

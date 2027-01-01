@@ -686,9 +686,9 @@ ones `SLRM-123 `).
     left there (`(sleep 60; orca resume-all) &`) still ran and then read as the person's, and after a
     restart the panes that survived it (their processes held by the terminal daemon) were registered
     again with no mark at all. Now, when a person's line clears a mark, the processes running below
-    the pane's shell at that moment are read at once, before the line reaches the shell
+    the pane's shell at that moment are read before the line reaches the shell
     (`forkProcessesBelow`, `pane-process-snapshot.ts`: /proc on Linux, one `/bin/ps -A` on macOS;
-    only for a pane that is marked), and kept as the agent's by pid and start time (a reused pid is
+    only for a pane that is marked; off the main thread since BAD-2383, below), and kept as the agent's by pid and start time (a reused pid is
     not mistaken for one); the walk passes its path below the pane to `forkPaneAgentTyped`, and a
     held process on it that still runs makes the CLI an agent's (`... whose process N still runs
     there ...`). A command the person starts after their line is new and goes at once. The marks and
@@ -714,6 +714,16 @@ ones `SLRM-123 `).
     `src/main/fork/pairing-person/`. Upstream hooks: `src/main/memory/hydrate-local-pty-registry.ts`
     (`forkRestorePaneMarks` after the surviving panes are registered) and
     `src/main/ipc/pty/provider/state-cleanup.ts` (`forkForgetPaneMarks` after `unregisterPty`).
+  - **The read does not hold the window (BAD-2383).** The read ran `/bin/ps` on the main thread, once
+    for the list and once more for each process below the pane, up to 3 s each, so a line typed in such
+    a pane could stop the whole app. It now runs beside it, as one `ps` that also gives the command
+    lines, 1 s at most. The line waits behind the read and every later key behind the line, in
+    upstream's queue for held input (`pane-line-hold.ts`); other panes and a pane no agent typed into
+    wait for nothing. An agent's or a CLI's `terminal.send` awaits the read the same way. When the read
+    fails or takes too long, the line is typed and the pane stays the agent's until a later line whose
+    read succeeds. Hooks: `ipc/pty/ipc/write.ts` (`forkHoldRendererLine`), `ipc/pty/delivery/write-input.ts`
+    (`forkReadForLine`) and `ipc/pty/runtime/runtime-pty-write.ts` (`forkHoldRuntimeWrite`). A merge
+    that drops one fails `pane-line-hold.test.ts`.
   - **Marks keep the order of the lines (BAD-2277).** Whose a pane is no longer depends on how fast
     the host is. The lines typed in one pane apply in the order they were typed. While it is still
     being found out who typed one, a caller in that pane waits, 5 s at most, and is then refused with
@@ -19503,6 +19513,7 @@ Apply these in this order. Each one is a single commit.
 1020. `BAD-2348 Text meant for an agent is not typed into the shell after the agent exited, nor into an input box Orca cannot read`
 1021. `BAD-2362 The notify and snooze commands run without Orca's own tokens`
 1022. `BAD-2368 The index of a snapshot, a workspace move and the fast clone is never a split one`
+1023. `BAD-2383 Finding out who typed in a terminal an agent used reads the processes beside the main thread, and the fork's rows, chats and bars listen only to the store fields they read`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -19512,6 +19523,14 @@ between Advanced and Dev (since v1.4.304, whose Settings page mounts its section
 all from `src/renderer/src/fork/settings-pane/`).
 `AdvancedPane.tsx` no longer renders any fork setting. Where a section below says
 `AdvancedPane.tsx` renders a fork setting, `ForkSettingsPane.tsx` renders it.
+
+The fork's rows, chats and bars listen only to the store fields they read (BAD-2383): each takes
+`useAppStoreKey`, `useAppStoreEntry` or `useAppStoreFields`, never `useAppStore(selector)`, which runs
+on every store write. A helper that reads several fields exports their list (`CLAUDE_CHIP_FIELDS`,
+`CHAT_RUN_WORKSPACE_FIELDS`), and owner lookups take upstream's `OWNER_FIELDS` and
+`ACTIVE_OWNER_FIELDS`; the types refuse a list that misses a required field, not an optional one, so
+add those by hand. `check:whole-hot-map-selector-ratchet` names any that is left; dialogs, menus and
+settings still do it, as they listen only while open.
 
 `AppRootSurfaces.tsx` carries one hook for the fork's always-mounted hosts: `ForkRootHosts`
 (`src/renderer/src/fork/ForkRootHosts.tsx`) renders `ForkChatSleepReporter`,

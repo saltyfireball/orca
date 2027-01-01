@@ -507,11 +507,17 @@
 1 src/main/fork/fork-ready-foundation-hooks.ts # BAD-1652: one-shot start-up: installForkChatSurvive resolves the broker entry path once (see chat-survive-setting.ts)
 3 src/main/fork/owner-token/owner-quote-uses.ts # BAD-1729: forkRowsRecordKey, the once-per-start key read (see rows-record-key.ts), served from memory after the device registry load
 4 src/main/fork/owner-token/owner-token-store.ts # BAD-1729: forkRowsRecordKey, the once-per-start key read (see rows-record-key.ts), served from memory after the device registry load; markOwnerTokenMigrated runs once ever per data folder
+2 src/main/fork/pairing-person/caller-process-tree.ts # BAD-2383: the kept pane marks are read once per start (fork-pane-agent-marks.json, a few KB) and then served from memory; a mark must be known before the first line or caller is judged (BAD-2277)
+2 src/main/fork/pairing-person/pane-line-hold.ts # BAD-2383: the kept pane marks are read once per start (fork-pane-agent-marks.json, a few KB) and then served from memory; a mark must be known before the first line or caller is judged (BAD-2277)
+2 src/main/fork/pairing-person/terminal-agent-typed-methods.ts # BAD-2383: the kept pane marks are read once per start (fork-pane-agent-marks.json, a few KB) and then served from memory; a mark must be known before the first line or caller is judged (BAD-2277)
+37 src/main/fork/pairing-person/terminal-agent-typed.ts # BAD-2383: the kept pane marks are read once per start (fork-pane-agent-marks.json, a few KB) and then served from memory; a mark must be known before the first line or caller is judged (BAD-2277)
 1 src/main/fork/remote-owned-start-hooks.ts # BAD-1640: re-exports openRemoteRunLink (already counted in remote-owned-start.ts's baseline) beside the fork's start hooks, so that upstream file stays under max-lines
 1 src/main/fork/review-guide/review-guide-agent.ts # BAD-1652: runs the guide through upstream's runLocalSourceControlPlan as upstream's commit and PR generation do (their rows are baselined), once per guide a person asks for
 1 src/main/fork/review-guide/review-guide-service.ts # BAD-1652: prepares the agent env with upstream's prepareLocalCommitMessageAgentEnv as commit-message generation does (baselined), once per guide a person asks for
 1 src/main/fork/server-update/server-update-install.ts # BAD-1652: update-time only: compares a service's profile path with upstream's isSameUserDataPath while finding the install a server update replaces
 1 src/main/fork/server-update/server-update-service.ts # BAD-1652: update-time only: finds the install a server update replaces (findForkServerInstall), once per update a person starts
+1 src/main/fork/session-caller/caller-walk.ts # BAD-2383: the kept pane marks are read once per start (fork-pane-agent-marks.json, a few KB) and then served from memory; a mark must be known before the first line or caller is judged (BAD-2277)
+2 src/main/fork/session-caller/session-caller-process.ts # BAD-2383: the kept pane marks are read once per start (fork-pane-agent-marks.json, a few KB) and then served from memory; a mark must be known before the first line or caller is judged (BAD-2277)
 6 src/main/fork/shared-stock-data.ts # BAD-1652: one-shot startup (packaged only): the shared-data marker, stock folder, snapshot state and instance lock are read, and the once-per-version snapshot cloned, before userData is chosen; nothing here runs after start
 2 src/main/fork/usage-ledger/usage-ledger-file.ts # BAD-1652: the quit flush only (one-shot shutdown: it must land before the process exits; a save still on its way never lands after it); the batched saves use fs/promises
 1 src/main/fork/usage-ledger/usage-ledger-ipc.ts # BAD-1652: one-shot start-up read of the saved ledger (and its folder) when the service installs; saves after it are async
@@ -596,12 +602,16 @@
 2 src/main/ipc/profiles/orca-profiles.ts # eager list handler reads the profile index once; the action-handler name is only the lazy loader binding
 2 src/main/ipc/pty/delivery/producer-sync.ts
 2 src/main/ipc/pty/delivery/wire-session.ts
+1 src/main/ipc/pty/delivery/write-input.ts # BAD-2383: the kept pane marks are read once per start (fork-pane-agent-marks.json, a few KB) and then served from memory; a mark must be known before the first line or caller is judged (BAD-2277)
 2 src/main/ipc/pty/ipc/codex-shared-server.ts
 1 src/main/ipc/pty/ipc/pty-management.ts
 1 src/main/ipc/pty/provider/local-configure.ts
+1 src/main/ipc/pty/provider/state-cleanup.ts # BAD-2383: the kept pane marks are read once per start (fork-pane-agent-marks.json, a few KB) and then served from memory; a mark must be known before the first line or caller is judged (BAD-2277)
 1 src/main/ipc/pty/register-handlers.ts
 1 src/main/ipc/pty/register-headless-runtime.ts
+1 src/main/ipc/pty/runtime/runtime-pty-write.ts # BAD-2383: the kept pane marks are read once per start (fork-pane-agent-marks.json, a few KB) and then served from memory; a mark must be known before the first line or caller is judged (BAD-2277)
 1 src/main/ipc/pty/spawn/spawn-begin.ts
+1 src/main/ipc/pty/spawn/spawn-commit-publication.ts # BAD-2383: the kept pane marks are read once per start (fork-pane-agent-marks.json, a few KB) and then served from memory; a mark must be known before the first line or caller is judged (BAD-2277)
 2 src/main/ipc/pty/spawn/spawn-host-env.ts
 1 src/main/ipc/pty/spawn/spawn-options-assembly.ts
 2 src/main/ipc/register-core-handlers/lazy-account-and-diagnostic-ipc-handlers.ts # diagnostics charge moved from direct registration; the module imports on first invoke, so mkdirSync never runs at boot
@@ -681,7 +691,7 @@
 1 src/main/mcp-servers/terminal/terminal-mcp-launch.ts # the stale-terminal count reads the host list once per count (after an MCP edit or a host start), in place of one read per terminal
 1 src/main/mcp-servers/terminal/terminal-mcp-servers.ts # wslGuestOrcaLauncher: the managed WSL CLI launcher, resolved once per data folder per run
 2 src/main/mcp-servers/terminal/terminal-mcp-wsl-servers.ts # resolves the managed WSL CLI launcher (getManagedWslCliDir) once per data folder per run
-1 src/main/memory/hydrate-local-pty-registry.ts
+2 src/main/memory/hydrate-local-pty-registry.ts # BAD-2383: the kept pane marks are read once per start (fork-pane-agent-marks.json, a few KB) and then served from memory; a mark must be known before the first line or caller is judged (BAD-2277)
 13 src/main/mimo/hook-service.ts
 1 src/main/muse-usage/muse-usage-provider.ts
 1 src/main/muse-usage/store.ts

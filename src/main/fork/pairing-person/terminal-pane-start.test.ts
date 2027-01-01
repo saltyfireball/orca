@@ -11,6 +11,7 @@ import { join } from 'node:path'
 import type { ChildProcess } from 'node:child_process'
 import { z } from 'zod'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { personTypes } from './pane-person-line.test-fixture'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
 import { defineMethod } from '../../runtime/rpc/core'
@@ -27,7 +28,6 @@ import { PAIRING_AGENT_ENV_MARKERS } from '../../../shared/fork/pairing-person'
 import { registerPty, unregisterPty } from '../../memory/pty-registry'
 import { forkRequireOwnerPerson } from './pairing-person-rpc'
 import { setForkPairingPersonConfirm } from './pairing-person-gate'
-import { forkNoteRendererPaneInput } from './terminal-agent-typed'
 import { standInCliCall, standInPane, type StandInPane } from './socket-cli-stand-in.test-fixture'
 
 const posix = process.platform === 'linux' || process.platform === 'darwin'
@@ -243,7 +243,7 @@ describe.runIf(posix)('every route that starts a pane marks it when an agent cal
       await call('claude', 'agentTeams.tmuxCompat', { pane: 'pty-team', keys: 'x\r' })
     ).toMatchObject({ ok: true })
     expect((await shell.run()).ok).toBe(false)
-    forkNoteRendererPaneInput('pty-team', 'driving', '\r')
+    await personTypes('pty-team', '\r')
     expect(await shell.run()).toMatchObject({ ok: true, result: { done: true } })
     await call('claude', 'agentTeams.tmuxCompat', { pane: 'pty-team', keys: 'orca resume' })
     expect(await shell.run()).toMatchObject({ ok: true, result: { done: true } })

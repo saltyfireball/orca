@@ -13,6 +13,7 @@ import {
   isDrivingInputKind,
   type TerminalInputKind
 } from '#shared/terminal/input/terminal-input-kind'
+import { forkHoldRuntimeWrite } from '../../../fork/pairing-person/pane-line-hold'
 import { forkNoteRuntimePaneWrite } from '../../../fork/pairing-person/terminal-agent-typed'
 
 type RuntimeWriteDeps = Pick<PtyRuntimeControllerDeps, 'runtime' | 'pendingHeldInputWriteByPty'>
@@ -109,9 +110,11 @@ export function writePtyFromRuntimeController(
   }
 
   // Fork BAD-1862: a line an agent's RPC call submits here marks the pane.
-  forkNoteRuntimePaneWrite(ptyId, inputKind, data)
+  const read = forkNoteRuntimePaneWrite(ptyId, inputKind, data)
   // Keep phone, CLI and agent writes ordered behind held-input writes during a window move (REVIEW-55731).
   const heldMap = deps.pendingHeldInputWriteByPty
+  // Fork BAD-2383: the line waits until what runs in the pane is read.
+  forkHoldRuntimeWrite(heldMap, ptyId, read)
   const heldTail = heldMap?.get(ptyId)
   if (options?.waitForSettlement) {
     return heldMap && heldTail

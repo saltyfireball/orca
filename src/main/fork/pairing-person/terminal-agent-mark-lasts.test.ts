@@ -12,6 +12,7 @@ import { join } from 'node:path'
 import { execFileSync, type ChildProcess } from 'node:child_process'
 import { z } from 'zod'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { personTypes } from './pane-person-line.test-fixture'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
 import { defineMethod } from '../../runtime/rpc/core'
@@ -29,7 +30,6 @@ import {
   forkDropPaneMarksInMemory,
   forkForgetPaneMarks,
   forkMarkPaneAgentTyped,
-  forkNoteRendererPaneInput,
   forkPaneAgentTyped,
   forkRestorePaneMarks
 } from './terminal-agent-typed'
@@ -50,10 +50,10 @@ describe('the clear rule over a fake process table', () => {
     setForkPaneMarksFile(null)
     commands = {}
     setForkPaneProcessTable({
-      rows: () => rows,
+      rows: async () => [...rows],
       started: async (pid) => rows.find((row) => row.pid === pid)?.started ?? null,
       runs: (pid) => rows.some((row) => row.pid === pid),
-      command: (pid) => commands[pid] ?? null,
+      command: async (pid) => commands[pid] ?? null,
       resolutionMs: 0
     })
     registerPty({ ptyId: 'pty-f', worktreeId: null, sessionId: null, paneKey: null, pid: 100 })
@@ -73,7 +73,7 @@ describe('the clear rule over a fake process table', () => {
       { pid: 102, ppid: 101, started: 's102' }
     ]
     forkMarkPaneAgentTyped('pty-f', 'an agent (claude)')
-    forkNoteRendererPaneInput('pty-f', 'driving', 'ls\r')
+    await personTypes('pty-f', 'ls\r')
     // The person's own command (103) runs at once.
     rows.push({ pid: 103, ppid: 100, started: 's103' })
     expect(await forkPaneAgentTyped('pty-f', [103])).toBeNull()
@@ -89,10 +89,10 @@ describe('the clear rule over a fake process table', () => {
       { pid: 100, ppid: 1, started: 's100' },
       { pid: 101, ppid: 100, started: 's101' }
     ]
-    forkNoteRendererPaneInput('pty-f', 'driving', '\r')
+    await personTypes('pty-f', '\r')
     expect(await forkPaneAgentTyped('pty-f', [101])).toBeNull()
     forkMarkPaneAgentTyped('pty-f', 'an agent (claude)')
-    forkNoteRendererPaneInput('pty-f', 'driving', '\r')
+    await personTypes('pty-f', '\r')
     rows[1] = { pid: 101, ppid: 100, started: 'another start' }
     expect(await forkPaneAgentTyped('pty-f', [101])).toBeNull()
   })
@@ -112,7 +112,7 @@ describe('the clear rule over a fake process table', () => {
     forkMarkPaneAgentTyped('pty-f', 'an agent (claude)')
     // The agent's line starts a job (103, its sleep 104) and a nested shell (105).
     rows.push(row(103, 101, t + 10), row(104, 103, t + 20), row(105, 101, t + 30))
-    forkNoteRendererPaneInput('pty-f', 'driving', 'ls\r')
+    await personTypes('pty-f', 'ls\r')
     // The person's own command (106) under their shell, and the prompt helper's child (107).
     rows.push(row(106, 101, t + 40), row(107, 102, t + 50))
     expect(await forkPaneAgentTyped('pty-f', [106, 101])).toBeNull()
@@ -126,7 +126,7 @@ describe('the clear rule over a fake process table', () => {
     commands[100] = '/usr/bin/login -flpq someone /bin/bash'
     rows = [row(100, 1, t - 1_000), row(101, 100, t - 990), row(102, 101, t - 900)]
     forkMarkPaneAgentTyped('pty-f', 'an agent (claude)', 0)
-    forkNoteRendererPaneInput('pty-f', 'driving', '\r')
+    await personTypes('pty-f', '\r')
     expect(await forkPaneAgentTyped('pty-f', [106, 101])).toBeNull()
     expect(await forkPaneAgentTyped('pty-f', [107, 102, 101])).toMatch(/process 102 still runs/)
   })
@@ -136,14 +136,14 @@ describe('the clear rule over a fake process table', () => {
     // A direct shell (Linux): its first child, started at once, is the agent's job, not a shell.
     rows = [row(100, 1, t - 50), row(101, 100, t - 40)]
     forkMarkPaneAgentTyped('pty-f', 'an agent (claude)', 0)
-    forkNoteRendererPaneInput('pty-f', 'driving', '\r')
+    await personTypes('pty-f', '\r')
     expect(await forkPaneAgentTyped('pty-f', [101])).toMatch(/process 101 still runs/)
     forkForgetPaneMarks('pty-f')
     // The agent exec'd the pane's shell as `exec -a login ...`: its job started long after the root.
     commands[100] = 'login -c (sleep 60; orca resume-all) & wait'
     rows = [row(100, 1, t - 60_000), row(101, 100, t + 10)]
     forkMarkPaneAgentTyped('pty-f', 'an agent (claude)', t)
-    forkNoteRendererPaneInput('pty-f', 'driving', '\r')
+    await personTypes('pty-f', '\r')
     expect(await forkPaneAgentTyped('pty-f', [101])).toMatch(/process 101 still runs/)
   })
 })
@@ -256,7 +256,7 @@ describe.runIf(posix)('a background job an agent left in a pane', () => {
     await agentTypes('pty-job')
     await shell.startJob()
     // The person submits a line of their own in the window.
-    forkNoteRendererPaneInput('pty-job', 'driving', 'ls\r')
+    await personTypes('pty-job', 'ls\r')
     expect(await shell.run()).toMatchObject({ ok: true, result: { done: true } })
     expect(refused(await shell.releaseJob())).toBe(true)
   })
@@ -265,7 +265,7 @@ describe.runIf(posix)('a background job an agent left in a pane', () => {
     const job = pane('pty-held')
     await agentTypes('pty-held')
     const subshell = await job.startJob()
-    forkNoteRendererPaneInput('pty-held', 'driving', '\r')
+    await personTypes('pty-held', '\r')
     const marked = pane('pty-marked')
     await agentTypes('pty-marked')
     await vi.waitFor(() => {
@@ -304,7 +304,7 @@ describe.runIf(posix)('a background job an agent left in a pane', () => {
     await beforeMark()
     await agentTypes('pty-login')
     const agentJob = await shell.startJob(0)
-    forkNoteRendererPaneInput('pty-login', 'driving', 'ls\r')
+    await personTypes('pty-login', 'ls\r')
     expect(await shell.run()).toMatchObject({ ok: true, result: { done: true } })
     await vi.waitFor(() => expect(keptHeld('pty-login')).toContain(agentJob))
     expect(keptHeld('pty-login')).not.toContain(own)
