@@ -29,13 +29,15 @@ export function acpStructuredPermissionHandler(
     const modeValue = child.options.configOptions.find(
       (option) => option.id === child.options.modeConfigId()
     )?.currentValue
+    // Fork (BAD-2366): in Plan the person answers, whatever access lies underneath.
+    const inPlan = modeValue === 'plan' || modeValue === child.spec.dialect.interactionModes?.plan
     const fullAccessConfirmed =
-      (child.permission === 'full-access' && running === 'full-access') ||
-      (child.permission === 'own' &&
-        child.launchArgsGrantFullAccess &&
-        running === 'own' &&
-        modeValue !== undefined &&
-        modeValue !== 'plan')
+      !inPlan &&
+      ((child.permission === 'full-access' && running === 'full-access') ||
+        (child.permission === 'own' &&
+          child.launchArgsGrantFullAccess &&
+          running === 'own' &&
+          modeValue !== undefined))
     let dialectChecked: boolean | undefined
     const isDialectRequest = (): boolean =>
       (dialectChecked ??= Boolean(

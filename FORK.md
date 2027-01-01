@@ -2098,6 +2098,12 @@ ones `SLRM-123 `).
     allowed in Plan, a writing MCP tool, an unlisted one, Bash and Write shown as cards; Full access
     back after Plan; nothing unasked in Plan from Ask or without a Full access launch; the mark read
     from a live listing, a failed server and a closed connection reading as not read-only).
+  - **Plan asks the person under Full access in ACP chats too (BAD-2366).** Orca answers the permission
+    requests of OpenCode, Kilo, MiMo and an older Copilot by itself in a Full access chat, and did so in
+    Plan. In Plan every request now shows its card. Full access without Plan answers alone as before, and
+    leaving Plan brings that back. OpenCode 1.19.6 was seen to ask for an edit in Plan where its own config
+    says `ask`. Code: `acp-structured-permission-handler.ts` (`inPlan`).
+    Test: `acp-plan-full-access.test.ts` (the real host and ACP adapter over a scripted agent).
   - **A Plan message never joins a Claude turn that can still write (BAD-2317).** A steer into a running
     Claude turn is read in that turn's mode, so a message sent under Plan ran where edits were allowed.
     It now follows the rule Codex already had: it waits for a turn of its own, its card says "Waits for a
@@ -19252,6 +19258,7 @@ Apply these in this order. Each one is a single commit.
 998. `BAD-2367 A pull request moved to another base is looked at for a conflict like after a push`
 999. `BAD-2372 A worker's done on the upper pull request of a stack counts the checks that the stack's base requires`
 1000. `BAD-2353 Rerun and Fix checks start nothing once a newer commit than the shown one is there`
+1001. `BAD-2366 In Plan, a permission request of OpenCode, Kilo, MiMo or an older Copilot reaches the person even with Full access`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -22552,6 +22559,8 @@ Upstream files only get short hooks, which keeps merges small:
   `structured-agent-session-update.ts`, `structured-agent-session-host-lifetime.ts` (read before the
   close, the line written after it), `automatic-install-blocking-work.ts`, `server-install-wait.ts` and
   the restart guard read it. A merge that drops one fails `chat-schedules.test.ts`.
+- Plan under Full access (BAD-2366): `acp-structured-permission-handler.ts` reads `inPlan` before it
+  answers by itself. A merge that drops it fails `acp-plan-full-access.test.ts`.
 - Cut messages (BAD-2311): `structured-agent-session-host-delivery.ts` calls `forkRecoverCutMessages`
   in `adoptOpened` and after a death proof; `hold-unsent` takes `cuts`, which `holdUnsent` in
   `journal-domain-input-recovery.ts` settles; `structured-agent-session-child-exit-settlement.ts` gives a
