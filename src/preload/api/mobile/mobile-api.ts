@@ -89,6 +89,7 @@ export type MobileApi = {
       olderPairingMethod?: true
       signedIn?: true
       keyFingerprint?: string
+      unused?: RuntimeAccessGrant['unused']
     }[]
   }>
   /** `stillSignedIn`: a phone signed in to Orca is off this computer, but not signed out yet.

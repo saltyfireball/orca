@@ -26,6 +26,21 @@ function when(ms: number): string {
   return ms > 0 ? new Date(ms).toISOString().slice(0, 16).replace('T', ' ') : '-'
 }
 
+/** BAD-2374: whether and when the device loses its access unused. */
+function unusedText(unused: ForkPairedDevice['unused']): string {
+  if (!unused) {
+    return ''
+  }
+  switch (unused.state) {
+    case 'kept':
+      return unused.by === 'server' ? 'kept (a server)' : 'kept'
+    case 'counting':
+      return `ends ${when(unused.endsAt).slice(0, 10)} if not used${unused.warned ? ' (soon)' : ''}`
+    case 'ended':
+      return `ended: not used since ${when(unused.lastUsedAt).slice(0, 10)}; approve lets it back in`
+  }
+}
+
 export function formatDeviceList(result: ForkDeviceListResult): string {
   const lines = [`Device approval is ${result.enabled ? 'on' : 'off'} on this host.`]
   if (result.devices.length === 0) {
@@ -39,7 +54,8 @@ export function formatDeviceList(result: ForkDeviceListResult): string {
       'KIND'.padEnd(7),
       'STATUS'.padEnd(14),
       'CODE'.padEnd(9),
-      'LAST SEEN'
+      'LAST SEEN'.padEnd(16),
+      'ACCESS'
     ].join('  ')
   )
   for (const device of result.devices) {
@@ -51,8 +67,11 @@ export function formatDeviceList(result: ForkDeviceListResult): string {
         (device.scope === 'mobile' ? 'phone' : 'desktop').padEnd(7),
         STATUS_LABEL[device.status].padEnd(14),
         (device.code ?? '').padEnd(9),
-        when(device.lastSeenAt)
-      ].join('  ')
+        when(device.lastSeenAt).padEnd(16),
+        unusedText(device.unused)
+      ]
+        .join('  ')
+        .trimEnd()
     )
   }
   return lines.join('\n')
@@ -68,12 +87,21 @@ function incompatible(error: unknown): never {
   throw error
 }
 
-async function act(ctx: HandlerContext, method: string, verb: string): Promise<void> {
+async function act(
+  ctx: HandlerContext,
+  method: string,
+  verb: string,
+  extra: Record<string, unknown> = {}
+): Promise<void> {
   const target = getRequiredStringFlag(ctx.flags, 'target')
   // BAD-1374, BAD-1393: who asked; an agent's approve, deny or revoke waits for a person. An older
   // host drops the fields.
   const result = await ctx.client
-    .call<ForkDeviceActionResult>(method, { target, ...forkCliCallerReport(ctx.flags) })
+    .call<ForkDeviceActionResult>(method, {
+      target,
+      ...extra,
+      ...forkCliCallerReport(ctx.flags)
+    })
     .catch(incompatible)
   printResult(result, ctx.json, (r) => `${r.name} (${r.deviceId.slice(0, 12)}): ${verb}`)
 }
@@ -120,5 +148,14 @@ export const FORK_DEVICE_APPROVAL_HANDLERS: Record<string, CommandHandler> = {
   },
   'devices approve': (ctx) => act(ctx, 'fork.devices.approve', 'approved'),
   'devices deny': (ctx) => act(ctx, 'fork.devices.deny', 'denied and removed'),
-  'devices revoke': (ctx) => act(ctx, 'fork.devices.revoke', 'removed')
+  'devices revoke': (ctx) => act(ctx, 'fork.devices.revoke', 'removed'),
+  'devices keep': async (ctx) => {
+    const keep = !ctx.flags.has('off')
+    await act(
+      ctx,
+      'fork.devices.keep',
+      keep ? 'kept, also when nobody uses it' : 'no longer kept; its days count from now',
+      { keep }
+    )
+  }
 }

@@ -69,6 +69,26 @@ export const narrowTwelveLinksTop = listFixture(12, NARROWEST_WIDTH)
 export const narrowTwelveLinksBottom = listFixture(12, NARROWEST_WIDTH, scrollList('bottom'))
 export const narrowTwelveLinksRevokeFocused = listFixture(12, NARROWEST_WIDTH, focusRevoke)
 
+// Fork (BAD-2374): a link that counts down, one the owner was warned of, one that ended, one kept.
+const UNUSED: RuntimeAccessGrant['unused'][] = [
+  { state: 'counting', endsAt: NEWEST + 2000 * HOUR, warned: false },
+  { state: 'counting', endsAt: NEWEST + 300 * HOUR, warned: true },
+  { state: 'ended', endedAt: NEWEST, lastUsedAt: NEWEST - 2200 * HOUR }
+]
+export const narrowUnusedLinks = defineFixture({
+  width: NARROWEST_WIDTH,
+  render: () => (
+    <RuntimeAccessGrantList
+      className="border-t border-border/40 pt-3"
+      grants={links(3).map((grant, index) => ({ ...grant, unused: UNUSED[index] }))}
+      currentGrantId="link-0"
+      isLoading={false}
+      revokingGrantId={null}
+      onRevoke={() => {}}
+    />
+  )
+})
+
 // Notices make rows taller than the 3.5-row cap; three links still show in full, unscrolled.
 export const narrowThreeLinksWithNotices = defineFixture({
   width: NARROWEST_WIDTH,

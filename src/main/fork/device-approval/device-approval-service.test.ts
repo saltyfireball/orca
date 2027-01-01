@@ -20,9 +20,11 @@ function row(deviceId: string, extra: Partial<DeviceEntry> = {}): DeviceEntry {
 function setup(rows: DeviceEntry[], dir: string) {
   const devices = [...rows]
   const settings = { forkDeviceApproval: false }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: approval reads only these three.
   const registry = {
     getDevice: (id: string) => devices.find((entry) => entry.deviceId === id) ?? null,
-    listDevices: () => devices
+    listDevices: () => devices,
+    isReadable: () => true
   } as unknown as DeviceRegistry
   const server = {
     getDeviceRegistry: () => registry,

@@ -135,6 +135,7 @@ import {
 import { ForkDeputyActParams, ForkDeputyLogParams, ForkDeputyStatusParams } from '../fork/deputy'
 import {
   ForkDelegatedOwnerMarksParams,
+  ForkDeviceKeepParams,
   ForkDeviceListParams,
   ForkDeviceMarkOwnParams,
   ForkDeviceTargetParams
@@ -2317,6 +2318,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'fork.devices.approve': ForkDeviceTargetParams,
   'fork.devices.delegatedOwnerMarks': ForkDelegatedOwnerMarksParams,
   'fork.devices.deny': ForkDeviceTargetParams,
+  'fork.devices.keep': ForkDeviceKeepParams,
   'fork.devices.list': ForkDeviceListParams,
   'fork.devices.markOwn': ForkDeviceMarkOwnParams,
   'fork.devices.revoke': ForkDeviceTargetParams,

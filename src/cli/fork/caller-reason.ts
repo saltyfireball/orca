@@ -29,6 +29,7 @@ export const CALLER_REASON_COMMANDS: ReadonlySet<string> = new Set([
   'devices approve',
   'devices deny',
   'devices revoke',
+  'devices keep',
   'devices reset-bot-homes',
   'resume-all',
   'command-guards allow',

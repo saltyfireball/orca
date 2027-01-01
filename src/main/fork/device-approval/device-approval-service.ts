@@ -41,9 +41,10 @@ import {
 } from './bot-share-approval'
 import { errorResponse } from '../../runtime/rpc/responses/rpc-response'
 import { ownerTokenStoreFor } from '../owner-token/owner-token-store'
+import { UnusedDevices, type UnusedDevicesServer } from '../unused-devices/unused-devices'
+import { UNUSED_DEVICE_DAYS, type ForkUnusedDeviceAccess } from '#shared/fork/unused-device-access'
 
-export type DeviceApprovalServer = {
-  getDeviceRegistry(): DeviceRegistry | null
+export type DeviceApprovalServer = UnusedDevicesServer & {
   // BAD-1619: teammates' devices on a shared bot; a row written there from outside waits here too.
   getBotShareDevices?(): BotShareDeviceStore | null
   revokeMobileDevice(deviceId: string): Promise<{ revoked: boolean }>
@@ -53,6 +54,7 @@ export type DeviceApprovalServer = {
 type ApprovalHost = {
   server: DeviceApprovalServer
   store: DeviceApprovalStore
+  unused: UnusedDevices
   enabled: () => boolean
 }
 
@@ -82,6 +84,7 @@ export function attachForkDeviceApproval(
   const host: ApprovalHost = {
     server,
     store: new DeviceApprovalStore(options.userDataPath),
+    unused: new UnusedDevices(server, options.runtime, options.userDataPath), // BAD-2374
     enabled: () => {
       try {
         lastKnown = forkDeviceApprovalEnabled(
@@ -99,6 +102,7 @@ export function attachForkDeviceApproval(
   // The request path holds the runtime, not the server.
   hosts.set(options.runtime, host)
   activeHost = host
+  host.unused.start()
   const notice = forkDeviceFileNotice(options.runtime)
   setForkDeviceFileNotice(notice) // BAD-1579
   attachForkBotShareRowNotice(options.runtime.parts.bots?.records, notice) // BAD-1619
@@ -148,6 +152,7 @@ function heldPending(host: ApprovalHost, held: DeviceEntry) {
   return host.store.pendingFor(held.deviceId) ?? host.store.recordAttempt(held.deviceId, Date.now())
 }
 
+const UNUSED = `This device was not used for ${UNUSED_DEVICE_DAYS} days, so its access ended.`
 const OUTSIDE =
   'This device was added to the device file from outside the app, so it waits for approval.'
 
@@ -172,7 +177,9 @@ export function forkDeviceApprovalAttachment(runtime: WeakKey): { host: boolean;
 export function forkDeviceApprovalWait(
   server: WeakKey,
   device: DeviceEntry,
-  method: string
+  method: string,
+  // BAD-2374: the connection says it is a server's.
+  fromServer = false
 ): string | null {
   const host = hosts.get(server)
   if (!host) {
@@ -198,11 +205,18 @@ export function forkDeviceApprovalWait(
     const why = heldWithoutKeyReason(forkDeviceRowsKeyProblem(registry)) ?? OUTSIDE
     return WAITING_DEVICE_METHODS.has(method) ? null : waitingMessage(pending.code, why)
   }
+  const ended = host.unused.endedRow(registry, device)
+  if (ended) {
+    const { code } = host.store.recordAttempt(ended.deviceId, Date.now())
+    return WAITING_DEVICE_METHODS.has(method) ? null : waitingMessage(code, UNUSED)
+  }
   if (chain.some((row) => host.store.isTrusted(row.deviceId))) {
+    host.unused.used(chain, Date.now(), fromServer)
     return null
   }
   const root = chain.at(-1) ?? device
   if (!host.enabled()) {
+    host.unused.used(chain, Date.now(), fromServer)
     // Why: a device that signed in while approval was off was let in; turning it on keeps it.
     void host.store.trust(root.deviceId)
     return null
@@ -216,9 +230,10 @@ export function forkDeviceApprovalRefusal(
   server: WeakKey,
   device: DeviceEntry,
   request: { id: string; method: string },
-  runtimeId: string
+  runtimeId: string,
+  fromServer = false
 ): string | null {
-  const wait = forkDeviceApprovalWait(server, device, request.method)
+  const wait = forkDeviceApprovalWait(server, device, request.method, fromServer)
   return wait
     ? JSON.stringify(
         errorResponse(request.id, { runtimeId }, FORK_DEVICE_APPROVAL_PENDING_CODE, wait)
@@ -241,7 +256,8 @@ function statusOf(
   row: DeviceEntry
 ): { status: ForkDeviceApprovalStatus; code?: string } {
   const chain = lineage(registry, row)
-  const held = heldRow(registry, chain)
+  // BAD-2374: an ended device reads as waiting, which every paired computer can already show.
+  const held = heldRow(registry, chain) ?? host.unused.endedRow(registry, row)
   if (held) {
     return { status: 'waiting', code: heldPending(host, held).code }
   }
@@ -260,12 +276,14 @@ export function listForkPairedDevices(marked?: ReadonlySet<string>): ForkDeviceL
   const { host, registry } = requireHost()
   const shares = host.server.getBotShareDevices?.() ?? null
   host.store.prunePending((id) => registry.getDevice(id) !== null || shares?.get(id) != null)
+  host.unused.sweep()
   const all = registry.listDevices()
   // BAD-1502: a phone that moved to a device key is one row, its key's; the token row it left stays hidden.
   const rows = all.filter((row) => !row.ephemeral && !isSupersededMobileTokenRow(row, all))
   const devices = rows.map((row) => {
     const { status, code } = statusOf(host, registry, row)
     const via = row.forkedFrom ?? row.parentDeviceId
+    const unused = host.unused.accessOf(registry, row)
     return {
       deviceId: row.deviceId,
       name: row.name,
@@ -275,6 +293,7 @@ export function listForkPairedDevices(marked?: ReadonlySet<string>): ForkDeviceL
       pairedAt: row.pairedAt,
       lastSeenAt: row.lastSeenAt,
       ...(via ? { via } : {}),
+      ...(unused ? { unused } : {}),
       // BAD-1502: only a row that can be marked carries it, so the window offers the button there alone.
       ...(marked && forkOwnerMarkable(row, (id) => registry.getDevice(id))
         ? { ownerMarked: marked.has(row.deviceId) }
@@ -328,6 +347,10 @@ export async function approveForkDevice(target: string): Promise<ForkDeviceActio
     forkApproveDeviceRows(registry, chain)
     saves.push(host.store.trust(held.deviceId))
   }
+  const ended = host.unused.endedRow(registry, row)
+  if (ended) {
+    saves.push(host.unused.letBackIn(registry, row), host.store.trust(ended.deviceId))
+  }
   saves.push(host.store.trust((chain.at(-1) ?? row).deviceId))
   if ((await Promise.all(saves)).includes(false)) {
     throw new Error(
@@ -359,7 +382,8 @@ export async function denyForkDevice(target: string): Promise<ForkDeviceActionRe
   const row = resolveTarget(host, registry, target)
   const chain = lineage(registry, row)
   // BAD-1579: a held row is removed itself, never the approved device it claims to descend from.
-  const root = heldRow(registry, chain) ?? chain.at(-1) ?? row
+  const root =
+    heldRow(registry, chain) ?? host.unused.endedRow(registry, row) ?? chain.at(-1) ?? row
   if (!host.store.pendingFor(root.deviceId) && !forkDeviceRowHeld(registry, root.deviceId)) {
     throw new Error(`${row.name} is not waiting for approval. Use "orca devices revoke" instead.`)
   }
@@ -373,4 +397,30 @@ export async function revokeForkDevice(target: string): Promise<ForkDeviceAction
   const row = resolveTarget(host, registry, target)
   await removeRow(host, row)
   return actionResult(row)
+}
+
+/** BAD-2374: keeps a device however long it goes unused, or counts again from now. */
+export async function keepForkDevice(
+  target: string,
+  keep: boolean
+): Promise<ForkDeviceActionResult> {
+  const { host, registry } = requireHost()
+  const row = resolveTarget(host, registry, target)
+  if (host.unused.endedRow(registry, row)) {
+    throw new Error(`${row.name} lost its access unused. Approve it first to let it back in.`)
+  }
+  if (!(await host.unused.keep(registry, row, keep))) {
+    throw new Error(`Could not save that for ${row.name}; it holds until this app restarts.`)
+  }
+  return actionResult(row)
+}
+
+/** BAD-2374: for the desktop's own lists of links and phones, which do not come from `orca devices`. */
+export function forkUnusedDeviceAccess(
+  server: WeakKey,
+  device: DeviceEntry
+): ForkUnusedDeviceAccess | null {
+  const host = hosts.get(server)
+  const registry = host?.server.getDeviceRegistry()
+  return host && registry ? host.unused.accessOf(registry, device) : null
 }

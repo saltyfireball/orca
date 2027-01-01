@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import type { ForkGlobalSettings } from './fork-global-settings'
 import { pairingCallerReportParams } from './pairing-caller-report-params'
+import type { ForkUnusedDeviceAccess } from './unused-device-access'
 
 /** The error code a waiting device gets; clients treat it as transient and keep their pairing. */
 export const FORK_DEVICE_APPROVAL_PENDING_CODE = 'device_approval_pending'
@@ -24,6 +25,8 @@ export type ForkPairedDevice = {
   /** Fork BAD-1150: the owner marked it as theirs; only in this computer's own window's list, and
    *  (BAD-1502) only on a phone paired straight to this computer, the one kind that can be marked. */
   ownerMarked?: boolean
+  /** Fork BAD-2374: when it loses its access unused; absent from older hosts and for an unused link. */
+  unused?: ForkUnusedDeviceAccess
 }
 
 export type ForkDeviceListResult = { enabled: boolean; devices: ForkPairedDevice[] }
@@ -39,6 +42,15 @@ export const ForkDeviceTargetParams = lazyZodSchema(() =>
   })
 )
 export type ForkDeviceTargetParams = z.infer<typeof ForkDeviceTargetParams>
+
+/** Fork BAD-2374: keep a device however long it goes unused, or stop keeping it. */
+export const ForkDeviceKeepParams = lazyZodSchema(() =>
+  z.object({
+    target: z.string().trim().min(1).max(200),
+    keep: z.boolean(),
+    ...pairingCallerReportParams()
+  })
+)
 
 export function forkDeviceApprovalEnabled(
   settings: Pick<ForkGlobalSettings, 'forkDeviceApproval'> | null | undefined

@@ -9,6 +9,7 @@ import { cn } from '@/lib/class-names'
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { LegacyEncryptionNotice } from '../../legacy-encryption-notice'
+import { ForkUnusedDeviceLine } from '@/fork/unused-devices/unused-device-text'
 
 function formatAccessTimestamp(timestamp: number, intlLocale: string = getIntlLocale()): string {
   return new Intl.DateTimeFormat(intlLocale, {
@@ -174,6 +175,7 @@ export function RuntimeAccessGrantList({
                           'Not used yet'
                         )}
                   </div>
+                  <ForkUnusedDeviceLine unused={grant.unused} />
                   {grant.usesLegacyEncryption ? (
                     <LegacyEncryptionNotice
                       message={t(

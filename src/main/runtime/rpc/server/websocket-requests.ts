@@ -122,7 +122,8 @@ export class WebSocketRequests {
       return
     }
     // Fork SLRM-2271 (FORK.md "Device approval"): a device waiting for approval gets no access.
-    if (forkRefusedUnapprovedDevice(this.host.runtime, device, request, reply)) {
+    const capabilities = authenticatedSocket?.clientCapabilities
+    if (forkRefusedUnapprovedDevice(this.host.runtime, device, request, reply, capabilities)) {
       return
     }
     if (this.host.accountPhones.refuses(device.accountPhone, request.method)) {

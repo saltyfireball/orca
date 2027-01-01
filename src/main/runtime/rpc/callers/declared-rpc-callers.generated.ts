@@ -886,6 +886,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'fork.devices.approve': CALLERS_0,
   'fork.devices.delegatedOwnerMarks': CALLERS_0,
   'fork.devices.deny': CALLERS_0,
+  'fork.devices.keep': CALLERS_0,
   'fork.devices.list': CALLERS_0,
   'fork.devices.markOwn': CALLERS_0,
   'fork.devices.revoke': CALLERS_0,

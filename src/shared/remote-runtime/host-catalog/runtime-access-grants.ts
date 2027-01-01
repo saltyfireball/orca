@@ -1,3 +1,5 @@
+import type { ForkUnusedDeviceAccess } from '../../fork/unused-device-access'
+
 export type RuntimeAccessGrant = {
   deviceId: string
   name: string
@@ -9,6 +11,8 @@ export type RuntimeAccessGrant = {
   olderPairingMethod?: true
   /** The client that opened the link has its own credential now; the link lets nobody else in. */
   linkUsedUp?: true
+  /** Fork (BAD-2374): when it loses its access unused. */
+  unused?: ForkUnusedDeviceAccess
 }
 
 // \p{Nd}: the date follows the host locale, which may not use ASCII digits.

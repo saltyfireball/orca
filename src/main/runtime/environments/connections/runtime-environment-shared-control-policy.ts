@@ -15,6 +15,7 @@ import {
   noteWslHostIdleStop
 } from '../../../wsl/host-lifecycle/wsl-host-idle-stop'
 import { createDesktopSharedControlRequestHandler } from '../requests/desktop-staged-reply-policy'
+import { forkServerClientCapabilities } from '../../../fork/unused-devices/server-client-capability'
 
 type SshTunnelPreparation = (environmentId: string) => Promise<void>
 let prepareSshTunnel: SshTunnelPreparation = async () => {}
@@ -42,7 +43,9 @@ export function sharedControlEnvironmentPolicy(
   | 'onSocketClosed'
 > {
   return {
-    clientCapabilities: desktopRuntimeClientCapabilities(environmentId),
+    clientCapabilities: forkServerClientCapabilities(
+      desktopRuntimeClientCapabilities(environmentId)
+    ),
     handleRequest: createDesktopSharedControlRequestHandler(),
     isManuallyDisconnected: () => isRuntimeEnvironmentManuallyDisconnected(environmentId),
     isCapabilityPaused: () => isRuntimeEnvironmentCapabilityPaused(environmentId),

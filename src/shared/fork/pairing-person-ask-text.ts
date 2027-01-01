@@ -21,6 +21,7 @@ export const PAIRING_PERSON_ACTION_VERB: Record<PairingPersonAction, string> = {
     'change an owner-only setting (one that limits agents, or an address or command the app uses)',
   'deny-device': 'deny a waiting device',
   'revoke-device': 'remove a paired device',
+  'keep-device': 'choose whether a paired device keeps its access when nobody uses it',
   'reset-bot-homes': "clear a paired computer's bot-homes claim",
   'guard-resume': 'lift a guard pause',
   'guard-cap': "change a chat's or a Run's spend cap",

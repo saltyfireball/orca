@@ -5,6 +5,7 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { PairedMobileDevice } from '../../../mobile/paired-mobile-devices'
 import { LegacyEncryptionNotice } from '../../legacy-encryption-notice'
 import { SettingsGroupScrollRows } from '../../section-layout/SettingsGroup'
+import { ForkUnusedDeviceLine } from '@/fork/unused-devices/unused-device-text'
 
 type MobilePairedDevicesSectionProps = {
   devices: readonly PairedMobileDevice[]
@@ -54,6 +55,7 @@ export function MobilePairedDevicesSection({
                       <span className="ml-2 font-mono text-[11px]">{device.keyFingerprint}</span>
                     ) : null}
                   </div>
+                  <ForkUnusedDeviceLine unused={device.unused} />
                   {device.usesLegacyEncryption ? (
                     <LegacyEncryptionNotice
                       message={t(

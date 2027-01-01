@@ -3,6 +3,7 @@
 import { defineMethod } from '../../core'
 import {
   ForkDelegatedOwnerMarksParams,
+  ForkDeviceKeepParams,
   ForkDeviceListParams,
   ForkDeviceMarkOwnParams,
   ForkDeviceTargetParams
@@ -14,6 +15,7 @@ import {
 import {
   approveForkDevice,
   denyForkDevice,
+  keepForkDevice,
   listForkPairedDevices,
   revokeForkDevice
 } from '../../../../fork/device-approval/device-approval-service'
@@ -92,6 +94,18 @@ export const FORK_DEVICE_APPROVAL_METHODS = [
     handler: async (params, context) => {
       await forkRequireOwnerPerson(context, 'revoke-device', params, `Device: ${params.target}.`)
       return revokeForkDevice(params.target)
+    }
+  }),
+  // BAD-2374: a device kept for good, however long it goes unused.
+  defineMethod({
+    name: 'fork.devices.keep',
+    permission: 'host-admin',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: ForkDeviceKeepParams,
+    handler: async (params, context) => {
+      await forkRequireOwnerPerson(context, 'keep-device', params, `Device: ${params.target}.`)
+      return keepForkDevice(params.target, params.keep)
     }
   })
 ] as const

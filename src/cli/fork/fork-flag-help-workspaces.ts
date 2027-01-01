@@ -102,6 +102,10 @@ export const FORK_WORKSPACE_FLAG_HELP: ForkFlagHelp = {
   'devices revoke': {
     target: TARGET_HELP
   },
+  'devices keep': {
+    target: TARGET_HELP,
+    off: ['', 'Stop keeping it; its 90 days count from now']
+  },
   'devices reset-bot-homes': {
     installation: ['<id>', 'The installation id a refused cleanup or `devices bot-homes` names']
   },

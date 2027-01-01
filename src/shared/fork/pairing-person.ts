@@ -67,6 +67,8 @@ export type OwnerControlAction =
   | 'guard-setting'
   | 'deny-device'
   | 'revoke-device'
+  // BAD-2374: whether a paired device that goes unused keeps its access.
+  | 'keep-device'
   | 'reset-bot-homes'
   // BAD-1443: `orca guards resume`, `guards cap` and `guards automation-cap`.
   | 'guard-resume'
@@ -153,6 +155,7 @@ export const PAIRING_PERSON_ACTION_TEXT: Record<PairingPersonAction, string> = {
     'a change to an owner-only setting (one that limits agents, or an address or command the app uses)',
   'deny-device': 'denying a waiting device',
   'revoke-device': 'removing a paired device',
+  'keep-device': 'choosing whether a paired device keeps its access when nobody uses it',
   'reset-bot-homes': "clearing a paired computer's bot-homes claim",
   'guard-resume': 'lifting a guard pause',
   'guard-cap': "a change to a chat's or a Run's spend cap",

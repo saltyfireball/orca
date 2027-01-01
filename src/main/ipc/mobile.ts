@@ -1,4 +1,5 @@
 import { formatDeviceKeyFingerprint } from '../runtime/rpc/server/pairing/device-key-fingerprint'
+import { forkUnusedDeviceAccess } from '../fork/device-approval/device-approval-service'
 import { usesLegacyE2EE } from '../runtime/rpc/server/pairing/device-sighting'
 import type { IpcHandleListener, IpcHandleRegistrar } from './lazy-ipc-group'
 import type { RuntimeAccessGrant } from '../../shared/remote-runtime/host-catalog/runtime-access-grants'
@@ -33,7 +34,8 @@ import {
 
 function toRuntimeAccessGrant(
   device: DeviceEntry,
-  devices: readonly DeviceEntry[]
+  devices: readonly DeviceEntry[],
+  unused: RuntimeAccessGrant['unused'] | null
 ): RuntimeAccessGrant {
   return {
     deviceId: device.deviceId,
@@ -41,6 +43,7 @@ function toRuntimeAccessGrant(
     createdAt: device.pairedAt,
     lastSeenAt: device.lastSeenAt > 0 ? device.lastSeenAt : null,
     usesLegacyEncryption: usesLegacyE2EE(device),
+    ...(unused ? { unused } : {}),
     ...(usesOlderPairingMethod(device, devices) ? { olderPairingMethod: true as const } : {}),
     // Rows from before single-use links never had a ticket, and theirs still work.
     ...(device.ticketFirstSeenAt !== undefined && device.ticket !== true
@@ -142,6 +145,7 @@ export function registerMobileHandlers(
         .filter((d) => isPairedMobileDevice(d) && !isSupersededMobileTokenRow(d, all))
         .map((d) => {
           const keyFingerprint = formatDeviceKeyFingerprint(d.devicePublicKeyB64)
+          const unused = forkUnusedDeviceAccess(rpcServer, d) // Fork BAD-2374
           return {
             deviceId: d.deviceId,
             name: d.name,
@@ -150,7 +154,8 @@ export function registerMobileHandlers(
             usesLegacyEncryption: usesLegacyE2EE(d),
             ...(d.accountPhone ? { signedIn: true as const } : {}),
             ...(usesOlderPairingMethod(d, all) ? { olderPairingMethod: true as const } : {}),
-            ...(keyFingerprint ? { keyFingerprint } : {})
+            ...(keyFingerprint ? { keyFingerprint } : {}),
+            ...(unused ? { unused } : {})
           }
         })
     }
@@ -168,7 +173,7 @@ export function registerMobileHandlers(
         // A relayed client's child is its desktop's to manage, and goes with that desktop's grant.
         .filter((d) => d.scope === 'runtime' && d.parentDeviceId === undefined)
         .sort((a, b) => b.pairedAt - a.pairedAt)
-        .map((d) => toRuntimeAccessGrant(d, all))
+        .map((d) => toRuntimeAccessGrant(d, all, forkUnusedDeviceAccess(rpcServer, d)))
     }
   })
 

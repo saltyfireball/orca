@@ -23,6 +23,9 @@ export const ROWS_RECORD_ORCAD_SERVES_FILE = 'fork-device-rows-key.orcad-serves'
 export const DEVICE_ROWS_KEYED_COPY_FILE = 'fork-device-rows.keyed.json'
 export const BOT_SHARE_ROWS_KEYED_COPY_FILE = 'fork-bot-share-device-rows.keyed.json'
 
+/** BAD-2374: when each paired device was last used, and which lost their access unused. */
+export const UNUSED_DEVICES_FILE = 'fork-unused-devices.json'
+
 export const PAIRING_FILES = [
   DEVICE_REGISTRY_FILE,
   // Upstream: the host's E2EE key pair, and the phones a bot was shared with.
@@ -31,6 +34,7 @@ export const PAIRING_FILES = [
   // The fork's device approval (SLRM-2271), the owner's own devices (BAD-1150), and the record.
   'fork-device-approvals.json',
   'fork-owner-devices.json',
+  UNUSED_DEVICES_FILE,
   DEVICE_ROWS_RECORD_FILE,
   BOT_SHARE_ROWS_RECORD_FILE,
   DEVICE_ROWS_KEYED_COPY_FILE,

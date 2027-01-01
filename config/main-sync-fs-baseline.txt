@@ -208,6 +208,7 @@
 2 src/main/fork/endpoint-failover/endpoint-routes-file.ts # one cached read when the store or file is first opened; later reads and writes use the in-memory copy (SLRM-2408)
 1 src/main/fork/fork-app-identity.ts
 11 src/main/fork/shared-stock-data.ts
+1 src/main/fork/unused-devices/unused-device-record.ts # BAD-2374: one read as the RPC server is made, before a device can connect; later reads use the in-memory copy and every write is async
 3 src/main/fork/usage-ledger/usage-ledger-file.ts
 1 src/main/fork/webhooks/webhook-store.ts # one cached read when the store or file is first opened; later reads and writes use the in-memory copy (SLRM-2408)
 1 src/main/fork/worktree-ports/worktree-port-registry.ts

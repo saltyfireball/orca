@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import { onPairedServerChanged } from '@/lib/remote-pairing/paired-server-change'
 import { createListenerSet } from '#shared/collections/listener-set'
+import type { ForkUnusedDeviceAccess } from '#shared/fork/unused-device-access'
 
 export type PairedMobileDevice = {
   deviceId: string
@@ -15,6 +16,8 @@ export type PairedMobileDevice = {
   signedIn?: true
   // Short 4x4 uppercase hex SHA-256 fingerprint of the device's Ed25519 public key.
   keyFingerprint?: string
+  // Fork (BAD-2374): when it loses its access unused.
+  unused?: ForkUnusedDeviceAccess
 }
 
 type PairedMobileDevicesSnapshot = {

@@ -5,6 +5,7 @@ export const FORK_DEVICE_APPROVAL_KEYS = [
   'devices approve',
   'devices deny',
   'devices revoke',
+  'devices keep',
   'devices bot-homes',
   'devices reset-bot-homes'
 ]

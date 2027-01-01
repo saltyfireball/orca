@@ -1080,6 +1080,26 @@ ones `SLRM-123 `).
     alone. When the port cannot be opened again on 127.0.0.1 it stays on the network until the next start.
   - Code: `src/main/fork/network-port/network-port-need.ts`. Test: `network-port-lifetime.test.ts`, real
     sockets.
+- **A device nobody uses loses its access (BAD-2374).** A paired phone or computer kept its access for
+  ever, so one that was sold or lost could connect until someone removed it by hand.
+  - A device not used for 90 days is refused. Use is a request that is let in or an open connection, and it
+    counts for the device it was paired through too; a refused device's knocking does not count. Every
+    device counts from the update, or from its pairing.
+  - **The warning.** After 76 days the owner gets one notice (desktop, the inbox's webhook and command, the
+    paired phones and computers), and the lists say when the access ends. It ends only after 14 more days
+    on which this computer ran, one counted per day at most, so neither a clock that jumps nor a computer
+    that was off for months ends a device. Any use takes the warning back.
+  - **Ended** is not removed: the row stays and says why. `orca devices approve`, or Let back in under
+    Settings > Blackfish > Device approval, lets it in again; Remove removes it. To an older paired
+    computer it reads as waiting for approval. This works with Device approval off too.
+  - **Kept.** `orca devices keep <target>` (`--off` to stop), or Keep on the card; an agent's waits for a
+    person. A server paired with this one is kept without asking: orcad and `orca serve` name themselves on
+    their connection (`fork.server-client.v1`). One too old to do so counts like any computer.
+  - Not counted: unused links (BAD-2208 ends those), a browser on this computer, and the devices of
+    teammates a bot is shared with.
+  - State: `fork-unused-devices.json` in the data folder, in `PAIRING_FILES`. Unreadable or gone, every
+    count starts again. Code: `src/main/fork/unused-devices/`. Test: `unused-devices.test.ts`, the real RPC
+    server and client sockets.
 - **Owner-only actions need a person (BAD-1393).** BAD-1374's question covers the owner's other
   controls too. Every agent on the host holds the owner's runtime token, so before this an agent's
   shell could release Pause all, raise its own spend cap, switch command guards off for every
@@ -19333,6 +19353,7 @@ Apply these in this order. Each one is a single commit.
 1007. `BAD-2370 orchestration dispatch --inject and orca agent launch ask the Run's spend cap as worker-start does`
 1008. `BAD-2371 The spend of a Claude in a terminal counts its sub-agents' files, each message once, so a cap, a goal's budget and the token usage view agree`
 1009. `BAD-2359 The usage-limit hold of a run in the Home chat or a chosen chat asks about the agent that chat runs on`
+1010. `BAD-2374 A paired device nobody used for 90 days is refused, after a warning that runs 14 days on this computer; the owner can keep a device or let it back in, and a paired server is kept`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -21895,6 +21916,11 @@ Upstream files only get short hooks, which keeps merges small:
   `serve-option-validation.ts`, `orcad-command-arguments.ts`, `serve-options.ts` and `serve-mode-argv.ts`, and
   `setForkPairingExpiry` is called by `orcad-runtime-rpc.ts` and `main-process-runtime-launch.ts`. A merge
   that drops a call fails `pairing-offer-life.test.ts`, except the desktop launch's and the CLI's.
+- A device nobody uses (BAD-2374): `websocket-requests.ts` passes the connection's capabilities to
+  `forkRefusedUnapprovedDevice`, and `runtime-environment-shared-control-policy.ts` wraps its own in
+  `forkServerClientCapabilities`; a merge that drops either fails `unused-devices.test.ts`. `mobile.ts` adds
+  `unused` to the phones and links it lists, and `RuntimeAccessGrantList.tsx` and
+  `MobilePairedDevicesSection.tsx` draw `ForkUnusedDeviceLine`; those have no test.
 - The network port's way back (BAD-2209): `pairing-parts.ts` calls `narrowWhenUnused` when the paired
   devices change; `websocket-listener.ts` holds it, asks `forkNetworkPortNeed`, and makes
   `ensureNetworkExposure` and `fenceExposure` wait for it; `ws-transport.ts` adds `moveListener`. A merge

@@ -16,6 +16,7 @@ export const FORK_DEVICE_APPROVAL_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS],
     notes: [
       'Device approval is off by default. Turn it on with `orca settings set forkDeviceApproval true` (on the server, or with --environment); a device paired after that waits until it is approved.',
+      'A device nobody uses for 90 days loses its access, 14 days after a warning. ACCESS shows when. `orca devices approve` lets it back in.',
       'Devices that were already paired when approval was turned on stay approved. A phone or re-keyed install paired through an approved device is approved with it.',
       HOST_NOTE
     ],
@@ -55,6 +56,19 @@ export const FORK_DEVICE_APPROVAL_COMMAND_SPECS: CommandSpec[] = [
     positionalArgs: ['target'],
     notes: ['Its open connections close at once.', TARGET_NOTE, HOST_NOTE],
     examples: ['orca devices revoke 3f2a9c']
+  },
+  {
+    path: ['devices', 'keep'],
+    summary: 'Keep a paired device, however long nobody uses it',
+    usage: 'orca devices keep <target> [--off] [--environment <name>] [--reason <text>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, CALLER_REASON_FLAG, 'target', 'off'],
+    positionalArgs: ['target'],
+    notes: [
+      'A paired server is kept unless you pass --off. With --off the 90 days count from now.',
+      TARGET_NOTE,
+      HOST_NOTE
+    ],
+    examples: ['orca devices keep 3f2a9c', 'orca devices keep 3f2a9c --off']
   },
   {
     path: ['devices', 'bot-homes'],

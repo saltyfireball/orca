@@ -26,6 +26,7 @@ import {
   SelectTrigger,
   SelectValue
 } from '../../components/ui/select'
+import { useForkUnusedDeviceText } from '../unused-devices/unused-device-text'
 
 type Props = {
   settings: GlobalSettings
@@ -43,14 +44,20 @@ function DeviceRow({
   device,
   busy,
   onAction,
-  onMarkOwn
+  onMarkOwn,
+  onKeep
 }: {
   device: ForkPairedDevice
   busy: boolean
   onAction: (method: RpcMethodName, target: string) => void
   onMarkOwn: (deviceId: string, own: boolean) => void
+  onKeep: (deviceId: string, keep: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const unusedText = useForkUnusedDeviceText()(device.unused)
+  // BAD-2374: an older computer reads an ended device as waiting; here its own words say why.
+  const ended = device.unused?.state === 'ended'
+  const kept = device.unused?.state === 'kept'
   const status: Record<ForkPairedDevice['status'], string> = {
     approved: t('fork.deviceApproval.status.approved', 'Approved'),
     waiting: t('fork.deviceApproval.status.waiting', 'Waiting, code {{code}}', {
@@ -72,7 +79,9 @@ function DeviceRow({
   return (
     <SettingsRow
       label={device.name}
-      description={`${kind} - ${status[device.status]}${mine}`}
+      description={[kind, ended ? null : `${status[device.status]}${mine}`, unusedText]
+        .filter(Boolean)
+        .join(' - ')}
       control={
         <div className="flex gap-2">
           {/* BAD-1150: only this computer's own list carries the mark, so a server's has no button. */}
@@ -88,6 +97,18 @@ function DeviceRow({
                 : t('fork.deviceApproval.markOwn', 'Mark as mine')}
             </Button>
           ) : null}
+          {device.unused && !ended ? (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={() => onKeep(device.deviceId, !kept)}
+            >
+              {kept
+                ? t('fork.unusedDevices.stopKeeping', 'Stop keeping')
+                : t('fork.unusedDevices.keep', 'Keep')}
+            </Button>
+          ) : null}
           {device.status === 'waiting' ? (
             <>
               <Button
@@ -96,7 +117,9 @@ function DeviceRow({
                 disabled={busy}
                 onClick={() => onAction('fork.devices.approve', device.deviceId)}
               >
-                {t('fork.deviceApproval.approve', 'Approve')}
+                {ended
+                  ? t('fork.unusedDevices.letBackIn', 'Let back in')
+                  : t('fork.deviceApproval.approve', 'Approve')}
               </Button>
               <Button
                 size="sm"
@@ -104,7 +127,9 @@ function DeviceRow({
                 disabled={busy}
                 onClick={() => onAction('fork.devices.deny', device.deviceId)}
               >
-                {t('fork.deviceApproval.deny', 'Deny')}
+                {ended
+                  ? t('fork.deviceApproval.remove', 'Remove')
+                  : t('fork.deviceApproval.deny', 'Deny')}
               </Button>
             </>
           ) : (
@@ -229,6 +254,7 @@ export function ForkDeviceApprovalSetting({ settings, updateSettings }: Props): 
           busy={busy}
           onAction={(method, target) => void act(method, { target })}
           onMarkOwn={(deviceId, own) => void act('fork.devices.markOwn', { deviceId, own })}
+          onKeep={(target, keep) => void act('fork.devices.keep', { target, keep })}
         />
       ))}
     </section>
