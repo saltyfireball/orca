@@ -1,6 +1,7 @@
 import { useCallback, type ReactElement } from 'react'
 import { THREAD_RECORDS_RUNTIME_CAPABILITY } from '../../../src/shared/remote-runtime/protocol/mobile-runtime-capabilities'
 import { sessionTabPaneKey } from '../../../src/shared/remote-runtime/session-graph/session-tab-pane-key'
+import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
 import { threadRowKey } from '../agents/agent-list-rows'
 import { rowThread } from '../agents/threads/row-thread'
 import { threadMenuActions } from '../agents/threads/thread-row-actions'
@@ -80,7 +81,8 @@ export function useSessionThreadActions(
     // Its snooze is only undone here, never counted down.
     thread: rowThread(thread, undefined, 0, changing === 'deleted' ? undefined : changing),
     waiting: agent.state === 'waiting' || agent.state === 'blocked',
-    title: markdownPreviewLine(title) || title
+    title: markdownPreviewLine(title) || title,
+    chat: chatPaneKeySessionId(agent.paneKey) ?? undefined
   }
   return { rows: threadMenuActions(subject, handlers, t), sheets }
 }
