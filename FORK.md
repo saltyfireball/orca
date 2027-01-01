@@ -8336,10 +8336,17 @@ ones `SLRM-123 `).
   - A chat with no schedule sleeps and updates as before.
   - The automatic close of a bot chat, the fork's and upstream's of a finished one, writes the line too
     (BAD-2351). When a bot chat closes is unchanged.
+  - A Claude chat kept over a quit (BAD-2360): the background service's idle stop does not count a schedule
+    and still ends the agent after its quiet time (30 minutes by default). At the quit Orca saves what was
+    scheduled (`fork-kept-schedules/` in the data folder), and the chat's next open writes the same line
+    once if the agent is gone. An agent still running takes its schedules back, so a second quit knows
+    them too. The line names the idle stop when the background service still says so, and otherwise that
+    the agent was stopped while Orca was closed (the service forgets, and a reboot ends it too). A
+    one-time schedule that was due before the agent ended counts as fired.
   - Limits: a crash writes no line; schedules a resumed agent brought along count only once it lists
     them; a managed server's update started by a person can wait up to the same 60 minutes. The
     updater's own busy wait does not count schedules, but the line is still written.
-  - Code: `src/main/fork/chat-schedules/`. Test: `chat-schedules.test.ts`.
+  - Code: `src/main/fork/chat-schedules/`. Test: `chat-schedules.test.ts`, `kept-schedules.test.ts`.
 
 - **Chat sleep: idle native chats give up their provider process (SLRM-2093).** Off by default
   (`forkChatSleep`, Settings > Blackfish). Stock Orca already has an idle sweep for native chats
@@ -19282,6 +19289,7 @@ Apply these in this order. Each one is a single commit.
 1002. `BAD-2361 Mail from another agent to a chat with a full context stays queued until the chat is compacted, cleared or continued, and the sender is told`
 1003. `BAD-2357 Control characters other than tab and line ends in a prompt or mail reach Claude as visible symbols; the chat keeps the text as written`
 1004. `BAD-2351 A bot chat closed automatically says which Claude schedule ended with it`
+1005. `BAD-2360 A Claude chat kept over a quit says on its next open which schedule ended when the background service stopped it`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -22593,6 +22601,11 @@ Upstream files only get short hooks, which keeps merges small:
   through `forkWithVisibleControlText` last. A merge that drops it fails `visible-control-text.test.ts`.
 - Schedules of a closed bot chat (BAD-2351): `lost-schedule-note.ts` lists the close reasons
   `fork-bot-chat-auto-close` and `bot-chat-finished`; an upstream rename of the second loses the line.
+- Schedules of a kept chat (BAD-2360): `structured-agent-session-host-lifetime.ts` calls
+  `forkSaveKeptSchedules` as it hands the agent off; `structured-agent-session-conversation-open.ts` calls
+  `forkSettleKeptSchedules` at the end of an open and when a kept agent proves gone;
+  `claude-structured-session-publication.ts` gives a reattached agent's `ClaudeLiveSchedules` the saved
+  ones. A merge that drops either of the first two fails `kept-schedules.test.ts`; the third has no test.
 - Cut messages (BAD-2311): `structured-agent-session-host-delivery.ts` calls `forkRecoverCutMessages`
   in `adoptOpened` and after a death proof; `hold-unsent` takes `cuts`, which `holdUnsent` in
   `journal-domain-input-recovery.ts` settles; `structured-agent-session-child-exit-settlement.ts` gives a

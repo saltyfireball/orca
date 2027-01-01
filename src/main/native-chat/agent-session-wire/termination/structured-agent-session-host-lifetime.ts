@@ -30,6 +30,7 @@ import {
   forkNoteLostSchedules,
   forkSchedulesLostBy
 } from '../../../fork/chat-schedules/lost-schedule-note'
+import { forkSaveKeptSchedules } from '../../../fork/chat-schedules/kept-schedules'
 import {
   detachProviderRelayForQuit,
   providerRelayHandedOffAtQuit
@@ -316,8 +317,15 @@ async function detachKeptAgentUnderSerialize(
   const handedOff = providerRelayHandedOffAtQuit(sessionId)
   const working = !reopening && (await runningRootTurnItemId(session.journal)) !== null
   const open = reopening ? null : (context.deps.adapter.relayOpenWork?.(sessionId, working) ?? null)
+  // Fork (BAD-2360): read before the hand-off, which ends this app's session with the agent.
+  const schedules = context.deps.adapter.pendingSchedules?.(sessionId, context.now()) ?? []
   if (!handedOff && !(await detachProviderRelayForQuit(sessionId, open))) {
     return false
+  }
+  if (session.child && !reopening) {
+    const { fence } = session.child
+    const record = context.deps.store.getConversation(sessionId)
+    await forkSaveKeptSchedules(context.deps, record, fence, schedules)
   }
   // The agent goes on: what the adapter would still write here (its own teardown settling the turn,
   // lines read past the last ack) is dropped, and the unacked lines replay at the next launch.

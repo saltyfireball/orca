@@ -223,6 +223,10 @@ export async function openStructuredAgentSessionConversationJournal(
         })
       }
     }
+    // Fork (BAD-2360): what a kept agent had scheduled, if it ended while Orca was closed.
+    if (!options.signal?.aborted) {
+      await fork.forkSettleKeptSchedules(deps, record, journal)
+    }
     if (forkKept) {
       fork.noteChatSurviveKeptOpen(sessionId, session, journal.cursor().sequence + 1)
     }
@@ -260,6 +264,9 @@ export async function settleGoneStructuredAgentSessionGeneration(
   const settled = await settleGoneGeneration(deps, r, session.journal, {
     readHistory: !session.child
   })
+  if (!session.child) {
+    await fork.forkSettleKeptSchedules(deps, r, session.journal)
+  }
   if (!settled.incomplete && !session.child) {
     deps.onKeptAgentGone?.(sessionId, r.currentFence, session.journal)
   }

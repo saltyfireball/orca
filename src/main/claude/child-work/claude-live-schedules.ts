@@ -25,10 +25,24 @@ export class ClaudeLiveSchedules {
   private wakeup = false
   private wakeupDueAt: number | null = null
   /** Fork (BAD-2314): how each schedule reads to a person, by cron id. */
-  private readonly described = new Map<string, Omit<ForkPendingSchedule, 'dueAt'>>()
+  private readonly described = new Map<string, Omit<ForkPendingSchedule, 'dueAt' | 'id'>>()
 
   /** `unlisted`: a resumed or kept agent may bring schedules only its own list settles. */
-  constructor(private unlisted = false) {}
+  constructor(
+    private unlisted = false,
+    /** Fork (BAD-2360): what a kept agent had scheduled when the last app let it go. */
+    kept: readonly ForkPendingSchedule[] = []
+  ) {
+    for (const { kind, dueAt, id = UNIDENTIFIED_CRON, when, prompt } of kept) {
+      if (kind === 'wakeup') {
+        this.wakeup = true
+        this.wakeupDueAt = dueAt
+      } else {
+        this.crons.set(id, dueAt)
+        this.describe(id, kind === 'recurring', when, prompt)
+      }
+    }
+  }
 
   get any(): boolean {
     return this.wakeup || this.crons.size > 0
@@ -64,7 +78,8 @@ export class ClaudeLiveSchedules {
           ...(this.described.get(id) ?? {
             kind: dueAt === null ? ('recurring' as const) : ('once' as const)
           }),
-          dueAt
+          dueAt,
+          ...(id ? { id } : {})
         }))
     ]
   }

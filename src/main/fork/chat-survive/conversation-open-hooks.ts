@@ -5,6 +5,7 @@ import { forkPauseAllKeepsHeldText } from '../pause-all/pause-all-held-notes'
 import { chatSurviveKeptWriter } from './chat-survive-kept-writer'
 import { waitForChatSurviveRecoveryAtOpen } from './chat-survive-open-wait'
 
+export { forkSettleKeptSchedules } from '../chat-schedules/kept-schedules'
 export { noteChatSurviveKeptOpen } from './chat-survive-kept-writer'
 
 /** Whether chat survive keeps this chat's writer: a provider held for adoption, or adopted, is a

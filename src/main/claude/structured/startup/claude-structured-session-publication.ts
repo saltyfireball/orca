@@ -24,6 +24,7 @@ import type { ClaudeStructuredSessionEvent } from '../lifecycle/claude-structure
 import { ClaudeBackgroundTaskTracker } from '../../background-tasks/claude-background-task-tracker'
 import { ClaudeChildWorkDecoder } from '../../child-work/claude-child-work-decoder'
 import { ClaudeLiveSchedules } from '../../child-work/claude-live-schedules'
+import { forkTakeKeptSchedules } from '../../../fork/chat-schedules/kept-schedules'
 import { ClaudeSlashCommandCatalog } from '../../command-catalog/claude-slash-command-catalog'
 import type { ClaudeStructuredLaunch } from '../launch/claude-structured-launch-resolution'
 import type { ClaudeAcquisitionLaunch } from '../launch/claude-structured-acquisition-launch'
@@ -190,7 +191,10 @@ export function createClaudeSessionPublication(input: {
         childWork.workflowMembers.has(id)
       ),
       childWork,
-      schedules: new ClaudeLiveSchedules(kept !== null || !!input.launch.options?.resume),
+      schedules: new ClaudeLiveSchedules(
+        kept !== null || !!input.launch.options?.resume,
+        kept ? forkTakeKeptSchedules(input.request.identity.sessionId) : []
+      ),
       // An unread catalog is unavailable, not empty.
       commands: new ClaudeSlashCommandCatalog(),
       dispatchSequence: 0,

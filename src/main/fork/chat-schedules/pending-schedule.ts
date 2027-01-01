@@ -3,6 +3,8 @@
 
 export type ForkPendingSchedule = {
   kind: 'wakeup' | 'once' | 'recurring'
+  /** The agent's id for a cron, so a reattached agent's own list still settles it (BAD-2360). */
+  id?: string
   /** Null for a recurring one, or when the agent did not say. */
   dueAt: number | null
   /** The agent's own words for when it fires, such as "Every hour". */
