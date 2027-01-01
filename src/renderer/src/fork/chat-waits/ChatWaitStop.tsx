@@ -2,7 +2,7 @@
 // project automation that runs once, no bot) has Stop, which deletes the wait unrun.
 import { useState } from 'react'
 import { toast } from 'sonner'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { botErrorMessage } from '@/components/bots/core/bot-presentation'
 import { deleteAutomationForTarget } from '@/components/automations/hosts/automation-host-client'
 import { RUN_LINK_BUTTON } from '@/components/native-chat/automation-run/automation-run-link-button'
@@ -17,15 +17,14 @@ export function ForkChatWaitStop({
   automation: Pick<BotAutomationFacts, 'id' | 'once' | 'bot'>
   target: RuntimeClientTarget | null | undefined
 }): React.JSX.Element | null {
+  const t = useTranslate()
   const [state, setState] = useState<'waiting' | 'stopping' | 'stopped'>('waiting')
   if (!automation.once || automation.bot) {
     return null
   }
   if (state === 'stopped') {
     return (
-      <span className="text-xs text-muted-foreground">
-        {translate('fork.chatWait.stopped', 'Stopped')}
-      </span>
+      <span className="text-xs text-muted-foreground">{t('fork.chatWait.stopped', 'Stopped')}</span>
     )
   }
   return (
@@ -48,7 +47,7 @@ export function ForkChatWaitStop({
           })
       }}
     >
-      {translate('fork.chatWait.stop', 'Stop')}
+      {t('fork.chatWait.stop', 'Stop')}
     </button>
   )
 }

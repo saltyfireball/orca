@@ -2,7 +2,7 @@
 // before it is sent to the agent, its provider, the transcript and any share. A long paste is saved
 // as a file the agent reads, so its token is flagged when pasted and Remove drops the whole paste.
 import { useCallback, useMemo, useState, useSyncExternalStore } from 'react'
-import { translate } from '@/i18n/i18n'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { findPastedSecrets } from '../../../../../../shared/fork/pasted-secrets'
 import { NATIVE_CHAT_PASTED_TEXT_TOKEN } from '../../../../store/native-chat/drafts/native-chat-pasted-text-reference'
 import type { NativeChatComposerNotice } from './native-chat-composer-notice'
@@ -68,15 +68,15 @@ export function removeNativeChatDraftSecrets(
   return kept
 }
 
-function secretNoticeText(envNames: readonly string[]): string {
+function secretNoticeText(envNames: readonly string[], t: Translate): string {
   const named = envNames.join(', ')
   return named
-    ? translate(
+    ? t(
         'components.native-chat.composer.secretInDraft',
         'This message holds what looks like a secret key ({{names}}). Sent, it goes to the agent and its provider and stays in the transcript and in shares.',
         { names: named }
       )
-    : translate(
+    : t(
         'components.native-chat.composer.secretInPaste',
         'A pasted text in this message holds what looks like a secret key. Sent, it goes to the agent and its provider and stays with the chat.'
       )
@@ -88,6 +88,7 @@ export function useNativeChatDraftSecretNotice(
   draft: string,
   setDraft: ((next: (previous: string) => string) => void) | undefined
 ): NativeChatComposerNotice | null {
+  const t = useTranslate()
   const flagged = useSyncExternalStore(subscribe, () =>
     scopeKey ? (flaggedPastes.get(scopeKey) ?? NONE) : NONE
   )
@@ -109,15 +110,15 @@ export function useNativeChatDraftSecretNotice(
         ? {
             key: 'draft-secret',
             kind: 'secret',
-            text: secretNoticeText(found.envNames),
+            text: secretNoticeText(found.envNames, t),
             action: {
-              label: translate('components.native-chat.composer.removeSecret', 'Remove key'),
+              label: t('components.native-chat.composer.removeSecret', 'Remove key'),
               primary: true,
               onClick: remove
             },
             onDismiss: () => setDismissed(found.fingerprint)
           }
         : null,
-    [dismissed, found, remove]
+    [dismissed, found, remove, t]
   )
 }

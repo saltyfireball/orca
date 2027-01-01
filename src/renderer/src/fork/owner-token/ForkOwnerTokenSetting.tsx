@@ -3,8 +3,7 @@
 import type { RpcMethodName } from '../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import React, { useCallback, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { getIntlLocale } from '@/i18n/i18n'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import {
   FORK_OWNER_TOKEN_ENV,
@@ -24,6 +23,7 @@ const CALL_TIMEOUT_MS = 15_000
 
 export function ForkOwnerTokenSetting(): React.JSX.Element {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
   const [status, setStatus] = useState<ForkOwnerTokenStatus | null>(null)
   const [minted, setMinted] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
@@ -75,7 +75,7 @@ export function ForkOwnerTokenSetting(): React.JSX.Element {
   const since =
     exists && status?.createdAt
       ? t('fork.ownerToken.since', 'A token exists, minted {{when}}.', {
-          when: new Date(status.createdAt).toLocaleString(getIntlLocale())
+          when: new Date(status.createdAt).toLocaleString(intlLocale)
         })
       : t('fork.ownerToken.none', 'No token exists. Nothing outside Orca can answer as you.')
 

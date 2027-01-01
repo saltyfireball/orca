@@ -10945,7 +10945,7 @@ ones `SLRM-123 `).
   as is. Stock Orca tried to widen it to all interfaces, refused, and failed every pairing with
   `network_exposure_failed`. `runtime-rpc-network-exposure.ts` returns early for any pinned
   bind (upstream's own rule since v1.4.281, BAD-914, so the fork's `isPinnedToNetworkAddress` call
-  there is gone; `src/shared/fork/pinned-bind-host.ts` stays for its other callers). Linux servers without the desktop app run the
+  there is gone, and its file with it, as nothing else called it: BAD-2384). Linux servers without the desktop app run the
   server-only tarball, so the fork release carries its own `orca-server-linux-x64.tar.gz`,
   `orca-server-linux-arm64.tar.gz` and `orca-server-sha256sums.txt` (fork-sync's
   orca-server-linux jobs, see How sync works); stock tarballs lack this fix.
@@ -19515,6 +19515,7 @@ Apply these in this order. Each one is a single commit.
 1022. `BAD-2368 The index of a snapshot, a workspace move and the fast clone is never a split one`
 1023. `BAD-2383 Finding out who typed in a terminal an agent used reads the processes beside the main thread, and the fork's rows, chats and bars listen only to the store fields they read`
 1024. `BAD-2386 A worker's brief reads its Task's result schema from the database in use, never from one kept since an earlier run`
+1025. `BAD-2384 Stop on a chat's saved wait, the secret key notice and three settings follow a language switch, and the search words of the agent limit and app theme settings have text keys`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -19664,6 +19665,8 @@ Upstream files only get short hooks, which keeps merges small:
   `worktree-card-compact-agents.tsx` for the icon ring (SLRM-1966). Since upstream 1.4.261 a
   strip icon carries only its pane key, so the ring finds the tab by pane key across worktrees
   (`resolveAgentIconTabColor`).
+  The strip draws its icons itself, as upstream's `IconStack` has no place for the ring; nothing else
+  used that file, so it is gone (BAD-2384). When a merge brings `IconStack.tsx` back, delete it again.
 - An import and one element in each of those two files for the child count:
   `ForkAgentRowChildTally` before the row's `+N` span and `ForkAgentStripChildTally` after the
   strip's hidden-agent count (SLRM-2095).
@@ -20689,8 +20692,9 @@ Upstream files only get short hooks, which keeps merges small:
   `prompt-stash.ts`, `saved-prompts.ts` and `src/renderer/src/fork/{approval-triage,workspace-tags,prompt-stash,saved-prompts}/`:
   - `NativeChatApprovalCard.tsx` takes `forkTriage` and calls `useForkApprovalCard`
     (`src/renderer/src/fork/approval-triage/card.tsx`): `fork.line` renders `ForkApprovalRiskLine`
-    under the title (in `NativeChatApprovalHeader.tsx`, as `forkLine`, since v1.4.323) and `fork.hold` disables an option `forkApprovalOptionHeld` names. BAD-804 moved
-    the card's Details toggle into `NativeChatApprovalDetailsToggle.tsx` to keep the card under its line limit.
+    under the title (in `NativeChatApprovalHeader.tsx`, as `forkLine`, since v1.4.323) and `fork.hold` disables an option `forkApprovalOptionHeld` names. The card's Details toggle
+    is upstream's own (`NativeChatApprovalActions.tsx`, `NativeChatApprovalDetail.tsx`); the fork's
+    `NativeChatApprovalDetailsToggle.tsx` lost its last use before v1.4.329 and is gone (BAD-2384).
     `NativeChatStructuredPromptCard.tsx` passes the chat's folder and session options;
     `use-structured-prompt-response-hold.ts` carries the folder (`NativeChatStructuredSession.tsx`
     passes `fileLinkContext` on its existing line, the file being at its line budget).

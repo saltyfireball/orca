@@ -10,8 +10,7 @@ import {
   type ForkDeputyLogEntry
 } from '../../../../shared/fork/deputy'
 import { Button } from '@/components/ui/button'
-import { useTranslate } from '@/i18n/use-translate'
-import { getIntlLocale } from '@/i18n/i18n'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import {
   SettingsRow,
@@ -67,6 +66,7 @@ function useDeputyData(): {
 
 export function ForkDeputySetting({ settings, updateSettings }: Props): React.JSX.Element {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
   const grant = readForkDeputyGrant(settings)
   const { bots, log, error, refresh } = useDeputyData()
   const [picked, setPicked] = useState('')
@@ -105,7 +105,7 @@ export function ForkDeputySetting({ settings, updateSettings }: Props): React.JS
           (grant && current
             ? t('fork.deputy.since', '{{by}}, since {{when}}.', {
                 by: forkDeputyByLine({ bot: current, ownerName: grant.ownerName }),
-                when: new Date(grant.grantedAt).toLocaleString(getIntlLocale())
+                when: new Date(grant.grantedAt).toLocaleString(intlLocale)
               })
             : t('fork.deputy.none', 'None. No bot acts for you.'))
         }
@@ -180,7 +180,7 @@ export function ForkDeputySetting({ settings, updateSettings }: Props): React.JS
         <ul className="space-y-1 font-mono text-xs text-muted-foreground" data-fork-deputy-log="">
           {log.map((entry) => (
             <li key={`${entry.at}-${entry.action}-${entry.target?.id ?? ''}`}>
-              {new Date(entry.at).toLocaleString(getIntlLocale())} {forkDeputyByLine(entry)}{' '}
+              {new Date(entry.at).toLocaleString(intlLocale)} {forkDeputyByLine(entry)}{' '}
               {entry.action}
               {entry.environment ? ` @ ${entry.environment}` : ''}{' '}
               {entry.target?.name ?? entry.target?.id ?? ''}

@@ -9,6 +9,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { useSettingsDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 import { useTranslate } from '@/i18n/use-translate'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import { searchKeywords } from '../../components/settings/search/settings-search-keywords'
 import { SettingsSubsectionHeader } from '../../components/settings/form-controls/SettingsFormControls'
 import { SearchableSetting } from '../../components/settings/section-layout/SearchableSetting'
 import {
@@ -45,17 +46,20 @@ export function ForkCustomAppThemeSetting({
     <SearchableSetting
       title={t('fork.customAppTheme.title', 'Custom app themes')}
       description={t('fork.customAppTheme.searchDescription', 'Paste or import a whole app theme.')}
-      keywords={[
-        'theme',
-        'custom',
-        'import',
-        'paste',
-        'ghostty',
-        'warp',
-        'base16',
-        'base24',
-        'colors'
-      ]}
+      keywords={searchKeywords(
+        [
+          [
+            'fork.customAppTheme.keyword.theme',
+            'theme',
+            { aliases: ['ghostty', 'warp', 'base16', 'base24'] }
+          ],
+          ['fork.customAppTheme.keyword.custom', 'custom'],
+          ['fork.customAppTheme.keyword.import', 'import'],
+          ['fork.customAppTheme.keyword.paste', 'paste'],
+          ['fork.customAppTheme.keyword.colors', 'colors']
+        ],
+        t
+      )}
       forceVisible={forceVisible}
     >
       <ForkCustomAppThemeEditor {...props} />

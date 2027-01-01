@@ -6,8 +6,7 @@ import type { RpcMethodName } from '../../../../shared/rpc-contract/rpc-params-c
 import React, { useCallback, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { getIntlLocale } from '@/i18n/i18n'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import {
   FORK_CLOUD_INVITES_ADD_METHOD,
@@ -28,6 +27,7 @@ const messageOf = (caught: unknown): string =>
 
 export function ForkCloudInvites(): React.JSX.Element {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
   const [invites, setInvites] = useState<ForkCloudInvite[] | null>(null)
   const [invitee, setInvitee] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -99,7 +99,7 @@ export function ForkCloudInvites(): React.JSX.Element {
   }
 
   const date = (at: number): string =>
-    new Date(at).toLocaleDateString(getIntlLocale(), { dateStyle: 'medium' })
+    new Date(at).toLocaleDateString(intlLocale, { dateStyle: 'medium' })
   const stateOf = (invite: ForkCloudInvite): string => {
     switch (invite.status) {
       case 'accepted':
