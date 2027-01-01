@@ -19143,6 +19143,7 @@ Apply these in this order. Each one is a single commit.
 988. `BAD-2337 A server's web page keeps a thread's Done mark over a reload, by syncing its threads with the server as a desktop window does`
 989. `BAD-2342 A server that is gone can be removed from the app while its host does not answer, and its bots and group chats say why Delete is off and where to remove it`
 990. `BAD-2344 A bot's settings, a group's member dialog and the phone say why Delete is off while the server does not answer, and where to remove the server`
+991. `BAD-2346 The goal loop's headless send test keeps OpenCode's plugin out of the real config folder where XDG_CONFIG_HOME is set, and the release preflight's sync steps set it as GitHub's image does`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -23363,7 +23364,10 @@ release is built only for a commit that passed.
     gives nologin where tmux would read it from the user database. A test that let tmux pick the shell
     passed here and failed each release there. The server lane keeps bash: the release runs its smoke on
     GitHub's runners only. Not copied: the account's own shell entry for anything but tmux, its home,
-    and the service's sandbox. The release's
+    and the service's sandbox. The sync steps also get `XDG_CONFIG_HOME`, as GitHub's Ubuntu image sets
+    it (BAD-2346), on a folder emptied each run (`work/sync-config-home`): the job runs there when our
+    own runner is away. `HOME` is still this machine's, so an agent file already up to date in it can
+    still hide a test that would write it. The release's
     secrets (the Blackfish domain and maker) come from the env or `secret get`, as the dev builds
     take them. The dev builds put the same stubs in front of their PATH.
   - _Logs_: `<state>/logs/<sha12>-linux.log` (each step, passed or failed, and its length) and
@@ -26212,7 +26216,9 @@ Tests cannot write to a real agent folder (BAD-2334): upstream's `vitest-real-ag
 agents, and the fork lists every folder Orca writes hooks, MCP servers, trust or skills to, or deletes sessions from.
 `agent-home-write-guard.test.ts` reads the hook and skill folders from Orca's own tables, so a merge that adds an agent
 there fails until the guard has it. A folder an agent's own variable moves (`GROK_HOME`) is not covered, nor is a write
-by a child process.
+by a child process. A test that gives a temp `HOME` and opens a terminal also gives a temp `XDG_CONFIG_HOME`
+(BAD-2346): OpenCode's folder follows that variable, GitHub's Ubuntu image sets it to the real `~/.config`, and
+`goal-send-headless` failed a release there while it passed where the variable is unset or the plugin was up to date.
 
 Hook counts, counted as for v1.4.327: 2,368 uses in 976 files before, 2,372 in 980 after. Fewer:
 `guardForkAutomaticInstall` (above), `forkFileReferencesAt` (now `forkFileReferencePosition`) and

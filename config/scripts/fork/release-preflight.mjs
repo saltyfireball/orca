@@ -29,8 +29,8 @@
 // GitHub runner's PATH (runner-path.mjs: no rg, fd and the like; BLACKFISH_PREFLIGHT_TOOLS, a
 // colon list of folders, puts tools the runners have newer, such as git, in front of the system's),
 // CI=true, TZ=UTC and an empty global git config; the sync steps also with our own Linux runner's
-// account (asRunnerAccount). Logs: STATE/logs/<sha12>-linux.log (summary) and
-// -sync.log, -server.log, -phone.log.
+// account (asRunnerAccount) and a hosted runner's XDG_CONFIG_HOME (emptyConfigHome).
+// Logs: STATE/logs/<sha12>-linux.log (summary) and -sync.log, -server.log, -phone.log.
 // With --report the result is set as the commit status blackfish/preflight/linux
 // (preflight-status.mjs), pending at the start. Exits 1 when a step failed.
 //
@@ -44,6 +44,7 @@ import {
   mkdirSync,
   openSync,
   readFileSync,
+  rmSync,
   writeFileSync,
   writeSync
 } from 'node:fs'
@@ -243,6 +244,16 @@ export function literalEnv(...maps) {
  */
 export function asRunnerAccount(step) {
   return { ...step, run: `umask 077\n${step.run}`, env: { ...step.env, SHELL: undefined } }
+}
+
+/**
+ * BAD-2346: GitHub's Ubuntu image sets XDG_CONFIG_HOME, and the sync job runs there when our own runner
+ * is away. Emptied each run: a file this machine already has there hides a test that would write it.
+ */
+export function emptyConfigHome(dir) {
+  rmSync(dir, { recursive: true, force: true })
+  mkdirSync(dir, { recursive: true })
+  return { XDG_CONFIG_HOME: dir }
 }
 
 /** The env every step starts from: a runner's, not the user's session. */
@@ -556,7 +567,13 @@ async function runLinux(options) {
 
   // The lanes run at once, as the release's jobs do on their own runners.
   const results = await Promise.all([
-    runLane('sync', syncSteps, { ...baseEnv, ...ghFiles }, join(logDir, `${short}-sync.log`), log),
+    runLane(
+      'sync',
+      syncSteps,
+      { ...baseEnv, ...ghFiles, ...emptyConfigHome(join(work, 'sync-config-home')) },
+      join(logDir, `${short}-sync.log`),
+      log
+    ),
     runLane('server', serverSteps, baseEnv, join(logDir, `${short}-server.log`), log),
     runLane('phone', phoneSteps, baseEnv, join(logDir, `${short}-phone.log`), log)
   ])

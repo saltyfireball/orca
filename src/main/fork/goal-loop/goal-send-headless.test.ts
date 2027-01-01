@@ -35,10 +35,12 @@ let work = ''
 let home = ''
 
 beforeEach(() => {
-  // Opening a terminal installs Orca's Pi extension in the home folder.
+  // Opening a terminal installs Orca's Pi extension and OpenCode plugin in the home folder.
   home = mkdtempSync(join(tmpdir(), 'goal-send-home-'))
   vi.stubEnv('HOME', home)
   vi.stubEnv('USERPROFILE', home)
+  // BAD-2346: GitHub's Linux image sets this to the real ~/.config, and OpenCode's folder follows it.
+  vi.stubEnv('XDG_CONFIG_HOME', join(home, '.config'))
   testState.dir = mkdtempSync(join(tmpdir(), 'goal-send-data-'))
   work = mkdtempSync(join(tmpdir(), 'goal-send-work-'))
   writeFileSync(join(work, 'agent.js'), AGENT_SOURCE)

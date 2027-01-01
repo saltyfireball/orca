@@ -1,6 +1,14 @@
 // BAD-1981: the release preflight runs fork-sync's own sync steps, and fork-sync's release run is
 // gated on its status.
-import { closeSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  closeSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -12,6 +20,7 @@ import {
   asRunnerAccount,
   builderFileProblems,
   builderRepoPaths,
+  emptyConfigHome,
   homeRelative,
   literalEnv,
   parseArgs,
@@ -195,6 +204,18 @@ describe('release preflight', () => {
     })
     expect(homeRelative('/home/u/.local/state/x.log', '/home/u')).toBe('~/.local/state/x.log')
     expect(homeRelative('/tmp/x.log', '/home/u')).toBe('/tmp/x.log')
+  })
+
+  // BAD-2346: a test that moved HOME but not XDG_CONFIG_HOME passed here and failed on GitHub's runner.
+  it("gives the sync steps a hosted runner's XDG_CONFIG_HOME, emptied of an earlier run's files", () => {
+    const dir = mkdtempSync(join(tmpdir(), 'preflight-config-'))
+    try {
+      writeFileSync(join(dir, 'left-over'), '')
+      expect(emptyConfigHome(dir)).toEqual({ XDG_CONFIG_HOME: dir })
+      expect(readdirSync(dir)).toEqual([])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 
   it('changes only the vitest worker count of a step', () => {
