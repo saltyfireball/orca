@@ -8334,6 +8334,8 @@ ones `SLRM-123 `).
     firing (`FORK_SCHEDULE_IDLE_HOLD_MS`), and one with a one-shot due within the hour.
   - When Orca does end one, the chat says which, and that an Orca automation runs without the agent.
   - A chat with no schedule sleeps and updates as before.
+  - The automatic close of a bot chat, the fork's and upstream's of a finished one, writes the line too
+    (BAD-2351). When a bot chat closes is unchanged.
   - Limits: a crash writes no line; schedules a resumed agent brought along count only once it lists
     them; a managed server's update started by a person can wait up to the same 60 minutes. The
     updater's own busy wait does not count schedules, but the line is still written.
@@ -19279,6 +19281,7 @@ Apply these in this order. Each one is a single commit.
 1001. `BAD-2366 In Plan, a permission request of OpenCode, Kilo, MiMo or an older Copilot reaches the person even with Full access`
 1002. `BAD-2361 Mail from another agent to a chat with a full context stays queued until the chat is compacted, cleared or continued, and the sender is told`
 1003. `BAD-2357 Control characters other than tab and line ends in a prompt or mail reach Claude as visible symbols; the chat keeps the text as written`
+1004. `BAD-2351 A bot chat closed automatically says which Claude schedule ended with it`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -22588,6 +22591,8 @@ Upstream files only get short hooks, which keeps merges small:
   one fails `context-full-mail.test.ts`, the sender's words aside.
 - Visible control characters (BAD-2357): `claude-structured-dispatch.ts` passes the finished content
   through `forkWithVisibleControlText` last. A merge that drops it fails `visible-control-text.test.ts`.
+- Schedules of a closed bot chat (BAD-2351): `lost-schedule-note.ts` lists the close reasons
+  `fork-bot-chat-auto-close` and `bot-chat-finished`; an upstream rename of the second loses the line.
 - Cut messages (BAD-2311): `structured-agent-session-host-delivery.ts` calls `forkRecoverCutMessages`
   in `adoptOpened` and after a death proof; `hold-unsent` takes `cuts`, which `holdUnsent` in
   `journal-domain-input-recovery.ts` settles; `structured-agent-session-child-exit-settlement.ts` gives a

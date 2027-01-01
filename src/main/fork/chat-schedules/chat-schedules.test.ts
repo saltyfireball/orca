@@ -121,6 +121,25 @@ it('keeps a chat with a repeating schedule awake for a day, then says it ended',
   )
 })
 
+it.each(['fork-bot-chat-auto-close', 'bot-chat-finished'] as const)(
+  'names the schedule a bot chat loses to the automatic close %s',
+  async (evictedBy) => {
+    const current = await restedChat([wakeupIn30()])
+    await current.rig.host.close(SESSION, 'evict', { evictedBy })
+    expect(agentRuns(current)).toBe(false)
+    expect(await statusLines(current)).toContainEqual(
+      expect.stringMatching(/when it closed this bot chat automatically.*\/loop wakeup due /)
+    )
+  }
+)
+
+it('closes a bot chat with no schedule automatically without a line', async () => {
+  const current = await restedChat([])
+  await current.rig.host.close(SESSION, 'evict', { evictedBy: 'fork-bot-chat-auto-close' })
+  expect(agentRuns(current)).toBe(false)
+  expect((await statusLines(current)).join()).not.toContain('scheduled')
+})
+
 it('holds a server update for an hour, then lets it end the schedule and says so', async () => {
   const current = await restedChat([hourlyCron])
   const { host } = current.rig

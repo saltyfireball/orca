@@ -1,5 +1,6 @@
 // BAD-2314: when Orca itself stops an agent (quit, update, idle stop), a line in the chat names the
 // schedules that ended with it. A stop or close a person asked for in the chat writes none.
+// BAD-2351: so does the automatic close of a bot chat.
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type {
   StructuredAgentSessionHostSession,
@@ -11,7 +12,15 @@ import { describeForkSchedules, type ForkPendingSchedule } from './pending-sched
 
 type Lost = { why: string; schedules: ForkPendingSchedule[] } | null
 
-const IDLE_STOPS = new Set<string>(['idle-sweep', 'idle-release', 'fork-chat-stall'])
+const IDLE = 'while the chat was idle'
+const BOT_CHAT_CLOSED = 'when it closed this bot chat automatically'
+const ORCA_STOPS = new Map<string, string>([
+  ['idle-sweep', IDLE],
+  ['idle-release', IDLE],
+  ['fork-chat-stall', IDLE],
+  ['fork-bot-chat-auto-close', BOT_CHAT_CLOSED],
+  ['bot-chat-finished', BOT_CHAT_CLOSED]
+])
 
 function orcaStopWords(ending: StructuredAgentSessionStopEnding): string | null {
   if ('recorded' in ending || ending.quit === 'move') {
@@ -20,7 +29,7 @@ function orcaStopWords(ending: StructuredAgentSessionStopEnding): string | null 
   if (ending.quit) {
     return 'when it closed or restarted'
   }
-  return ending.evictedBy && IDLE_STOPS.has(ending.evictedBy) ? 'while the chat was idle' : null
+  return (ending.evictedBy && ORCA_STOPS.get(ending.evictedBy)) || null
 }
 
 export function forkSchedulesLostBy(
