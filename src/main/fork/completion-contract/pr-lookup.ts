@@ -6,7 +6,7 @@ import { errorMessage } from '#shared/errors/error-message'
 import type { GitHubRepositoryIdentity } from '#shared/github/repositories/repository-identity'
 import type { PrChecksPort } from './pr-checks'
 
-export const PR_URL = /^https:\/\/([^/\s]+)\/([^/\s]+)\/([^/\s]+)\/pull\/\d+$/u
+export const PR_URL = /^https:\/\/([^/\s]+)\/([^/\s]+)\/([^/\s]+)\/pull\/(\d+)$/u
 
 const VIEW_FIELDS =
   'number,state,isDraft,headRefOid,statusCheckRollup,url,createdAt,mergedAt,baseRefName,headRefName,mergeStateStatus,reviewDecision'

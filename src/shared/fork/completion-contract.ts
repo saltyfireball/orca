@@ -203,6 +203,8 @@ export type ForkDoneCheckResult = {
   pending?: boolean
   /** `require-pr-checks` only: it passed because no check ever reported (BAD-2181). */
   noChecks?: boolean
+  /** `require-pr-checks` only: what a pass could not check, shown with it (BAD-2372). */
+  note?: string
   /** `require-pr-checks` only: the pull request and the head commit this result judged. */
   headSha?: string
   prNumber?: number
@@ -234,7 +236,7 @@ function resultLine(result: ForkDoneCheckResult): string {
         : result.exitCode === null
           ? 'could not run'
           : `failed (exit ${result.exitCode})`
-  return `- ${result.check}: ${how}`
+  return `- ${result.check}: ${how}${result.ok && result.note ? `. ${result.note}` : ''}`
 }
 
 /** What goes back to the worker when its done is turned back. The output is untrusted data. */

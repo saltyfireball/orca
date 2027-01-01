@@ -12,9 +12,11 @@ import {
   FORK_REQUIRED_CHECK_RULE_FIELDS,
   forkRequiredCheckNames,
   forkRequirementsMet,
+  forkStackBase,
   forkUnreportedChecks
 } from '../required-checks/required-checks'
 import { errorMessage } from '#shared/errors/error-message'
+import { isDefaultGitHubHost } from '#shared/github/repositories/repository-identity-key'
 import type { GitHubRepositoryIdentity } from '#shared/github/repositories/repository-identity'
 import {
   CHECKS_SETTLE_LIMIT_MS,
@@ -140,6 +142,13 @@ const REQUIRED_CHECKS_QUERY = `query($owner: String!, $repo: String!, $base: Str
   } }
 }`
 
+const STACK_QUERY = `query($owner: String!, $repo: String!, $number: Int!) {
+  repository(owner: $owner, name: $repo) {
+    defaultBranchRef { name }
+    pullRequest(number: $number) { stack { baseRefName } }
+  }
+}`
+
 /** A pull request's head and the checks that judge it, as gh reports them now. */
 export type PrHeadRead = {
   number: number
@@ -154,6 +163,8 @@ export type PrHeadRead = {
   starting?: boolean
   /** None is required and all are green, but the list changed too recently to call it complete. */
   settling?: boolean
+  /** Said with every verdict: what GitHub did not tell about the branch the stack lands on. */
+  note?: string
 }
 
 export async function readPrHeadChecks(port: PrChecksPort, pr: PrView): Promise<PrHeadRead> {
@@ -166,11 +177,25 @@ export async function readPrHeadChecks(port: PrChecksPort, pr: PrView): Promise<
   } catch (error) {
     lines = requiredChecks(stdoutOfFailure(error))
   }
+  const stack = await stackRequirements(port, view)
+  const direct = lines ?? []
+  const required = [
+    ...direct,
+    ...latestRequired(view.statusCheckRollup, stack.names).filter(
+      (check) => !direct.some((line) => line.name === check.name)
+    )
+  ]
   // A repository with no required checks (or an older gh) falls back to every check on the commit.
-  const scope = lines && lines.length > 0 ? 'required' : 'all'
-  const checks = lines && lines.length > 0 ? lines : rollupChecks(view.statusCheckRollup)
+  const scope = required.length > 0 || stack.names.length > 0 ? 'required' : 'all'
+  const checks = scope === 'required' ? required : rollupChecks(view.statusCheckRollup)
   const failed = checks.filter((check) => check.state === 'fail').map((check) => check.name)
-  const unreported = failed.length > 0 ? [] : await unreportedRequired(port, pr, checks)
+  const reported = new Set(checks.map((check) => check.name))
+  const unreported = [
+    ...new Set([
+      ...stack.names.filter((name) => !reported.has(name)),
+      ...(failed.length > 0 ? [] : await unreportedRequired(port, pr, checks))
+    ])
+  ]
   const running = checks.filter((check) => check.state === 'pending').map((check) => check.name)
   const pending = [...running, ...unreported]
   const starting =
@@ -204,8 +229,79 @@ export async function readPrHeadChecks(port: PrChecksPort, pr: PrView): Promise<
     pending,
     green: checks.length - failed.length - running.length,
     ...(starting ? { starting } : {}),
-    ...(settling ? { settling } : {})
+    ...(settling ? { settling } : {}),
+    ...(stack.note ? { note: stack.note } : {})
   }
+}
+
+/**
+ * BAD-2372. What the branch a stack lands on requires, for a pull request built on another one: GitHub
+ * requires nothing on the branch below, and calls the merge clean there. Empty for any other pull
+ * request. What cannot be read is said in `note` and holds nothing, since it may never become readable.
+ */
+async function stackRequirements(
+  port: PrChecksPort,
+  view: PrView['view']
+): Promise<{ names: string[]; note?: string }> {
+  const [, host, owner, repo, number] = PR_URL.exec(String(view.url ?? '')) ?? []
+  if (!host || !isDefaultGitHubHost(host)) {
+    return { names: [] }
+  }
+  const unread = (what: string, why: string): { names: string[]; note: string } => ({
+    names: [],
+    note: `GitHub did not say ${what} (${why}), so a check required there may be missing or red.`
+  })
+  let repository: Record<string, unknown> | null = null
+  let refused = ''
+  try {
+    const variables = ['-f', `owner=${owner}`, '-f', `repo=${repo}`, '-F', `number=${number}`]
+    const args = ['api', 'graphql', '--hostname', host, '-f', `query=${STACK_QUERY}`, ...variables]
+    repository = repositoryOfReply(await port.gh(args))
+    refused = asRecord(repository?.pullRequest) ? '' : 'it gave no pull request'
+  } catch (error) {
+    // gh fails when only the stack is refused; the rest of the answer is still on stdout.
+    repository = repositoryOfReply(stdoutOfFailure(error))
+    refused = tailLines(errorMessage(error), 1) || 'gh failed'
+  }
+  if (refused) {
+    // A pull request on the default branch lands there, in a stack or not.
+    return asRecord(repository?.defaultBranchRef)?.name === view.baseRefName
+      ? { names: [] }
+      : unread('whether this pull request is in a stack', refused)
+  }
+  const base = forkStackBase(asRecord(repository?.pullRequest)?.stack)
+  if (!base || base === view.baseRefName) {
+    return { names: [] }
+  }
+  const { names, why } = await requiredNames(port, { ...view, baseRefName: base })
+  return names ? { names } : unread(`what "${base}", where this stack lands, requires`, why)
+}
+
+function repositoryOfReply(stdout: string): Record<string, unknown> | null {
+  try {
+    return asRecord(asRecord(asRecord(JSON.parse(stdout))?.data)?.repository)
+  } catch {
+    return null
+  }
+}
+
+/** The newest run of each named check, per workflow: a rerun replaces the run before it. */
+function latestRequired(rollup: unknown, names: readonly string[]): CheckLine[] {
+  const latest = new Map<string, { at: string; line: CheckLine }>()
+  for (const item of Array.isArray(rollup) ? rollup : []) {
+    const [line] = rollupChecks([item])
+    if (!line || !names.includes(line.name)) {
+      continue
+    }
+    const row = asRecord(item)
+    const key = JSON.stringify([line.name, row?.workflowName ?? ''])
+    const at = String(row?.startedAt ?? '')
+    const kept = latest.get(key)
+    if (!kept || at >= kept.at) {
+      latest.set(key, { at, line })
+    }
+  }
+  return [...latest.values()].map(({ line }) => line)
 }
 
 /** The checks the base branch's rules require; without `names` GitHub did not say, and `why`. */
@@ -287,7 +383,8 @@ export function prReadResult(read: PrHeadRead, outputLines: number): ForkDoneChe
     prNumber: read.number,
     ...(read.url ? { prUrl: read.url } : {})
   }
-  const summary = `Pull request #${read.number}${read.merged ? ' (merged)' : ''} at ${read.head.slice(0, 10)}, ${read.scope} checks: ${read.green} green, ${read.failed.length} failed, ${read.pending.length} running or not reported.`
+  const counts = `Pull request #${read.number}${read.merged ? ' (merged)' : ''} at ${read.head.slice(0, 10)}, ${read.scope} checks: ${read.green} green, ${read.failed.length} failed, ${read.pending.length} running or not reported.`
+  const summary = read.note ? `${counts}\n${read.note}` : counts
   if (read.failed.length > 0) {
     return result(
       false,
@@ -320,9 +417,11 @@ export function prReadResult(read: PrHeadRead, outputLines: number): ForkDoneChe
       pr
     )
   }
-  return read.green === 0
-    ? { ...result(true, `${summary}\nNo checks reported.`, false, pr), noChecks: true }
-    : result(true, summary, false, pr)
+  const passed =
+    read.green === 0
+      ? { ...result(true, `${summary}\nNo checks reported.`, false, pr), noChecks: true }
+      : result(true, summary, false, pr)
+  return read.note ? { ...passed, note: read.note } : passed
 }
 
 export async function evaluatePrChecks(

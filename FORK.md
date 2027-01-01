@@ -13385,6 +13385,15 @@ ones `SLRM-123 `).
     rules read once for all rows. Where the checks come over REST (GraphQL out of budget or failing),
     or on a GitHub Enterprise server, a row still knows only its direct base. Drafts, and pull
     requests GitHub calls ready to merge, look as before.
+  - **The upper pull request of a stack (BAD-2372).** GitHub requires nothing on the branch below it and
+    calls the merge clean, so a done passed while a check that main requires was missing. The done and
+    the later-push watch now ask which branch the stack lands on (one more read, on github.com) and judge
+    by what that branch requires, the newest run of each check: a red one refuses by name, a missing or
+    running one is pending, and a check nobody requires no longer refuses, as on any other pull request.
+    When GitHub does not say whether there is a stack, or what its base requires, the done is judged as
+    before and its result says so in a sentence; it never waits on that. A pull request on the
+    repository's default branch gets no such sentence. Only GitHub's own stacks count, not a pull request
+    merely opened on another one's branch. Test: `pr-checks.test.ts`.
   - **More checks can follow (BAD-2249).** Where nothing is required, a bot's quick status or the
     first of two jobs read as all green while the rest had not started. A green list is now held as
     pending until it has stayed the same for 60 seconds, by the times GitHub gives its checks (Orca's
@@ -19225,6 +19234,7 @@ Apply these in this order. Each one is a single commit.
 996. `BAD-2356 The command guard drops a backslash and newline inside double quotes, as the shell does, so a wrapped command is judged like the same command on one line`
 997. `BAD-2350 The PR babysitter drops a waiting merge once its repository leaves the list or merging is switched off`
 998. `BAD-2367 A pull request moved to another base is looked at for a conflict like after a push`
+999. `BAD-2372 A worker's done on the upper pull request of a stack counts the checks that the stack's base requires`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

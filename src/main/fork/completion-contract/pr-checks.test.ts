@@ -259,6 +259,117 @@ describe('checks that have not reported (BAD-2181)', () => {
   })
 })
 
+describe('the upper pull request of a stack (BAD-2372)', () => {
+  type Row = { name: string; conclusion?: string; startedAt?: string; workflowName?: string }
+  const long = '2026-01-05T10:00:00Z'
+  /** `feature/x` on `feature/base`, whose own pull request is on main. GitHub requires nothing below. */
+  const stacked = (
+    rows: Row[],
+    {
+      base = 'feature/base',
+      stack = { baseRefName: 'main' },
+      required = ['ci'],
+      rules = 'readable',
+      stackError = null
+    }: {
+      base?: string
+      stack?: { baseRefName: string } | null
+      required?: string[]
+      rules?: 'readable' | 'hidden'
+      stackError?: Error | null
+    } = {}
+  ): PrChecksPort => ({
+    gh: async (args) => {
+      if (args[1] === 'view') {
+        return JSON.stringify(
+          view({
+            url: 'https://github.com/acme/app/pull/7',
+            baseRefName: base,
+            headRefName: 'feature/x',
+            createdAt: long,
+            mergeStateStatus: 'CLEAN',
+            statusCheckRollup: rows.map((row) => ({
+              startedAt: long,
+              completedAt: long,
+              status: row.conclusion ? 'COMPLETED' : 'IN_PROGRESS',
+              ...row
+            }))
+          })
+        )
+      }
+      if (args[0] !== 'api') {
+        return '[]'
+      }
+      if (args.includes('number=7')) {
+        if (stackError) {
+          throw stackError
+        }
+        return JSON.stringify({
+          data: { repository: { defaultBranchRef: { name: 'main' }, pullRequest: { stack } } }
+        })
+      }
+      const names = args.includes('base=refs/heads/main') ? required : []
+      const ref = { refUpdateRule: { requiredStatusCheckContexts: names }, rules: { nodes: [] } }
+      return JSON.stringify({ data: { repository: { ref: rules === 'hidden' ? null : ref } } })
+    },
+    git: async (args) => (args[0] === 'rev-parse' ? `${HEAD}\n` : ''),
+    repositoryOf: async () => null
+  })
+  const check = (port: PrChecksPort) => evaluatePrChecks(port, 'feature/x', 40)
+  const lint = { name: 'lint', conclusion: 'SUCCESS' }
+
+  it('is refused on a red check that main requires, by name', async () => {
+    const result = await check(stacked([lint, { name: 'ci', conclusion: 'FAILURE' }]))
+    expect(result).toMatchObject({ ok: false })
+    expect(result.pending).toBeUndefined()
+    expect(result.output).toContain('required checks')
+    expect(result.output).toContain('Failed: ci')
+  })
+
+  it('waits on one that has not started, or runs, though GitHub calls the merge clean', async () => {
+    for (const rows of [[lint], [lint, { name: 'ci' }]]) {
+      const result = await check(stacked(rows))
+      expect(result).toMatchObject({ ok: false, pending: true })
+      expect(result.output).toContain('Running or not reported: ci')
+    }
+  })
+
+  it('passes on the newest run of it, with no word about the stack', async () => {
+    const rerun = [
+      { name: 'ci', conclusion: 'SUCCESS', startedAt: '2026-01-05T10:30:00Z' },
+      { name: 'ci', conclusion: 'FAILURE' }
+    ]
+    const result = await check(stacked(rerun))
+    expect(result).toMatchObject({ ok: true })
+    expect(evidenceText([result])).toMatch(/- pr-checks: passed$/u)
+  })
+
+  it('judges a pull request straight on main as before', async () => {
+    const onMain = { base: 'main' }
+    expect(await check(stacked([lint], onMain))).toMatchObject({ ok: true })
+    expect(await check(stacked([lint], { ...onMain, stack: null }))).toMatchObject({ ok: true })
+    const refused = Object.assign(new Error('no access'), {
+      stdout: JSON.stringify({
+        data: {
+          repository: { defaultBranchRef: { name: 'main' }, pullRequest: { stack: null } }
+        },
+        errors: [{ path: ['repository', 'pullRequest', 'stack'] }]
+      })
+    })
+    const unread = await check(stacked([lint], { ...onMain, stackError: refused }))
+    expect(evidenceText([unread])).toMatch(/- pr-checks: passed$/u)
+  })
+
+  it('passes with a plain word when the stack or the rules of its base cannot be read', async () => {
+    const hidden = await check(stacked([lint], { rules: 'hidden' }))
+    expect(hidden).toMatchObject({ ok: true })
+    expect(evidenceText([hidden])).toContain('GitHub did not say what "main", where this stack')
+    const unread = await check(stacked([lint], { stackError: new Error('no access') }))
+    expect(unread).toMatchObject({ ok: true })
+    expect(evidenceText([unread])).toContain('whether this pull request is in a stack (no access)')
+  })
+})
+
 describe('check readers', () => {
   it('reads rollup items of both shapes', () => {
     expect(
