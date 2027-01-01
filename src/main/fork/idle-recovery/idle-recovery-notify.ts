@@ -7,6 +7,7 @@
 import { spawnProcess } from '@orca/process-host'
 import { redactPostStrings, redactPostText } from '#shared/connectors/connector-post-redaction'
 import { killCheckTree } from '../completion-contract/check-runner'
+import { processEnvWithoutAgentSession } from '#shared/agent-launch/startup/parent-agent-session-env'
 import { shellLineSpec } from '../shell-line-spec'
 import type { IdleRecoverySettings } from '../../../shared/fork/idle-recovery-settings'
 import type { ForkIdleRecoveryInboxItem } from '../../../shared/fork/idle-recovery-wire'
@@ -127,6 +128,7 @@ function runCommand(command: string, payload: string, timeoutMs: number): Promis
       // Its own process group off Windows, so the deadline ends what the shell line started too.
       const child = spawnProcess({
         ...shellLineSpec(command),
+        env: processEnvWithoutAgentSession(),
         detached: process.platform !== 'win32',
         stdio: ['pipe', 'ignore', 'ignore']
       })

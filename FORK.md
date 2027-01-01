@@ -13478,6 +13478,9 @@ ones `SLRM-123 `).
     - Not covered: Git that another program starts, such as `gh`, and the few reads that start Git without
       the runner.
     - Test: `agent-env-credentials.test.ts` (the real runners, a chat, a terminal, a post-checkout hook).
+    - **The notify and snooze commands (BAD-2362)** run without Orca's own tokens too: the notify command
+      of every feature that sends through `sendForkNotifyTargets`, and the command of a snooze. PATH, the
+      user's variables and the values Orca passes stay. Same test.
 
 - **Windows hook tokens (BAD-2327).** A hook script on Windows posts through a small native helper. When
   the helper is missing the script calls curl itself, and put the launch token, and in one case the hook
@@ -19492,6 +19495,7 @@ Apply these in this order. Each one is a single commit.
 1018. `BAD-2365 On Windows a failed task over several repositories in a plain folder removes the checkouts already made without following a junction`
 1019. `BAD-2369 Removing a project names the workers its chats started in other projects, and lets the person stop them`
 1020. `BAD-2348 Text meant for an agent is not typed into the shell after the agent exited, nor into an input box Orca cannot read`
+1021. `BAD-2362 The notify and snooze commands run without Orca's own tokens`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

@@ -4,6 +4,7 @@
 // RPC method, CLI command or paired client can start it, and none can set the command
 // (`forkSnoozeSettleCommand` is a runs-command setting that `orca settings` refuses to write).
 import { runProcess } from '@orca/process-host'
+import { processEnvWithoutAgentSession } from '#shared/agent-launch/startup/parent-agent-session-env'
 import { shellLineSpec } from '../shell-line-spec'
 import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -75,7 +76,7 @@ export async function runForkSnoozeCommand(
     const result = await runProcess({
       ...shellLineSpec(command),
       cwd: options.cwd,
-      env: { ...process.env, ...options.env },
+      env: { ...processEnvWithoutAgentSession(), ...options.env },
       input: options.payload,
       timeoutMs: options.timeoutMs,
       // Output is not kept; a small cap stops a chatty command from holding memory.

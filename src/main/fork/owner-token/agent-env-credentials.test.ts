@@ -1,7 +1,7 @@
-// BAD-2259, BAD-2309: with the owner token and Orca's own credentials set where Orca starts, nothing an
+// BAD-2259, BAD-2309, BAD-2362: with the owner token and Orca's own credentials set where Orca starts, nothing an
 // agent runs in, writes or reads the output of finds them: a chat, a terminal, a done check, an
-// automation's precheck, a workspace hook, the goal judge, the idle classifier and a Git hook. The real
-// runners print what their command got.
+// automation's precheck, a workspace hook, the goal judge, the idle classifier, a notify command, a snooze
+// command and a Git hook. The real runners print what their command got.
 import { once } from 'node:events'
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -17,6 +17,8 @@ import { runHook } from '../../workspace-hooks/hooks'
 import { localCheckRunner } from '../completion-contract/check-runner'
 import { runGoalJudge } from '../goal-loop/goal-judge'
 import { classifyIdleRecoveryEnding } from '../idle-recovery/idle-recovery-classifier'
+import { sendForkNotifyTargets } from '../idle-recovery/idle-recovery-notify'
+import { runForkSnoozeCommand } from '../snooze/snooze-settle'
 
 const HIDDEN = {
   ORCA_OWNER_TOKEN: 'orcaown_dummy',
@@ -38,7 +40,7 @@ beforeEach(() => {
   const script = join(dir, 'print-env.cjs')
   writeFileSync(
     script,
-    `const seen = {}; for (const name of ${JSON.stringify(NAMES)}) if (name in process.env) seen[name] = process.env[name]; console.log('SEEN' + JSON.stringify(seen))`
+    `const seen = {}; for (const name of [...${JSON.stringify(NAMES)}, ...process.argv.slice(2)]) if (name in process.env) seen[name] = process.env[name]; console.log('SEEN' + JSON.stringify(seen))`
   )
   command = `"${process.execPath}" "${script}"`
   for (const [name, value] of Object.entries({ ...HIDDEN, ...KEPT })) {
@@ -94,9 +96,12 @@ it('a chat and a terminal', () => {
 })
 
 /** What a command printed that keeps its output to itself: its standard output goes to a file. */
-const kept = (): { command: string; read: () => unknown } => {
+const kept = (alsoPrint = ''): { command: string; read: () => unknown } => {
   const file = join(dir, 'seen.txt')
-  return { command: `${command} > "${file}"`, read: () => printed(readFileSync(file, 'utf8')) }
+  return {
+    command: `${command} ${alsoPrint} > "${file}"`,
+    read: () => printed(readFileSync(file, 'utf8'))
+  }
 }
 
 it('the goal judge', async () => {
@@ -128,6 +133,33 @@ it('the idle classifier', async () => {
     })
   )
   expect(classifier.read()).toEqual(KEPT)
+})
+
+it('the notify command', async () => {
+  const notify = kept('PATH')
+  await sendForkNotifyTargets({
+    logTag: 'sample',
+    desktop: null,
+    webhookUrl: null,
+    command: notify.command,
+    payload: () => '{}'
+  })
+  expect(notify.read()).toEqual({ ...KEPT, PATH: process.env.PATH })
+})
+
+it('the snooze command, which still gets its own variables', async () => {
+  const snooze = kept('PATH')
+  await runForkSnoozeCommand(snooze.command, {
+    cwd: dir,
+    env: { SAMPLE_USER_VARIABLE: 'for this snooze' },
+    payload: '{}',
+    timeoutMs: 30_000
+  })
+  expect(snooze.read()).toEqual({
+    ...KEPT,
+    SAMPLE_USER_VARIABLE: 'for this snooze',
+    PATH: process.env.PATH
+  })
 })
 
 it('a Git hook, from each way Orca starts Git', async () => {
