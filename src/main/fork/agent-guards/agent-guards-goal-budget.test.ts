@@ -118,6 +118,7 @@ async function boot() {
         coordinatorBusy: false
       } as IdleRecoveryCandidate
     ],
+    personSentAt: () => undefined,
     liveAgents: async () => [
       { id: PANE, kind: 'terminal', agent: 'claude', title: 'agent', worktreeId: null }
     ],

@@ -1,4 +1,4 @@
-// Goal loop (BAD-682, FORK.md): `orca goal set | list | clear`.
+// Goal loop (BAD-682, FORK.md): `orca goal set | list | resume | clear`.
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 import type { CommandSpec } from '../discovery/command-spec'
 
@@ -20,6 +20,7 @@ export const FORK_GOAL_LOOP_COMMAND_SPECS: CommandSpec[] = [
       "Works for any agent: a native chat of any provider or a terminal agent. When the agent's turn ends and it has rested a few seconds, Orca runs the --until-cmd command in the agent's workspace (exit 0 means met), or asks the judge command from Settings > Blackfish (forkGoalJudgeCommand) whether the agent's last message meets the criteria. If not met it sends the agent a continue message with the failure as untrusted data.",
       'The loop stops when the goal is met, after --max-rounds continue messages (default: Settings, 10), when the spend since the goal was set reaches --budget (USD, 0 or none is no limit; counted from the usage ledger: Claude and Codex chats and terminals and GitHub Copilot chats, with or without a spend cap set; the spend of other agents is not counted and the budget never stops them, which `orca goal list` says), or when the same failure comes back twice in a row. A stop that is not a success is told to the agent in its chat and listed in the Decision inbox.',
       "An unmet goal waits, with no message and no round used, while everything is committed and pushed and the open GitHub pull request of the agent's branch has checks running or needs a review, or when the --until-cmd command exits 75 (its way to say not yet; it runs again each minute). It goes on when that changes, and after 2 hours at the latest (forkGoalLoopWaitMinutes, 0 never waits). `orca goal list` says what a goal waits for.",
+      "A person's Stop on the chat pauses its goal: no message until `orca goal resume`, a new goal, or the person's own next message in that chat. `orca goal list` says it is paused by Stop.",
       'The command and the criteria come only from this request, never from what an agent wrote. With no goal set nothing changes.',
       ID_NOTE,
       HOST_NOTE
@@ -39,6 +40,15 @@ export const FORK_GOAL_LOOP_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS],
     notes: [HOST_NOTE],
     examples: ['orca goal list']
+  },
+  {
+    path: ['goal', 'resume'],
+    summary: "Let a goal go on that a person's Stop on the chat paused",
+    usage: 'orca goal resume <id> [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id'],
+    positionalArgs: ['id'],
+    notes: [ID_NOTE, HOST_NOTE],
+    examples: ['orca goal resume 3f2a9c']
   },
   {
     path: ['goal', 'clear'],

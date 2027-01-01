@@ -1,3 +1,4 @@
+import { forkChatAppStopPausesGoal } from '../fork/goal-loop/goal-stop'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { currentChat, stopChat } from './external-conversation-chat'
 import type { ConversationChain } from './external-conversation-chain'
@@ -57,5 +58,8 @@ export async function cancelConversation(
     }
     throw new Error('external_conversation_not_found')
   }
-  return stopChat(currentChat(host.chat), linked.link, signal)
+  const { link } = linked
+  return forkChatAppStopPausesGoal(link.sessionId, () =>
+    stopChat(currentChat(host.chat), link, signal)
+  )
 }

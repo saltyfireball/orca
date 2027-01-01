@@ -53,6 +53,8 @@ export type ForkGoalRow = Pick<
   partial?: boolean
   /** BAD-2121: set while the goal waits instead of sending; an older host never sends it. */
   waiting?: ForkGoalWaiting
+  /** BAD-2373: when a person's Stop paused the goal; an older host never sends it. */
+  stoppedAt?: number
 }
 
 export type ForkGoalWaiting = {
@@ -80,5 +82,9 @@ export type ForkGoalWaitsApi = {
 export type ForkGoalListResult = { goals: ForkGoalRow[]; enabled: boolean }
 export type ForkGoalSetResult = { goal: ForkGoalRow }
 export type ForkGoalClearResult = { id: string; cleared: boolean }
+/** BAD-2373: `not-paused`: the goal is not held by a Stop, so nothing changed. */
+export type ForkGoalResumeResult =
+  | { id: string; resumed: true }
+  | { id: string; resumed: false; reason: 'no-goal' | 'not-paused' }
 
 export type ForkGoalSetRequest = z.infer<typeof ForkGoalSetParams>

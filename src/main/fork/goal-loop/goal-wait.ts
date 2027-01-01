@@ -80,9 +80,14 @@ export async function stillHeld(
   return due?.kind === wait.kind
 }
 
-/** BAD-2140: goals looked at while their chat sleeps: one that waits, or whose message was refused. */
+/** BAD-2140: goals looked at while their chat sleeps: one that waits, whose message was refused, or
+ *  that goes on after a Stop (BAD-2373). */
 export function goalsWatchedAsleep(goals: readonly GoalRecord[]): ReadonlySet<string> {
-  return new Set(goals.filter((goal) => goal.wait || goal.sendFailures > 0).map((goal) => goal.id))
+  return new Set(
+    goals
+      .filter((goal) => goal.wait || goal.sendFailures > 0 || goal.resumedAt !== undefined)
+      .map((goal) => goal.id)
+  )
 }
 
 /** Why the goal goes on after this turn end though what it waited for did not come; else null. */

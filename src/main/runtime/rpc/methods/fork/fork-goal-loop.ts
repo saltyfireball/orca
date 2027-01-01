@@ -8,6 +8,7 @@ import {
   ForkGoalTargetParams,
   type ForkGoalClearResult,
   type ForkGoalListResult,
+  type ForkGoalResumeResult,
   type ForkGoalSetResult
 } from '../../../../../shared/fork/goal-loop-wire'
 import { goalLoopService, rearmForkGoalLoop } from '../../../../fork/goal-loop/goal-live'
@@ -33,6 +34,18 @@ export const FORK_GOAL_LOOP_METHODS = [
     params: ForkGoalTargetParams,
     handler: (params, ctx): Promise<ForkGoalClearResult> =>
       goalLoopService(ctx.runtime).clear(params.id)
+  }),
+  defineMethod({
+    name: 'fork.goal.resume',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: ForkGoalTargetParams,
+    handler: async (params, ctx): Promise<ForkGoalResumeResult> => {
+      const result = await goalLoopService(ctx.runtime).resume(params.id)
+      rearmForkGoalLoop()
+      return result
+    }
   }),
   defineMethod({
     name: 'fork.goal.list',

@@ -173,7 +173,7 @@ export const FORK_HANDLER_GROUPS: readonly HandlerGroup[] = [
   // BAD-682: keep an agent going until a check or judge passes (FORK.md "Goal loop").
   {
     name: 'fork-goal-loop',
-    keys: ['goal set', 'goal list', 'goal clear'],
+    keys: ['goal set', 'goal list', 'goal resume', 'goal clear'],
     load: async () => (await import('./goal-loop-handlers.js')).FORK_GOAL_LOOP_HANDLERS
   },
   // BAD-681: restart a worker that exited or hit a provider error (FORK.md "Worker retry policy").

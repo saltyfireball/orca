@@ -52,6 +52,7 @@ import { sendGoalText } from './goal-send'
 import { setForkGoalBudgetWatch } from './goal-budget-watch'
 import { goalLoopPath, readGoals, writeGoals } from './goal-store'
 import { setForkGoalCloseListener } from './goal-close-notes'
+import { setForkGoalStopListener } from './goal-stop'
 import { goalWorkerFinished } from './goal-worker-finished'
 
 /** BAD-2140: a judge reads a sleeping chat's last words from its saved journal; no process starts. */
@@ -119,7 +120,7 @@ function liveDeps(runtime: GoalLoopRuntime): GoalServiceDeps {
     settings: liveSettings,
     loadGoals: async () => readGoals(await statePath()),
     saveGoals: async (goals) => writeGoals(await statePath(), goals),
-    candidates: async (idleSeconds, alsoAsleep) => {
+    candidates: async (idleSeconds, alsoAsleep, askedAt) => {
       setIdleRecoveryRuntime(runtime)
       const base = readIdleRecoverySettings(
         runtime.parts.host.requireStore().getSettings() as ForkGlobalSettings
@@ -129,7 +130,16 @@ function liveDeps(runtime: GoalLoopRuntime): GoalServiceDeps {
         // Idle recovery's own mode and pauses do not apply: this loop reads only its goals.
         { ...base, mode: 'inbox', idleSeconds, workers: 'include', paused: [] },
         Date.now(),
-        alsoAsleep
+        alsoAsleep,
+        askedAt
+      )
+    },
+    personSentAt: (id) => {
+      const chats = getStructuredAgentSessionHost()
+      // A chat not opened since this start has the time only in its record.
+      return (
+        chats?.readStatusSummary(id)?.personSentAt ??
+        chats?.deps.store.getConversation(id)?.lastTurn?.personSentAt
       )
     },
     liveAgents: async () => {
@@ -263,6 +273,11 @@ export function startForkGoalLoop(runtime: GoalLoopRuntime): void {
   setForkGoalCloseListener((ids) => {
     void live.noteClosed(ids).catch((error: unknown) => {
       console.warn('[fork goal loop] could not note a close', error)
+    })
+  })
+  setForkGoalStopListener((id, at) => {
+    void live.noteStopped(id, at).catch((error: unknown) => {
+      console.warn('[fork goal loop] could not note a stop', error)
     })
   })
   if (!observingReads) {

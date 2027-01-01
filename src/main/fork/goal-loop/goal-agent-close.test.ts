@@ -59,6 +59,7 @@ function goalHost() {
     loadGoals: () => readGoals(path),
     saveGoals: (goals) => writeGoals(path, goals),
     candidates: async () => [],
+    personSentAt: () => undefined,
     liveAgents: async () =>
       live
         ? [

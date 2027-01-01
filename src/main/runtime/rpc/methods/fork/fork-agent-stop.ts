@@ -9,6 +9,7 @@ import {
 } from '../../../../../shared/fork/agent-chat-stop'
 import { resolveAgentConversation } from '../../../agent-conversations/agent-conversation-address'
 import { forkChatStopParams } from '../../../../fork/chat-host-turn-stop'
+import { forkStopAskedBy } from '../../../../fork/goal-loop/goal-stop'
 import { STRUCTURED_AGENT_SESSION_CANCEL_METHOD } from '../structured-agent-session-cancel-method'
 import { requireStructuredCleanupHost } from '../structured-sessions/creation/structured-agent-session-gate'
 
@@ -29,7 +30,10 @@ export const FORK_AGENT_STOP_METHODS = [
       if (!cancel) {
         return { stopped: false, sessionId, reason: 'not-running' }
       }
-      const result = await STRUCTURED_AGENT_SESSION_CANCEL_METHOD.handler(cancel, ctx)
+      const result = await STRUCTURED_AGENT_SESSION_CANCEL_METHOD.handler(
+        forkStopAskedBy(cancel, params),
+        ctx
+      )
       if (!result.ok) {
         return { stopped: false, sessionId, reason: 'refused', detail: result.refusal.message }
       }

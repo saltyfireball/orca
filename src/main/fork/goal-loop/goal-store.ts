@@ -114,6 +114,8 @@ function readGoal(value: unknown): GoalRecord | null {
     sendFailures: num(raw.sendFailures),
     missing: 0,
     ...(typeof raw.closedAt === 'number' ? { closedAt: raw.closedAt } : {}),
+    ...(typeof raw.stoppedAt === 'number' ? { stoppedAt: raw.stoppedAt } : {}),
+    ...(typeof raw.resumedAt === 'number' ? { resumedAt: raw.resumedAt } : {}),
     ...(wait ? { wait } : {}),
     lastFailure: str(raw.lastFailure, 4000),
     ...(reason ? { stop: { reason, text: str(stop?.text, 2000), at: num(stop?.at) } } : {})

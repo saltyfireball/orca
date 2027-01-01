@@ -49,6 +49,7 @@ function host(options: { restored?: () => boolean } = {}) {
     saveGoals: (goals) => writeGoals(path, goals),
     // The agent is never seen resting, so only the missing check can end its goal.
     candidates: async () => [],
+    personSentAt: () => undefined,
     liveAgents: async () =>
       [...live].map((id) => ({
         id,

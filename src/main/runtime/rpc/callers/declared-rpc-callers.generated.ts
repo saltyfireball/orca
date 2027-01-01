@@ -899,6 +899,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'fork.gate.renew': CALLERS_0,
   'fork.goal.clear': CALLERS_0,
   'fork.goal.list': CALLERS_0,
+  'fork.goal.resume': CALLERS_0,
   'fork.goal.set': CALLERS_0,
   'fork.guards.automationCap': CALLERS_0,
   'fork.guards.cap': CALLERS_0,

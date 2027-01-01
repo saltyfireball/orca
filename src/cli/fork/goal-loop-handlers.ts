@@ -10,22 +10,24 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import {
   describeGoalUntil,
   describeGoalWait,
+  GOAL_PAUSED_BY_STOP,
   goalBudgetCounted,
   goalStopTitle
 } from '../../shared/fork/goal-loop'
 import type {
   ForkGoalClearResult,
   ForkGoalListResult,
+  ForkGoalResumeResult,
   ForkGoalRow,
   ForkGoalSetResult
 } from '../../shared/fork/goal-loop-wire'
 
-function incompatible(error: unknown): never {
+function incompatible(
+  error: unknown,
+  text = 'This Orca host has no goal loop. Update it and try again.'
+): never {
   if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
-    throw new RuntimeClientError(
-      'incompatible_runtime',
-      'This Orca host has no goal loop. Update it and try again.'
-    )
+    throw new RuntimeClientError('incompatible_runtime', text)
   }
   throw error
 }
@@ -50,9 +52,11 @@ export function parseGoalBudget(raw: string | undefined): number | undefined {
 function rowLine(goal: ForkGoalRow): string {
   const state = goal.stop
     ? goalStopTitle(goal.stop.reason)
-    : goal.waiting
-      ? describeGoalWait(goal.waiting)
-      : 'running'
+    : goal.stoppedAt !== undefined
+      ? GOAL_PAUSED_BY_STOP
+      : goal.waiting
+        ? describeGoalWait(goal.waiting)
+        : 'running'
   const budget =
     goal.budgetUsd > 0
       ? goalBudgetCounted(goal)
@@ -63,6 +67,11 @@ function rowLine(goal: ForkGoalRow): string {
     `${goal.id.slice(0, 8)}  ${state}  round ${goal.rounds}/${goal.roundLimit}  ${budget}  ${goal.title}`.trimEnd(),
     `  ${describeGoalUntil(goal.until)}`
   ]
+  if (goal.stoppedAt !== undefined) {
+    lines.push(
+      `  no message until \`orca goal resume ${goal.id.slice(0, 8)}\`, a new goal, or your own next message in the chat`
+    )
+  }
   if (goal.waiting) {
     lines.push(
       `  no message until then, ${new Date(goal.waiting.until).toLocaleString()} at the latest${goal.waiting.prUrl ? `: ${goal.waiting.prUrl}` : ''}`
@@ -117,19 +126,33 @@ export const FORK_GOAL_LOOP_HANDLERS: Record<string, CommandHandler> = {
         ...(maxRounds !== undefined ? { maxRounds } : {}),
         ...(budgetUsd !== undefined ? { budgetUsd } : {})
       })
-      .catch(incompatible)
+      .catch((error: unknown) => incompatible(error))
     printResult(reply, ctx.json, (r) => `Goal set.\n${rowLine(r.goal)}`)
   },
   'goal list': async (ctx) => {
     const reply = await ctx.client
       .call<ForkGoalListResult>('fork.goal.list', {})
-      .catch(incompatible)
+      .catch((error: unknown) => incompatible(error))
     printResult(reply, ctx.json, formatGoals)
+  },
+  'goal resume': async (ctx) => {
+    const reply = await ctx.client
+      .call<ForkGoalResumeResult>('fork.goal.resume', { id: requireId(ctx) })
+      .catch((error: unknown) =>
+        incompatible(error, 'This Orca host cannot resume goals yet. Update it and try again.')
+      )
+    printResult(reply, ctx.json, (r) =>
+      r.resumed
+        ? `Goal resumed: ${r.id}`
+        : r.reason === 'no-goal'
+          ? `No goal for ${r.id}.`
+          : `The goal of ${r.id} is not paused by Stop; nothing changed.`
+    )
   },
   'goal clear': async (ctx) => {
     const reply = await ctx.client
       .call<ForkGoalClearResult>('fork.goal.clear', { id: requireId(ctx) })
-      .catch(incompatible)
+      .catch((error: unknown) => incompatible(error))
     printResult(reply, ctx.json, (r) =>
       r.cleared ? `Goal cleared: ${r.id}` : `No goal for ${r.id}.`
     )

@@ -25,7 +25,8 @@ export function goalRow(
   spend: GoalSpend,
   atWork = false
 ): ForkGoalRow {
-  const waiting = atWork ? null : goalWaiting(goal, settings.waitMs)
+  const paused = goal.status === 'active' && goal.stoppedAt !== undefined
+  const waiting = atWork || paused ? null : goalWaiting(goal, settings.waitMs)
   return {
     id: goal.id,
     kind: goal.kind,
@@ -43,7 +44,8 @@ export function goalRow(
     createdAt: goal.createdAt,
     lastFailure: goal.lastFailure,
     ...(goal.stop ? { stop: goal.stop } : {}),
-    ...(waiting ? { waiting } : {})
+    ...(waiting ? { waiting } : {}),
+    ...(paused ? { stoppedAt: goal.stoppedAt } : {})
   }
 }
 
@@ -54,7 +56,10 @@ export function waitingRows(
   atWork: ReadonlySet<string>
 ): ForkWaitingGoal[] {
   return goals.flatMap((goal) => {
-    const waiting = enabled && !atWork.has(goal.id) ? goalWaiting(goal, waitMs) : null
+    const waiting =
+      enabled && !atWork.has(goal.id) && goal.stoppedAt === undefined
+        ? goalWaiting(goal, waitMs)
+        : null
     return waiting ? [{ id: goal.id, kind: goal.kind, waiting }] : []
   })
 }

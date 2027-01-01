@@ -14206,6 +14206,21 @@ ones `SLRM-123 `).
     `{"met": true, "reason": "..."}` or `met` / `not met` and a reason. A failed, slow or
     unreadable judge is "not met": it never ends a goal. The judge is skipped once the budget is
     spent.
+  - **Stop pauses the goal (BAD-2373).** After a person's Stop the goal sent nothing only while the
+    stopped turn was the chat's last one: a turn that other mail opened ended, and the goal wrote again.
+    The list said "running", and nothing but a message started it again. A person's Stop on a chat (the
+    window, a phone, a paired window, a linked chat app, `orca agent stop` in a person's own shell) now
+    pauses the goal. No check runs and no message goes until `orca goal resume <id>`, a new goal, or the
+    person's own next message in that chat; mail and other agents' messages do not count. It is kept in
+    `fork-goal-loop.json`, so a restart keeps it, and `orca goal list` says `paused by Stop`. A resume or
+    a new goal goes on from the stopped turn, and wakes the chat when it slept meanwhile.
+    - **Not a pause.** An agent's `orca agent stop`, a guard, an idle stop and a restart. A turn these
+      cut is not looked at, as before, so the goal waits for the chat's next turn without saying so.
+    - **Limits.** Chats only: Esc in a terminal agent is no Stop that Orca sees, and its goal waits for the
+      next turn as before. A held queued message that is released after Stop was written before it, so it
+      does not resume the goal. An agent may run `orca goal resume`, as it may set a new goal.
+    - Code: `goal-stop.ts`. Test: `goal-stop.test.ts` (the live loop, the real cancel method, chat host,
+      candidate list and send).
   - **Stops.** The loop stops on success; after `--max-rounds` continue messages (else
     `forkGoalLoopMaxRounds`, 10); when the spend since the goal was set reaches `--budget`; or when
     the same failure comes back `forkGoalLoopStallLimit` times in a row (2). A failure is the
@@ -19290,6 +19305,7 @@ Apply these in this order. Each one is a single commit.
 1003. `BAD-2357 Control characters other than tab and line ends in a prompt or mail reach Claude as visible symbols; the chat keeps the text as written`
 1004. `BAD-2351 A bot chat closed automatically says which Claude schedule ended with it`
 1005. `BAD-2360 A Claude chat kept over a quit says on its next open which schedule ended when the background service stopped it`
+1006. `BAD-2373 A person's Stop on a chat pauses its orca goal until orca goal resume, a new goal or the person's own next message, and orca goal list says so`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -21018,6 +21034,10 @@ Upstream files only get short hooks, which keeps merges small:
   `held`) and in the send's `selected` callback, and `structured-agent-session-usage-limit-sweep.ts`
   queues nothing for a `held` chat. `accounts.ts` is untouched: `forkHoldResetSpends` also holds
   `accounts.continueLimitedAgents`.
+- Stop pauses a goal (BAD-2373), two stock files: `structured-agent-session-cancel-method.ts` runs its
+  cancel inside `forkStopPausesGoal`, and `external-conversation-cancel.ts` its `stopChat` inside
+  `forkChatAppStopPausesGoal`. `fork.goal.resume` rides with the other `fork.goal.*` methods;
+  `rpc-params-catalog.generated.ts` and `declared-rpc-callers.generated.ts` are regenerated.
 - A Run at its spend cap (BAD-2321), one hook in a stock file: `worker-start-method.ts`
   (`prepareWorkerStart`, which local starts and `remote-owned-start.ts` share) calls
   `forkRefuseWorkerOverRunCap` before it reads or binds a Run.

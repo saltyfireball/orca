@@ -36,6 +36,8 @@ type RowFacts = {
   heldByBackground: boolean
 }
 
+const agentId = (paneKey: string): string => sleeperChatSessionId(paneKey) ?? paneKey
+
 /** A turn the user stopped (or that a newer send replaced) is not an ending to recover. */
 function endedByUser(row: RuntimeWorktreeAgentRow): boolean {
   const outcome = row.mainAgent?.outcome
@@ -82,7 +84,9 @@ export async function listIdleRecoveryCandidatesWith(
   settings: IdleRecoverySettings,
   nowMs: number,
   /** BAD-2140: native chats to list while they sleep too, by session id. */
-  alsoAsleep: ReadonlySet<string> = new Set()
+  alsoAsleep: ReadonlySet<string> = new Set(),
+  /** BAD-2373: agents, by chat or pane, whose stopped turn is listed when it ended before this time. */
+  askedAt: ReadonlyMap<string, number> = new Map()
 ): Promise<IdleRecoveryCandidate[]> {
   if (settings.mode === 'off') {
     return []
@@ -96,10 +100,10 @@ export async function listIdleRecoveryCandidatesWith(
       if (row.parentPaneKey && mainAgentState(row) !== 'done') {
         busyParents.add(row.parentPaneKey)
       }
-      if (endedByUser(row)) {
+      const shaped = rowForSleepers(row, includeWorkers)
+      if (endedByUser(row) && !(shaped.stateStartedAt < (askedAt.get(agentId(row.paneKey)) ?? 0))) {
         return []
       }
-      const shaped = rowForSleepers(row, includeWorkers)
       facts.set(row.paneKey, {
         row,
         worktree,

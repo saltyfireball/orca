@@ -2330,6 +2330,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'fork.gate.renew': ForkGateTicketParams,
   'fork.goal.clear': ForkGoalTargetParams,
   'fork.goal.list': ForkGoalListParams,
+  'fork.goal.resume': ForkGoalTargetParams,
   'fork.goal.set': ForkGoalSetParams,
   'fork.guards.automationCap': ForkGuardsAutomationCapParams,
   'fork.guards.cap': ForkGuardsCapParams,

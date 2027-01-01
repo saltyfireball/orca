@@ -7,6 +7,7 @@ import {
   requireStructuredCleanupHost,
   structuredCallerFor as callerFor
 } from './structured-sessions/creation/structured-agent-session-gate'
+import { forkStopPausesGoal } from '../../../fork/goal-loop/goal-stop'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { MEMBER_SCOPED } from '../callers/rpc-method-callers'
 
@@ -19,9 +20,11 @@ export const STRUCTURED_AGENT_SESSION_CANCEL_METHOD = defineMethod({
   params: CancelParams,
   handler: async (params, ctx): Promise<RpcResultByMethod['agentSession.cancel']> => {
     assertBotGroupSessionAccess(ctx.runtime, params.envelope.sessionId)
-    return requireStructuredCleanupHost(ctx).mutations.cancel(callerFor(ctx), params, {
-      // A group room shows no task strip, so nothing there could stop a spared task.
-      sparesListedTasks: !isBotGroupMemberSession(params.envelope.sessionId)
-    })
+    return forkStopPausesGoal(ctx, params, () =>
+      requireStructuredCleanupHost(ctx).mutations.cancel(callerFor(ctx), params, {
+        // A group room shows no task strip, so nothing there could stop a spared task.
+        sparesListedTasks: !isBotGroupMemberSession(params.envelope.sessionId)
+      })
+    )
   }
 })

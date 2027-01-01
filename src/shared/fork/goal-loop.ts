@@ -144,6 +144,10 @@ export type GoalRecord = {
   missing: number
   /** BAD-822: when a person (or the CLI) closed the agent's chat or terminal; cleared when it is seen again. */
   closedAt?: number
+  /** BAD-2373: when a person stopped the agent's turn; the goal sends nothing while this is set. */
+  stoppedAt?: number
+  /** BAD-2373: when a goal paused by Stop was resumed or set anew; gone once its message went out. */
+  resumedAt?: number
   lastFailure: string
   stop?: { reason: GoalStopReason; text: string; at: number }
 }
@@ -251,6 +255,9 @@ export function describeGoalWait(wait: { kind: GoalWait['kind']; prNumber?: numb
       return 'waiting: its check says not yet'
   }
 }
+
+/** BAD-2373: a goal a person's Stop paused, as `orca goal list` says it. */
+export const GOAL_PAUSED_BY_STOP = 'paused by Stop'
 
 export function describeGoalUntil(until: GoalUntil): string {
   return until.kind === 'cmd'

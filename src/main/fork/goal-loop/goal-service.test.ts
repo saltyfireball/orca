@@ -72,6 +72,7 @@ function fakeAgent(options: {
       saved.push(new Map(goals))
     },
     candidates,
+    personSentAt: () => undefined,
     liveAgents: async () => [
       {
         id: 'agent-1234',

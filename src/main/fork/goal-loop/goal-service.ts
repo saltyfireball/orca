@@ -16,6 +16,7 @@ import {
 import type {
   ForkGoalClearResult,
   ForkGoalListResult,
+  ForkGoalResumeResult,
   ForkGoalSetRequest,
   ForkGoalSetResult,
   ForkWaitingGoal
@@ -58,11 +59,15 @@ export type GoalServiceDeps = GoalSpend & {
   settings: () => GoalLoopSettings
   loadGoals: () => Promise<Map<string, GoalRecord>>
   saveGoals: (goals: Map<string, GoalRecord>) => Promise<void>
-  /** Agents whose turn has ended and that rested `idleSeconds`; `alsoAsleep` are listed asleep too. */
+  /** Agents whose turn has ended and that rested `idleSeconds`; `alsoAsleep` are listed asleep too,
+   *  and `askedAt` lists one whose stopped turn ended before that time. */
   candidates: (
     idleSeconds: number,
-    alsoAsleep: ReadonlySet<string>
+    alsoAsleep: ReadonlySet<string>,
+    askedAt: ReadonlyMap<string, number>
   ) => Promise<IdleRecoveryCandidate[]>
+  /** BAD-2373: when the person last sent this chat a message, or undefined when it has none. */
+  personSentAt: (id: string) => number | undefined
   /** The agents running on this host: id, kind, agent, title, worktree. */
   liveAgents: () => Promise<GoalAgent[]>
   /** False until this start's restored terminals and chats are placed: nobody is missing before then. */
@@ -83,6 +88,12 @@ export type GoalServiceDeps = GoalSpend & {
   /** Tells the notify targets of a stop. */
   notifyStopped: (goal: GoalRecord) => void
   changed: () => void
+}
+
+function findGoal(goals: ReadonlyMap<string, GoalRecord>, query: string): GoalRecord | undefined {
+  return [...goals.values()].find(
+    (entry) => entry.id === query || (query.length >= 4 && entry.id.startsWith(query))
+  )
 }
 
 export type GoalService = ReturnType<typeof createGoalService>
@@ -129,13 +140,24 @@ export function createGoalService(deps: GoalServiceDeps) {
     sweepCount += 1
     try {
       const idle = new Map(
-        (await deps.candidates(settings.idleSeconds, goalsWatchedAsleep(active))).map((entry) => [
-          entry.chatId,
-          entry
-        ])
+        (
+          await deps.candidates(
+            settings.idleSeconds,
+            goalsWatchedAsleep(active),
+            new Map(active.map((goal) => [goal.id, goal.resumedAt ?? goal.createdAt]))
+          )
+        ).map((entry) => [entry.chatId, entry])
       )
       let changed = false
       for (const goal of active) {
+        if (goal.stoppedAt !== undefined) {
+          delete goal.waitingSince
+          if ((deps.personSentAt(goal.id) ?? 0) <= goal.stoppedAt) {
+            continue
+          }
+          delete goal.stoppedAt
+          changed = true
+        }
         const candidate = idle.get(goal.id)
         if (!candidate) {
           // Not at rest now: a later wait counts from its own start.
@@ -174,7 +196,9 @@ export function createGoalService(deps: GoalServiceDeps) {
           fingerprint: () => deps.fingerprint(candidate.cwd),
           readAgentOutput: () => deps.agentOutput(candidate),
           spentTotalUsd: () => deps.spentTotalUsd(goal.id),
-          send: (text) => deps.send(candidate, text),
+          // A check can run for minutes, and the person may stop a turn meanwhile.
+          send: async (text) =>
+            goal.stoppedAt === undefined ? deps.send(candidate, text) : ('wait' as const),
           holds: (held, fingerprint, saysWaiting) =>
             holdGoal(
               held,
@@ -201,6 +225,7 @@ export function createGoalService(deps: GoalServiceDeps) {
           continue
         }
         goal.handledIdleSince = candidate.idleSince
+        delete goal.resumedAt
         if (result.kind === 'stopped') {
           deps.notifyStopped(goal)
           // A sleeping chat is not woken only to hear it (BAD-2140).
@@ -262,6 +287,31 @@ export function createGoalService(deps: GoalServiceDeps) {
       }
     },
 
+    /** BAD-2373: a person stopped this chat's turn: its goal sends nothing until it is resumed. */
+    async noteStopped(id: string, at: number): Promise<void> {
+      const goal = (await loaded()).get(id)
+      if (goal?.status === 'active') {
+        goal.stoppedAt = at
+        delete goal.resumedAt
+        await save()
+        deps.changed()
+      }
+    },
+
+    /** BAD-2373: lets a goal that Stop paused go on from the turn that was stopped. */
+    async resume(query: string): Promise<ForkGoalResumeResult> {
+      const goal = findGoal(await loaded(), query)
+      if (goal?.status !== 'active' || goal.stoppedAt === undefined) {
+        return { id: goal?.id ?? query, resumed: false, reason: goal ? 'not-paused' : 'no-goal' }
+      }
+      delete goal.stoppedAt
+      goal.resumedAt = deps.now()
+      goal.handledIdleSince = null
+      await save()
+      deps.changed()
+      return { id: goal.id, resumed: true }
+    },
+
     /** Loads the saved goals, so `watchesSpend` knows them from start-up. */
     async warm(): Promise<void> {
       await loaded()
@@ -292,6 +342,7 @@ export function createGoalService(deps: GoalServiceDeps) {
         budgetUsd: Math.round((request.budgetUsd ?? 0) * 100) / 100,
         baselineUsd: deps.spentTotalUsd(target.id) ?? 0,
         createdAt: deps.now(),
+        ...(all.get(target.id)?.stoppedAt === undefined ? {} : { resumedAt: deps.now() }),
         status: 'active',
         rounds: 0,
         lastSignature: null,
@@ -309,9 +360,7 @@ export function createGoalService(deps: GoalServiceDeps) {
 
     async clear(query: string): Promise<ForkGoalClearResult> {
       const all = await loaded()
-      const goal = [...all.values()].find(
-        (entry) => entry.id === query || (query.length >= 4 && entry.id.startsWith(query))
-      )
+      const goal = findGoal(all, query)
       if (!goal) {
         return { id: query, cleared: false }
       }

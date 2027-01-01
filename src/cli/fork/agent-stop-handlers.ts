@@ -3,6 +3,7 @@
 import type { CommandHandler } from '../dispatch/dispatch'
 import { getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
+import { forkAgentSendCallerParams } from '#shared/fork/agent-send-caller'
 import { RuntimeClientError } from '../runtime/connection/types'
 import {
   FORK_AGENT_STOP_METHOD,
@@ -14,7 +15,8 @@ export const FORK_AGENT_STOP_HANDLERS: Record<string, CommandHandler> = {
   'agent stop': async (ctx) => {
     const response = await ctx.client
       .call<ForkAgentStopResult>(FORK_AGENT_STOP_METHOD, {
-        id: getRequiredStringFlag(ctx.flags, 'id')
+        id: getRequiredStringFlag(ctx.flags, 'id'),
+        ...forkAgentSendCallerParams(process.env, ctx.client.isRemote)
       })
       .catch((error: unknown) => {
         if (error instanceof RuntimeClientError && error.code === 'method_not_found') {

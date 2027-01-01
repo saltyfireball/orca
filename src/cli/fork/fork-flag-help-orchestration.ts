@@ -157,6 +157,12 @@ export const FORK_ORCHESTRATION_FLAG_HELP: ForkFlagHelp = {
     'max-rounds': ['<n>', 'Continue messages before it stops (default: Settings, 10)'],
     budget: ['<usd>', 'Spend in USD since the goal was set at which it stops (0 is no limit)']
   },
+  'goal resume': {
+    id: [
+      '<id>',
+      'Agent whose goal Stop paused, as `orca goal list` prints it, or a unique prefix of 4+ characters; also accepted positionally'
+    ]
+  },
   'goal clear': {
     id: [
       '<id>',
