@@ -81,7 +81,9 @@ export const ORCAD_CHILD_ENTRY_POINTS = {
   cookieSourceSites:
     'src/main/browser/cookies/sources/source-sites/browser-cookie-source-sites-worker-entry.ts',
   // Fork (BAD-1367): the token usage scan worker.
-  forkTokenUsage: 'src/main/fork/token-usage/fork-token-usage-worker-entry.ts'
+  forkTokenUsage: 'src/main/fork/token-usage/fork-token-usage-worker-entry.ts',
+  // Fork (BAD-2358): the backup of Orca's own state.
+  forkStateBackup: 'src/main/fork/state-backup/fork-state-backup-worker-entry.ts'
 }
 
 /** Each child ships flat beside orcad.js under its source basename; the runtime resolvers look there. */

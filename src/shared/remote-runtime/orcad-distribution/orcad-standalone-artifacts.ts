@@ -47,6 +47,7 @@ const STANDALONE_COMMON_FILES: readonly string[] = [
   // Fork (FORK.md): the relay entry and the token usage worker ship as on the Node slot.
   'daemon-relay-entry.js',
   'fork-token-usage-worker-entry.js',
+  'fork-state-backup-worker-entry.js',
   'computer-use-linux/runtime.py',
   'computer-use-windows/runtime.ps1',
   'node_modules/emojibase-data/en/shortcodes/emojibase.json',

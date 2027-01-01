@@ -19,6 +19,7 @@ import {
   type ForkWorkspaceFolderRuntime
 } from './workspace-folder/workspace-folder-path'
 import { startForkAgentGuards } from './agent-guards/agent-guards-service'
+import { startForkStateBackup } from './state-backup/state-backup-live'
 import { startForkWakeLimit } from './wake-limit/wake-limit-live'
 import {
   startForkCommandGuards,
@@ -78,6 +79,8 @@ export function startForkRuntimeSettleServices(
   // BAD-2210: hold webhooks, agent mail and waits that woke a chat too often with nobody there.
   if (isOrcaRuntime(runtime)) {
     startForkWakeLimit(runtime)
+    // BAD-2358: one encrypted copy of Orca's own state a day, once a person picked a folder.
+    startForkStateBackup(runtime)
   }
   // BAD-686: deny destructive shell commands of agents whose hook can block a call.
   startForkCommandGuards(runtime)

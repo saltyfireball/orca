@@ -20,6 +20,10 @@ export const MAIN_BUILD_ENTRY_POINTS: Record<string, string> = {
   'fork-token-usage-worker-entry': resolve(
     'src/main/fork/token-usage/fork-token-usage-worker-entry.ts'
   ),
+  // Fork (BAD-2358): one encrypted copy of Orca's own state, off main.
+  'fork-state-backup-worker-entry': resolve(
+    'src/main/fork/state-backup/fork-state-backup-worker-entry.ts'
+  ),
   'daemon-relay-entry': resolve('src/main/daemon/daemon-relay-entry.ts'),
   'plugin-host-entry': resolve('src/main/plugins/workers/plugin-host-entry.ts'),
   'plugin-source-transpile-worker-entry': resolve(

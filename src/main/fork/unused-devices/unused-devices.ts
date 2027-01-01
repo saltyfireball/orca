@@ -12,12 +12,8 @@ import {
   UNUSED_DEVICE_WARNING_DAYS,
   type ForkUnusedDeviceAccess
 } from '#shared/fork/unused-device-access'
-import { readIdleRecoverySettings } from '#shared/fork/idle-recovery-settings'
-import { sendForkNotifyTargets } from '../idle-recovery/idle-recovery-notify'
-import {
-  forkOwnerNoticeToPairedDevices,
-  type NoticeRuntime
-} from '../pairing-person/pairing-person-gate'
+import { sendForkOwnerNotice } from '../idle-recovery/owner-notice'
+import type { NoticeRuntime } from '../pairing-person/pairing-person-gate'
 import { UnusedDeviceRecord } from './unused-device-record'
 
 const SWEEP_MS = 60 * 60_000
@@ -151,36 +147,16 @@ export class UnusedDevices {
         body: `Not used for ${UNUSED_DEVICE_DAYS} days: ${listed}. Let it back in, or remove it, in ${where}.`
       }
     }[kind]
-    const targets = readIdleRecoverySettings(this.settings())
-    void sendForkNotifyTargets({
+    sendForkOwnerNotice(this.runtime, {
       logTag: 'unused-devices',
-      desktop: { title, body },
-      webhookUrl: targets.notifyWebhookUrl,
-      command: targets.notifyCommand,
-      payload: () =>
-        JSON.stringify({
-          event: kind === 'warned' ? 'unused-device-warning' : 'unused-device-ended',
-          devices: names,
-          at: new Date().toISOString()
-        })
+      id: `fork-unused-device:${kind}:${names.join(',')}`,
+      title,
+      body,
+      payload: {
+        event: kind === 'warned' ? 'unused-device-warning' : 'unused-device-ended',
+        devices: names
+      }
     })
-    forkOwnerNoticeToPairedDevices(
-      this.runtime,
-      { id: `fork-unused-device:${kind}:${names.join(',')}`.slice(0, 300), title, body },
-      'an unused device'
-    )
-  }
-
-  private settings(): Parameters<typeof readIdleRecoverySettings>[0] {
-    try {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the app's settings; the reader checks each field.
-      return this.runtime.parts.host.requireStore().getSettings() as Parameters<
-        typeof readIdleRecoverySettings
-      >[0]
-    } catch {
-      // No settings store: the desktop notice still goes.
-      return undefined
-    }
   }
 }
 

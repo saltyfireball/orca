@@ -22,6 +22,7 @@ import { isUnknownCommand } from './command-guards-unknown'
 import { FILE_WRITERS as WRITERS, foldedName } from './command-guards-words'
 import { PAUSE_ALL_LATCH_FILE_NAME, PAUSE_ALL_STATE_FILE_NAME } from './pause-all-files'
 import { PAIRING_FILES } from './pairing-files'
+import { STATE_BACKUP_FILE } from './state-backup-files'
 import { COMMAND_GUARD_UNANSWERED_FILES } from './command-guards-unanswered'
 import { OWNER_ANSWER_FILES } from './owner-answer-files'
 import { HOOK_ENDPOINT_FILES, HOOK_ENDPOINT_WORDS } from './hook-endpoint-files'
@@ -52,6 +53,12 @@ const PAIRING_REFUSAL: CommandGuardVerdict = {
   allowed: false,
   rule: 'guard-config',
   reason: `This command would move, delete or overwrite the paired devices or their approvals (${PAIRING_FILES.join(', ')}). Only the user pairs, approves or removes a device, with \`orca devices\` or in the app.`
+}
+
+const STATE_BACKUP_REFUSAL: CommandGuardVerdict = {
+  allowed: false,
+  rule: 'guard-config',
+  reason: `This command would move, delete or overwrite the record of Orca's own backup, with its sealed key (${STATE_BACKUP_FILE}). Only the user changes the backup, with \`orca backup\` or in the app.`
 }
 
 const OWNER_ANSWER_REFUSAL: CommandGuardVerdict = {
@@ -85,6 +92,9 @@ function fileGroupVerdict(
   }
   if (names(PAIRING_FILES)) {
     return PAIRING_REFUSAL
+  }
+  if (names([STATE_BACKUP_FILE])) {
+    return STATE_BACKUP_REFUSAL
   }
   if (names(COMMAND_GUARD_UNANSWERED_FILES)) {
     return UNANSWERED_REFUSAL

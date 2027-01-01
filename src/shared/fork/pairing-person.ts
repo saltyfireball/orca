@@ -69,6 +69,8 @@ export type OwnerControlAction =
   | 'revoke-device'
   // BAD-2374: whether a paired device that goes unused keeps its access.
   | 'keep-device'
+  // BAD-2358: where backups of Orca's state go, their key, and making one, which drops the oldest.
+  | 'state-backup'
   | 'reset-bot-homes'
   // BAD-1443: `orca guards resume`, `guards cap` and `guards automation-cap`.
   | 'guard-resume'
@@ -156,6 +158,7 @@ export const PAIRING_PERSON_ACTION_TEXT: Record<PairingPersonAction, string> = {
   'deny-device': 'denying a waiting device',
   'revoke-device': 'removing a paired device',
   'keep-device': 'choosing whether a paired device keeps its access when nobody uses it',
+  'state-backup': "a change to the backup of Orca's own state, or its key",
   'reset-bot-homes': "clearing a paired computer's bot-homes claim",
   'guard-resume': 'lifting a guard pause',
   'guard-cap': "a change to a chat's or a Run's spend cap",

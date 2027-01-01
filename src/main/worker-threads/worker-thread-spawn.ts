@@ -59,6 +59,8 @@ const UNCAPPED_MAIN_ROLES: ReadonlySet<WorkerThreadRole> = new Set([
 const UNCAPPED_UTILITY_ROLES: ReadonlySet<WorkerThreadRole> = new Set([
   'orca-claude-rewind-transcript',
   'orca-journal-sql-reader',
+  // Fork (BAD-2358): reads the whole profile as one document.
+  'orca-state-backup',
   'orca-usage-scan'
 ])
 

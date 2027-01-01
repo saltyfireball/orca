@@ -32,5 +32,7 @@ export const WORKER_THREAD_ENTRY_NAMES = [
   'plugin-source-transpile-worker-entry',
   // Fork (BAD-1367)
   'fork-token-usage-worker-entry',
+  // Fork (BAD-2358)
+  'fork-state-backup-worker-entry',
   'worktree-catalog-worker-entry'
 ] as const

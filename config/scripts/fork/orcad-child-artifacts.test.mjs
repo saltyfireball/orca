@@ -16,6 +16,7 @@ const built = Object.values(ORCAD_CHILD_ENTRY_POINTS).map(orcadChildOutputFilena
 describe('orcad child entries ship with the server (BAD-1367)', () => {
   it('lists every built child entry in ORCAD_ARTIFACTS', () => {
     expect(shipped).toContain('fork-token-usage-worker-entry.js')
+    expect(shipped).toContain('fork-state-backup-worker-entry.js')
     expect(built.filter((file) => !shipped.has(file))).toEqual([])
   })
 })

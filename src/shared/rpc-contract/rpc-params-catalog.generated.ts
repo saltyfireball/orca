@@ -216,6 +216,12 @@ import {
   ForkSnoozeSetParams,
   ForkSnoozeWakeParams
 } from '../fork/snooze-wire'
+import {
+  ForkStateBackupKeyParams,
+  ForkStateBackupRunParams,
+  ForkStateBackupSetParams,
+  ForkStateBackupStatusParams
+} from '../fork/state-backup'
 import { ForkTokenUsageMachineParams, ForkTokenUsageReportParams } from '../fork/token-usage'
 import {
   ForkTurnCheckpointsDiffParams,
@@ -2397,6 +2403,10 @@ export const RPC_PARAMS_BY_METHOD = {
   'fork.snooze.list': ForkSnoozeListParams,
   'fork.snooze.set': ForkSnoozeSetParams,
   'fork.snooze.wake': ForkSnoozeWakeParams,
+  'fork.stateBackup.key': ForkStateBackupKeyParams,
+  'fork.stateBackup.run': ForkStateBackupRunParams,
+  'fork.stateBackup.set': ForkStateBackupSetParams,
+  'fork.stateBackup.status': ForkStateBackupStatusParams,
   'fork.tokenUsage.machine': ForkTokenUsageMachineParams,
   'fork.tokenUsage.report': ForkTokenUsageReportParams,
   'fork.turnCheckpoints.diff': ForkTurnCheckpointsDiffParams,

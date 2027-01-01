@@ -21,6 +21,7 @@ export const LEFT_OUT_SECRET_STORES: readonly string[] = [
   'src/main/credentials/protected-secret-async-cache.ts',
   'src/main/credentials/protected-secret-persistence.ts',
   'src/main/credentials/saved-credential-readability.ts',
+  'src/main/fork/state-backup/state-backup-settings-file.ts',
   'src/main/fork/agent-cli-update/agent-cli-release-wait.ts',
   'src/main/fork/agent-cli-update/managed-runtime-release-wait.ts',
   'src/main/fork/chat-schedules/kept-schedules.ts',

@@ -16,6 +16,7 @@ import { FORK_BATCH_START_METHODS } from './fork-batch-start'
 import { FORK_ENDPOINT_ADDRESSES_METHODS } from './fork-endpoint-addresses'
 import { FORK_WORKTREE_MOVE_METHODS } from './fork-worktree-move'
 import { FORK_DEVICE_APPROVAL_METHODS } from './fork-device-approval'
+import { FORK_STATE_BACKUP_METHODS } from './fork-state-backup'
 import { FORK_WEBHOOK_METHODS } from './fork-webhooks'
 import { FORK_CHAT_WAIT_METHODS } from './fork-chat-waits'
 import { FORK_ITEM_GO_AHEAD_METHODS } from './fork-item-go-ahead'
@@ -122,5 +123,7 @@ export const FORK_RPC_METHODS = [
   // BAD-2016: build slots parallel agents take turns on, behind `orca gate` (FORK.md).
   ...FORK_GATE_METHODS,
   // BAD-2240: the sites a person let an agent use in their browser tabs (FORK.md).
-  ...FORK_BROWSER_TABS_METHODS
+  ...FORK_BROWSER_TABS_METHODS,
+  // BAD-2358: the encrypted backup of Orca's own state, behind `orca backup` (FORK.md).
+  ...FORK_STATE_BACKUP_METHODS
 ] as const

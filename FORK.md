@@ -1122,8 +1122,24 @@ ones `SLRM-123 `).
   - It is for a person: an agent's shell is refused, also one that cleared its own variables (the processes above
     the CLI are read), it needs a terminal, and the command guards refuse `orca backup restore`
     (`guard-config`).
+  - **Once a day**, off until a folder is picked: Settings > Blackfish > Backup, or `orca backup on <folder>`
+    (`off`, `now`, `status`, `key`; `--environment` for a server). It looks once an hour, so a missed or failed day is
+    made up. 7 are kept unless another number is chosen. The work runs on its own worker thread: 730 MB of chats
+    took about 10 s, and a server's answers stayed under 4 ms meanwhile.
+  - **The folder** is never made, and a folder that held this install's backups and now holds none counts as a disk
+    that is not connected, so nothing is written beside it. Picking the folder again says it is right.
+  - **The key** is made when it is first switched on and shown then. It is sealed by the same store as Orca's other
+    secrets and kept in `fork-state-backup.json`; where nothing seals, the backup stays off and says why. orcad
+    seals with a key on its own disk, which the card and `status` say. A new key gives the earlier one once more,
+    which the earlier files still need.
+  - **A failure** never stops Orca: the card and `status` say it, and the owner gets one notice (desktop, the inbox's
+    webhook and command, the paired phones and computers) until one works again.
+  - Everything but `status` is a person's: an agent's `on`, `off`, `now` or `key` waits for a yes, and the command
+    guards refuse `on`, `off`, `key` and a write of the file. `now` too, since each one drops the oldest.
+  - Not built: a restore button in the app.
   - Code: `src/main/fork/state-backup/`, `src/cli/fork/backup-*.ts`. Tests: `state-backup.test.ts`, on data
-    folders the app's own stores wrote, `state-backup-contents.test.ts` and `backup-restore.test.ts`.
+    folders the app's own stores wrote, `state-backup-contents.test.ts`,
+    `state-backup-service.test.ts` and `backup-restore.test.ts`.
 - **Owner-only actions need a person (BAD-1393).** BAD-1374's question covers the owner's other
   controls too. Every agent on the host holds the owner's runtime token, so before this an agent's
   shell could release Pause all, raise its own spend cap, switch command guards off for every
@@ -19379,6 +19395,7 @@ Apply these in this order. Each one is a single commit.
 1009. `BAD-2359 The usage-limit hold of a run in the Home chat or a chosen chat asks about the agent that chat runs on`
 1010. `BAD-2374 A paired device nobody used for 90 days is refused, after a warning that runs 14 days on this computer; the owner can keep a device or let it back in, and a paired server is kept`
 1011. `BAD-2358 Orca's own state can be written as one encrypted file, without credentials, and orca backup restore puts it back with Orca stopped and keeps what it replaced`
+1012. `BAD-2358 The backup of Orca's own state runs once a day to a folder a person picks, with its key sealed on this computer, and says once when it fails`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -21953,6 +21970,10 @@ Upstream files only get short hooks, which keeps merges small:
   column upstream adds fails `state-backup-contents.test.ts` until it is decided.
   The packaged CLI loads the restore through one entry, `state-backup-cli.ts`, in `cli-main-entry-names.ts` and
   `electron-builder.config.cjs`; `cli-main-imports.test.mjs` fails when the first lacks it.
+  The daily one starts in `runtime-settle-hooks.ts`. Its worker entry is listed where the token usage one is
+  (`main-build-entry-points.ts`, `worker-thread-entry-names.ts`, `orcad-entry-build.mjs`, `orcad-artifacts.ts`,
+  `orcad-standalone-artifacts.ts`, `worker-thread-roles.ts`); `orcad-child-artifacts.test.mjs` fails when the
+  server's package lacks it.
 - The network port's way back (BAD-2209): `pairing-parts.ts` calls `narrowWhenUnused` when the paired
   devices change; `websocket-listener.ts` holds it, asks `forkNetworkPortNeed`, and makes
   `ensureNetworkExposure` and `fenceExposure` wait for it; `ws-transport.ts` adds `moveListener`. A merge

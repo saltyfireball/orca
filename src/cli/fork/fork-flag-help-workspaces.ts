@@ -106,6 +106,14 @@ export const FORK_WORKSPACE_FLAG_HELP: ForkFlagHelp = {
     target: TARGET_HELP,
     off: ['', 'Stop keeping it; its 90 days count from now']
   },
+  'backup on': {
+    folder: ['<path>', 'An existing folder, best on another disk'],
+    keep: ['<n>', 'How many backups to keep (default 7, at most 365)'],
+    environment: ['<name>', 'Act on this paired server instead']
+  },
+  'backup key': {
+    new: ['', 'Make a new key; earlier backups keep the earlier one']
+  },
   'backup restore': {
     file: ['<path>', 'The backup file, ending in .orcabackup'],
     'profile-id': ['<id>', 'Restore to this profile here instead of the active one']

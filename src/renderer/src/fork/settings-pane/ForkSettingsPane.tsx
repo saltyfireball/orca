@@ -57,6 +57,7 @@ import { ForkBranchClashesSetting } from '../branch-clashes/ForkBranchClashesSet
 import { ForkReviewGuideSetting } from '../review-guide/ForkReviewGuideSetting'
 import { ForkDeviceApprovalSetting } from '../device-approval/ForkDeviceApprovalSetting'
 import { ForkOwnerTokenSetting } from '../owner-token/ForkOwnerTokenSetting'
+import { ForkStateBackupSetting } from '../state-backup/ForkStateBackupSetting'
 import { ForkWebhooksSetting } from '../webhooks/ForkWebhooksSetting'
 import { ForkServerHealthSetting } from '../server-health/ForkServerHealthSetting'
 import { ForkServerHeartbeatSetting } from '../server-health/ForkServerHeartbeatSetting'
@@ -164,6 +165,7 @@ const SECTION_CARDS: Record<
   ],
   sync: [['sync-notice', ForkSyncNoticeSetting]],
   about: [
+    ['state-backup', ForkStateBackupSetting],
     ['update-channel', ForkUpdateChannelSetting],
     ['third-party-notices', ForkThirdPartyNoticesSetting]
   ]

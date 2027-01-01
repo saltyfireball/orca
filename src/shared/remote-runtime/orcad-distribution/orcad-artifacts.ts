@@ -340,7 +340,9 @@ export const ORCAD_ARTIFACTS: readonly OrcadArtifact[] = [
   // Stats & Usage scans this host's agent transcripts in a worker thread, off the event loop.
   // Fork (BAD-1367): `orca usage tokens` reads this host's Claude logs in the second worker thread,
   // listed on the same line (BAD-1640: this file is at max-lines).
-  ...['usage-scan', 'fork-token-usage'].map((name) => ({ filename: `${name}-worker-entry.js` })),
+  ...['usage-scan', 'fork-token-usage', 'fork-state-backup'].map((name) => ({
+    filename: `${name}-worker-entry.js`
+  })),
   { filename: 'workspace-space-scan-worker-entry.js' },
   // Dictation loads the recognizer named by orca serve (#31174).
   { filename: 'stt-worker.js' },

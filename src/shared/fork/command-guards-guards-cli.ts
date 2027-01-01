@@ -7,6 +7,9 @@ import { pairDeviceVerdict } from './command-guards-pair-device'
 const OWNER_VERBS = new Set(['resume', 'cap', 'automation-cap', 'wake-limit'])
 
 const BACKUP_OWNER_VERBS: Readonly<Record<string, string | undefined>> = {
+  on: 'says where copies of the chats go',
+  off: 'stops the backup',
+  key: 'shows or changes the key of the backups',
   restore: 'replaces the chats, bots and settings of this computer'
 }
 
@@ -106,7 +109,7 @@ export function inboxResumeVerdict(
   }
 }
 
-/** BAD-2358: `orca backup restore` replaces the chats, bots and settings of this computer. */
+/** BAD-2358: where the backup of Orca's state goes, its key, and putting one in place. */
 export function backupVerdict(
   args: readonly string[],
   words: readonly string[]

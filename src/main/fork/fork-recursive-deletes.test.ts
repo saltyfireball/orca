@@ -26,6 +26,10 @@ const ALLOWED: Record<string, { calls: number; reason: string }> = {
     calls: 2,
     reason: 'the staging folder of a backup, which leaves out an attachment that is an archive'
   },
+  'state-backup/state-backup-service.ts': {
+    calls: 1,
+    reason: 'the same staging folder, when a crash left one'
+  },
   'state-backup/state-backup-restore.ts': {
     calls: 2,
     reason: 'the unpacked backup and bot text files, in the orca CLI with no archive in them'

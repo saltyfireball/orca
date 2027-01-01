@@ -22,6 +22,7 @@ export const PAIRING_PERSON_ACTION_VERB: Record<PairingPersonAction, string> = {
   'deny-device': 'deny a waiting device',
   'revoke-device': 'remove a paired device',
   'keep-device': 'choose whether a paired device keeps its access when nobody uses it',
+  'state-backup': "change the backup of Orca's own state, make one, or see its key",
   'reset-bot-homes': "clear a paired computer's bot-homes claim",
   'guard-resume': 'lift a guard pause',
   'guard-cap': "change a chat's or a Run's spend cap",

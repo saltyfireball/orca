@@ -199,7 +199,12 @@ describe('remove-worktree and guard-config', () => {
     ['orca inbox list', 'allow'],
     // BAD-2358: a restore replaces the chats and settings here.
     ['orca backup restore /disk/a.orcabackup', 'guard-config'],
-    ['orca backup restore --help', 'allow']
+    ['orca backup restore --help', 'allow'],
+    ['orca backup on /tmp/elsewhere', 'guard-config'],
+    ['orca backup key', 'guard-config'],
+    ['orca backup off', 'guard-config'],
+    ['orca backup status', 'allow'],
+    ['rm /home/dev/.config/orca/fork-state-backup.json', 'guard-config']
   ])('%s -> %s', (command, expected) => {
     expect(rule(command)).toBe(expected)
   })
