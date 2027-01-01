@@ -52,6 +52,7 @@ import {
 } from '../../relay/claude-kept-agent-connection'
 import * as admission from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import { recordAgentLetterDelivered } from '../claude-agent-letter-ledger'
+import { forkWithVisibleControlText } from '../../../fork/visible-control-text/visible-control-text'
 
 const MAX_ACTIVE_DISPATCH_WAITERS = 64
 
@@ -167,6 +168,8 @@ export async function dispatchClaudeTurn(
   // send that never reached Claude.
   const appContext = acceptsResult ? null : peekMcpAppModelContext(input.sessionId)
   content = withClaudeMcpAppContext(content, appContext?.text)
+  // Fork (BAD-2357): the last step, so prompts, mail, skills and app context all pass it.
+  content = forkWithVisibleControlText(content)
   const sentUuid =
     input.sentUuid ??
     (input.sessionId && input.clientMessageId

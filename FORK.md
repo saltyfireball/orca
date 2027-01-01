@@ -17162,6 +17162,14 @@ ones `SLRM-123 `).
     and the Worker's `post-masking.test.ts` (what the stand-in GitHub, Linear and Slack get). Each fails with
     its side undone.
 
+- **Control characters reach Claude as visible symbols (BAD-2357).** Claude Code can send a cut-off request
+  when its history holds a NUL or another control character, and then every later turn fails. In the text
+  Orca hands to Claude (prompts, mail, skills, app context) each one but tab, line feed and carriage return
+  becomes its Unicode symbol (NUL is U+2400, DEL is U+2421). The stored message, the chat and a copy keep the
+  text as written. Not covered: what Claude reads itself, such as a file or a command's output. Codex is
+  unchanged: no such fault is known there. Code: `src/main/fork/visible-control-text/`. Test:
+  `visible-control-text.test.ts` (the real host and Claude adapter).
+
 - **What has keys taken out before it leaves (BAD-2257).** Chat app posts were masked; a mail, a Linear
   or Jira comment, a GitHub or GitLab text, the notify webhook and a phone push were not, so an agent that
   pasted a log with a token in it sent the token to other people. This guards against accidents: an agent
@@ -19270,6 +19278,7 @@ Apply these in this order. Each one is a single commit.
 1000. `BAD-2353 Rerun and Fix checks start nothing once a newer commit than the shown one is there`
 1001. `BAD-2366 In Plan, a permission request of OpenCode, Kilo, MiMo or an older Copilot reaches the person even with Full access`
 1002. `BAD-2361 Mail from another agent to a chat with a full context stays queued until the chat is compacted, cleared or continued, and the sender is told`
+1003. `BAD-2357 Control characters other than tab and line ends in a prompt or mail reach Claude as visible symbols; the chat keeps the text as written`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -22577,6 +22586,8 @@ Upstream files only get short hooks, which keeps merges small:
   `journal-domain-context-command.ts` leaves that mail out of what a clear holds;
   `structured-mailbox-pointer-host.ts` and `mailbox-delivery-hold.ts` tell the sender. A merge that drops
   one fails `context-full-mail.test.ts`, the sender's words aside.
+- Visible control characters (BAD-2357): `claude-structured-dispatch.ts` passes the finished content
+  through `forkWithVisibleControlText` last. A merge that drops it fails `visible-control-text.test.ts`.
 - Cut messages (BAD-2311): `structured-agent-session-host-delivery.ts` calls `forkRecoverCutMessages`
   in `adoptOpened` and after a death proof; `hold-unsent` takes `cuts`, which `holdUnsent` in
   `journal-domain-input-recovery.ts` settles; `structured-agent-session-child-exit-settlement.ts` gives a
