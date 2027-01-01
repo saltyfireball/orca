@@ -188,8 +188,25 @@ export function createPrBabysitCore(deps: PrBabysitServiceDeps) {
     entry.fixSentAt = deps.now()
   }
 
+  /** BAD-2350: a merge that waits is dropped once the settings no longer allow it. */
+  function dropRefusedMerge(entry: PrBabysitEntry): boolean {
+    const { autoMerge, repos } = deps.settings()
+    const why = !autoMerge
+      ? 'merging is switched off'
+      : entry.source === 'repo' && !prBabysitRepoListed(entry.prKey, repos)
+        ? 'its repository was taken off the list'
+        : null
+    if (!why) {
+      return false
+    }
+    deps.warn(`[fork pr babysit] ${entry.prKey} is not merged: ${why}`)
+    entry.phase = 'green'
+    entry.reason = null
+    entry.detail = ''
+    return true
+  }
+
   async function tryMerge(entry: PrBabysitEntry, headSha: string): Promise<void> {
-    const settings = deps.settings()
     const pr = parsePrBabysitKey(entry.prKey)
     mergeTriedAt.set(entry.prKey, deps.now())
     const blocked = (detail: string): void => {
@@ -223,7 +240,11 @@ export function createPrBabysitCore(deps: PrBabysitServiceDeps) {
       retryOnceSettled(entry.prKey, headSha)
       return blocked('more checks may follow')
     }
-    const result = await github.merge(ws, pr, settings.mergeMethod, headSha)
+    // Asked last: the reads above take a moment, and the settings can change meanwhile.
+    if (dropRefusedMerge(entry)) {
+      return
+    }
+    const result = await github.merge(ws, pr, deps.settings().mergeMethod, headSha)
     if (result.ok) {
       entry.phase = 'merged'
       entry.reason = null
@@ -235,7 +256,7 @@ export function createPrBabysitCore(deps: PrBabysitServiceDeps) {
 
   /** Tries a blocked merge again, unless the last try was under `minGapMs` ago. */
   function retryMerge(prKey: string, headSha: string, minGapMs: number): Promise<void> {
-    if (!loading || !deps.settings().autoMerge) {
+    if (!loading) {
       return Promise.resolve()
     }
     return serial(prKey, async () => {
@@ -249,7 +270,9 @@ export function createPrBabysitCore(deps: PrBabysitServiceDeps) {
       ) {
         return
       }
-      await tryMerge(entry, headSha)
+      if (!dropRefusedMerge(entry)) {
+        await tryMerge(entry, headSha)
+      }
       entry.updatedAt = deps.now()
       await commit(state)
     })

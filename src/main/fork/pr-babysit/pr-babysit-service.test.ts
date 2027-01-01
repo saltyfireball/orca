@@ -73,6 +73,7 @@ function harness(
   settings: Record<string, unknown> = { forkPrBabysitRepos: ['acme/api'] },
   options: {
     facts?: string
+    onFacts?: () => void
     loaded?: boolean
     sendOutcome?: 'sent' | 'queued' | 'refused' | 'unknown'
     mergeFails?: boolean
@@ -85,6 +86,7 @@ function harness(
   const gh: string[][] = []
   const notified: ForkIdleRecoveryInboxItem[] = []
   const answered: { chatId: string; text: string }[] = []
+  const warned: string[] = []
   let changes = 0
   const checks: PrBabysitChecks = {
     checks: [
@@ -132,6 +134,7 @@ function harness(
     async (_ws, _pr, args) => {
       gh.push(args)
       if (args[0] === 'pr' && args[1] === 'view') {
+        options.onFacts?.()
         return options.facts ?? factsJson()
       }
       if (args[0] === 'repo') {
@@ -172,7 +175,7 @@ function harness(
     changed: () => {
       changes += 1
     },
-    warn: () => {}
+    warn: (message) => void warned.push(message)
   })
   return {
     service,
@@ -180,6 +183,7 @@ function harness(
     gh,
     notified,
     answered,
+    warned,
     saved,
     entry: () => state.entries[PR],
     changes: () => changes,
@@ -384,6 +388,57 @@ describe('PR babysitter service', () => {
     await h.service.stop('acme/api#12')
     await h.pass(60_000)
     expect(h.gh.some((args) => args[1] === 'merge')).toBe(false)
+  })
+
+  describe('a merge that waits while the settings change (BAD-2350)', () => {
+    const on = () => ({ forkPrBabysitRepos: ['acme/api'], forkPrBabysitAutoMerge: true })
+    const merges = (h: ReturnType<typeof harness>) => h.gh.filter((args) => args[1] === 'merge')
+    const off: [string, Record<string, unknown>, string][] = [
+      [
+        'its repository leaves the list',
+        { forkPrBabysitRepos: ['acme/web'] },
+        'taken off the list'
+      ],
+      ['the list is emptied', { forkPrBabysitRepos: [] }, 'taken off the list'],
+      ['merging is switched off', { forkPrBabysitAutoMerge: false }, 'switched off']
+    ]
+
+    it.each(off)('is dropped and logged when %s', async (_name, change, why) => {
+      vi.useFakeTimers()
+      const settings: Record<string, unknown> = on()
+      const facts = factsJson({ statusCheckRollup: [checkRun('build', 1)] })
+      const h = harness(settings, { facts })
+      await h.service.line('chat-a', line('success'))
+      expect(h.entry()).toMatchObject({ reason: 'merge-blocked' })
+      Object.assign(settings, change)
+      await h.pass(60_000)
+      expect(merges(h)).toEqual([])
+      expect(h.entry()).toMatchObject({ phase: 'green', reason: null })
+      expect(h.warned).toEqual([expect.stringContaining(why)])
+      // Dropped for good: the next read of the pull request does not pick it up again.
+      Object.assign(settings, on())
+      await h.pass(5 * 60_000)
+      await h.service.observed(PR, HEAD)
+      expect(merges(h)).toEqual([])
+    })
+
+    it('is dropped when the change comes while GitHub is being read', async () => {
+      const settings: Record<string, unknown> = on()
+      const h = harness(settings, { onFacts: () => void (settings.forkPrBabysitRepos = []) })
+      await h.service.line('chat-a', line('success'))
+      expect(merges(h)).toEqual([])
+      expect(h.warned).toHaveLength(1)
+    })
+
+    it('still goes out for a pull request named with orca babysit, on no list', async () => {
+      vi.useFakeTimers()
+      const facts = factsJson({ statusCheckRollup: [checkRun('build', 1)] })
+      const h = harness({ forkPrBabysitAutoMerge: true }, { facts })
+      await h.service.start('acme/api#12')
+      await h.service.line('chat-a', line('success'))
+      await h.pass(60_000)
+      expect(merges(h)).toHaveLength(1)
+    })
   })
 
   it('a failed merge stops it with GitHub words, cleaned', async () => {

@@ -9490,6 +9490,13 @@ ones `SLRM-123 `).
     checks are required too, since it needs every check green, required or not. A pull request with no
     check is not merged, as before. After a restart, and once a later check is running, the next CI
     line or Orca's next read of the pull request tries it again. Test: `pr-babysit-service.test.ts`.
+  - **A merge that waits while the settings change (BAD-2350).** The list and the auto-merge switch were
+    asked only when a CI line arrived, so a merge that waited (for a review, or for more checks) still
+    went out after its repository left the list. Both are now asked at the retry and once more right
+    before the merge. When they no longer allow it, nothing is merged, the log says which of the two it
+    was, and the wait ends: putting the repository back does not bring it back, the next CI result or a
+    merge by hand does. One named with `orca babysit` needs only the switch, as before. Test:
+    `pr-babysit-service.test.ts`.
   - **Stopped.** The pull request joins the Decision inbox as a stalled row "PR owner/repo#12",
     and the inbox's notification targets are told once. The inbox shows while idle recovery is on
     or while the repo list is set. An answer goes to the chat as your message and babysits it again
@@ -19211,6 +19218,7 @@ Apply these in this order. Each one is a single commit.
 994. `BAD-2354 The built-in Claude review starts no hook or MCP server and does not load the checkout's own Claude settings or CLAUDE.md; a review command a person wrote is used as written; a quoted command reaches cmd.exe as written`
 995. `BAD-2355 The command guard reads the --precheck of orca automations create and edit as a command, as it does --run and --command`
 996. `BAD-2356 The command guard drops a backslash and newline inside double quotes, as the shell does, so a wrapped command is judged like the same command on one line`
+997. `BAD-2350 The PR babysitter drops a waiting merge once its repository leaves the list or merging is switched off`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
