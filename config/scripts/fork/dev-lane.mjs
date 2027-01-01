@@ -27,6 +27,8 @@
 // again (preflight-status.mjs). The `preflight` role is the Linux half: its "build" is
 // `release-preflight.mjs run linux --report` on the commit, which sets blackfish/preflight/linux
 // itself; it installs nothing, and a commit whose linux status is already success is skipped.
+// BAD-2390: a pass of either that has nothing to build reads the commit's statuses once and sets the
+// combined one again when it does not match the roles (a report over a list that was behind).
 //
 // A pass: fetch; take the commit the remote's main is at; build and publish it unless its dev
 // release already has this role's files (a rerun after a failed install does not rebuild); then
@@ -50,7 +52,15 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { DEV_RELEASE_REPO, devTag } from './dev-build.mjs'
 import { createPhaseTimer } from './phase-timing.mjs'
-import { DEFAULT_STATUS_REPO, preflightRoles, reportRole, rolePassed } from './preflight-status.mjs'
+import {
+  DEFAULT_STATUS_REPO,
+  PREFLIGHT_CONTEXT,
+  preflightAccount,
+  preflightRoles,
+  repairCombined,
+  reportRole,
+  rolePassed
+} from './preflight-status.mjs'
 
 export const DEFAULT_RETRY_MINUTES = 30
 export const DEFAULT_POLL_SECONDS = 15
@@ -287,7 +297,8 @@ function updateState(file, change) {
 /**
  * One pass. `deps` is what touches the world: fetchMain() -> sha, hasAsset(sha) -> bool,
  * build(sha) (builds and publishes), install(target, sha), now(), log(line), phase(name),
- * phaseSummary(). Returns { sha, built, installed, failed }.
+ * phaseSummary(), and for a preflight half report(sha, state, what) and repairStatus(sha).
+ * Returns { sha, built, installed, failed }.
  */
 export function runPass(options, deps) {
   mkdirSync(options.stateDir, { recursive: true })
@@ -326,11 +337,13 @@ function buildStep(options, deps, stateFile, result) {
   const pending = options.installs.filter((target) => state.installed?.[target] !== sha)
   if (state.builtSha === sha && pending.length === 0) {
     deps.log(`${devTag(sha)} is built and installed; nothing to do`)
+    deps.repairStatus?.(sha)
     result.sha = null
     return
   }
   if (inRetryWait(state, sha, deps.now(), options.retryMinutes)) {
     deps.log(`${devTag(sha)} failed recently; trying again after ${options.retryMinutes} minutes`)
+    deps.repairStatus?.(sha)
     result.sha = null
     return
   }
@@ -461,6 +474,31 @@ function statusReporter(options, timer) {
   }
 }
 
+/** BAD-2390: the combined status repair of a lane that is a preflight half, or undefined. */
+function statusRepairer(options, timer) {
+  if (!options.status || !PREFLIGHT_ROLE[options.role]) {
+    return undefined
+  }
+  const slug = process.env.BLACKFISH_PREFLIGHT_REPO || DEFAULT_STATUS_REPO
+  let account = null
+  return (sha) => {
+    try {
+      account ??= preflightAccount()
+      const repaired = repairCombined({ slug, sha, roles: preflightRoles(), account })
+      if (repaired) {
+        timer.log(
+          `${PREFLIGHT_CONTEXT} was ${repaired.from} and did not match its roles; set to ${repaired.to}`
+        )
+      }
+    } catch (error) {
+      // The next pass tries again.
+      timer.log(
+        `could not check the combined status: ${error instanceof Error ? error.message : String(error)}`
+      )
+    }
+  }
+}
+
 function orcaServerPath(env) {
   return env.ORCA_SERVER ?? join(env.HOME ?? homedir(), 'scripts/orca-server')
 }
@@ -479,6 +517,7 @@ function realDeps(options) {
   }
   return {
     report: statusReporter(options, timer) ?? undefined,
+    repairStatus: statusRepairer(options, timer),
     now: () => Date.now(),
     log: (line) => timer.log(line),
     phase: (name) => timer.start(name),
@@ -560,6 +599,7 @@ function realDeps(options) {
 function preflightDeps(options, git, timer) {
   const slug = process.env.BLACKFISH_PREFLIGHT_REPO || DEFAULT_STATUS_REPO
   return {
+    repairStatus: statusRepairer(options, timer),
     now: () => Date.now(),
     log: (line) => timer.log(line),
     phase: (name) => timer.start(name),

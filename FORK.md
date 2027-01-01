@@ -19533,6 +19533,7 @@ Apply these in this order. Each one is a single commit.
 1026. `BAD-2348 The sender of mail to a terminal whose agent left is told which agent to run again, also once the shell reported the exit`
 1027. `BAD-2385 A browser action on a reference whose element is gone is also refused on a server that runs its own Chromium`
 1028. `BAD-2365 The Windows junction workflow no longer counts the side removal cases by hand; a skipped one still fails it`
+1029. `BAD-2390 The release preflight's combined status counts the state a role just posted when GitHub's list is behind, and a later lane pass sets one that does not match its roles again without running the checks`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -23944,15 +23945,24 @@ release is built only for a commit that passed.
   role, so every preflight machine must post as the same account. The Linux lane skips a commit only
   when its own account (`gh api user`; `BLACKFISH_PREFLIGHT_LOGIN` in its env for an app's token,
   which cannot read that) set the linux success.
+- **A list that is behind (BAD-2390).** GitHub's status list can miss a status posted a moment
+  before. A report that read such a list still saw its own role as pending, found the combined
+  status already saying so and posted nothing, so the combined status stayed pending with every role
+  passed. Now `reportRole` puts its own posts on top of a list that does not show them (by status id).
+  And each pass of the `preflight` and `mac` lanes that has nothing to build, or waits to retry a
+  failure, reads the head's statuses once (and its own login once per run) and sets the combined
+  status again when it is not what its account's role statuses say (`repairCombined`). It runs no
+  check, posts no role, and repairs nothing on a commit with no role status of its account's.
 - **Tests.** `release-preflight.test.mjs` (the sync steps read from the real workflow, refusals by
   name, builder files, the runner env, account shell and umask, the empty home and a step that writes to the
   real one, the gate's place in fork-sync), `preflight-status.test.mjs`
   (combining, the gate, a report over a fake `gh`, the gate run as fork-sync runs it refusing a
   success another login set, an unset login and the owner's, a skip naming its actor, a combine and
-  a lane skip that ignore another account's role status), `fork-unacquired-retry.test.mjs` (the retry
+  a lane skip that ignore another account's role status, a report over a list one and two posts
+  behind, a repair of a stuck combined status), `fork-unacquired-retry.test.mjs` (the retry
   keeps `skip_preflight`), `runner-path.test.mjs` (a stubbed `rg` exits
   127), `dev-build.test.mjs` (the clean keeps packages and caches and drops an ignored icon) and
-  `dev-lane.test.mjs` (the preflight role, the mac lane's reports).
+  `dev-lane.test.mjs` (the preflight role, the mac lane's reports, a repair without a second build).
 
 ### Windows build (BAD-1943)
 

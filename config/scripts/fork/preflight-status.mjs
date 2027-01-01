@@ -5,7 +5,9 @@
 // (BLACKFISH_PREFLIGHT_ROLES, default linux,mac): failure when any role failed, success when all
 // passed, else pending. BAD-2055: only role statuses set by the account that sets the combined one
 // count, so a role success posted with another token is never combined in. A failed status is what
-// the owner's CI-failure automation sees.
+// the owner's CI-failure automation sees. BAD-2390: GitHub's list can be behind a post, so a report
+// counts its own posts whatever the list shows, and each later lane pass over a checked commit sets
+// a combined status that does not match its roles again (repairCombined).
 //
 //   node config/scripts/fork/preflight-status.mjs report --sha SHA --role ROLE --state STATE [--description TEXT]
 //   node config/scripts/fork/preflight-status.mjs gate --sha SHA --login LOGIN [--repo-slug OWNER/REPO] [--skip-by ACTOR]
@@ -192,6 +194,23 @@ export function postStatus(slug, sha, { context, state, description }, gh = ghJs
   ])
 }
 
+/** The history with the posts of ours it does not show yet on top (BAD-2390: the list can be behind). */
+const withOwnPosts = (statuses, own) => [
+  ...own.filter((post) => !statuses.some((status) => status.id === post.id)).toReversed(),
+  ...statuses
+]
+
+/** The combined status `account`'s roles ask for, and the newest one when it is not that. */
+function combinedCheck(statuses, roles, account) {
+  const wanted = aggregate(statuses, roles, account)
+  const current = statuses.find((entry) => entry.context === PREFLIGHT_CONTEXT)
+  const matches =
+    sameLogin(current?.creator?.login, account) &&
+    current.state === wanted.state &&
+    current.description === wanted.description
+  return { wanted, current, matches }
+}
+
 /**
  * Sets one role's status, then the combined one. Two machines finishing together could each read
  * the other's role as still pending, so the combined status is read back and set again until it
@@ -207,31 +226,49 @@ export function reportRole({ slug, sha, role, state, description, roles, gh = gh
       `GitHub did not name the account that set ${roleContext(role)}, so ${PREFLIGHT_CONTEXT} is not set`
     )
   }
+  const own = [posted]
   let combined = null
   for (let round = 0; round < 3; round += 1) {
-    const statuses = readStatusHistory(slug, sha, gh)
-    const wanted = aggregate(statuses, roles, account)
-    const current = statuses.find((entry) => entry.context === PREFLIGHT_CONTEXT)
-    if (
-      sameLogin(current?.creator?.login, account) &&
-      current.state === wanted.state &&
-      current.description === wanted.description
-    ) {
+    const statuses = withOwnPosts(readStatusHistory(slug, sha, gh), own)
+    const { wanted, matches } = combinedCheck(statuses, roles, account)
+    if (matches) {
       return wanted
     }
-    postStatus(slug, sha, { context: PREFLIGHT_CONTEXT, ...wanted }, gh)
+    own.push(postStatus(slug, sha, { context: PREFLIGHT_CONTEXT, ...wanted }, gh))
     combined = wanted
   }
   return combined
 }
 
+/** The account this machine posts as: BLACKFISH_PREFLIGHT_LOGIN where its token cannot read /user (an app's). */
+export function preflightAccount({ gh = ghJson, env = process.env } = {}) {
+  return env.BLACKFISH_PREFLIGHT_LOGIN?.trim() || gh(['api', 'user']).login
+}
+
+/**
+ * Sets the combined status again when it is not what `account`'s role statuses say (BAD-2390), for a
+ * commit already checked: one read, and a post only on a mismatch. Returns { from, to } or null; a
+ * commit with no role status of the account's has nothing to repair.
+ */
+export function repairCombined({ slug, sha, roles, account, gh = ghJson }) {
+  const statuses = readStatusHistory(slug, sha, gh)
+  if (!roles.some((role) => newestBy(statuses, roleContext(role), account))) {
+    return null
+  }
+  const { wanted, current, matches } = combinedCheck(statuses, roles, account)
+  if (matches) {
+    return null
+  }
+  postStatus(slug, sha, { context: PREFLIGHT_CONTEXT, ...wanted }, gh)
+  return { from: current?.state ?? 'unset', to: wanted.state }
+}
+
 /**
  * Whether this machine's account set `role` to success on SHA (BAD-2055), so a lane never skips its
- * run over a success another account posted. BLACKFISH_PREFLIGHT_LOGIN names the account where its
- * token cannot read /user (an app's).
+ * run over a success another account posted.
  */
 export function rolePassed({ slug, sha, role, gh = ghJson, env = process.env }) {
-  const account = env.BLACKFISH_PREFLIGHT_LOGIN?.trim() || gh(['api', 'user']).login
+  const account = preflightAccount({ gh, env })
   const statuses = readStatusHistory(slug, sha, gh)
   return newestBy(statuses, roleContext(role), account)?.state === 'success'
 }

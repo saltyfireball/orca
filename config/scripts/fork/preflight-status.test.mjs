@@ -11,6 +11,7 @@ import {
   ghEnv,
   parseArgs,
   preflightRoles,
+  repairCombined,
   reportRole,
   roleContext,
   rolePassed,
@@ -26,25 +27,33 @@ const setBy = (login, context, state, description = '') => ({
 })
 const PREFLIGHT_LOGIN = 'preflight-bot'
 
-/** A fake `gh api` over one commit's status history, newest first: a POST is set by `login`. */
-function fakeGh(initial = [], login = PREFLIGHT_LOGIN) {
+/**
+ * A fake `gh api` over one commit's status history, newest first: a POST is set by `login`. The list
+ * read back misses the newest `behind` posts, as GitHub's can for a moment (BAD-2390).
+ */
+function fakeGh(initial = [], { login = PREFLIGHT_LOGIN, behind = 0 } = {}) {
   const posted = []
+  const reads = []
   let history = [...initial]
   const gh = (args) => {
     if (args.includes('POST')) {
       const field = (name) => args.find((arg) => arg.startsWith(`${name}=`)).slice(name.length + 1)
-      const entry = setBy(login, field('context'), field('state'), field('description'))
+      const entry = {
+        ...setBy(login, field('context'), field('state'), field('description')),
+        id: 1000 + posted.length
+      }
       posted.push(entry)
       history = [entry, ...history]
       return entry
     }
+    reads.push(args[1])
     if (args[1] === 'user') {
       return { login }
     }
     expect(args[1]).toBe(`repos/owner/repo/commits/${SHA}/statuses?per_page=100`)
-    return history
+    return history.slice(Math.min(behind, posted.length))
   }
-  return { gh, posted }
+  return { gh, posted, reads }
 }
 
 describe('preflight status', () => {
@@ -209,6 +218,62 @@ cat "${dir}/history.json"
       `${roleContext('linux')} success`,
       `${PREFLIGHT_CONTEXT} success`
     ])
+  })
+
+  // BAD-2390: a list one post behind left the combined status pending for good.
+  it('counts the state it just posted when the list read back is behind', () => {
+    const own = (context, ...rest) => setBy(PREFLIGHT_LOGIN, context, ...rest)
+    const history = [
+      own(PREFLIGHT_CONTEXT, 'pending', 'waiting for linux'),
+      own(roleContext('mac'), 'success', 'built and checked'),
+      own(roleContext('linux'), 'pending', 'running')
+    ]
+    for (const behind of [1, 2]) {
+      const { gh, posted } = fakeGh(history, { behind })
+      reportRole({
+        slug: 'owner/repo',
+        sha: SHA,
+        role: 'linux',
+        state: 'success',
+        description: 'passed in 9m1s',
+        roles: ['linux', 'mac'],
+        gh
+      })
+      // Once each: its own combined post counts too when the list does not show it yet.
+      expect(posted.map((s) => `${s.context} ${s.state}`)).toEqual([
+        `${roleContext('linux')} success`,
+        `${PREFLIGHT_CONTEXT} success`
+      ])
+    }
+  })
+
+  it('repairs a combined status that does not match its roles, with one read and no role post', () => {
+    const own = (context, ...rest) => setBy(PREFLIGHT_LOGIN, context, ...rest)
+    const repair = (history) => {
+      const { gh, posted, reads } = fakeGh(history)
+      const roles = ['linux', 'mac']
+      const account = PREFLIGHT_LOGIN
+      const result = repairCombined({ slug: 'owner/repo', sha: SHA, roles, account, gh })
+      expect(reads).toHaveLength(1)
+      return { result, posted: posted.map((s) => `${s.context} ${s.state}: ${s.description}`) }
+    }
+    const stuck = [
+      own(roleContext('linux'), 'success'),
+      own(PREFLIGHT_CONTEXT, 'pending', 'waiting for linux'),
+      own(roleContext('mac'), 'success')
+    ]
+    expect(repair(stuck)).toEqual({
+      result: { from: 'pending', to: 'success' },
+      posted: [`${PREFLIGHT_CONTEXT} success: linux, mac passed`]
+    })
+    const nothing = { result: null, posted: [] }
+    expect(repair([own(PREFLIGHT_CONTEXT, 'success', 'linux, mac passed'), ...stuck])).toEqual(
+      nothing
+    )
+    // BAD-2055: another account's role success repairs nothing.
+    const [, waiting, mac] = stuck
+    expect(repair([setBy('owner', roleContext('linux'), 'success'), waiting, mac])).toEqual(nothing)
+    expect(repair([setBy('owner', roleContext('linux'), 'success')])).toEqual(nothing)
   })
 
   // BAD-2055: a role success posted with the owner's token must not come out under the preflight's name.

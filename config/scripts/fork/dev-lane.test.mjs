@@ -382,6 +382,27 @@ describe('dev-lane', () => {
     expect(t.calls.filter((call) => call.startsWith('build'))).toEqual([])
   })
 
+  // BAD-2390: a combined status left behind its roles is repaired later, never by a second check.
+  it('repairs the combined status on a pass with nothing to build, without building', () => {
+    const repaired = []
+    const t = setup({ repairStatus: (sha) => repaired.push(sha) })
+    const pass = () => runPass(t.options({ role: 'preflight', installs: [] }), t.deps)
+    const builds = () => t.calls.filter((call) => call.startsWith('build')).length
+    pass()
+    expect([builds(), repaired]).toEqual([1, []])
+    pass()
+    expect([builds(), repaired]).toEqual([1, [SHA]])
+    // Also while a failed commit waits for its retry.
+    t.setMain(NEXT)
+    t.deps.build = () => {
+      throw new Error('a step failed')
+    }
+    pass()
+    expect(repaired).toEqual([SHA])
+    pass()
+    expect(repaired).toEqual([SHA, NEXT])
+  })
+
   it('takes the preflight role, which installs nothing, and a status switch', () => {
     expect(parseArgs(['preflight', '--repo', '/r'])).toMatchObject({
       role: 'preflight',
