@@ -11522,11 +11522,16 @@ ones `SLRM-123 `).
     as on the Automations page. A name is printed without control characters.
   - **Not covered:** removing a whole project or group, deleting a bot, a chat that is a terminal agent (its
     row holds no Orca session), and automations a chat in the deleted workspace made that run elsewhere.
+  - **On the phone (BAD-2364)**, Mark as done names the same automations under "Marked as done", in the list
+    and in the open chat, with the same rule as the desktop (`automationsLeftBy`). It names them and pauses
+    nothing. The phone reads them from `automation.list`, so it needs no newer host. A host that refuses the
+    list, names no makers or takes over 1.5 s shows no line, and a broken row is left out.
   - **Code.** `src/shared/fork/automations-left.ts` (the rule and the pause),
     `src/renderer/src/fork/automations-left/`, `src/cli/fork/automations-left-note.ts`,
     `mobile/src/fork/automations-left/`. Test: `automations-left.test.ts`, the real `worktree rm` handler,
     runtime, store and git; `automations-left-chat.test.ts`, both real thread lists over the real store and
     thread history. The dialogs were looked at as fixtures (`AutomationsLeftNotice.fixture.tsx`).
+    BAD-2364: `mark-done-automations.fork.test.tsx`, the phone's real thread actions and RPC readers.
 
 - **A server's web page keeps a thread's Done mark over a reload (BAD-2337).** The page saves only snoozes
   in the browser, and upstream's thread sync with the server (`threads.sync`, v1.4.329) was off there. So
@@ -19313,6 +19318,7 @@ Apply these in this order. Each one is a single commit.
 1004. `BAD-2351 A bot chat closed automatically says which Claude schedule ended with it`
 1005. `BAD-2360 A Claude chat kept over a quit says on its next open which schedule ended when the background service stopped it`
 1006. `BAD-2363 A question asked while the desktop is in use waits up to two minutes for a phone that wants alerts only when it is away, then goes out once if it is still open`
+1007. `BAD-2364 Mark as done on the phone names the automations the chat leaves running`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -22698,7 +22704,9 @@ Upstream files only get short hooks, which keeps merges small:
   `workspace-delete-confirm-sheet.tsx` shows `useAutomationsLeftLine`. A chat marked as done has two routes,
   and each calls `forkTellAutomationsLeftByChat`: `toggleDone` in `ThreadRow.tsx` (the Threads section) and
   `archive` in `use-thread-commands.ts` (the unified sidebar). A merge that drops either fails
-  `automations-left-chat.test.ts`.
+  `automations-left-chat.test.ts`. On the phone (BAD-2364) `putAside` in `use-thread-actions.tsx` reads
+  `readChatAutomationsLeft` and `rowThreadSubject` names the `chat`; a merge that drops either fails
+  `mark-done-automations.fork.test.tsx`. The `chat` in `use-session-thread-actions.tsx` has no test.
 - Done marks of a web page (BAD-2337), small edits in stock files: `use-host-thread-sync.ts` no longer stops
   on a web page (upstream's `!isWebClientLocation()`), `threadKeeper` in `host-threads.ts` names the page's
   server where a desktop window would name itself, and `toggleDone` in `ThreadRow.tsx` calls

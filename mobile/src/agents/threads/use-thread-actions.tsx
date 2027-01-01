@@ -16,6 +16,10 @@ import type { ThreadSubject } from './thread-subject'
 import { ThreadSnoozeSheet } from './ThreadSnoozeSheet'
 import type { ThreadChange, ThreadChangeOutcome } from './use-thread-writes'
 import { failToast } from '../../components/feedback/fail-toast'
+import {
+  readChatAutomationsLeft,
+  withAutomationsLeft
+} from '../../fork/automations-left/automations-left-line'
 
 type PutAsideThread = Omit<ThreadPutAsideNotice, 'at'>
 
@@ -133,9 +137,15 @@ export function useThreadActions(
   )
 
   const putAside = useCallback(
-    async ({ address, thread }: ThreadSubject, change: ThreadChange, message: string) => {
+    async ({ address, thread, chat }: ThreadSubject, change: ThreadChange, message: string) => {
       // Before it is sent: a reopen started once its tab has closed is to stand.
       const remember = change.action === 'done' ? forgetReopenedThread(address) : null
+      // Fork (BAD-2364)
+      const automationsLeft = readChatAutomationsLeft(
+        clientsRef.current.find((entry) => entry.hostId === address.hostId)?.client,
+        address.executionHost,
+        change.action === 'done' ? chat : undefined
+      )
       const outcome = await changeThread(address, change)
       if (!outcome.ok || !outcome.result.closed) {
         remember?.()
@@ -146,12 +156,13 @@ export function useThreadActions(
       }
       const { change: expect, closed = false } = outcome.result
       const { state, until, doneAt } = thread
-      const put = { ...address, message, expect, closed, before: { state, until, doneAt } }
+      const told = withAutomationsLeft(message, await automationsLeft(), t)
+      const put = { ...address, message: told, expect, closed, before: { state, until, doneAt } }
       if (!leave?.(put)) {
         showPutAside(put)
       }
     },
-    [changeThread, failed, leave, showPutAside]
+    [changeThread, failed, leave, showPutAside, t]
   )
 
   const takeBack = useCallback(
