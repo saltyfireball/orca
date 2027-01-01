@@ -9749,6 +9749,16 @@ ones `SLRM-123 `).
   - **Bot row.** A scheduled continue shows "Paused: usage limit, continues at HH:MM" for as long
     as the host publishes it. It used to drop 10 minutes after its time, which left a bare
     "Failed".
+- **Agents' mail waits while a chat's context is full (BAD-2361).** Mail from another agent passed the pause
+  of a failed turn, so to a full chat it failed as well and counted as delivered. It now stays queued and
+  starts no turn until the chat is compacted, cleared or continued by a person, and then goes once.
+  - The sender's receipt says "Queued. X's chat has a full context; delivery waits until the chat is
+    compacted, cleared or continued by a person."
+  - A /compact that fails keeps it held. Pause all still holds it after a compact that worked.
+  - A usage limit, a stop and any other failed turn treat mail as before.
+  - Limits: only a failure the agent names as a full context counts (`contextFull`). A worker's Task text
+    waits the same way. Mail queued before the turn failed gives its sender no second notice.
+  - Code: `src/main/fork/context-full-mail/`. Test: `context-full-mail.test.ts` (the real host and journal).
 - **Limit carry-on: a worker stopped by a usage limit goes on without a person (BAD-1059).** Builds on
   limit resume and usage-limit continue (above). A bot's workers once stopped on the limit and their
   queued messages waited for someone to open each chat.
@@ -19259,6 +19269,7 @@ Apply these in this order. Each one is a single commit.
 999. `BAD-2372 A worker's done on the upper pull request of a stack counts the checks that the stack's base requires`
 1000. `BAD-2353 Rerun and Fix checks start nothing once a newer commit than the shown one is there`
 1001. `BAD-2366 In Plan, a permission request of OpenCode, Kilo, MiMo or an older Copilot reaches the person even with Full access`
+1002. `BAD-2361 Mail from another agent to a chat with a full context stays queued until the chat is compacted, cleared or continued, and the sender is told`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -22561,6 +22572,11 @@ Upstream files only get short hooks, which keeps merges small:
   the restart guard read it. A merge that drops one fails `chat-schedules.test.ts`.
 - Plan under Full access (BAD-2366): `acp-structured-permission-handler.ts` reads `inPlan` before it
   answers by itself. A merge that drops it fails `acp-plan-full-access.test.ts`.
+- Mail behind a full context (BAD-2361): `journal-domain-queue-pauses.ts` asks `forkTurnEndedContextFull`
+  and answers `forkHoldsMailForFullContext`; `queued-message-pause.ts` carries `contextFull`;
+  `journal-domain-context-command.ts` leaves that mail out of what a clear holds;
+  `structured-mailbox-pointer-host.ts` and `mailbox-delivery-hold.ts` tell the sender. A merge that drops
+  one fails `context-full-mail.test.ts`, the sender's words aside.
 - Cut messages (BAD-2311): `structured-agent-session-host-delivery.ts` calls `forkRecoverCutMessages`
   in `adoptOpened` and after a death proof; `hold-unsent` takes `cuts`, which `holdUnsent` in
   `journal-domain-input-recovery.ts` settles; `structured-agent-session-child-exit-settlement.ts` gives a

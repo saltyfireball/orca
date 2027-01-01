@@ -55,7 +55,7 @@ export type MailboxDeliveryHold =
   | ({ kind: 'distro' } & BackgroundStartHold)
   /** The chat's last turn failed; agent mail waits for its next turn. `usageLimit` is set when that
    *  turn stopped at a usage limit, with Orca's automatic continue as the host publishes it. */
-  | { kind: 'failed-turn'; usageLimit?: UsageLimitHold }
+  | { kind: 'failed-turn'; usageLimit?: UsageLimitHold; contextFull?: true }
 
 /** A usage-limited chat's automatic continue; `state: 'none'` when Orca has none to promise.
  *  `off` names why: the setting, a sleeping workspace (which continues once it wakes), or neither. */
@@ -79,7 +79,7 @@ export type ChatMailAdmitFacts =
       turnRunning?: boolean
       distroHold?: BackgroundStartHold
       /** Agent mail is held behind the chat's failed last turn (see `failed-turn`). */
-      failedTurn?: { usageLimit?: UsageLimitHold }
+      failedTurn?: { usageLimit?: UsageLimitHold; contextFull?: true }
     }
 
 export type MailboxDeliveryHoldReaders = {
@@ -174,7 +174,10 @@ export function describeMailboxDeliveryHold(
     case 'distro':
       return describeDistroHold(recipient, hold)
     case 'failed-turn':
-      return describeFailedTurnHold(recipient, hold.usageLimit)
+      // Fork (BAD-2361): a full chat is freed by a compact or clear, not by waiting.
+      return hold.contextFull
+        ? `Queued. ${recipient}'s chat has a full context; delivery waits until the chat is compacted, cleared or continued by a person.`
+        : describeFailedTurnHold(recipient, hold.usageLimit)
   }
 }
 
@@ -221,7 +224,7 @@ const STATIC_IMMEDIATE_HOLD_REASONS = {
   'behind-prompt': 'it is waiting behind an open prompt',
   distro: 'it runs in a WSL distro that Orca cannot use for agent mail right now',
   detached: 'it is not attached to a live session or terminal',
-  'failed-turn': 'its last turn failed or hit a usage limit'
+  'failed-turn': 'its last turn failed, hit a usage limit or ran out of context'
 } as const
 
 export function describeImmediateDeliveryRefusal(

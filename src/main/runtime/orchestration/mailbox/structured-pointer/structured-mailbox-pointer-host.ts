@@ -105,8 +105,12 @@ async function readFailedTurnHold(
 ): Promise<NonNullable<Extract<ChatMailAdmitFacts, { attached: true }>['failedTurn']> | null> {
   try {
     const { journal } = await host.conversation(sessionId)
-    if (!(await journal.queuedMessages.pauses()).some(failureHoldsMail)) {
+    const pause = (await journal.queuedMessages.pauses()).find(failureHoldsMail)
+    if (!pause) {
       return null
+    }
+    if (pause.contextFull) {
+      return { contextFull: true }
     }
     const cut = await journal.reads.usageLimitCut()
     if (!cut) {

@@ -17,6 +17,7 @@ import { JOURNAL_SQL_ACCEPTED_INPUT_COLUMNS } from '../submissions/journal-sql-a
 import type { SqliteRow } from '../../../sqlite/sqlite-statement'
 import { readJournalDomainQueueFailure } from './journal-domain-queue-failures'
 import { writeJournalDomainQueueReopenMark } from './journal-domain-queue-reopen-mark'
+import { forkTurnEndedContextFull } from '../../../fork/context-full-mail/context-full-turn'
 import { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 import { JournalSqlStatusContext } from '../status/journal-sql-status-context'
 import { hasPendingJournalSubmission } from '../status/journal-sql-usage-limit-lookup'
@@ -150,15 +151,20 @@ function failedTurnLimitFacts(
   turnItemId: string,
   commandTurn: boolean,
   releasedMailTurn?: string
-): Pick<QueuePauseFacts, 'failedAtUsageLimit' | 'limitAwaitsContinue' | 'limitCarriesOn'> & {
+): Pick<
+  QueuePauseFacts,
+  'failedAtUsageLimit' | 'limitAwaitsContinue' | 'limitCarriesOn' | 'contextFull'
+> & {
   released?: true
 } {
-  const status = new JournalSqlStatusContext(
-    new JournalSqlScope(db, target.sessionId, target.epoch)
-  )
+  const scope = new JournalSqlScope(db, target.sessionId, target.epoch)
+  const status = new JournalSqlStatusContext(scope)
   const limit = readJournalSqlTurnUsageLimit(status, turnItemId)
   if (!limit) {
-    return { failedAtUsageLimit: false, limitAwaitsContinue: false }
+    // Fork (BAD-2361): a full context holds mail too, until the chat is compacted or cleared.
+    return forkTurnEndedContextFull(scope, turnItemId)
+      ? { failedAtUsageLimit: false, contextFull: true }
+      : { failedAtUsageLimit: false, limitAwaitsContinue: false }
   }
   const seat = isBotGroupMemberSession(target.sessionId)
   const cut = commandTurn || seat ? readJournalSqlUsageLimitCut(status) : null
@@ -256,6 +262,13 @@ export function journalFailureHoldsMail(
     [],
     facts.releasedMailTurn
   ).pauses.some(failureHoldsMail)
+}
+
+/** Fork (BAD-2361): whether a full context is what holds other agents' mail now. */
+export function forkHoldsMailForFullContext(db: Database.Database, target: Target): boolean {
+  return readJournalDomainQueuePauseContext(db, target, null, []).pauses.some(
+    (pause) => pause.contextFull
+  )
 }
 
 /** Whether a group seat's new post waits behind an answer Orca is about to carry on. */

@@ -183,7 +183,8 @@ function readPublishedChatMailAdmitFacts(sessionId: string): ChatMailAdmitFacts 
     behindPrompt: work ? work.actionablePrompts.length > 0 : summary?.status === 'attention',
     turnRunning,
     ...(distroHold ? { distroHold } : {}),
-    // Only a usage-limit pause holds other agents' mail; ordinary failed turns let agent mail run.
+    // Ordinary failed turns let agent mail run. Fork (BAD-2361): a full context holds it too, which
+    // the summary does not publish; the send's own receipt says so.
     ...(!turnRunning && ul ? { failedTurn: { usageLimit: ul } } : {})
   }
 }

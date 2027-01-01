@@ -35,6 +35,8 @@ export type DerivedQueuePause = {
   usageLimit?: true
   /** That limit's quota came back with nobody continuing, so the host let mail and Tasks past it. */
   released?: true
+  /** Fork (BAD-2361): the failed turn ended on a full context, so mail waits for a compact or clear. */
+  contextFull?: true
   /** In a group nobody resumes a bot: everything waits only while Orca is about to carry a cut
    *  answer on, new posts included, and goes on past any other pause. */
   room?: 'waits' | 'goes-on'
@@ -109,6 +111,8 @@ export type QueuePauseFacts = {
   /** Whether the failed turn's usage limit holds other agents' mail for automatic continue: a request
    *  turn's own limit, or a command turn that hit a usage limit only while the chat's cut stands. */
   limitAwaitsContinue?: boolean
+  /** Fork (BAD-2361): the failed turn ended on a full context. */
+  contextFull?: true
   /** Orca will still continue at a known time, or its continue is on its way; one that could not
    *  start ends this. Read only for a group's seat. */
   limitCarriesOn?: boolean
@@ -144,6 +148,7 @@ export function createQueuePauseContext(
       ...(input.limitAwaitsContinue === false ? { orchestrationRuns: true as const } : {}),
       ...roomPause(input, !!input.limitAwaitsContinue && !!input.limitCarriesOn && !stop),
       ...(input.failedAtUsageLimit ? { usageLimit: true as const } : {}),
+      ...(input.contextFull ? { contextFull: true as const } : {}),
       ...(input.released ? { released: true as const } : {})
     })
   }
@@ -280,7 +285,8 @@ export function queuedBefore(pause: DerivedQueuePause, card: QueueCard): boolean
   )
 }
 
-/** A failed-turn pause keeping other agents' mail until automatic continue resumes the request. */
+/** A failed-turn pause keeping other agents' mail until automatic continue resumes the request, or
+ *  (Fork, BAD-2361) until a full chat is compacted, cleared or continued. */
 export function failureHoldsMail(pause: DerivedQueuePause): boolean {
   return pause.reason === 'failed' && !pause.orchestrationRuns
 }

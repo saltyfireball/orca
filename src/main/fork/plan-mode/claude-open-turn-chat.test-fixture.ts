@@ -17,7 +17,11 @@ type QueuedRigOptions = NonNullable<Parameters<typeof createQueuedMessageTestRig
 
 export async function createClaudeOpenTurnChat(
   permissionMode: 'acceptEdits' | 'plan',
-  rigOptions: Pick<QueuedRigOptions, 'now'> = {}
+  rigOptions: Pick<QueuedRigOptions, 'now'> & {
+    hostDeps?: QueuedRigOptions['hostDeps']
+    /** As each agent starts, such as to place it under the background service. */
+    onAgentStart?: () => void
+  } = {}
 ) {
   /** Each message Claude read, with the mode it ran in and whether it joined a turn. */
   const read: { text: string; mode: string; joined: boolean }[] = []
@@ -28,7 +32,7 @@ export async function createClaudeOpenTurnChat(
   let rig: QueuedMessageTestRig | undefined
   const emit = (frame: Record<string, unknown>) =>
     handlers.onMessage?.({ session_id: THREAD, parent_tool_use_id: null, ...frame })
-  const finish = (aborted = false) => {
+  const finish = (aborted = false, result?: Record<string, unknown>) => {
     const uuid = open
     if (uuid === null) {
       return
@@ -42,7 +46,7 @@ export async function createClaudeOpenTurnChat(
             is_error: true,
             terminal_reason: 'aborted_streaming'
           }
-        : { subtype: 'success', is_error: false }),
+        : { subtype: 'success', is_error: false, ...result }),
       uuid: `${uuid}-result`
     })
     emit({ type: 'command_lifecycle', command_uuid: uuid, state: 'completed', uuid: `${uuid}-end` })
@@ -134,14 +138,17 @@ export async function createClaudeOpenTurnChat(
       void rig?.host.mutations.settleLateDispatch(settlement).catch(() => {})
     },
     openConnection: async (_launch, given) => {
+      rigOptions.onAgentStart?.()
       handlers = given ?? {}
+      closed = false
+      Object.assign(connection.exitVerdict, { root: 'live', tree: 'live' })
       return connection
     }
   })
   rig = await createQueuedMessageTestRig({
     ...rigOptions,
     agent: 'claude',
-    hostDeps: { adapter },
+    hostDeps: { ...rigOptions.hostDeps, adapter },
     attach: { options: { interactionMode: permissionMode === 'plan' ? 'plan' : 'default' } }
   })
   return { rig, read, finish, emit, connection }

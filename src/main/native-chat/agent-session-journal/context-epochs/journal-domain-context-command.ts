@@ -25,7 +25,9 @@ import {
   replaceJournalDomainContext,
   type JournalDomainContextReplacement
 } from './journal-domain-context-replacement'
+import { isOrchestrationMessage } from '#shared/agent-session/journal/agent-session-message-source'
 import { writeJournalDomainQueueClear } from '../journal-domain-queue-clear'
+import { forkHoldsMailForFullContext } from '../queued-messages/journal-domain-queue-pauses'
 
 type Target = { sessionId: string; epoch: string }
 
@@ -84,6 +86,8 @@ function clearJournalDomainContext(
   stopSettle?: JournalStopSettleFact
 ): JournalDomainContextCommit {
   const fence = boundary.afterFence
+  // Fork (BAD-2361): the clear frees the context that held this mail, so it is not held again.
+  const contextWasFull = forkHoldsMailForFullContext(db, target)
   const divider = applyJournalDomainItem(
     db,
     target,
@@ -119,7 +123,12 @@ function clearJournalDomainContext(
   const clear = writeJournalDomainQueueClear(db, target, sequence, {
     operationId: boundary.operationId,
     messageIds: unsettled
-      .filter(({ card }) => card.state === 'waiting' && !card.body.command)
+      .filter(
+        ({ card }) =>
+          card.state === 'waiting' &&
+          !card.body.command &&
+          !(contextWasFull && isOrchestrationMessage(card.body.from))
+      )
       .map(({ card }) => card.messageId)
   })
   const commit: JournalDomainContextCommit = {
