@@ -1,6 +1,6 @@
 // Result schema (BAD-816, FORK.md "Result schema"): the hooks upstream files call.
 // - `forkStoreResultSchema(db, taskId, params)`: from forkStoreDoneContract, beside the checks.
-// - `forkResultSchemaTaskSpec(taskId, cli, spec)`: the worker preamble's part for the schema.
+// - `forkResultSchemaTaskSpec(db, taskId, cli, spec)`: the worker preamble's part for the schema.
 // - `forkTakeRemoteResult(db, mail)`: the Run home's import of a server's done, which stores the
 //   value the server checked and takes it out of the message; a value that fails the home check
 //   is kept as rejected with its error, which the imported done also says (BAD-1229).
@@ -39,15 +39,7 @@ function resultSchemaOf(raw: unknown): string | undefined {
   return parsed.success ? parsed.data.forkResultSchema : undefined
 }
 
-/** The database the preamble reads a Task's schema from; one per runtime. */
-let preambleDb: ContractDbHandle | null = null
-
-export function forkResultSchemaUseDb(db: ContractDbHandle): void {
-  preambleDb = db
-}
-
 export function forkStoreResultSchema(db: ContractDbHandle, taskId: string, raw: unknown): void {
-  preambleDb = db
   const schema = resultSchemaOf(raw)
   if (schema !== undefined && checkResultSchema(schema).ok) {
     saveResultSchema(db, taskId, schema)
@@ -64,8 +56,13 @@ export function forkDeclaresResultSchema(raw: unknown): boolean {
 }
 
 /** The task as the worker reads it, with the schema and the flag that submits after it. */
-export function forkResultSchemaTaskSpec(taskId: string, cli: string, spec: string): string {
-  const schema = preambleDb ? readContract(preambleDb, taskId)?.resultSchema : null
+export function forkResultSchemaTaskSpec(
+  db: ContractDbHandle,
+  taskId: string,
+  cli: string,
+  spec: string
+): string {
+  const schema = readContract(db, taskId)?.resultSchema
   return schema ? `${spec}\n\n${resultSchemaTaskText(cli, schema)}` : spec
 }
 

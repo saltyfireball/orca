@@ -106,6 +106,7 @@ export async function dispatchTaskToWorker(params: {
   const devMode = isOrcaDevProfile(process.env)
   const cliTarget = runtime.parts.orchestration.getTerminalOrchestrationCliTarget(targetHandle)
   const preamble = buildDispatchPreamble({
+    db,
     taskId: task.id,
     dispatchId: dispatch.id,
     canDispatchSubWorkers: dispatch.depth < params.nestedWorkerMaxDepth,

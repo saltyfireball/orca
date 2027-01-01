@@ -19514,6 +19514,7 @@ Apply these in this order. Each one is a single commit.
 1021. `BAD-2362 The notify and snooze commands run without Orca's own tokens`
 1022. `BAD-2368 The index of a snapshot, a workspace move and the fast clone is never a split one`
 1023. `BAD-2383 Finding out who typed in a terminal an agent used reads the processes beside the main thread, and the fork's rows, chats and bars listen only to the store fields they read`
+1024. `BAD-2386 A worker's brief reads its Task's result schema from the database in use, never from one kept since an earlier run`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -21152,7 +21153,10 @@ Upstream files only get short hooks, which keeps merges small:
 - Result schema (BAD-816), small edits in stock files: `send-params.ts` spreads
   `ForkResultSendShape` (`forkResult`); `remote-owned-import.ts` passes each imported worker mail
   through `forkTakeRemoteResult`; `worker-dispatch-preamble.ts` wraps the task text in
-  `forkResultSchemaTaskSpec`; `runs.ts` (`orchestration.runShow`) spreads `forkRunResults`;
+  `forkResultSchemaTaskSpec`, which reads the schema from the `db` its callers pass as
+  `PreambleParams.db` (required, so a merge that adds a caller without one fails the types;
+  BAD-2386: a handle kept per process outlived its database and failed tests that share a process);
+  `runs.ts` (`orchestration.runShow`) spreads `forkRunResults`;
   `orchestration-runtime-capabilities.ts` adds `orchestration.fork-result-schema.v1`;
   `message-send-handler.ts` spreads `readForkResultFlag`; `worker-observation-handlers.ts` merges
   `readForkWorkerResult`; `worker-output.ts` and `run-handlers.ts` print the fenced value and the

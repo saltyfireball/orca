@@ -16,7 +16,6 @@ import {
   createBotWriterLines
 } from '../../../../../bots/turns/bot-writer-line'
 import { runtimeBotAutomationSessions } from '../../../../../bots/runs/bot-automation-sessions'
-import { forkResultSchemaUseDb } from '../../../../../fork/completion-contract/result-schema-live'
 import { withCallerHome } from '../../automations/runs-in-caller-chat'
 import { LOCAL_CLI_RPC_CALLER } from '../../../callers/rpc-caller-identity'
 import { defineMethod } from '../../../core'
@@ -102,8 +101,6 @@ beforeEach(async () => {
   folder = mkdtempSync(join(tmpdir(), 'orca-member-turn-'))
   const mail = setupBotMail(h)
   const { db } = mail
-  // Fork (BAD-816): a dispatch reads the result schema here; the app names its database at startup.
-  forkResultSchemaUseDb(db)
   runtime = mail.runtime
   shares = [
     { ...share('lea', 'Lea'), shareId: 'team-t1-lea' },

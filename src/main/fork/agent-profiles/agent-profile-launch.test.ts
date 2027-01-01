@@ -207,14 +207,16 @@ describe('the profile preamble on a worker', () => {
       task: 'task_1',
       forkAgentProfile: 'reviewer'
     })
+    const db = new OrchestrationDb(':memory:')
     const plain = withForkMcpLaunchScope(scope, () =>
-      buildDispatchPreamble({ ...base, taskSpec: 'Fix the parser.' })
+      buildDispatchPreamble({ ...base, db, taskSpec: 'Fix the parser.' })
     )
     expect(plain).toContain('=== TASK ===\nYou review code.\n\nFix the parser.')
     const both = withForkMcpLaunchScope(scope, () =>
-      buildDispatchPreamble({ ...base, taskSpec: 'You review code.\n\nFix the parser.' })
+      buildDispatchPreamble({ ...base, db, taskSpec: 'You review code.\n\nFix the parser.' })
     )
     expect(both.split('You review code.')).toHaveLength(2)
+    db.close()
   })
 
   it('a follow-up or automatic retry without --profile still sends it, once', () => {
@@ -241,6 +243,7 @@ describe('the profile preamble on a worker', () => {
     forkStoreDoneContract(db, followUp.id, {}, dispatch.id)
     const text = buildDispatchPreamble({
       ...base,
+      db,
       taskId: followUp.id,
       taskSpec: 'Also the lexer.'
     })
@@ -249,6 +252,7 @@ describe('the profile preamble on a worker', () => {
     forkStoreDoneContract(db, first.id, { retryOf: dispatch.id })
     const retried = buildDispatchPreamble({
       ...base,
+      db,
       taskId: first.id,
       taskSpec: 'Fix the parser.'
     })

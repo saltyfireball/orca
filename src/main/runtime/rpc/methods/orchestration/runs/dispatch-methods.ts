@@ -81,6 +81,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
           maxDepth
         )
         const preamble = buildDispatchPreamble({
+          db,
           taskId: task.id,
           dispatchId: 'ctx_dryrun',
           canDispatchSubWorkers: previewDepth < maxDepth,
@@ -204,6 +205,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         observedAgent
       )
       const preamble = buildDispatchPreamble({
+        db,
         taskId: task.id,
         dispatchId: ctx.id,
         canDispatchSubWorkers: ctx.depth < runtime.parts.orchestration.getNestedWorkerMaxDepth(),
@@ -319,6 +321,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
           ? formatOrcaSessionAddress(ctx.creator_orca_session_id)
           : orcaSessionIdOrHandle((ctx ? ctx.creator_handle : params.from) ?? 'coordinator', db)
         const preamble = buildDispatchPreamble({
+          db,
           taskId: task.id,
           // Use the real Dispatch id for matching previews; use a placeholder before dispatch.
           dispatchId: ctx?.id ?? 'ctx_preview',

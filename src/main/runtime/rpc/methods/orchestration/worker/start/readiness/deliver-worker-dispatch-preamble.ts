@@ -80,6 +80,7 @@ export async function deliverWorkerDispatchPreamble(args: {
     fallbackAgent: args.launchedAgent ?? args.structuredSession?.identity.agent
   })
   const preamble = buildDispatchPreamble({
+    db: args.db,
     configured: args.configured,
     // Only depth gates nesting; resolve structured callers' workspace so they can dispatch like PTY workers.
     canDispatchSubWorkers:

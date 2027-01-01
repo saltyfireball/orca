@@ -19,7 +19,6 @@ import {
   setReviewEscalated,
   type ReviewWorkerTold
 } from '../reviewer-gate/reviewer-store'
-import { forkResultSchemaUseDb } from './result-schema-live'
 import { getActiveDispatchForTask } from '../../runtime/orchestration/db/dispatch-context/task-dispatch-reconciliation'
 import { remoteHoldOnTask } from '../../runtime/orchestration/db/remote-owned/remote-placements'
 
@@ -181,7 +180,6 @@ function escalatedItems(db: TaskReader): ForkIdleRecoveryInboxItem[] {
 
 /** Idempotent; the newest database wins (there is one per runtime). */
 export function installForkContractInboxSource(db: OrchestrationDb): void {
-  forkResultSchemaUseDb(db)
   const reader: TaskReader = {
     db: db.db,
     taskStatus: (id) => db.tasks.getTask(id)?.status ?? null,

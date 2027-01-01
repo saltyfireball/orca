@@ -7,11 +7,14 @@ import {
 import type { RuntimeAgentPromptWriteOptions } from '../../../terminal/input/agent-prompt-write-options'
 import { ORCA_DISPATCH_PROMPT_LEAD_LINE } from '#shared/orchestration/workers/orca-dispatch-status-prompt'
 import { forkAgentProfileTaskSpec } from '../../../../fork/agent-profiles/agent-profile-launch-apply'
+import type { ContractDbHandle } from '../../../../fork/completion-contract/contract-store'
 import { forkResultSchemaTaskSpec } from '../../../../fork/completion-contract/result-schema-live'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
 import { windowsSandboxCliEscalationRule } from '#shared/cli/windows-sandbox-cli-escalation'
 
 export type PreambleParams = {
+  /** Fork (BAD-816): where the Task's result schema is read; never a handle kept elsewhere (BAD-2386). */
+  db: ContractDbHandle
   configured?: WorkerSelection
   taskId: string
   // Dispatch ids fence completion authority across retries of one Task.
@@ -197,7 +200,7 @@ ${postDoneInstructions}`
   return `${header}${drift}${subDispatch}
 
 === TASK ===
-${forkResultSchemaTaskSpec(params.taskId, cli, forkAgentProfileTaskSpec(params.taskId, params.taskSpec))}`
+${forkResultSchemaTaskSpec(params.db, params.taskId, cli, forkAgentProfileTaskSpec(params.taskId, params.taskSpec))}`
 }
 
 export type DispatchPreambleSendOptions = Pick<

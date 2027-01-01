@@ -25,6 +25,7 @@ export async function deliverFederatedWorkerBrief(args: {
   // A shell back at its prompt also reads as ready, so the brief needs the agent found in front.
   const briefGuard = createWorkerBriefWriteGuard(runtime, agent, !params.terminal)
   const body = buildDispatchPreamble({
+    db,
     taskId: params.taskId,
     dispatchId: params.dispatchId,
     taskSpec: params.taskSpec,

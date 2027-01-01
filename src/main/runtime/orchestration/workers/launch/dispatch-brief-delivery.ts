@@ -116,6 +116,7 @@ export function buildStoredDispatchBriefPreamble(args: {
       ? { ...resolvedCliTarget, runsInAntigravity: briefContext.runsInAntigravity }
       : resolvedCliTarget
   const preamble = buildDispatchPreamble({
+    db,
     configured: workerSettings(options)?.configured,
     canDispatchSubWorkers: dispatch.depth < runtime.parts.orchestration.getNestedWorkerMaxDepth(),
     taskId: task.id,

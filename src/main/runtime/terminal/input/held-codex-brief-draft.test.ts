@@ -1,6 +1,7 @@
 import { afterEach, expect, it } from 'vitest'
 import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
 import { projectTerminalVisibleLines } from '../../../daemon/emulation/terminal-screen-projection'
+import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { buildDispatchPreamble } from '../../orchestration/workers/launch/worker-dispatch-preamble'
 import { isHeldAgentPromptDraft } from '#shared/agent-launch/startup/agent-prompt-injection'
 import { readTerminalComposerTypedText } from '#shared/terminal/input/terminal-composer-draft'
@@ -70,7 +71,10 @@ const COMPOSER_ROWS = [
 const HEADER_ROWS = 3
 const SCROLL_INDICATOR_COLUMN = 97
 
+// A brief reads its Task's result schema from the database.
+const briefDb = new OrchestrationDb(':memory:')
 const BRIEF = buildDispatchPreamble({
+  db: briefDb,
   taskId: 'task_a5183404aebd',
   dispatchId: 'ctx_2856e3ca4fc5',
   taskSpec: SPEC,
@@ -128,6 +132,7 @@ it.each([0, 5])(
 // Windows Codex reads a long paste as keys and can flush it partly as text and partly as a
 // `[Pasted Content N chars]` chip, in either order (#47412, #57510).
 const PADDED_BRIEF = buildDispatchPreamble({
+  db: briefDb,
   taskId: 'task_47412',
   dispatchId: 'ctx_47412',
   taskSpec: [
@@ -144,6 +149,7 @@ const PADDED_BRIEF = buildDispatchPreamble({
   runsOnNativeWindows: true,
   canDispatchSubWorkers: true
 })
+briefDb.close()
 // Windows Codex counts 2 more per LF, and 1 for an Enter the burst absorbed.
 const chip = (text: string, windows = false): string =>
   `[Pasted Content ${[...text].length + (windows ? 2 * (text.split('\n').length - 1) + 1 : 0)} chars]`

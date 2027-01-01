@@ -30,7 +30,6 @@ import {
   installForkUsageLedgerService
 } from '../usage-ledger/usage-ledger-service'
 import { withFlatParts } from '../flat-runtime.test-fixture'
-import { forkResultSchemaUseDb } from '../completion-contract/result-schema-live'
 import { setAgentGuardTerminalLinks } from './agent-guards-run-index'
 import { forkAgentGuardEngine, startForkAgentGuards } from './agent-guards-service'
 
@@ -72,7 +71,6 @@ afterAll(() => rmSync(live.dir, { recursive: true, force: true }))
 
 beforeEach(() => {
   world = createWorkerReleaseFixture()
-  forkResultSchemaUseDb(world.db)
   // Past the few seconds the guards keep a Run's sum.
   clock += 60_000
   // Moves on from the live clock the guards run on.

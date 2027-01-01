@@ -17,13 +17,13 @@ import {
 import { ORCHESTRATION_RUN_METHODS } from '../../runtime/rpc/methods/orchestration/runs/runs'
 import { readContract, readResultValue, saveResultSchema, storeResultValue } from './contract-store'
 import { checkResultSchema } from './result-schema-check'
-import { forkResultRead, forkResultSchemaUseDb, forkStoreResultSchema } from './result-schema-live'
+import { forkResultRead, forkStoreResultSchema } from './result-schema-live'
 import { startForkBestOf } from '../../../cli/fork/best-of-start'
 import { formatForkBestOfShow } from '../../../cli/fork/best-of-format'
 import { readForkBestOfSettings } from '../../../shared/fork/best-of/best-of'
 import { forkBestOfFacts } from '../best-of/best-of-facts'
 import { buildDispatchPreamble } from '../../runtime/orchestration/workers/launch/worker-dispatch-preamble'
-import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
+import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { forkStoreDoneContract, type forkGateWorkerDone } from './completion-gate-live'
 import { createRootDispatch } from '../../runtime/orchestration/db/root-dispatch-test-fixture'
@@ -358,8 +358,9 @@ describe('the stored schema and value', () => {
 
 describe("the worker's preamble", () => {
   /** The preamble a worker of `taskId` reads, built as a dispatch builds it. */
-  const preambleOf = (taskId: string): string =>
+  const preambleOf = (from: OrchestrationDb, taskId: string): string =>
     buildDispatchPreamble({
+      db: from,
       taskId,
       dispatchId: 'ctx_worker',
       taskSpec: 'do the work',
@@ -373,9 +374,9 @@ describe("the worker's preamble", () => {
     const taskId = await r.taskCreate({ forkResultSchema: CLOSED })
     const plain = await r.taskCreate({})
 
-    expect(preambleOf(taskId)).toContain(SCHEMA_PART)
-    expect(preambleOf(taskId)).toContain(CLOSED)
-    expect(preambleOf(plain)).not.toContain(SCHEMA_PART)
+    expect(preambleOf(r.homeDb, taskId)).toContain(SCHEMA_PART)
+    expect(preambleOf(r.homeDb, taskId)).toContain(CLOSED)
+    expect(preambleOf(r.homeDb, plain)).not.toContain(SCHEMA_PART)
   })
 
   it('still shows it after a restart: a new runtime on the same database', () => {
@@ -399,15 +400,11 @@ describe("the worker's preamble", () => {
     const task = first.tasks.createTask({ spec: 'do the work', runId: run.id })
     forkStoreResultSchema(first, task.id, { forkResultSchema: CLOSED })
     first.close()
-    // A new process: nothing has pointed the preamble at a database yet.
-    const fresh = new OrchestrationDb(':memory:')
-    forkResultSchemaUseDb(fresh)
 
     const second = boot()
 
-    expect(preambleOf(task.id)).toContain(CLOSED)
+    expect(preambleOf(second, task.id)).toContain(CLOSED)
     second.close()
-    fresh.close()
     vi.useRealTimers()
   })
 })

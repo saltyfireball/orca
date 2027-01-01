@@ -12,6 +12,7 @@ import {
   createFakeWindowsSecurity,
   FAKE_USER_SID
 } from '#shared/secure-storage/windows-security-addon.test-fixture'
+import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { buildDispatchPreamble } from '../../orchestration/workers/launch/worker-dispatch-preamble'
 import {
   prepareWindowsAntigravityPromptWrite,
@@ -72,7 +73,10 @@ function makeNativeWindowsAntigravityPty(
 }
 
 function makeUnicodeBrief(targetUtf16Units: number): string {
+  // A brief reads its Task's result schema from the database.
+  const db = new OrchestrationDb(':memory:')
   const preamble = buildDispatchPreamble({
+    db,
     taskId: 'task_53937',
     dispatchId: 'ctx_53937',
     taskSpec: '한국어 작업 지시서 🚀 Verify Windows Antigravity brief delivery.\n',
@@ -80,6 +84,7 @@ function makeUnicodeBrief(targetUtf16Units: number): string {
     workerHandle: 'term_worker',
     runsOnNativeWindows: true
   })
+  db.close()
   if (preamble.length >= targetUtf16Units) {
     return preamble.slice(0, targetUtf16Units)
   }
