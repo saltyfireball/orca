@@ -12,7 +12,9 @@ export type AutomationsLeftBy = { workspaceIds: readonly string[] } | { chat: st
 /** Only what the rule reads, so a phone's looser rows fit too. */
 type Row = Pick<Automation, 'id' | 'name' | 'enabled' | 'workspaceMode' | 'workspaceId'> & {
   once?: unknown
-} & Partial<Pick<Automation, 'forkMaker' | 'bot'>>
+  forkMaker?: { kind: string; session?: string }
+  bot?: { chat?: { sessionId: string } }
+}
 
 type Listed = { automations: readonly Row[] } & Partial<Pick<AutomationListResult, 'items'>>
 
