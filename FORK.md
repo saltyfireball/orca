@@ -11583,10 +11583,18 @@ ones `SLRM-123 `).
     snapshot; agent-browser used to find the new one.
   - **How.** agent-browser reaches the page through Orca's own proxy. When it reads the whole accessibility
     tree right after a reference's node, the proxy asks the page whether that node is still there.
-  - **Not covered:** pages of a server without a desktop, where agent-browser starts its own Chromium and no
-    proxy sees its calls.
   - **Code.** `src/main/browser/cdp/transport/dead-page-ref.ts`. Test: `dead-page-ref.test.ts`, agent-browser's
     calls in its order through the real proxy.
+  - **Also on a server with its own Chromium (BAD-2385),** the one `ORCA_BROWSER_EXECUTABLE` names. There
+    agent-browser starts the browser itself, so Orca gives it a small script to start instead. That runs
+    `guarded-chromium-entry.ts`, which starts the real Chromium, and a relay on a loopback port with a secret
+    path that puts the same guard on agent-browser's calls. It ends with the browser.
+    - **Cost:** one more process for each such browser, about 87 MB. A click took 206 ms instead of 203.
+    - **Not covered:** a Windows server, where agent-browser can start only a program, and a data folder that
+      scripts cannot run from (the server log then says so). Both start Chromium directly, as before.
+    - Inside a batch the step's own error keeps agent-browser's "CDP error" prefix, as on the desktop.
+    - **Code.** `src/main/orcad/browser-providers/chromium/guarded-chromium-*.ts`. Test:
+      `guarded-chromium-entry.test.ts`, the real entry with a stand-in Chromium.
 
 - **On Windows no worktree removal empties a junction's target (BAD-2328).** `git worktree remove` in Git
   for Windows 2.53 can follow a junction (a linked `node_modules`, say) and delete the files behind it.
@@ -19515,6 +19523,7 @@ Apply these in this order. Each one is a single commit.
 1022. `BAD-2368 The index of a snapshot, a workspace move and the fast clone is never a split one`
 1023. `BAD-2383 Finding out who typed in a terminal an agent used reads the processes beside the main thread, and the fork's rows, chats and bars listen only to the store fields they read`
 1024. `BAD-2386 A worker's brief reads its Task's result schema from the database in use, never from one kept since an earlier run`
+1025. `BAD-2385 A browser action on a reference whose element is gone is also refused on a server that runs its own Chromium`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -22917,6 +22926,11 @@ Upstream files only get short hooks, which keeps merges small:
   `agent-browser-bridge-result.ts` takes the protocol prefix off the message. A merge that drops the first
   fails `dead-page-ref.test.ts`. When agent-browser is updated, check that its fallback still reads the tree
   straight after `DOM.resolveNode` (`find_node_id_by_role_name` in its `element.rs`).
+- The same on a server's own Chromium (BAD-2385): `external-chromium-browser-session.ts` takes its program from
+  `guardedChromiumProgram`, and `guarded-chromium-entry.js` is built in `orcad-entry-build.mjs` and shipped by
+  `orcad-artifacts.ts` and `orcad-standalone-artifacts.ts`. A merge that drops the first fails nothing. When
+  agent-browser is updated, check that it still finds the browser through `DevToolsActivePort` and still
+  opens each command with `Browser.getVersion`.
 - The automation's page (BAD-2349): `AutomationDetail.tsx` takes its run from `automationRunToList`, no longer
   from `indexLatestAutomationRuns`. A merge that drops it fails `automation-detail-run.test.ts`.
 - A bot's failed run behind later checks (BAD-2296): `buildBotAutomationRows` (`bot-automation-rows.ts`)

@@ -1,4 +1,4 @@
-// BAD-2352: agent-browser answers a ref whose element is gone with another of the same role and name.
+// BAD-2352, BAD-2385: agent-browser answers a ref whose element is gone with another of the same role and name.
 // It reads the whole accessibility tree for that, right after the ref's own node failed to resolve.
 
 /** "stale ref" gives the browser_stale_ref code; after a click, agent-browser reads "element not found"
@@ -6,6 +6,14 @@
 export const DEAD_PAGE_REF_MESSAGE =
   'Stale ref: element not found. It is gone from the page, or the page drew it again. ' +
   'The command did not run. Run snapshot again and use a fresh ref.'
+
+/** agent-browser puts the CDP method in front of a refusal it passes on. */
+export function plainDeadPageRefMessage(message: string): string {
+  return message.replace(
+    `CDP error (Accessibility.getFullAXTree): ${DEAD_PAGE_REF_MESSAGE}`,
+    DEAD_PAGE_REF_MESSAGE
+  )
+}
 
 type SendCdp = (
   method: string,
@@ -27,8 +35,13 @@ export class DeadPageRefGuard {
     this.resolved = null
   }
 
-  /** The check to wait for before this message is forwarded, or null when it can go at once. */
-  observe({ method, params }: CdpMessage, sessionId?: string): Promise<boolean> | null {
+  /** The check to wait for before this message is forwarded, or null when it can go at once.
+   *  The desktop names only a frame of another site by session; a browser-wide client also names pages. */
+  observe(
+    { method, params }: CdpMessage,
+    sessionId?: string,
+    isPage = sessionId === undefined
+  ): Promise<boolean> | null {
     if (method === 'DOM.resolveNode') {
       const id = params?.backendNodeId
       this.resolved =
@@ -54,7 +67,7 @@ export class DeadPageRefGuard {
     const { frameTreeRead, ...node } = this.resolved
     this.resolved = null
     // `find role` reads the frame tree first; the fallback does so only for a ref inside a frame.
-    const inFrame = sessionId !== undefined || params?.frameId !== undefined
+    const inFrame = !isPage || params?.frameId !== undefined
     if (node.sessionId !== sessionId || (frameTreeRead && !inFrame)) {
       return null
     }

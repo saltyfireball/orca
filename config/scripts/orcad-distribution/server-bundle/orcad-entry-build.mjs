@@ -83,7 +83,9 @@ export const ORCAD_CHILD_ENTRY_POINTS = {
   // Fork (BAD-1367): the token usage scan worker.
   forkTokenUsage: 'src/main/fork/token-usage/fork-token-usage-worker-entry.ts',
   // Fork (BAD-2358): the backup of Orca's own state.
-  forkStateBackup: 'src/main/fork/state-backup/fork-state-backup-worker-entry.ts'
+  forkStateBackup: 'src/main/fork/state-backup/fork-state-backup-worker-entry.ts',
+  // Fork (BAD-2385): started in place of a server's Chromium.
+  guardedChromium: 'src/main/orcad/browser-providers/chromium/guarded-chromium-entry.ts'
 }
 
 /** Each child ships flat beside orcad.js under its source basename; the runtime resolvers look there. */

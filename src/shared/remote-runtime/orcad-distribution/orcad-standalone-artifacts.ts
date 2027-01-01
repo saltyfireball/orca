@@ -48,6 +48,7 @@ const STANDALONE_COMMON_FILES: readonly string[] = [
   'daemon-relay-entry.js',
   'fork-token-usage-worker-entry.js',
   'fork-state-backup-worker-entry.js',
+  'guarded-chromium-entry.js',
   'computer-use-linux/runtime.py',
   'computer-use-windows/runtime.ps1',
   'node_modules/emojibase-data/en/shortcodes/emojibase.json',

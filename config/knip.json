@@ -69,6 +69,7 @@
     "src/main/persistence/profile-state/writer/profile-state-writer-worker-entry.ts",
     "src/main/orcad/orcad-local-serve-selection-entry.ts",
     "src/main/orcad/launcher.cjs",
+    "src/main/orcad/browser-providers/chromium/guarded-chromium-entry.ts",
     "src/main/orcad/boot.ts",
     "src/main/claude-accounts/profiles/wsl/claude-profile-wsl-entry.ts",
     "src/main/codex/history/shared-store/codex-account-history-wsl-entry.ts",
