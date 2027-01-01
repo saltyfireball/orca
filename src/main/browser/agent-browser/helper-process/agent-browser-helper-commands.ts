@@ -111,6 +111,7 @@ export class AgentBrowserHelperCommands {
     assertRemoteCliBrowserAccess(session.webContentsId)
     assertExpectedPageUrlForStep()
 
+    session.proxy.deadRefs.reset()
     const pointAtTarget = ELEMENT_COMMANDS_WITHOUT_POINTER.has(commandArgs[0] ?? '')
     if (pointAtTarget) {
       session.proxy.pointAtNextNode(true)

@@ -23,6 +23,7 @@ import {
 import { errorMessage } from '#shared/errors/error-message'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { DEAD_PAGE_REF_MESSAGE, DeadPageRefGuard } from './dead-page-ref'
 
 const FRAME_STEP_TIMEOUT_MS = 2_000
 
@@ -47,6 +48,10 @@ export class CdpWsProxy {
   /** A cancelled command may leave the helper connected without the frames. */
   framesOwed = false
   readonly elementCapture = new CdpElementCapture()
+  // Fork (BAD-2352)
+  readonly deadRefs = new DeadPageRefGuard((method, params, sessionId) =>
+    this.debuggerChannel.sendDebuggerCommand(method, params, sessionId)
+  )
 
   constructor(
     private readonly webContents: WebContents,
@@ -258,6 +263,7 @@ export class CdpWsProxy {
   private clearClientState(): void {
     // Never carry session, focus, or capture state across client replacement.
     this.debuggerChannel.clearClientState()
+    this.deadRefs.reset()
     this.domFocusReplay.clear()
     this.pageCapture.clear()
     this.sessions.clear()
@@ -303,6 +309,16 @@ export class CdpWsProxy {
     }
     const effectiveSessionId = this.sessions.resolveDebuggerSessionId(msg.sessionId)
     this.domFocusReplay.invalidateForMethod(msg.method, effectiveSessionId)
+    const refGone = this.deadRefs.observe(msg, effectiveSessionId)
+    if (refGone) {
+      const { method, params = {}, sessionId } = msg
+      void refGone.then((gone) =>
+        gone
+          ? this.responder.sendError(clientId, DEAD_PAGE_REF_MESSAGE, client)
+          : this.debuggerChannel.forwardCommand(client, clientId, method, params, sessionId)
+      )
+      return
+    }
     // Acknowledge activation without taking the user's keyboard focus (#20595).
     if (msg.method === 'Page.bringToFront' || msg.method === 'Target.activateTarget') {
       this.responder.sendResult(clientId, {}, client)

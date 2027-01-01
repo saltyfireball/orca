@@ -11557,6 +11557,23 @@ ones `SLRM-123 `).
     `nested-repo-file-delete.test.ts`, real git through the RPC dispatcher, and a case in
     `useFileDeletion.test.ts`.
 
+- **A browser action on an element that is gone is refused (BAD-2352).** Agents act on a reference from their
+  last snapshot. When its element was gone, agent-browser 0.45.0 looked for another with the same role and
+  name and acted on that one: with a queue that shows one item at a time, Delete hit the next item. It has no
+  switch for this, and refuses by itself only when the snapshot already held several with that name.
+  - **Now** the command answers `browser_stale_ref`, says that it did not run, and asks for a new snapshot.
+    That holds for every command that takes a reference (click, fill, select, check, hover, drag, upload,
+    `get`), alone, in `browser exec` and in a batch, and for one inside a frame.
+  - **As before:** an element that is still in the page, moved or not, a selector, `find`, and a checkbox the
+    page draws again once it is ticked. An element the page drew again under an old reference now needs a new
+    snapshot; agent-browser used to find the new one.
+  - **How.** agent-browser reaches the page through Orca's own proxy. When it reads the whole accessibility
+    tree right after a reference's node, the proxy asks the page whether that node is still there.
+  - **Not covered:** pages of a server without a desktop, where agent-browser starts its own Chromium and no
+    proxy sees its calls.
+  - **Code.** `src/main/browser/cdp/transport/dead-page-ref.ts`. Test: `dead-page-ref.test.ts`, agent-browser's
+    calls in its order through the real proxy.
+
 - **On Windows no worktree removal empties a junction's target (BAD-2328).** `git worktree remove` in Git
   for Windows 2.53 can follow a junction (a linked `node_modules`, say) and delete the files behind it.
   The workspace delete there already used Orca's own remover, which unlinks a junction. Five side paths
@@ -19426,6 +19443,7 @@ Apply these in this order. Each one is a single commit.
 1013. `BAD-2381 The packaged Linux app hands every fork command to the CLI, and the test that compares its list with the commands runs with the fork tests`
 1014. `BAD-2363 A question asked while the desktop is in use waits up to two minutes for a phone that wants alerts only when it is away, then goes out once if it is still open`
 1015. `BAD-2364 Mark as done on the phone names the automations the chat leaves running`
+1016. `BAD-2352 A browser action on a reference whose element is gone is refused with browser_stale_ref, not sent to another element of the same role and name, alone, in browser exec and in a batch`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -22806,6 +22824,11 @@ Upstream files only get short hooks, which keeps merges small:
   `useFileDeletion.ts` and the phone's `mobile-file-explorer-row-actions-sheet.tsx` ask the second
   question. A merge that drops the host's part fails `nested-repo-file-delete.test.ts`; the window's,
   `useFileDeletion.test.ts`; nothing fails for the phone's.
+- A reference whose element is gone (BAD-2352): `cdp-ws-proxy.ts` asks `deadRefs.observe` before it forwards a
+  call, `agent-browser-helper-commands.ts` resets it before each command, and
+  `agent-browser-bridge-result.ts` takes the protocol prefix off the message. A merge that drops the first
+  fails `dead-page-ref.test.ts`. When agent-browser is updated, check that its fallback still reads the tree
+  straight after `DOM.resolveNode` (`find_node_id_by_role_name` in its `element.rs`).
 - A bot's failed run behind later checks (BAD-2296): `buildBotAutomationRows` (`bot-automation-rows.ts`)
   takes its run from `automationRunToList`, no longer from `indexLatestAutomationRuns`. A merge that drops
   it fails `automation-attention.test.ts`.

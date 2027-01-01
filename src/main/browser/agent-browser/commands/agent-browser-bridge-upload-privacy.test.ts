@@ -41,6 +41,7 @@ vi.mock('electron', () => ({
 vi.mock('../../cdp/transport/cdp-ws-proxy', () => ({
   CdpWsProxy: class {
     readonly elementCapture = new CdpElementCapture()
+    readonly deadRefs = { reset() {} }
     constructor() {
       mocks.proxies.push(this)
     }

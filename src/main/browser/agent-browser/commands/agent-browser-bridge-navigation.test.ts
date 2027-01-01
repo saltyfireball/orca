@@ -35,6 +35,7 @@ const { CdpWsProxyMock } = vi.hoisted(() => {
     this.stop = vi.fn(async () => {})
     this.getPort = vi.fn(() => 9222)
     this.missesFrames = () => false
+    this.deadRefs = { reset: () => {} }
     instances.push(this)
   })
   return { CdpWsProxyMock: Object.assign(MockClass, { instances }) }
