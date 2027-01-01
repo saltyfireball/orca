@@ -42,6 +42,7 @@ import { FORK_DEPUTY_METHODS } from './fork-deputy'
 import { FORK_CLOUD_INVITES_METHODS } from './fork-cloud-invites'
 import { FORK_GATE_METHODS } from './fork-gate'
 import { FORK_BROWSER_TABS_METHODS } from './fork-browser-tabs'
+import { FORK_PROJECT_WORKERS_LEFT_METHODS } from './fork-project-workers-left'
 
 export const FORK_RPC_METHODS = [
   // BAD-906: Claude accounts that sign in from a token or key (FORK.md).
@@ -125,5 +126,7 @@ export const FORK_RPC_METHODS = [
   // BAD-2240: the sites a person let an agent use in their browser tabs (FORK.md).
   ...FORK_BROWSER_TABS_METHODS,
   // BAD-2358: the encrypted backup of Orca's own state, behind `orca backup` (FORK.md).
-  ...FORK_STATE_BACKUP_METHODS
+  ...FORK_STATE_BACKUP_METHODS,
+  // BAD-2369: the workers a project about to be removed has in other projects (FORK.md).
+  ...FORK_PROJECT_WORKERS_LEFT_METHODS
 ] as const

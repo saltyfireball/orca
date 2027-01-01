@@ -940,6 +940,8 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'fork.prBabysit.list': CALLERS_0,
   'fork.prBabysit.start': CALLERS_0,
   'fork.prBabysit.stop': CALLERS_0,
+  'fork.projectWorkersLeft.read': CALLERS_0,
+  'fork.projectWorkersLeft.stop': CALLERS_0,
   'fork.reviewGuide.cancel': CALLERS_1,
   'fork.reviewGuide.get': CALLERS_1,
   'fork.reviewGuide.write': CALLERS_1,

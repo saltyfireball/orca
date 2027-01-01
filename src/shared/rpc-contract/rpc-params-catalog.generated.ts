@@ -181,6 +181,10 @@ import {
   ForkPrBabysitStartParams,
   ForkPrBabysitStopParams
 } from '../fork/pr-babysit-wire'
+import {
+  ForkProjectWorkersLeftParams,
+  ForkProjectWorkersStopParams
+} from '../fork/project-workers-left'
 import { QuickTaskSubmitParamsSchema } from '../fork/quick-task'
 import {
   ForkReviewGuideCancelParams,
@@ -2378,6 +2382,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'fork.prBabysit.list': ForkPrBabysitListParams,
   'fork.prBabysit.start': ForkPrBabysitStartParams,
   'fork.prBabysit.stop': ForkPrBabysitStopParams,
+  'fork.projectWorkersLeft.read': ForkProjectWorkersLeftParams,
+  'fork.projectWorkersLeft.stop': ForkProjectWorkersStopParams,
   'fork.reviewGuide.cancel': ForkReviewGuideCancelParams,
   'fork.reviewGuide.get': ForkReviewGuideGetParams,
   'fork.reviewGuide.write': ForkReviewGuideWriteParams,

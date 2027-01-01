@@ -6,6 +6,7 @@ export const FORK_RPC_ERROR_CODES = [
   'command_guard_refused',
   'fork_bot_homes_refused',
   'github_source_timeout',
+  'owner_required',
   'pairing_needs_person',
   'paused_by_pause_all',
   'reply_no_route',

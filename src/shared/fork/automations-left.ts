@@ -57,7 +57,7 @@ export function automationLeftNames(left: readonly AutomationLeft[]): {
 }
 
 /** A name an agent chose is printed to terminals too, so it carries no control or direction marks. */
-function oneLine(name: string): string {
+export function oneLine(name: string): string {
   return name.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, ' ').trim()
 }
 

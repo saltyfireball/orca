@@ -17,6 +17,10 @@ import {
   DialogTitle
 } from '../../ui/dialog'
 import { RemovedProjectLosses } from './RemovedProjectLosses'
+import {
+  ProjectWorkersLeftNotice,
+  useProjectWorkersLeft
+} from '@/fork/project-workers-left/ProjectWorkersLeftNotice'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import type { SettingsSearchEntry } from '../search/settings-search'
@@ -129,11 +133,13 @@ export function RepositoryRemoveProjectSection({
   removalScope: SettingsProjectRemovalScope
   searchEntry?: SettingsSearchEntry
   forceVisible: boolean
-  removeProject: () => void
+  removeProject: () => void | Promise<unknown>
   onClose?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const [dialogOpen, setDialogOpen] = useState(!searchEntry)
+  // Fork (BAD-2369)
+  const workersLeft = useProjectWorkersLeft(setups, dialogOpen)
   const closeDialog = () => {
     setDialogOpen(false)
     onClose?.()
@@ -199,7 +205,7 @@ export function RepositoryRemoveProjectSection({
       return
     }
     closeDialog()
-    removeProject()
+    void workersLeft.remove(removeProject)
   }
 
   const card = searchEntry ? (
@@ -288,6 +294,7 @@ export function RepositoryRemoveProjectSection({
               </div>
             </DialogDescription>
           </DialogHeader>
+          <ProjectWorkersLeftNotice workers={workersLeft} />
           {groups.length > 0 ? (
             <div className="scrollbar-sleek max-h-64 overflow-y-auto rounded-md border border-border p-3">
               <RemovedCheckoutList groups={groups} />

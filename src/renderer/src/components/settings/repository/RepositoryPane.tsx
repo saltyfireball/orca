@@ -54,7 +54,7 @@ type RepositoryPaneProps = {
     updates: RepositoryPaneRepoUpdate,
     options?: { hostId?: ExecutionHostId }
   ) => void | Promise<boolean>
-  removeProject: () => void
+  removeProject: () => void | Promise<unknown>
   project?: Project | null
   /** Every checkout the remove action takes out of Orca. */
   removalSetups?: readonly ProjectHostSetup[]

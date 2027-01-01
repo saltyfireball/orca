@@ -154,7 +154,7 @@ export function renderProjectSettingsSections(
                 hooksInspectionError={Boolean(repoHooksState?.inspectionError)}
                 mayNeedUpdate={repoHooksState?.mayNeedUpdate ?? false}
                 updateRepo={model.updateRepo}
-                removeProject={() => void model.removeProjectAllHosts(settingsProject.setups)}
+                removeProject={() => model.removeProjectAllHosts(settingsProject.setups)}
                 project={project}
                 removalSetups={settingsProject.setups}
                 // Local projects live on this desktop, whichever host the Settings scope shows.

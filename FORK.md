@@ -11627,6 +11627,23 @@ ones `SLRM-123 `).
     thread history. The dialogs were looked at as fixtures (`AutomationsLeftNotice.fixture.tsx`).
     BAD-2364: `mark-done-automations.fork.test.tsx`, the phone's real thread actions and RPC readers.
 
+- **Removing a project names its workers in other projects (BAD-2369).** A worker that a project's chat or
+  terminal agent started in another project goes on after the project is removed, with nobody left to report
+  to, and the question before the removal did not say so.
+  - **The question names them,** each with the project or folder it works in, or the paired server it runs
+    on (five names, then a count), with an unticked "Stop them after removing". They keep running unless it
+    is ticked. Ticked, they and their helpers are stopped once the project is really gone; a removal that
+    fails or is called off stops none. No such worker: the question is as before.
+  - **Who counts.** A worker that is starting or running, and for an hour one whose start or stop nobody saw
+    the end of. One that works inside a project being removed is left out.
+  - **Never in the way.** Each computer that holds the project is asked; one that does not answer, or is
+    older, names none. Only a person can use this stop. A stop that was not confirmed is named in a notice.
+  - **Not covered:** deleting a project group with its projects, `orca repo rm`, and the phone.
+  - **Code.** `src/main/fork/project-workers-left/`, `fork-project-workers-left.ts` (the two calls),
+    `src/shared/fork/project-workers-left.ts`, `src/renderer/src/fork/project-workers-left/`. Test:
+    `project-workers-left.test.ts`, the real calls, runtime, store and worker database, with the worker's
+    process a stand-in. The question was looked at as a fixture (`ProjectWorkersLeftNotice.fixture.tsx`).
+
 - **A server's web page keeps a thread's Done mark over a reload (BAD-2337).** The page saves only snoozes
   in the browser, and upstream's thread sync with the server (`threads.sync`, v1.4.329) was off there. So
   Move to Done lived in the page's memory, and the server never heard of it.
@@ -19454,6 +19471,7 @@ Apply these in this order. Each one is a single commit.
 1016. `BAD-2352 A browser action on a reference whose element is gone is refused with browser_stale_ref, not sent to another element of the same role and name, alone, in browser exec and in a batch`
 1017. `BAD-2349 An automation's own page and its health line show the run its row in the list speaks for, so a failure behind checks with nothing to do reads Failed in all three`
 1018. `BAD-2365 On Windows a failed task over several repositories in a plain folder removes the checkouts already made without following a junction`
+1019. `BAD-2369 Removing a project names the workers its chats started in other projects, and lets the person stop them`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -22866,6 +22884,9 @@ Upstream files only get short hooks, which keeps merges small:
   `INTERACTIVE_PROCESS_TYPE` and `installServeService` (`serve-service.ts`) writes a plist through
   `keepLaunchAgentEnv`. A merge that drops either fails `launch-agent-priority.test.ts`. The call at start is
   in a fork file (`servers-live.ts`) and has no test.
+- A removed project's workers elsewhere (BAD-2369), no test: `RepositoryRemoveProjectSection.tsx` draws
+  `ProjectWorkersLeftNotice` and runs the removal through `workersLeft.remove`, which needs `removeProject`
+  to return its promise (`RepositoryPane.tsx`, `settings-project-section-renderer.tsx`).
 - Automations a deleted workspace leaves (BAD-2329): the `worktree rm` handler (`worktree.ts`) and
   `removeIfFolderWorkspace` read `forkAutomationsLeftByWorkspace` before the removal and print after it. A
   merge that drops the first fails `automations-left.test.ts`. These have no test: `DeleteWorktreeDialog.tsx`
