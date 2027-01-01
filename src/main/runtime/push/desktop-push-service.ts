@@ -24,6 +24,7 @@ import {
   type MobilePushDeliveryMode
 } from './mobile-push-delivery-policy'
 import type { PushUnregisterOutbox } from './push-unregister-outbox'
+import { heldAlertDeps } from '../../fork/held-phone-alerts/held-alert-need'
 
 const OUTBOX_RETRY_BASE_MS = 30_000
 const OUTBOX_RETRY_MAX_MS = 10 * 60_000
@@ -75,7 +76,8 @@ export class DesktopPushService {
       client,
       registry,
       deliveryMode: this.deliveryMode,
-      coverage: options.coverage
+      coverage: options.coverage,
+      held: heldAlertDeps(options.runtime)
     })
     this.registerThrottle = options.registerThrottle ?? new PushRegisterThrottle()
     this.scheduleRetry =
@@ -113,13 +115,15 @@ export class DesktopPushService {
     void this.flushUnregisterOutbox()
   }
 
-  stop(): void {
+  /** Resolves once the questions that still waited for a phone have reached the gateway (BAD-2363). */
+  stop(): Promise<unknown> {
     this.stopped = true
-    this.dispatcher.stop()
+    const heldSent = this.dispatcher.stop()
     this.unsubscribe?.()
     this.unsubscribe = null
     this.runtimeRpc.setOnPushUnregisterQueued(null)
     this.runtime.parts.events.mobileNotifications.setPushRegistrar(null)
+    return heldSent
   }
 
   test(deviceId: string): Promise<MobilePushTestResult> {

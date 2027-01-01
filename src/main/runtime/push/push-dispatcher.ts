@@ -37,6 +37,11 @@ import {
   FORK_PUSH_PAYLOAD_MODES,
   forkTargetPushDeliveryMode
 } from '../../fork/push-previews/push-target-delivery-mode'
+import {
+  HeldPhoneAlerts,
+  type HeldAlert,
+  type HeldPhoneAlertsDeps
+} from '../../fork/held-phone-alerts/held-phone-alerts'
 
 export {
   dropDeadPushRegistrations,
@@ -55,7 +60,11 @@ type PushDispatcherOptions = {
   /** Test seam: lets a suite drive the single retry without real time. */
   scheduleRetry?: (run: () => void, delayMs: number) => void
   coverage?: ExecutionHostPushCoverage
+  /** Fork (BAD-2363): without it, a question asked while the desktop is in use is dropped. */
+  held?: HeldPhoneAlertsDeps
 }
+
+type LateAlert = HeldAlert & { timeOver: boolean }
 
 export type { PushCoverageRequest }
 
@@ -72,8 +81,15 @@ export class PushDispatcher {
   private readonly deliveryMode: MobilePushDeliveryMode
   private readonly scheduleRetry: (run: () => void, delayMs: number) => void
   private readonly coverage: ExecutionHostPushCoverage | undefined
+  private readonly held: HeldPhoneAlerts | undefined
+  private readonly lateSends = new Set<Promise<unknown>>()
 
   constructor(options: PushDispatcherOptions) {
+    this.held =
+      options.held &&
+      new HeldPhoneAlerts(options.held, (alert, timeOver) =>
+        this.sendAfterCoverage(alert.event, { ...alert, timeOver })
+      )
     this.coverage = options.coverage
     this.client = options.client
     this.registry = options.registry
@@ -90,10 +106,15 @@ export class PushDispatcher {
     this.stopped = false
   }
 
-  stop(): void {
+  /** Resolves once the gateway has answered for the held alerts a quit sends. */
+  stop(): Promise<unknown> {
+    if (!this.stopped) {
+      this.held?.close()
+    }
     this.stopped = true
     this.pendingMirrors.clear()
     this.outcomes.flush()
+    return Promise.allSettled(this.lateSends)
   }
 
   enqueue(event: MobileNotificationEvent): void {
@@ -102,19 +123,30 @@ export class PushDispatcher {
     }
     if (event.type === 'dismiss') {
       this.cancelPendingMirrors(event.dismissedDelivery ?? event)
+      this.held?.noteDismissed(event.dismissedDelivery ?? event)
+    } else {
+      this.held?.noteNews(event)
     }
+    this.sendAfterCoverage(event)
+  }
+
+  private sendAfterCoverage(event: MobileNotificationEvent, late?: LateAlert): void {
     const answer =
       event.type === 'notification' && this.coverage
-        ? mirrorCoverage(this.registry, event, this.coverage)
+        ? mirrorCoverage(
+            this.registry,
+            late ? { ...event, desktopAway: undefined } : event,
+            this.coverage
+          )
         : undefined
     if (!answer) {
-      this.send(event)
+      this.send(event, undefined, late)
       return
     }
     this.pendingMirrors.add(event)
     void answer.then((covered) => {
       if (this.pendingMirrors.delete(event) && !this.stopped) {
-        this.send(event, covered)
+        this.send(event, covered, late)
       }
     })
   }
@@ -138,18 +170,26 @@ export class PushDispatcher {
   }
 
   async coveredTokenDigests(request: PushCoverageRequest): Promise<PushCoverageResult> {
-    return !this.stopped && this.deliveryMode !== 'disabled'
-      ? this.slots.coveredDigests(this.registry, request)
-      : { coveredTokenDigests: [] }
+    if (this.stopped || this.deliveryMode === 'disabled') {
+      return { coveredTokenDigests: [] }
+    }
+    const result = await this.slots.coveredDigests(this.registry, request)
+    const held = this.held?.covered(request) ?? []
+    return held.length
+      ? {
+          ...result,
+          coveredTokenDigests: [...new Set([...result.coveredTokenDigests, ...held])]
+        }
+      : result
   }
 
-  private send(event: MobileNotificationEvent, covered?: MirrorCoverage): void {
+  private send(event: MobileNotificationEvent, covered?: MirrorCoverage, late?: LateAlert): void {
     try {
       const alert =
         event.type === 'notification' && event.emittedAt !== undefined && !event.executionHost
           ? this.slots.beginAlert(event)
           : undefined
-      const plan = this.planSend(event, covered)
+      const plan = this.planSend(event, covered, late)
       if (!plan) {
         return
       }
@@ -170,6 +210,10 @@ export class PushDispatcher {
             0,
             alert ? 'request' : covered?.receipts
           )
+          if (late) {
+            this.lateSends.add(queued)
+            void queued.finally(() => this.lateSends.delete(queued))
+          }
           for (const { slots, registration } of batch) {
             const { registrationId, tokenDigest } = registration
             if (slots && tokenDigest) {
@@ -191,7 +235,8 @@ export class PushDispatcher {
 
   private planSend(
     event: MobileNotificationEvent,
-    covered?: MirrorCoverage
+    covered?: MirrorCoverage,
+    late?: LateAlert
   ): {
     targets: PushTarget[]
     notificationFor: (mode: MobilePushDeliveryMode) => PushSendNotification
@@ -227,22 +272,47 @@ export class PushDispatcher {
       return null
     }
     // A desktop active on the execution host counts, even while this mirror sits idle.
-    const alert = covered?.desktopAway === false ? { ...event, desktopAway: false } : event
+    const alert =
+      covered?.desktopAway === false && !late?.timeOver
+        ? { ...event, desktopAway: false }
+        : late
+          ? { ...event, desktopAway: undefined }
+          : event
+    // Fork (BAD-2363): kept from a phone only because the desktop is in use.
+    const waiting: string[] = []
     const targets = livePushTargets(this.registry.listDevices(), Date.now()).flatMap((target) => {
       const { deviceId, registration } = target
+      const holder = pushBurstHolder(deviceId, registration.tokenDigest)
       if (
-        !allowsMobilePushDelivery(registration.filter, alert) ||
+        (late && !late.phones.has(holder)) ||
+        this.held?.wasSentLate(holder, event) ||
         (registration.tokenDigest !== undefined && covered?.digests.has(registration.tokenDigest))
       ) {
+        return []
+      }
+      if (!allowsMobilePushDelivery(registration.filter, alert)) {
+        if (
+          allowsMobilePushDelivery(registration.filter, { ...alert, desktopAway: undefined }) &&
+          // A mirrored chat's own host can only name a phone by its digest.
+          (!event.executionHost || registration.tokenDigest !== undefined)
+        ) {
+          waiting.push(holder)
+        }
         return []
       }
       if (event.emittedAt === undefined) {
         return [target]
       }
-      const holder = pushBurstHolder(deviceId, registration.tokenDigest)
-      const slots = this.slots.reserve(holder, event, event.emittedAt)
-      return slots ? [{ ...target, slots }] : []
+      const slots = this.slots.reserve(holder, event, late ? Date.now() : event.emittedAt)
+      if (!slots) {
+        return []
+      }
+      this.held?.noteSent(holder, event, late !== undefined)
+      return [{ ...target, slots }]
     })
+    if (waiting.length > 0) {
+      this.held?.hold(event, waiting, late?.until)
+    }
     if (targets.length === 0) {
       return null
     }
