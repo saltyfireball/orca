@@ -15958,8 +15958,14 @@ ones `SLRM-123 `).
     push) keeps git's behaviour and honours a repository-local `core.sshCommand`.
   - **Index writes and the other fetch programs (BAD-1586).** The snapshot before a removal
     (`read-tree`, `add -A`, `write-tree` on its temporary index) and a move's carried patch (`add
-    -A`) pass `-c core.fsmonitor=false` (the snapshot through `withFsmonitorOff`); `write-tree`
+    -A`) pass `-c core.fsmonitor=false` (now from `CHECKPOINT_INDEX_CONFIG`); `write-tree`
     runs fsmonitor too.
+  - **No split index (BAD-2368).** With `core.splitIndex` on, Git keeps half of an index in a shared file
+    beside it and deletes old ones. A private index of Orca's could delete the one the checkout's own index
+    needed (seen with Git 2.43 and `splitIndex.sharedIndexExpire=now`), and an index the fast clone copied
+    into a worktree missed its half. The snapshot, the move and the fast clone now pass
+    `CHECKPOINT_INDEX_CONFIG`, as the turn checkpoints do. The checkout's own index keeps its setting.
+    Tests: `worktree-snapshot-git.test.ts`, `worktree-move-index-nested.test.ts`, `apfs-clone.test.ts`.
     The automatic fetch's scoped probe also reads `credential.*helper`, `core.gitProxy` and
     `remote.*.uploadpack`, and the fetch gets command-scope config through `GIT_CONFIG_COUNT` (git
     2.31 or newer): `protocol.ext.allow=never` always, and, when the checkout names a credential
@@ -19496,6 +19502,7 @@ Apply these in this order. Each one is a single commit.
 1019. `BAD-2369 Removing a project names the workers its chats started in other projects, and lets the person stop them`
 1020. `BAD-2348 Text meant for an agent is not typed into the shell after the agent exited, nor into an input box Orca cannot read`
 1021. `BAD-2362 The notify and snooze commands run without Orca's own tokens`
+1022. `BAD-2368 The index of a snapshot, a workspace move and the fast clone is never a split one`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

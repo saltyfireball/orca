@@ -203,6 +203,20 @@ describe.skipIf(!posix)('moving a workspace', () => {
     expect(result.warnings).toEqual([])
   })
 
+  // BAD-2368
+  it('moves with core.splitIndex on, and leaves the own index of the source readable', async () => {
+    git(source, ['config', 'core.splitIndex', 'true'])
+    git(source, ['config', 'splitIndex.sharedIndexExpire', 'now'])
+    git(source, ['update-index', '--split-index'])
+    for (let file = 0; file < 20; file += 1) {
+      await writeFile(join(source, `new-${file}.txt`), 'new\n')
+    }
+
+    expect((await move()).kind).toBe('moved')
+    expect(await readFile(join(target, 'new-19.txt'), 'utf8')).toBe('new\n')
+    expect(git(source, ['status', '--porcelain']).split('\n').filter(Boolean)).toHaveLength(20)
+  })
+
   it('refuses when a submodule has uncommitted edits, naming it', async () => {
     const library = join(root, 'library')
     git(root, ['init', '-q', '-b', 'main', library])

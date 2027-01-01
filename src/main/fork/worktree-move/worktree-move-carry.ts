@@ -2,6 +2,7 @@
 // carried lists, and the submodules and nested repositories of a workspace, which
 // a move's patch carries as one link each, never their files, and what each holds.
 import { join, resolve } from 'node:path'
+import { CHECKPOINT_INDEX_CONFIG } from '../../native-chat/checkpoints/git/git-checkpoint-env'
 import { NO_DIFF_PROGRAM_ARGS } from '../../../shared/fork/git-checkout-filters'
 import { worktreeMoveStatusLists } from '../../../shared/fork/worktree-move/worktree-move-carried'
 import {
@@ -120,7 +121,7 @@ export async function buildWorktreeMovePatch(deps: PatchDeps, cwd: string): Prom
       await deps.fs.copy(indexPath, scratch)
     }
     const env = { ...process.env, GIT_INDEX_FILE: scratch }
-    await deps.git(['-c', 'core.fsmonitor=false', 'add', '-A'], { cwd, env })
+    await deps.git([...CHECKPOINT_INDEX_CONFIG, 'add', '-A'], { cwd, env })
     return await deps.gitBuffer(['diff', ...NO_DIFF_PROGRAM_ARGS, '--binary', '--cached', 'HEAD'], {
       cwd,
       env

@@ -100,6 +100,21 @@ describe('createWorktreeSnapshot', () => {
     })
   })
 
+  // BAD-2368: with a short expiry, a split private index took the shared half of the worktree's own away.
+  it('leaves the own index of a worktree readable with core.splitIndex on', async () => {
+    await sandbox.run(repoPath, 'config', 'core.splitIndex', 'true')
+    await sandbox.run(repoPath, 'config', 'splitIndex.sharedIndexExpire', 'now')
+    const path = await addWorktree('split')
+    for (const now of [1_000, 2_000]) {
+      await writeFile(join(path, 'notes.txt'), `draft ${now}\n`)
+      const snapshot = await createWorktreeSnapshot(git, path, now)
+      expect(await git(['show', `${snapshot!.commit}:notes.txt`], { cwd: path })).toBe(
+        `draft ${now}\n`
+      )
+      expect(await git(['status', '--porcelain'], { cwd: path })).toBe('?? notes.txt\n')
+    }
+  })
+
   it('snapshots a clean worktree that has an unpushed commit', async () => {
     const path = await addWorktree('ahead')
     await commitFile(sandbox, path, 'a.txt', 'a\n', 'ahead')

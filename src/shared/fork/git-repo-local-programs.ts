@@ -17,14 +17,6 @@ const WORKTREE_READ_SUBCOMMANDS = new Set([
   'status'
 ])
 
-/**
- * Index writes Orca runs by itself (the removal snapshot here; a move's carried patch inlines the
- * same flag) never start core.fsmonitor; a person's add, commit or stash keeps git's (BAD-1586).
- */
-export function withFsmonitorOff(args: string[]): string[] {
-  return [...FSMONITOR_OFF_ARGS, ...args]
-}
-
 // BAD-2212: git diff saves refreshed file times into the index even when told to take no optional lock
 // (seen up to git 2.56.1). Without that refresh a name list also holds files that were only touched.
 const DIFF_KEEPS_INDEX_ARGS = ['-c', 'diff.autoRefreshIndex=false']

@@ -17,7 +17,7 @@ import {
   tryGit
 } from '../lost-work/lost-work-git'
 import { readAutostashCommitIds } from '../../git/worktrees/removal/autostashed-edits'
-import { withFsmonitorOff } from '../../../shared/fork/git-repo-local-programs'
+import { CHECKPOINT_INDEX_CONFIG } from '../../native-chat/checkpoints/git/git-checkpoint-env'
 import { withCheckoutFiltersOff } from '../../../shared/fork/git-checkout-filters'
 import { forkRemoveWindowsSideCheckout } from '../windows-side-removal/windows-side-removal'
 
@@ -123,10 +123,12 @@ export async function createWorktreeSnapshot(
   const env = { GIT_INDEX_FILE: indexPath, ...AUTHOR_ENV }
   try {
     if (head) {
-      await git(withFsmonitorOff(['read-tree', 'HEAD']), { cwd: worktreePath, env })
+      await git([...CHECKPOINT_INDEX_CONFIG, 'read-tree', 'HEAD'], { cwd: worktreePath, env })
     }
-    await git(withFsmonitorOff(['add', '-A', '--', '.']), { cwd: worktreePath, env })
-    const tree = (await git(withFsmonitorOff(['write-tree']), { cwd: worktreePath, env })).trim()
+    await git([...CHECKPOINT_INDEX_CONFIG, 'add', '-A', '--', '.'], { cwd: worktreePath, env })
+    const tree = (
+      await git([...CHECKPOINT_INDEX_CONFIG, 'write-tree'], { cwd: worktreePath, env })
+    ).trim()
     const workspace = snapshotWorkspaceName(worktreePath)
     const meta: SnapshotMeta = {
       path: worktreePath,

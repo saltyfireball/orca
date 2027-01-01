@@ -29,6 +29,7 @@ import {
 // BAD-1392: inside Electron node:fs sees a file named *.asar as a folder and leaves it behind in a
 // recursive delete; the checkout trees are the project's files, which can hold one.
 import { rm } from '../../filesystem/asar-transparent-fs'
+import { CHECKPOINT_INDEX_CONFIG } from '../../native-chat/checkpoints/git/git-checkpoint-env'
 import { randomBytes } from 'node:crypto'
 import { isAbsolute, join, resolve } from 'node:path'
 import { forkApfsCloneCheckoutEnabled } from '../../../shared/fork/apfs-clone'
@@ -271,10 +272,15 @@ async function updateCache(
 ): Promise<void> {
   const headFile = join(cacheDir, 'head')
   const cacheGit = (args: string[]): Promise<string> =>
-    io.git(['--git-dir', commonDir, '--work-tree', tree, ...args], tree, {
-      env: { ...process.env, GIT_INDEX_FILE: index },
-      long: true
-    })
+    // The index is copied into a worktree, where a split one would miss its shared half (BAD-2368).
+    io.git(
+      [...CHECKPOINT_INDEX_CONFIG, '--git-dir', commonDir, '--work-tree', tree, ...args],
+      tree,
+      {
+        env: { ...process.env, GIT_INDEX_FILE: index },
+        long: true
+      }
+    )
   const current = (await readFile(headFile, 'utf8').catch(() => '')).trim()
   if (OID.test(current) && (await exists(tree)) && (await exists(index))) {
     try {

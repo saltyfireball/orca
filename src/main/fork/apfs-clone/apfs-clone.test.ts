@@ -159,6 +159,26 @@ describe('APFS clone checkout', () => {
     expect(io.clones).toBe(2)
   })
 
+  // BAD-2368: a worktree's Git folder holds no shared half of an index copied into it.
+  it('fills worktrees with core.splitIndex on, also once the shared files expired', async () => {
+    const first = await commitAll('one')
+    await run(['config', 'core.splitIndex', 'true'], repo)
+    await run(['config', 'splitIndex.sharedIndexExpire', 'now'], repo)
+    const plan = await planForkApfsCheckout(repo, {}, testIo())
+    for (const [name, base] of [
+      ['wt1', first],
+      ['wt2', first],
+      ['wt3', '']
+    ]) {
+      const commit = base || (await writeFile(join(repo, 'a.txt'), 'two\n'), await commitAll('two'))
+      const path = join(root, name)
+      await run(['worktree', 'add', '-q', '--no-checkout', '-b', name, path, commit], repo)
+      expect(await plan!.populate(path), name).toBe('cloned')
+      expect(await status(path), name).toBe('')
+    }
+    expect(await status(repo)).toBe('')
+  })
+
   it('adds with --no-checkout only when the setting is on, and it is off by default', async () => {
     const base = await commitAll('one')
     settings = {}
