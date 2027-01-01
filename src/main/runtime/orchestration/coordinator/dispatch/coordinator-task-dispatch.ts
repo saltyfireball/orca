@@ -144,6 +144,7 @@ export async function dispatchTaskToWorker(params: {
       kind: 'terminal',
       input: runtime.parts.input,
       handle: targetHandle,
+      refuseComposerDraft: true, // Fork (BAD-2348)
       turn: usesBriefPointer
         ? {
             purpose: 'dispatch-brief-pointer',

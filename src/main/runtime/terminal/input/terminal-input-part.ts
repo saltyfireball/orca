@@ -31,6 +31,7 @@ import { readAgentSubmitInput } from './agent-submit-input'
 import type { AgentPromptBinding, AgentPromptReceipts } from './agent-prompt-receipts'
 import type { AgentPromptRequestCorrelation } from './agent-prompt-request-correlation'
 import { AgentPromptSends } from './agent-prompt-sends'
+import { isShellInFront } from '../wait/shell-in-front'
 import type { AgentPromptExpectedBinding } from './agent-prompt-write-options'
 import type { HeldAgentPromptRetries } from './held-agent-prompt-retries'
 import type { HeldPromptDrafts } from './held-prompt-drafts'
@@ -82,6 +83,7 @@ export class TerminalInputPart implements TerminalInput {
       deps,
       guards.agentPromptLifecycles,
       guards.terminalInputHolds,
+      guards.unsentComposerText,
       readInputs
     )
     this.windowsAntigravityPromptFiles = this.prompts.promptFiles
@@ -148,6 +150,13 @@ export class TerminalInputPart implements TerminalInput {
   /** Throws once the handle runs another process than `expected`. */
   assertTerminalPromptBinding(handle: string, expected: AgentPromptExpectedBinding): void {
     this.prompts.writability.assertExpectedBinding(handle, expected)
+  }
+
+  /** Fork (BAD-2348): false where no terminal answers to the handle now, as for a slept agent. */
+  async isShellInFront(handle: string): Promise<boolean> {
+    const ptyId = this.handlePtyId(handle)
+    const { agents } = this.deps
+    return !!ptyId && isShellInFront(agents, ptyId, agents.getPaneTerminalAgent(ptyId))
   }
 
   readTerminalPersonHold(handle: string): Promise<TerminalPersonHold | null> {

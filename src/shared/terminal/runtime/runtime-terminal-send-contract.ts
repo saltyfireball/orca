@@ -12,6 +12,7 @@ export type RuntimeTerminalSend = {
     | 'question-over'
     | 'shell-mode'
     | 'unsent-text'
+    | 'unreadable-box'
   /** What the sender can do about `refusedReason`, in words. */
   refusedMessage?: string
   prompt?: RuntimeTerminalPromptDelivery

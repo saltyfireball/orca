@@ -11,6 +11,8 @@ import { readAgentSubmitInput } from './agent-submit-input'
 import { HeldAgentPromptRetries } from './held-agent-prompt-retries'
 import { HeldPromptDrafts } from './held-prompt-drafts'
 import type { TerminalInputDeps } from './terminal-input-contract'
+import type { UnsentComposerText } from './unsent-composer-text'
+import { isShellInFront } from '../wait/shell-in-front'
 import { WindowsAntigravityPromptFileTracker } from './windows-antigravity-prompt-file-tracker'
 
 /** What a prompt write asks before each of its keys, and what credits its turn afterwards. */
@@ -18,6 +20,7 @@ export function createAgentPromptControls(
   { host, records, ptyHost, output, screens, agents, mail }: TerminalInputDeps,
   lifecycles: AgentPromptLifecycles,
   inputHolds: TerminalInputHolds,
+  unsentText: UnsentComposerText,
   readInputs: ReadTerminalWaitPermissionInputs
 ) {
   const getPty = (ptyId: string) => records.ptysById.get(ptyId)
@@ -61,7 +64,8 @@ export function createAgentPromptControls(
     assertHandleTargetsPty,
     getPty,
     isStopRequested: (ptyId) => ptyHost.isPtyStopRequested(ptyId),
-    getBinding: readBinding
+    getBinding: readBinding,
+    isShellInFront: (ptyId) => isShellInFront(agents, ptyId, getPaneAgent(ptyId))
   })
 
   const heldDrafts = new HeldPromptDrafts(
@@ -98,7 +102,8 @@ export function createAgentPromptControls(
     },
     screens.terminalScreens,
     records.terminalRunFacts,
-    heldDrafts
+    heldDrafts,
+    unsentText
   )
 
   const submitHolds = new AgentPromptSubmitHolds(

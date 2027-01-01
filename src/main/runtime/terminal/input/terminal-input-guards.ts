@@ -7,6 +7,7 @@ import { UnsentComposerText } from './unsent-composer-text'
 /** What keeps Orca from typing into a terminal: a question on screen, someone's unsent text, a hold. */
 export function createTerminalInputGuards({
   records,
+  ptyHost,
   output,
   screens,
   agents,
@@ -27,6 +28,10 @@ export function createTerminalInputGuards({
   const unsentComposerText = new UnsentComposerText(
     {
       hasModel: (ptyId) => screens.headlessTerminals.has(ptyId),
+      // An SSH host keeps no screen to ask for.
+      ownerGivesScreen: (ptyId) =>
+        !records.ptysById.get(ptyId)?.connectionId &&
+        ptyHost.ptyController?.serializeProviderBuffer !== undefined,
       prefersProvider: (ptyId) => screens.prefersProviderSnapshot(ptyId),
       getOutputSequence: (ptyId) => output.getPtyOutputSequence(ptyId),
       getPaneAgent: (ptyId) => agents.getPaneTerminalAgent(ptyId),

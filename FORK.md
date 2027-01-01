@@ -17516,6 +17516,25 @@ ones `SLRM-123 `).
   `occupied-agent-composer.ts`. Tests: `dispatch-occupied-composer.test.ts`
   and `unsent-composer-text.test.ts`, with screens of Claude 2.1.356 and Codex 0.169.1.
 
+- **Text meant for an agent is not typed into the shell it left (BAD-2348).** When an agent exits, its
+  terminal shows a shell, and text typed there runs as commands. Only mail looked at what was in front,
+  and not again before its Enter. One check, `isShellInFront`, now serves every caller: a dispatch, a
+  coordinator's dispatch, the prompt after a restart and every other prompt Orca types for an agent. It runs
+  before the paste, before the Enter and before each repeated Enter.
+  - Mail stays unread and comes once the agent is back; its sender reads that it waits and which agent to
+    run again. A dispatch is refused before it is created, so the task stays ready. Another refused prompt
+    fails with `agent_not_in_foreground`.
+  - An input box Orca cannot read holds the text too: it waits up to 5 s for a readable screen, then
+    refuses. Right after a restart the screen kept by the terminal's own process is read for a draft.
+  - **Same as before, because Orca cannot tell.** Only a proven shell holds text. An agent with another
+    process name, one started by hand, and any host that gives no clear answer get their text as before:
+    SSH and WSL terminals on Windows, and older background services. So do an SSH terminal with only part
+    of its screen, and mail to a local terminal whose service does not watch its foreground process.
+    An agent that is itself only a shell script counts as a shell, as it already did for mail.
+  - `orca terminal send` to a plain shell still types there.
+  - Code: `terminal/wait/shell-in-front.ts`, `agent-prompt-writability.ts`, `unsent-composer-text.ts` and
+    `mail-foreground.ts` under `src/main/runtime/`. Test: `src/main/fork/agent-text-shell/`.
+
 - **Other people's $name loads no skill in Codex (BAD-2258).** Codex loads the skill any `$name` in a turn
   names. Tried with 0.169.1, a test skill `greet` and a stand-in API: `$greet` loaded it from a JSON
   string, a fenced quote, a code block, inside a word and behind a backslash; `\u0024greet` and
@@ -19472,6 +19491,7 @@ Apply these in this order. Each one is a single commit.
 1017. `BAD-2349 An automation's own page and its health line show the run its row in the list speaks for, so a failure behind checks with nothing to do reads Failed in all three`
 1018. `BAD-2365 On Windows a failed task over several repositories in a plain folder removes the checkouts already made without following a junction`
 1019. `BAD-2369 Removing a project names the workers its chats started in other projects, and lets the person stop them`
+1020. `BAD-2348 Text meant for an agent is not typed into the shell after the agent exited, nor into an input box Orca cannot read`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -22367,6 +22387,11 @@ Upstream files only get short hooks, which keeps merges small:
   `person-typed` send when `isInShellMode`, `terminal-send-method.ts` passes `occupiedComposerSendRefusal` to
   `refusedSend`, and `formatTerminalSend` prints `refusedMessage`. A merge that drops one fails
   `dispatch-occupied-composer.test.ts`.
+- Text and the shell (BAD-2348): `beforeWrite` in `agent-prompt-writability.ts` asks `isShellInFront`;
+  `dispatch-methods.ts` asks it before the Dispatch is made; `coordinator-task-dispatch.ts` and
+  `restart-continue-prompt.ts` pass `refuseComposerDraft`; `agent-prompt-permission-guards.ts` waits with
+  `waitUntilReadable`; `mail-foreground.ts` (`confirmBeforeEnter`) and `mailbox-delivery-target.ts`
+  (`holdVerdict`) read the shell for mail. A merge that drops one fails `agent-text-shell.test.ts`.
 - Keys out of cloud posts (BAD-2196): `connector-event-wire.ts` (`answerWords` in `toConnectorEvent` and
   `answerFor`, and the activity event) and `connector-slack-text.ts` (`slackReplyBody`,
   `slackBotPostBody`) call `redactPostText` for every source. A merge that drops one fails

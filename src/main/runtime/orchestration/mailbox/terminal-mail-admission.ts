@@ -112,6 +112,16 @@ export class TerminalMailAdmission {
     if (!refusal && pty && this.foreground.hasUnprovenHookOwner(pty)) {
       refusal = this.foreground.readHeldHookOwner(pty.ptyId) && { kind: 'busy-program' }
     }
+    // Fork (BAD-2348): nothing was typed, and the sender hears what brings the agent back.
+    if (!refusal && pty && this.foreground.isShellSeenInFront(pty)) {
+      const agentName = tuiAgentDisplayName(this.foreground.getRecipientAgent(pty.ptyId) ?? '')
+      return {
+        kind: 'asleep',
+        agentName: agentName ?? 'the agent',
+        openTab: true,
+        liveShell: true
+      }
+    }
     return classifyTerminalMailboxHold(
       terminal,
       notRead,

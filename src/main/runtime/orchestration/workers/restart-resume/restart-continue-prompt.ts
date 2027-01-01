@@ -19,7 +19,8 @@ export async function sendRestartContinuePrompt(
     observationTimeoutMs: RESTART_CONTINUE_OBSERVE_MS,
     requestId,
     expectedBinding,
-    withholdSubmitOnDialog: true
+    withholdSubmitOnDialog: true,
+    refuseComposerDraft: true // Fork (BAD-2348)
   })
   const submit = sent.prompt?.submit
   if (submit && 'withheldFor' in submit) {

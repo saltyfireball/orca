@@ -7,9 +7,16 @@ import {
 import type { TerminalScreens } from '../output/terminal-screens'
 import type { TrustedTerminalScreens } from '../output/trusted-terminal-screens'
 import type { AntigravityMailGuard } from '../wait/antigravity-mail-guard'
+import { waitForAgentPromptDelay } from './agent-prompt-signals'
+
+/** How long a prompt waits for a terminal's screen to be whole and current before it is refused. */
+const BOX_READ_WAIT_MS = 5_000
+const BOX_READ_RETRY_MS = 100
 
 type UnsentComposerTextHost = {
   hasModel(ptyId: string): boolean
+  /** Whether the terminal's owner can be asked for its screen when main holds only part of it. */
+  ownerGivesScreen(ptyId: string): boolean
   prefersProvider(ptyId: string): boolean
   getOutputSequence(ptyId: string): number
   getPaneAgent(ptyId: string): TerminalAgent | null
@@ -66,6 +73,36 @@ export class UnsentComposerText {
   /** Unsent text shown right now; false while the screen is behind its output. */
   isHeld(ptyId: string): boolean {
     return this.readNow(ptyId) === true
+  }
+
+  /** Fork (BAD-2348): waits until a draft in the box would show on the screen Orca holds; false when that
+   *  never came. True where no screen can ever come, or a prompt there would never be sent. */
+  async waitUntilReadable(ptyId: string, signal: AbortSignal): Promise<boolean> {
+    const deadline = Date.now() + BOX_READ_WAIT_MS
+    while (!this.isReadable(ptyId)) {
+      await this.read(ptyId)
+      if (this.isReadable(ptyId)) {
+        return true
+      }
+      if (Date.now() >= deadline) {
+        return false
+      }
+      await waitForAgentPromptDelay(BOX_READ_RETRY_MS, signal)
+    }
+    return true
+  }
+
+  private isReadable(ptyId: string): boolean {
+    if (this.host.prefersProvider(ptyId) || !this.host.hasModel(ptyId)) {
+      return this.screens.currentProviderFrame(ptyId) !== null || !this.host.ownerGivesScreen(ptyId)
+    }
+    const state = this.screens.wholeModel(ptyId)
+    // Why a resized grid counts: an agent that never repaints would otherwise never get text again.
+    return (
+      state !== null &&
+      state.outputSequence >= this.host.getOutputSequence(ptyId) &&
+      !state.emulator.isSynchronizedOutput
+    )
   }
 
   /** `readNow` once the screen has caught up with its output. */

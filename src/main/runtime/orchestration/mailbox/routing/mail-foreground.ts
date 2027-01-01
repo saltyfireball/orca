@@ -15,6 +15,7 @@ import {
   readPaneFrontEvidence,
   type PaneFrontEvidence
 } from '../../../terminal/wait/pane-front-evidence'
+import { isShellInFront } from '../../../terminal/wait/shell-in-front'
 import { isScreenIdleRefused } from '../../../terminal/wait/statusless-agent-mail-readiness'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { RuntimePtyWorktreeRecord } from '../../../terminal/records/runtime-terminal-state-records'
@@ -62,6 +63,8 @@ export class MailForeground {
     RuntimePtyWorktreeRecord,
     UnprovenMailHookOwner
   >()
+  /** Fork (BAD-2348): the output each terminal had when a shell was last seen in front of it. */
+  private readonly shellSeenAt = new WeakMap<RuntimePtyWorktreeRecord, number>()
 
   constructor(
     private readonly host: MailForegroundHost,
@@ -81,6 +84,11 @@ export class MailForeground {
 
   hasUnprovenHookOwner(pty: RuntimePtyWorktreeRecord): boolean {
     return this.unprovenHookOwners.has(pty)
+  }
+
+  /** The last probe found a shell where the agent was, and nothing was painted there since. */
+  isShellSeenInFront(pty: RuntimePtyWorktreeRecord): boolean {
+    return this.shellSeenAt.get(pty) === this.host.getOutputSequence(pty.ptyId)
   }
 
   /** The hooks' agent, only where mail would be held without it. */
@@ -118,20 +126,17 @@ export class MailForeground {
       this.host.getPaneAgent(ptyId) ??
       hookOwner?.agent ??
       (pty?.lastOscTitle ? resolveTerminalTitlePolicyAgentType(pty.lastOscTitle) : null)
-    const host = launchedAgentHostOf(this.host.getPty(ptyId))
-    // Windows proves only a local non-WSL shell alone; wsl.exe and SSH reads never see the agent.
-    const unprovable = host.windows
-      ? !host.shellAloneProvable
-      : !host.remote && !this.host.getPtyController()?.supportsForegroundObservation?.(ptyId)
-    if ((!isTuiAgent(agent) && (agent !== null || !pty?.lastExplicitAgentStatus)) || unprovable) {
+    if (
+      (!isTuiAgent(agent) && (agent !== null || !pty?.lastExplicitAgentStatus)) ||
+      !this.canSeeShell(ptyId)
+    ) {
       return null
     }
-    const tuiAgent = isTuiAgent(agent) ? agent : null
     return {
       incarnationId: this.host.getPty(ptyId)?.incarnationId ?? null,
       read: async () => {
         const outputSequence = this.host.getOutputSequence(ptyId)
-        const shell = (await this.host.readLaunchedAgentForeground(ptyId, tuiAgent)) === 'shell'
+        const shell = await this.readShellInFront(ptyId, agent)
         if (!pty || !hookOwner) {
           return shell
         }
@@ -159,7 +164,11 @@ export class MailForeground {
   async confirmBeforeEnter(ptyId: string): Promise<LaunchedAgentForeground> {
     const pty = this.host.getPty(ptyId)
     if (!pty?.screenIdleAgent) {
-      return 'agent'
+      // Fork (BAD-2348): the agent can exit between the notice and its Enter.
+      const agent = this.getRecipientAgent(ptyId)
+      return this.canSeeShell(ptyId) && (await this.readShellInFront(ptyId, agent))
+        ? 'shell'
+        : 'agent'
     }
     const foreground = await this.readScreenIdleForeground(pty)
     if (foreground === 'shell') {
@@ -172,6 +181,26 @@ export class MailForeground {
     if ((await this.confirmBeforeEnter(ptyId)) !== 'agent') {
       throw new Error('terminal_not_writable')
     }
+  }
+
+  private canSeeShell(ptyId: string): boolean {
+    const host = launchedAgentHostOf(this.host.getPty(ptyId))
+    // Windows proves only a local non-WSL shell alone; wsl.exe and SSH reads never see the agent.
+    return host.windows
+      ? host.shellAloneProvable
+      : host.remote || !!this.host.getPtyController()?.supportsForegroundObservation?.(ptyId)
+  }
+
+  private async readShellInFront(ptyId: string, agent: TerminalAgent | null): Promise<boolean> {
+    const pty = this.host.getPty(ptyId)
+    const outputSequence = this.host.getOutputSequence(ptyId)
+    const shell = await isShellInFront(this.host, ptyId, agent)
+    if (pty && shell) {
+      this.shellSeenAt.set(pty, outputSequence)
+    } else if (pty) {
+      this.shellSeenAt.delete(pty)
+    }
+    return shell
   }
 
   private async readHookOwnerFront(

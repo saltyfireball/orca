@@ -13,7 +13,8 @@ import { isHeadlessScreenLagging } from '../wait/blocked-tail-screen-clear'
 import {
   agentComposerProvablyOccupied,
   composerOccupiedRefusal,
-  shellModeRefusal
+  shellModeRefusal,
+  unreadableComposerRefusal
 } from './occupied-agent-composer'
 import type {
   RuntimeVisibleTerminalState,
@@ -24,6 +25,7 @@ import { isTerminalComposerInShellMode } from '#shared/terminal/input/terminal-c
 import type { TerminalScreens } from '../output/terminal-screens'
 import type { TerminalRunFactsRegister } from '../lifecycle/terminal-run-facts'
 import type { HeldPromptDrafts } from './held-prompt-drafts'
+import type { UnsentComposerText } from './unsent-composer-text'
 
 type AgentPromptPermissionGuardsHost = {
   getActivity(
@@ -47,7 +49,8 @@ export class AgentPromptPermissionGuards {
     private readonly host: AgentPromptPermissionGuardsHost,
     private readonly screens: TerminalScreens,
     private readonly runFacts: TerminalRunFactsRegister,
-    private readonly drafts: HeldPromptDrafts
+    private readonly drafts: HeldPromptDrafts,
+    private readonly unsentText: UnsentComposerText
   ) {}
 
   /** Wait for a lagging headless screen before refusing a prompt on stale tail text (#55072). */
@@ -105,6 +108,13 @@ export class AgentPromptPermissionGuards {
       }
     }
     assertSafe(baseline)
+    // Fork (BAD-2348): a draft on a screen Orca can't read yet would be typed over; `checkSafe` reads it after.
+    if (
+      options.refuseComposerDraft &&
+      !(await this.unsentText.waitUntilReadable(ptyId, admissionSignal))
+    ) {
+      throw unreadableComposerRefusal(handle)
+    }
     return {
       baseline,
       checkSafe: () => {
@@ -138,14 +148,17 @@ export class AgentPromptPermissionGuards {
 
   holdsUnsentDraft(ptyId: string): boolean {
     const agent = this.host.getRecipientAgent(ptyId)
+    const screen = this.screens.wholeModel(ptyId)
     return (
       !this.holdsOwnMailNotice(ptyId) &&
-      agentComposerProvablyOccupied(
-        this.screens.wholeModel(ptyId),
+      (agentComposerProvablyOccupied(
+        screen,
         this.host.getOutputSequence(ptyId),
         agent,
         this.host.readReportedDraft(ptyId, agent)
-      )
+      ) ||
+        // Fork (BAD-2348): after a restart only the terminal's owner has the whole screen.
+        (screen === null && this.unsentText.isHeld(ptyId)))
     )
   }
 

@@ -44,6 +44,16 @@ export function shellModeRefusal(handle: string): OrchestrationError {
   return new ShellModeRefusal(code, message)
 }
 
+/** Fork (BAD-2348): text may wait in a box whose screen Orca could not read. */
+class UnreadableBoxRefusal extends OrchestrationError {}
+
+export function unreadableComposerRefusal(handle: string): OrchestrationError {
+  return new UnreadableBoxRefusal(
+    COMPOSER_OCCUPIED,
+    `Orca could not read the input box of the agent in terminal ${handle}, which may hold unsent text, so nothing was typed there. Look at that terminal, then send again or use another one.`
+  )
+}
+
 /** Why an occupied composer refused a direct send; the thrown text speaks of a task. Never quotes the draft. */
 export function occupiedComposerSendRefusal(
   error: unknown
@@ -54,6 +64,9 @@ export function occupiedComposerSendRefusal(
       refusedMessage:
         "The agent's input box is in shell mode (it starts with !), where the text would run as a command, so nothing was typed. Press Backspace in that terminal until the ! is gone, then send again."
     }
+  }
+  if (error instanceof UnreadableBoxRefusal) {
+    return { refusedReason: 'unreadable-box', refusedMessage: error.message }
   }
   if (isComposerOccupiedRefusal(error)) {
     return {

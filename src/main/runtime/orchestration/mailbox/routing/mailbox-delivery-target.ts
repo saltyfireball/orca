@@ -21,7 +21,7 @@ type ProbeDeferral = {
   joinedInFlight: boolean
   /** This read was forced by joiners; its own joiners don't force another, so a stream of deliveries can't loop. */
   forced: boolean
-  /** Set while a probe that can hold the mail (`onHeld`) reads: its verdict isn't on the terminal yet. */
+  /** Set while a probe that can hold the mail reads: its verdict isn't on the terminal yet. */
   holdVerdict?: Promise<unknown>
 }
 
@@ -170,7 +170,7 @@ export class OrchestrationMailboxDeliveryTarget {
       probeAbsence ? this.deps.isLeafPtyProvenAbsent(ptyId) : false,
       probeShell ? probeShell.read() : false
     ])
-    if (probeShell?.onHeld) {
+    if (probeShell) {
       deferral.holdVerdict = reads
     }
     void reads

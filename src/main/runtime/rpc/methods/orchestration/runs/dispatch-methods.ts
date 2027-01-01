@@ -161,7 +161,8 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
             observedAgent = agent
           }
         })
-        if (!hasAgent) {
+        // Fork (BAD-2348): a title outlives its agent, and a refusal here leaves the Task untouched.
+        if (!hasAgent || (await runtime.parts.input.isShellInFront(to))) {
           throw injectRejectedError(to, 'no_agent_detected')
         }
       }

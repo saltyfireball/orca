@@ -5,6 +5,7 @@ import type {
   AgentPromptExpectedBinding
 } from './agent-prompt-write-options'
 import type { AgentPromptBinding } from './agent-prompt-receipts'
+import { shellInFrontRefusal } from '../wait/shell-in-front'
 
 type AgentPromptWritabilityHost = {
   getLifecycleGeneration(ptyId: string): number
@@ -13,6 +14,7 @@ type AgentPromptWritabilityHost = {
   getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined
   isStopRequested(ptyId: string): boolean
   getBinding(handle: string): AgentPromptBinding
+  isShellInFront(ptyId: string): Promise<boolean>
 }
 
 /** Refuses a prompt once its terminal is no longer the process the caller chose. */
@@ -63,9 +65,13 @@ export class AgentPromptWritability {
     const beforeWrite = async (signal: AbortSignal): Promise<void> => {
       assertWritable(signal)
       await waitForAgentPromptPromise(
-        Promise.resolve().then(() => {
+        Promise.resolve().then(async () => {
           assertWritable(signal)
-          return options.beforeWrite?.(ptyId)
+          await options.beforeWrite?.(ptyId)
+          // Fork (BAD-2348): last, so a launch's own guard still names its refusal.
+          if (await this.host.isShellInFront(ptyId)) {
+            throw shellInFrontRefusal(handle)
+          }
         }),
         signal
       )
