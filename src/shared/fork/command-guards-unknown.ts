@@ -2,8 +2,9 @@
 // runner (`frobwrap rm -rf PATH`) used to read as a harmless command named frobwrap until someone
 // listed it. Now each later word that names a command the rules read (a deleter, find, git, orca,
 // a file writer, a shell) starts a command line of its own that the reader reads too, and the text
-// of a --run or --command option is read as shell text. Commands that only print or search their
-// arguments, and those that run them on another machine or in a container, are left as they were.
+// of a --run, --command or --precheck option is read as shell text. Commands that only print or
+// search their arguments, and those that run them on another machine or in a container, are left as
+// they were.
 
 import { isOrcaCli, ruledName } from './command-guards-orca-names'
 import { stopsProcesses } from './command-guards-stop-processes'
@@ -43,12 +44,13 @@ export function isUnknownCommand(name: string): boolean {
 }
 
 const quote = (word: string): string => `'${word.replace(/'/g, `'\\''`)}'`
-const RUN_TEXT = /^--(run|command)(=|$)/
+/** BAD-2355: an automation's precheck is a shell line Orca runs later. */
+const RUN_TEXT = /^--(run|command|precheck)(=|$)/
 const MAX_LINES = 8
 
 /** The command lines hidden in an unknown command's words: each later watched word with the words
- *  after it, and the text of --run/--command. [] for a command the guard knows; the orca CLI's
- *  other words are its own. */
+ *  after it, and the text of --run/--command/--precheck. [] for a command the guard knows; the orca
+ *  CLI's other words are its own. */
 export function laterCommands(
   words: readonly string[],
   expand: (word: string) => string[][] = (word) => [[word]]

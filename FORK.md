@@ -12293,6 +12293,13 @@ ones `SLRM-123 `).
     out as well. Still open: a value from`read`, `printf -v` or a case change (`${R,,}`), `$1`, and one
     a loop sets after its use. Code: `command-guards-command-vars.ts`(the values) and`command-guards-unseen.ts`. Tests: the BAD-2282 cases of `server-claude-command-guard.test.ts`.
 
+    **An automation's precheck (BAD-2355).** The text of `--precheck` on `orca automations create` and
+    `edit`, a shell line Orca runs later, is read as a command like that of `--run` and `--command`.
+    It is judged from the folder of the call, and only in an agent's call: a precheck a person types in
+    the app is not. Checked on 60,000 commands from agents' own sessions: no verdict changed. Code:
+    `RUN_TEXT` in `command-guards-unknown.ts`. Test: the BAD-2355 cases of
+    `server-claude-command-guard.test.ts`.
+
   - **Overrides.** `forkCommandGuardDisabledRules` (comma list, every project) and
     `orca command-guards allow|disallow <rule> [--project NAME|PATH|ID]` (per project, kept in
     `forkCommandGuardProjectRules` by project id). All are `orca settings` keys too.
@@ -19195,6 +19202,7 @@ Apply these in this order. Each one is a single commit.
 992. `BAD-2347 The release preflight's test steps run with an empty temporary HOME and a read-only view of the real one, so a test that writes to the machine's home fails there`
 993. `BAD-2375 A chat or bot on a saved custom ACP agent keeps its message box while the agent's process is stopped, and says which saved agent was removed or lost its program in place of an install card`
 994. `BAD-2354 The built-in Claude review starts no hook or MCP server and does not load the checkout's own Claude settings or CLAUDE.md; a review command a person wrote is used as written; a quoted command reaches cmd.exe as written`
+995. `BAD-2355 The command guard reads the --precheck of orca automations create and edit as a command, as it does --run and --command`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

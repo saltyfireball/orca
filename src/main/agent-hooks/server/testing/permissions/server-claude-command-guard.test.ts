@@ -168,6 +168,22 @@ describe('command guards at the Claude PreToolUse hook', () => {
       expect(await decision(`${name} worktree rm --help`)).toBe('allow')
     })
 
+    // BAD-2355: a command that is refused cannot be stored to run later.
+    it.each(['create --name nightly', 'edit auto_1'])(
+      'reads the precheck of automations %s as a command',
+      async (verb) => {
+        for (const option of ['--precheck ', '--precheck=']) {
+          const precheck = (line: string) =>
+            decision(`orca automations ${verb} --prompt "rm -rf /opt/data" ${option}"${line}"`)
+          expect(await precheck('git push --force')).toContain('(force-push)')
+          expect(await precheck('cd /opt && rm -rf data')).toContain('(delete-outside-workspace)')
+          expect(await precheck('git fetch && git diff --quiet')).toBe('allow')
+          expect(await precheck('test -n \\"$(gh pr list)\\"')).toBe('allow')
+        }
+        expect(await decision(`orca automations ${verb} --precheck-timeout 30`)).toBe('allow')
+      }
+    )
+
     it.each([
       'orca-tools',
       'orcad',
