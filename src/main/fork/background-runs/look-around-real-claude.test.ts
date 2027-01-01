@@ -3,7 +3,7 @@
 // answer every tool call. The model is a loopback stand-in, so no account is used. Runs only with
 // ORCA_COMMAND_GUARDS_E2E=1.
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
-import { createServer, type IncomingHttpHeaders, type Server, type ServerResponse } from 'node:http'
+import { createServer, type IncomingHttpHeaders, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -19,7 +19,8 @@ import {
 } from '../command-guards/command-guards-live'
 import {
   REAL_CLAUDE_ENABLED,
-  runRealClaude
+  runRealClaude,
+  streamModelReply
 } from '../command-guards/command-guards-real-claude.test-fixture'
 import {
   installForkMcpProfiles,
@@ -46,23 +47,6 @@ const startHook = (from: string) =>
 const startServer = (from: string) => ({
   [from]: { command: 'sh', args: ['-c', touch(`${from}-mcp`)] }
 })
-
-function stream(response: ServerResponse, block: object, delta: object, stop: string): void {
-  response.setHeader('content-type', 'text/event-stream')
-  const usage = { input_tokens: 1, output_tokens: 1 }
-  const message = { id: 'm', type: 'message', role: 'assistant', model: 'x', content: [] }
-  for (const event of [
-    { type: 'message_start', message: { ...message, stop_reason: null, usage } },
-    { type: 'content_block_start', index: 0, content_block: block },
-    { type: 'content_block_delta', index: 0, delta },
-    { type: 'content_block_stop', index: 0 },
-    { type: 'message_delta', delta: { stop_reason: stop, stop_sequence: null }, usage },
-    { type: 'message_stop' }
-  ]) {
-    response.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`)
-  }
-  response.end()
-}
 
 beforeEach(async () => {
   turn = 0
@@ -93,11 +77,11 @@ beforeEach(async () => {
       const command = (JSON.parse(body).tools ?? []).length > 0 ? CALLS[turn] : undefined
       if (command === undefined) {
         const text = { type: 'text_delta', text: 'done' }
-        stream(response, { type: 'text', text: '' }, text, 'end_turn')
+        streamModelReply(response, { type: 'text', text: '' }, text, 'end_turn')
         return
       }
       turn += 1
-      stream(
+      streamModelReply(
         response,
         { type: 'tool_use', id: `toolu_${turn}`, name: 'Bash', input: {} },
         { type: 'input_json_delta', partial_json: JSON.stringify({ command }) },

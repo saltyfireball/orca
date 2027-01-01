@@ -44,7 +44,7 @@ export type ForkReviewerGateSettings = {
   forkReviewerGateMaxConcurrent?: number
   /** Fork reviewer gate: lines of findings sent to the worker and kept as evidence (20 to 400); unset is 120. */
   forkReviewerGateOutputLines?: number
-  /** Fork reviewer gate: the command that runs a Claude review. {prompt} and {model} are filled in; empty is the read-only default. */
+  /** Fork reviewer gate: the command that runs a Claude review. {prompt} and {model} are filled in; empty is the read-only default, which starts no hook or MCP server and does not load the project's own Claude settings or CLAUDE.md. A command you write is used as written. */
   forkReviewerClaudeCommand?: string
   /** Fork reviewer gate: the command that runs a Codex review. {prompt} and {model} are filled in; empty is the read-only default. Keep -c approval_policy=never beside --sandbox read-only: since Codex 0.174.0 exec otherwise follows the host's approval settings. */
   forkReviewerCodexCommand?: string
@@ -61,6 +61,7 @@ export const REVIEWER_GATE_MAX_REPEAT_REPORTS = 5
 /** Reviews of one head that could not produce a verdict before the Task escalates; the gate runs them itself, back to back (BAD-820). */
 export const REVIEWER_GATE_MAX_ERRORS_PER_HEAD = 2
 
+const STRICT_MCP = '--strict-mcp-config '
 /**
  * Read-only by the tool's own flags: Codex in its read-only sandbox, Claude in plan mode with read and git-read tools only.
  * BAD-1446: Codex 0.174.0 stopped forcing `codex exec` to approval policy never; it uses the host's
@@ -70,9 +71,15 @@ export const REVIEWER_GATE_MAX_ERRORS_PER_HEAD = 2
  * through a POSIX shell and on Windows (a value that is not TOML is taken as a plain string).
  * BAD-1548: Claude's tool lists take any number of values, so the prompt after them was read as one
  * more tool rule ("Input must be provided", checked live on 2.1.333); `--` ends the options.
+ * BAD-2354: no hook, no MCP server, and only the user's own settings. Double quotes, and \" in the
+ * JSON, read the same in a POSIX shell and in cmd.exe, which takes a single quote as text.
  */
-export const DEFAULT_CLAUDE_REVIEW_COMMAND =
-  "claude -p {model} --permission-mode plan --allowedTools 'Read Grep Glob Bash(git diff:*) Bash(git log:*) Bash(git show:*) Bash(git status:*)' --disallowedTools 'Edit Write NotebookEdit' -- {prompt}"
+export const DEFAULT_CLAUDE_REVIEW_COMMAND = `claude -p {model} --permission-mode plan ${STRICT_MCP}--settings "{\\"disableAllHooks\\":true}" --setting-sources user --allowedTools "Read Grep Glob Bash(git diff:*) Bash(git log:*) Bash(git show:*) Bash(git status:*)" --disallowedTools "Edit Write NotebookEdit" -- {prompt}`
+/** For a host with an enterprise MCP policy: Claude refuses the strict flag there and loads only the policy's servers. */
+export const MANAGED_MCP_CLAUDE_REVIEW_COMMAND = DEFAULT_CLAUDE_REVIEW_COMMAND.replace(
+  STRICT_MCP,
+  ''
+)
 export const DEFAULT_CODEX_REVIEW_COMMAND =
   'codex exec {model} -c approval_policy=never --sandbox read-only --skip-git-repo-check -c service_tier=default {prompt}'
 

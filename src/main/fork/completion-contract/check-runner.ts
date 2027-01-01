@@ -6,6 +6,7 @@ import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
 import type { ChildProcess } from 'node:child_process'
 import type { ForkDoneCheckResult } from '../../../shared/fork/completion-contract'
 import { processEnvWithoutAgentSession } from '#shared/agent-launch/startup/parent-agent-session-env'
+import { shellLineSpec } from '../shell-line-spec'
 import { tailLines } from '../../../shared/fork/completion-contract'
 
 /** Where a workspace's commands run. `ssh` and `wsl` are decided by the workspace's own repo. */
@@ -37,7 +38,7 @@ export function localShellArgv(
   target: CheckTarget,
   command: string,
   platform: NodeJS.Platform = process.platform
-): { file: string; args: string[]; cwd?: string } {
+): { file: string; args: string[]; cwd?: string; windowsVerbatimArguments?: boolean } {
   if (target.wslDistro) {
     return {
       file: 'wsl.exe',
@@ -45,11 +46,9 @@ export function localShellArgv(
     }
   }
   if (platform === 'win32') {
-    return {
-      file: process.env.ComSpec ?? 'cmd.exe',
-      args: ['/d', '/s', '/c', command],
-      cwd: target.cwd
-    }
+    // BAD-2354: as written, or each quote in the command reaches cmd.exe with a backslash before it.
+    const { program, ...line } = shellLineSpec(command, platform)
+    return { file: program, ...line, cwd: target.cwd }
   }
   return { file: '/bin/sh', args: ['-c', command], cwd: target.cwd }
 }
@@ -90,7 +89,7 @@ export function killCheckTree(child: ChildProcess, hasExited: () => boolean): vo
 /** This computer, and WSL through wsl.exe. */
 export const localCheckRunner: CheckRunner = (target, command, timeoutMs) =>
   new Promise((resolve) => {
-    const { file, args, cwd } = localShellArgv(target, command)
+    const { file, ...line } = localShellArgv(target, command)
     let output = ''
     let timedOut = false
     let settled = false
@@ -106,8 +105,7 @@ export const localCheckRunner: CheckRunner = (target, command, timeoutMs) =>
     try {
       child = spawnProcess({
         program: file,
-        args,
-        cwd,
+        ...line,
         // BAD-2259: an agent may name the command and reads its output, so no host credential.
         env: { ...processEnvWithoutAgentSession(), CI: process.env.CI ?? '1' },
         stdio: ['ignore', 'pipe', 'pipe'],

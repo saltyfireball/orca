@@ -4,9 +4,11 @@
 import { createHash } from 'node:crypto'
 import {
   cleanLetter,
+  DEFAULT_CLAUDE_REVIEW_COMMAND,
   exhaustedLetter,
   findingsLetter,
   findingsText,
+  MANAGED_MCP_CLAUDE_REVIEW_COMMAND,
   parseReviewVerdict,
   REVIEWER_GATE_MAX_ERRORS_PER_HEAD,
   reviewCommandLine,
@@ -19,6 +21,7 @@ import { reviewerFailureReason } from '../../../shared/fork/reviewer-gate-failur
 import { refName, type ReviewBase } from '../../../shared/fork/reviewer-gate-base'
 import { resolveProjectCreationBase } from '../../../shared/fork/review-creation-base'
 import { tailLines } from '../../../shared/fork/completion-contract'
+import { runClaudeBackgroundAttempts } from '#shared/text-generation/launch/claude-background-run-isolation'
 import { notifyForkInboxSourceChanged } from '../idle-recovery/idle-recovery-sources'
 import {
   finishReviewRun,
@@ -26,6 +29,7 @@ import {
   setReviewWorkerTold,
   type ReviewWorkerTold
 } from './reviewer-store'
+import type { RawRun } from '../completion-contract/check-runner'
 import type { ReviewGateDeps, ReviewGateRequest, ReviewWorkspace } from './reviewer-gate'
 
 // BAD-1529 (round 2): the commit, then hashes of the status, the diff and every untracked file's
@@ -250,6 +254,30 @@ export type ReviewInput = {
   startAgain: () => number
 }
 
+/** BAD-2354: the built-in Claude line once more without its strict MCP flag where a policy refuses it. */
+function runReviewer(deps: ReviewGateDeps, input: ReviewInput, timeoutMs: number): Promise<RawRun> {
+  const { workspace, template } = input
+  return runClaudeBackgroundAttempts({
+    agentId: template === DEFAULT_CLAUDE_REVIEW_COMMAND ? 'claude' : 'own-command',
+    run: (strictMcp) =>
+      workspace.runner(
+        workspace.target,
+        reviewCommandLine({
+          template: strictMcp ? template : MANAGED_MCP_CLAUDE_REVIEW_COMMAND,
+          prompt: input.prompt,
+          model: input.model,
+          platform: deps.platform ?? process.platform
+        }),
+        timeoutMs
+      ),
+    // One line alone: Claude refused to start, and no reviewer wrote it.
+    failedExit: ({ exitCode, output }) =>
+      /^Error: [^\r\n]*$/u.test(output.trim())
+        ? { exitCode, stdout: output, stderr: '' }
+        : undefined
+  })
+}
+
 /** One run of the reviewer, recorded. A run that is not a review is an error, never a finding. */
 async function attemptReview(deps: ReviewGateDeps, input: ReviewInput): Promise<ReviewRunRecord> {
   const settings = deps.settings()
@@ -263,13 +291,7 @@ async function attemptReview(deps: ReviewGateDeps, input: ReviewInput): Promise<
   }
   try {
     const result = await withReviewSlot(settings.maxConcurrent, async () => {
-      const command = reviewCommandLine({
-        template: input.template,
-        prompt: input.prompt,
-        model: input.model,
-        platform: deps.platform ?? process.platform
-      })
-      const raw = await workspace.runner(workspace.target, command, settings.timeoutMs)
+      const raw = await runReviewer(deps, input, settings.timeoutMs)
       const after = await readHead(workspace)
       return { raw, changed: !after || after.key !== head.key }
     })

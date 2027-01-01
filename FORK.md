@@ -13582,6 +13582,31 @@ ones `SLRM-123 `).
   - Code is in `src/shared/fork/reviewer-gate.ts` (`DEFAULT_CODEX_REVIEW_COMMAND`) and
     `src/shared/fork/reviewer-gate-failure.ts`.
 
+- **The Claude reviewer starts nothing of the checkout (BAD-2354).** The built-in Claude review ran
+  with the project's own Claude settings, so the hooks and MCP servers a branch names started while it
+  was reviewed. A look-around already left them out (BAD-2128).
+  - **The built-in line** now has `--strict-mcp-config`, `--settings {"disableAllHooks":true}` and
+    `--setting-sources user`. No hook or MCP server starts, the user's own included, and the project's
+    Claude settings and `CLAUDE.md` are not loaded. The reviewer can still open `CLAUDE.md` as a file,
+    and the user's own settings still apply. Checked on Claude Code 2.1.356 with a loopback model.
+  - **A command a person wrote** in `forkReviewerClaudeCommand` is used as written. The setting's text
+    says both.
+  - **The reviewer and Orca's own hook.** With hooks off, the hook Orca installs in the user's Claude
+    settings does not run in a review either. The tool lists and plan mode keep the review read-only.
+  - **An enterprise MCP policy.** Claude refuses the strict flag beside a `managed-mcp.json` and loads
+    only the policy's servers, so there the built-in line runs once more without that flag, on every
+    kind of host. Only Claude's one-line refusal counts.
+  - **An older Claude Code** without one of the flags ends with its own `unknown option` line: an
+    error run that shows it, never a pass.
+  - **Windows.** The line is in double quotes, which cmd.exe and a POSIX shell read alike, and
+    `check-runner.ts` passes a command to cmd.exe as written (`shellLineSpec`); before, each quote in a
+    review or a done check got a backslash. Checked on the command text only, not on Windows.
+  - **Limits.** What an administrator's managed settings name still runs.
+  - **Tests.** `reviewer-claude-isolation.test.ts` (the real gate over a real checkout with a stand-in
+    `claude`, and the real one with `ORCA_COMMAND_GUARDS_E2E=1`), `reviewer-gate.test.ts` (the same
+    arguments through both shells), `completion-gate.test.ts` (the cmd.exe line).
+  - Code is in `src/shared/fork/reviewer-gate.ts` and `runReviewer` in `reviewer-run.ts`.
+
 - **A Codex reviewer that cannot start its sandbox is not a review (BAD-1529).** On Ubuntu 23.10
   and later (24.04 included) AppArmor restricts unprivileged user namespaces
   (`kernel.apparmor_restrict_unprivileged_userns=1`): a program without its own AppArmor profile
@@ -19169,6 +19194,7 @@ Apply these in this order. Each one is a single commit.
 991. `BAD-2346 The goal loop's headless send test keeps OpenCode's plugin out of the real config folder where XDG_CONFIG_HOME is set, and the release preflight's sync steps set it as GitHub's image does`
 992. `BAD-2347 The release preflight's test steps run with an empty temporary HOME and a read-only view of the real one, so a test that writes to the machine's home fails there`
 993. `BAD-2375 A chat or bot on a saved custom ACP agent keeps its message box while the agent's process is stopped, and says which saved agent was removed or lost its program in place of an install card`
+994. `BAD-2354 The built-in Claude review starts no hook or MCP server and does not load the checkout's own Claude settings or CLAUDE.md; a review command a person wrote is used as written; a quoted command reaches cmd.exe as written`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`

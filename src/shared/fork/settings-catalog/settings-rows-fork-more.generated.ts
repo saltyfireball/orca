@@ -93,7 +93,7 @@ export const FORK_SETTINGS_ROWS_FORK_MORE = {
   forkReviewGuides:
     '{"t":{"k":"boolean"},"d":"The Guide tab on pull requests, its phone view and `orca review-guide`; unset is on.","o":true}',
   forkReviewerClaudeCommand:
-    '{"t":{"k":"string"},"d":"Reviewer gate: the command that runs a Claude review. {prompt} and {model} are filled in; empty is the read-only default.","o":true}',
+    '{"t":{"k":"string"},"d":"Reviewer gate: the command that runs a Claude review. {prompt} and {model} are filled in; empty is the read-only default, which starts no hook or MCP server and does not load the project\'s own Claude settings or CLAUDE.md. A command you write is used as written.","o":true}',
   forkReviewerCodexCommand:
     '{"t":{"k":"string"},"d":"Reviewer gate: the command that runs a Codex review. {prompt} and {model} are filled in; empty is the read-only default. Keep -c approval_policy=never beside --sandbox read-only: since Codex 0.174.0 exec otherwise follows the host\'s approval settings.","o":true}',
   forkReviewerGate:

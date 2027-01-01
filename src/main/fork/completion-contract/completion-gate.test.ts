@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { readCompletionContractSettings } from '../../../shared/fork/completion-contract'
 import {
   localCheckRunner,
+  localShellArgv,
   parseSshCheckOutput,
   sshCheckCommand,
   type CheckRunner
@@ -206,6 +207,17 @@ describe('a worker on a temp repo', () => {
           process.kill(stray, 'SIGKILL')
         }
       }
+    })
+  })
+})
+
+describe('a check on Windows (BAD-2354)', () => {
+  it('reaches cmd.exe as written, its quotes included', () => {
+    const line = localShellArgv({ cwd: 'C:\\w', connectionId: null }, 'tool "a b"', 'win32')
+    expect(line).toMatchObject({
+      args: ['/d', '/s', '/c', '"tool "a b""'],
+      cwd: 'C:\\w',
+      windowsVerbatimArguments: true
     })
   })
 })

@@ -1,5 +1,6 @@
 // One turn of the real Claude Code CLI for the command guard tests that run only with
 // ORCA_COMMAND_GUARDS_E2E=1 (ORCA_COMMAND_GUARDS_E2E_CLAUDE names the CLI).
+import type { ServerResponse } from 'node:http'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { CanUseTool, Options } from '@anthropic-ai/claude-agent-sdk'
@@ -75,4 +76,27 @@ export async function runRealClaude(input: {
     await connection.close()
   }
   return JSON.stringify(messages)
+}
+
+/** One reply of a loopback stand-in for the model. */
+export function streamModelReply(
+  response: ServerResponse,
+  block: object,
+  delta: object,
+  stop: string
+): void {
+  response.setHeader('content-type', 'text/event-stream')
+  const usage = { input_tokens: 1, output_tokens: 1 }
+  const message = { id: 'm', type: 'message', role: 'assistant', model: 'x', content: [] }
+  for (const event of [
+    { type: 'message_start', message: { ...message, stop_reason: null, usage } },
+    { type: 'content_block_start', index: 0, content_block: block },
+    { type: 'content_block_delta', index: 0, delta },
+    { type: 'content_block_stop', index: 0 },
+    { type: 'message_delta', delta: { stop_reason: stop, stop_sequence: null }, usage },
+    { type: 'message_stop' }
+  ]) {
+    response.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`)
+  }
+  response.end()
 }

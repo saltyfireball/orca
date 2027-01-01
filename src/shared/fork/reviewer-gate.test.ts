@@ -1,4 +1,6 @@
+import { execFileSync } from 'node:child_process'
 import { describe, expect, it } from 'vitest'
+import { parseWindowsCommandLine } from '@orca/process-host/windows-command-line'
 import {
   forkReviewGateOf,
   parseReviewProof,
@@ -77,7 +79,42 @@ describe('reviewer gate pure parts', () => {
       model: '',
       platform: 'linux'
     })
-    expect(line).toMatch(/--disallowedTools 'Edit Write NotebookEdit' -- 'You are a read-only/u)
+    expect(line).toMatch(/--disallowedTools "Edit Write NotebookEdit" -- 'You are a read-only/u)
+  })
+
+  it('gives Claude the same arguments through a POSIX shell and cmd.exe (BAD-2354)', () => {
+    const line = (platform: NodeJS.Platform) =>
+      reviewCommandLine({
+        template: readReviewerGateSettings({}).commands.claude,
+        prompt: 'the prompt',
+        model: '',
+        platform
+      })
+    const argv = [
+      '-p',
+      '--permission-mode',
+      'plan',
+      '--strict-mcp-config',
+      '--settings',
+      '{"disableAllHooks":true}',
+      '--setting-sources',
+      'user',
+      '--allowedTools',
+      'Read Grep Glob Bash(git diff:*) Bash(git log:*) Bash(git show:*) Bash(git status:*)',
+      '--disallowedTools',
+      'Edit Write NotebookEdit',
+      '--',
+      'the prompt'
+    ]
+    const windows = line('win32')
+      .replace(/^.*&& claude /u, '')
+      .replace(/ 2>&1$/u, '')
+    expect(parseWindowsCommandLine(windows)).toEqual(argv)
+    if (process.platform !== 'win32') {
+      const print = `claude() { printf '%s\\n' "$@"; }; ${line('linux').replace('exec claude', 'claude')}`
+      const out = execFileSync('/bin/sh', ['-c', print], { encoding: 'utf8' })
+      expect(out.trimEnd().split('\n')).toEqual(argv)
+    }
   })
 
   it("reads all of a Claude reviewer's print output, a bare codex or exec line included (BAD-1548)", () => {
