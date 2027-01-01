@@ -6440,6 +6440,28 @@ ones `SLRM-123 `).
     `mobile/src/fork/push-previews/push-previews-phone.fork.test.tsx` (default off, the filter, the
     settings row, a tapped push opening its chat after the connection, a non-matching id staying on
     the computer); each fails with its hook undone.
+- **A phone alert waits while the desktop is in use (BAD-2363).** A phone set to Only when I'm away
+  (the default) got no alert for a question asked while the desktop was in use, and never heard of it again.
+  - **Now it waits**, up to 2 minutes, in memory, one per chat (64 in all; past that the oldest goes out at
+    once). It goes out when the desktop goes away (asked every 5 s, only while something waits) or the time is
+    over, and only if the question is still open and unseen. Answering it or opening the chat drops it.
+  - **What waits:** an agent's question or approval, and a bot item that asks its owner. A finished turn, a
+    bell and every other notice is dropped while the desktop is in use, as before. A phone with the setting
+    off gets everything at once, as before.
+  - **Late rules.** The phone's settings are read again as it goes out (previews, only when an agent needs
+    you, unpaired), and so are the computer's notification switches and the workspace's mute. There are no
+    quiet hours or urgent alerts in the app; the phone's own Focus applies to a late push as to any.
+  - **One alert per question.** A question told late is not told again. A desktop that mirrors a server's chat
+    holds its own copy, and asks the server as it sends: the server names the phones it holds the question
+    for, has told late, or saw answered (`notifications.pushCoverage`). A server of an older release holds
+    nothing, so the desktop tells.
+  - **A quit** sends what still waits, and waits up to 3 s for the gateway. A mirrored chat's alert is dropped
+    then: the server that runs the chat has its own. A crash loses it.
+  - **Not covered.** A phone with no push registration, which draws alerts from its live connection, still
+    drops them.
+  - **Code.** `src/main/fork/held-phone-alerts/`, called from `push-dispatcher.ts`. Test:
+    `held-phone-alerts.test.ts`, the real runtime, dismissal store, device registry and push service with a
+    stand-in gateway.
 - **The Blackfish iPhone app (BAD-1892).** A phone build made with the Blackfish provider is its own
   app, Blackfish, beside upstream's Orca app, so `push.<domain>` can reach it and TestFlight ships it;
   the details are in [docs/blackfish-cloud.md](docs/blackfish-cloud.md) ("The Blackfish iPhone app").
@@ -19397,6 +19419,7 @@ Apply these in this order. Each one is a single commit.
 1011. `BAD-2358 Orca's own state can be written as one encrypted file, without credentials, and orca backup restore puts it back with Orca stopped and keeps what it replaced`
 1012. `BAD-2358 The backup of Orca's own state runs once a day to a folder a person picks, with its key sealed on this computer, and says once when it fails`
 1013. `BAD-2381 The packaged Linux app hands every fork command to the CLI, and the test that compares its list with the commands runs with the fork tests`
+1014. `BAD-2363 A question asked while the desktop is in use waits up to two minutes for a phone that wants alerts only when it is away, then goes out once if it is still open`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -22458,6 +22481,13 @@ Upstream files only get short hooks, which keeps merges small:
   (`forkNoteRedactedPushTap` in `getNavigationTarget`, `ForkRedactedPushTapResolver` beside
   `NotificationViewingTracker`). A merge that drops one fails `push-previews.test.ts` or
   `push-previews-phone.fork.test.tsx` (the `_layout.tsx` lines have no test).
+- A phone alert that waits (BAD-2363): `push-dispatcher.ts` builds `HeldPhoneAlerts` from its `held` option
+  (`desktop-push-service.ts` passes `heldAlertDeps`), gives it the phones `planSend` leaves out only because
+  the desktop is in use, every dismissal and each newer alert, adds its `covered` phones to the coverage
+  answer, and sends what it releases through `sendAfterCoverage`. `push-burst-slots.ts` exports
+  `pushBurstSubject` and `pushAlertId`; the notification controller has `forkDesktopAway`. A merge that drops
+  one fails `held-phone-alerts.test.ts`. The waits at a quit have no test: `held-phone-alerts` in
+  `desktop-core-shutdown.ts`, and the cleanup `orcad-desktop-push.ts` registers.
 - Post to the owner (BAD-1971), one call in a stock file: the `connector.postOwner` handler in
   `connector.ts` calls `forkPostOwnerCaller` after `namedOrCallerBot`, and `connector.postOwner` is
   on the CLI's `SESSION_EVIDENCE_METHODS` and the host's `SESSION_CALLER_METHODS`. A merge that

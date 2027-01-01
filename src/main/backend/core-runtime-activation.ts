@@ -484,7 +484,7 @@ export async function activateBackendRuntime(
   )
   connector.connect()
   relay.start(rpc, host.relayNetwork?.(), host.publishRelayStatus)
-  startOrcadDesktopPushService(runtime, rpc, host.desktopPairing?.executionHostPushCoverage)
+  startOrcadDesktopPushService(runtime, rpc, registerCleanup, host.desktopPairing)
   if (bindHost !== null) {
     console.error(`[orcad] ${describeOrcadBindExposure(bindHost)}`)
   }

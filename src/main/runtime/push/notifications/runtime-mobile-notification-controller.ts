@@ -164,6 +164,15 @@ export class RuntimeMobileNotificationController {
     return surface.isAwayForMobileNotifications ? surface.isAwayForMobileNotifications() : true
   }
 
+  /** Fork (BAD-2363): asked again while a phone alert waits for the desktop to go away. */
+  async forkDesktopAway(): Promise<boolean | undefined> {
+    const surface = getRuntimeDesktopSurface()
+    return (
+      this.resolveDesktopAway(surface) ??
+      (await surface.requestDesktopAway?.(AbortSignal.timeout(2_000)))
+    )
+  }
+
   onDispatched(listener: (event: MobileNotificationEvent) => void): () => void {
     this.listeners.add(listener)
     return () => this.listeners.delete(listener)
