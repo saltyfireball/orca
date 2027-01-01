@@ -277,3 +277,5 @@ src/main/runtime/rpc/methods/automations/automation-is-for.test.ts
 src/main/runtime/rpc/methods/bots/access/member-turn.test.ts
 src/main/runtime/workspaces/task-folder/project-worktree-companion-members.test.ts
 src/main/agent-hooks/installation/managed-agent-hook-controls.performance.test.ts
+# BAD-2381: upstream's list of the commands the packaged Linux app hands to the CLI, which the fork's commands join.
+src/cli/dispatch/command-lists.test.ts

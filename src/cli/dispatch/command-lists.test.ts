@@ -6,6 +6,7 @@ import { HANDLER_GROUPS } from './handler-group-manifest'
 
 const sorted = (names: Iterable<string>): string[] => [...new Set(names)].sort()
 
+// BAD-2381: the card keeps this file in the fork test set, so a fork command left out stops a landing.
 it('lists the first word of every command, so the packaged Linux app hands it to the CLI', () => {
   const firstWords = COMMAND_SPECS.flatMap((spec) => specPaths(spec).map((path) => path[0]!))
   // Agent Teams calls this one itself, so it has no spec.

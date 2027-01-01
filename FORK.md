@@ -19396,6 +19396,7 @@ Apply these in this order. Each one is a single commit.
 1010. `BAD-2374 A paired device nobody used for 90 days is refused, after a warning that runs 14 days on this computer; the owner can keep a device or let it back in, and a paired server is kept`
 1011. `BAD-2358 Orca's own state can be written as one encrypted file, without credentials, and orca backup restore puts it back with Orca stopped and keeps what it replaced`
 1012. `BAD-2358 The backup of Orca's own state runs once a day to a folder a person picks, with its key sealed on this computer, and says once when it fails`
+1013. `BAD-2381 The packaged Linux app hands every fork command to the CLI, and the test that compares its list with the commands runs with the fork tests`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -21974,6 +21975,9 @@ Upstream files only get short hooks, which keeps merges small:
   (`main-build-entry-points.ts`, `worker-thread-entry-names.ts`, `orcad-entry-build.mjs`, `orcad-artifacts.ts`,
   `orcad-standalone-artifacts.ts`, `worker-thread-roles.ts`); `orcad-child-artifacts.test.mjs` fails when the
   server's package lacks it.
+- Commands on the packaged Linux app (BAD-2381): `cli-command-names.ts` lists the first word of every fork
+  command, because `cli-launch-redirect.ts` hands only those to the CLI. `command-lists.test.ts` compares it
+  with `COMMAND_SPECS` and is in `fork-test-extras.txt`; `fork-tests.mjs check` fails when that line goes.
 - The network port's way back (BAD-2209): `pairing-parts.ts` calls `narrowWhenUnused` when the paired
   devices change; `websocket-listener.ts` holds it, asks `forkNetworkPortNeed`, and makes
   `ensureNetworkExposure` and `fenceExposure` wait for it; `ws-transport.ts` adds `moveListener`. A merge
