@@ -79,8 +79,8 @@ const press = (name: string): void => {
   // The modal host has already unmounted the dialog, before the removal or the stop is done.
   expect(screen.queryByRole('dialog')).toBeNull()
 }
-/** Lets a stop that should not come show itself. */
-const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 50)))
+/** Lets a stop that should not come show itself: every stand-in answers without a timer. */
+const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)))
 const projectGone = () =>
   waitFor(() => expect(useAppStore.getState().repos).toEqual([]), { timeout: 10_000 })
 
