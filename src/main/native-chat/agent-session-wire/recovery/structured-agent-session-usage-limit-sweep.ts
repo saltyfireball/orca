@@ -3,6 +3,7 @@ import type { AgentSessionStatusSummary } from '#shared/agent-session/agent-sess
 import * as disp from './structured-agent-session-usage-limit-disposition'
 import type { NativeChatResetContinueTracker } from '../../../telemetry/native-chat-reset-continue-telemetry'
 import { usageLimitRetryAt } from '../../../fork/limit-resume/usage-limit-retry-at'
+import { trackUsageLimitTries, usageLimitTries } from '../../../fork/limit-resume/usage-limit-tries'
 import type { UsageLimitSweepDeps } from './structured-agent-session-host-background'
 import {
   attemptIdentity,
@@ -41,7 +42,7 @@ export function resolveUsageLimitReadState(args: {
     // Keep the stored reset on published state: the one unnamed early try never frees queued sends.
     hold: holds.verdict(id, { ...cut, chain: Math.max(cut.chain, 1) }, now),
     cancel: record?.usageLimitContinueCancel,
-    attempt: attempts.get(id),
+    attempt: usageLimitTries(cut, attempts.get(id), () => holds.isSwitchedMove(id, cut)),
     isEligible: () => deps.host.chatPaused?.(id) !== true && eligible(id, cut),
     record,
     auto: deps.host.usageLimitAutoContinue,
@@ -195,7 +196,7 @@ export async function runUsageLimitContinueSweep(args: {
     if (cut ? prior?.identity !== attemptIdentity(cut) : !prior?.targeted) {
       attempts.delete(id)
     }
-    const attempt = attempts.get(id)
+    const attempt = trackUsageLimitTries(attempts, id, cut, holds)
     if (cut && deps.host.usageLimitAutoContinue?.isSupersededRun?.(id, cut.turnEndedAt) === true) {
       const record = deps.host.store.getRecord(id)
       if (record && !disp.cancelsCut(record.usageLimitContinueCancel, cut)) {

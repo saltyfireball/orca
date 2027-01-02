@@ -10082,6 +10082,35 @@ ones `SLRM-123 `).
     the real hook over a host status feed and renders the real card on a fake clock; it fails with
     the card's change undone.
 
+  - **Refused after the send was accepted.** Two refusals never come back through the sweep's own
+    send, so the backoff above did not reach them. Both now count as tries: the next ones come after
+    1, 2, 4 and 8 minutes, five in all, `retryAt` is published while one is ahead and the state is
+    `failed` after the fifth.
+    - _The agent could not start._ The host accepts the continue, the start fails and the message
+      is rejected. Stock looked past one such message (#94698), sent again 10 seconds later, and
+      then lost the stop: the chat read as done. Now the journal's read looks past every host
+      continue of the limit that provably never reached the agent, and counts them (`unsentAt`).
+      That includes an exit under the agent's own Command (`agentCommandNotRunnable`); an agent that
+      is not installed or a refused argument still ends the stop, as in stock.
+      One that may have reached the agent still ends the stop and is never sent again. A chat view
+      (desktop and phone) looks past the same messages, so the card stays.
+    - _The provider still refuses past the reset it named._ Stock dropped the past reset and read
+      the line's clock time ("resets 12:53am") as tomorrow's, which parked the chat for a day. The
+      reported reset is kept (`claude-late-resets.ts`), also when the CLI, which reports an
+      unchanged limit once per process, sends only the line, for 12 hours past the reset. A line
+      with no reported reset behind it still means the next such time. These refusals in a row are
+      the tries (`lateRefusals`); they are not links of the chain of continues, so a chat that has
+      been through some limits still gets all five. A move to another account starts without them.
+    - **Restart.** Both counts are read from the journal, so they outlast a restart of Orca; a
+      refusal of the send itself is still counted in memory only.
+    - **Not covered.** A limit read from text alone: a Claude terminal agent's hook message and the
+      screen read of limit resume (`limit-resume-parse.ts`) still take a clock time more than a
+      minute past as tomorrow's. Codex never does; it reads a past reset as none, which waits
+      `forkLimitResumeBackoffMinutes`.
+    - **Tests.** `structured-agent-session-usage-limit-refused-continue.fork.test.ts` runs the real
+      host, sweep, journal and Claude translator with an agent that exits on start and a provider
+      that answers limited with the past reset; `claude-usage-limits.test.ts` has the line alone.
+
 - **Chat handoff (SLRM-2391).** On by default (`forkChatHandoff`, Settings > Blackfish > Chats).
   A native chat moves from Claude to Codex or back. The design comes from T3 Code's portable
   handoffs (MIT); only the ideas are ported.
@@ -19539,6 +19568,7 @@ Apply these in this order. Each one is a single commit.
 1027. `BAD-2385 A browser action on a reference whose element is gone is also refused on a server that runs its own Chromium`
 1028. `BAD-2365 The Windows junction workflow no longer counts the side removal cases by hand; a skipped one still fails it`
 1029. `BAD-2390 The release preflight's combined status counts the state a role just posted when GitHub's list is behind, and a later lane pass sets one that does not match its roles again without running the checks`
+1030. `BAD-2021 An automatic continue refused after its send was accepted backs off too: one whose agent could not start, and one the provider refuses past the reset it named (no longer read as the same time tomorrow), are tried again after 1, 2, 4 and 8 minutes, then Auto stopped`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -22815,6 +22845,27 @@ Upstream files only get short hooks, which keeps merges small:
   `MobileNativeChatUsageLimitStatus.tsx` passes it while ahead and `native-chat-usage-limit-copy.ts`
   says it (`fork.usageLimit.metaRetriesAt`); a merge that drops it fails
   `MobileNativeChatUsageLimitStatus.retry.fork.test.tsx`.
+- A continue refused after its send was accepted (BAD-2021), from `usage-limit-tries.ts` and
+  `claude-late-resets.ts` in `src/main/fork/limit-resume/` and
+  `src/shared/fork/unsent-usage-limit-continue.ts`:
+  - `structured-agent-session-usage-limit-chain.ts`: `unsentContinueTag`'s rule moved to the shared
+    file (take an upstream change to it there); `HostUsageLimitCut` gains `ForkUsageLimitTries`.
+  - `journal-sql-status-cuts.ts`: `latestRequestBoundary` looks past every unsent continue, not one,
+    and `readUsageLimitChain` counts with `UsageLimitChainCount`. `journal-sql-wake-turn.ts` drops
+    the same limit of one.
+  - `structured-agent-session-usage-limit-sweep.ts` (`trackUsageLimitTries`, `usageLimitTries`) and
+    `structured-agent-session-usage-limit-disposition.ts` read the tries through the fork file;
+    `structured-agent-session-usage-limit-send.ts` keeps earlier refusals over an accepted send;
+    `structured-agent-session-usage-limit-continue.ts` (`noticeAt`) names `retryAt` first.
+  - `claude-usage-limits.ts`: `record` notes each reported reset, `limit` keeps a late one and `row`
+    passes the limit through `lateResets.exact`.
+  - `native-chat-usage-limit-cut.ts`: `isNativeChatUsageLimitCutSchedulable` no longer needs the
+    reset to come after the turn's end. `native-chat-orca-stop-cut.ts` skips unsent continues for
+    the usage-limit readers.
+  - Upstream's `structured-agent-session-usage-limit-continue-cancel-race.test.ts` expected one
+    retry; it now expects each unsent continue counted. `claude-quota-idle.performance.test.ts` allows
+    the rows that read takes past both (15, was 7).
+    A merge that drops one fails `structured-agent-session-usage-limit-refused-continue.fork.test.ts`.
 - Claude catalog behind a wrapper (BAD-2062): `claude-model-catalog-inputs.ts` passes
   `inspectInstallPackage: true`; `agent-model-catalog-input-stamp.ts` expands a leading `$HOME`,
   `${HOME}` or `~` in a wrapper's target (`expandWrapperBaseDir`; the Pi catalog's and Codex's

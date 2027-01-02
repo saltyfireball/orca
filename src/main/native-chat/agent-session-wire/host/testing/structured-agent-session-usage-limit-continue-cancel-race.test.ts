@@ -27,14 +27,16 @@ import { appendUsageLimitedTurn } from './structured-agent-session-usage-limited
 
 const RESET = NOW + 60_000
 let rig: QueuedMessageTestRig | undefined
+let clock = RESET + 20_000
 afterEach(async () => rig?.dispose())
 
 /** A visible chat stopped by a usage limit whose reset has passed, with auto-continue on. The card
  *  then offers Continue and "Don't auto-continue" together while the sweep is due too. */
 async function dueChat(resetsAt: number | null = RESET) {
+  clock = RESET + 20_000
   rig = await createQueuedMessageTestRig({
     restartable: true,
-    now: () => RESET + 20_000,
+    now: () => clock,
     usageLimitAutoContinue: {
       isEnabled: () => true,
       isWorkspaceAsleep: () => false,
@@ -194,147 +196,165 @@ it.each([
   ['notSignedIn', 'closed'],
   ['cancelled', 'closed'],
   ['restartFailed', 'newer message']
-] as const)('allows one reset retry only before handover: %s, %s', async (first, scenario) => {
-  const { host, journal, cut, fence, whileAdmitting } = await dueChat()
-  let sent = ''
-  const report = () =>
-    journal.appendLifecycleBatch({
-      settlementId: 'report',
-      fence,
-      mutations: [
-        {
-          kind: 'item',
-          itemId: 'report',
-          turnScope: { kind: 'thread' },
-          body: {
-            kind: 'turn',
-            turnId: 'report',
-            userItemId: 'report',
-            originCallIds: ['command'],
-            state: 'completed',
-            outcome: 'success',
-            startedAt: RESET,
-            completedAt: RESET
+] as const)(
+  'retries only before handover, each unsent continue counted: %s, %s',
+  async (first, scenario) => {
+    const { host, journal, cut, fence, whileAdmitting } = await dueChat()
+    let sent = ''
+    const report = () =>
+      journal.appendLifecycleBatch({
+        settlementId: 'report',
+        fence,
+        mutations: [
+          {
+            kind: 'item',
+            itemId: 'report',
+            turnScope: { kind: 'thread' },
+            body: {
+              kind: 'turn',
+              turnId: 'report',
+              userItemId: 'report',
+              originCallIds: ['command'],
+              state: 'completed',
+              outcome: 'success',
+              startedAt: RESET,
+              completedAt: RESET
+            }
+          },
+          {
+            kind: 'item',
+            itemId: 'result',
+            turnScope: { kind: 'turn', turnItemId: 'report' },
+            body: { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'Done' }] }
           }
-        },
-        {
-          kind: 'item',
-          itemId: 'result',
-          turnScope: { kind: 'turn', turnItemId: 'report' },
-          body: { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'Done' }] }
-        }
-      ]
-    })
-  if (scenario === 'report first') {
-    await report()
-  }
-  const replaced = scenario === 'replacement exit'
-  for (const retry of [false, true]) {
-    const second = scenario === 'signed out' ? 'notSignedIn' : 'startFailed'
-    const kind = retry && first === 'hostRestarted' ? second : first
-    const { envelope, body } = await usageLimitContinueMutation({
-      sessionId: SESSION,
-      cut,
-      stopsCommands: scenario === 'long',
-      at: RESET,
-      expectedRuntimeFence: fence
-    })
-    const clientMessageId = envelope.clientOperationId
-    // Hold the chat lane while seeding a historical submission and its settlement so the live
-    // delivery loop cannot wake on the transient pending row and race the test setup.
-    const settled = await host.serialize(SESSION, async () => {
-      // Watched while the lane is held: the host's own sweep can send the retry before the tick below.
-      whileAdmitting('host', (id) => {
-        sent = id
+        ]
       })
-      await journal.write({
-        kind: 'submission',
-        input: {
-          clientMessageId,
-          body,
-          fence,
-          origin: 'host',
-          handoverRecorded: true,
-          payloadFingerprint: agentSessionSendBodyFingerprint(SESSION, body)
-        }
-      })
-      expect(await journal.reads.usageLimitSweepCut()).toBeNull()
-      if (replaced) {
-        await journal.write({
-          kind: 'handover',
-          input: { clientMessageId, body, fence, turnScope: { kind: 'thread' } }
-        })
-      }
-      if (retry && scenario === 'limited') {
-        await rig!.settleAccepted(clientMessageId, 'retry')
-        await appendUsageLimitedTurn(journal, {
-          fence,
-          name: 'retry',
-          resetsAt: RESET + 60000,
-          userItemId: agentJournalSubmissionKey(clientMessageId)
-        })
-        expect(await journal.reads.usageLimitSweepCut()).toMatchObject({ chain: 1 })
-        return true
-      }
-      await journal.write({
-        kind: 'dispatch',
-        input: {
-          clientMessageId,
-          fence,
-          state: 'rejected',
-          ...agentSessionFailureWords(
-            agentSessionFailureFact(kind, replaced ? { neverReachedAgent: true } : {}),
-            { surface: 'rejection' }
-          )
-        }
-      })
-      return false
-    })
-    if (settled) {
-      return
-    }
-    if (scenario === 'report first' || scenario === 'report last') {
-      if (scenario === 'report last') {
-        await report()
-      }
-      expect(await journal.reads.usageLimitSweepCut()).toEqual({ ...cut, retryUnsent: true })
-      await host.usageLimitContinue.tick()
-      await eventually(() => expect(rig!.dispatch.mock.calls).toHaveLength(1))
-      const [{ clientMessageId: delivered }] = rig!.dispatch.mock.calls[0]!
-      expect(delivered).not.toBe(clientMessageId)
-      expect((await rig!.submission(delivered))?.handedOverAt).toBeDefined()
-      await host.usageLimitContinue.tick()
-      expect(rig!.dispatch.mock.calls).toHaveLength(1)
-      expect(await journal.reads.usageLimitSweepCut()).toBeNull()
-      return
-    }
-    if (scenario === 'long' || scenario === 'short') {
-      const reopened = await journal.reads.usageLimitSweepCut()
-      expect(reopened?.retryStoppedCommands).toBe(scenario === 'long' ? true : undefined)
-      await host.usageLimitContinue.tick()
-      await eventually(async () => {
-        const retry = await journal.reads.item(agentJournalSubmissionKey(sent))
-        expect(retry?.body).toMatchObject({ blocks: body.blocks })
-      })
-      return
-    }
-    if (scenario === 'newer message') {
-      await journal.appendItem(
-        { provider: 'orca', clientMessageId: 'newer' },
-        hostTestMessage('Do something else'),
-        { fence, turnScope: { kind: 'thread' } }
-      )
+    if (scenario === 'report first') {
       await report()
     }
-    if (retry || (scenario !== 'refused' && scenario !== 'limited' && scenario !== 'signed out')) {
-      expect(await journal.reads.usageLimitCut()).toBeNull()
-      if (kind === 'notSignedIn') {
-        expect(await journal.reads.usageLimitSweepCut()).toMatchObject({ signedOut: { fence } })
-      } else {
+    const replaced = scenario === 'replacement exit'
+    const unsent = (tries: number) => ({
+      ...cut,
+      retryUnsent: true,
+      unsentAt: Array.from({ length: tries }, () => RESET)
+    })
+    for (const retry of [false, true]) {
+      const second = scenario === 'signed out' ? 'notSignedIn' : 'startFailed'
+      const kind = retry && first === 'hostRestarted' ? second : first
+      const { envelope, body } = await usageLimitContinueMutation({
+        sessionId: SESSION,
+        cut,
+        stopsCommands: scenario === 'long',
+        at: RESET,
+        expectedRuntimeFence: fence
+      })
+      const clientMessageId = envelope.clientOperationId
+      // Hold the chat lane while seeding a historical submission and its settlement so the live
+      // delivery loop cannot wake on the transient pending row and race the test setup.
+      const settled = await host.serialize(SESSION, async () => {
+        // Watched while the lane is held: the host's own sweep can send the retry before the tick below.
+        whileAdmitting('host', (id) => {
+          sent = id
+        })
+        await journal.write({
+          kind: 'submission',
+          input: {
+            clientMessageId,
+            body,
+            fence,
+            origin: 'host',
+            handoverRecorded: true,
+            payloadFingerprint: agentSessionSendBodyFingerprint(SESSION, body)
+          }
+        })
         expect(await journal.reads.usageLimitSweepCut()).toBeNull()
+        if (replaced) {
+          await journal.write({
+            kind: 'handover',
+            input: { clientMessageId, body, fence, turnScope: { kind: 'thread' } }
+          })
+        }
+        if (retry && scenario === 'limited') {
+          await rig!.settleAccepted(clientMessageId, 'retry')
+          await appendUsageLimitedTurn(journal, {
+            fence,
+            name: 'retry',
+            resetsAt: RESET + 60000,
+            userItemId: agentJournalSubmissionKey(clientMessageId)
+          })
+          expect(await journal.reads.usageLimitSweepCut()).toMatchObject({ chain: 1 })
+          return true
+        }
+        await journal.write({
+          kind: 'dispatch',
+          input: {
+            clientMessageId,
+            fence,
+            state: 'rejected',
+            ...agentSessionFailureWords(
+              agentSessionFailureFact(kind, replaced ? { neverReachedAgent: true } : {}),
+              { surface: 'rejection' }
+            )
+          }
+        })
+        return false
+      })
+      if (settled) {
+        return
       }
-      return
+      if (scenario === 'report first' || scenario === 'report last') {
+        if (scenario === 'report last') {
+          await report()
+        }
+        expect(await journal.reads.usageLimitSweepCut()).toEqual(unsent(1))
+        clock = RESET + 60_000
+        await host.usageLimitContinue.tick()
+        await eventually(() => expect(rig!.dispatch.mock.calls).toHaveLength(1))
+        const [{ clientMessageId: delivered }] = rig!.dispatch.mock.calls[0]!
+        expect(delivered).not.toBe(clientMessageId)
+        expect((await rig!.submission(delivered))?.handedOverAt).toBeDefined()
+        await host.usageLimitContinue.tick()
+        expect(rig!.dispatch.mock.calls).toHaveLength(1)
+        expect(await journal.reads.usageLimitSweepCut()).toBeNull()
+        return
+      }
+      if (scenario === 'long' || scenario === 'short') {
+        const reopened = await journal.reads.usageLimitSweepCut()
+        expect(reopened?.retryStoppedCommands).toBe(scenario === 'long' ? true : undefined)
+        clock = RESET + 60_000
+        await host.usageLimitContinue.tick()
+        await eventually(async () => {
+          const retry = await journal.reads.item(agentJournalSubmissionKey(sent))
+          expect(retry?.body).toMatchObject({ blocks: body.blocks })
+        })
+        return
+      }
+      if (scenario === 'newer message') {
+        await journal.appendItem(
+          { provider: 'orca', clientMessageId: 'newer' },
+          hostTestMessage('Do something else'),
+          { fence, turnScope: { kind: 'thread' } }
+        )
+        await report()
+      }
+      // Fork (BAD-2021): a second one that never reached the agent leaves the limit open too.
+      if (retry && (scenario === 'refused' || (scenario === 'limited' && kind !== 'notSignedIn'))) {
+        expect(await journal.reads.usageLimitSweepCut()).toEqual(unsent(2))
+        return
+      }
+      if (
+        retry ||
+        (scenario !== 'refused' && scenario !== 'limited' && scenario !== 'signed out')
+      ) {
+        expect(await journal.reads.usageLimitCut()).toBeNull()
+        if (kind === 'notSignedIn') {
+          expect(await journal.reads.usageLimitSweepCut()).toMatchObject({ signedOut: { fence } })
+        } else {
+          expect(await journal.reads.usageLimitSweepCut()).toBeNull()
+        }
+        return
+      }
+      expect(await journal.reads.usageLimitSweepCut()).toEqual(unsent(1))
     }
-    expect(await journal.reads.usageLimitSweepCut()).toEqual({ ...cut, retryUnsent: true })
   }
-})
+)

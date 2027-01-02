@@ -44,7 +44,12 @@ export type UsageLimitContinueSendCut = HostUsageLimitCut & {
 }
 /** `identity` names the journal's cut, not a reset a switch or room derived: a reading that comes
  *  and goes never clears an unconfirmed send. */
-export type UsageLimitTrackedAttempt = UsageLimitContinueAttempt & { at: number; targeted?: true }
+export type UsageLimitTrackedAttempt = UsageLimitContinueAttempt & {
+  at: number
+  targeted?: true
+  /** Fork (BAD-2021): counted from the journal alone (see usage-limit-tries.ts). */
+  fromJournal?: true
+}
 
 async function deferUnchangedCut(
   deps: UsageLimitContinueDeps,
@@ -191,6 +196,9 @@ export async function sendUsageLimitContinue(args: {
       // The journal decides whether a rejected continuation reopens this cut.
       if (targetAccount) {
         attempts.set(id, { ...attempt, targeted: true })
+      } else if (attempt.count > 1 && attempts.get(id)?.fromJournal !== true) {
+        // Fork (BAD-2021): refusals counted so far outlast the pending send that hides the cut.
+        attempts.set(id, { ...attempts.get(id)!, targeted: true })
       }
       reportGate('sent')
       const report = onAccepted?.()

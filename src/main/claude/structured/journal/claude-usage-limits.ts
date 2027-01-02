@@ -28,6 +28,7 @@ import {
   unscopedLineLimit,
   type UnscopedLimitLine
 } from './claude-limit-line'
+import { ClaudeLateResets } from '../../../fork/limit-resume/claude-late-resets'
 import { claudeAssistantText } from './claude-auth-error-classification'
 
 const UNTRACKED_REJECTION = Symbol('untracked Claude rejection')
@@ -74,6 +75,8 @@ export type ClaudeUsageLimitEvidence = {
 // Unchanged account observations are throttled and do not establish a later attempt's cause.
 export class ClaudeUsageLimits {
   private readonly attempts = new WeakMap<object, Rejections>()
+  // Fork (BAD-2021): a refusal past the reset it names keeps that reset, not tomorrow's clock time.
+  private readonly lateResets = new ClaudeLateResets()
 
   private pending: { userItemId: string; token: object } | undefined
 
@@ -179,7 +182,7 @@ export class ClaudeUsageLimits {
         : null
     const read = unscopedLine ? unscopedLineLimit(unscopedLine, tracked) : tracked
     const limit = refusing ? (pooled ?? read ?? (decision === 'quota' ? {} : null)) : null
-    const row = limit ? this.row(text, limit) : null
+    const row = limit ? this.row(text, limit, at) : null
     if (root && turn?.isOpen && (cause !== 'untyped' || refused)) {
       turn.usageLimitEvidence = {
         cause: row ? 'quota' : decision,
@@ -209,7 +212,7 @@ export class ClaudeUsageLimits {
     const line = answered ? claudeLimitLine(resultText, at) : null
     const pooled = (answered && claudePooledUsageLimit(resultText, at)) || evidence?.pooled
     if (pooled) {
-      return this.row(resultText, pooled)
+      return this.row(resultText, pooled, at)
     }
     const tracked = this.limit(
       this.rejections(attempt),
@@ -231,7 +234,7 @@ export class ClaudeUsageLimits {
       ? unscopedLineLimit(unscopedLine, known)
       : (known ?? (evidence?.cause === 'quota' ? {} : null))
     return limited && usageLimit
-      ? this.row(compactionFailure?.detail?.text ?? resultText, usageLimit)
+      ? this.row(compactionFailure?.detail?.text ?? resultText, usageLimit, at)
       : null
   }
 
@@ -258,12 +261,14 @@ export class ClaudeUsageLimits {
         rejections.set(UNTRACKED_REJECTION, undefined)
       } else {
         rejections.set(key, resetsAt)
+        this.lateResets.note(rejections, key, resetsAt, at)
       }
     } else if (
       key !== UNTRACKED_REJECTION &&
       (info.status === 'allowed' || info.status === 'allowed_warning' || overage)
     ) {
       rejections.delete(key)
+      this.lateResets.clear(key)
     }
   }
 
@@ -274,7 +279,7 @@ export class ClaudeUsageLimits {
     lineResetsAt: number | undefined
   ) {
     for (const [key, reset] of rejections) {
-      if (reset !== undefined && reset <= at) {
+      if (reset !== undefined && reset <= at && !this.lateResets.isLate(rejections, key)) {
         rejections.delete(key)
       }
     }
@@ -297,13 +302,17 @@ export class ClaudeUsageLimits {
     return usageLimitFromBlockers(buckets)
   }
 
-  private row(providerText: string, usageLimit: AgentSessionUsageLimit): ClaudeUsageLimitRow {
+  private row(
+    providerText: string,
+    usageLimit: AgentSessionUsageLimit,
+    at: number
+  ): ClaudeUsageLimitRow {
     return {
       kind: 'status',
       tone: 'warning',
       ...agentSessionFailureWords(
         agentSessionFailureFact('usageLimitReached', {
-          usageLimit,
+          usageLimit: this.lateResets.exact(usageLimit, at),
           detail: providerDiagnostic(providerText, 'person')
         }),
         { agentName: 'Claude', provider: 'claude', surface: 'row' }

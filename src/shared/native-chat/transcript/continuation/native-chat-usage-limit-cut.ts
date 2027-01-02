@@ -141,7 +141,8 @@ export type NativeChatUsageLimitCut = AgentSessionUsageLimit & {
 /** How long after its reset a cut can still be continued automatically; older cuts stay manual. */
 export const NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS = 24 * 60 * 60 * 1000
 
-/** Whether Orca could ever continue this cut by itself: a known reset after its turn ended, at most a day ago. */
+/** Whether Orca could ever continue this cut by itself: a known reset, at most a day
+ *  ago. Fork (BAD-2021): one already past when the provider refused the turn counts too. */
 export function isNativeChatUsageLimitCutSchedulable(
   cut: NativeChatUsageLimitCut,
   now: number
@@ -150,7 +151,6 @@ export function isNativeChatUsageLimitCutSchedulable(
     cut.resetsAt !== undefined &&
     Number.isFinite(cut.resetsAt) &&
     cut.turnEndedAt !== undefined &&
-    cut.resetsAt > cut.turnEndedAt &&
     now - cut.resetsAt <= NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS
   )
 }

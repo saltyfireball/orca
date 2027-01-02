@@ -195,3 +195,39 @@ it('resolves the next exact wall-clock reset across calendar and clock changes',
       .toBe(expected ? Date.parse(expected) : undefined)
   }
 })
+
+// Fork (BAD-2021): the CLI reports an unchanged limit once per process, so a refusal a few minutes
+// past its reset can carry the line alone, whose clock time has come round to tomorrow.
+it('keeps a just-passed reset the line repeats, and reads a later one as written', () => {
+  const reset = JAN_RESET + 22_000
+  const event = (resetsAt: number) => ({
+    type: 'rate_limit_event',
+    rate_limit_info: {
+      status: 'rejected',
+      resetsAt: resetsAt / 1000,
+      rateLimitType: 'five_hour',
+      overageStatus: 'rejected'
+    }
+  })
+  const resetRead = (limits: ClaudeUsageLimits, at: number, attempt: object) =>
+    readAgentSessionFailureFact(
+      limits.result({ ...pooledResult, result: FIVE_HOUR_LINE }, at, true, null, undefined, attempt)
+        ?.failure
+    )?.usageLimit?.resetsAt
+
+  const limits = new ClaudeUsageLimits()
+  limits.observe(event(reset), JAN, {})
+  expect(resetRead(limits, reset + 2 * 60_000, {})).toBe(reset)
+  // Most of a day later the same clock time is a new window's.
+  const nextDay = JAN_RESET + 24 * 60 * 60_000
+  expect(resetRead(limits, reset + 20 * 60 * 60_000, {})).toBe(nextDay)
+
+  // A reset the CLI still reports after it passed.
+  const late = new ClaudeUsageLimits()
+  const attempt = {}
+  late.observe(event(reset), reset + 2 * 60_000, attempt)
+  expect(resetRead(late, reset + 2 * 60_000, attempt)).toBe(reset)
+
+  // The line alone, with no report before it, still means the next such clock time.
+  expect(resetRead(new ClaudeUsageLimits(), reset + 2 * 60_000, {})).toBe(nextDay)
+})

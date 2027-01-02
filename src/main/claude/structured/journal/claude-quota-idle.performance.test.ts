@@ -230,7 +230,8 @@ it.each(['open', 'steered', 'two unsent Continues'] as const)(
     if (scenario === 'two unsent Continues') {
       const scope = new JournalSqlScope(journal.db, target.sessionId, target.epoch)
       expect(readJournalSqlUsageLimitCut(new JournalSqlStatusContext(scope))).toBeNull()
-      expect(scope.work.rows).toBeLessThanOrEqual(7)
+      // Fork (BAD-2021): the read goes past both continues to the limit, not only the newest.
+      expect(scope.work.rows).toBeLessThanOrEqual(15)
       return
     }
     expect(quotaCuts()).toEqual(steer ? [null, null] : before)

@@ -3,10 +3,9 @@ import type { JournalSqlDatabase } from '../../agent-session-journal/database/jo
 import { journalSqlReads } from '../../agent-session-journal/journal-sql-reads'
 import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import { readWholeAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
-import {
-  agentJournalSubmissionProvenUnwritten,
-  agentJournalSubmissionReturnedToCard
-} from '#shared/agent-session/requests/agent-session-queued-submission'
+import { agentJournalSubmissionProvenUnwritten } from '#shared/agent-session/requests/agent-session-queued-submission'
+import { unsentUsageLimitContinueAt } from '#shared/fork/unsent-usage-limit-continue'
+import type { ForkUsageLimitTries } from '../../../fork/limit-resume/usage-limit-tries'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalSubmission
@@ -49,45 +48,9 @@ export const hostUsageLimitContinueTag = (
     ? /^\d{13}-([0-9a-f]{16})[0-9a-f]{16}$/.exec(input.clientMessageId)?.[1]
     : undefined
 
-export function unsentContinueTag(send: AgentJournalSubmission) {
-  if (
-    send.origin !== 'host' ||
-    send.source ||
-    agentJournalSubmissionReturnedToCard(send) ||
-    send.dispatchState !== 'rejected' ||
-    send.answeredInTurn ||
-    send.handoverRecorded !== true ||
-    send.handedOverAt !== undefined
-  ) {
-    return undefined
-  }
-  const failure = readWholeAgentSessionFailureFact(send.rejection)
-  const refusal = failure?.refusal
-  if (
-    !failure ||
-    failure.argumentProblem ||
-    (refusal &&
-      (refusal.code !== 'agent_session_operation_invalid' ||
-        refusal.details?.reason !== 'attachFailed' ||
-        refusal.details.agentInstallation ||
-        refusal.details.codexInstallation ||
-        refusal.details.argumentProblem))
-  ) {
-    return undefined
-  }
-  if (
-    failure.kind === 'hostRestarted' ||
-    failure.kind === 'hostStopped' ||
-    failure.kind === 'hostFault' ||
-    failure.kind === 'restartFailed' ||
-    failure.kind === 'startFailed' ||
-    failure.kind === 'providerStartFailed' ||
-    (failure.kind === 'notDelivered' && (refusal || failure.neverReachedAgent))
-  ) {
-    return hostUsageLimitContinueTag(send)
-  }
-  return undefined
-}
+// Fork (BAD-2021): the rule lives in the shared fork file, so chat views read it too.
+export const unsentContinueTag = (send: AgentJournalSubmission) =>
+  unsentUsageLimitContinueAt(send) === undefined ? undefined : hostUsageLimitContinueTag(send)
 
 export const atQuota = (cut: Pick<HostUsageLimitCut, 'signedOut' | 'switchOnly'>) =>
   cut.signedOut ? cut.signedOut.cause === 'quota' : !cut.switchOnly
@@ -122,26 +85,27 @@ export type NoSubscriptionStop = { limitedAccountId?: string }
 
 /** A cut as the host's sweep reads it: with the chain that led to it and the runtime fence that
  *  ran its turn, which names the account it hit. */
-export type HostUsageLimitCut = NativeChatUsageLimitCut & {
-  chain: number
-  retryUnsent?: true
-  /** A timed retry uses the last quota for admission but still owes the original request. */
-  replyTurnItemId?: string
-  retryStoppedCommands?: true
-  refused?: (AgentSessionUsageLimit & { id: string | null; turnEndedAt: number })[]
-  fence?: number
-  /** Immutable host-only launch account pinned to this root turn at first execution. */
-  launchAccount?: AgentSessionLaunchedAccount
-  /** Model option the cut's turn ran with, when the journal recorded one. */
-  model?: string
-  turnStartedAt?: number
-  /** True when the root turn failed with Antigravity prediction permission denial (no real quota limit). */
-  switchOnly?: true
-  /** Set when a host-tagged continue for this cut failed on a switched-to account. */
-  signedOut?: HostUsageLimitFailedContinue
-  /** True when the saved failure detail names a per-model Codex limit. */
-  codexModelLimit?: true
-}
+export type HostUsageLimitCut = NativeChatUsageLimitCut &
+  ForkUsageLimitTries & {
+    chain: number
+    retryUnsent?: true
+    /** A timed retry uses the last quota for admission but still owes the original request. */
+    replyTurnItemId?: string
+    retryStoppedCommands?: true
+    refused?: (AgentSessionUsageLimit & { id: string | null; turnEndedAt: number })[]
+    fence?: number
+    /** Immutable host-only launch account pinned to this root turn at first execution. */
+    launchAccount?: AgentSessionLaunchedAccount
+    /** Model option the cut's turn ran with, when the journal recorded one. */
+    model?: string
+    turnStartedAt?: number
+    /** True when the root turn failed with Antigravity prediction permission denial (no real quota limit). */
+    switchOnly?: true
+    /** Set when a host-tagged continue for this cut failed on a switched-to account. */
+    signedOut?: HostUsageLimitFailedContinue
+    /** True when the saved failure detail names a per-model Codex limit. */
+    codexModelLimit?: true
+  }
 
 export const usageLimitReplyTurns = (
   cut: Pick<HostUsageLimitCut, 'turnItemId' | 'signedOut' | 'replyTurnItemId'>

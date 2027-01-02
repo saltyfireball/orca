@@ -17,6 +17,7 @@ import {
   agentJournalCardReturnedItemIds,
   type AgentJournalCardSubmission
 } from '../../../agent-session/requests/agent-session-queued-submission'
+import { unsentUsageLimitContinueAt } from '../../../fork/unsent-usage-limit-continue'
 import { agentJournalSubmissionKey } from '../../../agent-session/journal/agent-session-journal-item-key'
 import { STALE_SESSION_ROW_PREFIX } from '../../../agent-session/lifecycle/stopping/agent-session-stop-row-identity'
 import { isStructuredAgentSessionCommandTurnId } from '../../../agent-session/view/structured-agent-session-command-turn-identity'
@@ -111,6 +112,8 @@ export function latestNativeChatTurnSinceRequest(
   for (const submission of submissions) {
     if (
       refusedUsageLimitContinue(submission) ||
+      // Fork (BAD-2021): as the host reads it, a continue its agent never got leaves the limit open.
+      (options?.usageLimitOfRow && unsentUsageLimitContinueAt(submission) !== undefined) ||
       (ignoreUnconfirmedPending &&
         (submission.dispatchState === 'pending' || submission.dispatchState === 'unknown'))
     ) {

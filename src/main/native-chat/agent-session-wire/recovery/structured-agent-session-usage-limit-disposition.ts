@@ -14,6 +14,8 @@ import {
 import { forkUsageLimitChainLimit } from '../../../fork/limit-resume/limit-resume-settings-reader'
 import { forkUsageLimitHeld } from '../../../fork/limit-resume/limit-resume-native'
 import { withRetryAt } from '../../../fork/limit-resume/usage-limit-retry-at'
+import { usageLimitTries } from '../../../fork/limit-resume/usage-limit-tries'
+import type { UsageLimitTrackedAttempt } from './structured-agent-session-usage-limit-send'
 import { effectiveCutCooldownResetAt } from '#shared/agent-accounts/account-cooldown-codec'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import type { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
@@ -311,7 +313,7 @@ export function readUsageLimitCutDispositionForController(
   deps: UsageLimitContinueDeps,
   cold: UsageLimitColdCuts,
   holds: UsageLimitAccountHolds,
-  attempts: ReadonlyMap<string, UsageLimitContinueAttempt>,
+  attempts: ReadonlyMap<string, UsageLimitTrackedAttempt>,
   switching: (id: string, cut: HostUsageLimitCut) => boolean
 ): Promise<{ disposition: UsageLimitCutDisposition; turnItemId: string }> {
   return cold.read(id, true, 'fresh').then((raw) => {
@@ -334,7 +336,13 @@ export function readUsageLimitCutDispositionForController(
         deps.host.usageLimitAutoContinue?.isSupersededRun?.(id, cut.turnEndedAt) !== true &&
         isUsageLimitChatOpen(deps.host.store, id),
       cancel: record?.usageLimitContinueCancel,
-      attempt: cut && attempt?.identity === switchFreeIdentity(cut) ? attempt : undefined
+      attempt: cut
+        ? usageLimitTries(
+            cut,
+            attempt?.identity === switchFreeIdentity(cut) ? attempt : undefined,
+            () => holds.isSwitchedMove(id, cut)
+          )
+        : undefined
     })
     return { disposition, turnItemId: cut ? usageLimitReplyTurns(cut).turnId : turnItemId }
   })

@@ -335,7 +335,7 @@ export class StructuredAgentSessionUsageLimitContinue {
     const shown = this.readState(id, cut)
     const reset =
       shown?.state === 'scheduled'
-        ? (shown.switchResetAt ?? shown.continueAt ?? shown.resetsAt)
+        ? (shown.retryAt ?? shown.switchResetAt ?? shown.continueAt ?? shown.resetsAt)
         : undefined
     return verdict === 'held' && (!reset || reset <= this.deps.now()) ? 'held' : reset
   }
