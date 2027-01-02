@@ -10,12 +10,17 @@ import {
 } from '../../../shared/fork/limit-resume'
 import { readLimitScreen } from '../../../shared/fork/limit-resume-parse'
 import type { ForkLimitsActionOutcome } from '../../../shared/fork/limit-resume-wire'
+import { USAGE_LIMIT_CONTINUE_CHAIN_LIMIT } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import type { LimitResumeMemo, LimitResumeMemos, LimitResumeStop } from './limit-resume-memos'
+import { passedReset, screenNamesReset } from './terminal-late-reset'
+import { usageLimitRetryAt } from './usage-limit-retry-at'
 
 /** A row reported working with no update for this long may be stuck on a limit message. */
 export const LIMIT_RESUME_STALE_WORKING_MS = 2 * 60_000
 /** A memo of a pane that is gone is dropped after this. */
 const MEMO_KEEP_MS = 24 * 60 * 60_000
+/** A refused turn ends at once: one that runs this long was let through, so its next limit is new. */
+const LET_THROUGH_MS = 10 * 60_000
 
 export type LimitResumeTerminalRow = {
   paneKey: string
@@ -24,6 +29,9 @@ export type LimitResumeTerminalRow = {
   title: string
   working: boolean
   updatedAt: number
+  stateStartedAt?: number
+  /** When the agent's own hook said its last turn ended on a usage limit. */
+  limitedAt?: number
 }
 
 export type LimitResumeSendOutcome = 'sent' | 'refused' | 'unknown'
@@ -48,6 +56,15 @@ export type LimitResumePorts = {
 type Park = Omit<LimitResumeEntry, 'id' | 'kind' | 'maxTries'> & {
   occurrences: number
   detectedAt: number
+  lateRefusals: number
+}
+
+type LimitRead = {
+  line: string
+  occurrences: number
+  resetsAt: number | null
+  /** The refusal of a resume, past the reset that resume answered. */
+  late: boolean
 }
 
 export type LimitResumeSweepDeps = {
@@ -59,8 +76,31 @@ export type LimitResumeSweepDeps = {
   timeZone?: string
 }
 
-const answered = (memo: LimitResumeMemo | undefined, line: string, occurrences: number): boolean =>
-  memo?.answeredLine === line && occurrences <= (memo.answeredOccurrences ?? 0)
+const isStop = (
+  stop: LimitResumeStop | undefined,
+  line: string,
+  occurrences: number
+): stop is LimitResumeStop => stop?.line === line && stop.occurrences === occurrences
+
+/** A full screen scrolls an old line off as the same one is printed again, so the count alone can
+ *  miss a new stop: the agent's hook, or the stop already noted, says it is one. */
+const answered = (
+  memo: LimitResumeMemo | undefined,
+  line: string,
+  occurrences: number,
+  limitedAt = 0
+): boolean =>
+  memo?.answeredLine === line &&
+  occurrences <= (memo.answeredOccurrences ?? 0) &&
+  (memo.cancelled === true ||
+    !(
+      isStop(memo.stop, line.slice(0, 1000), occurrences) ||
+      limitedAt > (memo.resumedAt ?? Infinity)
+    ))
+
+/** Tries a late refusal gets in all: the native chats' five, or fewer when the setting says so. */
+const lateTries = (settings: Pick<LimitResumeSettings, 'maxTries'>): number =>
+  Math.min(USAGE_LIMIT_CONTINUE_CHAIN_LIMIT, settings.maxTries)
 
 export class LimitResumeSweep {
   private readonly parks = new Map<string, Park>()
@@ -76,17 +116,22 @@ export class LimitResumeSweep {
     return [...this.parks.values()].map((park) => ({
       id: park.paneKey,
       kind: 'terminal',
-      maxTries: settings.maxTries,
+      maxTries: park.lateRefusals ? lateTries(settings) : settings.maxTries,
       paneKey: park.paneKey,
       worktreeId: park.worktreeId,
       agent: park.agent,
       title: park.title,
       resetsAt: park.resetsAt,
       resumeAt: park.resumeAt,
-      tries: park.tries,
+      tries: park.lateRefusals || park.tries,
       state: park.state,
       line: park.line
     }))
+  }
+
+  /** The reset a pane's last resume answered, once passed: what its agent's hook is read against. */
+  passedReset(paneKey: string, at: number): number | undefined {
+    return passedReset(this.deps.memos.get(paneKey), at)
   }
 
   /** Forgets every park; nothing is sent while the feature is off. */
@@ -94,10 +139,12 @@ export class LimitResumeSweep {
     this.parks.clear()
   }
 
-  /** One pass. Resolves true when some agent is parked (the timer keeps its base cadence). */
+  /** One pass. Resolves true when some agent is parked or was just resumed, which may be refused at
+   *  once (the timer keeps its base cadence). */
   async pass(settings: LimitResumeSettings): Promise<boolean> {
     const now = this.deps.now()
     const rows = await this.deps.ports.rows()
+    let resumed = false
     const present = new Set(rows.map((row) => row.paneKey))
     for (const paneKey of this.parks.keys()) {
       if (!present.has(paneKey)) {
@@ -117,19 +164,27 @@ export class LimitResumeSweep {
         if (this.deps.memos.get(row.paneKey)?.resumedAt !== undefined) {
           this.worked.add(row.paneKey)
         }
+        if (now - (row.stateStartedAt ?? now) > LET_THROUGH_MS) {
+          this.forgetAnsweredReset(row.paneKey)
+        }
         this.dropStop(row.paneKey)
         continue
       }
-      await this.look(row, settings, now)
+      resumed = (await this.look(row, settings, now)) || resumed
     }
     await this.flush()
-    return this.parks.size > 0
+    return resumed || this.parks.size > 0
   }
 
-  private async look(row: LimitResumeTerminalRow, settings: LimitResumeSettings, now: number) {
+  /** True when it told the agent to go on. */
+  private async look(
+    row: LimitResumeTerminalRow,
+    settings: LimitResumeSettings,
+    now: number
+  ): Promise<boolean> {
     const screen = await this.deps.ports.screen(row.paneKey)
     if (!screen) {
-      return
+      return false
     }
     const read = readLimitScreen(screen, now, this.deps.timeZone)
     const memo = this.deps.memos.get(row.paneKey)
@@ -146,7 +201,7 @@ export class LimitResumeSweep {
           this.dismissed.delete(row.paneKey)
         }
       }
-      return
+      return false
     }
     if (read.kind === 'none' || read.selfContinue) {
       // Only a stop seen since the start: a restored pane can be blank before its screen is back.
@@ -157,25 +212,39 @@ export class LimitResumeSweep {
       if (read.kind === 'none' && memo?.resumedAt !== undefined && this.worked.has(row.paneKey)) {
         this.endStreak(row.paneKey, null)
       }
-      return
+      return false
     }
-    if (answered(memo, read.line, read.occurrences)) {
+    const passed = passedReset(memo, now)
+    const late = passed !== undefined && screenNamesReset(screen, passed, this.deps.timeZone)
+    const limit: LimitRead = { ...read, resetsAt: late ? passed : read.resetsAt, late }
+    if (answered(memo, read.line, read.occurrences, row.limitedAt)) {
       // The answered stop is still on screen, but the agent worked since and stopped again
       // without a new limit: the streak is over, and that stop stays answered.
       if (memo && !memo.cancelled && this.worked.has(row.paneKey) && !row.working) {
         this.endStreak(row.paneKey, memo)
       }
       if (memo?.cancelled) {
-        this.park(row, read, memo, settings, now, 'cancelled')
+        this.park(row, limit, memo, settings, now, 'cancelled')
       } else {
         this.parks.delete(row.paneKey)
       }
+      return false
+    }
+    const park = this.park(row, limit, memo, settings, now)
+    if ((park.state === 'parked' || park.state === 'held') && now >= park.resumeAt) {
+      return (await this.resume(park, settings, false)) !== 'refused'
+    }
+    return false
+  }
+
+  private forgetAnsweredReset(paneKey: string): void {
+    const memo = this.deps.memos.get(paneKey)
+    if (memo?.answeredResetsAt === undefined) {
       return
     }
-    const park = this.park(row, read, memo, settings, now)
-    if ((park.state === 'parked' || park.state === 'held') && now >= park.resumeAt) {
-      await this.resume(park, settings, false)
-    }
+    const { answeredResetsAt: _reset, lateRefusals: _late, ...rest } = memo
+    this.deps.memos.set(paneKey, rest)
+    this.dirty = true
   }
 
   private endStreak(paneKey: string, memo: LimitResumeMemo | null): void {
@@ -183,6 +252,8 @@ export class LimitResumeSweep {
     if (memo) {
       const next: LimitResumeMemo = { ...memo, tries: 0, at: this.deps.now() }
       delete next.resumedAt
+      delete next.answeredResetsAt
+      delete next.lateRefusals
       this.deps.memos.set(paneKey, next)
     } else {
       this.deps.memos.delete(paneKey)
@@ -206,7 +277,7 @@ export class LimitResumeSweep {
 
   private park(
     row: LimitResumeTerminalRow,
-    read: { line: string; occurrences: number; resetsAt: number | null },
+    read: LimitRead,
     memo: LimitResumeMemo | undefined,
     settings: LimitResumeSettings,
     now: number,
@@ -217,13 +288,22 @@ export class LimitResumeSweep {
     const line = read.line.slice(0, 1000)
     // "Try again in 2 hours" counts from when it was printed: keep the first reading, over a restart
     // too (BAD-2267).
-    const isThis = (stop: LimitResumeStop | undefined): boolean =>
-      stop?.line === line && stop.occurrences === read.occurrences
+    const isThis = (stop: LimitResumeStop | undefined): stop is LimitResumeStop =>
+      isStop(stop, line, read.occurrences)
     const first = isThis(existing) ? existing : isThis(memo?.stop) ? memo?.stop : undefined
     const detectedAt = first?.detectedAt ?? now
     const resetsAt = first ? first.resetsAt : read.resetsAt
+    const lateRefusals =
+      (first ? first.lateRefusals : read.late ? (memo?.lateRefusals ?? 0) + 1 : 0) ?? 0
+    const used = lateRefusals ? lateRefusals >= lateTries(settings) : tries >= settings.maxTries
     if (!isThis(memo?.stop)) {
-      const stop = { line, occurrences: read.occurrences, resetsAt, detectedAt }
+      const stop: LimitResumeStop = {
+        line,
+        occurrences: read.occurrences,
+        resetsAt,
+        detectedAt,
+        ...(lateRefusals ? { lateRefusals } : {})
+      }
       this.deps.memos.set(row.paneKey, { ...(memo ?? { tries: 0 }), stop, at: now })
       this.dirty = true
     }
@@ -237,14 +317,13 @@ export class LimitResumeSweep {
       resetsAt,
       detectedAt,
       tries,
-      resumeAt: limitResumeAt({ resetsAt, detectedAt, tries }, settings),
+      lateRefusals,
+      resumeAt: lateRefusals
+        ? usageLimitRetryAt({ count: lateRefusals, at: detectedAt })
+        : limitResumeAt({ resetsAt, detectedAt, tries }, settings),
       state:
         forced ??
-        (tries >= settings.maxTries
-          ? 'exhausted'
-          : first === existing && existing?.state === 'held'
-            ? 'held'
-            : 'parked')
+        (used ? 'exhausted' : first === existing && existing?.state === 'held' ? 'held' : 'parked')
     }
     this.parks.set(row.paneKey, park)
     return park
@@ -264,10 +343,15 @@ export class LimitResumeSweep {
     }
     const before = this.deps.memos.get(park.paneKey)
     const now = this.deps.now()
+    // A late refusal is a retry of the resume before it, not one more in the streak.
+    const counted = manual || park.lateRefusals > 0 ? 0 : 1
+    const lateRefusals = Math.max(0, park.lateRefusals - (manual ? 1 : 0))
     this.deps.memos.set(park.paneKey, {
-      tries: (before?.tries ?? 0) + (manual ? 0 : 1),
+      tries: (before?.tries ?? 0) + counted,
       answeredLine: park.line,
       answeredOccurrences: park.occurrences,
+      ...(park.resetsAt === null ? {} : { answeredResetsAt: park.resetsAt }),
+      ...(lateRefusals ? { lateRefusals } : {}),
       resumedAt: now,
       at: now
     })

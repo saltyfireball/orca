@@ -18,6 +18,8 @@ export type LimitResumeStop = {
   occurrences: number
   resetsAt: number | null
   detectedAt: number
+  /** Resumes in a row, up to this stop, refused past the reset they answered (BAD-2392). */
+  lateRefusals?: number
 }
 
 export type LimitResumeMemo = {
@@ -26,6 +28,10 @@ export type LimitResumeMemo = {
   /** The stop the last resume (or cancel) answered: its line and how often it was on screen. */
   answeredLine?: string
   answeredOccurrences?: number
+  /** The reset that resume answered: a refusal naming it again means it, not tomorrow (BAD-2392). */
+  answeredResetsAt?: number
+  /** Late refusals in a row before that resume. */
+  lateRefusals?: number
   /** True when the answer was a cancel, so the stop shows as cancelled. */
   cancelled?: boolean
   /** Epoch ms of the last resume sent. */
@@ -53,11 +59,18 @@ function parseStop(value: unknown): LimitResumeStop | undefined {
   const occurrences = count(raw.occurrences)
   const detectedAt = count(raw.detectedAt)
   const resetsAt = raw.resetsAt === null ? null : count(raw.resetsAt)
+  const lateRefusals = count(raw.lateRefusals)
   return typeof raw.line === 'string' &&
     occurrences !== undefined &&
     detectedAt !== undefined &&
     resetsAt !== undefined
-    ? { line: raw.line.slice(0, MAX_TEXT), occurrences, resetsAt, detectedAt }
+    ? {
+        line: raw.line.slice(0, MAX_TEXT),
+        occurrences,
+        resetsAt,
+        detectedAt,
+        ...(lateRefusals ? { lateRefusals } : {})
+      }
     : undefined
 }
 
@@ -86,6 +99,10 @@ export function parseLimitResumeMemos(text: string): LimitResumeMemos {
       ...(count(raw.answeredOccurrences) !== undefined
         ? { answeredOccurrences: count(raw.answeredOccurrences) }
         : {}),
+      ...(count(raw.answeredResetsAt) !== undefined
+        ? { answeredResetsAt: count(raw.answeredResetsAt) }
+        : {}),
+      ...(count(raw.lateRefusals) ? { lateRefusals: count(raw.lateRefusals) } : {}),
       ...(raw.cancelled === true ? { cancelled: true } : {}),
       ...(count(raw.resumedAt) !== undefined ? { resumedAt: count(raw.resumedAt) } : {}),
       ...(stop ? { stop } : {}),

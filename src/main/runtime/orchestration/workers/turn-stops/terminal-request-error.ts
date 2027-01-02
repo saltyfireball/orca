@@ -5,7 +5,7 @@ import {
   providerDiagnostic
 } from '#shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
-import { claudeStopFailureFact } from '../../../../claude/structured/journal/claude-usage-limits'
+import { forkTerminalStopFact } from '../../../../fork/limit-resume/terminal-late-reset'
 import type {
   AutomaticSwitchProvider,
   AutomaticSwitchTerminalLimit
@@ -35,7 +35,11 @@ export function terminalRequestError(
         detail: providerDiagnostic(row.mainAgent?.failure?.message ?? '', 'person')
       })
     : row.agentType === 'claude'
-      ? claudeStopFailureFact(row.mainAgent?.failure, row.mainAgent?.stateStartedAt ?? Date.now())
+      ? forkTerminalStopFact(
+          row.paneKey,
+          row.mainAgent?.failure,
+          row.mainAgent?.stateStartedAt ?? Date.now()
+        )
       : null
   if (!fact) {
     return null

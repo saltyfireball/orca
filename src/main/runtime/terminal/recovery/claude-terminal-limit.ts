@@ -1,7 +1,7 @@
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AutomaticSwitchTerminalLimit } from '../../../providers/accounts/automatic-switch-adapter'
-import { claudeStopFailureFact } from '../../../claude/structured/journal/claude-usage-limits'
+import { forkTerminalStopFact } from '../../../fork/limit-resume/terminal-late-reset'
 
 export function detectClaudeTerminalUsageLimit(
   row: AgentStatusIpcPayload,
@@ -12,7 +12,7 @@ export function detectClaudeTerminalUsageLimit(
     return null
   }
   const at = claudeLimitTurnEnd(row) ?? row.mainAgent?.stateStartedAt ?? now
-  const fact = claudeStopFailureFact(f, at)
+  const fact = forkTerminalStopFact(row.paneKey, f, at)
   const lim = fact?.kind === 'usageLimitReached' ? (fact.usageLimit ?? {}) : null
   return lim && row.model ? { ...lim, group: row.model } : lim
 }

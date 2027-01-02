@@ -13,6 +13,8 @@ import {
   idleRecoveryTerminalPort,
   type IdleRecoveryTerminalRuntime
 } from '../idle-recovery/idle-recovery-ports'
+import { claudeStopFailureFact } from '../../claude/structured/journal/claude-usage-limits'
+import type { RuntimeWorktreeAgentRow } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import type { LimitResumeChatRow } from './limit-resume-native'
 import type { LimitResumePorts, LimitResumeTerminalRow } from './limit-resume-sweep'
 
@@ -28,6 +30,19 @@ export type LimitResumeRows = {
   terminals: LimitResumeTerminalRow[]
   /** Native chat rows by session id, for the names `orca limits list` shows. */
   chats: Map<string, LimitResumeChatRow>
+}
+
+/** When the agent's own hook says its last turn ended on a usage limit. */
+function limitedAt({ agentType, mainAgent }: RuntimeWorktreeAgentRow): number | undefined {
+  if (mainAgent?.state !== 'done' || mainAgent.outcome !== 'failure') {
+    return undefined
+  }
+  const { failure, stateStartedAt } = mainAgent
+  const limited =
+    agentType === 'codex'
+      ? failure?.error === 'usage_limit_exceeded'
+      : claudeStopFailureFact(failure, stateStartedAt)?.kind === 'usageLimitReached'
+  return limited ? stateStartedAt : undefined
 }
 
 export async function readLimitResumeRows(runtime: LimitResumeRuntime): Promise<LimitResumeRows> {
@@ -60,7 +75,9 @@ export async function readLimitResumeRows(runtime: LimitResumeRuntime): Promise<
         agent: row.agentType,
         title,
         working: row.state === 'working',
-        updatedAt: row.updatedAt
+        updatedAt: row.updatedAt,
+        stateStartedAt: row.stateStartedAt,
+        limitedAt: limitedAt(row)
       })
     }
   }

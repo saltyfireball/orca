@@ -36,6 +36,7 @@ import {
   type LimitResumeRuntime
 } from './limit-resume-host'
 import { LimitResumeSweep } from './limit-resume-sweep'
+import { setForkPassedResetReader } from './terminal-late-reset'
 
 export const FORK_LIMIT_RESUME_SWEEP_MS = 30_000
 const RESUME_NOW = 'orca limits resume-now'
@@ -141,6 +142,7 @@ async function startSweep(): Promise<void> {
   const { getProfileUserDataPath } = await import('../../orca-profiles/profile-storage-paths')
   const path = limitResumeMemosPath(getProfileUserDataPath())
   const memos = await readLimitResumeMemos(path)
+  setForkPassedResetReader((paneKey, at) => sweep?.passedReset(paneKey, at))
   sweep = new LimitResumeSweep({
     ports: liveLimitResumePorts(
       () => runtime,
