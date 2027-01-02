@@ -1,5 +1,6 @@
-// BAD-2392: a terminal agent the provider refuses again past the reset it named. Real hook server,
-// agent rows, screen, sweep, write guard and memo file; only the PTY and the clock are stand-ins.
+// BAD-2392: a terminal agent the provider refuses again past the reset it named. BAD-2393: one whose
+// own continue was cancelled, or whose limit menu took a key. Real hook server, agent rows, screen,
+// sweep, write guard and memo file; only the PTY and the clock are stand-ins.
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -40,6 +41,23 @@ const START = Date.UTC(2026, 11, 24, 18, 0)
 const RESET = START + 2 * HOUR
 const LIMIT = "You've hit your session limit \u00b7 resets 8pm (UTC)"
 const settings = readLimitResumeSettings({})
+// As Claude Code 2.1.356 draws them.
+const SELF_NOTICE = '\u2237 Usage limit reached \u00b7 set to continue automatically at 8pm'
+const CANCELLED = '\u2237 Automatic continue cancelled \u00b7 /rate-limit-options to wait again'
+const footer = (when: string) => [
+  '  \u26a0 Usage limit reached \u00b7 limit resets 8pm',
+  `    Continuing ${when} \u00b7 esc to cancel`
+]
+const LIMIT_MENU = [
+  '\u2594'.repeat(60),
+  '  What do you want to do?',
+  '',
+  '  \u276f 1. Stop and wait for limit to reset',
+  '    2. Wait here, then continue automatically at 8pm',
+  '    3. Upgrade your plan',
+  '',
+  '  enter to confirm \u00b7 esc to cancel'
+]
 
 const cleanups: (() => void)[] = []
 beforeEach(() => {
@@ -98,12 +116,12 @@ async function claudePane(rows = 30) {
     return true
   })
   const shown: string[] = []
-  const paint = async (draft = '') => {
-    const box = ['\u2500'.repeat(60), `\u276f ${draft}`, '\u2500'.repeat(60)]
-    const lines = [...shown, ...box].slice(-rows)
+  const paint = async (draft = '', below: string[] = [], menu?: string[]) => {
+    const box = ['\u2500'.repeat(60), `\u276f ${draft}`, '\u2500'.repeat(60), ...below]
+    const lines = [...shown, ...(menu ?? box)].slice(-rows)
     runtime.parts.ingestion.onPtyData(
       PTY_ID,
-      `\x1b]0;\u2733 Claude Code\x07\x1b[H\x1b[2J${lines.join('\r\n')}\x1b[A\x1b[${3 + draft.length}G`,
+      `\x1b]0;\u2733 Claude Code\x07\x1b[H\x1b[2J${lines.join('\r\n')}\x1b[${1 + below.length}A\x1b[${3 + draft.length}G`,
       ++sequence
     )
     await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
@@ -130,7 +148,8 @@ async function claudePane(rows = 30) {
       ),
       memos,
       saveMemos: () => writeLimitResumeMemos(path, memos),
-      now: Date.now
+      now: Date.now,
+      timeZone: 'UTC'
     })
   }
   let sweep = await start()
@@ -142,6 +161,17 @@ async function claudePane(rows = 30) {
   return {
     begin,
     turn,
+    paint,
+    print: (...lines: string[]) => shown.push(...lines),
+    press: (data: string, readable = true) => {
+      vi.setSystemTime(Date.now() + 50)
+      const { terminalScreens } = runtime.parts.screens
+      const unread = readable
+        ? null
+        : vi.spyOn(terminalScreens, 'readRuled').mockReturnValueOnce(null)
+      runtime.parts.records.terminalRunFacts.recordInput(PTY_ID, 'driving', data)
+      unread?.mockRestore()
+    },
     sent,
     working: () =>
       hook({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'ls' } }),
@@ -218,4 +248,86 @@ it('still reads tomorrow for a first limit, and for a new one after a resume tha
   await pane.passAt(Date.now() + 1000)
   expect(pane.entry()).toMatchObject({ resetsAt: due + 24 * HOUR, state: 'parked' })
   expect(pane.hookLimit()?.resetsAt).toBe(due + 24 * HOUR)
+})
+
+it.each([
+  ['cancelled', [CANCELLED]],
+  ['lost with a closed Claude', []]
+])(
+  "leaves Claude's own continue to it, and resumes at its time once that is %s",
+  async (_how, said) => {
+    const pane = await claudePane()
+    await pane.turn('work', LIMIT, true)
+    pane.print(SELF_NOTICE)
+    await pane.paint('', footer('automatically at 8pm'))
+    await pane.passAt(START + MINUTE)
+    expect(pane.entry()).toBeUndefined()
+
+    pane.print(...said)
+    await pane.paint()
+    await pane.passAt(START + 2 * MINUTE)
+    expect(pane.entry()).toMatchObject({ resetsAt: RESET, resumeAt: RESET + MINUTE })
+    await pane.passAt(RESET + 30_000)
+    expect(pane.sent()).toBe(0)
+    await pane.passAt(RESET + MINUTE)
+    expect(pane.sent()).toBe(1)
+  }
+)
+
+it('sends nothing past the reset while Claude is about to continue by itself', async () => {
+  const pane = await claudePane()
+  await pane.turn('work', LIMIT, true)
+  pane.print(SELF_NOTICE)
+  await pane.paint('', footer('shortly'))
+  await pane.passAt(RESET + 30_000)
+  expect(pane.entry()).toBeUndefined()
+  pane.print('\u2237 Usage limit reset \u00b7 Continuing automatically', '', '\u25cf Done.', '')
+  await pane.paint()
+  await pane.passAt(RESET + 2 * MINUTE)
+  expect(pane.entry()).toBeUndefined()
+  await pane.passAt(RESET + 25 * HOUR)
+  expect(pane.sent()).toBe(0)
+})
+
+it.each([
+  ['', true],
+  [' whose screen main cannot read at once', false]
+])(
+  "takes no key pressed in Claude's limit menu%s for a draft, and never types into it",
+  async (_pane, readable) => {
+    const pane = await claudePane()
+    await pane.turn('work', LIMIT, true)
+    await pane.paint('', [], LIMIT_MENU)
+    await pane.passAt(START + MINUTE)
+    pane.press('\x1b[B', readable)
+    await pane.passAt(RESET + MINUTE)
+    expect(pane.sent()).toBe(0)
+    expect(pane.entry()).toMatchObject({ resetsAt: RESET, state: 'held' })
+
+    pane.press('\r', readable)
+    await pane.paint()
+    await pane.passAt(Date.now() + MINUTE)
+    expect(pane.sent()).toBe(1)
+  }
+)
+
+it.each([
+  ['before the menu opened', true],
+  ['after the menu closed', false]
+])('still holds for keys typed %s', async (_when, before) => {
+  const pane = await claudePane()
+  await pane.turn('work', LIMIT, true)
+  await pane.passAt(START + MINUTE)
+  if (before) {
+    pane.press('x')
+  }
+  await pane.paint('', [], LIMIT_MENU)
+  pane.press('\r')
+  await pane.paint()
+  if (!before) {
+    pane.press('x')
+  }
+  await pane.passAt(RESET + MINUTE)
+  expect(pane.sent()).toBe(0)
+  expect(pane.entry()?.state).toBe('held')
 })

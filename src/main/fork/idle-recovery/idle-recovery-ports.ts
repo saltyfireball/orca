@@ -63,12 +63,13 @@ export type IdleRecoveryTerminalPort = {
    * `acceptUnverified` (BAD-682): a terminal whose status this process never saw change live (a
    * server restarted under it, a headless host) is not refused for that alone; a caller that
    * already knows the agent is idle from the status store passes it.
+   * `lastTypedAt` (BAD-2393): when the user last typed there, for a caller that leaves some keys out.
    */
   refusal: (
     paneKey: string,
     handle: string,
     untouchedSince?: number,
-    options?: { acceptUnverified?: boolean }
+    options?: { acceptUnverified?: boolean; lastTypedAt?: (ptyId: string) => number | null }
   ) => Promise<string | null>
   /** `stillClear` runs right before the first write: false refuses it. */
   send: (
@@ -193,7 +194,9 @@ export function idleRecoveryTerminalPort(
         if (untouchedSince !== undefined) {
           // Typed keys may sit in a composer the screen reader does not know: leave it to the user.
           const { ptyId } = runtime.parts.input.getTerminalPromptRequestBinding(handle)
-          const typedAt = runtime.parts.records.terminalRunFacts.readLastDrivingInputAt(ptyId)
+          const typedAt = options?.lastTypedAt
+            ? options.lastTypedAt(ptyId)
+            : runtime.parts.records.terminalRunFacts.readLastDrivingInputAt(ptyId)
           if (typedAt !== null && typedAt > untouchedSince) {
             return 'typed-since-idle'
           }

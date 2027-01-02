@@ -15,6 +15,7 @@ import {
 } from '../idle-recovery/idle-recovery-ports'
 import { claudeStopFailureFact } from '../../claude/structured/journal/claude-usage-limits'
 import type { RuntimeWorktreeAgentRow } from '#shared/worktree/catalog/runtime-worktree-contracts'
+import { LimitMenuKeys, type LimitMenuRuntime } from './limit-menu-keys'
 import type { LimitResumeChatRow } from './limit-resume-native'
 import type { LimitResumePorts, LimitResumeTerminalRow } from './limit-resume-sweep'
 
@@ -24,7 +25,8 @@ export const LIMIT_RESUME_AGENTS: readonly string[] = ['claude', 'codex']
 const SCREEN_ROWS = 60
 
 export type LimitResumeRuntime = IdleRecoveryTerminalRuntime &
-  ForkRuntimeParts<{ overview: 'getWorktreePs'; mail: 'refusesTurnStop'; input: 'sendTerminal' }>
+  ForkRuntimeParts<{ overview: 'getWorktreePs'; mail: 'refusesTurnStop'; input: 'sendTerminal' }> &
+  LimitMenuRuntime
 
 export type LimitResumeRows = {
   terminals: LimitResumeTerminalRow[]
@@ -89,6 +91,16 @@ export function liveLimitResumePorts(
   rows: () => Promise<readonly LimitResumeTerminalRow[]>
 ): LimitResumePorts {
   const port = idleRecoveryTerminalPort(runtime)
+  const menuKeys = new LimitMenuKeys()
+  const refusal: LimitResumePorts['refusal'] = async (paneKey, untouchedSince) => {
+    const live = runtime()
+    const bound = port.bind(paneKey)
+    return live && bound
+      ? port.refusal(paneKey, bound.handle, untouchedSince, {
+          lastTypedAt: (ptyId) => menuKeys.lastTypedAt(live, ptyId)
+        })
+      : 'no-terminal'
+  }
   const screen: LimitResumePorts['screen'] = async (paneKey) => {
     const bound = port.bind(paneKey)
     const live = runtime()
@@ -100,7 +112,11 @@ export function liveLimitResumePorts(
         screen: true,
         limit: SCREEN_ROWS
       })
-      return read.source === 'screen' ? read.tail : null
+      if (read.source !== 'screen') {
+        return null
+      }
+      menuKeys.note(live, bound.binding.ptyId, read.tail)
+      return read.tail
     } catch {
       return null
     }
@@ -108,10 +124,7 @@ export function liveLimitResumePorts(
   return {
     rows,
     screen,
-    refusal: async (paneKey, untouchedSince) => {
-      const bound = port.bind(paneKey)
-      return bound ? port.refusal(paneKey, bound.handle, untouchedSince) : 'no-terminal'
-    },
+    refusal,
     send: async (paneKey, agent, text, untouchedSince) => {
       const bound = port.bind(paneKey)
       if (!bound) {
@@ -121,7 +134,7 @@ export function liveLimitResumePorts(
         bound,
         agent,
         text,
-        async () => (await port.refusal(paneKey, bound.handle, untouchedSince)) === null
+        async () => (await refusal(paneKey, untouchedSince)) === null
       )
       return outcome === 'queued' ? 'sent' : outcome
     },

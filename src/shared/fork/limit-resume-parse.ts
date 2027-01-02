@@ -4,7 +4,10 @@
 //   "You've hit your session limit - resets 3:45pm (America/New_York)"
 //   "5-hour limit reached - resets 3pm"
 //   "Claude usage limit reached. Your limit will reset at 3pm (America/New_York)."
-//   "Usage limit reached - continuing automatically at 3:45pm - esc to cancel" (it goes on itself)
+//   "Usage limit reached - continuing automatically at 3:45pm - esc to cancel" (it goes on itself:
+//   a footer, which says "continuing shortly" once the reset has passed)
+//   "Usage limit reached - set to continue automatically at 3:45pm" (stays in the transcript once
+//   that is cancelled, or Claude was closed)
 // (the dashes stand for the middle dots and bullets Claude Code prints between the parts)
 // Codex prints "You've hit your usage limit. ... try again at 3:45 PM." (or "in 2 hours 5
 // minutes"), and between turns may hold the pane on its "Approaching rate limits" menu.
@@ -37,7 +40,12 @@ const CODEX_HIT = /\b(?:you'?ve|you have) hit your usage limit\b/i
 const NO_RESET =
   /request a limit increase|out of credits|ask your (?:workspace )?(?:owner|admin)|spend limit|budget/i
 const TRANSIENT = /wrapping up/i
-const SELF_CONTINUE = /continuing automatically at\s+(.+?)(?:\s*[\u00b7\u2219\u2022|]|$)/i
+const SELF_CONTINUE =
+  /continuing (?:automatically at\s+(.+?)(?:\s*[\u00b7\u2219\u2022|]|$)|shortly\b)/i
+const SELF_CONTINUE_SET = /set to continue automatically at\s+(.+?)(?:\s*[\u00b7\u2219\u2022|]|$)/i
+const SELF_CONTINUED =
+  /\busage limit (?:reset|available again)\s*[\u00b7\u2219\u2022]\s*continuing\b/i
+const ZONE = /\((?:[A-Za-z_]+(?:\/[A-Za-z0-9_+-]+)+|UTC)\)/g
 const RESETS = /\bresets?\s+(?:at\s+|on\s+)?(.+?)(?:\s*[\u00b7\u2219\u2022|]|$)/i
 const TRY_AGAIN = /\btry again (at|in)\s+(.+?)(?:\.(?:\s|$)|$)/i
 
@@ -73,6 +81,10 @@ export function readLimitScreen(
   for (let at = tail.length - 1; at >= 0; at--) {
     const index = tail[at]
     const line = all[index]
+    if (SELF_CONTINUED.test(line)) {
+      // Claude went on by itself: the limit above is over.
+      return { kind: 'none' }
+    }
     if (!isLimitLine(line) || TRANSIENT.test(line)) {
       continue
     }
@@ -86,7 +98,11 @@ export function readLimitScreen(
     const find = (pattern: RegExp): RegExpExecArray | null =>
       pattern.exec(line) ?? pattern.exec(words)
     const self = find(SELF_CONTINUE)
-    const resetText = self?.[1] ?? find(RESETS)?.[1] ?? null
+    const setFor = find(SELF_CONTINUE_SET)?.[1]
+    // That notice names no zone; the limit message above it does.
+    const zone = setFor && all.slice(0, index).join('\n').match(ZONE)?.at(-1)
+    const resetText =
+      self?.[1] ?? (setFor && `${setFor} ${zone ?? ''}`) ?? find(RESETS)?.[1] ?? null
     const tryAgain = find(TRY_AGAIN)
     const resetsAt = tryAgain
       ? tryAgain[1].toLowerCase() === 'in'

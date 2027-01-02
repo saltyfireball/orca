@@ -9780,7 +9780,7 @@ ones `SLRM-123 `).
     - Claude Code: `You've hit your (session|weekly|Opus|Sonnet|5-hour) limit`,
       `(5-hour|session|weekly|Opus|Sonnet|usage) limit reached`, with `resets <time>` or
       `reset at <time>` and an optional `(Area/City)` zone. `continuing automatically at <time>`
-      is Claude Code's own auto-continue, which is left to it; `wrapping up` is skipped.
+      is Claude Code's own auto-continue, which is left to it (BAD-2393, below); `wrapping up` is skipped.
     - Codex: `You've hit your usage limit` with `try again at <time>` or `try again in <N hours
       M minutes>`.
     - Times read: `3pm`, `3:45 PM`, `14:30`, `Mon 12:00am`, `Oct 9, 2pm`, `Jan 1st, 2027 1:00 PM`,
@@ -9819,6 +9819,20 @@ ones `SLRM-123 `).
       - Not covered: a turn a person sent themselves, and hook messages read while the feature is off.
       - Test: `limit-resume-late-reset.test.ts` (the real hook server, agent rows, screen, sweep and
         send, on a tall and a short screen, with a restart between two tries).
+    - **Claude's own continue, and its limit menu (BAD-2393).** Claude Code 2.1.356 can continue by
+      itself at the reset. While it will, its footer says `Continuing automatically at <time>`, then
+      `Continuing shortly` for a minute or more past the reset, and Orca sends nothing. The transcript
+      keeps `Usage limit reached ... set to continue automatically at <time>` after that is cancelled, or
+      Claude was closed: with no footer, Orca resumes at that time, in the zone the message above it
+      names. It waited the 30 minute backoff before. Once Claude went on by itself (`Usage limit reset ...
+      Continuing automatically`), the limit above is over and nothing is sent.
+      - With that continue off, Claude asks "What do you want to do?" at the limit. A key pressed in that
+        menu leaves no draft, so it no longer holds the resume for good as typing. Each key is judged on
+        the screen it is pressed on, from the sweep's first look at the menu. Where main cannot read the
+        screen at once (a terminal taken up again after a restart), only arrows, Enter and Esc count as
+        the menu's. Text typed before or after the menu still holds, and nothing is typed into the menu:
+        left open, it holds the resume until someone answers it.
+      - Code: `limit-resume-parse.ts`, `limit-menu-keys.ts`. Test: `limit-resume-late-reset.test.ts`.
   - **Codex model-switch menu** (`forkLimitResumeCodexSwitchPrompt`, `dismiss`). Between turns
     Codex may hold its pane on "Approaching rate limits ... Keep current model"; Blackfish presses
     Esc once per appearance, which keeps the model, so the pane does not freeze overnight.
@@ -19584,6 +19598,7 @@ Apply these in this order. Each one is a single commit.
 1029. `BAD-2390 The release preflight's combined status counts the state a role just posted when GitHub's list is behind, and a later lane pass sets one that does not match its roles again without running the checks`
 1030. `BAD-2021 An automatic continue refused after its send was accepted backs off too: one whose agent could not start, and one the provider refuses past the reset it named (no longer read as the same time tomorrow), are tried again after 1, 2, 4 and 8 minutes, then Auto stopped`
 1031. `BAD-2392 A terminal agent refused again past the usage limit reset it named is tried again after 1, 2, 4 and 8 minutes, then waits for a person, instead of being parked until the same clock time tomorrow`
+1032. `BAD-2393 A terminal Claude whose own continue at a usage limit was cancelled is resumed at the reset it named, and a key pressed in its limit menu no longer holds the resume as typing`
 
 The Settings page carries three one-line hooks for the fork's own pane (SLRM-2228):
 `settings-navigation-types.ts` lists the `fork` pane id, `useSettingsNavigationMetadata.ts`
@@ -22953,6 +22968,9 @@ Upstream files only get short hooks, which keeps merges small:
   `terminal-request-error.ts` read the StopFailure through `forkTerminalStopFact`
   (`src/main/fork/limit-resume/terminal-late-reset.ts`) in place of `claudeStopFailureFact`. A merge that
   drops the first fails `limit-resume-late-reset.test.ts`. An older build ignores the new memo fields.
+- Claude's own continue and its limit menu (BAD-2393): fork files only, no stock edit. `limit-menu-keys.ts`
+  calls `showsOpenClaudeMenu`, `terminalRunFacts.onInput` and `terminalScreens.readRuled`; the wording is
+  Claude Code 2.1.356's. A merge that changes either fails `limit-resume-late-reset.test.ts`.
 - Plan waits for its own Claude turn (BAD-2317): `codex-message-compiler.ts` takes a `claude` kind
   (`joinsOutsidePlan`) that `ClaudeStructuredSessionAdapter.captureMessageSteeringInputs` answers;
   `steersWithoutOptions` in `structured-agent-session-message-options.ts`, the send admission, the queue
