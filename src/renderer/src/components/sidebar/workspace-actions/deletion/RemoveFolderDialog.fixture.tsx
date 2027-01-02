@@ -184,6 +184,22 @@ export const losesTexts = dialogFixture(
   }
 )
 
+/** Fork (BAD-2369): a chat of this project started a worker in another one. */
+export const workerElsewhere = defineFixture({
+  ...noWorkspaces,
+  setup: () => {
+    const workers = [{ dispatchId: 'a', name: 'Price check', project: 'shop' }]
+    const call = async () => ({
+      id: 'fixture',
+      ok: true as const,
+      result: { workers },
+      _meta: { runtimeId: 'fixture' }
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the dialog makes only the read.
+    window.api.runtime.call = call as unknown as typeof window.api.runtime.call
+  }
+})
+
 const FOLDER_ID = 'notes'
 
 export const folderWorkspaceLosesTexts = dialogFixture(

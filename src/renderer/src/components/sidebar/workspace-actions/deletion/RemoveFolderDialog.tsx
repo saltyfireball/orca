@@ -21,6 +21,10 @@ import { countOpenChatTabs, countOpenTerminalTabs } from '@/store/repos/repo-wor
 import { worktreeBelongsToHost } from '@/store/repos/repo-host-identity'
 import { getRecipeVmSshTargetForHost } from '@/runtime/ephemeral-vm/recipe-vm-managed-host'
 import { RemovalUnsavedFilesNotice } from './RemovalUnsavedFilesNotice'
+import {
+  ProjectWorkersLeftNotice,
+  useProjectWorkersLeft
+} from '@/fork/project-workers-left/ProjectWorkersLeftNotice'
 import { confirmUnsavedDiscard } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 import type { WorktreePurgeTarget } from '@/store/slices/worktrees/teardown/purge/worktree-purge-target'
 import { projectRemovalTargets } from './removal-unsaved-files'
@@ -65,6 +69,11 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
   const alsoOnWslHost = typeof modalData.alsoOnWslHost === 'string' ? modalData.alsoOnWslHost : null
 
   const filesGone = useRemovedWslDistro(repoId, folderWorkspaceId, hostId)
+  // Fork (BAD-2369)
+  const workersLeft = useProjectWorkersLeft(
+    repoId && hostId && !folderWorkspaceId ? [{ repoId, hostId }] : [],
+    isOpen
+  )
 
   // Remote files remain on the named host’s disk; ghost-host labels explain where recovery is possible.
   const sshConnectionId = useAppStoreKey(
@@ -199,7 +208,7 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
             )
   const [descriptionBeforeName, descriptionAfterName] = description.split(NAME_TOKEN)
 
-  const handleConfirm = useCallback(() => {
+  const handleConfirm = () => {
     // Require the opener’s host so same-ID rows on other hosts cannot be removed.
     if (folderWorkspaceId) {
       void removeWslMoveLeftOutFolder(
@@ -208,14 +217,16 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
         confirmUnsavedDiscard(useAppStore.getState, unsavedTargets)
       )
     } else if (repoId && hostId) {
-      void removeProject(repoId, {
-        hostId,
-        errorFeedback: 'toast',
-        confirmedDiscards: confirmUnsavedDiscard(useAppStore.getState, unsavedTargets)
-      })
+      void workersLeft.remove(() =>
+        removeProject(repoId, {
+          hostId,
+          errorFeedback: 'toast',
+          confirmedDiscards: confirmUnsavedDiscard(useAppStore.getState, unsavedTargets)
+        })
+      )
     }
     closeModal()
-  }, [closeModal, displayName, folderWorkspaceId, hostId, removeProject, repoId, unsavedTargets])
+  }
 
   const handleOpenChange = useCallback(
     (open: boolean) => {
@@ -269,6 +280,7 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
           ) : null}
         </DialogHeader>
         <RemovalUnsavedFilesNotice targets={unsavedTargets} enabled={isOpen} />
+        <ProjectWorkersLeftNotice workers={workersLeft} />
         <DialogFooter>
           <Button variant="outline" onClick={() => handleOpenChange(false)}>
             {t('auto.components.sidebar.RemoveFolderDialog.d36883e046', 'Cancel')}
